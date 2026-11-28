@@ -1,15 +1,26 @@
-<!-- tokens: not migrated -->
 <!-- PrologueView.svelte
   Structured prologue (Phase 4b). Modes driven by game.prologue_ranking_step:
 
-    null   →  choosing: pick boxes from the three sheets; cards make-or-take
-    declare_X        →  ANY-card declaration for the current track (the server
-                        still spells the step "declare_" + track, and the API
-                        still calls the cards hearts — see HandStrip)
-    place_set_asides_X →  top-ranked player slots zero-suit players in
-    closing          →  "The Stage is Set": name your main character, ≤3p
-                         create an extra peer, then ready up. All-ready
-                         auto-advances to the main event.
+    null               →  choosing: pick boxes from the three sheets; cards
+                          make-or-take
+    declare_X          →  ANY-card declaration for the current track (the server
+                          still spells the step "declare_" + track, and the API
+                          still calls the cards hearts — see HandStrip)
+    place_set_asides_X →  the top-ranked player orders the players who put no
+                          cards on the track (the server's step name; the screen
+                          says "order the unranked players")
+    closing            →  get ready for the Main Event: name your main character,
+                          ≤3p create an extra peer, then ready up. All-ready
+                          auto-advances to the main event.
+
+  ONE HEADING PER SCREEN. This view draws none. The table page draws the who-line
+  and the step heading above every phase, from the `waitingOn` state this view
+  writes (prologueWaitingOn below): "Choose a tile", "Spend ANY cards on Power",
+  "Order the unranked players on Power", "Get ready for the Main Event". The title
+  bar names the stage ("Prologue · Power ranking"), so nothing in here says the
+  stage or whose move it is again. Each screen is ordered by its decision: the
+  board and the rules (as shut disclosures) first, then the choice and its main
+  button (docs/STYLE_GUIDE.md, "The Prologue").
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
@@ -52,10 +63,12 @@
 	import HandStrip from './prologue/HandStrip.svelte';
 	import SetAsidePlacer from './prologue/SetAsidePlacer.svelte';
 	import ClosingStage from './prologue/ClosingStage.svelte';
-	import TurnCard, { type JustClaimed } from './prologue/TurnCard.svelte';
+	import TileSlot from './prologue/TileSlot.svelte';
+	import ChoiceStatus, { type JustClaimed } from './prologue/ChoiceStatus.svelte';
 	import StandingStrip from './prologue/StandingStrip.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
+	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import '$lib/components/shared/tapRow.css';
 	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
@@ -82,6 +95,7 @@
 		type CardHoldState,
 	} from '$lib/prologue/choosing';
 	import { notReadyPlayerIDs } from '$lib/prologue/closing';
+	import { reseedOrdering, type OrderingDraft } from '$lib/prologue/ordering';
 	import {
 		applyCards,
 		applyClaim,
@@ -90,7 +104,6 @@
 	} from '$lib/prologue/claimApply';
 	import { isNeedlesslyAtRisk } from '$lib/assetRisk';
 	import type { WaitingOnState, Waitee } from '$lib/waitingOn';
-	import { playerColorByID } from '$lib/playerColor';
 	import CrownGlyph from '../CrownGlyph.svelte';
 	import type { CrownMark } from '$lib/succession';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -359,15 +372,15 @@
 		return null;
 	}
 
-	// Where the viewer's three choices have gone: the remainder draws the turn
-	// card's solid pips, the per-sheet counts draw the pips that moved down to
+	// Where the viewer's three choices have gone: the remainder draws the status
+	// line's solid pips, the per-sheet counts draw the pips that moved down to
 	// the category headers. One walk, so the two homes always add to three.
 	const spent = $derived(spentByCategory(claims, currentPlayerID));
 	const isMyTurn = $derived(activePlayerID != null && activePlayerID === currentPlayerID);
 
-	// The off-turn turn card's one suggestion. Same rule as the header chip's
-	// red disc (tableHeader.ts), so the card gives that number a destination
-	// rather than restating it.
+	// The off-turn marginalia row's count. Same rule as the player row's at-risk
+	// mark (assetRisk.ts), so the row gives that mark a destination rather than
+	// restating it.
 	const myAtRiskCount = $derived(
 		currentPlayerID == null
 			? 0
@@ -396,10 +409,10 @@
 	// the presentational display_name.
 	const SHEET_DESCRIPTIONS: Record<PrologueSheetType, string> = {
 		titles:
-			'Who are you at court? Claim a station — Monarch, Heretic, Spymaster — and gain an artifact of office. The title goes on your main character.',
+			'Who are you at court? Claim a station and gain an artifact of office. The title goes on your main character.',
 		hailing_from: 'Where do you come from? Describe your homeland and gain a holding there.',
 		laws_rumors:
-			'What do people whisper — or decree? Put a law or rumor on the public record and gain the resource it grants you.',
+			'What do people whisper, or decree? Put a law or rumor on the public record and gain the resource it grants you.',
 	};
 
 	// Empty on first load (all three panels collapsed); plain component state
@@ -496,8 +509,8 @@
 	// byte-identical afterwards and every signal that anything had happened
 	// rendered ~250px above the fold. Three beats now answer it, all local to
 	// where the player is looking — the tile pulses where it sits, the pip
-	// hollows out, and the turn card confirms what the claim did before
-	// decaying into "X is choosing".
+	// hollows out, and the status line confirms what the claim did before
+	// settling back to the count.
 	let viewEl = $state<HTMLDivElement | null>(null);
 	let justClaimed = $state<JustClaimed | null>(null);
 	let justClaimedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -886,10 +899,17 @@
 
 	const isMyTurnForSetAsides = $derived(topTrackPlayerID === currentPlayerID);
 
+	// The top player's draft order. Seeded again only when the track or the set of
+	// players being ordered changes (prologue/ordering.ts), never because `players`
+	// or `rankings` was reassigned by a resync: that reset the draft mid-move and
+	// the board's dashed outlines snapped back.
 	let setAsideOrdering = $state<number[]>([]);
+	let orderingDraft: OrderingDraft | null = null;
 	$effect(() => {
-		// Initialize ordering from set-asides whenever they change.
-		setAsideOrdering = [...setAsidePlayers];
+		const next = reseedOrdering(orderingDraft, currentTrack, setAsidePlayers);
+		if (next === orderingDraft) return;
+		orderingDraft = next;
+		setAsideOrdering = [...next.order];
 	});
 
 	const setAsideOpenRanks = $derived.by(() => {
@@ -919,7 +939,10 @@
 		try {
 			await placePrologueSetAsides(gameID, setAsideOrdering);
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not place set-asides.';
+			// The owner's wording, whatever the cause. The server's own message is
+			// not shown because it uses the retired noun ("set-aside"), which would
+			// bring it back onto the screen.
+			actionError = "Couldn't save the order.";
 		} finally {
 			placing = false;
 		}
@@ -943,12 +966,12 @@
 		if (loading) return { waitees: [] };
 		if (mode === 'choosing') {
 			if (activePlayerID == null) return { waitees: [] };
-			// "chosen", not "turn N of 12": a turn count next to a personal
-			// three-choice allowance reads as a personal allowance of twelve.
-			// The pips carry the personal number now; this one is the table's.
+			// The step alone: the page's heading capitalises it. The table's count
+			// ("4 of 9 tiles chosen") is the status line's, not the heading's, and
+			// the title bar already says "Prologue · Choosing".
 			return {
 				waitees: [{ kind: 'player', playerID: activePlayerID }],
-				stepLabel: `Prologue — ${claims.length} of ${players.length * 3} chosen`,
+				stepLabel: 'choose a tile',
 			};
 		}
 		if (mode === 'declare') {
@@ -964,24 +987,20 @@
 			const waitees: Waitee[] = notDone.length === players.length
 				? [{ kind: 'everyone' }]
 				: notDone;
-			// Names the stage, not the action. This used to read "Rankings:
-			// Spend ANY on Power" and was the ONLY instruction on the screen —
-			// stranded ~250px above the cards it was talking about, in a status
-			// strip shared with "Waiting On:" that readers learn to skim. The
-			// hand panel carries the verb and the track now, next to the control
-			// they refer to, which is also what retires the bare-fragment risk
-			// Round 3 flagged here (decision 3 / §1b): "ANY" no longer stands in
-			// a sentence with no chip around it.
+			// The verb and the track, each track in turn. (The stage is the title
+			// bar's: "Prologue · Power ranking".)
 			return {
 				waitees,
-				stepLabel: `Initial Rankings: ${labelForTrack(t as PrologueTrack)}`,
+				stepLabel: `spend ANY cards on ${labelForTrack(t as PrologueTrack)}`,
 			};
 		}
 		if (mode === 'place') {
 			if (topTrackPlayerID == null) return { waitees: [] };
 			return {
 				waitees: [{ kind: 'player', playerID: topTrackPlayerID }],
-				stepLabel: 'Place set-asides',
+				// "Order", not "rank": their ranks are already fixed at the foot of
+				// the track, and "rank" is the noun on the board beside it.
+				stepLabel: `order the unranked players on ${currentTrack ? labelForTrack(currentTrack as PrologueTrack) : 'the track'}`,
 			};
 		}
 		// closing
@@ -990,42 +1009,23 @@
 		const waitees: Waitee[] = notReadyIDs.length === players.length
 			? [{ kind: 'everyone' }]
 			: notReadyIDs.map<Waitee>(id => ({ kind: 'player', playerID: id }));
-		return { waitees, stepLabel: 'Finish Prologue' };
+		return { waitees, stepLabel: 'get ready for the Main Event' };
 	});
 	$effect(() => { waitingOn = prologueWaitingOn; });
 </script>
 
-<!-- One chip per card slot, in place of the card face (Round 2, §2c): what the
-     slot makes, which track it feeds, and — for a take — a corner dot in the
-     current holder's colour. The value is NOT here: 4 segments × 2 chips × 12
-     tiles is 96 micro-bars per open sheet, and weight only matters when
-     comparing two tiles, which is when you'd open one anyway. -->
+<!-- One slot per card (TileSlot). A claimed tile's slots go neutral: both the take
+     blue and the already-yours strike describe what claiming WOULD do, and nobody
+     can claim this one. Same ruling as the "Both already yours" note, which a
+     claimed tile also suppresses. -->
 {#snippet cardChip(card: { suit: string; value: string }, claimed: boolean)}
-	<!-- Claimed wins this slot outright, so a claimed tile's chips go neutral:
-	     both the take fill and the already-yours strike describe what claiming
-	     WOULD do, and nobody can claim this one. Same ruling as the
-	     "Both cards already yours" note, which a claimed tile also suppresses —
-	     and a blue opportunity chip on an unclaimable tile is a louder lie than
-	     the 1px ring that used to sit there. -->
-	{@const state = claimed ? 'fresh' : stateOf(card.suit, card.value)}
+	{@const hold = claimed ? 'fresh' : stateOf(card.suit, card.value)}
 	{@const holderID = holderOf(card.suit, card.value)}
-	<span
-		class="tile-chip"
-		class:take={state === 'steal'}
-		class:inert={state === 'mine'}
-		class:wild={trackLabel(card.suit) === ''}
-	>
-		<AssetTypeIcon type={assetTypeFor(card.suit)} size={12} />
-		<span class="chip-code">{trackCode(card.suit)}</span>
-		{#if state === 'steal' && holderID != null}
-			<span
-				class="chip-owner"
-				role="img"
-				aria-label={`held by ${playerName(holderID)}`}
-				style:background={playerColorByID(holderID, players)}
-			></span>
-		{/if}
-	</span>
+	<TileSlot
+		suit={card.suit}
+		state={hold}
+		holder={hold === 'steal' && holderID != null ? players.find((p) => p.id === holderID) : null}
+	/>
 {/snippet}
 
 <div class="prologue-view" bind:clientWidth={columnWidth} bind:this={viewEl}>
@@ -1040,25 +1040,18 @@
 		<p class="muted-text">Loading prologue…</p>
 
 	{:else if mode === 'choosing'}
-		<!-- Round 2 order: the turn card first (it names the action and holds
-		     the pips), then the prose behind its disclosure, then where you
-		     stand, then the picker — which now starts ~240px into the column
-		     instead of 658px, i.e. on the first screen. -->
+		<!-- Ordered by the decision (a choice of tile): the status (how many tiles
+		     are claimed, how many choices you hold), then what you need in order to
+		     choose — the rules and where you stand, as disclosures — then the three
+		     categories, which are the choice. -->
 		<div class="choosing-stack">
-			<TurnCard
-				activeName={activePlayerID == null ? null : playerName(activePlayerID)}
+			<ChoiceStatus
+				chosen={claims.length}
+				total={players.length * 3}
 				{isMyTurn}
 				unspent={currentPlayerID == null ? null : 3 - spent.total}
-				atRiskCount={myAtRiskCount}
 				{justClaimed}
-				onOpenRetinue={() => onOpenRetinue?.()}
 			/>
-
-			<HelpDisclosure title="How the prologue works" id="prologue-help-body">
-				<PrologueHelp variant="choosing" />
-			</HelpDisclosure>
-
-			<StandingStrip {players} {cards} {rankings} {committed} doneFlags={effectiveDoneFlags} {currentPlayerID} />
 
 			<!-- The choosing mode's one action path is the claim modal, which
 			     closes before its follow-up refresh can fail — so this sits above
@@ -1067,7 +1060,31 @@
 				<ErrorText message={actionError} />
 			{/if}
 
-				<div class="sheet-accordion">
+			<div class="row-list">
+				<!-- The off-turn suggestion (owner ruling): filling marginalia is the
+				     right thing to do while waiting, so the list points at it — which
+				     also gives the player row's at-risk mark a destination. It opens
+				     the retinue, so it takes the arrow. Same rule as the header's
+				     at-risk mark (assetRisk.ts); suppressed at 0. -->
+				{#if !isMyTurn && activePlayerID != null && myAtRiskCount > 0 && justClaimed == null}
+					<ChecklistRow
+						title={myAtRiskCount === 1
+							? '1 of your assets needs marginalia'
+							: `${myAtRiskCount} of your assets need marginalia`}
+						subtitle="Fill them in while you wait."
+						action="navigate"
+						onSelect={() => onOpenRetinue?.()}
+					/>
+				{/if}
+
+				<HelpDisclosure title="How the Prologue works" id="prologue-help-body">
+					<PrologueHelp variant="choosing" />
+				</HelpDisclosure>
+
+				<StandingStrip {players} {cards} {rankings} {committed} doneFlags={effectiveDoneFlags} {currentPlayerID} />
+			</div>
+
+			<div class="sheet-accordion">
 				{#each sheets as sheet (sheet.type)}
 					{@const isOpen = openSheets.has(sheet.type)}
 					{@const profile = sheetTrackProfile(sheet)}
@@ -1081,25 +1098,25 @@
 							onclick={(e: MouseEvent) => toggleSheetPanel(sheet.type, e.currentTarget as HTMLButtonElement)}
 						>
 							<span class="sheet-name">{sheet.display_name}</span>
-							<!-- Which tracks this category feeds. Every sheet supplies
-							     exactly two of the three, so picking a category is already
-							     a ranking decision — and since all three panels start
-							     collapsed, these headers are the whole first screen.
-							     Only the ranked tracks: every sheet carries wilds (the
-							     legend covers them) and the absent track is implied by the
-							     two that are named. Rides the title row, which frees the
-							     description to run full width below. -->
+							<!-- Which tracks this category feeds, as plain codes: "POW · KNO".
+							     Every sheet supplies exactly two of the three, so picking a
+							     category is already a ranking decision — and since all three
+							     panels start collapsed, these headers are the whole first
+							     screen. Only the ranked tracks: every sheet carries wilds and
+							     the absent track is implied by the two named. -->
 							<span class="sheet-tracks">
-								{#each profile.tracks as s (s)}
+								{#each profile.tracks as s, ti (s)}
+									{#if ti > 0}<span class="track-sep" aria-hidden="true">·</span>{/if}
 									<span class="track-code">{trackCode(s)}</span>
 								{/each}
 							</span>
-							<!-- Only when non-zero: an always-present slot leaves an
-							     orphan divider on the two categories you haven't spent
-							     on, and the absence is the message on those. -->
+							<!-- Only when non-zero: an always-present slot leaves a stray gap
+							     on the two categories you haven't spent on, and the absence
+							     is the message on those. -->
 							{#if spentHere > 0}
 								<span
 									class="sheet-pips"
+									role="img"
 									aria-label={`${spentHere} of your three choices spent on ${sheet.display_name}`}
 								>
 									{#each Array(spentHere) as _, i (i)}
@@ -1133,7 +1150,6 @@
 											aria-expanded={isExpanded}
 											aria-controls={isExpanded ? `${tileID}-detail` : undefined}
 											aria-label={existingClaim ? `${choice.name}, claimed by ${playerName(existingClaim.player_id)}` : undefined}
-											style:box-shadow={existingClaim ? `inset 3px 0 0 ${playerColorByID(existingClaim.player_id, players)}` : undefined}
 											onclick={() => toggleExpand(boxKey)}
 										>
 											<span class="choice-name">
@@ -1150,21 +1166,17 @@
 											{#if existingClaim}
 												<!-- Claimed wins this slot outright. A claimed tile is often
 												     one whose cards you hold — claiming it is what put them in
-												     your hand — and "Both cards already yours" there reads as
-												     the *reason* the tile can't be picked, which is wrong: it
-												     can't be picked because it's taken. -->
-												<span class="choice-note">Claimed by <PlayerName {players} id={existingClaim.player_id} /></span>
+												     your hand — and "Both already yours" there reads as the
+												     *reason* the tile can't be picked, which is wrong: it
+												     can't be picked because it's taken. The claimer's shape
+												     and name say who, so the tile needs no left-edge colour. -->
+												<span class="choice-note">Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} /></span>
 											{:else if ownedHere === 2}
 												<!-- Both cards are no-ops for this viewer, so the tile grants
 												     them the sheet asset and nothing else. Worth saying in
-												     words: two struck glyphs are easy to miss while scanning
-												     36 boxes, and the tile is still perfectly claimable, so
-												     it can't be dimmed the way a claimed tile is.
-
-												     "Both", not "Both cards" (Round 3, decision 9): the two
-												     chips this note sits under are what "both" refers to, so
-												     the noun was restating what the reader is already looking
-												     at — and this note shares a 126px tile with them. -->
+												     words: two struck slots are easy to miss while scanning 36
+												     boxes, and the tile is still perfectly claimable, so it
+												     can't be dimmed the way a claimed tile is. -->
 												<span class="choice-note">Both already yours</span>
 											{/if}
 										</button>
@@ -1227,18 +1239,15 @@
 															<WeightMeter value={c.value} />
 															<!-- No "4th → 2nd": rank slots are literal 1–5 with dummy
 															     tokens in some of them, so an ordinal lies in a 2–3
-															     player game (decision 7) — and the hearts step re-orders
-															     everything at the end anyway. The arrow says the one
-															     durable thing: this slot moves you up that track. Absent
-															     on a wild (no track yet), on a card you already hold (the
+															     player game — and the hearts step re-orders everything
+															     at the end anyway. The arrow says the one durable
+															     thing: this slot moves you up that track. Absent on a
+															     wild (no track yet), on a card you already hold (the
 															     claim is a no-op) and on a claimed tile (nothing about it
 															     is still on offer). -->
-															<!-- "any track", not bare "any": this cell is
-															     text-transform:uppercase, so it sits beside POWER /
-															     KNOWLEDGE / ESTEEM, and its whole job (see .detail-track)
-															     is to expand the tile's abbreviation rather than repeat
-															     it. Nine characters, same as KNOWLEDGE, which already
-															     sets the cell's width (Round 3, decision 5). -->
+															<!-- "any track", not bare "any": this cell is uppercase, so it
+															     sits beside POWER / KNOWLEDGE / ESTEEM, and its whole job is
+															     to expand the tile's abbreviation rather than repeat it. -->
 															<span class="detail-track">
 																{track || 'any track'}
 																{#if track && state !== 'mine' && !expClaim}
@@ -1265,119 +1274,119 @@
 						{/if}
 					</section>
 				{/each}
-				</div>
+			</div>
 		</div>
 
 	{:else if mode === 'declare'}
 		{#if currentTrack}
-			<TrackBoard
-				{players}
-				{cards}
-				{rankings}
-				{committed}
-				doneFlags={effectiveDoneFlags}
-				activeTrack={currentTrack as PrologueTrack}
-				activeStepLabel="Spending"
-				{currentPlayerID}
-			/>
-
-			<!-- Same slot the choosing view gives it: after the object that
-			     orients you (there the turn card, here the board), before the
-			     control group you act with. This step introduces the tie-break
-			     and the set-aside rule, neither of which the board can state on
-			     its own — the "none" badge is the only mark either one gets. -->
-			<HelpDisclosure title="How the rankings work" id="prologue-ranking-help-body">
-				<PrologueHelp variant="ranking" />
-			</HelpDisclosure>
-
-			<!-- Hand, then the button that ends your turn with it, then the
-			     sentence that explains that button — one group. They were four
-			     siblings on .prologue-view's flat 1rem gap, evenly spaced, so
-			     "I'm done" belonged to nothing and the sentence explaining it sat
-			     on the far side of it. -->
-			<div class="declare-stack">
-				<HandStrip
-					myCards={myCards}
+			<!-- The board, then what you need in order to spend (the rules, shut), then
+			     the choice and its main button. The stage is said once, by the heading
+			     above ("Spend ANY cards on Power") and the title bar. -->
+			<div class="step-stack">
+				<TrackBoard
+					{players}
+					{cards}
+					{rankings}
 					{committed}
+					doneFlags={effectiveDoneFlags}
 					activeTrack={currentTrack as PrologueTrack}
-					brightSet={brightForViewer}
-					{resolvedTracks}
-					onCommit={(id) => commitOrRetract(id, false)}
-					onRetract={(id) => commitOrRetract(id, true)}
+					{currentPlayerID}
 				/>
 
-				<!-- Not "ANY cards doing work": in this step the hand is entirely
-				     these cards, so the qualifier was redundant even before the code
-				     became a word that reads as a quantifier (Round 3, decision 3). -->
-				<p class="muted-text small done-note">
-					<!-- Once every player marks Done, this track resolves: the cards doing work lock in, the rest return to your hand. -->
-				</p>
-				{#if myPlaceableCount === 0}
-					<!--
-						No button, because there is no decision behind it. With no ANY
-						card to place there is nothing to commit and nothing to retract,
-						so "I'm done" only ever meant "stop waiting on me" — and the
-						server now works that out for itself rather than holding the
-						whole table on a tap this player has no reason to make (see
-						allPlayersDoneForTrack). What's left is a status line: what the
-						screen is waiting for, in the place the control used to be.
-					-->
-					<p class="muted-text small nothing-to-spend">Nothing to spend — waiting on others.</p>
-				{:else}
-					<!--
-						Secondary until the player has engaged with the hand.
+				<!-- This step introduces the tie-break and the rule about unranked
+				     players, neither of which the board can state on its own: the "none"
+				     word is the only mark either one gets. A rules explainer goes ABOVE
+				     the choice, as a shut disclosure: asking players to decide before
+				     they can read the rules hurts the decision, and a shut disclosure
+				     costs one row. -->
+				<HelpDisclosure title="How the rankings work" id="prologue-ranking-help-body">
+					<PrologueHelp variant="ranking" />
+				</HelpDisclosure>
 
-						This is a gold FILL at 7.75:1 against the page, next to a hand of
-						cards that sat at 1.79:1 — so on a step whose entire content is
-						"place your ANY cards", the loudest object was the control that
-						skips it, and at least one playtester read the screen exactly that
-						way. It earns primary once it IS the action: when a card is on this
-						track.
-					-->
-					<button
-						class="action-btn done-btn"
-						class:primary={doneIsThePoint}
-						class:secondary={!doneIsThePoint}
-						class:active={myDoneOnTrack}
-						disabled={savingDone}
-						onclick={toggleDone}
-					>
-						{savingDone ? '…' : myDoneOnTrack ? 'Done ✓ (tap to undo)' : "I'm done"}
-					</button>
-				{/if}
-				{#if actionError}
-					<ErrorText message={actionError} />
-				{/if}
+				<!-- Hand, then the button that ends your turn with it: one group. -->
+				<div class="declare-stack">
+					<HandStrip
+						myCards={myCards}
+						{committed}
+						activeTrack={currentTrack as PrologueTrack}
+						brightSet={brightForViewer}
+						{resolvedTracks}
+						onCommit={(id) => commitOrRetract(id, false)}
+						onRetract={(id) => commitOrRetract(id, true)}
+					/>
+
+					{#if myPlaceableCount > 0}
+						<!--
+							Secondary until the player has engaged with the hand: a gold fill
+							next to a hand of cards made the loudest object the control that
+							skips them, and at least one playtester read the screen that way.
+							It earns primary once it IS the action: when a card is on this
+							track.
+
+							With no ANY card to place there is no button, because there is no
+							decision behind it: "I'm done" only ever meant "stop waiting on
+							me", and the server works that out for itself (see
+							allPlayersDoneForTrack). The hand's own sentence says so.
+						-->
+						<button
+							class="action-btn done-btn"
+							class:primary={doneIsThePoint}
+							class:secondary={!doneIsThePoint}
+							class:active={myDoneOnTrack}
+							disabled={savingDone}
+							onclick={toggleDone}
+						>
+							{savingDone ? '…' : myDoneOnTrack ? 'Done ✓ (tap to undo)' : "I'm done"}
+						</button>
+					{/if}
+					{#if actionError}
+						<ErrorText message={actionError} />
+					{/if}
+				</div>
 			</div>
 		{/if}
 
 	{:else if mode === 'place'}
 		{#if currentTrack}
-			<TrackBoard
-				{players}
-				{cards}
-				{rankings}
-				{committed}
-				doneFlags={effectiveDoneFlags}
-				activeTrack={currentTrack as PrologueTrack}
-				activeStepLabel="Placing"
-				{currentPlayerID}
-			/>
-			{#if topTrackPlayerID != null && setAsideOrdering.length > 0}
-				<SetAsidePlacer
+			<div class="step-stack">
+				<!-- The unranked players sit in a dashed outline at the rank the
+				     order below would give them, so the board shows what the list is
+				     choosing. -->
+				<TrackBoard
 					{players}
-					{setAsideOrdering}
-					openRanks={setAsideOpenRanks}
-					topTrackPlayerID={topTrackPlayerID}
-					isMyTurn={isMyTurnForSetAsides}
-					busy={placing}
-					onReorder={(next) => (setAsideOrdering = next)}
-					onConfirm={submitSetAsides}
+					{cards}
+					{rankings}
+					{committed}
+					doneFlags={effectiveDoneFlags}
+					activeTrack={currentTrack as PrologueTrack}
+					{currentPlayerID}
+					placing={{
+						track: currentTrack as PrologueTrack,
+						order: setAsideOrdering,
+						ranks: setAsideOpenRanks,
+					}}
 				/>
-			{/if}
-			{#if actionError}
-				<ErrorText message={actionError} />
-			{/if}
+
+				<HelpDisclosure title="How the rankings work" id="prologue-ranking-help-body">
+					<PrologueHelp variant="ranking" />
+				</HelpDisclosure>
+
+				{#if topTrackPlayerID != null && setAsideOrdering.length > 0}
+					<SetAsidePlacer
+						{players}
+						{setAsideOrdering}
+						topTrackPlayerID={topTrackPlayerID}
+						trackName={labelForTrack(currentTrack as PrologueTrack)}
+						isMyTurn={isMyTurnForSetAsides}
+						busy={placing}
+						onReorder={(next) => (setAsideOrdering = next)}
+						onConfirm={submitSetAsides}
+					/>
+				{/if}
+				{#if actionError}
+					<ErrorText message={actionError} />
+				{/if}
+			</div>
 		{/if}
 
 	{:else if mode === 'closing'}
@@ -1391,9 +1400,6 @@
 			{sheets}
 			{claims}
 			{rankings}
-			{cards}
-			{committed}
-			doneFlags={effectiveDoneFlags}
 			{laws}
 			{rumors}
 			{tonesSetCount}
@@ -1428,30 +1434,33 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: 1rem 0.75rem;
-		gap: 1rem;
+		/* The step heading above sits at 16px and 12px from this; the gap under it is
+		   the screen's own. */
+		padding: var(--space-3) var(--space-4) var(--space-4);
+		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;
 	}
-	/* (No h3 rule any more: Round 2 §1f/§1g removed the last three headings in
-	   this component — "Your Retinue", "Hands" and "Starting rankings".) */
 
-	/* The choosing view's own rhythm, tighter than the 1rem the other three
-	   modes use. Four objects now stack above the picker where two paragraphs
-	   used to, and 1rem between them costs ~24px of the first screen — which
-	   is the screen this whole round is about. Scoped to a wrapper rather than
-	   applied to .prologue-view so declare/place/closing keep their spacing. */
-	.choosing-stack {
+	/* One screen is a few groups, and the space between them is the grouping: 24px
+	   between a board, its rules and its choice, with the tighter gaps inside each
+	   group. No group is boxed (a box marks a thing you can touch). */
+	.choosing-stack,
+	.step-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: var(--space-5);
 		min-width: 0;
 	}
+	/* The status line sits close to the first list. */
+	.choosing-stack > :global(.choice-status) { margin-bottom: calc(-1 * var(--space-2)); }
 
-	/* (The help body's own type, legend table and disclosure frame moved out in
-	   the same change that gave the ranking step a disclosure of its own:
-	   prologue/PrologueHelp.svelte for the copy and its styling,
-	   shared/HelpDisclosure.svelte for the frame.) */
+	/* A run of tappable rows (the marginalia nudge, the rules, your standing): each
+	   draws its own line, so the list needs no frame. */
+	.row-list {
+		display: flex;
+		flex-direction: column;
+	}
 
 	/* The three category rows are a list: a hairline between them, no gap. */
 	.sheet-accordion {
@@ -1465,56 +1474,49 @@
 		min-width: 0;
 	}
 
-	/* Title row (name · tracks · count · caret), then the description across
-	   the full width beneath it. Putting the tracks up top and dropping the
-	   description out of the squeezed middle column is a net saving: the
-	   profile no longer needs a row of its own, and the description reflows
-	   wider, so each collapsed header lost a line rather than gaining one. */
+	/* Title row (name · tracks · count · caret), then the description across the
+	   full width beneath it. */
 	.sheet-header {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto auto auto;
 		grid-template-areas:
 			'name tracks pips caret'
 			'desc desc   desc desc';
 		align-items: center;
-		gap: 0.25rem 0.5rem;
+		gap: var(--space-1) var(--space-2);
 		/* A disclosure row (tapRow.css): no box or fill, and the line under it
-		   moves under the open tiles. */
-		padding-block: var(--space-2);
+		   moves under the open tiles. Taller than the shared floor: it carries a
+		   description. */
+		padding-block: var(--space-3);
 	}
-	.sheet-name { grid-area: name; color: var(--color-accent); font-size: 0.95rem; }
+	.sheet-name {
+		grid-area: name;
+		color: var(--color-accent);
+		font-size: var(--text-heading);
+	}
 	.sheet-desc {
 		grid-area: desc;
 		color: var(--color-text-secondary);
-		font-size: 0.78rem;
-		line-height: 1.3;
+		font-size: var(--text-small);
+		line-height: 1.4;
 	}
-	/* The choices you have spent on this category — the pips that have moved
-	   down out of the turn card (Round 2, decision 4). Pushed away from the
-	   track codes and given a hairline of its own: a lone gold disc sitting
-	   flush against POW KNO reads as a third code. */
+	/* Which tracks this category feeds: plain small capitals, "POW · KNO". */
+	.sheet-tracks {
+		grid-area: tracks;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		color: var(--color-text-secondary);
+	}
+	.track-sep { color: var(--color-text-secondary); }
+	/* The choices you have spent on this category: the pips that have moved down
+	   out of the status line. */
 	.sheet-pips {
 		grid-area: pips;
 		display: inline-flex;
 		align-items: center;
-		align-self: stretch;
-		gap: 4px;
-		margin-left: 0.35rem;
-		padding-left: 0.5rem;
-		border-left: 1px solid var(--color-border);
+		gap: var(--space-1);
 	}
-
-	/* Right-aligned against the pip slot, so the three headers' profiles
-	   line up as a column the eye can compare down. */
-	.sheet-tracks {
-		grid-area: tracks;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		align-items: center;
-		gap: 0.2rem 0.3rem;
-	}
-
 	.sheet-caret {
 		grid-area: caret;
 		display: inline-flex;
@@ -1525,284 +1527,142 @@
 	.tile-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.5rem;
-		/* Referenced by .choice-detail's negative margin below, so the join
-		   between the expanded tile's row and its detail panel closes the same
-		   gap the grid itself uses at each breakpoint — inherited by every
-		   grid child since custom properties cascade through the DOM. */
-		--tile-grid-gap: 0.5rem;
+		gap: var(--space-2);
 	}
 	/* Three columns when the phase column is at the top of the phone band
 	   (≥ 420: the largest phones and capped desktop columns). Mirrored by
-	   `tileCols` in the script — keep the two in sync. Known cost, accepted
-	   2026-07-17: the four longest box names wrap at 3-col until they're
-	   renamed (adr/LAYOUT_WIDTHS_PLAN.md). */
+	   `tileCols` in the script — keep the two in sync. */
 	@container column (min-width: 420px) {
-		.tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; --tile-grid-gap: 0.6rem; }
+		.tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	}
 
 	.choice-btn {
 		text-align: left;
-		background: var(--color-surface-2);
+		background: var(--color-surface);
 		color: var(--color-text);
-		border: 1px solid var(--color-border-strong);
-		border-radius: 6px;
-		padding: 0.5rem 0.55rem;
-		font-size: 0.85rem;
-		min-height: 44px;
+		border: 1px solid var(--color-border-piece);
+		border-radius: var(--radius-piece);
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-body);
+		min-height: 64px;
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
+		gap: var(--space-2);
 		cursor: pointer;
 		min-width: 0;
 	}
 
-	/* Claimed tiles (Round 2): colour, not text — the claimer's name moved to
-	   the expansion and the aria-label; here it's just the dim + a left-edge
-	   bar in the claimer's colour (set inline via style:box-shadow, since the
-	   colour comes from playerColor.ts at runtime, not a CSS token). Inset,
-	   not border-left, so the tile's own 6px corner radius survives. */
-	.choice-btn.claimed { opacity: 0.55; }
+	/* A claimed tile's name goes faint and says who has it: the claimer's shape and
+	   name are in the note, so the tile needs no dimming and no edge bar. */
+	.choice-btn.claimed .choice-name { color: var(--color-text-faint); }
 
-	/* Contiguous expansion (Round 2): the tile stays in its own grid cell —
-	   the detail panel is inserted as a full-width sibling after the last tile
-	   of its row (script-side row math) rather than the tile itself spanning
-	   the grid. The tile's bottom corners un-round and pull 1px into the gap
-	   so its accent border fuses with the panel's top border into one shape;
-	   a small downward caret pins the join to this tile's own column,
-	   independent of where in the row it sits. */
+	/* The tile you opened: the selected state, a 2px bright-gold border and no
+	   fill. (Drawn as the 1px border plus a 1px inset ring, so the tile doesn't
+	   change size when it opens.) */
 	.choice-btn.expanded {
-		position: relative;
-		border-color: var(--color-accent);
-		border-bottom-left-radius: 0;
-		border-bottom-right-radius: 0;
-		margin-bottom: -1px;
+		border-color: var(--color-you);
+		box-shadow: inset 0 0 0 1px var(--color-you);
 	}
-	.choice-btn.expanded::after {
-		content: '';
-		position: absolute;
-		left: 50%;
-		bottom: -7px;
-		width: 0;
-		height: 0;
-		border-left: 6px solid transparent;
-		border-right: 6px solid transparent;
-		border-top: 7px solid var(--color-accent);
-		transform: translateX(-50%);
-		pointer-events: none;
+	.choice-btn:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
 	}
 
-	.choice-name { display: flex; align-items: center; gap: 0.25rem; color: var(--color-accent); line-height: 1.2; word-break: break-word; }
-	/* Side by side even in the narrowest case: a 3-up tile at the 440 column
-	   cap is 126px, 106.7px of content, and the widest possible pair (POW POW,
-	   measured) is 98.4px + this gap — which only fits because the weight
-	   meter stays off the chips (decision 2). `wrap` is the safety net, not
-	   the plan; if a font fallback ever eats the ~5px of slack the tile grows
-	   a line rather than spilling. */
-	.choice-cards { display: flex; gap: 0.2rem; flex-wrap: wrap; }
+	.choice-name {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		color: var(--color-accent);
+		line-height: 1.2;
+		word-break: break-word;
+	}
+	/* Side by side even in the narrowest case; `wrap` is the safety net, not the
+	   plan. */
+	.choice-cards { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 	.choice-note {
-		color: var(--color-text-muted);
-		font-size: 0.7rem;
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		color: var(--color-text-faint);
+		font-size: var(--text-label);
 		line-height: 1.2;
 	}
 
-	/* ── Tile chips (Round 2, §2c) ─────────────────────────────────────────
-	   One chip per card slot: the asset type as an icon, the ranking track as
-	   three letters. No suit — the suit was a strict alias for exactly these
-	   two facts, and it stated neither (decision 1).
-
-	   The code is bare text inside the chip rather than a nested .track-code:
-	   the chip is already the bordered box, and a bordered code inside a
-	   bordered chip is two frames around one word. The dashed-wild idiom isn't
-	   forked, it moves up one level — the chip's own border goes dashed. */
-	.tile-chip {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.2rem;
-		flex: none;
-		padding: 0.1rem 0.2rem;
-		border: 1px solid var(--color-border);
-		border-radius: 4px;
-		color: var(--color-text-muted);
-	}
-	/* AssetTypeIcon paints itself --color-text; inside a chip that leaves a
-	   bright icon beside muted (or blue, or struck-through) letters, so the
-	   chip reads as two objects. It's one object — let it take the chip's own
-	   ink in every state. */
-	.tile-chip :global(.type-icon) { color: inherit; }
-	.chip-code {
-		font-size: 0.62rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		white-space: nowrap;
-	}
-	/* A take now marks the whole chip, not a 1px ring on a ~20px card face
-	   (decision 5): finding opportunities meant checking 24 chips per open
-	   sheet, and a take is the most exciting verb in the prologue. Blue, not
-	   orange — the blue family is attention AND opportunity, and this is
-	   something the viewer stands to gain. */
-	.tile-chip.take {
-		background: var(--color-chip-blue-bg);
-		border-color: var(--color-chip-blue-border);
-		color: var(--color-highlight);
-	}
-	/* Not a track yet, so it borrows DifficultyMeter's dashed
-	   means-not-yet rather than inventing a fourth glyph for the ANY chip
-	   (Round 2, decision 3). Same idiom as shared/trackCode.css's
-	   .track-code.wild — the class keeps the concept's name, not the label's
-	   (Round 3, decision 2). */
-	.tile-chip.wild { border-style: dashed; }
-	/* This card does nothing for you: the server no-ops a claim on a card you
-	   already hold, so that half of the tile yields nothing. Struck as well as
-	   dimmed, because dim alone is the CLAIMED signal in this grid and an
-	   inert chip can sit on a tile that is still perfectly claimable. */
-	.tile-chip.inert { opacity: 0.45; }
-	/* A drawn rule, not `text-decoration: line-through`: half the chip is an
-	   inline <svg> (AssetTypeIcon), an atomic inline-level box that CSS text
-	   decorations are not painted over — the same reason .card-glyph.inert
-	   draws its own line. Inset by the chip's padding so it reads as a strike
-	   through the content, not a border across the chip. */
-	.tile-chip.inert::before {
-		content: '';
-		position: absolute;
-		left: 0.2rem;
-		right: 0.2rem;
-		top: 50%;
-		border-top: 1px solid currentColor;
-		pointer-events: none;
-	}
-	/* Whose asset it is, at zero layout cost. In flow this dot is the ~7px
-	   that overflows a 3-up tile at the 440 cap, so it is absolutely
-	   positioned into the corner — it still answers "from whom" during the
-	   scan, and the name itself is in the expansion. The colour comes from
-	   playerColor.ts at runtime (style:background), never a CSS token. */
-	.chip-owner {
-		position: absolute;
-		top: -3px;
-		right: -3px;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		/* Ringed in the tile's own ground so the dot reads as a marker on the
-		   chip rather than a stray pip between two of them. */
-		border: 1px solid var(--color-surface-2);
-		box-sizing: content-box;
-	}
-
-	/* (The weight meter itself moved to shared/WeightMeter.svelte in Session
-	   3a — the TrackBoard needed the same object once its per-player card
-	   values became weight marks.) */
-
-	/* Tap-to-explore expansion (PROLOGUE_CHOOSING_REDESIGN_PLAN.md S2). Spans
-	   the full row width (unlike the tile it follows, since Round 2 keeps the
-	   tile in its own cell) and pulls up by the grid's own row gap so it sits
-	   flush against the row above — the expanded tile's extra 1px overlap
-	   (see .choice-btn.expanded) then fuses its border into this one. */
+	/* Tap-to-explore expansion. Spans the full row width and holds what claiming
+	   the tile would do. It is a group, so it has no box: space, and a line under
+	   it like a disclosure's body. */
 	.choice-detail {
 		grid-column: 1 / -1;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
-		background: var(--color-surface-2);
-		border: 1px solid var(--color-accent);
-		border-radius: 6px;
-		padding: 0.65rem 0.7rem;
-		margin-top: calc(-1 * var(--tile-grid-gap));
+		gap: var(--space-2);
+		padding: var(--space-2) 0 var(--space-3);
+		border-bottom: 1px solid var(--color-border);
 	}
 	.detail-desc {
 		margin: 0;
 		color: var(--color-text);
-		font-size: 0.85rem;
-		line-height: 1.4;
+		font-size: var(--text-body);
+		line-height: 1.5;
 	}
 	.detail-claimed {
 		margin: 0;
-		color: var(--color-text-muted);
-		font-size: 0.8rem;
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
 	}
 	.detail-cards {
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
+		gap: var(--space-1);
 	}
-	/* One row per card slot: type icon · what it does · weight · track. The
-	   take marking is the whole row here for the same reason it is the whole
-	   chip on the tile (decision 5) — this is the row that says what you'd
-	   gain and from whom. */
+	/* One row per card slot: type icon · what it does · weight · track. A take
+	   wears the take blue on its words, not a tinted box. */
 	.detail-card-row {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.2rem 0.35rem;
-		border: 1px solid transparent;
-		border-radius: 4px;
-		color: var(--color-text-muted);
+		gap: var(--space-2);
+		padding: var(--space-1) 0;
+		color: var(--color-text-secondary);
 	}
-	.detail-card-row.take {
-		background: var(--color-chip-blue-bg);
-		border-color: var(--color-chip-blue-border);
-	}
+	.detail-card-row.take .detail-card-text { color: var(--color-highlight); }
 	.detail-card-row.inert { opacity: 0.5; }
 	.detail-card-text {
 		flex: 1;
 		min-width: 0;
-		font-size: 0.85rem;
-		line-height: 1.3;
+		font-size: var(--text-small);
+		line-height: 1.4;
 		color: var(--color-text);
 	}
-	/* The track word, quiet and small — the row's subject is the asset, and
-	   the track is the consequence. Uppercased to echo the tile's code chip
-	   without repeating the abbreviation the expansion exists to expand. */
+	/* The track word, quiet and small — the row's subject is the asset, and the
+	   track is the consequence. */
 	.detail-track {
 		flex: none;
-		font-size: 0.62rem;
+		font-size: var(--text-label);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.rise { color: var(--color-success); margin-left: 0.15rem; }
+	.rise { color: var(--color-success); margin-left: var(--space-1); }
 	.detail-claim-btn {
 		align-self: flex-start;
 	}
 
-	/* The declare step's action group: hand → what Done will do → Done.
-	   Tighter than .prologue-view's 1rem so the three read as one object
-	   sitting under the board, rather than three peers evenly spaced with it. */
+	/* The declare step's action group: hand → Done. Tighter than the screen's 24px
+	   so the two read as one object under the rules. */
 	.declare-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		align-items: flex-start;
+		gap: var(--space-3);
 		min-width: 0;
-	}
-	/* Rides directly above the button it describes, so it reads as the
-	   button's caption. It used to sit below the button, i.e. after the reader
-	   had already decided whether to press it. */
-	.done-note {
-		margin: 0;
-		line-height: 1.4;
-	}
-
-	/* Stands where the Done button would, for a player who has nothing to
-	   spend. Given the button's own height so the panel doesn't jump when a
-	   retraction hands the button back, and centred because it is a statement
-	   about the table rather than a caption for anything below it. */
-	.nothing-to-spend {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 44px;
-		text-align: center;
-		line-height: 1.4;
 	}
 
 	/* Done reached (or asserted): green wins over both the primary fill and the
 	   secondary's warm border, and the ink has to follow the fill it now sits
-	   on — .secondary's gold text on green was the one combination the two
-	   classes never produced before. */
+	   on. */
 	.done-btn.active {
 		background: var(--color-success);
 		border-color: var(--color-success);
 		color: var(--color-bg);
 	}
-
 </style>

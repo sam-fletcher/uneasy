@@ -1,22 +1,28 @@
-<!-- tokens: not migrated -->
 <!-- StandingStrip.svelte
-  Where the viewer currently stands on each of the three tracks, in ~87px,
-  with the full TrackBoard one tap away.
+  "Your standing": where the viewer stands on each of the three tracks, as the
+  subtitle of a disclosure row, with the full TrackBoard one tap away.
 
-  The tiles and the ranking used to be strangers: a tile said `K♣ K♦`, the
-  suit → track mapping sat in a legend ~500px up the page, and the board that
-  showed the consequence was ~600px down (adr/PROLOGUE_UX_ROUND2_PLAN.md,
-  Motivation). The projection was already live — this just puts a readable
-  slice of it where the choice is being made.
+  The tiles and the ranking used to be strangers: a tile said `K♣ K♦`, and the
+  board that showed the consequence was ~600px down (adr/PROLOGUE_UX_ROUND2_PLAN.md,
+  Motivation). The projection was already live — this puts a readable slice of it
+  where the choice is being made.
 
-  No ordinals (decision 7). Rank slots are literal 1–5 with dummy tokens
-  occupying some of them, so "2nd" is a lie in a 2–3 player game where rank 2
-  IS the top (reference_dummy_ranks). A position on the real track can't be.
+  A DISCLOSURE ROW, like every other (tapRow.css), drawn to the Round 8 board
+  "Your standing", option D (the owner's idea): the rankings' log mark (the
+  podium) in secondary, "Your standing" in main text, and under it POW, KNO and
+  EST, each with five small squares and the viewer's rank filled in deep gold. One
+  line at 375px. The strip is the row's subtitle, so the standing you watch shift
+  as tiles are taken is on screen when the row is shut, and the closing line sits
+  under the whole row while it is shut and under the board when it is open.
+
+  No ordinals. Rank slots are literal 1–5 with dummy tokens occupying some of
+  them, so "2nd" is a lie in a 2–3 player game where rank 2 IS the top
+  (reference_dummy_ranks). A position on the real track can't be.
 -->
 <script lang="ts">
-	import '$lib/components/shared/trackCode.css';
 	import TrackBoard from './TrackBoard.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import LogMark from '$lib/components/LogMark.svelte';
 	import '$lib/components/shared/tapRow.css';
 	import type { Player, PlayerCardRow, Ranking, CommittedHeart, TrackDone, PrologueTrack } from '$lib/api';
 	import { computeFinalSlots, openRanksForCount } from '$lib/prologue/refund';
@@ -33,10 +39,12 @@
 
 	let { players, cards, rankings, committed, doneFlags, currentPlayerID }: Props = $props();
 
-	const TRACKS: { id: PrologueTrack; label: string }[] = [
-		{ id: 'power', label: 'Power' },
-		{ id: 'knowledge', label: 'Knowledge' },
-		{ id: 'esteem', label: 'Esteem' },
+	// The track names are codes in the strip (POW, KNO, EST: the same letters the
+	// tiles use), and words in the open board's header.
+	const TRACKS: { id: PrologueTrack; suit: string; label: string }[] = [
+		{ id: 'power', suit: 'C', label: 'Power' },
+		{ id: 'knowledge', suit: 'D', label: 'Knowledge' },
+		{ id: 'esteem', suit: 'S', label: 'Esteem' },
 	];
 
 	let boardOpen = $state(false);
@@ -77,21 +85,10 @@
 		}
 		return out;
 	}
-
-	/** Wild hearts the viewer is holding. They rank nothing until the viewer
-	 *  assigns them to tracks in the declare step, so they're the one part of
-	 *  the projection the strip above can't show. */
-	const wildInHand = $derived(
-		cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H').length
-	);
 </script>
 
 <section class="standing disclosure" class:has-body={boardOpen}>
-	<!-- The whole row is the control, as on the page's other disclosures
-	     (.sheet-header and the help row, both full-width tap rows). It used to
-	     be a div whose only interactive part was the 83.5px toggle — 21% of a
-	     391.6px row — with the "Your standing" label sitting outside the
-	     target entirely. -->
+	<!-- The whole row is the control, as on the page's other disclosures. -->
 	<button
 		type="button"
 		class="tap-row standing-head"
@@ -99,51 +96,37 @@
 		aria-controls={boardOpen ? 'standing-board' : undefined}
 		onclick={() => (boardOpen = !boardOpen)}
 	>
-		<span class="standing-label">Your standing</span>
-		<span class="standing-toggle">
-			{boardOpen ? 'hide board' : 'full board'}
-			<RowMark kind="caret" open={boardOpen} />
+		<span class="standing-glyph" aria-hidden="true"><LogMark family="ranking" /></span>
+		<span class="standing-text">
+			<span class="standing-label">Your standing</span>
+			<span class="standing-row">
+				{#each TRACKS as t (t.id)}
+					{@const slots = slotsFor(t.id)}
+					{@const mine = slots.indexOf('you')}
+					<span
+						class="stand-cell"
+						role="img"
+						aria-label={mine === -1
+							? `${t.label}: you hold no slot yet`
+							: `${t.label}: you are in slot ${mine + 1} of 5`}
+					>
+						<span class="track-code">{trackCode(t.suit)}</span>
+						<span class="micro">
+							{#each slots as s, i (i)}
+								<span class="mslot" class:you={s === 'you'} class:dummy={s === 'dummy'}></span>
+							{/each}
+						</span>
+					</span>
+				{/each}
+			</span>
 		</span>
+		<RowMark kind="caret" open={boardOpen} />
 	</button>
 
-	<!-- Suppressed while the board is open: the board's own "ANY still in hand"
-	     strip says the same thing about the viewer AND the same thing about
-	     everyone else, with the weights. This note exists for the collapsed
-	     state, where the strip isn't on screen and the count would otherwise be
-	     nowhere. -->
-	{#if wildInHand > 0 && !boardOpen}
-		<p class="standing-note">
-			<span class="track-code wild" aria-hidden="true">{trackCode('H')}</span>
-			{wildInHand} in hand — you assign these to tracks at the end.
-		</p>
-	{/if}
-
-	<div class="standing-row">
-		{#each TRACKS as t (t.id)}
-			{@const slots = slotsFor(t.id)}
-			{@const mine = slots.indexOf('you')}
-			<span class="stand-cell">
-				<span class="stand-track">{t.label}</span>
-				<span
-					class="micro"
-					aria-label={mine === -1
-						? `${t.label}: you hold no slot yet`
-						: `${t.label}: you are in slot ${mine + 1} of 5`}
-				>
-					{#each slots as s, i (i)}
-						<span class="mslot" class:you={s === 'you'} class:dummy={s === 'dummy'}></span>
-					{/each}
-				</span>
-			</span>
-		{/each}
-	</div>
-
 	{#if boardOpen}
-		<!-- showTrackNames={false}: the .standing-row above is the header row.
-		     It sits on the board's own column grid (see --board-gutter), so the
-		     three names and the viewer's micro-tracks head the three columns
-		     rather than repeating them one line further down. -->
-		<div id="standing-board">
+		<!-- The board's own header row names the three tracks in words, so the
+		     strip above can stay codes. -->
+		<div id="standing-board" class="disclosure-body standing-board">
 			<TrackBoard
 				{players}
 				{cards}
@@ -152,130 +135,86 @@
 				{doneFlags}
 				activeTrack={null}
 				{currentPlayerID}
-				showTrackNames={false}
 			/>
 		</div>
 	{/if}
 </section>
 
 <style>
-	/* A disclosure (tapRow.css), not a box: the row at the top opens the full
-	   board at the foot. The strip sits between the two, so the closing line is
-	   the one under the whole unit (this border) rather than under the head: it
-	   is under the strip while shut and under the board when open. The head's
-	   own line is therefore switched off below. */
+	/* The row is a tap row (tapRow.css): its line sits under it while it is shut and
+	   moves under the board when it opens, as every disclosure's does. */
 	.standing {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
-		border-bottom: 1px solid var(--color-border);
-		padding: 0.5rem 0;
-
-		/* The board's column metrics, set here because this is the one place
-		   the two have to agree: .standing-row is the board's header row, so
-		   its three cells must land on the board's three columns exactly.
-		   TrackBoard reads both with fallbacks — its other callers render it
-		   outside any .standing and are unaffected. The gutter has to clear the
-		   rank numerals, which are 0.95rem now (they were 0.65rem when this was
-		   0.6rem, i.e. narrower than the digit it was reserving space for). */
-		--board-gutter: 0.95rem;
-		--board-col-gap: 0.4rem;
 	}
-	/* 0.75rem of text, but a 44px tap box (the .tap-row floor): the
-	   min-height grows the target and the matching negative block margin keeps
-	   the head row exactly 18px tall, unchanged from when only the toggle
-	   carried this (the same idiom as the header's member pills). The card has
-	   no side padding now, so the row already runs edge to edge. The downward
-	   bleed lands on the Esteem micro-track, which isn't interactive — and a
-	   mis-tap there opens the board, i.e. the detail view of the thing tapped.
-	   Hover and the focus ring are tapRow.css's. */
 	.standing-head {
-		justify-content: space-between;
-		gap: 0.5rem;
-		margin-block: -13px;
-		padding: 0;
-		border-bottom: 0;
+		gap: var(--space-2);
 	}
-	/* Parchment rather than the usual muted grey for a section label: the row
-	   below is now uppercase too, and at 0.68rem/0.62rem two muted uppercase
-	   rows read as one list of six labels. Brightness is what separates the
-	   card's title from the column headers under it. */
+	/* The podium, in secondary: a kind glyph, not a state. */
+	.standing-glyph {
+		display: block;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		color: var(--color-text-secondary);
+	}
+	.standing-text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
 	.standing-label {
 		color: var(--color-text);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
+		font-size: var(--text-body);
 	}
-	.standing-toggle {
+	/* One line at 375px: three codes, each with its five squares. */
+	.standing-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+	}
+	.stand-cell {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		color: var(--color-text-secondary);
-		font-size: 0.75rem;
-		flex: none;
 	}
-
-	/* The board's three columns, offset by its rank gutter — so a name and the
-	   viewer's five slots sit centred over the column they describe whether or
-	   not the board is open. (Open or closed the row doesn't move, which is
-	   what keeps the toggle from shifting the page under the reader's thumb.) */
-	.standing-row {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		column-gap: var(--board-col-gap);
-		padding-left: calc(var(--board-gutter) + var(--board-col-gap));
+	.stand-cell .track-code {
+		color: var(--color-text-faint);
+		letter-spacing: 0.04em;
 	}
-	.stand-cell {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.2rem;
-		min-width: 0;
-	}
-	/* The board's old .col-label treatment, inherited wholesale: this row IS
-	   the board's header row now, and PrologueView's .detail-track is where
-	   the treatment comes from (uppercase, tracked, muted). */
-	.stand-track {
-		color: var(--color-text-muted);
-		font-size: 0.62rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		white-space: nowrap;
-	}
+	/* Five squares, 2px apart. The gap is drawn inside each 10px cell (the square
+	   is the cell's ::after, inset 1px) because the spacing scale has no 2px. */
 	.micro {
 		display: inline-flex;
 		align-items: center;
-		gap: 3px;
 	}
 	.mslot {
-		width: 7px;
-		height: 7px;
-		border-radius: 2px;
-		background: transparent;
-		border: 1px solid var(--color-border-strong);
+		position: relative;
+		width: 10px;
+		height: 8px;
 		flex: none;
 	}
-	.mslot.you {
+	.mslot::after {
+		content: '';
+		position: absolute;
+		inset: 0 1px;
+		box-sizing: border-box;
+		border-radius: calc(var(--radius-piece) / 2);
+		border: 1px solid var(--color-border-control);
+	}
+	.mslot.you::after {
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 	}
-	/* Dummies get the same dashed not-a-real-thing treatment as a wild, so the
-	   strip's five slots read as five slots — three of which nobody can take
-	   in a 2-player game. (This is why the wild's class is .wild and not .any:
-	   what these two share is the dash, not the label — Round 3, decision 2.) */
-	.mslot.dummy {
+	/* Dummies keep the dashed not-a-real-thing treatment, so the strip's five
+	   slots read as five slots — three of which nobody can take in a 2-player game. */
+	.mslot.dummy::after {
 		border-style: dashed;
 		border-color: var(--color-border);
-		background: var(--color-surface-sunken);
 	}
-
-	.standing-note {
-		display: flex;
-		align-items: center;
-		gap: 0.3rem;
-		margin: 0;
-		color: var(--color-text-faint);
-		font-size: 0.72rem;
-		line-height: 1.35;
+	.standing-board {
+		padding-top: var(--space-3);
 	}
 </style>
