@@ -1,4 +1,3 @@
-<!-- tokens: not migrated -->
 <!-- PrologueHelp.svelte
   The body of the prologue's local help disclosure, in its two variants.
 
@@ -106,7 +105,7 @@
 						{m.assetType}
 					</th>
 					<td>
-						<span class="track-code" class:wild={m.track == null}>{m.code}</span>
+						<span class="track-code">{m.code}</span>
 						{#if m.track}
 							{m.track}
 						{:else}
@@ -147,30 +146,33 @@
 {/if}
 
 <style>
-	/* Sized for a help body, not for a page opening: this used to be the
-	   prologue's first paragraph at 1.05rem, and at that size inside a
-	   disclosure it reads as a second heading. It keeps the brighter ink to
+	/* Sized for a help body, not for a page opening: at the heading size inside a
+	   disclosure it would read as a second heading. It keeps the brighter ink to
 	   stay the lede. */
 	.prologue-lede {
 		margin: 0;
 		color: var(--color-text);
-		font-size: 0.95rem;
+		font-size: var(--text-body);
 		line-height: 1.45;
 	}
 	.prologue-subtext {
 		margin: 0;
 		color: var(--color-text-secondary);
-		font-size: 0.9rem;
-		line-height: 1.4;
+		font-size: var(--text-small);
+		line-height: 1.5;
 	}
+	/* A sub-heading: a small deep-gold label (12px, uppercase, letter-spaced) that
+	   names one part of the body; the sentences under it stay at reading size. */
 	h4 {
-		margin: 0.25rem 0 0;
+		margin: var(--space-1) 0 0;
 		color: var(--color-accent);
-		font-size: 0.9rem;
+		font-size: var(--text-label);
+		font-weight: 400;
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
 	}
-	/* Matches the take chips on the tiles below — blue/attention, because a
-	   take is an opportunity for the reader, not a warning to them. See
-	   PrologueView's .tile-chip.take for the full reasoning. */
+	/* Matches the take slots on the tiles below — blue, because a take is an
+	   opportunity for the reader, not a warning to them. */
 	.steal-color { color: var(--color-highlight); }
 
 	/* Genuinely tabular (one row per asset type, two independent readings per
@@ -179,42 +181,39 @@
 	.legend {
 		border-collapse: collapse;
 		/* Content-sized, not stretched: a full-width table pushes the columns
-		   apart until the row stops reading as one statement. Shrunk to its
-		   contents, the block centres visibly and each row scans as
-		   "[icon] Holding → POW Power". */
+		   apart until the row stops reading as one statement. */
 		width: max-content;
 		max-width: 100%;
 		margin-inline: auto;
-		font-size: 0.9rem;
+		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 		text-align: left;
 	}
 	.legend th,
 	.legend td {
-		padding: 0.15rem 0.75rem 0.15rem 0;
+		padding: var(--space-1) var(--space-3) var(--space-1) 0;
 		font-weight: inherit;
 		vertical-align: middle;
 	}
 	.legend th:last-child,
 	.legend td:last-child { padding-right: 0; }
 	.legend thead th {
-		font-size: 0.7rem;
+		font-size: var(--text-label);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-text-muted);
-		padding-bottom: 0.3rem;
-		/* The peer row's "You choose the track at the end" is the widest cell
-		   in the table by some way; without this the squeeze lands on the
-		   headings, which then wrap while their neighbour doesn't. Let the long
-		   note wrap instead — it's a sentence, they're labels. */
+		letter-spacing: 0.06em;
+		color: var(--color-text-secondary);
+		padding-bottom: var(--space-1);
+		/* The peer row's "You choose the track at the end" is the widest cell in the
+		   table by some way; without this the squeeze lands on the headings. Let the
+		   long note wrap instead — it's a sentence, they're labels. */
 		white-space: nowrap;
 	}
 	/* The icon rides in the row header beside its own word, which is what the
-	   tile chips show too — one glance teaches both. */
+	   tiles show too — one glance teaches both. */
 	.legend tbody th {
 		display: flex;
 		align-items: center;
-		gap: 0.35rem;
+		gap: var(--space-2);
 	}
 	.legend tbody td { color: var(--color-text); }
 	/* A wild ranks nothing until you assign it, so the cell reads as a note
@@ -225,16 +224,15 @@
 	.legend-note {
 		display: flex;
 		/* Top-aligned, not centred: the note runs to three lines at 375 and a
-		   centred meter lands beside the middle one, reading as a stray mark
-		   rather than the thing the sentence is about. */
+		   centred meter lands beside the middle one, reading as a stray mark. */
 		align-items: flex-start;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		margin: 0;
 		color: var(--color-text-faint);
-		font-size: 0.75rem;
-		line-height: 1.35;
+		font-size: var(--text-label);
+		line-height: 1.4;
 	}
 	/* :global, because the meter is shared/WeightMeter.svelte's root element —
 	   it carries that component's scope class, not this one's. */
-	.legend-note :global(.weight) { margin-top: 0.15rem; }
+	.legend-note :global(.weight) { margin-top: var(--space-1); }
 </style>
