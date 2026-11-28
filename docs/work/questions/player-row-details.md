@@ -2,6 +2,10 @@
 title: "What does the player row keep: ranks, the at-risk mark, and the 'You' label?"
 ---
 
+**2026-11-28:** one case is settled. The at-risk mark leaves the chips once the game has ended
+(built by `redesign-phase-screens`). The rest waits for the marks board, with the other marks
+questions.
+
 The signed-off mockups draw each player as one 44px chip: their shape, their name in their colour,
 and the clock when the game is waiting on them. The table shell is built that way
 (`components/table/PlayerRow.svelte`). Four things in it go past what the mockups show, so they are
