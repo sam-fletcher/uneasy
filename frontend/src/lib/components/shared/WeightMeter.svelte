@@ -1,4 +1,3 @@
-<!-- tokens: not migrated -->
 <!-- shared/WeightMeter.svelte
   A prologue card's value as a 1–4 "weight", drawn as the house segmented meter
   (adr/PROLOGUE_UX_ROUND2_PLAN.md, decision 2 — the `.seg` idiom from
@@ -15,8 +14,10 @@
   stays the single mapping: a caller that did its own arithmetic could disagree
   with the tie-break the number exists to explain (see choosing.ts).
 
-  Metrics are custom properties, so a caller in a tight column can shrink the
+  The height is a custom property, so a caller in a tight column can shrink the
   meter without forking it — `.mark :global(.weight) { --weight-seg-h: 7px; }`.
+
+  Drawn as bare bars (the Round 8 boards): lit ones in deep gold, the rest dim.
 -->
 <script lang="ts">
 	import { cardWeight, MAX_CARD_WEIGHT } from '$lib/prologue/choosing';
@@ -53,39 +54,32 @@
 	.weight {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--weight-seg-gap, 2px);
 		flex: none;
 	}
+	/* Bare bars: a lit bar is the weight, a dim one is room left. A bar is 3px
+	   wide with 1px of clear border either side, so neighbours sit 2px apart
+	   without a literal gap (the scale tokens have no 2px). */
 	.seg {
-		width: var(--weight-seg-w, 3px);
+		box-sizing: border-box;
+		width: 5px;
 		height: var(--weight-seg-h, 9px);
-		border-radius: 1px;
-		background: transparent;
-		border: 1px solid var(--color-border-strong);
+		border: 0 solid transparent;
+		border-inline-width: 1px;
+		background-clip: padding-box;
+		border-radius: calc(var(--radius-piece) / 4);
+		background-color: var(--color-border);
 	}
-	/* The lit colour is a custom property for the same reason the metrics are:
-	   the TrackBoard draws two kinds of card side by side and has to say which
-	   kind wins a tie, and that is a property of the caller's context, not of
-	   the weight. Default unchanged, so every other caller is untouched. */
+	/* The lit colour is a custom property because the TrackBoard draws two kinds
+	   of card side by side and has to say which kind wins a tie, and that is a
+	   property of the caller's context, not of the weight. Deep gold by default:
+	   the weight is a fact about the game's own pieces. */
 	.seg.on {
-		background: var(--weight-seg-on, var(--color-text-muted));
-		border-color: var(--weight-seg-on, var(--color-text-muted));
+		background-color: var(--weight-seg-on, var(--color-accent));
 	}
 	/* The TrackBoard draws one of these per card held, three columns wide, in a
-	   phase column that is a phone at every viewport — so the segments lose
-	   their outlines and become bare bars. At this size a 1px border on a 3px
-	   box is half the object, and "off" only has to be dimmer than "on", not
-	   separately drawn. */
-	.compact {
-		--weight-seg-gap: 2px;
-	}
+	   phase column that is a phone at every viewport, so the bars are a little
+	   shorter there. */
 	.compact .seg {
-		width: 3px;
 		height: 7px;
-		border: none;
-		background: var(--color-border-strong);
-	}
-	.compact .seg.on {
-		background: var(--weight-seg-on, var(--color-text-muted));
 	}
 </style>

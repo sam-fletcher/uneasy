@@ -1,12 +1,22 @@
-<!-- tokens: not migrated -->
 <!-- SetAsidePlacer.svelte
-  Shown during the place_set_asides_X step. Renders the open ranks on
-  the active track with the set-aside players slotted in tentatively;
-  the track's top-ranked player can reorder. Everyone else sees a
-  "Decided by [name]" overlay.
+  Ordering the unranked players on a track (game.prologue_ranking_step ===
+  place_set_asides_X): the players who put no cards on it, in a list of names and
+  arrows. The track's top-ranked player moves them; everyone else sees the list
+  read-only. When there's only one such player the server places them itself and
+  this component is never shown.
 
-  When there's only one set-aside, the server auto-places it and this
-  component is never shown.
+  THE LIST HOLDS NAMES AND ARROWS, and nothing else. The board above it shows each
+  player at their tentative rank in a dashed outline (TrackBoard's `placing`), so
+  the "Rank 3" labels that used to sit in each row only repeated it. There is no
+  heading either: the play area's step heading, "Order the unranked players on
+  Power", is the screen's one heading.
+
+  "Set-aside" as a noun is gone from the screen. It appeared on this one step,
+  undefined, and the book uses "set aside" only as a verb. The sentence says what
+  happened instead: these players put no cards on the track.
+
+  The vocabulary: "order", not "rank". Their ranks are already fixed at the foot of
+  the track, and "rank" is the noun on the board beside it.
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
@@ -15,9 +25,11 @@
 
 	interface Props {
 		players: Player[];
+		/** The unranked players, in the order they would take the open ranks. */
 		setAsideOrdering: number[];
-		openRanks: number[]; // ascending
 		topTrackPlayerID: number;
+		/** The track's name, as the board's header says it ("Power"). */
+		trackName: string;
 		isMyTurn: boolean;
 		busy?: boolean;
 		onReorder: (next: number[]) => void;
@@ -27,13 +39,15 @@
 	let {
 		players,
 		setAsideOrdering,
-		openRanks,
 		topTrackPlayerID,
+		trackName,
 		isMyTurn,
 		busy = false,
 		onReorder,
 		onConfirm
 	}: Props = $props();
+
+	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'player';
 
 	function move(i: number, dir: -1 | 1) {
 		const j = i + dir;
@@ -45,29 +59,37 @@
 </script>
 
 <div class="placer">
-	<div class="placer-head">
-		<span class="placer-title">Set-aside placement</span>
-		{#if !isMyTurn}
-			<span class="decided-by">Decided by <PlayerName {players} id={topTrackPlayerID} /></span>
+	<!-- Source: Prologue rules, ordering the players who put no cards on a track:
+	     the player at the top of the track decides their order (the server's
+	     PlaceSetAsides check is the same rule). -->
+	<p class="placer-sentence">
+		{#each setAsideOrdering as pid, i (pid)}{#if i > 0}{i === setAsideOrdering.length - 1 ? ' and ' : ', '}{/if}<PlayerName {players} id={pid} />{/each}
+		put no cards on {trackName}.
+		{#if isMyTurn}
+			You top the track, so you choose their order.
+		{:else}
+			<PlayerName {players} id={topTrackPlayerID} /> tops the track, so
+			<PlayerName {players} id={topTrackPlayerID} /> chooses their order.
 		{/if}
-	</div>
+	</p>
 
 	<ol class="placer-list">
-		{#each setAsideOrdering as pid, i}
+		{#each setAsideOrdering as pid, i (pid)}
 			<li class="placer-row">
-				<span class="rank-label">Rank {openRanks[i] ?? '?'}</span>
-				<span class="placer-name"><PlayerName {players} id={pid} /></span>
+				<span class="placer-name"><PlayerName {players} id={pid} label size={12} /></span>
 				{#if isMyTurn}
 					<div class="placer-controls">
 						<button
+							type="button"
 							class="arrow"
-							aria-label="Move up"
+							aria-label={`Move ${nameOf(pid)} up`}
 							disabled={i === 0 || busy}
 							onclick={() => move(i, -1)}
 						>↑</button>
 						<button
+							type="button"
 							class="arrow"
-							aria-label="Move down"
+							aria-label={`Move ${nameOf(pid)} down`}
 							disabled={i === setAsideOrdering.length - 1 || busy}
 							onclick={() => move(i, 1)}
 						>↓</button>
@@ -78,75 +100,71 @@
 	</ol>
 
 	{#if isMyTurn}
-		<button class="action-btn primary" onclick={onConfirm} disabled={busy}>
-			{busy ? '…' : 'Confirm placement'}
+		<button type="button" class="action-btn primary confirm" onclick={onConfirm} disabled={busy}>
+			{busy ? '…' : 'Confirm order'}
 		</button>
 	{/if}
 </div>
 
 <style>
 	.placer {
-		background: var(--color-surface-sunken);
-		border: 1px solid var(--color-border);
-		border-radius: 8px;
-		padding: 0.6rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: var(--space-3);
 	}
-	.placer-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
+	.placer-sentence {
+		margin: 0;
+		color: var(--color-text);
+		font-size: var(--text-body);
+		line-height: 1.5;
 	}
-	.placer-title {
-		color: var(--color-accent);
-		font-size: 0.9rem;
-	}
-	.decided-by {
-		color: var(--color-text-muted);
-		font-size: 0.8rem;
-	}
+	/* A list: a hairline between rows, no boxes. The arrows are the controls. */
 	.placer-list {
 		list-style: none;
 		padding: 0;
 		margin: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.25rem;
 	}
 	.placer-row {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.4rem 0.5rem;
-		background: var(--color-surface-2);
-		border-radius: 4px;
-		min-height: 44px;
-	}
-	.rank-label {
-		color: var(--color-text-muted);
-		font-size: 0.75rem;
-		min-width: 3.5rem;
+		gap: var(--space-2);
+		min-height: 52px;
+		border-bottom: 1px solid var(--color-border);
 	}
 	.placer-name {
 		flex: 1;
-		color: var(--color-text);
-		font-size: 0.9rem;
+		min-width: 0;
+		font-size: var(--text-body);
 	}
 	.placer-controls {
 		display: flex;
-		gap: 0.25rem;
+		gap: var(--space-2);
 	}
+	/* A control: neutral border, a control's corner, 44px each way. A disabled one
+	   goes faint throughout (the greying is the whole signal). */
 	.arrow {
-		background: var(--color-border);
-		color: var(--color-accent);
-		border: 1px solid var(--color-neutral);
-		border-radius: 4px;
-		min-width: 36px;
-		min-height: 36px;
-		font-size: 0.95rem;
+		width: var(--size-tap);
+		height: var(--size-tap);
+		box-sizing: border-box;
+		background: var(--color-surface);
+		color: var(--color-text);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-control);
+		font-size: var(--text-heading);
 		cursor: pointer;
 	}
-	.arrow:disabled { opacity: 0.3; cursor: not-allowed; }
+	.arrow:disabled {
+		color: var(--color-text-faint);
+		border-color: var(--color-border);
+		cursor: not-allowed;
+	}
+	.arrow:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
+	.confirm {
+		align-self: flex-start;
+	}
 </style>

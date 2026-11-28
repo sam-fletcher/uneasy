@@ -1,4 +1,3 @@
-<!-- tokens: not migrated -->
 <!--
   Step-ledger claim modal for a Prologue choice (Session 3 of
   adr/PROLOGUE_CHOOSING_REDESIGN_PLAN.md). The player drafts:
@@ -40,7 +39,7 @@
 	import SuggestionPicker from '../SuggestionPicker.svelte';
 	import AssetCreationForm from '../AssetCreationForm.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
-	import { assetTypeLabel, stealPreview, trackCode, trackLabel } from '$lib/prologue/choosing';
+	import { assetTypeLabel, stealPreview, trackCode } from '$lib/prologue/choosing';
 	import { deriveClaimSteps, toggleStep } from '$lib/prologue/claimSteps';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '$lib/dismissOnBack.svelte';
@@ -195,12 +194,6 @@
 	// the sheet headers all read. No suitColor either — the modal drew a
 	// red/black card face, and suits have left the app entirely.)
 
-	/** A wild ranks nothing until it is spent, so its code takes the dashed
-	 *  not-yet-a-track treatment (decision 3). */
-	function isWild(suit: string): boolean {
-		return trackLabel(suit) === '';
-	}
-
 	const marginaliaStep = $derived(
 		isTitles
 			? { title: 'Your main character\'s title', text: marginaliaText }
@@ -337,7 +330,7 @@
 					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
 					<section class="step take">
 						{#if slot}
-							<span class="track-code" class:wild={isWild(slot.suit)}>{trackCode(slot.suit)}</span>
+							<span class="track-code">{trackCode(slot.suit)}</span>
 						{/if}
 						<span class="step-title">{step.title}</span>
 						<span class="step-summary">
@@ -378,7 +371,7 @@
 						>
 							<span class="step-marker">{step.complete ? '✓' : idx + 1}</span>
 							{#if cardSlot}
-								<span class="track-code" class:wild={isWild(cardSlot.suit)}>{trackCode(cardSlot.suit)}</span>
+								<span class="track-code">{trackCode(cardSlot.suit)}</span>
 							{/if}
 							<span class="step-title">{step.title}</span>
 							{#if !isOpen && step.complete}
@@ -476,16 +469,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 1rem 1.25rem 0;
+		gap: var(--space-2);
+		padding: var(--space-4) var(--space-4) 0;
 	}
-	h3 { color: var(--color-accent); margin: 0; font-size: 1.1rem; }
+	h3 { color: var(--color-accent); margin: 0; font-size: var(--text-heading); font-weight: 400; }
 
 	.choice-desc {
 		margin: 0;
 		color: var(--color-text);
-		font-size: 0.85rem;
-		line-height: 1.4;
+		font-size: var(--text-body);
+		line-height: 1.5;
 	}
 
 	/* The steps are a list of disclosure rows (tapRow.css): a hairline between
@@ -495,13 +488,13 @@
 
 	.step.take {
 		border-bottom: 1px solid var(--color-border);
-		padding: 0.65rem 0;
+		padding: var(--space-3) 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.35rem;
-		color: var(--color-text-muted);
-		font-size: 0.85rem;
+		gap: var(--space-2);
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
 	}
 	.step.take .step-title { color: var(--color-text); font-weight: 600; }
 
@@ -509,30 +502,29 @@
 		width: 100%;
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-2);
 		color: var(--color-text);
-		font-size: 0.9rem;
+		font-size: var(--text-body);
 	}
-	.step.done:not(.open) .step-header { color: var(--color-text-muted); }
+	.step.done:not(.open) .step-header { color: var(--color-text-secondary); }
+	/* The step's number, or a tick once it is done. A square, not a circle: a
+	   filled circle is a status dot and nothing else, and this answers "which
+	   one". */
 	.step-marker {
 		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1.4em;
-		height: 1.4em;
-		border-radius: 50%;
-		background: var(--color-surface-2);
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-piece);
 		color: var(--color-accent);
-		font-size: 0.8rem;
+		font-size: var(--text-label);
 	}
-	.step.done .step-marker { background: var(--color-accent); color: var(--color-bg); }
+	.step.done .step-marker { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); }
 	.step-title { color: var(--color-accent); flex-shrink: 0; }
-	/* A shade up from the shared 0.6rem: in the tile grid the code sits among
-	   0.62rem chips, here it sits beside a 0.9rem step title and a 0.8rem
-	   marker, and at the shared size it read as a footnote to the row rather
-	   than a label on it. */
-	.step .track-code { font-size: 0.7rem; }
 	.step.done:not(.open) .step-title { color: var(--color-text); }
 	.step-summary {
 		flex: 1;
@@ -540,8 +532,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		color: var(--color-text-muted);
-		font-size: 0.85rem;
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
 	}
 	.step.take .step-summary { white-space: normal; }
 	/* Pushed to the far end whether or not a summary sits before it. */
@@ -550,20 +542,20 @@
 	.step-next {
 		display: flex;
 		justify-content: flex-end;
-		margin-top: 0.6rem;
+		margin-top: var(--space-3);
 	}
 
-	.field { display: flex; flex-direction: column; gap: 0.3rem; }
-	.hint { font-size: 0.75rem; color: var(--color-text-muted); }
+	.field { display: flex; flex-direction: column; gap: var(--space-1); }
+	.hint { font-size: var(--text-label); color: var(--color-text-secondary); }
 
 	textarea {
-		background: var(--color-surface-2); color: var(--color-text);
-		border: 1px solid var(--color-border-strong); border-radius: 4px;
-		padding: 0.4rem 0.5rem; font-size: 0.9rem;
+		background: var(--color-surface); color: var(--color-text);
+		border: 1px solid var(--color-border-control); border-radius: var(--radius-control);
+		padding: var(--space-2); font-size: var(--text-body);
 		font-family: inherit;
 	}
 
-	.footer-buttons { display: flex; gap: 0.6rem; justify-content: flex-end; }
+	.footer-buttons { display: flex; gap: var(--space-3); justify-content: flex-end; }
 
 	/* Disabled-but-tappable (style guide): the Claim button stays clickable
 	   past the point where `ready` is false so a tap can explain which steps

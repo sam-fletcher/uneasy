@@ -1,21 +1,28 @@
-/* The prologue choice pip — one object with two homes
-   (adr/PROLOGUE_UX_ROUND2_PLAN.md, decision 4). Import as a side effect
-   wherever a component needs .choice-pip.
+/* The prologue choice pip: a tile in miniature, one object with two homes
+   (docs/STYLE_GUIDE.md; the owner's ruling is in the private decisions, "Screens
+   outside a plan"). Import as a side effect wherever a component needs
+   .choice-pip.
 
-   Three gold discs are a player's three prologue choices. Unspent ones sit in
-   the turn card; spending one moves it down to the category header it was
-   spent on, where it draws solid again while the turn card's slot becomes a
-   ghost ring. Two components, literally the same disc — hence one definition
-   rather than a copy in each, which Session 3's spend transition also needs.
+   Three of these are a player's three prologue choices. Each choice claims a
+   tile, so the shape says what it is for: 12 by 8, with a piece's corner.
+   It is deep gold while the choice is held and hollow once it is spent, and a
+   spent choice still shows on the category header it was spent on, where it
+   draws solid again. Two components, literally the same object, hence one
+   definition rather than a copy in each.
 
-   It replaces both the muted "Your turns: X of 3" line (the smallest text on
-   the screen, carrying the most personal fact) and the `N open` counts, which
-   were identical on all three panels for most of a game. */
+   It is not a circle on purpose. A filled circle is a status dot and nothing
+   else ("new since you looked", "online"); a pip answers "how many" or "which
+   one", so it takes another shape. It differs from the standing strip's squares
+   (8 by 8) by its shape, and from the weight bars (3 wide, four of them) by its
+   width. */
 
 .choice-pip {
-	width: 9px;
-	height: 9px;
-	border-radius: var(--radius-dot);
+	width: 12px;
+	height: 8px;
+	/* A piece's corner, scaled to the size: half the piece radius (4px) is 2px,
+	   which keeps a 12 by 8 pip rectangular rather than a stadium. */
+	border-radius: calc(var(--radius-piece) / 2);
+	box-sizing: border-box;
 	background: var(--color-accent);
 	flex: none;
 }
@@ -26,14 +33,14 @@
 	border: 1px solid var(--color-border-control);
 }
 
-/* The spend (Session 3c): the pip the claim just used swells and hollows out,
-   the one beat that says the choice left the turn card for a category header.
-   It runs on the pip that is *becoming* spent, so it starts solid and ends in
-   the .spent look the class beside it holds statically — no jump at the end.
+/* The spend: the pip the claim just used swells and hollows out, the one beat
+   that says the choice left the status line for a category header. It runs on
+   the pip that is *becoming* spent, so it starts solid and ends in the .spent
+   look the class beside it holds statically, with no jump at the end.
 
-   Reduced motion (§3c): the animation goes, the change does not. Without it
-   the pip is already drawn hollow by .spent, which is the fact; the swell was
-   only ever the announcement. */
+   Reduced motion: the animation goes, the change does not. Without it the pip
+   is already drawn hollow by .spent, which is the fact; the swell was only ever
+   the announcement. */
 .choice-pip.spending {
 	animation: choice-pip-spend 700ms ease-out;
 }

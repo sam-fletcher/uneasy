@@ -38,11 +38,11 @@ describe('tableTitle: the Prologue', () => {
 	const steps: [PrologueRankingStep | null, string][] = [
 		[null, 'Prologue · Choosing'],
 		['declare_power', 'Prologue · Power ranking'],
-		['place_set_asides_power', 'Prologue · Power set-asides'],
+		['place_set_asides_power', 'Prologue · Power ranking'],
 		['declare_knowledge', 'Prologue · Knowledge ranking'],
-		['place_set_asides_knowledge', 'Prologue · Knowledge set-asides'],
+		['place_set_asides_knowledge', 'Prologue · Knowledge ranking'],
 		['declare_esteem', 'Prologue · Esteem ranking'],
-		['place_set_asides_esteem', 'Prologue · Esteem set-asides'],
+		['place_set_asides_esteem', 'Prologue · Esteem ranking'],
 		['closing', 'Prologue · Closing'],
 	];
 	it.each(steps)('step %s reads %s', (step, want) => {

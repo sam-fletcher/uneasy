@@ -1116,7 +1116,7 @@
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
 					{#if game.phase !== 'main_event' && phaseHeading}
-						<div class="phase-heading"><StepHeading heading={phaseHeading} /></div>
+						<div class="phase-heading" class:prologue={game.phase === 'prologue'}><StepHeading heading={phaseHeading} /></div>
 					{/if}
 				{/if}
 
@@ -1434,6 +1434,12 @@
 	.phase-heading {
 		flex: none;
 		padding: var(--space-2) var(--space-2) 0;
+	}
+	/* The Prologue pads its content 16px, so its heading takes the same 16px and
+	   shares a left edge with the first line under it. The other phases keep the
+	   stopgap padding until they are built (redesign-phase-screens). */
+	.phase-heading.prologue {
+		padding: var(--space-4) var(--space-4) 0;
 	}
 
 	/* Laws and Rumors: plain lists that scroll inside the column. */

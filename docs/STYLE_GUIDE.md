@@ -685,19 +685,20 @@ Reuse before writing new CSS — these live in
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
 | `DieMark.svelte` | the die, in place of the 🎲 emoji |
 | `NewDot.svelte` | the pale "new since you looked" dot |
-| `choicePip.css` | the prologue choice pip — one gold disc with two homes (turn card ↔ category header), plus the spend animation |
+| `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header) and the spend animation. Never round: a filled circle is a status dot |
 | `cornerBadge.css` | corner count badge on a glyph that is itself a count of secrets |
 | `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue claim). Carries its own reduced-motion guard |
 | `marginaliaTile.css` | **the** marginalia tile (`.m-tile`): a game piece, with the warm border, the piece corner and the raised surface. Torn is a line through faint words with a red line; an empty slot is a dashed outline |
 | `modalShell.css` | the sheet's scrim, close button and title, and the full-screen sheet variant; see Recipes |
 | `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue |
 | `statusText.css` | caption and error text (`.muted-text`, `.error-text`) and **the** status word (`.status-word`: small capitals in a colour, never a chip) |
-| `trackCode.css` | the prologue ranking track as three letters (`POW`/`KNO`/`EST`, and `ANY` dashed) — **the** way a track reaches the screen in a tight slot. Read the letters from `choosing.ts`'s `trackCode()`, never a literal |
+| `trackCode.css` | the prologue ranking track as three letters (`POW`/`KNO`/`EST`, and `ANY`), as plain small capitals with no box; `.take` is the take blue. **The** way a track reaches the screen in a tight slot. Read the letters from `choosing.ts`'s `trackCode()`, never a literal |
 | `ChecklistRow.svelte` | **the** checklist/disclosure row: glyph · title+subtitle · state word · caret-or-arrow, with an optional body. A `tapRow.css` row, so no box. Used by the lobby's *While you wait* and the prologue's closing stage; `action` picks the affordance (see the caret rule above) |
 | `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count, per-row `trailing` content and the lobby's invite chair |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, the lobby primer and the Shake-Up intro are all this one component — see **Local help** below |
-| `WeightMeter.svelte` | a prologue card's value as the house segmented meter (1–4). Takes the raw card value, never a pre-computed weight |
+| `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
+| `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock and the at-risk mark), `ConnectionNotice` (the strip that says the live connection is down, between the player row and the panes), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the marks it shares with its tab), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
 | `LogMark.svelte`† | the house SVG marks (14 chat-log families + `chat`, `clock`, `war`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
 
@@ -1135,6 +1136,42 @@ they hold almost no recipes of their own. What they do decide:
 box; `tests/e2e/shake_up.spec.ts`, `ending_vote.spec.ts` and `lobby_invite.spec.ts`
 read the painted result.
 
+### The Prologue
+
+Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStrip`,
+`TrackBoard`, `HandStrip`, `SetAsidePlacer` and `ClosingStage`) were built to the
+Round 8 boards. What they decide:
+
+- **One heading per screen, and the page draws it.** The who-line and the step
+  heading above the play area ("Choose a tile", "Spend ANY cards on Power",
+  "Order the unranked players on Power", "Get ready for the Main Event") come from
+  the `waitingOn` state `PrologueView` writes. Nothing inside draws a heading of
+  its own, and no line says the stage or whose move it is again: the title bar
+  names the stage ("Prologue · Power ranking"), the clocks on the player chips say
+  who has not finished.
+- **A screen is ordered by its decision.** The board and the rules (as shut
+  disclosures) come first, then the choice and its main button. Anything that
+  would not change what a player chooses goes under the button: the closing's
+  recap is an overview of the Main Event, so it sits below "I'm ready".
+- **Pieces keep their boxes; groups lose theirs.** A tile, a hand card and a
+  player on the board are pieces. The status line, the hand, the list of players
+  to order and the recap are space and hairlines. Selected is the bright-gold
+  border and nothing else (a tile you opened, a card you placed, the title you
+  chose).
+- **A pip is a tile in miniature.** `choicePip.css`. A filled circle is for
+  status dots ("new", "online") only; anything that answers "how many" or "which
+  one" takes another shape.
+- **A code is plain text.** On a tile, a slot you would take is the take blue with
+  the holder's shape after it; the category rows read "POW · KNO".
+- **The board** draws a player as a shape and a name in a piece, "none" as small
+  capitals, and the unranked players being ordered as a dashed outline at the rank
+  the list would give them (so the list carries names and arrows only).
+- **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
+  player with their assets by type and a ›, and Laws and Rumors as two › rows.
+
+`prologueScreens.test.ts` checks what these emit, and that no screen draws a
+heading; `tests/e2e/prologue_screens.spec.ts` reads the painted result.
+
 ## Motion & the deck
 
 **Reduced motion.** Every animation and transition needs a
@@ -1159,12 +1196,12 @@ and `cardGlyph.css` are gone — don't reintroduce them.
 
 **Three layers, three words for the wild.** The API says `heart` (and
 `CommittedHeart`, and `card_suit: 'H'`) — storage. The code says `wild`
-(`.track-code.wild`, `isWild()`, `SheetTrackProfile.wild`) — the concept, a
+(`SheetTrackProfile.wild`, `isWild()`) — the concept, a
 card with no track yet. The screen says **`ANY`** — the label. Each layer keeps
 its own word on purpose (`adr/PROLOGUE_UX_ROUND3_PLAN.md`, decision 2); don't
-rename one to match another. The dashed `.wild` class in particular belongs to
-a family — `StandingStrip`'s `.dummy` rank slots, `DifficultyMeter`'s
-`.seg.next` — that shares the dash, not the label.
+rename one to match another. (A code is plain text now, so the dashed `.wild`
+box it once wore is gone; the dash survives on the ranking board's marks for an
+ANY card, which have no word to read, and on `StandingStrip`'s `.dummy` slots.)
 
 **A code in a sentence needs different words than a code in a chip.** `ANY` is
 a real English word, so in running prose it parses as the quantifier before it

@@ -56,7 +56,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
   await sheetHeader(bobPage).click();
   await expect(alicePage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
   await expect(bobPage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
-  await expect(alicePage.getByText('0 of 6 chosen')).toBeVisible();
+  await expect(alicePage.getByText('0 of 6 tiles chosen')).toBeVisible();
   const assetsBefore = (await (await aliceCtx.request.get(`/api/tables/${game.id}/assets`)).json()).assets.length;
 
   const aliceGets = countTableGets(alicePage, game.id);
@@ -82,8 +82,8 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
   const claimedTile = (p: Page) => p.locator(`[data-tile-key="${tileKey}"].claimed`);
   await expect(claimedTile(alicePage)).toBeVisible();
   await expect(claimedTile(bobPage)).toBeVisible();
-  await expect(alicePage.getByText('1 of 6 chosen')).toBeVisible();
-  await expect(bobPage.getByText('1 of 6 chosen')).toBeVisible();
+  await expect(alicePage.getByText('1 of 6 tiles chosen')).toBeVisible();
+  await expect(bobPage.getByText('1 of 6 tiles chosen')).toBeVisible();
 
   // And both retinues hold the new assets — the sheet asset plus one per
   // card — which arrived as asset.created events, not a refetch. The header
