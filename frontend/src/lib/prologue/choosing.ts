@@ -75,10 +75,10 @@ export function trackLabel(suit: string): string {
  * Deliberately, the *identifiers* did not follow (Round 3, decision 2). `wild`
  * is the concept — a card with no track yet; `ANY` is the label that concept
  * wears on screen. Three layers, on purpose: the API says heart (storage), the
- * code says wild, the screen says ANY. So .track-code.wild, isWild(),
- * SheetTrackProfile.wild and friends keep their names, and the dashed class
- * still sits in the same family as StandingStrip's .dummy slots and
- * DifficultyMeter's .seg.next, which are not "any"-anything.
+ * code says wild, the screen says ANY. So SheetTrackProfile.wild and friends keep
+ * their names. (There was a dashed `.track-code.wild` box until the Round 8
+ * redesign made codes plain text: the word ANY says it, and the dash survives
+ * only on the board's marks for an ANY card, which have no word.)
  */
 export function trackCode(suit: string): string {
 	return SUIT_MEANINGS.find((m) => m.suit === suit)?.code ?? '';
@@ -173,7 +173,7 @@ export interface SpentChoices {
 	/** Choices spent on each sheet — the pips drawn on that category header.
 	 *  Sheets the viewer hasn't spent on are absent, not zero. */
 	bySheet: Map<PrologueSheetType, number>;
-	/** Choices spent in total. The turn card still holds `3 - total`. */
+	/** Choices spent in total. The status line's pips still hold `3 - total`. */
 	total: number;
 }
 
@@ -181,9 +181,9 @@ export interface SpentChoices {
  * Split the viewer's claims by category.
  *
  * Pips are one object with two homes (Round 2, decision 4): the ones you still
- * hold sit in the turn card, and spending one moves it down to the category
+ * hold sit in the status line, and spending one moves it down to the category
  * header you spent it on. Both readings come out of this single walk, so they
- * always add to three — a header pip that hadn't come out of the turn card
+ * always add to three — a header pip that hadn't come out of the status line
  * would break the whole conceit.
  *
  * It also kills the "one from each category" misread the three stacked panels

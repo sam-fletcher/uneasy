@@ -1,44 +1,34 @@
-/* tokens: not migrated */
-/* The ranking track as three letters — POW / KNO / EST, and ANY for the wild
-   heart. Import as a side effect wherever a component needs .track-code.
+/* The ranking track as three letters: POW / KNO / EST, and ANY for the wild
+   card. Import as a side effect wherever a component needs .track-code.
    The letters live in choosing.ts's SUIT_MEANINGS; read them through
    trackCode() rather than typing them.
 
-   Suits are retired from the prologue UI (adr/PROLOGUE_UX_ROUND2_PLAN.md,
-   decision 1): a suit was a strict alias for two facts the UI can just state,
-   and the two collided (♠ makes an artifact but raises Esteem), so a player
-   who learned one reading was actively misled about the other. The code is the
-   first syllable of the track's own name, which is why it needs no legend —
-   and the wild is ANY, the plain word for what the card does, for the same
-   reason (adr/PROLOGUE_UX_ROUND3_PLAN.md, decision 1; it was WLD until
-   2026-08-04, which abbreviated a term of art the app never says aloud and so
-   needed a legend line of its own).
+   PLAIN SMALL CAPITALS WITH NO BOX. A code on a Prologue tile used to sit in
+   its own bordered box, which is an inert chip inside a game piece: a box marks
+   something you can touch, and the tile is the piece and the only box. The same
+   goes for the category rows, which now read "POW · KNO". So a code is text.
 
-   The wild takes a dashed border rather than a glyph. It is not a track but a
-   track you haven't picked yet, so it borrows the app's existing
-   dashed-means-not-yet idiom (DifficultyMeter's .seg.next) — a picture for the
-   fourth member of a set of words would break the set and force a legend back
-   onto the page.
+   A slot you would TAKE from someone wears the take blue (.take) and is followed
+   by the holder's shape, so it doesn't rest on colour alone. ANY is no longer a
+   dashed box: it is the word, and the word says what it is (this replaces the
+   dashed "not a track yet" idiom for codes; the dashed frame survives only on
+   the board's marks for an ANY card, where there is no word to read).
 
-   The modifier is .wild, not .any, deliberately (Round 3, decision 2): `wild`
-   is the concept, ANY is the label it wears on screen, and this class sits in
-   the same dashed family as StandingStrip's .dummy rank slots and
-   DifficultyMeter's .seg.next — neither of which is "any"-anything. */
+   Suits are retired from the prologue UI. The code is the first syllable of the
+   track's own name, which is why it needs no legend; the wild is ANY, the plain
+   word for what the card does. */
 
 .track-code {
-	display: inline-flex;
-	align-items: center;
-	padding: 0 0.25rem;
-	border: 1px solid var(--color-border);
-	border-radius: 3px;
-	color: var(--color-text-muted);
-	font-size: 0.6rem;
+	display: inline;
+	color: var(--color-text-secondary);
+	font-size: var(--text-label);
 	font-weight: 600;
-	letter-spacing: 0.04em;
+	letter-spacing: 0.08em;
 	white-space: nowrap;
 	flex: none;
 }
 
-.track-code.wild {
-	border-style: dashed;
+/* A slot you would take: the blue that means "something to gain". */
+.track-code.take {
+	color: var(--color-highlight);
 }
