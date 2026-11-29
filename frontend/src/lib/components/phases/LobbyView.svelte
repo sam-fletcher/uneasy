@@ -276,10 +276,11 @@
 		     makes asynchronous play work. It is an explainer, so it is the one
 		     shared explainer row (the "?", the title in main text; its gold
 		     title went in Round 7, 2026-11-25: the "?" is what says it).
-		     No persistence either way. -->
+		     No persistence either way. 
+			 TODO: change the rules disclosure to open the Help panel instead. -->
 		<HelpDisclosure
-			title="Read the two-minute primer"
-			subtitle="New here? A skim is enough for now."
+			title="Skim the basic rules"
+			subtitle="Reopen it anytime from the top right."
 			id="lobby-primer-body"
 		>
 			<p class="primer-cue">
@@ -293,7 +294,7 @@
 		{#if pushChip}
 			<ChecklistRow
 				title="Turn on notifications"
-				subtitle="Turns might be days apart sometimes."
+				subtitle="Moves might be days apart."
 				glyph={bellGlyph}
 				action="expand"
 				id="lobby-push-body"

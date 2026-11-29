@@ -312,7 +312,7 @@ describe('LobbyView', () => {
 
 	it('titles the primer in main text, like every "how this works" row', () => {
 		const out = html(LobbyView, props([alice, bob], 2, false));
-		expect(out).toContain('Read the two-minute primer');
+		expect(out).toContain('Skim the basic rules');
 		// The row's title takes no tone: a tone colours a title, and this row has none.
 		expect(out).toContain('data-tone="default"');
 		expect(out).not.toMatch(/data-tone="(primary|blocker)"/);
@@ -332,7 +332,7 @@ describe('LobbyView', () => {
 
 	it('lists the three optional things to do while waiting', () => {
 		const body = text(html(LobbyView, props([alice, bob], 2, false)));
-		expect(body).toContain('Read the two-minute primer');
+		expect(body).toContain('Skim the basic rules');
 		expect(body).toContain('Adjust the tone of the game');
 	});
 });
