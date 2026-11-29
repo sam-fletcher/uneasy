@@ -125,7 +125,7 @@ describe('HelpDisclosure — the explainer row', () => {
 	it('passes defaultOpen through (the lobby primer)', () => {
 		const { body: html } = render(HelpDisclosure, {
 			props: {
-				title: 'Read the two-minute primer',
+				title: 'Skim the basic rules',
 				id: 'lobby-primer-body',
 				defaultOpen: true,
 				children: body(),
