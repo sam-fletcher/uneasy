@@ -10,6 +10,8 @@
       a warning     one or more of this player's assets is one tear from
                     destruction but still has an empty marginalia slot. No
                     number: the count is in the retinue, where it can be acted on.
+                    The page passes none once the game has ended: nothing can be
+                    broken after that, so the warning would point at nothing.
 
   The row spans the full width and never wraps: it scrolls sideways, with no
   scrollbar and a fade on whichever edge has more. At two and three columns

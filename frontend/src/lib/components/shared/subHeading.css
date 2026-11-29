@@ -1,0 +1,13 @@
+/* A sub-heading: a small deep-gold label (12px, uppercase, letter-spaced) that
+   names one part of a screen or a step ("The table", "Token pools"). It is the
+   label size's one documented heading job, so there is no sixth size. A screen's
+   one 18px heading is the table page's. Import as a side effect wherever a
+   component needs .sub-heading. */
+.sub-heading {
+	margin: 0;
+	color: var(--color-accent);
+	font-size: var(--text-label);
+	font-weight: inherit;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+}

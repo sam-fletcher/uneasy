@@ -128,39 +128,40 @@ describe('stepHeading', () => {
 import type { RowStateKind } from '$lib/api';
 import { mainEventWaitingOn } from './waitingOn';
 
+// true: names whoever the server says must act. false: nobody is owed anything.
+const HEADED: Record<RowStateKind, boolean> = {
+	phase_not_main_event: false,
+	await_dice_roll: true,
+	await_endgame_vote: true,
+	await_surrender_claim: true,
+	await_battle_cost: true,
+	await_main_character_choice: true,
+	await_delay_reveal: true,
+	plan_resolving: true,
+	plan_pending: true,
+	await_demand_counter: true,
+	await_demand_draft_pick: true,
+	await_demand_leverage: true,
+	await_demand_retarget: true,
+	await_plan_reaim: true,
+	await_festivity_guest_turn: true,
+	await_festivity_challenge_response: true,
+	await_duel_staking: true,
+	await_duel_bout: true,
+	await_take_consent: true,
+	await_question_answer: true,
+	liaise_resolving: true,
+	await_courtier_response: true,
+	await_introductions_marginalia: true,
+	await_chronicle_choices: true,
+	await_counter_propaganda: true,
+	finale_row_complete: false,
+	scene_active: true,
+	post_scene_action: true,
+	scene_setting: true,
+};
+
 describe('every row state the bar covered has a heading', () => {
-	// true: names whoever the server says must act. false: nobody is owed anything.
-	const HEADED: Record<RowStateKind, boolean> = {
-		phase_not_main_event: false,
-		await_dice_roll: true,
-		await_endgame_vote: true,
-		await_surrender_claim: true,
-		await_battle_cost: true,
-		await_main_character_choice: true,
-		await_delay_reveal: true,
-		plan_resolving: true,
-		plan_pending: true,
-		await_demand_counter: true,
-		await_demand_draft_pick: true,
-		await_demand_leverage: true,
-		await_demand_retarget: true,
-		await_plan_reaim: true,
-		await_festivity_guest_turn: true,
-		await_festivity_challenge_response: true,
-		await_duel_staking: true,
-		await_duel_bout: true,
-		await_take_consent: true,
-		await_question_answer: true,
-		liaise_resolving: true,
-		await_courtier_response: true,
-		await_introductions_marginalia: true,
-		await_chronicle_choices: true,
-		await_counter_propaganda: true,
-		finale_row_complete: false,
-		scene_active: true,
-		post_scene_action: true,
-		scene_setting: true,
-	};
 
 	for (const [kind, headed] of Object.entries(HEADED) as [RowStateKind, boolean][]) {
 		it(`${kind} ${headed ? 'is headed, with a step in it' : 'says nothing, because nobody is owed anything'}`, () => {
@@ -180,4 +181,34 @@ describe('every row state the bar covered has a heading', () => {
 			}
 		});
 	}
+});
+
+describe('a state with nobody owed', () => {
+	it('draws no heading, whatever step label it carries', () => {
+		// The Main Event produces exactly this whenever its acting set is empty (a plan
+		// between steps, a scene with no focus player yet, the vote once all have voted):
+		// a step label and nobody owed. That is a beat with nothing to ask, so nothing is drawn.
+		expect(stepHeading({ waitees: [], stepLabel: 'set the scene' }, 1, players)).toBeNull();
+		expect(stepHeading({ waitees: [] }, 1, players)).toBeNull();
+	});
+
+	for (const kind of Object.keys(HEADED) as RowStateKind[]) {
+		it(`${kind} with an empty acting set draws nothing`, () => {
+			const state = mainEventWaitingOn({
+				rowState: { kind, acting_player_ids: [] },
+				activeRoll: null,
+				maxRefresh: 1,
+				currentPlayerID: 1,
+			});
+			expect(stepHeading(state, 1, players), `${kind} drew a heading with nobody owed`).toBeNull();
+		});
+	}
+
+	it('draws its heading alone, with no who-line, only when the state says so', () => {
+		expect(stepHeading({ waitees: [], stepLabel: 'final standings', alone: true }, 1, players)).toEqual({
+			label: 'Final standings', yours: false, who: [], more: false, alone: true,
+		});
+		// `alone` with no label still has nothing to say.
+		expect(stepHeading({ waitees: [], alone: true }, 1, players)).toBeNull();
+	});
 });

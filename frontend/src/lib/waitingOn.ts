@@ -27,6 +27,11 @@ export type Waitee =
 export interface WaitingOnState {
 	waitees: Waitee[];
 	stepLabel?: string;
+	/** The screen waits on no one and still has something to say, so its heading is
+	 *  drawn with no who-line (the end's "Final standings"). Only a state that means
+	 *  this sets it: an empty `waitees` with a label is otherwise a beat with nothing
+	 *  to state (a plan whose acting set is momentarily empty), and draws no heading. */
+	alone?: boolean;
 }
 
 /** Everything the main-event derivation reads. All server-authoritative or
@@ -315,7 +320,7 @@ export function shakeUpWaitingOn(input: ShakeUpWaitingOnInput): WaitingOnState {
 			return { waitees: [player(openSpend.spend.player_id)], stepLabel: 'commit the spend' };
 		}
 		if (currentActor != null) {
-			return { waitees: [player(currentActor)], stepLabel: 'spend tokens' };
+			return { waitees: [player(currentActor)], stepLabel: 'spend a token' };
 		}
 		return { waitees: [] };
 	}

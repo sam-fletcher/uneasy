@@ -3,18 +3,23 @@
   to do* and *who else is here* — answered in that order.
 
   Rebuilt from adr/LOBBY_AND_CHECKLIST_PLAN.md D5 after a playtester joined a
-  table and could not tell what was expected of them. The answer is *nothing*,
-  so the page now says so out loud (the verdict), shows the table, and
-  offers three optional things to do while waiting. Order matters: the old
-  page led with the Join Code — a heading-weight invite tool aimed at someone
-  who by definition had already used the code — and buried the primer below
-  the fold.
+  table and could not tell what was expected of them. For a guest the answer is
+  *nothing*, so one sentence says so; the table and three optional things to do
+  while waiting follow. Order matters: the old page led with the Join Code, an
+  invite tool aimed at someone who by definition had already used the code, and
+  buried the primer below the fold.
 
   The facilitator gets the same top slot, filled with the one thing that IS
-  theirs to do: start the game. There is never both a verdict and a start
-  block.
+  theirs to do: start the game. There is never both a guest's sentence and a
+  start button.
 
-  Nothing here is framed. Each section is set apart by its heading and the gap
+  The screen draws no heading of its own. The table page draws the who-line and
+  the one heading above this view ("Gather the table" while one seat is filled,
+  then "Start the Prologue"), so what is left here is one sentence, the host's
+  button, and the table and the optional things under it (Round 8, "Screens
+  outside a plan" in the private decisions file).
+
+  Nothing here is framed. Each section is set apart by its small label and the gap
   around it, the seats are plain lines and the checklist rows are the house
   tappable row. Only what can be pressed has an outline: the main button, and the
   invite chair, a button that copies the join code.
@@ -22,6 +27,7 @@
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/statusText.css';
+	import '$lib/components/shared/subHeading.css';
 	import { startPrologue } from '$lib/api';
 	import type { Game, Player, PresenceMember } from '$lib/api';
 	import { getPushState, enablePush, onPushPermissionChange, type PushState } from '$lib/push';
@@ -75,9 +81,6 @@
 		seatsLeft === 0
 			? `${players.length} seated · table full`
 			: `${players.length} seated · room for ${seatsLeft} more`
-	);
-	const facilitatorName = $derived(
-		players.find((p) => p.is_facilitator)?.display_name ?? 'the facilitator'
 	);
 
 	// ── Join-code copy feedback ───────────────────────────────────────────────
@@ -204,36 +207,37 @@
 		<ErrorText message={error} />
 	{/if}
 
-	<!-- ── Verdict, or the facilitator's start block (D4) ─────────────────── -->
+	<!-- ── The one sentence, and the host's button (D4) ───────────────────── -->
+	<!-- The heading and who it is waiting on are the table page's; this says what
+	     to do about it. Three states, each its own sentence. The rule they state
+	     is the book's: once the Prologue starts the seats are fixed (startPrologue
+	     refuses a table under two players, and the lobby has no join after it). -->
 	<section class="verdict">
 		{#if isFacilitator}
-			<h2>Is everyone here?</h2>
 			<p class="verdict-text">
-				The table is waiting on you. 
-				Once you start the Prologue, no one else can join, so make sure everyone is here.
+				{#if canStart}
+					Once the Prologue starts no one else can join, so make sure everyone is here.
+				{:else}
+					Share the join code. You can start the Prologue once one more player has joined.
+				{/if}
 			</p>
 			<!-- Disabled-with-a-reason rather than hidden, mirroring the closing
-			     stage's Ready button: a control that vanishes teaches nothing. -->
+			     stage's Ready button: a control that vanishes teaches nothing. The
+			     reason is the sentence above it. -->
 			<button class="action-btn primary" onclick={advancePhase} disabled={!canStart || advancing}>
 				{advancing ? '…' : 'Start Prologue'}
 			</button>
-			{#if !canStart}
-				<p class="muted-text">One more player and you can begin.</p>
-			{/if}
 		{:else}
-			<h2>You're seated. Nothing to do yet.</h2>
-			<p class="verdict-text">
-				{facilitatorName} will start the game once everyone has arrived. 
-				No one can join after that, so chase up anyone missing.
-			</p>
+			<p class="verdict-text">No one can join once it starts, so chase up anyone missing.</p>
 		{/if}
 	</section>
 
 	<!-- ── The table ───────────────────────────────────────────────────────── -->
 	<section class="lobby-table">
-		<h3 class="section-heading">
-			The Table <span class="capacity">{capacityLine}</span>
-		</h3>
+		<div class="section-head">
+			<h3 class="sub-heading">The table</h3>
+			<span class="capacity">{capacityLine}</span>
+		</div>
 		<TableRoster {players} {members} {currentPlayerID} {waitingPlayerIDs}>
 			{#snippet inviteSeat()}
 				<!-- The join code is an empty chair, not a heading: it is addressed
@@ -263,7 +267,7 @@
 
 	<!-- ── While you wait ──────────────────────────────────────────────────── -->
 	<section class="while-you-wait">
-		<h3 class="section-heading">While you wait</h3>
+		<h3 class="sub-heading">While you wait</h3>
 
 		<!-- Shut on arrival (owner, 2026-08-16), reversing the plan's
 		     defaultOpen: the primer's body is a whole tabbed sub-panel, and
@@ -355,36 +359,30 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-4) var(--space-3);
+		/* The page's heading sits 16px in from each side, so the content does too.
+		   24 above it is the gap between blocks. */
+		padding: var(--space-5) var(--space-4) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;
 	}
 
 	/* ── Verdict ──────────────────────────────────────────────────────────── */
-	/* The step's heading, its words and, for the facilitator, its one main
-	   button, standing on the page where a framed card used to hold them. The
-	   facilitator's copy is the one thing here someone has to act on, and what
-	   says so is that it comes first and carries the only filled button on the
-	   screen. */
+	/* The step's words and, for the facilitator, its one main button, standing
+	   on the page where a framed card used to hold them. The facilitator's copy
+	   is the one thing here someone has to act on, and what says so is that it
+	   comes first and carries the only filled button on the screen. */
 	.verdict {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--space-3);
 		align-items: flex-start;
-	}
-	.verdict h2 {
-		margin: 0;
-		color: var(--color-accent);
-		font-size: var(--text-heading);
-		line-height: 1.3;
 	}
 	.verdict-text {
 		margin: 0;
 		font-size: var(--text-body);
-		line-height: 1.45;
+		line-height: 1.5;
 	}
-	.verdict .action-btn { margin-top: var(--space-1); }
 
 	/* ── Sections ─────────────────────────────────────────────────────────── */
 	.lobby-table,
@@ -393,14 +391,11 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.section-heading {
+	.section-head {
 		display: flex;
 		align-items: baseline;
 		flex-wrap: wrap;
 		gap: var(--space-2);
-		margin: 0;
-		color: var(--color-accent);
-		font-size: var(--text-heading);
 	}
 	.capacity {
 		color: var(--color-text-secondary);
@@ -456,7 +451,7 @@
 		font-family: var(--font-serif);
 		font-size: var(--text-label);
 		letter-spacing: normal;
-		color: var(--color-text-secondary);
+		color: var(--color-text-faint);
 	}
 	/* The result of pressing it, so it takes the success colour, beside its word. */
 	.invite-chair.copied .copy-hint { color: var(--color-success); }

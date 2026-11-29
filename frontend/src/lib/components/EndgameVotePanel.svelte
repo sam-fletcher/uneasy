@@ -21,8 +21,12 @@
 
   This is the first and only time a player sees this screen, so it explains
   itself in full: what is happening and why now, both modes in plain language
-  with their consequences, the running tally, who the table is still waiting on,
-  and the tie-break rule stated UP FRONT so a tie is never a surprise.
+  with their consequences, the running tally and the tie-break rule stated UP
+  FRONT so a tie is never a surprise.
+
+  The panel draws no heading and no list of who is still to vote: the step's
+  heading ("How will the game end?") and its who-line, above it, are both of those
+  (Round 8, "Screens outside a plan" in the private decisions file: say it once).
 -->
 <script lang="ts">
 	import '$lib/components/shared/statusText.css';
@@ -99,12 +103,12 @@
 	// one side and clause 3 cannot fire. Name it when Long Campaign ships.
 	const tieBreak = $derived.by(() => {
 		if (facilitatorID != null && facilitatorID === currentPlayerID) {
-			return 'If the vote ties, your side wins — ties go to the facilitator.';
+			return 'If the vote ties, your side wins: ties go to the facilitator.';
 		}
 		const name = players.find((p) => p.id === facilitatorID)?.display_name;
 		return name == null
 			? `If the vote ties, the facilitator's side wins.`
-			: `If the vote ties, ${name}'s side wins — ties go to the facilitator.`;
+			: `If the vote ties, ${name}'s side wins: ties go to the facilitator.`;
 	});
 
 	async function vote(mode: EndgameMode) {
@@ -128,11 +132,8 @@
 </script>
 
 <div class="endgame-vote">
-	<h3>How does the game end?</h3>
-
 	<p class="lede">
-		The public record is running out of rows — it's time to vote on how you want the game to end.
-		There is also a third option — play another 13 rows — but it's not available yet. Submit Feedback if you want it to be.
+		The public record is running out of rows, so it's time to vote on how the game ends.
 	</p>
 
 	<div class="modes" role="group" aria-label="Ending modes">
@@ -161,46 +162,28 @@
 	{#if actionError}<ErrorText message={actionError} />{/if}
 	{#if loadError}<ErrorText message={loadError} />{/if}
 
-	<!-- Where the vote stands, apart from the two endings above it. -->
-	<div class="standing">
-		<p class="tally" role="status">
-			{summary.votedCount} of {summary.seatedCount} votes in.
-			{#if summary.iOwe}
-				Yours is one of the ones missing — pick one.
-			{:else if summary.myMode}
-				You may change your vote until the last one lands.
-			{/if}
-		</p>
-
-		{#if summary.pendingNames.length > 0}
-			<p class="muted-text">
-				Still waiting on {summary.pendingNames.join(', ')}.
-			</p>
-		{/if}
-
-		<p class="muted-text">{tieBreak}</p>
-	</div>
+	<!-- Where the vote stands and the rule for a tie, apart from the two endings
+	     above it. Who still owes a vote is the who-line's, so it isn't repeated. -->
+	<!-- Only the tally is a live region: every vote changes it, and re-reading the
+	     rules after it each time would be noise. -->
+	<p class="standing">
+		<span role="status">{summary.votedCount} of {summary.seatedCount} votes in.</span>{' '}{#if summary.myMode}You may change your vote until the last one lands.{' '}{/if}{tieBreak}
+	</p>
 </div>
 
 <style>
-	/* Set out by its heading and the gaps, with no frame. The side padding is the
-	   panel's own because the play column gives its content none. */
+	/* Set out by the gaps, with no frame, and no side padding of its own: it sits
+	   in the Main Event's step column, under that step's heading, so it shares the
+	   heading's left edge. 24 between blocks, as on every screen outside a plan. */
 	.endgame-vote {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
-		padding: var(--space-4) var(--space-3);
-	}
-	h3 {
-		margin: 0;
-		font-family: var(--font-serif);
-		font-size: var(--text-heading);
-		color: var(--color-accent);
+		gap: var(--space-5);
 	}
 	.lede {
 		margin: 0;
 		font-size: var(--text-body);
-		line-height: 1.4;
+		line-height: 1.5;
 	}
 
 	/* Always one column. The phase column is phone-width at every viewport
@@ -230,7 +213,7 @@
 	.mode-count {
 		font-size: var(--text-small);
 		font-variant-numeric: tabular-nums;
-		color: var(--color-text-secondary);
+		color: var(--color-text-faint);
 	}
 
 	.mode-text {
@@ -249,17 +232,11 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* A wider gap above than inside, so the tally reads as its own block and not
-	   as the last ending's third paragraph. */
+	/* The tally and the tie-break are one small paragraph. */
 	.standing {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
-	}
-	.tally {
 		margin: 0;
-		font-size: var(--text-body);
-		line-height: 1.4;
+		font-size: var(--text-small);
+		line-height: 1.5;
+		color: var(--color-text-secondary);
 	}
 </style>

@@ -414,7 +414,9 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
   Mar:** the server stores "make" when either ends, but the book gives neither one. A test pins it.
 - **Rankings** are marked by a row of small scallops either side of the podium (`LogMark`
   `ranking`, deep gold), after rows 4, 8 and 12. **The Shake-Up row** draws the house burst
-  (`LogMark` `shake_up`), faint until the Shake-Up is under way; its three pips appear only then.
+  (`LogMark` `shake_up`), faint until the Shake-Up is under way; its three E / K / P pips appear only
+  then. A pip is a 20px square with a piece's corner (`--radius-piece`), not a circle: done is filled,
+  the act in play is outlined in gold, the rest are quiet.
 - **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show, with
   one line saying when play starts.
 
@@ -648,8 +650,7 @@ Rules:
   **Roles are named, not worn.** A player's role never rides on their seat as
   a title — the roster carries identity and state (colour, **You**, online,
   waiting-on) and nothing else. Say the role in the sentence where it has a
-  consequence instead: the lobby's verdict ("alice will start the game once
-  everyone has arrived") and the ending vote's tie-break ("If the vote ties,
+  consequence instead: the lobby's who-line ("Waiting on alice") and the ending vote's tie-break ("If the vote ties,
   alice's side wins"). The facilitator tag was removed from `TableRoster` on
   2026-08-16 under this rule — `is_facilitator` gates exactly one visible
   control (Start Prologue) and breaks ending-vote ties, both of which already
@@ -685,6 +686,7 @@ Reuse before writing new CSS — these live in
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
 | `DieMark.svelte` | the die, in place of the 🎲 emoji |
 | `NewDot.svelte` | the pale "new since you looked" dot |
+| `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's |
 | `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header) and the spend animation. Never round: a filled circle is a status dot |
 | `cornerBadge.css` | corner count badge on a glyph that is itself a count of secrets |
 | `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue claim). Carries its own reduced-motion guard |
@@ -1087,18 +1089,39 @@ rule here applies the recipes above to a screen that has no game in it.
 - **The update banner keeps its tint,** the one tinted strip in the app. Its
   token is the sunken surface, pending the question in `docs/work/questions/`.
 
-### The lobby, the Shake-Up and the end of the game
+### The lobby, the Shake-Up, the ending vote and the end
 
 Four files (`phases/LobbyView`, `phases/ShakeUpView`, `phases/EndedView` and
-`EndgameVotePanel`) were migrated by building them from the pieces above, so
-they hold almost no recipes of their own. What they do decide:
+`EndgameVotePanel`) were built to the Round 8 boards from the pieces above, so
+they hold almost no recipes of their own. What they decide:
 
-- **Steps are set out by their headings and gaps.** The lobby's verdict, the open
-  spend, the announce form, the ending vote and the standings have no outline and
-  no fill. Sections sit 24px apart and a section's own parts 8–12px, so the
-  spacing alone says what belongs together. An outline appears only on what can be
-  pressed (buttons, chips, the invite chair, an input) and on game pieces (asset
-  cards, a note to tear).
+- **One heading per screen, and the page draws it.** The who-line and the step
+  heading above the play area come from the `waitingOn` state: "Gather the table"
+  under "Waiting on 1 more player", then "Start the Prologue"; "Roll for tokens",
+  "Spend a token", "React to the spend", "Commit the spend"; "How will the game
+  end?" (the Main Event's own heading, above the vote); and "Final standings" with
+  **no** who-line, because the game waits on nobody (`stepHeading` returns a heading
+  with `alone` set when there is a step label and no one owed). Nothing inside draws
+  a deep-gold 18px line of its own: the lobby's "The table" and "While you wait" and
+  the Shake-Up's "Token pools" are 12px sub-headings. A test fails an 18px heading in
+  any of the four files.
+- **Say it once.** Cover the title bar and the heading: the vote has no "Still
+  waiting on" line, the Shake-Up no "Your tokens: N" (the pools show it) and the act
+  track no step word.
+- **The page's heading and its content share a left edge.** `.phase-heading` is 16px
+  from the sides for every phase the page heads (lobby, Prologue, Shake-Up, end), and
+  each of those views pads its content 16px, with 24px above the first block. The Main
+  Event draws its own heading inside its own 8px padding, so the ending vote, which
+  sits in it, has no side padding of its own and shares that heading's edge.
+- **A screen is ordered by its decision.** The Shake-Up runs the act track, then "About
+  the Shake-Up" and "What can happen?" (both shut, even in the first act), then the token
+  pools, then the step and its main button. The lobby's one sentence and the host's button
+  come before the table and the optional things.
+- **Steps are set out by their gaps.** The open spend, the announce form, the ending
+  vote and the standings have no outline and no fill. Sections sit 24px apart and a
+  section's own parts 8–12px. An outline appears only on what can be pressed
+  (buttons, chips, the invite chair, an input) and on game pieces (asset cards, a
+  note to tear).
 - **A vote is chips.** The ending's two endings and the Shake-Up's options and
   titles are `<Chip>`s; the one picked is the bright gold border and nothing
   else. A choice that needs a paragraph keeps the chip short and puts the
@@ -1108,29 +1131,37 @@ they hold almost no recipes of their own. What they do decide:
   game-piece selected state on an `.m-tile` button: the bright gold border (the
   second pixel an inset shadow, so picking never moves it) and the success tick
   in bright gold.
-- **Buttons that act on the spot have no main one.** Raise, lower and let it
-  stand each do their work when pressed, so all three are secondary buttons.
-  The main button is for the step's committing action (Announce, Commit, Pay, or
-  Abandon when it is the only way on). The lower button at the cost floor is
-  `aria-disabled`, which greys it and leaves it pressable to say why.
+- **Buttons that act on the spot have no main one.** Raise, Lower and Let it
+  stand each do their work when pressed, so all three are secondary buttons on one
+  line, stretched to one height. Their labels never change (a pressed "Let it stand" greys
+  instead of becoming "You let it stand", which wraps at 109px and grows the row). The
+  main button is for the step's committing action (Announce, Commit, Pay, or
+  Abandon when it is the only way on). The Lower button at the cost floor is
+  `aria-disabled`, which greys it and leaves it pressable to say why. **What a reaction
+  costs is said once, above the buttons:** each token a reactor spends moves the cost by
+  one (ADR-008 §1: any number of tokens, one step each, none refunded), so the choice's
+  price is stated before the choice. The announce line says the same ("each raising or
+  lowering the cost by one"), not "by one" alone, which reads as a cap.
 - **A cost to weigh is a notice.** A raised cost is a warning `Notice`, a forced
   abandonment a danger one, and the floor's reason a live warning one: a mark and
   coloured words, never a tinted strip.
 - **The token pools are `TableRoster`.** One line per player in turn order, the
   count as `trailing`, and the clock on whoever the game is waiting on (the same
   set the player row marks), so there are no player-coloured pills with a count.
+  Names are body size, as the boards draw them.
 - **The acts are a track, not three boxes.** Esteem, Knowledge and Power sit on a
-  line; the one in play is deep gold with a 2px gold line under it, and its step
-  ("Rolling", "Spending") is a status word beneath. Finished acts go faint. The
-  step's name is the signal that doesn't rely on colour.
+  line; the one in play is deep gold with a 2px gold line under it, a finished act is
+  faint with a tick after it (so "done" doesn't rest on colour), and the ones to come
+  are plain. The track names no step: the heading says it.
 - **The invite chair is a control in a list of plain lines.** A dashed 44px box
   (neutral control border, control corner) holding the label, the code as plain
   mono text and "copy", which turns to "Copied!" in the success colour. The dash
   is the house "not filled in yet" line; a seat shape would be a lie.
-- **Standings are stacked lists.** Each track is a small label with a rule and a
-  row per player: rank, the player's shape, their name in their colour. They are
-  not set in three columns because a third of a phone has room for about eight
-  letters of a name.
+- **The end is the Prologue's recap.** `EndedView` is one line of thanks and
+  `shared/StandingsRecap` with the final board: every player at their real place, the
+  dummies' ranks empty, nothing sorted by total and nothing renumbered. The at-risk
+  triangle leaves the player chips once the game has ended (the page passes no counts),
+  because nothing can be broken after that.
 
 `lobbyShakeupEnd.test.ts` checks what these emit and that none of them draws a
 box; `tests/e2e/shake_up.spec.ts`, `ending_vote.spec.ts` and `lobby_invite.spec.ts`

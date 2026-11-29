@@ -374,9 +374,11 @@
 
 	.shakeup-pips { display: flex; gap: var(--space-1); margin-left: auto; }
 
-	/* A pip is a status dot with an initial in it: the one circle this list is
-	   allowed. Done is filled, the one in play is outlined in gold, the rest are
-	   quiet. Nothing fades with opacity, which would take words under their floor. */
+	/* A pip is a small piece with an initial in it: 20px square with a piece's
+	   corner, not a circle, because a filled circle is a status dot and nothing
+	   else ("new since you looked", "online") and a pip answers "which one". Done
+	   is filled, the one in play is outlined in gold, the rest are quiet. Nothing
+	   fades with opacity, which would take words under their floor. */
 	.pip {
 		display: inline-flex;
 		align-items: center;
@@ -385,7 +387,7 @@
 		width: 20px;
 		height: 20px;
 		flex: none;
-		border-radius: var(--radius-dot);
+		border-radius: var(--radius-piece);
 		border: 1px solid var(--color-border-control);
 		font-size: var(--text-label);
 		font-weight: 600;

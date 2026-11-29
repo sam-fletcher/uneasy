@@ -14,8 +14,16 @@
       token-holding player has reacted — to lock in the final cost and
       trigger the mechanical effect.
 
+  Headings (Round 8, "Screens outside a plan" in the private decisions file):
+  the screen draws none. The table page draws the who-line and the one heading
+  above it ("Roll for tokens", "Spend a token", "React to the spend", "Commit the
+  spend"), so the step's own headings, "Shake-Up" and "Your tokens: N" are gone:
+  each said what the title bar, the heading or the token pools already say. The
+  order is the decision's: the act track, then the two explainers (both shut),
+  then the token pools, then the step and its main button.
+
   Looks (the redesign): nothing is framed. The acts, the token pools and each
-  step are set apart by headings and gaps, and only what a player can press has
+  step are set apart by small labels and gaps, and only what a player can press has
   an outline. The options and the titles are choices, so they are chips (the
   house chip, the one picked in bright gold) and the notes to tear are small
   game pieces; the pay, commit, abandon and react buttons are the house
@@ -26,6 +34,7 @@
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/statusText.css';
+	import '$lib/components/shared/subHeading.css';
 	import '$lib/components/shared/marginaliaTile.css';
 	import '../plans/planPanel.css';
 	import { onMount, onDestroy } from 'svelte';
@@ -153,14 +162,10 @@
 	const currentCategoryIndex = $derived(
 		CATEGORIES.indexOf((game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number])
 	);
-	const stepLabel = $derived(
-		game.shake_up_step === 1 ? 'Rolling' : game.shake_up_step === 2 ? 'Spending' : '—'
-	);
-
-	// Phase intro: open by default only in the first act. HelpDisclosure's
-	// `defaultOpen` is a one-shot seed (like Buffet's `open` prop /
-	// AssetCardSelectable's `defaultExpanded`) — once the player toggles it,
-	// their choice sticks even as the category advances.
+	// Both explainers ("About the Shake-Up" and "What can happen?") start shut in
+	// every act, the first included: a shut disclosure costs one row, so the rules
+	// are offered above the choice without pushing it down, and the owner wants a
+	// player to be able to read them before deciding.
 
 	// Read-only reference of every option across all three acts (Buffet).
 	// Wording follows SHAKEUP_RULES.md's "List of Options" verbatim.
@@ -379,9 +384,7 @@
 	// guard, since base_cost is always 1.
 	const extra = $derived(openSpend ? Math.max(runningCost - openSpend.spend.base_cost, 0) : 0);
 	const affordable = $derived(myTokens >= extra);
-	const pendingReactorIDs = $derived(openSpend?.pending_reactor_ids ?? []);
 	const commitReady = $derived(openSpend?.commit_ready ?? true);
-	const pendingReactorNames = $derived(pendingReactorIDs.map(playerName));
 	const myPassed = $derived(
 		currentPlayerID != null && (openSpend?.passes ?? []).some(p => p.player_id === currentPlayerID)
 	);
@@ -424,52 +427,51 @@
 </script>
 
 <div class="shake-up">
-	<header>
-		<h2>Shake-Up</h2>
-		<!-- The three acts as a track, not three boxes: the one in play is deep gold
-		     with a gold line under it and names its step; the finished ones go
-		     faint. Nothing here is pressable, so nothing is outlined. -->
-		<ol class="act-tracker" role="list" aria-label="Shake-Up acts">
-			{#each CATEGORIES as cat (cat)}
-				<li
-					class="act"
-					class:current={cat === game.shake_up_category}
-					class:done={CATEGORIES.indexOf(cat) < currentCategoryIndex}
-					aria-current={cat === game.shake_up_category ? 'step' : undefined}
-				>
-					<span class="act-name">{CATEGORY_LABELS[cat]}</span>
-					{#if cat === game.shake_up_category}
-						<span class="status-word">{stepLabel}</span>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-		<p class="state">Your tokens: <span class="num">{myTokens}</span></p>
-	</header>
+	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
+	     gold line under it; a finished one is faint and carries a tick, so "done"
+	     doesn't rest on colour; the ones to come are plain. The step is the
+	     heading's to say, so the track names none. Nothing here is pressable, so
+	     nothing is outlined. -->
+	<ol class="act-tracker" role="list" aria-label="Shake-Up acts">
+		{#each CATEGORIES as cat (cat)}
+			{@const done = CATEGORIES.indexOf(cat) < currentCategoryIndex}
+			<li
+				class="act"
+				class:current={cat === game.shake_up_category}
+				class:done
+				aria-current={cat === game.shake_up_category ? 'step' : undefined}
+			>
+				<span class="act-name">{CATEGORY_LABELS[cat]}</span>
+				{#if done}
+					<svg class="act-tick" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done">
+						<path d="M5 12.5l4.5 4.5L19 7.5" />
+					</svg>
+				{/if}
+			</li>
+		{/each}
+	</ol>
 
-	<HelpDisclosure
-		title="About the Shake-Up"
-		id="shake-up-intro"
-		defaultOpen={game.shake_up_category === 'esteem'}
-	>
-		<p class="intro-text">
-			This is the finale. Over three acts — Esteem, then Knowledge, then
-			Power — each player rolls to earn tokens, then spends them in turn
-			to take, break, rise, and claim. Take stock of everything that's
-			happened over the last thirteen rows of the public record, and
-			embrace this last moment: once Power is settled, the game ends.
-		</p>
-	</HelpDisclosure>
+	<!-- The rules, above the choice they bear on. Both shut; one list, so the line
+	     between them is the rows' own. -->
+	<div class="explainers">
+		<HelpDisclosure title="About the Shake-Up" id="shake-up-intro">
+			<p class="intro-text">
+				This is the finale. Over three acts — Esteem, then Knowledge, then
+				Power — each player rolls to earn tokens, then spends them in turn
+				to take, break, rise, and claim. Take stock of everything that's
+				happened over the last thirteen rows of the public record, and
+				embrace this last moment: once Power is settled, the game ends.
+			</p>
+		</HelpDisclosure>
+		<Buffet tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
+	</div>
 
-	<!-- Load errors sit up here with the header: they explain the state below
-	     being stale. The action slot is further down, under the spend
-	     controls. -->
+	<!-- Load errors explain the state below being stale. The action slot is
+	     further down, under the spend controls. -->
 	{#if loadError}<ErrorText message={loadError} />{/if}
 
-	<Buffet tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
-
 	<section class="tokens-panel">
-		<h3>Token pools</h3>
+		<h3 class="sub-heading">Token pools</h3>
 		<!-- Turn order is reverse rank — lowest status first. The clock is on whoever
 		     the game is waiting on (bright gold on you). -->
 		<TableRoster players={turnPlayers} {currentPlayerID} {waitingPlayerIDs}>
@@ -481,7 +483,6 @@
 
 	{#if game.shake_up_step === 1}
 		<section class="step rolling-section">
-			<h3>Rolling for {game.shake_up_category ?? 'this category'}</h3>
 			<p class="muted-text">Each distinct die face earns one token.</p>
 			{#if activeRoll}
 				<DiceRollPanel
@@ -503,10 +504,9 @@
 	{:else if game.shake_up_step === 2}
 		{#if openSpend}
 			<section class="step spend-panel">
-				<h3>Open spend</h3>
 				<p class="spend-phrase">
 					<PlayerName {players} id={openSpend.spend.player_id} />
-					announced: {spendPhrase}
+					announced: {spendPhrase}.
 				</p>
 				{#if spendTargetAsset}
 					<AssetCardSelectable
@@ -518,9 +518,12 @@
 					/>
 				{/if}
 				<p class="muted-text">
-					Base cost {openSpend.spend.base_cost} · running cost: <span class="num">{runningCost}</span>
-					{#if adjustmentTotal !== 0}
-						({adjustmentTotal > 0 ? '+' : ''}{adjustmentTotal} so far)
+					Cost: <span class="num">{runningCost}</span> token{runningCost === 1 ? '' : 's'}.
+					<!-- Each token a reactor spends moves the cost by one, and costs them that
+					     token (ADR-008 §1, the book's Shake-Up step 2): what a reaction costs bears
+					     on whether to make one, so it is said here, above the buttons. -->
+					{#if !isMySpend && myTokens > 0}
+						Each token of yours you spend raises or lowers it by one: raise it to make <PlayerName {players} id={openSpend.spend.player_id} /> pay more, lower it to help, or let it stand.
 					{/if}
 				</p>
 				{#if openSpend.adjustments.length > 0}
@@ -536,9 +539,7 @@
 
 				{#if isMySpend}
 					{#if !commitReady}
-						<p class="muted-text">
-							Others can still react — waiting on {pendingReactorNames.join(', ')} to react.
-						</p>
+						<!-- Nothing to say: who the table is waiting on is the who-line's. -->
 					{:else if extra === 0}
 						<div class="adjust-buttons">
 							<button class="action-btn primary" disabled={busy} onclick={() => commit()}>
@@ -579,20 +580,30 @@
 				{:else if myTokens > 0}
 					<!-- Three ways to react. Each one acts the moment it is pressed, so
 					     they are buttons, not a choice that waits for a second tap, and
-					     none is the main one. The cost-floor button greys out through
-					     aria-disabled (and stays pressable, to say why). -->
-					<div class="adjust-buttons">
-						<button class="action-btn secondary" disabled={busy} onclick={() => adjust(1)}>+1 (costs you 1 token)</button>
+					     none is the main one. They are worded as the board draws them
+					     (Raise, Lower, Let it stand); what a reaction costs the reactor is
+					     said once, in the line above, and again in each button's accessible
+					     name. The cost-floor button greys out through aria-disabled (and
+					     stays pressable, to say why). -->
+					<div class="react-buttons">
+						<button class="action-btn secondary" disabled={busy} aria-label="Raise the cost by 1, costs you 1 token" onclick={() => adjust(1)}>Raise</button>
 						<button
 							class="action-btn secondary"
 							disabled={busy}
 							aria-disabled={atCostFloor}
+							aria-label="Lower the cost by 1, costs you 1 token"
 							title={atCostFloor ? "The cost can't go below 1 token" : undefined}
 							onclick={onReduceClick}
-						>−1 (costs you 1 token)</button>
-						<button class="action-btn secondary" disabled={busy || myPassed} onclick={pass}>
-							{myPassed ? 'You let it stand' : 'Let it stand'}
-						</button>
+						>Lower</button>
+						<!-- The label never changes, so the row keeps one height: once you have
+						     let it stand the button greys (nothing left to do) and its accessible
+						     name says so. A longer label ("You let it stand") wraps at 109px. -->
+						<button
+							class="action-btn secondary"
+							disabled={busy || myPassed}
+							aria-label={myPassed ? 'You let it stand' : undefined}
+							onclick={pass}
+						>Let it stand</button>
 					</div>
 					{#if reduceBlockedReason}
 						<Notice tone="warning" live>{reduceBlockedReason}</Notice>
@@ -603,24 +614,26 @@
 			</section>
 		{:else if isMyTurn}
 			<section class="step">
-				<h3>Announce a spend</h3>
 				<div class="announce-form">
-					<FormField label="Option">
-						<div class="su-chip-row">
-							{#each options as opt}
-								<Chip
-									selected={pickedOption === opt.Key}
-									onclick={() => {
-										pickedOption = pickedOption === opt.Key ? '' : opt.Key;
-										pickedAssetID = '';
-										pickedMarginaliaID = '';
-										pickedTitleID = '';
-										titleFlavor = '';
-									}}
-								>{opt.Description}</Chip>
-							{/each}
-						</div>
-					</FormField>
+					<p class="muted-text">
+						<!-- Book, Shake-Up step 2: each option costs one token; others may spend any
+						     number of their own tokens to adjust the cost by one each (ADR-008 §1). -->
+						Pick one option. It costs one token. Others may spend tokens of their own before you commit, each raising or lowering the cost by one.
+					</p>
+					<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
+						{#each options as opt}
+							<Chip
+								selected={pickedOption === opt.Key}
+								onclick={() => {
+									pickedOption = pickedOption === opt.Key ? '' : opt.Key;
+									pickedAssetID = '';
+									pickedMarginaliaID = '';
+									pickedTitleID = '';
+									titleFlavor = '';
+								}}
+							>{opt.Description.replace(/\.$/, '')}</Chip>
+						{/each}
+					</div>
 					{#if pickedOptionInfo?.NeedsAsset}
 						<CardPicker
 							label="Target asset"
@@ -708,15 +721,13 @@
 						{/if}
 					{/if}
 					<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
-						{busy ? '…' : 'Announce (cost 1 token)'}
+						{busy ? '…' : 'Announce'}
 					</button>
 				</div>
 			</section>
 		{:else if myTokens > 0}
-			<p class="muted-text">
-				It's not your turn yet — waiting on <PlayerName {players} id={currentActor} /> to spend.
-				Players take turns in reverse-rank order (lowest status first).
-			</p>
+			<!-- Whose turn it is is the who-line's; the rule behind the order is not. -->
+			<p class="muted-text">Players take turns in reverse rank, lowest status first.</p>
 		{:else}
 			<p class="muted-text">You have no tokens. The category advances when everyone is at zero.</p>
 		{/if}
@@ -730,33 +741,19 @@
 </div>
 
 <style>
-	/* A column of sections with no frames: a heading, then what it holds, with
-	   24px between sections and 8–12px inside one. The side padding is the
-	   view's own, since the play column gives its content none. */
+	/* A column of sections with no frames: what it holds, with 24px between
+	   sections and 8–12px inside one. The side padding is the view's own, since
+	   the play column gives its content none; 16px, so the content shares a left
+	   edge with the page's heading above it, and 24 above is the gap between the
+	   heading and the first block. */
 	.shake-up {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
-		padding: var(--space-4) var(--space-3);
+		padding: var(--space-5) var(--space-4) var(--space-4);
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-	}
-	.shake-up h2,
-	.shake-up h3 {
-		margin: 0;
-		color: var(--color-accent);
-		font-size: var(--text-heading);
-	}
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-	.state {
-		margin: 0;
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
 	}
 	/* A value read off the page, in the main colour so it stands out from the
 	   secondary words around it, at regular weight like every other value. */
@@ -766,31 +763,41 @@
 	}
 
 	/* Act tracker: Esteem, Knowledge, Power as three cells on a track. The one in
-	   play is deep gold with a gold line under it and its step named beneath
-	   (the words are the signal that doesn't depend on colour). */
+	   play is deep gold with a 2px gold line under it; a finished one is faint
+	   with a tick after it (so it doesn't depend on colour) and the ones to come
+	   are plain. The line is 1px on the others and the cells sit at the top, so
+	   the track is as tall as the cell in play and never moves as the acts pass. */
 	.act-tracker {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		display: flex;
+		align-items: flex-start;
 		gap: var(--space-2);
 	}
 	.act {
+		flex: 1;
+		min-width: 0;
 		display: flex;
-		flex-direction: column;
+		align-items: center;
 		gap: var(--space-1);
 		padding-bottom: var(--space-2);
-		border-bottom: 2px solid var(--color-border);
+		border-bottom: 1px solid var(--color-border);
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 	}
 	.act.done { color: var(--color-text-faint); }
 	.act.current {
-		border-bottom-color: var(--color-accent);
+		border-bottom: 2px solid var(--color-accent);
 		color: var(--color-accent);
 	}
-	.act.current .status-word { color: inherit; }
+	.act-tick { flex: none; }
+
+	/* The two explainers are one list of rows: each row's line is its own. */
+	.explainers {
+		display: flex;
+		flex-direction: column;
+	}
 
 	.intro-text {
 		margin: 0;
@@ -902,4 +909,15 @@
 		color: var(--color-text-secondary);
 	}
 	.adjust-buttons { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+	/* Raise, Lower and Let it stand share the line, so the three read as the
+	   choice they are. */
+	.react-buttons { display: flex; gap: var(--space-2); }
+	/* .action-btn aligns itself to the start, which would let a button that wraps
+	   (a narrow phone) differ in height from its neighbours; here they stretch. */
+	.react-buttons .action-btn {
+		flex: 1;
+		min-width: 0;
+		align-self: stretch;
+		padding-inline: var(--space-2);
+	}
 </style>

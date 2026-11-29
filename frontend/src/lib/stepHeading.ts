@@ -36,6 +36,9 @@ export interface StepHeading {
 	who: WhoPart[];
 	/** More players are owed than are named ("and others"). */
 	more: boolean;
+	/** The state waits on no one and names its step anyway (the end's "Final
+	 *  standings"): the heading stands alone, with no who-line above it. */
+	alone?: boolean;
 }
 
 /** At most this many PLAYERS are named; the rest become "and others". */
@@ -46,7 +49,8 @@ export const capitalise = (s: string): string => (s ? s.charAt(0).toUpperCase() 
 /**
  * The heading for the step the game is on, or null when it is waiting on no
  * one (a beat the server ends by itself) — a step with nothing asked of anyone
- * has no "current ask" to state.
+ * has no "current ask" to state. The one exception is a state that sets `alone`
+ * (the end's "Final standings"): its heading stands alone, with no who-line.
  *
  * When the viewer is among the waitees the line is theirs ("Your move") and
  * names the others owed beside them ("· also alice"): the heading must be
@@ -59,7 +63,15 @@ export function stepHeading(
 	players: Player[],
 ): StepHeading | null {
 	const waitees = state.waitees;
-	if (waitees.length === 0) return null;
+	if (waitees.length === 0) {
+		// Nobody owed is usually a beat the server ends by itself, with nothing to
+		// state (the Main Event produces it whenever its acting set is empty, with a
+		// step label still set). Only a state that says so (`alone`: the end's "Final
+		// standings") draws its heading with no who-line.
+		return state.alone && state.stepLabel
+			? { label: capitalise(state.stepLabel), yours: false, who: [], more: false, alone: true }
+			: null;
+	}
 
 	const everyone = waitees.some(w => w.kind === 'everyone');
 	const me = currentPlayerID != null

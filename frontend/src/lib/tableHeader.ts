@@ -4,7 +4,7 @@
 // and the shell stays a thin wiring layer. See assetRisk.ts / waitingOn.ts for
 // the same "pure logic out of the .svelte" pattern.
 
-import type { Ranking, Asset } from '$lib/api';
+import type { Ranking, Asset, GamePhase } from '$lib/api';
 import { isNeedlesslyAtRisk } from '$lib/assetRisk';
 
 const CATEGORIES = ['power', 'knowledge', 'esteem'] as const;
@@ -64,6 +64,18 @@ export function atRiskCountByPlayer(assets: Asset[]): Map<number, number> {
 		}
 	}
 	return map;
+}
+
+/**
+ * The at-risk counts the player row draws, for the game's phase. None in the lobby
+ * (every joiner starts with a bare main-character peer, so the mark would fire on
+ * every chip at once) and none once the game has ended: nothing can be broken after
+ * the end, so the warning would point at nothing.
+ */
+export function atRiskForPhase(phase: GamePhase | undefined, assets: Asset[]): Map<number, number> {
+	return phase === 'lobby' || phase === 'ended'
+		? new Map<number, number>()
+		: atRiskCountByPlayer(assets);
 }
 
 /** Header label for the live "… is writing" typing indicator. */

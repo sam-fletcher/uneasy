@@ -383,7 +383,7 @@ describe('shakeUpWaitingOn', () => {
 	it('step 2 with no open spend names the current actor', () => {
 		const got = shakeUpWaitingOn(shakeUpInput({ step: 2, currentActor: 4 }));
 		expect(playerIDs(got.waitees)).toEqual([4]);
-		expect(got.stepLabel).toBe('spend tokens');
+		expect(got.stepLabel).toBe('spend a token');
 	});
 
 	it('step 2 with no open spend and no current actor (no one holds tokens) → no waitees', () => {

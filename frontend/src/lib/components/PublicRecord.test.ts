@@ -280,6 +280,16 @@ describe('the Shake-Up row', () => {
 		expect(html).toContain('aria-label="knowledge: current"');
 		expect(html).toContain('aria-label="power: pending"');
 	});
+
+	it('draws a pip as a small piece, never a circle: a filled circle is a status dot', () => {
+		const pip = declarations(styleOf(SOURCE)).filter((d) => d.selector === '.pip');
+		const prop = (name: string) => pip.find((d) => d.prop === name)?.value;
+		expect(prop('border-radius')).toBe('var(--radius-piece)');
+		// The same size as before: the corner is the change.
+		expect(prop('width')).toBe('20px');
+		expect(prop('height')).toBe('20px');
+		expect(SOURCE).not.toMatch(/\.pip[^{]*\{[^}]*radius-dot/);
+	});
 });
 
 describe('before play starts', () => {

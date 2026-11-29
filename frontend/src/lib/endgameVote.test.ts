@@ -62,22 +62,16 @@ describe('summariseEndingVote', () => {
 		expect(got.seatedCount).toBe(3);
 		expect(got.counts).toEqual({ smooth_landing: 0, explosive_finale: 0 });
 		expect(got.myMode).toBeNull();
-		expect(got.iOwe).toBe(true);
-		// The viewer is excluded from the list — iOwe carries their half.
-		expect(got.pendingNames).toEqual(['Bob', 'Carol']);
 	});
 
-	it('names my own vote and drops me from the pending list', () => {
+	it('names my own vote', () => {
 		const got = summariseEndingVote(input({ votes: [vote(1, 'explosive_finale')] }));
 		expect(got.myMode).toBe('explosive_finale');
-		expect(got.iOwe).toBe(false);
 		expect(got.counts.explosive_finale).toBe(1);
-		expect(got.pendingNames).toEqual(['Bob', 'Carol']);
 	});
 
-	it('lists the stragglers in roster order', () => {
+	it('counts one vote from another seat', () => {
 		const got = summariseEndingVote(input({ votes: [vote(2, 'smooth_landing')] }));
-		expect(got.pendingNames).toEqual(['Carol']);
 		expect(got.votedCount).toBe(1);
 	});
 
@@ -93,8 +87,6 @@ describe('summariseEndingVote', () => {
 		);
 		expect(got.votedCount).toBe(3);
 		expect(got.counts).toEqual({ smooth_landing: 1, explosive_finale: 2 });
-		expect(got.pendingNames).toEqual([]);
-		expect(got.iOwe).toBe(false);
 	});
 
 	it('ignores a vote from a player who is not seated', () => {
@@ -102,7 +94,6 @@ describe('summariseEndingVote', () => {
 		const got = summariseEndingVote(input({ votes: [vote(99, 'smooth_landing')] }));
 		expect(got.votedCount).toBe(0);
 		expect(got.counts.smooth_landing).toBe(0);
-		expect(got.pendingNames).toEqual(['Bob', 'Carol']);
 	});
 
 	it('counts an unknown mode without losing it or breaking the known ones', () => {
@@ -113,12 +104,9 @@ describe('summariseEndingVote', () => {
 		expect(got.votedCount).toBe(1);
 	});
 
-	it('a viewer with no seat owes nothing', () => {
+	it('a viewer with no seat has no vote of their own', () => {
 		const got = summariseEndingVote(input({ currentPlayerID: null }));
-		expect(got.iOwe).toBe(false);
 		expect(got.myMode).toBeNull();
-		// With nobody to exclude, every seat shows in the pending list.
-		expect(got.pendingNames).toEqual(['Alice', 'Bob', 'Carol']);
 	});
 });
 

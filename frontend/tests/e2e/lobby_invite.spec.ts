@@ -1,12 +1,12 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
 import { paint, playerContext } from './helpers/endgame';
 
 // The lobby, at phone width, for the host and a guest.
 //
 // player_join and start_prologue cover who is seated and who may start. This
-// covers what the redesign changed on the screen: the verdict is a heading and
-// words rather than a framed card, the Start Prologue button is the one main
+// covers what the redesign changed on the screen: the verdict is one sentence under
+// the table page's heading rather than a framed card, the Start Prologue button is the one main
 // button, and the invite chair, the one object in the roster, is a button that
 // copies the join code and goes away when the table is full.
 
@@ -25,8 +25,10 @@ test('the lobby: a verdict with no frame, and an invite chair that copies the co
   await Promise.all([alice.goto(`/table/${game.id}`), bob.goto(`/table/${game.id}`)]);
   await expect(tableTitle(alice)).toHaveText('Lobby');
 
-  // The host's step: a heading, the words, and the one main button. No frame.
-  await expect(alice.getByRole('heading', { name: 'Is everyone here?' })).toBeVisible();
+  // The host's step: the table page's heading under its who-line, one sentence,
+  // and the one main button. No frame, and no heading of the lobby's own.
+  await expectHeading(alice, 'Your move. Start the Prologue');
+  await expect(alice.locator('.lobby h2')).toHaveCount(0);
   const verdict = await paint(alice.locator('.verdict'));
   expect(verdict.borderWidth, 'the verdict is not a card').toBe('0px');
   expect(verdict.background).toBe('rgba(0, 0, 0, 0)');
@@ -34,7 +36,8 @@ test('the lobby: a verdict with no frame, and an invite chair that copies the co
   await expect(alice.getByRole('button', { name: 'Start Prologue' })).toBeEnabled();
 
   // The guest's step is the same shape, with nothing to press.
-  await expect(bob.getByRole('heading', { name: "You're seated. Nothing to do yet." })).toBeVisible();
+  await expectHeading(bob, 'Waiting on alice. Start the Prologue');
+  await expect(bob.getByText('No one can join once it starts, so chase up anyone missing.')).toBeVisible();
   await expect(bob.locator('.lobby .action-btn.primary')).toHaveCount(0);
 
   // The invite chair: a control (dashed, the control corner, 44px), with the

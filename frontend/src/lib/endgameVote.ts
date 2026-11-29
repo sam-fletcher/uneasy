@@ -52,18 +52,12 @@ export function applyVoteCast(
 export interface EndingVoteSummary {
 	/** This viewer's own vote, or null while they still owe one. */
 	myMode: string | null;
-	/** True while the viewer owes a vote — the table is waiting on them. */
-	iOwe: boolean;
 	/** Votes per mode, including modes nobody picked (so the tally is stable). */
 	counts: Record<string, number>;
 	/** Votes cast by seated players. */
 	votedCount: number;
 	/** Seats at the table — every one of them must vote. */
 	seatedCount: number;
-	/** Display names of the OTHER players who still owe a vote, in roster
-	 *  order. The viewer is excluded: `iOwe` carries their half, and the panel
-	 *  addresses them directly rather than listing them among the stragglers. */
-	pendingNames: string[];
 }
 
 export interface EndingVoteSummaryInput {
@@ -75,13 +69,9 @@ export interface EndingVoteSummaryInput {
 }
 
 /**
- * Reduce the ballot to what the panel renders.
- *
- * The pending set is derived from the ballot rather than read from
- * `row_state.acting_player_ids`, even though the server computes the identical
- * set: the tally and the "still waiting on" line then come from one source and
- * cannot disagree with each other mid-update. The Waiting On bar reads the
- * server's set independently, and the two converge on the same broadcast.
+ * Reduce the ballot to what the panel renders: the viewer's own vote, the count
+ * per mode and the tally. Who still owes a vote is the step heading's who-line,
+ * read from the server's `acting_player_ids`, so it is not derived here.
  *
  * A vote from a player no longer on the roster is ignored, so the tally can
  * never exceed the number of seats.
@@ -96,13 +86,9 @@ export function summariseEndingVote(input: EndingVoteSummaryInput): EndingVoteSu
 	for (const mode of ENDING_MODES) counts[mode] = 0;
 
 	let votedCount = 0;
-	const pendingNames: string[] = [];
 	for (const p of players) {
 		const mode = byPlayer.get(p.id);
-		if (mode == null) {
-			if (p.id !== currentPlayerID) pendingNames.push(p.display_name);
-			continue;
-		}
+		if (mode == null) continue;
 		votedCount++;
 		counts[mode] = (counts[mode] ?? 0) + 1;
 	}
@@ -111,11 +97,8 @@ export function summariseEndingVote(input: EndingVoteSummaryInput): EndingVoteSu
 
 	return {
 		myMode,
-		// A spectator with no seat (currentPlayerID null) owes nothing.
-		iOwe: currentPlayerID != null && myMode == null,
 		counts,
 		votedCount,
 		seatedCount: players.length,
-		pendingNames,
 	};
 }
