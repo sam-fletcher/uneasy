@@ -30,7 +30,7 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await bob.getByRole('button', { name: 'Break an asset' }).click();
 
 	const surrender = bob.getByRole('checkbox', { name: 'Surrender after this payment' });
-	const explanation = bob.getByText(/After this payment is recorded you are marked surrendered/);
+	const explanation = bob.getByText(/After this payment you surrender: each opponent who hasn't surrendered takes one asset/);
 	const reason = bob.getByText("Doesn't apply when proposing peace.");
 
 	// What it does is words on the screen, not a tooltip a phone can't show.
@@ -38,7 +38,7 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await expect(reason).toHaveCount(0);
 	await expect(surrender.locator('xpath=ancestor::label')).not.toHaveAttribute('title', /.*/);
 	await expect(surrender).not.toBeChecked();
-	await expect(surrender).toHaveAccessibleDescription(/each opposing opponent who hasn't surrendered/);
+	await expect(surrender).toHaveAccessibleDescription(/each opponent who hasn't surrendered takes one asset/);
 
 	// A tap on the words ticks the box (the row is the control), and the box shows it.
 	const box = drawnBox(bob, 'Surrender after this payment');
