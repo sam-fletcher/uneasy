@@ -65,6 +65,12 @@ than guessing — the `grilling` skill shows how to ask.
   product code itself.
 - **`retro`** looks back at a finished session and proposes changes to
   this setup, when the owner asks for one.
+- **Design sessions run one design board each** with the owner: a topic made of
+  related tracker questions, on its own page of the private design canvas. The
+  coordinator starts them on Opus at high effort; how they run is in the private
+  folder (its CLAUDE.md says where). Each ends with a PR that deletes the
+  answered questions and adds the build items, which the coordinator reviews
+  and then builds.
 - **Each work session gets its own worktree and branch.** No session starts
   sessions of its own — work fans out one level, never two.
 - **Work sessions follow the `work-session` skill** (in `.claude/skills/`):
