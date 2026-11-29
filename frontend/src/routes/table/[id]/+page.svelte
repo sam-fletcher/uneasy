@@ -83,7 +83,7 @@
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { atRiskCountByPlayer, typingIndicatorLabel } from '$lib/tableHeader';
+	import { atRiskForPhase, typingIndicatorLabel } from '$lib/tableHeader';
 
 	const gameID = $derived(page.params.id as string);
 
@@ -234,25 +234,29 @@
 	// bar from this single source. Lobby has no phase-view component, so
 	// the page computes its lobby state inline below.
 	let waitingOn = $state<WaitingOnState>({ waitees: [] });
+	// The lobby's heading is "Gather the table" while a seat is empty and then
+	// "Start the Prologue" (the owner's wording, Round 8). Only the facilitator can
+	// start, so the second is theirs to do and everyone else's to watch.
 	const lobbyWaitingOn = $derived.by<WaitingOnState>(() => {
 		if (!game || game.phase !== 'lobby') return { waitees: [] };
 		if (players.length < 2) {
 			const need = 2 - players.length;
 			return {
-				waitees: [{ kind: 'label', text: `${need} more player${need === 1 ? '' : 's'} to join` }],
-				stepLabel: 'Gathering players',
+				waitees: [{ kind: 'label', text: `${need} more player${need === 1 ? '' : 's'}` }],
+				stepLabel: 'gather the table',
 			};
 		}
 		const facilitator = players.find(p => p.is_facilitator);
 		return {
 			waitees: facilitator ? [{ kind: 'player', playerID: facilitator.id }] : [],
-			// Sentence case, same as the branch above — the two used to disagree.
-			stepLabel: 'Gathering players',
+			stepLabel: 'start the Prologue',
 		};
 	});
+	// The end waits on no one, so it has no who-line: the heading names what the
+	// screen shows (`alone`, lib/stepHeading.ts).
 	$effect(() => {
 		if (game?.phase === 'lobby') waitingOn = lobbyWaitingOn;
-		else if (game?.phase === 'ended') waitingOn = { waitees: [] };
+		else if (game?.phase === 'ended') waitingOn = { waitees: [], stepLabel: 'final standings', alone: true };
 	});
 
 	// The open step's heading for the phases that don't draw it themselves.
@@ -489,10 +493,9 @@
 	// with three alarms on the screen that means "relax". Main-character
 	// authoring stays available there (the retinue's marginalia "+" buttons
 	// work) — it just isn't advertised until the prologue, where the player has
-	// the context for it (ADR LOBBY_AND_CHECKLIST R3/D7).
-	const atRiskByPlayer = $derived(
-		game?.phase === 'lobby' ? new Map<number, number>() : atRiskCountByPlayer(assets)
-	);
+	// the context for it (ADR LOBBY_AND_CHECKLIST R3/D7). Suppressed once the game
+	// has ended too, because nothing can be broken after that (atRiskForPhase).
+	const atRiskByPlayer = $derived(atRiskForPhase(game?.phase, assets));
 
 	// ── Public Record → Chat jump bridge ──────────────────────────────────────
 	// Tapping a plan or scene line in the Public Record resolves the anchoring
@@ -1116,7 +1119,7 @@
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
 					{#if game.phase !== 'main_event' && phaseHeading}
-						<div class="phase-heading" class:prologue={game.phase === 'prologue'}><StepHeading heading={phaseHeading} /></div>
+						<div class="phase-heading"><StepHeading heading={phaseHeading} /></div>
 					{/if}
 				{/if}
 
@@ -1221,7 +1224,17 @@
 
 					<!-- ── Ended ──────────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'ended'}
-						<EndedView {rankings} {players} />
+						<EndedView
+							{rankings}
+							{players}
+							{assets}
+							{laws}
+							{rumors}
+							{currentPlayerID}
+							onOpenRetinue={(playerID) => retinueOpenForPlayer = playerID}
+							onOpenLaws={() => showRecordTab('laws')}
+							onOpenRumors={() => showRecordTab('rumors')}
+						/>
 
 					{:else}
 						<div class="center-message">Unknown phase.</div>
@@ -1430,15 +1443,12 @@
 		container: column / inline-size;
 	}
 
-	/* The open step's heading above a phase that hasn't been moved onto steps. */
+	/* The open step's heading above the lobby, the Prologue, the Shake-Up and the
+	   end. Each of those pads its content 16px from the sides, so the heading takes
+	   the same 16px and shares a left edge with the first line under it. (The Main
+	   Event draws its own heading, inside its own 8px padding.) */
 	.phase-heading {
 		flex: none;
-		padding: var(--space-2) var(--space-2) 0;
-	}
-	/* The Prologue pads its content 16px, so its heading takes the same 16px and
-	   shares a left edge with the first line under it. The other phases keep the
-	   stopgap padding until they are built (redesign-phase-screens). */
-	.phase-heading.prologue {
 		padding: var(--space-4) var(--space-4) 0;
 	}
 

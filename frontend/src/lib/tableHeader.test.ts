@@ -3,6 +3,7 @@ import {
 	rankTriplesByPlayer,
 	topRanks,
 	atRiskCountByPlayer,
+	atRiskForPhase,
 	typingIndicatorLabel,
 } from './tableHeader';
 import type { Ranking, Asset, Marginalium, RankingCategory } from '$lib/api';
@@ -65,6 +66,19 @@ describe('atRiskCountByPlayer', () => {
 		]);
 		expect(counts.get(1)).toBe(2);
 		expect(counts.has(2)).toBe(false);
+	});
+});
+
+describe('atRiskForPhase', () => {
+	const fresh = [asset(1, []), asset(2, [marg(1)])]; // both needlessly at risk
+	it('counts while the game is in play', () => {
+		for (const phase of ['prologue', 'main_event', 'shake_up'] as const) {
+			expect(atRiskForPhase(phase, fresh).size, phase).toBe(2);
+		}
+	});
+	it('counts nothing in the lobby, or once the game has ended', () => {
+		expect(atRiskForPhase('lobby', fresh).size).toBe(0);
+		expect(atRiskForPhase('ended', fresh).size).toBe(0);
 	});
 });
 
