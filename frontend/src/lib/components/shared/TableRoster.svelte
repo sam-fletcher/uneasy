@@ -182,7 +182,7 @@
 	/* The name is a labelled <PlayerName> (shape, then the name in their colour);
 	   a long one costs an ellipsis, not a row. */
 	.seat :global(.player-name-text) {
-		font-size: var(--text-small);
+		font-size: var(--text-body);
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;

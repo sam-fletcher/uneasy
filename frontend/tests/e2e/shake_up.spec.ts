@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
 import { paint, playShakeUpToEnd, playerContext, resolveToken, seedGame } from './helpers/endgame';
 
 // The Shake-Up and the end of the game, read at phone width.
@@ -88,12 +88,21 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
   const [reactA, reactB] = g.reactorNames.map((n) => g.pages[n]);
 
   await expect(tableTitle(spender)).toContainText('Shake-Up');
-  await expect(spender.getByRole('heading', { name: 'Announce a spend' })).toBeVisible();
+  await expectHeading(spender, 'Your move. Spend a token');
+  // What a reaction costs is said above the choice, and each token moves the cost by one (not a cap of one).
+  await expect(spender.getByText(
+    'Pick one option. It costs one token. Others may spend tokens of their own before you commit, each raising or lowering the cost by one.',
+  )).toBeVisible();
+  await expect(spender.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
+  // One heading and the decision's order: the track, both explainers (shut), the pools, then the choice.
+  await expect(spender.locator('.shake-up h2, .shake-up h3.step')).toHaveCount(0);
+  await expect(spender.getByRole('button', { name: 'About the Shake-Up' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(spender.getByRole('button', { name: 'What can happen?' })).toHaveAttribute('aria-expanded', 'false');
 
   // The options are chips. Picking one gives it the bright gold border and its
   // words, in the same fill as the chips beside it: a pick is never a fill.
   const you = await resolveToken(spender, '--color-you');
-  const take = spender.getByRole('button', { name: 'Take a peer asset.' });
+  const take = spender.getByRole('button', { name: 'Take a peer asset' });
   const bump = spender.getByRole('button', { name: /^Bump up a rank/ });
   await expect(take).toHaveAttribute('aria-pressed', 'false');
   await take.click();
@@ -114,14 +123,21 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   // Everyone sees the open spend, announced, with the cost so far.
   for (const page of [spender, reactA, reactB]) {
-    await expect(page.getByRole('heading', { name: 'Open spend' })).toBeVisible();
+    await expect(page.locator('.spend-panel')).toBeVisible();
     await expect(page.locator('.spend-phrase')).toContainText('announced: Take a peer asset');
   }
-  await expect(spender.getByText('Others can still react')).toBeVisible();
+  // The spender waits on the reactors, and the who-line says so once.
+  await expect(stepHeading(spender)).toHaveText(/^Waiting on .*\. React to the spend$/);
+  await expectHeading(reactA, /^Your move.*\. React to the spend$/);
+
+  // The line above the buttons says what a reaction costs the reactor and what it does.
+  await expect(reactA.locator('.spend-panel')).toContainText(
+    'Each token of yours you spend raises or lowers it by one',
+  );
 
   // The reactors get three plain buttons and no main one (each acts on the
   // spot, so none of them is "the" next step). The panel itself has no outline.
-  await expect(reactA.getByRole('button', { name: /^\+1/ })).toBeEnabled();
+  await expect(reactA.getByRole('button', { name: 'Raise' })).toBeEnabled();
   await expect(reactA.getByRole('button', { name: 'Let it stand' })).toBeEnabled();
   await expect(reactA.locator('.spend-panel .action-btn.primary')).toHaveCount(0);
   const panel = await paint(reactA.locator('.spend-panel'));
@@ -130,7 +146,7 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   // The cost can't go below 1. The −1 button is greyed through aria-disabled
   // (never opacity), still presses, and says why in a notice.
-  const lower = reactA.getByRole('button', { name: /^−1/ });
+  const lower = reactA.getByRole('button', { name: 'Lower' });
   await expect(lower).toHaveAttribute('aria-disabled', 'true');
   expect(await lower.evaluate((el) => getComputedStyle(el).opacity), 'greyed, not faded').toBe('1');
   await lower.click({ force: true });
@@ -140,10 +156,20 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   // One reactor raises the cost. Raising clears every pass, so both have to
   // let it stand before the spender can go on.
-  await reactA.getByRole('button', { name: /^\+1/ }).click();
+  await reactA.getByRole('button', { name: 'Raise' }).click();
   await expect(spender.locator('.adjustment-history')).toContainText('raised the cost by 1');
+  // The row keeps one height, with three equal buttons, before and after a reactor lets it stand
+  // ("You let it stand" used to wrap and grow the row).
+  const reactRow = reactB.locator('.react-buttons');
+  const heights = async () => reactRow.getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  const before = await heights();
+  expect(new Set(before).size, 'three buttons of one height').toBe(1);
+  const rowBefore = (await reactRow.boundingBox())!.height;
   await reactB.getByRole('button', { name: 'Let it stand' }).click();
-  await expect(spender.getByText('Others can still react')).toBeVisible();
+  await expect(reactB.getByRole('button', { name: 'You let it stand' })).toBeDisabled();
+  expect((await reactRow.boundingBox())!.height, 'the row did not grow').toBe(rowBefore);
+  expect(await heights(), 'the buttons are still equal').toEqual(before);
+  await expect(stepHeading(spender)).toContainText('React to the spend');
   await reactA.getByRole('button', { name: 'Let it stand' }).click();
 
   // The raised cost is a notice (a mark and words in the warning colour), and
@@ -160,9 +186,10 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   await pay.click();
   for (const page of [spender, reactA, reactB]) {
-    await expect(page.getByRole('heading', { name: 'Open spend' })).toHaveCount(0);
+    await expect(page.locator('.spend-panel')).toHaveCount(0);
   }
-  await expect(spender.getByText('Your tokens:')).toContainText('0');
+  // The spender's pool reads 0 (the token pools say it; "Your tokens: N" is gone).
+  await expect(spender.getByText('Your tokens:')).toHaveCount(0);
   await g.close();
 });
 
@@ -175,9 +202,9 @@ test('a spend the spender cannot afford is abandoned, and says so', async ({ bro
   // A bump option needs no target.
   await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
   await spender.getByRole('button', { name: /^Announce/ }).click();
-  await expect(reactA.getByRole('heading', { name: 'Open spend' })).toBeVisible();
+  await expect(reactA.locator('.spend-panel')).toBeVisible();
 
-  await reactA.getByRole('button', { name: /^\+1/ }).click();
+  await reactA.getByRole('button', { name: 'Raise' }).click();
   await reactB.getByRole('button', { name: 'Let it stand' }).click();
 
   // The loss is a notice in the danger colour, and Abandon is the only way on.
@@ -186,11 +213,11 @@ test('a spend the spender cannot afford is abandoned, and says so', async ({ bro
   await expect(forced).toHaveAttribute('data-tone', 'danger');
   await expect(spender.getByRole('button', { name: /^Pay/ })).toHaveCount(0);
   await spender.getByRole('button', { name: 'Abandon' }).click();
-  await expect(spender.getByRole('heading', { name: 'Open spend' })).toHaveCount(0);
+  await expect(spender.locator('.spend-panel')).toHaveCount(0);
   await g.close();
 });
 
-test('the ended screen lists the final standings, a shape and a name each', async ({ browser }) => {
+test('the ended screen is "Final standings": one heading, no who-line, and the recap with the final board', async ({ browser }) => {
   const seeded = await seedGame({
     phase: 'shake_up',
     players: ['alice', 'bob', 'carol'],
@@ -203,33 +230,47 @@ test('the ended screen lists the final standings, a shape and a name each', asyn
       ['alice', 'bob', 'carol'].map(async (n) => [n, await playerContext(browser, n)] as const),
     ),
   );
+  // Mid-game the seeded retinues hold assets one tear from destruction, so the chips carry the
+  // at-risk triangle. That is what makes the assertion after the end bite.
+  const during = await ctxs.alice.newPage();
+  await during.goto(`/table/${seeded.game_id}`);
+  await expect(during.getByRole('navigation', { name: 'Players' }).locator('.risk')).not.toHaveCount(0);
+  await during.close();
+
   await playShakeUpToEnd((n) => ctxs[n].request, seeded.game_id, seeded.players);
 
   const page = await ctxs.alice.newPage();
   await page.goto(`/table/${seeded.game_id}`);
   await expect(tableTitle(page)).toHaveText('Game over');
-  await expect(page.getByRole('heading', { name: 'Final Rankings' })).toBeVisible();
 
-  // Three standings, one per track, each with every seated player once and in
-  // rank order. Dummy slots hold ranks but aren't anyone, so none is listed.
-  const tracks = page.locator('.standings .track');
-  await expect(tracks).toHaveCount(3);
-  await expect(tracks.locator('h4')).toHaveText(['power', 'knowledge', 'esteem']);
-  for (let i = 0; i < 3; i++) {
-    const rows = tracks.nth(i).locator('li');
-    await expect(rows).toHaveCount(3);
-    const ranks = (await rows.locator('.rank').allTextContents()).map((t) => parseInt(t, 10));
-    expect(ranks, 'best rank first').toEqual([...ranks].sort((a, b) => a - b));
-    // Every row carries the player's shape beside the name.
-    await expect(rows.locator('svg.player-shape')).toHaveCount(3);
-    const names = (await rows.locator('.player-name-text').allTextContents()).sort();
-    expect(names).toEqual(['alice', 'bob', 'carol']);
-  }
+  // One heading, the table page's, with no who-line (nobody is owed anything), and
+  // none of the view's own ("Game Over", "Final Rankings").
+  await expect(stepHeading(page)).toHaveText('Final standings');
+  await expect(page.locator('.step-heading .who-line')).toHaveCount(0);
+  await expect(page.locator('.ended h2, .ended h3, .ended h4')).toHaveCount(0);
+  await expect(page.getByText('The public record is sealed. Thank you for playing.')).toBeVisible();
 
-  // The standings are lists with rules between the rows, not boxes.
-  const standings = await paint(page.locator('.standings'));
-  expect(standings.borderWidth).toBe('0px');
-  expect(standings.background).toBe('rgba(0, 0, 0, 0)');
+  // The recap the Prologue's closing ends on: the board, a row per player (assets by
+  // type, a › to the retinue), then Laws and Rumors. Nothing is sorted by total.
+  const recap = page.getByRole('region', { name: 'How the table stands' });
+  await expect(recap).toBeVisible();
+  const rows = recap.locator('.recap-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first().locator('.tally-count')).toHaveCount(4);
+  const names = (await rows.locator('.player-name-text').allTextContents()).map((t) => t.replace('You', 'alice'));
+  expect(names, 'seat order, not sorted by total').toEqual(['alice', 'bob', 'carol']);
+  await rows.nth(1).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Nothing can be broken once the game has ended, so no chip carries the at-risk mark.
+  await expect(page.getByRole('navigation', { name: 'Players' }).locator('.risk')).toHaveCount(0);
+
+  // Laws and Rumors open their tabs on the Public Record.
+  await page.locator('.record-pair .record-row').nth(1).click();
+  await expect(
+    page.getByRole('navigation', { name: 'Public Record' }).getByRole('button', { name: /Rumors/ }),
+  ).toHaveAttribute('aria-current', 'page');
 
   await Promise.all(Object.values(ctxs).map((c) => c.close()));
 });

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { E2E } from './baseUrl';
 
 // Second multi-context spec: alice is already on the table page when bob
@@ -62,7 +62,10 @@ test('bob joining is reflected on alice\'s open table page', async ({ browser })
   await expect(lobbyRoster).not.toContainText('bob');
   const startButton = alicePage.getByRole('button', { name: 'Start Prologue' });
   await expect(startButton).toBeDisabled();
-  await expect(alicePage.getByText('One more player and you can begin.')).toBeVisible();
+  await expect(
+    alicePage.getByText('Share the join code. You can start the Prologue once one more player has joined.'),
+  ).toBeVisible();
+  await expectHeading(alicePage, 'Waiting on 1 more player. Gather the table');
 
   // Bob joins via API — no page navigation needed on his side. The point
   // here is that alice's already-open page picks up the event.

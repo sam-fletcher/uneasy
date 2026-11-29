@@ -1,128 +1,78 @@
 <!-- EndedView.svelte
-  Ended phase: the closing message and, once rankings exist, the final
-  Power/Knowledge/Esteem standings.
+  Ended phase: one line of thanks and the final standings.
 
-  Nothing is framed: the standings are three short lists, each a small label
-  and its rows, and the spacing is enough to tell them apart. Each row is the
-  player's shape and name in their colour (the same identity the player row
-  draws), with their rank first. They are stacked rather than set in three
-  columns: a column a third of a phone wide has room for about eight letters
-  of a name, and the names are the point of this screen.
+  The heading ("Final standings") is the table page's, drawn with no who-line
+  because the game waits on no one (lib/stepHeading.ts, `alone`). What is left is
+  the closing words and then the same recap the Prologue's closing ends on
+  (shared/StandingsRecap): the track board with every player at their real place,
+  a row per player with their assets by type, and the Laws and Rumors rows.
+
+  Nothing is sorted by total and nothing is renumbered: the game names no winner,
+  and a player at rank 2 keeps a 2 even where a dummy holds the 1 (the board
+  leaves the dummies' ranks empty). Assets are shown because they measure how a
+  player did as much as ranks do. (Round 8, "Screens outside a plan" in the
+  private decisions file.)
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Player, Ranking, RankingCategory } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import StandingsRecap from '$lib/components/shared/StandingsRecap.svelte';
+	import type { Asset, Law, Player, Ranking, Rumor } from '$lib/api';
 
-	let { rankings, players }: { rankings: Ranking[]; players: Player[] } = $props();
-
-	const CATEGORIES = ['power', 'knowledge', 'esteem'] as const;
-
-	/** The seated players of one track, best rank first. Dummy slots (no
-	 *  player) hold a rank but aren't anyone, so they are left out. */
-	function standings(cat: RankingCategory) {
-		return rankings
-			.filter((r) => r.category === cat && r.player_id !== null)
-			.sort((a, b) => a.rank - b.rank)
-			.map((r) => ({ rank: r.rank, player: players.find((p) => p.id === r.player_id) ?? null }));
-	}
+	let {
+		rankings,
+		players,
+		assets,
+		laws,
+		rumors,
+		currentPlayerID,
+		onOpenRetinue,
+		onOpenLaws,
+		onOpenRumors,
+	}: {
+		rankings: Ranking[];
+		players: Player[];
+		assets: Asset[];
+		laws: Law[];
+		rumors: Rumor[];
+		currentPlayerID: number | null;
+		onOpenRetinue?: (playerID: number) => void;
+		onOpenLaws?: () => void;
+		onOpenRumors?: () => void;
+	} = $props();
 </script>
 
 <div class="phase-view ended">
-	<h2>Game Over</h2>
 	<p class="closing">The public record is sealed. Thank you for playing.</p>
 	{#if rankings.length > 0}
-		<section class="standings">
-			<h3>Final Rankings</h3>
-			{#each CATEGORIES as cat (cat)}
-				<div class="track">
-					<h4>{cat}</h4>
-					<ol>
-						{#each standings(cat) as s (s.rank)}
-							<li>
-								<span class="rank">{s.rank}.</span>
-								{#if s.player}
-									<PlayerName player={s.player} label />
-								{:else}
-									<span class="name unknown">?</span>
-								{/if}
-							</li>
-						{/each}
-					</ol>
-				</div>
-			{/each}
-		</section>
+		<StandingsRecap
+			{players}
+			{rankings}
+			{assets}
+			{laws}
+			{rumors}
+			{currentPlayerID}
+			{onOpenRetinue}
+			{onOpenLaws}
+			{onOpenRumors}
+		/>
 	{/if}
 </div>
 
 <style>
+	/* 16px from the sides, so the content shares a left edge with the page's
+	   heading above it; 24 above is the gap between the heading and the first
+	   line, and between the line and the recap. */
 	.phase-view {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-4) var(--space-3);
-		gap: var(--space-4);
+		padding: var(--space-5) var(--space-4) var(--space-4);
+		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;
-	}
-
-	h2,
-	h3 {
-		margin: 0;
-		color: var(--color-accent);
-		font-size: var(--text-heading);
 	}
 	.closing {
 		margin: 0;
 		font-size: var(--text-body);
+		line-height: 1.5;
 	}
-
-	/* The three tracks are neighbours in one section, so the space between them
-	   is the larger one and the space inside a track the smaller. */
-	.standings {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-	.track {
-		display: flex;
-		flex-direction: column;
-	}
-	/* A small label and a rule, like the profile page's group headings, so the
-	   first row of a track has a line above it as the others do. */
-	h4 {
-		margin: 0;
-		padding-bottom: var(--space-1);
-		border-bottom: 1px solid var(--color-border);
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--color-text-secondary);
-	}
-	ol {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border);
-		font-size: var(--text-small);
-	}
-	.rank {
-		min-width: 1.5em;
-		color: var(--color-text-secondary);
-		font-variant-numeric: tabular-nums;
-	}
-	.name {
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.name.unknown { color: var(--color-text-secondary); }
 </style>

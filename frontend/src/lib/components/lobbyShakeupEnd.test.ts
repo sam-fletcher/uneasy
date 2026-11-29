@@ -70,44 +70,68 @@ function game(over: Partial<Game> = {}): Game {
 
 describe('EndedView', () => {
 	const rankings = [
-		// Power: alice 2, a dummy holds 1, carol 3. The dummy is nobody and is not listed.
+		// Power: alice 2, a dummy holds 1, carol 3. The dummy is nobody: its rank is
+		// left empty and nothing is renumbered.
 		{ id: 1, game_id: 1, player_id: null, category: 'power', rank: 1 },
 		{ id: 2, game_id: 1, player_id: 1, category: 'power', rank: 2 },
 		{ id: 3, game_id: 1, player_id: 3, category: 'power', rank: 3 },
-		// Written out of order on purpose: the list is sorted by rank, not by arrival.
 		{ id: 4, game_id: 1, player_id: 2, category: 'knowledge', rank: 3 },
 		{ id: 5, game_id: 1, player_id: 1, category: 'knowledge', rank: 2 },
 		{ id: 6, game_id: 1, player_id: 2, category: 'esteem', rank: 2 },
 	] as Ranking[];
-	const body = html(EndedView, { rankings, players: [alice, bob, carol] });
+	const props = (over: Record<string, unknown> = {}) => ({
+		rankings, players: [alice, bob, carol], assets: [], laws: [], rumors: [],
+		currentPlayerID: 1, onOpenRetinue: () => {}, onOpenLaws: () => {}, onOpenRumors: () => {},
+		...over,
+	});
+	const body = html(EndedView, props());
 
-	it('lists the three tracks in the order Power, Knowledge, Esteem', () => {
-		const heads = [...body.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1]);
-		expect(heads).toEqual(['power', 'knowledge', 'esteem']);
+	it('draws no heading of its own: "Final standings" is the table page\'s', () => {
+		expect(body).not.toMatch(/<h[1-6]/);
+		expect(text(body)).not.toContain('Game Over');
+		expect(text(body)).not.toContain('Final Rankings');
+		expect(text(body)).toContain('The public record is sealed. Thank you for playing.');
 	});
 
-	it('lists each track best rank first, and leaves a dummy slot out', () => {
-		const tracks = body.split('<div class="track').slice(1);
-		const names = tracks.map((t) =>
-			[...t.matchAll(/class="player-name[^"]*"[^>]*>([\s\S]*?)<\/span>/g)]
-				.map((m) => m[1].replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').trim())
-				.filter(Boolean));
-		expect(names).toEqual([['alice', 'carol'], ['alice', 'bob'], ['bob']]);
-	});
-
-	it('draws every standing as a shape and a name in the player\'s colour', () => {
-		// One shape per listed player: 2 + 2 + 1.
-		expect(body.match(/class="player-shape[^"]*"/g)).toHaveLength(5);
+	it('is the closing\'s recap: the board, a row per player, and Laws and Rumors', () => {
+		expect(body).toContain('aria-label="How the table stands"');
 		for (const p of [alice, bob, carol]) {
-			expect(body.toLowerCase()).toContain(playerColor(p).toLowerCase());
+			expect(body, `${p.display_name}'s retinue row`).toMatch(
+				new RegExp(`aria-label="View ${p.id === 1 ? 'your' : p.display_name + "'s"} retinue`),
+			);
+		}
+		expect(text(body)).toContain('Laws');
+		expect(text(body)).toContain('Rumors');
+	});
+
+	it('leaves the dummy\'s rank empty and renumbers nobody', () => {
+		// The board has a row per rank 1..5 in each track, announced as "rank N". A
+		// player sits on the row of their real rank: alice is 2nd in Power (a dummy holds
+		// 1st), so a renumbering that closed the gap would put her on rank 1.
+		const rowOf = (track: string, rank: number) => {
+			const column = body.split('<section class="column')
+				.find((c) => c.includes(`aria-label="${track}"`))?.split('</section>')[0] ?? '';
+			const row = column.split('<div class="rank-row').find((r) => r.includes(`>rank ${rank}`)) ?? '';
+			expect(row, `${track} has a row for rank ${rank}`).not.toBe('');
+			return row.replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+		};
+		expect(rowOf('Power', 1)).toBe('rank 1, unclaimed');
+		expect(rowOf('Power', 2)).toContain('alice');
+		expect(rowOf('Power', 3)).toContain('carol');
+		expect(rowOf('Knowledge', 2)).toContain('alice');
+		expect(rowOf('Knowledge', 3)).toContain('bob');
+		expect(rowOf('Esteem', 2)).toContain('bob');
+		// Nobody is printed on rank 1 in any track, and nothing past a track's last player is filled.
+		for (const track of ['Power', 'Knowledge', 'Esteem']) {
+			expect(rowOf(track, 1), `${track} rank 1`).not.toMatch(/alice|bob|carol/);
+			expect(rowOf(track, 5), `${track} rank 5`).not.toMatch(/alice|bob|carol/);
 		}
 	});
 
 	it('shows the closing words with no standings when no rankings exist', () => {
-		const empty = html(EndedView, { rankings: [], players: [alice] });
-		expect(text(empty)).toContain('Game Over');
+		const empty = html(EndedView, props({ rankings: [], players: [alice] }));
 		expect(text(empty)).toContain('The public record is sealed.');
-		expect(empty).not.toContain('Final Rankings');
+		expect(empty).not.toContain('How the table stands');
 	});
 });
 
@@ -145,8 +169,22 @@ describe('EndgameVotePanel', () => {
 
 	it('states the tally and the tie-break up front, in plain words', () => {
 		expect(text(body)).toContain('0 of 3 votes in.');
-		expect(text(body)).toContain('Yours is one of the ones missing');
-		expect(text(body)).toContain("If the vote ties, alice's side wins");
+		expect(text(body)).toContain("If the vote ties, alice's side wins: ties go to the facilitator.");
+	});
+
+	it('keeps only the tally in the live region, not the rules after it', () => {
+		// Every vote changes the tally; re-announcing the tie-break each time would be noise.
+		const live = [...body.matchAll(/<[^>]*role="status"[^>]*>([\s\S]*?)<\/span>/g)].map((m) => text(m[1]));
+		expect(live).toEqual(['0 of 3 votes in.']);
+	});
+
+	it('says nothing the step\'s heading and who-line already say', () => {
+		// The heading is "How will the game end?" and the who-line names who still
+		// owes a vote; neither is repeated here.
+		expect(body).not.toMatch(/<h[1-6]/);
+		expect(text(body)).not.toContain('How does the game end?');
+		expect(text(body)).not.toContain('Still waiting on');
+		expect(text(body)).not.toContain('Yours is one of the ones missing');
 	});
 });
 
@@ -170,32 +208,59 @@ describe('ShakeUpView', () => {
 		first = html(ShakeUpView, props(game({ phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 1 })));
 	});
 
-	it('marks the act in play, and only that one, with its step in words', () => {
+	it('marks the act in play, and only that one; a finished act carries a tick', () => {
 		const acts = mid.split('<li').slice(1).map((li) => li.split('</li>')[0]);
 		const current = acts.filter((a) => a.includes('aria-current="step"'));
 		expect(current).toHaveLength(1);
 		expect(current[0]).toContain('Knowledge');
-		expect(current[0]).toContain('Spending');
-		// Esteem is behind it, Power ahead: neither names a step.
-		expect(acts.filter((a) => a.includes('Spending'))).toHaveLength(1);
-		expect(acts[0]).toContain('done');
-		expect(acts[2]).not.toContain('done');
-		expect(text(first)).toContain('Rolling');
+		// Esteem is behind it and carries the tick; Power is ahead and does not.
+		expect(acts[0]).toContain('aria-label="done"');
+		expect(acts[1]).not.toContain('aria-label="done"');
+		expect(acts[2]).not.toContain('aria-label="done"');
+		expect(acts.filter((a) => a.includes('done"'))).toHaveLength(1);
 	});
 
-	it('opens "About the Shake-Up" on arrival only in the first act', () => {
-		expect(text(first)).toContain('This is the finale.');
-		expect(text(mid)).not.toContain('This is the finale.');
-		expect(mid).toContain('About the Shake-Up');
+	it('names no step on the track, and has no heading or token count of its own', () => {
+		for (const out of [mid, first]) {
+			expect(out).not.toMatch(/<h[12]/);
+			expect(text(out)).not.toMatch(/Spending|Rolling/);
+			expect(text(out)).not.toContain('Your tokens');
+			expect(text(out)).not.toContain('Open spend');
+			expect(text(out)).not.toContain('Announce a spend');
+		}
+	});
+
+	it('is ordered by its decision: the track, the explainers, the pools, then the step', () => {
+		const at = (out: string, needle: string) => {
+			const i = text(out).indexOf(needle);
+			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
+			return i;
+		};
+		for (const [out, step] of [[mid, 'You have no tokens'], [first, 'Each distinct die face']] as const) {
+			const order = [
+				out.indexOf('class="act-tracker'),
+				out.indexOf('About the Shake-Up'),
+				out.indexOf('What can happen?'),
+				out.indexOf('Token pools'),
+			];
+			expect(order.every((i) => i > -1), 'all drawn').toBe(true);
+			expect([...order].sort((x, y) => x - y)).toEqual(order);
+			expect(at(out, 'Token pools')).toBeLessThan(at(out, step));
+		}
+	});
+
+	it('opens both explainers shut, even in the first act', () => {
+		for (const out of [mid, first]) {
+			expect(out).toContain('About the Shake-Up');
+			expect(out).not.toContain('This is the finale.');
+			expect(out.match(/aria-expanded="false"/g)).toHaveLength(2);
+			expect(out).not.toContain('aria-expanded="true"');
+		}
 	});
 
 	it('draws the token pools as the shared roster, in turn order, with no chips', () => {
 		expect(mid).toContain('class="table-roster');
 		expect(mid).not.toContain('roller-chip');
-	});
-
-	it('says the same things it always did: your tokens, and a turn it is not yet', () => {
-		expect(text(mid)).toContain('Your tokens: 0');
 		expect(text(mid)).toContain('Token pools');
 	});
 });
@@ -212,19 +277,45 @@ describe('LobbyView', () => {
 	it('gives the host a Start Prologue button that waits for a second player', () => {
 		const alone = html(LobbyView, props([alice], 1, true));
 		expect(alone).toMatch(/<button[^>]*class="[^"]*action-btn primary[^"]*"[^>]*disabled/);
-		expect(text(alone)).toContain('Is everyone here?');
-		expect(text(alone)).toContain('One more player and you can begin.');
+		expect(text(alone)).toContain(
+			'Share the join code. You can start the Prologue once one more player has joined.',
+		);
 
 		const two = html(LobbyView, props([alice, bob], 1, true));
 		expect(two).not.toMatch(/action-btn primary[^>]*disabled/);
-		expect(text(two)).not.toContain('One more player');
+		expect(text(two)).toContain(
+			'Once the Prologue starts no one else can join, so make sure everyone is here.',
+		);
+		expect(text(two)).not.toContain('once one more player has joined');
 	});
 
-	it('gives a guest the verdict and no button to press', () => {
+	it('gives a guest the one sentence and no button to press', () => {
 		const guest = html(LobbyView, props([alice, bob], 2, false));
-		expect(text(guest)).toContain("You're seated. Nothing to do yet.");
-		expect(text(guest)).toContain('alice will start the game');
+		expect(text(guest)).toContain('No one can join once it starts, so chase up anyone missing.');
 		expect(guest).not.toContain('Start Prologue');
+	});
+
+	it('draws no heading of its own: the page draws the one heading and the who-line', () => {
+		for (const [players, me, host] of [[[alice], 1, true], [[alice, bob], 1, true], [[alice, bob], 2, false]] as const) {
+			const out = html(LobbyView, props([...players], me, host));
+			expect(out).not.toMatch(/<h2/);
+			expect(text(out)).not.toContain('Is everyone here?');
+			expect(text(out)).not.toContain("You're seated");
+		}
+	});
+
+	it('labels the table and the optional things as small labels, not headings of their own', () => {
+		const out = html(LobbyView, props([alice, bob], 1, true));
+		expect(out).toMatch(/<h3 class="sub-heading[^"]*"[^>]*>The table<\/h3>/);
+		expect(out).toMatch(/<h3 class="sub-heading[^"]*"[^>]*>While you wait<\/h3>/);
+	});
+
+	it('titles the primer in main text, like every "how this works" row', () => {
+		const out = html(LobbyView, props([alice, bob], 2, false));
+		expect(out).toContain('Read the two-minute primer');
+		// The row's title takes no tone: a tone colours a title, and this row has none.
+		expect(out).toContain('data-tone="default"');
+		expect(out).not.toMatch(/data-tone="(primary|blocker)"/);
 	});
 
 	it('offers the join code on an invite chair while a seat is free, and not once the table is full', () => {
@@ -250,8 +341,8 @@ describe('LobbyView', () => {
 
 const FILES = {
 	'phases/LobbyView.svelte': ['.verdict', '.lobby-table', '.while-you-wait', '.phase-view'],
-	'phases/ShakeUpView.svelte': ['.shake-up', '.step', '.tokens-panel', '.announce-form', 'header'],
-	'phases/EndedView.svelte': ['.phase-view', '.standings', '.track'],
+	'phases/ShakeUpView.svelte': ['.shake-up', '.step', '.tokens-panel', '.announce-form', '.act-tracker', '.explainers'],
+	'phases/EndedView.svelte': ['.phase-view'],
 	'EndgameVotePanel.svelte': ['.endgame-vote', '.modes', '.mode', '.standing'],
 };
 
@@ -300,5 +391,43 @@ describe('the four screens, as styled', () => {
 		expect(picked.find((d) => d.prop === 'border-color')?.value).toBe('var(--color-you)');
 		expect(picked.find((d) => d.prop === 'box-shadow')?.value).toContain('--color-you');
 		expect(picked.filter((d) => d.prop.startsWith('background'))).toEqual([]);
+	});
+
+	it('the sub-heading is one shared recipe, 12px uppercase deep gold, not redeclared per view', () => {
+		const recipe = declarations(read('shared/subHeading.css'))
+			.filter((d) => d.selector === '.sub-heading');
+		const prop = (name: string) => recipe.find((d) => d.prop === name)?.value;
+		expect(prop('font-size')).toBe('var(--text-label)');
+		expect(prop('text-transform')).toBe('uppercase');
+		expect(prop('color')).toBe('var(--color-accent)');
+		for (const file of ['phases/LobbyView.svelte', 'phases/ShakeUpView.svelte']) {
+			const source = read(file);
+			expect(source, `${file} imports the recipe`).toContain('shared/subHeading.css');
+			expect(declarations(styleOf(source)).filter((d) => d.selector === '.sub-heading'),
+				`${file} redeclares .sub-heading`).toEqual([]);
+		}
+	});
+
+	it('none of the four draws an 18px heading: the screen has the page\'s one', () => {
+		for (const file of Object.keys(FILES)) {
+			const decls = declarations(styleOf(read(file)));
+			const big = decls.filter((d) => d.prop === 'font-size' && d.value.includes('--text-heading'));
+			expect(big, `${file} sets a heading-size line`).toEqual([]);
+		}
+	});
+
+	it('the three phases the page heads pad 16px from the sides, like the heading above them', () => {
+		const page = readFileSync(join(__dirname, '../../routes/table/[id]/+page.svelte'), 'utf8');
+		const heading = declarations(styleOf(page)).filter((d) => d.selector === '.phase-heading' && d.prop === 'padding');
+		expect(heading.map((d) => d.value)).toEqual(['var(--space-4) var(--space-4) 0']);
+		expect(page, 'the Prologue modifier became the default').not.toContain('phase-heading.prologue');
+		for (const [file, sel] of [
+			['phases/LobbyView.svelte', '.phase-view'],
+			['phases/ShakeUpView.svelte', '.shake-up'],
+			['phases/EndedView.svelte', '.phase-view'],
+		] as const) {
+			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
+			expect(pad?.value, `${file} pads 16px from the sides`).toMatch(/^var\(--space-5\) var\(--space-4\) var\(--space-4\)$/);
+		}
 	});
 });

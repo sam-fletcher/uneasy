@@ -2,7 +2,7 @@
   How the table stands, as one component: the track board, a row per player, and
   Laws and Rumors. The Prologue's closing stage draws it under "I'm ready" as the
   overview of the Main Event ("The stage is set"), and the end screen draws it as
-  "Final standings" (the `redesign-phase-screens` piece), so it takes the board and
+  "Final standings" (phases/EndedView), so it takes the board and
   the players as data and assumes nothing about the Prologue: no cards, no
   commitments, no step.
 

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
 import { paint, playerContext, resolveToken, seedGame } from './helpers/endgame';
 
 // The row 7 → 8 ending vote, read at phone width as the players see it.
@@ -33,6 +33,10 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
   await expect(panel(alice)).toBeVisible();
   await expect(panel(bob)).toBeVisible();
   await expect(tableTitle(alice)).toContainText('Ending vote');
+  // One heading, the step's: the panel draws none, and no line repeats who is still to vote.
+  await expectHeading(alice, /^Your move · also \w+ and \w+\. How will the game end\?$/);
+  await expect(panel(alice).locator('h2, h3')).toHaveCount(0);
+  await expect(alice.getByText('Still waiting on')).toHaveCount(0);
 
   // The step has no outline and no fill (it used to be a violet-framed panel).
   const frame = await paint(panel(alice));
@@ -49,7 +53,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
   for (const chip of [smooth(alice), explosive(alice)]) {
     expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  await expect(alice.locator('.endgame-vote .tally')).toContainText('0 of 3 votes in');
+  await expect(alice.locator('.endgame-vote .standing')).toContainText('0 of 3 votes in');
 
   // Alice picks Explosive Finale. The chip gets the bright gold border, in the
   // same raised fill as its neighbour: the pick is the border, never a fill.
@@ -67,13 +71,14 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
   await expect(mode(alice, 'Explosive Finale')).toContainText('1 vote');
   await expect(mode(alice, 'Explosive Finale')).toContainText('Your vote');
   await expect(mode(alice, 'Smooth Landing')).toContainText('0 votes');
-  await expect(alice.locator('.endgame-vote .tally')).toContainText('1 of 3 votes in');
+  await expect(alice.locator('.endgame-vote .standing')).toContainText('1 of 3 votes in');
 
   // Bob hears it live: the count moves, and nothing is picked on his screen.
   await expect(mode(bob, 'Explosive Finale')).toContainText('1 vote');
   await expect(explosive(bob)).toHaveAttribute('aria-pressed', 'false');
   await expect(mode(bob, 'Explosive Finale')).not.toContainText('Your vote');
-  await expect(bob.getByText('Yours is one of the ones missing')).toBeVisible();
+  // Bob still owes a vote, and the who-line says so (alice, who has voted, is no longer named).
+  await expectHeading(bob, /^Your move · also \w+\. How will the game end\?$/);
 
   // Alice may change her mind: the pick moves, and so does the tally.
   await smooth(alice).click();
