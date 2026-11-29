@@ -181,6 +181,7 @@
 						marginaliaSelectable
 						selectedMarginaliaID={selectedMarginaliaID ?? null}
 						selectedAssetID={selectedAssetID ?? null}
+						theirs={readOnly}
 						disabled={readOnly}
 						onMarginaliaToggle={handleMarginaliaToggle}
 					/>
@@ -192,6 +193,7 @@
 						knownSecretCount={secretCounts?.known(a.id)}
 						selectable
 						selected={multi ? isPickedMulti(a) : isPickedSingle(a)}
+						theirs={readOnly}
 						disabled={readOnly || disabledMulti(a)}
 						onToggle={() => handleToggle(a)}
 					/>

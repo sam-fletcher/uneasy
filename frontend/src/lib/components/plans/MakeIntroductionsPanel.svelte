@@ -424,7 +424,7 @@
 			<FormField label="Number of peers">
 				<div class="chip-row count-chips">
 					{#each [1, 2, 3, 4] as n}
-						<Chip selected={miPeerCount === n} onclick={() => (miPeerCount = n)}>{n}</Chip>
+						<Chip selected={miPeerCount === n} theirs={readOnly} onclick={() => (miPeerCount = n)}>{n}</Chip>
 					{/each}
 				</div>
 			</FormField>

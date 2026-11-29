@@ -14,6 +14,12 @@
    choosing a chip never moves or resizes it or its neighbours. The same state on a game piece is the
    bright border plus a tick; see the pieces' own files.
 
+   THEIRS is the same 2px border and inset pixel in the secondary text colour,
+   for a pick the viewer did NOT make: a watcher's view of the focus player's
+   choice. Gold means YOU, so someone else's pick never wears it. It is not
+   faint, because it still says what was picked. Use it with `selected`, never
+   on its own.
+
    It is never drawn in a meaning colour or a player's colour: a choice is
    told apart by its words and position. (A chip may CONTAIN a player's shape
    and a name in their colour, as the player row does; that colour is the
@@ -43,7 +49,7 @@
 	font-size: var(--text-small);
 }
 
-.chip:hover:not(:disabled):not([aria-disabled='true']):not(.selected) {
+.chip:hover:not(:disabled):not([aria-disabled='true']):not(.selected):not(.theirs) {
 	border-color: var(--color-border-control-hover);
 }
 
@@ -72,4 +78,15 @@
 .chip.selected:disabled,
 .chip.selected[aria-disabled='true'] {
 	border-color: var(--color-you);
+}
+
+/* THEIRS: a pick the viewer didn't make. The same 2px border and inset pixel as
+   SELECTED, in the secondary text colour, never gold. After the disabled rules,
+   so a watcher's chip (always disabled) keeps it. */
+.chip.theirs,
+.chip.theirs:disabled,
+.chip.theirs[aria-disabled='true'] {
+	border-color: var(--color-text-secondary);
+	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+	color: var(--color-text-secondary);
 }

@@ -53,6 +53,25 @@ export function parseRules(css: string): Rule[] {
 	return rules;
 }
 
+/**
+ * The compound rules of a sheet, for winning(). winning() reads compound
+ * selectors only and throws on anything else, so this keeps the compound parts
+ * of each selector and drops a descendant, sibling, :has() or pseudo-element
+ * part. A rule whose every part is dropped goes entirely. Other rules are read
+ * by the source checks that sit beside each test.
+ */
+export function compoundOnly(css: string): string {
+	return parseRules(css.replace(/@import[^;]*;/g, ''))
+		.flatMap((r) => {
+			const keep = r.selector
+				.split(',')
+				.map((s) => s.trim())
+				.filter((s) => /^[^\s>+~]+$/.test(s) && !s.includes('::') && !s.includes(':has('));
+			return keep.length ? [`${keep.join(',')}{${r.body}}`] : [];
+		})
+		.join('\n');
+}
+
 /** Every `prop: value` in every rule, with the rule's selector. */
 export function declarations(css: string): Declaration[] {
 	const out: Declaration[] = [];

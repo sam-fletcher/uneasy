@@ -196,6 +196,7 @@
 		<Checkbox
 			bind:checked={prepKeepSecret}
 			disabled={readOnly}
+			theirs={readOnly}
 			label="Keep it secret for now"
 			description="Hide the rumor under one of your own assets instead of announcing it. Others won't see the text until you spread it."
 		/>

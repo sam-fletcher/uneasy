@@ -445,6 +445,7 @@
 									{#each OPTIONS as opt}
 										<Chip
 											selected={makeOption === opt.key}
+											theirs={!amChoiceActor}
 											aria-disabled={opt.key === 'break_artifact' && !canBreak}
 											title={opt.key === 'break_artifact' && !canBreak ? breakHint : undefined}
 											onclick={() => {

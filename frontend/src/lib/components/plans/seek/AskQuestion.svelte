@@ -72,6 +72,7 @@
 			isActive={(p) => p.id === aqTargetID}
 			onSelect={(p) => (drafts.aqPickedID = p.id)}
 			readOnly={!canSubflow || askVetoedTargetID != null}
+			theirs={!canSubflow}
 		/>
 		<label class="form-label">
 			Your question

@@ -734,6 +734,16 @@ more; `/dev/styleguide` shows every state.
   choice wears no meaning colour and no player colour. Use `kind="tab"` for a
   chip standing in for a tab (it sets `aria-current` instead of
   `aria-pressed`).
+- **Someone else's pick is grey** (`chip.css`, `Chip.svelte` `theirs`; the same look on
+  `optionCard.css`, `AssetCardSelectable.svelte`, and the plan grid's `.plan-card.theirs`).
+  A pick the viewer didn't make has the selected recipe's 2px border and inset pixel, or the
+  card's frame and tick, in `--color-text-secondary`, never bright gold. **The test: if the
+  viewer didn't make this pick, it doesn't wear bright gold.** You see one in a watcher's view
+  of the focus player's form, or a draft someone else owns. Pass `theirs` with `selected`; the
+  element then carries no `selected` class, so nothing that means "you picked this" can match
+  it. It is not faint: the words still say what was picked. A theirs chip's label is secondary text, not the faint text of a locked chip (an open owner question: docs/work/questions/theirs-pick-typed-text.md). A typed answer (a scene's place or
+  time) wears the selected border once it holds text, and a watcher's copy of it wears this one.
+  Ruled by the owner on 2026-11-29.
 - **Option cards** (`optionCard.css`, `OptionCard.svelte`). A chip is a few words; an option
   with a sentence under its title (a make or mar option, a demand to draft, a plan to aim
   at, a stake to play) is a card. It has the neutral control border and a raised fill, and
@@ -741,7 +751,7 @@ more; `/dev/styleguide` shows every state.
   the second pixel an inset shadow so picking never moves it. A card wears no meaning colour.
   **Locked** (native `disabled`, or `aria-disabled` where a tap should say why; the look
   follows the attribute) is a hairline border and faint words, never opacity, and it says why
-  in words **under the sentence**, not at the edge of the row. A locked card wins over a pick.
+  in words **under the sentence**, not at the edge of the row. A locked card wins over a pick: a hairline, and the tick stays. The one exception is a pick someone else made, which is theirs even on a disabled card (a watcher's copy is always disabled). Theirs overrides the locked frame and the faint words, and keeps the grey frame, so a watcher still sees what was picked.
   The props are the parts: a `badge` (a signed level, "+1"), a `title`, a `description`, a
   `reason`, and an `aside` for what rides at the end of the row (the duel's die on a stake).
   Hover lightens the border and focus draws the bright gold ring, as on a chip.

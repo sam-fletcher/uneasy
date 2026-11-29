@@ -150,6 +150,7 @@
 			{players}
 			emptyMessage={meetingPeerEmpty}
 			selected={clPreparerPeerID}
+			{readOnly}
 			onSelect={(id) => (clPreparerPeerID = id)}
 		/>
 		{#if clPartnerID != null}
@@ -159,6 +160,7 @@
 				{players}
 				emptyMessage={partnerPeerEmpty}
 				selected={clPartnerPeerID}
+				{readOnly}
 				onSelect={(id) => (clPartnerPeerID = id)}
 			/>
 		{:else}

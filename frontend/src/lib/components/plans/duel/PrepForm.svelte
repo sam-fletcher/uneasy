@@ -93,7 +93,7 @@
 				{readOnly}
 			/>
 		</FormField>
-		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes} />
+		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes} theirs={readOnly} />
 		{#if !readOnly}
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep}

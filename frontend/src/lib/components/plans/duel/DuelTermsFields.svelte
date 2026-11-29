@@ -10,16 +10,19 @@
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import FormField from '../FormField.svelte';
 
-	let { duelType = $bindable<'arms' | 'wits'>('arms'), place = $bindable('') }: {
+	/* `theirs`: a watcher's copy of the focus player's terms. The chips draw the
+	   grey look for someone else's pick, never the gold one. */
+	let { duelType = $bindable<'arms' | 'wits'>('arms'), place = $bindable(''), theirs = false }: {
 		duelType?: 'arms' | 'wits';
 		place?: string;
+		theirs?: boolean;
 	} = $props();
 </script>
 
 <FormField label="Duel of">
 	<div class="chip-row">
-		<Chip selected={duelType === 'arms'} onclick={() => (duelType = 'arms')}>Arms</Chip>
-		<Chip selected={duelType === 'wits'} onclick={() => (duelType = 'wits')}>Wits / Trial</Chip>
+		<Chip selected={duelType === 'arms'} {theirs} onclick={() => (duelType = 'arms')}>Arms</Chip>
+		<Chip selected={duelType === 'wits'} {theirs} onclick={() => (duelType = 'wits')}>Wits / Trial</Chip>
 	</div>
 </FormField>
 <label class="form-label">
