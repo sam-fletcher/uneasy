@@ -411,13 +411,15 @@
 						     styling) so a tap can surface the reason below the grid;
 						     native disabled would swallow the click. The non-focus
 						     skeleton stays truly disabled. A card is a game piece, so
-						     a pick is the bright border and a tick, never a fill, and
-						     a card that can't be picked goes faint, never translucent. -->
+						     a pick is the border and a tick, never a fill. The focus
+						     player's pick is bright gold (yours); a watcher's copy of
+						     it is theirs, the same frame in grey. A card that can't be
+						     picked goes faint, never translucent. -->
 						<button
 							type="button"
 							class="plan-card"
-							class:selected={picked}
-							class:mirrored={picked && !isFocusPlayer}
+							class:selected={picked && isFocusPlayer}
+							class:theirs={picked && !isFocusPlayer}
 							class:finale-bonus={bonus}
 							class:ineligible={!!cell && !cell.eligible}
 							disabled={!isFocusPlayer || !cell}

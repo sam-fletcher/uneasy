@@ -31,6 +31,8 @@
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type' | 'title'> {
 		title: string;
 		selected?: boolean;
+		/** With `selected`: someone else's pick. Grey, never gold; no `selected` class. */
+		theirs?: boolean;
 		badge?: string;
 		description?: string;
 		reason?: string;
@@ -40,6 +42,7 @@
 	const {
 		title,
 		selected = false,
+		theirs = false,
 		badge,
 		description,
 		reason,
@@ -51,7 +54,7 @@
 
 <button
 	type="button"
-	class={['option-card', selected && 'selected', extra]}
+	class={['option-card', selected && !theirs && 'selected', selected && theirs && 'theirs', extra]}
 	aria-pressed={selected}
 	{...rest}
 >

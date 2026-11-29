@@ -382,13 +382,6 @@
 	border-color: var(--color-you);
 	box-shadow: inset 0 0 0 1px var(--color-you);
 }
-/* Someone else's pick, mirrored: bright gold means YOURS, so a watcher sees it
-   marked by the same border in the neutral text colour. */
-.plan-card.selected.mirrored {
-	border-color: var(--color-text-secondary);
-	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
-}
-.plan-card.selected.mirrored .card-tick { color: var(--color-text-secondary); }
 
 /* Preparing this plan would spend the player's one Explosive Finale plan: it
    lands on row 13 instead of its own row (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md
@@ -416,6 +409,16 @@
 .plan-card.ineligible .card-desc {
 	color: var(--color-text-faint);
 }
+
+/* THEIRS: the focus player's pick, in a watcher's mirror. The same frame as
+   SELECTED, in the secondary text colour, never gold (gold means YOU). After the
+   disabled rule above, so a watcher's card, always disabled, keeps it. */
+.plan-card.theirs,
+.plan-card.theirs:disabled {
+	border-color: var(--color-text-secondary);
+	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+}
+.plan-card.theirs .card-tick { color: var(--color-text-secondary); }
 
 /* Tap-accessible ineligibility reason below the grid — title tooltips never
    fire on touch devices, so tapping a greyed-out card shows its reason here. */

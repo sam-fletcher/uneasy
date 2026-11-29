@@ -327,6 +327,7 @@
 								title="{PLAN_SHORT[p.plan_type] ?? p.plan_type} by {playerName(players, p.preparer_id)}"
 								description="Row {p.row_number}"
 								selected={picked}
+								theirs={readOnly}
 								onclick={() => (targetPlanID = picked ? null : p.id)}
 							/>
 						{/each}
@@ -439,7 +440,7 @@
 									{@const holder = winners[opt]}
 									{#if holder != null}
 										<OptionCard title={parts.title} description="Taken by {playerName(players, holder)}"
-											selected disabled />
+											selected theirs={holder !== currentPlayerID} disabled />
 									{:else}
 										<OptionCard title={parts.title} disabled
 											description={optionLine(opt)} />

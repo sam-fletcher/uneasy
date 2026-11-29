@@ -77,6 +77,7 @@
 						description={(readOnly ? opt.neutralDesc ?? opt.desc : opt.desc) || undefined}
 						reason={isLocked ? lockReason?.(opt.key) : undefined}
 						selected={selected.includes(opt.key)}
+						theirs={readOnly}
 						disabled={isLocked}
 						onclick={() => onToggle(opt.key)}
 					/>

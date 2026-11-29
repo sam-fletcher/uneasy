@@ -62,6 +62,18 @@
 	box-shadow: inset 0 0 0 1px var(--color-you);
 }
 
+/* THEIRS: a ticked box the viewer didn't tick (someone else's pick, in a
+   watcher's view). The same frame and tick as TICKED, in the secondary text
+   colour, never gold. The second spelling is the <Checkbox>'s own, one
+   class higher: a disabled watcher's ticked input is also matched by the
+   `:checked` and `:disabled` rules above, which would otherwise win. */
+.check-box.theirs,
+.check-input:checked + .check-box.theirs {
+	border-color: var(--color-text-secondary);
+	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+	color: var(--color-text-secondary);
+}
+
 .check-box:focus-visible,
 .check-input:focus-visible + .check-box {
 	outline: 2px solid var(--color-you);

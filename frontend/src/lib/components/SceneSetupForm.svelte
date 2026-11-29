@@ -26,9 +26,11 @@
 	loading the active scene state (the WS event will also push it).
 
 	A watcher sees the same form, mirrored from the focus player's draft. It is
-	not faded: every control draws its own disabled look (a picked chip or card
-	keeps its gold border and takes faint text), and that is what says "not
-	yours". The help disclosure is not disabled with them.
+	not faded: every control draws its own disabled look, and a pick the watcher
+	didn't make is THEIRS (the same frame, in grey, never the bright gold that
+	means "you"). A typed place or time is a pick too: it wears the selected
+	border once it holds text, and the watcher's copy wears the grey one. The
+	help disclosure is not disabled with them.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
@@ -189,6 +191,11 @@
 	const displayPeerIDs = $derived<Set<number>>(
 		readOnly ? new Set(draft?.present_peer_ids ?? []) : selectedPeerIDs
 	);
+	// A typed place or time is the pick itself (typing clears the chips and the
+	// holding), so it wears the selected border once it holds text, focused or
+	// not. An empty field shows only its focus ring.
+	const displayHasLocationText = $derived(displayCustomLocation.trim() !== '');
+	const displayHasTimeText = $derived(displayTimeNote.trim() !== '');
 
 	// ── Draft emission ────────────────────────────────────────────────────────
 	// While the focus player edits, broadcast a snapshot of their current
@@ -323,6 +330,7 @@
 						ownerColor={colorFor(h.owner_id)}
 						selectable
 						selected={displayHoldingID === h.id}
+						theirs={readOnly}
 						onToggle={selectHolding}
 						disabled={readOnly}
 					/>
@@ -331,9 +339,9 @@
 		{/if}
 
 		<!-- A typed place and a picked holding are alternatives (picking one
-		     clears the other), so there is no frame to say which is chosen: the
-		     picked card wears the gold border, and typed words are their own
-		     proof. -->
+		     clears the other). Whichever is chosen wears the same 2px frame: the
+		     picked card by its border and tick, and a typed place by the frame
+		     once it holds text. A watcher sees either in the grey look, never gold. -->
 		<input
 			type="text"
 			aria-label="Another location"
@@ -341,6 +349,8 @@
 			value={displayCustomLocation}
 			oninput={(e) => onCustomInput((e.target as HTMLInputElement).value)}
 			maxlength={TEXT_LIMITS.NAME}
+			class:selected={displayHasLocationText && !readOnly}
+			class:theirs={displayHasLocationText && readOnly}
 			disabled={readOnly}
 		/>
 	</div>
@@ -360,6 +370,7 @@
 					<Chip
 						compact
 						selected={displayTimeElapsed === opt.value}
+						theirs={readOnly}
 						onclick={() => selectTime(opt.value)}
 						disabled={readOnly}
 					>
@@ -375,6 +386,8 @@
 			value={displayTimeNote}
 			oninput={(e) => onTimeNoteInput((e.target as HTMLInputElement).value)}
 			maxlength={TEXT_LIMITS.SCENE_TIME_NOTE}
+			class:selected={displayHasTimeText && !readOnly}
+			class:theirs={displayHasTimeText && readOnly}
 			disabled={readOnly}
 		/>
 	</div>
@@ -389,6 +402,7 @@
 					ownerLabel="Always present"
 					selectable
 					selected={true}
+					theirs={readOnly}
 					disabled={true}
 				/>
 			{/if}
@@ -403,6 +417,7 @@
 						ownerColor={colorFor(peer.owner_id)}
 						selectable
 						selected={displayPeerIDs.has(peer.id)}
+						theirs={readOnly}
 						onToggle={togglePeer}
 						disabled={readOnly}
 					/>
@@ -535,6 +550,20 @@
 		border-color: var(--color-border);
 		color: var(--color-text-faint);
 		cursor: not-allowed;
+	}
+
+	/* A typed answer is a pick: the 2px selected frame (bright gold, the second
+	   pixel an inset shadow so nothing moves) once the field holds text. A
+	   watcher's copy of it is THEIRS, in grey. Both come after the disabled rule,
+	   which a watcher's field always is. */
+	input[type='text'].selected {
+		border-color: var(--color-you);
+		box-shadow: inset 0 0 0 1px var(--color-you);
+	}
+	input[type='text'].theirs {
+		border-color: var(--color-text-secondary);
+		box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+		color: var(--color-text);
 	}
 
 	.chips {

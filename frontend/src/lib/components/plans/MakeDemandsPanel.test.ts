@@ -198,3 +198,25 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 		expect(mirrorOf(a)).toBe(mirrorOf(b));
 	});
 });
+
+// A committed take is locked, and it is the taker's own: gold for the player who
+// took it, the grey look for everyone else who sees the list.
+describe('Make Demands: a committed take', () => {
+	const takenTag = (body: string) => {
+		const m = body.match(/<button\b[^>]*class="option-card[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*?Taken by[\s\S]*?<\/button>/);
+		return m?.[0].match(/^<button[^>]*>/)?.[0] ?? '';
+	};
+
+	it('is selected, not theirs, for the player who took it', () => {
+		const tag = takenTag(renderMD({ seat: BEA, outcome: 'make', draft: [{ option: 'perform_steps', player_id: BEA }] }));
+		expect(tag, 'the taken card').not.toBe('');
+		expect(tag).toMatch(/\bselected\b/);
+		expect(tag).not.toMatch(/\btheirs\b/);
+	});
+
+	it('is theirs for a bystander who sees it', () => {
+		const tag = takenTag(renderMD({ seat: CYR, outcome: 'make', draft: [{ option: 'perform_steps', player_id: BEA }] }));
+		expect(tag).toMatch(/\btheirs\b/);
+		expect(tag).not.toMatch(/\bselected\b/);
+	});
+});

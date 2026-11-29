@@ -11,6 +11,11 @@
       kind="tab"     a chip standing in for a tab: aria-current="page" when
                      selected, so a screen reader announces where you are.
 
+  `theirs` (with `selected`) marks a pick the viewer didn't make: a watcher's
+  copy of the focus player's choice. It draws the grey look, never the gold
+  one, and does NOT carry the `selected` class, so nothing that means "you
+  picked this" can match it. aria-pressed still says it is picked.
+
   `compact` is the smaller type for chips in a row of several. Extra
   attributes (aria-label, aria-controls, data-*) pass straight through to the
   <button>, as does `onclick`.
@@ -22,6 +27,7 @@
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type'> {
 		selected?: boolean;
+		theirs?: boolean;
 		kind?: 'choice' | 'tab';
 		compact?: boolean;
 		children: Snippet;
@@ -29,6 +35,7 @@
 
 	const {
 		selected = false,
+		theirs = false,
 		kind = 'choice',
 		compact = false,
 		children,
@@ -39,7 +46,13 @@
 
 <button
 	type="button"
-	class={['chip', compact && 'compact', selected && 'selected', extra]}
+	class={[
+		'chip',
+		compact && 'compact',
+		selected && !theirs && 'selected',
+		selected && theirs && 'theirs',
+		extra,
+	]}
 	aria-pressed={kind === 'choice' ? selected : undefined}
 	aria-current={kind === 'tab' && selected ? 'page' : undefined}
 	{...rest}

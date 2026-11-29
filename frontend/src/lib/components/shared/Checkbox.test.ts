@@ -142,3 +142,26 @@ describe('the checkbox recipe', () => {
 		expect(prop('.check-row:has(.check-input:disabled) .check-desc', 'color')).toBe('var(--color-text-faint)');
 	});
 });
+
+describe('Checkbox: someone else\'s tick', () => {
+	const box = (out: string) => out.match(/<span class="check-box[^"]*"/)?.[0] ?? '';
+
+	it('a box ticked by someone else carries theirs; the viewer\'s own tick and an empty box do not', () => {
+		expect(box(html({ checked: true, theirs: true }))).toMatch(/\btheirs\b/);
+		expect(box(html({ checked: true }))).not.toMatch(/\btheirs\b/);
+		expect(box(html({ checked: false, theirs: true }))).not.toMatch(/\btheirs\b/);
+	});
+
+	it('theirs is grey in the frame and the tick, for a disabled watcher\'s ticked box too', () => {
+		// The Checkbox is styled from `.check-input:checked + .check-box` and
+		// `.check-input:disabled + .check-box`, which the compound reader can't
+		// evaluate, so the rule's own selector list is what's pinned: it must carry
+		// the Checkbox's spelling, one class higher than either sibling rule.
+		const css = stripComments(readFileSync(join(__dirname, 'checkbox.css'), 'utf8'));
+		const theirs = declarations(css).filter((d) => d.selector.includes('.theirs') && d.selector.includes('.check-box'));
+		const sel = theirs.find((d) => d.prop === 'border-color');
+		expect(sel?.value).toBe('var(--color-text-secondary)');
+		expect(theirs.some((d) => d.selector.includes('.check-input:checked + .check-box.theirs'))).toBe(true);
+		expect(theirs.find((d) => d.prop === 'color')?.value).toBe('var(--color-text-secondary)');
+	});
+});

@@ -59,6 +59,16 @@
 	color: var(--color-text-faint);
 	cursor: not-allowed;
 }
+/* THEIRS: someone else's pick, in a watcher's view. The same frame as SELECTED,
+   in the secondary text colour, never gold. After the disabled rule, so a
+   disabled watcher's card keeps it. */
+.option-card.theirs,
+.option-card.theirs:disabled,
+.option-card.theirs[aria-disabled='true'] {
+	border-color: var(--color-text-secondary);
+	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+	color: var(--color-text-secondary);
+}
 
 /* The level ("+1", "−2") is a number, not a badge: it is inert, so it gets no box. */
 .option-badge {
@@ -72,6 +82,11 @@
 .option-card.selected .option-badge { color: var(--color-you); }
 .option-card:disabled .option-badge,
 .option-card[aria-disabled='true'] .option-badge { color: var(--color-text-faint); }
+/* THEIRS badge and tick. They come AFTER the disabled badge rule above: at the
+   same weight, the later one wins, and a watcher's disabled card would otherwise
+   take its badge faint instead of secondary. */
+.option-card.theirs .option-badge { color: var(--color-text-secondary); }
+.option-card.theirs .option-picked { color: var(--color-text-secondary); }
 
 .option-text {
 	display: flex;

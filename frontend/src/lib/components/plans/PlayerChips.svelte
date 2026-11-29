@@ -33,11 +33,15 @@
 		/** When true, render selected chips but block clicks (used by
 		 *  non-focus viewers mirroring the focus player's choices). */
 		readOnly?: boolean;
+		/** Whose the picks are: `true` greys them (someone else's pick). Defaults
+		 *  to `readOnly`; pass it when the mirror is not the same as "not yours to
+		 *  pick", such as a veto that locks a choice the asker still owns. */
+		theirs?: boolean;
 		/** Marks chips that cannot be picked (the caller says why, nearby). */
 		isDisabled?: (p: Player) => boolean;
 	}
 
-	let { players, isActive, onSelect, readOnly = false, isDisabled }: Props = $props();
+	let { players, isActive, onSelect, readOnly = false, theirs, isDisabled }: Props = $props();
 	const unavailable = (p: Player) => isDisabled?.(p) ?? false;
 </script>
 
@@ -45,6 +49,7 @@
 	{#each players as p (p.id)}
 		<Chip
 			selected={isActive(p)}
+			theirs={theirs ?? readOnly}
 			disabled={readOnly || unavailable(p)}
 			class={unavailable(p) ? 'unavailable' : undefined}
 			onclick={() => onSelect(p)}

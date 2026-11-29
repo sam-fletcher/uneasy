@@ -16,6 +16,9 @@
                    words on the screen: a `title` can't be read on a phone
       reason       why it is locked, under the description, shown only while
                    `disabled`
+      theirs       ticked by someone else (a watcher's copy of the preparer's
+                   draft): the grey look, never the gold one
+
 
   Under the drawn box is a real <input type="checkbox">, hidden but focusable,
   so `bind:checked`, the keyboard (Space) and screen readers work natively: the
@@ -35,6 +38,8 @@
 	interface Props extends Omit<HTMLInputAttributes, 'type' | 'children' | 'title' | 'checked' | 'class'> {
 		label: string;
 		checked?: boolean;
+		/** Ticked by someone other than the viewer: the grey look, never the gold one. */
+		theirs?: boolean;
 		description?: string;
 		reason?: string;
 		class?: string;
@@ -43,6 +48,7 @@
 	let {
 		label,
 		checked = $bindable(false),
+		theirs = false,
 		description,
 		reason,
 		disabled = false,
@@ -70,7 +76,7 @@
 			aria-describedby={describedBy}
 			{...rest}
 		/>
-		<span class="check-box" aria-hidden="true">
+		<span class="check-box" class:theirs={checked && theirs} aria-hidden="true">
 			{#if checked}<ToneMark tone="success" />{/if}
 		</span>
 	</span>

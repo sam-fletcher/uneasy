@@ -706,6 +706,12 @@
 					Rumors
 				</Chip>
 			</Cell>
+			<Cell label="someone else's pick · theirs: the same frame, in the secondary text colour, never gold (a watcher's view of the focus player's choice)">
+				<div class="chip-row">
+					<Chip selected theirs>Aid</Chip>
+					<Chip selected theirs disabled>Interfere</Chip>
+				</div>
+			</Cell>
 			<Cell label="disabled">
 				<Chip disabled>Unavailable</Chip>
 				<Chip selected disabled>Chosen, locked</Chip>
@@ -779,6 +785,12 @@
 						<DieTile face={2} color={playerColor({ token_color: null, seat_order: 1 })} label="Ash's die" />
 					{/snippet}
 				</OptionCard>
+			</div>
+		</Cell>
+		<Cell label="someone else's pick · theirs: the same frame and badge, in the secondary text colour, never gold">
+			<div class="option-list sg-col">
+				<OptionCard title="Control leverage" description="Leverage the target preparer's assets onto their roll." selected theirs />
+				<OptionCard badge="+2" title="Conspiracy" description="The peer was in on it." selected theirs disabled />
 			</div>
 		</Cell>
 		<p class="note">
@@ -1026,6 +1038,18 @@
 						selectable
 						selected
 						onToggle={() => {}}
+					/>
+				</div>
+			</Cell>
+			<Cell label="Asset card · someone else's pick: the same frame and tick, in the secondary text colour, never gold">
+				<div class="piece-col">
+					<AssetCardSelectable
+						asset={cardPlain}
+						ownerColor={playerColor({ token_color: null, seat_order: 2 })}
+						selectable
+						selected
+						theirs
+						disabled
 					/>
 				</div>
 			</Cell>

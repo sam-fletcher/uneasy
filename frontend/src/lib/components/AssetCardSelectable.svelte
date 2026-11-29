@@ -62,6 +62,12 @@
 		/** When false, the card has no checkmark or selected state. */
 		selectable?: boolean;
 		selected?: boolean;
+		/**
+		 * With `selected`: the pick belongs to someone other than the viewer (a
+		 * watcher's copy of the focus player's choice). It draws the grey THEIRS
+		 * look, never the gold one, and carries no `selected` class.
+		 */
+		theirs?: boolean;
 		onToggle?: (asset: Asset) => void;
 		/**
 		 * Marginalia-pick mode. Mutually exclusive with `selectable`. The
@@ -121,6 +127,7 @@
 		ownerLabel,
 		selectable = false,
 		selected = false,
+		theirs = false,
 		onToggle,
 		marginaliaSelectable = false,
 		selectedMarginaliaID = null,
@@ -191,6 +198,13 @@
 	const blankPicked = $derived(
 		blankPickable && selectedMarginaliaID === 0 && selectedAssetID === asset.id,
 	);
+	// A marginalia pick on this card that someone else made (a watcher's view of
+	// the actor's break). It draws THEIRS: the card's frame in grey, its tick in
+	// grey, no line in gold.
+	const marginaliaTheirs = $derived(
+		theirs && marginaliaSelectable &&
+		(blankPicked || (selectedMarginaliaID != null && liveMarginalia.some(m => m.id === selectedMarginaliaID))),
+	);
 
 	// One tear from destruction but a slot is still fillable — tint the count
 	// and caret red so the fragility reads at a glance. See isNeedlesslyAtRisk.
@@ -208,7 +222,8 @@
 <div
 	class="card"
 	class:selectable
-	class:selected={selectable && selected}
+	class:selected={selectable && selected && !theirs}
+	class:theirs={(selectable && selected && theirs) || marginaliaTheirs}
 	class:marginalia-selectable={marginaliaSelectable}
 	class:has-leverage={leverageMode && !selectable && !marginaliaSelectable}
 	class:disabled
@@ -222,6 +237,7 @@
 		{#if selectable}
 			<span
 				class="select-tap check-box"
+				class:theirs={selected && theirs}
 				role="checkbox"
 				tabindex={disabled ? -1 : 0}
 				aria-checked={selected}
@@ -347,9 +363,10 @@
 				<!-- Nothing to tear: the pick is the asset itself. Same checkbox
 				     affordance as a marginalia line so the row reads as one of them. -->
 				<ul class="marginalia">
-					<li class:picked={blankPicked}>
+					<li class:picked={blankPicked && !theirs}>
 						<span
 							class="select-tap check-box m-tap"
+							class:theirs={blankPicked && theirs}
 							role="checkbox"
 							tabindex={disabled ? -1 : 0}
 							aria-checked={blankPicked}
@@ -376,7 +393,7 @@
 					{#each asset.marginalia as m (m.id)}
 						{@const isPickable = marginaliaSelectable && !m.is_torn}
 						{@const isPicked = isPickable && selectedMarginaliaID === m.id}
-						<li class:torn={m.is_torn} class:picked={isPicked}>
+						<li class:torn={m.is_torn} class:picked={isPicked && !theirs}>
 							{#if m.is_torn}
 								<!-- The house tear, in red: a torn note is a loss. The line
 								     through the words says it too, without colour. -->
@@ -384,6 +401,7 @@
 							{:else if marginaliaSelectable}
 								<span
 									class="select-tap check-box m-tap"
+									class:theirs={isPicked && theirs}
 									role="checkbox"
 									tabindex={disabled ? -1 : 0}
 									aria-checked={isPicked}
@@ -447,6 +465,15 @@
 	.card.marginalia-selectable:has(.marginalia li.picked) {
 		border-color: var(--color-you);
 		box-shadow: inset 0 0 0 1px var(--color-you);
+	}
+
+	/* THEIRS: someone else's pick (a watcher's view). The same 2px frame and
+	   tick as SELECTED, in the secondary text colour, never gold: gold means
+	   YOU. Its box is grey too, so the tick is the same colour as the frame. It
+	   comes after .card.disabled, which a watcher's card always is. */
+	.card.theirs {
+		border-color: var(--color-text-secondary);
+		box-shadow: inset 0 0 0 1px var(--color-text-secondary);
 	}
 
 	.header {
