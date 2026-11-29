@@ -1,6 +1,6 @@
 <!-- HelpContent.svelte
-  Shared "how to play" reference, rendered both in the header ? panel and
-  front-and-centre in the lobby. One source of truth so the two never drift.
+  Shared "how to play" reference, rendered in the header ? panel
+  (HelpButton). The lobby's "Skim the basic rules" row opens that panel.
 
   Prose-first with a few small theme-aware SVG diagrams for the genuinely
   spatial concepts (the Public Record timeline, the rankings ladder). No
@@ -26,14 +26,14 @@
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import type { Asset } from '$lib/api';
 
-	// Panel mode (the ? sheet): the help fills the sheet to a fixed height and the
-	// body scrolls internally, so the footer is pinned and blank space is never
-	// scrollable. The lobby leaves it false (footer sits in normal flow).
+	// It only ever lives in the ? sheet: the help fills the sheet to a fixed
+	// height and the body scrolls internally, so the footer is pinned and blank
+	// space is never scrollable.
 	// onFeedback: called when the footer's "Send feedback" trigger is tapped —
 	// every caller supplies this (per the no-sheet-nesting ruling, opening
 	// Feedback means the CALLER closes whatever sheet it owns and opens its
 	// own separate Feedback sheet; this component has no opinion on that).
-	let { panel = false, onFeedback }: { panel?: boolean; onFeedback: () => void } = $props();
+	let { onFeedback }: { onFeedback: () => void } = $props();
 
 	type TabId = 'goal' | 'record' | 'plans' | 'rankings' | 'dice' | 'assets';
 	const tabs: { id: TabId; label: string }[] = [
@@ -145,7 +145,7 @@
 	}));
 </script>
 
-<div class="help" class:panel>
+<div class="help">
 	<nav class="tabs" aria-label="Help topics">
 		{#each tabs as tab}
 			<Chip compact selected={active === tab.id} onclick={() => (active = tab.id)}>{tab.label}</Chip>
@@ -463,11 +463,11 @@
 	}
 
 	/* One row once the column can hold all six at their natural widths (~388px
-	   total). Queried against .help rather than the viewport because the two
-	   mount points disagree: at a 800px viewport the "?" sheet is 406px wide
-	   (one row fits) while the lobby's inline column is only 364 (it does
-	   not) — a viewport query orphans "Dice" in the lobby. The 400 threshold
-	   is the documented container literal nearest that 388, and clears it. */
+	   total). Queried against .help rather than the viewport because the "?"
+	   sheet's width follows its host column, not the window: a viewport query
+	   would orphan "Dice" where the sheet is narrower than the window
+	   suggests. The 400 threshold is the documented container literal nearest
+	   that 388, and clears it. */
 	@container (min-width: 400px) {
 		.tabs {
 			display: flex;
@@ -480,21 +480,16 @@
 
 	.body { color: var(--color-text); line-height: 1.55; }
 
-	/* Lobby (inline): the footer sits in normal flow right below the help body.
-	   No reserved min-height (blank space on short tabs) and no sticky pinning
-	   (it floated over content while the phase view scrolled) — content height
-	   varies per tab and the footer simply follows it. */
-
-	/* Panel (? sheet) on a phone: the help is a fixed height that fills
+	/* The ? sheet on a phone: the help is a fixed height that fills
 	   the sheet, and the BODY is the only scroll region. Short tabs leave
 	   non-scrollable blank above the pinned footer; the tallest tab scrolls real
 	   content only. The 130px allowance covers the sheet header, its padding,
 	   and the "How to play" title above this component. */
 	@media (max-width: 743px) {
-		.help.panel { height: calc(85dvh - 130px); }
-		.help.panel .tabs { flex-shrink: 0; }
-		.help.panel .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-		.help.panel .help-footer { flex-shrink: 0; }
+		.help { height: calc(85dvh - 130px); }
+		.help .tabs { flex-shrink: 0; }
+		.help .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+		.help .help-footer { flex-shrink: 0; }
 	}
 	/* No list rules here on purpose: every tab now teaches with a grid or a
 	   diagram rather than a bulleted list. Add them back alongside the markup

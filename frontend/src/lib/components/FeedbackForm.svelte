@@ -1,7 +1,6 @@
 <!-- FeedbackForm.svelte
   Login-gated feedback intake (adr/FEEDBACK_AND_RESET_PLAN.md). Rendered
-  inside a RetinueSheet by its callers (HelpButton, the table page's inline
-  lobby help, the profile page) — this component is just the sheet content,
+  inside a RetinueSheet by its callers (HelpButton, the profile page) — this component is just the sheet content,
   mirroring how HelpContent works.
 
   gameId/route/phase are client-side context the server can't see on its

@@ -70,8 +70,7 @@
 	import LawsRumors from '$lib/components/LawsRumors.svelte';
 	import RetinueView from '$lib/components/RetinueView.svelte';
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
-	import HelpButton from '$lib/components/HelpButton.svelte';
-	import FeedbackForm from '$lib/components/FeedbackForm.svelte';
+	import { openHelp } from '$lib/helpPanel.svelte';
 	import type { WaitingOnState } from '$lib/waitingOn';
 	import { stepHeading } from '$lib/stepHeading';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
@@ -212,9 +211,6 @@
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
 	let tonesOpen = $state(false);
-	// Separate from HelpButton's own Feedback sheet — this one's trigger lives
-	// in the lobby phase's inline (unsheeted) HelpContent, not behind the "?".
-	let lobbyFeedbackOpen = $state(false);
 	let prologueActivePlayerID = $state<number | null>(null);
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
@@ -1155,7 +1151,7 @@
 							{vapidPublicKey}
 							{tonesSetCount}
 							onOpenTones={openTones}
-							onFeedback={() => lobbyFeedbackOpen = true}
+							onOpenHelp={openHelp}
 						/>
 
 					<!-- ── Prologue ───────────────────────────────────────────────────────── -->
@@ -1292,13 +1288,6 @@
 			/>
 		</ShellColumn>
 	</div>
-
-	<RetinueSheet open={lobbyFeedbackOpen} onClose={() => lobbyFeedbackOpen = false}>
-		<div class="feedback-sheet">
-			<h3 class="sheet-title">Send feedback</h3>
-			<FeedbackForm gameId={gameID} route={page.url.pathname} phase={game?.phase} />
-		</div>
-	</RetinueSheet>
 
 	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => retinueOpenForPlayer = null}>
 		{#if retinueOpenForPlayer !== null}

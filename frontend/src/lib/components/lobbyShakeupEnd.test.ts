@@ -271,7 +271,7 @@ describe('LobbyView', () => {
 	const props = (players: Player[], me: number, facilitator: boolean) => ({
 		gameID: '1', game: game(), players, members: [], currentPlayerID: me,
 		waitingPlayerIDs: new Set<number>(), isFacilitator: facilitator, vapidPublicKey: '',
-		tonesSetCount: 0, onOpenTones: () => {}, onFeedback: () => {},
+		tonesSetCount: 0, onOpenTones: () => {}, onOpenHelp: () => {},
 	});
 
 	it('gives the host a Start Prologue button that waits for a second player', () => {
@@ -310,12 +310,21 @@ describe('LobbyView', () => {
 		expect(out).toMatch(/<h3 class="sub-heading[^"]*"[^>]*>While you wait<\/h3>/);
 	});
 
-	it('titles the primer in main text, like every "how this works" row', () => {
+	it('points at the Help panel with an arrow row and the "?", in main text, not an inline disclosure', () => {
 		const out = html(LobbyView, props([alice, bob], 2, false));
-		expect(out).toContain('Skim the basic rules');
+		// Cut out the one row: its button, from opening to closing tag.
+		const start = out.indexOf('Skim the basic rules');
+		expect(start).toBeGreaterThan(-1);
+		const row = out.slice(out.lastIndexOf('<button', start), out.indexOf('</button>', start));
+		expect(row).toMatch(/class="row-glyph[^"]* help"/); // the deep-gold "?"
+		expect(row).toContain('data-kind="arrow"'); // › opens a panel elsewhere
+		expect(row).not.toContain('data-kind="caret"');
 		// The row's title takes no tone: a tone colours a title, and this row has none.
-		expect(out).toContain('data-tone="default"');
+		expect(out.slice(out.lastIndexOf('<section', start), start)).toContain('data-tone="default"');
 		expect(out).not.toMatch(/data-tone="(primary|blocker)"/);
+		expect(out).not.toContain('lobby-primer-body');
+		expect(out).not.toContain('class="help"'); // no HelpContent inline
+		expect(text(out)).toContain('Also under the ? at the top right.');
 	});
 
 	it('offers the join code on an invite chair while a seat is free, and not once the table is full', () => {

@@ -127,15 +127,22 @@ describe('an explainer is one component with the "?" at its start', () => {
 	it('the app has no explainer of its own: the "?" row is drawn only by the shared pieces', () => {
 		// HelpGlyph is the "?" mark. It may sit on the Help button (a different
 		// control), in the shared row (ChecklistRow's help glyph) and in its own
-		// file; the lobby also names it in prose, as the thing to look for.
+		// file.
 		const users = svelteFiles().filter((f) => /import HelpGlyph/.test(read(f)));
 		expect(users.sort()).toEqual(
-			['../HelpButton.svelte', '../phases/LobbyView.svelte', '../shared/ChecklistRow.svelte'].sort()
+			['../HelpButton.svelte', '../shared/ChecklistRow.svelte'].sort()
 		);
-		// And no row asks ChecklistRow for the "?" directly: that is HelpDisclosure's
-		// one call, so the title and the closing line can't be styled differently.
+		// And no row asks ChecklistRow for the "?" directly, bar two: HelpDisclosure's
+		// one call (the explainer, so the title and the closing line can't be
+		// styled differently) and the lobby's navigate row that opens the Help
+		// panel the "?" button opens. The "?" marks an explainer.
 		const direct = svelteFiles().filter((f) => /glyph="help"/.test(read(f)));
-		expect(direct).toEqual(['../shared/HelpDisclosure.svelte']);
+		expect(direct.sort()).toEqual(['../phases/LobbyView.svelte', '../shared/HelpDisclosure.svelte']);
+		// In the lobby it is allowed once, on the row that opens Help — not a
+		// stray second use.
+		const lobby = read('..', 'phases', 'LobbyView.svelte');
+		expect(lobby.match(/glyph="help"/g)).toHaveLength(1);
+		expect(lobby).toMatch(/glyph="help"\s+action="navigate"\s+onSelect=\{onOpenHelp\}/);
 	});
 });
 
