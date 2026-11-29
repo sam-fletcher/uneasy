@@ -1,6 +1,7 @@
 <!--
   Self-contained "?" button + How to play panel. Drop in anywhere (site
-  header, a page's own corner) — it owns its open state and needs no props.
+  header, a page's own corner) — it owns its open state and needs no props
+  (other surfaces open it through openHelp() in $lib/helpPanel.svelte).
 
   Its sheets rise over whatever column the surrounding page provides
   ($lib/sheetHost): on the table page that is Play (or the left column when
@@ -13,6 +14,7 @@
 	import HelpContent from './HelpContent.svelte';
 	import HelpGlyph from './HelpGlyph.svelte';
 	import FeedbackForm from './FeedbackForm.svelte';
+	import { helpPanel } from '$lib/helpPanel.svelte';
 
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global
@@ -21,6 +23,17 @@
 
 	let open = $state(false);
 	let feedbackOpen = $state(false);
+
+	// Other surfaces (the lobby's "Skim the basic rules" row) open this same
+	// sheet through openHelp(). Start from the current count so a request made
+	// before this mounted doesn't pop the sheet open on arrival.
+	let seenRequests = helpPanel.requests;
+	$effect(() => {
+		if (helpPanel.requests !== seenRequests) {
+			seenRequests = helpPanel.requests;
+			open = true;
+		}
+	});
 </script>
 
 <button type="button" class="help-button" onclick={() => open = true} aria-label="How to play & feedback">
@@ -30,7 +43,7 @@
 <RetinueSheet open={open} onClose={() => open = false}>
 	<div class="help-sheet">
 		<h3 class="sheet-title">How to play</h3>
-		<HelpContent panel onFeedback={() => { open = false; feedbackOpen = true; }} />
+		<HelpContent onFeedback={() => { open = false; feedbackOpen = true; }} />
 	</div>
 </RetinueSheet>
 

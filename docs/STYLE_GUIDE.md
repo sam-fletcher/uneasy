@@ -617,8 +617,8 @@ Rules:
 
   | mark | meaning | examples |
   |---|---|---|
-  | `⌄` caret: a chevron pointing down, flipping up (a 180° turn) when open | expands in place | primer, notifications, a finished line's detail, a folded plan in the chat |
-  | `›` arrow: a chevron pointing right | opens a panel elsewhere | tones, a Public Record line, a war |
+  | `⌄` caret: a chevron pointing down, flipping up (a 180° turn) when open | expands in place | notifications, a finished line's detail, a folded plan in the chat |
+  | `›` arrow: a chevron pointing right | opens a panel elsewhere | the Help panel (the lobby's rules row, which keeps the "?"), tones, a Public Record line, a war |
   | none | nothing to do | a completed item |
 
   Tones are the case that produced the rule: they live in a sheet, so there
@@ -698,7 +698,7 @@ Reuse before writing new CSS — these live in
 | `ChecklistRow.svelte` | **the** checklist/disclosure row: glyph · title+subtitle · state word · caret-or-arrow, with an optional body. A `tapRow.css` row, so no box. Used by the lobby's *While you wait* and the prologue's closing stage; `action` picks the affordance (see the caret rule above) |
 | `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count, per-row `trailing` content and the lobby's invite chair |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
-| `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, the lobby primer and the Shake-Up intro are all this one component — see **Local help** below |
+| `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock and the at-risk mark), `ConnectionNotice` (the strip that says the live connection is down, between the player row and the panes), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the marks it shares with its tab), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
@@ -709,7 +709,7 @@ undersells it, since it is reused outside the chat feed.
 
 Plus `plans/shared/` (Buffet, DifficultyMeter, EndsNote: the one sentence under a submit
 that ends a plan or sub-flow; show it only in states where it is true) for plan flows and
-`HelpContent` for the ?-panel/lobby help.
+`HelpContent` for the ?-panel help.
 
 ### Recipes
 
@@ -984,9 +984,8 @@ see them.
 
 ### Local help
 
-Two help surfaces, two jobs. `HelpContent` (the global **?** panel and the
-lobby) teaches **the game** — read once, browsed later.
-`shared/HelpDisclosure.svelte` teaches **one step**, sitting on the play
+Two help surfaces, two jobs. `HelpContent` (the global **?** panel) teaches **the game** — read once,
+browsed later. `shared/HelpDisclosure.svelte` teaches **one step**, sitting on the play
 screen right above the control it is about, collapsed by default.
 
 Reach for a disclosure when a step needs rules a new player can't infer from
@@ -1000,14 +999,17 @@ row, its caret, the closing line that moves under the body and the lack of any
 box or fill are the shared recipe, drawn once. **Every explainer is this one
 component**: the "?" in deep gold says "how this works" before the words are
 read, and matches the Help button's "?". Its title is main text (the lobby
-primer's gold title went in Round 7; the "?" says it now). A disclosure that
-is not an explainer keeps its own kind glyph, or none; a test fails if a row
-asks `ChecklistRow` for the "?" directly. `Buffet` ("What can happen?") wraps
+primer's gold title went in Round 7; the "?" says it now). The "?" marks an
+explainer: a `HelpDisclosure`, or a navigate row that opens the Help panel (the
+lobby's "Skim the basic rules"). A disclosure that is not an explainer keeps its
+own kind glyph, or none; a test fails if a row asks `ChecklistRow` for the "?"
+directly, bar those two. `Buffet` ("What can happen?") wraps
 it. Change the recipe in `tapRow.css` or `RowMark`, which every row uses.
 
-The lobby primer is the same component, with a `subtitle` ("New here? A skim is
-enough for now.") and a body that is the whole-game `HelpContent` rather than
-one step's rules.
+The lobby does not inline the whole-game help: its "Skim the basic rules" row is
+a `ChecklistRow` with `action="navigate"` that opens the same sheet as the header
+"?" (`openHelp()` in `$lib/helpPanel.svelte`), its subtitle saying where Help
+lives. An arrow, because it opens a panel elsewhere.
 
 - **Give it a unique `id`.** It's the `aria-controls` target and two
   disclosures can be mounted at once.

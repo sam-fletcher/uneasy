@@ -7,7 +7,7 @@
   *nothing*, so one sentence says so; the table and three optional things to do
   while waiting follow. Order matters: the old page led with the Join Code, an
   invite tool aimed at someone who by definition had already used the code, and
-  buried the primer below the fold.
+  buried the rules below the fold.
 
   The facilitator gets the same top slot, filled with the one thing that IS
   theirs to do: start the game. There is never both a guest's sentence and a
@@ -33,10 +33,7 @@
 	import { getPushState, enablePush, onPushPermissionChange, type PushState } from '$lib/push';
 	import PushBlockedHelp from '$lib/components/shared/PushBlockedHelp.svelte';
 	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 	import TableRoster from '$lib/components/shared/TableRoster.svelte';
-	import HelpContent from '../HelpContent.svelte';
-	import HelpGlyph from '../HelpGlyph.svelte';
 	import FlagGlyph from '../FlagGlyph.svelte';
 	import BellGlyph from '../BellGlyph.svelte';
 	import { onMount } from 'svelte';
@@ -53,7 +50,7 @@
 		vapidPublicKey,
 		tonesSetCount,
 		onOpenTones,
-		onFeedback,
+		onOpenHelp,
 	}: {
 		gameID: string;
 		game: Game;
@@ -68,7 +65,7 @@
 		/** Tone topics the table has actually taken a position on. */
 		tonesSetCount: number;
 		onOpenTones: () => void;
-		onFeedback: () => void;
+		onOpenHelp: () => void;
 	} = $props();
 
 	let error = $state('');
@@ -269,27 +266,18 @@
 	<section class="while-you-wait">
 		<h3 class="sub-heading">While you wait</h3>
 
-		<!-- Shut on arrival (owner, 2026-08-16), reversing the plan's
-		     defaultOpen: the primer's body is a whole tabbed sub-panel, and
-		     open it pushed the two rows below it a screen and a half down —
-		     burying the notifications row, which is the one item here that
-		     makes asynchronous play work. It is an explainer, so it is the one
-		     shared explainer row (the "?", the title in main text; its gold
-		     title went in Round 7, 2026-11-25: the "?" is what says it).
-		     No persistence either way. 
-			 TODO: change the rules disclosure to open the Help panel instead. -->
-		<HelpDisclosure
+		<!-- The rules live in the Help panel (the header's "?"), so this is an
+		     arrow, not a caret: it opens a panel elsewhere, like Tones below.
+		     It keeps the deep-gold "?" because it opens the panel that "?"
+		     opens (STYLE_GUIDE "Local help"). The subtitle teaches where Help
+		     lives. It used to inline the whole HelpContent in a disclosure. -->
+		<ChecklistRow
 			title="Skim the basic rules"
-			subtitle="Reopen it anytime from the top right."
-			id="lobby-primer-body"
-		>
-			<p class="primer-cue">
-				You can reopen this any time from the <span class="help-cue" role="img" aria-label="help button"
-					><HelpGlyph size="1.15em" /></span
-				> in the top-right corner.
-			</p>
-			<HelpContent {onFeedback} />
-		</HelpDisclosure>
+			subtitle="Also under the ? at the top right."
+			glyph="help"
+			action="navigate"
+			onSelect={onOpenHelp}
+		/>
 
 		{#if pushChip}
 			<ChecklistRow
@@ -459,19 +447,4 @@
 
 	/* ── Row bodies ───────────────────────────────────────────────────────── */
 	.row-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-	.primer-cue {
-		margin: 0;
-		color: var(--color-text-secondary);
-		font-size: var(--text-small);
-	}
-	/* Mid-sentence stand-in for the header's help control: same glyph, same
-	   gold, sized a touch over 1em so the circle reads at caption size and
-	   nudged onto the text baseline (a geometric mark centres, a letterform
-	   sits). Inline-flex keeps it from stretching the line box. */
-	.help-cue {
-		display: inline-flex;
-		align-items: center;
-		color: var(--color-accent);
-		vertical-align: -0.2em;
-	}
 </style>
