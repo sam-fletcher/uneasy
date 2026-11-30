@@ -1,30 +1,50 @@
 <!-- Duel/BoutsPhase.svelte
-  Bout loop with a visual tracker: each side's stakes (with their hidden /
-  revealed dice) and the dice they've won so far, plus a pending pool for
-  tied dice that carry to the next non-tie winner. Below it sits the current
-  actor's declare/respond picker. Backend mirrors the carry-over logic in
-  game.AccumulateDuelDice.
+  The bout loop, drawn as two columns under a VS (Round 11, "The duel's bouts"):
+  the preparer on the left and the opponent on the right, for every viewer.
 
-  Mobile-first: the two sides and the set-aside tray stack in one column, in
-  the order the dice flow. Nothing here is boxed except what a player presses (a
-  stake they can pick) and the tray, the duel's one object that holds dice.
+      Bout 3 of 4
+      hal           VS           ivy
+      no dice won                4 dice won
+      PLAYED                       one row per resolved bout, in order:
+      Ser Ott  5 ↑tied   |   tied5  Thornfield      each side's asset, its die at
+      River tolls 4 lost |   3 won  The Ivory Seal  32px, and WON / LOST / TIED under it
+      REMAINING                    each side's stakes still in play:
+      Blackwater Keep ▢  |   ▢ Dame Orr              yours are cards you tap
+
+  One CSS grid holds the whole block, so a row's two cells are always the same
+  height and the two dice of a bout face each other across the gap: the die sits
+  at the inner edge of each cell, the name at the outer. Each asset cell is sized
+  for two lines of name and clamps there with an ellipsis (the die and the
+  sentence under the grid carry the rest; the cell's accessible name is the whole
+  name). When one side has fewer stakes left, its cells in the extra rows are
+  left blank rather than stretched, so the longer column simply carries on.
+
+  A die is drawn ONCE, with its asset: no won pile and no tray. The score is in
+  words under each name. A die's colour is its state (white in play, green won,
+  red lost, grey tied) on this screen only; the word under it says the same, so
+  colour is never the only signal. The logic (which die is won, lost or tied; the
+  score) lives in ./shared.ts as pure functions with their own tests.
+
+  Backend mirrors the carry-over logic in game.AccumulateDuelDice. Rules this
+  screen states in words: the bout (book p.60: the opener stakes an asset and
+  calls higher or lower, the opponent answers with one of theirs), a tie's dice
+  waiting for the next winner, and a tie on the last bout losing them (RULINGS,
+  Propose Duel: set-aside dice on the final bout are won by nobody).
 -->
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import EndsNote from '../shared/EndsNote.svelte';
+	import CallArrow from '$lib/components/shared/CallArrow.svelte';
 	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
 	import Chip from '$lib/components/shared/Chip.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
 	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { playerColorByID } from '$lib/playerColor';
 	import { boutDeclare, boutRespond, type Asset, type DuelBout, type DuelStake, type Plan, type Player } from '$lib/api';
-	import FormField from '../FormField.svelte';
 	import DieTile from '../shared/DieTile.svelte';
 	import { playerName, assetName } from '../shared';
-	import { computeAccumulated, setAsideDice, type DuelRes } from './shared';
+	import {
+		computeAccumulated, countWord, playedRows, scoreWords, setAsideDice,
+		type DuelRes, type PlayedDie,
+	} from './shared';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, preparerStakes, targetStakes, bouts, myUnresolvedStakes, onPlansChanged, onRefresh }: {
@@ -43,8 +63,9 @@
 	} = $props();
 
 	const accumulated = $derived(computeAccumulated(bouts, plan.preparer_id));
-	// Tied dice waiting in the tray, each with its owner, so its edge can be their colour.
-	const trayDice = $derived(setAsideDice(bouts, plan.preparer_id));
+	// Tied dice waiting for the next bout's winner: the opener's sentence says so.
+	const waitingDice = $derived(setAsideDice(bouts, plan.preparer_id).length);
+	const played = $derived(playedRows(bouts, plan.preparer_id));
 
 	// Bouts run until the shorter side exhausts its stakes, so the total is
 	// the smaller of the two full stake counts (each bout — win or tie —
@@ -74,70 +95,70 @@
 				declarerID: latestBout.declarer_id,
 				responderID: latestBout.responder_id,
 				stakeID: latestBout.declarer_stake_id,
-				declaration: latestBout.declaration,
+				call: (latestBout.declaration ?? 'high') as 'high' | 'low',
 			}
 			: null,
 	);
 	// The UI says higher/lower everywhere (the declarer's own picker, below); the
 	// wire value and the action log say high/low, the rules' word.
-	const callWord = (d: 'high' | 'low' | null) => (d === 'low' ? 'lower' : 'higher');
-	const openCallAssetName = $derived.by(() => {
-		if (openCall == null) return '';
-		const s = [...preparerStakes, ...targetStakes].find(x => x.id === openCall.stakeID);
-		return s == null ? '' : assetName(assets, s.asset_id);
-	});
+	const callWord = (d: 'high' | 'low') => (d === 'low' ? 'lower' : 'higher');
 
-	// ── Stake → display view (die value, resolution status) ──────────────────
-	type StakeView = {
+	const stakeName = (stakeID: number): string => {
+		const s = [...preparerStakes, ...targetStakes].find((x) => x.id === stakeID);
+		return s == null ? '' : assetName(assets, s.asset_id);
+	};
+
+	// ── The Remaining rows ───────────────────────────────────────────────────
+	// Each side's stakes still in play, in stake order. A stake can be read by
+	// its owner only (the server masks the rest), and the stake that opened the
+	// open bout shows its call in place of its face for everyone.
+	type RemainingStake = {
 		id: number;
 		name: string;
-		die: number | null;   // revealed value, or my own hidden value
-		mine: boolean;
-		hidden: boolean;       // true when value is concealed from the viewer
-		resolved: boolean;
-		setAside: boolean;     // tied bout — die carries forward
-		won: boolean | null;
-		called: 'high' | 'low' | null;  // this is the open bout's declared stake
+		die: number | null;
+		call: 'high' | 'low' | null;
 	};
-	function viewStake(s: DuelStake): StakeView {
-		const name = assetName(assets, s.asset_id);
+	function viewRemaining(s: DuelStake): RemainingStake {
 		const mine = currentPlayerID != null && s.player_id === currentPlayerID;
-		const called = openCall != null && openCall.stakeID === s.id
-			? (openCall.declaration ?? 'high') : null;
-		if (s.is_resolved) {
-			for (const b of bouts) {
-				if (b.declarer_stake_id === s.id && b.declarer_die != null) {
-					return { id: s.id, name, die: b.declarer_die, mine, hidden: false,
-						resolved: true, setAside: b.is_match, won: s.is_winner, called: null };
-				}
-				if (b.responder_stake_id === s.id && b.responder_die != null) {
-					return { id: s.id, name, die: b.responder_die, mine, hidden: false,
-						resolved: true, setAside: b.is_match, won: s.is_winner, called: null };
-				}
-			}
-			return { id: s.id, name, die: null, mine, hidden: false,
-				resolved: true, setAside: false, won: s.is_winner, called: null };
-		}
-		// Unresolved: the owner sees their die; the opponent sees nothing.
-		return { id: s.id, name, die: s.hidden_die, mine,
-			hidden: s.hidden_die == null, resolved: false, setAside: false, won: null, called };
+		return {
+			id: s.id,
+			name: assetName(assets, s.asset_id),
+			// The server masks the other side's die; a face is drawn only on the viewer's own
+			// stakes as well, so a leaked value could never reach the page from here.
+			die: mine ? s.hidden_die : null,
+			call: openCall != null && openCall.stakeID === s.id ? openCall.call : null,
+		};
 	}
+	const prepRemaining = $derived(preparerStakes.filter((s) => !s.is_resolved).map(viewRemaining));
+	const targRemaining = $derived(targetStakes.filter((s) => !s.is_resolved).map(viewRemaining));
+	const remainingRows = $derived(
+		Array.from({ length: Math.max(prepRemaining.length, targRemaining.length) }, (_, i) => ({
+			prep: prepRemaining[i] ?? null,
+			targ: targRemaining[i] ?? null,
+		})),
+	);
+
 	// What a die's tile says to a screen reader: whose it is and where it stands.
-	function dieLabel(v: StakeView, ownerName: string): string {
-		if (v.resolved) {
-			const how = v.setAside ? 'tied, set aside' : v.won === true ? 'won' : 'lost';
-			return `${ownerName}'s die under ${v.name}, ${how}`;
-		}
-		return v.hidden
-			? `${ownerName}'s hidden die under ${v.name}`
-			: `Your die under ${v.name}`;
+	function playedLabel(d: PlayedDie, ownerID: number | null): string {
+		const opener = d.opened != null ? `, opened the bout calling ${callWord(d.opened)}` : '';
+		return `${playerName(players, ownerID)}'s die under ${stakeName(d.stakeID)}, ${d.status}${opener}`;
 	}
-	const prepViews = $derived(preparerStakes.map(viewStake));
-	const targViews = $derived(targetStakes.map(viewStake));
+	// A stake I can tap is a button that already says the asset's name, so its die adds only the
+	// die, not a second "Your die under <name>".
+	function cardDieLabel(v: RemainingStake): string {
+		if (v.call != null) return `opened the bout calling ${callWord(v.call)}`;
+		return v.die == null ? 'hidden die' : `die ${v.die}`;
+	}
+	function remainingLabel(v: RemainingStake, ownerID: number | null): string {
+		const mine = currentPlayerID != null && ownerID === currentPlayerID;
+		const owner = mine ? 'Your' : `${playerName(players, ownerID)}'s`;
+		if (v.call != null) return `${owner} die under ${v.name}, opened the bout calling ${callWord(v.call)}`;
+		return v.die == null ? `${owner} hidden die under ${v.name}` : `${owner} die under ${v.name}`;
+	}
 
 	// ── Declare / respond selection ──────────────────────────────────────────
-	// The viewer picks a stake by tapping a row in their own side panel
-	// (see the sideColumn snippet); pickedStakeID holds the chosen stake.
+	// The viewer picks a stake by tapping one of their own cards in Remaining;
+	// pickedStakeID holds the chosen stake.
 	let pickedStakeID = $state<number | null>(null);
 
 	function togglePick(stakeID: number) {
@@ -145,6 +166,11 @@
 	}
 
 	let pickedDeclaration = $state<'high' | 'low'>('high');
+	// A new bout starts from "Higher" again; last bout's call isn't the player's choice now.
+	$effect(() => {
+		void latestBout?.id;
+		pickedDeclaration = 'high';
+	});
 	let boutBusy = $state(false);
 	let boutError = $state('');
 
@@ -174,117 +200,102 @@
 	}
 </script>
 
-{#snippet sideColumn(sidePlayerID: number | null, views: StakeView[], won: number[], isPreparer: boolean)}
-	{@const mine = currentPlayerID != null && sidePlayerID === currentPlayerID}
-	{@const role = mine ? '(you)' : amParticipant ? '(opponent)' : ''}
-	{@const color = playerColorByID(sidePlayerID, players)}
-	{@const ownerName = playerName(players, sidePlayerID)}
-	<section class="duel-side" class:is-mine={mine}>
-		<p class="side-name">
-			<PlayerName {players} id={sidePlayerID} label />
-			{#if role}<span class="side-role">{role}</span>{/if}
-		</p>
-		<div class="stake-list">
-			{#each views as v (v.id)}
-				{#if isMyTurn && mine && !v.resolved}
-					<!-- A stake of mine I can play: a control, so it has the control's border;
-					     picked is the bright gold border and a tick, like any option card. -->
-					<!-- `stake-line pick` carry no style here: they are the hooks the specs
-					     count the stakes and press a pick by. -->
-					<OptionCard class="stake-line pick" title={v.name}
-						selected={pickedStakeID === v.id} onclick={() => togglePick(v.id)}>
-						{#snippet aside()}
-							<DieTile face={v.die} {color} label={dieLabel(v, ownerName)} />
-						{/snippet}
-					</OptionCard>
-				{:else}
-					<div class="stake-line" class:resolved={v.resolved}>
-						<span class="stake-name">{v.name}</span>
-						{#if v.called}
-							<span class="status-word stake-tag">called {callWord(v.called)}</span>
-						{/if}
-						{#if v.hidden && !v.resolved}
-							<!-- Rolled, but not yours to read. The tile alone looks like a die that
-							     has not been rolled, so the word says which. -->
-							<span class="status-word stake-tag">hidden</span>
-						{/if}
-						{#if v.resolved}
-							{#if v.setAside}
-								<span class="status-word stake-tag">tied</span>
-							{:else if v.won === true}
-								<span class="status-word success stake-tag">won</span>
-							{:else}
-								<span class="status-word danger stake-tag">lost</span>
-							{/if}
-						{/if}
-						<span class="die"><DieTile face={v.die} {color} label={dieLabel(v, ownerName)} duplicate={v.setAside} /></span>
-					</div>
-				{/if}
-			{/each}
-		</div>
-		<div class="won-row">
-			<span class="won-label">
-				{isPreparer ? 'Dice won for pool' : 'Dice won for interference'}
+{#snippet nameCell(sidePlayerID: number | null, won: number)}
+	<div class="who">
+		<span class="who-name"><PlayerName {players} id={sidePlayerID} label /></span>
+		<span class="who-score">{scoreWords(won)}</span>
+	</div>
+{/snippet}
+
+<!-- One side's die in a Played row: the tile, then its word. The arrow before the
+     word marks the die that opened the bout, which is why a lower die can have won. -->
+{#snippet playedCell(d: PlayedDie, ownerID: number | null, right: boolean)}
+	<div class="cell stake-line resolved" class:right class:is-mine={currentPlayerID != null && ownerID === currentPlayerID}>
+		<span class="cell-name"><AssetName name={stakeName(d.stakeID)} /></span>
+		<span class="die-col">
+			<DieTile face={d.die} status={d.status} label={playedLabel(d, ownerID)} />
+			<span class="die-word" data-status={d.status}>
+				{#if d.opened}<CallArrow call={d.opened} size={12} bold />{/if}{d.status}
 			</span>
-			{#if won.length === 0}
-				<span class="muted">none yet</span>
-			{:else}
-				{#each won as d}<DieTile face={d} {color} label={`${ownerName}'s won die`} />{/each}
-			{/if}
+		</span>
+	</div>
+{/snippet}
+
+{#snippet remainingCell(v: RemainingStake | null, ownerID: number | null, right: boolean)}
+	{#if v == null}
+		<div class="blank"></div>
+	{:else if isMyTurn && currentPlayerID != null && ownerID === currentPlayerID}
+		<!-- A stake of mine I can play: a control, so it has the control's border. Picked is
+		     the bright gold border alone: the card shares its row with another column and
+		     the name needs the width, so no tick (Round 11). `stake-line pick` are the hooks
+		     the specs count the stakes and press a pick by. -->
+		<OptionCard class={['stake-line', 'pick', 'bout-card', 'is-mine', right && 'right']} title={v.name}
+			selected={pickedStakeID === v.id} tick={false} onclick={() => togglePick(v.id)}>
+			{#snippet aside()}
+				<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={cardDieLabel(v)} /></span>
+			{/snippet}
+		</OptionCard>
+	{:else}
+		<div class="cell stake-line" class:right class:is-mine={currentPlayerID != null && ownerID === currentPlayerID}>
+			<span class="cell-name"><AssetName name={v.name} /></span>
+			<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} /></span>
 		</div>
-	</section>
+	{/if}
 {/snippet}
 
 <div class="choices-section">
-	<!-- Who must act is the step heading's who-line; the buttons say declare or respond. -->
-	<p class="choices-header">Bout {duelRes.currentBout + (boutInProgress ? 0 : 1)} of {totalBouts}</p>
+	<!-- Who must act is the step heading's who-line; the button says declare or respond. -->
+	<div class="bout-grid">
+		<p class="choices-header span centred">Bout {duelRes.currentBout + (boutInProgress ? 0 : 1)} of {totalBouts}</p>
 
-	<div class="duel-tracker">
-		{@render sideColumn(plan.preparer_id, prepViews, accumulated.prep, true)}
-		<!-- The tray: where tied dice wait for the next bout's winner. -->
-		<div class="set-aside">
-			<span class="won-label">Set aside</span>
-			{#if accumulated.pending.length === 0}
-				<span class="muted">no tied dice</span>
-			{:else}
-				<div class="tray-dice">
-					{#each trayDice as d}
-						<DieTile face={d.die} color={playerColorByID(d.ownerID, players)}
-							label={`${playerName(players, d.ownerID)}'s tied die, set aside`} duplicate />
-					{/each}
-				</div>
-				<span class="muted">
-					{isFinalBout ? "→ this bout's winner — lost if it ties" : "→ next bout's winner"}
-				</span>
-			{/if}
-		</div>
-		{@render sideColumn(plan.target_player_id, targViews, accumulated.targ, false)}
+		{@render nameCell(plan.preparer_id, accumulated.prep.length)}
+		<span class="vs" aria-hidden="true">VS</span>
+		{@render nameCell(plan.target_player_id, accumulated.targ.length)}
+
+		{#if played.length > 0}
+			<p class="grid-label span">Played</p>
+			{#each played as row (row.boutNumber)}
+				{@render playedCell(row.prep, plan.preparer_id, false)}
+				<div></div>
+				{@render playedCell(row.targ, plan.target_player_id, true)}
+			{/each}
+		{/if}
+
+		{#if remainingRows.length > 0}
+			<p class="grid-label span">Remaining</p>
+			{#each remainingRows as row, i (i)}
+				{@render remainingCell(row.prep, plan.preparer_id, false)}
+				<div></div>
+				{@render remainingCell(row.targ, plan.target_player_id, true)}
+			{/each}
+		{/if}
 	</div>
 
+	<!-- The step's text, directly above its button. -->
 	{#if openCall}
-		<!-- The public call: what the responder must read before choosing. Information,
-		     so an info notice. -->
-		<Notice tone="info">
-			<PlayerName {players} id={openCall.declarerID} />
-			opens with <AssetName name={openCallAssetName} />, calling
-			{callWord(openCall.declaration)}.
-			{#if currentPlayerID === openCall.responderID}
-				Pick one of your stakes to answer — you can see your own die, not theirs.
-			{:else}
-				<PlayerName {players} id={openCall.responderID} /> must answer.
-			{/if}
-		</Notice>
+		<!-- The public call, in one sentence. The responder reads it, then answers; anyone else
+		     reads who answers. (`{' '}`: Svelte trims whitespace at an {#if} edge.) -->
+		<p class="ft-prompt">
+			<PlayerName {players} id={openCall.declarerID} /> calls <CallArrow call={openCall.call} size={16} />{' '}{callWord(openCall.call)} with <AssetName name={stakeName(openCall.stakeID)} />.{#if !isMyTurn}{' '}<PlayerName {players} id={openCall.responderID} /> answers.{/if}
+		</p>
+	{:else if isMyTurn && myUnresolvedStakes.length > 0}
+		<p class="ft-prompt">
+			Open with one of your assets, and call whether its die is higher or lower than the one it faces.{#if waitingDice > 0}{' '}The winner also takes the {countWord(waitingDice)} tied dice.{/if}
+		</p>
+	{/if}
+
+	{#if isFinalBout}
+		<!-- A tie on the last bout has no later winner to take the set-aside dice. -->
+		<p class="choices-note">This is the last bout. If it ties, its dice are lost.</p>
 	{/if}
 
 	{#if isMyTurn && myUnresolvedStakes.length > 0}
 		<div class="plan-form">
 			{#if !boutInProgress}
-				<FormField label="Your die against your opponent's">
-					<div class="chip-row">
-						<Chip selected={pickedDeclaration === 'high'} onclick={() => (pickedDeclaration = 'high')}>Higher</Chip>
-						<Chip selected={pickedDeclaration === 'low'} onclick={() => (pickedDeclaration = 'low')}>Lower</Chip>
-					</div>
-				</FormField>
+				<div class="chip-row" role="group" aria-label="Your call">
+					<Chip selected={pickedDeclaration === 'high'} onclick={() => (pickedDeclaration = 'high')}>Higher</Chip>
+					<Chip selected={pickedDeclaration === 'low'} onclick={() => (pickedDeclaration = 'low')}>Lower</Chip>
+				</div>
 			{/if}
 			{#if boutError}<ErrorText message={boutError} variant="panel" />{/if}
 			<button class="action-btn primary"
@@ -292,103 +303,127 @@
 				disabled={boutBusy || pickedStakeID == null}>
 				{boutBusy ? '…' : boutInProgress ? 'Respond' : 'Declare'}
 			</button>
-			<EndsNote show={boutInProgress && isFinalBout} text="This is the last bout: the bouts end when you respond, and the duel's dice roll follows." />
 		</div>
 	{/if}
 </div>
 
 <style>
-	/* Always stacked: preparer on top, the set-aside tray, then the target. The
-	   vertical order mirrors the dice flow: tied dice sit literally between the
-	   two players, waiting for the next winner. The sides are sections (a name and
-	   some space), not boxes. */
-	.duel-tracker {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
+	/* One grid for the whole block: a row's two cells are the same height, and the
+	   sub-headings line up. The middle column is the gap the two dice face each other
+	   across, and holds the VS. */
+	.bout-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 1.5rem minmax(0, 1fr);
+		row-gap: var(--space-2);
+		align-items: stretch;
+	}
+	.span { grid-column: 1 / -1; }
+	.centred { text-align: center; }
+
+	/* Played and Remaining: faint, centred labels. They name a group, not the step. */
+	.grid-label {
+		grid-column: 1 / -1;
+		margin: var(--space-2) 0 0;
+		text-align: center;
+		font-size: var(--text-label);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--color-text-faint);
 	}
 
-	.duel-side {
+	/* A duellist: their name centred over the column, the score in words beneath. */
+	.who {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.side-name {
-		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-		margin: 0;
-		font-size: var(--text-body);
+		gap: var(--space-1);
+		min-width: 0;
+		text-align: center;
 	}
-	.side-role {
+	.who-name {
+		font-size: var(--text-heading);
+		overflow-wrap: anywhere;
+	}
+	.who-score {
 		font-size: var(--text-small);
 		color: var(--color-text-faint);
 	}
 
-	.stake-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
+	/* The deep-gold VS between the two names, after the set piece. It is decoration:
+	   the columns already say who is who. */
+	.vs {
+		align-self: start;
+		padding-top: var(--space-1);
+		text-align: center;
+		font-size: var(--text-small);
+		letter-spacing: 0.12em;
+		color: var(--color-accent);
 	}
 
-	/* A stake that is not mine to play is a plain line: its name, what has been
-	   said of it, and its die. */
-	.stake-line {
+	/* A stake that is not mine to play is a plain row: its name and its die. Sized for
+	   two lines of name. In the right column the die comes first, so the two dice of a
+	   bout sit at the inner edges, facing each other. */
+	.cell {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		box-sizing: border-box;
+		min-height: 3.75rem;
+		padding: var(--space-1) 0;
+		border-bottom: 1px solid var(--color-border);
 		font-size: var(--text-body);
 		color: var(--color-text);
 	}
-	.stake-line.resolved .stake-name { color: var(--color-text-secondary); }
-	.die { display: inline-flex; flex: none; }
+	.cell.right { flex-direction: row-reverse; }
+	.cell.resolved .cell-name { color: var(--color-text-secondary); }
+	.blank { min-height: 3.75rem; }
 
-	.stake-name {
+	/* The name clamps at two lines, with an ellipsis. */
+	.cell-name,
+	.bout-grid :global(.bout-card .option-title) {
 		flex: 1;
 		min-width: 0;
 		overflow-wrap: anywhere;
+		line-height: 1.3;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
 	}
 
-	/* Where a stake stands: a status word, so small capitals beside its colour. */
-	.stake-tag { flex: none; }
-	/* A stake can carry two ("called higher", "hidden"); a dot between them keeps
-	   them from reading as one phrase. */
-	.stake-tag + .stake-tag::before {
-		content: '·';
-		margin-right: var(--space-2);
+	/* My stakes I can play: the shared option card, in half a row. */
+	.bout-grid :global(.bout-card) {
+		box-sizing: border-box;
+		min-height: 3.75rem;
+		padding: var(--space-1) var(--space-2);
+		gap: var(--space-2);
 	}
+	.bout-grid :global(.bout-card.right) { flex-direction: row-reverse; }
 
-	/* The tray is the one box left, since it is an object that holds dice. It keeps
-	   the antique gold as a dashed rim and takes no fill and no fade. */
-	.set-aside {
+	/* The die and its word, in a column the width of a tap so every die lines up. */
+	.die-col {
+		flex: none;
+		width: var(--size-tap);
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		padding: var(--space-3);
-		border: 1px dashed var(--color-border-warm-antique);
-		border-radius: var(--radius-piece);
-		font-size: var(--text-small);
+		gap: var(--space-1);
 	}
-	.tray-dice {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.won-row {
-		display: flex;
+	/* WON / LOST / TIED: the state, in words and in the die's own colour. Small capitals
+	   like every status word, but they take the state colour here, tied included. */
+	.die-word {
+		height: 14px;
+		display: inline-flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin: 0;
-		font-size: var(--text-small);
-	}
-	/* A small label over its dice, like "For" and "Against" on the roll. */
-	.won-label {
+		gap: var(--space-1);
 		font-size: var(--text-label);
-		color: var(--color-text-faint);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--color-text);
 	}
-	
+	.die-word[data-status='won'] { color: var(--color-success); }
+	.die-word[data-status='lost'] { color: var(--color-danger); }
+	.die-word[data-status='tied'] { color: var(--color-text-faint); }
 </style>

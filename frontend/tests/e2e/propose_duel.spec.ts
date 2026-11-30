@@ -144,8 +144,9 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	// called higher, before he chooses his answer…
 	// (String form on purpose: it normalises whitespace, whereas a regex matches the
 	// raw DOM text, which keeps the template's line breaks.)
-	await expect(bobBout.getByText('calling higher')).toBeVisible();
-	await expect(bobBout.locator('.notice[data-tone="info"]')).toContainText('Alice Peer');
+	await expect(bobBout).toContainText('alice calls higher with Alice Peer.');
+	// …in one sentence, with no info notice and no tag on the stake.
+	await expect(bobBout.locator('.notice')).toHaveCount(0);
 	// …and the call is on the table's record too.
 	const feed = await bobCtx.request.get(`/api/tables/${game_id}/posts`);
 	expect(feed.ok(), `posts: ${await feed.text()}`).toBeTruthy();
@@ -366,16 +367,16 @@ test('bouts: each viewer sees only their own dice — over the API, the DOM and 
 	// DOM: bob sees his own dice too (not only alice), and the duellist's own side shows real numbers, the other side and a
 	// bystander's whole view show "?". (Positive check first: the tracker rendered.)
 	const aBout = section(alice, 'Bout');
-	await expect(aBout.locator('.duel-side.is-mine .stake-line')).toHaveCount(2, { timeout: 10_000 });
-	const aliceShown = await dieReads(aBout.locator('.duel-side.is-mine .stake-line'));
+	await expect(aBout.locator('.stake-line.is-mine')).toHaveCount(2, { timeout: 10_000 });
+	const aliceShown = await dieReads(aBout.locator('.stake-line.is-mine'));
 	expect(aliceShown.map(Number).sort()).toEqual(aliceDice.map(s => s.hidden_die as number).sort());
-	await expect.poll(() => dieReads(aBout.locator('.duel-side:not(.is-mine) .stake-line'))).toEqual(['?', '?']);
+	await expect.poll(() => dieReads(aBout.locator('.stake-line:not(.is-mine)'))).toEqual(['?', '?']);
 	const bobDice = (await duelState(g, 'bob')).stakes.filter(s => s.player_id === g.ids.bob);
-	const bobShown = await dieReads(section(bob, 'Bout').locator('.duel-side.is-mine .stake-line'));
+	const bobShown = await dieReads(section(bob, 'Bout').locator('.stake-line.is-mine'));
 	expect(bobShown.map(Number).sort()).toEqual(bobDice.map(s => s.hidden_die as number).sort());
 	const cBout = section(carol, 'Bout');
-	await expect(cBout.locator('.duel-side .stake-line')).toHaveCount(4, { timeout: 10_000 });
-	const carolDice = await dieReads(cBout.locator('.duel-side .stake-line'));
+	await expect(cBout.locator('.stake-line')).toHaveCount(4, { timeout: 10_000 });
+	const carolDice = await dieReads(cBout.locator('.stake-line'));
 	expect(carolDice.filter(d => d !== '?'), 'a bystander sees no die value').toEqual([]);
 
 	// Alice opens through the UI with her first stake. Bob's page updates live.
@@ -383,11 +384,11 @@ test('bouts: each viewer sees only their own dice — over the API, the DOM and 
 	await aBout.locator('.stake-line.pick', { hasText: 'Alice Peer 1' }).click();
 	await aBout.getByRole('button', { name: 'Lower' }).click();
 	await aBout.getByRole('button', { name: 'Declare' }).click();
-	await expect(bBout.locator('.notice[data-tone="info"]')).toContainText('Alice Peer 1', { timeout: 10_000 });
-	await expect(bBout.getByText('calling lower')).toBeVisible();
-	await expect(bBout.getByText('you can see your own die, not theirs', { exact: false })).toBeVisible();
-	await expect(cBout.getByText('must answer', { exact: false })).toBeVisible();
-	await expect.poll(() => dieReads(bBout.locator('.duel-side:not(.is-mine) .stake-line'))).toEqual(['?', '?']);
+	await expect(bBout).toContainText('alice calls lower with Alice Peer 1.', { timeout: 10_000 });
+	// The responder is not told who answers (they do); a bystander is.
+	await expect(bBout).not.toContainText('bob answers');
+	await expect(cBout).toContainText('bob answers.');
+	await expect.poll(() => dieReads(bBout.locator('.stake-line:not(.is-mine)'))).toEqual(['?', '?']);
 
 	// The call is public — on the wire and on the log — but no die travels with it.
 	// Every frame each page has received so far (duel.*, plan.*, roll.*, row state,
@@ -424,7 +425,7 @@ test('bouts: each viewer sees only their own dice — over the API, the DOM and 
 	expect(nowBob.filter(s => s.player_id === g.ids.alice && !s.is_resolved).map(s => s.hidden_die)).toEqual([null]);
 	const nowCarol = (await duelState(g, 'carol')).stakes;
 	expect(nowCarol.filter(s => !s.is_resolved).map(s => s.hidden_die)).toEqual([null, null]);
-	await expect.poll(() => dieReads(section(bob, 'Bout').locator('.duel-side:not(.is-mine) .stake-line:not(.resolved)'))).toEqual(['?']);
+	await expect.poll(() => dieReads(section(bob, 'Bout').locator('.stake-line:not(.is-mine):not(.resolved)'))).toEqual(['?']);
 	// Bout 2 is under way and the bystander is told who declares it. (Whether
 	// each duellist's own page agrees is the 'both duellists agree' test below.)
 	// The responder's own page always has the new initiative (their click refreshes
@@ -517,6 +518,33 @@ test('bout 2: both duellists agree whose turn it is', async ({ browser }) => {
 		await expect(section(pages[next], 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
 		await expect(section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }), `${other}'s page offers a turn it does not have`).toHaveCount(0);
 	}
+});
+
+test('a new bout starts from Higher, not from the call the player made last bout', async ({ browser }) => {
+	// Three stakes each (bob at rank 4): alice opens bouts 1 and 3, so she declares twice.
+	const g = await seedDuel(browser, { viewport: PHONE, bobRank: 4 });
+	const aIDs = [await addPeer(g, 'alice', 'Alice Peer 1'), await addPeer(g, 'alice', 'Alice Peer 2'), await addPeer(g, 'alice', 'Alice Peer 3')];
+	const bIDs = [await addPeer(g, 'bob', 'Bob Peer 1'), await addPeer(g, 'bob', 'Bob Peer 2'), await addPeer(g, 'bob', 'Bob Peer 3')];
+	await openDuel(g);
+	expect((await selectStakes(g, 'alice', aIDs)).ok()).toBeTruthy();
+	expect((await selectStakes(g, 'bob', bIDs)).ok()).toBeTruthy();
+	const alice = await openTable(g, 'alice');
+	const bout = section(alice, 'Bout 1 of 3');
+	await expect(bout).toBeVisible({ timeout: 10_000 });
+	await bout.locator('.stake-line.pick', { hasText: 'Alice Peer 1' }).click();
+	await bout.getByRole('button', { name: 'Lower' }).click();
+	await expect(bout.getByRole('button', { name: 'Lower' })).toHaveAttribute('aria-pressed', 'true');
+	await bout.getByRole('button', { name: 'Declare' }).click();
+	// Bob answers; bout 2 is bob's to open and alice's to answer.
+	const stakeOf = async (who: Who) => (await duelState(g, who)).stakes.filter(s => s.player_id === g.ids[who] && !s.is_resolved)[0].id;
+	expect((await respond(g, 'bob', await stakeOf('bob'))).ok()).toBeTruthy();
+	expect((await declare(g, 'bob', await stakeOf('bob'), 'high')).ok()).toBeTruthy();
+	expect((await respond(g, 'alice', await stakeOf('alice'))).ok()).toBeTruthy();
+	// Bout 3: alice opens again, and Higher is picked, not her last call.
+	const third = section(alice, 'Bout 3 of 3');
+	await expect(third.getByRole('button', { name: 'Declare' })).toBeVisible({ timeout: 10_000 });
+	await expect(third.getByRole('button', { name: 'Higher' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(third.getByRole('button', { name: 'Lower' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -629,6 +657,9 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		const [alice, bob] = await Promise.all([openTable(g, 'alice'), openTable(g, 'bob')]);
 		await expect(section(alice, 'Bout 1 of 1')).toBeVisible({ timeout: 10_000 });
 		await playBoutInUI(alice, bob, 'high', 'Alice Peer 1', 'Bob Peer 1');
+
+		// The bouts leave one line in the step's facts: nobody won a die, and the tie lost two.
+		await expect(alice.locator('.done-steps')).toContainText('Bouts: alice won no dice, bob won no dice, 2 lost on a tie', { timeout: 10_000 });
 
 		// A drawn duel is a mar, so bob (the opponent) is asked, and takes.
 		await section(bob, 'The final roll').getByRole('button', { name: 'Take the stake' }).click();
