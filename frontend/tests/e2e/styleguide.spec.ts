@@ -24,6 +24,12 @@ async function resolve(page: Page, token: string): Promise<string> {
 	}, token);
 }
 
+/** The pressable chip with this label. The style guide also draws a watcher's
+ *  view of the same labels (`theirs`, grey, not pressable), so a bare
+ *  getByRole matches both; exclude the theirs specimens. */
+const pressable = (page: Page, name: string) =>
+	page.getByRole('button', { name, exact: true }).and(page.locator('.chip:not(.theirs)'));
+
 const paint = (chip: ReturnType<Page['getByRole']>) =>
 	chip.evaluate((el) => {
 		const s = getComputedStyle(el);
@@ -37,7 +43,7 @@ test.beforeEach(async ({ page }) => {
 
 test('a selected chip keeps its bright gold border at rest and on hover', async ({ page }) => {
 	const you = await resolve(page, '--color-you');
-	const aid = page.getByRole('button', { name: 'Aid', exact: true });
+	const aid = pressable(page, 'Aid');
 	await expect(aid).toHaveAttribute('aria-pressed', 'true');
 
 	const rest = await paint(aid);
@@ -52,7 +58,7 @@ test('a selected chip keeps its bright gold border at rest and on hover', async 
 });
 
 test('an unselected chip lightens its border on hover', async ({ page }) => {
-	const interfere = page.getByRole('button', { name: 'Interfere', exact: true });
+	const interfere = pressable(page, 'Interfere');
 	const rest = await paint(interfere);
 	expect(rest.border).toBe(await resolve(page, '--color-border-control'));
 
@@ -72,7 +78,7 @@ test('a chosen chip that is locked keeps the gold border and takes faint text', 
 test('choosing a chip never resizes it', async ({ page }) => {
 	// The second border pixel is an inset shadow so nothing moves. Compare the
 	// chip's laid-out width before and after it becomes the selected one.
-	const interfere = page.getByRole('button', { name: 'Interfere', exact: true });
+	const interfere = pressable(page, 'Interfere');
 	const before = (await interfere.boundingBox())!;
 	await interfere.click();
 	await expect(interfere).toHaveAttribute('aria-pressed', 'true');
