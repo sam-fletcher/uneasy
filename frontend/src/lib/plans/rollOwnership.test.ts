@@ -48,12 +48,28 @@ describe('rollDrawnOn', () => {
 	});
 
 	it('draws a counter-propaganda’s roll in the plan it answers, but not in an unrelated plan', () => {
-		expect(rollDrawnOn(roll(11, null), parent, [parent, counter])).toBe(true);
-		expect(rollDrawnOn(roll(12, null), parent, [parent, other])).toBe(false);
-		expect(rollDrawnOn(roll(11, null), DUEL, [DUEL, parent, counter])).toBe(false);
+		for (const outcome of ['mar', null] as const) {
+			expect(rollDrawnOn(roll(11, outcome), parent, [parent, counter])).toBe(true);
+		}
+		// (resolved rolls here: an open roll is drawn wherever it is, see below)
+		expect(rollDrawnOn(roll(12, 'mar'), parent, [parent, other])).toBe(false);
+		expect(rollDrawnOn(roll(11, 'mar'), DUEL, [DUEL, parent, counter])).toBe(false);
 	});
 
-	it('draws no scene roll on a plan', () => {
+	it('draws no resolved scene roll on a plan', () => {
 		expect(rollDrawnOn(roll(null), DUEL, [DUEL])).toBe(false);
+	});
+
+	// The card claims the roll step on mount, so the page draws nothing below it: an open
+	// roll the card refused would be drawn nowhere, and no one could ready or leverage it.
+	it('always draws an open roll, whoever it belongs to, so it can never be left undrawn', () => {
+		expect(rollDrawnOn(roll(1, null), DUEL, [FESTIVITY, DUEL])).toBe(true);
+		expect(rollDrawnOn(roll(null, null), DUEL, [DUEL])).toBe(true);
+		expect(rollDrawnOn(roll(77, null), DUEL, [DUEL])).toBe(true);
+	});
+
+	it('draws an open roll that is another plan\u2019s, yet the plan still reads no outcome from it', () => {
+		expect(rollDrawnOn(roll(1, null), DUEL, [FESTIVITY, DUEL])).toBe(true);
+		expect(rollOwnedBy(roll(1, null), DUEL)).toBeNull();
 	});
 });
