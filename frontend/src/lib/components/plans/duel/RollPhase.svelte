@@ -18,7 +18,7 @@
 	import { makeChoice, type Asset, type DiceRoll, type DuelBout, type DuelStake, type Plan, type Player } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
 	import { playerName } from '../shared';
-	import { computeAccumulated, type DuelRes } from './shared';
+	import type { DuelRes } from './shared';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 
@@ -34,11 +34,6 @@
 		rollOutcome: 'make' | 'mar' | null;
 		onPlansChanged: () => void;
 	} = $props();
-
-	const accumulated = $derived(computeAccumulated(bouts, plan.preparer_id));
-	// This phase only exists once the bouts are over, so anything still set aside
-	// can no longer be won.
-	const lostDice = $derived(accumulated.pending.length);
 
 	const takeCount = $derived.by(() => {
 		if (!activeRoll || rollOutcome == null) return 0;
@@ -125,40 +120,20 @@
 	}
 </script>
 
+<!-- While the dice are out the roll is the open step and carries its own heading, so
+     nothing here is drawn until it lands. The roll says only the take: the bouts'
+     finished line above already states the dice (BoutsLine), so there is no heading
+     for the roll itself and no sentence about the dice feeding it. -->
+{#if rollOutcome != null && !choicesApplied}
 <div class="choices-section">
-	<p class="choices-header">The final roll</p>
-	<p class="choices-note">
-		Accumulated dice from the bouts feed into the plan's dice roll.
-		<PlayerName {players} id={plan.preparer_id} />'s {accumulated.prep.length}
-		{accumulated.prep.length === 1 ? 'die' : 'dice'} form the actor pool;
-		<PlayerName {players} id={plan.target_player_id} />'s {accumulated.targ.length}
-		{accumulated.targ.length === 1 ? 'die' : 'dice'} form interference.
-	</p>
-	{#if lostDice > 0}
-		<!-- Tied dice wait for the next bout's winner (p.60); a tie on the final
-		     bout has no next bout, so they're won by nobody. Say so, or the short
-		     pool looks like a bug. -->
-		<p class="choices-note">
-			The final bout was a tie, so the {lostDice} {lostDice === 1 ? 'die' : 'dice'} set aside
-			{lostDice === 1 ? 'was' : 'were'} won by nobody and
-			{lostDice === 1 ? 'drops' : 'drop'} out of the roll.
-			{#if accumulated.prep.length + accumulated.targ.length === 0}
-				Neither side won a die, so the roll has none to count.
-			{/if}
-		</p>
-	{/if}
-	<!-- While the dice are out the roll is the open step and carries its own heading,
-	     so there is nothing to say until it lands. -->
-	{#if rollOutcome != null && !choicesApplied}
-		<p class="choices-header">The take</p>
 		<p class="choices-note">
 			{#if marMayBeSpared}
 				<PlayerName {players} id={winnerID} /> may take {effectiveTake}
-				{effectiveTake === 1 ? 'stake' : 'stakes'} from
+				{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
 				<PlayerName {players} id={loserID} />, or spare them.
 			{:else}
 				<PlayerName {players} id={winnerID} /> takes {effectiveTake}
-				{effectiveTake === 1 ? 'stake' : 'stakes'} from
+				{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
 				<PlayerName {players} id={loserID} />.
 			{/if}
 			Afterwards, every staked asset on both sides is leveraged.
@@ -174,7 +149,7 @@
 			{#if takeError}<ErrorText message={takeError} variant="panel" />{/if}
 			<div class="step-actions">
 				<button class="action-btn primary" onclick={submitTake} disabled={takeBusy}>
-					{takeBusy ? '…' : `Take ${effectiveTake === 1 ? 'the stake' : `all ${effectiveTake} stakes`}`}
+					{takeBusy ? '…' : `Take ${effectiveTake === 1 ? 'the staked asset' : `all ${effectiveTake} staked assets`}`}
 				</button>
 				<button class="action-btn secondary" onclick={submitSpare} disabled={takeBusy}>
 					Spare <PlayerName {players} id={loserID} />
@@ -214,5 +189,5 @@
 				<EndsNote text="Either choice is the last step: Propose Duel resolves when you submit." />
 			{/if}
 		{/if}
-	{/if}
-</div>
+	</div>
+{/if}

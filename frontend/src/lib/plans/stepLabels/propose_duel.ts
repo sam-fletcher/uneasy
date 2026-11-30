@@ -25,5 +25,5 @@ export function duelBoutLabel(plan: Plan | null | undefined, acting: readonly nu
 
 export const proposeDuelStepLabel: StepLabelFn = ({ plan, roll }) => {
 	if (parseDuelData(plan).phase !== 'roll' || roll?.outcome == null) return null;
-	return roll.outcome === 'mar' ? 'take the stakes or spare them' : 'claim the stakes';
+	return roll.outcome === 'mar' ? 'take staked assets or spare them' : 'take staked assets';
 };

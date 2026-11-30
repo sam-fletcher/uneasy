@@ -449,7 +449,7 @@ describe('a plan\'s own step', () => {
 		const own = roll({ plan_id: 9, outcome: 'mar', stage: 'resolved' });
 		const other = roll({ plan_id: 12, outcome: 'mar', stage: 'resolved' });
 		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: own })).stepLabel)
-			.toBe('take the stakes or spare them');
+			.toBe('take staked assets or spare them');
 		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: other })).stepLabel)
 			.toBe('the next step');
 	});
