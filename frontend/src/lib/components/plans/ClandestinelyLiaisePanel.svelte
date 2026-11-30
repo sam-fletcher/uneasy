@@ -36,10 +36,6 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const plans = $derived(ctx.plans);
 
-	// A Make Demands perform_steps winner stands in for the preparer's seat: the demand
-	// overlay reports them, and every step reads the seats that follow from it.
-	let performStepsWinnerID = $state<number | null>(null);
-
 	const clState = $derived(clStateOf(plan));
 
 	// The error line ResolvingCard draws; every resolve step writes it.
@@ -56,10 +52,9 @@
 	<DelayReveal {ctx} {plan} />
 
 {:else if plan}
-	{@const seats = liaiseSeats(ctx, plan, clState, performStepsWinnerID)}
+	{@const seats = liaiseSeats(ctx, plan, clState)}
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		{#if aimSettler != null}
 			<p class="ft-prompt muted">
 				<PlayerName {players} id={aimSettler} />, the Make Demands winner, is settling who

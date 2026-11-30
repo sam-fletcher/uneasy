@@ -8,8 +8,8 @@
    - Renders the keep_or_change_target retarget picker for that winner.
    - Renders the control_leverage picker for that winner.
    - Notes the keep_assets winner (display-only — backend routing).
-   - Exposes performStepsWinnerID and controlLeverageWinnerID via bindable
-     props so the parent panel can gate its make/mar / leverage UI.
+   - Exposes controlLeverageWinnerID via a bindable prop. Who makes the preparer's
+     choices is not exposed: a panel asks `planActors` (../shared) itself.
 
   Self-contained: discovers the demand from the plans list and decodes
   winners from the demand's resolution_data — no extra fetches.
@@ -22,7 +22,7 @@
 	import { parseLiaiseData } from '$lib/plans/resolutionData/liaise';
 	import { performStepsWording, TARGET_SLOT } from '$lib/plans/buffets';
 	import {
-		playerName, activeDemandAgainst, demandWinnersFromPlan,
+		playerName, activeDemandAgainst, demandWinnersFromPlan, planActors,
 		parseResolutionData, targetHasPreparerRoll, demandOptionInertReason, PLAN_SHORT,
 		targetIsRetargetable, aimSettlesFirst, demandAimLocked, liaisePeersOf,
 	} from '../shared';
@@ -40,9 +40,6 @@
 		players: Player[];
 		assets: Asset[];
 		currentPlayerID: number | null;
-		/** Bindable: parent uses this to gate "amResponsibleForChoice" on the
-		 *  standard make/mar picker. null when no perform_steps winner exists. */
-		performStepsWinnerID?: number | null;
 		/** Bindable: parent uses this to hide the target preparer's own
 		 *  leverage button (backend would 403). null when no winner exists. */
 		controlLeverageWinnerID?: number | null;
@@ -53,7 +50,6 @@
 
 	let {
 		plan, plans, players, assets, currentPlayerID, ownStakeLaid = false,
-		performStepsWinnerID = $bindable(null),
 		controlLeverageWinnerID = $bindable(null),
 	}: Props = $props();
 
@@ -61,7 +57,6 @@
 	const winners = $derived(demand ? demandWinnersFromPlan(demand) : {});
 
 	// Sync bindables out to the parent.
-	$effect(() => { performStepsWinnerID = winners.perform_steps ?? null; });
 	$effect(() => { controlLeverageWinnerID = winners.control_leverage ?? null; });
 
 	const amKeepOrChangeTargetWinner = $derived(
@@ -70,9 +65,10 @@
 	const amControlLeverageWinner = $derived(
 		currentPlayerID != null && winners.control_leverage === currentPlayerID,
 	);
-	const amPerformStepsWinner = $derived(
-		currentPlayerID != null && winners.perform_steps === currentPlayerID,
-	);
+	// Who makes the preparer's choices and who receives what they would gain: the one
+	// helper every panel uses, so this banner and the panels' own lines cannot disagree.
+	const actors = $derived(planActors(plan, plans));
+	const amDecider = $derived(currentPlayerID != null && actors.deciderID === currentPlayerID);
 
 	const draftComplete = $derived(
 		demand != null
@@ -284,18 +280,18 @@
 				<span>Demand from <PlayerName {players} id={demand.preparer_id} /></span>
 			</p>
 			<ul class="demand-winners">
-				{#if winners.perform_steps != null && winners.perform_steps !== plan.preparer_id}
+				{#if actors.deciderID !== plan.preparer_id}
 					<li>
-						{#if amPerformStepsWinner}You{:else}<PlayerName {players} id={winners.perform_steps} />{/if}
+						{#if amDecider}You{:else}<PlayerName {players} id={actors.deciderID} />{/if}
 						will {@render namedPreparer(stepsWording.lead)}.
 						{#if stepsWording.notes}{@render namedPreparer(stepsWording.notes)}{/if}
 					</li>
 				{/if}
-				{#if keepAssetsLive && winners.keep_assets != null && winners.keep_assets !== plan.preparer_id}
+				{#if keepAssetsLive && actors.recipientID !== plan.preparer_id}
 					<li>
 						Any assets this plan would have given
 						<PlayerName {players} id={plan.preparer_id} />
-						go to <PlayerName {players} id={winners.keep_assets} /> instead.
+						go to <PlayerName {players} id={actors.recipientID} /> instead.
 					</li>
 				{/if}
 				{#if winners.control_leverage != null && winners.control_leverage !== plan.preparer_id}

@@ -10,6 +10,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '$lib/assetRisk';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
@@ -29,6 +30,9 @@
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const canSubflow = $derived(scene.amChoiceActor);
+	// The resources are the preparer's. A Make Demands stand-in breaks them but is not "you":
+	// only the preparer, when they are the one choosing, reads second person.
+	const mine = $derived(canSubflow && scene.isPreparer);
 
 	let maBusy = $state(false);
 	// Destruction warning for the currently-selected break target.
@@ -44,7 +48,7 @@
 			drafts.maAssetID = null; drafts.maMargID = null;
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not flaw your resource.';
+			error = e instanceof Error ? e.message : 'Could not flaw the resource.';
 		} finally { maBusy = false; }
 	}
 </script>
@@ -53,10 +57,10 @@
      make-list tasks are settled before this consequence. -->
 <div class="plan-form">
 	<p class="choices-header">
-		Describe a flaw in your own resource assets
+		Describe a flaw in {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} own resource assets
 	</p>
 	<p class="choices-note">
-		The plan marred by {scene.marRequired} — {canSubflow ? 'you' : 'the preparer'} must break {scene.marRequired} of {canSubflow ? 'your' : 'their'} own resources.
+		The plan marred by {scene.marRequired} — {mine ? 'you' : 'the preparer'} must break {scene.marRequired} of {mine ? 'your' : 'their'} own resources.
 	</p>
 	<CardPicker
 		label="Choose a marginalia to tear"
@@ -88,7 +92,7 @@
 			<button class="action-btn primary"
 				onclick={() => submitPenaltyFlaw(plan)}
 				disabled={maBusy || drafts.maAssetID == null || drafts.maMargID == null}>
-				{maBusy ? '…' : 'Break your resource'}
+				{maBusy ? '…' : (scene.isPreparer ? 'Break your resource' : 'Break their resource')}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />
 		{/if}

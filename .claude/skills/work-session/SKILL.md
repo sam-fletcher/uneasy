@@ -65,7 +65,13 @@ Each has burned this project before; the memory index has the detail.
   something must read right with a Make Demands perform-steps stand-in (who
   makes the preparer's choices; never "you" for the preparer) and a
   keep-assets winner (who receives what the plan would give the preparer).
-  Render it both ways in a test.
+  To name the decider or the recipient, use `planActors(plan, plans)` in
+  `plans/shared.ts` (`deciderID`, `recipientID`; it mirrors the server's
+  `actsForPreparer` and `AssetRecipientForPlan`), not `demandWinnersFromPlan`
+  or a bare `preparer_id` check. Whose roll or whose assets a line is about
+  still rightly reads `preparer_id`. Render the line from every seat with
+  `plans/standInFixture.ts` (`withDemand`, `SEATS`); `plans/standInLines.test.ts`
+  has the existing cases to add to.
 - **Every state change posts to the action log**, including purely narrative
   effects. Raw effect helpers broadcast a WebSocket event but post nothing —
   pair them with an emitter (`handler/log_coverage_test.go` guards this

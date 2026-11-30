@@ -23,8 +23,9 @@
 	const plans = $derived(ctx.plans);
 
 	const clState = $derived(clStateOf(plan));
-	// No Make Demands winner can hold a seat yet: perform_steps is post-roll only.
-	const seats = $derived(liaiseSeats(ctx, plan, clState, null));
+	// No Make Demands winner holds a seat yet (the delay reveal is at prep time, before any
+	// demand can resolve on the plan's row), so `planActors` answers "the preparer" here.
+	const seats = $derived(liaiseSeats(ctx, plan, clState));
 
 	// The two specific peers brought to the meeting (by stored id, seat-agnostic),
 	// for the delay-reveal play-area summary. Looked up from the shared asset list

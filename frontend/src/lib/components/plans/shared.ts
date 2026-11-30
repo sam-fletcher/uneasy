@@ -377,16 +377,40 @@ export function heldRollDecisions(plan: Plan, allPlans: Plan[], viewerID: number
 	return held;
 }
 
-/** Who drives a plan's resolution steps: the perform_steps winner of a made
- * Make Demands against it, else the preparer. Mirrors `actsForPreparer` in
- * handler/plan_access.go, the authority — the server 403s anyone else, so a
- * panel that gates its forms on the preparer alone strands a winner-driven
- * plan. Derived from the plans list rather than read from the demand overlay's
- * bindable, so it holds on first render. */
-export function resolutionActorID(plan: Plan, allPlans: Plan[]): number {
+/**
+ * The two Make Demands redirects that change who a plan's copy should name, worked out
+ * once so no panel works them out for itself:
+ *
+ *  - `deciderID` — who makes the preparer's post-roll choices: the perform_steps winner
+ *    of a made Make Demands against the plan, else the preparer. Mirrors
+ *    `actsForPreparer` / `performStepsWinner` (handler/plan_access.go, handler/demands.go),
+ *    the authority: the server 403s anyone else, so a panel that gates its forms on the
+ *    preparer alone strands a winner-driven plan.
+ *  - `recipientID` — who receives what the plan would give its preparer (a peer, an
+ *    artifact, a resource, a gift, stakes): the keep_assets winner, else the preparer.
+ *    Mirrors `AssetRecipientForPlan` (handler/demands.go).
+ *
+ * The two are different players whenever the demand split them, and either may be the
+ * preparer. So a line that names who acts must not say "you" to a stand-in for the
+ * preparer, and a line that names who gets something must not say "the preparer" when a
+ * keep_assets winner gets it. Use this wherever a panel names either, and render the
+ * line both ways in a test (`standInFixture.ts`).
+ *
+ * Derived from the plans list rather than read from the demand overlay's bindable, so it
+ * holds on first render.
+ */
+export function planActors(plan: Plan, allPlans: Plan[]): { deciderID: number; recipientID: number } {
 	const demand = activeDemandAgainst(plan, allPlans);
-	const winner = demand ? demandWinnersFromPlan(demand).perform_steps : undefined;
-	return winner ?? plan.preparer_id;
+	const winners = demand ? demandWinnersFromPlan(demand) : {};
+	return {
+		deciderID: winners.perform_steps || plan.preparer_id,
+		recipientID: winners.keep_assets || plan.preparer_id,
+	};
+}
+
+/** Who drives a plan's resolution steps: `planActors(...).deciderID`. */
+export function resolutionActorID(plan: Plan, allPlans: Plan[]): number {
+	return planActors(plan, allPlans).deciderID;
 }
 
 // ── Generic helpers ───────────────────────────────────────────────────────

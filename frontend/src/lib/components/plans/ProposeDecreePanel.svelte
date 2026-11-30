@@ -43,7 +43,7 @@
 	import { diceNotYetLanded } from '$lib/plans/difficulty';
 	import Buffet from './shared/Buffet.svelte';
 	import { DECREE_BUFFET } from '$lib/plans/buffets';
-	import { playerName, parseResolutionData, ownerUnleveragedAssets, resolutionActorID } from './shared';
+	import { playerName, parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors } from './shared';
 
 	import type { PlanPanelProps } from './types';
 	import QuotedText from './shared/QuotedText.svelte';
@@ -69,7 +69,6 @@
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as { notes?: string } | null);
 
-	let performStepsWinnerID = $state<number | null>(null);
 	// The preparer resolves their own plan; the perform_steps demand winner may
 	// drive the choice in their place.
 	const isPreparer = $derived(plan != null && currentPlayerID === plan.preparer_id);
@@ -80,6 +79,10 @@
 		plan != null && currentPlayerID != null
 			&& currentPlayerID === resolutionActorID(plan, plans),
 	);
+
+	// Who the resource the law creates goes to: the preparer, or a keep_assets winner
+	// in their place (the server's pdCreateLawAsset). The enacting stand-in is not it.
+	const recipientID = $derived(plan ? planActors(plan, plans).recipientID : null);
 
 	// ── Prep ─────────────────────────────────────────────────────────────────
 	let prepNotes = $state('');
@@ -379,7 +382,7 @@
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
 		if (isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim())) {
-			resError = 'Name the resource your decree creates, with one marginalia.';
+			resError = `Name the resource ${isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`;
 			return;
 		}
 		enactBusy = true; resError = '';
@@ -419,8 +422,7 @@
 
 {:else if plan}
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 
 		<!-- Before the dice land (the council meeting, and the roll itself): how hard the
 		     roll is, and what a make or a mar of the law does. After, the law-writing
@@ -673,7 +675,8 @@
 						<div class="plan-form">
 							<p class="ft-prompt">
 								{#if isMakeEnact}
-									The law above takes effect. Name the resource it creates for you.
+									The law above takes effect. Name the resource it creates for
+									{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}.
 								{:else}
 									The law above takes effect (no resource on a mar).
 								{/if}
