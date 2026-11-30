@@ -4,12 +4,9 @@ The living reference for Uneasy's visual language. Decision history lives
 in `adr/009-design-tokens.md` (colour architecture) and the git log; this
 file is what you consult while building.
 
-**The look is mid-migration.** A redesign replaced the palette and added a
-type scale, a gap scale and a set of corner radii. Every token below exists,
-but screens move onto them one file at a time, so the live app looks mixed
-until the last piece lands. Anything marked **retiring** still resolves
-(nothing has been deleted yet) but doesn't belong in new work. A guard test
-holds migrated files to the tokens; see "The migration marker" below.
+Every screen is on the tokens below, and guard tests hold it there: a colour
+literal outside `app.css`, or a font size, gap or radius that is not a token,
+fails the unit suite.
 
 **To see what exists, open `/dev/styleguide`.** It renders every token and every
 shared piece below in each state, from the real components, with each value read
@@ -35,10 +32,11 @@ means editing `app.css` and nothing else.
 Two tiers, both defined in [frontend/src/app.css](../frontend/src/app.css):
 
 1. **Primitives** — `--<family>-<step>` ramps (`--gold-400`, `--red-950`).
-   Families: `neutral`, `parchment`, `gold`, `orange`, `red`, `green`, `blue`
-   and `violet` (retiring; `amber` is long gone). Steps run 50 (lightest) →
-   950 (darkest), with in-between steps such as `neutral-875` where the new
-   palette needed one. Primitives are the **only** place hex literals may
+   Families: `neutral`, `parchment`, `gold`, `orange`, `red`, `green` and
+   `blue`. Steps run 50 (lightest) → 950 (darkest), with in-between steps such
+   as `neutral-875` where the palette needed one. Only the steps something
+   uses are defined (`neutral-400` stays because `--player-unknown` repeats it); adding
+   a step is a palette decision. Primitives are the **only** place hex literals may
    appear, app-wide.
 2. **Semantics** — `--color-*` aliases of primitives. Components reference
    these wherever a role fits; go straight to a primitive only for a true
@@ -57,7 +55,9 @@ a phone in daylight.
 | **raised twice** | `--color-surface-2` | a control standing on a raised thing (an input inside a sheet, say) |
 
 The names predate the ladder; they were kept so no component had to change
-when the values did. The page is a dark neutral grey rather than black, since
+when the values did. One more token, `--color-surface-sunken`, is left over: it
+is the update banner's tint and the rank strip's fill, and goes once the owner
+rules on the banner's tint (`docs/work/questions/update-banner-tint.md`). The page is a dark neutral grey rather than black, since
 light type on pure black looks smeared while a phone scrolls. Fills stay
 neutral: the warmth in the palette comes from the text, the golds and the
 borders of game pieces. And a fill says something about a *control* (its
@@ -79,8 +79,7 @@ so faint text may sit anywhere. It was picked to stay at least ΔE 6 from every
 other shade in the palette, so it never reads as a near-duplicate of one.
 
 Lines that used to be told apart by shade alone are now told apart by size
-and wording. `--color-text-muted`, `--color-text-tertiary-warm` and
-`--color-text-faint-warm` are **retiring** aliases of secondary and faint.
+and wording.
 
 ### Borders
 
@@ -102,11 +101,7 @@ measure about 2.7:1, and about 2.4:1 against raised twice.) The antique gold,
 `--color-border-warm-antique`, survives only as ornament: the engrailed
 divider and the duel's die tray.
 
-`--color-border` is still the box border on every screen that hasn't been
-migrated. The new box borders are separate names on purpose: a screen
-switches to them in the same piece that removes its nested boxes, because
-strong lines on a screen full of boxes inside boxes look heavy. Draw a box
-only around something a player can touch: a control, a game piece or a sheet.
+Draw a box only around something a player can touch: a control, a game piece or a sheet.
 Group everything else (panes, steps, sections, lists) with a heading and
 spacing; the most a list needs is a divider line between its rows.
 
@@ -123,8 +118,7 @@ card. The main button stays deep gold, which leaves bright gold for exactly
 three things: your picks, your focus and the waiting mark.
 
 Focus ring: `outline: 2px solid var(--color-you)`. The shared recipes (buttons,
-chips, rows, sheets) already use it; other sites still say `--color-accent`
-until their file is migrated.
+chips, rows, sheets) all use it.
 
 ### Meaning colours
 
@@ -134,14 +128,13 @@ players.
 
 - **red** (`--color-danger`, `--color-danger-muted`): things lost or at risk
   (errors, at-risk assets, Mar, torn marks, the "never" tone), and war.
-- **orange** (`--color-warning*`, `--color-leveraged`): caution. Three jobs,
-  three names: `--color-warning-border` on dark grounds, `--color-warning-ink`
-  (same paint) on a **parchment** ground, and `--color-warning` for text.
-- **green** (`--color-success`, `--color-online`): success, Make, someone
-  online.
-- **blue** (`--color-highlight`, `--color-highlight-ink`, `--color-info`):
-  something to gain, or information. Use `--color-highlight-ink`, not
-  `--color-info`, for blue against a parchment card face.
+- **orange** (`--color-warning*`, `--color-leveraged`): caution. Two jobs, two
+  names: `--color-warning-border` for a border, and `--color-warning` for text
+  and for the brighter step a warning border takes when its element is
+  interactive.
+- **green** (`--color-success`): it worked (Make, success), or someone's online.
+- **blue** (`--color-highlight`, `--color-info`): something to gain, or
+  information.
 
 Options a player is choosing between stay uncoloured (Aid and Interfere are
 told apart by their words and position), because colouring one would steer
@@ -169,7 +162,7 @@ Sapphire, Turquoise**.
   gem.** `shared/PlayerShape.svelte` draws them from `lib/playerShape.ts`; a
   seat's colour and shape both come from `seatIndex()` in `playerColor.ts`, so
   pass the Player (or a seat) and never pick either by hand. 12px is the
-  smallest size. A screen that hasn't migrated still draws the colour dot.
+  smallest size.
   Dice don't carry a shape yet: a die's edge stays in its owner's colour, and
   the log names whoever committed it. The one exception is the duel's bouts, which opt
   in with `DieTile status`: each column names the owner there, so the edge is the die's
@@ -202,28 +195,6 @@ or to mean "a quieter player".
     token `--color-border-control-hover`
 - `rgba(0,0,0,…)` / `rgba(255,255,255,…)` washes are fine: they're opacity
   effects (shadows, scrims), not palette. Only sheets cast shadows.
-
-### Retiring colour tokens
-
-Don't use these in new work; the cleanup piece deletes them once no screen
-references them.
-
-| token | why it goes | use instead |
-|---|---|---|
-| `--color-surface-sunken` | the recessed panels that needed it are going, and it was barely distinguishable from the page | the page, or raised |
-| `--color-surface-active` | selected is a border now; gold tints over dark grey turn muddy brown | the selected recipe above |
-| `--color-border-warm-strong` | the sunken panels it framed are gone | `--color-border-piece` / `-control` |
-| `--color-text-muted`, `-tertiary-warm`, `-faint-warm` | six text shades in two families, folded into three | secondary, faint |
-| violet: `--violet-*`, `--color-chip-violet-*` | "resolving" and "set aside" are secondary text now, and the first seat colour sat near it | secondary text |
-| the other chip trios (`--color-chip-red/green/gold/blue-*`) | status words are plain coloured text and notices lose their tinted box, so the trios have no job left | plain coloured text; a control's border |
-| `--radius-sm`, `-md`, `-lg` | named by size, not by the kind of thing | `--radius-*` below |
-| `--neutral-850` | replaced by `neutral-875` | |
-
-Also **superseded** for new work, though the redesign's rulings don't name
-them: `--color-border-warm` and `--color-border-strong` (the old box borders;
-`--color-border-piece` and `--color-border-control` are the one resting shade
-each) and `--color-accent-bright` (the old pale "picked" gold, which
-`--color-you` replaces).
 
 ## Type, gaps and corners
 
@@ -305,36 +276,12 @@ It reads `<style>` blocks and style attributes: `style="…"`, `style={…}` and
 - **Rejected:** any other number with a unit, including `em`, `%` and `vw` (even
   inside `calc`), keyword sizes such as `small`, a token of the wrong family
   (`padding: var(--text-body)`), a token that doesn't exist (`--space-7` would
-  silently render as nothing), the retiring `--radius-sm/md/lg`, and a gap
+  silently render as nothing), the old size-named `--radius-sm/md/lg` (they no longer exist), and a gap
   smuggled through a custom property: one named `*-gap`, `*-gutter`,
   `*-padding`, `*-margin`, `*-radius` or `*-font-size` is held to the same rule.
   Writing `!important` after a literal doesn't help.
 - **Not its job:** widths and heights (`layoutTokens.test.ts`), `line-height`,
   `letter-spacing`, border widths, and styles set from a `<script>` block.
-
-### The migration marker
-
-The redesign moves the app onto the scales one file at a time. A file that
-still has literals starts with a marker on its **first line**, and the guard
-skips it:
-
-```svelte
-<!-- tokens: not migrated -->
-```
-
-```css
-/* tokens: not migrated */
-```
-
-- **The piece that migrates a file deletes its marker.** The guard also fails a
-  marker on a file with nothing left to migrate, so a marker can't outlive its
-  job and a migrating PR can't forget it.
-- A marker anywhere but line 1, or in the wrong comment style for the file
-  type, is an error: it would do nothing, and its author would think it did.
-- A new file is never marked. Write it on the tokens.
-- There is deliberately **no list of unmigrated files** anywhere: every
-  migration PR would edit it and they would conflict on every merge.
-- To see what's left: `grep -rl "tokens: not migrated" frontend/src`.
 
 ## State channels on a player row
 
@@ -725,8 +672,9 @@ more; `/dev/styleguide` shows every state.
   Send reads before there is text, and Join before there is a code. Use
   `aria-disabled="true"` where a tap should say why. 44px tall at least; the
   corner is `--radius-control`. `.action-btn.small` (36px) survives only for
-  the few dense spots that already use it, and goes in the cleanup piece so the
-  touch floor has no exceptions.
+  the few dense spots that already use it (the prologue's closing stage); it
+  goes with `docs/work/next/action-btn-small.md`, so the touch floor has no
+  exceptions.
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
   must not be drawn in that shape. **Selected is a 2px bright gold border and

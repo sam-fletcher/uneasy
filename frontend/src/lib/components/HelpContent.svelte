@@ -189,7 +189,7 @@
 							     read (owner ruling), and the thicker gold line already says
 							     "something happens here". -->
 							<line x1={recX(24)} y1={y} x2={recX(79)} y2={y}
-								stroke={engrailed ? 'var(--color-accent)' : 'var(--color-border-strong)'}
+								stroke={engrailed ? 'var(--color-accent)' : 'var(--color-border-quiet)'}
 								stroke-width={engrailed ? 3.75 : 1.875} />
 						{/each}
 						<!-- The Shake-Up pseudo-row: the house burst mark, drawn by LogMark
@@ -295,7 +295,7 @@
 			{#snippet dieFace(d: MarDie)}
 				<svg class="die" class:canceled={d.canceled} viewBox="0 0 36 36" aria-hidden="true">
 					<rect x="2" y="2" width="32" height="32" rx="7"
-						fill={dieFill(d.group)} stroke="var(--color-border-strong)"
+						fill={dieFill(d.group)} stroke="var(--color-border-control)"
 						stroke-width="1.5" />
 					{#each pips(d.face) as [px, py]}
 						<circle cx={2 + px * 32} cy={2 + py * 32} r="3.2" fill="var(--color-text)" />

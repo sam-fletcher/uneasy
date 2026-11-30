@@ -31,8 +31,7 @@ const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
 const defined = new Set([...appCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]));
 
 describe('the styleguide covers every scale token', () => {
-	// The three scales are closed: five sizes, six gaps, five radii (the three
-	// size-named radii are retiring and not shown).
+	// The three scales are closed: five sizes, six gaps, five radii.
 	const scale = (prefix: string, skip: string[] = []) =>
 		[...defined].filter((n) => n.startsWith(prefix) && !skip.includes(n)).sort();
 
@@ -46,9 +45,7 @@ describe('the styleguide covers every scale token', () => {
 	});
 
 	it('radii', () => {
-		expect(RADII.map((t) => t.name).sort()).toEqual(
-			scale('--radius-', ['--radius-sm', '--radius-md', '--radius-lg'])
-		);
+		expect(RADII.map((t) => t.name).sort()).toEqual(scale('--radius-'));
 	});
 
 	it('the touch floor', () => {

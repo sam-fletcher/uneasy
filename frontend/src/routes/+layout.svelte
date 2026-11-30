@@ -182,15 +182,12 @@
 		padding: 0 var(--space-4);
 		border-bottom: 1px solid var(--color-border);
 	}
-	/* A running head, deliberately NOT a badge. It used to borrow the shared
-	   PhaseBadge's chip shape (warm fill + radius), and a playtester tried to
-	   tap it: a filled rounded rect sitting in a row of controls is button
-	   anatomy — it read as .action-btn.secondary, which is the same
-	   fill-plus-gold-label recipe. PhaseBadge gets away with the chip shape
-	   because it lives inside table cards that are links end to end; nothing
-	   there has to tell tappable from not. Here the title is the one *inert*
-	   item in the bar, so it stays pure type — gold for the brand, but no
-	   container to press. The wide tracking carries the label register the
+	/* A running head, deliberately NOT a badge. It used to borrow a badge's
+	   chip shape (warm fill + radius), and a playtester tried to tap it: a
+	   filled rounded rect sitting in a row of controls is button anatomy — it
+	   read as .action-btn.secondary, which is the same fill-plus-gold-label
+	   recipe. The title is the one *inert* item in the bar, so it stays pure
+	   type — gold for the brand, but no container to press. The wide tracking carries the label register the
 	   chip used to supply. */
 	.page-title {
 		margin: 0;
