@@ -90,8 +90,10 @@ The transaction's rollback is proved by the clash test passing, but I did not mu
   With two wars, one paid and one owing, only the owing war can be joined. While a surrender claim or an
   open roll sits above the cost gate, the chips are faint and the line says to wait for it.
 - **Joiners pay out of the usual reverse-power order**: they pay as they join, not when their turn comes.
-- **The migration's two cases** (above). The partly paid case can re-open the cost gate once, on the deploy
-  row, if that row is still being played.
+- **The migration's two cases** (above). The partly paid case re-opens the cost gate on the deploy row. Deploy
+  while a row's cost step is open, before any plan on that row resolves, so the reopened cost lands inside the
+  step it belongs to (deploying after the step has passed reopens it mid-row, possibly mid-plan); or settle those
+  joiners by hand first.
 - A war whose last joinable row is past 13 says "can't be joined any more".
 
 ## Open questions for the owner
@@ -103,6 +105,4 @@ None filed; the two choices above are the ones to confirm.
 - `mwApplyBreakAsset` needs a `marginalia_id`, so a blank asset (no marginalia) can't be offered as a
   break for the cost of battle, though `breakAsset` destroys one outright (`asset_effects.go`). The
   picker only lists assets with an intact marginalia, so it is consistent today.
-- Only a database error mid-join (not a player's mistake) can now roll back after a payment's events
-  have gone out; the broadcasts still happen before commit. Collecting them to send after commit would
-  close it.
+- Only a database error mid-join (not a player's mistake) can still roll back after a payment's events have gone out: the broadcasts happen before commit. It can leave a note shown torn on other boards until a reload, but cannot reveal a secret (the grant event carries ids only, and clients re-read visibility from committed rows). Fixing it is shared infrastructure, filed as `docs/work/next/broadcast-after-commit.md`.
