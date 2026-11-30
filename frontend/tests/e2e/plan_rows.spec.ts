@@ -1,0 +1,107 @@
+import { test, expect, request as pwRequest } from './fixtures';
+import { cleanupGameAfterEach } from './helpers';
+import { E2E } from './baseUrl';
+
+// The preparation step is twelve disclosure rows plus a Refresh row. Refresh is the
+// only way to end a turn without preparing, so it is driven here through the UI:
+// pick a leveraged asset, press the main button, and the asset is ready again and
+// focus has moved on. A watcher sees the same rows; a failed eligibility load
+// leaves Refresh alone and offers Try again.
+
+const track = cleanupGameAfterEach();
+const PHONE = { width: 375, height: 812 };
+
+async function seedAtPostScene() {
+	const fixture = await pwRequest.newContext({ baseURL: E2E });
+	const res = await fixture.post('/api/dev/seed', {
+		data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 1 },
+	});
+	expect(res.ok(), 'seed').toBeTruthy();
+	const { game_id: gameID, players } = await res.json();
+	await fixture.dispose();
+	track(gameID);
+
+	return { gameID: gameID as number, playerIDs: players.map((p: { id: number }) => p.id) as number[] };
+}
+
+test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on', async ({ browser }) => {
+	const { gameID, playerIDs } = await seedAtPostScene();
+	const aliceCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await aliceCtx.request.post('/api/dev/login?username=alice');
+	await bobCtx.request.post('/api/dev/login?username=bob');
+
+	// alice's scene, then one of her assets leveraged so there is something to refresh.
+	const scene = await aliceCtx.request.post(`/api/tables/${gameID}/scenes`, {
+		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.ok()).toBeTruthy();
+	expect((await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
+	const assets = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as
+		{ id: number; owner_id: number; is_leveraged: boolean; is_destroyed: boolean }[];
+	const mine = assets.find(a => a.owner_id === playerIDs[0] && !a.is_leveraged && !a.is_destroyed)!;
+	expect((await aliceCtx.request.post(`/api/assets/${mine.id}/leverage`)).ok()).toBeTruthy();
+
+	const alice = await aliceCtx.newPage();
+	const bob = await bobCtx.newPage();
+	await alice.goto(`/table/${gameID}`);
+	await bob.goto(`/table/${gameID}`);
+
+	// The row counts the most that could be refreshed, for the focus player and a watcher alike.
+	const aliceRow = alice.locator('#plan-row-refresh');
+	await expect(alice.getByRole('button', { name: /^Refresh 1 asset/ })).toBeVisible();
+	await expect(bob.getByRole('button', { name: /^Refresh 1 asset/ })).toBeVisible();
+
+	// A watcher can open it: it reads a sentence, with no picker and no button.
+	await bob.getByRole('button', { name: /^Refresh 1 asset/ }).click();
+	await expect(bob.locator('#plan-row-refresh')).toContainText('can refresh up to 1 leveraged asset');
+	await expect(bob.locator('#plan-row-refresh').getByRole('button', { name: /^Refresh \d Asset/ })).toHaveCount(0);
+
+	// The focus player picks the asset and presses the main button.
+	await alice.getByRole('button', { name: /^Refresh 1 asset/ }).click();
+	await expect(aliceRow.getByRole('button', { name: 'Refresh 0 Assets' })).toBeVisible();
+	await aliceRow.getByRole('checkbox').first().click();
+	const go = aliceRow.getByRole('button', { name: 'Refresh 1 Asset' });
+	await expect(go).toBeEnabled();
+	expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	await go.click();
+
+	await expect.poll(async () => {
+		const now = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as
+			{ id: number; is_leveraged: boolean }[];
+		return now.find(a => a.id === mine.id)?.is_leveraged;
+	}).toBe(false);
+	await expect.poll(async () => {
+		const state = await (await aliceCtx.request.get(`/api/tables/${gameID}/state`)).json();
+		return state.game.focus_player_id;
+	}).not.toBe(playerIDs[0]);
+
+	await aliceCtx.close();
+	await bobCtx.close();
+});
+
+test('a failed eligibility load still leaves Refresh, and Try again loads the rows', async ({ browser }) => {
+	const { gameID } = await seedAtPostScene();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post('/api/dev/login?username=alice');
+	await ctx.request.post(`/api/tables/${gameID}/scenes`, {
+		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	await ctx.request.post(`/api/tables/${gameID}/end-scene`);
+
+	const page = await ctx.newPage();
+	let fail = true;
+	await page.route('**/plan-eligibility', route =>
+		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue());
+	await page.goto(`/table/${gameID}`);
+
+	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Refresh \d asset/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toHaveCount(0);
+
+	fail = false;
+	await page.getByRole('button', { name: 'Try again' }).click();
+	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+	await ctx.close();
+});

@@ -61,7 +61,7 @@
 		{#if !readOnly}
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Plan'}
+					{prepBusy ? '…' : 'Prepare Host Festivity'}
 				</button>
 			</div>
 		{/if}

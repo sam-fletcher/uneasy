@@ -2,8 +2,8 @@
 import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '$lib/api';
 import { isBlankAsset } from '$lib/assetRisk';
 
-/** One-line flavour description per plan type. Sourced from "Plan Titles.md"
- * (the in-rules card copy). Kept short so plan cards stay scannable. */
+/** The plan's description, shown first inside its open row on the preparation step.
+ * Sourced from "Plan Titles.md" (the in-rules card copy). */
 export const PLAN_DESCRIPTION: Record<PlanType, string> = {
 	make_demands:         'Demand control of the resolution of another player’s plan.',
 	propose_decree:       'Bring a new law to the royal council to enact sweeping legal change.',

@@ -27,7 +27,7 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();
 	await alice.locator('button', { hasText: "bob's holding" }).getByRole('checkbox').click();
 
-	const prepare = alice.getByRole('button', { name: 'Prepare Plan' });
+	const prepare = alice.getByRole('button', { name: 'Prepare Spread Rumors' });
 	// Open and blank: nothing to write yet, so nothing stops her.
 	await expect(alice.getByRole('textbox', { name: 'Rumor', exact: true })).toHaveValue('');
 	await expect(prepare).toBeEnabled();
@@ -53,7 +53,7 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	await alice.getByText('Keep it secret for now').click();
 	await expect(prepare).toBeEnabled();
 	await prepare.click();
-	await expect(alice.getByText('Prepare Plan')).toHaveCount(0, { timeout: 10_000 });
+	await expect(alice.getByText('Prepare Spread Rumors')).toHaveCount(0, { timeout: 10_000 });
 
 	const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json();
 	const plan = (plans.plans ?? plans).find((p: { plan_type: string }) => p.plan_type === 'spread_rumors');

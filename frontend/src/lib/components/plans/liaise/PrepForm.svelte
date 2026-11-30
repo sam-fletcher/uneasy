@@ -179,7 +179,7 @@
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep}
 					disabled={prepBusy || !prepSubmittable}>
-					{prepBusy ? '…' : 'Prepare Plan'}
+					{prepBusy ? '…' : 'Prepare Clandestinely Liaise'}
 				</button>
 			</div>
 		{/if}

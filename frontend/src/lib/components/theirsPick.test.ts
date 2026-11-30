@@ -138,24 +138,24 @@ describe('scene setup, as the focus player: a typed answer wears the selected bo
 	});
 });
 
-describe('the plan grid\'s watcher mirror', () => {
-	const PLAN_CSS = readFileSync(join(__dirname, 'plans', 'planPanel.css'), 'utf8');
+describe('the preparation rows\' watcher mirror', () => {
 	const PLAN_PANEL = readFileSync(join(__dirname, 'PlanPanel.svelte'), 'utf8');
+	const PLAN_ROW = readFileSync(join(__dirname, 'plans', 'PlanRow.svelte'), 'utf8');
 
-	it('the mirror of the focus player\'s pick is the theirs state, not the old .mirrored class', () => {
-		expect(PLAN_PANEL).toContain('class:theirs={picked && !isFocusPlayer}');
-		expect(PLAN_PANEL).toContain('class:selected={picked && isFocusPlayer}');
+	it('has no frame or tick of its own on a row: opening is the pick, so there is nothing to grey', () => {
+		// The plan grid's own grey mirror (a theirs card) went with the cards: the
+		// owner's ruling for the twelve rows is no tick and no frame, and the only
+		// picks left to grey are the ones inside the form, which use the shared chip
+		// and asset card states tested above.
+		expect(PLAN_ROW).not.toContain('theirs');
+		expect(PLAN_ROW).not.toContain('ToneMark tone="success"');
+		expect(PLAN_PANEL).not.toContain('class:theirs');
+		expect(PLAN_PANEL).not.toContain('class:selected');
 		expect(PLAN_PANEL).not.toContain('mirrored');
-		expect(PLAN_CSS).not.toContain('.mirrored');
 	});
 
-	it('a theirs plan card is drawn in the grey frame, disabled or not, and its tick is grey', () => {
-		const rules = compoundOnly(PLAN_CSS);
-		for (const pseudos of [[], ['disabled']]) {
-			const el: El = { classes: ['plan-card', 'theirs'], pseudos };
-			expect(winning(rules, 'border-color', el), `${pseudos}`).toBe(GREY);
-			expect(winning(rules, 'box-shadow', el), `${pseudos}`).toBe(`inset 0 0 0 1px ${GREY}`);
-		}
-		expect(PLAN_CSS).toMatch(/\.plan-card\.theirs \.card-tick\s*\{\s*color:\s*var\(--color-text-secondary\)/);
+	it('a watcher\'s copy of the open form is the read-only mirror of the focus player\'s', () => {
+		expect(PLAN_PANEL).toContain('readOnly: !isFocusPlayer');
+		expect(PLAN_PANEL).toContain('<LazyPlanPanel planType={pt} {ctx} mode="prep" />');
 	});
 });

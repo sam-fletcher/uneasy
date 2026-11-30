@@ -72,7 +72,7 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 
 	// Nothing can be submitted until a peer and notes are given.
-	const prepare = alice.getByRole('button', { name: 'Prepare Plan' });
+	const prepare = alice.getByRole('button', { name: 'Prepare Exchange Courtiers' });
 	await expect(prepare).toBeVisible();
 	await expect(prepare).toBeDisabled();
 

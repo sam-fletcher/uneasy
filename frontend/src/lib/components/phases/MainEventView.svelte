@@ -569,6 +569,13 @@
 				roll={activeRoll ? rollStep : null}
 				{rollOpen}
 				bind:rollClaimed
+				refresh={{
+					count: refreshButtonCount,
+					max: maxRefresh,
+					busy: actionBusy,
+					onRefresh: onRefreshAssets,
+					picker: refreshPicker,
+				}}
 			/>
 			{/if}
 
@@ -579,51 +586,26 @@
 				{@render rollStep()}
 			{/if}
 
-			<!-- ── Focus-player action bar ──────────────────────────────────── -->
-			<!--
-				End Scene lives in SceneDetailsPanel above; preparing a plan
-				lives in PlanPanel above. This bar only renders the refresh
-				alternative (or a wait/resolve hint). Plan prep and refresh
-				both auto-pass the focus marker server-side, so there is no
-				explicit "Pass Focus" step here.
-			-->
-			{#if isFocusPlayer && rowState?.kind === 'post_scene_action' && !delayRevealActive}
-				<div class="action-bar">
-					<div class="action-step">
-						<!-- OR divider visually separates the plan grid (above)
-						     from the refresh-assets alternative (below). -->
-						<div class="or-divider" aria-hidden="true">
-							<span class="or-line"></span>
-							<span class="or-label">OR</span>
-							<span class="or-line"></span>
-						</div>
-						{#if refreshable.length > 0}
-							<CardPicker
-								label="Refresh leveraged assets"
-								items={refreshable}
-								{players}
-								multi
-								max={maxRefresh}
-								selectedMulti={selectedRefreshIDs}
-								onSelectMulti={(ids) => selectedRefreshIDs = ids}
-							/>
-						{/if}
-						<div class="action-buttons">
-							<button
-								class="action-btn secondary"
-								onclick={onRefreshAssets}
-								disabled={actionBusy}
-							>
-								{actionBusy ? '…' : `Refresh ${refreshButtonCount} Asset${refreshButtonCount === 1 ? '' : 's'}`}
-							</button>
-						</div>
-					</div>
-				</div>
-			{/if}
 		</div>
 
 	</div>
 </div>
+
+<!-- The Refresh row's body (the picker for the leveraged assets to refresh), drawn
+     inside PlanPanel's Refresh row: the selection and the request stay here. -->
+{#snippet refreshPicker()}
+	{#if refreshable.length > 0}
+		<CardPicker
+			label="Refresh leveraged assets"
+			items={refreshable}
+			{players}
+			multi
+			max={maxRefresh}
+			selectedMulti={selectedRefreshIDs}
+			onSelectMulti={(ids) => selectedRefreshIDs = ids}
+		/>
+	{/if}
+{/snippet}
 
 <style>
 	.main-event-view {
@@ -661,8 +643,8 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		padding: var(--space-2) var(--space-2) 0;
-		/* Scrollable so a tall PlanPanel doesn't push the action-bar
-		   (Refresh / Pass Focus buttons) out of reach. The parent .table-body
+		/* Scrollable so a tall PlanPanel doesn't push its Refresh row out of
+		   reach. The parent .table-body
 		   already reserves padding-bottom for the mobile chat strip, so the
 		   bottom of this scroll viewport sits above the strip. */
 		overflow-y: auto;
@@ -675,43 +657,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-
-	/* "OR" boundary divider between the plan grid and the refresh action.
-	 * Mirrors the chat-panel boundary marker style so both contexts read
-	 * the same visual language. */
-	.or-divider {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	.or-line {
-		flex: 1;
-		height: 1px;
-		background: var(--color-border);
-	}
-	.or-label {
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-	}
-
-	/* ── Action bar ──────────────────────────────────────────────────────────── */
-
-	.action-bar {
-		flex-shrink: 0;
-	}
-
-	.action-step {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.action-buttons {
-		display: flex;
-		gap: var(--space-2);
-		flex-wrap: wrap;
 	}
 </style>

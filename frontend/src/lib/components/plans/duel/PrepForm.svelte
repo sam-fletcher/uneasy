@@ -98,7 +98,7 @@
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep}
 					disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Plan'}
+					{prepBusy ? '…' : 'Prepare Propose Duel'}
 				</button>
 			</div>
 		{/if}

@@ -43,7 +43,7 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	const { bob } = await H.openPages(browser, f);
 
 	await bob.getByText('Make Demands', { exact: true }).click();
-	const prepare = bob.getByRole('button', { name: 'Prepare Plan' });
+	const prepare = bob.getByRole('button', { name: 'Prepare Make Demands' });
 	await expect(prepare).toBeDisabled();
 
 	// Only plans that could be demanded against are offered: alice's, not bob's own.

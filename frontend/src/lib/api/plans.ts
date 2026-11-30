@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 import type {
-	Plan, PlanType, PlanDetail, PlanToken, EligiblePlan, IneligiblePlan, RankingCategory,
+	Plan, PlanType, PlanDetail, PlanToken, PlanEligibilityResponse, RankingCategory,
 	ResolutionData, Choice, KeptSecret, DiceRoll, DiceRollDie, Asset, DraftPeer,
 } from './types';
 
@@ -17,11 +17,9 @@ export function listPlanTokens(gameID: string | number): Promise<{ tokens: PlanT
 	return apiFetch(`/tables/${gameID}/plan-tokens`);
 }
 
-/** Check which Phase 2 plans the current player is eligible to prepare. */
-export function getPlanEligibility(gameID: string | number): Promise<{
-	eligible: EligiblePlan[];
-	ineligible: IneligiblePlan[];
-}> {
+/** Which plans the focus player can prepare (whoever asks), with a rank mark
+ *  on each and the projected board. */
+export function getPlanEligibility(gameID: string | number): Promise<PlanEligibilityResponse> {
 	return apiFetch(`/tables/${gameID}/plan-eligibility`);
 }
 

@@ -48,6 +48,12 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		reason: 'The spec fulfils GET /wars with a 500 to check that a failed refresh never reopens a closed war sheet.',
 	},
 	{
+		spec: 'plan_rows.spec.ts',
+		test: 'a failed eligibility load still leaves Refresh',
+		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/plan-eligibility$/,
+		reason: 'The spec fulfils GET /plan-eligibility with a 500 to check that Refresh stays and Try again loads the rows.',
+	},
+	{
 		spec: 'connection_notice.spec.ts',
 		match: /^WebSocket connection to 'wss:\/\/127\.0\.0\.1:\d+\/' failed: .*ERR_CONNECTION_REFUSED/,
 		reason: 'The spec points the page at a dead port to make the socket drop, and the page retries it.',

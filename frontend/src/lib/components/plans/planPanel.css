@@ -11,7 +11,7 @@
    Twelve panels use these class names. What a player presses or reads has a
    shared piece of its own (Chip, OptionCard, PlayerChips, Notice, FinishedStep,
    and the button row in actionButton.css); what is left here is the frame, the
-   groups inside a step, the forms and the plan grid. */
+   groups inside a step, the forms and the preparation rows. */
 
 @import '../shared/actionButton.css';
 @import '../shared/chip.css';
@@ -185,7 +185,7 @@
 	margin: 0;
 }
 
-/* The prep form under the plan grid, and any form a panel groups: a column of
+/* The prep form inside an open plan row, and any form a panel groups: a column of
    fields with the step gap, no frame. */
 .plan-form {
 	display: flex;
@@ -323,7 +323,12 @@
 	gap: var(--space-2);
 }
 
-/* ── Preparing: the plan grid ─────────────────────────────────────────────── */
+/* ── Preparing: twelve disclosure rows ─────────────────────────────────────── */
+/* Owner's ruling, "Preparing a plan" (2026-11-29): each plan is a disclosure row
+   (PlanRow, the tapRow.css recipe) under Power, Knowledge and Esteem; opening a
+   row is the pick, so there is no tick and no frame; Refresh is a section of its
+   own. A pick that isn't the viewer's is grey (the forms' own mirrors), never a
+   fill. */
 
 .prep-section {
 	display: flex;
@@ -331,157 +336,60 @@
 	gap: var(--space-3);
 }
 
-/* Three columns of plan cards grouped by track: row 1 holds the 3 track
- * headings, rows 2-5 hold 12 cards in row-major order, so cards in the same
- * visual row are equal width and a shared min-height keeps the 4×3 grid
- * balanced. Three columns at every width, as on the sheet. */
-.plan-grid {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--space-2);
-}
-
-.track-heading {
-	font-size: var(--text-label);
-	font-weight: 400;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	color: var(--color-accent);
-	margin: 0;
-	padding-bottom: var(--space-1);
-	border-bottom: 1px solid var(--color-border);
-	text-align: center;
-}
-
-/* A plan card is a control you press to pick a plan, so it has the neutral
-   border and the raised surface. Pick = the bright gold border and a tick. */
-.plan-card {
+/* A track (or Refresh): its heading line, then its rows. */
+.plan-track {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
+}
+
+/* The heading line: the track's name centred in deep gold between two hairlines,
+   and on POWER's line only, RANK at the left (over the marks) and DELAY at the
+   right (over the delay words), in secondary like the words beneath them. The
+   plan-name column has no heading, since the names explain themselves. A
+   variant of the sub-heading for this screen: the rules are what keep Power
+   reading as the track between two column labels. The empty side cells keep the
+   name centred on every line. */
+.track-line {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.track-name {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
 	min-width: 0;
-	padding: var(--space-2);
-	background: var(--color-surface);
-	border: 1px solid var(--color-border-control);
-	border-radius: var(--radius-control);
-	color: var(--color-text);
-	text-align: left;
-	cursor: pointer;
-	font-family: inherit;
 }
-
-.plan-card:not(:disabled):not(.ineligible):not(.selected):hover {
-	border-color: var(--color-border-control-hover);
-}
-.plan-card:focus-visible {
-	outline: 2px solid var(--color-you);
-	outline-offset: 2px;
-}
-
-.plan-card.selected {
-	border-color: var(--color-you);
-	box-shadow: inset 0 0 0 1px var(--color-you);
-}
-
-/* Preparing this plan would spend the player's one Explosive Finale plan: it
-   lands on row 13 instead of its own row (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md
-   §7). Orange is the one warning colour; the card says "Finale" beside its
-   mark, so the colour is never the only signal. The border stays the control's
-   so a pick still reads as a pick. */
-.card-bonus {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	font-size: var(--text-label);
-	color: var(--color-warning);
-}
-
-/* Can't be picked (ineligible, or the watcher's skeleton): a hairline and faint
-   words. Not faded: a fade would take the words under the contrast floor. */
-.plan-card:disabled,
-.plan-card.ineligible {
-	border-color: var(--color-border);
-	cursor: not-allowed;
-}
-.plan-card:disabled .card-title,
-.plan-card.ineligible .card-title,
-.plan-card:disabled .card-desc,
-.plan-card.ineligible .card-desc {
-	color: var(--color-text-faint);
-}
-
-/* THEIRS: the focus player's pick, in a watcher's mirror. The same frame as
-   SELECTED, in the secondary text colour, never gold (gold means YOU). After the
-   disabled rule above, so a watcher's card, always disabled, keeps it. */
-.plan-card.theirs,
-.plan-card.theirs:disabled {
-	border-color: var(--color-text-secondary);
-	box-shadow: inset 0 0 0 1px var(--color-text-secondary);
-}
-.plan-card.theirs .card-tick { color: var(--color-text-secondary); }
-
-/* Tap-accessible ineligibility reason below the grid — title tooltips never
-   fire on touch devices, so tapping a greyed-out card shows its reason here. */
-.ineligible-reason {
-	font-size: var(--text-small);
-	line-height: 1.4;
-	color: var(--color-text-secondary);
-	margin: 0;
-}
-
-.card-head {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--space-1);
-}
-.card-title {
-	font-size: var(--text-small);
-	line-height: 1.2;
-	overflow-wrap: anywhere;
-}
-.card-tick {
-	display: inline-flex;
-	flex: none;
-	color: var(--color-you);
-}
-
-.card-desc {
-	display: block;
-	font-size: var(--text-label);
-	line-height: 1.3;
-	color: var(--color-text-secondary);
+.track-name .rule {
 	flex: 1;
+	height: 1px;
+	background: var(--color-border);
 }
-
-/* The foot of a card: when it resolves, and the Finale mark. */
-.card-foot {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-1);
-}
-/* Plans whose delay is not a fixed number of rows (Make Demands targets another
-   plan; Make War and Clandestinely Liaise roll for it): a mark and words. */
-.card-delay {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
+.column-word {
+	flex: 0 0 4.5rem;
 	font-size: var(--text-label);
-	color: var(--color-text-faint);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-text-secondary);
 }
-.card-delay-mark {
-	display: inline-flex;
-	width: 16px;
-	height: 16px;
-}
-.card-delay-mark svg { width: 100%; height: 100%; display: block; }
+/* DELAY ends where the delay words end: a slot as wide as the row's caret keeps
+   it off the right edge. */
+.column-word.end { text-align: right; }
+.caret-slot { flex: none; width: 20px; }
 
-/* Who holds a token on this plan's shield: each holder's shape in their colour,
-   along the bottom of the card. The schema caps holders at the table size (≤5). */
-.prep-pips {
+/* "Resolves on row N", under the description of an open row. */
+.resolves-on {
+	margin: 0;
+	font-size: var(--text-small);
+	color: var(--color-text-secondary);
+}
+
+/* The projected rankings, slid up. */
+.projected-sheet {
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-1);
+	flex-direction: column;
+	gap: var(--space-3);
 }
