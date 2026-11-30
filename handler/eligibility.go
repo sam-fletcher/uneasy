@@ -23,6 +23,55 @@ import (
 	"uneasy/model"
 )
 
+// ineligibleCode names why a player can't prepare a plan right now. The client
+// words each one (the owner's ruling, "Preparing a plan", 2026-11-29: the
+// server's sentences were written for developers, so the grid gets a code and
+// a faint row opens on one plain sentence of the client's own). The strings are
+// part of the API: frontend/src/lib/planRows.ts words each, and the
+// eligibility tests pin them. The reason beside a code stays a developer
+// sentence — it is what prepare-plan answers a direct call with.
+type ineligibleCode string
+
+const (
+	// ineligibleCantFit — the plan would land past row 13 and the ending mode
+	// (a Smooth Landing, an unsettled vote, a spent Explosive Finale slot) doesn't
+	// let it.
+	ineligibleCantFit ineligibleCode = "cant_fit"
+	// ineligibleBlocked — a higher-ranked player already holds a token on the plan.
+	ineligibleBlocked ineligibleCode = "blocked"
+	// ineligiblePrepared — the player already holds a token on the plan.
+	ineligiblePrepared ineligibleCode = "prepared"
+	// ineligibleNoTarget — Make Demands with no plan to demand against.
+	ineligibleNoTarget ineligibleCode = "no_target"
+	// ineligibleCensured — the Spread Propaganda mar's esteem lockout.
+	ineligibleCensured ineligibleCode = "censured"
+	// ineligibleAttempted — the player's own plan of this type fell through at
+	// its delay vote on this row.
+	ineligibleAttempted ineligibleCode = "attempted"
+	// ineligibleNoPeers — the player has no peers in play. Never reached in
+	// normal play (a player always has a main character); kept so the grid says
+	// something rather than nothing.
+	ineligibleNoPeers ineligibleCode = "no_peers"
+	// ineligibleUnranked — the player has no ranking row on the plan's track.
+	ineligibleUnranked ineligibleCode = "unranked"
+)
+
+// ineligibility is one answer to "may this player prepare this plan?". The
+// zero value means yes. Reason is a developer sentence (what prepare-plan
+// answers with); Code is what the client words for the player.
+type ineligibility struct {
+	Code   ineligibleCode
+	Reason string
+}
+
+// ineligible reports whether the answer is a no.
+func (i ineligibility) ineligible() bool { return i.Code != "" }
+
+// esteemLockoutReason is the Spread Propaganda "censured" lockout's sentence,
+// shared by the grid and prepare-time validation.
+const esteemLockoutReason = "esteem lockout: your next plan must be a non-esteem plan " +
+	"(Spread Propaganda mar censured)"
+
 // playerRankInCategory returns the player's rank (1–5) in the given category.
 func playerRankInCategory(
 	ctx context.Context,
@@ -81,19 +130,19 @@ func (b *eligibilityBoard) rank(playerID int64, category model.RankingCategory) 
 	return 0, false
 }
 
-// checkPlanEligible reports whether playerID may prepare planType on
+// checkPlanEligible answers whether playerID may prepare planType on
 // currentRow: no token of their own on that plan's shield, no higher-ranked
 // player's token on it, and no plan of that type of their own that fell through
-// on this row. The reason is user-facing.
+// on this row. The zero ineligibility is a yes.
 func (b *eligibilityBoard) checkPlanEligible(
 	playerID int64,
 	currentRow int16,
 	planType model.PlanType,
 	category model.RankingCategory,
-) (bool, string) {
+) ineligibility {
 	for _, tok := range b.tokens {
 		if tok.PlanType == planType && tok.PlayerID == playerID {
-			return false, "You already have this plan prepared"
+			return ineligibility{ineligiblePrepared, "You already have this plan prepared"}
 		}
 	}
 
@@ -114,14 +163,15 @@ func (b *eligibilityBoard) checkPlanEligible(
 		p := &b.plans[i]
 		if p.PreparerID == playerID && p.PlanType == planType &&
 			p.Status == model.PlanCancelled && p.PreparedAtRow == currentRow {
-			return false, "this plan fell through on this row — prepare a different one, " +
-				"or try this again on a later row"
+			return ineligibility{ineligibleAttempted,
+				"this plan fell through on this row — prepare a different one, " +
+					"or try this again on a later row"}
 		}
 	}
 
 	myRank, ok := b.rank(playerID, category)
 	if !ok {
-		return false, "could not determine your ranking"
+		return ineligibility{ineligibleUnranked, "could not determine your ranking"}
 	}
 	for _, tok := range b.tokens {
 		if tok.PlanType != planType {
@@ -132,10 +182,11 @@ func (b *eligibilityBoard) checkPlanEligible(
 			continue
 		}
 		if theirRank < myRank {
-			return false, "a higher-ranked player already has a token on this plan's shield"
+			return ineligibility{ineligibleBlocked,
+				"a higher-ranked player already has a token on this plan's shield"}
 		}
 	}
-	return true, ""
+	return ineligibility{}
 }
 
 // hasEsteemLockout reports whether a player has an active esteem lockout from

@@ -83,7 +83,8 @@ func gridEntry(
 	require.True(t, ok)
 	board, err := loadEligibilityBoard(ctx, h.q, game.ID)
 	require.NoError(t, err)
-	return planIneligibilityReason(board, &game, &h.tg.Players[idx], planType, ph, false)
+	why, targetRow, finaleBonus := planIneligibilityReason(board, &game, h.tg.Players[idx].ID, planType, ph, false)
+	return why.Reason, targetRow, finaleBonus
 }
 
 // gamePostBodies returns every system post body for the game, newest last.

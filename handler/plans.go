@@ -139,8 +139,9 @@ func ListPlanTokens(s *db.Store) http.HandlerFunc {
 
 // planIneligibilityReason runs the eligibility pipeline for one plan type:
 // row room, esteem lockout, token/rank (checkPlanEligible), then the
-// handler's optional PrepEligibilityChecker hook. Returns a non-empty reason
-// if the plan is ineligible; otherwise the target row to report (-1 for
+// handler's optional PrepEligibilityChecker hook. Returns an ineligibility
+// (code and developer reason) if the plan is ineligible, the zero value if
+// not; then the target row to report (-1 for
 // variable-delay plans) and whether preparing it would spend the player's
 // Explosive Finale slot. This mirrors validatePlanPreparation so the prep
 // grid greys out exactly the plans a prepare call would reject — prepare-time
@@ -149,11 +150,11 @@ func ListPlanTokens(s *db.Store) http.HandlerFunc {
 func planIneligibilityReason(
 	board *eligibilityBoard,
 	game *dbgen.Game,
-	player *dbgen.Player,
+	playerID int64,
 	planType model.PlanType,
 	h PlanHandler,
 	esteemLocked bool,
-) (reason string, targetRow int16, finaleBonus bool) {
+) (why ineligibility, targetRow int16, finaleBonus bool) {
 	meta := h.Metadata()
 
 	// Row room. Variable-delay plans (Delay == -1) can't know their exact row
@@ -170,12 +171,12 @@ func planIneligibilityReason(
 		overflows = targetRow > publicRecordRowCount
 	}
 	if overflows {
-		outcome := planOverflowOutcome(board, game, player.ID, deferredRow)
+		outcome := planOverflowOutcome(board, game, playerID, deferredRow)
 		switch {
 		case outcome.ModeUnsettled:
-			return "no room on the public record (would exceed row 13)", 0, false
+			return ineligibility{ineligibleCantFit, "no room on the public record (would exceed row 13)"}, 0, false
 		case outcome.Reason != "":
-			return outcome.Reason, 0, false
+			return ineligibility{ineligibleCantFit, outcome.Reason}, 0, false
 		case outcome.ClampToFinalRow:
 			// Explosive Finale: the tile stays live, reports row 13, and is
 			// marked so the grid can warn that picking it spends the one slot.
@@ -188,20 +189,19 @@ func planIneligibilityReason(
 	}
 
 	if esteemLocked && meta.Category == model.CategoryEsteem {
-		return "esteem lockout: your next plan must be a non-esteem plan (Spread Propaganda mar censured)",
-			0, false
+		return ineligibility{ineligibleCensured, esteemLockoutReason}, 0, false
 	}
 
-	if ok, tokenReason := board.checkPlanEligible(player.ID, game.CurrentRow, planType, meta.Category); !ok {
-		return tokenReason, 0, false
+	if why := board.checkPlanEligible(playerID, game.CurrentRow, planType, meta.Category); why.ineligible() {
+		return why, 0, false
 	}
 
 	if checker, hasCheck := h.(PrepEligibilityChecker); hasCheck {
-		if ok, hookReason := checker.CheckPrepEligibility(board.plans, player.ID); !ok {
-			return hookReason, 0, false
+		if why := checker.CheckPrepEligibility(board.plans, playerID); why.ineligible() {
+			return why, 0, false
 		}
 	}
-	return "", targetRow, finaleBonus
+	return ineligibility{}, targetRow, finaleBonus
 }
 
 // PlanEligibility handles GET /api/tables/:id/plan-eligibility.
@@ -239,7 +239,10 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		type ineligibleEntry struct {
 			PlanType model.PlanType        `json:"plan_type"`
 			Category model.RankingCategory `json:"category"`
-			Reason   string                `json:"reason"`
+			// Code is what the client words (see ineligibleCode); Reason is the
+			// developer sentence, for logs and direct API callers.
+			Code   ineligibleCode `json:"code"`
+			Reason string         `json:"reason"`
 		}
 
 		var eligible []eligibleEntry
@@ -259,6 +262,7 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 				ineligible = append(ineligible, ineligibleEntry{
 					PlanType: planType,
 					Category: meta.Category,
+					Code:     ineligibleNoPeers,
 					Reason:   "you have no peers — a player without peers cannot prepare plans",
 				})
 			}
@@ -283,13 +287,14 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 
 		for planType, h := range AllHandlers() {
 			meta := h.Metadata()
-			reason, targetRow, finaleBonus := planIneligibilityReason(
-				board, &game, player, planType, h, esteemLocked)
-			if reason != "" {
+			why, targetRow, finaleBonus := planIneligibilityReason(
+				board, &game, player.ID, planType, h, esteemLocked)
+			if why.ineligible() {
 				ineligible = append(ineligible, ineligibleEntry{
 					PlanType: planType,
 					Category: meta.Category,
-					Reason:   reason,
+					Code:     why.Code,
+					Reason:   why.Reason,
 				})
 				continue
 			}
