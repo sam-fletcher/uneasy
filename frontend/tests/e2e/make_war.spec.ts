@@ -857,3 +857,54 @@ test('delay vote: a join reaches the other players\' clocks without a reload', a
 	await expect.poll(() => waitingOnNames(alice)).toContain('carol');
 	await expect.poll(() => waitingOnNames(bob)).toContain('carol');
 });
+
+// The casus belli is what every step of the war is about, so it is the centred quote under a
+// small label (like the decree and the rumor), never a finished line: finished lines sit above
+// the open step's heading, and the war's step heading is drawn over the panel (owner ruling,
+// 2026-11-30).
+test('the casus belli is a centred quote under the step heading, in the takeover and in the war sheet', async ({ browser }) => {
+	const g = await game(browser);
+	await runScene(g);
+	// A note long enough to take several lines at 375px.
+	const long = `${NOTES} ${NOTES} ${NOTES}`;
+	const res = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+		data: { plan_type: 'make_war', enemy_player_ids: [g.ids.bob], preparation_notes: long },
+	});
+	expect(res.status(), await res.text()).toBe(201);
+	const { plan } = await res.json();
+	const rd = typeof plan.resolution_data === 'string' ? JSON.parse(plan.resolution_data) : plan.resolution_data;
+	g.planID = plan.id; g.revealID = rd.make_war.delay_reveal_id;
+	await revealFaces(g, { alice: 2, bob: 2 });
+	expect((await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: g.planID } })).status()).toBe(200);
+	await advanceTo(g, 5);
+	const { alice, bob, carol } = await openAll(g);
+
+	for (const p of [alice, bob, carol]) {
+		const quote = p.locator('.quoted-text', { hasText: 'casus belli' });
+		await expect(quote).toBeVisible();
+		await expect(quote.locator('.choices-header')).toContainText("alice's casus belli");
+		await expect(quote.locator('.quoted-body')).toContainText('The border has been insulted once too often.');
+		// A quote, not a finished line, and under the step heading rather than above it.
+		await expect(p.locator('.done-step', { hasText: 'insulted' })).toHaveCount(0);
+		const [heading, box] = [await stepHeading(p).boundingBox(), await quote.boundingBox()];
+		expect(box!.y, 'the quote sits under the step heading').toBeGreaterThan(heading!.y);
+		// Centred, held to its own width, and never wider than the phone: a long note wraps, it does not scroll.
+		expect(box!.width).toBeLessThanOrEqual(375);
+		expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll').toBe(true);
+		const body = await quote.locator('.quoted-body').boundingBox();
+		expect(body!.width).toBeLessThanOrEqual(320);
+		expect(Math.abs(body!.x + body!.width / 2 - 375 / 2), 'centred').toBeLessThan(12);
+	}
+
+	// The war sheet (opened from the band) draws it the same way, for a participant and a bystander.
+	for (const p of [bob, carol]) {
+		await warBand(p, 'alice’s war on bob').click();
+		const sheet = p.getByRole('dialog');
+		const quote = sheet.locator('.quoted-text', { hasText: 'casus belli' });
+		await expect(quote).toBeVisible();
+		await expect(quote.locator('.choices-header')).toContainText("alice's casus belli");
+		await expect(sheet.locator('.done-step', { hasText: 'insulted' })).toHaveCount(0);
+		await p.keyboard.press('Escape');
+		await expect(p.getByRole('dialog')).toHaveCount(0);
+	}
+});

@@ -1,6 +1,6 @@
 <!-- plans/shared/QuotedText.svelte
   The player-written text an open step is about, centred (Round 6, "Inside a step"):
-  the decree in debate, the rumor, the law being written.
+  the decree in debate, the rumor, the law being written, Make War's casus belli.
 
           ALICE PROPOSES              a small deep-gold label; names the text and
                                       the player, whose name is in their colour

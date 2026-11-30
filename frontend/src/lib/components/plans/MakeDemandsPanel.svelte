@@ -32,11 +32,9 @@
 	import type { PlanPanelProps } from './types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
 	import OptionCard from '$lib/components/shared/OptionCard.svelte';
 	import FormField from './FormField.svelte';
 	import EndsNote from './shared/EndsNote.svelte';
-	import FinishedStep from './shared/FinishedStep.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
 	import { diceNotYetLanded } from '$lib/plans/difficulty';
 	import Buffet from './shared/Buffet.svelte';
@@ -389,22 +387,8 @@
 			<div class="choices-section">
 				<p class="choices-header">The draft</p>
 				<p class="choices-note">{draftChoices.length} of 4 picked.</p>
-
-				{#if draftChoices.length > 0}
-					<!-- Each pick so far is a finished step: one line, its picker's shape in front. -->
-					<div class="done-steps">
-						{#each draftChoices as c (c.option)}
-							<FinishedStep>
-								{#snippet mark()}
-									<PlayerShape player={players.find(p => p.id === c.player_id)} size={16} />
-								{/snippet}
-								<PlayerName {players} id={c.player_id} />
-								picked {(DEMAND_OPTIONS as string[]).includes(c.option)
-									? optionParts(c.option as DemandOption).title : c.option}
-							</FinishedStep>
-						{/each}
-					</div>
-				{/if}
+				<!-- No line per pick: finished steps sit above the open step's heading, never under it
+				     (owner ruling, 2026-11-30), and the cards below already say what is taken. -->
 
 				{#if !draftComplete}
 					{#if amNextPicker}

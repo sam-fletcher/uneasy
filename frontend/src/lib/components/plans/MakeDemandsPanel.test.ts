@@ -160,7 +160,7 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 		expect(html).not.toContain('{target}');
 	});
 
-	it('marks a taken option with whoever holds it, and keeps the finished-pick line', () => {
+	it('marks a taken option with whoever holds it, and draws no line for the pick', () => {
 		const body = renderMD({ seat: CYR, ...make({ draft: [{ option: 'perform_steps', player_id: BEA }] }) });
 		const mirror = mirrorOf(body);
 		const t = textOf(mirror);
@@ -171,8 +171,10 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 		expect(t).not.toContain('Pick the make or mar options');
 		// The card says it is picked (the tick's own label), and only that one is.
 		expect(mirror.match(/aria-pressed="true"/g)).toHaveLength(1);
-		// The committed pick stays outside the mirror, in full colour, as it was.
-		expect(textOf(body.replace(mirror, ''))).toContain('bea picked Perform steps');
+		// No finished line for the pick, in or out of the mirror: the card says it (owner ruling, 2026-11-30).
+		// (The preparation line above the draft is a finished step; the draft itself holds none.)
+		expect(body.slice(body.indexOf('The draft'))).not.toContain('done-step');
+		expect(textOf(body)).not.toContain('bea picked Perform steps');
 	});
 
 	it('says in neutral words that nothing left does anything, and does not tell a watcher to pick', () => {

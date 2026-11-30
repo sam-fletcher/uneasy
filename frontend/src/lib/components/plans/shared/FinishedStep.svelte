@@ -10,68 +10,131 @@
   step's mark in front, and a thin rule between it and the next, so a run of
   them reads as a list.
 
-  `wrap` lets the line run to a second line instead of being cut with an ellipsis:
-  only the preparation line asks for it, because the facts fixed at preparation
-  ("bob prepared Make Demands against alice's Seek Answers (row 5)") are the point
-  of it and can't be shortened.
+  A finished step is ALWAYS ONE LINE (owner ruling, 2026-11-30). A plan like the
+  duel piles up five or more of them, and a line each keeps them a list to scan:
+  so none wraps while it is shut, the preparation line included (the old `wrap`
+  prop is gone).
+
+    - A line that does not fit is cut with an ellipsis, and the line opens on
+      tap to the whole text. It opens IN PLACE: the same row stops cutting and
+      wraps to show all of it, so the words are drawn once (a second copy beneath
+      would show the first half twice, and a screen reader would read it twice).
+    - A line that fits and has nothing more to say is plain text and presses
+      nothing.
+    - A line with a `detail` is a disclosure (tapRow.css): a tappable row with
+      a chevron that points down and flips up. The detail opens beneath the row,
+      after the whole text if the line was cut.
+
+  Whether a line is cut is measured where it renders (lineFit.ts: the text's
+  scrollWidth against its clientWidth, as one line), re-checked on resize, on a
+  change of the words and when the fonts arrive, so the same line can be a
+  button on a phone and plain on a wide screen. Server-side, and before the first
+  measure, it is assumed to fit. A cut line is a real <button> (aria-expanded),
+  so keyboard and screen-reader users get it too, and its name is the whole text.
+  If the window grows until an open line fits, it closes and becomes plain; focus
+  it held moves to the line's own step, never to <body>.
 
   `mark` is a house mark of the step's noun (the plan's flag, the roll's die,
   the pencil for words someone wrote); the caller passes it so the mark is
   drawn once, in LogMark, and never here.
 
-  A line with nothing more to say is plain text and presses nothing. Give it
-  `detail` and it becomes a disclosure (tapRow.css): a tappable row with a
-  chevron that points down and flips up, which opens the rest beneath it: a
-  long note, or the dice of a roll that is over. The line under the row moves
-  to sit under the opened detail. The text stays one line either way; a long
-  one is cut with an ellipsis, so give it a `detail` that holds the whole.
+  A line never needs a `detail` just to carry its own text: a long note is
+  one `children` and opens to itself. Give a `detail` only for MORE than the
+  line says (the dice of a roll, the sentence a tie adds).
 -->
 <script lang="ts">
 	import '$lib/components/shared/tapRow.css';
 	import type { Snippet } from 'svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import { isCut } from './lineFit';
 
 	interface Props {
 		mark: Snippet;
 		/** The one line. */
 		children: Snippet;
-		/** What opens beneath the line. Without it the line is not pressable. */
+		/** What opens beneath the line, beyond its own text. */
 		detail?: Snippet;
 		/** Start open (rare: a result worth showing in full the moment it lands). */
 		open?: boolean;
-		/** Let the line wrap rather than cut it short. */
-		wrap?: boolean;
 	}
 
 	// `open` seeds the row's own (uncontrolled) state once.
 	// svelte-ignore state_referenced_locally
-	let { mark, children, detail, open: startOpen = false, wrap = false }: Props = $props();
+	let { mark, children, detail, open: startOpen = false }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	let open = $state(startOpen);
 	// A page holds many finished lines; the id is what aria-controls names.
 	const uid = $props.id();
+
+	// The line's text element, and whether it is wider than the room it has.
+	// A line is assumed to fit until measured, which is also what the server renders.
+	let textEl = $state<HTMLElement | null>(null);
+	let stepEl = $state<HTMLElement | null>(null);
+	let buttonEl = $state<HTMLElement | null>(null);
+	let cut = $state(false);
+
+	// Pressable when there is more to show: a detail, or text the line cut short.
+	const pressable = $derived(!!detail || cut);
+
+	$effect(() => {
+		const el = textEl;
+		if (!el) return;
+		const measure = () => { cut = isCut(el); };
+		measure();
+		// The line's box changes on resize or rotation (and when it opens and wraps);
+		// its words change when a name or a note does; a web font arriving changes
+		// the width of both.
+		const size = new ResizeObserver(measure);
+		size.observe(el);
+		const words = new MutationObserver(measure);
+		words.observe(el, { childList: true, characterData: true, subtree: true });
+		void document.fonts?.ready.then(measure);
+		return () => { size.disconnect(); words.disconnect(); };
+	});
+
+	// A line that stops being pressable (the window grew until it fits) shuts. The
+	// button goes with it, so if it held focus, focus moves to the line's own step
+	// rather than dropping to <body>: the pre effect sees the button just before it
+	// leaves, the next one puts the focus back.
+	let refocus = false;
+	$effect.pre(() => {
+		if (pressable) return;
+		if (buttonEl && document.activeElement === buttonEl) refocus = true;
+		open = false;
+	});
+	$effect(() => {
+		if (!pressable && refocus) { refocus = false; stepEl?.focus(); }
+	});
 </script>
 
-<div class="done-step" class:disclosure={!!detail} class:has-body={!!detail && open}>
-	{#if detail}
+<div
+	class="done-step"
+	class:disclosure={pressable}
+	class:has-body={!!detail && open}
+	tabindex="-1"
+	bind:this={stepEl}
+>
+	{#if pressable}
 		<button
 			type="button"
 			class="tap-row done-line"
+			class:expanded={open && cut}
 			aria-expanded={open}
-			aria-controls={open ? `done-detail-${uid}` : undefined}
+			aria-controls={open && detail ? `done-detail-${uid}` : undefined}
 			onclick={() => (open = !open)}
+			bind:this={buttonEl}
 		>
 			<span class="done-mark">{@render mark()}</span>
-			<span class="done-text">{@render children()}</span>
+			<span class="done-text" bind:this={textEl}>{@render children()}</span>
 			<RowMark kind="caret" {open} />
 		</button>
-		{#if open}
+		{#if open && detail}
 			<div class="done-detail disclosure-body" id={`done-detail-${uid}`}>{@render detail()}</div>
 		{/if}
 	{:else}
 		<div class="done-line">
 			<span class="done-mark">{@render mark()}</span>
-			<span class="done-text" class:wrap>{@render children()}</span>
+			<span class="done-text" bind:this={textEl}>{@render children()}</span>
 		</div>
 	{/if}
 </div>
@@ -113,13 +176,39 @@
 		text-overflow: ellipsis;
 	}
 
-	.done-text.wrap {
+	/* A cut line that is open shows all of its words in the same row: it stops
+	   cutting and wraps. The row's contents hang from the top at the height a shut
+	   row centres them, so the first line does not move when it opens. */
+	.done-line.expanded {
+		align-items: flex-start;
+		/* The room a first line is centred in, and what centres in it. */
+		--first-line: calc(var(--size-tap) - 2 * var(--space-2));
+		--line-box: 1.3em;
+		--mark-size: 16px;
+		--caret-size: 20px;
+	}
+	.done-line.expanded .done-text {
 		white-space: normal;
 		overflow: visible;
 		text-overflow: clip;
+		overflow-wrap: anywhere;
+		margin-block: calc((var(--first-line) - var(--line-box)) / 2);
+	}
+	.done-line.expanded .done-mark {
+		margin-top: calc((var(--first-line) - var(--mark-size)) / 2);
+	}
+	.done-line.expanded :global(.row-mark) {
+		margin-top: calc((var(--first-line) - var(--caret-size)) / 2);
 	}
 
-	/* Opened in place: indented to sit under the text, not under the mark
+	/* Focus lands here only when an open line closes under the window growing. */
+	.done-step:focus { outline: none; }
+	.done-step:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: -2px;
+	}
+
+	/* The detail, opened beneath: indented to sit under the text, not under the mark
 	   (16px mark + one gap = 24px). */
 	.done-detail {
 		padding: var(--space-2) 0 var(--space-3) var(--space-5);

@@ -9,7 +9,7 @@ import DieTile from './DieTile.svelte';
 import ResolvingCard from '../ResolvingCard.svelte';
 import StepHeading from '$lib/components/shared/StepHeading.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from './stepFrame';
-import { declarations } from '$lib/components/shared/cssTestKit';
+import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
 import { aHeading } from '$lib/stepHeadingTestKit';
 
 /*
@@ -55,6 +55,27 @@ describe('FinishedStep', () => {
 		expect(body).toMatch(/class="[^"]*\btap-row\b/);
 		// Shut: the detail is not in the page until it is opened.
 		expect(body).not.toContain('the dice');
+	});
+
+	it('is never wrapped: the line is nowrap with an ellipsis and has no wrap class', () => {
+		const { body } = render(FinishedStep, { props: { mark: snippet('<i>m</i>'), children: snippet('a long line') } });
+		expect(body).not.toMatch(/class="done-text[^"]*\bwrap\b/);
+		const rules = declarations(styleOf(readFileSync(join(__dirname, 'FinishedStep.svelte'), 'utf8')));
+		const text = rules.filter((d) => d.selector === '.done-text');
+		expect(text.find((d) => d.prop === 'white-space')?.value).toBe('nowrap');
+		expect(text.find((d) => d.prop === 'text-overflow')?.value).toBe('ellipsis');
+	});
+
+	it('opens a line with a detail to the detail alone, drawing the line\'s words once', () => {
+		// A render has not measured a cut, so this is the fitting case: the text is not
+		// repeated above the detail. (A cut line opens in place, so it never repeats it
+		// either: tests/e2e/finished_lines.spec.ts drives that at 375px.)
+		const { body } = render(FinishedStep, {
+			props: { mark: snippet('<i>m</i>'), children: snippet('The roll'), detail: snippet('<p>the dice</p>'), open: true },
+		});
+		expect(body.split('The roll').length - 1).toBe(1);
+		expect(body).toContain('the dice');
+		expect(body).toContain('aria-controls');
 	});
 
 	it('can start open, showing the detail beneath the line', () => {
@@ -179,12 +200,12 @@ describe('ResolvingCard', () => {
 		expect(html).not.toContain('plan-badge');
 	});
 
-	it('carries the facts fixed at preparation in the preparation line, which may wrap', () => {
+	it('carries the facts fixed at preparation in the preparation line, which is one line like the rest', () => {
 		const html = card({ against: snippet("against alice's Seek Answers (row 5)") });
 		expect(plain(html)).toContain("alice prepared Seek Answers against alice's Seek Answers (row 5)");
-		expect(html).toMatch(/class="done-text[^"]*\bwrap\b/);
-		// And with nothing to say it stays the short line, cut with an ellipsis like the rest.
-		expect(card({})).not.toMatch(/class="done-text[^"]*\bwrap\b/);
+		// No line wraps (2026-11-30): the line that does not fit is cut and opens on tap.
+		expect(html).not.toMatch(/class="done-text[^"]*\bwrap\b/);
+		expect(html).not.toContain('aria-expanded');
 	});
 
 	it('quotes the preparer\'s note as a second finished line', () => {
@@ -192,10 +213,14 @@ describe('ResolvingCard', () => {
 		expect(plain(html)).toContain('alice: “Who holds the holdfast?”');
 	});
 
-	it('gives a long note a tap to open the whole of it', () => {
+	it('draws a long note as one plain line too: whether it opens is measured on the device, not guessed from its length', () => {
 		const long = 'Who really holds the western holdfast, and for how long, and on whose word?';
-		expect(card({ plan: plan({ preparation_notes: long }) })).toContain('aria-expanded="false"');
-		expect(card({ plan: plan({ preparation_notes: 'Short.' }) })).not.toContain('aria-expanded');
+		for (const notes of [long, 'Short.']) {
+			const html = card({ plan: plan({ preparation_notes: notes }) });
+			expect(html).not.toContain('aria-expanded');
+			// One line, never a second copy of the note as a detail.
+			expect(html.split(notes).length - 1).toBe(1);
+		}
 	});
 
 	// Spread Rumors and Spread Propaganda pass showNotes={false}: before the

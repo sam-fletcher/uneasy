@@ -23,7 +23,6 @@
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import Quote from '$lib/components/shared/Quote.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import { WAR_EVENTS } from '$lib/ws';
@@ -35,8 +34,7 @@
 	import { warCanExist, warPanelHidden } from '$lib/warGate';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
-	import FinishedStep from './shared/FinishedStep.svelte';
-	import LogMark from '../LogMark.svelte';
+	import QuotedText from './shared/QuotedText.svelte';
 
 	import PrepForm from './war/PrepForm.svelte';
 	import DelayReveal from './war/DelayReveal.svelte';
@@ -163,8 +161,7 @@
 	);
 	const pointToPlay = $derived(settledInPlay() && holdsRow);
 
-	// What the declarer wrote, as a finished-step line. A long one opens in place.
-	const LONG_NOTE = 40;
+	// What the declarer wrote: the casus belli, shown as the quote the war is about.
 	const notes = $derived((plan?.preparation_notes ?? '').trim());
 </script>
 
@@ -173,21 +170,14 @@
 
 {:else if plan && !shouldHide}
 	<div class="plan-panel resolving">
+		<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
+		     step heading is drawn above this panel by the page. So it is the centred quote under a
+		     small label, like the decree and the rumor, never a finished line (which sits above
+		     the heading): owner ruling, 2026-11-30 (docs/STYLE_GUIDE.md "Play steps"). -->
 		{#if notes}
-			<div class="done-steps">
-				{#if notes.length > LONG_NOTE}
-					<FinishedStep>
-						{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-						<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-						{#snippet detail()}<p class="step-quote"><Quote text={notes} /></p>{/snippet}
-					</FinishedStep>
-				{:else}
-					<FinishedStep>
-						{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-						<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-					</FinishedStep>
-				{/if}
-			</div>
+			<QuotedText text={notes}>
+				{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
+			</QuotedText>
 		{/if}
 		{#if warError}<ErrorText message={warError} variant="panel" />{/if}
 		{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}

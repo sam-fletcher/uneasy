@@ -13,6 +13,7 @@ import HostChoosing from './festivity/HostChoosing.svelte';
 import { hostMarDraft, hostMakeDraft } from '$lib/festivityDraft.svelte';
 import { MAR_OPTS, standInMarOpts } from './festivity/options';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
+import MakeWarPanel from './MakeWarPanel.svelte';
 import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
 import type { PlanContext } from './types';
 
@@ -809,16 +810,16 @@ describe('the Make Demands draft', () => {
 		return strip(render(MakeDemandsPanel, { props: { ctx, plan: demand as never, mode: 'resolve' } }).body);
 	}
 
-	it('shows each pick so far as a finished line with its picker\'s shape', () => {
-		const body = draft(BOB);
-		// The pick is a finished step of its own (not just text under a .done-steps
-		// wrapper), with its picker's shape drawn in front of the words.
-		const line = body.split('class="done-step"').find((chunk) => plain(chunk).includes('alice picked'));
-		expect(line, 'a finished step holding the pick').toBeDefined();
-		expect(line).toContain('class="player-shape');
-		// One line, the short name of the option: the long description is on the cards.
-		expect(plain(body)).toContain('alice picked Control leverage');
-		expect(plain(body)).not.toContain('picked Control leverage —');
+	it('has no finished line inside the draft: finished steps sit above the heading, never under it', () => {
+		for (const viewer of [ALICE, BOB]) {
+			const body = draft(viewer);
+			const section = body.slice(body.indexOf('The draft'));
+			expect(section, 'the draft is drawn').toContain('of 4 picked');
+			expect(section).not.toContain('done-step');
+			expect(section).not.toContain('done-steps');
+			// What the draft has settled is on the cards, not in a line of its own.
+			expect(plain(section)).not.toContain('alice picked');
+		}
 	});
 
 	const card = (body: string, title: string) =>
@@ -897,5 +898,54 @@ describe('the demand overlay', () => {
 		// It keeps no copy of either: both recipes are shared (actionButton.css, planPanel.css).
 		const own = css.map((d) => d.selector).join(' ');
 		expect(own).not.toMatch(/demand-actions|demand-banner(?!-header)/);
+	});
+});
+
+// ── Make War ─────────────────────────────────────────────────────────────────
+
+describe('Make War\'s casus belli', () => {
+	// The panel subscribes to the war's live events, which a server render has no window for.
+	beforeAll(() => vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }));
+	afterAll(() => vi.unstubAllGlobals());
+	const war = (viewer: number, notes: string) => {
+		const plan = {
+			id: 21, plan_type: 'make_war', status: 'resolving', preparer_id: ALICE, row_number: 5,
+			preparation_notes: notes, resolution_data: JSON.stringify({ make_war: { war_id: 3 } }),
+		};
+		const ctx = {
+			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [], players,
+			rankings: [] as never, currentPlayerID: viewer, focusPlayerID: null, isFocusPlayer: false,
+			rollActive: false, rollOutcome: null, activeRoll: null,
+			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
+			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		} as PlanContext;
+		return strip(render(MakeWarPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
+	};
+	const NOTE = 'The border has been insulted once too often.';
+
+	it('is the centred quote the war is about, labelled with the declarer, and not a finished line', () => {
+		for (const viewer of [ALICE, BOB, CAROL]) {
+			const body = war(viewer, NOTE);
+			// The recipe the decree and the rumor use: QuotedText, label above the words.
+			expect(body).toContain('class="quoted-text');
+			expect(body).toMatch(/choices-header[^>]*>.*alice.*'s casus belli/);
+			expect(plain(body)).toContain(`“${NOTE}”`);
+			// A finished line would sit above the step heading, which the page draws over this panel.
+			expect(body).not.toContain('done-step');
+		}
+	});
+
+	it('draws nothing when the declarer wrote nothing', () => {
+		expect(war(BOB, '')).not.toContain('quoted-text');
+	});
+
+	it('keeps a very long note inside the quote\'s own width, wrapped in the middle of a word if it must', () => {
+		const long = 'The border has been insulted once too often, and the harbour tolls were the last straw. '.repeat(6).trim();
+		const body = war(BOB, long);
+		expect(plain(body)).toContain(long);
+		const css = declarations(styleOf(readFileSync(join(__dirname, 'shared/QuotedText.svelte'), 'utf8')));
+		const bodyRule = css.filter((d) => d.selector === '.quoted-body');
+		expect(bodyRule.find((d) => d.prop === 'max-width')?.value).toBe('320px');
+		expect(bodyRule.find((d) => d.prop === 'overflow-wrap')?.value).toBe('anywhere');
 	});
 });

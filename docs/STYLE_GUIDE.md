@@ -804,7 +804,7 @@ all on `/dev/styleguide` under "Play steps":
 | `lib/stepHeading.ts` | the wording, pure and tested. It reads the same derivation as the clocks on the player row (`lib/waitingOn.ts`), so the two can't disagree |
 | `plans/shared/SetPiece.svelte`, `plans/shared/QuotedText.svelte` | the two centred pieces of an open step: the set piece (two named pieces face to face) and the player-written text the step is about. Both are described below |
 | `lib/plans/stepLabel.ts`, `lib/plans/stepLabels/*` | what each plan calls the step it is on: one pure function per plan, registered in `plans/registry.ts` and read by `waitingOn.ts` through the row state's `plan_id`. The server knows only that a plan is resolving; the plan's own data says which step. A plan that can't tell says "the next step" |
-| `plans/shared/FinishedStep.svelte` | a step that is over, as one line with its mark. With a `detail` it is a disclosure row: the caret flips and the closing line moves under the detail |
+| `plans/shared/FinishedStep.svelte` | a step that is over, **always as one line** with its mark; it never wraps. A line that does not fit is cut with an ellipsis and opens on tap, in place, to the whole text (the row stops cutting and wraps; then its `detail` opens beneath, if any); one that fits and has nothing more to say presses nothing. A pressable line is a disclosure row: the caret flips and the closing line moves under what opened. Whether it is cut is measured where it renders, so a line can be a button on a phone and plain on a desktop |
 | `plans/shared/DieTile.svelte` | one die: a 44px game piece whose edge is its owner's colour. The die mark before it is rolled, its face after; cancelled and repeated dice are dashed, never faded. With `status` (the duel's bouts only) it is the 32px tile whose edge is its state, and `call` puts a `CallArrow` in place of the face |
 | `shared/CallArrow.svelte` | the up or down arrow of a bout's call, drawn as SVG: on the opener's die, before its word, and in the sentence "hal calls ↑ higher with …" |
 | `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
@@ -867,15 +867,35 @@ finished lines (names through `<PlayerName>` and `<AssetName>`, no set-piece sty
 lines are where what an earlier step settled is carried (owner ruling, 2026-11-25).
 
 **Player-written text the step is about is centred** (`plans/shared/QuotedText.svelte`): the
-decree in debate, the rumor, the law being written. A small deep-gold label names it and the
+decree in debate, the rumor, the law being written, and Make War's casus belli ("alice's casus belli": it is what every step of the war is about, for as long as it lasts, so it is never a finished line). A small deep-gold label names it and the
 player, whose name is in their colour ("alice proposes", "The rumor"); under it the words are
 16px main text in their own quotation marks, at most 320px wide. A finished step keeps it to one
 line; text being typed stays left-aligned in its field.
 
+**Finished lines sit above the open step's heading, never under it** (owner ruling, 2026-11-30). What an
+open step is about goes in a quote (above); what it has settled goes in a finished line before the
+heading. So Make Demands' draft draws no line per pick: its cards say what is taken, and "N of 4 picked"
+keeps the count.
+
 **What was fixed at preparation is in the preparation line**, drawn by `ResolvingCard` with its
-`against` snippet: "bob prepared Make Demands against alice's Seek Answers (row 5)". That line may
-wrap (`FinishedStep wrap`), since the facts are its point. The open step carries no "Targeting:"
-or "vs" lead line of its own, and still says everything a player needs to act.
+`against` snippet: "bob prepared Make Demands against alice's Seek Answers (row 5)". It is a
+finished line like the rest (one line, no wrap): at 375px it is cut with an ellipsis and opens on
+tap to the whole of it. The open step carries no "Targeting:" or "vs" lead line of its own, and
+still says everything a player needs to act.
+
+**A finished step is always one line** (owner ruling, 2026-11-30): plans like the duel pile up five
+or more of them, and a line each keeps them a list you can scan. A line that does not fit is cut
+with an ellipsis and **opens on tap, in place**: the same row stops cutting and wraps to show the
+whole text, and the `detail`, if there is one, opens beneath it. The words are drawn once: a second
+copy in an opened body would show the first half twice and be read twice by a screen reader. (The
+coordinator chose in place over a repeated body; the owner may overrule it.) A line that fits and has
+nothing more to say presses nothing, so only the cut lines and the ones with a detail carry a
+chevron. The cut is measured on the device (`lineFit.ts`, the text's `scrollWidth` against its
+`clientWidth` as one line, re-checked on resize), not guessed from the length of the words. If the
+window grows until an open line fits, it closes and becomes plain, and focus it held moves to the
+line's own step. A caller therefore never passes a `detail` that only repeats its line: a long note is
+one line that opens to itself, and a `detail` is for more than the line says (the dice of a roll,
+the sentence a tie adds). `tests/e2e/finished_lines.spec.ts` holds the rule.
 
 **A pending roll** splits its dice into **For** and **Against** (labelled only when
 there is an Against), and a choice in it (aid or interfere, easier or harder) is a

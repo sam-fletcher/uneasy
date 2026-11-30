@@ -8,9 +8,11 @@
   The words come from `boutsSummary` (./shared.ts), which has the tests.
 
   The line is cut with an ellipsis at 375px, and the tie clause is the part that
-  gets cut. So when dice were lost, the line opens to the one full sentence that
-  says what the tie did. The final roll does not repeat it: its copy is only the
-  take. Owner question: should a finished line that can truncate wrap instead?
+  gets cut. A finished line never wraps (owner ruling, 2026-11-30): a cut line opens
+  in place to its whole text, and when dice were lost it also opens to the one full
+  sentence that says what the tie did, beneath the row. That sentence is the
+  `detail`: it says more than the line does, so it is not the line's text again.
+  The final roll does not repeat it: its copy is only the take.
 -->
 <script lang="ts">
 	import type { DuelBout, Player } from '$lib/api';

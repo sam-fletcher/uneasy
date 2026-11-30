@@ -1159,9 +1159,9 @@
 				</QuotedText>
 			</div>
 		</Cell>
-		<Cell label="The preparation line · carries the facts fixed at preparation, so a resolving plan never points back to a log line (the open step has no &quot;Targeting&quot; line of its own)">
+		<Cell label="The preparation line · carries the facts fixed at preparation, so a resolving plan never points back to a log line (the open step has no &quot;Targeting&quot; line of its own). One line like every finished step: cut where it does not fit, and it opens to the whole of it">
 			<div class="step-col">
-				<FinishedStep wrap>
+				<FinishedStep>
 					{#snippet mark()}<LogMark family="plan" />{/snippet}
 					<PlayerName {players} id={3} /> prepared Make Demands against <PlayerName {players} id={1} />'s Seek Answers (row 5)
 				</FinishedStep>
@@ -1169,13 +1169,13 @@
 		</Cell>
 		<Cell label="What a set piece settled · later steps carry it as plain text in the finished line, not the set piece again (Propose Duel's bouts and roll)">
 			<div class="step-col">
-				<FinishedStep wrap>
+				<FinishedStep>
 					{#snippet mark()}<LogMark family="asset" />{/snippet}
 					Stakes set: <PlayerName {players} id={1} />'s <AssetName name="Ser Ott" /> faces <PlayerName {players} id={3} />'s <AssetName name="Dame Orr" />
 				</FinishedStep>
 			</div>
 		</Cell>
-		<Cell label="Finished steps · plain lines with the step's mark; one with more to say opens in place (caret)">
+		<Cell label="Finished steps · always one line. A line that fits is plain; one with more to say, or one cut with an ellipsis where it does not fit, opens in place (caret) to the whole text, then the detail">
 			<div class="step-col">
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="plan" />{/snippet}
@@ -1183,8 +1183,7 @@
 				</FinishedStep>
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-					otto: “Who really holds the western holdfast, and for how long?”
-					{#snippet detail()}“Who really holds the western holdfast, and for how long?”{/snippet}
+					otto: “Who really holds the western holdfast, and for how long, and on whose word?”
 				</FinishedStep>
 				<FinishedStep>
 					{#snippet mark()}<DieMark size={16} />{/snippet}

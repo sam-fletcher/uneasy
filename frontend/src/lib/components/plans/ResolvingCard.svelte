@@ -84,30 +84,20 @@
 	});
 
 	const notes = $derived(showNotes ? (plan.preparation_notes ?? '').trim() : '');
-	// A note that is probably longer than one line gets the whole text a tap away.
-	const LONG_NOTE = 40;
 </script>
 
 <div class="plan-panel resolving">
 	<div class="done-steps">
-		<FinishedStep wrap={!!against}>
+		<FinishedStep>
 			{#snippet mark()}<LogMark family="plan" />{/snippet}
 			<PlayerName {players} id={plan.preparer_id} /> prepared {PLAN_SHORT[plan.plan_type] ?? plan.plan_type}{#if against}{#if aimMoved},{' '}now{/if}{' '}{@render against()}{/if}
 		</FinishedStep>
 
 		{#if notes}
-			{#if notes.length > LONG_NOTE}
-				<FinishedStep>
-					{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-					<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-					{#snippet detail()}<p class="step-quote"><Quote text={notes} /></p>{/snippet}
-				</FinishedStep>
-			{:else}
-				<FinishedStep>
-					{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-					<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-				</FinishedStep>
-			{/if}
+			<FinishedStep>
+				{#snippet mark()}<LogMark family="marginalia" />{/snippet}
+				<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
+			</FinishedStep>
 		{/if}
 
 		{#if finished}{@render finished()}{/if}
