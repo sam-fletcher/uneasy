@@ -482,9 +482,17 @@ a pick is the control's own bright gold, never a player's colour.
 keeps its curly marks and is never italic.
 
 **Round 6 builds on this.** The step heading's who-line colours names, the set piece's peers take
-their deep gold and a quote's label sits over centred text: see "Play steps". Names that are built
-into strings (a prop's `label`, an `aria-label`) are still plain; the tracker's
-`inline-text-names-in-strings` lists them.
+their deep gold and a quote's label sits over centred text: see "Play steps".
+
+**A name inside a string.** A component can't go inside a string, so wording that names a player or
+an asset takes one of three shapes, never a plain name: a **snippet** where the string was a prop
+(`OptionCard`'s `title`, `description` and `reason`, `FormField` and `CardPicker`'s `label`,
+`CardPicker`'s `emptyMessage`, `EndsNote`'s children); the **ids** passed down so the component draws
+the name (`CardPicker`'s `showOwner`, `DelayThresholdNote`, `SimultaneousRevealInput`'s `players`,
+`WarNameText`); or a **slot** in wording that is built away from the markup in a `.ts` file
+(`{target}`, `{host}`, `{p12}`), drawn by `<SlotText>` (`lib/slotText.ts`). An `aria-label` stays a
+plain string, since assistive tech reads text, not colour; build it with `playerName()`. A few names
+inside strings are still plain; the tracker's `inline-text-names-in-strings` lists them.
 
 ## Layout widths
 

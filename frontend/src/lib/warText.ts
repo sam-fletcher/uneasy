@@ -29,7 +29,15 @@ export function warLeaders(plan: Plan, players: Player[]): WarLeaders {
 	};
 }
 
-/** "otto’s war on Wren", or "otto’s war on Wren and others". */
+/** Who a war is named for, as ids, so a panel can draw each name with <PlayerName>
+ *  (`war/WarNameText.svelte`). `warName` is the same words as one plain string. */
+export function warParties(plan: Plan): { declarerID: number; enemyID: number | null; andOthers: boolean } {
+	const enemies = parseMakeWarData(plan).enemy_player_ids ?? [];
+	return { declarerID: plan.preparer_id, enemyID: enemies[0] ?? null, andOthers: enemies.length > 1 };
+}
+
+/** "otto’s war on Wren", or "otto’s war on Wren and others". Plain text: for what can't
+ *  hold a component. Markup says it with `war/WarNameText.svelte`, so the names take colour. */
 export function warName(plan: Plan, players: Player[]): string {
 	const l = warLeaders(plan, players);
 	if (l.enemy == null) return `${l.declarer}’s war`;

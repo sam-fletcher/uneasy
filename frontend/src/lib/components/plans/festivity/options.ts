@@ -1,4 +1,5 @@
 import type { Asset, DraftPeer } from '$lib/api';
+import { HOST_SLOT } from '$lib/slotText';
 import { assetName } from '../shared';
 
 // Shared make/mar option lists for the festivity sub-components. The
@@ -27,6 +28,10 @@ export const MAR_OPTS = [
 // printed in the second person to the host (book p.61), and the winner answers it
 // FOR the host, so "you" would name the wrong person. Same keys and order as
 // MAR_OPTS; the host's own card keeps MAR_OPTS.
+//
+// `hostName` is the host's name for plain text, or `HOST_SLOT` for text a panel draws
+// with <SlotText>, so the name takes the host's colour (it can't go inside a string).
+export { HOST_SLOT };
 export function standInMarOpts(hostName: string): typeof MAR_OPTS {
 	return [
 		{ key: 'rumor_about_you', label: `A rumor spreads about ${hostName}`,    desc: `— Create a rumor targeting ${hostName}'s main character.` },

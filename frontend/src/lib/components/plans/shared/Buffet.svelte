@@ -15,6 +15,8 @@
 -->
 <script lang="ts">
 	import '$lib/components/shared/chip.css';
+	import type { Player } from '$lib/api';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 
 	export type BuffetOpt = { key: string; label: string; desc?: string };
@@ -31,11 +33,15 @@
 		heading = 'What can happen?',
 		defaultTab = '',
 		open = false,
+		slots,
 	}: {
 		tabs: BuffetTab[];
 		heading?: string;
 		defaultTab?: string;
 		open?: boolean;
+		/** For tabs whose text has `{name}` slots (buffets.ts): who fills each, so the
+		 *  names are drawn by <PlayerName>. Without it the text is shown as written. */
+		slots?: { players: Player[]; ids: Record<string, number | null> };
 	} = $props();
 
 	// One per mounted Buffet: a table can show two (Exchange Courtiers), and the
@@ -46,6 +52,10 @@
 	let active = $state(defaultTab || tabs[0]?.key || '');
 	const current = $derived(tabs.find((t) => t.key === active) ?? tabs[0]);
 </script>
+
+{#snippet words(text: string)}
+	{#if slots}<SlotText {text} players={slots.players} ids={slots.ids} />{:else}{text}{/if}
+{/snippet}
 
 <div class="choices-section buffet">
 	<HelpDisclosure title={heading} id={`buffet-${uid}`} defaultOpen={open}>
@@ -59,15 +69,15 @@
 
 			<div class="buffet-pane">
 				{#if current?.always}
-					<p class="choices-note buffet-always">{current.always}</p>
+					<p class="choices-note buffet-always">{@render words(current.always)}</p>
 				{/if}
 				{#if current?.opts && current.opts.length > 0}
 					{#if current.intro}
-						<p class="choices-note">{current.intro}</p>
+						<p class="choices-note">{@render words(current.intro)}</p>
 					{/if}
 					<ul class="buffet-list">
 						{#each current.opts as o (o.key)}
-							<li>{o.label}{#if o.desc}{' '}<span class="muted">{o.desc}</span>{/if}</li>
+							<li>{o.label}{#if o.desc}{' '}<span class="muted">{@render words(o.desc)}</span>{/if}</li>
 						{/each}
 					</ul>
 				{/if}

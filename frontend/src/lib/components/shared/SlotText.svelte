@@ -1,0 +1,36 @@
+<!--
+  SlotText.svelte — a sentence kept as one string, with the players in it drawn by
+  <PlayerName>.
+
+  Some wording is built away from the markup, in a plain .ts file the panels share
+  (the Make Demands option lines in lib/plans/buffets.ts), and a component can't go
+  inside a string. Such a function writes a slot where each name goes, `{target}`,
+  and the caller says who each slot is:
+
+      <SlotText text={demandOptionLine(opt, type, TARGET_SLOT)}
+                {players} ids={{ target: targetPlan.preparer_id }} />
+
+  The name is drawn like any name in a sentence (the style guide's "Inline text"):
+  in the player's colour, no shape, and the control's colour inside a button or chip.
+  `{p12}` is player 12, for a builder that takes a `nameOf(id)` (slotText.ts). A `{…}`
+  that is neither is left as written, and a slot whose id is null reads as an unknown
+  player.
+-->
+<script lang="ts">
+	import type { Player } from '$lib/api';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import { splitSlots } from '$lib/slotText';
+
+	interface Props {
+		text: string;
+		players: Player[];
+		/** Slot name → the player who fills it. `{p12}` slots need no entry. */
+		ids?: Record<string, number | null>;
+	}
+
+	const { text, players, ids = {} }: Props = $props();
+
+	const parts = $derived(splitSlots(text, ids));
+</script>
+
+{#each parts as part}{#if 'text' in part}{part.text}{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}

@@ -22,7 +22,8 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		label: string;
+		/** A string, or a snippet for a label that names a player or an asset. */
+		label: string | Snippet;
 		children: Snippet;
 	}
 	let { label, children }: Props = $props();
@@ -30,6 +31,6 @@
 </script>
 
 <div class="form-label">
-	<span class="form-label-text">{label}</span>
+	<span class="form-label-text">{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}</span>
 	{@render children()}
 </div>

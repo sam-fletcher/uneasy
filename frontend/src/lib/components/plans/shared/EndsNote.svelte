@@ -8,13 +8,21 @@
 
   Write the text as a plain statement of what happens, not a warning:
   "This is the last step: Seek Answers resolves when you submit."
+
+  Most notes name no one and pass `text`. A note that names a player or an asset
+  passes its words as children instead, so the names go through <PlayerName> and
+  <AssetName> (a component can't go inside a string):
+
+      <EndsNote>This places the addendum. <PlayerName {players} id={…} /> enacts it next.</EndsNote>
 -->
 <script lang="ts">
-	let { show = true, text }: { show?: boolean; text: string } = $props();
+	import type { Snippet } from 'svelte';
+
+	let { show = true, text, children }: { show?: boolean; text?: string; children?: Snippet } = $props();
 </script>
 
-{#if show}
-	<p class="ends-note" role="note">{text}</p>
+{#if show && (children || text)}
+	<p class="ends-note" role="note">{#if children}{@render children()}{:else}{text}{/if}</p>
 {/if}
 
 <style>

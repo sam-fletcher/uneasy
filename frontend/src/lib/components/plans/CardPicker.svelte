@@ -42,26 +42,39 @@
 
   `ownerLabel` is either a static string (rare; usually omitted) or a per-item
   function returning the subtitle to render under the asset name — used for
-  "hidden d3", "already leveraged", "Owned by Alice", etc.
+  "hidden d3", "already leveraged", "Your own", etc. A subtitle that names the
+  owner is not a string: `showOwner` draws "Owned by <PlayerName>" under any card
+  `ownerLabel` gave no words for (`ownerVerb` swaps "Owned by", as Re-Aim's "held by").
 
   Modes are mutually exclusive at call sites. The component does not enforce
   that statically; in practice each consumer uses one mode at a time.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Asset, Player } from '$lib/api';
+	import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
 	import { playerColorByID } from '$lib/playerColor';
 	import { useSecretCounts } from '$lib/secretCountsContext';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import FormField from './FormField.svelte';
 
 	interface Props {
-		label: string;
+		/** A string, or a snippet for a label that names a player (FormField draws either). */
+		label: string | Snippet;
 		items: Asset[];
 		players: Player[];
-		/** Shown when items is empty. Default: "No eligible assets." */
-		emptyMessage?: string;
+		/** Shown when items is empty. Default: "No eligible assets." A snippet when it
+		 *  names a player ("<name> has no peers"): a component can't go inside a string. */
+		emptyMessage?: string | Snippet;
 		/** Per-card subtitle. String or function of the asset. */
 		ownerLabel?: string | ((a: Asset) => string | undefined);
+		/**
+		 * "Owned by <the owner, in their colour>" under any card `ownerLabel` gave no
+		 * words for: so a picker says whose each card is, and still lets a card of its
+		 * own say "Your own" or "New to court". `ownerVerb` swaps the words ("held by").
+		 */
+		showOwner?: boolean;
+		ownerVerb?: string;
 
 		// SINGLE-select (default).
 		selected?: number | null;
@@ -92,6 +105,8 @@
 		players,
 		emptyMessage = 'No eligible assets.',
 		ownerLabel,
+		showOwner = false,
+		ownerVerb = 'Owned by',
 		selected,
 		onSelect,
 		multi = false,
@@ -168,15 +183,19 @@
 
 <FormField {label}>
 	{#if items.length === 0}
-		<p class="choices-note muted">{emptyMessage}</p>
+		<p class="choices-note muted">{#if typeof emptyMessage === 'string'}{emptyMessage}{:else}{@render emptyMessage()}{/if}</p>
 	{:else}
 		<div class="peer-cards">
 			{#each items as a (a.id)}
+				{@const ownerWords = resolveOwnerLabel(a)}
+				<!-- A snippet, not a string, because the owner's name is a component. -->
+				{#snippet ownedBy()}<OwnerLine {players} id={a.owner_id} verb={ownerVerb} />{/snippet}
 				{#if marginaliaMode}
 					<AssetCardSelectable
 						asset={a}
 						ownerColor={ownerColorFor(a)}
-						ownerLabel={resolveOwnerLabel(a)}
+						ownerLabel={ownerWords}
+						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
 						knownSecretCount={secretCounts?.known(a.id)}
 						marginaliaSelectable
 						selectedMarginaliaID={selectedMarginaliaID ?? null}
@@ -189,7 +208,8 @@
 					<AssetCardSelectable
 						asset={a}
 						ownerColor={ownerColorFor(a)}
-						ownerLabel={resolveOwnerLabel(a)}
+						ownerLabel={ownerWords}
+						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
 						knownSecretCount={secretCounts?.known(a.id)}
 						selectable
 						selected={multi ? isPickedMulti(a) : isPickedSingle(a)}
