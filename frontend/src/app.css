@@ -61,98 +61,47 @@
 	--neutral-950: #1a1a1a;   /* the page */
 	--neutral-900: #1e1e1e;
 	--neutral-875: #242424;   /* raised: a piece, a chip, a sheet */
-	--neutral-850: #252525;   /* old raised; retiring with the cleanup piece */
 	--neutral-800: #2a2a2a;   /* the quietest rule; was raised-twice */
 	--neutral-750: #2e2e2e;   /* raised twice: a control on a raised thing */
 	--neutral-700: #333333;   /* the faint divider */
-	--neutral-600: #444444;
 	--neutral-500: #555555;
 	--neutral-450: #666666;   /* a control's resting border, about 3:1 on the page */
 	--neutral-400: #8a8a8a;
-	--neutral-300: #999999;   /* AA-contrast floor on --neutral-950 */
 	--white: #ffffff;
 
 	/* parchment — warm paper & body text */
-	--parchment-50: #fdf6e3;  /* the brightest paper — plan-sheet grounds */
 	--parchment-100: #e8e4d9;  /* main text */
-	--parchment-200: #cfcabd;
 	--parchment-250: #bebbb0;  /* secondary text */
-	--parchment-300: #b0a890;
 	--parchment-400: #999689;  /* faint text: the dimmest allowed. Clears 4.5:1 on the page, raised and raised twice */
-	--parchment-500: #6a6a64;
 
 	/* gold — the brand gilt: fills, borders, active states */
-	--gold-100: #ffe8b8;
 	--gold-150: #ffe066;      /* BRIGHT gold: "you" (your selection, focus ring, waiting glyph) */
-	--gold-200: #e8d8a0;
 	--gold-300: #d9bb80;
 	--gold-400: #c8a96e;      /* DEEP gold, the brand colour: "the game" */
 	--gold-450: #b89446;
-	--gold-500: #a89464;
 	--gold-600: #8a7a52;
 	--gold-650: #71644c;      /* a game piece's border, about 3:1 on the page */
 	--gold-700: #6a5a3a;
-	--gold-800: #4a3a20;
-	--gold-850: #3a3020;
-	--gold-900: #2a2010;
-	--gold-950: #1e1a10;
 
-	/* orange — the one warning family: leveraged, warning ink.
-	   orange-200 and orange-700 were pruned 2026-08-16. They were the
-	   war-button chip's hand-tuned text and border steps (ADR-009's ramp
-	   table lists both as "war-mixed"); when that chip was regenerated onto
-	   the --color-warning-* trio they were left with zero references, which
-	   is the outcome ADR-009's open question 4 predicted. They survived only
-	   inside docs/STYLE_GUIDE.md, whose chip-trio table went on describing
-	   the retired war palette as if it were the warning trio — the exact
-	   footgun this prune closes. */
+	/* orange — the one warning family: leveraged, and the warning trio */
 	--orange-400: #d98b3f;
-	--orange-600: #8a5300;    /* dark warning ink on parchment grounds (ex amber-800) */
-	--orange-900: #3a2214;
+	--orange-600: #8a5300;    /* the warning border on dark grounds */
 
-	/* red — danger (≡ at-risk), war, card suits */
-	--red-200: #f0b0b0;
+	/* red — danger (≡ at-risk) and war */
 	--red-300: #e07070;
 	--red-500: #b35454;
-	/* red-600 pruned 2026-08-16: it was the bespoke suit-red, reserved
-	   "never merge" for playing-card familiarity, and the last card face went
-	   with the suits on 2026-08-04. --color-suit-red retired with it; the
-	   primitive outlived the role by a fortnight. */
-	--red-700: #6a2424;
 	--red-950: #2a0a0a;
 
 	/* green — success / tones */
 	--green-300: #6dbf7a;
 	--green-500: #4f8a5c;
-	--green-700: #3d4d3d;
 	--green-950: #0a2a0a;
 
 	/* blue — attention & opportunity: activity highlight, calm info, and the
-	   prologue steal marking. Filled out to a real ramp 2026-08-01 (see
-	   adr/009-design-tokens.md "Blue ramp, rev 2"): blue was a two-step stub
-	   from back when nothing much used it, and the two steps weren't even the
-	   same hue (300 sat at Lab 236°, 500 at 269°). That drift put blue-500
-	   ΔE 5.8 from --player-2 sapphire — under this ADR's own ΔE 6
-	   near-duplicate bar, against a player colour present in every game.
-	   Every step is now generated on the 300's established hue (Lab 235°),
-	   which both makes the family coherent and pulls it away from the
-	   sapphire: blue-500 is now ΔE 17.8 from it. blue-300 is unchanged —
-	   the incumbent already sat on the ramp, so there was nothing to fix. */
-	--blue-200: #abdff5;      /* chip text on the blue chip fill */
+	   prologue steal marking. Both steps sit on one hue (Lab 235°), ΔE 17.8 from
+	   --player-4 sapphire (ADR-009 "Blue ramp, rev 2"). */
 	--blue-300: #6dbfe0;      /* attention cue on dark grounds (unchanged) */
 	--blue-500: #329cbe;      /* calm informational fill */
-	--blue-600: #076780;      /* dark attention ink on parchment grounds */
-	--blue-700: #215162;      /* chip/panel border */
-	--blue-950: #0c2933;      /* chip/panel fill */
-
-	/* violet — procedural, "resolution machinery in motion": roll voting,
-	   stage chips, prologue track */
-	--violet-200: #c890e0;
-	--violet-600: #5b4c6a;
-	--violet-950: #242032;  /* retuned 2026-07-15 (was #1f1d23, ΔE 4.5 from
-	                           neutral-900 — an invisible tint); now ΔE 13
-	                           from the neutral ladder, ΔE 3.2 from the old
-	                           violet-900 chip fill it absorbed */
 
 	/* ── Player identity colours (reference only, NOT part of the two tiers)
 	   Categorical, not ramped — five hexes in seat order, plus one grey for an
@@ -194,37 +143,25 @@
 	--color-bg: var(--neutral-950);             /* the PAGE: the panes, and ink on gold buttons */
 	--color-surface: var(--neutral-875);        /* RAISED: a game piece, a chip, a sheet */
 	--color-surface-2: var(--neutral-750);      /* RAISED TWICE: a control on a raised thing */
-	--color-surface-sunken: var(--neutral-900); /* RETIRING: recessed tracks. Its panels are going; the cleanup piece deletes it */
+	--color-surface-sunken: var(--neutral-900); /* LEFTOVER: the update banner's tint and the rank strip's fill; see docs/work/next/retire-surface-sunken.md */
 
 	/* ── Borders ───────────────────────────────────────────────────────────
-	   The redesign's two box borders come first: warm for a game piece,
-	   neutral for a control, each drawn to reach about 3:1 on the page so the
-	   outline of anything touchable can be seen. --color-border is the faint
-	   divider between neighbouring rows. It is also still the box border on
-	   every unmigrated screen, which is why the new borders are separate
-	   names: each screen's own migration piece swaps its boxes over when it
-	   removes the nesting that made stronger lines look heavy. The two older
-	   box borders after them are superseded; the cleanup piece decides
-	   whether they go. */
+	   Two box borders: warm for a game piece, neutral for a control, each drawn
+	   to reach about 3:1 on the page so the outline of anything touchable can be
+	   seen. --color-border is the faint divider between neighbouring rows, and
+	   --color-border-quiet is quieter still. */
 	--color-border-piece: var(--gold-650);      /* a GAME PIECE: asset and peer cards, marginalia tiles. Warm. (A die is a piece too, but its edge keeps its owner's colour instead) */
 	--color-border-control: var(--neutral-450); /* a CONTROL: button, chip, input. Neutral */
-	--color-border: var(--neutral-700);         /* the faint divider between rows (also still the old box border) */
+	--color-border: var(--neutral-700);         /* the faint divider between rows */
 	--color-border-quiet: var(--neutral-800);   /* quieter still: the rules between the record's rows */
-	--color-border-strong: var(--neutral-600);  /* SUPERSEDED by --color-border-control: lighter border / hairline emphasis */
-	--color-border-warm: var(--gold-850);       /* SUPERSEDED by --color-border-piece: the old warm ledger border — marginalia/secret tiles, game-surface dividers (warmth ruling 7, COLOR_ROLES_PLAN) */
 
 	/* ── Text ──────────────────────────────────────────────────────────────
 	   Three parchment shades: MAIN, SECONDARY and FAINT. Faint is the
-	   dimmest any text gets. The six older names fold into them: -muted,
-	   -tertiary-warm and -secondary all mean SECONDARY now, and -faint-warm
-	   means FAINT. Lines that used to be told apart by shade alone are told
-	   apart by size and wording instead. The extra names stay until the
-	   screens using them migrate; new work uses --color-text,
-	   --color-text-secondary and --color-text-faint only. */
+	   dimmest any text gets. Lines that used to be told apart by shade alone
+	   are told apart by size and wording instead. */
 	--color-text: var(--parchment-100);           /* MAIN: primary parchment text */
 	--color-text-secondary: var(--parchment-250); /* SECONDARY: secondary lines, log lines, tab labels */
 	--color-text-faint: var(--parchment-400);     /* FAINT: timestamps, captions. The dimmest allowed */
-	--color-text-muted: var(--parchment-250);     /* RETIRING alias of secondary (was a cool grey, 154 uses) */
 
 	/* ── Accent + semantic ───────────────────────────────────────────────── */
 	--color-accent: var(--gold-400);         /* DEEP gold: the game itself: headings, the brand, the main button, crowns, top rank */
@@ -232,74 +169,29 @@
 	--color-accent-hover: var(--gold-300);   /* lighter gold for hovers */
 	--color-danger: var(--red-300);          /* danger, errors + the at-risk game state (one concept, ruling 3) */
 	--color-success: var(--green-300);       /* confirmations */
-	--color-online: var(--green-500);        /* presence ring — online player pills (profile table cards) */
 	--color-info: var(--blue-500);           /* informational */
 	--color-neutral: var(--neutral-500);     /* default/offline/unset state — status dots, disabled borders */
 	--color-leveraged: var(--orange-400);    /* spent/committed-but-refreshable: leveraged asset border + retinue badge */
 	--color-highlight: var(--blue-300);      /* prepare/row-activity cue: hover-prepare border + plan-count badge; also the prologue take chip's ink on dark grounds */
-	--color-highlight-ink: var(--blue-600);  /* the same cue as a FILL under light text — the table page's highlight badge (blue's answer to --color-warning-border) */
 	--color-accent-dim: var(--gold-600);     /* outline/idle gold — MC-toggle idle state, successor crown */
-	--color-accent-bright: var(--gold-100);  /* SUPERSEDED by --color-you: the old pale "picked" gold (picked marginalia line, active face-chip) */
-	--color-accent-muted: var(--gold-500);   /* dimmed gilt text — tones/laws/rumors button counts */
 	--color-danger-muted: var(--red-500);    /* muted red border/fill — at-risk borders (marginalia slot + header risk disc), torn marks, tone "never" swatch, MC-swap hover/focus */
 	--color-tone-include: var(--green-500);  /* tone-setting "include" swatch/tile fill */
 	--color-tone-avoid: var(--gold-450);     /* tone-setting "avoid detail" swatch/tile fill */
-	--color-warning: var(--orange-400);         /* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see the chip-trio rule in docs/STYLE_GUIDE.md */
+	--color-warning: var(--orange-400);         /* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/STYLE_GUIDE.md */
 	--color-warning-border: var(--orange-600);  /* warning badge/panel border, on DARK grounds */
-	--color-warning-bg: var(--orange-900);      /* warning badge/panel fill */
-	/* Same paint as --color-warning-border, different job: the warning mark
-	   on a PARCHMENT ground (plan sheets), as ink or as a hairline. ADR-009
-	   names this role — "the 'dark ink on a parchment ground' job that
-	   orange-600 does for warnings" — and gave blue a semantic for it
-	   (--color-highlight-ink) without ever giving orange the mirror. Two
-	   call sites had been reaching past the semantic layer to raw
-	   var(--orange-600) for want of this name. */
-	--color-warning-ink: var(--orange-600);
 
-	/* ── Chip trios (adr/COLOR_ROLES_PLAN.md) ── RETIRING ──────────────────
-	   Status words turn into plain coloured text, notices lose their tinted
-	   box, and violet is retired, so the trios go in the cleanup piece once
-	   no screen references them.
-	   The one formula for tinted chips/badges/banners: bg = the family's
-	   darkest step · border = hue-700 · text = hue-200. Quiet badges use
-	   the trio as-is; interactive/CTA states (vote buttons, selected
-	   tiles) may swap in the bright semantic (--color-success,
-	   --color-danger, --color-accent) for border+text — brightness marks
-	   tappability, not a new colour. Orange chips ARE the warning trio
-	   above; green chip text is --color-success (green has no 200). */
+	/* ── Two tinted fills, left over ────────────────────────────────────────
+	   Help's dice example fills its help and interference dice green and red.
+	   Nothing else is tinted; see docs/work/next/help-dice-fills.md. */
 	--color-chip-red-bg: var(--red-950);
-	--color-chip-red-border: var(--red-700);
-	--color-chip-red-text: var(--red-200);
 	--color-chip-green-bg: var(--green-950);
-	--color-chip-green-border: var(--green-700);
-	--color-chip-gold-bg: var(--gold-850);      /* active/selected chips — Shake-Up act/roller, title chip, drafted die */
-	--color-chip-gold-border: var(--gold-700);
-	--color-chip-gold-text: var(--gold-200);
-	--color-chip-violet-bg: var(--violet-950);
-	--color-chip-violet-border: var(--violet-600);
-	--color-chip-violet-text: var(--violet-200);
-	--color-chip-blue-bg: var(--blue-950);      /* opportunity chips — prologue "N taken" recap tally */
-	--color-chip-blue-border: var(--blue-700);
-	--color-chip-blue-text: var(--blue-200);
 
-	/* ── Warm ledger ───────────────────────────────────────────────────────
-	   Ruling 7 (adr/COLOR_ROLES_PLAN.md): ledger warmth lives in the FRAME,
-	   not the fill. Ledger tiles use the plain surface ladder for fills and
-	   --color-border-warm (gold-850) for borders; the ex-"warm fill" aliases
-	   (surface-warm, -sunken, -active, surface-chip) were one-paint
-	   duplicates of the surface ladder and are gone. */
+	/* ── Hover recipes, and the antique rule ───────────────────────────────── */
 	--color-surface-hover: color-mix(in srgb, var(--color-surface) 92%, white); /* standard fill-hover recipe (the old warm hover was DARKER than its base — invisible) */
 	--color-border-control-hover: color-mix(in srgb, var(--color-border-control) 75%, white); /* a control's border on hover (recipe): chips, secondary buttons */
-	--color-surface-active: var(--gold-950);       /* RETIRING: the gold wash. Selected is now a 2px --color-you border with no fill */
-	--color-surface-gold-dim: var(--gold-900);     /* dim gold fill — default die/banked-chip fill, "current" row */
-	--color-border-warm-strong: var(--gold-800);   /* RETIRING: stronger warm border — the sunken panels it framed are going */
-	--color-border-warm-hover: color-mix(in srgb, var(--color-border-warm) 75%, white); /* engaged/hover border on warm ledger tiles (recipe) */
 	--color-border-warm-antique: var(--gold-700);  /* muted antique-gold border/rule — duel die tray, engrailed divider */
-	--color-text-tertiary-warm: var(--parchment-250); /* RETIRING alias of secondary (was a warm tertiary drifting toward gold) */
-	--color-text-faint-warm: var(--parchment-400); /* RETIRING alias of faint (was a 3.2:1 "+") */
 
 	/* ── Typography ──────────────────────────────────────────────────────── */
-	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;     /* unused — escape hatch */
 	--font-display: 'IM Fell English', Georgia, 'Times New Roman', serif; /* hero only */
 	--font-serif: 'Spectral', Georgia, 'Times New Roman', serif;          /* headings + prose */
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -360,13 +252,6 @@
 	--layout-title-bar: 52px;     /* Home, the title, Help */
 	--layout-column-head: 52px;   /* a column's name bar: the same height as Chat's header, so the three line up */
 	--layout-tab-bar: 56px;       /* the pane tabs at the foot */
-
-	/* The old size-named radii. RETIRING, and left at their old values so no
-	   unmigrated file changes shape. They are not tokens to the guard test:
-	   each migration piece picks a radius by what the thing IS. */
-	--radius-sm: 6px;
-	--radius-md: 8px;
-	--radius-lg: 12px;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

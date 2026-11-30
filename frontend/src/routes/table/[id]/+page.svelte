@@ -1474,6 +1474,6 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 </style>

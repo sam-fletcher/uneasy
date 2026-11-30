@@ -16,19 +16,9 @@ import { join, relative } from 'node:path';
  * give each one). Never a literal here, and never a sixth size: a case that
  * "needs 13px" is a case for editing the copy or the layout.
  *
- * THE MARKER. The redesign migrates the app one file at a time, so a file that
- * still has literals starts its first line with a marker comment and is
- * skipped:
- *
- *     <!-- tokens: not migrated -->           in a .svelte file
- *     slash-star tokens: not migrated star-slash   in a .css file
- *
- * (The second is an ordinary CSS comment; it is spelled out here only because
- * writing it literally would end this comment.) The piece that migrates a file
- * deletes its marker. This test fails if a marked file has nothing left to
- * migrate, so a marker can't outlive its job and a migrating PR can't forget
- * it. There is deliberately no list of unmigrated files anywhere: every
- * migration PR would edit it and conflict.
+ * There is no escape hatch: a literal anywhere fails. (During the redesign a
+ * first-line marker comment exempted a file that still had literals; the last
+ * of them is gone, and so is the marker.)
  */
 
 const SRC = join(__dirname, '..');
@@ -40,11 +30,6 @@ const TEXT = ['label', 'small', 'body', 'heading', 'title'].map(n => `--text-${n
 const TEXT_DISPLAY = '--text-display';
 const SPACE = [1, 2, 3, 4, 5, 6].map(n => `--space-${n}`);
 const RADIUS = ['piece', 'control', 'chip', 'sheet', 'dot'].map(n => `--radius-${n}`);
-// Size-named radii from before the redesign. app.css still defines them so
-// that unmigrated files don't change shape, but a migrated file must pick a
-// radius by what the thing is, so they are not tokens here.
-const RETIRED = ['--radius-sm', '--radius-md', '--radius-lg'];
-
 type Kind = 'text' | 'space' | 'radius';
 const FAMILY: Record<Kind, string[]> = {
 	text: [...TEXT, TEXT_DISPLAY],
@@ -258,8 +243,6 @@ function judgeVars(value: string, kind: Kind, why: string[]): string {
 		const fallback = comma < 0 ? '' : inner.slice(comma + 1);
 		if (name.includes('__DYN__')) {
 			// var(--space-{n}): the step is picked at runtime, which this can't judge.
-		} else if (RETIRED.includes(name)) {
-			why.push(`${name} is retired: pick the radius for the kind of thing (--radius-piece, -control, -chip, -sheet, -dot)`);
 		} else if (RESERVED_PREFIX.test(name) && !FAMILY[kind].includes(name)) {
 			why.push(
 				[...TEXT, TEXT_DISPLAY, ...SPACE, ...RADIUS].includes(name)
@@ -328,34 +311,12 @@ function violationsIn(file: string, text: string): Violation[] {
 	return out;
 }
 
-// ── The marker ────────────────────────────────────────────────────────────
+// One file's verdict.
+type Verdict = { ok: true } | { ok: false; reason: 'literals'; violations: Violation[] };
 
-const MARKER_TEXT = /tokens:\s*not migrated/i;
-const MARKER_LINE = {
-	svelte: /^<!--\s*tokens: not migrated\s*-->\s*$/,
-	css: /^\/\*\s*tokens: not migrated\s*\*\/\s*$/,
-};
-
-type Verdict =
-	| { ok: true; marked: boolean }
-	| { ok: false; reason: 'literals'; violations: Violation[] }
-	| { ok: false; reason: 'stale-marker' }
-	| { ok: false; reason: 'misplaced-marker'; line: number };
-
-// One file's verdict. A marked file is skipped, unless the marker is stale.
 function evaluate(file: string, text: string): Verdict {
-	const lines = text.split('\n');
-	const style = file.endsWith('.css') ? 'css' : 'svelte';
-	const marked = MARKER_LINE[style].test(lines[0] ?? '');
-
-	// The marker text anywhere but line 1 is a mistake: it does nothing, and
-	// the author likely thinks it does.
-	const stray = lines.findIndex((l, i) => (i > 0 || !marked) && MARKER_TEXT.test(l));
-	if (stray >= 0) return { ok: false, reason: 'misplaced-marker', line: stray + 1 };
-
 	const violations = violationsIn(file, text);
-	if (marked) return violations.length ? { ok: true, marked } : { ok: false, reason: 'stale-marker' };
-	return violations.length ? { ok: false, reason: 'literals', violations } : { ok: true, marked };
+	return violations.length ? { ok: false, reason: 'literals', violations } : { ok: true };
 }
 
 // ── The suite ─────────────────────────────────────────────────────────────
@@ -376,41 +337,17 @@ function sourceFiles() {
 }
 
 describe('scale tokens (type, gaps, corners)', () => {
-	it('unmigrated files carry the marker, and migrated files use only tokens', () => {
+	it('every file uses only tokens', () => {
 		const offenders: string[] = [];
 		for (const f of sourceFiles()) {
 			const v = evaluate(f.rel, f.text);
-			if (!v.ok && v.reason === 'literals') {
+			if (!v.ok) {
 				for (const x of v.violations) offenders.push(`${f.rel}:${x.line}  ${x.prop}: ${x.value}   (${x.why})`);
 			}
 		}
 		expect(
 			offenders,
 			`font sizes, gaps and radii that aren't tokens (see this file's header):\n${offenders.join('\n')}`
-		).toEqual([]);
-	});
-
-	it('a marker comes off the file that no longer needs it', () => {
-		const stale = sourceFiles()
-			.filter(f => {
-				const v = evaluate(f.rel, f.text);
-				return !v.ok && v.reason === 'stale-marker';
-			})
-			.map(f => f.rel);
-		expect(
-			stale,
-			`these files have no literals left: delete the "tokens: not migrated" first line:\n${stale.join('\n')}`
-		).toEqual([]);
-	});
-
-	it('the marker is only ever the first line, in the comment style of its file type', () => {
-		const misplaced = sourceFiles()
-			.map(f => ({ rel: f.rel, v: evaluate(f.rel, f.text) }))
-			.filter(x => !x.v.ok && x.v.reason === 'misplaced-marker')
-			.map(x => `${x.rel}:${(x.v as { line: number }).line}`);
-		expect(
-			misplaced,
-			`"tokens: not migrated" must be the whole of line 1 (<!-- … --> in .svelte, /* … */ in .css):\n${misplaced.join('\n')}`
 		).toEqual([]);
 	});
 
@@ -450,21 +387,19 @@ describe('scale tokens (type, gaps, corners)', () => {
 			expect(new Set(rems).size).toBe(rems.length);
 		});
 
-		it('five radii by kind of thing, with the old size-named three left until the cleanup', () => {
-			expect(defined('radius').map(r => r.name)).toEqual([...RADIUS, ...RETIRED]);
+		it('five radii, by kind of thing', () => {
+			expect(defined('radius').map(r => r.name)).toEqual(RADIUS);
 		});
 	});
 });
 
 // The guard's own behaviour. These are the rulings about calc(), negative
 // margins, inherit and auto, written down as cases, plus proof that it bites
-// in both directions: a literal in an unmarked file fails, and a marker on a
-// file with nothing left to migrate fails.
+// in both directions: a literal fails, and a token passes.
 describe('the guard itself', () => {
 	const css = (body: string) => `.a {\n${body}\n}\n`;
-	const svelte = (body: string, marker = false) =>
-		`${marker ? '<!-- tokens: not migrated -->\n' : ''}<div class="a">x</div>\n<style>\n${css(body)}</style>\n`;
-	const verdict = (body: string, marker = false) => evaluate('X.svelte', svelte(body, marker));
+	const svelte = (body: string) => `<div class="a">x</div>\n<style>\n${css(body)}</style>\n`;
+	const verdict = (body: string) => evaluate('X.svelte', svelte(body));
 
 	describe('accepts', () => {
 		for (const body of [
@@ -495,7 +430,7 @@ describe('the guard itself', () => {
 			'width: 300px; height: 44px; max-width: 12rem;', // widths and heights belong to layoutTokens.test.ts
 			'line-height: 1.5; letter-spacing: 0.05em;',
 		]) {
-			it(body, () => expect(verdict(body)).toEqual({ ok: true, marked: false }));
+			it(body, () => expect(verdict(body)).toEqual({ ok: true }));
 		}
 	});
 
@@ -582,7 +517,7 @@ describe('the guard itself', () => {
 				'<p style:--accent={color}>x</p>',
 				'<p style={styleFor(row)}>x</p>',
 			]) {
-				expect(evaluate('X.svelte', src + '\n'), src).toEqual({ ok: true, marked: false });
+				expect(evaluate('X.svelte', src + '\n'), src).toEqual({ ok: true });
 			}
 		});
 		it('reports a literal inside a style expression on the attribute\'s line', () => {
@@ -615,31 +550,23 @@ describe('the guard itself', () => {
 				'<p>Set padding: 3px for a tight fit.</p>',
 				'<style>/* gap: 5px */ .a { gap: var(--space-1); }</style>',
 			].join('\n');
-			expect(evaluate('X.svelte', src)).toEqual({ ok: true, marked: false });
+			expect(evaluate('X.svelte', src)).toEqual({ ok: true });
 		});
 	});
 
 	describe('bites in both directions', () => {
-		it('a literal in an unmarked file fails', () => {
+		it('a literal fails', () => {
 			expect(verdict('padding: 0.6rem;')).toMatchObject({ ok: false, reason: 'literals' });
 		});
-		it('the same literal passes once the file carries the marker', () => {
-			expect(verdict('padding: 0.6rem;', true)).toEqual({ ok: true, marked: true });
+		it('a token passes', () => {
+			expect(verdict('padding: var(--space-2);')).toEqual({ ok: true });
 		});
-		it('a marker on a file with nothing left to migrate fails', () => {
-			expect(verdict('padding: var(--space-2);', true)).toEqual({ ok: false, reason: 'stale-marker' });
-			expect(evaluate('x.css', '/* tokens: not migrated */\n.a { padding: 0; }\n')).toEqual({
-				ok: false,
-				reason: 'stale-marker',
-			});
+		it('a file that still carries the old marker is judged like any other', () => {
+			const src = '<!-- tokens: not migrated -->\n<style>.a { gap: 3px; }</style>\n';
+			expect(evaluate('X.svelte', src)).toMatchObject({ ok: false, reason: 'literals' });
 		});
-		it('a marker that is not the first line does nothing, and is an error', () => {
-			const src = '<script></script>\n<!-- tokens: not migrated -->\n<style>.a { gap: 3px; }</style>\n';
-			expect(evaluate('X.svelte', src)).toEqual({ ok: false, reason: 'misplaced-marker', line: 2 });
-		});
-		it('a marker in the wrong comment style for its file type is an error', () => {
-			expect(evaluate('X.svelte', '/* tokens: not migrated */\n<style>.a { gap: 3px; }</style>\n').ok).toBe(false);
-			expect(evaluate('x.css', '<!-- tokens: not migrated -->\n.a { gap: 3px; }\n').ok).toBe(false);
+		it('a retired size-named radius is not a token', () => {
+			expect(verdict('border-radius: var(--radius-md);').ok).toBe(false);
 		});
 	});
 });

@@ -45,6 +45,29 @@ describe('design tokens (ADR-009)', () => {
 		expect(offenders, `colour literals found outside app.css:\n${offenders.join('\n')}`).toEqual([]);
 	});
 
+	// A colour token that app.css doesn't define paints nothing, silently: the
+	// property just falls back to its initial value. The redesign deleted the
+	// tokens it retired, so a branch that still reaches for one (say
+	// --color-surface-active, the gold wash) fails here instead of rendering
+	// a transparent box.
+	it('every colour token a component names is defined in app.css', () => {
+		const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
+		const defined = new Set([...appCss.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map(m => m[1]));
+		const COLOUR = /var\(\s*(--(?:color|neutral|parchment|gold|orange|red|green|blue|violet)-[\w-]+|--white)/g;
+		const offenders: string[] = [];
+		for (const file of walk(SRC)) {
+			const rel = relative(SRC, file);
+			readFileSync(file, 'utf8')
+				.split('\n')
+				.forEach((line, i) => {
+					for (const m of line.matchAll(COLOUR)) {
+						if (!defined.has(m[1])) offenders.push(`${rel}:${i + 1}  ${m[1]}`);
+					}
+				});
+		}
+		expect(offenders, `colour tokens used but not defined in app.css:\n${offenders.join('\n')}`).toEqual([]);
+	});
+
 	// Player identity colours (COLOR_ROLES_PLAN.md follow-up) are categorical,
 	// not ramped, so they live in lib/playerColor.ts rather than app.css's
 	// --<family>-<step> tiers — the guard above doesn't (and shouldn't) cover
