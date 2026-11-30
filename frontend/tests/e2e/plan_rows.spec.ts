@@ -40,7 +40,7 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 	const assets = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as
 		{ id: number; owner_id: number; is_leveraged: boolean; is_destroyed: boolean }[];
 	const mine = assets.find(a => a.owner_id === playerIDs[0] && !a.is_leveraged && !a.is_destroyed)!;
-	expect((await aliceCtx.request.post(`/api/assets/${mine.id}/leverage`)).ok()).toBeTruthy();
+	expect((await aliceCtx.request.post(`/api/dev/assets/${mine.id}/leverage`)).ok()).toBeTruthy();
 
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();

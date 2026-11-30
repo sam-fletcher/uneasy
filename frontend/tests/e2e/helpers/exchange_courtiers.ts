@@ -60,7 +60,7 @@ export async function seedECGame(browser: Browser, opts: ECOptions = {}): Promis
 	}
 	const peers = {} as ECGame['peers'];
 	for (const n of names) {
-		const res = await ctx[n].request.post(`/api/tables/${seeded.game_id}/assets`, {
+		const res = await ctx[n].request.post(`/api/dev/tables/${seeded.game_id}/assets`, {
 			data: { asset_type: 'peer', name: PEER[n], is_main_character: false, marginalia: [n === 'alice' ? (opts.aliceMarginalia ?? ['sharp-tongued'])[0] : 'sharp-tongued'] },
 		});
 		expect(res.ok(), `create peer failed: ${await res.text()}`).toBeTruthy();

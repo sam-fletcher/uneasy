@@ -100,7 +100,7 @@ export async function seedDuel(browser: Browser, opts: DuelOptions = {}): Promis
 
 /** Creates an unleveraged peer for `who` (a stake the duel can take). */
 export async function addPeer(g: Duel, who: Who, name: string): Promise<number> {
-	const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/assets`, {
+	const res = await g.ctx[who].request.post(`/api/dev/tables/${g.gameID}/assets`, {
 		data: { asset_type: 'peer', name, is_main_character: false, marginalia: ['unleveraged'] },
 	});
 	expect(res.ok(), `peer ${name}: ${await res.text()}`).toBeTruthy();

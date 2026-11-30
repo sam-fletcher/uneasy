@@ -477,6 +477,8 @@ few shortcuts that make this painless:
 | `POST /api/dev/take-asset` | `{"asset_id":N,"player_id":N}` — move an asset to a player the way a plan's take does (secret visibility, `asset.taken` log line, main-character gate). Players have no raw take route. |
 | `POST /api/dev/tear-marginalia` | `{"asset_id":N,"position":1-4,"player_id":N}` — tear one marginalia the way a plan's break does (destroys the asset on the last one, logs it). Players have no raw tear route. |
 | `POST /api/dev/delete-game` | `{"game_id":N}` — hard-delete a single game and all its data (cascade), leaving accounts and other games intact. The everyday cleanup tool. |
+| `POST /api/dev/tables/{id}/assets` | Create an asset owned by the calling player, with one marginalia (`{asset_type, name, is_main_character?, marginalia: ["text"]}`), at any moment and outside any plan, which no player can do. Tests use it to seed a board play would not reach. The app never calls it. |
+| `POST /api/dev/assets/{assetId}/leverage` | Leverage an asset the caller owns with no roll behind it, the way a roll's commit does (posts the usual `asset.leveraged` line). Refuses an already-leveraged or destroyed asset. Tests only. |
 
 `force-roll` works *with* the production resolution path rather than around
 it: it pre-sets the die faces (`rollAndCancelDice` keeps a face that is

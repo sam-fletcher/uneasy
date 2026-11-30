@@ -103,7 +103,7 @@ export async function seedLiaise(
 	};
 
 	for (const who of ['alice', 'bob'] as const) {
-		const res = await ctx[who].request.post(`/api/tables/${gameID}/assets`, {
+		const res = await ctx[who].request.post(`/api/dev/tables/${gameID}/assets`, {
 			data: {
 				asset_type: 'peer',
 				name: `${cap(who)} Confidant`,

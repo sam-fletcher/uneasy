@@ -66,7 +66,7 @@ func newAssetHarness(t *testing.T, n int) *assetHarness {
 
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/assets", CreateAsset(store, manager))
+	r.Post("/api/dev/tables/{id}/assets", DevCreateAsset(store, manager))
 	r.Post("/api/tables/{id}/replace-main-character", ReplaceMainCharacterWithNewPeer(store, manager))
 	r.Post("/api/dev/take-asset", DevTakeAsset(store, manager))
 	r.Post("/api/dev/tear-marginalia", DevTearMarginalia(store, manager))
@@ -105,8 +105,10 @@ func (h *assetHarness) do(method string, playerIdx int, path string, body any) (
 	return rec.Code, out
 }
 
+// tablePath is the dev fixture route that creates an asset for the caller
+// (POST /api/dev/tables/{id}/assets); every use in this file is a create.
 func (h *assetHarness) tablePath() string {
-	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/assets"
+	return "/api/dev/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/assets"
 }
 
 func assetPath(assetID int64, suffix string) string {

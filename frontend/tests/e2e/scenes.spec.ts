@@ -59,7 +59,7 @@ async function setUp(browser: Browser): Promise<Table> {
 
 	const [alice, bob, carol] = [await seat(browser, 'alice'), await seat(browser, 'bob'), await seat(browser, 'carol')];
 	const peer = (who: Seat, name: string, note: string) =>
-		who.ctx.request.post(`/api/tables/${gameID}/assets`, {
+		who.ctx.request.post(`/api/dev/tables/${gameID}/assets`, {
 			data: { asset_type: 'peer', name, marginalia: [note] },
 		});
 	expect((await peer(alice, 'Captain Vell', 'Owes the crown a ship.')).ok()).toBeTruthy();

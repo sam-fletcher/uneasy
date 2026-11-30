@@ -496,7 +496,7 @@ async function marWithBobInterfering(t: Table, picks: string[]): Promise<number>
 	const { alice } = t;
 	const { post } = await marredByBob(t, picks.length);
 	if (picks.includes('give_peer')) {
-		await post(alice, `/api/tables/${t.gameID}/assets`, {
+		await post(alice, `/api/dev/tables/${t.gameID}/assets`, {
 			asset_type: 'peer', name: 'A peer to give', is_main_character: false, marginalia: ['loyal'],
 		});
 	}

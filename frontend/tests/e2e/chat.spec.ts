@@ -245,7 +245,7 @@ test('hide bookkeeping toggle: hides a Trace rename post, keeps a Default take p
 
   // Alice creates a peer, then renames it — asset.renamed is Trace-tier
   // bookkeeping, hidden by default.
-  const createAssetRes = await aliceCtx.request.post(`/api/tables/${tableId}/assets`, {
+  const createAssetRes = await aliceCtx.request.post(`/api/dev/tables/${tableId}/assets`, {
     data: { asset_type: 'peer', name: 'Original Name', is_main_character: false, marginalia: ['a trusted contact'] },
   });
   expect(createAssetRes.ok(), `create asset failed: ${await createAssetRes.text()}`).toBeTruthy();

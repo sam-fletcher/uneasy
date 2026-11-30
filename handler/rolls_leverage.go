@@ -377,9 +377,8 @@ func validateLeverageAsset(
 		return dbgen.Asset{}, false
 	}
 	if asset.IsLeveraged {
-		// Mirrors LeverageAsset's own check (handler/assets.go): an asset already
-		// leveraged — whether from an earlier roll this session or the standalone
-		// /assets/{id}/leverage action — can't be committed again until refreshed.
+		// An asset already leveraged — from an earlier roll this session, or
+		// from a plan that leveraged it — can't be committed again until refreshed.
 		// This is what makes Shake-Up ruling 4 ("leverage is real and persistent
 		// across categories — nothing refreshes assets between them") actually
 		// hold: without it, an asset spent on the esteem roll could be leveraged
