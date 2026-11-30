@@ -26,7 +26,7 @@
 	import {
 		MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
 		playerName, assetName, assetsWithIntactMarginalia, playersExcept, resolutionActorID,
-		survivesABreak, activeDemandAgainst, demandWinnersFromPlan,
+		survivesABreak, planActors,
 	} from './shared';
 
 	import type { PlanPanelProps } from './types';
@@ -85,9 +85,6 @@
 		notes?: string;
 	} | null);
 
-	// Demand overlay (Stage 4): if a resolved+made demand targets this plan,
-	// the perform_steps winner submits make/mar in place of the preparer.
-	let performStepsWinnerID = $state<number | null>(null);
 	// The preparer resolves their own plan; the perform_steps demand winner may
 	// drive the choice in their place.
 	const isPreparer = $derived(plan != null && currentPlayerID === plan.preparer_id);
@@ -356,12 +353,16 @@
 	{@const ftAccepted = ec.fair_trade_accepted ?? null}
 	{@const choicesDone = choicesCommitted(rd)}
 	{@const choiceActor = rollOutcome === 'mar' ? isTarget : amChoiceActor}
+	<!-- A make's options say "your assets" to whoever is choosing. A Make Demands stand-in chooses
+	     but is not the preparer whose assets they are, so they read the third-person wording a
+	     watcher does. A mar's choice is the target's own, so "you" stays. -->
+	{@const pickerOptions = (rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers)
+		?.map(o => (rollOutcome === 'make' && !isPreparer && o.neutralDesc ? { ...o, desc: o.neutralDesc } : o)) ?? []}
 	{@const preparerIntactPeers = assets.filter(a => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed)}
 	{@const preparerMarginaliaAssets = assetsWithIntactMarginalia(assets, plan.preparer_id)}
 	<!-- Who the targeted peer goes to on a make: the preparer, unless a Make Demands winner holds
 	     keep-assets (the exchange's incoming side redirects to them). -->
-	{@const demandAgainst = activeDemandAgainst(plan, plans)}
-	{@const peerGoesTo = (demandAgainst ? demandWinnersFromPlan(demandAgainst).keep_assets : undefined) ?? plan.preparer_id}
+	{@const peerGoesTo = planActors(plan, plans).recipientID}
 	<!-- What accepting the fair trade does. "The peers swap" only while the preparer is who receives the
 	     targeted peer: a keep-assets winner takes that side in their place, and the offered peer still
 	     goes to the target. Ends with the connective, so both sentences that use it read on. -->
@@ -398,8 +399,7 @@
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
 	<ResolvingCard {plan} {players} error={resError}>
 		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName {assets} id={plan.target_asset_id} />{/snippet}
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- Reference the full make/mar options only up to the roll. Once an
 		     outcome is in, the picker carries those descriptions, so showing the
 		     Buffet too would state them twice. -->
@@ -491,7 +491,7 @@
 		{:else if rollActive && !choicesDone}
 			<ul class="ec-stakes-list">
 				<li>
-					On a make: <PlayerName {players} id={plan.preparer_id} /> takes <AssetName {assets} id={plan.target_asset_id} />.
+					On a make: <PlayerName {players} id={peerGoesTo} /> takes <AssetName {assets} id={plan.target_asset_id} />.
 				</li>
 				{#if ftAssetID != null}
 					<li>
@@ -507,7 +507,7 @@
 			<MakeMarPicker
 				readOnly={!choiceActor}
 				outcome={rollOutcome}
-				options={(rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers) ?? []}
+				options={pickerOptions}
 				selected={selectedChoices}
 				busy={choicesBusy}
 				single
@@ -522,7 +522,7 @@
 				{#snippet header()}
 					{#if rollOutcome === 'make'}
 						<p class="choices-note">
-							{#if choiceActor}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if choiceMargin != null}{' '}by {choiceMargin}{/if} — the targeted peer
+							{#if isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if choiceMargin != null}{' '}by {choiceMargin}{/if} — the targeted peer
 							(<AssetName {assets} id={plan.target_asset_id} />) will be transferred to {#if peerGoesTo === currentPlayerID}you{:else}<PlayerName {players} id={peerGoesTo} />{/if}.
 						</p>
 					{:else}

@@ -16,7 +16,7 @@
 
 import type { KeptSecret, Plan } from '$lib/api';
 import { parseLiaiseData, type LiaisePhase } from '$lib/plans/resolutionData/liaise';
-import { playerName } from '../shared';
+import { planActors, playerName } from '../shared';
 import type { PlanContext } from '../types';
 
 export type CLState = {
@@ -48,14 +48,14 @@ export function liaiseSeats(
 	ctx: PlanContext,
 	plan: Plan,
 	cl: CLState,
-	performStepsWinnerID: number | null,
 ) {
 	const { players, currentPlayerID } = ctx;
 
 	const amPreparer = currentPlayerID === plan.preparer_id;
 	const amPartner = currentPlayerID != null && cl.partnerID === currentPlayerID;
-	/** Who fills the preparer's seat: the winner if a demand handed it over. */
-	const preparerSeatHolder = performStepsWinnerID ?? plan.preparer_id;
+	const actors = planActors(plan, ctx.plans);
+	/** Who fills the preparer's seat: the perform_steps winner if a demand handed it over. */
+	const preparerSeatHolder = actors.deciderID;
 	/** The seats the viewer fills, partner's first. */
 	const mySeats: number[] = [];
 	if (amPartner && cl.partnerID != null) mySeats.push(cl.partnerID);
@@ -70,12 +70,12 @@ export function liaiseSeats(
 	/** Seat-holders' names, for "waiting on …" copy — the preparer's seat shows its holder. */
 	const holderName = playerName(players, preparerSeatHolder);
 	const standingIn = currentPlayerID != null && currentPlayerID !== plan.preparer_id
-		&& currentPlayerID === performStepsWinnerID;
+		&& currentPlayerID === preparerSeatHolder;
 
 	const participants: { player_id: number; display_name: string }[] = [];
 	participants.push({
 		player_id: plan.preparer_id,
-		display_name: playerName(players, preparerSeatHolder ?? plan.preparer_id),
+		display_name: playerName(players, preparerSeatHolder),
 	});
 	if (cl.partnerID != null) {
 		participants.push({
@@ -89,6 +89,10 @@ export function liaiseSeats(
 	const activeKeepSeat = mySeats.find(seat => !keepSecretSubmittedIDs.has(seat)) ?? null;
 	/** The first of the viewer's seats that hasn't made a Things We Share pick yet. */
 	const activeShareSeat = mySeats.find(seat => !cl.shareSubmitterIDs.includes(seat)) ?? null;
+	/** Who receives what the viewer's active Things We Share pick takes (take_gift): the
+	 *  chooser, except from the preparer's seat, where a keep_assets winner receives it
+	 *  in the preparer's place (the server's applyTakeGift). */
+	const giftRecipientID = activeShareSeat === plan.preparer_id ? actors.recipientID : activeShareSeat;
 	/** True when the viewer is acting for the preparer's seat and not their own. */
 	const actingForPreparerSeat = mySeats.length > 0
 		&& (activeKeepSeat ?? activeShareSeat ?? mySeats[0]) === plan.preparer_id
@@ -97,7 +101,7 @@ export function liaiseSeats(
 	return {
 		amPreparer, amPartner, preparerSeatHolder, mySeats, amParticipant,
 		canAdvance, amLockedOut, holderName, standingIn, participants,
-		keepSecretSubmittedIDs, activeKeepSeat, activeShareSeat, actingForPreparerSeat,
+		keepSecretSubmittedIDs, activeKeepSeat, activeShareSeat, giftRecipientID, actingForPreparerSeat,
 		/** Has every seat the viewer fills submitted keep-secret? */
 		iKeptSecret: mySeats.length > 0 && activeKeepSeat == null,
 		/** Whether the viewer has submitted their Things We Share choice, for every seat they fill.

@@ -68,7 +68,6 @@
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as { notes?: string } | null);
 
-	let performStepsWinnerID = $state<number | null>(null);
 	// The preparer resolves their own plan; the perform_steps demand winner may
 	// drive the choice in their place.
 	const isPreparer = $derived(plan != null && currentPlayerID === plan.preparer_id);
@@ -365,8 +364,7 @@
 
 {:else if plan}
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 
 		<!-- The difficulty meter, read-only to all. It is the table's cue to help or
 		     interfere, so it stays through the cast and the roll, and goes when the dice

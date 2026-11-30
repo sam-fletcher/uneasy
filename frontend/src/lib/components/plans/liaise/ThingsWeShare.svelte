@@ -34,6 +34,7 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
+	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const clState = $derived(clStateOf(plan));
@@ -77,6 +78,8 @@
 	// Destruction warning: tearing a peer's last intact marginalia destroys it.
 	const shareBreakWarn = $derived(destructionWarning(partnerMeetingPeer));
 
+	// take_gift's hint ends open: the template adds who receives the gift (`seats.giftRecipientID`),
+	// which is the keep_assets winner, not always the chooser.
 	const SHARE_OPTIONS: { key: string; label: string; hint: string }[] = [
 		{ key: 'look_at_secret',   label: "Look at partner's secrets",
 			hint: "Pick one of their assets — you'll learn its secrets." },
@@ -85,7 +88,7 @@
 		{ key: 'break_peer',       label: "Break partner's meeting peer",
 			hint: '' },
 		{ key: 'take_gift',        label: 'Take a gift from partner',
-			hint: "Pick one of their non-peer assets — it transfers to you." },
+			hint: "Pick one of their non-peer assets" },
 		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die",
 			hint: "Pick one of their assets; you bank a die for a future roll." },
 	];
@@ -194,7 +197,8 @@
 			{#if shareChoiceKey}
 				{@const activeOpt = SHARE_OPTIONS.find(o => o.key === shareChoiceKey)}
 				{#if activeOpt}
-					<p class="choices-note muted">{activeOpt.hint}</p>
+					<p class="choices-note muted">{activeOpt.hint}{#if shareChoiceKey === 'take_gift'}{' '}— it transfers to
+						{#if seats.giftRecipientID === currentPlayerID}you{:else}<PlayerName {players} id={seats.giftRecipientID} />{/if}.{/if}</p>
 				{/if}
 			{/if}
 		</FormField>

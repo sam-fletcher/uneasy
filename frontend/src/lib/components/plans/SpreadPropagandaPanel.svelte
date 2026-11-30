@@ -73,7 +73,6 @@
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as { notes?: string } | null);
 
-	let performStepsWinnerID = $state<number | null>(null);
 	// The preparer resolves their own plan; the perform_steps demand winner may
 	// drive the choice in their place.
 	const isPreparer = $derived(plan != null && currentPlayerID === plan.preparer_id);
@@ -445,8 +444,7 @@
 
 {:else if plan}
 	<ResolvingCard {plan} {players} error={resError} showNotes={false}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
 			<PlanDifficulty {plan} {ctx} />

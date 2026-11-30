@@ -31,7 +31,7 @@
 	} from '$lib/api';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { parseResolutionData } from './shared';
+	import { parseResolutionData, resolutionActorID } from './shared';
 
 	import PrepForm from './festivity/PrepForm.svelte';
 	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
@@ -105,9 +105,8 @@
 	// the host is locked out of them (the server's requireResolutionActor). So is
 	// ending the event (a step too, owner ruling 2026-11-04). Mirrors the server:
 	// with a winner it is ONLY the winner, never the host as well.
-	let performStepsWinnerID = $state<number | null>(null);
 	const amStepActor = $derived(
-		performStepsWinnerID != null ? currentPlayerID === performStepsWinnerID : amHost,
+		plan != null && currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans),
 	);
 	const iAmGuest = $derived(currentPlayerID != null && fest.guests.includes(currentPlayerID));
 	const myOutcome = $derived(meKey ? fest.outcomes[meKey] ?? null : null);
@@ -208,8 +207,7 @@
 
 {:else if plan}
 	<ResolvingCard {plan} {players}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 
 		<!-- The event's groups, with a bigger gap between them than inside one. -->
 		<div class="step-groups">

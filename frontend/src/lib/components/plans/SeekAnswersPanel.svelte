@@ -48,7 +48,6 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	let performStepsWinnerID = $state<number | null>(null);
 
 	// The error line ResolvingCard draws; every resolve step writes it.
 	let resError = $state('');
@@ -68,8 +67,7 @@
 	{@const scene = seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0)}
 
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
 			<PlanDifficulty {plan} {ctx} />

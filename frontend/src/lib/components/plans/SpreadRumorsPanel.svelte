@@ -57,7 +57,6 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 	const activeRoll = $derived(ctx.activeRoll);
 
-	let performStepsWinnerID = $state<number | null>(null);
 
 	// The error line ResolvingCard draws; every resolve step writes it.
 	let resError = $state('');
@@ -110,8 +109,7 @@
 	     the rumor that spreads is about, which the counter-rumor's own label says. -->
 	<ResolvingCard {plan} {players} error={resError} showNotes={false}
 		against={plan.target_asset_id ? aboutTarget : undefined}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			bind:performStepsWinnerID />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- How hard the roll is, for everyone, until the dice land: a rumor about a main
 		     character reads the owner's esteem status, any other the preparer's own rank. -->
 		{#if diceNotYetLanded(plan, ctx)}
