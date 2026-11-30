@@ -40,8 +40,11 @@
 
 	// The picker speaks to its actor ("Hide yourself…"); everyone else sees the
 	// same greyed list, so they get the viewer-neutral wording where there is one.
+	// On a make the actor may be a Make Demands stand-in, to whom "yourself" and "your assets"
+	// would be wrong: the source and the assets are the preparer's. A mar's actor is the
+	// target-asset owner, whose own they are.
 	const optionText = (o: { label: string; summary?: string }) =>
-		isActor ? o.label : (o.summary ?? o.label);
+		isActor && (scene.mar || scene.isPreparer) ? o.label : (o.summary ?? o.label);
 
 	// Players must pick options equal to the dice result (make) or
 	// (difficulty − result) (mar). Compute that exact count so the picker can
@@ -101,7 +104,7 @@
 			They land on <AssetName name={scene.mcName} />, <PlayerName {players} id={plan.preparer_id} />'s main character —
 			the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
 		{:else}
-			Pick options equal to {isActor ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose <strong>{requiredPicks}</strong>{/if}.
+			Pick options equal to {isActor && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose <strong>{requiredPicks}</strong>{/if}.
 		{/if}
 	</p>
 	{#if takeAssetDenied}

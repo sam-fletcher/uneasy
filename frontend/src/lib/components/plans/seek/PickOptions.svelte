@@ -80,7 +80,7 @@
 			</span> options
 		</p>
 		<p class="choices-note">
-			Pick options equal to {canPick ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
+			Pick options equal to {canPick && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
 			{#if marPenalty && marPenalty.owed > 0}
 				{#if canPick && scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} must also describe a flaw in (break) {marPenalty.owed} of {canPick && scene.isPreparer ? 'your' : 'their'} own resource assets, after this step.
 				{#if marPenalty.owed < marPenalty.shortfall}

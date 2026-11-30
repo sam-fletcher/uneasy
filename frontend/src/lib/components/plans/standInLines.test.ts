@@ -2,12 +2,17 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
+import ChronicleHistoriesPanel from './ChronicleHistoriesPanel.svelte';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
+import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
+import SeekAnswersPanel from './SeekAnswersPanel.svelte';
+import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './demand/activeRollContext';
 import { liaiseSeats, clStateOf } from './liaise/shared';
+import ShareHint from './liaise/ShareHint.svelte';
 import { planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
@@ -246,5 +251,156 @@ describe('the demand overlay\'s banner', () => {
 		expect(t).toContain(seat === SEAT.standIn ? 'You will' : `${NAME[SEAT.standIn]} will`);
 		expect(t).toContain(`go to ${NAME[SEAT.keeper]} instead`);
 		expect(t).not.toContain(`go to ${NAME[SEAT.standIn]} instead`);
+	});
+});
+
+describe('Liaise, the line under a Things We Share option, from each seat', () => {
+	const plan = { id: PLAN_ID, plan_type: 'clandestinely_liaise', preparer_id: SEAT.preparer } as never;
+	const cl = clStateOf({
+		...(plan as object),
+		resolution_data: JSON.stringify({ liaise: { partner_id: SEAT.other, phase: 'things_we_share' } }),
+	} as never);
+	/** The real hint, fed what the real seats say about this viewer. */
+	const hint = (seat: Seat, key: string, demand: Parameters<typeof withDemand>[1] | boolean = true) => {
+		const ctx = ctxFor(plan as never, seat, { demand });
+		const seats = liaiseSeats(ctx, plan, cl);
+		return textOf(render(ShareHint, {
+			props: {
+				optionKey: key, base: 'Pick one of their assets', players: PLAYERS as never, currentPlayerID: seat,
+				seatID: seats.activeShareSeat, giftRecipientID: seats.giftRecipientID,
+			},
+		}).body);
+	};
+
+	it('tells the stand-in the preparer learns and banks, and the keep-assets winner takes the gift', () => {
+		expect(hint(SEAT.standIn, 'look_at_secret')).toBe(`Pick one of their assets — ${NAME[SEAT.preparer]} will learn its secrets.`);
+		expect(hint(SEAT.standIn, 'leverage_partner')).toBe(`Pick one of their assets; ${NAME[SEAT.preparer]} banks a die for a future roll.`);
+		expect(hint(SEAT.standIn, 'take_gift')).toBe(`Pick one of their assets — it transfers to ${NAME[SEAT.keeper]}.`);
+	});
+
+	it('says "you" to the stand-in only for the gift they themselves receive', () => {
+		const t = hint(SEAT.standIn, 'take_gift', { keepAssets: SEAT.standIn });
+		expect(t).toBe('Pick one of their assets — it transfers to you.');
+		expect(hint(SEAT.standIn, 'look_at_secret', { keepAssets: SEAT.standIn })).not.toMatch(/\byou/);
+	});
+
+	it('says "you" to the partner for all three: their own seat takes the gift, learns and banks', () => {
+		expect(hint(SEAT.other, 'look_at_secret')).toBe("Pick one of their assets — you'll learn its secrets.");
+		expect(hint(SEAT.other, 'leverage_partner')).toBe('Pick one of their assets; you bank a die for a future roll.');
+		expect(hint(SEAT.other, 'take_gift')).toBe('Pick one of their assets — it transfers to you.');
+	});
+
+	it('says "you" to the preparer when nothing is demanded', () => {
+		expect(hint(SEAT.preparer, 'look_at_secret', false)).toBe("Pick one of their assets — you'll learn its secrets.");
+		expect(hint(SEAT.preparer, 'take_gift', false)).toBe('Pick one of their assets — it transfers to you.');
+	});
+
+	it('says nothing more for an option with no benefit to name', () => {
+		expect(hint(SEAT.standIn, 'update_peer')).toBe('Pick one of their assets');
+	});
+});
+
+describe('Seek Answers, what is the preparer\'s', () => {
+	const rps = { id: 20, asset_type: 'resource', is_destroyed: false, is_main_character: false, is_leveraged: false, secret_count: 0 };
+	const resource = { ...rps, name: 'Salt Mine', owner_id: SEAT.preparer, marginalia: [{ id: 1, asset_id: 20, position: 1, text: 'rich', is_torn: false }] };
+	// `committed`: the picks are in, so the mar's own penalty step is the open one.
+	const seek = (seat: Seat, outcome: 'make' | 'mar', demand: boolean, committed = false) =>
+		panel(SeekAnswersPanel, 'seek_answers', { seek_answers: { pre_roll_done: true, ...(committed ? { mar_self_flaws_required: 1 } : {}) }, ...(committed ? { choice_submitted: true } : {}) }, seat, {
+			demand, assets: [resource],
+			rollOutcome: outcome,
+			activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result: 1, difficulty: 3, adjusted_difficulty: 3 },
+		});
+
+	it('says "your" about the preparer\'s dice and resources only to the preparer', () => {
+		const t = seek(SEAT.preparer, 'mar', false, true);
+		expect(t).toContain('Describe a flaw in your own resource assets');
+		expect(t).toContain('you must break');
+		expect(t).toContain('Break your resource');
+	});
+
+	it('names the preparer, not "you", to the stand-in who breaks their resources', () => {
+		const t = seek(SEAT.standIn, 'mar', true, true);
+		expect(t).toContain(`Describe a flaw in ${NAME[SEAT.preparer]}'s own resource assets`);
+		expect(t).toContain('the preparer must break');
+		expect(t).toContain('Break their resource');
+		expect(t).not.toMatch(/\byour\b/);
+	});
+
+	it('calls the make\'s dice result the preparer\'s, not the stand-in\'s', () => {
+		expect(seek(SEAT.preparer, 'make', false)).toContain('equal to your dice result');
+		const t = seek(SEAT.standIn, 'make', true);
+		expect(t).toContain('equal to the dice result');
+		expect(t).not.toContain('your dice result');
+	});
+
+	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)('gives no one but the stand-in the live picker (seat %i)', (seat) => {
+		expect(seek(seat, 'make', true)).not.toContain('Apply choices');
+	});
+});
+
+describe('Spread Rumors, what is the preparer\'s', () => {
+	const rumors = (seat: Seat, demand: boolean) =>
+		panel(SpreadRumorsPanel, 'spread_rumors', { spread_rumors: { pre_roll_done: true, rumor_text: 'x' } }, seat, {
+			demand, ...made('make'),
+		}, { target_asset_id: 5 });
+
+	it('says "your dice result" only to the preparer', () => {
+		expect(rumors(SEAT.preparer, false)).toContain('equal to your dice result');
+		const t = rumors(SEAT.standIn, true);
+		expect(t).toContain('equal to the dice result');
+		expect(t).not.toContain('your dice result');
+	});
+
+	it('reads the source options to the stand-in in the third person, as a watcher does', () => {
+		expect(rumors(SEAT.preparer, false)).toContain('Hide yourself as the source');
+		const t = rumors(SEAT.standIn, true);
+		expect(t).toContain('The source of the rumor is hidden');
+		expect(t).not.toContain('Hide yourself');
+	});
+});
+
+describe('Chronicle Histories, who wraps the scene', () => {
+	const chronicle = (seat: Seat, demand: boolean) =>
+		panel(ChronicleHistoriesPanel, 'chronicle_histories', {
+			chronicle_histories: { invoke_phase_closed: true, make_budget: 1, make_choices_done: 1 },
+		}, seat, { demand, ...made('make') });
+
+	it('names the stand-in as the one who wraps it, to everyone else', () => {
+		for (const seat of [SEAT.preparer, SEAT.keeper, SEAT.other] as const) {
+			const t = chronicle(seat, true);
+			expect(t).toContain(`The scene stays open until ${NAME[SEAT.standIn]} wraps it.`);
+			expect(t).not.toContain('Wrap the scene');
+		}
+	});
+
+	it('gives the stand-in the button, not a line about themself', () => {
+		const t = chronicle(SEAT.standIn, true);
+		expect(t).toContain('Wrap the scene');
+		expect(t).not.toContain('wraps it.');
+	});
+
+	it('names the preparer when nobody stands in', () => {
+		expect(chronicle(SEAT.other, false)).toContain(`The scene stays open until ${NAME[SEAT.preparer]} wraps it.`);
+	});
+});
+
+describe('Make Introductions, who settles the newcomers', () => {
+	const intros = (seat: Seat, demand: boolean) =>
+		panel(MakeIntroductionsPanel, 'make_introductions', {
+			make_introductions: { peer_count: 1, mar_pending: true, drafts: [{ id: 'd1', name: 'Lady Vane' }] },
+			make_mar_choices: [], choice_auto_applied: true,
+		}, seat, { demand, ...made('mar') });
+
+	it('gives the stand-in the fates form and everyone else the greyed list', () => {
+		expect(intros(SEAT.standIn, true)).toContain('Resolve Lady Vane');
+		for (const seat of [SEAT.preparer, SEAT.keeper, SEAT.other] as const) {
+			const t = intros(seat, true);
+			expect(t).toContain('Resolving Lady Vane');
+			expect(t).not.toContain('Resolve Lady Vane');
+		}
+	});
+
+	it('gives the preparer the form when nobody stands in', () => {
+		expect(intros(SEAT.preparer, false)).toContain('Resolve Lady Vane');
 	});
 });

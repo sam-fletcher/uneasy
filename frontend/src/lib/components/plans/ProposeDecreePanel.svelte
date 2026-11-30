@@ -382,7 +382,7 @@
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
 		if (isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim())) {
-			resError = 'Name the resource your decree creates, with one marginalia.';
+			resError = `Name the resource ${isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`;
 			return;
 		}
 		enactBusy = true; resError = '';

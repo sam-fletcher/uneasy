@@ -20,6 +20,7 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import FormField from '../FormField.svelte';
+	import ShareHint from './ShareHint.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { clStateOf, type Seats } from './shared';
@@ -78,11 +79,14 @@
 	// Destruction warning: tearing a peer's last intact marginalia destroys it.
 	const shareBreakWarn = $derived(destructionWarning(partnerMeetingPeer));
 
-	// take_gift's hint ends open: the template adds who receives the gift (`seats.giftRecipientID`),
-	// which is the keep_assets winner, not always the chooser.
+	// Three hints name who gets the pick's benefit, so the template finishes them: the one who
+	// learns a secret, banks the die or receives the gift. The server keys all three on the SEAT the
+	// pick is made for (`choice.PlayerID`), not on who is typing, so a stand-in filling the
+	// preparer's seat gets none of them: the preparer learns and banks, and a keep_assets winner
+	// receives the gift (`seats.giftRecipientID`).
 	const SHARE_OPTIONS: { key: string; label: string; hint: string }[] = [
 		{ key: 'look_at_secret',   label: "Look at partner's secrets",
-			hint: "Pick one of their assets — you'll learn its secrets." },
+			hint: "Pick one of their assets" },
 		{ key: 'update_peer',      label: "Update partner's meeting peer",
 			hint: '' },
 		{ key: 'break_peer',       label: "Break partner's meeting peer",
@@ -90,7 +94,7 @@
 		{ key: 'take_gift',        label: 'Take a gift from partner',
 			hint: "Pick one of their non-peer assets" },
 		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die",
-			hint: "Pick one of their assets; you bank a die for a future roll." },
+			hint: "Pick one of their assets" },
 	];
 	// look / take_gift / leverage pick a partner asset from a list; update_peer /
 	// break_peer have a FIXED target (the meeting peer) so they show no asset
@@ -197,8 +201,8 @@
 			{#if shareChoiceKey}
 				{@const activeOpt = SHARE_OPTIONS.find(o => o.key === shareChoiceKey)}
 				{#if activeOpt}
-					<p class="choices-note muted">{activeOpt.hint}{#if shareChoiceKey === 'take_gift'}{' '}— it transfers to
-						{#if seats.giftRecipientID === currentPlayerID}you{:else}<PlayerName {players} id={seats.giftRecipientID} />{/if}.{/if}</p>
+					<ShareHint optionKey={activeOpt.key} base={activeOpt.hint} {players} {currentPlayerID}
+						seatID={activeShareSeat} giftRecipientID={seats.giftRecipientID} />
 				{/if}
 			{/if}
 		</FormField>
