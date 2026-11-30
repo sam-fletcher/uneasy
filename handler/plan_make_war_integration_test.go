@@ -494,7 +494,7 @@ func mustWarID(t *testing.T, h *planLifecycle, planID int64) int64 {
 // row (it used to keep naming them until the row was advanced by hand).
 //
 // The second claim is inserted directly: seating a third combatant would mean
-// a late join and its entry payment, which is not what is under test.
+// a join and its payment, which is not what is under test.
 func TestMakeWarHTTP_SurrenderClaimsShareOneAsset_LaterClaimDropsOutOfRowState(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
@@ -630,7 +630,7 @@ func TestMakeWarHTTP_ContinuingWar_NoCostAgainstSurrenderedOpponent(t *testing.T
 	var allyJoinedAndSurrendered bool
 	for _, p := range parts {
 		if p.PlayerID == enemyAlly {
-			allyJoinedAndSurrendered = p.EntryPaymentComplete && p.SurrenderedAtRow != nil
+			allyJoinedAndSurrendered = p.SurrenderedAtRow != nil
 		}
 	}
 	require.True(t, allyJoinedAndSurrendered, "enemy ally must be joined and surrendered")

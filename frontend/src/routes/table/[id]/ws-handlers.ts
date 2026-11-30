@@ -567,7 +567,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.WarBattleCostPaid:
 		case EventTypes.WarPlayerSurrendered:
 		case EventTypes.WarAssetSeized:
-		case EventTypes.WarEntryCompleted:
 		case EventTypes.WarPeaceProposed:
 		case EventTypes.WarPeaceVote:
 		case EventTypes.WarEnded: {

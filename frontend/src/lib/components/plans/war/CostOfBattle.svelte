@@ -1,15 +1,14 @@
 <!-- MakeWar/CostOfBattle.svelte
   What is to pay this row (every payer and the opponent each payment is against,
-  in the order they pay), the active payer's picker, and the late-joiner entry-payment
-  picker. All three are tied to the same refresh cycle and `BattleCostForm`
-  sub-component. Whose turn it is to pay is the open step's heading, drawn by
+  in the order they pay) and the active payer's picker, tied to the same refresh
+  cycle and the `BattleCostForm` sub-component. A player joining a war pays through
+  WarStatus's join, not here: joining and paying are one action. Whose turn it is to pay is the open step's heading, drawn by
   the page, so it is not repeated here.
 -->
 <script lang="ts">
-	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import {
-		payBattleCost, payWarEntry, proposePeace,
+		payBattleCost, proposePeace,
 		type Asset, type Player, type WarStateResponse, type WarParticipantInfo,
 	} from '$lib/api';
 	import EndsNote from '../shared/EndsNote.svelte';
@@ -27,7 +26,7 @@
 		myPart: WarParticipantInfo | null;
 		amFullParticipant: boolean;
 		/** In a war's sheet while the play area is settling this war: leave what is
-		 *  still to pay and the payer's form there, and keep only the late joiner's entry. */
+		 *  still to pay and the payer's form there. */
 		settledInPlay?: boolean;
 		onChanged: () => Promise<void> | void;
 		setError: (msg: string) => void;
@@ -49,20 +48,6 @@
 			.filter(c => c.payer_id === currentPlayerID)
 			.map(c => c.opponent_id),
 	);
-
-	const entryOpponentsOutstanding = $derived.by<number[]>(() => {
-		if (myPart == null || myPart.entry_payment_complete) return [];
-		const mySide = myPart.side;
-		const opponents = war.participants
-			.filter(p => p.entry_payment_complete && p.surrendered_at_row == null && p.side !== mySide)
-			.map(p => p.player_id);
-		const paid = new Set(
-			war.battle_costs
-				.filter(bc => bc.is_entry && bc.payer_id === currentPlayerID)
-				.map(bc => bc.opponent_id),
-		);
-		return opponents.filter(id => !paid.has(id));
-	});
 
 	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
 	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
@@ -91,27 +76,6 @@
 		}
 	}
 
-	async function handleEntrySubmit(s: BattleSubmission) {
-		if (s.kind !== 'battle') return;
-		setError('');
-		try {
-			if (s.choice === 'break_asset') {
-				await payWarEntry(planID, {
-					opponent_id: s.opponent_id, choice: 'break_asset',
-					marginalia_id: s.marginalia_id,
-				});
-			} else {
-				await payWarEntry(planID, {
-					opponent_id: s.opponent_id, choice: 'leverage_two',
-					asset_id_1: s.asset_id_1, asset_id_2: s.asset_id_2,
-				});
-			}
-			await onChanged();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Could not pay entry.');
-			throw e;
-		}
-	}
 </script>
 
 {#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0}
@@ -153,34 +117,6 @@
 			onSubmit={handleCostSubmit}
 		/>
 		<EndsNote text="Play goes on once every battle cost is paid and every surrender's spoils are taken." />
-	</div>
-{/if}
-
-{#if war.status === 'active' && myPart && !myPart.entry_payment_complete}
-	<div class="choices-section">
-		<p class="choices-header">War entry payments</p>
-		{#if entryOpponentsOutstanding.length === 0}
-			<p class="choices-note muted">All entry payments recorded. The server
-				will mark you a full participant momentarily.</p>
-		{:else}
-			<p class="choices-note">
-				You joined this war late. Pay one cost of battle against each
-				existing opposing opponent before you count as a full
-				participant. Outstanding:
-				<PlayerNames {players} ids={entryOpponentsOutstanding} />
-			</p>
-			<BattleCostForm
-				mode="entry"
-				formKey={planID}
-				opponents={entryOpponentsOutstanding}
-				{players}
-				marginaliaAssets={myMarginaliaAssets}
-				unleveraged={myUnleveraged}
-				allowPeace={false}
-				allowSurrender={false}
-				onSubmit={handleEntrySubmit}
-			/>
-		{/if}
 	</div>
 {/if}
 

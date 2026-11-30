@@ -5,7 +5,7 @@
   war's colour, then one line on when the war began and what being in it costs,
   then the panel itself (MakeWarPanel through LazyPlanPanel, so the heavy panel
   is not in the table page's first bundle). Everything the old war drawer held
-  is in the panel: the sides, joining one or staying out, the entry payment, and
+  is in the panel: the sides, joining one or staying out, and
   a cost of battle, a peace vote or a surrender claim if one is open.
 
   The sheet is as wide as the column it opens over and shades only that column,

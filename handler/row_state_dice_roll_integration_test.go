@@ -127,9 +127,6 @@ func TestComputeRowState_AwaitDiceRoll_PreemptsWarGates(t *testing.T) {
 		require.NoError(t, q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
 			WarID: war.ID, PlayerID: p.ID, Side: sides[i], JoinedAtRow: 1,
 		}))
-		require.NoError(t, q.SetWarParticipantEntryComplete(ctx, dbgen.SetWarParticipantEntryCompleteParams{
-			WarID: war.ID, PlayerID: p.ID,
-		}))
 	}
 
 	// Sanity: without an open roll, the battle-cost gate fires as usual.
@@ -289,9 +286,6 @@ func TestComputeRowState_AwaitBattleCost_UnionsAcrossWars(t *testing.T) {
 		for _, p := range []dbgen.Player{declarer, enemy} {
 			require.NoError(t, q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
 				WarID: war.ID, PlayerID: p.ID, Side: sides[p.ID], JoinedAtRow: 1,
-			}))
-			require.NoError(t, q.SetWarParticipantEntryComplete(ctx, dbgen.SetWarParticipantEntryCompleteParams{
-				WarID: war.ID, PlayerID: p.ID,
 			}))
 		}
 		return war

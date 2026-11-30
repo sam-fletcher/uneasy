@@ -6,7 +6,7 @@
   Each war that is planned or under way has one of these at the top of Play,
   because the war goes on across rows after its plan has resolved. Pressing it
   opens that war's panel as a sheet over Play (the sides, joining or staying
-  out, and the entry payment).
+  out, and paying to join in the cost of battle).
 
   Red marks the war: the border, the name and the barbute. The name spells out
   "war", so the red is never the only cue. The fill is the ordinary raised

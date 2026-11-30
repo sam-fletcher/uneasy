@@ -50,20 +50,20 @@ INSERT INTO war_participants (war_id, player_id, side, joined_at_row)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING;
 
--- name: AddWarParticipantPending :exec
--- Late joiners to an already-active war start with entry_payment_complete=FALSE;
--- they must pay one break/leverage per existing opposing opponent before being
--- counted as a full participant.
-INSERT INTO war_participants (
-  war_id, player_id, side, joined_at_row, entry_payment_complete
-)
-VALUES ($1, $2, $3, $4, FALSE)
+-- name: JoinWarParticipant :execrows
+-- A join under way. Rows affected, unlike AddWarParticipant's silent ON CONFLICT:
+-- a second join by the same player inserts nothing, and the caller aborts rather
+-- than charging them twice.
+INSERT INTO war_participants (war_id, player_id, side, joined_at_row)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING;
 
--- name: SetWarParticipantEntryComplete :exec
-UPDATE war_participants
-SET entry_payment_complete = TRUE
-WHERE war_id = $1 AND player_id = $2;
+-- name: LockWarForJoin :one
+-- Serialises a join with every other writer of the war's cost ledger. Inserting a
+-- war_battle_costs or war_participants row takes a KEY SHARE lock on its war, which
+-- conflicts with this FOR UPDATE, so a payment that is mid-flight finishes before the
+-- join reads the ledger, and a payment that starts after waits for the join.
+SELECT id FROM wars WHERE id = $1 FOR UPDATE;
 
 -- name: GetWarParticipant :one
 SELECT * FROM war_participants
@@ -75,11 +75,10 @@ WHERE war_id = $1
 ORDER BY side, player_id;
 
 -- name: ListActiveWarParticipants :many
--- Active participants: joined, entry-paid, and not surrendered.
+-- Active participants: joined and not surrendered.
 SELECT * FROM war_participants
 WHERE war_id = $1
   AND surrendered_at_row IS NULL
-  AND entry_payment_complete = TRUE
 ORDER BY side, player_id;
 
 -- name: SetWarParticipantSurrendered :exec
@@ -154,7 +153,7 @@ JOIN wars w ON w.id = p.war_id
 LEFT JOIN war_peace_votes v ON v.proposal_id = p.id
 LEFT JOIN war_participants wp
   ON wp.war_id = p.war_id AND wp.player_id = v.player_id
- AND wp.surrendered_at_row IS NULL AND wp.entry_payment_complete = TRUE
+ AND wp.surrendered_at_row IS NULL
 WHERE w.game_id = $1 AND p.status = 'accepted'
 GROUP BY p.id, w.origin_plan_id
 ORDER BY p.rev ASC;

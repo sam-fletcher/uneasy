@@ -943,7 +943,6 @@ export interface WarParticipantInfo {
 	side: 1 | 2;
 	joined_at_row: number;
 	surrendered_at_row: number | null;
-	entry_payment_complete: boolean;
 }
 
 export interface WarBattleCostInfo {
@@ -994,6 +993,12 @@ export interface WarStateResponse {
 	outstanding_costs: WarOutstandingCost[];
 	open_proposal: WarPeaceProposalInfo | null;
 	open_claims: WarSurrenderClaimInfo[];
+	/** A player outside the war can join it now: its cost of battle is being paid
+	 *  this row, an open peace proposal included. The server refuses otherwise. */
+	join_open: boolean;
+	/** The row whose cost of battle can next be joined, or null when the record has
+	 *  none left. */
+	next_join_row: number | null;
 }
 
 /** Make War — full war state for the panel (participants, costs, peace, claims). */
@@ -1008,13 +1013,22 @@ export function listWars(gameID: number | string): Promise<{ wars: WarStateRespo
 	return apiFetch(`/tables/${gameID}/wars`);
 }
 
-/** Make War — uninvited player joins a side. Free during the delay reveal;
- * after the war is active, the joiner owes a cost-of-battle entry to every
- * existing opposing participant before counting as fully joined. */
-export function joinWar(planID: number, side: 1 | 2): Promise<PlanEcho> {
+/** How a joiner pays against one opponent: pay-battle-cost's body, without surrender. */
+export type JoinPayment = {
+	opponent_id: number;
+} & (
+	| { choice: 'break_asset'; marginalia_id: number }
+	| { choice: 'leverage_two'; asset_id_1: number; asset_id_2: number }
+);
+
+/** Make War — uninvited player joins a side. Free during the delay vote (no
+ * payments). Once the war is under way it can only be joined in the cost of battle
+ * (`WarStateResponse.join_open`), and joining is paying: one payment against each
+ * opposing participant who hasn't surrendered, in the same request. */
+export function joinWar(planID: number, side: 1 | 2, payments: JoinPayment[] = []): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/join-war`, {
 		method: 'POST',
-		body: JSON.stringify({ side }),
+		body: JSON.stringify({ side, payments }),
 	});
 }
 
@@ -1032,23 +1046,6 @@ export function payBattleCost(
 	}
 ): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/pay-battle-cost`, {
-		method: 'POST',
-		body: JSON.stringify(body),
-	});
-}
-
-/** Make War — late joiner pays cost of battle entry to one existing opponent. */
-export function payWarEntry(
-	planID: number,
-	body: {
-		opponent_id: number;
-		choice: 'break_asset' | 'leverage_two';
-		marginalia_id?: number;
-		asset_id_1?: number;
-		asset_id_2?: number;
-	}
-): Promise<PlanEcho> {
-	return apiFetch(`/plans/${planID}/pay-war-entry`, {
 		method: 'POST',
 		body: JSON.stringify(body),
 	});

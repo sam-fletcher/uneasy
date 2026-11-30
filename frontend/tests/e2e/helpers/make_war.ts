@@ -23,7 +23,6 @@ export interface WarParticipant {
 	player_id: number;
 	side: 1 | 2;
 	surrendered_at_row: number | null;
-	entry_payment_complete: boolean;
 }
 export interface WarState {
 	status: 'active' | 'ended';
@@ -33,6 +32,8 @@ export interface WarState {
 	outstanding_costs: { payer_id: number; opponent_id: number }[];
 	open_proposal: { id: number; proposer_id: number; terms: string } | null;
 	open_claims: { id: number; claimant_id: number; surrendered_id: number }[];
+	join_open: boolean;
+	next_join_row: number | null;
 }
 export interface ApiAsset {
 	id: number;
@@ -106,8 +107,9 @@ export async function declareWar(g: WarGame, enemies: Who[] = ['bob']) {
 	g.revealID = rd.make_war.delay_reveal_id;
 }
 
-export async function joinWar(g: WarGame, who: Who, side: 1 | 2) {
-	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/join-war`, { data: { side } });
+/** Join a side. In the delay vote that is free; in the cost of battle `payments` are the entry. */
+export async function joinWar(g: WarGame, who: Who, side: 1 | 2, payments: Record<string, unknown>[] = []) {
+	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/join-war`, { data: { side, payments } });
 	expect(res.status(), `join-war failed: ${await res.text()}`).toBe(200);
 }
 

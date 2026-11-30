@@ -26,14 +26,20 @@ const ended = {
 	end_reason: 'surrender',
 	ended_at_row: 4,
 	participants: [
-		{ player_id: 1, side: 1, entry_payment_complete: true, surrendered_at_row: null },
-		{ player_id: 2, side: 2, entry_payment_complete: true, surrendered_at_row: 4 },
+		{ player_id: 1, side: 1, surrendered_at_row: null },
+		{ player_id: 2, side: 2, surrendered_at_row: 4 },
 	],
 	outstanding_costs: [],
 	open_claims: [{ id: 1, surrendered_id: 2, claimant_id: 1 }],
+	join_open: false,
+	next_join_row: 5,
 } as unknown as WarStateResponse;
 
-const active = { ...ended, status: 'active', end_reason: null, ended_at_row: null, open_claims: [] } as unknown as WarStateResponse;
+// In the cost of battle, where a war under way can be joined; `between` is the same war outside it.
+const active = {
+	...ended, status: 'active', end_reason: null, ended_at_row: null, open_claims: [], join_open: true,
+} as unknown as WarStateResponse;
+const between = { ...active, join_open: false } as unknown as WarStateResponse;
 
 const noop = () => {};
 const props = (currentPlayerID: number | null, war = ended, over: Record<string, unknown> = {}) => ({
@@ -79,16 +85,13 @@ describe('the sides, named after their leaders', () => {
 		expect(body).not.toMatch(/Side \d|Declarer|Enemies/);
 	});
 
-	it('draws each member with their shape and says what is still owed in words', () => {
-		const joining = {
+	it('draws each member with their shape, and no one is half in', () => {
+		const three = {
 			...active,
-			participants: [
-				...active.participants,
-				{ player_id: 3, side: 1, entry_payment_complete: false, surrendered_at_row: null },
-			],
+			participants: [...active.participants, { player_id: 3, side: 1, surrendered_at_row: null }],
 		} as unknown as WarStateResponse;
-		const { body } = render(WarStatus, { props: props(1, joining) });
-		expect(body).toContain('joining, entry to pay');
+		const { body } = render(WarStatus, { props: props(1, three) });
+		expect(body).not.toContain('entry to pay');
 		expect(body.match(/class="player-shape/g)?.length).toBe(3);
 	});
 
@@ -109,6 +112,15 @@ describe('the way in, for someone outside the war', () => {
 		expect(body).not.toContain('aria-pressed="true"');
 		expect(body).toMatch(/<button[^>]*\bdisabled\b[^>]*>Choose an option<\/button>/);
 		expect(body).not.toContain('entry payment');
+	});
+
+	it('has no payment in the delay vote, where joining is free', () => {
+		const { body } = render(WarStatus, { props: props(3, between, { begun: false }) });
+		// The chips are live (the war has no row, so there is no cost step to wait for)
+		// and no line says when; the wording of the free join is warText's (see its tests).
+		expect(body).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>(?:<!---->)?\s*Join Ana/);
+		expect(body).not.toContain('You can join at the start of row');
+		expect(body).not.toContain('How you pay');
 	});
 
 	it('does not offer Join Side 1 any more', () => {
@@ -138,5 +150,40 @@ describe('WarStatus: "What can happen"', () => {
 
 	it('is gone once the war has ended', () => {
 		expect(render(WarStatus, { props: props(3) }).body).not.toContain('What can happen');
+	});
+});
+
+// A war under way is joined only in the cost of battle (owner, 2026-11-30). Outside it the
+// two Join chips are faint and a line names the row; Stay out stays live.
+describe('the way in, outside the cost of battle', () => {
+	const chipFor = (body: string, label: string) =>
+		new RegExp(`<button[^>]*>(?:<!---->)?\\s*${label}\\s*(?:<!---->)?</button>`).exec(body)?.[0] ?? '';
+
+	it('greys the Join chips, keeps Stay out live, and names the row', () => {
+		const { body } = render(WarStatus, { props: props(3, between) });
+		expect(chipFor(body, 'Join Ana')).toMatch(/\bdisabled\b/);
+		expect(chipFor(body, 'Join Ben')).toMatch(/\bdisabled\b/);
+		expect(chipFor(body, 'Stay out')).not.toMatch(/\bdisabled\b/);
+		const said = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+		expect(said).toContain('You can join at the start of row 5, when the cost of battle is next paid.');
+		expect(said).toContain('one payment against each opponent');
+	});
+
+	it('has no join button and no payment form', () => {
+		const { body } = render(WarStatus, { props: props(3, between) });
+		expect(body).not.toContain('Choose an option');
+		expect(body).not.toContain('How you pay');
+	});
+
+	it('is live in the cost of battle: the chips can be pressed', () => {
+		const { body } = render(WarStatus, { props: props(3, active) });
+		expect(chipFor(body, 'Join Ana')).not.toMatch(/\bdisabled\b/);
+		expect(chipFor(body, 'Join Ben')).not.toMatch(/\bdisabled\b/);
+		expect(body).not.toContain('You can join at the start of row');
+	});
+
+	it('leaves the way in to the play area while the sheet points there', () => {
+		const { body } = render(WarStatus, { props: props(3, active, { settledInPlay: true }) });
+		expect(body).not.toContain('You’re not in this war');
 	});
 });

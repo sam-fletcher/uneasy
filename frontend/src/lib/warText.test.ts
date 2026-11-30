@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan, Player, WarStateResponse } from '$lib/api';
 import {
-	entryOpponents, joinChoices, nameList, sideLeader, warLede, warLeaders, warName, warStatusWord,
+	joinChoices, joinClosedLine, joinOpponents, joinPaymentsClash, nameList, sideLeader, warLede, warLeaders, warName, warStatusWord,
 } from './warText';
 
 // The war band and the war's panel say the same few things in many places, so
@@ -25,12 +25,12 @@ const plan = (over: Partial<Plan> = {}, enemies: number[] = [2]) => ({
 }) as Plan;
 
 const part = (player_id: number, side: 1 | 2, over: Record<string, unknown> = {}) => ({
-	player_id, side, joined_at_row: 1, surrendered_at_row: null, entry_payment_complete: true, ...over,
+	player_id, side, joined_at_row: 1, surrendered_at_row: null, ...over,
 });
 const war = (participants: ReturnType<typeof part>[], over: Partial<WarStateResponse> = {}) => ({
 	war_id: 1, origin_plan_id: 9, status: 'active', started_at_row: 4, ended_at_row: null,
 	end_reason: null, current_row: 5, participants, battle_costs: [], outstanding_costs: [],
-	open_proposal: null, open_claims: [], ...over,
+	open_proposal: null, open_claims: [], join_open: true, next_join_row: 6, ...over,
 }) as unknown as WarStateResponse;
 
 describe('a war is named for its declarer and the first player they named', () => {
@@ -80,21 +80,56 @@ describe('where the war stands', () => {
 	});
 });
 
-describe('the entry cost', () => {
-	it('is owed to every opposing participant who is fully in and has not surrendered', () => {
-		const w = war([
-			part(1, 1), part(2, 2), part(3, 2, { surrendered_at_row: 5 }),
-			part(4, 2, { entry_payment_complete: false }),
-		]);
-		expect(entryOpponents(w, 1)).toEqual([2]);
+describe('the cost of joining', () => {
+	it('is a payment against every opposing participant who has not surrendered', () => {
+		const w = war([part(1, 1), part(2, 2), part(3, 2, { surrendered_at_row: 5 }), part(4, 2)]);
+		expect(joinOpponents(w, 1)).toEqual([2, 4]);
 		// From side 2, the opponents are side 1's.
-		expect(entryOpponents(w, 2)).toEqual([1]);
+		expect(joinOpponents(w, 2)).toEqual([1]);
 	});
 
 	it('lists names in words', () => {
 		expect(nameList(['Wren'])).toBe('Wren');
 		expect(nameList(['Wren', 'Mira'])).toBe('Wren and Mira');
 		expect(nameList(['Wren', 'Mira', 'Ash'])).toBe('Wren, Mira and Ash');
+	});
+});
+
+describe('the line when a war under way cannot be joined now', () => {
+	it('names the row, from the server, and what joining then costs', () => {
+		expect(joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: 6 }))).toBe(
+			'You can join at the start of row 6, when the cost of battle is next paid. '
+			+ 'Joining then is that row’s cost: one payment against each opponent.');
+	});
+
+	it('says the step is shut for the moment when something comes first in a row that still owes', () => {
+		const line = joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: 5, current_row: 5 }));
+		expect(line).toContain('once what comes first this row is settled');
+		expect(line).not.toContain('start of row');
+	});
+
+	it('says so when the record has no later row', () => {
+		const line = joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: null }));
+		expect(line).toContain('can’t be joined any more');
+		expect(line).not.toContain('start of row');
+	});
+});
+
+describe('payments that ask for the same thing twice', () => {
+	const brk = (opponent_id: number, marginalia_id: number) =>
+		({ kind: 'battle', opponent_id, choice: 'break_asset', marginalia_id, surrender: false }) as const;
+	const lev = (opponent_id: number, asset_id_1: number, asset_id_2: number) =>
+		({ kind: 'battle', opponent_id, choice: 'leverage_two', asset_id_1, asset_id_2, surrender: false }) as const;
+
+	it('clash on one note torn for two opponents, or one asset leveraged for two', () => {
+		expect(joinPaymentsClash([brk(2, 7), brk(3, 7)])).toBe(true);
+		expect(joinPaymentsClash([lev(2, 1, 2), lev(3, 2, 3)])).toBe(true);
+	});
+
+	it('do not clash when each is its own', () => {
+		expect(joinPaymentsClash([brk(2, 7), brk(3, 8)])).toBe(false);
+		expect(joinPaymentsClash([lev(2, 1, 2), lev(3, 3, 4), brk(4, 7)])).toBe(false);
+		expect(joinPaymentsClash([brk(2, 7), null])).toBe(false);
 	});
 });
 
@@ -114,25 +149,25 @@ describe('the three choices a bystander has', () => {
 		}
 	});
 
-	it('price the entry in the opponents already in, per side, once the war has begun', () => {
+	it('price joining as this row’s cost against the opponents already in, per side, once the war has begun', () => {
 		const [join1, join2] = joinChoices(w, plan(), players, true);
-		expect(join1.cost).toContain('now Wren: break one of your assets, or leverage two');
-		expect(join2.cost).toContain('now otto: break one of your assets, or leverage two');
+		expect(join1.cost).toContain('Joining now is this row’s cost of battle, paid against each opponent: now Wren.');
+		expect(join2.cost).toContain('now otto.');
 		for (const x of [join1, join2]) expect(x.cost).toContain('pay the cost of battle each time the record advances');
 	});
 
 	it('name every opponent when there are several, and skip one who has surrendered', () => {
 		const many = war([part(1, 1), part(2, 2), part(3, 2), part(4, 2, { surrendered_at_row: 5 })]);
-		expect(joinChoices(many, plan(), players, true)[0].cost).toContain('now Wren and Mira:');
+		expect(joinChoices(many, plan(), players, true)[0].cost).toContain('now Wren and Mira.');
 	});
 
 	it('say joining is free while the delay is still being voted', () => {
 		const [join1] = joinChoices(w, plan({ row_number: null }), players, false);
 		expect(join1.cost).toContain('free while the war’s delay is still being voted');
-		expect(join1.cost).not.toContain('entry payment');
+		expect(join1.cost).not.toContain('cost of battle, paid');
 		// ...and once the vote has closed, a war that is only planned already charges.
 		const [planned] = joinChoices(w, plan({ status: 'pending', row_number: 7 }), players, true);
-		expect(planned.cost).toContain('entry payment');
+		expect(planned.cost).toContain('this row’s cost of battle');
 		expect(planned.cost).not.toContain('free');
 	});
 

@@ -20,11 +20,11 @@ package handler
 //
 // Extra routes:
 //
-//	POST /api/plans/:planId/join-war           — non-preparer joins a side.
+//	POST /api/plans/:planId/join-war           — non-preparer joins a side (and,
+//	                                              once war is under way, pays that
+//	                                              row's cost in the same request).
 //	POST /api/plans/:planId/pay-battle-cost    — pay one opponent's cost
 //	                                              (optional surrender modifier).
-//	POST /api/plans/:planId/pay-war-entry      — late joiner pays one
-//	                                              existing opponent's cost.
 //	POST /api/plans/:planId/take-surrender-asset — claim one asset from a
 //	                                              surrendered opposing player.
 //	POST /api/plans/:planId/propose-peace      — open a peace proposal.
@@ -32,7 +32,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -249,7 +248,6 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"join-war":             mwJoinHandler(deps),
 		"pay-battle-cost":      mwPayBattleCostHandler(deps),
-		"pay-war-entry":        mwPayWarEntryHandler(deps),
 		"take-surrender-asset": mwTakeSurrenderAssetHandler(deps),
 		"propose-peace":        mwProposePeaceHandler(deps),
 		"vote-peace":           mwVotePeaceHandler(deps),
@@ -312,113 +310,6 @@ func mwLoadWar(
 		return dbgen.War{}, false
 	}
 	return war, true
-}
-
-// ── join-war ─────────────────────────────────────────────────────────────────
-//
-// A non-enrolled player joins a side. Allowed free-of-charge while the
-// delay reveal is still open (declaration phase). Once the reveal has
-// completed (war is active) joiners are still admitted here but must
-// complete the full cost-of-battle sequence (one payment per opposing
-// opponent) before they are counted as an active participant for peace
-// voting — that gating lives in the peace-voting endpoint.
-func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanAccess(w, r, deps.Q)
-		if !ok {
-			return
-		}
-		if !requirePlanType(w, plan, model.PlanMakeWar) {
-			return
-		}
-		var body struct {
-			Side int16 `json:"side"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		if body.Side != gamepkg.WarSideDeclarer && body.Side != gamepkg.WarSideEnemy {
-			respondErr(w, http.StatusBadRequest, "side must be 1 or 2")
-			return
-		}
-
-		ctx := r.Context()
-		war, ok := mwLoadWar(ctx, w, deps.Q, plan)
-		if !ok {
-			return
-		}
-		if _, err := deps.Q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{
-			WarID: war.ID, PlayerID: player.ID,
-		}); err == nil {
-			respondErr(w, http.StatusConflict, "you are already a participant in this war")
-			return
-		}
-
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-
-		// If the delay reveal is still open, joiners are free — they reveal with
-		// everyone else and count as full participants. Once the reveal closes
-		// (war becomes active) joiners must pay a full cost of battle against
-		// every existing opposing opponent before becoming active themselves.
-		resData := loadResolutionData(plan.ResolutionData)
-		mw := resData.EnsureMakeWar()
-		revealOpen := false
-		if mw.DelayRevealID != nil {
-			reveal, err := deps.Q.GetSimultaneousReveal(ctx, *mw.DelayRevealID)
-			if err == nil && !reveal.IsComplete {
-				revealOpen = true
-			}
-		}
-
-		if revealOpen {
-			if err := deps.Q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
-				WarID:       war.ID,
-				PlayerID:    player.ID,
-				Side:        body.Side,
-				JoinedAtRow: game.CurrentRow,
-			}); err != nil {
-				respondInternalErr(w, r, "could not join war", err)
-				return
-			}
-			_ = deps.Q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
-				RevealID: *mw.DelayRevealID,
-				PlayerID: player.ID,
-			})
-		} else {
-			if err := deps.Q.AddWarParticipantPending(ctx, dbgen.AddWarParticipantPendingParams{
-				WarID:       war.ID,
-				PlayerID:    player.ID,
-				Side:        body.Side,
-				JoinedAtRow: game.CurrentRow,
-			}); err != nil {
-				respondInternalErr(w, r, "could not join war", err)
-				return
-			}
-		}
-
-		// A joiner changes who the table waits on (a vote participant during the
-		// delay reveal, an entry payer after it), and the war panel's sides. The
-		// participants are not in resolution_data, so note the change by hand.
-		notePlanChanged(ctx, plan.ID)
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
-			WarID: war.ID, PlayerID: player.ID, Side: body.Side,
-		})
-		joinNote := ""
-		if !revealOpen {
-			joinNote = " (must pay the cost of battle to become active)"
-		}
-		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-			"%s joined the war on %s' side%s.",
-			playerMark(player.ID, player.DisplayName), mwSideLabel(body.Side), joinNote))
-		respond(w, http.StatusOK, map[string]any{
-			"war_id": war.ID, "player_id": player.ID, "side": body.Side,
-		})
-	}
 }
 
 // ── applyMakeWarDelayResult ──────────────────────────────────────────────────

@@ -129,7 +129,7 @@
 	const amParticipant = $derived(myPart != null);
 	const amSurrendered = $derived(myPart?.surrendered_at_row != null);
 	const amFullParticipant = $derived(
-		myPart != null && myPart.entry_payment_complete && !amSurrendered,
+		myPart != null && !amSurrendered,
 	);
 
 	const proposal = $derived(war?.open_proposal ?? null);
@@ -248,9 +248,11 @@
 				{war}
 				{plan}
 				{players}
+				{assets}
 				{currentPlayerID}
 				{amParticipant}
 				begun={plan.row_number != null}
+				settledInPlay={pointToPlay}
 				onChanged={refreshWar}
 				setError={setActionError}
 			/>

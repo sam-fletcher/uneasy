@@ -1084,6 +1084,17 @@ func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleS
 	return items, nil
 }
 
+const lockAssetsByOwner = `-- name: LockAssetsByOwner :exec
+SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE
+`
+
+// Holds a player's assets still while a transaction validates and then spends them
+// (a joiner's payments in Make War), so what was checked is what is changed.
+func (q *Queries) LockAssetsByOwner(ctx context.Context, ownerID int64) error {
+	_, err := q.db.Exec(ctx, lockAssetsByOwner, ownerID)
+	return err
+}
+
 const refreshAllAssets = `-- name: RefreshAllAssets :exec
 UPDATE assets SET is_leveraged = FALSE WHERE game_id = $1
 `

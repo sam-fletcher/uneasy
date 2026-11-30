@@ -946,8 +946,14 @@ choices read "Join otto", "Join Wren" and "Stay out".
 of that pick shows under the chips, and the single main button, labelled with what it
 will do ("Join otto’s side"), sends it. The button is greyed out until something is
 picked. The chips take no meaning colour, and the cost is ordinary secondary text. A
-side's members are plain lines of shape and name, with any payment still due in words ("joining,
-entry to pay").
+side's members are plain lines of shape and name.
+
+**A war under way is joined only in the cost of battle, and joining is paying it** (owner,
+2026-11-30). In that step the pick draws one payment per opponent ("How you pay against bob",
+the cost step's own `BattleCostForm`, with no button of its own) and the one main button joins
+and pays; there is no "joining, entry to pay" stage. At any other time the two Join chips are
+greyed out (a disabled chip), Stay out stays live, and one line names the row it can next be done.
+In the delay vote joining is free and has no payment.
 
 **Controls on the sheet take the raised-twice fill**, since the sheet is itself a raised
 surface (`WarSheet` sets this for the chips and secondary buttons inside it).
