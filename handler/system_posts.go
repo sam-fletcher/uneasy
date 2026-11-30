@@ -633,26 +633,12 @@ func EmitRollSkipLeverage(
 		map[string]any{"roll_id": roll.ID})
 }
 
-func EmitAssetRefreshed(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	gameID int64,
-	asset dbgen.Asset,
-	rowNumber *int16,
-) {
-	EmitSystemPost(ctx, q, manager, gameID, "asset.refreshed",
-		model.SeverityMinor,
-		fmt.Sprintf("%s refreshed.", assetMark(asset.Name)),
-		rowNumber, nil, nil,
-		map[string]any{"asset_id": asset.ID})
-}
-
 // EmitAssetsRefreshedBatch writes one combined Default post for the focus
 // player's step-5 batch refresh ("Sam refreshed A, B, and C.") in place of a
 // per-asset Minor burst — a turn action deserves one visible line, not up to
-// 13 bare "refreshed." lines (Chat Overhaul Phase 1f). Any other refresh
-// call site (the single-asset manual endpoint) keeps EmitAssetRefreshed.
+// 13 bare "refreshed." lines (Chat Overhaul Phase 1f). It is the only
+// per-turn refresh line; the Shake-Up's opening refresh is written by
+// EmitShakeUpBegan instead.
 func EmitAssetsRefreshedBatch(
 	ctx context.Context,
 	q *dbgen.Queries,

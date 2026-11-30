@@ -78,7 +78,7 @@ test("your retinue: pieces, the at-risk count, 'Leveraged' in words, and 44px co
 		const list = assets.assets ?? (assets as unknown as { id: number; asset_type: string; owner_id: number }[]);
 		const mine = g.players.find((p) => p.display_name === 'ret_alice')!.id;
 		const holding = list.find((a) => a.owner_id === mine && a.asset_type === 'holding')!;
-		expect((await ctx.request.post(`/api/assets/${holding.id}/leverage`)).ok()).toBeTruthy();
+		expect((await ctx.request.post(`/api/dev/assets/${holding.id}/leverage`)).ok()).toBeTruthy();
 
 		const sheet = await openRetinue(page, 'ret_alice');
 		await expect(sheet.locator('.sheet-title')).toContainText('Your Retinue');
@@ -152,7 +152,7 @@ test('a selected card is a bright gold border and a tick, with no fill, and does
 		// replacement choice: a picker of selectable cards.
 		const api = ctx.request;
 		for (const name of ['Captain Vell', 'Lady Merrow']) {
-			const res = await api.post(`/api/tables/${g.game_id}/assets`, {
+			const res = await api.post(`/api/dev/tables/${g.game_id}/assets`, {
 				data: { name, asset_type: 'peer', marginalia: ['Keeps the harbour ledgers.'] },
 			});
 			expect(res.ok(), `create ${name}`).toBeTruthy();

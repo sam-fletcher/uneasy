@@ -386,6 +386,8 @@ func setupRouter(
 				r.Post("/dev/take-asset", handler.DevTakeAsset(store, manager))
 				r.Post("/dev/tear-marginalia", handler.DevTearMarginalia(store, manager))
 				r.Post("/dev/delete-game", handler.DevDeleteGame(store))
+				r.Post("/dev/tables/{id}/assets", handler.DevCreateAsset(store, manager))
+				r.Post("/dev/assets/{assetId}/leverage", handler.DevLeverageAsset(store, manager))
 			} else {
 				logger.Info("dev routes are OFF")
 			}
@@ -435,19 +437,16 @@ func setupRouter(
 			r.Post("/tables/{id}/prologue/done", handler.SetPrologueDone(store, manager))
 			r.Post("/tables/{id}/prologue/closing-ready", handler.ClosingReady(store, manager))
 
-			// Assets (list + create on the table; per-asset actions by asset ID)
+			// Assets (list on the table; per-asset actions by asset ID)
 			r.Get("/tables/{id}/assets", handler.ListAssets(store))
 			r.Get("/tables/{id}/asset-suggestions", handler.GetAssetSuggestions(store))
 			r.Get("/tables/{id}/secrets/visible", handler.ListVisibleSecretsForGame(store))
-			r.Post("/tables/{id}/assets", handler.CreateAsset(store, manager))
 			r.Post("/tables/{id}/replace-main-character", handler.ReplaceMainCharacterWithNewPeer(store, manager))
 
 			r.Route("/assets/{assetId}", func(r chi.Router) {
 				r.Put("/", handler.UpdateAsset(store, manager))
 				r.Post("/marginalia", handler.AddMarginalia(store, manager))
 				r.Put("/marginalia/{pos}", handler.UpdateMarginalia(store, manager))
-				r.Post("/leverage", handler.LeverageAsset(store, manager))
-				r.Post("/refresh", handler.RefreshAsset(store, manager))
 				r.Post("/secrets", handler.WriteSecret(store, manager))
 				r.Get("/secrets", handler.GetSecrets(store))
 			})

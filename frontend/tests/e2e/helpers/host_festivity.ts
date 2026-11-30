@@ -216,7 +216,7 @@ export async function mainCharacter(g: HFGame, who: Name): Promise<TestAsset> {
 
 /** A named peer for `who`, with the given marginalia (a new asset takes exactly one; the rest are added). */
 export async function addPeer(g: HFGame, who: Name, name: string, marginalia: string[]): Promise<number> {
-	const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/assets`, {
+	const res = await g.ctx[who].request.post(`/api/dev/tables/${g.gameID}/assets`, {
 		data: { asset_type: 'peer', name, is_main_character: false, marginalia: [marginalia[0]] },
 	});
 	expect(res.ok(), `create peer failed: ${await res.text()}`).toBeTruthy();

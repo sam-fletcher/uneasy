@@ -54,7 +54,7 @@ func newLengthCapHarness(t *testing.T) *lengthCapHarness {
 
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/assets", CreateAsset(store, manager))
+	r.Post("/api/dev/tables/{id}/assets", DevCreateAsset(store, manager))
 	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
 	r.Route("/api/assets/{assetId}", func(rr chi.Router) {
 		rr.Post("/marginalia", AddMarginalia(store, manager))
@@ -90,12 +90,18 @@ func (h *lengthCapHarness) tablePath(suffix string) string {
 	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + suffix
 }
 
+// devTablePath is the dev fixture route family (/api/dev/tables/{id}/...),
+// used for asset creation, which the player-facing API no longer serves.
+func (h *lengthCapHarness) devTablePath(suffix string) string {
+	return "/api/dev/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + suffix
+}
+
 // TestCreateAsset_RejectsOverlongName spot-checks the maxAssetNameLen (50)
 // tier via the asset-creation route.
 func TestCreateAsset_RejectsOverlongName(t *testing.T) {
 	h := newLengthCapHarness(t)
 
-	code, out := h.do(http.MethodPost, h.tablePath("/assets"), map[string]any{
+	code, out := h.do(http.MethodPost, h.devTablePath("/assets"), map[string]any{
 		"asset_type": "peer",
 		"name":       strings.Repeat("a", maxAssetNameLen+1),
 		"marginalia": []string{"a trait"},
@@ -103,7 +109,7 @@ func TestCreateAsset_RejectsOverlongName(t *testing.T) {
 	require.Equalf(t, http.StatusBadRequest, code, "overlong name rejected: %v", out)
 	require.Contains(t, out["error"], "name")
 
-	code, out = h.do(http.MethodPost, h.tablePath("/assets"), map[string]any{
+	code, out = h.do(http.MethodPost, h.devTablePath("/assets"), map[string]any{
 		"asset_type": "peer",
 		"name":       strings.Repeat("a", maxAssetNameLen),
 		"marginalia": []string{"a trait"},
@@ -116,7 +122,7 @@ func TestCreateAsset_RejectsOverlongName(t *testing.T) {
 func TestAddMarginalia_RejectsOverlongText(t *testing.T) {
 	h := newLengthCapHarness(t)
 
-	_, assetOut := h.do(http.MethodPost, h.tablePath("/assets"), map[string]any{
+	_, assetOut := h.do(http.MethodPost, h.devTablePath("/assets"), map[string]any{
 		"asset_type": "peer", "name": "Ally", "marginalia": []string{"a trait"},
 	})
 	assetID := int64(assetOut["asset"].(map[string]any)["id"].(float64))
@@ -133,7 +139,7 @@ func TestAddMarginalia_RejectsOverlongText(t *testing.T) {
 func TestWriteSecret_RejectsOverlongText(t *testing.T) {
 	h := newLengthCapHarness(t)
 
-	_, assetOut := h.do(http.MethodPost, h.tablePath("/assets"), map[string]any{
+	_, assetOut := h.do(http.MethodPost, h.devTablePath("/assets"), map[string]any{
 		"asset_type": "peer", "name": "Ally", "marginalia": []string{"a trait"},
 	})
 	assetID := int64(assetOut["asset"].(map[string]any)["id"].(float64))

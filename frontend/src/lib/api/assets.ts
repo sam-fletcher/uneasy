@@ -1,23 +1,8 @@
 import { apiFetch } from './client';
-import type { Asset, AssetType, Marginalium, Secret } from './types';
+import type { Asset, Marginalium, Secret } from './types';
 
 export function listAssets(gameID: string | number): Promise<{ assets: Asset[] }> {
 	return apiFetch(`/tables/${gameID}/assets`);
-}
-
-export function createAsset(
-	gameID: string | number,
-	params: {
-		asset_type: AssetType;
-		name: string;
-		is_main_character?: boolean;
-		marginalia?: string[];
-	}
-): Promise<{ asset: Asset }> {
-	return apiFetch(`/tables/${gameID}/assets`, {
-		method: 'POST',
-		body: JSON.stringify(params)
-	});
 }
 
 export function updateAsset(
@@ -64,16 +49,6 @@ export function updateMarginalia(
 		method: 'PUT',
 		body: JSON.stringify({ text })
 	});
-}
-
-// ── Leverage / Refresh ─────────────────────────────────────────────────
-
-export function leverageAsset(assetID: number): Promise<{ leveraged: boolean }> {
-	return apiFetch(`/assets/${assetID}/leverage`, { method: 'POST' });
-}
-
-export function refreshAsset(assetID: number): Promise<{ leveraged: boolean }> {
-	return apiFetch(`/assets/${assetID}/refresh`, { method: 'POST' });
 }
 
 // ── Secrets ───────────────────────────────────────────────────────────────────

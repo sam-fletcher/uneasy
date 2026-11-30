@@ -98,7 +98,7 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 
 	// ── Each duelist needs an unleveraged peer to stake ──────────────────────
 	const mkPeer = (ctx: BrowserContext, name: string) =>
-		ctx.request.post(`/api/tables/${game_id}/assets`, {
+		ctx.request.post(`/api/dev/tables/${game_id}/assets`, {
 			data: { asset_type: 'peer', name, is_main_character: false, marginalia: ['unleveraged'] },
 		});
 	expect((await mkPeer(aliceCtx, 'Alice Peer')).ok()).toBeTruthy();

@@ -71,7 +71,7 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 
 	// ── Each player needs a peer: it bears the secret AND is the meeting peer ─
 	const mkPeer = async (ctx: BrowserContext, name: string): Promise<number> => {
-		const res = await ctx.request.post(`/api/tables/${game_id}/assets`, {
+		const res = await ctx.request.post(`/api/dev/tables/${game_id}/assets`, {
 			data: { asset_type: 'peer', name, is_main_character: false, marginalia: ['trusted go-between'] },
 		});
 		expect(res.ok(), `create peer failed: ${await res.text()}`).toBeTruthy();
@@ -551,7 +551,7 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	const g = await seedLiaise(browser, 'none', undefined, { current_row: 1, rankings: { power: [1, 0, 2], knowledge: [0, 1, 2] } });
 	track(g.gameID);
 	// The partner is carol this time, so she needs a meeting peer (bob's is unused).
-	const res = await g.ctx.carol.request.post(`/api/tables/${g.gameID}/assets`, {
+	const res = await g.ctx.carol.request.post(`/api/dev/tables/${g.gameID}/assets`, {
 		data: { asset_type: 'peer', name: 'Carol Confidant', is_main_character: false, marginalia: ['trusted go-between'] },
 	});
 	expect(res.ok(), `create peer failed: ${await res.text()}`).toBeTruthy();
