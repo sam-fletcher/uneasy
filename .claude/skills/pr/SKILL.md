@@ -100,6 +100,20 @@ Show **before and after**.
   `![Make War, defender's view, after](./after-defender.png)` and attach
   each with `--attach` (step 3); gh uploads them and rewrites the
   references. Never commit screenshots to the branch.
+- **Lay the screenshots out so they compare at a glance** (owner,
+  2026-11-30). With more than one shot, never put one per line: that
+  splits a pair the owner wants to compare. Before/after columns usually
+  work best (a table with a Before and an After column, one row per
+  viewpoint). Up to 4 shots fit on one line and can still be read without
+  opening them; that's an upper limit, not a target. Choose the layout that
+  fits the work, caption what each row or column shows, and attach only
+  the shots that show a difference.
+- **Make each one open full size on a tap.** The image GitHub draws uses a
+  signed address that expires minutes after the page loads, so "open image"
+  later fails. The upload's own `https://github.com/user-attachments/assets/<id>`
+  URL always redirects to a fresh copy. After attaching, read the body back
+  and wrap each image in a link to that URL:
+  `[![Make War, defender's view, after](URL)](URL)`.
 - **Tests** next. Name the test, and show it failing without the fix and
   passing with it — the `work-session` "prove it bites" step already
   produced this. A short excerpt of the output, not the whole log.
