@@ -189,14 +189,14 @@ func shakeUpAnnounceClause(ctx context.Context, q *dbgen.Queries, spend dbgen.Sh
 		}
 		clause := " — claiming the title " + assetMark(choice.Name)
 		if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
-			clause += fmt.Sprintf(" (%q)", flavor)
+			clause += " (" + curlyQuote(flavor) + ")"
 		}
 		return clause + " on " + assetMark(asset.Name)
 	}
 	clause := fmt.Sprintf(" — targeting %s's %s", playerDisplayName(ctx, q, asset.OwnerID), assetMark(asset.Name))
 	if spend.TargetMarginaliaID != nil {
 		if m, mErr := q.GetMarginaliaByID(ctx, *spend.TargetMarginaliaID); mErr == nil {
-			clause += fmt.Sprintf(", to tear %q", m.Text)
+			clause += ", to tear " + curlyQuote(m.Text)
 		}
 	}
 	return clause

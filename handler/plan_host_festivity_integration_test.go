@@ -1648,7 +1648,7 @@ func TestHostFestivity_ChallengeDuel_NamesTypeAndPlace(t *testing.T) {
 	place, duelType := hfSpawnedDuel(t, h, duelID)
 	assert.Equal(t, "the sunken garden", place, "the spawned duel's place")
 	assert.Equal(t, "wits", duelType, "the spawned duel's type")
-	assert.Contains(t, hfAllLogBodies(t, h), `a duel of wits — "the sunken garden"`,
+	assert.Contains(t, hfAllLogBodies(t, h), `a duel of wits — “the sunken garden”`,
 		"the duel's prepared log line names the type and the place")
 }
 
@@ -1674,7 +1674,7 @@ func TestHostFestivity_HostDuel_NamesTypeAndPlace(t *testing.T) {
 	place, duelType := hfSpawnedDuel(t, h, duelID)
 	assert.Equal(t, "the old mill yard", place, "the host's duel names the place")
 	assert.Equal(t, "arms", duelType, "and the type")
-	assert.Contains(t, hfAllLogBodies(t, h), `a duel of arms — "the old mill yard"`)
+	assert.Contains(t, hfAllLogBodies(t, h), `a duel of arms — “the old mill yard”`)
 }
 
 // TestHostFestivity_ChallengeDuel_RefusesMissingTerms proves a challenge without

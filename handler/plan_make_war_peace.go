@@ -339,12 +339,12 @@ func mwAgreePeace(
 		WarID: war.ID, Reason: gamepkg.WarEndPeace, RowNumber: game.CurrentRow,
 	})
 	// Peace terms are public record: every player at the table gets the treaty,
-	// and the closing line quotes the terms so the log keeps them too. %q quotes
-	// player text in the log as the decree's amendments do. Terms stay words:
+	// and the closing line quotes the terms so the log keeps them too, in curly
+	// marks (curlyQuote). Terms stay words:
 	// nothing here carries them out.
 	broadcastTreaty(ctx, deps, plan.GameID, prop.ID)
 	mwLog(ctx, deps, plan, game, model.SeverityImportant, fmt.Sprintf(
-		"All active participants agreed to peace terms: %q — the war is over.", prop.Terms))
+		"All active participants agreed to peace terms: %s — the war is over.", curlyQuote(prop.Terms)))
 	return nil
 }
 

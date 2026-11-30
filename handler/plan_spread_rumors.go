@@ -501,7 +501,7 @@ func (srHandler) PreparedDescriptor(
 	if notes == "" {
 		return fmt.Sprintf("prepared Spread Rumors: there's a rumor brewing about %s.", about), true
 	}
-	return fmt.Sprintf("prepared Spread Rumors: there's a rumor brewing about %s — %q", about, notes), true
+	return fmt.Sprintf("prepared Spread Rumors: there's a rumor brewing about %s — %s", about, curlyQuote(notes)), true
 }
 
 func (srHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {

@@ -82,8 +82,8 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 			PlayerID: player.ID,
 		})
 		pdLog(ctx, deps, plan, model.SeverityImportant,
-			fmt.Sprintf("%s opened the council debate on the proposed decree:\n\n%q",
-				playerDisplayName(ctx, deps.Q, player.ID), pd.LawText))
+			fmt.Sprintf("%s opened the council debate on the proposed decree:\n\n%s",
+				playerDisplayName(ctx, deps.Q, player.ID), curlyQuote(pd.LawText)))
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
@@ -551,8 +551,17 @@ func pdAmendDecreeHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		pdLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s amended the decree to read:\n\n%q", playerDisplayName(ctx, deps.Q, player.ID), pd.LawText))
+		pdLog(
+			ctx,
+			deps,
+			plan,
+			model.SeverityDefault,
+			fmt.Sprintf(
+				"%s amended the decree to read:\n\n%s",
+				playerDisplayName(ctx, deps.Q, player.ID),
+				curlyQuote(pd.LawText),
+			),
+		)
 		// No law row yet; non-actors refetch the plan to see the revised body.
 		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
@@ -726,8 +735,17 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 
 		signatoryName := playerDisplayName(ctx, deps.Q, player.ID)
 		if rider := pdComposeAddendum(pd); rider != nil {
-			pdLog(ctx, deps, plan, model.SeverityDefault,
-				fmt.Sprintf("%s placed the signatory's addendum at the end of the law: %q", signatoryName, *rider))
+			pdLog(
+				ctx,
+				deps,
+				plan,
+				model.SeverityDefault,
+				fmt.Sprintf(
+					"%s placed the signatory's addendum at the end of the law: %s",
+					signatoryName,
+					curlyQuote(*rider),
+				),
+			)
 		}
 
 		// The law is not enacted here — the preparer enacts it (enact-law). Nudge

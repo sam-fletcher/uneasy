@@ -557,7 +557,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		saLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s declared a truth: %q", playerDisplayName(ctx, deps.Q, player.ID), text))
+			fmt.Sprintf("%s declared a truth: %s", playerDisplayName(ctx, deps.Q, player.ID), curlyQuote(text)))
 
 		sa.DeclareTruthDone++
 		sa.DeclaredTruths = append(sa.DeclaredTruths, text)
@@ -698,8 +698,10 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		// A question is only logged once answered, so a vetoed one would otherwise
 		// leave no trace of what was asked.
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s vetoed %s's question %q — they outrank them on knowledge and must be asked another.",
-			playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID), q.Question))
+			"%s vetoed %s's question %s — they outrank them on knowledge and must be asked another.",
+			playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID),
+			curlyQuote(q.Question),
+		))
 
 		sa.PendingQuestion = nil
 		sa.CurrentAskVetoedTargetID = q.TargetID
@@ -757,9 +759,9 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %q — they answered: %q",
+		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
 			playerDisplayName(ctx, deps.Q, plan.PreparerID), playerDisplayName(ctx, deps.Q, player.ID),
-			q.Question, answer))
+			curlyQuote(q.Question), curlyQuote(answer)))
 
 		sa.AnsweredQuestions = append(sa.AnsweredQuestions, gamepkg.SeekAnswersAnsweredQuestion{
 			TargetID: q.TargetID,

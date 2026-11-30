@@ -475,8 +475,8 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia}})
 		postPlanNarration(ctx, deps, plan, player.ID, "The changes society undergoes: "+narration)
 		spLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %q.",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(asset.Name), margText))
+			fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
+				playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(asset.Name), curlyQuote(margText)))
 		// make-choice's panel watches for the artifact to appear; nudge non-actors.
 		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,

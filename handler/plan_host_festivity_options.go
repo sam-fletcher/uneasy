@@ -121,11 +121,11 @@ func applyFestivityRumor(ctx context.Context, fc *festivityOptionContext) error 
 	}
 	broadcastEvent(fc.deps.Manager, fc.plan.GameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
 	if fc.IsMake {
-		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s spread a new rumor at the event: %q",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), rumor.Text))
+		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s spread a new rumor at the event: %s",
+			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), curlyQuote(rumor.Text)))
 	} else {
-		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("A rumor spread about %s: %q",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), rumor.Text))
+		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("A rumor spread about %s: %s",
+			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), curlyQuote(rumor.Text)))
 	}
 	return nil
 }
@@ -160,8 +160,8 @@ func applyFestivityIntroducePeer(ctx context.Context, fc *festivityOptionContext
 		fc.deps,
 		fc.plan,
 		model.SeverityDefault,
-		fmt.Sprintf("%s introduced a new peer, %s, to the festivity, with marginalia: %q.",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(name), margText),
+		fmt.Sprintf("%s introduced a new peer, %s, to the festivity, with marginalia: %s.",
+			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(name), curlyQuote(margText)),
 	)
 	return nil
 }
