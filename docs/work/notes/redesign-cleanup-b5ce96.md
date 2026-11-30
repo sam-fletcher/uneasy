@@ -39,16 +39,19 @@ unmigrated screens are removed. I searched for each one first; only what nothing
 
 See the PR body for the run results. Against this branch's code: `make check-fast`; a private server
 (`make build`) serving the unchanged build and the changed build on one private database, with Help's
-"Public Record" and "Dice" topics screenshotted at 375px before and after (`--color-border-strong` is the
-only change a player can see). Not run: `make test-integration` and Playwright e2e (no Go or route
+"Public Record" and "Dice" topics screenshotted at 375px before and after (the rank rules and die outlines are
+the only change a player can see). Not run: `make test-integration` and Playwright e2e (no Go or route
 behaviour changed).
 
 ## Behaviour changes to look at before merging
 
-- **Help's Public Record rails and the dice outlines draw lighter.** `--color-border-strong` was
-  `neutral-600` (#444); `--color-border-control` is `neutral-450` (#666). The style guide names the
-  control border as the replacement. If the rails read heavy, `--color-border` (the divider, #333) is the
-  other candidate for the rank-row lines only.
+- **Help's rank rules and dice outlines.** The Public Record rank rules now use `--color-border-quiet`
+  (the style guide's token for "the rules between the record's rows", as `PublicRecord.svelte` does), so they
+  draw quieter than before (`neutral-800` against the old `neutral-600`). On Help's raised sheet (`neutral-875`)
+  that is almost invisible; `--color-border` (the divider, `neutral-700`) would read, if the owner wants them seen.
+- **The Help dice outlines draw lighter, and that is my choice.** `--color-border-strong` (`neutral-600`) became
+  `--color-border-control` (`neutral-450`) on the example dice. No recipe covers a die with no owner (a die's
+  edge normally keeps its owner's colour), so the control border is a call nobody ruled on.
 - Nothing else changes on screen: the other swap and every deletion are of tokens nothing drew.
 
 ## Open questions for the owner
@@ -63,11 +66,8 @@ behaviour changed).
   - `--color-chip-green-bg`, `--color-chip-red-bg` (+ `--green-950`, `--red-950`): Help's dice fills
     (`help-dice-fills.md`). The recipe's "plain coloured text; a control's border" doesn't cover a fill in
     a drawing.
-- `+layout.svelte` (a CSS comment about `.phase-badge`'s chip shape, ~line 186) still names the deleted
-  `PhaseBadge`. I kept to `app.css`, the guard tests, the style guide and deleted files; reword when that
-  file is next touched.
-- `docs/STYLE_GUIDE.md` (the Buttons paragraph) says `.action-btn.small` "goes in the cleanup piece". It
-  wasn't in this item's list, so it is still there.
+- `.action-btn.small` is still used by the prologue's closing stage, and the style guide said it "goes in
+  the cleanup piece". It has its own item now: `action-btn-small.md`.
 - `adr/009-design-tokens.md` (private) lists ramp steps this PR deleted, and the violet ramp. It is the
   owner's file and I didn't touch it.
 - Four component tests (`lobbyShakeupEnd`, `retinuePieces`, `planPanelsC`, `SceneDetailsPanel`/`SceneSetupForm`)

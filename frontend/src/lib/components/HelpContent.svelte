@@ -189,7 +189,7 @@
 							     read (owner ruling), and the thicker gold line already says
 							     "something happens here". -->
 							<line x1={recX(24)} y1={y} x2={recX(79)} y2={y}
-								stroke={engrailed ? 'var(--color-accent)' : 'var(--color-border-control)'}
+								stroke={engrailed ? 'var(--color-accent)' : 'var(--color-border-quiet)'}
 								stroke-width={engrailed ? 3.75 : 1.875} />
 						{/each}
 						<!-- The Shake-Up pseudo-row: the house burst mark, drawn by LogMark

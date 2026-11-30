@@ -8,7 +8,8 @@ Help's "Dice" figure (`HelpContent.svelte`, `dieFill`) fills the help dice with
 cue beside the group label. They are the last two tinted-chip tokens, kept (with `--green-950` and
 `--red-950`) because the style guide's recipe for the retired chip trios ("plain coloured text; a
 control's border") doesn't cover a fill inside a drawing. The live roll panel does not tint its
-dice that way.
+dice that way, so the comment above `dieFill` ("matching DiceRollPanel's own red-tinted `.die.int`")
+points at a class that no longer exists; fix it with the choice.
 
 Pick one, then delete the two tokens and the "Two tinted fills, left over" block in `app.css`:
 

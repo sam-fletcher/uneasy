@@ -35,7 +35,8 @@ Two tiers, both defined in [frontend/src/app.css](../frontend/src/app.css):
    Families: `neutral`, `parchment`, `gold`, `orange`, `red`, `green` and
    `blue`. Steps run 50 (lightest) → 950 (darkest), with in-between steps such
    as `neutral-875` where the palette needed one. Only the steps something
-   uses are defined; adding a step is a palette decision. Primitives are the **only** place hex literals may
+   uses are defined (`neutral-400` stays because `--player-unknown` repeats it); adding
+   a step is a palette decision. Primitives are the **only** place hex literals may
    appear, app-wide.
 2. **Semantics** — `--color-*` aliases of primitives. Components reference
    these wherever a role fits; go straight to a primitive only for a true
@@ -131,7 +132,7 @@ players.
   names: `--color-warning-border` for a border, and `--color-warning` for text
   and for the brighter step a warning border takes when its element is
   interactive.
-- **green** (`--color-success`): success, Make.
+- **green** (`--color-success`): it worked (Make, success), or someone's online.
 - **blue** (`--color-highlight`, `--color-info`): something to gain, or
   information.
 
@@ -671,8 +672,9 @@ more; `/dev/styleguide` shows every state.
   Send reads before there is text, and Join before there is a code. Use
   `aria-disabled="true"` where a tap should say why. 44px tall at least; the
   corner is `--radius-control`. `.action-btn.small` (36px) survives only for
-  the few dense spots that already use it, and goes in the cleanup piece so the
-  touch floor has no exceptions.
+  the few dense spots that already use it (the prologue's closing stage); it
+  goes with `docs/work/next/action-btn-small.md`, so the touch floor has no
+  exceptions.
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
   must not be drawn in that shape. **Selected is a 2px bright gold border and
