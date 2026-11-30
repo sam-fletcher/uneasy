@@ -1,29 +1,63 @@
 <!-- Duel/RollPhase.svelte
   Final-roll phase: the bouts feed accumulated dice into the plan's dice
   roll (handled by the parent's <DiceRollPanel>). Once it resolves, the
-  winner picks N stakes from the loser:
-    make → preparer wins, takes `result` stakes from target
-    mar  → target wins,   takes `adjusted_difficulty` stakes from preparer
+  winner takes N of the loser's staked assets:
+    make → preparer's side wins, takes `result` staked assets from the target.
+           The server gives the claim to planActors().recipientID, and the
+           choice of which to the decider (a Make Demands perform-steps
+           stand-in, else the preparer).
+    mar  → target wins,   takes `adjusted_difficulty` staked assets from the
+           preparer
 
   On a make the pick is only offered when it is one: if the preparer's budget
   covers every stake the loser put up (or is zero) the server applies the claim
   itself as the roll resolves, and the duel completes without a click.
   On a mar the opponent always decides, because the book says they MAY take: they
-  take the stakes (all of them, or a pick when the difficulty is smaller than the
-  pile) or spare the loser, all or nothing. The count is never negotiable.
+  take the staked assets (all of them, or a pick when the difficulty is smaller than
+  the pile) or spare the loser, all or nothing. The count is never negotiable.
+
+  Whenever there is a decision it is one list and one main button, no take-or-spare
+  layer in front. The loser's staked assets are listed at once and the button's label
+  follows the pick: "Spare alice" with nothing ticked (a mar only), "Pick 1 more" while
+  short of the count (disabled), "Take 2 staked assets" at the full count. Fewer than
+  the count is never submitted: a make's take is mandatory (book p.60) and a mar's is
+  all or nothing (owner ruling 2026-11-03), and the server refuses anything else
+  (pduelCheckSpare / ApplyChoice).
 -->
+<script lang="ts" module>
+	/**
+	 * What the one button does for a pick of `picked` out of `count`. A mar's opponent
+	 * with nothing ticked spares the loser; anything short of the count waits, because
+	 * a make's take is mandatory and a mar's is all or nothing. Exported so the states
+	 * are pinned without ticking boxes in a render test.
+	 */
+	export type TakeButton =
+		| { kind: 'spare'; disabled: false }
+		| { kind: 'more'; disabled: true; need: number }
+		| { kind: 'over'; disabled: true; extra: number }
+		| { kind: 'take'; disabled: false };
+	export function takeButton(outcome: 'make' | 'mar', picked: number, count: number): TakeButton {
+		if (outcome === 'mar' && picked === 0) return { kind: 'spare', disabled: false };
+		if (picked < count) return { kind: 'more', disabled: true, need: count - picked };
+		if (picked > count) return { kind: 'over', disabled: true, extra: picked - count };
+		return { kind: 'take', disabled: false };
+	}
+</script>
+
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import { makeChoice, type Asset, type DiceRoll, type DuelBout, type DuelStake, type Plan, type Player } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName } from '../shared';
+	import { planActors } from '../shared';
 	import type { DuelRes } from './shared';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 
-	let { plan, duelRes, players, assets, currentPlayerID, stakes, bouts, activeRoll, rollOutcome, onPlansChanged }: {
+	let { plan, plans, duelRes, players, assets, currentPlayerID, stakes, bouts, activeRoll, rollOutcome, initialPicked = [], onPlansChanged }: {
 		plan: Plan;
+		/** Every plan at the table, for the Make Demands stand-in and keeper. */
+		plans: Plan[];
 		duelRes: DuelRes;
 		players: Player[];
 		assets: Asset[];
@@ -32,6 +66,7 @@
 		bouts: DuelBout[];
 		activeRoll: DiceRoll | null;
 		rollOutcome: 'make' | 'mar' | null;
+		initialPicked?: number[];
 		onPlansChanged: () => void;
 	} = $props();
 
@@ -40,15 +75,24 @@
 		if (rollOutcome === 'make') return activeRoll.result ?? 0;
 		return activeRoll.adjusted_difficulty ?? activeRoll.difficulty;
 	});
+	// A make's assets go to the keep-assets winner (planActors().recipientID) and its
+	// pick is made by the perform-steps stand-in (deciderID); each is the preparer
+	// when no Make Demands says otherwise. A mar belongs to the target alone: the
+	// stand-in and keeper stand in for the preparer one-to-one, never for the target.
+	const actors = $derived(planActors(plan, plans));
 	const winnerID = $derived(
 		rollOutcome == null ? null
-			: rollOutcome === 'make' ? plan.preparer_id : plan.target_player_id,
+			: rollOutcome === 'make' ? actors.recipientID : plan.target_player_id,
+	);
+	const claimantID = $derived(
+		rollOutcome == null ? null
+			: rollOutcome === 'make' ? actors.deciderID : plan.target_player_id,
 	);
 	const loserID = $derived(
 		rollOutcome == null ? null
 			: rollOutcome === 'make' ? plan.target_player_id : plan.preparer_id,
 	);
-	const amWinner = $derived(winnerID != null && currentPlayerID === winnerID);
+	const amClaimant = $derived(claimantID != null && currentPlayerID === claimantID);
 	const loserStakes = $derived(stakes.filter(s => s.player_id === loserID));
 	// The take operates on the loser's staked Asset records; CardPicker wants
 	// Asset objects, so resolve each stake's asset (dropping any that have since
@@ -72,52 +116,33 @@
 	const marMayBeSpared = $derived(rollOutcome === 'mar' && loserStakeAssets.length > 0);
 	const needsDecision = $derived(claimIsAChoice || marMayBeSpared);
 
-	let takeSelectionIDs = $state<number[]>([]);
+	// `initialPicked` seeds the ticks, for a render test (svelte/server can't click).
+	// svelte-ignore state_referenced_locally
+	let takeSelectionIDs = $state<number[]>(initialPicked);
 	let takeBusy = $state(false);
 	let takeError = $state('');
 
-	async function submitSpare() {
-		if (takeBusy) return;
-		takeBusy = true; takeError = '';
-		try {
-			await makeChoice(plan.id, rollOutcome!, ['spare']);
-			onPlansChanged();
-		} catch (e) {
-			takeError = e instanceof Error ? e.message : 'Could not apply duel result.';
-		} finally { takeBusy = false; }
-	}
+	// Only what is still on the table counts: a ticked staked asset destroyed while the
+	// claim waits (settleDuelClaimsAfterDestroy) leaves the list, and its stale id must
+	// neither count towards the button nor be sent (the server would answer 422).
+	const liveSelection = $derived(
+		takeSelectionIDs.filter(id => loserStakeAssets.some(a => a.id === id)),
+	);
+	const button = $derived(takeButton(rollOutcome ?? 'make', liveSelection.length, effectiveTake));
 
-	async function submitTake() {
+	async function submit(choices: string[]) {
 		if (takeBusy) return;
-		if (!claimIsAChoice) {
-			// Everything the loser staked changes hands: send it all, so the
-			// server can tell a take from a spare.
-			takeBusy = true; takeError = '';
-			try {
-				await makeChoice(plan.id, rollOutcome!, loserStakeAssets.map(a => String(a.id)));
-				onPlansChanged();
-			} catch (e) {
-				takeError = e instanceof Error ? e.message : 'Could not apply duel result.';
-			} finally { takeBusy = false; }
-			return;
-		}
-		if (takeSelectionIDs.length !== effectiveTake) {
-			takeError = `Pick exactly ${effectiveTake} asset${effectiveTake === 1 ? '' : 's'}.`;
-			return;
-		}
 		takeBusy = true; takeError = '';
 		try {
-			await makeChoice(
-				plan.id,
-				rollOutcome!,
-				takeSelectionIDs.map(id => String(id)),
-			);
+			await makeChoice(plan.id, rollOutcome!, choices);
 			takeSelectionIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			takeError = e instanceof Error ? e.message : 'Could not apply duel result.';
 		} finally { takeBusy = false; }
 	}
+
+	const submitMain = () => button.kind === 'spare' ? submit(['spare']) : submit(liveSelection.map(String));
 </script>
 
 <!-- While the dice are out the roll is the open step and carries its own heading, so
@@ -144,49 +169,36 @@
 					? 'Nothing to take — settling the duel.'
 					: 'Nothing to choose — settling the duel.'}
 			</p>
-		{:else if amWinner && !claimIsAChoice}
-			<!-- A mar where the take is every stake: take them all, or spare. -->
-			{#if takeError}<ErrorText message={takeError} variant="panel" />{/if}
-			<div class="step-actions">
-				<button class="action-btn primary" onclick={submitTake} disabled={takeBusy}>
-					{takeBusy ? '…' : `Take ${effectiveTake === 1 ? 'the staked asset' : `all ${effectiveTake} staked assets`}`}
-				</button>
-				<button class="action-btn secondary" onclick={submitSpare} disabled={takeBusy}>
-					Spare <PlayerName {players} id={loserID} />
-				</button>
-			</div>
-			<EndsNote text="Either choice is the last step: Propose Duel resolves when you submit." />
-		{:else if amWinner}
-			<p class="choices-note">
-				Choose {effectiveTake} of <PlayerName {players} id={loserID} />'s
-				staked {effectiveTake === 1 ? 'asset' : 'assets'} to take:
-			</p>
+		{:else if amClaimant}
+			<!-- The whole pile at once; the count is the cap, and the one button follows
+			     the pick (see the header). The heading above already says take or spare. -->
 			<CardPicker
-				label="Check the assets you'll take"
+				label="Check the staked assets to take"
+				labelHidden
 				items={loserStakeAssets}
 				{players}
 				multi
 				max={effectiveTake}
-				selectedMulti={takeSelectionIDs}
+				selectedMulti={liveSelection}
 				onSelectMulti={(ids) => (takeSelectionIDs = ids)}
 			/>
 			{#if takeError}<ErrorText message={takeError} variant="panel" />{/if}
 			<div class="step-actions">
 				<button class="action-btn primary"
-					onclick={submitTake}
-					disabled={takeBusy || takeSelectionIDs.length !== effectiveTake}>
-					{takeBusy ? '…' : `Take ${takeSelectionIDs.length}/${effectiveTake}`}
+					onclick={submitMain}
+					disabled={takeBusy || button.disabled}>
+					{#if takeBusy}…
+					{:else if button.kind === 'spare'}Spare <PlayerName {players} id={loserID} />
+					{:else if button.kind === 'more'}Pick {button.need} more
+					{:else if button.kind === 'over'}Untick {button.extra}
+					{:else}Take {effectiveTake} staked {effectiveTake === 1 ? 'asset' : 'assets'}
+					{/if}
 				</button>
-				{#if marMayBeSpared}
-					<button class="action-btn secondary" onclick={submitSpare} disabled={takeBusy}>
-						Spare <PlayerName {players} id={loserID} /> instead
-					</button>
-				{/if}
 			</div>
-			{#if !marMayBeSpared}
-				<EndsNote text="This is the last step: Propose Duel resolves when you submit." />
-			{:else}
+			{#if rollOutcome === 'mar'}
 				<EndsNote text="Either choice is the last step: Propose Duel resolves when you submit." />
+			{:else}
+				<EndsNote text="This is the last step: Propose Duel resolves when you submit." />
 			{/if}
 		{/if}
 	</div>

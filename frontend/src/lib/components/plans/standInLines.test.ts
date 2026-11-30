@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
+import RollPhase from './duel/RollPhase.svelte';
 import ChronicleHistoriesPanel from './ChronicleHistoriesPanel.svelte';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
@@ -524,5 +525,58 @@ describe('Liaise, Things We Share as a whole, from each seat', () => {
 
 	it('says "you" to the preparer when nobody stands in', () => {
 		expect(share(SEAT.preparer, 'take_gift', false)).toContain('it transfers to you.');
+	});
+});
+
+describe('Propose Duel, the take after the final roll', () => {
+	// The target (kit) staked three assets; the preparer's side made 2 of them. The stand-in (sol)
+	// picks which two, and the keeper (mel) is who receives them.
+	const duelPlan = { id: PLAN_ID, game_id: 1, plan_type: 'propose_duel', status: 'resolving', preparer_id: SEAT.preparer, target_player_id: SEAT.other };
+	const kitsPeers = [30, 31, 32].map(id => peer(id, `Kit Peer ${id - 29}`, SEAT.other));
+	const ravisPeer = peer(33, 'Ravi Peer', SEAT.preparer);
+	const stakes = [...kitsPeers, ravisPeer].map((a, i) => ({
+		id: 100 + i, plan_id: PLAN_ID, player_id: a.owner_id, asset_id: a.id, is_resolved: false, hidden_die: null,
+	}));
+	const take = (outcome: 'make' | 'mar', seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
+		textOf(render(RollPhase, {
+			props: {
+				plan: duelPlan as never, plans: [duelPlan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never,
+				duelRes: { phase: 'roll' } as never, players: PLAYERS as never, assets: [...kitsPeers, ravisPeer] as never,
+				currentPlayerID: seat, stakes: stakes as never, bouts: [],
+				activeRoll: { id: 4, result: 2, difficulty: 1, adjusted_difficulty: 1 } as never,
+				rollOutcome: outcome, onPlansChanged: () => {},
+			},
+		}).body);
+
+	it.each(SEATS)('a make: the stand-in holds the pick, the keeper receives it, nobody else is asked (seat %i)', (seat) => {
+		const t = take('make', seat, true);
+		expect(t).toContain(`${NAME[SEAT.keeper]} takes 2 staked assets from ${NAME[SEAT.other]}.`);
+		expect(t).not.toContain(`${NAME[SEAT.preparer]} takes`);
+		if (seat === SEAT.standIn) {
+			expect(t).toContain('Kit Peer 1');
+			expect(t).toContain('Pick 2 more');
+		} else {
+			// Not the preparer either: the server refuses them the claim.
+			expect(t).not.toMatch(/Pick \d more|Take \d staked|Kit Peer/);
+		}
+	});
+
+	it('a make with no demand is the preparer\'s pick, as ever', () => {
+		expect(take('make', SEAT.preparer, false)).toContain('Pick 2 more');
+		expect(take('make', SEAT.standIn, false)).not.toContain('Pick 2 more');
+		expect(take('make', SEAT.other, false)).toContain(`${NAME[SEAT.preparer]} takes 2 staked assets from ${NAME[SEAT.other]}.`);
+	});
+
+	it('a stand-in who keeps the assets too both picks and receives', () => {
+		const t = take('make', SEAT.standIn, { keepAssets: SEAT.standIn });
+		expect(t).toContain(`${NAME[SEAT.standIn]} takes 2 staked assets from ${NAME[SEAT.other]}.`);
+		expect(t).toContain('Pick 2 more');
+	});
+
+	it.each(SEATS)('a mar is the target\'s alone, demand or not (seat %i)', (seat) => {
+		const t = take('mar', seat, true);
+		expect(t).toContain(`${NAME[SEAT.other]} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
+		if (seat === SEAT.other) expect(t).toContain(`Spare ${NAME[SEAT.preparer]}`);
+		else expect(t).not.toMatch(/Spare ravi|Pick \d more/);
 	});
 });

@@ -24,13 +24,26 @@
 	interface Props {
 		/** A string, or a snippet for a label that names a player or an asset. */
 		label: string | Snippet;
+		/** Keep the label for screen readers only, when the text above already says it. */
+		labelHidden?: boolean;
 		children: Snippet;
 	}
-	let { label, children }: Props = $props();
+	let { label, labelHidden = false, children }: Props = $props();
 
 </script>
 
+<style>
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+</style>
+
 <div class="form-label">
-	<span class="form-label-text">{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}</span>
+	<span class={['form-label-text', labelHidden && 'sr-only']}>{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}</span>
 	{@render children()}
 </div>
