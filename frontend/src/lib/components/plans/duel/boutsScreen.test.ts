@@ -83,6 +83,36 @@ describe('the finished line', () => {
 		expect(line(bouts)).toBe('Bouts: hal won no dice, ivy won 4');
 	});
 
+	// The line is cut with an ellipsis at 375px and the tie clause is the part cut off,
+	// so a line that lost dice opens to the one full sentence about the tie.
+	const TIE_SENTENCE = 'The final bout was a tie, so the 2 dice set aside were won by nobody and drop out of the roll.';
+	const lineOpen = (bouts: unknown[]) =>
+		plain(render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never, open: true } }).body);
+
+	it('opens to the full tie sentence when dice were lost, shut by default', () => {
+		const bouts = [
+			bout({ id: 1, declarer_die: 4, responder_die: 4, is_match: true }),
+		];
+		const html = render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never } }).body;
+		expect(html).toMatch(/aria-expanded="false"/);
+		expect(plain(html)).not.toContain('The final bout was a tie');
+		expect(lineOpen(bouts)).toContain(TIE_SENTENCE);
+	});
+
+	it('says the tie sentence in full when the preparer won no dice', () => {
+		const bouts = [
+			bout({ id: 1, declarer_die: 2, responder_die: 6, winner_id: 2 }),
+			bout({ id: 2, bout_number: 2, declarer_die: 4, responder_die: 4, is_match: true }),
+		];
+		const text = lineOpen(bouts);
+		expect(text).toBe(`Bouts: hal won no dice, ivy won 2, 2 lost on a tie ${TIE_SENTENCE}`);
+	});
+
+	it('is plain text with no disclosure when no dice were lost', () => {
+		const html = render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: [bout({ declarer_die: 6, responder_die: 2, winner_id: 1 })] as never } }).body;
+		expect(html).not.toMatch(/aria-expanded/);
+	});
+
 	it('names the players in their own colour, as a finished line does', () => {
 		const html = render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: [] as never } }).body;
 		expect(html.match(/class="player-name/g)).toHaveLength(2);

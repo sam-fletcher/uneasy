@@ -439,12 +439,12 @@ const CASES: Array<[string, Case[]]> = [
 		{
 			step: 'the claim after a make',
 			plan: plan('propose_duel', { duel: { phase: 'roll' } }),
-			over: { roll: made(2) }, label: 'claim the stakes',
+			over: { roll: made(2) }, label: 'take staked assets',
 		},
 		{
 			step: 'the claim after a mar, which may be spared',
 			plan: plan('propose_duel', { duel: { phase: 'roll' } }),
-			over: { roll: marred() }, label: 'take the stakes or spare them',
+			over: { roll: marred() }, label: 'take staked assets or spare them',
 		},
 		{ step: 'the roll itself', plan: plan('propose_duel', { duel: { phase: 'roll' } }), label: null },
 		{ step: 'done', plan: plan('propose_duel', { duel: { phase: 'done' } }), label: null },

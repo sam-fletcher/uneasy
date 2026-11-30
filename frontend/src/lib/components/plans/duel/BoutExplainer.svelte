@@ -7,7 +7,8 @@
 
   Rules it states: the bout and its tie (book p.60); a tie on the last bout
   loses its dice (RULINGS, Propose Duel); the preparer rolls the dice they won
-  and the opponent's won dice interfere (the final roll, RollPhase).
+  and the opponent's won dice interfere (the final roll: the dice panel draws the
+  roll, and RollPhase carries the take after it).
 -->
 <script lang="ts">
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';

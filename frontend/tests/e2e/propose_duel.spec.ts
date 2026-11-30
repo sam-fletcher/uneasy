@@ -51,6 +51,13 @@ async function stakeAsset(page: Page, assetName: string) {
 	await sec.getByRole('button', { name: /^Commit 1 stake$/ }).click();
 }
 
+// The take's section: the duel panel's choices-section that holds the take's copy.
+// The take carries no heading of its own, so it is found by the sentence every take
+// ends with (RollPhase: "Afterwards, every staked asset on both sides is leveraged.").
+function takeSection(page: Page) {
+	return section(page, 'every staked asset on both sides');
+}
+
 const track = cleanupGameAfterEach();
 
 // What each die in `scope` shows a player: its face, or "?" while it is hidden
@@ -174,7 +181,7 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	// itself. On a mar the opponent may spare the loser, so bob is asked: he takes
 	// the stake. Either way the preparer (who, on a mar, has just LOST) is never
 	// handed a "Complete plan" button.
-	const takeBtn = bob.getByRole('button', { name: /^Take (the stake|all)/ });
+	const takeBtn = bob.getByRole('button', { name: /^Take (the staked asset|all)/ });
 	await expect.poll(async () => {
 		const { plans } = await (await aliceCtx.request.get(`/api/tables/${game_id}/plans`)).json();
 		const status = plans.find((p: { id: number }) => p.id === duel.id)?.status;
@@ -476,10 +483,10 @@ test('make with a real pick: the preparer chooses which of the target’s stakes
 	await expect(section(alice, 'Bout 1 of 1')).toBeVisible({ timeout: 10_000 });
 	await playBoutInUI(alice, bob, aliceCall(g, true), 'Alice Peer 1', 'Bob Peer 1');
 
-	const claim = section(alice, 'The final roll');
+	const claim = takeSection(alice);
 	await expect(claim.getByText("Choose 2 of bob's staked assets to take:")).toBeVisible({ timeout: 10_000 });
-	await expectHeading(bob, 'Waiting on alice. Claim the stakes');
-	await expectHeading(carol, 'Waiting on alice. Claim the stakes');
+	await expectHeading(bob, 'Waiting on alice. Take staked assets');
+	await expectHeading(carol, 'Waiting on alice. Take staked assets');
 	expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving' });
 	// The picker is capped at the budget: a third card cannot be ticked.
 	await claim.locator('.card', { hasText: 'Bob Peer 1' }).getByRole('checkbox').click();
@@ -495,7 +502,7 @@ test('make with a real pick: the preparer chooses which of the target’s stakes
 	for (const n of ['Bob Peer 1', 'Bob Peer 3']) expect(assets.find(a => a.name === n)).toMatchObject({ owner_id: g.ids.alice, is_leveraged: true });
 	expect(assets.find(a => a.name === 'Bob Peer 2')).toMatchObject({ owner_id: g.ids.bob, is_leveraged: true });
 	expect(await logHas(g, 'bob', 'won the duel')).toContain('took 2 staked assets from bob');
-	for (const page of [alice, bob, carol]) await expect(section(page, 'The final roll')).toHaveCount(0);
+	for (const page of [alice, bob, carol]) await expect(takeSection(page)).toHaveCount(0);
 });
 
 // After a bout resolves the server hands initiative to the other side. The
@@ -563,15 +570,15 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 
 		// Even though the difficulty covers the lone stake, nothing applies yet:
 		// the opponent may spare. The bar names them, and only they get controls.
-		const claim = section(bob, 'The final roll');
-		await expect(claim.getByRole('button', { name: 'Take the stake' })).toBeVisible({ timeout: 10_000 });
+		const claim = takeSection(bob);
+		await expect(claim.getByRole('button', { name: 'Take the staked asset' })).toBeVisible({ timeout: 10_000 });
 		await expect(claim.getByRole('button', { name: 'Spare alice' })).toBeVisible();
-		await expectHeading(alice, 'Waiting on bob. Take the stakes or spare them');
-		await expectHeading(carol, 'Waiting on bob. Take the stakes or spare them');
-		await expect(section(alice, 'The final roll').getByRole('button')).toHaveCount(0);
+		await expectHeading(alice, 'Waiting on bob. Take staked assets or spare them');
+		await expectHeading(carol, 'Waiting on bob. Take staked assets or spare them');
+		await expect(takeSection(alice).getByRole('button')).toHaveCount(0);
 		expect((await planWithData(g)).plan.status).toBe('resolving');
 		expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving', acting_player_ids: [g.ids.bob] });
-		await claim.getByRole('button', { name: 'Take the stake' }).click();
+		await claim.getByRole('button', { name: 'Take the staked asset' }).click();
 
 		await expect.poll(async () => (await planWithData(g)).plan.status, { timeout: 10_000 }).toBe('resolved');
 		const done = await planWithData(g);
@@ -598,7 +605,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		await expect(section(alice, 'Bout 1 of 1')).toBeVisible({ timeout: 10_000 });
 		await playBoutInUI(alice, bob, aliceCall(g, false), 'Alice Peer 1', 'Bob Peer 1');
 
-		const claim = section(bob, 'The final roll');
+		const claim = takeSection(bob);
 		await expect(claim.getByRole('button', { name: 'Spare alice' })).toBeVisible({ timeout: 10_000 });
 		await claim.getByRole('button', { name: 'Spare alice' }).click();
 
@@ -607,7 +614,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		const assets = await assetsOf(g);
 		expect(assets.find(a => a.name === 'Alice Peer 1')).toMatchObject({ owner_id: g.ids.alice, is_leveraged: true });
 		expect(assets.find(a => a.name === 'Bob Peer 1')).toMatchObject({ owner_id: g.ids.bob, is_leveraged: true });
-		for (const page of [alice, bob, carol]) await expect(section(page, 'The final roll')).toHaveCount(0);
+		for (const page of [alice, bob, carol]) await expect(takeSection(page)).toHaveCount(0);
 	});
 
 	test('mar with a real pick: the target chooses, everyone else waits on them', async ({ browser }) => {
@@ -618,12 +625,12 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		await expect(section(alice, 'Bout 1 of 1')).toBeVisible({ timeout: 10_000 });
 		await playBoutInUI(alice, bob, aliceCall(g, false), 'Alice Peer 1', 'Bob Peer 1');
 
-		const claim = section(bob, 'The final roll');
+		const claim = takeSection(bob);
 		await expect(claim.getByText("Choose 1 of alice's staked asset to take:")).toBeVisible({ timeout: 10_000 });
 		await expect(claim.getByRole('button', { name: 'Spare alice instead' })).toBeVisible();
-		await expectHeading(alice, 'Waiting on bob. Take the stakes or spare them');
-		await expectHeading(carol, 'Waiting on bob. Take the stakes or spare them');
-		await expect(section(alice, 'The final roll').getByRole('button', { name: /^Take/ })).toHaveCount(0);
+		await expectHeading(alice, 'Waiting on bob. Take staked assets or spare them');
+		await expectHeading(carol, 'Waiting on bob. Take staked assets or spare them');
+		await expect(takeSection(alice).getByRole('button', { name: /^Take/ })).toHaveCount(0);
 		expect((await planWithData(g)).plan.status).toBe('resolving');
 		// The bar names the mar winner, not the preparer.
 		expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving', acting_player_ids: [g.ids.bob] });
@@ -649,7 +656,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		for (const n of ['Alice Peer 1', 'Alice Peer 3']) {
 			expect(assets.find(a => a.name === n)).toMatchObject({ owner_id: g.ids.alice, is_leveraged: true });
 		}
-		for (const page of [alice, bob, carol]) await expect(section(page, 'The final roll')).toHaveCount(0);
+		for (const page of [alice, bob, carol]) await expect(takeSection(page)).toHaveCount(0);
 	});
 
 	test('a tie on the final bout costs the dice: no dice, a mar, and the log says why', async ({ browser }) => {
@@ -660,9 +667,21 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 
 		// The bouts leave one line in the step's facts: nobody won a die, and the tie lost two.
 		await expect(alice.locator('.done-steps')).toContainText('Bouts: alice won no dice, bob won no dice, 2 lost on a tie', { timeout: 10_000 });
+		// The line is cut at 375px, so the tie is said in full behind a tap on the line.
+		await alice.locator('.done-steps .tap-row', { hasText: 'Bouts:' }).click();
+		await expect(alice.locator('.done-steps')).toContainText('The final bout was a tie, so the 2 dice set aside were won by nobody and drop out of the roll.');
+		// The roll says only what it does: the take. The line above has already counted the
+		// dice, so the roll names no pool and no lost dice again, for the preparer or bob.
+		for (const page of [alice, bob]) {
+			const roll = takeSection(page);
+			await expect(roll).toContainText('bob may take 1 staked asset from alice, or spare them.');
+			await expect(roll).not.toContainText('form the actor pool');
+			await expect(roll).not.toContainText('form interference');
+			await expect(roll).not.toContainText('won by nobody');
+		}
 
 		// A drawn duel is a mar, so bob (the opponent) is asked, and takes.
-		await section(bob, 'The final roll').getByRole('button', { name: 'Take the stake' }).click();
+		await takeSection(bob).getByRole('button', { name: 'Take the staked asset' }).click();
 		await expect.poll(async () => (await planWithData(g)).plan.status, { timeout: 10_000 }).toBe('resolved');
 		expect((await planWithData(g)).plan.result, 'a drawn 1v1 rolls zero dice').toBe('mar');
 		expect(await logHas(g, 'alice', 'an even match')).toContain('nobody wins the dice');
@@ -680,7 +699,7 @@ test('a claim naming a non-staked asset is refused with a 4xx, not a 500', async
 	const bob = await openTable(g, 'bob');
 	await expect(section(alice, 'Bout 1 of 1')).toBeVisible({ timeout: 10_000 });
 	await playBoutInUI(alice, bob, aliceCall(g, false), 'Alice Peer 1', 'Bob Peer 1');
-	await expect(section(bob, 'The final roll')).toContainText("Choose 1 of alice's staked asset to take:", { timeout: 10_000 });
+	await expect(takeSection(bob)).toContainText("Choose 1 of alice's staked asset to take:", { timeout: 10_000 });
 	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/make-choice`, {
 		data: { result: 'mar', choices: [String(spare)] },
 	});
