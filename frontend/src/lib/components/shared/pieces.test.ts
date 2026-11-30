@@ -162,6 +162,18 @@ describe('OptionCard', () => {
 		expect(html.indexOf('the-die')).toBeLessThan(html.indexOf('option-picked'));
 	});
 
+	it('drops the tick, and only the tick, when the caller says it shares its row with another column', () => {
+		const on = card({ selected: true, tick: false });
+		// Still picked, in words for a screen reader and in the gold border's class...
+		expect(on).toContain('aria-pressed="true"');
+		expect(on).toMatch(/class="[^"]*\bselected\b/);
+		// ...but no tick, so the name keeps the width.
+		expect(on).not.toContain('option-picked');
+		expect(on).not.toContain('aria-label="Picked"');
+		// The default is unchanged: every other screen keeps its tick.
+		expect(card({ selected: true })).toContain('option-picked');
+	});
+
 	it('is locked by the attribute the caller sets, and passes attributes and extra classes through', () => {
 		const html = card({ disabled: true, 'aria-disabled': 'true', 'data-x': '1', class: 'stake-line' });
 		expect(html).toMatch(/<button[^>]*\sdisabled/);

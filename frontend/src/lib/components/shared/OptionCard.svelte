@@ -17,6 +17,10 @@
       aside        something at the end of the row: the duel's die, beside
                    the stake it belongs to
 
+  A card in a half-width column drops the tick: pass `tick={false}` and the 2px
+  bright gold border alone marks it, since the name needs the width (Round 11).
+  The test: drop it only when the card shares its row with another column.
+
   Lock it with `disabled`, or with `aria-disabled` where a tap should explain
   why (the card's look follows the attribute); the caller decides which, and
   what a tap on a locked card does. Extra attributes (aria-label, data-*) and
@@ -37,6 +41,8 @@
 		description?: string;
 		reason?: string;
 		aside?: Snippet;
+		/** With `selected`: draw the tick. Off only for a card sharing its row with another column. */
+		tick?: boolean;
 	}
 
 	const {
@@ -47,6 +53,7 @@
 		description,
 		reason,
 		aside,
+		tick = true,
 		class: extra,
 		...rest
 	}: Props = $props();
@@ -65,7 +72,7 @@
 		{#if reason}<span class="option-desc">{reason}</span>{/if}
 	</span>
 	{#if aside}<span class="option-aside">{@render aside()}</span>{/if}
-	{#if selected}
+	{#if selected && tick}
 		<span class="option-picked"><ToneMark tone="success" label="Picked" /></span>
 	{/if}
 </button>
