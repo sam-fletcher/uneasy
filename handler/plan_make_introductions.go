@@ -946,8 +946,8 @@ func applyMIBrokenJourney(
 	// The newcomer lands in the recipient's retinue, and the actor may be a Make
 	// Demands winner rather than the owner, so the severity follows who owns it.
 	miLog(ctx, deps, plan, breakSeverity(recipient, req.actorID),
-		fmt.Sprintf("%s survived an arduous journey — arrived broken, marked by %q.",
-			assetMark(asset.Name), req.journeyText))
+		fmt.Sprintf("%s survived an arduous journey — arrived broken, marked by %s.",
+			assetMark(asset.Name), curlyQuote(req.journeyText)))
 	return nil
 }
 

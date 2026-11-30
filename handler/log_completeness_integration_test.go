@@ -148,7 +148,7 @@ func TestLog_ExchangeCourtiers_MessyBreak_NamesWhoBrokeWhat(t *testing.T) {
 	require.Equalf(t, http.StatusOK, code, "messy-break: %v", body)
 
 	line := logWith(t, h, h.mark(1), "broke", h.mark(0), "**Silver Courtier**")
-	assert.Contains(t, line, `"marginalia 1"`, "the torn text is public record")
+	assert.Contains(t, line, `“marginalia 1”`, "the torn text is public record")
 	assert.Contains(t, line, "how has the asset changed?", "the owner is invited to narrate the change")
 }
 
@@ -335,7 +335,7 @@ func TestLog_SeekAnswers_VetoQuotesTheQuestion(t *testing.T) {
 	code, body = h.post(otherIdx, planPath(plan.ID, "veto-question"), nil)
 	require.Equalf(t, http.StatusOK, code, "veto: %v", body)
 
-	logWith(t, h, h.mark(otherIdx), "vetoed", h.mark(preparerIdx), `"where is the seal?"`)
+	logWith(t, h, h.mark(otherIdx), "vetoed", h.mark(preparerIdx), `“where is the seal?”`)
 }
 
 func TestLog_ChronicleHistories_SuccessMarksThePreparer(t *testing.T) {
@@ -370,13 +370,13 @@ func TestLog_ProposeDecree_AmendmentAddendumAndFinalLawAreQuoted(t *testing.T) {
 			map[string]any{"text": "Amended body v" + strconv.Itoa(i+1)})
 		require.Equalf(t, http.StatusOK, code, "amend %d: %v", i+1, body)
 	}
-	logWith(t, h, "amended the decree", `"Amended body v1"`)
-	logWith(t, h, "amended the decree", `"Amended body v2"`)
+	logWith(t, h, "amended the decree", `“Amended body v1”`)
+	logWith(t, h, "amended the decree", `“Amended body v2”`)
 
 	code, body := h.post(sigIdx, planPath(plan.ID, "set-addendum"),
 		map[string]any{"connector": "but", "addendum": "the nobles are exempt"})
 	require.Equalf(t, http.StatusOK, code, "addendum: %v", body)
-	logWith(t, h, "addendum", `"but the nobles are exempt"`)
+	logWith(t, h, "addendum", `“but the nobles are exempt”`)
 
 	pdEnact(t, h, plan.ID, "")
 	final := logWith(t, h, "amended decree was enacted", h.mark(sigIdx))
@@ -585,7 +585,7 @@ func TestLog_HostFestivity_RumorTextIsQuoted(t *testing.T) {
 
 	hfGuestRoll(t, h, plan.ID, guestIdx, "make", "spread_rumor",
 		map[string]any{"rumor_text": "the duke dances badly"})
-	logWith(t, h, h.mark(guestIdx), "spread a new rumor", `"the duke dances badly"`)
+	logWith(t, h, h.mark(guestIdx), "spread a new rumor", `“the duke dances badly”`)
 }
 
 func TestLog_HostFestivity_InsistNamesTheHostNotTheRole(t *testing.T) {

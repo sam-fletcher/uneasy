@@ -68,7 +68,15 @@ func brokenAssetDetail(
 	if m == nil {
 		return brokenAssetPrompt(ctx, q, ownerID, destroyed)
 	}
-	return fmt.Sprintf(" The torn marginalia read %q.", m.Text) + brokenAssetPrompt(ctx, q, ownerID, destroyed)
+	return fmt.Sprintf(
+		" The torn marginalia read %s.",
+		curlyQuote(m.Text),
+	) + brokenAssetPrompt(
+		ctx,
+		q,
+		ownerID,
+		destroyed,
+	)
 }
 
 // breakMarginalia performs the canonical "break an asset" effect: tear one

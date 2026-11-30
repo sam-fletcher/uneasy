@@ -117,7 +117,7 @@ func notesSuffix(plan dbgen.Plan) string {
 		return ""
 	}
 	if n := strings.TrimSpace(*plan.PreparationNotes); n != "" {
-		return fmt.Sprintf(" — %q", n)
+		return " — " + curlyQuote(n)
 	}
 	return ""
 }
@@ -739,7 +739,7 @@ func EmitAssetCreatedBy(
 	if len(marginalia) > 0 {
 		quoted := make([]string, 0, len(marginalia))
 		for _, m := range marginalia {
-			quoted = append(quoted, fmt.Sprintf("%q", m.Text))
+			quoted = append(quoted, curlyQuote(m.Text))
 		}
 		body += fmt.Sprintf(" with marginalia: %s", strings.Join(quoted, ", "))
 	}
@@ -785,7 +785,7 @@ func EmitMarginaliaAdded(
 	actor := playerDisplayName(ctx, q, actorID)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.added",
 		model.SeverityDefault,
-		fmt.Sprintf("%s added marginalia %q to %s", actor, m.Text, assetMark(asset.Name)),
+		fmt.Sprintf("%s added marginalia %s to %s", actor, curlyQuote(m.Text), assetMark(asset.Name)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "author_id": actorID})
 }
@@ -806,7 +806,7 @@ func EmitMarginaliaEdited(
 	actor := playerDisplayName(ctx, q, actorID)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.edited",
 		model.SeverityTrace,
-		fmt.Sprintf("%s edited marginalia on %s to %q", actor, assetMark(asset.Name), newText),
+		fmt.Sprintf("%s edited marginalia on %s to %s", actor, assetMark(asset.Name), curlyQuote(newText)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "editor_id": actorID})
 }
@@ -831,10 +831,10 @@ func EmitMarginaliaTorn(
 	actor := playerDisplayName(ctx, q, actorID)
 	var body string
 	if actorID == asset.OwnerID {
-		body = fmt.Sprintf("%s tore their own marginalia %q on %s", actor, m.Text, assetMark(asset.Name))
+		body = fmt.Sprintf("%s tore their own marginalia %s on %s", actor, curlyQuote(m.Text), assetMark(asset.Name))
 	} else {
 		owner := playerDisplayName(ctx, q, asset.OwnerID)
-		body = fmt.Sprintf("%s tore %s's marginalia %q on %s", actor, owner, m.Text, assetMark(asset.Name))
+		body = fmt.Sprintf("%s tore %s's marginalia %s on %s", actor, owner, curlyQuote(m.Text), assetMark(asset.Name))
 	}
 	body += brokenAssetPrompt(ctx, q, asset.OwnerID, destroyed)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.torn",
@@ -958,9 +958,9 @@ func EmitLawEnacted(
 	gameID int64,
 	law dbgen.Law,
 ) {
-	body := fmt.Sprintf("Law enacted: %q", law.Text)
+	body := fmt.Sprintf("Law enacted: %s", curlyQuote(law.Text))
 	if law.SignatoryID != nil {
-		body = fmt.Sprintf("%s enacted a law: %q", playerDisplayName(ctx, q, *law.SignatoryID), law.Text)
+		body = fmt.Sprintf("%s enacted a law: %s", playerDisplayName(ctx, q, *law.SignatoryID), curlyQuote(law.Text))
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "law.enacted",
 		model.SeverityDefault, body,
@@ -977,9 +977,13 @@ func EmitRumorCreated(
 	gameID int64,
 	rumor dbgen.Rumor,
 ) {
-	body := fmt.Sprintf("Rumor spread from unknown source: %q", rumor.Text)
+	body := fmt.Sprintf("Rumor spread from unknown source: %s", curlyQuote(rumor.Text))
 	if rumor.SourcePlayerID != nil {
-		body = fmt.Sprintf("%s spread a rumor: %q", playerDisplayName(ctx, q, *rumor.SourcePlayerID), rumor.Text)
+		body = fmt.Sprintf(
+			"%s spread a rumor: %s",
+			playerDisplayName(ctx, q, *rumor.SourcePlayerID),
+			curlyQuote(rumor.Text),
+		)
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "rumor.created",
 		model.SeverityDefault, body,

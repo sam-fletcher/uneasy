@@ -551,7 +551,7 @@ func shakeUpClaimTitle(
 	// The marginalia text is public record (the peer's card shows it), so the
 	// line carries it whenever it says more than the title's own name.
 	if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
-		body += fmt.Sprintf(": %q", flavor)
+		body += ": " + curlyQuote(flavor)
 	}
 	EmitShakeUpCommitted(ctx, q, manager, gameID, spend, finalCost, body,
 		map[string]any{

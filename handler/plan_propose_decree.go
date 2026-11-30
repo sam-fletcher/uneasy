@@ -389,16 +389,16 @@ func pdEnactLaw(
 			plan,
 			model.SeverityImportant,
 			fmt.Sprintf(
-				"The decree was enacted, signed by %s: %q\n\nA new resource, %s, was created, with marginalia: %q.",
+				"The decree was enacted, signed by %s: %s\n\nA new resource, %s, was created, with marginalia: %s.",
 				signatory,
-				final,
+				curlyQuote(final),
 				assetMark(resourceName),
-				resourceMarg,
+				curlyQuote(resourceMarg),
 			),
 		)
 	} else {
 		pdLog(ctx, deps, plan, model.SeverityImportant,
-			fmt.Sprintf("The amended decree was enacted, signed by %s: %q", signatory, final))
+			fmt.Sprintf("The amended decree was enacted, signed by %s: %s", signatory, curlyQuote(final)))
 	}
 	return nil
 }

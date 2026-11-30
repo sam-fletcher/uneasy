@@ -35,7 +35,7 @@ func TestBrokenAssetDetail_NilMarginaliaIsSafe(t *testing.T) {
 func TestBrokenAssetDetail_QuotesTornText(t *testing.T) {
 	m := &dbgen.Marginalium{ID: 7, Text: "Owes the crown a favour."}
 	assert.Equal(t,
-		` The torn marginalia read "Owes the crown a favour.".`,
+		` The torn marginalia read “Owes the crown a favour.”.`,
 		brokenAssetDetail(context.Background(), nil, 42, m, true),
 		"destroyed suppresses only the prompt, not the quote")
 }
