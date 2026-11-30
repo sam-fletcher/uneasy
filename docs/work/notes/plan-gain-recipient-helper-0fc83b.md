@@ -19,8 +19,8 @@ the recipient out for itself. Now one function does:
   out by an `$effect`, so it was `null` on first render and a second source of "who decides". Nine
   panels bound it; only Liaise and Host Festivity read it. Both read `planActors` now and the
   bindable and its eight dead bindings are deleted.
-- **Lines whose wording it corrects** (each shown at 375px before and after in the PR; five, all
-  said to a stand-in or about a keep-assets winner):
+- **Lines whose wording it corrects** (the first four shown at 375px before and after in the PR;
+  all said to a stand-in, or about a keep-assets winner, or the preparer's own roll or assets):
   1. Exchange Courtiers, roll open: "On a make: *the preparer* takes <peer>" now names the
      keep-assets winner.
   2. Exchange Courtiers, make picker: "*You* beat the difficulty" was said to a perform-steps
@@ -31,22 +31,37 @@ the recipient out for itself. Now one function does:
      picker's own neutral wording ("the preparer's assets"), as a watcher does.
   4. Propose Decree, enactment: "Name the resource it creates *for you*" was said to the
      stand-in; the resource goes to the keep-assets winner (`pdCreateLawAsset`), so it names them
-     ("for you" only when they are the stand-in).
-  5. Liaise, Things We Share: the hint "it transfers to *you*" is now "it transfers to <name>"
-     whenever the preparer's seat takes the gift and a keep-assets winner is not the one reading
-     (`applyTakeGift`). `liaiseSeats` returns `giftRecipientID` for it.
+     ("for you" only when they are the stand-in). Its empty-field error said "your decree".
+  5. Liaise, Things We Share: the hint under each option. "it transfers to *you*" was wrong from
+     the preparer's seat when a keep-assets winner receives the gift (`applyTakeGift`); "you'll
+     learn its secrets" and "you bank a die" were said to a stand-in, but the server keys both on
+     the seat (`choice.PlayerID`), so the preparer learns and banks. The hint is now
+     `liaise/ShareHint.svelte`, fed by `liaiseSeats` (`activeShareSeat`, `giftRecipientID`).
+  6. Seek Answers: the mar penalty step said "Describe a flaw in *your* own resource assets", "*you*
+     must break N of *your*", "Break *your* resource" and "Could not flaw *your* resource" to the
+     stand-in; the resources are the preparer's. "Pick options equal to *your* dice result" (make)
+     likewise. `seek/PickOptions.svelte` already got the penalty lines right.
+  7. Spread Rumors: "Pick options equal to *your* dice result" (make) to the stand-in; and the
+     make's "Hide yourself as the source…" / "Reveal yourself…" options said "yourself" and "your
+     assets" to a stand-in, who now reads the summaries a watcher does. A mar's actor is the
+     target-asset owner, to whom they are their own.
 - **Fixture and tests.** `plans/standInFixture.ts` seats a preparer, a stand-in, a keeper and a
-  bystander and builds the made demand; `plans/standInLines.test.ts` renders each line above from
-  every seat, with and without the demand, for Exchange Courtiers, Propose Decree, Spread
-  Propaganda, Host Festivity, Liaise and the overlay, plus unit tests of `planActors`.
+  bystander and builds the made demand. `plans/standInLines.test.ts` has a block per plan that
+  names a recipient or a decider: Exchange Courtiers, Propose Decree, Spread Propaganda, Host
+  Festivity, Chronicle Histories, Make Introductions, Seek Answers, Spread Rumors, Liaise (the real
+  `ShareHint` for each seat, and the seats) and the overlay's banner, plus unit tests of
+  `planActors`. Some blocks pin a line from every seat (Exchange Courtiers, Spread Propaganda, the
+  overlay); others only the stand-in, the preparer and one bystander. One thing is not rendered:
+  Propose Decree's empty-field error, which only exists after a click.
 - **House rule.** `work-session` "Who acts and who receives" now names `planActors` and the
-  fixture.
+  fixture, scoped to naming the decider or the recipient (a line about whose roll or assets it is
+  still reads `preparer_id`).
 
 ## How verified
 
-Against this branch's code: `make check-fast` (svelte-check, Vitest 2667, Go vet/unit, hooks,
-tracker). Each new test bites: I reverted each correction and the helper's two branches in turn
-and watched `standInLines.test.ts` fail, then restored them. Playwright against a private server
+Against this branch's code: `make check-fast` (svelte-check, Vitest 2687, Go vet/unit, hooks,
+tracker). Each correction and each branch of the helper was reverted in turn and `standInLines.test.ts`
+failed, then restored (the one exception is Propose Decree's error string, above). Playwright against a private server
 on :8161 (private database): `exchange_courtiers`, `propose_decree`, `clandestinely_liaise`,
 `host_festivity`, `make_demands`, `chronicle_histories`, `seek_answers`, `spread_rumors`,
 `spread_propaganda`. Screenshots at 375px come from a throwaway spec driving real games on a
@@ -56,7 +71,7 @@ Not run: `make test-integration` (no Go code changed).
 
 ## Behaviour changes to look at before merging
 
-The five lines above, for a table whose demand split the two redirects. Nothing else reads
+The lines above, for a table whose demand split the two redirects. Nothing else reads
 differently: the overlay banner and the Liaise and Host Festivity gating now come from the
 plans list on first render instead of from a value the overlay copied up a frame later, which
 removes one frame in which a stand-in saw the preparer's view.
@@ -67,20 +82,19 @@ None. (The decision to stop at what a draft can reach is below.)
 
 ## Noticed, not fixed
 
-- **`plans/duel/RollPhase.svelte`** (another session's file) takes `winnerID` as
-  `plan.preparer_id` on a make: the duel's recipient and its chooser. With a keep-assets winner
-  the server (`plan_propose_duel.go`) gives the take to `AssetRecipientForPlan`, and a
-  perform-steps winner chooses the stakes, so "X takes N stakes" and `amWinner` there should come
-  from `planActors`. Left alone on purpose.
-- **Spread Rumors' take is the one gain that does not use `AssetRecipientForPlan` for a
-  stand-in.** `plan_spread_rumors_routes.go` sends the assets to `RequestedBy`, redirecting only
-  when that is the preparer, so a perform-steps stand-in who asks takes them for themself and a
-  keep-assets winner never gets them. The copy ("X wants to take these assets from you") agrees
-  with the server, so I left both. Worth an owner look against "a stand-in replaces the preparer
-  one-to-one" and keep-assets "the winner receives what the preparer would gain".
-- **Spread Rumors copy:** in `rumors/AfterChoices.svelte` (lines 205 and 214) two template strings read `$<PlayerName … />` inside a JS string, so a stand-in sees the literal
-  text instead of a name. Not a recipient or decider line, so left.
+Filed as items in `docs/work/next/` (the coordinator asked for one each):
+
+- `duel-roll-phase-stand-in`: `duel/RollPhase.svelte` takes `winnerID` as the preparer on a make,
+  so a stand-in can't claim and a keep-assets winner isn't named. Another session's file.
+- `spread-rumors-take-stand-in`: the server sends a stand-in's take to the stand-in, and a
+  keep-assets winner never gets the assets. The rulings already decide it, so it is a bug.
+- `rumors-after-choices-literal-dollar`: two strings render `$<PlayerName …/>` literally.
+
+Also:
+
 - **The draft is between two players only** (the demander and the target's preparer), so a table
   cannot reach a third-party keeper; the fixture's default seats one anyway so every line names
   exactly one of them, and its comment says which splits are reachable.
 - `controlLeverageWinnerID` is still a bindable on the overlay and nothing binds it.
+- Seek's `AskQuestion` and `DeclareTruth` say "your question" and "the truth you declare" to a
+  stand-in. I left them: the stand-in writes them and they are posted in the stand-in's name.
