@@ -163,8 +163,7 @@
 	);
 	const pointToPlay = $derived(settledInPlay() && holdsRow);
 
-	// What the declarer wrote, as a finished-step line. A long one opens in place.
-	const LONG_NOTE = 40;
+	// What the declarer wrote, as a finished-step line. A long one is cut and opens in place.
 	const notes = $derived((plan?.preparation_notes ?? '').trim());
 </script>
 
@@ -175,18 +174,10 @@
 	<div class="plan-panel resolving">
 		{#if notes}
 			<div class="done-steps">
-				{#if notes.length > LONG_NOTE}
-					<FinishedStep>
-						{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-						<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-						{#snippet detail()}<p class="step-quote"><Quote text={notes} /></p>{/snippet}
-					</FinishedStep>
-				{:else}
-					<FinishedStep>
-						{#snippet mark()}<LogMark family="marginalia" />{/snippet}
-						<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
-					</FinishedStep>
-				{/if}
+				<FinishedStep>
+					{#snippet mark()}<LogMark family="marginalia" />{/snippet}
+					<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
+				</FinishedStep>
 			</div>
 		{/if}
 		{#if warError}<ErrorText message={warError} variant="panel" />{/if}

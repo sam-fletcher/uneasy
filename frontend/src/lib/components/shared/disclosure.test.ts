@@ -63,7 +63,7 @@ describe('the closing line moves under the content when a disclosure opens', () 
 		expect(shut).not.toMatch(/\bhas-body\b/);
 		expect(open).toMatch(/\bhas-body\b/);
 		expect(open).toContain('disclosure-body');
-		// A finished line with nothing to open is plain text: not a disclosure.
+		// A finished line with nothing to open (and, in a render with no layout, none cut) is plain text: not a disclosure.
 		expect(render(FinishedStep, { props: { mark: text('m'), children: text('Rolled') } }).body).not.toContain(
 			'disclosure'
 		);

@@ -37,13 +37,6 @@
 	margin-bottom: var(--space-1);
 }
 
-/* A long note, opened beneath its line. Quoted words, not italic: italic is for
-   asset names. */
-.step-quote {
-	margin: 0;
-	color: var(--color-text-secondary);
-}
-
 /* The old plan header. Only MakeWarPanel still draws one (its own piece moves
    it); a status word is plain text, so the "badge" is too. */
 .plan-header {
