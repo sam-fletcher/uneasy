@@ -29,13 +29,14 @@
 	import '$lib/components/shared/modalShell.css';
 	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '$lib/api';
 	import type {
-		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking,
+		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking, RowState,
 	} from '$lib/api';
 	import { lastActiveLabel, reminderLine, activityFor } from '$lib/playerActivity';
 	import { isNeedlesslyAtRisk, firstEmptySlotIndex } from '$lib/assetRisk';
 	import { atRiskCountByPlayer } from '$lib/tableHeader';
 	import { knownCount, hiddenCount } from '$lib/secretCounts';
 	import { useSuccession } from '$lib/successionContext';
+	import { mainCharacterSwapOpen, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import CrownGlyph from './CrownGlyph.svelte';
@@ -61,6 +62,7 @@
 		viewerPlayerId,
 		focusPlayerId = null,
 		isWaitedOn = false,
+		rowState = null,
 		onSecretsChanged,
 	}: {
 		playerId: number;
@@ -82,6 +84,10 @@
 		    would *do* while they owe the table a move, and a permanent
 		    "reminders on" label on every seat is noise. */
 		isWaitedOn?: boolean;
+		/** The table's row state. It decides only whether the outline star may
+		    change a main character (mainCharacterSwap.ts); without it the window
+		    reads as shut. */
+		rowState?: RowState | null;
 		/** Called after the viewer writes a secret so the parent can refetch. */
 		onSecretsChanged?: () => void;
 	} = $props();
@@ -305,13 +311,28 @@
 	// ── Set as main character (owner, peers only) ──────────────────────────
 	// Two-step flow: tap ☆ on a non-main peer → if old MC has untorn marginalia,
 	// that tile shows a picker; tapping a marginalia fires the atomic swap.
+	// Outside the window (mainCharacterSwap.ts) the star states the rule instead.
 	let mcSwapTo = $state<number | null>(null); // new MC asset id (target of swap)
 	let mcSwapSaving = $state(false);
 	let mcSwapError = $state<string | null>(null);
 
 	const currentMC = $derived(ownedAssets.find(a => a.is_main_character) ?? null);
+	// The peer whose star was tapped while the window is shut: its tile shows the
+	// one line. A player with no main character is the forced replacement, which
+	// is a separate gate and never shut.
+	let mcClosedFor = $state<number | null>(null);
+	// The peer whose direct swap (no note to tear) the server refused: the error
+	// shows on its tile, since the picker that carries mcSwapError isn't open.
+	let mcErrorFor = $state<number | null>(null);
+	// The picker's tear is the former main character's last note: it destroys them.
+	const mcSwapDestroys = $derived(
+		currentMC != null && currentMC.marginalia.filter(m => !m.is_torn).length === 1
+	);
+	const mcSwapTarget = $derived(ownedAssets.find(a => a.id === mcSwapTo) ?? null);
 
 	function cancelMcSwap() {
+		mcClosedFor = null;
+		mcErrorFor = null;
 		mcSwapTo = null;
 		mcSwapSaving = false;
 		mcSwapError = null;
@@ -320,6 +341,11 @@
 	async function startMcSwap(target: Asset) {
 		if (mcSwapSaving) return;
 		mcSwapError = null;
+		mcErrorFor = null;
+		if (currentMC && !mainCharacterSwapOpen(rowState)) {
+			mcClosedFor = mcClosedFor === target.id ? null : target.id;
+			return;
+		}
 		// Edge case: no current MC, or current MC has no untorn marginalia → no
 		// picker needed, fire directly.
 		const old = currentMC;
@@ -331,6 +357,7 @@
 				cancelMcSwap();
 			} catch (e) {
 				mcSwapError = e instanceof Error ? e.message : 'Could not set main character.';
+				mcErrorFor = target.id;
 				mcSwapSaving = false;
 			}
 			return;
@@ -632,11 +659,31 @@
 						{#if renamingAssetId === asset.id && renameError}
 							<ErrorText message={renameError} />
 						{/if}
+						{#if mcClosedFor === asset.id && !mainCharacterSwapOpen(rowState)}
+							<!-- Outside the window the star is still tappable and states the
+							     rule: one line wherever it is shut, not one per circumstance
+							     (R13-20; the server refuses the same swap with a 409). -->
+							<p class="mc-closed-line" role="status">{MAIN_CHARACTER_SWAP_CLOSED}</p>
+						{/if}
+						{#if mcErrorFor === asset.id && mcSwapError}
+							<ErrorText message={mcSwapError} />
+						{/if}
 						{#if mcSwapTo != null && currentMC && asset.id === currentMC.id}
 							<div class="mc-picker">
 								<p class="m-editor-label">
-									Pick a marginalia to break on {asset.name}
+									Make <i>{mcSwapTarget?.name ?? 'this peer'}</i> your main character
 								</p>
+								<p class="mc-picker-line">
+									Your former main character is broken: tap the note to tear.
+								</p>
+								{#if mcSwapDestroys}
+									<!-- The last note: the tear destroys them. Red, with the tear mark
+									     the at-risk notice uses (R13-21). -->
+									<Notice tone="danger">
+										{#snippet mark()}<LogMark family="tear" />{/snippet}
+										This is the last note on <i>{asset.name}</i>: tearing it destroys them.
+									</Notice>
+								{/if}
 								<div class="mc-picker-list">
 									{#each slotsFor(asset) as slot, i (i)}
 										{#if slot && !slot.is_torn}
@@ -1066,6 +1113,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+
+	.mc-picker-line,
+	.mc-closed-line {
+		margin: 0;
+		font-size: var(--text-body);
+		color: var(--color-text-secondary);
 	}
 
 	.mc-picker-list {

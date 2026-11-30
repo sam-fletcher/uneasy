@@ -71,6 +71,9 @@ export interface RowState {
 	 *  no plan. Decided server-side (titlePlan), so the profile list's `plan_type`
 	 *  and the title bar cannot disagree. See $lib/tableTitle. */
 	title_plan_type?: PlanType | null;
+	/** The server's answer to "may a main character be replaced now?" (the scene states
+	 *  and the plan step after them). Absent means closed. */
+	main_character_swap_open?: boolean;
 }
 
 // Full game state including phase-specific data.

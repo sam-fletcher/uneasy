@@ -1302,6 +1302,7 @@
 				viewerPlayerId={currentPlayerID}
 				focusPlayerId={blockingPlayerID}
 				isWaitedOn={waitingPlayerIDs.has(retinueOpenForPlayer)}
+				{rowState}
 				onSecretsChanged={() => getVisibleSecrets(gameID).then(d => { secrets = d.secrets; }).catch(() => {})}
 			/>
 		{/if}
