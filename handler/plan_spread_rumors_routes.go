@@ -934,13 +934,18 @@ func srCommitTakeConsent(
 	if err := (srHandler{}).ApplyChoice(ctx, deps, plan, &resData, req.Choices, req.Result); err != nil {
 		return fmt.Errorf("apply choices: %w", err)
 	}
-	// The aggressor receives the assets: the preparer on make, the target-asset
-	// owner on mar — i.e. whoever requested the take. When the take is the
-	// preparer's own gain (make), a resolved Make Demands keep_assets winner
-	// intercepts it; a third party's mar riposte against the preparer is left
-	// untouched (see AssetRecipientForPlan's preparer-scoped contract).
+	// The aggressor receives the assets on a mar: the target-asset owner's riposte
+	// stays with them. On a make the take is the preparer's own gain, so it goes to
+	// whoever receives what the preparer gains: a resolved Make Demands keep_assets
+	// winner, else the preparer. That holds whoever asks, because on a make the
+	// asker is whoever acts for the preparer, and a perform_steps stand-in asks on
+	// the preparer's behalf, not for themselves. Sources, in the private rulings
+	// file: a stand-in replaces the preparer one-to-one, and keep_assets gives its
+	// winner what the preparer would gain (Make Demands); and a stand-in makes the
+	// choices while the plan, and so its outcome, stays the preparer's (design
+	// principle 9).
 	recipient := req.RequestedBy
-	if req.RequestedBy == plan.PreparerID {
+	if req.Result == makeOutcome && actsForPreparer(ctx, deps.Q, plan, req.RequestedBy) {
 		var rerr error
 		if recipient, rerr = AssetRecipientForPlan(ctx, deps.Q, plan); rerr != nil {
 			return fmt.Errorf("resolve asset recipient: %w", rerr)
@@ -1134,11 +1139,11 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 				respondInternalErr(w, r, "could not load the rumor", rErr)
 				return
 			}
-			secretText = fmt.Sprintf("You were the source of the rumor: %q", rumor.Text)
+			secretText = "You were the source of the rumor: " + curlyQuote(rumor.Text)
 			if shelterOwner != player.ID {
 				// A Make Demands winner wrote this about the preparer, so "you" would be false.
-				secretText = fmt.Sprintf("%s was the source of the rumor: %q",
-					playerPlainName(ctx, deps.Q, shelterOwner), rumor.Text)
+				secretText = playerPlainName(ctx, deps.Q, shelterOwner) +
+					" was the source of the rumor: " + curlyQuote(rumor.Text)
 			}
 		}
 

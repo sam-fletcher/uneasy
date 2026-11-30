@@ -8,7 +8,7 @@
 	import { respondTakeConsent, type Plan } from '$lib/api';
 	import type { TakeConsentRequest } from '$lib/plans/resolutionData/spread_rumors';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import { playerName, assetName } from '../shared';
+	import { playerName, assetName, planActors } from '../shared';
 	import type { PlanContext } from '../types';
 	import { countIn, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
@@ -28,6 +28,17 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
+	// Who ends up holding the assets. On a mar the asker keeps them (the target-asset owner
+	// riposting). On a make they are the preparer's gain, so a Make Demands keep_assets winner
+	// receives them and a perform_steps stand-in who asked only asks on that player's behalf
+	// (mirrors the server's AssetRecipientForPlan in srCommitTakeConsent). Sources, in the
+	// private rulings file: a stand-in replaces the preparer one-to-one, and keep_assets gives
+	// its winner what the preparer would gain (Make Demands); a stand-in makes the choices while
+	// the outcome stays the preparer's (design principle 9). Read off the stored request, as
+	// the server does, not off the live roll.
+	const recipientID = $derived(
+		pendingConsent.result === 'mar' ? pendingConsent.requested_by : planActors(plan, ctx.plans).recipientID,
+	);
 	const isConsentVictim = $derived(currentPlayerID === pendingConsent.victim_id);
 
 	async function onRespondConsent(p: Plan, agree: boolean) {
@@ -68,8 +79,12 @@
 	<div class="consent-group">
 		<p class="choices-header">Consent needed</p>
 		<p class="choices-note">
-			<PlayerName {players} id={pendingConsent.requested_by} /> wants to take
-			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you:
+			{#if recipientID === pendingConsent.requested_by}
+				<PlayerName {players} id={recipientID} /> wants to take
+			{:else}
+				<PlayerName {players} id={pendingConsent.requested_by} /> asks to take
+			{/if}
+			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you{#if recipientID !== pendingConsent.requested_by}, for{' '}{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}{/if}:
 		</p>
 		<ul class="consent-assets">
 			{#each pendingConsent.asset_ids as aid}
@@ -88,7 +103,7 @@
 		</div>
 		<EndsNote
 			show={countIn(pendingConsent.choices, 'break_target') === 0 && countIn(pendingConsent.choices, 'hide_source') === 0}
-			text="If you agree, that is the last step: Spread Rumors resolves. If you disagree, the preparer picks again." />
+			text="If you agree, that is the last step: Spread Rumors resolves. If you disagree, {playerName(players, pendingConsent.requested_by)} picks again." />
 	</div>
 {:else}
 	<p class="ft-prompt muted">

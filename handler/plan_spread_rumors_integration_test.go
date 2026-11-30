@@ -758,6 +758,141 @@ func TestSpreadRumors_PerformStepsWinnerDrivesTheMakeSteps(t *testing.T) {
 	assert.Equalf(t, http.StatusOK, code, "the winner performs it: %v", body)
 }
 
+// A take on a make is the preparer's own gain, so it goes where the preparer's
+// gains go: a Make Demands keep_assets winner receives it. The stand-in who holds
+// perform_steps asks for it on the preparer's behalf, not for themselves, so
+// asking does not make them the recipient. (Four seats: the stand-in and the
+// keeper are two players who are neither the preparer nor the victim.)
+func TestSpreadRumors_TakeConsent_AStandInsTakeGoesToTheKeepAssetsWinner(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	ctx := context.Background()
+	plan, prepIdx, ownerIdx, _ := srRumorAbout(t, h, nil)
+	standInIdx := (prepIdx + 2) % 4
+	keeperIdx := (prepIdx + 3) % 4
+	h.seedMadeDemand(keeperIdx, plan.ID, game.DemandOptionWinners{
+		game.DemandOptionPerformSteps: h.tg.Players[standInIdx].ID,
+		game.DemandOptionKeepAssets:   h.tg.Players[keeperIdx].ID,
+	})
+	h.jumpToRow(*plan.RowNumber)
+	h.resolve(plan.ID)
+	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
+	h.forceRoll(roll.ID, makeOutcome, 2)
+	loot := h.seedPeer(ownerIdx, "the Duchess's cook")
+
+	code, body := h.post(standInIdx, srPath(plan.ID, "request-take-consent"), map[string]any{
+		"choices": []string{"take_asset"}, "result": makeOutcome, "take_asset_ids": []int64{loot},
+	})
+	require.Equalf(t, http.StatusOK, code, "the stand-in asks: %v", body)
+	code, body = h.post(ownerIdx, srPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
+	require.Equalf(t, http.StatusOK, code, "the owner agrees: %v", body)
+
+	got, err := h.q.GetAssetByID(ctx, loot)
+	require.NoError(t, err)
+	assert.Equal(t, h.tg.Players[keeperIdx].ID, got.OwnerID,
+		"the keep_assets winner receives what the preparer would gain, not the stand-in who asked")
+}
+
+// The same stand-in holding keep_assets too is the recipient: the redirect picks the
+// winner, and here the winner is the asker.
+func TestSpreadRumors_TakeConsent_AStandInWhoAlsoKeepsAssetsReceivesTheTake(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, prepIdx, ownerIdx, _ := srRumorAbout(t, h, nil)
+	standInIdx := (prepIdx + 2) % 3
+	h.seedMadeDemand(standInIdx, plan.ID, game.DemandOptionWinners{
+		game.DemandOptionPerformSteps: h.tg.Players[standInIdx].ID,
+		game.DemandOptionKeepAssets:   h.tg.Players[standInIdx].ID,
+	})
+	h.jumpToRow(*plan.RowNumber)
+	h.resolve(plan.ID)
+	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
+	h.forceRoll(roll.ID, makeOutcome, 2)
+	loot := h.seedPeer(ownerIdx, "the Duchess's cook")
+
+	code, body := h.post(standInIdx, srPath(plan.ID, "request-take-consent"), map[string]any{
+		"choices": []string{"take_asset"}, "result": makeOutcome, "take_asset_ids": []int64{loot},
+	})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+	code, body = h.post(ownerIdx, srPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	got, err := h.q.GetAssetByID(ctx, loot)
+	require.NoError(t, err)
+	assert.Equal(t, h.tg.Players[standInIdx].ID, got.OwnerID)
+}
+
+// On a mar the take is the target-asset owner's riposte: it stays with them, whoever
+// keeps assets on the preparer's plan.
+func TestSpreadRumors_TakeConsent_AMarTakeStaysWithTheAsker(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	ctx := context.Background()
+	plan, prepIdx, actorIdx, _ := srRumorAbout(t, h, nil)
+	keeperIdx := (prepIdx + 3) % 4
+	h.seedMadeDemand(keeperIdx, plan.ID, game.DemandOptionWinners{
+		game.DemandOptionKeepAssets: h.tg.Players[keeperIdx].ID,
+	})
+	h.jumpToRow(*plan.RowNumber)
+	h.resolve(plan.ID)
+	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
+	srForceMar(t, h, roll)
+	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	prepAsset := h.seedPeer(prepIdx, "Cassius")
+
+	code, body := h.post(actorIdx, srPath(plan.ID, "request-take-consent"), map[string]any{
+		"choices": []string{"take_asset"}, "result": marOutcome, "take_asset_ids": []int64{prepAsset},
+	})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+	code, body = h.post(prepIdx, srPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	got, err := h.q.GetAssetByID(ctx, prepAsset)
+	require.NoError(t, err)
+	assert.Equal(t, h.tg.Players[actorIdx].ID, got.OwnerID, "the asker keeps a mar's take")
+}
+
+// The hide-source secret quotes the rumor as typed, in curly marks: a typed " stays a
+// ", and a line break stays a line break, instead of the \" and \n a %q would store.
+// Both wordings: the preparer's own ("You were…") and a stand-in's about the preparer.
+func TestSpreadRumors_HideSourceSecretQuotesTheRumorAsTyped(t *testing.T) {
+	const rumor = "The Duchess said \"never\"\nand meant it."
+	for _, standIn := range []bool{false, true} {
+		name := "preparer"
+		if standIn {
+			name = "stand-in"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			ctx := context.Background()
+			plan, prepIdx, _, _ := srRumorAbout(t, h, nil)
+			actorIdx := prepIdx
+			if standIn {
+				actorIdx = (prepIdx + 2) % 3
+				h.seedMadeDemand(actorIdx, plan.ID, game.DemandOptionWinners{
+					game.DemandOptionPerformSteps: h.tg.Players[actorIdx].ID,
+				})
+			}
+			h.jumpToRow(*plan.RowNumber)
+			h.resolve(plan.ID)
+			roll := srCast(t, h, plan.ID, rumor)
+			h.forceRoll(roll.ID, makeOutcome, 1)
+			h.makeChoiceAs(actorIdx, plan.ID, makeOutcome, []string{"hide_source"})
+			holder := h.mainCharacterID(prepIdx)
+
+			code, body := h.post(actorIdx, srPath(plan.ID, "hide-source"), map[string]any{"secret_asset_id": holder})
+			require.Equalf(t, http.StatusOK, code, "%v", body)
+
+			secrets, err := h.q.ListSecretsByAsset(ctx, holder)
+			require.NoError(t, err)
+			require.Len(t, secrets, 1)
+			want := "You were the source of the rumor: “" + rumor + "”"
+			if standIn {
+				want = h.tg.Players[prepIdx].DisplayName + " was the source of the rumor: “" + rumor + "”"
+			}
+			assert.Equal(t, want, secrets[0].Text)
+		})
+	}
+}
+
 func mustPlan(t *testing.T, h *planLifecycle, id int64) dbgen.Plan {
 	t.Helper()
 	p, err := h.q.GetPlanByID(context.Background(), id)

@@ -360,6 +360,84 @@ describe('Spread Rumors, what is the preparer\'s', () => {
 	});
 });
 
+describe('Spread Rumors, who the take goes to', () => {
+	// A take on a make is the preparer's gain, so a keep_assets winner receives it; the
+	// stand-in who asked only asks. The victim reads the line, so they are the seat asked.
+	const consent = (seat: Seat, demand: boolean | Parameters<typeof withDemand>[1], outcome: 'make' | 'mar', requestedBy: Seat, victim: Seat) =>
+		panel(SpreadRumorsPanel, 'spread_rumors', {
+			spread_rumors: {
+				pre_roll_done: true, rumor_text: 'x',
+				pending_take_consent: {
+					choices: ['take_asset'], result: outcome, asset_ids: [5], victim_id: victim, requested_by: requestedBy,
+				},
+			},
+		}, seat, { demand, ...made(outcome) }, { target_asset_id: 5 });
+
+	it('names the keep_assets winner as who gets it, and the stand-in as who asks', () => {
+		const t = consent(SEAT.other, true, 'make', SEAT.standIn, SEAT.other);
+		expect(t).toContain(`${NAME[SEAT.standIn]} asks to take this asset from you, for ${NAME[SEAT.keeper]}`);
+		expect(t).toContain(`If you disagree, ${NAME[SEAT.standIn]} picks again.`);
+	});
+
+	it('reads "you" where the viewer is the one who receives', () => {
+		// The keeper owns the asset being asked for, and is the recipient too.
+		const t = consent(SEAT.keeper, true, 'make', SEAT.standIn, SEAT.keeper);
+		expect(t).toContain(`${NAME[SEAT.standIn]} asks to take this asset from you, for you:`);
+		expect(t).not.toContain(`for ${NAME[SEAT.keeper]}`);
+	});
+
+	it('says "wants to take" when the asker is the one who receives', () => {
+		// No demand: the preparer asks and keeps it.
+		expect(consent(SEAT.other, false, 'make', SEAT.preparer, SEAT.other))
+			.toContain(`${NAME[SEAT.preparer]} wants to take this asset from you:`);
+		// One player holding both redirects is the asker and the recipient.
+		expect(consent(SEAT.other, { keepAssets: SEAT.standIn }, 'make', SEAT.standIn, SEAT.other))
+			.toContain(`${NAME[SEAT.standIn]} wants to take this asset from you:`);
+	});
+
+	it('keeps a mar\'s take with the asker, whoever keeps assets on the plan', () => {
+		const t = consent(SEAT.preparer, true, 'mar', SEAT.other, SEAT.preparer);
+		expect(t).toContain(`${NAME[SEAT.other]} wants to take this asset from you:`);
+		expect(t).not.toContain('from you, for');
+	});
+});
+
+describe('Spread Rumors, the hide-source step', () => {
+	// Hiding the source shelters the secret under the PREPARER's asset when a stand-in
+	// does it, so the picker names the preparer to everyone but the preparer.
+	const hide = (seat: Seat, demand: boolean, extra: Record<string, unknown> = {}) =>
+		panel(SpreadRumorsPanel, 'spread_rumors', {
+			spread_rumors: { pre_roll_done: true, rumor_text: 'x' },
+			make_mar_choices: [{ option: 'hide_source' }],
+		}, seat, { demand, ...made('make'), ...extra }, { target_asset_id: 5 });
+
+	it.each(SEATS)('never prints markup as text (seat %i)', (seat) => {
+		for (const demand of [false, true]) {
+			expect(hide(seat, demand)).not.toMatch(/\$<|<PlayerName|\{players/);
+		}
+	});
+
+	it('names the preparer on the picker the stand-in and the table see', () => {
+		for (const seat of [SEAT.standIn, SEAT.keeper, SEAT.other] as const) {
+			expect(hide(seat, true)).toContain(`Hide on one of ${NAME[SEAT.preparer]}'s assets`);
+		}
+		expect(hide(SEAT.preparer, false)).toContain('Hide on one of your assets');
+	});
+
+	it('reads the picker to the preparer as a watcher while a stand-in acts', () => {
+		// The preparer is locked out of the step: they see whose assets it hides, by name.
+		const t = hide(SEAT.preparer, true);
+		expect(t).toContain(`Hide on one of ${NAME[SEAT.preparer]}'s assets`);
+		expect(t).not.toContain('Hide on one of your assets');
+		expect(t).not.toContain('Hide source');
+	});
+
+	it('tells a stand-in whose assets ran out by name', () => {
+		const t = hide(SEAT.standIn, true, { assets: [peer(5, 'Lord Vane', SEAT.other)] });
+		expect(t).toContain(`${NAME[SEAT.preparer]} has no asset to hide the source under`);
+	});
+});
+
 describe('Chronicle Histories, who wraps the scene', () => {
 	const chronicle = (seat: Seat, demand: boolean) =>
 		panel(ChronicleHistoriesPanel, 'chronicle_histories', {

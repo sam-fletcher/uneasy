@@ -22,7 +22,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '$lib/assetRisk';
-	import { parseResolutionData } from '../shared';
+	import { parseResolutionData, playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 	import { countIn, LAST_STEP_TEXT as lastText, type RumorScene } from './shared';
@@ -202,7 +202,7 @@
 				{/if}
 			</p>
 			<CardPicker
-				label={isActor && !standingIn ? 'Hide on one of your assets' : `Hide on one of $<PlayerName {players} id={scene.shelterID} />'s assets`}
+				label={isActor && !standingIn ? 'Hide on one of your assets' : `Hide on one of ${playerName(players, scene.shelterID)}'s assets`}
 				items={hsAssetOptions}
 				{players}
 				readOnly={!isActor}
@@ -211,7 +211,10 @@
 			/>
 			{#if isActor}
 				{#if hsAssetOptions.length === 0}
-					<p class="choices-note muted">{standingIn ? `$<PlayerName {players} id={scene.shelterID} /> has` : 'You have'} no asset to hide the source under — this pick has no valid target.</p>
+					<p class="choices-note muted">
+						{#if standingIn}<PlayerName {players} id={scene.shelterID} /> has{:else}You have{/if}
+						no asset to hide the source under — this pick has no valid target.
+					</p>
 					<button class="action-btn primary"
 						onclick={() => forfeitStep(plan, 'hide_source')} disabled={forfeitBusy}>
 						{forfeitBusy ? '…' : 'Skip — no valid targets'}
