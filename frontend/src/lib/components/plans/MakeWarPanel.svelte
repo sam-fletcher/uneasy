@@ -34,7 +34,7 @@
 	} from '$lib/api';
 	import { warCanExist, warPanelHidden } from '$lib/warGate';
 	import { useSettledInPlay } from './war/sheetContext';
-	import { playerName, parseResolutionData, finaleSlotSpent } from './shared';
+	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import FinishedStep from './shared/FinishedStep.svelte';
 	import LogMark from '../LogMark.svelte';
 
@@ -75,7 +75,6 @@
 
 	// Delay-reveal threshold inputs. The slot at stake is the DECLARER's — a
 	// collapse onto row 13 spends theirs, whoever else submitted a high face.
-	const preparerName = $derived(plan ? playerName(players, plan.preparer_id) : '');
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
 	async function refreshWar() {
@@ -143,7 +142,7 @@
 	const revealParticipants = $derived(
 		war?.participants.map(p => ({
 			player_id: p.player_id,
-			display_name: playerName(players, p.player_id),
+			name_id: p.player_id,
 		})) ?? [],
 	);
 
@@ -202,7 +201,8 @@
 				currentRow={ctx.currentRow}
 				endingMode={ctx.endingMode}
 				slotSpent={preparerSlotSpent}
-				{preparerName}
+				{players}
+				preparerID={plan.preparer_id}
 			/>
 		{/if}
 

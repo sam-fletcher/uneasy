@@ -106,22 +106,9 @@
 			a.owner_id === scene.focus_player_id
 		) ?? null
 	);
-	const focusMainCharacterLabel = $derived(
-		scene.focus_player_id === currentPlayerID
-			? 'Played by you'
-			: `Played by ${focusPlayer?.display_name ?? 'the focus player'}`
-	);
-
-	function controllerLabel(p: ScenePeerView): { text: string; claimable: boolean } {
-		if (p.controller_player_id == null) {
-			return { text: 'Unclaimed — open to be played', claimable: true };
-		}
-		const ctrl = playerByID(p.controller_player_id);
-		if (p.controller_player_id === currentPlayerID) {
-			return { text: 'Played by you', claimable: false };
-		}
-		return { text: `Played by ${ctrl?.display_name ?? 'someone'}`, claimable: false };
-	}
+	// "Played by <name>" is a snippet, not a string, so the name is drawn by <PlayerName>.
+	// "you" stays a plain word.
+	const UNCLAIMED = 'Unclaimed — open to be played';
 
 	let busyAssetID = $state<number | null>(null);
 	let claimError = $state('');
@@ -156,6 +143,12 @@
 		}
 	}
 </script>
+
+<!-- "Played by …": "you" is a plain word, a player the roster can find is a <PlayerName>, and when
+     there is none to find the old words stand in (`fallback`), as they did when this was a string. -->
+{#snippet playedBy(id: number | null, fallback: string)}
+	Played by {#if id === currentPlayerID}you{:else if players.some(p => p.id === id)}<PlayerName {players} {id} />{:else}{fallback}{/if}
+{/snippet}
 
 <section class="scene-details">
 	{#if scene.prompt}
@@ -212,11 +205,12 @@
 		<h3 class="choices-header">Present</h3>
 		<div class="peer-list">
 			{#if focusMainCharacter}
+				{#snippet focusNote()}{@render playedBy(scene.focus_player_id, 'the focus player')}{/snippet}
 				<div class="peer-row">
 					<AssetCardSelectable
 						asset={focusMainCharacter}
 						ownerColor={colorFor(focusMainCharacter.owner_id)}
-						ownerLabel={focusMainCharacterLabel}
+						ownerNote={focusNote}
 						knownSecretCount={secretCounts?.known(focusMainCharacter.id)}
 					/>
 				</div>
@@ -225,7 +219,8 @@
 				{#each peers as p (p.peer_asset_id)}
 					{@const asset = assetByID(p.peer_asset_id)}
 					{#if asset && !asset.is_destroyed}
-						{@const lbl = controllerLabel(p)}
+						{@const claimable = p.controller_player_id == null}
+						{#snippet controllerNote()}{@render playedBy(p.controller_player_id, 'someone')}{/snippet}
 						<!-- A peer wears its OWNING retinue's colour regardless of
 						     who currently controls it in the scene (owner ruling,
 						     2026-07-19); the label still names the controller. -->
@@ -233,10 +228,11 @@
 							<AssetCardSelectable
 								asset={asset}
 								ownerColor={colorFor(asset.owner_id)}
-								ownerLabel={lbl.text}
+								ownerLabel={claimable ? UNCLAIMED : undefined}
+								ownerNote={claimable ? undefined : controllerNote}
 								knownSecretCount={secretCounts?.known(asset.id)}
 							/>
-							{#if lbl.claimable && !isFocusPlayer && currentPlayerID != null}
+							{#if claimable && !isFocusPlayer && currentPlayerID != null}
 								<button
 									type="button"
 									class="action-btn secondary claim-btn"

@@ -22,7 +22,7 @@
 	import { parseLiaiseData } from '$lib/plans/resolutionData/liaise';
 	import { performStepsWording, TARGET_SLOT } from '$lib/plans/buffets';
 	import {
-		playerName, activeDemandAgainst, demandWinnersFromPlan, planActors,
+		activeDemandAgainst, demandWinnersFromPlan, planActors,
 		parseResolutionData, targetHasPreparerRoll, demandOptionInertReason, PLAN_SHORT,
 		targetIsRetargetable, aimSettlesFirst, demandAimLocked, liaisePeersOf,
 	} from '../shared';
@@ -174,14 +174,14 @@
 	const liaisePartnerChoices = $derived(players.filter(p => p.id !== plan.preparer_id));
 	const noPeerToBring = (p: Player) => liaisePeersOf(assets, p.id).length === 0;
 	// Why a liaison can only be kept, when it can: mirrors the server's mdLiaiseReaimAllowed.
-	const liaiseReaimBlocked = $derived.by((): string | null => {
+	const NOT_RESOLVING_REASON = 'This liaison can be re-aimed once it is resolving; until then it can only be kept.';
+	// The reason is a key, not a sentence: one of the two names the preparer, so the markup writes it.
+	const liaiseReaimBlocked = $derived.by((): 'not_resolving' | 'peer_gone' | null => {
 		if (!isLiaise) return null;
-		if (plan.status !== 'resolving') {
-			return 'This liaison can be re-aimed once it is resolving; until then it can only be kept.';
-		}
+		if (plan.status !== 'resolving') return 'not_resolving';
 		const mine = parseLiaiseData(plan).preparer_peer_id;
 		if (mine == null || !liaisePeersOf(assets, plan.preparer_id).some(a => a.id === mine)) {
-			return `${playerName(players, plan.preparer_id)}'s own meeting peer is gone, so this liaison can only be kept.`;
+			return 'peer_gone';
 		}
 		return null;
 	});
@@ -356,18 +356,25 @@
 					/>
 				</FormField>
 				{#if liaiseReaimBlocked}
-					<p class="choices-note">{liaiseReaimBlocked}</p>
+					<p class="choices-note">
+						{#if liaiseReaimBlocked === 'not_resolving'}
+							{NOT_RESOLVING_REASON}
+						{:else}
+							<PlayerName {players} id={plan.preparer_id} />'s own meeting peer is gone, so this liaison can only be kept.
+						{/if}
+					</p>
 				{/if}
 				{#each unavailablePartners as p (p.id)}
 					<p class="choices-note muted">
-						{p.display_name} is unavailable: they have no peer left to bring to the meeting.
+						<PlayerName player={p} /> is unavailable: they have no peer left to bring to the meeting.
 					</p>
 				{/each}
 
 				{#if isLiaise}
 					{#if retargetPlayerID != null}
+						{#snippet peerLabel()}The peer <PlayerName {players} id={retargetPlayerID} /> brings{/snippet}
 						<CardPicker
-							label={`The peer ${playerName(players, retargetPlayerID)} brings`}
+							label={peerLabel}
 							items={retargetPeers}
 							{players}
 							emptyMessage="This player has no peer to bring."

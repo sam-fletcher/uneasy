@@ -25,7 +25,7 @@
 	import BreakPicker from './BreakPicker.svelte';
 	import {
 		MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
-		playerName, assetName, assetsWithIntactMarginalia, playersExcept, resolutionActorID,
+		assetName, assetsWithIntactMarginalia, playersExcept, resolutionActorID,
 		survivesABreak, planActors,
 	} from './shared';
 
@@ -366,9 +366,7 @@
 	<!-- What accepting the fair trade does. "The peers swap" only while the preparer is who receives the
 	     targeted peer: a keep-assets winner takes that side in their place, and the offered peer still
 	     goes to the target. Ends with the connective, so both sentences that use it read on. -->
-	{@const acceptClause = peerGoesTo === plan.preparer_id
-		? 'the peers swap and'
-		: `${assetName(assets, plan.target_asset_id)} goes to ${playerName(players, peerGoesTo)} and ${assetName(assets, ftAssetID)} goes to ${playerName(players, plan.target_player_id)}, and`}
+	{#snippet acceptClause()}{#if peerGoesTo === plan.preparer_id}the peers swap and{:else}<AssetName {assets} id={plan.target_asset_id} /> goes to <PlayerName {players} id={peerGoesTo} /> and <AssetName {assets} id={ftAssetID} /> goes to <PlayerName {players} id={plan.target_player_id} />, and{/if}{/snippet}
 
 	<!-- What the target is choosing among, shown to the players waiting on them: the
 	     preparer's peers, greyed out and inert. Built from the public retinue; the
@@ -391,7 +389,7 @@
 	     its actor can press is left out, not shown dead): they are told what each leads to. -->
 	{#snippet answersNote()}
 		<p class="ft-prompt muted">
-			If <PlayerName {players} id={plan.preparer_id} /> accepts, {acceptClause} Exchange Courtiers
+			If <PlayerName {players} id={plan.preparer_id} /> accepts, {@render acceptClause()} Exchange Courtiers
 			resolves with no roll. If <PlayerName {players} id={plan.preparer_id} /> declines, it goes on to the dice.
 		</p>
 	{/snippet}
@@ -472,7 +470,7 @@
 								{ftDecideBusy ? '…' : 'Decline — proceed to dice roll'}
 							</button>
 						</div>
-						<EndsNote text={`Accepting ends the plan with no roll: ${acceptClause} Exchange Courtiers resolves. Declining goes on to the dice.`} />
+						<EndsNote>Accepting ends the plan with no roll: {@render acceptClause()} Exchange Courtiers resolves. Declining goes on to the dice.</EndsNote>
 					</div>
 				{:else if isTarget}
 					<p class="ft-prompt">

@@ -33,13 +33,15 @@
 	import ToneMark from '$lib/components/shared/ToneMark.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type' | 'title'> {
-		title: string;
+		/** A string, or a snippet for a title that names a player or an asset: a
+		 *  component can't go inside a string. */
+		title: string | Snippet;
 		selected?: boolean;
 		/** With `selected`: someone else's pick. Grey, never gold; no `selected` class. */
 		theirs?: boolean;
 		badge?: string;
-		description?: string;
-		reason?: string;
+		description?: string | Snippet;
+		reason?: string | Snippet;
 		aside?: Snippet;
 		/** With `selected`: draw the tick. Off only for a card sharing its row with another column. */
 		tick?: boolean;
@@ -67,9 +69,9 @@
 >
 	{#if badge}<span class="option-badge">{badge}</span>{/if}
 	<span class="option-text">
-		<span class="option-title">{title}</span>
-		{#if description}<span class="option-desc">{description}</span>{/if}
-		{#if reason}<span class="option-desc">{reason}</span>{/if}
+		<span class="option-title">{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}</span>
+		{#if description}<span class="option-desc">{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}</span>{/if}
+		{#if reason}<span class="option-desc">{#if typeof reason === 'string'}{reason}{:else}{@render reason()}{/if}</span>{/if}
 	</span>
 	{#if aside}<span class="option-aside">{@render aside()}</span>{/if}
 	{#if selected && tick}

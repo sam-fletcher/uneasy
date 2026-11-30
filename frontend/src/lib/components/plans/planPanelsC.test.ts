@@ -696,6 +696,33 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		expect(standInMarOpts('alice').map(o => o.key)).toEqual(MAR_OPTS.map(o => o.key));
 	});
 
+	it('draws the host\'s name in the stand-in\'s option cards, lock reason and empty messages with PlayerName', () => {
+		const html = (picked: string | null) => {
+			hostMarDraft.begin(5, BOB);
+			hostMarDraft.clear();
+			hostMarDraft.picked = picked;
+			return strip(render(HostPendingMar, {
+				props: {
+					plan: hostPlan, players, assets: [], amHost: false, unchosenHostMars: [BOB],
+					blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
+				},
+			}).body);
+		};
+		const NAME = '<span class="player-name"[^>]*>alice</span>';
+		// The cards: title and description are strings in options.ts, drawn through <SlotText>.
+		const card = html(null);
+		expect(card).toMatch(new RegExp('option-title[^>]*>A rumor spreads about ' + NAME));
+		expect(card).toMatch(new RegExp(NAME + ' must accept all duels'));
+		expect(card).toMatch(new RegExp('Create a rumor targeting ' + NAME + "'s main character"));
+		// The host has no peers here, so the disagreement card is locked, and says whose peers are missing.
+		expect(card).toMatch(new RegExp('option-desc[^>]*>(?:<!--[\\s\\S]*?-->)*' + NAME + ' has no peers'));
+		// The empty pickers' messages are snippets.
+		expect(html('disagreement')).toMatch(new RegExp(NAME + ' has no peers to set in the center'));
+		expect(html('break_self')).not.toMatch(/\{host\}/);
+		// A slot token never reaches the screen.
+		expect(card).not.toContain('{host}');
+	});
+
 	it('words the Mar list itself about the host', () => {
 		const body = marCard(false, null);
 		expect(body).toContain('A rumor spreads about alice');
@@ -801,7 +828,8 @@ describe('the Make Demands draft', () => {
 		const body = draft(BOB);
 		expect(body).toMatch(/option-title[^>]*>Perform steps<\/span>/);
 		// Said for this plan and its preparer, as the "What can happen" before the dice says it.
-		expect(body).toMatch(/option-desc[^>]*>Pick the make or mar options for alice once alice has rolled\.</);
+		expect(body).toMatch(/option-desc/);
+		expect(plain(body)).toContain('Pick the make or mar options for alice once alice has rolled.');
 		expect(body).not.toContain('Submit the target plan');
 		// Control leverage is already taken, so it is not offered again.
 		expect(body).not.toMatch(/option-title[^>]*>Control leverage</);
@@ -810,12 +838,12 @@ describe('the Make Demands draft', () => {
 	it('says what each live card does for the plan the demand is aimed at, whichever it is', () => {
 		const duel = draft(BOB, 'propose_duel');
 		expect(card(duel, 'Keep or change target')).toContain('Keep or change who is challenged.');
-		expect(card(duel, 'Keep assets')).toContain('Take the staked assets the preparer takes, in place of alice.');
-		expect(card(duel, 'Perform steps')).toContain('alice still stakes and plays the bouts');
+		expect(plain(card(duel, 'Keep assets'))).toContain('Take the staked assets the preparer takes, in place of alice.');
+		expect(plain(card(duel, 'Perform steps'))).toContain('alice still stakes and plays the bouts');
 		expect(card(duel, 'Perform steps')).not.toContain('Pick the make or mar options');
 		const rumors = draft(BOB, 'spread_rumors');
 		expect(card(rumors, 'Keep or change target')).toContain('Keep or change which asset the rumor is about.');
-		expect(card(rumors, 'Keep assets')).toContain('Take any asset the rumor takes, in place of alice.');
+		expect(plain(card(rumors, 'Keep assets'))).toContain('Take any asset the rumor takes, in place of alice.');
 	});
 
 	it('shows a card that would do nothing as locked, saying so in the same words as the "What can happen"', () => {
@@ -840,7 +868,7 @@ describe('the Make Demands draft', () => {
 		expect(body).not.toContain('Pick option');
 		expect(card(body, 'Perform steps')).toContain('disabled');
 		// Control leverage is already taken, and the card says by whom.
-		expect(card(body, 'Control leverage')).toContain('Taken by alice');
+		expect(plain(card(body, 'Control leverage'))).toContain('Taken by alice');
 	});
 });
 

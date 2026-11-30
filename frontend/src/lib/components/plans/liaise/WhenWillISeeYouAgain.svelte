@@ -36,6 +36,7 @@
 			revealID={clState.redelayRevealID}
 			{currentPlayerID}
 			actingAs={seats.mySeats}
+			{players}
 			participants={seats.participants}
 			allowZero={true}
 			prompt="Rows until you meet again, or 0 to part ways"

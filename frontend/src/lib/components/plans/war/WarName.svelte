@@ -14,14 +14,14 @@
 <script lang="ts">
 	import type { Plan, Player } from '$lib/api';
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
-	import { warName } from '$lib/warText';
+	import WarNameText from './WarNameText.svelte';
 
 	let { plan, players }: { plan: Plan; players: Player[] } = $props();
 </script>
 
 <p class="war-name">
 	<BarbuteMark size={16} />
-	<span>{warName(plan, players)}</span>
+	<span><WarNameText {plan} {players} /></span>
 </p>
 
 <style>

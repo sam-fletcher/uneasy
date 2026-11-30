@@ -14,17 +14,21 @@
   reachable overflow to warn about.
 -->
 <script lang="ts">
+	import type { Player } from '$lib/api';
 	import { FINAL_ROW } from '../shared';
 	import Notice from '$lib/components/shared/Notice.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 
-	let { currentRow, endingMode, slotSpent, preparerName }: {
+	let { currentRow, endingMode, slotSpent, players, preparerID }: {
 		currentRow: number;
 		/** game.ending_mode — null until the table's row 7 → 8 vote settles it. */
 		endingMode: string | null;
 		/** Whether the PREPARER's one Explosive Finale plan is already spent.
 		 *  It is their slot the collapse would spend, not the submitter's. */
 		slotSpent: boolean;
-		preparerName: string;
+		/** The roster and the preparer, so their name is drawn by <PlayerName>. */
+		players: Player[];
+		preparerID: number;
 	} = $props();
 
 	/** The highest delay that still fits on the record. */
@@ -32,17 +36,20 @@
 
 	/** ceil(avg) caps at 6, so below this there is nothing to warn about. */
 	const canOverflow = $derived(maxDelay < 6);
-
-	const outcome = $derived(
-		endingMode === 'explosive_finale' && !slotSpent
-			? `under an Explosive Finale it collapses onto row ${FINAL_ROW} instead, and that ` +
-				`spends ${preparerName}'s one Explosive Finale plan.`
-			: endingMode === 'explosive_finale'
-				? `${preparerName}'s Explosive Finale plan is already spent, so there is nowhere ` +
-					'for it to go — the plan falls through and you need to choose something else.'
-				: 'nothing may be placed there, so the plan falls through and you need to choose something else.',
-	);
 </script>
+
+<!-- What happens past the line. A snippet, not a string, because it names the preparer. -->
+{#snippet outcome()}
+	{#if endingMode === 'explosive_finale' && !slotSpent}
+		under an Explosive Finale it collapses onto row {FINAL_ROW} instead, and that
+		spends <PlayerName {players} id={preparerID} />'s one Explosive Finale plan.
+	{:else if endingMode === 'explosive_finale'}
+		<PlayerName {players} id={preparerID} />'s Explosive Finale plan is already spent, so there is
+		nowhere for it to go — the plan falls through and you need to choose something else.
+	{:else}
+		nothing may be placed there, so the plan falls through and you need to choose something else.
+	{/if}
+{/snippet}
 
 {#if canOverflow}
 	<!-- A warning: an overflow here costs either the bonus plan or the whole
@@ -50,11 +57,11 @@
 	<Notice tone="warning">
 		{#if maxDelay < 1}
 			<span class="delay-threshold-head">There is no room left on the record.</span>
-			Any delay at all lands past row {FINAL_ROW}: {outcome}
+			Any delay at all lands past row {FINAL_ROW}: {@render outcome()}
 		{:else}
 			<span class="delay-threshold-head">Keep the average at {maxDelay} or below.</span>
 			The delay is everyone's face averaged and rounded up. Anything higher lands past
-			row {FINAL_ROW}: {outcome}
+			row {FINAL_ROW}: {@render outcome()}
 		{/if}
 	</Notice>
 {/if}

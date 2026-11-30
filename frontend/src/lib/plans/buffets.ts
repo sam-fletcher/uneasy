@@ -11,6 +11,7 @@
 // information: it is the printed rules, and the plan's own public facts.
 
 import type { PlanType } from '$lib/api';
+import { DEMANDER_SLOT, TARGET_SLOT } from '$lib/slotText';
 import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
 import {
 	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, PLAN_SHORT, demandOptionInertReason,
@@ -130,8 +131,9 @@ const MAR_STAYS_WITH_TARGET: ReadonlySet<PlanType> = new Set<PlanType>([
 	'exchange_courtiers', 'spread_rumors', 'propose_duel',
 ]);
 
-/** Where a target plan's preparer's name goes in `performStepsWording`'s text. */
-export const TARGET_SLOT = '{target}';
+// The slots live in lib/slotText.ts; `TARGET_SLOT` is where a target plan's preparer's name goes in
+// `performStepsWording`'s text. Re-exported so the callers that already import it from here keep working.
+export { TARGET_SLOT, DEMANDER_SLOT };
 
 /**
  * What a Make Demands winner who takes "perform the steps" does in the target plan's
@@ -181,7 +183,9 @@ function fillTarget(text: string, target: string): string {
 
 /**
  * What one of a demand's four options does against a target plan of this type, in a
- * sentence, or why it does nothing. `target` is the player who prepared the target plan.
+ * sentence, or why it does nothing. `target` is the player who prepared the target plan:
+ * their name for plain text, or `TARGET_SLOT` for a line a panel draws with <SlotText>, so
+ * the name takes the player's colour.
  * The "What can happen" before the dice and the draft's cards (after them) both say it
  * with this, so the two can't disagree.
  */
@@ -207,7 +211,8 @@ export function demandOptionLine(opt: DemandOption, planType: PlanType, target: 
  * "What can happen" for a Make Demands, against the plan it targets. The four options
  * are the book's, each said for this target: what it does, or that it does nothing, with
  * the same reason the draft's cards give (`demandOptionInertReason`). `demander` is who
- * prepared the demand; `target` is who prepared the plan it is aimed at.
+ * prepared the demand; `target` is who prepared the plan it is aimed at. Each is a name for
+ * plain text, or `DEMANDER_SLOT` / `TARGET_SLOT` for <Buffet>'s `slots` to draw in colour.
  */
 export function demandBuffet(targetPlanType: PlanType, who: { demander: string; target: string }): BuffetTab[] {
 	return [

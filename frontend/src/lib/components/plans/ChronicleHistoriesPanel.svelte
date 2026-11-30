@@ -42,7 +42,7 @@
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
 	import { diceNotYetLanded } from '$lib/plans/difficulty';
 	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
-	import { parseResolutionData, playerName, assetsWithIntactMarginalia, resolutionActorID } from './shared';
+	import { parseResolutionData, assetsWithIntactMarginalia, resolutionActorID } from './shared';
 	import { destructionWarning } from '$lib/assetRisk';
 	import type { PlanPanelProps } from './types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -399,7 +399,7 @@
 					items={allArtifacts}
 					{players}
 					emptyMessage="No artifacts available to invoke."
-					ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+					showOwner
 					multi
 					selectedMulti={selectedInvokeIDs}
 					onSelectMulti={(ids) => (selectedInvokeIDs = ids)}
@@ -464,7 +464,7 @@
 									{players}
 									readOnly={!amChoiceActor}
 									emptyMessage="No intact marginalia on invoked artifacts."
-									ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+									showOwner
 									marginaliaMode
 									selectedMarginaliaID={makeMargID}
 									onSelectMarginalia={(mID, parent) => {
@@ -480,7 +480,7 @@
 									{players}
 									readOnly={!amChoiceActor}
 									emptyMessage="No eligible artifacts."
-									ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+									showOwner
 									selected={makeAssetID}
 									onSelect={(id) => (makeAssetID = id)}
 								/>
@@ -585,7 +585,7 @@
 								items={assetsWithIntactMarginalia(invokedArtifacts)}
 								{players}
 								emptyMessage="No intact marginalia on invoked artifacts."
-								ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+								showOwner
 								marginaliaMode
 								selectedMarginaliaID={marMargID}
 								onSelectMarginalia={(mID, parent) => {
@@ -600,7 +600,7 @@
 								items={uninvokedArtifacts}
 								{players}
 								emptyMessage="No eligible artifacts."
-								ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+								showOwner
 								selected={marAssetID}
 								onSelect={(id) => (marAssetID = id)}
 							/>

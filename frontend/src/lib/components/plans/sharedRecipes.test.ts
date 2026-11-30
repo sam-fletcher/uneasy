@@ -120,7 +120,7 @@ describe('the option card and the chips', () => {
 	it.each([
 		'plans/MakeDemandsPanel.svelte',
 		'plans/MakeMarPicker.svelte',
-		'plans/ReAimPanel.svelte',
+		'plans/ReAimPlanCard.svelte',
 		'plans/duel/BoutsPhase.svelte',
 		'plans/festivity/HostPendingMar.svelte',
 	])('%s draws its options with <OptionCard>', (file) => {

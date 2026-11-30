@@ -225,6 +225,15 @@ describe('Clandestinely Liaise, who receives the gift', () => {
 		expect(seatsFor(SEAT.other).giftRecipientID).toBe(SEAT.other);
 	});
 
+	it('shows the stand-in\'s name on the preparer\'s seat of a die-face reveal, and each other seat\'s own', () => {
+		// A reveal entry is keyed by seat; <SimultaneousRevealInput> draws the name of `name_id`.
+		expect(seatsFor(SEAT.standIn).participants).toEqual([
+			{ player_id: SEAT.preparer, name_id: SEAT.standIn },
+			{ player_id: SEAT.other, name_id: SEAT.other },
+		]);
+		expect(seatsFor(SEAT.preparer, false).participants[0]).toEqual({ player_id: SEAT.preparer, name_id: SEAT.preparer });
+	});
+
 	it('seats the stand-in, not the preparer, in the preparer\'s seat', () => {
 		expect(seatsFor(SEAT.standIn).preparerSeatHolder).toBe(SEAT.standIn);
 		expect(seatsFor(SEAT.standIn).standingIn).toBe(true);

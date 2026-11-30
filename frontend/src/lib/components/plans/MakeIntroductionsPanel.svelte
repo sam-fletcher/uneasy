@@ -15,6 +15,7 @@
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import NewcomerMarHint from './NewcomerMarHint.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import './planPanel.css';
 	import {
@@ -32,7 +33,7 @@
 	import { diceNotYetLanded } from '$lib/plans/difficulty';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import {
-		choicesCommitted, parseResolutionData, playerName, playersExcept, resolutionActorID,
+		choicesCommitted, parseResolutionData, playersExcept, resolutionActorID,
 	} from './shared';
 	import {
 		parseMakeIntroductionsData, miDrafts, miHasArrived, miPendingArrivals,
@@ -616,11 +617,7 @@
 										onSelect={(p) => (marTargetPlayer = p.id)}
 									/>
 								</FormField>
-								<p class="form-hint">
-									{marOutcome === 'other_retinue'
-										? 'They write the marginalia, and the newcomer joins them once they have.'
-										: `They write the marginalia, so the newcomer arrives but isn't who ${playerName(players, plan.preparer_id)} thought they were.`}
-								</p>
+								<NewcomerMarHint outcome={marOutcome} {players} preparerID={plan.preparer_id} />
 							{:else if marOutcome === 'delayed'}
 								<p class="form-hint">
 									A d6 decides how many rows they spend on the road. Past row 13

@@ -27,8 +27,8 @@
 	import PlayerChips from './PlayerChips.svelte';
 	import CardPicker from './CardPicker.svelte';
 	import FormField from './FormField.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { PLAN_SHORT, playerName, parseResolutionData } from './shared';
+	import ReAimPlanCard from './ReAimPlanCard.svelte';
+	import { PLAN_SHORT, parseResolutionData } from './shared';
 
 	interface Props {
 		plan: Plan;
@@ -154,7 +154,7 @@
 					items={assetChoices}
 					{players}
 					emptyMessage="Nothing is left to be the subject of a rumor."
-					ownerLabel={(a) => `held by ${playerName(players, a.owner_id)}`}
+					showOwner ownerVerb="held by"
 					selected={pickedAssetID}
 					onSelect={(id) => (pickedAssetID = id)}
 				/>
@@ -163,12 +163,7 @@
 					<div class="option-list">
 						{#each planChoices as p (p.id)}
 							{@const isPicked = pickedPlanID === p.id}
-							<OptionCard
-								title="{playerName(players, p.preparer_id)}'s {PLAN_SHORT[p.plan_type] ?? p.plan_type}"
-								description={p.preparation_notes ? `“${p.preparation_notes}”` : undefined}
-								selected={isPicked}
-								onclick={() => (pickedPlanID = isPicked ? null : p.id)}
-							/>
+							<ReAimPlanCard plan={p} {players} picked={isPicked} onPick={() => (pickedPlanID = isPicked ? null : p.id)} />
 						{/each}
 					</div>
 				</FormField>

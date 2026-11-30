@@ -38,7 +38,7 @@
 	import './shared/checkbox.css';
 	import './shared/chip.css';
 	import './shared/statusText.css';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Asset } from '$lib/api';
 	import { isBlankAsset, isNeedlesslyAtRisk } from '$lib/assetRisk';
 	import { seatForColor } from '$lib/playerColor';
@@ -59,6 +59,14 @@
 		ownerColor: string;
 		/** Subtitle to render under the name (e.g. "Owned by Alice"). Optional. */
 		ownerLabel?: string;
+		/**
+		 * The same line, as markup, for a subtitle that names a player ("Owned by
+		 * <PlayerName>"): a component can't go inside a string. Takes the place of
+		 * `ownerLabel` when both are given. The name keeps its colour even on a card
+		 * that can't be picked: this is faint secondary text, and the style guide's
+		 * "Inline text" table lets a name in faint text keep its colour.
+		 */
+		ownerNote?: Snippet;
 		/** When false, the card has no checkmark or selected state. */
 		selectable?: boolean;
 		selected?: boolean;
@@ -125,6 +133,7 @@
 		asset,
 		ownerColor,
 		ownerLabel,
+		ownerNote,
 		selectable = false,
 		selected = false,
 		theirs = false,
@@ -298,9 +307,11 @@
 				{/if}
 				<span class="name-text">{asset.name}</span>
 			</span>
-			{#if ownerLabel || asset.is_leveraged}
+			{#if ownerLabel || ownerNote || asset.is_leveraged}
 				<span class="sub">
-					{#if ownerLabel}
+					{#if ownerNote}
+						<span class="owner-label">{@render ownerNote()}</span>
+					{:else if ownerLabel}
 						<span class="owner-label">{ownerLabel}</span>
 					{/if}
 					{#if asset.is_leveraged}

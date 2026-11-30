@@ -9,7 +9,6 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '$lib/assetRisk';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -56,7 +55,7 @@
 		{players}
 		readOnly={!canSubflow}
 		emptyMessage="No resource can be broken."
-		ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+		showOwner
 		marginaliaMode
 		selectedMarginaliaID={drafts.brMargID}
 		selectedAssetID={drafts.brAssetID}

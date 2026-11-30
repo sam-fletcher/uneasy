@@ -7,7 +7,7 @@
 	import '$lib/components/shared/actionButton.css';
 	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName } from '../shared';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 
 	type Claim = WarStateResponse['open_claims'][number];
 
@@ -48,8 +48,9 @@
 		{@const claimable = targetAssetsFor(c.surrendered_id)}
 		{@const picked = claimAssetByClaim[c.id]}
 		<div class="claim">
+			{#snippet pickLabel()}<PlayerName {players} id={c.surrendered_id} /> surrendered. Pick one of their assets to take{/snippet}
 			<CardPicker
-				label={`${playerName(players, c.surrendered_id)} surrendered. Pick one of their assets to take`}
+				label={pickLabel}
 				items={claimable}
 				{players}
 				emptyMessage="No assets left to take."

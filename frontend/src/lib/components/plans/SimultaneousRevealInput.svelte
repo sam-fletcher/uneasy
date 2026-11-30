@@ -7,7 +7,7 @@
 <script lang="ts">
 	import './planPanel.css';
 	import { onMount } from 'svelte';
-	import { submitReveal, type SimultaneousReveal } from '$lib/api';
+	import { submitReveal, type Player, type SimultaneousReveal } from '$lib/api';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import { REVEAL_EVENTS } from '$lib/ws';
@@ -15,10 +15,14 @@
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import ToneMark from '$lib/components/shared/ToneMark.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import RevealedFaces from './RevealedFaces.svelte';
 
 	interface Participant {
+		/** The seat: the id a reveal entry is keyed by. */
 		player_id: number;
-		display_name: string;
+		/** Whose name the seat shows. The preparer's seat shows whoever fills it, which
+		 *  is a Make Demands winner when a demand has handed the seat over. */
+		name_id: number;
 	}
 
 	interface Props {
@@ -26,6 +30,8 @@
 		 *  pick still in flight then has nothing left to refresh (see revealLoad.ts). */
 		revealID: number | null;
 		currentPlayerID: number;
+		/** The roster, so a name in the reveal is drawn by <PlayerName>. */
+		players: Player[];
 		participants: Participant[];
 		/** If true, 0 is a valid face (used by liaise cancel). Default: false. */
 		allowZero?: boolean;
@@ -43,6 +49,7 @@
 	let {
 		revealID,
 		currentPlayerID,
+		players,
 		participants,
 		allowZero = false,
 		maxFace = 6,
@@ -76,9 +83,6 @@
 		participants.filter(p => !submittedIDs.has(p.player_id))
 	);
 
-	function nameFor(playerID: number): string {
-		return participants.find(p => p.player_id === playerID)?.display_name ?? `Player ${playerID}`;
-	}
 
 	async function refresh() {
 		try {
@@ -126,11 +130,7 @@
 		<p class="choices-note">Loading reveal…</p>
 	{:else if reveal.is_complete}
 		<p class="choices-header">The reveal</p>
-		<ul class="reveal-list">
-			{#each reveal.entries as entry}
-				<li>{nameFor(entry.player_id)}: <strong>{entry.face}</strong></li>
-			{/each}
-		</ul>
+		<RevealedFaces {players} {participants} entries={reveal.entries} />
 		{#if reveal.result_delay != null}
 			<p class="choices-note">Result delay: <strong>{reveal.result_delay}</strong></p>
 		{/if}
@@ -179,15 +179,6 @@
 <style>
 	.face-row {
 		justify-content: center;
-	}
-	/* Read-only list of revealed faces — not a choice input. */
-	.reveal-list {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
-		line-height: 1.4;
 	}
 	.submit-row {
 		display: flex;

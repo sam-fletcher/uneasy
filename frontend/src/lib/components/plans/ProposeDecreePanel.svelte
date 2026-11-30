@@ -663,7 +663,7 @@
 								disabled={addendumBusy || !addendumDraft.trim()}>
 								{addendumBusy ? '…' : 'Place addendum'}
 							</button>
-							<EndsNote text={`This places the addendum. ${playerName(players, resolutionActorID(plan, plans))} enacts the law next.`} />
+							<EndsNote>This places the addendum. <PlayerName {players} id={resolutionActorID(plan, plans)} /> enacts the law next.</EndsNote>
 						</div>
 					{/if}
 				{/if}

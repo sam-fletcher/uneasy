@@ -183,8 +183,21 @@ describe('the buttons', () => {
 			assets: [peerAsset(10, 'Ten', false), peerAsset(11, 'Eleven', false), peerAsset(12, 'Twelve', false)],
 		});
 		expect(mixed).toContain('Unclaimed — open to be played');
-		expect(mixed).toContain('Played by you');
-		expect(mixed).toContain('Played by sol');
+		// "sol" is a <PlayerName>, its own span, so read the words with the tags gone.
+		const words = mixed.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+		expect(words).toContain('Played by you');
+		expect(words).toContain('Played by sol');
+		expect(mixed).toMatch(/Played by [\s\S]*?<span class="player-name"[^>]*>(?:<!--[\s\S]*?-->)*sol/);
+	});
+
+	it('keeps the old words when the roster has no one to name: "someone" for a controller it cannot find', () => {
+		const html = draw({
+			peers: [scenePeer(10, 99)],
+			assets: [peerAsset(10, 'Ten', false)],
+		});
+		const words = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+		expect(words).toContain('Played by someone');
+		expect(words).not.toContain('Played by ?');
 	});
 
 	it('gives the focus player "End Scene" as the one main button', () => {

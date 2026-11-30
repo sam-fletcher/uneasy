@@ -12,7 +12,10 @@ import { MIRROR, mirrorOf } from './mirrorMatchers';
 const ADA = 1; // demands
 const BEA = 2; // prepared the target plan
 const CYR = 3; // bystander
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+// A name in a sentence is its own span (<PlayerName>); fold it into the words around it first, or
+// "bea’s" would read "bea ’s".
+const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 function renderMD(opts: {
 	seat: number; outcome?: 'make' | 'mar' | null; rolled?: boolean;
@@ -145,6 +148,16 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 				expect(textOf(renderMD({ seat, ...make({ draft }) }))).not.toMatch(/\byou(r)?\b/i);
 			}
 		}
+	});
+
+	it('draws the target\'s name in colour in each option line, and the holder\'s name on a taken card', () => {
+		const html = clean(mirrorOf(renderMD({ seat: CYR, ...make({ draft: [{ option: 'perform_steps', player_id: BEA }] }) })));
+		const NAME = (n: string) => new RegExp(`<span class="player-name"[^>]*>${n}</span>`);
+		// "Choose how many of bea’s assets…" on the live Control leverage card.
+		expect(html).toMatch(new RegExp('option-desc[^>]*>Choose how many of ' + NAME('bea').source));
+		// "Taken by bea" on the card the draft has already given away.
+		expect(html).toMatch(new RegExp('option-desc[^>]*>Taken by ' + NAME('bea').source));
+		expect(html).not.toContain('{target}');
 	});
 
 	it('marks a taken option with whoever holds it, and keeps the finished-pick line', () => {

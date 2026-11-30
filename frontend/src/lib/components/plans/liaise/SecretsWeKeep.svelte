@@ -140,11 +140,12 @@
 				pick one of <PlayerName {players} id={plan.preparer_id} />'s assets.
 			</p>
 		{/if}
+		{#snippet noAssets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} /> has{:else}You have{/if} no assets to bear the secret.{/snippet}
 		<CardPicker
 			label="Assets that can hold it"
 			items={myKeepSecretAssets}
 			{players}
-			emptyMessage="{seats.actingForPreparerSeat ? playerName(players, plan.preparer_id) + ' has' : 'You have'} no assets to bear the secret."
+			emptyMessage={noAssets}
 			selected={keepSecretAssetID}
 			onSelect={(id) => (keepSecretAssetID = id)}
 		/>
@@ -153,7 +154,7 @@
 			     box's starting text. The partner wrote no note and sees no reminder. -->
 			{#if activeKeepSeat === plan.preparer_id && plan.preparation_notes}
 				<p class="choices-note muted">
-					{seats.actingForPreparerSeat ? `${playerName(players, plan.preparer_id)}'s` : 'Your'}
+					{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} />'s{:else}Your{/if}
 					preparation note: <Quote text={plan.preparation_notes} />
 				</p>
 			{/if}
@@ -172,9 +173,7 @@
 				it was with.
 			</p>
 			<p class="choices-note muted">
-				{seats.actingForPreparerSeat
-					? `Only ${playerName(players, plan.preparer_id)} can read it`
-					: 'Only you can read it'},
+				{#if seats.actingForPreparerSeat}Only <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only you can read it{/if},
 				unless someone looks at, takes or breaks this asset.
 				The table sees which asset holds a secret, never what it says.
 			</p>
