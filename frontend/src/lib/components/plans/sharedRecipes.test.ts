@@ -99,7 +99,7 @@ describe('the group gap', () => {
 describe('the step\'s button row', () => {
 	const rows: [string, number][] = [
 		['plans/duel/SetupPhase.svelte', 1],
-		['plans/duel/RollPhase.svelte', 2],
+		['plans/duel/RollPhase.svelte', 1],
 		['plans/festivity/SocializingTurn.svelte', 1],
 		['plans/festivity/ChallengeBanner.svelte', 1],
 		['DiceRollPanel.svelte', 3],

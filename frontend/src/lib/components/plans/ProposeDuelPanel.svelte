@@ -237,7 +237,7 @@
 
 		{:else if duelRes.phase === 'roll'}
 			<RollPhase
-				{plan} {duelRes} {players} {assets} {currentPlayerID}
+				{plan} {plans} {duelRes} {players} {assets} {currentPlayerID}
 				{stakes} {bouts} {activeRoll} {rollOutcome}
 				{onPlansChanged}
 			/>

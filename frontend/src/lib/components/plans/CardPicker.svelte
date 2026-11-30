@@ -61,6 +61,8 @@
 	interface Props {
 		/** A string, or a snippet for a label that names a player (FormField draws either). */
 		label: string | Snippet;
+		/** Keep the label for screen readers only (the text above already says it). */
+		labelHidden?: boolean;
 		items: Asset[];
 		players: Player[];
 		/** Shown when items is empty. Default: "No eligible assets." A snippet when it
@@ -101,6 +103,7 @@
 
 	let {
 		label,
+		labelHidden = false,
 		items,
 		players,
 		emptyMessage = 'No eligible assets.',
@@ -181,7 +184,7 @@
 	}
 </script>
 
-<FormField {label}>
+<FormField {label} {labelHidden}>
 	{#if items.length === 0}
 		<p class="choices-note muted">{#if typeof emptyMessage === 'string'}{emptyMessage}{:else}{@render emptyMessage()}{/if}</p>
 	{:else}
