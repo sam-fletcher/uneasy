@@ -249,6 +249,13 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			// Make War / Clandestinely Liaise are never marked: they report
 			// target_row -1 and whether they overflow is the reveal's business.
 			FinaleBonus bool `json:"finale_bonus"`
+			// RankMark is what preparing this plan does to the player's rank on
+			// its track at the NEXT ranking update: "up" (RankShift places),
+			// "down" (RankShift places, even so), "hold" (stops a fall they'd
+			// otherwise take), or "" for nothing worth marking. Empty once no
+			// update is ahead. See ranking_projection.go.
+			RankMark  rankMark `json:"rank_mark"`
+			RankShift int16    `json:"rank_shift"`
 		}
 		type ineligibleEntry struct {
 			PlanType model.PlanType        `json:"plan_type"`
@@ -299,6 +306,9 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		// Esteem lockout applies uniformly to every esteem plan, so check it
 		// once up front.
 		esteemLocked := board.hasEsteemLockout(subjectID)
+		// One run of the next ranking update, from the plans already prepared:
+		// the marks below and the projected board are both read from it.
+		projection := newRankingProjection(board, game.CurrentRow)
 
 		for planType, h := range AllHandlers() {
 			meta := h.Metadata()
@@ -313,19 +323,33 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 				})
 				continue
 			}
-			eligible = append(eligible, eligibleEntry{
+			entry := eligibleEntry{
 				PlanType:    planType,
 				Category:    meta.Category,
 				Delay:       meta.Delay,
 				TargetRow:   targetRow, // -1 when variable; depends on player input
 				FinaleBonus: finaleBonus,
-			})
+			}
+			if projection != nil {
+				entry.RankMark, entry.RankShift = projection.Mark(subjectID, planType, meta.Category)
+			}
+			eligible = append(eligible, entry)
+		}
+
+		// The Projected rankings panel's board: null once no update is ahead.
+		var projected map[string]any
+		if projection != nil {
+			projected = map[string]any{
+				"after_row": projection.AfterRow,
+				"rankings":  projection.Rankings(),
+			}
 		}
 
 		respond(w, http.StatusOK, map[string]any{
 			"player_id":  subjectID,
 			"eligible":   eligible,
 			"ineligible": ineligible,
+			"projection": projected,
 		})
 	}
 }

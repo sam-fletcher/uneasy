@@ -262,39 +262,11 @@ func runRankingUpdate(
 		return nil, nil, err
 	}
 
-	// Represent each category as a mutable [5]*int64 array (0-indexed = rank−1).
-	// A nil element means the slot is held by a static dummy (PlayerID IS NULL).
-	// The nil zero-value means no explicit initialization is needed.
-	slots := map[model.RankingCategory]*categorySlots{
-		model.CategoryPower:     new(categorySlots),
-		model.CategoryKnowledge: new(categorySlots),
-		model.CategoryEsteem:    new(categorySlots),
-	}
-
-	for _, rk := range rankings {
-		if rk.Rank < 1 || rk.Rank > 5 {
-			continue
-		}
-		if rk.PlayerID != nil {
-			pid := *rk.PlayerID
-			slots[rk.Category][rk.Rank-1] = &pid
-		}
-		// nil PlayerID → slot stays nil (dummy) — zero value already correct.
-	}
-
-	// Reverse map: player ID → current rank per category.
-	// Kept live — updated after each swap so subsequent swaps use current positions,
-	// not the initial snapshot.
-	playerRank := make(map[int64]map[model.RankingCategory]int16)
-	for _, rk := range rankings {
-		if rk.PlayerID == nil {
-			continue
-		}
-		if _, ok := playerRank[*rk.PlayerID]; !ok {
-			playerRank[*rk.PlayerID] = make(map[model.RankingCategory]int16)
-		}
-		playerRank[*rk.PlayerID][rk.Category] = rk.Rank
-	}
+	// slots: each category as a mutable [5]*int64 (0-indexed = rank−1; nil is a
+	// static dummy). playerRank is the reverse map, kept live as swaps run so
+	// later swaps use current positions, not the initial snapshot. The
+	// projection (ranking_projection.go) builds the same view.
+	slots, playerRank := rankingBoardOf(rankings)
 
 	categoryPlanTypes := categorySheetPlans
 
