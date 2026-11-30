@@ -618,3 +618,39 @@ test('retarget before the roll exists: the winner can settle it in the window be
 	const { alice } = await H.openPages(browser, f);
 	await expect(alice.getByText("about carol's holding")).toBeVisible();
 });
+
+// Finished lines sit above the open step's heading, never under it (owner ruling, 2026-11-30), so
+// the draft draws no line per pick: its cards already say what is taken, and "N of 4 picked" keeps
+// the count. Checked at 375px with 0, 2 and 4 picks, as the picker and as a watcher.
+test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', async ({ browser }) => {
+	const f = await H.seedMD({ target: 'seek_answers' });
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	const pages = await H.openPages(browser, f);
+	const wants = { bob: ['control_leverage', 'keep_assets'], alice: ['perform_steps', 'keep_or_change_target'] } as const;
+	const draft = (page: Page) => page.locator('.choices-section', { hasText: 'The draft' });
+	const first = await H.firstPicker(f);
+	const second = first === 'alice' ? 'bob' : 'alice';
+
+	await expect(draft(pages[first])).toContainText('0 of 4 picked.');
+	await expect(draft(pages[first]).locator('.done-step')).toHaveCount(0);
+	await expect(draft(pages.carol).locator('.done-step')).toHaveCount(0);
+
+	await H.draftWants(f, { alice: [...wants.alice], bob: [...wants.bob] }, 2);
+	for (const page of [pages[first], pages[second], pages.carol]) {
+		await expect(draft(page)).toContainText('2 of 4 picked.');
+		await expect(draft(page).locator('.done-step')).toHaveCount(0);
+		await expect(draft(page)).not.toContainText(/ picked (Control leverage|Perform steps)/);
+	}
+	// The watcher's cards still say who holds what.
+	await expect(draft(pages.carol)).toContainText('Taken by');
+
+	// The same two drafters pick again, each their second option: four picks, the draft is complete
+	// (and the step moves on, so what is left to see is that no pick ever became a line).
+	await H.call(f.api[first], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: wants[first][1] });
+	await H.call(f.api[second], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: wants[second][1] });
+	for (const page of [pages[first], pages[second], pages.carol]) {
+		await expect(page.locator('.done-step', { hasText: ' picked ' })).toHaveCount(0);
+	}
+});
