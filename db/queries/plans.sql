@@ -131,7 +131,7 @@ VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: ListPlanTokensByGame :many
-SELECT * FROM plan_tokens WHERE game_id = $1;
+SELECT * FROM plan_tokens WHERE game_id = $1 ORDER BY id;
 
 -- name: ListPlanTokensByType :many
 SELECT * FROM plan_tokens WHERE game_id = $1 AND plan_type = $2;
