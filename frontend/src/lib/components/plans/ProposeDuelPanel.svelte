@@ -35,6 +35,8 @@
 	import PrepForm from './duel/PrepForm.svelte';
 	import SetupPhase from './duel/SetupPhase.svelte';
 	import BoutsPhase from './duel/BoutsPhase.svelte';
+	import BoutExplainer from './duel/BoutExplainer.svelte';
+	import BoutsLine from './duel/BoutsLine.svelte';
 	import RollPhase from './duel/RollPhase.svelte';
 	import { duelerOf, type DuelRes } from './duel/shared';
 	import SetPiece from './shared/SetPiece.svelte';
@@ -176,6 +178,12 @@
 					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler?.name ?? null)} faces {@render duelSide(plan.target_player_id, targetDueler?.name ?? null)}
 				</FinishedStep>
 			{/if}
+			<!-- Once the bouts end they leave one line in the step's facts, above the roll's: who won
+			     how many dice, and how many were lost on a tie. Held back until the duel state has
+			     loaded, or it would say "no dice" for everyone for a moment. -->
+			{#if duelState != null && (duelRes.phase === 'roll' || duelRes.phase === 'done')}
+				<BoutsLine {players} preparerID={plan.preparer_id} targetID={plan.target_player_id} {bouts} />
+			{/if}
 		{/snippet}
 		{#snippet against()}against <PlayerName {players} id={plan.target_player_id} />{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits' ? 'a trial of wits' : 'a duel of arms'}{/if}{/snippet}
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
@@ -199,7 +207,11 @@
 		     before staking), and what a make and a mar do. -->
 		{#if diceNotYetLanded(plan, ctx) && duelRes.phase !== 'done'}
 			<PlanDifficulty {plan} {ctx} />
-			<Buffet tabs={DUEL_BUFFET} />
+			<!-- Two explainers, one under the other: what can happen, and (in the bouts) how a bout works. -->
+			<div class="explainers">
+				<Buffet tabs={DUEL_BUFFET} />
+				{#if duelRes.phase === 'bouts'}<BoutExplainer planID={plan.id} />{/if}
+			</div>
 		{/if}
 
 		{#if aimSettler != null}
@@ -248,3 +260,11 @@
 
 	</ResolvingCard>
 {/if}
+
+<style>
+	/* The two explainer rows sit together, with no group gap between them. */
+	.explainers {
+		display: flex;
+		flex-direction: column;
+	}
+</style>

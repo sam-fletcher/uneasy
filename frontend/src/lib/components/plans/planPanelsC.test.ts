@@ -130,7 +130,7 @@ function bouts(o: {
 const FACE = /class="face[^"]*">(\d)</g;
 const faces = (html: string) => [...html.matchAll(FACE)].map((m) => m[1]);
 
-describe('the duel tracker', () => {
+describe('the duel\'s bouts', () => {
 	// Bob is to answer alice's open call. He can read his own dice, never hers.
 	const openCall = {
 		viewer: BOB,
@@ -139,13 +139,58 @@ describe('the duel tracker', () => {
 		list: [bout({})],
 		mine: [stake(102, BOB, 12, { hidden_die: 3 }), stake(104, BOB, 14, { hidden_die: 5 })],
 	};
+	// Bout 1 played (alice's 6 beat bob's 2); bout 2 not begun.
+	const played = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 6, responder_die: 2, winner_id: ALICE });
+	const afterBout1 = (viewer: number, extra: Record<string, unknown> = {}) => ({
+		viewer, current: 1,
+		prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13)],
+		targ: [stake(102, BOB, 12, { is_resolved: true, is_winner: false }), stake(104, BOB, 14)],
+		list: [played], ...extra,
+	});
+	// Bout 1 tied (4 and 4).
+	const tied = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
+	const afterTie = (viewer: number, extra: Record<string, unknown> = {}) => ({
+		viewer, current: 1,
+		prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13)],
+		targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)],
+		list: [tied], ...extra,
+	});
+	const tiles = (html: string) => (html.match(/class="die-tile/g) ?? []).length;
 
 	it('shows a player their own dice and nobody else\'s, in the DOM', () => {
 		const html = bouts(openCall);
-		// Bob's own two faces are on the page; alice's two stakes carry no number at all.
+		// Bob's own two faces are on the page; alice's stakes carry no number at all.
 		expect(faces(html).sort()).toEqual(['3', '5']);
-		expect(html).toContain('aria-label="alice\'s hidden die under Lady Merrow"');
 		expect(html).toContain('aria-label="alice\'s hidden die under The Orangery"');
+		// Her opening stake shows its call in place of a face, to bob as to everyone.
+		expect(html).toContain('aria-label="alice\'s die under Lady Merrow, opened the bout calling higher"');
+	});
+
+	it('never draws the other side\'s die, the opener\'s included, even if the server leaked it', () => {
+		// The server masks them; the page must not depend on that. Alice's two stakes arrive
+		// carrying their values (101 is her open call, 103 is not): bob still reads only his own.
+		const leaked = { ...openCall,
+			prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })] };
+		const html = bouts(leaked);
+		expect(faces(html).sort()).toEqual(['3', '5']);
+		expect(html).not.toContain('die 6');
+		expect(html).not.toContain('die 2');
+		// A bystander is handed all four and reads none.
+		const carol = bouts({ ...leaked, viewer: CAROL, mine: [],
+			targ: [stake(102, BOB, 12, { hidden_die: 3 }), stake(104, BOB, 14, { hidden_die: 5 })] });
+		expect(faces(carol)).toEqual([]);
+		// And the declarer's own open stake shows the call, not its face, to herself as well.
+		const own = bouts({ viewer: ALICE, prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], list: [bout({})], mine: [] });
+		expect(faces(own)).toEqual(['2']);
+	});
+
+	it('names a tappable stake once: the die inside the button adds the die, not the asset again', () => {
+		const html = bouts(openCall);
+		const button = html.match(/<button[^>]*stake-line pick[^>]*>[\s\S]*?<\/button>/)![0];
+		expect(plain(button)).toContain('Captain Vell');
+		expect(button).toContain('aria-label="die 3"');
+		expect(button).not.toMatch(/aria-label="[^"]*Captain Vell/);
 	});
 
 	it('shows a bystander no die value at all', () => {
@@ -160,7 +205,7 @@ describe('the duel tracker', () => {
 		const html = bouts(openCall);
 		const picks = html.match(/<button[^>]*stake-line pick[^>]*>/g) ?? [];
 		expect(picks).toHaveLength(2);
-		// A pick is a control: the option card, pressed or not. Alice's stakes are plain lines.
+		// A pick is a control: the option card, pressed or not. Alice's stakes are plain cells.
 		for (const p of picks) {
 			expect(p).toContain('option-card');
 			expect(p).toContain('aria-pressed="false"');
@@ -169,102 +214,165 @@ describe('the duel tracker', () => {
 		expect(html).not.toMatch(/<button[^>]*>[^<]*Lady Merrow/);
 	});
 
-	it('shows nobody a pick when it is not their turn', () => {
-		// Alice declared; she waits for bob, so her own stakes are lines, not controls.
+	it('puts the preparer on the left and the opponent on the right, for every viewer', () => {
+		for (const viewer of [ALICE, BOB, CAROL]) {
+			const html = bouts({ ...afterBout1(viewer), mine: [] });
+			const left = html.indexOf('>alice<');
+			const right = html.indexOf('>bob<');
+			expect(left, `alice named first for viewer ${viewer}`).toBeGreaterThan(-1);
+			expect(left).toBeLessThan(right);
+			// The right-hand cells are the opponent's: their die comes first.
+			expect(html).toMatch(/stake-line resolved[^"]*\bright\b[^>]*><span class="cell-name[^"]*"><em class="asset-name">Captain Vell/);
+		}
+	});
+
+	it('says who answers, to everyone but the one who must', () => {
+		// Alice declared; she waits for bob.
 		const html = bouts({ ...openCall, viewer: ALICE,
 			prep: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
 			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], mine: [
 				stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })] });
 		expect(html).not.toContain('stake-line pick');
-		// Who answers is the step heading's who-line and the public call's own notice.
-		expect(plain(html)).toContain('bob must answer');
+		expect(html).not.toContain('<button');
+		expect(plain(html)).toContain('alice calls higher with Lady Merrow. bob answers.');
+		// A bystander reads the same sentence.
+		expect(plain(bouts({ ...openCall, viewer: CAROL, mine: [], targ: [stake(102, BOB, 12), stake(104, BOB, 14)] })))
+			.toContain('alice calls higher with Lady Merrow. bob answers.');
 	});
 
-	it('states the public call as an information notice, with the stake it was made on', () => {
+	it('gives the responder the call as one sentence above the button, and no info notice', () => {
 		const html = bouts(openCall);
-		expect(html).toMatch(/<p class="notice[^"]*" data-tone="info"/);
-		expect(html).toContain('opens with <em class="asset-name">Lady Merrow</em>, calling higher.');
-		expect(html).toContain('called higher');
+		expect(html).not.toContain('data-tone="info"');
+		expect(html).not.toContain('called higher');
+		expect(plain(html)).toContain('alice calls higher with Lady Merrow.');
+		expect(plain(html)).not.toContain('bob answers');
+		expect(plain(html)).not.toContain('must answer');
+		// The sentence comes after the grid and before the button.
+		const sentence = html.indexOf(' calls ');
+		expect(sentence).toBeGreaterThan(html.lastIndexOf('stake-line'));
+		expect(sentence).toBeLessThan(html.indexOf('Respond'));
+		// The call is an arrow mark, never a typed glyph.
+		expect(html).toContain('data-call="high"');
+		expect(plain(html)).not.toMatch(/[↑↓]/);
 	});
 
-	it('marks a bout\'s result with a word beside its colour, and a tied die as dashed', () => {
-		const resolved = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 6, responder_die: 2, winner_id: ALICE });
+	it('names no old pieces: no tray, no won pile, no field label', () => {
+		const html = plain(bouts({ ...afterTie(ALICE, { mine: [], current: 1 }), viewer: CAROL }));
+		for (const gone of ['Set aside', 'Dice won for', 'none yet', 'no tied dice', 'Your die against']) {
+			expect(html, gone).not.toContain(gone);
+		}
+	});
+
+	it('marks a bout\'s result under each die, in a word and in the same colour', () => {
+		const html = bouts(afterBout1(CAROL, { mine: [] }));
+		expect(html).toMatch(/data-status="won" role="img" aria-label="alice's die under Lady Merrow, won, opened the bout calling higher"/);
+		expect(html).toMatch(/data-status="lost" role="img" aria-label="bob's die under Captain Vell, lost"/);
+		expect(html).toMatch(/class="die-word[^"]*" data-status="won">(<svg[^>]*data-call="high"[\s\S]*?<\/svg>)?won</);
+		expect(html).toMatch(/class="die-word[^"]*" data-status="lost">lost</);
+		// The played dice are shown, 6 and 2; the stakes still in play are not.
+		expect(faces(html).sort()).toEqual(['2', '6']);
+	});
+
+	it('marks the die that opened the bout with its call, before its word', () => {
+		// Bob opened bout 1 calling lower, and his 1 beat alice's 4: the arrow explains why.
+		const lower = bout({ declarer_id: BOB, declarer_stake_id: 102, responder_id: ALICE, responder_stake_id: 101,
+			declaration: 'low', declarer_die: 1, responder_die: 4, winner_id: BOB, resolved_at: 'x' });
+		const html = bouts({ ...afterBout1(CAROL, { mine: [] }), list: [lower] });
+		expect(html).toMatch(/data-status="won">\s*<svg[^>]*data-call="low"/);
+		expect(html.match(/data-call="low"/g)).toHaveLength(1);
+		// Alice, the preparer, is still the left column: her lost die is first.
+		expect(html.indexOf("alice's die under Lady Merrow, lost")).toBeLessThan(html.indexOf("bob's die under Captain Vell, won"));
+	});
+
+	it('draws a tie grey and TIED on both dice, with nothing in a tray', () => {
+		const html = bouts(afterTie(CAROL, { mine: [] }));
+		expect((html.match(/data-status="tied"/g) ?? []).length).toBe(4); // two tiles, two words
+		expect(html).toContain("alice's die under Lady Merrow, tied, opened the bout calling higher");
+		expect(html).toContain("bob's die under Captain Vell, tied");
+		expect(faces(html)).toEqual(['4', '4']);
+	});
+
+	it('draws every die once, whatever its state', () => {
+		// Four stakes, four dice: before, during, after a win and after a tie.
+		expect(tiles(bouts(openCall))).toBe(4);
+		expect(tiles(bouts(afterBout1(CAROL, { mine: [] })))).toBe(4);
+		expect(tiles(bouts(afterTie(CAROL, { mine: [] })))).toBe(4);
+	});
+
+	it('says the score in words under each name, counting tied dice a later bout claimed', () => {
+		expect(plain(bouts(openCall))).toContain('no dice won');
+		const html = plain(bouts(afterBout1(CAROL, { mine: [] })));
+		expect(html).toContain('2 dice won');
+		expect(html).toContain('no dice won');
+		// A tie then a win: the winner's four counts the two tied dice, though they stay TIED.
+		const tie = bout({ id: 1, resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
+		const win = bout({ id: 2, bout_number: 2, declarer_id: BOB, declarer_stake_id: 104, responder_id: ALICE,
+			responder_stake_id: 103, declaration: 'high', declarer_die: 6, responder_die: 1, winner_id: BOB, resolved_at: 'x' });
+		const claimed = bouts({
+			viewer: CAROL, current: 2,
+			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13, { is_resolved: true })],
+			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14, { is_resolved: true })],
+			list: [tie, win],
+		});
+		expect(plain(claimed)).toContain('no dice won');
+		expect(plain(claimed)).toContain('4 dice won');
+		expect((claimed.match(/data-status="tied"/g) ?? []).length).toBe(4);
+	});
+
+	it('tells the opener what to do, and that a tie\'s dice wait for the next winner', () => {
+		const mine = [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })];
+		const opening = bouts({ ...afterTie(ALICE), mine, current: 1,
+			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13, { hidden_die: 2 })],
+			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)] });
+		// (alice has initiative in this fixture)
+		const text = plain(opening);
+		expect(text).toContain('Open with one of your assets, and call whether its die is higher or lower than the one it faces.');
+		expect(text).toContain('The winner also takes the two tied dice.');
+		// With nothing tied, no such sentence; and the old field label is gone.
+		const fresh = plain(bouts({ viewer: ALICE, prep: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], list: [], mine }));
+		expect(fresh).toContain('Open with one of your assets');
+		expect(fresh).not.toContain('tied dice');
+		expect(fresh).not.toContain('Your die against your opponent');
+		// Higher / Lower, then Declare.
+		expect(fresh).toMatch(/Higher.*Lower.*Declare/);
+	});
+
+	it('warns on the last bout that a tie loses its dice, in secondary text', () => {
+		const html = bouts({ ...openCall, current: 1, prep: [stake(101, ALICE, 11)], targ: [stake(102, BOB, 12, { hidden_die: 3 })],
+			mine: [stake(102, BOB, 12, { hidden_die: 3 })] });
+		expect(html).toMatch(/<p class="choices-note">This is the last bout\. If it ties, its dice are lost\.<\/p>/);
+		// And not on an earlier one.
+		expect(plain(bouts(openCall))).not.toContain('last bout');
+		expect(plain(bouts({ ...openCall, current: 1 }))).not.toContain('last bout');
+	});
+
+	it('leaves a blank cell, not a stretched one, when one side has fewer stakes left', () => {
+		// Alice staked three, bob two: after one bout she has two rows left and he has one.
 		const html = bouts({
 			viewer: CAROL, current: 1,
-			prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13)],
-			targ: [stake(102, BOB, 12, { is_resolved: true, is_winner: false }), stake(104, BOB, 14)],
-			list: [resolved],
-		});
-		expect(html).toMatch(/status-word success[^>]*>won</);
-		expect(html).toMatch(/status-word danger[^>]*>lost</);
-		// The dice a side has won are tiles, 6 and 2 for alice's pool.
-		expect(faces(html).sort()).toEqual(['2', '2', '6', '6']);
-
-		const tied = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
-		const tiedHtml = bouts({
-			viewer: CAROL, current: 1,
-			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13)],
-			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)],
-			list: [tied],
-		});
-		// The two tied stakes show a dashed tile each, and the two dice waiting in the
-		// tray are dashed too: four in all, never faded.
-		expect((tiedHtml.match(/die-tile[^"]*\bduplicate\b/g) ?? []).length).toBe(4);
-		expect(tiedHtml).toContain('tied');
-	});
-
-	it('says "hidden" beside every die the viewer cannot read, so it is not mistaken for an unrolled one', () => {
-		const hidden = (html: string) => (html.match(/status-word stake-tag[^"]*">hidden</g) ?? []).length;
-		// Bob reads his own two dice; alice's two are hidden from him.
-		expect(hidden(bouts(openCall))).toBe(2);
-		// A bystander can read none of the four.
-		expect(hidden(bouts({ ...openCall, viewer: CAROL, mine: [],
-			targ: [stake(102, BOB, 12), stake(104, BOB, 14)] }))).toBe(4);
-		// A die that has been played is shown, not hidden.
-		const played = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 6, responder_die: 2, winner_id: ALICE });
-		expect(hidden(bouts({
-			viewer: CAROL, current: 1,
-			prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13)],
+			prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13), stake(105, ALICE, 12)],
 			targ: [stake(102, BOB, 12, { is_resolved: true, is_winner: false }), stake(104, BOB, 14)],
 			list: [played],
-		}))).toBe(2);
-	});
-
-	it('separates two status words on one stake, so "called higher" and "hidden" do not read as a phrase', () => {
-		const css = cssOf('duel/BoutsPhase.svelte');
-		const sep = css.filter((d) => d.selector === '.stake-tag + .stake-tag::before');
-		expect(sep.find((d) => d.prop === 'content')?.value).toBe("'·'");
-		// And the called stake does carry both words, in that order.
-		const html = bouts(openCall);
-		expect(html).toMatch(/>called higher<\/span> <span class="status-word stake-tag[^"]*">hidden</);
-	});
-
-	it('draws each tied die in the tray with its owner\'s colour on the edge', () => {
-		const tied = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
-		const html = bouts({
-			viewer: CAROL, current: 1,
-			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13)],
-			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)],
-			list: [tied],
 		});
-		const tray = [...html.matchAll(/aria-label="(\w+)'s tied die, set aside"[^>]*style="border-color: (#[0-9A-Fa-f]+);"/g)]
-			.map((m) => [m[1], m[2].toUpperCase()]);
-		// Alice declared, so her die comes first: Lavender, then bob's Peridot. Never a control's border.
-		expect(tray).toEqual([['alice', '#C5AEFE'], ['bob', '#8AD00B']]);
-		expect(html).not.toContain('border-color: var(--color-border-control)');
+		expect((html.match(/class="blank/g) ?? []).length).toBe(1);
+		expect(tiles(html)).toBe(5);
+		expect(html).toContain('Bout 2 of 2');
 	});
 
-	it('draws the sides as sections and the tray as the one box, without a fill', () => {
+	it('draws one grid, with no box on a cell and no fill', () => {
 		const css = cssOf('duel/BoutsPhase.svelte');
-		for (const forbidden of ['background', 'border', 'box-shadow', 'padding']) {
-			expect(props(css, '.duel-side'), `.duel-side ${forbidden}`).not.toContain(forbidden);
+		const grid = css.filter((d) => d.selector === '.bout-grid');
+		expect(grid.find((d) => d.prop === 'display')?.value).toBe('grid');
+		expect(grid.find((d) => d.prop === 'grid-template-columns')?.value).toBe('minmax(0, 1fr) 1.5rem minmax(0, 1fr)');
+		for (const forbidden of ['background', 'box-shadow']) {
+			expect(props(css, '.cell'), `.cell ${forbidden}`).not.toContain(forbidden);
 		}
-		// The tray keeps the antique gold as a dashed rim; it takes no fill.
-		const tray = css.filter((d) => d.selector === '.set-aside');
-		expect(tray.find((d) => d.prop === 'border')?.value).toBe('1px dashed var(--color-border-warm-antique)');
-		expect(tray.map((d) => d.prop)).not.toContain('background');
-		// A stake is told apart by its name, never by a coloured edge on the side.
-		expect(styleOf(read('duel/BoutsPhase.svelte'))).not.toContain('--color-accent');
+		// A name clamps at two lines.
+		const name = css.filter((d) => d.selector.startsWith('.cell-name'));
+		expect(name.find((d) => d.prop === '-webkit-line-clamp')?.value).toBe('2');
+		// The deep gold is the VS and nothing else here; a stake is told apart by its name and state.
+		expect(styleOf(read('duel/BoutsPhase.svelte')).match(/--color-accent/g)).toHaveLength(1);
 	});
 });
 

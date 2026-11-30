@@ -171,7 +171,9 @@ Sapphire, Turquoise**.
   pass the Player (or a seat) and never pick either by hand. 12px is the
   smallest size. A screen that hasn't migrated still draws the colour dot.
   Dice don't carry a shape yet: a die's edge stays in its owner's colour, and
-  the log names whoever committed it. A player's shape is never a circle (the
+  the log names whoever committed it. The one exception is the duel's bouts, which opt
+  in with `DieTile status`: each column names the owner there, so the edge is the die's
+  state instead (white in play, green won, red lost, grey tied, always with the word). A player's shape is never a circle (the
   status dot's form) or a star (the main character's mark).
 - Selection is never shown in a player colour.
 
@@ -754,6 +756,9 @@ more; `/dev/styleguide` shows every state.
   in words **under the sentence**, not at the edge of the row. A locked card wins over a pick: a hairline, and the tick stays. The one exception is a pick someone else made, which is theirs even on a disabled card (a watcher's copy is always disabled). Theirs overrides the locked frame and the faint words, and keeps the grey frame, so a watcher still sees what was picked.
   The props are the parts: a `badge` (a signed level, "+1"), a `title`, a `description`, a
   `reason`, and an `aside` for what rides at the end of the row (the duel's die on a stake).
+  **A card in a half-width column drops the tick** (`tick={false}`): the 2px bright gold
+  border alone marks the pick, because the name needs the width. The test: drop it only when
+  the card shares its row with another column. Full-width cards keep border and tick.
   Hover lightens the border and focus draws the bright gold ring, as on a chip.
   `.option-list` is the column they sit in.
 - **Checkboxes** (`checkbox.css`, `Checkbox.svelte`). There are **no plain browser checkboxes** in
@@ -844,7 +849,8 @@ all on `/dev/styleguide` under "Play steps":
 | `plans/shared/SetPiece.svelte`, `plans/shared/QuotedText.svelte` | the two centred pieces of an open step: the set piece (two named pieces face to face) and the player-written text the step is about. Both are described below |
 | `lib/plans/stepLabel.ts`, `lib/plans/stepLabels/*` | what each plan calls the step it is on: one pure function per plan, registered in `plans/registry.ts` and read by `waitingOn.ts` through the row state's `plan_id`. The server knows only that a plan is resolving; the plan's own data says which step. A plan that can't tell says "the next step" |
 | `plans/shared/FinishedStep.svelte` | a step that is over, as one line with its mark. With a `detail` it is a disclosure row: the caret flips and the closing line moves under the detail |
-| `plans/shared/DieTile.svelte` | one die: a 44px game piece whose edge is its owner's colour. The die mark before it is rolled, its face after; cancelled and repeated dice are dashed, never faded |
+| `plans/shared/DieTile.svelte` | one die: a 44px game piece whose edge is its owner's colour. The die mark before it is rolled, its face after; cancelled and repeated dice are dashed, never faded. With `status` (the duel's bouts only) it is the 32px tile whose edge is its state, and `call` puts a `CallArrow` in place of the face |
+| `shared/CallArrow.svelte` | the up or down arrow of a bout's call, drawn as SVG: on the opener's die, before its word, and in the sentence "hal calls ↑ higher with …" |
 | `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
 | `plans/shared/headingSlot.ts` | who draws the heading. The page draws it at the top by default, so no state is left without one; a card, the preparation step or an open roll **claims** it while it draws it in its own open step |
 | `lib/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |

@@ -120,6 +120,41 @@ describe('DieTile', () => {
 		expect(body).toContain('aria-label="alice\'s die, aiding"');
 	});
 
+	// The bouts screen opts in with `status`: the colour says where the die stands.
+	describe('with a status (the duel\'s bouts)', () => {
+		it.each(['play', 'won', 'lost', 'tied'] as const)('%s is the compact tile, coloured by its state and not its owner', (status) => {
+			const body = tile({ face: 4, status, color: undefined });
+			expect(body).toMatch(/class="die-tile[^"]*\bcompact\b/);
+			expect(body).toContain(`data-status="${status}"`);
+			// No owner colour on the edge: the stylesheet's state colour is the edge.
+			expect(body).not.toContain('border-color');
+		});
+
+		it('takes each state\'s colour from the stylesheet, tokens only', () => {
+			const source = read('shared/DieTile.svelte');
+			const css = source.slice(source.indexOf('<style>'));
+			expect(css).toMatch(/\.die-tile\.compact\[data-status='won'\]\s*\{[^}]*var\(--color-success\)/);
+			expect(css).toMatch(/\.die-tile\.compact\[data-status='lost'\]\s*\{[^}]*var\(--color-danger\)/);
+			expect(css).toMatch(/\.die-tile\.compact\[data-status='tied'\]\s*\{[^}]*var\(--color-text-faint\)/);
+			// A tied die still counts, so it is not dashed.
+			expect(css).not.toMatch(/data-status='tied'\][^}]*dashed/);
+		});
+
+		it('shows a call arrow in place of the face, and the die mark for a hidden die at the small size', () => {
+			expect(tile({ face: 4, status: 'play', call: 'high' })).toContain('data-call="high"');
+			expect(tile({ face: 4, status: 'play', call: 'high' })).not.toContain('class="face');
+			const hidden = tile({ face: null, status: 'play' });
+			expect(hidden).toContain('width: 16px');
+		});
+
+		it('leaves every tile without a status exactly as it was', () => {
+			const body = tile({ face: 4 });
+			expect(body).not.toContain('compact');
+			expect(body).not.toContain('data-status');
+			expect(body).toContain('border-color: #123456');
+		});
+	});
+
 	it('marks a die that is not counting by its edge and its face, never by fading', () => {
 		expect(tile({ face: 3, cancelled: true })).toMatch(/class="[^"]*\bcancelled\b/);
 		expect(tile({ face: 3, duplicate: true })).toMatch(/class="[^"]*\bduplicate\b/);
