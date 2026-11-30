@@ -101,6 +101,11 @@ symptom first:
   already added optimistically, so a keyed `{#each}` holds two rows with the
   same id; or a WS handler *replacing* an object with a partial payload
   instead of merging, so a `$derived` throws.
+- **One plan shows or reads another plan's roll:** the table holds one active
+  roll per row and several plans can share a row (a festivity's duel).
+  PlanPanel hands a resolving plan only the roll whose `plan_id` is its own
+  (`lib/plans/rollOwnership.ts`); a new place that reads `activeRoll` or
+  `rollOutcome` must go through that, not the page's raw roll.
 - **Waiting On names the wrong players:** a new wait not wired into all
   three of `ComputeRowState`, the plan's `ResolvingWaitees`, and
   `frontend/src/lib/waitingOn.ts`.

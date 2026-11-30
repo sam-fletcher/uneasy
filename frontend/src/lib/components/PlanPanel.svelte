@@ -19,7 +19,9 @@
   this component passes it (with the open step's heading) to the plan's card by
   context (plans/shared/stepFrame), which draws it between the finished steps
   and the plan's own body. `rollClaimed` tells the parent a card did, so the
-  parent draws the roll itself only when no plan is on screen. This component
+  parent draws the roll itself only when no plan is on screen. The row holds one
+  roll for every plan on it, so a resolving plan is handed only its own (plans/
+  rollOwnership): another plan's roll is neither drawn nor read. This component
   signals "a roll was created" by calling onRollCreated so the parent can set
   activeRoll.
 -->
@@ -57,6 +59,7 @@
 	import { highlightedRow } from '$lib/highlight';
 	import type { PlanContext } from './plans/types';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
+	import { rollDrawnOn, rollOwnedBy } from '$lib/plans/rollOwnership';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	const TRACKS: RankingCategory[] = ['power', 'knowledge', 'esteem'];
@@ -140,10 +143,10 @@
 	let {
 		gameID, currentRow, endingMode, plans, planTokens, assets, players, rankings, currentPlayerID,
 		isFocusPlayer, focusPlayerID, prepEnabled = false, suppressPrep = false,
-		rollActive, rollOutcome, activeRoll = null,
+		rollActive: rollActiveOnRow, rollOutcome: rollOutcomeOnRow, activeRoll: activeRollOnRow = null,
 		onRollCreated, onPlansChanged, onPlanPrepared,
 		preparePlanDraft = null,
-		heading = null, roll = null, rollOpen = false,
+		heading = null, roll: rollOnRow = null, rollOpen: rollOpenOnRow = false,
 		rollClaimed = $bindable(false),
 		refresh = null,
 	}: Props = $props();
@@ -166,6 +169,24 @@
 	// rare case OnResolve errors and leaves the plan pending — neither
 	// warrants a play-area panel.
 	const needsResolution = $derived(resolvingPlan != null);
+
+	// ── The roll the resolving plan may see ──────────────────────────────────
+	// The page holds one active roll for the whole row, and a row can carry several
+	// plans (a festivity's duel). So while a plan is on screen it is handed only its
+	// OWN roll — the one whose plan_id is the plan — and its outcome and activity
+	// follow that roll alone. Otherwise a duel that has not rolled reads the
+	// festivity guest's resolved roll as its result. With no plan resolving (the
+	// preparation step) there is no plan to match, so the row's roll passes through.
+	const activeRoll = $derived(resolvingPlan ? rollOwnedBy(activeRollOnRow, resolvingPlan) : activeRollOnRow);
+	const rollActive = $derived(resolvingPlan ? activeRoll != null && activeRoll.outcome == null : rollActiveOnRow);
+	const rollOutcome = $derived<'make' | 'mar' | null>(
+		resolvingPlan ? ((activeRoll?.outcome as 'make' | 'mar' | null | undefined) ?? null) : rollOutcomeOnRow,
+	);
+	// What the card DRAWS is wider than what the panel reads: a counter-propaganda's
+	// roll is drawn in the plan it answers (see rollDrawnOn).
+	const rollDrawn = $derived(!resolvingPlan || rollDrawnOn(activeRollOnRow, resolvingPlan, plans));
+	const roll = $derived(rollDrawn ? rollOnRow : null);
+	const rollOpen = $derived(rollDrawn && rollOpenOnRow);
 
 	// ── Eligibility loading (prep mode) ───────────────────────────────────────
 	// The endpoint answers for the FOCUS player whoever asks, so a watcher loads it

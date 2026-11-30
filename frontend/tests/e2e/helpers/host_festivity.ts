@@ -135,6 +135,7 @@ export interface Festivity {
 	centered_asset_ids?: number[];
 	disagreement_asset_ids?: number[];
 	pending_challenge?: { challenger_id: number; target_id: number } | null;
+	pending_duel_plan_id?: number | null;
 	unchosen_host_mars?: number[];
 }
 
