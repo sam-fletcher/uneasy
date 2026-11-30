@@ -735,7 +735,7 @@ more; `/dev/styleguide` shows every state.
   chip standing in for a tab (it sets `aria-current` instead of
   `aria-pressed`).
 - **Someone else's pick is grey** (`chip.css`, `Chip.svelte` `theirs`; the same look on
-  `optionCard.css`, `AssetCardSelectable.svelte`, and the plan grid's `.plan-card.theirs`).
+  `optionCard.css`, `AssetCardSelectable.svelte`). The twelve plan rows have no pick of their own to grey: opening a row is the pick, with no tick and no frame, so only the picks inside an open form are theirs).
   A pick the viewer didn't make has the selected recipe's 2px border and inset pixel, or the
   card's frame and tick, in `--color-text-secondary`, never bright gold. **The test: if the
   viewer didn't make this pick, it doesn't wear bright gold.** You see one in a watcher's view
@@ -938,7 +938,7 @@ line left outside, next to the group it belongs to, now sits 24px away from it.
 (`PlayerChips` is a row of them, each a player's shape and their name in their colour: the
 colour is on the name, never on the chip); an option with a sentence is an `OptionCard`; the
 buttons are `.action-btn`s in a `.step-actions` row; a warning is a `Notice`. `planPanel.css`
-holds what is left: the frame, the groups, the forms and the plan grid, and
+holds what is left: the frame, the groups, the forms and the preparation rows, and
 `plans/sharedRecipes.test.ts` fails on a panel that writes one of these out again.
 
 ### The war band
