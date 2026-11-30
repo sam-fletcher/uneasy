@@ -166,17 +166,16 @@ func validatePlanPreparation(
 		if board.hasEsteemLockout(player.ID) {
 			return preparePlanValidation{
 				Status: http.StatusForbidden,
-				ErrMsg: "esteem lockout: your next plan must be a non-esteem plan (Spread Propaganda mar censured)",
+				ErrMsg: esteemLockoutReason,
 			}
 		}
 	}
 
 	// Check eligibility.
-	eligible, reason := board.checkPlanEligible(player.ID, game.CurrentRow, planType, meta.Category)
-	if !eligible {
+	if why := board.checkPlanEligible(player.ID, game.CurrentRow, planType, meta.Category); why.ineligible() {
 		return preparePlanValidation{
 			Status: http.StatusForbidden,
-			ErrMsg: reason,
+			ErrMsg: why.Reason,
 		}
 	}
 

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { PlanEligibilityResponse } from '$lib/api';
+import { EligibilityLoader, eligibilityInputsKey } from './planEligibility';
+
+function answer(tag: string): PlanEligibilityResponse {
+	return { player_id: 1, eligible: [], ineligible: [{ plan_type: 'make_war', category: 'power', code: 'attempted', reason: tag }], projection: null };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function setup() {
+	const calls: { resolve: (r: PlanEligibilityResponse) => void; reject: (e: Error) => void }[] = [];
+	const shown = { data: null as PlanEligibilityResponse | null, error: '' };
+	const loader = new EligibilityLoader(
+		() => new Promise((resolve, reject) => calls.push({ resolve, reject })),
+		(d) => { shown.data = d; },
+		(e) => { shown.error = e; },
+	);
+	return { calls, shown, loader };
+}
+const tag = (s: { data: PlanEligibilityResponse | null }) => s.data?.ineligible[0].reason;
+
+describe('the eligibility loader', () => {
+	it('keeps the old answers on screen while a refetch is in flight, then swaps them', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		calls[0].resolve(answer('before'));
+		await tick();
+
+		void loader.load(); // the plans changed under the same step
+		expect(tag(shown)).toBe('before'); // no blank flash
+		calls[1].resolve(answer('after'));
+		await tick();
+		expect(tag(shown)).toBe('after');
+	});
+
+	it('reset forgets the answers, and a request still in flight cannot bring them back', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		loader.reset(); // another row
+		expect(shown.data).toBeNull();
+		calls[0].resolve(answer('the last row\'s'));
+		await tick();
+		expect(shown.data).toBeNull();
+	});
+
+	it('drops a slow answer that lands after a newer one', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		void loader.load();
+		calls[1].resolve(answer('newer'));
+		await tick();
+		calls[0].resolve(answer('older, late'));
+		await tick();
+		expect(tag(shown)).toBe('newer');
+	});
+
+	it('reports a failure, and a later load clears it', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		calls[0].reject(new Error('Failed to fetch'));
+		await tick();
+		expect(shown.error).toBe('Failed to fetch');
+		void loader.load();
+		expect(shown.error).toBe('');
+		calls[1].resolve(answer('ok'));
+		await tick();
+		expect(tag(shown)).toBe('ok');
+	});
+});
+
+describe('what makes the answers stale within a step', () => {
+	const base = {
+		plans: [{ id: 5, status: 'pending' as const }],
+		planTokens: [{ plan_type: 'make_war' as const, player_id: 1 }],
+		suppressPrep: false,
+		endingMode: 'smooth_landing',
+	};
+	it('changes when a plan falls through (the delay vote), which is what ATTEMPTED and the marks depend on', () => {
+		const after = { ...base, plans: [{ id: 5, status: 'cancelled' as const }], planTokens: [] };
+		expect(eligibilityInputsKey(after)).not.toBe(eligibilityInputsKey(base));
+	});
+	it('changes when the preparation step is hidden for a delay reveal and comes back', () => {
+		expect(eligibilityInputsKey({ ...base, suppressPrep: true })).not.toBe(eligibilityInputsKey(base));
+	});
+	it('changes when a plan is added, and when the ending is settled', () => {
+		expect(eligibilityInputsKey({ ...base, plans: [...base.plans, { id: 6, status: 'pending' }] })).not.toBe(eligibilityInputsKey(base));
+		expect(eligibilityInputsKey({ ...base, endingMode: 'explosive_finale' })).not.toBe(eligibilityInputsKey(base));
+	});
+	it('is stable when nothing it reads changed', () => {
+		expect(eligibilityInputsKey({ ...base, plans: [{ id: 5, status: 'pending' }] })).toBe(eligibilityInputsKey(base));
+	});
+});

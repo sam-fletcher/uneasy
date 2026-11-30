@@ -224,7 +224,7 @@
 				<button class="action-btn primary" onclick={submitPrep}
 					disabled={prepBusy || prepTargetAssetID == null
 						|| (prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}>
-					{prepBusy ? '…' : 'Prepare Plan'}
+					{prepBusy ? '…' : 'Prepare Spread Rumors'}
 				</button>
 			</div>
 		{/if}

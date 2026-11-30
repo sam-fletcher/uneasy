@@ -338,7 +338,7 @@
 				<div class="form-actions">
 					<button class="action-btn primary" onclick={submitPrep}
 						disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
-						{prepBusy ? '…' : 'Prepare Plan'}
+						{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 					</button>
 				</div>
 			{/if}

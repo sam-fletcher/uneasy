@@ -248,7 +248,7 @@ type OnPreparer interface {
 // It reads the game's plans from the caller's snapshot (see eligibilityBoard)
 // rather than querying: the grid asks for every plan type in one request.
 type PrepEligibilityChecker interface {
-	CheckPrepEligibility(plans []dbgen.Plan, playerID int64) (eligible bool, reason string)
+	CheckPrepEligibility(plans []dbgen.Plan, playerID int64) ineligibility
 }
 
 // PreparedDescriber is an optional interface for plan handlers that want a

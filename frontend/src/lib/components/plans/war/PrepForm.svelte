@@ -103,7 +103,7 @@
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep}
 					disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Plan'}
+					{prepBusy ? '…' : 'Prepare Make War'}
 				</button>
 			</div>
 		{/if}

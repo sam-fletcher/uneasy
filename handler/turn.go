@@ -125,7 +125,7 @@ func nextFocusPlayer(
 // isEngrailedLine reports whether advancing from oldRow to newRow crosses
 // an engrailed line. Engrailed lines fall after rows 4, 8, and 12.
 func isEngrailedLine(oldRow, newRow int16) bool {
-	for _, line := range []int16{4, 8, 12} {
+	for _, line := range engrailedLines {
 		if oldRow <= line && newRow > line {
 			return true
 		}

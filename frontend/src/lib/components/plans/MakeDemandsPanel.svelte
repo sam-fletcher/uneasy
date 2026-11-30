@@ -344,7 +344,7 @@
 					<div class="form-actions">
 						<button class="action-btn primary" onclick={submitPrep}
 							disabled={prepBusy || targetPlanID == null || !prepNotes.trim()}>
-							{prepBusy ? '…' : 'Prepare Plan'}
+							{prepBusy ? '…' : 'Prepare Make Demands'}
 						</button>
 					</div>
 				{/if}

@@ -78,7 +78,7 @@ test('declaring war: enemies and a casus belli are both required, and the declar
 	await alice.goto(`/table/${g.gameID}`);
 
 	await alice.getByText('Make War', { exact: true }).click();
-	const prepare = alice.getByRole('button', { name: 'Prepare Plan' });
+	const prepare = alice.getByRole('button', { name: 'Prepare Make War' });
 	await expect(prepare).toBeDisabled();
 
 	await alice.getByRole('button', { name: 'bob', exact: true }).click();

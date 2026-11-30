@@ -4,7 +4,10 @@
   sites and constructs the PlanContext that every panel consumes.
 
   Modes:
-    'prep'    — focus player's preparation form (action step 2)
+    'prep'    — the preparation step: twelve disclosure rows under Power,
+                Knowledge and Esteem, and the Refresh row (action step 2). Opening
+                a row is the pick. A watcher sees a 1:1 read-only copy of the
+                focus player's step.
     'resolve' — currently resolving plan
 
   Delay-reveal panels (Make War, Clandestinely Liaise) are rendered
@@ -25,36 +28,37 @@
 		getPlanEligibility,
 		type Plan, type PlanToken, type PlanType, type Asset, type Player, type Ranking,
 		type EligiblePlan, type IneligiblePlan, type DiceRoll,
-		type RankingCategory, type PreparePlanDraft,
+		type RankingCategory, type PreparePlanDraft, type PlanEligibilityResponse,
 	} from '$lib/api';
 
 	import { untrack, type Snippet } from 'svelte';
 	import './plans/planPanel.css';
+	import '$lib/components/shared/subHeading.css';
 	import { PLAN_SHORT, PLAN_DESCRIPTION, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
+	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '$lib/planRows';
+	import { EligibilityLoader, eligibilityInputsKey } from '$lib/planEligibility';
+	import LogMark from './LogMark.svelte';
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '$lib/plans/resolutionData/host_festivity';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
-	import RowPill from './plans/RowPill.svelte';
+	import PlanRow from './plans/PlanRow.svelte';
+	import RankMark from './plans/RankMark.svelte';
+	import ReasonText from './plans/ReasonText.svelte';
 	import ResolvingCard from './plans/ResolvingCard.svelte';
 	import { provideStepFrame } from './plans/shared/stepFrame';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
 	import type { StepHeading as StepHeadingData } from '$lib/stepHeading';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
-	import DieMark from '$lib/components/shared/DieMark.svelte';
-	import LogMark from './LogMark.svelte';
+	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
+	import RetinueSheet from './RetinueSheet.svelte';
+	import TrackBoard from './phases/prologue/TrackBoard.svelte';
 	import { highlightedRow } from '$lib/highlight';
 	import type { PlanContext } from './plans/types';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
-	const TRACK_LABEL: Record<RankingCategory, string> = {
-		power:     'Power',
-		esteem:    'Esteem',
-		knowledge: 'Knowledge',
-	};
 	const TRACKS: RankingCategory[] = ['power', 'knowledge', 'esteem'];
 
 	interface Props {
@@ -118,6 +122,19 @@
 		rollOpen?: boolean;
 		/** Set while a plan's card is drawing the roll, so the parent doesn't. */
 		rollClaimed?: boolean;
+		/**
+		 * The Refresh row (its own section under the plans). The parent owns the
+		 * selection and the request, so the row only draws them: how many assets the
+		 * click would refresh, the most it could, the leveraged-asset picker for the
+		 * body, and the click. Absent: no Refresh section.
+		 */
+		refresh?: {
+			count: number;
+			max: number;
+			busy: boolean;
+			onRefresh: () => void;
+			picker: Snippet;
+		} | null;
 	}
 
 	let {
@@ -128,6 +145,7 @@
 		preparePlanDraft = null,
 		heading = null, roll = null, rollOpen = false,
 		rollClaimed = $bindable(false),
+		refresh = null,
 	}: Props = $props();
 
 	// ── Shared context handed to every panel ─────────────────────────────────
@@ -150,48 +168,51 @@
 	const needsResolution = $derived(resolvingPlan != null);
 
 	// ── Eligibility loading (prep mode) ───────────────────────────────────────
+	// The endpoint answers for the FOCUS player whoever asks, so a watcher loads it
+	// too and draws a 1:1 copy: the focus player's rows, rank marks and reasons.
 
-	let eligiblePlans = $state<EligiblePlan[]>([]);
-	let ineligiblePlans = $state<IneligiblePlan[]>([]);
-	let eligibilityLoaded = $state(false);
+	let projectedOpen = $state(false);
+	let eligibility = $state<PlanEligibilityResponse | null>(null);
 	let eligibilityError = $state('');
-	let selectedPlanType = $state<PlanType | null>(null);
+	// Which plan row is open. One at a time, and opening another shuts it: opening
+	// IS the pick. `'refresh'` is the Refresh row, which shares the accordion.
+	let openRow = $state<PlanType | 'refresh' | null>(null);
+	const selectedPlanType = $derived<PlanType | null>(
+		openRow && openRow !== 'refresh' ? openRow : null,
+	);
+	// A watcher may open other rows to read about a plan, without shutting the
+	// focus player's (Help doesn't describe the plans, so this is a watcher's only
+	// way to read them). Local to the watcher; the focus player's open row stays.
+	let readerOpen = $state<Set<PlanType | 'refresh'>>(new Set());
 
-	async function loadEligibility() {
-		eligibilityError = '';
-		try {
-			const res = await getPlanEligibility(gameID);
-			eligiblePlans = res.eligible ?? [];
-			ineligiblePlans = res.ineligible ?? [];
-			eligibilityLoaded = true;
-		} catch (e) {
-			eligibilityError = e instanceof Error ? e.message : 'Could not load eligibility.';
-		}
-	}
+	// How the answers are fetched and when they go stale: lib/planEligibility.ts.
+	const loader = new EligibilityLoader(
+		() => getPlanEligibility(gameID),
+		(data) => { eligibility = data; },
+		(message) => { eligibilityError = message; },
+	);
 
-	// Build a per-plan-type lookup combining eligible + ineligible entries
-	// so the 3-column grid can render all 12 plans (ineligible ones disabled,
-	// with a hover tooltip explaining why).
+	// Build a per-plan-type lookup combining eligible + ineligible entries so all
+	// twelve rows can render (an ineligible one faint, with its reason).
 	type PlanCell =
-		| { type: PlanType; eligible: true; targetRow: number; finaleBonus: boolean }
-		| { type: PlanType; eligible: false; reason: string };
+		| { type: PlanType; eligible: true; targetRow: number; finaleBonus: boolean; entry: EligiblePlan }
+		| { type: PlanType; eligible: false; entry: IneligiblePlan };
 	const planCells = $derived.by<Map<PlanType, PlanCell>>(() => {
 		const m = new Map<PlanType, PlanCell>();
-		for (const p of eligiblePlans) m.set(p.plan_type, {
+		for (const p of eligibility?.eligible ?? []) m.set(p.plan_type, {
 			type: p.plan_type, eligible: true, targetRow: p.target_row,
-			finaleBonus: p.finale_bonus,
+			finaleBonus: p.finale_bonus, entry: p,
 		});
-		for (const p of ineligiblePlans) m.set(p.plan_type, {
-			type: p.plan_type, eligible: false, reason: p.reason,
+		for (const p of eligibility?.ineligible ?? []) m.set(p.plan_type, {
+			type: p.plan_type, eligible: false, entry: p,
 		});
 		return m;
 	});
 
-	// Token holders per plan type, resolved to Player objects and sorted by
-	// seat for a stable pip order. Built from props every viewer has, so the
-	// pips render identically in the read-only (non-focus) grid. The schema's
-	// UNIQUE (game, plan_type, player) guarantees at most one pip per player,
-	// capping each cell at the table size (≤5).
+	// Token holders per plan type, resolved to Player objects in PLACEMENT order
+	// (the order the plan-tokens list arrives in), for "Prepared by …". Built from
+	// props every viewer has. The schema's UNIQUE (game, plan_type, player)
+	// guarantees at most one entry per player.
 	const tokenHoldersByType = $derived.by<Map<PlanType, Player[]>>(() => {
 		const byId = new Map(players.map(p => [p.id, p]));
 		const m = new Map<PlanType, Player[]>();
@@ -202,90 +223,100 @@
 			if (arr) arr.push(player);
 			else m.set(t.plan_type, [player]);
 		}
-		for (const arr of m.values()) {
-			arr.sort((a, b) => (a.seat_order ?? 0) - (b.seat_order ?? 0));
-		}
 		return m;
 	});
 
-	// Ineligibility reason surfaced by tapping a greyed-out card. The card's
-	// title attribute covers desktop hover, but title tooltips never fire on
-	// touch devices, so the reason also renders in a status line below the
-	// grid (mobile-first).
-	let ineligibleNotice = $state<{ type: PlanType; reason: string } | null>(null);
+	// Whose step this is, for the words: the focus player's.
+	const subjectID = $derived(eligibility?.player_id ?? focusPlayerID);
 
-	function onPlanClick(cell: PlanCell) {
-		if (!cell.eligible) {
-			ineligibleNotice = { type: cell.type, reason: cell.reason };
+	function targetRowOf(cell: PlanCell | undefined): number | null {
+		return cell?.eligible && cell.targetRow > 0 ? cell.targetRow : null;
+	}
+
+	function toggleRow(row: PlanType | 'refresh') {
+		if (!isFocusPlayer) {
+			// A watcher's rows open for reading only, and never shut the focus
+			// player's own open row. (Refresh opens on a sentence.)
+			const next = new Set(readerOpen);
+			if (next.has(row)) next.delete(row); else next.add(row);
+			readerOpen = next;
 			return;
 		}
-		ineligibleNotice = null;
-		const next = selectedPlanType === cell.type ? null : cell.type;
-		selectedPlanType = next;
-		if (next) highlightedRow.set(cell.targetRow);
-		else highlightedRow.set(null);
+		openRow = openRow === row ? null : row;
+		const target = openRow && openRow !== 'refresh' ? targetRowOf(planCells.get(openRow)) : null;
+		highlightedRow.set(target);
 	}
 
-	function onPlanHover(cell: PlanCell) {
-		if (cell.eligible) highlightedRow.set(cell.targetRow);
+	function onRowHover(pt: PlanType) {
+		const row = targetRowOf(planCells.get(pt));
+		if (row != null) highlightedRow.set(row);
 	}
-	function onPlanLeave() {
-		// Restore selection's row, if any, else clear.
-		if (selectedPlanType) {
-			const c = planCells.get(selectedPlanType);
-			if (c?.eligible) { highlightedRow.set(c.targetRow); return; }
-		}
-		highlightedRow.set(null);
+	function onRowLeave() {
+		// Restore the open row's target, if any, else clear: the focus player's
+		// own pick, or for a watcher the focus player's open row.
+		const open = displaySelectedPlanType ? targetRowOf(planCells.get(displaySelectedPlanType)) : null;
+		highlightedRow.set(open);
 	}
 
+	// A new row or a new focus player is a new step: what was open, loaded and
+	// highlighted belonged to the last one. (Eligibility is the FOCUS player's.)
 	$effect(() => {
-		// Only the focus player's eligibility is meaningful here; the
-		// endpoint resolves the calling player, so non-focus players would
-		// fetch their own (incorrect) eligibility. Skip the fetch for them
-		// — the grid still renders as a disabled skeleton.
-		if (prepEnabled && isFocusPlayer && !needsResolution && !eligibilityLoaded) {
-			loadEligibility();
-		}
-	});
-
-	// Reset selected plan type when the row changes.
-	$effect(() => {
-		if (currentRow) {
-			selectedPlanType = null;
-			eligibilityLoaded = false;
-			eligiblePlans = [];
-			ineligiblePlans = [];
-			ineligibleNotice = null;
+		void currentRow;
+		void focusPlayerID;
+		untrack(() => {
+			loader.reset();
+			openRow = null;
+			readerOpen = new Set();
+			projectedOpen = false;
 			highlightedRow.set(null);
-		}
+		});
+	});
+	// Declared after the reset on purpose: a new step resets first and then loads.
+	// The same step loads again when what the answers were computed from changed
+	// (a plan fell through at a delay vote, the step came back from a reveal), and
+	// a failed load waits for the Try again button.
+	const inputsKey = $derived(eligibilityInputsKey({ plans, planTokens, suppressPrep, endingMode }));
+	$effect(() => {
+		void currentRow;
+		void focusPlayerID;
+		void inputsKey;
+		if (!prepEnabled || needsResolution) return;
+		if (untrack(() => eligibilityError)) return;
+		untrack(() => loader.load());
 	});
 
-	// What the grid should visually highlight as selected: the focus player
-	// reads from local state; everyone else reads from the broadcast draft.
+	// What the rows show as open: the focus player reads their own state; a
+	// watcher reads the broadcast draft (the focus player's open row), plus any row
+	// they opened to read.
 	const displaySelectedPlanType = $derived<PlanType | null>(
 		isFocusPlayer
 			? selectedPlanType
 			: ((preparePlanDraft?.plan_type ?? '') as PlanType) || null
 	);
+	function rowIsOpen(pt: PlanType): boolean {
+		return displaySelectedPlanType === pt || (!isFocusPlayer && readerOpen.has(pt));
+	}
+
+	// ── Projected rankings (a › row, and a slide-up panel) ───────────────────
+	// The track board as the next ranking update leaves it, from the plans already
+	// prepared. The server runs that update once; the rank marks on the rows and
+	// this board both come from it. A placeholder until the Public Record gets
+	// its own Current and Projected rankings panels (owner's ruling).
+	const projection = $derived(eligibility?.projection ?? null);
+	const projectedRankings = $derived<Ranking[]>(
+		(projection?.rankings ?? []).map((r, i) => ({ ...r, id: -(i + 1) })),
+	);
 
 	// ── Explosive Finale bonus warning ───────────────────────────────────────
-	// Selecting a tile commits nothing — the prep form below has its own submit
-	// — so selection is itself the pre-decision moment, which is why a warning
-	// here is enough and no confirmation dialog is wanted
-	// (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §7). Non-focus viewers never have
-	// eligibility loaded, so this stays false for them: the warning belongs to
-	// whoever is making the choice.
-	const selectedBonusCell = $derived.by(() => {
-		if (!displaySelectedPlanType) return null;
-		const cell = planCells.get(displaySelectedPlanType);
+	// Opening a row commits nothing — the prep form below has its own submit — so
+	// opening is itself the pre-decision moment, which is why a warning here is
+	// enough and no confirmation dialog is wanted
+	// (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §7). A watcher's copy shows it too: it
+	// is the focus player's decision, and the row says what they're weighing.
+	function finaleCell(pt: PlanType) {
+		const cell = planCells.get(pt);
 		return cell?.eligible && cell.finaleBonus ? cell : null;
-	});
-	// The row the plan would have landed on if it fitted — the thing the clamp
-	// is replacing. Always a real number here: the two variable-delay plans are
-	// never marked as bonus tiles.
-	const bonusNaturalRow = $derived(
-		displaySelectedPlanType ? currentRow + PLAN_DELAY[displaySelectedPlanType] : 0,
-	);
+	}
 
 	// ── Shared ctx (now that selectedPlanType + displaySelectedPlanType exist) ─
 	// Slice of the draft addressed to the currently-mounted plan panel.
@@ -382,129 +413,172 @@
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
 		<StepHeading {heading} />
-		{#if isFocusPlayer && !eligibilityLoaded}
-			<p class="muted">Checking eligibility…</p>
-		{:else if isFocusPlayer && eligibilityError}
+		{#if eligibilityError}
+			<!-- A failed load waits here: nothing else asks again. Refresh, below, is
+			     not behind it, so a player can always refresh or pass. -->
 			<ErrorText message={eligibilityError} variant="panel" />
-		{:else if isFocusPlayer && eligiblePlans.length === 0 && ineligiblePlans.length === 0}
+			<div class="form-actions">
+				<button class="action-btn secondary" onclick={() => loader.load()}>Try again</button>
+			</div>
+		{:else if eligibility === null}
+			<p class="muted">Checking eligibility…</p>
+		{:else if planCells.size === 0}
 			<p class="muted">No plans available to prepare this turn.</p>
 		{:else}
-			<!-- Flat 3-column grid: 3 track headings on the first row, then
-			     4 rows of 3 cards. Auto-flow (row-major) handles placement;
-			     equal min-height on every card guarantees uniform sizing
-			     across all 12 plans. For non-focus players the grid renders
-			     as a disabled skeleton — eligibility is per-player on the
-			     server, so we don't fetch it for them — mirroring the focus
-			     player's highlighted card from the broadcast draft. -->
-			<div class="plan-grid">
-				{#each TRACKS as track}
-					<h3 class="track-heading">{TRACK_LABEL[track]}</h3>
-				{/each}
-				{#each [0, 1, 2, 3] as rowIdx}
-					{#each TRACKS as track}
-						{@const pt = TRACK_ORDER[track][rowIdx]}
-						{@const cell = isFocusPlayer ? planCells.get(pt) : undefined}
-						{@const holders = tokenHoldersByType.get(pt) ?? []}
-						{@const picked = displaySelectedPlanType === pt}
-						{@const bonus = !!cell && cell.eligible && cell.finaleBonus}
-						<!-- Ineligible cards stay enabled (aria-disabled + .ineligible
-						     styling) so a tap can surface the reason below the grid;
-						     native disabled would swallow the click. The non-focus
-						     skeleton stays truly disabled. A card is a game piece, so
-						     a pick is the border and a tick, never a fill. The focus
-						     player's pick is bright gold (yours); a watcher's copy of
-						     it is theirs, the same frame in grey. A card that can't be
-						     picked goes faint, never translucent. -->
-						<button
-							type="button"
-							class="plan-card"
-							class:selected={picked && isFocusPlayer}
-							class:theirs={picked && !isFocusPlayer}
-							class:finale-bonus={bonus}
-							class:ineligible={!!cell && !cell.eligible}
-							disabled={!isFocusPlayer || !cell}
-							aria-pressed={picked}
-							aria-disabled={cell && !cell.eligible ? true : undefined}
-							title={cell && !cell.eligible ? cell.reason : undefined}
-							onclick={() => cell && onPlanClick(cell)}
-							onmouseenter={() => cell && onPlanHover(cell)}
-							onmouseleave={onPlanLeave}
-							onfocus={() => cell && onPlanHover(cell)}
-							onblur={onPlanLeave}
-						>
-							<span class="card-head">
-								<span class="card-title">{PLAN_SHORT[pt]}</span>
-								{#if picked}
-									<span class="card-tick" aria-hidden="true"><ToneMark tone="success" /></span>
-								{/if}
-							</span>
-							<span class="card-desc">{PLAN_DESCRIPTION[pt]}</span>
-							<span class="card-foot">
-								{#if pt === 'make_demands'}
-									<span class="card-delay">
-										<span class="card-delay-mark"><LogMark family="demand" /></span>
-										Targets a plan
-									</span>
-								{:else if pt === 'make_war' || pt === 'clandestinely_liaise'}
-									<span class="card-delay">
-										<DieMark size={16} />
-										Delay by dice
-									</span>
-								{:else}
-									<RowPill row={PLAN_DELAY[pt]} kind="delay" />
-								{/if}
-								{#if bonus}
-									<!-- Spending the one Explosive Finale plan: a mark and words,
-									     so the colour is never the only signal. -->
-									<span class="card-bonus">
-										<ToneMark tone="warning" size={16} />
-										Finale
-									</span>
-								{/if}
-							</span>
-							{#if holders.length > 0}
-								<!-- Who holds a token on this plan's shield: each holder's shape
-								     in their colour. A sibling of the text, not inside a faded
-								     body, so it stays legible on every card. -->
-								<span class="prep-pips" role="img" aria-label="Prepared by {holders.map(h => h.display_name).join(', ')}">
-									{#each holders as h (h.id)}
-										<PlayerShape player={h} size={12} />
-									{/each}
-								</span>
-							{/if}
-						</button>
-					{/each}
-				{/each}
-			</div>
-			{#if ineligibleNotice}
-				<p class="ineligible-reason" role="status">
-					{PLAN_SHORT[ineligibleNotice.type]} — {ineligibleNotice.reason}.
-				</p>
+			<!-- The projected board is the one thing on this page that talks about
+			     the rankings: it opens ELSEWHERE (a slide-up panel), so it is a ›
+			     row. Gone once no ranking update is ahead. -->
+			{#if projection}
+				<ChecklistRow
+					title="Projected rankings"
+					action="navigate"
+					onSelect={() => (projectedOpen = true)}
+				>
+					{#snippet glyph()}<LogMark family="ranking" />{/snippet}
+				</ChecklistRow>
 			{/if}
+
+			<!-- Twelve disclosure rows in three tracks, in the order the rankings update
+			     them and the plans in the order the book's sheets print them. The
+			     headings share Power's line: RANK at the left over the marks, DELAY at
+			     the right over the delay words. -->
+			{#each TRACKS as track, trackIdx (track)}
+				<div class="plan-track">
+					<div class="track-line">
+						<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
+						<span class="track-name"><span class="rule"></span><h3 class="sub-heading">{TRACK_LABEL[track]}</h3><span class="rule"></span></span>
+						<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
+					</div>
+					<div>
+						{#each TRACK_ORDER[track] as pt (pt)}
+							{@render planRow(pt, track)}
+						{/each}
+					</div>
+				</div>
+			{/each}
 		{/if}
 
-		{#if displaySelectedPlanType}
-			{#if selectedBonusCell}
+		<!-- Refresh is its own section, and never waits on eligibility: it is the
+		     way to end a turn without preparing. -->
+		{#if refresh}
+			<div class="plan-track">
+				<div class="track-line">
+					<span class="column-word"></span>
+					<span class="track-name"><span class="rule"></span><h3 class="sub-heading">Refresh</h3><span class="rule"></span></span>
+					<span class="column-word end"></span><span class="caret-slot"></span>
+				</div>
+				<div>
+					<!-- The title counts the MOST that could be refreshed (the heading
+					     says the same), for the focus player and a watcher alike; the
+					     button counts what is picked. -->
+					<PlanRow
+						id="plan-row-refresh"
+						title="Refresh {refresh.max} asset{refresh.max === 1 ? '' : 's'}"
+						word="Now"
+						markSlot={false}
+						open={isFocusPlayer ? openRow === 'refresh' : readerOpen.has('refresh')}
+						onToggle={() => toggleRow('refresh')}
+					>
+						<!-- Instead of preparing a plan: the book's refresh step (up to as many
+						     leveraged assets as the row number). It always ends the turn, even
+						     with none picked. -->
+						<p class="ft-prompt">
+							{#if isFocusPlayer}
+								{refresh.max > 0
+									? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
+									: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
+							{:else}
+								<PlayerName {players} id={subjectID} /> can refresh up to {refresh.max} leveraged asset{refresh.max === 1 ? '' : 's'} instead of preparing a plan.
+							{/if}
+						</p>
+						{#if isFocusPlayer}
+							{@render refresh.picker()}
+							<div class="form-actions">
+								<button class="action-btn primary" onclick={refresh.onRefresh} disabled={refresh.busy}>
+									{refresh.busy ? '…' : `Refresh ${refresh.count} Asset${refresh.count === 1 ? '' : 's'}`}
+								</button>
+							</div>
+						{/if}
+					</PlanRow>
+				</div>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+<!-- One plan's row. The focus player's open row carries the form; any other open
+     row (a watcher's, opened to read) carries the description and the row it
+     resolves on. -->
+{#snippet planRow(pt: PlanType, track: RankingCategory)}
+	{@const cell = planCells.get(pt)}
+	{@const holders = tokenHoldersByType.get(pt) ?? []}
+	{@const open = rowIsOpen(pt)}
+	{@const pinned = !isFocusPlayer && displaySelectedPlanType === pt}
+	{@const word = cell?.eligible ? delayWord(pt, cell.finaleBonus) : null}
+	{@const landsOn = targetRowOf(cell)}
+	<PlanRow
+		id="plan-row-{pt}"
+		title={PLAN_SHORT[pt]}
+		word={cell ? (cell.eligible ? (word?.text ?? '') : reasonWordFor(cell.entry)) : ''}
+		warn={word?.warn ?? false}
+		faint={cell ? !cell.eligible : false}
+		preparedBy={holders}
+		{open}
+		{pinned}
+		onToggle={() => toggleRow(pt)}
+		onHover={() => onRowHover(pt)}
+		onLeave={onRowLeave}
+	>
+		{#snippet mark()}
+			{#if cell?.eligible}<RankMark mark={cell.entry.rank_mark} shift={cell.entry.rank_shift} />{/if}
+		{/snippet}
+		{#if cell && !cell.eligible}
+			<ReasonText
+				{players}
+				parts={reasonParts({
+					code: cell.entry.code, planType: pt, subjectID: subjectID ?? 0,
+					isYou: isFocusPlayer, currentRow, endingMode, tokens: planTokens, rankings, plans,
+				}, track)}
+			/>
+		{:else if cell}
+			<p class="ft-prompt">{PLAN_DESCRIPTION[pt]}</p>
+			<p class="resolves-on">
+				{#if landsOn != null}Resolves on row {landsOn}
+				{:else if pt === 'make_demands'}Resolves just before the plan it targets
+				{:else}Resolves on the row the delay vote settles{/if}
+			</p>
+			{#if finaleCell(pt)}
 				<!-- One place covers all 12 plans: it names the clamp and the cost,
 				     before anything is committed. -->
 				<Notice tone="warning" live>
-					<span class="finale-warning-head">This will be your one Explosive Finale plan.</span>
-					{PLAN_SHORT[displaySelectedPlanType]} would normally land on row {bonusNaturalRow},
+					<span class="finale-warning-head">This will be {isFocusPlayer ? 'your' : 'their'} one Explosive Finale plan.</span>
+					{PLAN_SHORT[pt]} would normally land on row {currentRow + PLAN_DELAY[pt]},
 					past the end of the record, but it will be placed on row 13 instead.
 					Each player only gets this benefit once.
 				</Notice>
 			{/if}
-			{@const entry = REGISTRY[displaySelectedPlanType]}
-			{#if entry}
-				<LazyPlanPanel planType={displaySelectedPlanType} {ctx} mode="prep" />
-			{:else}
-				<div class="plan-form">
-					<p class="form-hint">
-						Preparation form for {PLAN_SHORT[displaySelectedPlanType] ?? displaySelectedPlanType}
-						is not yet implemented.
-					</p>
-				</div>
+			{#if displaySelectedPlanType === pt}
+				{#if REGISTRY[pt]}
+					<LazyPlanPanel planType={pt} {ctx} mode="prep" />
+				{:else}
+					<div class="plan-form">
+						<p class="form-hint">
+							Preparation form for {PLAN_SHORT[pt] ?? pt} is not yet implemented.
+						</p>
+					</div>
+				{/if}
 			{/if}
 		{/if}
+	</PlanRow>
+{/snippet}
+
+<!-- The projected rankings, slid up (like Help). -->
+<RetinueSheet open={projectedOpen} onClose={() => (projectedOpen = false)}>
+	<div class="projected-sheet">
+		<h3 class="sheet-title">Projected rankings</h3>
+		{#if projection}
+			<p class="muted">After row {projection.after_row}, if no one prepares another plan before then.</p>
+			<TrackBoard {players} rankings={projectedRankings} {currentPlayerID} showCards={false} activeTrack={null} />
+		{/if}
 	</div>
-{/if}
+</RetinueSheet>

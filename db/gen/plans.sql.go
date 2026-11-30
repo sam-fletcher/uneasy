@@ -354,7 +354,7 @@ func (q *Queries) ListPendingPlansByRow(ctx context.Context, arg ListPendingPlan
 }
 
 const listPlanTokensByGame = `-- name: ListPlanTokensByGame :many
-SELECT id, game_id, plan_type, player_id, plan_id, placed_at FROM plan_tokens WHERE game_id = $1
+SELECT id, game_id, plan_type, player_id, plan_id, placed_at FROM plan_tokens WHERE game_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListPlanTokensByGame(ctx context.Context, gameID int64) ([]PlanToken, error) {

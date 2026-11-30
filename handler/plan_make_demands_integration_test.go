@@ -125,7 +125,7 @@ func TestMakeDemands_RejectAlreadyDemanded_EvenWhenResolved(t *testing.T) {
 	assert.Contains(t, errMsg, "another demand already targets")
 
 	// The prep grid must agree, or the card offers a target that submit rejects.
-	eligible, _ := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	eligible := !mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID).ineligible()
 	assert.False(t, eligible, "a spent target is not an eligible demand target")
 
 	// DB backstop: a second demand row pointing at the same target is refused.
@@ -214,7 +214,8 @@ func TestMakeDemands_CheckPrepEligibility_NoPlansOnRecord(t *testing.T) {
 	q := dbgen.New(pool)
 	tg := newTestGame(t, q, 3)
 
-	eligible, reason := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	why := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	eligible, reason := !why.ineligible(), why.Reason
 	assert.False(t, eligible, "empty public record → nothing to demand against")
 	assert.Contains(t, reason, "demanded against")
 }
@@ -228,7 +229,8 @@ func TestMakeDemands_CheckPrepEligibility_TargetExists(t *testing.T) {
 	createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
 		model.PlanProposeDecree, model.CategoryPower, 5)
 
-	eligible, reason := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	why := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	eligible, reason := !why.ineligible(), why.Reason
 	assert.True(t, eligible, "expected eligible; reason: %s", reason)
 }
 
@@ -262,7 +264,8 @@ func TestMakeDemands_CheckPrepEligibility_ExcludedTargets(t *testing.T) {
 		ID: demand.ID, TargetedPlanID: &taken.ID,
 	}))
 
-	eligible, reason := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	why := mdHandler{}.CheckPrepEligibility(mustListPlans(t, q, tg.Game.ID), tg.Players[0].ID)
+	eligible, reason := !why.ineligible(), why.Reason
 	assert.False(t, eligible, "every plan on the record is excluded")
 	assert.Contains(t, reason, "demanded against")
 }

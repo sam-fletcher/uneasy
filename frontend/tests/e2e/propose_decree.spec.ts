@@ -83,7 +83,7 @@ test('preparation: the decree is written in the plan form and must not be blank'
 	await alice.goto(`/table/${g.gameID}`);
 	await alice.getByText('Propose Decree', { exact: true }).click();
 
-	const prepare = alice.getByRole('button', { name: 'Prepare Plan' });
+	const prepare = alice.getByRole('button', { name: 'Prepare Propose Decree' });
 	await expect(prepare).toBeDisabled();
 	await alice.getByPlaceholder('What law are you drafting?').fill('Salt may be traded freely.');
 	await expect(prepare).toBeEnabled();

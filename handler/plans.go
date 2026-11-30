@@ -139,8 +139,9 @@ func ListPlanTokens(s *db.Store) http.HandlerFunc {
 
 // planIneligibilityReason runs the eligibility pipeline for one plan type:
 // row room, esteem lockout, token/rank (checkPlanEligible), then the
-// handler's optional PrepEligibilityChecker hook. Returns a non-empty reason
-// if the plan is ineligible; otherwise the target row to report (-1 for
+// handler's optional PrepEligibilityChecker hook. Returns an ineligibility
+// (code and developer reason) if the plan is ineligible, the zero value if
+// not; then the target row to report (-1 for
 // variable-delay plans) and whether preparing it would spend the player's
 // Explosive Finale slot. This mirrors validatePlanPreparation so the prep
 // grid greys out exactly the plans a prepare call would reject — prepare-time
@@ -149,11 +150,11 @@ func ListPlanTokens(s *db.Store) http.HandlerFunc {
 func planIneligibilityReason(
 	board *eligibilityBoard,
 	game *dbgen.Game,
-	player *dbgen.Player,
+	playerID int64,
 	planType model.PlanType,
 	h PlanHandler,
 	esteemLocked bool,
-) (reason string, targetRow int16, finaleBonus bool) {
+) (why ineligibility, targetRow int16, finaleBonus bool) {
 	meta := h.Metadata()
 
 	// Row room. Variable-delay plans (Delay == -1) can't know their exact row
@@ -170,12 +171,12 @@ func planIneligibilityReason(
 		overflows = targetRow > publicRecordRowCount
 	}
 	if overflows {
-		outcome := planOverflowOutcome(board, game, player.ID, deferredRow)
+		outcome := planOverflowOutcome(board, game, playerID, deferredRow)
 		switch {
 		case outcome.ModeUnsettled:
-			return "no room on the public record (would exceed row 13)", 0, false
+			return ineligibility{ineligibleCantFit, "no room on the public record (would exceed row 13)"}, 0, false
 		case outcome.Reason != "":
-			return outcome.Reason, 0, false
+			return ineligibility{ineligibleCantFit, outcome.Reason}, 0, false
 		case outcome.ClampToFinalRow:
 			// Explosive Finale: the tile stays live, reports row 13, and is
 			// marked so the grid can warn that picking it spends the one slot.
@@ -188,27 +189,32 @@ func planIneligibilityReason(
 	}
 
 	if esteemLocked && meta.Category == model.CategoryEsteem {
-		return "esteem lockout: your next plan must be a non-esteem plan (Spread Propaganda mar censured)",
-			0, false
+		return ineligibility{ineligibleCensured, esteemLockoutReason}, 0, false
 	}
 
-	if ok, tokenReason := board.checkPlanEligible(player.ID, game.CurrentRow, planType, meta.Category); !ok {
-		return tokenReason, 0, false
+	if why := board.checkPlanEligible(playerID, game.CurrentRow, planType, meta.Category); why.ineligible() {
+		return why, 0, false
 	}
 
 	if checker, hasCheck := h.(PrepEligibilityChecker); hasCheck {
-		if ok, hookReason := checker.CheckPrepEligibility(board.plans, player.ID); !ok {
-			return hookReason, 0, false
+		if why := checker.CheckPrepEligibility(board.plans, playerID); why.ineligible() {
+			return why, 0, false
 		}
 	}
-	return "", targetRow, finaleBonus
+	return ineligibility{}, targetRow, finaleBonus
 }
 
 // PlanEligibility handles GET /api/tables/:id/plan-eligibility.
 //
-// Returns which plan types the current player can prepare, and the computed
-// target row for each eligible plan. Ineligible plans include a reason.
+// Returns which plan types the FOCUS player can prepare, and the computed
+// target row for each eligible plan. Ineligible plans include a code (which the
+// client words) and a developer reason.
 //
+// It answers for the focus player whoever asks: a watcher's read-only copy of
+// the preparation step shows the focus player's rows, rank marks and reasons
+// (owner's ruling, "Preparing a plan", 2026-11-29: a watcher sees a 1:1 copy).
+// That discloses nothing the table can't already see: plans, tokens and ranks
+// are public, and eligibility is a function of them. `player_id` says whose.
 
 func PlanEligibility(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -217,8 +223,16 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			return
 		}
 		gameID := game.ID
+		// Whose eligibility: the focus player's, falling back to the asker when
+		// nobody holds focus. Only the id is used below, so no second player
+		// lookup is needed (the query budget stays as it was).
+		subjectID := player.ID
+		if game.FocusPlayerID != nil {
+			subjectID = *game.FocusPlayerID
+		}
 		if game.Phase != model.PhaseMainEvent {
 			respond(w, http.StatusOK, map[string]any{
+				"player_id":  subjectID,
 				"eligible":   []any{},
 				"ineligible": []any{},
 			})
@@ -235,11 +249,21 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			// Make War / Clandestinely Liaise are never marked: they report
 			// target_row -1 and whether they overflow is the reveal's business.
 			FinaleBonus bool `json:"finale_bonus"`
+			// RankMark is what preparing this plan does to the player's rank on
+			// its track at the NEXT ranking update: "up" (RankShift places),
+			// "down" (RankShift places, even so), "hold" (stops a fall they'd
+			// otherwise take), or "" for nothing worth marking. Empty once no
+			// update is ahead. See ranking_projection.go.
+			RankMark  rankMark `json:"rank_mark"`
+			RankShift int16    `json:"rank_shift"`
 		}
 		type ineligibleEntry struct {
 			PlanType model.PlanType        `json:"plan_type"`
 			Category model.RankingCategory `json:"category"`
-			Reason   string                `json:"reason"`
+			// Code is what the client words (see ineligibleCode); Reason is the
+			// developer sentence, for logs and direct API callers.
+			Code   ineligibleCode `json:"code"`
+			Reason string         `json:"reason"`
 		}
 
 		var eligible []eligibleEntry
@@ -248,7 +272,7 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 
 		// A player with no peers cannot prepare any plans.
-		hasPeers, err := playerHasPeers(ctx, s.Q, gameID, player.ID)
+		hasPeers, err := playerHasPeers(ctx, s.Q, gameID, subjectID)
 		if err != nil {
 			respondInternalErr(w, r, "could not check peer assets", err)
 			return
@@ -259,10 +283,12 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 				ineligible = append(ineligible, ineligibleEntry{
 					PlanType: planType,
 					Category: meta.Category,
+					Code:     ineligibleNoPeers,
 					Reason:   "you have no peers — a player without peers cannot prepare plans",
 				})
 			}
 			respond(w, http.StatusOK, map[string]any{
+				"player_id":  subjectID,
 				"eligible":   eligible,
 				"ineligible": ineligible,
 			})
@@ -279,32 +305,51 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		}
 		// Esteem lockout applies uniformly to every esteem plan, so check it
 		// once up front.
-		esteemLocked := board.hasEsteemLockout(player.ID)
+		esteemLocked := board.hasEsteemLockout(subjectID)
+		// One run of the next ranking update, from the plans already prepared:
+		// the marks below and the projected board are both read from it.
+		projection := newRankingProjection(board, game.CurrentRow)
 
 		for planType, h := range AllHandlers() {
 			meta := h.Metadata()
-			reason, targetRow, finaleBonus := planIneligibilityReason(
-				board, &game, player, planType, h, esteemLocked)
-			if reason != "" {
+			why, targetRow, finaleBonus := planIneligibilityReason(
+				board, &game, subjectID, planType, h, esteemLocked)
+			if why.ineligible() {
 				ineligible = append(ineligible, ineligibleEntry{
 					PlanType: planType,
 					Category: meta.Category,
-					Reason:   reason,
+					Code:     why.Code,
+					Reason:   why.Reason,
 				})
 				continue
 			}
-			eligible = append(eligible, eligibleEntry{
+			entry := eligibleEntry{
 				PlanType:    planType,
 				Category:    meta.Category,
 				Delay:       meta.Delay,
 				TargetRow:   targetRow, // -1 when variable; depends on player input
 				FinaleBonus: finaleBonus,
-			})
+			}
+			if projection != nil {
+				entry.RankMark, entry.RankShift = projection.Mark(subjectID, planType, meta.Category)
+			}
+			eligible = append(eligible, entry)
+		}
+
+		// The Projected rankings panel's board: null once no update is ahead.
+		var projected map[string]any
+		if projection != nil {
+			projected = map[string]any{
+				"after_row": projection.AfterRow,
+				"rankings":  projection.Rankings(),
+			}
 		}
 
 		respond(w, http.StatusOK, map[string]any{
+			"player_id":  subjectID,
 			"eligible":   eligible,
 			"ineligible": ineligible,
+			"projection": projected,
 		})
 	}
 }

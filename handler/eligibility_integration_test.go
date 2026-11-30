@@ -78,8 +78,8 @@ func checkPlanEligible(
 	if err != nil {
 		return false, "", err
 	}
-	ok, reason := board.checkPlanEligible(playerID, currentRow, planType, category)
-	return ok, reason, nil
+	why := board.checkPlanEligible(playerID, currentRow, planType, category)
+	return !why.ineligible(), why.Reason, nil
 }
 
 // hasEsteemLockout is the one-shot form of eligibilityBoard.hasEsteemLockout.
@@ -172,9 +172,10 @@ func TestPlanIneligibilityReason_VariableDelayTokenChecked(t *testing.T) {
 
 	h, ok := GetHandler(model.PlanMakeWar)
 	require.True(t, ok)
-	reason, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, &tg.Players[0],
+	why, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, tg.Players[0].ID,
 		model.PlanMakeWar, h, false)
-	assert.Contains(t, reason, "already have this plan prepared")
+	assert.Equal(t, ineligiblePrepared, why.Code)
+	assert.Contains(t, why.Reason, "already have this plan prepared")
 }
 
 func TestPlanIneligibilityReason_EsteemLockout(t *testing.T) {
@@ -184,16 +185,17 @@ func TestPlanIneligibilityReason_EsteemLockout(t *testing.T) {
 
 	h, ok := GetHandler(model.PlanSpreadRumors)
 	require.True(t, ok)
-	reason, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, &tg.Players[0],
+	why, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, tg.Players[0].ID,
 		model.PlanSpreadRumors, h, true)
-	assert.Contains(t, reason, "esteem lockout")
+	assert.Equal(t, ineligibleCensured, why.Code)
+	assert.Contains(t, why.Reason, "esteem lockout")
 
 	// The lockout only blocks esteem plans.
 	h, ok = GetHandler(model.PlanProposeDecree)
 	require.True(t, ok)
-	reason, _, _ = planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, &tg.Players[0],
+	why, _, _ = planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, tg.Players[0].ID,
 		model.PlanProposeDecree, h, true)
-	assert.Empty(t, reason, "non-esteem plan should ignore the lockout")
+	assert.False(t, why.ineligible(), "non-esteem plan should ignore the lockout")
 }
 
 func TestPlanIneligibilityReason_MakeDemandsHook(t *testing.T) {
@@ -206,17 +208,18 @@ func TestPlanIneligibilityReason_MakeDemandsHook(t *testing.T) {
 
 	// Empty public record → the PrepEligibilityChecker hook reports no
 	// demandable plan.
-	reason, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, &tg.Players[0],
+	why, _, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, tg.Players[0].ID,
 		model.PlanMakeDemands, h, false)
-	assert.Contains(t, reason, "demanded against")
+	assert.Equal(t, ineligibleNoTarget, why.Code)
+	assert.Contains(t, why.Reason, "demanded against")
 
 	// A demandable plan appears → eligible, with the variable-delay
 	// target-row sentinel.
 	createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
 		model.PlanProposeDecree, model.CategoryPower, 5)
-	reason, targetRow, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, &tg.Players[0],
+	why, targetRow, _ := planIneligibilityReason(boardFor(t, q, tg.Game.ID), &tg.Game, tg.Players[0].ID,
 		model.PlanMakeDemands, h, false)
-	assert.Empty(t, reason)
+	assert.False(t, why.ineligible())
 	assert.Equal(t, int16(-1), targetRow)
 }
 

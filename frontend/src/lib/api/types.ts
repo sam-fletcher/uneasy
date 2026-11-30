@@ -586,12 +586,41 @@ export interface EligiblePlan {
 	 *  Clandestinely Liaise: they report target_row -1, and whether they
 	 *  overflow is decided by their delay reveal, not at prep time. */
 	finale_bonus: boolean;
+	/** What preparing this plan does to the player's rank on its track at the
+	 *  NEXT ranking update: climbs, falls even so, or holds where they would
+	 *  otherwise have fallen. '' for nothing worth marking, and always '' once no
+	 *  update is ahead (row 13). Worked out by the server. */
+	rank_mark: RankMark;
+	/** How many places `rank_mark` climbs or falls (the double arrow, the name). */
+	rank_shift: number;
 }
+
+export type RankMark = '' | 'up' | 'down' | 'hold';
+
+/** Why a plan can't be picked. The client words each one (planRows.ts). */
+export type IneligibleCode =
+	| 'cant_fit' | 'blocked' | 'prepared' | 'no_target' | 'censured' | 'attempted'
+	| 'no_peers' | 'unranked';
 
 export interface IneligiblePlan {
 	plan_type: PlanType;
 	category: RankingCategory;
+	/** What the client words; `reason` is the developer sentence for logs. */
+	code: IneligibleCode;
 	reason: string;
+}
+
+/** GET /api/tables/:id/plan-eligibility. */
+export interface PlanEligibilityResponse {
+	/** Whose answers these are: the FOCUS player's, whoever asked, so a watcher
+	 *  sees a 1:1 copy of the focus player's step. */
+	player_id: number;
+	eligible: EligiblePlan[];
+	ineligible: IneligiblePlan[];
+	/** The next ranking update run on a copy of the board, from the plans already
+	 *  prepared: the board the Projected rankings panel draws. Null once no
+	 *  update is ahead (row 13). */
+	projection: { after_row: number; rankings: Ranking[] } | null;
 }
 
 /** One row of the public record as returned by GET /api/tables/:id/record. */
