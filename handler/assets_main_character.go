@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
@@ -117,10 +118,42 @@ func tearAndReplaceOldMainCharacter(
 	return true
 }
 
-// applyMainCharacterChange handles promoting/demoting a peer to/from main
-// character. Rule logic (validation, tear-required-or-not, destroy-on-tear)
-// lives in game.DecideMainCharacterChange; this function loads the inputs,
-// runs the decision, and applies the resulting writes + broadcasts.
+// mainCharacterSwapOpen is the allowlist of row states in which a player who
+// already has a main character may replace it: a turn's scene being set or
+// played (follow scenes included — followSceneGate returns these same kinds)
+// and the plan step after it. Every other state is closed, and so is any state
+// added later: list the open ones, never the closed ones, so a new phase starts
+// shut until someone decides it should open.
+//
+// Why: the former main character is broken by the swap, and if that tears its
+// last note it is destroyed — which could land on something a resolving plan
+// holds (a duel stake, Liaise's meeting peer, a festivity guest's tear).
+// Owner ruling 2026-11-30 (RULINGS, Assets and main characters; DECISIONS,
+// Screen anatomy, "Out-of-turn actions"). The rows a prepared plan waits are
+// SceneSetting too, so they stay open: plans re-check their saved assets when
+// they resolve. The retinue doesn't mirror this list: the row state carries the
+// answer as MainCharacterSwapOpen.
+//
+// A slice, not a switch or a map: the exhaustive linter would demand every state
+// be listed, which is the blocklist this is built to avoid.
+var mainCharacterSwapOpenStates = []model.RowStateKind{
+	model.RowStateSceneSetting,
+	model.RowStateSceneActive,
+	model.RowStatePostSceneAction,
+}
+
+func mainCharacterSwapOpen(kind model.RowStateKind) bool {
+	return slices.Contains(mainCharacterSwapOpenStates, kind)
+}
+
+// mainCharacterSwapClosedMessage is the one line a closed window shows, on the
+// server and in the retinue alike (R13-20).
+const mainCharacterSwapClosedMessage = "You can change main character during scenes and plan preparation."
+
+// applyMainCharacterChange handles promoting a peer to main character. Rule
+// logic (validation, tear-required-or-not, destroy-on-tear) lives in
+// game.DecideMainCharacterChange; this function loads the inputs, runs the
+// decision, and applies the resulting writes + broadcasts.
 func applyMainCharacterChange(
 	ctx context.Context,
 	w http.ResponseWriter,
@@ -133,15 +166,13 @@ func applyMainCharacterChange(
 	tearPosition *int16,
 ) bool {
 	if !isMainCharacter {
-		// Demote — no rule check, no tear.
-		if err := q.SetMainCharacter(ctx, dbgen.SetMainCharacterParams{
-			ID:              asset.ID,
-			IsMainCharacter: false,
-		}); err != nil {
-			respondInternalErr(w, r, "could not update main character", err)
-			return false
-		}
-		return true
+		// A demote left the player with no main character, and the replacement
+		// gate then let them pick any peer with no tear: the book's cost
+		// skipped. The only way to stop being a main character is to promote
+		// another peer (RULINGS, Assets and main characters, 2026-11-30).
+		respondErr(w, http.StatusBadRequest,
+			"you can't stop being your main character; make another peer your main character instead")
+		return false
 	}
 
 	// Find existing MC (if any, other than the asset being promoted).
@@ -156,6 +187,20 @@ func applyMainCharacterChange(
 		if a.GameID == asset.GameID && a.IsMainCharacter && a.ID != asset.ID && !a.IsDestroyed {
 			oldMC = a
 			break
+		}
+	}
+	// Replacing a main character is shut outside the window. A player with none
+	// (the forced replacement, RowStateAwaitMainCharacterChoice) has nothing to
+	// break, so the gate doesn't apply to them.
+	if oldMC != nil {
+		rs, rsErr := ComputeRowState(ctx, q, asset.GameID)
+		if rsErr != nil {
+			respondInternalErr(w, r, "could not read row state", rsErr)
+			return false
+		}
+		if !mainCharacterSwapOpen(rs.Kind) {
+			respondErr(w, http.StatusConflict, mainCharacterSwapClosedMessage)
+			return false
 		}
 	}
 	var oldMargs []dbgen.Marginalium

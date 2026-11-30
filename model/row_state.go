@@ -324,6 +324,15 @@ type RowState struct {
 	// the table's title bar and the profile list read one answer and cannot
 	// disagree.
 	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`
+
+	// MainCharacterSwapOpen is whether a player who already has a main character
+	// may replace it now: true only in a turn's scene and the plan step after it.
+	// Decided once, server-side, from the allowlist in handler/assets_main_character.go,
+	// so the retinue reads the server's answer and keeps no list of its own.
+	// Absent (false) on a state the allowlist does not name, so a state added
+	// later starts closed. Does not govern the forced replacement, which has no
+	// main character to break.
+	MainCharacterSwapOpen bool `json:"main_character_swap_open,omitempty"`
 }
 
 // RowStateChangedPayload is the payload for EventRowStateChanged.
