@@ -210,7 +210,10 @@ test("Help's own scrolling tab panel is protected like the sheet body", async ({
   await page.getByRole('button', { name: /How to play/ }).click();
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(300);
-  const inner = dialog.locator('.help.panel .body');
+  // Help is always the sheet's own content now (17e75680 removed the inline
+  // "panel" mode), so its root is just .help; the phone rule gives it a fixed
+  // height and .body is the scroller.
+  const inner = dialog.locator('.help .body');
   const overflow = await inner.evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(overflow, "Help's panel body must overflow for this to mean anything").toBeGreaterThan(100);
   expect(await page.locator('.sheet-body').evaluate((el) => el.scrollTop)).toBe(0);
