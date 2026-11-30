@@ -206,9 +206,15 @@ func planIneligibilityReason(
 
 // PlanEligibility handles GET /api/tables/:id/plan-eligibility.
 //
-// Returns which plan types the current player can prepare, and the computed
-// target row for each eligible plan. Ineligible plans include a reason.
+// Returns which plan types the FOCUS player can prepare, and the computed
+// target row for each eligible plan. Ineligible plans include a code (which the
+// client words) and a developer reason.
 //
+// It answers for the focus player whoever asks: a watcher's read-only copy of
+// the preparation step shows the focus player's rows, rank marks and reasons
+// (owner's ruling, "Preparing a plan", 2026-11-29: a watcher sees a 1:1 copy).
+// That discloses nothing the table can't already see: plans, tokens and ranks
+// are public, and eligibility is a function of them. `player_id` says whose.
 
 func PlanEligibility(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -217,8 +223,16 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			return
 		}
 		gameID := game.ID
+		// Whose eligibility: the focus player's, falling back to the asker when
+		// nobody holds focus. Only the id is used below, so no second player
+		// lookup is needed (the query budget stays as it was).
+		subjectID := player.ID
+		if game.FocusPlayerID != nil {
+			subjectID = *game.FocusPlayerID
+		}
 		if game.Phase != model.PhaseMainEvent {
 			respond(w, http.StatusOK, map[string]any{
+				"player_id":  subjectID,
 				"eligible":   []any{},
 				"ineligible": []any{},
 			})
@@ -251,7 +265,7 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 
 		// A player with no peers cannot prepare any plans.
-		hasPeers, err := playerHasPeers(ctx, s.Q, gameID, player.ID)
+		hasPeers, err := playerHasPeers(ctx, s.Q, gameID, subjectID)
 		if err != nil {
 			respondInternalErr(w, r, "could not check peer assets", err)
 			return
@@ -267,6 +281,7 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 				})
 			}
 			respond(w, http.StatusOK, map[string]any{
+				"player_id":  subjectID,
 				"eligible":   eligible,
 				"ineligible": ineligible,
 			})
@@ -283,12 +298,12 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		}
 		// Esteem lockout applies uniformly to every esteem plan, so check it
 		// once up front.
-		esteemLocked := board.hasEsteemLockout(player.ID)
+		esteemLocked := board.hasEsteemLockout(subjectID)
 
 		for planType, h := range AllHandlers() {
 			meta := h.Metadata()
 			why, targetRow, finaleBonus := planIneligibilityReason(
-				board, &game, player.ID, planType, h, esteemLocked)
+				board, &game, subjectID, planType, h, esteemLocked)
 			if why.ineligible() {
 				ineligible = append(ineligible, ineligibleEntry{
 					PlanType: planType,
@@ -308,6 +323,7 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		}
 
 		respond(w, http.StatusOK, map[string]any{
+			"player_id":  subjectID,
 			"eligible":   eligible,
 			"ineligible": ineligible,
 		})

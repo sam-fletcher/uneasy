@@ -26,9 +26,17 @@ func eligibilityPath(h *planLifecycle) string {
 	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/plan-eligibility"
 }
 
-// ineligibleCodes asks plan-eligibility as players[asker] and returns the code
-// of every plan the grid can't pick, keyed by plan type.
+// ineligibleCodes gives players[asker] the focus, asks plan-eligibility as them
+// and returns the code of every plan their grid can't pick, keyed by plan type.
 func ineligibleCodes(t *testing.T, h *planLifecycle, asker int) map[string]string {
+	t.Helper()
+	h.setFocus(asker)
+	return codesAsAsked(t, h, asker)
+}
+
+// codesAsAsked is the same ask without moving focus: players[asker] may be a
+// watcher, in which case the answers are the focus player's.
+func codesAsAsked(t *testing.T, h *planLifecycle, asker int) map[string]string {
 	t.Helper()
 	code, body := h.get(asker, eligibilityPath(h))
 	require.Equal(t, http.StatusOK, code)
@@ -148,4 +156,38 @@ func TestPlanEligibility_CodeCantFit(t *testing.T) {
 			assert.Equal(t, "cant_fit", got[string(model.PlanHostFestivity)], "delay 6 from row 9 lands on 15")
 		})
 	}
+}
+
+// ── A watcher gets the focus player's eligibility ────────────────────────────
+
+// A watcher's read-only copy of the preparation step is 1:1 with the focus
+// player's, so plan-eligibility answers for the focus player, whoever asks.
+// Before this it answered for the asker, which is why the grid skipped the
+// fetch for a watcher.
+func TestPlanEligibility_WatcherGetsFocusPlayersAnswers(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	pinPowerRank(t, h, h.tg.Players[0].ID, 1)
+	pinPowerRank(t, h, h.tg.Players[1].ID, 2)
+	// Player 0 holds Propose Decree. For player 0 that is "prepared"; for
+	// player 1, ranked below, it would be "blocked".
+	makePlanWithToken(t, h.q, &h.tg.Game, &h.tg.Players[0], model.PlanProposeDecree, model.CategoryPower)
+	h.setFocus(0)
+
+	asFocus := codesAsAsked(t, h, 0)
+	asWatcher := codesAsAsked(t, h, 1)
+	assert.Equal(t, "prepared", asFocus[string(model.PlanProposeDecree)])
+	assert.Equal(t, asFocus, asWatcher, "the watcher sees exactly the focus player's grid")
+
+	code, body := h.get(1, eligibilityPath(h))
+	require.Equal(t, http.StatusOK, code)
+	assert.EqualValues(t, h.tg.Players[0].ID, body["player_id"], "the response says whose answers these are")
+
+	// Hand focus to player 1: now the same request is theirs, and the answer for
+	// that seat differs, so the test can't pass by ignoring focus.
+	h.setFocus(1)
+	code, body = h.get(1, eligibilityPath(h))
+	require.Equal(t, http.StatusOK, code)
+	assert.EqualValues(t, h.tg.Players[1].ID, body["player_id"])
+	assert.Equal(t, "blocked", codesAsAsked(t, h, 0)[string(model.PlanProposeDecree)],
+		"player 0 is now the watcher, and sees player 1's answer")
 }
