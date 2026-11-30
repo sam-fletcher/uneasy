@@ -26,6 +26,11 @@ in the Spread Propaganda it answers, because that is the only place the table se
 (`rollDrawnOn`). It is drawn, never read: the parent's `rollOutcome` no longer follows
 the counter's outcome.
 
+An open roll is always drawn (`rollDrawnOn`), whoever owns it. The card claims the roll
+step on mount, so the page draws nothing below it: an open roll the card refused would be
+drawn nowhere, and its leverage and Ready controls would vanish with the game stuck. No
+path to that is known; this is a safety net. The plan still reads no outcome from it.
+
 Several panels already guarded on `plan_id` themselves (Spread Rumors, Spread
 Propaganda, the demand overlay, `diceNotYetLanded`); those guards are now redundant
 but harmless, and I left them.
@@ -35,7 +40,15 @@ but harmless, and I left them.
 - New e2e spec in `host_festivity.spec.ts` (guest mar → host challenges carol → carol
   accepts, at 375px as carol): **red** on the unfixed build (`Rolled MAR` on the duel
   card), green with the fix.
-- `rollOwnership.test.ts` unit tests for the helper.
+- `rollOwnership.test.ts` unit tests for the helper, including that an open roll is
+  always drawn.
+- `PlanPanel.test.ts` renders `PlanPanel` through `svelte/server` with the lazy panel
+  swapped for a probe, and pins both halves: the festivity's resolved roll is neither
+  drawn on the duel's card nor read as its outcome. With the context filter undone, 2 of
+  its tests fail (outcome, and an open foreign roll giving `active`); with the draw gate
+  undone, 1 fails (the roll drawn).
+- The skill edit (a bug-shape bullet in `diagnosing-bugs`) is outside the brief: the table's
+  one-roll-per-row shape is a new kind of bug, and that skill is where those are listed.
 - `make check-fast`: passes.
 - e2e against my own server (`:8147`, private database): host_festivity, propose_duel,
   spread_propaganda, spread_rumors, seek_answers, make_demands, exchange_courtiers,
