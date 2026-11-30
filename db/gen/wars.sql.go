@@ -63,34 +63,6 @@ func (q *Queries) AddWarParticipant(ctx context.Context, arg AddWarParticipantPa
 	return err
 }
 
-const addWarParticipantPending = `-- name: AddWarParticipantPending :exec
-INSERT INTO war_participants (
-  war_id, player_id, side, joined_at_row, entry_payment_complete
-)
-VALUES ($1, $2, $3, $4, FALSE)
-ON CONFLICT DO NOTHING
-`
-
-type AddWarParticipantPendingParams struct {
-	WarID       int64 `db:"war_id" json:"war_id"`
-	PlayerID    int64 `db:"player_id" json:"player_id"`
-	Side        int16 `db:"side" json:"side"`
-	JoinedAtRow int16 `db:"joined_at_row" json:"joined_at_row"`
-}
-
-// Late joiners to an already-active war start with entry_payment_complete=FALSE;
-// they must pay one break/leverage per existing opposing opponent before being
-// counted as a full participant.
-func (q *Queries) AddWarParticipantPending(ctx context.Context, arg AddWarParticipantPendingParams) error {
-	_, err := q.db.Exec(ctx, addWarParticipantPending,
-		arg.WarID,
-		arg.PlayerID,
-		arg.Side,
-		arg.JoinedAtRow,
-	)
-	return err
-}
-
 const createBattleCost = `-- name: CreateBattleCost :one
 
 INSERT INTO war_battle_costs (
@@ -370,6 +342,35 @@ func (q *Queries) GetWarParticipant(ctx context.Context, arg GetWarParticipantPa
 	return i, err
 }
 
+const joinWarParticipant = `-- name: JoinWarParticipant :execrows
+INSERT INTO war_participants (war_id, player_id, side, joined_at_row)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type JoinWarParticipantParams struct {
+	WarID       int64 `db:"war_id" json:"war_id"`
+	PlayerID    int64 `db:"player_id" json:"player_id"`
+	Side        int16 `db:"side" json:"side"`
+	JoinedAtRow int16 `db:"joined_at_row" json:"joined_at_row"`
+}
+
+// A join under way. Rows affected, unlike AddWarParticipant's silent ON CONFLICT:
+// a second join by the same player inserts nothing, and the caller aborts rather
+// than charging them twice.
+func (q *Queries) JoinWarParticipant(ctx context.Context, arg JoinWarParticipantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, joinWarParticipant,
+		arg.WarID,
+		arg.PlayerID,
+		arg.Side,
+		arg.JoinedAtRow,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listActiveOrClaimedWarsByGame = `-- name: ListActiveOrClaimedWarsByGame :many
 SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_reason, created_at FROM wars w
 WHERE w.game_id = $1
@@ -428,11 +429,10 @@ const listActiveWarParticipants = `-- name: ListActiveWarParticipants :many
 SELECT war_id, player_id, side, joined_at_row, surrendered_at_row, entry_payment_complete FROM war_participants
 WHERE war_id = $1
   AND surrendered_at_row IS NULL
-  AND entry_payment_complete = TRUE
 ORDER BY side, player_id
 `
 
-// Active participants: joined, entry-paid, and not surrendered.
+// Active participants: joined and not surrendered.
 func (q *Queries) ListActiveWarParticipants(ctx context.Context, warID int64) ([]WarParticipant, error) {
 	rows, err := q.db.Query(ctx, listActiveWarParticipants, warID)
 	if err != nil {
@@ -690,7 +690,7 @@ JOIN wars w ON w.id = p.war_id
 LEFT JOIN war_peace_votes v ON v.proposal_id = p.id
 LEFT JOIN war_participants wp
   ON wp.war_id = p.war_id AND wp.player_id = v.player_id
- AND wp.surrendered_at_row IS NULL AND wp.entry_payment_complete = TRUE
+ AND wp.surrendered_at_row IS NULL
 WHERE w.game_id = $1 AND p.status = 'accepted'
 GROUP BY p.id, w.origin_plan_id
 ORDER BY p.rev ASC
@@ -774,6 +774,21 @@ func (q *Queries) ListWarParticipants(ctx context.Context, warID int64) ([]WarPa
 	return items, nil
 }
 
+const lockWarForJoin = `-- name: LockWarForJoin :one
+SELECT id FROM wars WHERE id = $1 FOR UPDATE
+`
+
+// Serialises a join with every other writer of the war's cost ledger. Inserting a
+// war_battle_costs or war_participants row takes a KEY SHARE lock on its war, which
+// conflicts with this FOR UPDATE, so a payment that is mid-flight finishes before the
+// join reads the ledger, and a payment that starts after waits for the join.
+func (q *Queries) LockWarForJoin(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockWarForJoin, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setPeaceProposalStatus = `-- name: SetPeaceProposalStatus :exec
 UPDATE war_peace_proposals
 SET status = $2, resolved_at = now()
@@ -789,22 +804,6 @@ type SetPeaceProposalStatusParams struct {
 // the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
 func (q *Queries) SetPeaceProposalStatus(ctx context.Context, arg SetPeaceProposalStatusParams) error {
 	_, err := q.db.Exec(ctx, setPeaceProposalStatus, arg.ID, arg.Status)
-	return err
-}
-
-const setWarParticipantEntryComplete = `-- name: SetWarParticipantEntryComplete :exec
-UPDATE war_participants
-SET entry_payment_complete = TRUE
-WHERE war_id = $1 AND player_id = $2
-`
-
-type SetWarParticipantEntryCompleteParams struct {
-	WarID    int64 `db:"war_id" json:"war_id"`
-	PlayerID int64 `db:"player_id" json:"player_id"`
-}
-
-func (q *Queries) SetWarParticipantEntryComplete(ctx context.Context, arg SetWarParticipantEntryCompleteParams) error {
-	_, err := q.db.Exec(ctx, setWarParticipantEntryComplete, arg.WarID, arg.PlayerID)
 	return err
 }
 

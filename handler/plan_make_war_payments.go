@@ -1,8 +1,9 @@
 package handler
 
 // handler/plan_make_war_payments.go — Cost-of-battle payment routes for Make
-// War: /pay-battle-cost, /pay-war-entry, /take-surrender-asset, plus the
-// surrender handling those routes trigger. Outstanding-cost queries live in
+// War: /pay-battle-cost and /take-surrender-asset, plus the surrender handling
+// those routes trigger. A joiner's payments are made by /join-war itself
+// (plan_make_war_join.go), through mwApplyCostChoice below. Outstanding-cost queries live in
 // plan_make_war_costs.go; peace negotiation lives in plan_make_war_peace.go.
 
 import (
@@ -10,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -243,7 +243,7 @@ func mwApplySurrender(
 
 // mwApplyCostChoice validates and applies one break_asset or leverage_two
 // payment against the caller's assets. Shared by /pay-battle-cost and
-// /pay-war-entry. Returns (assetID1, assetID2) for battle_cost record.
+// /join-war. Returns (assetID1, assetID2) for battle_cost record.
 func mwApplyCostChoice(
 	ctx context.Context,
 	deps *PlanDeps,
@@ -359,160 +359,6 @@ func mwApplyLeverageTwo(
 		}
 	}
 	return &assetID1In, &assetID2In, true
-}
-
-// ── pay-war-entry ────────────────────────────────────────────────────────────
-//
-// Late joiners (entry_payment_complete=FALSE) pay a full cost of battle
-// against each existing opposing opponent before becoming full participants.
-// Body mirrors pay-battle-cost (minus surrender).
-//
-//nolint:funlen,gocognit // orchestrates late-joiner entry payment flow
-func mwPayWarEntryHandler(deps *PlanDeps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanAccess(w, r, deps.Q)
-		if !ok {
-			return
-		}
-		if !requirePlanType(w, plan, model.PlanMakeWar) {
-			return
-		}
-		var body struct {
-			OpponentID   int64  `json:"opponent_id"`
-			Choice       string `json:"choice"`
-			MarginaliaID int64  `json:"marginalia_id"`
-			AssetID1     int64  `json:"asset_id_1"`
-			AssetID2     int64  `json:"asset_id_2"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		if !gamepkg.IsValidBattleCostChoice(body.Choice) {
-			respondErr(w, http.StatusBadRequest, "choice must be break_asset or leverage_two")
-			return
-		}
-
-		ctx := r.Context()
-		war, ok := mwLoadWar(ctx, w, deps.Q, plan)
-		if !ok {
-			return
-		}
-		if war.Status != warStatusActive {
-			respondErr(w, http.StatusConflict, "war is no longer active")
-			return
-		}
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-
-		part, err := deps.Q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{
-			WarID: war.ID, PlayerID: player.ID,
-		})
-		if err != nil {
-			respondErr(w, http.StatusForbidden, "you are not a participant in this war")
-			return
-		}
-		if part.EntryPaymentComplete {
-			respondErr(w, http.StatusConflict, "you have already paid your war entry")
-			return
-		}
-
-		snap, err := mwSnapshotWar(ctx, deps.Q, war)
-		if err != nil {
-			respondInternalErr(w, r, "could not load war participants", err)
-			return
-		}
-		targets := gamepkg.ActiveOpponents(
-			player.ID,
-			gamepkg.MergeSides(snap.Sides, map[int64]int16{player.ID: part.Side}),
-			snap.Surrendered,
-		)
-		validTarget := slices.Contains(targets, body.OpponentID)
-		if !validTarget {
-			respondErr(w, http.StatusConflict, "that opponent is not an active opposing participant")
-			return
-		}
-		existing, err := deps.Q.ListBattleCostsByPayerForRow(ctx, dbgen.ListBattleCostsByPayerForRowParams{
-			WarID: war.ID, RowNumber: game.CurrentRow, PayerID: player.ID,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not load existing payments", err)
-			return
-		}
-		for _, bc := range existing {
-			if bc.IsEntry && bc.OpponentID == body.OpponentID {
-				respondErr(w, http.StatusConflict, "you have already paid entry against that opponent")
-				return
-			}
-		}
-
-		a1, a2, ok := mwApplyCostChoice(ctx, deps, player,
-			body.Choice, body.MarginaliaID, body.AssetID1, body.AssetID2, w, r)
-		if !ok {
-			return
-		}
-
-		if _, err := deps.Q.CreateBattleCost(ctx, dbgen.CreateBattleCostParams{
-			WarID:       war.ID,
-			RowNumber:   game.CurrentRow,
-			PayerID:     player.ID,
-			OpponentID:  body.OpponentID,
-			Choice:      body.Choice,
-			AssetID1:    a1,
-			AssetID2:    a2,
-			Surrendered: false,
-			IsEntry:     true,
-		}); err != nil {
-			respondInternalErr(w, r, "could not record entry payment", err)
-			return
-		}
-
-		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-			"%s %s to pay their war entry against %s.",
-			playerMark(player.ID, player.DisplayName), mwCostVerb(body.Choice),
-			playerDisplayName(ctx, deps.Q, body.OpponentID)))
-
-		remaining := 0
-		paidSet := map[int64]bool{body.OpponentID: true}
-		for _, bc := range existing {
-			if bc.IsEntry {
-				paidSet[bc.OpponentID] = true
-			}
-		}
-		for _, t := range targets {
-			if !paidSet[t] {
-				remaining++
-			}
-		}
-		complete := remaining == 0
-		if complete {
-			if err := deps.Q.SetWarParticipantEntryComplete(ctx, dbgen.SetWarParticipantEntryCompleteParams{
-				WarID: war.ID, PlayerID: player.ID,
-			}); err != nil {
-				respondInternalErr(w, r, "could not mark entry complete", err)
-				return
-			}
-			broadcastEvent(deps.Manager, plan.GameID, model.EventWarEntryCompleted, model.WarEntryCompletedPayload{
-				WarID: war.ID, PlayerID: player.ID, Side: part.Side,
-			})
-			mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-				"%s paid their full war entry and is now an active participant on %s' side.",
-				playerMark(player.ID, player.DisplayName), mwSideLabel(part.Side)))
-			// Marking a participant entry-complete changes who's active in
-			// the cost-due computation; recompute row state.
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-		}
-
-		respond(w, http.StatusOK, map[string]any{
-			"war_id":         war.ID,
-			"opponent_id":    body.OpponentID,
-			"entry_complete": complete,
-			"remaining":      remaining,
-		})
-	}
 }
 
 // ── take-surrender-asset ─────────────────────────────────────────────────────

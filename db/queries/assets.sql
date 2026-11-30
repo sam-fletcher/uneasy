@@ -336,3 +336,8 @@ GROUP BY s.asset_id;
 -- name: RefreshAllAssets :exec
 -- Un-leverage every asset in a game. Used at Shake-Up entry per rules.
 UPDATE assets SET is_leveraged = FALSE WHERE game_id = $1;
+
+-- name: LockAssetsByOwner :exec
+-- Holds a player's assets still while a transaction validates and then spends them
+-- (a joiner's payments in Make War), so what was checked is what is changed.
+SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE;

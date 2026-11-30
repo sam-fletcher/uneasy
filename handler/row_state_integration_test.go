@@ -906,17 +906,11 @@ func TestComputeRowState_BattleCostGate_PreemptsPlans(t *testing.T) {
 		Side:        gamepkg.WarSideDeclarer,
 		JoinedAtRow: 1,
 	}))
-	require.NoError(t, q.SetWarParticipantEntryComplete(ctx, dbgen.SetWarParticipantEntryCompleteParams{
-		WarID: war.ID, PlayerID: tg.Players[0].ID,
-	}))
 	require.NoError(t, q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
 		WarID:       war.ID,
 		PlayerID:    tg.Players[1].ID,
 		Side:        gamepkg.WarSideEnemy,
 		JoinedAtRow: 1,
-	}))
-	require.NoError(t, q.SetWarParticipantEntryComplete(ctx, dbgen.SetWarParticipantEntryCompleteParams{
-		WarID: war.ID, PlayerID: tg.Players[1].ID,
 	}))
 
 	state, err := ComputeRowState(ctx, q, tg.Game.ID)

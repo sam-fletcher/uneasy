@@ -37,16 +37,13 @@ func mwPowerRanks(ctx context.Context, q *dbgen.Queries, gameID int64) (map[int6
 
 // mwWarSnapshot captures what the cost-of-battle calculation needs for one war.
 //
-// Sides/Surrendered/Active only include fully-joined participants
-// (entry_payment_complete=TRUE). Pending late joiners are tracked separately
-// in PendingSides so the cost-of-battle ordering and peace vote don't see
-// them until they have completed their entry payments.
+// A participant is in the war or not: a late joiner pays as they join
+// (plan_make_war_join.go), so no one stands half in.
 type mwWarSnapshot struct {
-	War          dbgen.War
-	Active       []int64         // non-surrendered fully-joined participants
-	Sides        map[int64]int16 // fully-joined participants → side (incl. surrendered)
-	Surrendered  map[int64]bool
-	PendingSides map[int64]int16 // late joiners who owe entry payments
+	War         dbgen.War
+	Active      []int64         // non-surrendered participants
+	Sides       map[int64]int16 // participants → side (incl. surrendered)
+	Surrendered map[int64]bool
 }
 
 func mwSnapshotWar(ctx context.Context, q *dbgen.Queries, war dbgen.War) (mwWarSnapshot, error) {
@@ -55,16 +52,11 @@ func mwSnapshotWar(ctx context.Context, q *dbgen.Queries, war dbgen.War) (mwWarS
 		return mwWarSnapshot{}, err
 	}
 	snap := mwWarSnapshot{
-		War:          war,
-		Sides:        map[int64]int16{},
-		Surrendered:  map[int64]bool{},
-		PendingSides: map[int64]int16{},
+		War:         war,
+		Sides:       map[int64]int16{},
+		Surrendered: map[int64]bool{},
 	}
 	for _, p := range parts {
-		if !p.EntryPaymentComplete {
-			snap.PendingSides[p.PlayerID] = p.Side
-			continue
-		}
 		snap.Sides[p.PlayerID] = p.Side
 		if p.SurrenderedAtRow != nil {
 			snap.Surrendered[p.PlayerID] = true

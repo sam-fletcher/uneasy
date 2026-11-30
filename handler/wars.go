@@ -31,11 +31,10 @@ const (
 )
 
 type warParticipantInfo struct {
-	PlayerID             int64  `json:"player_id"`
-	Side                 int16  `json:"side"`
-	JoinedAtRow          int16  `json:"joined_at_row"`
-	SurrenderedAtRow     *int16 `json:"surrendered_at_row"`
-	EntryPaymentComplete bool   `json:"entry_payment_complete"`
+	PlayerID         int64  `json:"player_id"`
+	Side             int16  `json:"side"`
+	JoinedAtRow      int16  `json:"joined_at_row"`
+	SurrenderedAtRow *int16 `json:"surrendered_at_row"`
 }
 
 type warBattleCostInfo struct {
@@ -91,6 +90,14 @@ type WarStateResponse struct {
 	OutstandingCosts []warOutstandingCost `json:"outstanding_costs"`
 	OpenProposal     *peaceProposalInfo   `json:"open_proposal"`
 	OpenClaims       []surrenderClaimInfo `json:"open_claims"`
+	// JoinOpen is whether a player outside a war under way can join it right
+	// now: the table is at the cost of battle and this war's cost is being paid
+	// this row (an open peace proposal included). The join handler refuses
+	// otherwise, off the same function (mwJoinWindowOpen).
+	JoinOpen bool `json:"join_open"`
+	// NextJoinRow is the row whose cost of battle they can next join in, for the
+	// line that says when. Null when the record has no such row left.
+	NextJoinRow *int16 `json:"next_join_row"`
 }
 
 // GetWarState handles GET /api/plans/:planId/war-state. Any player at the
@@ -188,11 +195,10 @@ func buildWarState(
 	pinfo := make([]warParticipantInfo, 0, len(parts))
 	for _, p := range parts {
 		pinfo = append(pinfo, warParticipantInfo{
-			PlayerID:             p.PlayerID,
-			Side:                 p.Side,
-			JoinedAtRow:          p.JoinedAtRow,
-			SurrenderedAtRow:     p.SurrenderedAtRow,
-			EntryPaymentComplete: p.EntryPaymentComplete,
+			PlayerID:         p.PlayerID,
+			Side:             p.Side,
+			JoinedAtRow:      p.JoinedAtRow,
+			SurrenderedAtRow: p.SurrenderedAtRow,
 		})
 	}
 
@@ -261,7 +267,7 @@ func buildWarState(
 		// panel and the Waiting On bar cannot disagree about who is owed.
 		activeIDs := make([]int64, 0, len(parts))
 		for _, p := range parts {
-			if p.EntryPaymentComplete && p.SurrenderedAtRow == nil {
+			if p.SurrenderedAtRow == nil {
 				activeIDs = append(activeIDs, p.PlayerID)
 			}
 		}
@@ -298,6 +304,28 @@ func buildWarState(
 		})
 	}
 
+	// Can a player outside join this war now? The join handler asks the same function.
+	joinOpen := false
+	if war.Status == warStatusActive {
+		if joinOpen, err = mwJoinWindowOpen(ctx, q, game, missing); err != nil {
+			return WarStateResponse{}, err
+		}
+	}
+	var nextJoinRow *int16
+	switch {
+	case war.Status == warStatusActive && len(missing) > 0 && !joinOpen:
+		// The cost is still being paid but something else comes first in the row, so
+		// the window is this row's, shut for the moment: the current row.
+		row := game.CurrentRow
+		nextJoinRow = &row
+	default:
+		if plan, pErr := q.GetPlanByID(ctx, war.OriginPlanID); pErr == nil {
+			if row, ok := mwNextJoinRow(&plan, game); ok {
+				nextJoinRow = &row
+			}
+		}
+	}
+
 	return WarStateResponse{
 		WarID:            war.ID,
 		OriginPlanID:     war.OriginPlanID,
@@ -311,5 +339,7 @@ func buildWarState(
 		OutstandingCosts: outCosts,
 		OpenProposal:     openProposal,
 		OpenClaims:       claimInfos,
+		JoinOpen:         joinOpen,
+		NextJoinRow:      nextJoinRow,
 	}, nil
 }
