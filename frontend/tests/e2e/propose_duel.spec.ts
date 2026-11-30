@@ -681,8 +681,18 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 
 		// The bouts leave one line in the step's facts: nobody won a die, and the tie lost two.
 		await expect(alice.locator('.done-steps')).toContainText('Bouts: alice won no dice, bob won no dice, 2 lost on a tie', { timeout: 10_000 });
-		// The line is cut at 375px, so the tie is said in full behind a tap on the line.
-		await alice.locator('.done-steps .tap-row', { hasText: 'Bouts:' }).click();
+		// The line is cut at 375px, so the tie is said in full behind a tap on the line. It opens in
+		// place: the same row wraps to show the whole line, and the tie sentence sits beneath it.
+		const bouts = alice.locator('.done-step', { hasText: 'Bouts:' });
+		const boutsText = bouts.locator('.done-text');
+		expect(await boutsText.evaluate((el) => el.scrollWidth > el.clientWidth), 'the bouts line is cut at 375px').toBe(true);
+		await bouts.locator('.tap-row').click();
+		await expect(boutsText).toContainText('2 lost on a tie');
+		expect(await boutsText.evaluate((el) => el.scrollWidth <= el.clientWidth), 'the open line shows all of its words').toBe(true);
+		const tie = bouts.locator('.done-detail');
+		await expect(tie).toContainText('The final bout was a tie, so the 2 dice set aside were won by nobody and drop out of the roll.');
+		const [row, detail] = [await boutsText.boundingBox(), await tie.boundingBox()];
+		expect(detail!.y, 'the tie sentence sits beneath the whole line').toBeGreaterThan(row!.y + row!.height);
 		await expect(alice.locator('.done-steps')).toContainText('The final bout was a tie, so the 2 dice set aside were won by nobody and drop out of the roll.');
 		// The roll says only what it does: the take. The line above has already counted the
 		// dice, so the roll names no pool and no lost dice again, for the preparer or bob.
