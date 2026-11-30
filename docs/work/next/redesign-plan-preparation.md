@@ -5,7 +5,7 @@ order: 58
 
 **Build from** the private canvas, page `r10` ("Round 10 · preparing a plan"): the rows in
 `R10RowsShut`, `R10RowsOpen`, `R10RowsWatch` and `R10Words`, with the rank mark, the › row and the
-equals sign from `R10RankShut`, `R10RankOpen`, `R10RankWatch` and `R10HeadsCentre`/`R10HeadsRules`.
+equals sign from `R10RankShut`, `R10RankOpen`, `R10RankWatch` and `R10HeadsRules`.
 The rulings are in the private decisions file, "Screen anatomy" → "Preparing a plan" (2026-11-29).
 Where the boards and the rulings differ, the rulings win: the boards record the rounds as they went.
 
@@ -37,8 +37,9 @@ Replaces the three-column card grid in `components/PlanPanel.svelte` and
 - **A › row "Projected rankings"** near the top opens a slide-up panel, like Help. Until
   `public-record-rankings-panels` lands it can hold the projected track board alone, or be left
   out; ask the coordinator.
-- **The column headings** RANK and DELAY: where they sit is still open
-  (`questions/plan-prep-column-headings.md`).
+- **The headings** (`R10HeadsRules`): each track name, and REFRESH, centred in deep gold with a
+  hairline either side. On Power's line only, RANK at the left over the marks and DELAY at the
+  right over the delay words, both in secondary. No heading over the plan names.
 - **The watcher** sees a 1:1 copy: the focus player's open row, rank marks and reasons, the form's
   picks grey, no main button, and may open other rows to read them. Today `plan-eligibility`
   answers for the player asking, so a watcher sees their own eligibility; it needs the focus

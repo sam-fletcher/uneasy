@@ -17,8 +17,8 @@ are in the private decisions file ("Screen anatomy" → "Preparing a plan"), nev
 
 - **`next/redesign-plan-preparation`:** the build, after the "someone else's pick" build merges.
 - **`next/public-record-rankings-panels`:** Current and Projected rankings on the Public Record.
-- **Questions:** `plan-prep-column-headings` (asked; the owner may answer in this session) and
-  `how-planning-works-explainer`.
+- **Question:** `how-planning-works-explainer`. The column headings were settled in the session
+  (track names centred between rules, RANK and DELAY on Power's line).
 
 ## For the next session
 
