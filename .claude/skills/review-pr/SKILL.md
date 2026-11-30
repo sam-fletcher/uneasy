@@ -25,6 +25,11 @@ and feel.
 Cheap, mechanical, and enough to send it straight back:
 
 - **CI** passes (`gh pr checks <n>`).
+- **The e2e specs covering what it touched were run.** CI runs no e2e, so
+  a spec the PR didn't run breaks unnoticed until the nightly run. #154
+  and #156 each did, caught days later in #172. Map the changed files to
+  their specs (`git grep` the component or route names in
+  `frontend/tests/e2e/`) and check the PR's Evidence names them.
 - **Up to date:** after `git fetch origin`,
   `git rev-list --count origin/<head branch>..origin/main` is 0. If not, the
   session rebases and re-runs its checks first.
