@@ -10,7 +10,7 @@
 	import QuotedText from '../shared/QuotedText.svelte';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
-	import { playerName, finaleSlotSpent } from '../shared';
+	import { finaleSlotSpent } from '../shared';
 	import type { Plan } from '$lib/api';
 	import type { PlanContext } from '../types';
 	import { clStateOf, liaiseSeats } from './shared';
@@ -64,12 +64,14 @@
 			currentRow={ctx.currentRow}
 			endingMode={ctx.endingMode}
 			slotSpent={finaleSlotSpent(plans, plan.preparer_id)}
-			preparerName={playerName(players, plan.preparer_id)}
+			{players}
+			preparerID={plan.preparer_id}
 		/>
 		{#if seats.amParticipant && clState.delayRevealID != null && currentPlayerID != null}
 			<SimultaneousRevealInput
 				revealID={clState.delayRevealID}
 				{currentPlayerID}
+				{players}
 				participants={seats.participants}
 				prompt="Pick a die face to set the delay"
 			/>

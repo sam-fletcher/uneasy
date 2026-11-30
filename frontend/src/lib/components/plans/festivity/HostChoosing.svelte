@@ -27,7 +27,6 @@
 	import FormField from '../FormField.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
-	import { playerName } from '../shared';
 	import {
 		MAKE_OPTS, challengeReady, earnedHostMakes, centeredPeerCards, centeredPeerPick, isDraftCard,
 		type FestRes,
@@ -184,9 +183,8 @@
 				items={centerPeerCandidates}
 				{players}
 				emptyMessage="No peers in the center."
-				ownerLabel={(a) => isDraftCard(a)
-					? 'New to court — in nobody\'s retinue'
-					: `Owned by ${playerName(players, a.owner_id)}`}
+				ownerLabel={(a) => isDraftCard(a) ? 'New to court — in nobody\'s retinue' : undefined}
+				showOwner
 				selected={draft.assetID}
 				onSelect={(id) => (draft.assetID = id)}
 			/>

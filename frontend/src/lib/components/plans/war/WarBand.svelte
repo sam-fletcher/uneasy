@@ -18,7 +18,8 @@
 	import type { Plan, Player } from '$lib/api';
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import { warName, warStatusWord } from '$lib/warText';
+	import { warStatusWord } from '$lib/warText';
+	import WarNameText from './WarNameText.svelte';
 
 	let { plan, players, onOpen }: {
 		plan: Plan;
@@ -29,7 +30,7 @@
 
 <button type="button" class="war-band" aria-haspopup="dialog" onclick={onOpen}>
 	<BarbuteMark size={16} />
-	<span class="war-band-name">{warName(plan, players)}</span>
+	<span class="war-band-name"><WarNameText {plan} {players} /></span>
 	<span class="war-band-status">· {warStatusWord(plan)}</span>
 	<RowMark kind="arrow" />
 </button>

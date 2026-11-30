@@ -171,6 +171,9 @@ describe('TargetPlanDemandOverlay keep_assets banner', () => {
 
 // A liaison is a meeting between two specific peers, so re-aiming it also names the
 // new partner's peer; a partner with no peer left can't be picked, and says why.
+// Names are their own spans (<PlayerName>), so read the words with the tags gone.
+const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+
 describe('TargetPlanDemandOverlay liaison re-aim', () => {
 	const CAROL = 3;
 	const DAN = 4;
@@ -212,7 +215,7 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 
 	it('shows a partner with no live peer as unavailable, with the reason', () => {
 		const body = liaison([peer(20, ALICE, 'Alice Friend'), peer(21, CAROL, 'Carol Confidant'), peer(31, DAN, 'Dan Lost', true)]);
-		expect(body).toContain('dan is unavailable');
+		expect(plain(body)).toContain('dan is unavailable');
 		expect(body).not.toContain('carol is unavailable');
 	});
 
@@ -225,7 +228,7 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 		const live = [peer(20, ALICE, 'Alice Friend'), peer(21, CAROL, 'Carol Confidant')];
 		expect(liaison(live)).not.toContain('can only be kept');
 		expect(liaison(live, BOB, 'pending')).toContain('once it is resolving');
-		expect(liaison([peer(20, ALICE, 'Alice Friend', true), peer(21, CAROL, 'Carol Confidant')]))
+		expect(plain(liaison([peer(20, ALICE, 'Alice Friend', true), peer(21, CAROL, 'Carol Confidant')])))
 			.toContain("alice's own meeting peer is gone");
 	});
 });

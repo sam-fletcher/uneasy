@@ -169,7 +169,9 @@ describe('EndgameVotePanel', () => {
 
 	it('states the tally and the tie-break up front, in plain words', () => {
 		expect(text(body)).toContain('0 of 3 votes in.');
-		expect(text(body)).toContain("If the vote ties, alice's side wins: ties go to the facilitator.");
+		expect(body.replace(/<!--[\s\S]*?-->/g, '')).toMatch(/If the vote ties, <span class="player-name"[^>]*>alice<\/span>'s side wins/);
+		// The facilitator is a <PlayerName> span, which `text` sets off with spaces: close the gap before 's.
+		expect(text(body).replace(" 's side", "'s side")).toContain("If the vote ties, alice's side wins: ties go to the facilitator.");
 	});
 
 	it('keeps only the tally in the live region, not the rules after it', () => {

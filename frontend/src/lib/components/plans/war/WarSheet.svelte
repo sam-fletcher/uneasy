@@ -33,7 +33,8 @@
 	import { provideSettledInPlay } from './sheetContext';
 	import type { PlanContext } from '$lib/components/plans/types';
 	import type { Plan, Player, WarStateResponse } from '$lib/api';
-	import { warName, warLede } from '$lib/warText';
+	import { warLede } from '$lib/warText';
+	import WarNameText from './WarNameText.svelte';
 
 	let { plan, war, players, ctx, onClose, settledInPlay = false, children }: {
 		plan: Plan | null;
@@ -55,7 +56,7 @@
 		<div class="war-sheet">
 			<h3 class="sheet-title war-title">
 				<BarbuteMark size={20} />
-				<span>{warName(plan, players)}</span>
+				<span><WarNameText {plan} {players} /></span>
 			</h3>
 			<p class="war-lede">{warLede(plan, war)}</p>
 			{#if children}

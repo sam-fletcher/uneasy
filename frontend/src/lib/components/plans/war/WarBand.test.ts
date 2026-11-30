@@ -21,6 +21,8 @@ const plan = (over: Partial<Plan> = {}, enemies = [2]) => ({
 	...over,
 }) as Plan;
 
+// Names are their own spans (<PlayerName>), so read the words with the tags gone.
+const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 const noop = () => {};
 const css = (file: string) => styleOf(readFileSync(join(__dirname, file), 'utf8'));
 const rules = (file: string, selector: string) =>
@@ -33,7 +35,7 @@ describe('the war band', () => {
 		const { body } = render(WarBand, { props: { plan: plan(), players, onOpen: noop } });
 		expect(body).toMatch(/<button type="button" class="war-band/);
 		expect(body).toContain('aria-haspopup="dialog"');
-		expect(body).toContain('otto’s war on Wren');
+		expect(plain(body)).toContain('otto’s war on Wren');
 		expect(body).toContain('· under way');
 		expect(body).toContain('data-tone="war"');
 		// The arrow (opens elsewhere), never the caret (expands in place).
@@ -45,7 +47,7 @@ describe('the war band', () => {
 		const { body } = render(WarBand, {
 			props: { plan: plan({ status: 'pending' }, [2, 3]), players, onOpen: noop },
 		});
-		expect(body).toContain('otto’s war on Wren and others');
+		expect(plain(body)).toContain('otto’s war on Wren and others');
 		expect(body).toContain('· planned');
 	});
 
@@ -80,15 +82,15 @@ describe('the bands at the top of Play', () => {
 		const second = plan({ id: 10, preparer_id: 3 }, [1]);
 		const { body } = render(WarBands, { props: { ...base, plans: [plan(), second] } });
 		expect(body.match(/aria-haspopup="dialog"/g)?.length).toBe(2);
-		expect(body).toContain('otto’s war on Wren');
-		expect(body).toContain('Mira’s war on otto');
+		expect(plain(body)).toContain('otto’s war on Wren');
+		expect(plain(body)).toContain('Mira’s war on otto');
 	});
 });
 
 describe('the war’s name where no band names it', () => {
 	it('is the barbute and the name, and is not pressable', () => {
 		const { body } = render(WarName, { props: { plan: plan(), players } });
-		expect(body).toContain('otto’s war on Wren');
+		expect(plain(body)).toContain('otto’s war on Wren');
 		expect(body).toContain('data-tone="war"');
 		expect(body).not.toContain('<button');
 	});

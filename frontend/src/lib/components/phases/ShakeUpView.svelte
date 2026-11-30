@@ -32,6 +32,7 @@
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/statusText.css';
 	import '$lib/components/shared/subHeading.css';
@@ -149,10 +150,6 @@
 	// Whose turn it is to announce a spend (reverse-rank order, server-driven).
 	const isMyTurn = $derived(currentActor != null && currentActor === currentPlayerID);
 	const playerNameMap = $derived(new Map(players.map(p => [p.id, p.display_name])));
-	function playerName(id: number | null): string {
-		if (id == null) return '?';
-		return players.find(p => p.id === id)?.display_name ?? '?';
-	}
 
 	// ── Act tracker ──────────────────────────────────────────────────────────
 	const CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
@@ -509,12 +506,12 @@
 					announced: {spendPhrase}.
 				</p>
 				{#if spendTargetAsset}
+					{#snippet ownedBy()}<OwnerLine {players} id={spendTargetAsset.owner_id} />{/snippet}
 					<AssetCardSelectable
 						asset={spendTargetAsset}
 						ownerColor={playerColor(players.find(pl => pl.id === spendTargetAsset.owner_id))}
-						ownerLabel={spendTargetAsset.owner_id === currentPlayerID
-							? 'Your own'
-							: `Owned by ${playerName(spendTargetAsset.owner_id)}`}
+						ownerLabel={spendTargetAsset.owner_id === currentPlayerID ? 'Your own' : undefined}
+						ownerNote={spendTargetAsset.owner_id === currentPlayerID ? undefined : ownedBy}
 					/>
 				{/if}
 				<p class="muted-text">
@@ -639,9 +636,8 @@
 							label="Target asset"
 							items={targetableAssets}
 							{players}
-							ownerLabel={(a) => a.owner_id === currentPlayerID
-								? 'Your own'
-								: `Owned by ${playerName(a.owner_id)}`}
+							ownerLabel={(a) => a.owner_id === currentPlayerID ? 'Your own' : undefined}
+							showOwner
 							selected={pickedAssetID === '' ? null : pickedAssetID}
 							onSelect={selectTargetAsset}
 						/>

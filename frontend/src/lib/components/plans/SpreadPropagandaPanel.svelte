@@ -20,12 +20,14 @@
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import PreRollStep from './shared/PreRollStep.svelte';
 	import {
-		MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData, playerName,
+		MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
 		breakableAssets, breaksAvailable, playersExcept, resolutionActorID,
 	} from './shared';
 	import { spGivePeer, spBreakSelf, createArtifact, forfeitSpreadPropagandaStep } from '$lib/api';
 	import { destructionWarning } from '$lib/assetRisk';
 	import { counterPropLine } from '$lib/plans/interference';
+	import { playerSlot } from '$lib/slotText';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
 
 	import type { PlanPanelProps } from './types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -236,7 +238,7 @@
 			isCounter: spData.original_plan_id != null,
 			dice: rollDice != null && rollDice.rollID === activeRoll?.id ? rollDice.dice : null,
 			rankings,
-			nameOf: id => playerName(players, id),
+			nameOf: playerSlot,
 		}),
 	);
 
@@ -340,11 +342,9 @@
 	// Who performs those steps: the preparer, or — after a Make Demands
 	// perform_steps win — the winner, in their place (the server refuses the
 	// preparer every one of them). The retinue and assets are still the
-	// PREPARER's, so copy that says "your" has to say whose when they aren't.
-	const whose = $derived(isPreparer || !plan ? 'your' : `${playerName(players, plan.preparer_id)}'s`);
-	// Who is choosing, for the lines a watcher reads about them.
+	// PREPARER's, so copy that says "your" has to say whose when they aren't
+	// (the `whoHas` snippet). Who is choosing, for the lines a watcher reads about them:
 	const actorID = $derived(plan ? resolutionActorID(plan, plans) : null);
-	const whoHas = $derived(isPreparer || !plan ? 'You have' : `${playerName(players, plan.preparer_id)} has`);
 
 	// give_peer: pick one of the preparer's peers and a recipient player.
 	let givePeerID = $state<number | null>(null);
@@ -422,6 +422,10 @@
 		} finally { nameBusy = false; }
 	}
 </script>
+
+{#snippet whoHas()}{#if isPreparer || !plan}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if}{/snippet}
+{#snippet noPeersToGive()}{@render whoHas()} no peers to give.{/snippet}
+{#snippet nothingToBreak()}{@render whoHas()} nothing left to break.{/snippet}
 
 {#if mode === 'prep'}
 	<fieldset class="plan-form-fieldset" disabled={readOnly}>
@@ -526,7 +530,7 @@
 						{optLabel}{#if note}<span class="choices-note muted">{' '}— {note}</span>{/if}
 					</Stepper>
 					{#if opt.key === 'counter_prop' && topInterfererLine}
-						<p class="choices-note muted">{topInterfererLine}</p>
+						<p class="choices-note muted"><SlotText text={topInterfererLine} {players} /></p>
 					{/if}
 				{/each}
 				<p class="choices-note">
@@ -598,7 +602,7 @@
 									label="Peer to give up"
 									items={preparerPeers}
 									{players}
-									emptyMessage="{whoHas} no peers to give."
+									emptyMessage={noPeersToGive}
 									selected={givePeerID}
 									onSelect={(id) => (givePeerID = id)}
 									readOnly={!amChoiceActor}
@@ -645,7 +649,7 @@
 									label="Marginalium to tear"
 									items={preparerBreakable}
 									{players}
-									emptyMessage="{whoHas} nothing left to break."
+									emptyMessage={nothingToBreak}
 									marginaliaMode
 									selectedMarginaliaID={breakMargID}
 									selectedAssetID={breakAssetID}

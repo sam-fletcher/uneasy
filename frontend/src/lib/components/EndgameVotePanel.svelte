@@ -42,6 +42,7 @@
 	} from '$lib/endgameVote';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { onMount } from 'svelte';
 
 	interface Props {
@@ -101,15 +102,8 @@
 	// clause 2 (ties go the facilitator's way) is surfaced: with two modes a tie
 	// needs an even split down the middle, so the facilitator is necessarily on
 	// one side and clause 3 cannot fire. Name it when Long Campaign ships.
-	const tieBreak = $derived.by(() => {
-		if (facilitatorID != null && facilitatorID === currentPlayerID) {
-			return 'If the vote ties, your side wins: ties go to the facilitator.';
-		}
-		const name = players.find((p) => p.id === facilitatorID)?.display_name;
-		return name == null
-			? `If the vote ties, the facilitator's side wins.`
-			: `If the vote ties, ${name}'s side wins: ties go to the facilitator.`;
-	});
+	// A snippet below, not a string, so the facilitator's name is drawn by <PlayerName>.
+	const facilitator = $derived(players.find((p) => p.id === facilitatorID) ?? null);
 
 	async function vote(mode: EndgameMode) {
 		if (busy || mode === summary.myMode) return;
@@ -130,6 +124,8 @@
 		}
 	}
 </script>
+
+{#snippet tieBreak()}{#if facilitatorID != null && facilitatorID === currentPlayerID}If the vote ties, your side wins: ties go to the facilitator.{:else if facilitator == null}If the vote ties, the facilitator's side wins.{:else}If the vote ties, <PlayerName player={facilitator} />'s side wins: ties go to the facilitator.{/if}{/snippet}
 
 <div class="endgame-vote">
 	<p class="lede">
@@ -167,7 +163,7 @@
 	<!-- Only the tally is a live region: every vote changes it, and re-reading the
 	     rules after it each time would be noise. -->
 	<p class="standing">
-		<span role="status">{summary.votedCount} of {summary.seatedCount} votes in.</span>{' '}{#if summary.myMode}You may change your vote until the last one lands.{' '}{/if}{tieBreak}
+		<span role="status">{summary.votedCount} of {summary.seatedCount} votes in.</span>{' '}{#if summary.myMode}You may change your vote until the last one lands.{' '}{/if}{@render tieBreak()}
 	</p>
 </div>
 

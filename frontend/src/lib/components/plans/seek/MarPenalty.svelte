@@ -11,7 +11,6 @@
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '$lib/assetRisk';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -62,14 +61,13 @@
 	<p class="choices-note">
 		The plan marred by {scene.marRequired} — {mine ? 'you' : 'the preparer'} must break {scene.marRequired} of {mine ? 'your' : 'their'} own resources.
 	</p>
+	{#snippet noResources()}{#if scene.isPreparer}None of your resources can be broken.{:else}None of <PlayerName {players} id={plan.preparer_id} />'s resources can be broken.{/if}{/snippet}
 	<CardPicker
 		label="Choose a marginalia to tear"
 		items={scene.penaltyResources}
 		{players}
 		readOnly={!canSubflow}
-		emptyMessage={scene.isPreparer
-				? 'None of your resources can be broken.'
-				: `None of ${playerName(players, plan.preparer_id)}'s resources can be broken.`}
+		emptyMessage={noResources}
 		marginaliaMode
 		selectedMarginaliaID={drafts.maMargID}
 		selectedAssetID={drafts.maAssetID}

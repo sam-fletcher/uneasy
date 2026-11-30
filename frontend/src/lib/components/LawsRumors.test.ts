@@ -326,7 +326,7 @@ describe('Treaties', () => {
 	it('names the war and everyone who agreed, each with their shape', () => {
 		const html = draw({ treaties: [treaty(1, 2, { agreed_by: [1, 2, 3] })], plans: [warPlan()] });
 		const [entry] = items(html);
-		expect(entry).toContain('Ash’s war on Wren');
+		expect(entry?.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')).toContain('Ash’s war on Wren');
 		expect(entry).toContain('Agreed by');
 		// Ash is the diamond, Wren the triangle, otto the square.
 		for (const [name, shape] of [['Ash', 'diamond'], ['Wren', 'triangle'], ['otto', 'square']]) {

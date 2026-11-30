@@ -206,6 +206,8 @@ describe('RetinueView: the at-risk count lives here', () => {
 		const body = text(retinue([atRisk(1), safe(2)]));
 		expect(body).toContain('1 asset has too few marginalia');
 		expect(body).toContain('wren can still shore it up');
+		expect(html(RetinueView, { playerId: 2, players, members: [], assets: [atRisk(1)], viewerPlayerId: 1 }).replace(/<!--[\s\S]*?-->/g, ''))
+			.toMatch(/<span class="player-name"[^>]*>wren<\/span> can still shore it up/);
 	});
 
 	it('is a danger notice with the tear mark, so red is never alone', () => {

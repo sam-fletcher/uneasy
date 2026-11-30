@@ -22,6 +22,7 @@
 -->
 <script module lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	/** What a just-committed claim produced, for the confirmation line. `made`
 	 *  counts the assets the claim creates (the sheet's own asset, plus each
 	 *  card nobody held); `takes` names what it pulled off other players.
@@ -32,14 +33,17 @@
 	export interface JustClaimed {
 		tileName: string;
 		made: number;
-		takes: { assetName: string | null; ownerName: string }[];
+		takes: { assetName: string | null; ownerID: number }[];
 	}
 </script>
 
 <script lang="ts">
 	import '$lib/components/shared/choicePip.css';
+	import type { Player } from '$lib/api';
 
 	interface Props {
+		/** The roster, so a taken asset's former owner is drawn by <PlayerName>. */
+		players: Player[];
 		/** Tiles claimed so far at the whole table. */
 		chosen: number;
 		/** Tiles there are to claim: three per player. */
@@ -54,7 +58,7 @@
 		justClaimed?: JustClaimed | null;
 	}
 
-	let { chosen, total, isMyTurn, unspent, justClaimed = null }: Props = $props();
+	let { players, chosen, total, isMyTurn, unspent, justClaimed = null }: Props = $props();
 
 	const TOTAL_PIPS = 3;
 	/** Clamped, not trusted: the server caps a player at three claims, but a
@@ -85,7 +89,7 @@
 
 				     The nameless fallback is "an asset", not "a card": what changes
 				     hands is the asset — the card is the pointer to it. -->{#each justClaimed.takes as t, i (i)}<span
-					class="take-clause">· took {#if t.assetName}<AssetName name={t.assetName} />{:else}an asset{/if} from {t.ownerName}</span>{/each}
+					class="take-clause">· took {#if t.assetName}<AssetName name={t.assetName} />{:else}an asset{/if} from <PlayerName {players} id={t.ownerID} /></span>{/each}
 			</span>
 		</p>
 	{:else}

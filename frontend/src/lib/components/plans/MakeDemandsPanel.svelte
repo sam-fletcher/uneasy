@@ -15,6 +15,7 @@
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import { onDestroy } from 'svelte';
 	import './planPanel.css';
 	import {
@@ -24,7 +25,7 @@
 	} from '$lib/api';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import {
-		PLAN_SHORT, playerName, parseResolutionData, demandedPlanIDs,
+		PLAN_SHORT, parseResolutionData, demandedPlanIDs,
 		DEMAND_OPTIONS, DEMAND_OPTION_LABELS, draftOptionViews, pickAfterTap, type DemandOption,
 	} from './shared';
 
@@ -39,7 +40,7 @@
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
 	import { diceNotYetLanded } from '$lib/plans/difficulty';
 	import Buffet from './shared/Buffet.svelte';
-	import { demandBuffet, demandOptionLine } from '$lib/plans/buffets';
+	import { DEMANDER_SLOT, TARGET_SLOT, demandBuffet, demandOptionLine } from '$lib/plans/buffets';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -210,12 +211,17 @@
 
 	// What an option does against THIS target, or that it does nothing and why: the same line as the
 	// "What can happen" before the dice. The generic effect is only the fallback for a target plan that
-	// is not on this client. The picker and a watcher's mirror both say it with this.
+	// is not on this client. The picker and a watcher's mirror both say it with this. The target's
+	// name is a `{target}` slot, which <SlotText> draws as a <PlayerName> (`slotIDs` fills it).
 	function optionLine(opt: DemandOption): string {
 		return targetPlan
-			? demandOptionLine(opt, targetPlan.plan_type, playerName(players, targetPlan.preparer_id))
+			? demandOptionLine(opt, targetPlan.plan_type, TARGET_SLOT)
 			: optionParts(opt).effect;
 	}
+	const slotIDs = $derived({
+		demander: plan?.preparer_id ?? null,
+		target: targetPlan?.preparer_id ?? null,
+	});
 
 	let pickedOption = $state<DemandOption | null>(null);
 	let draftBusy = $state(false);
@@ -323,8 +329,9 @@
 					<div class="option-list">
 						{#each targetablePlans as p (p.id)}
 							{@const picked = targetPlanID === p.id}
+							{#snippet planTitle()}{PLAN_SHORT[p.plan_type] ?? p.plan_type} by <PlayerName {players} id={p.preparer_id} />{/snippet}
 							<OptionCard
-								title="{PLAN_SHORT[p.plan_type] ?? p.plan_type} by {playerName(players, p.preparer_id)}"
+								title={planTitle}
 								description="Row {p.row_number}"
 								selected={picked}
 								theirs={readOnly}
@@ -368,10 +375,10 @@
 		{#if diceNotYetLanded(plan, ctx)}
 			<PlanDifficulty {plan} {ctx} />
 			{#if targetPlan}
-				<Buffet tabs={demandBuffet(targetPlan.plan_type, {
-					demander: playerName(players, plan.preparer_id),
-					target: playerName(players, targetPlan.preparer_id),
-				})} />
+				<Buffet
+					tabs={demandBuffet(targetPlan.plan_type, { demander: DEMANDER_SLOT, target: TARGET_SLOT })}
+					slots={{ players, ids: slotIDs }}
+				/>
 			{/if}
 		{/if}
 
@@ -408,10 +415,11 @@
 							{#each optionViews as v (v.option)}
 								{@const opt = v.option}
 								{@const parts = optionParts(opt)}
-								{@const effect = optionLine(opt)}
+								{@const line = optionLine(opt)}
+								{#snippet effect()}<SlotText text={line} {players} ids={slotIDs} />{/snippet}
 								<OptionCard
 									title={parts.title}
-									description={effect}
+									description={line ? effect : undefined}
 									selected={pickedOption === opt}
 									aria-disabled={v.disabled}
 									onclick={() => { pickedOption = pickAfterTap(pickedOption, v); }}
@@ -438,12 +446,14 @@
 								{#each DEMAND_OPTIONS as opt (opt)}
 									{@const parts = optionParts(opt)}
 									{@const holder = winners[opt]}
+									{#snippet takenBy()}Taken by <PlayerName {players} id={holder} />{/snippet}
+									{@const line = optionLine(opt)}
+									{#snippet effect()}<SlotText text={line} {players} ids={slotIDs} />{/snippet}
 									{#if holder != null}
-										<OptionCard title={parts.title} description="Taken by {playerName(players, holder)}"
+										<OptionCard title={parts.title} description={takenBy}
 											selected theirs={holder !== currentPlayerID} disabled />
 									{:else}
-										<OptionCard title={parts.title} disabled
-											description={optionLine(opt)} />
+										<OptionCard title={parts.title} disabled description={line ? effect : undefined} />
 									{/if}
 								{/each}
 							</div>
@@ -486,8 +496,9 @@
 								onclick={() => { counterChoice = p.id; }}
 							/>
 						{/each}
+						{#snippet deferTitle()}Defer — counter the next plan <PlayerName {players} id={plan.preparer_id} /> prepares{counterTargetablePlans.length === 0 ? ' (no eligible plans yet)' : ''}{/snippet}
 						<OptionCard
-							title="Defer — counter the next plan {playerName(players, plan.preparer_id)} prepares{counterTargetablePlans.length === 0 ? ' (no eligible plans yet)' : ''}"
+							title={deferTitle}
 							selected={counterChoice === 'defer'}
 							onclick={() => { counterChoice = 'defer'; }}
 						/>

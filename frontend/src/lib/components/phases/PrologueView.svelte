@@ -539,7 +539,7 @@
 			if (!preview) {
 				made++;
 			} else if (preview.ownerID !== currentPlayerID) {
-				takes.push({ assetName: preview.assetName, ownerName: preview.ownerName });
+				takes.push({ assetName: preview.assetName, ownerID: preview.ownerID });
 			}
 		}
 		return { tileName: choice.name, made, takes };
@@ -1046,6 +1046,7 @@
 		     categories, which are the choice. -->
 		<div class="choosing-stack">
 			<ChoiceStatus
+				{players}
 				chosen={claims.length}
 				total={players.length * 3}
 				{isMyTurn}

@@ -454,7 +454,7 @@
 					{#if isSelf}
 						{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. Fill an empty slot, or one break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
 					{:else}
-						{atRiskCount} {atRiskCount === 1 ? 'asset has' : 'assets have'} too few marginalia. {player.display_name} can still shore {atRiskCount === 1 ? 'it' : 'them'} up.
+						{atRiskCount} {atRiskCount === 1 ? 'asset has' : 'assets have'} too few marginalia. <PlayerName {player} /> can still shore {atRiskCount === 1 ? 'it' : 'them'} up.
 					{/if}
 				</Notice>
 			{/if}

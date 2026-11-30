@@ -72,16 +72,11 @@ export function liaiseSeats(
 	const standingIn = currentPlayerID != null && currentPlayerID !== plan.preparer_id
 		&& currentPlayerID === preparerSeatHolder;
 
-	const participants: { player_id: number; display_name: string }[] = [];
-	participants.push({
-		player_id: plan.preparer_id,
-		display_name: playerName(players, preparerSeatHolder),
-	});
+	// A reveal entry is keyed by seat; the preparer's seat names whoever fills it.
+	const participants: { player_id: number; name_id: number }[] = [];
+	participants.push({ player_id: plan.preparer_id, name_id: preparerSeatHolder });
 	if (cl.partnerID != null) {
-		participants.push({
-			player_id: cl.partnerID,
-			display_name: playerName(players, cl.partnerID),
-		});
+		participants.push({ player_id: cl.partnerID, name_id: cl.partnerID });
 	}
 
 	const keepSecretSubmittedIDs = new Set(cl.keptSecrets.map(ks => ks.player_id));

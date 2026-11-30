@@ -15,7 +15,7 @@
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import FormField from '../FormField.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
-	import { breakableAssets, playerName } from '../shared';
+	import { breakableAssets } from '../shared';
 	import { destructionWarning } from '$lib/assetRisk';
 	import {
 		MAKE_OPTS, MAR_OPTS, challengeReady, centeredPeerCards, centeredPeerPick, isDraftCard, type FestRes,
@@ -272,9 +272,8 @@
 				items={myCenterPeerCandidates}
 				{players}
 				emptyMessage="No peers looking for a retinue."
-				ownerLabel={(a) => isDraftCard(a)
-					? 'New to court — in nobody\'s retinue'
-					: `Owned by ${playerName(players, a.owner_id)}`}
+				ownerLabel={(a) => isDraftCard(a) ? 'New to court — in nobody\'s retinue' : undefined}
+				showOwner
 				selected={pickedAssetID}
 				onSelect={(id) => (pickedAssetID = id)}
 			/>

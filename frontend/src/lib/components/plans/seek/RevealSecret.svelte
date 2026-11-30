@@ -8,7 +8,6 @@
 	import { revealSecret, type Plan } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -52,7 +51,7 @@
 		{players}
 		readOnly={!canSubflow}
 		emptyMessage="No asset's secrets remain to learn."
-		ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+		showOwner
 		selected={drafts.rsAssetID}
 		onSelect={(id) => (drafts.rsAssetID = id)}
 	/>

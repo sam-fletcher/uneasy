@@ -19,6 +19,7 @@
 -->
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/tapRow.css';
@@ -99,14 +100,16 @@
 		return `card:${suit}::${value}`;
 	}
 
-	/** Display name of whoever holds this card, '' when nobody does. Titles a
-	 *  take step by whose asset it is (Round 3, decision 7) — stealPreview
-	 *  answers the same question but also resolves the asset, which the title
-	 *  doesn't need and the summary already does. */
-	function holderName(suit: string, value: string): string {
-		const holder = cards.find(c => c.card_suit === suit && c.card_value === value);
-		if (!holder) return '';
-		return players.find(p => p.id === holder.player_id)?.display_name ?? '';
+	/** Whose asset a take step takes: the holder of the card, when that is someone else and
+	 *  is on the roster; null for a card that is mine, fresh, or held by a player not found.
+	 *  Titles a take step (Round 3, decision 7) — stealPreview answers the same question but
+	 *  also resolves the asset, which the title doesn't need and the summary already does.
+	 *  The one place the title's holder is decided: the string title (`steps`, also used in
+	 *  "Still need: …") and the markup that draws the name in colour both read it. */
+	function takeHolder(slot: { suit: string; value: string; isTake: boolean }): Player | null {
+		if (!slot.isTake || isCardMine(slot.suit, slot.value)) return null;
+		const holder = cards.find(c => c.card_suit === slot.suit && c.card_value === slot.value);
+		return holder ? (players.find(p => p.id === holder.player_id) ?? null) : null;
 	}
 
 	// Editable form state. Initialized empty and seeded by the effect below
@@ -224,15 +227,15 @@
 			cards: cardSlots.map(slot => {
 				const type = assetTypeLabel(slot.suit);
 				// Mine first: it's a subset of isTake, and you can't take from
-				// yourself. The holder-name fallback can't fire (isTake comes off
-				// the same `cards` array holderName reads) but costs one `??`.
-				const owner = slot.isTake ? holderName(slot.suit, slot.value) : '';
+				// yourself (takeHolder is null for it). A holder not on the roster
+				// can't be named, so that step falls back to "Your new".
+				const holder = takeHolder(slot);
 				return {
 					key: `${slot.suit}::${slot.value}`,
 					title: isCardMine(slot.suit, slot.value)
 						? `Your ${type}`
-						: slot.isTake && owner
-							? `${owner}'s ${type}`
+						: holder
+							? `${holder.display_name}'s ${type}`
 							: `Your new ${type}`,
 					isTake: slot.isTake,
 					text: slot.text,
@@ -328,11 +331,16 @@
 				{#if step.isTake}
 					{@const slot = cardSlots.find(s => cardStepKey(s.suit, s.value) === step.key)}
 					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
+					{@const holder = slot ? takeHolder(slot) : null}
 					<section class="step take">
 						{#if slot}
 							<span class="track-code">{trackCode(slot.suit)}</span>
 						{/if}
-						<span class="step-title">{step.title}</span>
+						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
+						     take with a named holder draws "<holder>'s <type>" here, the name in their
+						     colour. The holder comes from takeHolder, the same call that built the
+						     string, so the two can't disagree. -->
+						<span class="step-title"><TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} /></span>
 						<span class="step-summary">
 							—
 							{#if preview && preview.ownerID === currentPlayerID}

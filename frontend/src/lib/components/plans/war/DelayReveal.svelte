@@ -4,21 +4,23 @@
   buttons live in WarStatus.
 -->
 <script lang="ts">
+	import type { Player } from '$lib/api';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 
 	let {
 		delayRevealID, currentPlayerID, amParticipant, revealParticipants,
-		currentRow, endingMode, slotSpent, preparerName,
+		currentRow, endingMode, slotSpent, players, preparerID,
 	}: {
 		delayRevealID: number;
 		currentPlayerID: number | null;
 		amParticipant: boolean;
-		revealParticipants: { player_id: number; display_name: string }[];
+		revealParticipants: { player_id: number; name_id: number }[];
 		currentRow: number;
 		endingMode: string | null;
 		slotSpent: boolean;
-		preparerName: string;
+		players: Player[];
+		preparerID: number;
 	} = $props();
 </script>
 
@@ -28,11 +30,12 @@
 	</p>
 	<!-- Everyone sees the line, participant or not: the faces are chosen rather
 	     than rolled, so overflowing row 13 is a decision the table is making. -->
-	<DelayThresholdNote {currentRow} {endingMode} {slotSpent} {preparerName} />
+	<DelayThresholdNote {currentRow} {endingMode} {slotSpent} {players} {preparerID} />
 	{#if amParticipant && currentPlayerID != null}
 		<SimultaneousRevealInput
 			revealID={delayRevealID}
 			{currentPlayerID}
+			{players}
 			participants={revealParticipants}
 			prompt=""
 		/>

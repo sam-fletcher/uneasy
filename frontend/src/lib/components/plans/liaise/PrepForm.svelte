@@ -8,7 +8,8 @@
 	import { preparePlan } from '$lib/api';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName, playersExcept, ownerIntactAssets } from '../shared';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import { playersExcept, ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import FormField from '../FormField.svelte';
@@ -41,7 +42,6 @@
 	// a watcher's read-only mirror is the focus player's, so the lists and labels
 	// name the preparer, not the watcher.
 	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
-	const draftPreparerName = $derived(playerName(players, draftPreparerID));
 	const otherPlayers = $derived(playersExcept(players, draftPreparerID));
 
 	// The peers the preparer could bring to the meeting (intact, owned).
@@ -50,21 +50,6 @@
 	);
 	const prepPartnerPeers = $derived(
 		ownerIntactAssets(assets, clPartnerID).filter(a => a.asset_type === 'peer'),
-	);
-	// "Your …" is the preparer's own wording. A watcher reads the same form, so
-	// there it names whose peer each list is.
-	const meetingPeerLabel = $derived(
-		readOnly ? `${draftPreparerName}'s meeting peer` : 'Your meeting peer',
-	);
-	const meetingPeerEmpty = $derived(
-		readOnly
-			? `${draftPreparerName} has no peer to bring to the meeting.`
-			: 'You have no peer to bring to the meeting.',
-	);
-	const partnerPeerEmpty = $derived(
-		readOnly
-			? `${playerName(players, clPartnerID)} has no peer to bring to the meeting.`
-			: 'Your partner has no peer to bring to the meeting.',
 	);
 
 	// Drop a partner-peer pick if the partner changes (it belonged to the old one).
@@ -126,6 +111,11 @@
 	});
 	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
 </script>
+
+<!-- Wording that names a player is a snippet, not a string: a component can't go inside one. -->
+{#snippet meetingPeerLabel()}{#if readOnly}<PlayerName {players} id={draftPreparerID} />'s meeting peer{:else}Your meeting peer{/if}{/snippet}
+{#snippet meetingPeerEmpty()}{#if readOnly}<PlayerName {players} id={draftPreparerID} /> has no peer to bring to the meeting.{:else}You have no peer to bring to the meeting.{/if}{/snippet}
+{#snippet partnerPeerEmpty()}{#if readOnly}<PlayerName {players} id={clPartnerID} /> has no peer to bring to the meeting.{:else}Your partner has no peer to bring to the meeting.{/if}{/snippet}
 
 <fieldset class="plan-form-fieldset" disabled={readOnly}>
 	<div class="plan-form">

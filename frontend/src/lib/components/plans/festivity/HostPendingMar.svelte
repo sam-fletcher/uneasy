@@ -29,10 +29,11 @@
 	import OptionCard from '$lib/components/shared/OptionCard.svelte';
 	import { resolveHostMar, type Asset, type Plan, type Player } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
-	import { breakableAssets, playerName } from '../shared';
+	import { breakableAssets } from '../shared';
 	import { destructionWarning } from '$lib/assetRisk';
 	import { TEXT_LIMITS } from '$lib/textLimits';
-	import { MAR_OPTS, standInMarOpts } from './options';
+	import { HOST_SLOT, MAR_OPTS, standInMarOpts } from './options';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	let { plan, players, assets, amHost, unchosenHostMars, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
@@ -57,8 +58,9 @@
 	const total = $derived(unchosenHostMars.length);
 
 	// The host, for copy that would say "you" to the host and must not say it to a stand-in.
-	const hostName = $derived(playerName(players, plan.preparer_id));
-	const marOpts = $derived(amHost ? MAR_OPTS : standInMarOpts(hostName));
+	// The options name them with a `{host}` slot, which <SlotText> draws as a <PlayerName>.
+	const marOpts = $derived(amHost ? MAR_OPTS : standInMarOpts(HOST_SLOT));
+	const slotIDs = $derived({ host: plan.preparer_id });
 
 	// The draft lives outside this component (see the header); begin it for this
 	// mar. Untracked: begin() reads the draft's own key, and an effect that reads
@@ -87,7 +89,7 @@
 	// An option the host can't carry out is shown but locked, with the reason.
 	const lockReason = (key: string): string | undefined =>
 		key === 'disagreement' && hostPeers.length === 0
-			? (amHost ? 'You have no peers' : `${hostName} has no peers`)
+			? (amHost ? 'You have no peers' : `${HOST_SLOT} has no peers`)
 			: undefined;
 
 	// The draft outlives a duel, and a duel can change the board under it: the peer
@@ -145,11 +147,13 @@
 
 <!-- The host in template text: "you" to the host, their name (in their colour, drawn by
      PlayerName and never typed by hand) to a stand-in. Snippets, so the words around a
-     call keep their spaces. Names inside a string prop (an OptionCard's title, an
-     emptyMessage, a lock reason) can't hold a component and stay plain text. -->
+     call keep their spaces. Names in a string (the stand-in's option cards and lock reasons,
+     from options.ts) are `{host}` slots that <SlotText> draws; an emptyMessage is a snippet. -->
 {#snippet them()}{#if amHost}you{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
 {#snippet subject()}{#if amHost}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
 {#snippet choose()}{#if amHost}You choose which one{:else}You choose for <PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
+{#snippet nothingToBreak()}{@render subject()} {amHost ? 'have' : 'has'} nothing left to break.{/snippet}
+{#snippet noPeersToSet()}{@render subject()} {amHost ? 'have' : 'has'} no peers to set in the center.{/snippet}
 {#snippet owner()}{#if amHost}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if}{/snippet}
 
 {#if total > 0}
@@ -171,10 +175,13 @@
 			<div class="option-list">
 				{#each marOpts as o (o.key)}
 					{@const reason = lockReason(o.key)}
+					{#snippet optTitle()}<SlotText text={o.label} {players} ids={slotIDs} />{/snippet}
+					{#snippet optDesc()}<SlotText text={o.desc} {players} ids={slotIDs} />{/snippet}
+					{#snippet optReason()}<SlotText text={reason ?? ''} {players} ids={slotIDs} />{/snippet}
 					<OptionCard
-						title={o.label}
-						description={o.desc || undefined}
-						{reason}
+						title={optTitle}
+						description={o.desc ? optDesc : undefined}
+						reason={reason ? optReason : undefined}
 						selected={draft.picked === o.key}
 						disabled={reason != null}
 						onclick={() => { draft.picked = draft.picked === o.key ? null : o.key; }}
@@ -198,7 +205,7 @@
 						label="Marginalia to tear"
 						items={hostMC}
 						{players}
-						emptyMessage="{amHost ? 'You have' : `${hostName} has`} nothing left to break."
+						emptyMessage={nothingToBreak}
 						marginaliaMode
 						selectedMarginaliaID={draft.marginaliaID}
 						selectedAssetID={hostMC[0]?.id ?? null}
@@ -215,8 +222,8 @@
 					label="Peer to set in the center"
 					items={hostPeers}
 					{players}
-					emptyMessage="{amHost ? 'You have' : `${hostName} has`} no peers to set in the center."
-					ownerLabel={(a) => `Owned by ${playerName(players, a.owner_id)}`}
+					emptyMessage={noPeersToSet}
+					showOwner
 					selected={draft.assetID}
 					onSelect={(id) => (draft.assetID = id)}
 				/>
