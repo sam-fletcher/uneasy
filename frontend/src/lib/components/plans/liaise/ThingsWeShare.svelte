@@ -8,6 +8,7 @@
   leverage any partner asset.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { shareChoice, type Asset, type Plan } from '$lib/api';
@@ -25,12 +26,15 @@
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { clStateOf, type Seats } from './shared';
 
-	let { ctx, plan, seats, error = $bindable('') }: {
+	let { ctx, plan, seats, error = $bindable(''), initialChoice = null }: {
 		ctx: PlanContext;
 		plan: Plan;
 		seats: Seats;
 		/** The panel's error line (ResolvingCard draws it). */
 		error?: string;
+		/** The option already picked on first render. Only a test sets it: a pick is a click, which a
+		 *  server render can't make, and the line under it is what the stand-in tests pin. */
+		initialChoice?: string | null;
 	} = $props();
 
 	const assets = $derived(ctx.assets);
@@ -105,7 +109,7 @@
 	const SHARE_NEEDS_MARG = new Set(['update_peer', 'break_peer']);
 	const SHARE_NEEDS_TEXT = new Set(['update_peer']);
 
-	let shareChoiceKey = $state<string | null>(null);
+	let shareChoiceKey = $state<string | null>(untrack(() => initialChoice));
 	let shareAssetID = $state<number | null>(null);
 	let shareMargID = $state<number | null>(null);
 	let shareUpdateText = $state('');

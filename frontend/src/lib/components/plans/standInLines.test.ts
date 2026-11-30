@@ -13,6 +13,7 @@ import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './demand/activeRollContext';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import ShareHint from './liaise/ShareHint.svelte';
+import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
@@ -402,5 +403,39 @@ describe('Make Introductions, who settles the newcomers', () => {
 
 	it('gives the preparer the form when nobody stands in', () => {
 		expect(intros(SEAT.preparer, false)).toContain('Resolve Lady Vane');
+	});
+});
+
+describe('Liaise, Things We Share as a whole, from each seat', () => {
+	// The panel itself, with the option already picked, so what it passes to the hint is pinned
+	// too: a hint written back into ThingsWeShare's own option list would show here.
+	const lp = {
+		id: PLAN_ID, plan_type: 'clandestinely_liaise', status: 'resolving', preparer_id: SEAT.preparer,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify({ liaise: { partner_id: SEAT.other, phase: 'things_we_share' } }),
+	};
+	const share = (seat: Seat, key: string, demand: Parameters<typeof withDemand>[1] | boolean = true) => {
+		const ctx = ctxFor(lp, seat, { demand });
+		const seats = liaiseSeats(ctx, lp as never, clStateOf(lp as never));
+		return textOf(render(ThingsWeShare, { props: { ctx, plan: lp as never, seats, initialChoice: key } }).body);
+	};
+
+	it('tells the stand-in what each pick does for the preparer and the keeper, never "you"', () => {
+		expect(share(SEAT.standIn, 'take_gift')).toContain(`Pick one of their non-peer assets — it transfers to ${NAME[SEAT.keeper]}.`);
+		expect(share(SEAT.standIn, 'look_at_secret')).toContain(`Pick one of their assets — ${NAME[SEAT.preparer]} will learn its secrets.`);
+		expect(share(SEAT.standIn, 'leverage_partner')).toContain(`Pick one of their assets; ${NAME[SEAT.preparer]} banks a die for a future roll.`);
+		for (const key of ['take_gift', 'look_at_secret', 'leverage_partner']) {
+			expect(share(SEAT.standIn, key)).not.toMatch(/it transfers to you|you'll learn|you bank/);
+		}
+	});
+
+	it('says "you" to the partner and to a stand-in who also keeps the assets', () => {
+		expect(share(SEAT.other, 'take_gift')).toContain('it transfers to you.');
+		expect(share(SEAT.other, 'look_at_secret')).toContain("you'll learn its secrets.");
+		expect(share(SEAT.standIn, 'take_gift', { keepAssets: SEAT.standIn })).toContain('it transfers to you.');
+	});
+
+	it('says "you" to the preparer when nobody stands in', () => {
+		expect(share(SEAT.preparer, 'take_gift', false)).toContain('it transfers to you.');
 	});
 });

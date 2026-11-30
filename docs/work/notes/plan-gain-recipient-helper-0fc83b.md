@@ -48,20 +48,23 @@ the recipient out for itself. Now one function does:
 - **Fixture and tests.** `plans/standInFixture.ts` seats a preparer, a stand-in, a keeper and a
   bystander and builds the made demand. `plans/standInLines.test.ts` has a block per plan that
   names a recipient or a decider: Exchange Courtiers, Propose Decree, Spread Propaganda, Host
-  Festivity, Chronicle Histories, Make Introductions, Seek Answers, Spread Rumors, Liaise (the real
-  `ShareHint` for each seat, and the seats) and the overlay's banner, plus unit tests of
+  Festivity, Chronicle Histories, Make Introductions, Seek Answers, Spread Rumors, Liaise (`ThingsWeShare`
+  itself with the option already picked, `ShareHint` for each seat, and the seats; the panel takes
+  an `initialChoice` prop only so a test can set the pick a click would make) and the overlay's banner, plus unit tests of
   `planActors`. Some blocks pin a line from every seat (Exchange Courtiers, Spread Propaganda, the
-  overlay); others only the stand-in, the preparer and one bystander. One thing is not rendered:
-  Propose Decree's empty-field error, which only exists after a click.
+  overlay); others only the stand-in, the preparer and one bystander. Not pinned by a test: Propose Decree's empty-field error and the Seek
+  "Could not flaw the resource" error (both exist only after a click and a failed request);
+  and Make Introductions' block pins who gets the form, not a line, because that panel
+  names no "you" line to correct.
 - **House rule.** `work-session` "Who acts and who receives" now names `planActors` and the
   fixture, scoped to naming the decider or the recipient (a line about whose roll or assets it is
   still reads `preparer_id`).
 
 ## How verified
 
-Against this branch's code: `make check-fast` (svelte-check, Vitest 2687, Go vet/unit, hooks,
+Against this branch's code: `make check-fast` (svelte-check, Vitest 2690, Go vet/unit, hooks,
 tracker). Each correction and each branch of the helper was reverted in turn and `standInLines.test.ts`
-failed, then restored (the one exception is Propose Decree's error string, above). Playwright against a private server
+failed, then restored (the exceptions are the two error strings above). Playwright against a private server
 on :8161 (private database): `exchange_courtiers`, `propose_decree`, `clandestinely_liaise`,
 `host_festivity`, `make_demands`, `chronicle_histories`, `seek_answers`, `spread_rumors`,
 `spread_propaganda`. Screenshots at 375px come from a throwaway spec driving real games on a
