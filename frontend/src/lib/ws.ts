@@ -108,7 +108,6 @@ export const EventTypes = {
 	WarBattleCostPaid: 'war.battle_cost_paid',
 	WarPlayerSurrendered: 'war.player_surrendered',
 	WarAssetSeized: 'war.asset_seized',
-	WarEntryCompleted: 'war.entry_completed',
 	WarPeaceProposed: 'war.peace_proposed',
 	WarPeaceVote: 'war.peace_vote',
 	WarEnded: 'war.ended',
@@ -185,7 +184,7 @@ export const EventTypes = {
 export const WAR_EVENTS = [
 	'war.declared', 'war.player_joined', 'war.battle_cost_due',
 	'war.battle_cost_paid', 'war.player_surrendered', 'war.asset_seized',
-	'war.entry_completed', 'war.peace_proposed', 'war.peace_vote',
+	'war.peace_proposed', 'war.peace_vote',
 	'war.ended',
 ] as const;
 

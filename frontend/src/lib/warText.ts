@@ -8,6 +8,7 @@
 // "Join otto" and not "Join Side 1".
 
 import type { Plan, Player, WarStateResponse } from '$lib/api';
+import type { BattleSubmission } from '$lib/components/plans/war/BattleCostForm.svelte';
 import { parseMakeWarData } from '$lib/plans/resolutionData/make_war';
 import { playerName } from '$lib/components/plans/shared';
 
@@ -78,15 +79,35 @@ export function nameList(names: string[]): string {
 }
 
 /**
- * The opponents a late joiner on `side` owes an entry payment to: every
- * opposing participant who is fully in and hasn't surrendered. The same rule
- * the server applies (handler/plan_make_war_payments.go), so the price shown
- * is the price charged.
+ * The opponents a joiner on `side` pays against: every opposing participant who
+ * hasn't surrendered. The same rule the server applies
+ * (handler/plan_make_war_join.go), so the price shown is the price charged.
  */
-export function entryOpponents(war: WarStateResponse, side: 1 | 2): number[] {
+export function joinOpponents(war: WarStateResponse, side: 1 | 2): number[] {
 	return war.participants
-		.filter(p => p.entry_payment_complete && p.surrendered_at_row == null && p.side !== side)
+		.filter(p => p.surrendered_at_row == null && p.side !== side)
 		.map(p => p.player_id);
+}
+
+/**
+ * The line under the faint Join chips, when a war under way can't be joined right
+ * now: the row it can be, and what joining then costs. A war is joined only in the
+ * cost of battle at the start of a row (owner ruling, 2026-11-30: DECISIONS "Screen
+ * anatomy", Out-of-turn actions; RULINGS, Make War). `next_join_row` comes from the
+ * server, the same row its refusal names.
+ */
+export function joinClosedLine(war: WarStateResponse): string {
+	if (war.next_join_row != null && war.next_join_row <= war.current_row) {
+		// Its cost is being paid this row, but something comes first (a roll, a vote or a
+		// surrender claim): the same step, shut for the moment.
+		return 'You can join once what comes first this row is settled, while the cost of battle is still being paid. '
+			+ 'Joining then is that row’s cost: one payment against each opponent.';
+	}
+	if (war.next_join_row == null) {
+		return 'This war can’t be joined any more: the record has no later row for the cost of battle to fall on.';
+	}
+	return `You can join at the start of row ${war.next_join_row}, when the cost of battle is next paid. `
+		+ 'Joining then is that row’s cost: one payment against each opponent.';
 }
 
 export type JoinChoiceID = 'join1' | 'join2' | 'stay';
@@ -106,10 +127,10 @@ export interface JoinChoice {
 /**
  * The three things a player outside the war can choose, with the cost of each.
  * `begun` is whether the delay vote has closed (the plan has a row). While the
- * vote is open a join is free and puts the joiner in the vote. From the moment
- * it closes, including the rows when the war is only planned, a join owes one
- * entry payment per opponent already in. Either way a full participant then pays
- * the cost of battle each time the record advances, until the war ends.
+ * vote is open a join is free and puts the joiner in the vote. After it, a join is
+ * only possible in the cost of battle (`war.join_open`), and then it is that row's
+ * cost, paid against each opponent as the joiner joins. Either way a participant
+ * then pays the cost of battle each time the record advances, until the war ends.
  */
 export function joinChoices(
 	war: WarStateResponse,
@@ -122,16 +143,16 @@ export function joinChoices(
 	const joins = sides.map<JoinChoice>(side => {
 		const leader = sideLeader(side, leaders);
 		const against = nameList(
-			entryOpponents(war, side).map(id => playerName(players, id)),
+			joinOpponents(war, side).map(id => playerName(players, id)),
 		);
 		const after = 'Then you pay the cost of battle each time the record advances, until the war ends.';
 		let cost: string;
 		if (!begun) {
 			cost = `Joining is free while the war’s delay is still being voted, and you vote on it with the others. ${after}`;
 		} else if (against === '') {
-			cost = `Joining costs an entry payment for each opponent already in, and none are in yet. ${after}`;
+			cost = `Joining now is this row’s cost of battle, and no one is on the other side yet. ${after}`;
 		} else {
-			cost = `Joining costs an entry payment for each opponent already in, now ${against}: break one of your assets, or leverage two. ${after}`;
+			cost = `Joining now is this row’s cost of battle, paid against each opponent: now ${against}. ${after}`;
 		}
 		return {
 			id: side === 1 ? 'join1' : 'join2',
@@ -151,4 +172,27 @@ export function joinChoices(
 			cost: 'Staying out tells the table you won’t join. You can still join later, while the war lasts.',
 		},
 	];
+}
+
+/**
+ * Do a joiner's payments ask for the same thing twice: one note torn for two
+ * opponents, or one asset leveraged for two? The server refuses them
+ * (join-war is one transaction), so the button waits until each is its own.
+ */
+export function joinPaymentsClash(payments: (BattleSubmission | null)[]): boolean {
+	const notes = new Set<number>();
+	const leveraged = new Set<number>();
+	for (const s of payments) {
+		if (s?.kind !== 'battle') continue;
+		if (s.choice === 'break_asset') {
+			if (notes.has(s.marginalia_id)) return true;
+			notes.add(s.marginalia_id);
+		} else {
+			for (const id of [s.asset_id_1, s.asset_id_2]) {
+				if (leveraged.has(id)) return true;
+				leveraged.add(id);
+			}
+		}
+	}
+	return false;
 }

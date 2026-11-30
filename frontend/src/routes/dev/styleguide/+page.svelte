@@ -227,17 +227,24 @@
 	} as Plan);
 	const warUnderway = warPlan({}, [2]);
 	const warPlanned = warPlan({ id: -2, preparer_id: 1, status: 'pending', row_number: 8 }, [2, 4]);
-	// otto and Mira are on one side, Wren on the other; Mira joined late and still owes entry.
+	// otto and Mira are on one side, Wren on the other; Mira joined at row 5.
 	const warState = {
 		war_id: -1, origin_plan_id: -1, status: 'active', started_at_row: 4, ended_at_row: null,
 		end_reason: null, current_row: 6, battle_costs: [], outstanding_costs: [],
-		open_proposal: null, open_claims: [],
+		open_proposal: null, open_claims: [], join_open: true, next_join_row: 7,
 		participants: [
-			{ player_id: 3, side: 1, joined_at_row: 4, surrendered_at_row: null, entry_payment_complete: true },
-			{ player_id: 4, side: 1, joined_at_row: 5, surrendered_at_row: null, entry_payment_complete: false },
-			{ player_id: 2, side: 2, joined_at_row: 4, surrendered_at_row: null, entry_payment_complete: true },
+			{ player_id: 3, side: 1, joined_at_row: 4, surrendered_at_row: null },
+			{ player_id: 4, side: 1, joined_at_row: 5, surrendered_at_row: null },
+			{ player_id: 2, side: 2, joined_at_row: 4, surrendered_at_row: null },
 		],
 	} as unknown as WarStateResponse;
+	// The same war between steps: its cost of battle is paid, so the Join chips are faint.
+	const warBetween = { ...warState, join_open: false } as WarStateResponse;
+	// What Ash (id 1) pays with when joining.
+	const joinerAssets = [
+		sampleAsset(11, { name: 'Lady Merrow', owner_id: 1 }, NOTES),
+		sampleAsset(12, { name: 'The Old Ledger', asset_type: 'artifact', owner_id: 1 }, NOTES),
+	];
 	let warSheetOpen = $state(false);
 
 	// ── Live state for the interactive specimens ───────────────────────────
@@ -1250,10 +1257,25 @@
 		<Cell label="The war's name where no band names it (the delay vote, a claim left by a war that has just ended, two wars owing at once)">
 			<WarName plan={warUnderway} {players} />
 		</Cell>
-		<Cell label="Sides and the way in · the sides are named after their leaders; pick a chip, read the cost under it, then the main button names the commitment (this is the panel's body, as Ash)">
+		<Cell label="Sides and the way in, in the cost of battle · pick a side, pay against each opponent, and one button joins and pays (this is the panel's body, as Ash)">
 			<div class="step-col">
 				<WarStatus
 					war={warState}
+					plan={warUnderway}
+					{players}
+					assets={joinerAssets}
+					currentPlayerID={1}
+					amParticipant={false}
+					begun
+					onChanged={() => {}}
+					setError={() => {}}
+				/>
+			</div>
+		</Cell>
+		<Cell label="…and between steps · the Join chips are faint, Stay out is live, and a line names the row">
+			<div class="step-col">
+				<WarStatus
+					war={warBetween}
 					plan={warUnderway}
 					{players}
 					currentPlayerID={1}
@@ -1269,13 +1291,13 @@
 
 <WarSheet
 	plan={warSheetOpen ? warUnderway : null}
-	war={warState}
+	war={warBetween}
 	{players}
 	ctx={{} as PlanContext}
 	onClose={() => (warSheetOpen = false)}
 >
 	<WarStatus
-		war={warState}
+		war={warBetween}
 		plan={warUnderway}
 		{players}
 		currentPlayerID={1}

@@ -1,18 +1,24 @@
 <!-- BattleCostForm.svelte
   Shared cost-of-battle picker used in two places:
    - cost mode: per-row cost-of-battle (break / leverage / propose peace),
-     with optional surrender-after-payment toggle.
-   - entry mode: late-joiner war entry payment (break / leverage only).
+     with optional surrender-after-payment toggle. Its own button pays.
+   - entry mode: how a player joining a war pays against one opponent (break /
+     leverage only). Joining and paying are one action (owner, 2026-11-30), and the
+     page's button ("Join alice's side") makes it, so the form has no button: it
+     reports what is picked through `onChange` (null until it is a whole payment).
+     One form per opponent, each fixed to its opponent with `fixedOpponentID`.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
 	import type { Player, Asset } from '$lib/api';
 	import Checkbox from '$lib/components/shared/Checkbox.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { untrack } from 'svelte';
 
 	export type BattleSubmission =
 		| { kind: 'peace'; terms: string }
@@ -33,16 +39,24 @@
 		allowPeace: boolean;
 		allowSurrender: boolean;
 		submitLabel?: string;            // defaults inferred from mode/kind
-		onSubmit: (s: BattleSubmission) => Promise<void>;
+		/** Cost mode: the button's action. Unused when `onChange` is given. */
+		onSubmit?: (s: BattleSubmission) => Promise<void>;
+		/** Entry mode: the opponent this form pays against. The opponent row is not
+		 *  drawn, and the "How you pay" label names them. */
+		fixedOpponentID?: number;
+		/** Entry mode: told the payment as it stands (null while it is incomplete).
+		 *  With it the form draws no button. */
+		onChange?: (s: BattleSubmission | null) => void;
 	}
 
 	let {
 		mode, formKey, opponents, players, marginaliaAssets, unleveraged,
-		allowPeace, allowSurrender, submitLabel, onSubmit,
+		allowPeace, allowSurrender, submitLabel, onSubmit, fixedOpponentID, onChange,
 	}: Props = $props();
 
 	type Kind = 'break_asset' | 'leverage_two' | 'propose_peace';
-	let opponentID = $state<number | null>(null);
+	let pickedOpponentID = $state<number | null>(null);
+	const opponentID = $derived(fixedOpponentID ?? pickedOpponentID);
 	let kind = $state<Kind>('break_asset');
 	let marginaliaID = $state<number | null>(null);
 	let leverageIDs = $state<number[]>([]);
@@ -55,6 +69,30 @@
 		if (opponentID == null) return false;
 		if (kind === 'break_asset') return marginaliaID != null;
 		return leverageIDs.length === 2;
+	});
+
+	// What is picked, as a whole payment, or null. The one place a submission is built.
+	const current = $derived.by<BattleSubmission | null>(() => {
+		if (!submittable) return null;
+		if (kind === 'propose_peace') return { kind: 'peace', terms: peaceTerms.trim() };
+		if (kind === 'break_asset') {
+			return {
+				kind: 'battle', opponent_id: opponentID!, choice: 'break_asset',
+				marginalia_id: marginaliaID!, surrender: allowSurrender && surrender,
+			};
+		}
+		return {
+			kind: 'battle', opponent_id: opponentID!, choice: 'leverage_two',
+			asset_id_1: leverageIDs[0], asset_id_2: leverageIDs[1],
+			surrender: allowSurrender && surrender,
+		};
+	});
+
+	// `untrack`: the parent's handler reads and writes its own state, which would
+	// otherwise make this effect depend on it and run again on every write.
+	$effect(() => {
+		const s = current;
+		untrack(() => onChange?.(s));
 	});
 
 	function reset() {
@@ -70,25 +108,10 @@
 	}
 
 	async function submit() {
-		if (!submittable || busy) return;
+		if (!current || busy || !onSubmit) return;
 		busy = true;
 		try {
-			let s: BattleSubmission;
-			if (kind === 'propose_peace') {
-				s = { kind: 'peace', terms: peaceTerms.trim() };
-			} else if (kind === 'break_asset') {
-				s = {
-					kind: 'battle', opponent_id: opponentID!, choice: 'break_asset',
-					marginalia_id: marginaliaID!, surrender: allowSurrender && surrender,
-				};
-			} else {
-				s = {
-					kind: 'battle', opponent_id: opponentID!, choice: 'leverage_two',
-					asset_id_1: leverageIDs[0], asset_id_2: leverageIDs[1],
-					surrender: allowSurrender && surrender,
-				};
-			}
-			await onSubmit(s);
+			await onSubmit(current);
 			reset();
 		} finally {
 			busy = false;
@@ -97,7 +120,6 @@
 
 	const defaultLabel = $derived(
 		kind === 'propose_peace' ? 'Propose peace'
-			: mode === 'entry' ? 'Pay entry against this opponent'
 			: 'Pay cost',
 	);
 
@@ -106,17 +128,21 @@
 	);
 </script>
 
-{#if opponents.length > 0}
+{#if fixedOpponentID == null && opponents.length > 0}
 	<FormField label="Opponent">
 		<PlayerChips
 			players={opponentPlayers}
-			isActive={(p) => opponentID === p.id}
-			onSelect={(p) => (opponentID = opponentID === p.id ? null : p.id)}
+			isActive={(p) => pickedOpponentID === p.id}
+			onSelect={(p) => (pickedOpponentID = pickedOpponentID === p.id ? null : p.id)}
 		/>
 	</FormField>
 {/if}
 
-<FormField label="How you pay">
+{#snippet payLabel()}
+	How you pay{#if fixedOpponentID != null}&nbsp;against <PlayerName {players} id={fixedOpponentID} />{/if}
+{/snippet}
+
+<FormField label={payLabel}>
 	<div class="chip-row">
 		<Chip selected={kind === 'break_asset'} onclick={() => setKind('break_asset')}>Break an asset</Chip>
 		<Chip selected={kind === 'leverage_two'} onclick={() => setKind('leverage_two')}>Leverage two</Chip>
@@ -183,10 +209,12 @@
 	/>
 {/if}
 
-<button class="action-btn primary" onclick={submit}
-	disabled={busy || !submittable}>
-	{busy ? '…' : (submitLabel ?? defaultLabel)}
-</button>
+{#if !onChange}
+	<button class="action-btn primary" onclick={submit}
+		disabled={busy || !submittable}>
+		{busy ? '…' : (submitLabel ?? defaultLabel)}
+	</button>
+{/if}
 
 <style>
 	.pay-note {
