@@ -454,6 +454,33 @@ test('the host spends an earned make on a duel; a guest bound by accept_duels ca
 	await expectStatus(await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR }), 409);
 });
 
+// The table keeps one active roll per row, and a duel the festivity spawns shares
+// the festivity's row. The duel's panel is handed only its own roll: before it has
+// rolled, the festivity guest's resolved mar is not on its card, and it does not
+// stand in for the duel's result (the winner-takes-N step reads that result).
+test('a duel the festivity spawns does not show the festivity guest\'s roll before it has rolled', async ({ browser }) => {
+	const { g, planID } = await newFestivity(browser);
+	const { alice, carol } = await openPages(g, ['alice', 'carol']);
+
+	// Carol's roll resolves as a mar: it is the row's active roll for everyone.
+	await rollAndChoose(g, 'carol', planID, 'mar', { choice: 'accept_duels' }); // +1 host make
+	await expect(alice.getByText('0 of 2 taken')).toBeVisible();
+
+	// The host spends it on a duel against carol; carol accepts, and the duel
+	// spawns on this row, paused over the festivity.
+	const challenge = await act(g, 'alice', planID, 'host-choice', {
+		choice: 'challenge_duel', target_player_id: g.ids.carol, duel_type: 'arms', preparation_notes: 'The orchard gate.',
+	});
+	expect(challenge.ok(), await challenge.text()).toBeTruthy();
+	await carol.getByRole('button', { name: 'Accept challenge' }).click();
+	await expect.poll(async () => (await festivity(g, planID)).pending_duel_plan_id ?? null).not.toBeNull();
+
+	// The duel is on screen for carol (its stakes step) and no roll is drawn on it.
+	await expect(carol.getByText('The stakes', { exact: false }).first()).toBeVisible();
+	await expect(carol.getByText(/Rolled (MAR|MAKE)/i)).toHaveCount(0);
+	await expect(carol.locator('.die-tile')).toHaveCount(0);
+});
+
 test('mars the host settles herself: break_self tears her main character; a fallen-out peer rejoins broken at the end', async ({ browser }) => {
 	const { g, planID } = await newFestivity(browser);
 	// Alice's main character needs a second marginalia (so one tear doesn't
