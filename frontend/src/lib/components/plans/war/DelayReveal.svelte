@@ -10,7 +10,7 @@
 
 	let {
 		delayRevealID, currentPlayerID, amParticipant, revealParticipants,
-		currentRow, endingMode, slotSpent, players, preparerID,
+		currentRow, endingMode, slotSpent, players, preparerID, viewerSeats,
 	}: {
 		delayRevealID: number;
 		currentPlayerID: number | null;
@@ -21,6 +21,8 @@
 		slotSpent: boolean;
 		players: Player[];
 		preparerID: number;
+		/** Inside a watcher's copy: the seats the real viewer fills (see SimultaneousRevealInput). */
+		viewerSeats?: number[];
 	} = $props();
 </script>
 
@@ -37,6 +39,7 @@
 			{currentPlayerID}
 			{players}
 			participants={revealParticipants}
+			{viewerSeats}
 			prompt=""
 		/>
 	{/if}

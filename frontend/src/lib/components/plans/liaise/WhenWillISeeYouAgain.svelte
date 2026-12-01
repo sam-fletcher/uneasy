@@ -7,8 +7,8 @@
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { Plan } from '$lib/api';
-	import type { PlanContext } from '../types';
-	import { clStateOf, type Seats } from './shared';
+	import { viewerOf, type PlanContext } from '../types';
+	import { clStateOf, liaiseSeats, type Seats } from './shared';
 
 	let { ctx, plan, seats }: {
 		ctx: PlanContext;
@@ -19,6 +19,11 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const players = $derived(ctx.players);
 	const clState = $derived(clStateOf(plan));
+	// Inside a copy the ballot is the first waiting seat's, empty; the viewer's own locked face is told
+	// beside it, from the viewer's own seats (not those of the player the screen is drawn as).
+	const viewerSeats = $derived(
+		ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState).mySeats : undefined,
+	);
 </script>
 
 <div class="choices-section">
@@ -34,6 +39,7 @@
 			revealID={clState.redelayRevealID}
 			{currentPlayerID}
 			actingAs={seats.mySeats}
+			{viewerSeats}
 			{players}
 			participants={seats.participants}
 			allowZero={true}

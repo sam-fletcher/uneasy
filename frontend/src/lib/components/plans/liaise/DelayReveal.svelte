@@ -12,7 +12,7 @@
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 	import { finaleSlotSpent } from '../shared';
 	import type { Plan } from '$lib/api';
-	import type { PlanContext } from '../types';
+	import { viewerOf, type PlanContext } from '../types';
 	import { clStateOf, liaiseSeats } from './shared';
 
 	let { ctx, plan }: { ctx: PlanContext; plan: Plan } = $props();
@@ -35,6 +35,12 @@
 	);
 	const partnerMeetingPeerAsset = $derived(
 		assets.find(a => a.id === clState.partnerPeerID) ?? null,
+	);
+
+	// Inside a copy the screen is drawn as the first waiting seat, so the viewer's own seats (for their
+	// own locked ballot, beside the copy) are worked out from the viewer, not from who it is drawn as.
+	const viewerSeats = $derived(
+		ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState).mySeats : undefined,
 	);
 </script>
 
@@ -73,6 +79,7 @@
 				{currentPlayerID}
 				{players}
 				participants={seats.participants}
+				{viewerSeats}
 				prompt="Pick a die face to set the delay"
 			/>
 		{/if}
