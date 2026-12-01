@@ -217,8 +217,13 @@ describe('Propose Decree: joining the council, as a watcher sees it', () => {
 		expect(renderCouncil({ seat: RAVI, rolling: true })).not.toMatch(MIRROR);
 	});
 
-	it('is there before the debate opens too: joining is open from the start of the council', () => {
-		expect(mirrorsOf(renderCouncil({ seat: RAVI, debateStarted: false }))).toHaveLength(2);
+	// The game waits on one step at a time (RULINGS, Propose Decree): the preparer states
+	// the decree first, so no joiner's step is open, or drawn, before the debate is.
+	it('is not there before the debate opens: joining waits for the stated decree', () => {
+		expect(mirrorsOf(renderCouncil({ seat: RAVI, debateStarted: false }))).toHaveLength(0);
+		const joiner = renderCouncil({ seat: SOL, debateStarted: false });
+		expect(textOf(joiner)).not.toContain('Decline');
+		expect(textOf(joiner)).toContain('once ravi has stated the decree');
 	});
 
 	it('says when a player has nothing to leverage, so can only decline', () => {

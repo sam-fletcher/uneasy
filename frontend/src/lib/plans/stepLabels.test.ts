@@ -380,9 +380,9 @@ const CASES: Array<[string, Case[]]> = [
 	]],
 	['propose_decree', [
 		{
-			step: 'the council forming, before the debate',
+			step: 'before the debate: the preparer states the decree, alone',
 			plan: plan('propose_decree', { propose_decree: { signatory_id: 3 } }),
-			over: { acting: [PREPARER, 4] }, label: 'form the council',
+			over: { acting: [PREPARER] }, label: 'state the decree',
 		},
 		{
 			step: 'the debate, with decisions still owed',

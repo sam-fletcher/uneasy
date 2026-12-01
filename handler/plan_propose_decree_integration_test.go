@@ -663,11 +663,11 @@ func TestProposeDecree_DebateGate(t *testing.T) {
 	assert.Equal(t, final, laws[len(laws)-1].Text, "the enacted law uses the finalized text")
 }
 
-// TestProposeDecree_DraftingWaitsOnPreparerAndJoiners proves the Waiting-On bar
-// names every player who can act on a pre-roll gate in parallel: while the
-// preparer is still drafting, the eligible joiners can already join/decline, so
-// all of them appear together (not just the preparer).
-func TestProposeDecree_DraftingWaitsOnPreparerAndJoiners(t *testing.T) {
+// TestProposeDecree_JoinersWaitForTheDebate proves the game waits on one step at a
+// time (RULINGS, Propose Decree): while the preparer is still drafting, the
+// joiners are refused (409, saying why) and the bar names the preparer alone; once
+// the debate is open they owe their join/decline and the bar names them.
+func TestProposeDecree_JoinersWaitForTheDebate(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 
 	// Preparer = players[0] (rank 2); players[1] (rank 3) and players[2] (rank 4)
@@ -676,19 +676,30 @@ func TestProposeDecree_DraftingWaitsOnPreparerAndJoiners(t *testing.T) {
 	preparerID := plan.PreparerID
 	p1, p2 := h.tg.Players[1].ID, h.tg.Players[2].ID
 
-	// Drafting: the preparer AND both undecided joiners are all actionable.
-	h.assertWaitees("drafting", model.RowStatePlanResolving, preparerID, p1, p2)
+	// Drafting: the preparer alone is owed.
+	h.assertWaitees("drafting", model.RowStatePlanResolving, preparerID)
 
-	// A joiner decides while the preparer is still drafting → they drop off, the
-	// preparer and the remaining joiner stay.
+	// A joiner can neither decline nor join yet: they would be deciding on text
+	// the preparer has not stated.
 	declinePath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/decline-council"
+	joinPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/join-council"
 	code, body := h.post(1, declinePath, nil)
-	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
-	h.assertWaitees("one decided", model.RowStatePlanResolving, preparerID, p2)
+	require.Equalf(t, http.StatusConflict, code, "decline before the debate: %v", body)
+	assert.Contains(t, body["error"], "has not stated the decree")
+	asset := h.seedPeer(1, "Too early")
+	code, body = h.post(1, joinPath, map[string]any{"asset_ids": []int64{asset}})
+	require.Equalf(t, http.StatusConflict, code, "join before the debate: %v", body)
+	assert.Contains(t, body["error"], "has not stated the decree")
+	h.assertWaitees("still drafting", model.RowStatePlanResolving, preparerID)
 
-	// The preparer opens the debate → only the still-undecided joiner remains.
+	// The preparer opens the debate → both joiners owe their decision, together.
 	pdStartDebate(t, h, plan.ID)
-	h.assertWaitees("debate open", model.RowStatePlanResolving, p2)
+	h.assertWaitees("debate open", model.RowStatePlanResolving, p1, p2)
+
+	// A joiner decides → only the other stays.
+	code, body = h.post(1, declinePath, nil)
+	require.Equalf(t, http.StatusOK, code, "decline once the debate is open: %v", body)
+	h.assertWaitees("one decided", model.RowStatePlanResolving, p2)
 }
 
 // TestProposeDecree_CouncilDecisionGate proves the pre-roll council gate: while

@@ -94,6 +94,12 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
+// pdDebateNotOpenMsg is the 409 a joiner gets before the preparer has stated the
+// decree. RULINGS "Plans in general" (the game waits on one step at a time) and
+// Propose Decree: the book numbers the pre-roll, state the decree (1) then the
+// others may join (2), p.47, and a joiner leverages for or against final text.
+const pdDebateNotOpenMsg = "the preparer has not stated the decree yet: join or decline once the debate is open"
+
 // ── Join Council ──────────────────────────────────────────────────────────────
 
 // pdJoinCouncilHandler handles POST /api/plans/:planId/join-council.
@@ -186,6 +192,10 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		if slices.Contains(pd.DeclinedPlayerIDs, player.ID) {
 			respondErr(w, http.StatusConflict, "you have already declined to join the council")
+			return
+		}
+		if !pd.DebateStarted {
+			respondErr(w, http.StatusConflict, pdDebateNotOpenMsg)
 			return
 		}
 
@@ -336,6 +346,10 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		if slices.Contains(pd.DeclinedPlayerIDs, player.ID) {
 			respondErr(w, http.StatusConflict, "you have already declined to join the council")
+			return
+		}
+		if !pd.DebateStarted {
+			respondErr(w, http.StatusConflict, pdDebateNotOpenMsg)
 			return
 		}
 
