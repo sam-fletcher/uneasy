@@ -9,6 +9,13 @@ UPDATE games SET facilitator_id = $1 WHERE id = $2;
 -- name: GetGameByID :one
 SELECT * FROM games WHERE id = $1;
 
+-- name: LockGameForTurnEnd :one
+-- Reads the game under its row lock, held until the transaction ends. A step-5
+-- call (prepare-plan, refresh-assets) takes it first, then re-checks the holder
+-- and the row state, so two of them from one holder run one after the other: the
+-- second sees what the first committed. Plain GetGameByID takes no lock.
+SELECT * FROM games WHERE id = $1 FOR UPDATE;
+
 -- name: ListGamesByIDs :many
 -- The batched form of GetGameByID, for the profile page's table list — which
 -- needs the full game row per table (ComputeWaitState dispatches on phase and

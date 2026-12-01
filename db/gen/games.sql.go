@@ -206,6 +206,36 @@ func (q *Queries) ListGamesNeedingNotificationReconcile(ctx context.Context) ([]
 	return items, nil
 }
 
+const lockGameForTurnEnd = `-- name: LockGameForTurnEnd :one
+SELECT id, join_code, created_at, facilitator_id, phase, current_row, focus_player_id, ending_mode, dummy_token_mode, prologue_ranking_step, shake_up_category, shake_up_step, throne_established, ending_vote_open FROM games WHERE id = $1 FOR UPDATE
+`
+
+// Reads the game under its row lock, held until the transaction ends. A step-5
+// call (prepare-plan, refresh-assets) takes it first, then re-checks the holder
+// and the row state, so two of them from one holder run one after the other: the
+// second sees what the first committed. Plain GetGameByID takes no lock.
+func (q *Queries) LockGameForTurnEnd(ctx context.Context, id int64) (Game, error) {
+	row := q.db.QueryRow(ctx, lockGameForTurnEnd, id)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.JoinCode,
+		&i.CreatedAt,
+		&i.FacilitatorID,
+		&i.Phase,
+		&i.CurrentRow,
+		&i.FocusPlayerID,
+		&i.EndingMode,
+		&i.DummyTokenMode,
+		&i.PrologueRankingStep,
+		&i.ShakeUpCategory,
+		&i.ShakeUpStep,
+		&i.ThroneEstablished,
+		&i.EndingVoteOpen,
+	)
+	return i, err
+}
+
 const moveFocusPlayer = `-- name: MoveFocusPlayer :execrows
 UPDATE games SET focus_player_id = $1
 WHERE id = $2 AND focus_player_id = $3

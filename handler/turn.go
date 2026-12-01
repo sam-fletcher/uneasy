@@ -370,14 +370,23 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// One UPDATE ... RETURNING for every asset (was an UPDATE plus a
 		// re-read per asset). An empty list refreshes nothing, and skips the
 		// statement.
+		// The refresh and the focus pass commit together (commitStepFive): a second
+		// step-5 call from the same holder is refused rather than refreshing too.
 		var refreshed []dbgen.Asset
-		if len(body.AssetIDs) > 0 {
-			var err error
-			refreshed, err = s.Q.RefreshAssetsByIDs(ctx, body.AssetIDs)
-			if err != nil {
-				respondInternalErr(w, r, "could not refresh assets", err)
-				return
+		pass, err := commitStepFive(r, s, game, player, func(q *dbgen.Queries) (bool, error) {
+			if len(body.AssetIDs) == 0 {
+				return true, nil
 			}
+			var rErr error
+			refreshed, rErr = q.RefreshAssetsByIDs(ctx, body.AssetIDs)
+			if rErr != nil {
+				return false, fmt.Errorf("could not refresh assets: %w", rErr)
+			}
+			return true, nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
 		}
 
 		h, hasHub := manager.Get(game.ID)
@@ -395,8 +404,10 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// primary action has already committed, so a failure here is logged
 		// and recovered via the manual /pass-focus endpoint rather than
 		// failing the request.
-		if err := autoPassFocus(r, s, manager, game); err != nil {
-			loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after refresh-assets", "err", err)
+		if pass != nil {
+			if err := finishFocusPass(r, s, manager, game, pass.next, pass.skipped); err != nil {
+				loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after refresh-assets", "err", err)
+			}
 		}
 
 		respond(w, http.StatusOK, map[string]any{"refreshed": body.AssetIDs})
@@ -456,7 +467,23 @@ func autoPassFocus(r *http.Request, s *db.Store, manager *hub.Manager, game *dbg
 			"auto pass-focus: the marker had already moved; nothing to do", "game_id", game.ID)
 		return nil
 	}
+	return finishFocusPass(r, s, manager, game, next, skipped)
+}
 
+// finishFocusPass is the rest of a pass once the marker has moved from game's
+// holder to next: the focus broadcast, the pass's log line, then the row advance.
+// game still names the old holder. autoPassFocus calls it after its own move; a
+// step-5 call calls it after commitStepFive has moved the marker inside its
+// transaction, once that transaction has committed.
+func finishFocusPass(
+	r *http.Request,
+	s *db.Store,
+	manager *hub.Manager,
+	game *dbgen.Game,
+	next *dbgen.Player,
+	skipped []int64,
+) error {
+	ctx := r.Context()
 	h, hasHub := manager.Get(game.ID)
 	if hasHub {
 		h.BroadcastEvent(model.EventFocusChanged, model.FocusChangedPayload{
@@ -519,7 +546,7 @@ func autoPassFocus(r *http.Request, s *db.Store, manager *hub.Manager, game *dbg
 // turn and all open from this list and no other:
 //
 //   - PreparePlan and RefreshAssets, the step-5 action itself, which pass the marker
-//     for the player (autoPassFocus);
+//     for the player (commitStepFive, which re-checks this list under the row lock);
 //   - PassFocus, the recovery for when that automatic pass failed, which happens
 //     from this same state.
 //
@@ -549,9 +576,9 @@ const stepFiveClosedMessage = "you can only prepare a plan or refresh assets onc
 // advance the row, under a plan that is still resolving, a roll, a battle cost or a
 // surrender claim. closedMessage is what the refusal says.
 //
-// Still a read outside a transaction: it keeps out a call made from the wrong
-// state, not two calls made at once. The conditional focus move (MoveFocusPlayer)
-// is what stops those.
+// Still a read outside a transaction, and so it keeps out a call made from the wrong
+// state, not two calls made at once. The step-5 routes re-check the same states under
+// the game's row lock in commitStepFive, which is what stops two of those.
 func requireTurnEndOpen(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -569,6 +596,88 @@ func requireTurnEndOpen(
 		return false
 	}
 	return true
+}
+
+// turnPass is a step-5 call's pass of the focus marker. commitStepFive moves the
+// marker inside its transaction and returns this; the caller makes the rest of the
+// pass (finishFocusPass) once the transaction has committed.
+type turnPass struct {
+	next    *dbgen.Player
+	skipped []int64
+}
+
+// commitStepFive runs a step-5 action's write (write: the new plan, the refreshed
+// assets) and its focus pass in one transaction. It returns the pass for the caller
+// to finish once the transaction has committed, or nil when write holds the turn open
+// (a plan still waiting on its delay reveal does not pass the marker).
+//
+// Two step-5 calls from one holder each pass the route's row-state gate on their own
+// read, before either writes, so the gate alone lets both through. This is what stops
+// the second: it takes the game's row lock and re-checks the holder and the row state
+// under it. It waits for the first call to commit and is then refused, with nothing
+// written. The conditional move is the last check: a call that still finds the marker
+// elsewhere rolls its write back.
+//
+// Nothing here posts to the log or broadcasts, so a refused call leaves none of it
+// behind. The caller makes those for the call that commits.
+func commitStepFive(
+	r *http.Request,
+	s *db.Store,
+	game *dbgen.Game,
+	player *dbgen.Player,
+	write func(q *dbgen.Queries) (passes bool, err error),
+) (*turnPass, error) {
+	ctx := r.Context()
+	var pass *turnPass
+	err := s.InTx(ctx, func(q *dbgen.Queries) error {
+		locked, err := q.LockGameForTurnEnd(ctx, game.ID)
+		if err != nil {
+			return fmt.Errorf("could not lock the game: %w", err)
+		}
+		if locked.Phase != model.PhaseMainEvent {
+			return httpErr(http.StatusConflict, "game is not in the main event phase")
+		}
+		if locked.FocusPlayerID == nil || *locked.FocusPlayerID != player.ID {
+			return httpErr(http.StatusConflict, "the focus marker has already moved")
+		}
+		rs, err := ComputeRowState(ctx, q, game.ID)
+		if err != nil {
+			return fmt.Errorf("could not read the row state: %w", err)
+		}
+		if !slices.Contains(passFocusOpenStates, rs.Kind) {
+			return httpErr(http.StatusConflict, stepFiveClosedMessage)
+		}
+
+		passes, err := write(q)
+		if err != nil {
+			return err
+		}
+		if !passes {
+			return nil
+		}
+
+		next, skipped, err := nextFocusPlayer(r, q, game.ID, player.ID)
+		if err != nil {
+			return fmt.Errorf("determine next focus player: %w", err)
+		}
+		moved, err := q.MoveFocusPlayer(ctx, dbgen.MoveFocusPlayerParams{
+			ID:           game.ID,
+			FromPlayerID: locked.FocusPlayerID,
+			ToPlayerID:   new(next.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("update focus player: %w", err)
+		}
+		if moved == 0 {
+			return httpErr(http.StatusConflict, "the focus marker has already moved")
+		}
+		pass = &turnPass{next: next, skipped: skipped}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pass, nil
 }
 
 // requirePassFocusOpen writes the refusal and returns false when the caller may
