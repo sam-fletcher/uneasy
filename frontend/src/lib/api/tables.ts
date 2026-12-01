@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 import type {
-	Game, Player, GamePhase, ToneTopic, ToneTopicStatus, Ranking, Law, Rumor, Treaty,
+	Game, Player, GamePhase, ToneTopic, ToneTopicStatus, Ranking, ProjectedRankings, Law, Rumor, Treaty,
 	PlayerActivity, LawsRumorsSeen, PlanType,
 } from './types';
 
@@ -82,6 +82,9 @@ export function getGameState(id: string | number): Promise<{
 	players: Player[];
 	tone_topics?: ToneTopic[];
 	rankings?: Ranking[];
+	/** The After board for the Rankings sheet. Absent when that read failed
+	 *  (keep what you had); null when no update is ahead. */
+	projected_rankings?: ProjectedRankings | null;
 	laws?: Law[];
 	/** Agreed peace terms, shown under the laws. Best-effort server-side. */
 	treaties?: Treaty[];
@@ -158,7 +161,13 @@ export function addToneTopic(
 
 // ── Rankings ─────────────────────────────────────────────────────────────────
 
-export function getRankings(gameID: string | number): Promise<{ rankings: Ranking[] }> {
+/** The current board and, while a ranking update is ahead, the board it leaves.
+ *  `projected_rankings` is absent from a server that predates it: read that as
+ *  no update ahead. */
+export function getRankings(gameID: string | number): Promise<{
+	rankings: Ranking[];
+	projected_rankings?: ProjectedRankings | null;
+}> {
 	return apiFetch(`/tables/${gameID}/rankings`);
 }
 

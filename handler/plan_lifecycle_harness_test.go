@@ -111,6 +111,7 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 	// query-budget tests (query_budget_integration_test.go).
 	r.Get("/api/tables/{id}/plan-eligibility", PlanEligibility(store))
 	r.Get("/api/tables/{id}/state", GetGameState(store))
+	r.Get("/api/tables/{id}/rankings", GetRankings(store))
 	r.Get("/api/tables/{id}/wars", ListWars(store))
 	// The Laws tab's list and its seen marker — treaties ride with them.
 	r.Get("/api/tables/{id}/laws", ListLaws(store))

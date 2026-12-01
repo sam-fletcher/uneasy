@@ -15,6 +15,7 @@ package handler
 
 import (
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/model"
 )
 
@@ -207,4 +208,91 @@ func (p *rankingProjection) Mark(playerID int64, planType model.PlanType, cat mo
 		return rankMarkNone, 0
 	}
 	return rankMarkFor(p.realPlace(cat, current), p.realPlace(cat, without), p.realPlace(cat, with))
+}
+
+// ── The projected board, as every player is sent it ──────────────────────────
+//
+// The Rankings sheet's "After row N" board. It depends only on the plans
+// already prepared, so it is game-wide: every seat gets the same answer, sent
+// beside the current rankings (GET /state and GET /rankings) and not through
+// plan-eligibility, which answers only for the focus player.
+
+// rankMove is one player's move on one track at the next update, counted
+// against the board as it stands now. Places are among the real players
+// (realPlace), so a climb over a dummy is one place. A player who holds has no
+// move: the After board marks only who moves.
+type rankMove struct {
+	PlayerID int64                 `json:"player_id"`
+	Category model.RankingCategory `json:"category"`
+	// Mark is rankMarkUp or rankMarkDown; Shift is how many places (2 or more
+	// draws the double arrow).
+	Mark  rankMark `json:"mark"`
+	Shift int16    `json:"shift"`
+}
+
+// projectedBoard is the board the next update leaves, with who moves.
+type projectedBoard struct {
+	AfterRow int16           `json:"after_row"`
+	Rankings []dbgen.Ranking `json:"rankings"`
+	Moves    []rankMove      `json:"moves"`
+}
+
+// Board is the projection in the shape the client draws.
+func (p *rankingProjection) Board() *projectedBoard {
+	moves := []rankMove{} // never nil: the client reads an array
+	for _, cat := range rankingCategoryOrder {
+		for i, pid := range p.layout[cat] {
+			if pid == nil {
+				continue
+			}
+			after := rankIn(p.without, cat, *pid)
+			if after == 0 {
+				continue
+			}
+			mark, shift := rankMarkFor(p.realPlace(cat, int16(i+1)), p.realPlace(cat, after), p.realPlace(cat, after))
+			if mark == rankMarkNone {
+				continue
+			}
+			moves = append(moves, rankMove{PlayerID: *pid, Category: cat, Mark: mark, Shift: shift})
+		}
+	}
+	return &projectedBoard{AfterRow: p.AfterRow, Rankings: p.Rankings(), Moves: moves}
+}
+
+// updateAhead reports whether the Rankings sheet may offer an After board:
+// from the Prologue's closing (every track is set) until row 13. Callers use it
+// to decide whether to READ the plan tokens at all, so it carries both tests: the
+// phase keeps a lobby or a half-ranked Prologue from projecting a board nobody
+// can see yet, and nextRankingUpdate says no update is ahead from row 13, where
+// the token read would be wasted.
+func updateAhead(game dbgen.Game) bool {
+	switch game.Phase {
+	case model.PhasePrologue:
+		if game.PrologueRankingStep == nil || *game.PrologueRankingStep != gamepkg.PrologueStepClosing {
+			return false
+		}
+	case model.PhaseMainEvent:
+	case model.PhaseLobby, model.PhaseShakeUp, model.PhaseEnded:
+		return false
+	default:
+		return false
+	}
+	_, ahead := nextRankingUpdate(game.CurrentRow)
+	return ahead
+}
+
+// projectedBoardFor is the board the next update leaves, or nil when none is
+// ahead (before the closing, from row 13, in the Shake-Up and after the game).
+// Pure over the rows it is given, so GET /state, which already holds the
+// rankings, adds one token read and no more.
+func projectedBoardFor(game dbgen.Game, rankings []dbgen.Ranking, tokens []dbgen.PlanToken) *projectedBoard {
+	if !updateAhead(game) {
+		return nil
+	}
+	p := newRankingProjection(
+		&eligibilityBoard{gameID: game.ID, tokens: tokens, rankings: rankings}, game.CurrentRow)
+	if p == nil {
+		return nil
+	}
+	return p.Board()
 }

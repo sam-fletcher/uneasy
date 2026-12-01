@@ -3,19 +3,22 @@ import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '$lib/ws';
 import { breakableAssets } from '$lib/components/plans/shared';
 import { atRiskCountByPlayer } from '$lib/tableHeader';
+import { createLatestWins } from '$lib/projectedRankings';
 import {
-	getActiveRollForGame, getPlan, getRoll,
-	type ActiveRollPayload, type DiceRoll, type DiceRollDie, type Plan, type RecordRow,
+	getActiveRollForGame, getPlan, getRoll, getRankings,
+	type ActiveRollPayload, type ProjectedRankings, type DiceRoll, type DiceRollDie, type Plan, type RecordRow,
 } from '$lib/api';
 
-// Only getPlan, getRoll and getActiveRollForGame are stubbed; the rest of the
+// Only getPlan, getRoll, getRankings and getActiveRollForGame are stubbed; the rest of the
 // client is never reached by these tests.
 vi.mock('$lib/api', async importOriginal => ({
 	...(await importOriginal<typeof import('$lib/api')>()),
 	getPlan: vi.fn(),
 	getRoll: vi.fn(),
 	getActiveRollForGame: vi.fn(),
+	getRankings: vi.fn(),
 }));
+const getRankingsMock = vi.mocked(getRankings);
 const getPlanMock = vi.mocked(getPlan);
 const getRollMock = vi.mocked(getRoll);
 const getActiveRollMock = vi.mocked(getActiveRollForGame);
@@ -26,6 +29,8 @@ beforeEach(() => {
 	getRollMock.mockRejectedValue(new Error('unstubbed'));
 	getActiveRollMock.mockReset();
 	getActiveRollMock.mockRejectedValue(new Error('unstubbed'));
+	getRankingsMock.mockReset();
+	getRankingsMock.mockRejectedValue(new Error('unstubbed'));
 });
 
 // Minimal Plan factory — only the fields the record-sync logic reads.
@@ -61,6 +66,8 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		recordRows: emptyRows(),
 		preparePlanDraft: { foo: 'bar' },
 		toneWrites: new Map(),
+		projectedRankings: null,
+		projectedGuard: createLatestWins(),
 		...over,
 	} as unknown as WSContext;
 }
@@ -883,5 +890,101 @@ describe('active roll fetch ordering', () => {
 			expect(getRollMock).toHaveBeenCalledTimes(1);
 			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
 		});
+	});
+});
+
+// ── The Rankings sheet's After board ─────────────────────────────────────────
+// The server computes it from the plans already prepared, so the handlers ask
+// again on every event that changes them, and a response only applies while it
+// is the latest asked for.
+
+describe('the projected rankings board', () => {
+	const board = (afterRow: number, tag: number): ProjectedRankings => ({
+		after_row: afterRow,
+		rankings: [{ id: tag, game_id: 1, player_id: tag, category: 'power', rank: 1 }],
+		moves: [],
+	});
+	const answer = (projected?: ProjectedRankings | null) =>
+		({ rankings: [], projected_rankings: projected }) as Awaited<ReturnType<typeof getRankings>>;
+	const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+	it('is refetched when a plan is prepared, so every seat sees the new board', async () => {
+		const ctx = makeCtx();
+		getRankingsMock.mockResolvedValue(answer(board(4, 1)));
+		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 42 }) } });
+		await settle();
+		expect(ctx.projectedRankings).toEqual(board(4, 1));
+	});
+
+	it('is refetched when an update lands and when the row advances', async () => {
+		const ctx = makeCtx();
+		getRankingsMock.mockResolvedValue(answer(board(8, 2)));
+		handleWSMessage(ctx, { type: EventTypes.RankingsUpdated, payload: { rankings: [] } });
+		await settle();
+		expect(ctx.projectedRankings?.after_row).toBe(8);
+
+		getRankingsMock.mockResolvedValue(answer(null));
+		handleWSMessage(ctx, { type: EventTypes.RowAdvanced, payload: { row_number: 13 } });
+		await settle();
+		expect(ctx.projectedRankings, 'row 13: no update ahead, the chips go').toBeNull();
+	});
+
+	it('is refetched when a plan falls through, and for no other result', async () => {
+		const ctx = makeCtx();
+		getRankingsMock.mockResolvedValue(answer(board(4, 3)));
+		getPlanMock.mockResolvedValue({ plan: makePlan() } as Awaited<ReturnType<typeof getPlan>>);
+		handleWSMessage(ctx, { type: EventTypes.PlanResolved, payload: { plan_id: 1, result: 'make' } });
+		await settle();
+		expect(getRankingsMock).not.toHaveBeenCalled();
+		handleWSMessage(ctx, { type: EventTypes.PlanResolved, payload: { plan_id: 1, result: 'cancelled' } });
+		await settle();
+		expect(ctx.projectedRankings).toEqual(board(4, 3));
+	});
+
+	it('a slow answer that lands after a newer one does not put the old board back', async () => {
+		const ctx = makeCtx();
+		let releaseOld!: (v: Awaited<ReturnType<typeof getRankings>>) => void;
+		getRankingsMock.mockReturnValueOnce(new Promise(r => { releaseOld = r; }));
+		getRankingsMock.mockResolvedValueOnce(answer(board(4, 20)));
+
+		// Two players prepare in quick succession: the first request is slow.
+		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 1 }) } });
+		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 2 }) } });
+		await settle();
+		expect(ctx.projectedRankings).toEqual(board(4, 20));
+
+		releaseOld(answer(board(4, 10)));
+		await settle();
+		expect(ctx.projectedRankings, 'the stale answer is dropped').toEqual(board(4, 20));
+	});
+
+	it('is refetched when the Prologue reaches its closing, so the chips are there when the sheet first opens', async () => {
+		const ctx = makeCtx({ game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' } } as Partial<WSContext>);
+		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
+		// The step events also announce themselves on window, which node lacks.
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+
+		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'declare_power' } });
+		await settle();
+		expect(getRankingsMock, 'no podium before the closing, so nothing to fetch').not.toHaveBeenCalled();
+
+		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'closing' } });
+		await settle();
+		expect(ctx.game?.prologue_ranking_step).toBe('closing');
+		expect(ctx.projectedRankings).toEqual(board(4, 7));
+		vi.unstubAllGlobals();
+	});
+
+	it('an answer without the field (an older server) or a failed fetch changes nothing', async () => {
+		const ctx = makeCtx({ projectedRankings: board(4, 5) } as Partial<WSContext>);
+		getRankingsMock.mockResolvedValueOnce(answer(undefined));
+		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 1 }) } });
+		await settle();
+		expect(ctx.projectedRankings).toEqual(board(4, 5));
+
+		getRankingsMock.mockRejectedValueOnce(new Error('offline'));
+		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 2 }) } });
+		await settle();
+		expect(ctx.projectedRankings).toEqual(board(4, 5));
 	});
 });

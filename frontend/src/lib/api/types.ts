@@ -168,6 +168,26 @@ export interface Ranking {
 	rank: number;
 }
 
+/** One player's move on one track at the next ranking update, against the board
+ *  as it stands. Places count among real players only, so a climb over a dummy
+ *  is one. A player who holds is not listed. */
+export interface RankMove {
+	player_id: number;
+	category: RankingCategory;
+	mark: 'up' | 'down';
+	/** Places; 2 or more draws the double arrow. */
+	shift: number;
+}
+
+/** The board the next ranking update leaves, from the plans already prepared.
+ *  Game-wide: every seat is sent the same one, beside the current rankings.
+ *  Null (or absent, from a server that predates it) once no update is ahead. */
+export interface ProjectedRankings {
+	after_row: number;
+	rankings: Ranking[];
+	moves: RankMove[];
+}
+
 export interface Marginalium {
 	id: number;
 	asset_id: number;

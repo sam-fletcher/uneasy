@@ -4,15 +4,16 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '$lib/ws';
-import { getRoll, listBankedDice, getVisibleSecrets, getPlan, listPlans, listPlanTokens } from '$lib/api';
+import { getRoll, listBankedDice, getVisibleSecrets, getPlan, listPlans, listPlanTokens, getRankings } from '$lib/api';
 import type {
 	Game, Player, PresenceMember, ToneTopic, Ranking, Asset, Marginalium,
 	Law, Rumor, Treaty, Secret, ChatPost, SceneEntry, RecordRow, RowState, Scene,
 	ScenePeerView, SceneSetupDraft, PreparePlanDraft, DiceRoll, DiceRollDie,
-	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload,
+	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload, ProjectedRankings,
 } from '$lib/api';
 import { appendLivePost, type ChatFeedContext } from '$lib/chatFeed';
 import { acceptToneEcho, type ToneWrite } from '$lib/toneWrites';
+import { adoptProjected, type LatestWins } from '$lib/projectedRankings';
 
 /**
  * Mutable view of the table page's WS-synced state. Each property is backed
@@ -31,6 +32,10 @@ export interface WSContext {
 	 *  another player's edit; the payload carries no originating player id. */
 	readonly toneWrites: Map<number, ToneWrite>;
 	rankings: Ranking[];
+	/** The Rankings sheet's After board; null while no update is ahead. Written
+	 *  here and by the page's resync, both through `projectedGuard`. */
+	projectedRankings: ProjectedRankings | null;
+	readonly projectedGuard: LatestWins;
 	assets: Asset[];
 	laws: Law[];
 	treaties: Treaty[];
@@ -141,6 +146,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			ctx.rankings = msg.payload.rankings as Ranking[];
 			// A ranking update may clear plan tokens for a full category.
 			refreshPlanTokens(ctx);
+			// And the next update's board is then a different one.
+			refreshProjectedRankings(ctx);
 			break;
 		}
 		case EventTypes.FocusChanged: {
@@ -157,6 +164,9 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.RowAdvanced: {
 			const newRow = msg.payload.row_number as number;
 			if (ctx.game) ctx.game = { ...ctx.game, current_row: newRow };
+			// The update ahead is the next line from the new row, and from row 13
+			// there is none.
+			refreshProjectedRankings(ctx);
 			// Chat is now a single continuous game-wide feed; no reset needed.
 			break;
 		}
@@ -433,6 +443,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			upsertPlanIntoRecord(ctx, prepared);
 			// Preparing places a token; refresh the pips for every viewer.
 			refreshPlanTokens(ctx);
+			// The token moves the board the next update leaves.
+			refreshProjectedRankings(ctx);
 			// A secret Spread Rumors prep stashes the rumor text as a hidden
 			// Secret on the preparer's asset (not broadcast, to avoid leaking the
 			// text). Refetch visible secrets so the preparer sees their new note;
@@ -464,6 +476,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// Drop any refetch still in flight — it predates this event — and
 			// take a fresh snapshot, since the patch below only knows the status.
 			refreshPlan(ctx, plan_id);
+			// A plan that fell through (a war's delay reveal landing past the record)
+			// gives its token back, so the next update's board moves again. Any
+			// other result leaves the tokens as they were.
+			if (result === 'cancelled') refreshProjectedRankings(ctx);
 			// The backend stores status 'resolved' (MarkPlanResolved); mirror
 			// that exactly so live state matches a reload and every 'resolved'
 			// check across the UI (chip styling, scene prompts, demand/war
@@ -679,6 +695,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			if (msg.type === EventTypes.PrologueRankingStepChanged && ctx.game) {
 				const step = (msg.payload as { step: string }).step;
 				ctx.game = { ...ctx.game, prologue_ranking_step: step ? (step as Game['prologue_ranking_step']) : null };
+				// The closing is when every track is set and the podium appears. Ask
+				// for the After board now, so the chips are there when the sheet
+				// first opens and don't arrive after it and push the board down.
+				if (step === 'closing') refreshProjectedRankings(ctx);
 			}
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
@@ -720,6 +740,22 @@ function refreshPlanTokens(ctx: WSContext) {
 	listPlanTokens(ctx.gameID)
 		.then(d => { ctx.planTokens = d.tokens; })
 		.catch(() => { /* ignore — resync keeps us in sync */ });
+}
+
+/**
+ * Re-fetch the board the next ranking update leaves (the Rankings sheet's After
+ * chip). The server computes it from the plans already prepared, the same for
+ * every seat, so any event that adds or clears a token, or moves the row or the
+ * rankings, asks again rather than patching. A response applies only while it is
+ * still the latest request ($lib/projectedRankings), and one that lacks the field
+ * (a server older than this client) changes nothing. Best-effort: a failed fetch
+ * leaves the old board until the next event or resync.
+ */
+export function refreshProjectedRankings(ctx: WSContext) {
+	const seq = ctx.projectedGuard.next();
+	getRankings(ctx.gameID).then(d => {
+		adoptProjected(ctx.projectedGuard, seq, d.projected_rankings, board => { ctx.projectedRankings = board; });
+	}).catch(() => { /* the next event or resync refills it */ });
 }
 
 // Latest-wins guard for single-plan refetches. A fetch answers with the plan as

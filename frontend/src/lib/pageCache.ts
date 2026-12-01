@@ -14,7 +14,7 @@
 // has a WebSocket that repairs anything stale within a second of connecting.
 
 import type {
-	Game, Player, ToneTopic, Ranking, Asset,
+	Game, Player, ToneTopic, Ranking, ProjectedRankings, Asset,
 	Law, Rumor, Treaty, ChatPost, RecordRow, PresenceMember, PlayerActivity,
 	DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
 	Plan, PlanToken, Secret, Scene, ScenePeerView, RowState, MyTable, Account,
@@ -42,6 +42,7 @@ export interface TableSnapshot {
 	players: Player[];
 	toneTopics: ToneTopic[];
 	rankings: Ranking[];
+	projectedRankings: ProjectedRankings | null;
 	assets: Asset[];
 	laws: Law[];
 	treaties: Treaty[];

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/model"
 )
 
@@ -204,4 +205,94 @@ func TestRankMarkShift_SkipsDummies(t *testing.T) {
 		assert.Equal(t, rankMarkUp, mark)
 		assert.EqualValues(t, 2, shift)
 	})
+}
+
+// The After board lists who moves, counted against the board as it stands, and
+// holds no "="; a player who stays put is not listed at all.
+func TestProjectedBoard_Moves(t *testing.T) {
+	board := mockProjection(6).Board()
+	assert.EqualValues(t, 8, board.AfterRow)
+	// Alice falls a place on Knowledge and Bob climbs past her: the only moves.
+	assert.ElementsMatch(t, []rankMove{
+		{PlayerID: mockAlice, Category: model.CategoryKnowledge, Mark: rankMarkDown, Shift: 1},
+		{PlayerID: mockBob, Category: model.CategoryKnowledge, Mark: rankMarkUp, Shift: 1},
+	}, board.Moves)
+}
+
+// With nobody slated to move, the list is empty but never nil: the client reads
+// an array, and JSON null would read as "no update ahead".
+func TestProjectedBoard_NoMovesIsEmptyNotNil(t *testing.T) {
+	p := newRankingProjection(&eligibilityBoard{gameID: 1, rankings: mockRankings()}, 2)
+	require.NotNil(t, p)
+	board := p.Board()
+	assert.NotNil(t, board.Moves)
+	assert.Empty(t, board.Moves)
+	assert.Len(t, board.Rankings, 15)
+}
+
+// A climb across a dummy is one place, the same count the plan page's marks use.
+func TestProjectedBoard_MovesSkipDummies(t *testing.T) {
+	const a, b, c, d int64 = 1, 2, 3, 4
+	var rankings []dbgen.Ranking
+	for _, cat := range rankingCategoryOrder {
+		for rank, pid := range map[int16]int64{1: a, 2: b, 4: c, 5: d} { // a dummy at 3
+			rankings = append(rankings, dbgen.Ranking{GameID: 1, Category: cat, Rank: rank, PlayerID: new(pid)})
+		}
+		rankings = append(rankings, dbgen.Ranking{GameID: 1, Category: cat, Rank: 3})
+	}
+	// c holds a token on Make War, so at the update it swaps past the dummy and b.
+	p := newRankingProjection(&eligibilityBoard{
+		gameID: 1, rankings: rankings,
+		tokens: []dbgen.PlanToken{{ID: 1, PlanType: model.PlanMakeWar, PlayerID: c}},
+	}, 2)
+	require.NotNil(t, p)
+	var power []rankMove
+	for _, m := range p.Board().Moves {
+		if m.Category == model.CategoryPower {
+			power = append(power, m)
+		}
+	}
+	assert.ElementsMatch(t, []rankMove{
+		{PlayerID: c, Category: model.CategoryPower, Mark: rankMarkUp, Shift: 1},
+		{PlayerID: b, Category: model.CategoryPower, Mark: rankMarkDown, Shift: 1},
+	}, power, "rank numbers differ by two, but only one real player is passed")
+}
+
+// The sheet offers an After board from the Prologue's closing to row 12, and
+// from nowhere else.
+func TestProjectedBoardFor_WhenAnUpdateIsAhead(t *testing.T) {
+	closing := gamepkg.PrologueStepClosing
+	choosing := gamepkg.PrologueStepDeclarePower
+	game := func(phase model.GamePhase, row int16, step *string) dbgen.Game {
+		return dbgen.Game{ID: 1, Phase: phase, CurrentRow: row, PrologueRankingStep: step}
+	}
+	rk, tk := mockRankings(), mockTokens()
+
+	assert.Nil(t, projectedBoardFor(game(model.PhaseLobby, 0, nil), rk, tk))
+	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, &choosing), rk, tk), "no podium before the closing")
+	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, nil), rk, tk))
+
+	atClosing := projectedBoardFor(game(model.PhasePrologue, 0, &closing), rk, tk)
+	require.NotNil(t, atClosing, "the closing is when the board is first set")
+	assert.EqualValues(t, 4, atClosing.AfterRow)
+
+	for _, row := range []int16{1, 4, 5, 8, 9, 12} {
+		assert.NotNil(t, projectedBoardFor(game(model.PhaseMainEvent, row, nil), rk, tk), "row %d", row)
+	}
+	assert.Nil(t, projectedBoardFor(game(model.PhaseMainEvent, 13, nil), rk, tk), "row 13: no update ahead")
+	assert.Nil(t, projectedBoardFor(game(model.PhaseShakeUp, 14, nil), rk, tk))
+	assert.Nil(t, projectedBoardFor(game(model.PhaseEnded, 14, nil), rk, tk))
+}
+
+// Callers read the plan tokens only when updateAhead says so, so it must be false
+// from row 13: a main-event table there would pay for a read whose answer is nil.
+func TestUpdateAhead_NotFromRow13(t *testing.T) {
+	closing := gamepkg.PrologueStepClosing
+	main := func(row int16) dbgen.Game { return dbgen.Game{Phase: model.PhaseMainEvent, CurrentRow: row} }
+	for _, row := range []int16{1, 4, 5, 12} {
+		assert.True(t, updateAhead(main(row)), "row %d", row)
+	}
+	assert.False(t, updateAhead(main(13)), "row 13: no update ahead, so no token read")
+	assert.True(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue, PrologueRankingStep: &closing}))
+	assert.False(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue}))
 }
