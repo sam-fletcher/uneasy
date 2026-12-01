@@ -4,7 +4,7 @@ import { E2E } from './baseUrl';
 
 // The profile page's table list: three groups under small headings, each table
 // a tappable row that says the table's own title and who is there. What the
-// rows show (titles, clocks, "N new") is pinned for the markup by
+// rows show (titles, clocks, "N unread") is pinned for the markup by
 // TableRow.test.ts; this spec checks the same page against a real server, with
 // real games in each state, and that the row still behaves as a row (the whole
 // of it opens the table, the bell beside it does not).
@@ -123,7 +123,7 @@ test('a row says the table\'s title and its players, and shows no join code', as
   await expect(page.getByText(done.joinCode)).toHaveCount(0);
 });
 
-test('unread chat shows as "N new" on the row it belongs to, and no other', async ({ page, browser }) => {
+test('unread chat shows as "N unread" on the row it belongs to, and no other', async ({ page, browser }) => {
   const { me, other } = names();
   const { mine, theirs } = await openProfile(page, me, other);
 
@@ -136,8 +136,8 @@ test('unread chat shows as "N new" on the row it belongs to, and no other', asyn
   await otherCtx.close();
 
   await page.reload();
-  await expect(page.locator(`a[href="/table/${mine.id}"]`)).toContainText('2 new');
-  await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+ new/);
+  await expect(page.locator(`a[href="/table/${mine.id}"]`)).toContainText('2 unread');
+  await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+ unread/);
 });
 
 test('the whole row opens the table, but its bell only silences reminders', async ({ page }) => {

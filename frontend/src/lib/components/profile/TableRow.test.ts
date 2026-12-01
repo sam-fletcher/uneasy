@@ -59,20 +59,20 @@ describe('TableRow: first line', () => {
 		expect(body).not.toContain('phase-badge');
 	});
 
-	it('shows the pale dot and "N new" in plain words when chat is unread', () => {
+	it('shows the blue dot and "N unread" in plain words when chat is unread', () => {
 		const body = html(table({ unread_count: 4 }));
 		expect(body).toContain('new-dot');
-		expect(body).toContain('4 new');
+		expect(body).toContain('4 unread');
 	});
 
 	it('shows nothing about chat when none is unread', () => {
 		const body = html(table({ unread_count: 0 }));
 		expect(body).not.toContain('new-dot');
-		expect(body).not.toContain(' new<');
+		expect(body).not.toContain(' unread<');
 	});
 
 	it('caps a very long count', () => {
-		expect(html(table({ unread_count: 250 }))).toContain('99+ new');
+		expect(html(table({ unread_count: 250 }))).toContain('99+ unread');
 	});
 
 	// The server already sends 0 for a finished table's wait list; unread is the
