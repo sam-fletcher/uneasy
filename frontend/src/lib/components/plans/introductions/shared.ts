@@ -1,0 +1,125 @@
+// shared.ts
+// What the Make Introductions steps have in common: the mar's four fates, the "what can
+// happen?" reference, and the facts about one plan that more than one step reads — the
+// peers (drafts), who acts, which arrivals and fates are still owed. Worked out once from
+// the plan context and the plan and handed to each step as `scene`.
+//
+// The peers named pre-roll are DRAFTS, not assets: nobody joins a retinue until they
+// arrive, and arriving is what creates them. So the steps address peers by draft id,
+// and read their names out of resolution_data rather than the asset list.
+//
+// Plain data, no runes: the panel calls it inside a template `{@const}`, so it is
+// recomputed whenever the context or the plan changes, as the `$derived`s it replaces
+// were.
+
+import type { Plan } from '$lib/api';
+import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
+import { choicesCommitted, parseResolutionData, resolutionActorID } from '../shared';
+import { parseMakeIntroductionsData, miPendingArrivals } from '$lib/plans/resolutionData/make_introductions';
+import type { PlanContext } from '../types';
+
+export const MI_MAR_OPTIONS = [
+	{ key: 'other_retinue',  label: 'Another retinue' },
+	{ key: 'broken_arrival', label: 'Not who you thought' },
+	{ key: 'delayed',        label: 'Delayed' },
+	{ key: 'broken_journey', label: 'Broken journey' },
+];
+
+// What each peer's mar can turn into — a read-only preview for every
+// player, so whoever might be named recipient or author can see it coming.
+export const MI_BUFFET_TABS: BuffetTab[] = [
+	{
+		key: 'make', label: 'Make',
+		always: 'Every named peer arrives, and the newcomer is described with a marginalia.',
+	},
+	{
+		key: 'mar', label: 'Mar',
+		intro: 'Each peer gets a different one of these:',
+		opts: [
+			{ key: 'other_retinue', label: 'Another retinue', desc: 'The peer joins another player’s retinue; that player writes their marginalia.' },
+			{ key: 'broken_arrival', label: 'Not who you thought', desc: 'They arrive, but another player writes who they really are.' },
+			{ key: 'delayed', label: 'Delayed', desc: 'A d6 sets how many rows they spend on the road; past row 13 they never arrive.' },
+			{ key: 'broken_journey', label: 'Broken journey', desc: 'They arrive torn, marked by the journey.' },
+		],
+	},
+];
+
+/** How a resolved peer's fate reads back in the recap list. */
+export function marOutcomeLabel(o: { outcome: string; done: boolean }): string {
+	const label = MI_MAR_OPTIONS.find(x => x.key === o.outcome)?.label ?? o.outcome;
+	return o.done ? label : `${label} (awaiting marginalia)`;
+}
+
+export function introductionsScene(ctx: PlanContext, plan: Plan) {
+	const { currentPlayerID, plans, rollActive, rollOutcome } = ctx;
+
+	// Every resolution step (naming, arrivals, mar fates) belongs to the
+	// preparer — or, when a Make Demands perform_steps win transfers it, to the
+	// winner alone; the server locks the preparer out then.
+	//
+	// Naming the peers and rolling are the exception: a perform_steps win is
+	// post-roll only, so those stay with the preparer (the server 403s the winner).
+	const actorID = resolutionActorID(plan, plans);
+	const isPreparer = currentPlayerID === plan.preparer_id;
+	const isActor = actorID != null && currentPlayerID === actorID;
+
+	// The server commits the roll's outcome the moment the dice land (ForcedChoice), so
+	// "committed" is the marker, not the picks: the mar commits with none.
+	const choicesDone = choicesCommitted(parseResolutionData(plan));
+
+	// Pre-roll peer-naming state.
+	//
+	// MI defers its dice roll until the preparer has named each of peer_count peers.
+	const miData = parseMakeIntroductionsData(plan);
+	const miPeerCountTarget = miData.peer_count ?? 0;
+	const drafts = miData.drafts ?? [];
+	// A synthetic delayed-arrival plan carries one traveller and never names
+	// anyone; it goes straight to that peer's arrival form.
+	const isDelayedArrival = !!miData.delayed_arrival;
+	const peersNamingDone = miPeerCountTarget > 0 && drafts.length >= miPeerCountTarget;
+	// True only while we're in the pre-roll naming window: plan resolving,
+	// no dice roll yet, preparer hasn't finalized.
+	const needsPeerNaming = !isDelayedArrival
+		&& !rollActive
+		&& rollOutcome == null
+		&& miPeerCountTarget > 0
+		&& !peersNamingDone;
+
+	// ── Arrival: the crossing from draft to asset ─────────────────────────────
+	// One peer at a time, in naming order.
+	const pendingArrivals = miPendingArrivals(miData);
+	const arrivingDraft = pendingArrivals[0] ?? null;
+	const arrivalsOwed = pendingArrivals.length;
+
+	// ── Per-peer mar resolution ───────────────────────────────────────────────
+	const marPending = !!miData.mar_pending;
+	const marOutcomes = miData.mar_outcomes ?? [];
+	const outcomeFor = (draftID: string) => marOutcomes.find(o => o.draft_id === draftID) ?? null;
+	const unresolvedDrafts = drafts.filter(d => !outcomeFor(d.id));
+	// The peers that already have a fate, for the recap above the next one's form.
+	const settledDrafts = drafts.filter(d => outcomeFor(d.id));
+	const allPeersDone = drafts.length > 0 && drafts.every(d => outcomeFor(d.id)?.done);
+	// Peers whose marginalia this player owes — both the broken_arrival author
+	// and the other_retinue recipient, since D6 hands the note to the new owner.
+	const myAuthorDrafts = drafts.filter(d => {
+		const o = outcomeFor(d.id);
+		return o != null && !o.done && o.author_player_id === currentPlayerID;
+	});
+	// Each peer gets a different outcome (rulebook p.52), so the ones already
+	// handed out are greyed.
+	const usedOutcomes = new Set<string>(marOutcomes.map(o => o.outcome));
+	// Outcomes still waiting on someone's marginalia. The plan resolves the moment
+	// every peer has an outcome and none of these remain, so the submit that takes
+	// both to zero is the ending one (and the line under it says so).
+	const outcomesAwaitingWriting = marOutcomes.filter(o => !o.done).length;
+
+	return {
+		isPreparer, isActor, choicesDone,
+		miPeerCountTarget, drafts, isDelayedArrival, needsPeerNaming,
+		arrivingDraft, arrivalsOwed,
+		marPending, outcomeFor, unresolvedDrafts, settledDrafts, allPeersDone, myAuthorDrafts,
+		usedOutcomes, outcomesAwaitingWriting,
+	};
+}
+
+export type IntroductionsScene = ReturnType<typeof introductionsScene>;
