@@ -558,7 +558,14 @@ test('a new bout starts from Higher, not from the call the player made last bout
 	await bout.locator('.stake-line.pick', { hasText: 'Alice Peer 1' }).click();
 	await bout.getByRole('button', { name: 'Lower' }).click();
 	await expect(bout.getByRole('button', { name: 'Lower' })).toHaveAttribute('aria-pressed', 'true');
+	// Wait for the declare POST to finish before bob answers by API. The handler creates the bout row
+	// and only then saves the duel's bout counter; an answer that loads the plan between the two
+	// writes puts the old counter back, and bob's own declare then collides on bout 1 (a 500).
+	const declared = alice.waitForResponse(
+		res => res.request().method() === 'POST' && res.url().endsWith(`/api/plans/${g.planID}/bout-declare`),
+	);
 	await bout.getByRole('button', { name: 'Declare' }).click();
+	expect((await declared).ok()).toBeTruthy();
 	// Bob answers; bout 2 is bob's to open and alice's to answer.
 	const stakeOf = async (who: Who) => (await duelState(g, who)).stakes.filter(s => s.player_id === g.ids[who] && !s.is_resolved)[0].id;
 	expect((await respond(g, 'bob', await stakeOf('bob'))).ok()).toBeTruthy();
