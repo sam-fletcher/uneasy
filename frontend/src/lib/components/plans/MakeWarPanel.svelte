@@ -24,6 +24,7 @@
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
+	import '$lib/components/shared/subHeading.css';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import { WAR_EVENTS } from '$lib/ws';
 	import {
@@ -35,6 +36,7 @@
 	import { useSettledInPlay } from './war/sheetContext';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
+	import OwnSettled from './shared/OwnSettled.svelte';
 
 	import PrepForm from './war/PrepForm.svelte';
 	import DelayReveal from './war/DelayReveal.svelte';
@@ -42,8 +44,10 @@
 	import CostOfBattle from './war/CostOfBattle.svelte';
 	import PeaceFlow from './war/PeaceFlow.svelte';
 	import SurrenderClaims from './war/SurrenderClaims.svelte';
+	import WarJoin from './war/WarJoin.svelte';
 
 	import type { PlanPanelProps } from './types';
+	import { warViewerView } from '$lib/warViewer';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -144,6 +148,17 @@
 		})) ?? [],
 	);
 
+	// ── The real viewer, inside a watcher's copy ─────────────────────────────
+	// A copy is drawn AS the first player the game waits on (`ctx.currentPlayerID`), so everything above
+	// is that player's own screen. What belongs to the VIEWER (round 16) is decided from the viewer's own
+	// payload in `warViewerView` and drawn beside the copy, in normal colours: their locked delay ballot,
+	// their vote on a peace, and the way into the war while the server would take it.
+	const viewerView = $derived(warViewerView(ctx, war, plan));
+	const viewerID = $derived(viewerView.viewerID);
+	const viewerSeats = $derived(viewerView.viewerSeats);
+	const viewerVote = $derived(viewerView.viewerVote);
+	const viewerMayJoin = $derived(viewerView.mayJoin);
+
 	// Nothing to show once the plan has resolved and the war has ended, unless
 	// a surrender claim is still open (see warPanelHidden).
 	const shouldHide = $derived(isWarView && warPanelHidden(plan, war));
@@ -193,6 +208,7 @@
 				slotSpent={preparerSlotSpent}
 				{players}
 				preparerID={plan.preparer_id}
+				{viewerSeats}
 			/>
 		{/if}
 
@@ -218,6 +234,10 @@
 				onChanged={refreshWar}
 				setError={setActionError}
 			/>
+		{/if}
+
+		{#if viewerVote && !pointToPlay}
+			<OwnSettled>You voted: {viewerVote.accepted ? 'accept' : 'reject'}.</OwnSettled>
 		{/if}
 
 		{#if myClaims.length > 0 && !pointToPlay}
@@ -258,10 +278,27 @@
 				setError={setActionError}
 			/>
 		{/if}
+
+		<!-- The viewer's own optional move, BELOW the whole copy under its own sub-heading, live and in normal
+		     colours (round 16, "an optional move of your own"): the way into the war, only while the server
+		     would take it. The copy above is the first waiting player's screen, drawn as a participant, so it
+		     has no way in of its own. -->
+		{#if viewerMayJoin && war && plan}
+			<div data-watching="off" class="own-moves">
+				<h3 class="sub-heading">Your move</h3>
+				<WarJoin {war} {plan} {players} {assets} currentPlayerID={viewerID} begun={plan.row_number != null}
+					onChanged={refreshWar} setError={setActionError} />
+			</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
+	.own-moves {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
 	.holds-row {
 		margin: 0;
 		font-size: var(--text-small);

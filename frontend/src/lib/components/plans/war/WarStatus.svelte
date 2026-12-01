@@ -22,24 +22,17 @@
   the delay vote doesn't wait on it. It stays live, since the war can be joined
   while it lasts: after it the chips remain with "Stay out" picked, and picking
   a side starts a join as usual.
+  The way in itself is `WarJoin`, drawn here for a player outside the war and, inside a watcher's copy,
+  below it as the viewer's own optional move (MakeWarPanel).
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import { joinWar, type Asset, type JoinPayment, type Plan, type Player, type WarStateResponse } from '$lib/api';
-	import Chip from '$lib/components/shared/Chip.svelte';
+	import type { Asset, Plan, Player, WarStateResponse } from '$lib/api';
 	import Buffet from '../shared/Buffet.svelte';
 	import { WAR_BUFFET } from '$lib/plans/buffets';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import { playerColor } from '$lib/playerColor';
-	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
-	import { warStayOuts, stayOutOfWar } from '$lib/warStayOuts';
-	import {
-		sideLeaderSlot, joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash,
-		type JoinChoiceID,
-	} from '$lib/warText';
-	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
+	import { sideLeaderSlot } from '$lib/warText';
+	import WarJoin from './WarJoin.svelte';
 
 	let {
 		war, plan, players, assets = [], currentPlayerID = null, amParticipant, begun,
@@ -60,9 +53,6 @@
 		onChanged: () => Promise<void> | void;
 		setError: (msg: string) => void;
 	} = $props();
-
-	const planID = $derived(plan.id);
-	let joinBusy = $state(false);
 
 	// What the war ended on, in words. The raw value ("surrender") is an
 	// internal key; players read "a side surrendered".
@@ -90,79 +80,11 @@
 		})),
 	);
 
-	// Per-session: has this player said they are staying out of this war? It
-	// opens the chips with "Stay out" already picked, and swaps the cost and the
-	// main button for the note. Picking a side afterwards undoes it on screen.
-	const stayedOut = $derived($warStayOuts.has(planID));
-	// Under way and outside the cost of battle: the Join chips are faint (the server
-	// refuses the join, plan_make_war_join.go) and a line says when.
-	const joinClosed = $derived(begun && !war.join_open);
+	// A player outside the war is offered the way in (WarJoin), except in a war's sheet while the play
+	// area is settling its cost, where the way in is.
 	const showChoices = $derived(
 		!amParticipant && war.status === 'active' && !(settledInPlay && war.join_open),
 	);
-
-	const choices = $derived(joinChoices(war, plan, begun));
-	let pick = $state<JoinChoiceID | null>(null);
-	const picked = $derived(pick ?? (stayedOut ? 'stay' : null));
-	const chosen = $derived(choices.find(c => c.id === picked) ?? null);
-	const settledOut = $derived(picked === 'stay' && stayedOut);
-
-	// Joining in the cost of battle is paying it: one payment against each opponent,
-	// built here (not inside the forms, which an {#if} can unmount) and sent with the join.
-	let selections = $state<Record<number, BattleSubmission | null>>({});
-	const paying = $derived(begun && war.join_open && chosen?.side != null);
-	const payAgainst = $derived(chosen?.side != null && paying ? joinOpponents(war, chosen.side) : []);
-	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
-	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
-	const picks = $derived(payAgainst.map(id => selections[id] ?? null));
-	const clash = $derived(joinPaymentsClash(picks));
-	const payReady = $derived(picks.every(s => s != null) && !clash);
-
-	// What the other opponents' payments already leverage, so two forms don't offer one asset.
-	function leverageElsewhere(id: number): Set<number> {
-		const out = new Set<number>();
-		for (const other of payAgainst) {
-			const s = selections[other];
-			if (other !== id && s?.kind === 'battle' && s.choice === 'leverage_two') {
-				out.add(s.asset_id_1);
-				out.add(s.asset_id_2);
-			}
-		}
-		return out;
-	}
-
-	function pickChip(id: JoinChoiceID) {
-		pick = id;
-		selections = {};
-		// Staying out when the war can't be joined needs no button: it is the only live chip.
-		// It commits nothing the server hears of: `stayOutOfWar` writes a per-session note
-		// in a client store (lib/warStayOuts), so a tap here is not a commit on selection.
-		if (id === 'stay' && joinClosed) stayOutOfWar(planID);
-	}
-
-	function toPayment(s: BattleSubmission): JoinPayment | null {
-		if (s.kind !== 'battle') return null;
-		return s.choice === 'break_asset'
-			? { opponent_id: s.opponent_id, choice: 'break_asset', marginalia_id: s.marginalia_id }
-			: { opponent_id: s.opponent_id, choice: 'leverage_two', asset_id_1: s.asset_id_1, asset_id_2: s.asset_id_2 };
-	}
-
-	async function commit() {
-		if (joinBusy || chosen == null) return;
-		if (chosen.side == null) {
-			stayOutOfWar(planID);
-			return;
-		}
-		if (paying && !payReady) return;
-		joinBusy = true; setError('');
-		try {
-			const payments = picks.map(s => (s ? toPayment(s) : null)).filter((p): p is JoinPayment => p != null);
-			await joinWar(planID, chosen.side, paying ? payments : []);
-			await onChanged();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Could not join war.');
-		} finally { joinBusy = false; }
-	}
 </script>
 
 <div class="war-sides">
@@ -187,60 +109,7 @@
 	</div>
 
 	{#if showChoices}
-		<div class="join">
-			<p class="join-lede">You’re not in this war.</p>
-			<div class="join-chips" role="group" aria-label="Your choice">
-				{#each choices as c (c.id)}
-					<!-- Outside the cost of battle only Stay out is live: the join chips are faint
-					     (a disabled chip is, by chip.css) and the line below says when. -->
-					<Chip
-						selected={picked === c.id}
-						disabled={joinBusy || (joinClosed && c.side != null)}
-						onclick={() => pickChip(c.id)}
-					>
-						<!-- One span: a chip lays its children out as flex items with a gap, which would open a hole after "Join". -->
-						<span><SlotText text={c.label} {players} /></span>
-					</Chip>
-				{/each}
-			</div>
-			{#if joinClosed}
-				<p class="join-cost">{joinClosedLine(war)}</p>
-				{#if settledOut}
-					<p class="join-cost">You’re staying out of this war. You can still join while it lasts.</p>
-				{/if}
-			{:else if chosen}
-				{#if settledOut}
-					<p class="join-cost">You’re staying out of this war. You can still join while it lasts.</p>
-				{:else}
-					<p class="join-cost"><SlotText text={chosen.cost} {players} /></p>
-					{#each payAgainst as opp (opp)}
-						<div class="join-pay" role="group" aria-label="Your payment against {players.find(p => p.id === opp)?.display_name ?? 'an opponent'}">
-							<BattleCostForm
-								mode="entry"
-								formKey={`${planID}-${opp}`}
-								opponents={[opp]}
-								fixedOpponentID={opp}
-								{players}
-								marginaliaAssets={myMarginaliaAssets}
-								unleveraged={myUnleveraged.filter(a => !leverageElsewhere(opp).has(a.id))}
-								allowPeace={false}
-								allowSurrender={false}
-								onChange={(s) => (selections[opp] = s)}
-							/>
-						</div>
-					{/each}
-					{#if clash}
-						<p class="join-cost">Each payment needs its own note, or its own two assets.</p>
-					{/if}
-					<button type="button" class="action-btn primary join-main" onclick={commit}
-						disabled={joinBusy || (paying && !payReady)}>
-						{#if joinBusy}…{:else}<SlotText text={chosen.button} {players} />{/if}
-					</button>
-				{/if}
-			{:else}
-				<button type="button" class="action-btn primary join-main" disabled>Choose an option</button>
-			{/if}
-		</div>
+		<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {setError} />
 	{/if}
 
 	<!-- A war rolls nothing, so there is no make or mar to preview: what it can bring is
@@ -315,43 +184,6 @@
 	.member-note {
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
-	}
-
-	/* The way in: set off from the sides by space alone, since it is a different job
-	   (a choice to make, not a list to read): sub-steps carry no rule between them. */
-	.join {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		padding-top: var(--space-4);
-	}
-	.join-lede,
-	.join-cost {
-		margin: 0;
-		font-size: var(--text-small);
-		line-height: 1.5;
-		color: var(--color-text-secondary);
-	}
-	.join-chips {
-		display: flex;
-		gap: var(--space-2);
-	}
-	/* Three chips share the row; a long name wraps inside its chip rather than
-	   pushing the others off. */
-	.join-chips :global(.chip) {
-		flex: 1 1 0;
-		min-width: 0;
-		padding: 0 var(--space-1);
-		text-align: center;
-	}
-	.join-main {
-		align-self: stretch;
-	}
-	/* One payment per opponent, each its own form. */
-	.join-pay {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
 	}
 
 	.ended {
