@@ -214,6 +214,7 @@
 				{players}
 				{currentPlayerID}
 				{amFullParticipant}
+				waitsOnOlder={war?.waits_on_older_war ?? false}
 				onChanged={refreshWar}
 				setError={setActionError}
 			/>

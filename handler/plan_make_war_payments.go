@@ -101,11 +101,7 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "no battle costs are outstanding this row")
 			return
 		}
-		if earlier, eErr := mwEarlierWarOwesCosts(ctx, deps.Q, war, game.CurrentRow); eErr != nil {
-			respondInternalErr(w, r, "could not check the older war's costs", eErr)
-			return
-		} else if earlier {
-			respondErr(w, http.StatusConflict, mwEarlierWarMsg)
+		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
 			return
 		}
 		if missing[0].PayerID != player.ID {

@@ -465,7 +465,9 @@ func planResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Pla
 }
 
 // oldestWarID returns the lowest war id in m: the older war, whose cost of
-// battle is paid first (RULINGS, Make War). The game waits on one war at a time, so
+// battle is paid first (RULINGS, Make War). A war row is created when its war
+// starts, so ids rise with age, and two wars begun on the same row get ids in the
+// order they resolved. The game waits on one war at a time, so
 // the row state names it, not whichever the map happens to yield first.
 func oldestWarID[V any](m map[int64]V) (int64, bool) {
 	if len(m) == 0 {

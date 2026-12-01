@@ -87,11 +87,7 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not compute outstanding costs", err)
 			return
 		}
-		if earlier, eErr := mwEarlierWarOwesCosts(ctx, deps.Q, war, game.CurrentRow); eErr != nil {
-			respondInternalErr(w, r, "could not check the older war's costs", eErr)
-			return
-		} else if earlier {
-			respondErr(w, http.StatusConflict, mwEarlierWarMsg)
+		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
 			return
 		}
 		if len(missing) == 0 || missing[0].PayerID != player.ID {
@@ -184,6 +180,14 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		if prop.Status != gamepkg.PeaceOpen {
 			respondErr(w, http.StatusConflict, "proposal is already resolved")
+			return
+		}
+
+		// A proposal left open in a younger war while an older one pays is not voted on
+		// yet: the game waits on one war at a time, and Waiting On names only the older
+		// war (mwBattleCostWaitees), so a vote here would be nobody's turn. Its voters are
+		// named, and may vote, once the older war is settled.
+		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
 			return
 		}
 

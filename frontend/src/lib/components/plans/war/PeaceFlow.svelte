@@ -14,12 +14,14 @@
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;
 
-	let { proposal, planID, players, currentPlayerID, amFullParticipant, onChanged, setError }: {
+	let { proposal, planID, players, currentPlayerID, amFullParticipant, waitsOnOlder = false, onChanged, setError }: {
 		proposal: Proposal;
 		planID: number;
 		players: Player[];
 		currentPlayerID: number | null;
 		amFullParticipant: boolean;
+		/** An older war pays its cost of battle first, so this war's vote is not open yet. */
+		waitsOnOlder?: boolean;
 		onChanged: () => Promise<void> | void;
 		setError: (msg: string) => void;
 	} = $props();
@@ -29,6 +31,7 @@
 	);
 	const canVoteProposal = $derived(
 		amFullParticipant
+		&& !waitsOnOlder
 		&& proposal.proposer_id !== currentPlayerID
 		&& !myProposalVote,
 	);
@@ -72,6 +75,8 @@
 		</div>
 		<EndsNote show={proposal.awaiting.length === 1 && proposal.votes.every(v => v.accepted)}
 			text="Everyone else has accepted: if you accept, the war ends in peace. A rejection keeps it going." />
+	{:else if waitsOnOlder}
+		<p class="choices-note muted">The older war pays its cost of battle first. The vote opens once it is settled.</p>
 	{:else if myProposalVote}
 		<p class="choices-note muted">
 			You voted: {myProposalVote.accepted ? 'accept' : 'reject'}

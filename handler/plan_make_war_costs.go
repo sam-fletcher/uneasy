@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -220,13 +221,29 @@ func mwEarlierWarOwesCosts(
 	return len(owed) > 0, nil
 }
 
-// mwWaitsOnOlderWar reports whether `war` owes costs this row (owes) but must wait
-// behind an older war that also does. A war that owes nothing waits on nobody.
+// mwWaitsOnOlderWar reports whether `war` has something owed this row (a cost, or a
+// peace proposal left open: owes) but must wait behind an older war that owes costs.
+// A war with nothing owed waits on nobody.
 func mwWaitsOnOlderWar(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16, owes bool) (bool, error) {
 	if war.Status != warStatusActive || !owes {
 		return false, nil
 	}
 	return mwEarlierWarOwesCosts(ctx, q, war, row)
+}
+
+// mwRefuseWhileOlderWarOwes answers the request and reports true when an older war still
+// owes its cost of battle on `row` (the payment, proposal or vote must wait), or when the
+// check itself failed.
+func mwRefuseWhileOlderWarOwes(w http.ResponseWriter, r *http.Request, deps *PlanDeps, war dbgen.War, row int16) bool {
+	earlier, err := mwEarlierWarOwesCosts(r.Context(), deps.Q, war, row)
+	if err != nil {
+		respondInternalErr(w, r, "could not check the older war's costs", err)
+		return true
+	}
+	if earlier {
+		respondErr(w, http.StatusConflict, mwEarlierWarMsg)
+	}
+	return earlier
 }
 
 // mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an

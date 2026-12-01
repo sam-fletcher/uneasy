@@ -104,6 +104,29 @@ type WarStateResponse struct {
 	NextJoinRow *int16 `json:"next_join_row"`
 }
 
+// warOpenClaimInfos is the wire form of a war's open surrender claims.
+func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
+	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
+	if err != nil {
+		return nil, err
+	}
+	// Mirror the row-advance gate: only surface claims an opponent can actually
+	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
+	// panel would render an open, actionable-looking claim that can never be
+	// fulfilled. Shared helper keeps gate and view from drifting.
+	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+	if err != nil {
+		return nil, err
+	}
+	claimInfos := make([]surrenderClaimInfo, 0, len(openClaims))
+	for _, c := range openClaims {
+		claimInfos = append(claimInfos, surrenderClaimInfo{
+			ID: c.ID, SurrenderedID: c.SurrenderedID, ClaimantID: c.ClaimantID,
+		})
+	}
+	return claimInfos, nil
+}
+
 // warOutstandingCostInfos is the wire form of a war's unpaid (payer, opponent) pairs.
 func warOutstandingCostInfos(missing []gamepkg.BattleCostKey) []warOutstandingCost {
 	out := make([]warOutstandingCost, 0, len(missing))
@@ -250,11 +273,6 @@ func buildWarState(
 	}
 	outCosts := warOutstandingCostInfos(missing)
 
-	waitsOnOlder, err := mwWaitsOnOlderWar(ctx, q, war, game.CurrentRow, len(missing) > 0)
-	if err != nil {
-		return WarStateResponse{}, err
-	}
-
 	var openProposal *peaceProposalInfo
 	prop, err := q.GetOpenPeaceProposal(ctx, war.ID)
 	switch {
@@ -300,23 +318,15 @@ func buildWarState(
 		}
 	}
 
-	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, war.ID)
+	// A war with costs owed, or a proposal left open, waits behind an older war that owes.
+	waitsOnOlder, err := mwWaitsOnOlderWar(ctx, q, war, game.CurrentRow, len(missing) > 0 || openProposal != nil)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	// Mirror the row-advance gate: only surface claims an opponent can actually
-	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
-	// panel would render an open, actionable-looking claim that can never be
-	// fulfilled. Shared helper keeps gate and view from drifting.
-	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+
+	claimInfos, err := warOpenClaimInfos(ctx, q, war.ID)
 	if err != nil {
 		return WarStateResponse{}, err
-	}
-	claimInfos := make([]surrenderClaimInfo, 0, len(openClaims))
-	for _, c := range openClaims {
-		claimInfos = append(claimInfos, surrenderClaimInfo{
-			ID: c.ID, SurrenderedID: c.SurrenderedID, ClaimantID: c.ClaimantID,
-		})
 	}
 
 	// Can a player outside join this war now? The join handler asks the same function.
