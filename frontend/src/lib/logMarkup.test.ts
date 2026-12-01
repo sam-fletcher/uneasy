@@ -115,8 +115,8 @@ describe('stripLogMarkup', () => {
 // typed: the style guide's "Inline text" rule says a quote is never parsed.
 // The two sentinels are invisible, and the server strips them from the player's
 // text, so no typed text can end the span early or late.
-const OPEN = '⁣';
-const CLOSE = '⁤';
+const OPEN = '\u2063';
+const CLOSE = '\u2064';
 const quoted = (text: string) => `${OPEN}“${text}”${CLOSE}`;
 
 describe('renderLogBody — a quote is never parsed', () => {
@@ -174,6 +174,17 @@ describe('renderLogBody — a quote is never parsed', () => {
 	it('keeps parsing a quote in an old post that has no sentinels', () => {
 		// Posts stored before the sentinels existed are not rewritten.
 		expect(renderLogBody('wrote “**x**”', PLAYERS)).toBe('wrote “<em class="asset-name">x</em>”');
+	});
+});
+
+describe('renderLogBody — a stray fence', () => {
+	it('does not pair with a real one and swallow the text between', () => {
+		// An asset named a<fence>b, then a real quote: the stray opener must not
+		// reach the real closer.
+		const html = renderLogBody(`**a${OPEN}b** held ${quoted('m **x**')} by @@7|alice@@`, PLAYERS);
+		expect(html).toContain('<em class="asset-name">ab</em>');
+		expect(html).toContain('“m **x**”');
+		expect(html).toContain('>alice</span>');
 	});
 });
 

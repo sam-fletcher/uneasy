@@ -72,6 +72,7 @@ func playerPlainName(ctx context.Context, q *dbgen.Queries, playerID int64) stri
 // the same body and split an <em> across the token. Losing the colour on such
 // a name is the graceful failure; emitting a malformed token is not.
 func playerMark(playerID int64, name string) string {
+	name = stripFences(name)
 	if strings.ContainsAny(name, "@|*") {
 		return name
 	}
@@ -97,7 +98,7 @@ const fallbackAssetName = "an asset"
 // secret, and free-text choices stay quoted — emphasis is reserved for names.
 // playerMark below is the player-name half of the same convention.
 func assetMark(name string) string {
-	return "**" + name + "**"
+	return "**" + stripFences(name) + "**"
 }
 
 // assetDisplayName resolves an asset id to a marked (bolded) name for log

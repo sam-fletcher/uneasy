@@ -52,3 +52,30 @@ func TestPlainCurlyQuote_HasNoFences(t *testing.T) {
 		t.Errorf("plainCurlyQuote = %q, want %q", got, want)
 	}
 }
+
+// A fence typed into a name must not reach the body: it could pair with a real quote
+// quote's closer and swallow everything between.
+func TestAssetMarkAndPlayerMark_DropTypedFences(t *testing.T) {
+	if got, want := assetMark("a"+quoteOpen+"b"), "**ab**"; got != want {
+		t.Errorf("assetMark = %q, want %q", got, want)
+	}
+	if got, want := playerMark(7, "a"+quoteClose+"b"), "@@7|ab@@"; got != want {
+		t.Errorf("playerMark = %q, want %q", got, want)
+	}
+}
+
+func TestNormalizeLogBody_KeepsRealQuotesAndDropsEveryOtherFence(t *testing.T) {
+	realQuote := curlyQuote("he said “no” and **x**")
+	// An unquoted note and a name that carried fences in, around a real quote.
+	body := "alice prepared Spread Rumors: stray" + quoteOpen + " note, then " + realQuote + " and a" + quoteClose + "b"
+	want := "alice prepared Spread Rumors: stray note, then " + realQuote + " and ab"
+	if got := normalizeLogBody(body); got != want {
+		t.Errorf("normalizeLogBody = %q, want %q", got, want)
+	}
+	if got := normalizeLogBody(realQuote); got != realQuote {
+		t.Errorf("a real quote changed: %q", got)
+	}
+	if got := normalizeLogBody("no quotes here"); got != "no quotes here" {
+		t.Errorf("plain body changed: %q", got)
+	}
+}

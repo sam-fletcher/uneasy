@@ -1,6 +1,9 @@
 package handler
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // The two invisible fences around a quoted span in a log body. The chat shows
 // what lies between them exactly as typed, and parses names and assets
@@ -14,8 +17,8 @@ import "strings"
 // They are default-ignorable (U+2063 INVISIBLE SEPARATOR, U+2064 INVISIBLE
 // PLUS), so a browser tab that predates them shows nothing extra.
 const (
-	quoteOpen  = "⁣"
-	quoteClose = "⁤"
+	quoteOpen  = "\u2063"
+	quoteClose = "\u2064"
 )
 
 var quoteFenceStripper = strings.NewReplacer(quoteOpen, "", quoteClose, "")
@@ -31,11 +34,37 @@ var quoteFenceStripper = strings.NewReplacer(quoteOpen, "", quoteClose, "")
 // Use it only for a log body. Anything else a player reads (a secret's text, a
 // panel) takes plainCurlyQuote, because nothing there knows the fences.
 func curlyQuote(text string) string {
-	return quoteOpen + plainCurlyQuote(quoteFenceStripper.Replace(text)) + quoteClose
+	return quoteOpen + plainCurlyQuote(stripFences(text)) + quoteClose
 }
 
 // plainCurlyQuote is the curly marks around the text and nothing else, for text
 // that does not go through the chat's log renderer.
 func plainCurlyQuote(text string) string {
 	return "“" + text + "”"
+}
+
+// wellFormedQuote is what curlyQuote writes: an opener, curly marks around text
+// holding neither fence, and a closer.
+var wellFormedQuote = regexp.MustCompile(quoteOpen + "(“[^" + quoteOpen + quoteClose + "]*”)" + quoteClose)
+
+// stripFences removes both fence characters from text a player typed.
+// assetMark and playerMark call it, since a name is typed text too.
+func stripFences(text string) string {
+	return quoteFenceStripper.Replace(text)
+}
+
+// normalizeLogBody is the backstop in EmitSystemPost, the one path every log
+// body takes. It keeps each quote curlyQuote wrote and drops every other fence
+// character, so a fence that reached the body some other way (a typed name, an
+// unquoted note) can never pair with a real one and swallow the text between.
+func normalizeLogBody(body string) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range wellFormedQuote.FindAllStringIndex(body, -1) {
+		out.WriteString(stripFences(body[last:m[0]]))
+		out.WriteString(body[m[0]:m[1]])
+		last = m[1]
+	}
+	out.WriteString(stripFences(body[last:]))
+	return out.String()
 }

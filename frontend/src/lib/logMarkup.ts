@@ -64,8 +64,11 @@ const PLAYER_MARK = /@@(\d+)\|([^@|]*)@@/g;
 const QUOTE_OPEN = '\u2063';
 const QUOTE_CLOSE = '\u2064';
 
-/** A fenced span; the body is shown verbatim. Non-greedy: the server strips the fences from typed text, so the first close ends it. */
-const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}([\\s\\S]*?)${QUOTE_CLOSE}`, 'g');
+/**
+ * A fenced span, shown verbatim: opener, curly marks around text with no fence in it, closer.
+ * Only that exact shape counts, so a stray fence (one a name carried in) can't pair with a real one.
+ */
+const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}(“[^${QUOTE_OPEN}${QUOTE_CLOSE}]*”)${QUOTE_CLOSE}`, 'g');
 
 /** Any fence left over, e.g. an unmatched one: removed, never shown. */
 const STRAY_FENCE = new RegExp(`[${QUOTE_OPEN}${QUOTE_CLOSE}]`, 'g');
