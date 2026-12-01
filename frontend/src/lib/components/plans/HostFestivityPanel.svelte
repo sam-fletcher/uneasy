@@ -141,6 +141,14 @@
 		activeRollerID != null && activeRollerID !== currentPlayerID,
 	);
 
+	// An insisted mar the host (or their stand-in) hasn't chosen pauses the event:
+	// guests can't roll, opt out, insist or challenge until it is chosen (RULINGS,
+	// Host Festivity; the server's hfBlockWhileMarOwed). A guest finishing a roll they
+	// began before the insist is exempt, as on the server.
+	const hostMarOwedBy = $derived(
+		plan != null && fest.unchosenHostMars.length > 0 ? resolutionActorID(plan, plans) : null,
+	);
+
 	// ── Action gates ─────────────────────────────────────────────────────────
 	// Extra makes the host has earned but not yet taken.
 	const hostMakesLeft = $derived(
@@ -238,7 +246,7 @@
 				<SocializingTurn
 					{plan} {fest} {players} {assets} {currentPlayerID}
 					{myRollID} {myEffectiveOutcome}
-					{difficulty} {blockedByOtherRoll} {activeRollerID} {onPlansChanged}
+					{difficulty} {blockedByOtherRoll} {activeRollerID} {hostMarOwedBy} {onPlansChanged}
 				/>
 			{/if}
 
@@ -254,7 +262,7 @@
 				/>
 			{/if}
 
-			{#if isResolving && iHaveIOU && !fest.pendingChallenge && !blockedByOtherRoll}
+			{#if isResolving && iHaveIOU && !fest.pendingChallenge && !blockedByOtherRoll && hostMarOwedBy == null}
 				<div class="choices-section">
 					<p class="choices-header">Your hold over the host</p>
 					<InsistFlow {plan} {onPlansChanged} />

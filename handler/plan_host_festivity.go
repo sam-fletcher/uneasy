@@ -213,6 +213,28 @@ func hfBlockWhilePaused(
 	return false
 }
 
+// hfBlockWhileMarOwed writes a 409 and returns true while an insisted mar waits
+// on the host's choice, for the guest actions that would start another step: a
+// roll or opt-out, a new insist, a duel challenge. An insist's only lever is when
+// it lands (RULINGS, Host Festivity: an insisted mar pauses the event until the
+// host has chosen it), and the game waits on one step at a time. The host's own
+// moves (their choice, their earned makes) and the guest still finishing a roll
+// they began before the insist are not blocked: nobody else is owed those, and a
+// game parked mid-roll must be able to finish it.
+func hfBlockWhileMarOwed(
+	w http.ResponseWriter,
+	state *gamepkg.FestivityResolutionData,
+	roster []int64,
+	actorID int64,
+) bool {
+	if state.HostMarsOwed() == 0 || state.ActiveRoller(roster) == actorID {
+		return false
+	}
+	respondErr(w, http.StatusConflict,
+		"a guest has insisted on a mar: wait for the host to choose it before anyone else acts")
+	return true
+}
+
 // planSuspendedByNested reports whether plan is a Host Festivity paused for a
 // duel it spawned that is itself still resolving. Two plans are then 'resolving'
 // at once, but the table is playing only the inner one: the waiting bar must name
@@ -320,6 +342,9 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		// A roll-and-choice already in flight blocks any new action.
 		if hfBlockOnActiveRoll(w, state, roster, player.ID) {
+			return
+		}
+		if hfBlockWhileMarOwed(w, state, roster, player.ID) {
 			return
 		}
 		key := strconv.FormatInt(player.ID, 10)
@@ -575,12 +600,13 @@ func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 //  1. an open duel challenge blocks on the target alone;
 //  2. a roll-and-choice in progress blocks on that guest alone (it must conclude
 //     before anything else happens);
-//  3. otherwise the table waits on everyone who still owes an action — guests
-//     who haven't chosen, successful guests who haven't inflicted their mar, and
-//     whoever drives the host's steps (the host, or a Make Demands perform_steps
-//     winner) while an insisted mar — chosen or not yet chosen — remains to
-//     settle. Earned makes are NOT owed: the host may leave them unclaimed;
-//  4. when nothing is outstanding, it waits on whoever may end the event: the
+//  3. an insisted mar the host hasn't chosen blocks on whoever drives the host's
+//     steps (the host, or a Make Demands perform_steps winner) alone: it pauses
+//     the event, as a challenge does;
+//  4. otherwise the table waits on everyone who still owes an action — guests
+//     who haven't chosen and successful guests who haven't inflicted their mar.
+//     Earned makes are NOT owed: the host may leave them unclaimed;
+//  5. when nothing is outstanding, it waits on whoever may end the event: the
 //     Make Demands perform_steps winner if one holds the host's steps (ending
 //     is a step, so it goes to the stand-in, as Chronicle Histories' "Wrap the
 //     scene" does), otherwise the host.
@@ -605,23 +631,27 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 			ActingPlayerIDs: []int64{roller},
 		}, true
 	}
+	stepActor := plan.PreparerID
+	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+		stepActor = winner
+	}
+	// An insisted mar pauses the event until the host has chosen it, so it is the
+	// one step owed and names whoever plays the host's part alone: guests can't
+	// roll, opt out, insist or challenge meanwhile (hfBlockWhileMarOwed).
+	if state.HostMarsOwed() > 0 {
+		return model.RowState{
+			Kind:            model.RowStateAwaitFestivityGuestTurn,
+			ActingPlayerIDs: []int64{stepActor},
+		}, true
+	}
 	// Everyone with an outstanding obligation: unchosen guests, then successful
-	// guests still holding a mar to inflict, then whoever plays the host's part
-	// if an insisted mar remains. Earned makes are optional, so they owe nothing.
-	// The stand-in is added to this set, never substituted for it — a guest who
-	// has not yet chosen still owes their turn.
+	// guests still holding a mar to inflict. Earned makes are optional, so they
+	// owe nothing.
 	waiters := state.PendingGuests(roster)
 	for _, id := range state.GuestIOUs {
 		if !slices.Contains(waiters, id) {
 			waiters = append(waiters, id)
 		}
-	}
-	stepActor := plan.PreparerID
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
-		stepActor = winner
-	}
-	if state.HostMarsOwed() > 0 && !slices.Contains(waiters, stepActor) {
-		waiters = append(waiters, stepActor)
 	}
 	// Nothing outstanding → whoever acts for the host may now end the event.
 	if len(waiters) == 0 {
