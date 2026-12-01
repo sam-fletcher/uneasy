@@ -567,6 +567,13 @@ no caller passes anything down. The faint rule for a chip that can't be picked i
 read-only mirror's chips also have. A chip lays its children out as flex items with a gap, so a label that mixes words, a name and an asset goes in one `<span>`, or each piece gets the gap. Neither a name nor an asset shows a player colour on a selection:
 a pick is the control's own bright gold, never a player's colour.
 
+**A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
+player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
+between the fences exactly as typed. `curlyQuote` in `handler/log_quotes.go` writes the curly marks and
+the fences together, and strips both fence characters from the player's text, so nothing typed can end
+the span early (skipping text between the curly marks would not do: a phone keyboard types “ and ”).
+Any new log line that quotes a player's words uses `curlyQuote`, never a hand-made pair of marks.
+
 **Your own words.** In-character chat keeps its muted mask-cast (see "Player colours"). Quoted text
 keeps its curly marks and is never italic.
 
