@@ -103,22 +103,26 @@ describe('the step\'s button row', () => {
 		['plans/festivity/SocializingTurn.svelte', 1],
 		['plans/festivity/ChallengeBanner.svelte', 1],
 		['DiceRollPanel.svelte', 3],
-		['plans/demand/TargetPlanDemandOverlay.svelte', 2],
+		['plans/demand/RetargetForm.svelte', 1],
+		['plans/demand/LeverageForm.svelte', 1],
 	];
 	it.each(rows)('%s draws it from the shared class', (file, count) => {
 		const uses = markupOf(join(COMPONENTS, file)).match(/class="step-actions( stacking)?"/g) ?? [];
 		expect(uses).toHaveLength(count);
 	});
 
-	it('only the demand overlay stacks: its labels are sentences', () => {
+	it('only the demand overlay\'s two forms stack: their labels are sentences', () => {
 		const stacking = rows.filter(([f]) => /class="step-actions stacking"/.test(markupOf(join(COMPONENTS, f)))).map(([f]) => f);
-		expect(stacking).toEqual(['plans/demand/TargetPlanDemandOverlay.svelte']);
+		expect(stacking).toEqual(['plans/demand/RetargetForm.svelte', 'plans/demand/LeverageForm.svelte']);
 	});
 });
 
 describe('the option card and the chips', () => {
 	it.each([
-		'plans/MakeDemandsPanel.svelte',
+		// Make Demands' cards moved with its steps: the target picker, the draft, the counter-demand.
+		'plans/demand/PrepForm.svelte',
+		'plans/demand/DraftPicker.svelte',
+		'plans/demand/CounterDemand.svelte',
 		'plans/MakeMarPicker.svelte',
 		'plans/ReAimPlanCard.svelte',
 		'plans/duel/BoutsPhase.svelte',

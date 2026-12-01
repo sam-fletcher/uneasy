@@ -136,6 +136,17 @@
 	margin: 0;
 }
 
+/* A title and the text it introduces read as one block, so they sit close; the
+   step's groups sit a full gap apart. One mechanism for every such pair: wrap
+   them in this. (Propose Decree's steps; it was that panel's own scoped rule
+   until its steps became components of their own. Named for the decree, not
+   `.titled`, which the marginalia tile already uses as a modifier.) */
+.decree-title-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
 .outcome-make { color: var(--color-success); }
 .outcome-mar  { color: var(--color-danger); }
 

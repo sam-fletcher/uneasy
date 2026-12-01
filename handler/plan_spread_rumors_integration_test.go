@@ -685,20 +685,19 @@ func TestSpreadRumors_ValidatePreparation_ChecksTheTargetAsset(t *testing.T) {
 	living := h.seedPeer(1, "Julius")
 	missing := int64(999999999)
 
-	validate := func(id int64, keptSecret bool, notes string) string {
+	validate := func(id int64, notes string) string {
 		vc := &ValidationContext{
 			Q: h.q, Game: &h.tg.Game, Player: &h.tg.Players[0], TargetAssetID: &id,
-			Notes: notes, KeptSecret: keptSecret,
+			Notes: notes,
 		}
 		_, msg := srHandler{}.ValidatePreparation(ctx, vc)
 		return msg
 	}
-	assert.Empty(t, validate(living, false, "a rumor"))
-	assert.NotEmpty(t, validate(foreign.ID, false, "a rumor"), "another game's asset")
-	assert.NotEmpty(t, validate(destroyed, false, "a rumor"), "a destroyed asset")
-	assert.NotEmpty(t, validate(missing, false, "a rumor"), "an asset that does not exist")
-	assert.Empty(t, validate(living, false, ""), "an open rumor may be left unwritten at preparation")
-	assert.Empty(t, validate(living, true, ""), "a settled secret rumor has no note by design")
+	assert.Empty(t, validate(living, "a rumor"))
+	assert.NotEmpty(t, validate(foreign.ID, "a rumor"), "another game's asset")
+	assert.NotEmpty(t, validate(destroyed, "a rumor"), "a destroyed asset")
+	assert.NotEmpty(t, validate(missing, "a rumor"), "an asset that does not exist")
+	assert.Empty(t, validate(living, ""), "a rumor may be left unwritten: a secret one has no public note by design")
 
 	// And through the real route.
 	code, body := h.post(h.focusPlayerIdx(), "/api/tables/"+itoa(h.tg.Game.ID)+"/prepare-plan", PreparePlanRequest{

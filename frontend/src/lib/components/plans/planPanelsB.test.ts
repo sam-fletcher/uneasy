@@ -25,10 +25,13 @@ const PANELS = [
 ];
 
 // A panel split into a frame and one component per step keeps the steps in a folder beside
-// it (`liaise/` for Clandestinely Liaise); the rules are about what the panel draws, so its
+// it (`liaise/` for Clandestinely Liaise, `decree/` for Propose Decree); the rules are about what the panel draws, so its
 // source is the frame and every step.
 const STEP_FOLDERS: Record<string, string> = {
 	'ClandestinelyLiaisePanel.svelte': 'liaise',
+	'ProposeDecreePanel.svelte': 'decree',
+	'MakeIntroductionsPanel.svelte': 'introductions',
+	'ExchangeCourtiersPanel.svelte': 'courtiers',
 };
 function sourceOf(file: string): string {
 	const folder = STEP_FOLDERS[file];
@@ -89,11 +92,11 @@ const ariaDisabled = (b: Btn) => /aria-disabled="true"/.test(b.open);
 
 /** The HTML with the framework's comment markers dropped, so adjacent elements read as adjacent. */
 const clean = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/>\s+</g, '><');
-/** A title and the sentence under it, in one `.titled` block. */
+/** A title and the sentence under it, in one `.decree-title-block`. */
 function expectTitled(html: string, title: string) {
 	const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	expect(clean(html), `"${title}" sits in a titled block with its sentence`).toMatch(
-		new RegExp(`<div class="titled[^"]*"><p class="choices-header">${escaped}</p><p class="ft-prompt`),
+	expect(clean(html), `"${title}" sits in a title block with its sentence`).toMatch(
+		new RegExp(`<div class="decree-title-block[^"]*"><p class="choices-header">${escaped}</p><p class="ft-prompt`),
 	);
 }
 

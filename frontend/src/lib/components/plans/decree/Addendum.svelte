@@ -1,0 +1,76 @@
+<!-- Decree/Addendum.svelte
+  The signatory's addendum (after the amendments; a required step that comes immediately
+  before the preparer enacts). A connector — "and" or "but" — and a rider to the law's
+  text. The actor is the signatory, or a perform_steps winner when the signatory is the
+  preparer.
+-->
+<script lang="ts">
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import Chip from '$lib/components/shared/Chip.svelte';
+	import { setAddendum, type Plan } from '$lib/api';
+	import { TEXT_LIMITS } from '$lib/textLimits';
+	import EndsNote from '../shared/EndsNote.svelte';
+	import { resolutionActorID } from '../shared';
+	import type { PlanContext } from '../types';
+	import type { DecreeScene } from './shared';
+
+	let { ctx, plan, scene, error = $bindable('') }: {
+		ctx: PlanContext;
+		plan: Plan;
+		scene: DecreeScene;
+		/** The panel's error line (ResolvingCard draws it). */
+		error?: string;
+	} = $props();
+
+	const players = $derived(ctx.players);
+	const plans = $derived(ctx.plans);
+	const onPlansChanged = $derived(ctx.onPlansChanged);
+
+	let addendumDraft = $state('');
+	let addendumConnector = $state<'and' | 'but'>('and');
+	let addendumBusy = $state(false);
+	let lastPlanID = $state<number | null>(null);
+	$effect(() => {
+		if (plan.id !== lastPlanID) {
+			lastPlanID = plan.id;
+			addendumDraft = scene.addendum;
+			if (scene.addendumConnector === 'but') addendumConnector = 'but';
+		}
+	});
+	async function submitAddendum(p: Plan) {
+		if (addendumBusy || !addendumDraft.trim()) return;
+		addendumBusy = true; error = '';
+		try {
+			const text = addendumDraft.trim();
+			await setAddendum(p.id, text, addendumConnector);
+			onPlansChanged();
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not place addendum.';
+		} finally { addendumBusy = false; }
+	}
+</script>
+
+<div class="plan-form">
+	<div class="decree-title-block">
+		<p class="choices-header">The addendum</p>
+		<p class="ft-prompt">
+			Add your rider to the final law's text.
+		</p>
+	</div>
+	<div class="chip-row">
+		<Chip selected={addendumConnector === 'and'}
+			onclick={() => (addendumConnector = 'and')}>and</Chip>
+		<Chip selected={addendumConnector === 'but'}
+			onclick={() => (addendumConnector = 'but')}>but</Chip>
+	</div>
+	<label class="form-label">
+		<textarea rows={2} bind:value={addendumDraft} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+			placeholder='a simple phrase.'></textarea>
+	</label>
+	<button class="action-btn primary"
+		onclick={() => submitAddendum(plan)}
+		disabled={addendumBusy || !addendumDraft.trim()}>
+		{addendumBusy ? '…' : 'Place addendum'}
+	</button>
+	<EndsNote>This places the addendum. <PlayerName {players} id={resolutionActorID(plan, plans)} /> enacts the law next.</EndsNote>
+</div>

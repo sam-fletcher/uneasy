@@ -1,0 +1,149 @@
+<!-- Introductions/ResolvePeer.svelte
+  Mar: the actor settles the next peer's fate — one of four outcomes, each handed out to
+  one peer only (rulebook p.52), so the ones already used are struck through. Depending
+  on the fate: who joins whose retinue, who writes who they really are, or (broken
+  journey) the two descriptions. Mounted for the actor while any peer is unresolved.
+-->
+<script lang="ts">
+	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import Chip from '$lib/components/shared/Chip.svelte';
+	import { introductionsMar, type Plan } from '$lib/api';
+	import { TEXT_LIMITS } from '$lib/textLimits';
+	import PlayerChips from '../PlayerChips.svelte';
+	import NewcomerMarHint from '../NewcomerMarHint.svelte';
+	import FormField from '../FormField.svelte';
+	import EndsNote from '../shared/EndsNote.svelte';
+	import { playersExcept } from '../shared';
+	import type { PlanContext } from '../types';
+	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
+
+	let { ctx, plan, scene, error = $bindable('') }: {
+		ctx: PlanContext;
+		plan: Plan;
+		scene: IntroductionsScene;
+		/** The panel's error line (ResolvingCard draws it). */
+		error?: string;
+	} = $props();
+
+	const players = $derived(ctx.players);
+	const onPlansChanged = $derived(ctx.onPlansChanged);
+
+	// The peer being settled: the first without a fate.
+	const d = $derived(scene.unresolvedDrafts[0]);
+	const usedOutcomes = $derived(scene.usedOutcomes);
+
+	// The chip the preparer tapped is only honoured while it is still free, which
+	// also moves the selection off a just-used default.
+	let marPicked = $state('other_retinue');
+	const marOutcome = $derived(
+		usedOutcomes.has(marPicked)
+			? (MI_MAR_OPTIONS.find(o => !usedOutcomes.has(o.key))?.key ?? marPicked)
+			: marPicked,
+	);
+	const resolveEndsPlan = $derived(
+		scene.unresolvedDrafts.length === 1 && scene.outcomesAwaitingWriting === 0
+			&& marOutcome !== 'other_retinue' && marOutcome !== 'broken_arrival',
+	);
+	// Why the last tapped, already-used chip is unavailable (aria-disabled chips
+	// stay tappable so the reason shows on touch — style guide).
+	let usedNotice = $state('');
+	function pickOutcome(key: string) {
+		if (usedOutcomes.has(key)) {
+			const label = MI_MAR_OPTIONS.find(o => o.key === key)?.label ?? key;
+			usedNotice = `${label} is already taken by another peer — each new peer gets a different outcome.`;
+			return;
+		}
+		usedNotice = '';
+		marPicked = key;
+	}
+	let marTargetPlayer = $state<number | null>(null);
+	let marText = $state('');
+	let marJourneyText = $state('');
+	let marBusy = $state(false);
+	const marReady = $derived(
+		((marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') && marTargetPlayer != null)
+		|| marOutcome === 'delayed'
+		|| (marOutcome === 'broken_journey' && !!marText.trim() && !!marJourneyText.trim()),
+	);
+	async function submitMar(draftID: string) {
+		if (marBusy) return;
+		marBusy = true; error = '';
+		try {
+			const params: {
+				draft_id: string; outcome: string;
+				target_player_id?: number; text?: string; journey_text?: string;
+			} = { draft_id: draftID, outcome: marOutcome };
+			if (marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') {
+				params.target_player_id = marTargetPlayer ?? undefined;
+			}
+			if (marOutcome === 'broken_journey') {
+				params.text = marText.trim();
+				params.journey_text = marJourneyText.trim();
+			}
+			await introductionsMar(plan.id, params);
+			marPicked = 'other_retinue'; usedNotice = ''; marTargetPlayer = null;
+			marText = ''; marJourneyText = '';
+			onPlansChanged();
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not resolve peer.';
+		} finally { marBusy = false; }
+	}
+</script>
+
+<div class="plan-form">
+	<p class="ft-prompt">
+		Resolve <AssetName name={d.name} />
+		({scene.unresolvedDrafts.length} remaining):
+	</p>
+	<div class="chip-row">
+		{#each MI_MAR_OPTIONS as opt (opt.key)}
+			{@const used = usedOutcomes.has(opt.key)}
+			<Chip selected={marOutcome === opt.key}
+				aria-disabled={used ? true : undefined}
+				onclick={() => pickOutcome(opt.key)}
+			><span class:struck={used}>{opt.label}</span></Chip>
+		{/each}
+	</div>
+	{#if usedNotice}
+		<p class="form-hint" role="status">{usedNotice}</p>
+	{/if}
+	{#if marOutcome === 'other_retinue' || marOutcome === 'broken_arrival'}
+		<FormField label={marOutcome === 'other_retinue' ? 'Joins which retinue' : 'Who writes their marginalia'}>
+			<PlayerChips
+				players={playersExcept(players, plan.preparer_id)}
+				isActive={(p) => marTargetPlayer === p.id}
+				onSelect={(p) => (marTargetPlayer = p.id)}
+			/>
+		</FormField>
+		<NewcomerMarHint outcome={marOutcome} {players} preparerID={plan.preparer_id} />
+	{:else if marOutcome === 'delayed'}
+		<p class="form-hint">
+			A d6 decides how many rows they spend on the road. Past row 13
+			and they never arrive at all.
+		</p>
+	{:else if marOutcome === 'broken_journey'}
+		<label class="form-label">
+			Who arrived
+			<textarea rows={2} class="form-textarea" bind:value={marText} maxlength={TEXT_LIMITS.MARGINALIA}
+				placeholder="A description, a function, a fun fact…"></textarea>
+		</label>
+		<label class="form-label">
+			What the journey cost them (arrives torn)
+			<textarea rows={2} class="form-textarea" bind:value={marJourneyText} maxlength={TEXT_LIMITS.MARGINALIA}
+				placeholder="The mark of an arduous journey…"></textarea>
+		</label>
+	{/if}
+	<button class="action-btn primary" onclick={() => submitMar(d.id)}
+		disabled={marBusy || !marReady}>
+		{marBusy ? '…' : 'Resolve peer'}
+	</button>
+	<EndsNote show={resolveEndsPlan}
+		text="This is the last newcomer: Make Introductions resolves when you submit." />
+</div>
+
+<style>
+	/* An outcome already handed out is struck through as well as faint, so it
+	   reads as taken without colour. (The chip's own aria-disabled look makes it
+	   faint.) */
+	.struck { text-decoration: line-through; }
+</style>
