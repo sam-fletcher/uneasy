@@ -116,31 +116,38 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	const { g, planID } = await resolving(browser);
 	const { alice, bob, carol } = await openAll(g);
 
-	// Kickoff: the preparer is seated at once as the sole member and signatory;
-	// the others see the roster and are asked to join before the text is final.
+	// Kickoff: the preparer is seated at once as the sole member and signatory; the others see
+	// the roster, and wait: the game waits on one step at a time, so they decide only once the
+	// decree is stated (RULINGS, Propose Decree).
 	await expect(alice.locator('.council-list li')).toHaveText(['alice · signatory']);
 	await expect(bob.locator('.council-list li')).toHaveText(['alice · signatory']);
 	await expect(alice.getByText('The decree', { exact: true })).toBeVisible();
 	await expect(bob.getByText('alice is finalizing the decree…')).toBeVisible();
-	// Two asks are open at once (alice's text, the others' join-or-decline), so the heading names
-	// what they share, to alice and to a player who may join alike.
-	await expectHeading(alice, /^Your move(?: · also .+)?\. Form the council$/);
-	await expectHeading(bob, /^Your move(?: · also .+)?\. Form the council$/);
-	await expect(bob.getByText('Join the council')).toBeVisible();
-	await expect(carol.getByText('Join the council')).toBeVisible();
+	await expectHeading(alice, 'Your move. State the decree');
+	await expectHeading(bob, 'Waiting on alice. State the decree');
+	await expectHeading(carol, 'Waiting on alice. State the decree');
+	await expect(bob.getByText('Join the council')).toHaveCount(0);
+	await expect(bob.getByText('once alice has stated the decree')).toBeVisible();
 	await expect(bob.locator('.quoted-text')).toHaveCount(0);
 	await expect(bob.getByRole('button', { name: 'Open the debate' })).toHaveCount(0);
 	for (const who of ['bob', 'carol']) {
 		await expectWaitingOn({ bob, carol }[who as 'bob' | 'carol'], ['alice'], who, 'including');
 	}
+	// Joining or declining is refused until the debate is open, and says why.
+	const early = await act(g, 'bob', planID, 'decline-council');
+	expect(early.status()).toBe(409);
+	expect(await early.text()).toContain('has not stated the decree');
+	expect((await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status()).toBe(409);
 
 	// Nobody but the preparer opens the debate; a blank text is refused.
 	expect((await act(g, 'bob', planID, 'start-debate', { text: LAW })).status()).toBe(403);
 	expect((await act(g, 'alice', planID, 'start-debate', { text: '  ' })).status()).toBe(400);
 
 	await alice.getByRole('button', { name: 'Open the debate' }).click();
-	// The proposed law now shows to everyone, live.
+	// The proposed law now shows to everyone, live, and the joiners' step is open.
 	await expect(bob.locator('.quoted-text')).toBeVisible();
+	await expect(bob.getByText('Join the council')).toBeVisible();
+	await expect(carol.getByText('Join the council')).toBeVisible();
 	for (const page of [alice, bob, carol]) await expect(debated(page)).toHaveText(`“${LAW}”`);
 	expect((await act(g, 'alice', planID, 'start-debate', { text: LAW })).status()).toBe(409);
 
@@ -426,11 +433,11 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 	await expect(alice.locator('.council-list li')).toHaveCount(2);
 	await expect(carol.getByText('carol · signatory')).toBeVisible();
 	await expect(carol.getByText('Join the council')).toHaveCount(0);
-	await expect(bob.getByText('Join the council')).toBeVisible();
 	// A seated monarch can't also leverage in; alice is a higher power but not the signatory.
 	expect((await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status()).toBe(409);
 
 	await actOK(g, 'alice', planID, 'start-debate', { text: LAW });
+	await expect(bob.getByText('Join the council')).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'End the debate' })).toBeDisabled();
 	await expect(stepHeading(carol)).toContainText('bob');
 	await expect(alice.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
@@ -467,22 +474,29 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 });
 
 test('phone width: the join and decline buttons are real tap targets and nothing overflows', async ({ browser }) => {
-	const { g } = await resolving(browser, { viewport: { width: 375, height: 812 } });
+	const { g, planID } = await resolving(browser, { viewport: { width: 375, height: 812 } });
 	const { alice, bob, carol } = await openAll(g);
-	await expect(bob.getByText('Join the council')).toBeVisible();
+	// The preparer's step is first, alone: bob's join waits for the stated decree.
+	await expect(alice.getByRole('button', { name: 'Open the debate' })).toBeVisible();
+	const box = await alice.getByRole('button', { name: 'Open the debate' }).boundingBox();
+	expect(box!.height).toBeGreaterThanOrEqual(44);
+	await expect(bob.getByText('once alice has stated the decree')).toBeVisible();
+	for (const page of [alice, bob, carol]) {
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		expect(overflow, 'before the debate').toBeLessThanOrEqual(0);
+	}
 
+	await actOK(g, 'alice', planID, 'start-debate', { text: LAW });
+	await expect(bob.getByText('Join the council')).toBeVisible();
 	// Join only appears once an asset is picked, so measure it after ticking one.
 	await pickCard(bob, (await spareAsset(g, 'bob')).name);
 	for (const name of ['Join', 'Decline']) {
 		const box = await bob.getByRole('button', { name, exact: true }).boundingBox();
 		expect(box!.height, `${name} is too short to tap`).toBeGreaterThanOrEqual(44);
 	}
-	await expect(alice.getByRole('button', { name: 'Open the debate' })).toBeVisible();
-	const box = await alice.getByRole('button', { name: 'Open the debate' }).boundingBox();
-	expect(box!.height).toBeGreaterThanOrEqual(44);
 	for (const page of [alice, bob, carol]) {
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		expect(overflow).toBeLessThanOrEqual(0);
+		expect(overflow, 'after the debate').toBeLessThanOrEqual(0);
 	}
 });
 

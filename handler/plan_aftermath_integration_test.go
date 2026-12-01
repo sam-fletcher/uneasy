@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
-	"uneasy/game"
 	"uneasy/model"
 )
 
@@ -37,15 +36,15 @@ func lastPost(t *testing.T, posts []dbgen.ScenePost) dbgen.ScenePost {
 	return posts[len(posts)-1]
 }
 
-// The post that ends a plan says who acts next, read from the live wait state.
-// A declined counter-propaganda whose parent still owes a step is the case the
-// obvious answer gets wrong: the next actor is the parent's preparer, not the
-// focus player, and the line must not read as the parent plan ending.
-func TestPlanResolvedPost_CounterDeclined_NamesParentStepAndIsNotAFailure(t *testing.T) {
+// A declined counter-propaganda is not a failure, and its closing line says the plan
+// it answered has already ended: counter-propaganda opens only once the preparer's
+// own steps are done (RULINGS, Spread Propaganda), so the decline can't come while
+// the parent still owes a step.
+func TestPlanResolvedPost_CounterDeclined_IsNotAFailure(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 	plan, prepIdx := spPrepared(t, h)
-	h.seedPeer(prepIdx, "peer to give")
+	peerID := h.seedPeer(prepIdx, "peer to give")
 	roll := h.resolveAndCast(plan.ID)
 	interfererIdx := (prepIdx + 1) % 3
 	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
@@ -57,45 +56,18 @@ func TestPlanResolvedPost_CounterDeclined_NamesParentStepAndIsNotAFailure(t *tes
 	parent := mustPlan(t, h, plan.ID)
 	childID := *loadResolutionData(parent.ResolutionData).SpreadPropaganda.RecursivePlanID
 
-	code, body := h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
+	code, body := h.post(prepIdx, spPath(plan.ID, "give-peer"), map[string]any{
+		"peer_asset_id": peerID, "to_player_id": h.tg.Players[interfererIdx].ID,
+	})
+	require.Equalf(t, http.StatusOK, code, "give-peer: %v", body)
+	code, body = h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
 	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
 
 	got := lastPost(t, postsByCodePrefix(t, h, "plan.resolved"))
 	assert.NotContains(t, got.Body, "came to nothing", "a decline is not a failure")
 	assert.Contains(t, got.Body, "counter-propaganda is over")
-	assert.Contains(t, got.Body, "not ended by this", "the parent plan is said to carry on")
-	assert.Contains(t, got.Body, "Next: "+mark(h, prepIdx)+" to carry on with Spread Propaganda.")
+	assert.Contains(t, got.Body, "has already ended", "the parent plan finished its steps first")
 	assert.Equal(t, model.SeverityImportant, got.Severity)
-}
-
-// Under a Make Demands perform win the stand-in acts, so the closing post names
-// the stand-in as next, not the preparer the plan belongs to.
-func TestPlanResolvedPost_NamesTheMakeDemandsStandIn(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	ctx := context.Background()
-	plan, prepIdx := spPrepared(t, h)
-	h.seedPeer(prepIdx, "peer to give")
-	interfererIdx := (prepIdx + 1) % 3
-	winnerIdx := (prepIdx + 2) % 3
-	roll := h.resolveAndCast(plan.ID)
-	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
-		RollID: roll.ID, PlayerID: h.tg.Players[interfererIdx].ID, IsInterference: true,
-	})
-	require.NoError(t, err)
-	h.seedMadeDemand(winnerIdx, plan.ID, game.DemandOptionWinners{
-		game.DemandOptionPerformSteps: h.tg.Players[winnerIdx].ID,
-	})
-	h.forceRoll(roll.ID, "mar", 0)
-	h.makeChoiceAs(winnerIdx, plan.ID, "mar", []string{spOptGivePeer, spOptCounterProp})
-	parent := mustPlan(t, h, plan.ID)
-	childID := *loadResolutionData(parent.ResolutionData).SpreadPropaganda.RecursivePlanID
-
-	code, body := h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
-	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
-
-	got := lastPost(t, postsByCodePrefix(t, h, "plan.resolved"))
-	assert.Contains(t, got.Body, "Next: "+mark(h, winnerIdx)+" to carry on with Spread Propaganda.")
-	assert.NotContains(t, got.Body, "Next: "+mark(h, prepIdx))
 }
 
 // A plan that costs a player their main character says so, and says who

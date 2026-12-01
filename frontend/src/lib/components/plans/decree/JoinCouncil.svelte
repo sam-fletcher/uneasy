@@ -1,5 +1,5 @@
 <!-- Decree/JoinCouncil.svelte
-  Join / decline — available while the council forms (before and during the debate), to a
+  Join / decline — available once the debate is open and while the council forms, to a
   player who still owes the decision. Exactly one asset may be leveraged to take a seat;
   more can be leveraged once the roll is open, so the picker is capped at one.
 -->

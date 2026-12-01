@@ -257,7 +257,7 @@ func TestComputeRowState_AwaitDelayReveal_NamesPendingSubmitters(t *testing.T) {
 
 // ── War-gate ActingPlayerIDs union across every war/claim ───────────────────
 
-func TestComputeRowState_AwaitBattleCost_UnionsAcrossWars(t *testing.T) {
+func TestComputeRowState_AwaitBattleCost_NamesTheOlderWarOnly(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
 	tg := newTestGame(t, q, 4)
@@ -298,24 +298,20 @@ func TestComputeRowState_AwaitBattleCost_UnionsAcrossWars(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, outstanding, warA.ID, "war A must owe a cost for this scenario to be meaningful")
 	require.Contains(t, outstanding, warB.ID, "war B must owe a cost for this scenario to be meaningful")
-	// Expected set built here rather than from the production helper, so this
-	// asserts the union itself and not just that the helper was called. Payment is
-	// strictly ordered within a war, so each war contributes only its front payer.
-	seenPayer := map[int64]bool{}
-	var wantPayers []int64
-	for _, keys := range outstanding {
-		if front := keys[0].PayerID; !seenPayer[front] {
-			seenPayer[front] = true
-			wantPayers = append(wantPayers, front)
-		}
-	}
-	require.Len(t, wantPayers, 2, "each war has its own next payer")
+	// The game waits on one war at a time (RULINGS, Make War): the older war's next
+	// payer is the one owed, and the younger war's payer is not named. Expected set
+	// built here rather than from the production helper.
+	require.Less(t, warA.ID, warB.ID)
+	require.NotEqual(t, outstanding[warA.ID][0].PayerID, outstanding[warB.ID][0].PayerID,
+		"each war has its own next payer")
 
 	state, err := ComputeRowState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
 	require.Equal(t, model.RowStateAwaitBattleCost, state.Kind)
-	assert.ElementsMatch(t, wantPayers, state.ActingPlayerIDs,
-		"ActingPlayerIDs must union each war's next payer across every war with an outstanding cost, not just state.WarID's war")
+	assert.Equal(t, []int64{outstanding[warA.ID][0].PayerID}, state.ActingPlayerIDs,
+		"ActingPlayerIDs names the older war's next payer alone, not one payer per war")
+	require.NotNil(t, state.WarID)
+	assert.Equal(t, warA.ID, *state.WarID, "the row state names the older war, not whichever the map yields first")
 }
 
 func TestComputeRowState_AwaitSurrenderClaim_UnionsClaimants(t *testing.T) {

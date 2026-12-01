@@ -243,46 +243,14 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	expect(res.status(), await res.text()).toBe(200);
 });
 
-test('the host\'s pending Mar waits too while a guest rolls, and what she typed survives the wait', async ({ browser }) => {
+test('the host\'s Make picker and pending Mar keep what she typed through a duel challenge', async ({ browser }) => {
 	const { g, planID } = await newFestivity(browser);
 	await bobMakes(g, planID);
+	await optOut(g, 'dave', planID);                     // +1 host make: two to take
+	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
 	const { alice, carol } = await openPages(g, ['alice', 'carol']);
 
-	// Bob insists, so alice owes a Mar choice. She picks one and types its text.
-	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
-	const card = alice.locator('.choices-section', { hasText: 'bob insists you take a Mar' });
-	await expect(card.getByText('bob insists you take a Mar')).toBeVisible();
-	await card.getByRole('button', { name: 'A rumor spreads about you' }).click();
-	await card.getByRole('textbox', { name: 'The rumor about you' }).fill(MAR_RUMOR);
-
-	// Carol's roll opens. The card waits as the Make picker does: no picker, no
-	// submit, and the same line.
-	const rollID = await startRoll(g, 'carol', planID);
-	await expect(card.getByText('Waiting for carol to finish their roll…')).toBeVisible();
-	await expect(card.getByRole('textbox', { name: 'The rumor about you' })).toHaveCount(0);
-	await expect(card.getByRole('button', { name: 'Take this Mar' })).toHaveCount(0);
-	// The server refuses her settle while the roll is open, too.
-	await expectLocked(await act(g, 'alice', planID, 'resolve-host-mar', {
-		insister_id: g.ids.bob, mar_option: 'rumor_about_you', rumor_text: MAR_RUMOR,
-	}));
-
-	// Carol concludes. The card comes back with the pick and the text still in it,
-	// and her submit goes through.
-	await forceRoll(g, rollID, 'make');
-	await choose(g, 'carol', planID, { choice: 'spread_rumor', rumor_text: RUMOR });
-	await expect(card.getByText('Waiting for carol to finish their roll…')).toHaveCount(0);
-	await expect(card.getByRole('textbox', { name: 'The rumor about you' })).toHaveValue(MAR_RUMOR);
-	await card.getByRole('button', { name: 'Take this Mar' }).click();
-	await expect.poll(async () => (await festivity(g, planID)).host_mar_insists).toEqual(['rumor_about_you']);
-});
-
-test('the host\'s Make picker and pending Mar keep what she typed through a guest\'s duel challenge', async ({ browser }) => {
-	const { g, planID } = await newFestivity(browser);
-	await bobMakes(g, planID);
-	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
-	const { alice, dave } = await openPages(g, ['alice', 'dave']);
-
-	// Alice owes a Mar and holds her make for hosting. She half-fills both cards.
+	// Alice owes a Mar and holds two makes. She half-fills both cards.
 	const mar = alice.locator('.choices-section', { hasText: 'bob insists you take a Mar' });
 	await mar.getByRole('button', { name: 'A rumor spreads about you' }).click();
 	await mar.getByRole('textbox', { name: 'The rumor about you' }).fill(MAR_RUMOR);
@@ -290,17 +258,19 @@ test('the host\'s Make picker and pending Mar keep what she typed through a gues
 	await make.getByRole('button', { name: 'Spread a new rumor' }).click();
 	await make.getByRole('textbox', { name: 'Rumor text' }).fill(RUMOR);
 
-	// Carol rolls a make and spends it on a challenge to dave. Both of alice's cards
-	// leave the page while the table waits on dave.
-	const rollID = await startRoll(g, 'carol', planID);
-	await forceRoll(g, rollID, 'make');
-	expect((await act(g, 'carol', planID, 'challenge-duel', { target_player_id: g.ids.dave, duel_type: 'arms', preparation_notes: 'The orchard gate.' })).status()).toBe(201);
+	// The host's earned make is open while a mar is owed (nobody else is owed it), so she
+	// spends one on a duel challenge to carol. Both of her cards leave the page while the
+	// table waits on carol.
+	const challenge = await act(g, 'alice', planID, 'host-choice', {
+		choice: 'challenge_duel', target_player_id: g.ids.carol, duel_type: 'arms', preparation_notes: 'The orchard gate.',
+	});
+	expect(challenge.status(), await challenge.text()).toBe(201);
 	await expect(alice.getByText('Awaiting the target')).toBeVisible();
 	await expect(alice.getByText('bob insists you take a Mar')).toHaveCount(0);
 	await expect(alice.getByText('Your extra Makes')).toHaveCount(0);
 
-	// Dave waves it off. The cards come back with the picks and the words in them.
-	await dave.getByRole('button', { name: 'Decline' }).click();
+	// Carol waves it off. The cards come back with the picks and the words in them.
+	await carol.getByRole('button', { name: 'Decline' }).click();
 	await expect(alice.getByText('Awaiting the target')).toHaveCount(0);
 	await expect(mar.getByRole('textbox', { name: 'The rumor about you' })).toHaveValue(MAR_RUMOR);
 	await expect(make.getByRole('textbox', { name: 'Rumor text' })).toHaveValue(RUMOR);
@@ -308,31 +278,62 @@ test('the host\'s Make picker and pending Mar keep what she typed through a gues
 	await expect.poll(async () => (await festivity(g, planID)).host_mar_insists).toEqual(['rumor_about_you']);
 });
 
-test('the lock also covers insisting, settling a mar and challenging, and frees when the roller chooses', async ({ browser }) => {
+test('the lock also covers insisting and challenging, and frees when the roller chooses', async ({ browser }) => {
 	const { g, planID } = await newFestivity(browser);
-	// Bob makes and insists at once: an unchosen mar waits on the host. Carol
-	// makes and keeps her IOU.
+	// Bob and carol make and keep their IOUs: each could insist or challenge.
 	await bobMakes(g, planID);
-	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
 	await rollAndChoose(g, 'carol', planID, 'make', { choice: 'spread_rumor', rumor_text: RUMOR });
 
 	// Dave's roll is open: each of these would otherwise succeed.
 	const daveRoll = await startRoll(g, 'dave', planID);
 	await expectLocked(await act(g, 'carol', planID, 'insist-host-mar'));
-	await expectLocked(await act(g, 'alice', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' }));
 	await expectLocked(await act(g, 'alice', planID, 'host-choice', { choice: 'challenge_duel', target_player_id: g.ids.carol }));
 	await expectLocked(await act(g, 'carol', planID, 'challenge-duel', { target_player_id: g.ids.bob }));
-	expect((await festivity(g, planID)).guest_ious).toEqual([g.ids.carol]);
-	expect((await festivity(g, planID)).unchosen_host_mars).toEqual([g.ids.bob]);
+	expect((await festivity(g, planID)).guest_ious).toEqual([g.ids.bob, g.ids.carol]);
 
-	// Dave concludes; the same two actions now go through.
+	// Dave concludes; the same actions now go through, and the mar is the host's to settle.
 	await forceRoll(g, daveRoll, 'make');
 	await choose(g, 'dave', planID, { choice: 'spread_rumor', rumor_text: RUMOR });
 	expect((await act(g, 'carol', planID, 'insist-host-mar')).status()).toBe(200);
-	const settle = await act(g, 'alice', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' });
+	const settle = await act(g, 'alice', planID, 'resolve-host-mar', { insister_id: g.ids.carol, mar_option: 'accept_duels' });
 	expect(settle.status(), await settle.text()).toBe(200);
 	// (The roller's own exemption on insisting can't be shown: a guest only
 	// holds an IOU once their roll-and-choice has concluded.)
+});
+
+test('an insisted mar pauses the event: nobody else rolls, opts out, insists or challenges until the host has chosen it', async ({ browser }) => {
+	const { g, planID } = await newFestivity(browser);
+	await bobMakes(g, planID);
+	await rollAndChoose(g, 'carol', planID, 'make', { choice: 'spread_rumor', rumor_text: RUMOR });
+	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
+	const { alice, bob, carol, dave } = await openPages(g, ['alice', 'bob', 'carol', 'dave']);
+
+	// The game waits on one step at a time: alice owes the mar alone.
+	await expect(stepHeading(dave)).toHaveText('Waiting on alice. The festivity', { timeout: 10_000 });
+	await expect(stepHeading(alice)).toHaveText('Your move. The festivity');
+	await expect(dave.getByText('A guest has insisted on a mar')).toBeVisible();
+	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toBeDisabled();
+	await expect(dave.getByRole('button', { name: 'Opt out' })).toBeDisabled();
+	// Carol holds an IOU of her own, but can't insist while bob's mar is owed.
+	await expect(carol.getByRole('button', { name: 'Insist the host take a Mar' })).toHaveCount(0);
+
+	for (const [who, route, body] of [
+		['dave', 'guest-roll', { action: 'roll' }],
+		['dave', 'guest-roll', { action: 'opt_out' }],
+		['carol', 'insist-host-mar', undefined],
+		['carol', 'challenge-duel', { target_player_id: g.ids.bob }],
+	] as const) {
+		const res = await act(g, who, planID, route, body);
+		expect(res.status(), `${who} ${route}`).toBe(409);
+		expect(await res.text()).toContain('insisted on a mar');
+	}
+
+	// The host chooses; the table is open again and waits on the guests who owe.
+	const settle = await act(g, 'alice', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' });
+	expect(settle.status(), await settle.text()).toBe(200);
+	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toBeEnabled();
+	await expect(stepHeading(bob)).toHaveText(/^Waiting on (carol and dave|dave and carol)\. The festivity$/, { timeout: 10_000 });
+	expect((await act(g, 'dave', planID, 'guest-roll', { action: 'opt_out' })).status()).toBe(200);
 });
 
 test('the host ends the event only when everything is settled; generic complete is closed', async ({ browser }) => {
@@ -493,14 +494,14 @@ test('mars the host settles herself: break_self tears her main character; a fall
 	await bobMakes(g, planID);
 	await rollAndChoose(g, 'carol', planID, 'make', { choice: 'spread_rumor', rumor_text: RUMOR });
 	await optOut(g, 'dave', planID);                     // +1 host make: two to take
+	// One mar at a time: carol can't insist until alice has chosen bob's.
 	expect((await act(g, 'bob', planID, 'insist-host-mar')).status()).toBe(200);
-	expect((await act(g, 'carol', planID, 'insist-host-mar')).status()).toBe(200);
+	expect((await act(g, 'carol', planID, 'insist-host-mar')).status()).toBe(409);
 	const { alice, bob } = await openPages(g, ['alice', 'bob']);
 
 	// The insisting guest can't pick or supply the host's asset; the host does.
 	await expect(alice.getByText('bob insists you take a Mar')).toBeVisible();
-	await expect(alice.getByText('2 mars to settle')).toBeVisible();
-	await expect(scoreRow(bob, 'alice')).toContainText('2 Mars to choose');
+	await expect(scoreRow(bob, 'alice')).toContainText('Mar to choose');
 
 	// break_self: the host picks which marginalia on her own main character tears.
 	const quick = mc.marginalia.length ? mc.marginalia[0].id : 0;
@@ -513,7 +514,9 @@ test('mars the host settles herself: break_self tears her main character; a fall
 	}).toBe(true);
 	expect((await mainCharacter(g, 'alice')).is_destroyed).toBe(false);
 
-	// disagreement: her peer goes to the centre, still hers; a main character can't.
+	// disagreement: carol insists now that bob's mar is chosen; her peer goes to the
+	// centre, still hers; a main character can't.
+	expect((await act(g, 'carol', planID, 'insist-host-mar')).status()).toBe(200);
 	await expectStatus(await act(g, 'alice', planID, 'resolve-host-mar',
 		{ insister_id: g.ids.carol, mar_option: 'disagreement', asset_id: mc.id }), 400);
 	const fall = await act(g, 'alice', planID, 'resolve-host-mar',

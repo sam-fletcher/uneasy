@@ -230,7 +230,7 @@
 	// otto and Mira are on one side, Wren on the other; Mira joined at row 5.
 	const warState = {
 		war_id: -1, origin_plan_id: -1, status: 'active', started_at_row: 4, ended_at_row: null,
-		end_reason: null, current_row: 6, battle_costs: [], outstanding_costs: [],
+		end_reason: null, current_row: 6, battle_costs: [], outstanding_costs: [], waits_on_older_war: false,
 		open_proposal: null, open_claims: [], join_open: true, next_join_row: 7,
 		participants: [
 			{ player_id: 3, side: 1, joined_at_row: 4, surrendered_at_row: null },

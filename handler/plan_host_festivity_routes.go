@@ -45,6 +45,14 @@ func hfInsistHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 		if hfBlockOnActiveRoll(w, state, roster, player.ID) {
 			return
 		}
+		// Without a mar to inflict there is nothing to insist on, whatever else is owed.
+		if !slices.Contains(state.GuestIOUs, player.ID) {
+			respondErr(w, http.StatusForbidden, "you have no mar to inflict (must have rolled a make)")
+			return
+		}
+		if hfBlockWhileMarOwed(w, state, roster, player.ID) {
+			return
+		}
 		if !state.ConsumeIOU(player.ID) {
 			respondErr(w, http.StatusForbidden, "you have no mar to inflict (must have rolled a make)")
 			return
@@ -513,6 +521,9 @@ func hfChallengeDuelHandler(deps *PlanDeps) http.HandlerFunc {
 		// The challenger concluding their own roll-and-choice is exempt; a
 		// different guest mid-roll-and-choice blocks this.
 		if hfBlockOnActiveRoll(w, state, roster, player.ID) {
+			return
+		}
+		if hfBlockWhileMarOwed(w, state, roster, player.ID) {
 			return
 		}
 		if !slices.Contains(roster, body.TargetPlayerID) {

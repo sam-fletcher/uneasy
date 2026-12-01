@@ -478,11 +478,12 @@ describe('the festivity guest list', () => {
 });
 
 describe('a guest\'s turn at the festivity', () => {
-	const turn = (o: { myRollID: number | null; outcome: 'make' | 'mar' | null; blocked?: boolean }) => strip(render(SocializingTurn, {
+	const turn = (o: { myRollID: number | null; outcome: 'make' | 'mar' | null; blocked?: boolean; marOwedBy?: number }) => strip(render(SocializingTurn, {
 		props: {
 			plan: festPlan, fest: fest() as never, players, assets: [], currentPlayerID: BOB,
 			myRollID: o.myRollID, myEffectiveOutcome: o.outcome, difficulty: 2,
-			blockedByOtherRoll: o.blocked ?? false, activeRollerID: null, onPlansChanged: () => {},
+			blockedByOtherRoll: o.blocked ?? false, activeRollerID: null, hostMarOwedBy: o.marOwedBy ?? null,
+			onPlansChanged: () => {},
 		},
 	}).body);
 
@@ -491,6 +492,16 @@ describe('a guest\'s turn at the festivity', () => {
 		expect(body).toMatch(/class="action-btn primary[^"]*"[^>]*>Roll · difficulty 2</);
 		// Not a bare .action-btn, which draws as the browser's own white button.
 		expect(body).toMatch(/class="action-btn secondary[^"]*"[^>]*>Opt out</);
+	});
+
+	// An insisted mar pauses the event until the host chooses it (RULINGS, Host Festivity),
+	// and the server refuses a roll or opt-out meanwhile: so the buttons are shut and the
+	// line says whose choice it waits on.
+	it('shuts Roll and Opt out while an insisted mar waits on the host, and says why', () => {
+		const body = turn({ myRollID: null, outcome: null, marOwedBy: ALICE });
+		expect(body).toMatch(/insisted on a mar/);
+		expect(body).toMatch(/<button[^>]*disabled[^>]*>Roll · difficulty 2</);
+		expect(body).toMatch(/<button[^>]*disabled[^>]*>Opt out</);
 	});
 
 	it('names the result with its word and gives each option as a house chip', () => {

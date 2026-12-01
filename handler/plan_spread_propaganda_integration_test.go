@@ -740,16 +740,16 @@ func TestSpreadPropaganda_Mar_CannotBeResubmitted(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(saAllLogBodies(t, h), "keep their head down"), "no second post")
 }
 
-// TestSpreadPropaganda_CounterPropWithStepOwed: while the parent still owes a step
-// (give_peer), the counter-propaganda step is waiting too. The row names both the
-// interferer (cast or decline) and the parent's preparer (the step), since push
-// follows this set, and each of them can act. A viewer who owes the counter step
-// is shown that plan, not the parent's (frontend activeResolvingPlan).
-func TestSpreadPropaganda_CounterPropWithStepOwed(t *testing.T) {
+// TestSpreadPropaganda_CounterPropWaitsForTheParentsSteps: the game waits on one
+// step at a time (RULINGS, Spread Propaganda). While the parent still owes a step
+// (give_peer), counter-propaganda is not open: the interferer's cast and decline
+// are refused (409, saying why) and Waiting On names the parent's actor alone.
+// Once the parent has performed its step the interferer is named, alone.
+func TestSpreadPropaganda_CounterPropWaitsForTheParentsSteps(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 	plan, prepIdx := spPrepared(t, h)
-	h.seedPeer(prepIdx, "peer to give")
+	peerID := h.seedPeer(prepIdx, "peer to give")
 	roll := h.resolveAndCast(plan.ID)
 	interfererIdx := (prepIdx + 1) % 3
 	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
@@ -762,14 +762,61 @@ func TestSpreadPropaganda_CounterPropWithStepOwed(t *testing.T) {
 
 	parent := mustPlan(t, h, plan.ID)
 	require.Equal(t, model.PlanResolving, parent.Status, "give_peer is still owed")
-	both := []int64{h.tg.Players[interfererIdx].ID, h.tg.Players[prepIdx].ID}
-	h.assertWaitees("counter step + parent step", model.RowStateAwaitCounterPropaganda, both...)
+	// The parent's step is in front: the preparer alone is owed, not the interferer.
+	h.assertWaitees("parent step first", model.RowStatePlanResolving, h.tg.Players[prepIdx].ID)
 
-	// The interferer declines; only the parent's step remains, and it is named.
+	// The interferer can neither cast nor decline yet.
 	childID := *loadResolutionData(parent.ResolutionData).SpreadPropaganda.RecursivePlanID
-	code, body := h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
-	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
-	h.assertWaitees("parent step only", model.RowStatePlanResolving, h.tg.Players[prepIdx].ID)
+
+	// planResolvingGate asks the first resolving plan on the row, which relies on the child
+	// sorting after its parent (row_order). Pin that, and that the child asked first would
+	// still name the parent's actor, never the interferer before their turn.
+	child := mustPlan(t, h, childID)
+	assert.Greater(t, child.RowOrder, parent.RowOrder, "the counter sorts after its parent")
+	rs, ok := spHandler{}.ResolvingWaitees(ctx, h.q, &child)
+	require.True(t, ok)
+	assert.Equal(t, []int64{h.tg.Players[prepIdx].ID}, rs.ActingPlayerIDs, "asked of the counter itself")
+	code, body := h.post(interfererIdx, spPath(childID, "sp-cast-roll"), map[string]any{"narration": "too early"})
+	require.Equalf(t, http.StatusConflict, code, "cast while the parent owes a step: %v", body)
+	assert.Contains(t, body["error"], "comes after the preparer's other steps")
+	code, body = h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
+	require.Equalf(t, http.StatusConflict, code, "decline while the parent owes a step: %v", body)
+	assert.Contains(t, body["error"], "comes after the preparer's other steps")
+	assert.False(t, loadResolutionData(mustPlan(t, h, childID).ResolutionData).SpreadPropaganda.CounterDeclined,
+		"a refused decline leaves no trace")
+
+	// The preparer performs the step; the counter opens, naming the interferer alone.
+	code, body = h.post(prepIdx, spPath(plan.ID, "give-peer"), map[string]any{
+		"peer_asset_id": peerID, "to_player_id": h.tg.Players[interfererIdx].ID,
+	})
+	require.Equalf(t, http.StatusOK, code, "give-peer: %v", body)
+	h.assertWaitees("counter step", model.RowStateAwaitCounterPropaganda, h.tg.Players[interfererIdx].ID)
+	code, body = h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
+	require.Equalf(t, http.StatusOK, code, "decline once the parent is done: %v", body)
+}
+
+// Under a Make Demands perform_steps win the parent's steps are the stand-in's, so
+// while counter-propaganda waits behind them the bar names the stand-in alone, not
+// the preparer the server refuses and not the interferer whose turn is not yet.
+func TestSpreadPropaganda_CounterPropWaitsOnTheStandIn(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, prepIdx := spPrepared(t, h)
+	h.seedPeer(prepIdx, "peer to give")
+	interfererIdx := (prepIdx + 1) % 3
+	winnerIdx := (prepIdx + 2) % 3
+	roll := h.resolveAndCast(plan.ID)
+	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+		RollID: roll.ID, PlayerID: h.tg.Players[interfererIdx].ID, IsInterference: true,
+	})
+	require.NoError(t, err)
+	h.seedMadeDemand(winnerIdx, plan.ID, game.DemandOptionWinners{
+		game.DemandOptionPerformSteps: h.tg.Players[winnerIdx].ID,
+	})
+	h.forceRoll(roll.ID, "mar", 0)
+	h.makeChoiceAs(winnerIdx, plan.ID, "mar", []string{spOptGivePeer, spOptCounterProp})
+
+	h.assertWaitees("the stand-in's step first", model.RowStatePlanResolving, h.tg.Players[winnerIdx].ID)
 }
 
 // Counter-propaganda (mar (d)) opens at the same pre-roll step as any Spread

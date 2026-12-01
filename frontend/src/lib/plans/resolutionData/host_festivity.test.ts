@@ -39,16 +39,21 @@ describe('activeResolvingPlan', () => {
 		expect(activeResolvingPlan([festivity, plan(3, 'propose_duel', 'resolving')])?.id).toBe(1);
 	});
 
-	it('shows an interferer who owes a counter-propaganda step that plan, others the parent', () => {
+	it('shows an interferer the counter-propaganda plan only once the parent has finished its steps', () => {
 		const parent = { ...plan(1, 'spread_propaganda', 'resolving'), preparer_id: 10 } as Plan;
 		const counter = {
 			...plan(2, 'spread_propaganda', 'resolving', { spread_propaganda: { original_plan_id: 1 } }),
 			preparer_id: 20,
 		} as Plan;
-		expect(activeResolvingPlan([parent, counter], 20)?.id).toBe(2);
+		// The parent still owes a step: nobody sees the counter yet, the interferer included.
+		expect(activeResolvingPlan([parent, counter], 20)?.id).toBe(1);
 		expect(activeResolvingPlan([parent, counter], 10)?.id).toBe(1);
-		expect(activeResolvingPlan([parent, counter], null)?.id).toBe(1);
+		// The parent has finished: the counter is open, and it is the interferer's to see.
+		const parentDone = { ...parent, status: 'resolved' } as Plan;
+		expect(activeResolvingPlan([parentDone, counter], 20)?.id).toBe(2);
+		expect(activeResolvingPlan([parentDone, counter], 10)?.id).toBe(2);
+		expect(activeResolvingPlan([parentDone, counter], null)?.id).toBe(2);
 		const done = { ...counter, resolution_data: JSON.stringify({ spread_propaganda: { original_plan_id: 1, pre_roll_done: true } }) } as Plan;
-		expect(activeResolvingPlan([parent, done], 20)?.id).toBe(1);
+		expect(activeResolvingPlan([parentDone, done], 20)?.id).toBe(2);
 	});
 });

@@ -88,8 +88,12 @@ type WarStateResponse struct {
 	Participants     []warParticipantInfo `json:"participants"`
 	BattleCosts      []warBattleCostInfo  `json:"battle_costs"`
 	OutstandingCosts []warOutstandingCost `json:"outstanding_costs"`
-	OpenProposal     *peaceProposalInfo   `json:"open_proposal"`
-	OpenClaims       []surrenderClaimInfo `json:"open_claims"`
+	// WaitsOnOlderWar is true while this war owes costs this row but an older war
+	// still owes its own: the older war pays first, so nobody in this one is owed
+	// a payment or a peace proposal yet (mwEarlierWarOwesCosts).
+	WaitsOnOlderWar bool                 `json:"waits_on_older_war"`
+	OpenProposal    *peaceProposalInfo   `json:"open_proposal"`
+	OpenClaims      []surrenderClaimInfo `json:"open_claims"`
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
 	// this row (an open peace proposal included). The join handler refuses
@@ -98,6 +102,38 @@ type WarStateResponse struct {
 	// NextJoinRow is the row whose cost of battle they can next join in, for the
 	// line that says when. Null when the record has no such row left.
 	NextJoinRow *int16 `json:"next_join_row"`
+}
+
+// warOpenClaimInfos is the wire form of a war's open surrender claims.
+func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
+	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
+	if err != nil {
+		return nil, err
+	}
+	// Mirror the row-advance gate: only surface claims an opponent can actually
+	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
+	// panel would render an open, actionable-looking claim that can never be
+	// fulfilled. Shared helper keeps gate and view from drifting.
+	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+	if err != nil {
+		return nil, err
+	}
+	claimInfos := make([]surrenderClaimInfo, 0, len(openClaims))
+	for _, c := range openClaims {
+		claimInfos = append(claimInfos, surrenderClaimInfo{
+			ID: c.ID, SurrenderedID: c.SurrenderedID, ClaimantID: c.ClaimantID,
+		})
+	}
+	return claimInfos, nil
+}
+
+// warOutstandingCostInfos is the wire form of a war's unpaid (payer, opponent) pairs.
+func warOutstandingCostInfos(missing []gamepkg.BattleCostKey) []warOutstandingCost {
+	out := make([]warOutstandingCost, 0, len(missing))
+	for _, k := range missing {
+		out = append(out, warOutstandingCost{PayerID: k.PayerID, OpponentID: k.OpponentID})
+	}
+	return out
 }
 
 // GetWarState handles GET /api/plans/:planId/war-state. Any player at the
@@ -235,10 +271,7 @@ func buildWarState(
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	outCosts := make([]warOutstandingCost, 0, len(missing))
-	for _, k := range missing {
-		outCosts = append(outCosts, warOutstandingCost{PayerID: k.PayerID, OpponentID: k.OpponentID})
-	}
+	outCosts := warOutstandingCostInfos(missing)
 
 	var openProposal *peaceProposalInfo
 	prop, err := q.GetOpenPeaceProposal(ctx, war.ID)
@@ -285,23 +318,15 @@ func buildWarState(
 		}
 	}
 
-	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, war.ID)
+	// A war with costs owed, or a proposal left open, waits behind an older war that owes.
+	waitsOnOlder, err := mwWaitsOnOlderWar(ctx, q, war, game.CurrentRow, len(missing) > 0 || openProposal != nil)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	// Mirror the row-advance gate: only surface claims an opponent can actually
-	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
-	// panel would render an open, actionable-looking claim that can never be
-	// fulfilled. Shared helper keeps gate and view from drifting.
-	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+
+	claimInfos, err := warOpenClaimInfos(ctx, q, war.ID)
 	if err != nil {
 		return WarStateResponse{}, err
-	}
-	claimInfos := make([]surrenderClaimInfo, 0, len(openClaims))
-	for _, c := range openClaims {
-		claimInfos = append(claimInfos, surrenderClaimInfo{
-			ID: c.ID, SurrenderedID: c.SurrenderedID, ClaimantID: c.ClaimantID,
-		})
 	}
 
 	// Can a player outside join this war now? The join handler asks the same function.
@@ -337,6 +362,7 @@ func buildWarState(
 		Participants:     pinfo,
 		BattleCosts:      binfo,
 		OutstandingCosts: outCosts,
+		WaitsOnOlderWar:  waitsOnOlder,
 		OpenProposal:     openProposal,
 		OpenClaims:       claimInfos,
 		JoinOpen:         joinOpen,

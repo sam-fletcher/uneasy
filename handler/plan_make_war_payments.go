@@ -101,6 +101,9 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "no battle costs are outstanding this row")
 			return
 		}
+		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
+			return
+		}
 		if missing[0].PayerID != player.ID {
 			respondErr(w, http.StatusConflict,
 				"another participant must pay their battle cost first (reverse power order)")

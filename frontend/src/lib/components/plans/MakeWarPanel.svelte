@@ -157,7 +157,7 @@
 	const holdsRow = $derived(
 		war != null && (war.status === 'ended'
 			? war.open_claims.length > 0
-			: war.outstanding_costs.length > 0 || war.open_proposal != null),
+			: (war.outstanding_costs.length > 0 && !war.waits_on_older_war) || war.open_proposal != null),
 	);
 	const pointToPlay = $derived(settledInPlay() && holdsRow);
 
@@ -214,6 +214,7 @@
 				{players}
 				{currentPlayerID}
 				{amFullParticipant}
+				waitsOnOlder={war?.waits_on_older_war ?? false}
 				onChanged={refreshWar}
 				setError={setActionError}
 			/>

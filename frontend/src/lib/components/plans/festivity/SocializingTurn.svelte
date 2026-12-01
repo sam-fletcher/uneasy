@@ -25,7 +25,7 @@
 
 	let {
 		plan, fest, players, assets, currentPlayerID, myRollID,
-		myEffectiveOutcome, difficulty, blockedByOtherRoll, activeRollerID, onPlansChanged,
+		myEffectiveOutcome, difficulty, blockedByOtherRoll, activeRollerID, hostMarOwedBy, onPlansChanged,
 	}: {
 		plan: Plan;
 		fest: FestRes;
@@ -40,8 +40,14 @@
 		blockedByOtherRoll: boolean;
 		/** The guest whose roll-and-choice is in progress, for the "waiting on" note. */
 		activeRollerID: number | null;
+		/** Whoever plays the host's part while an insisted mar waits on their choice, or null.
+		 *  The event pauses until it is chosen, so a guest can't roll or opt out meanwhile. */
+		hostMarOwedBy: number | null;
 		onPlansChanged: () => void;
 	} = $props();
+
+	// What stops a guest rolling or opting out right now (the server refuses both).
+	const held = $derived(blockedByOtherRoll || hostMarOwedBy != null);
 
 	let actionBusy = $state(false);
 	let actionError = $state('');
@@ -214,17 +220,23 @@
 			<p class="choices-note muted">
 				Waiting for <PlayerName {players} id={activeRollerID} /> to finish their roll…
 			</p>
+		{:else if hostMarOwedBy != null}
+			<!-- RULINGS, Host Festivity: an insisted mar pauses the event until it is chosen. -->
+			<p class="choices-note muted">
+				A guest has insisted on a mar. The event waits for
+				<PlayerName {players} id={hostMarOwedBy} /> to choose it before you roll or opt out.
+			</p>
 		{/if}
 		<div class="step-actions">
 			<button
 				class="action-btn primary"
 				onclick={onRoll}
-				disabled={actionBusy || blockedByOtherRoll}
+				disabled={actionBusy || held}
 				title="Difficulty {difficulty} — the host's standing in esteem (higher is harder to impress)"
 			>
 				{actionBusy ? '…' : `Roll · difficulty ${difficulty}`}
 			</button>
-			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || blockedByOtherRoll}>
+			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || held}>
 				Opt out
 			</button>
 		</div>

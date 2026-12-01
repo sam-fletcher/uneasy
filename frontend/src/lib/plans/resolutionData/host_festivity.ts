@@ -47,13 +47,16 @@ export interface FestivityResolutionData {
  *  who owes a counter-propaganda step is shown that plan (see below). */
 export function activeResolvingPlan(plans: Plan[], viewerID: number | null = null): Plan | null {
 	const resolving = plans.filter((p) => p.status === 'resolving');
-	// A Spread Propaganda parent can still be resolving (a step owed) while its
-	// counter-propaganda plan waits at its pre-roll step. The interferer's controls
-	// live on that plan, so it is theirs to see; everyone else keeps the parent.
+	// A counter-propaganda plan opens only once its Spread Propaganda parent has
+	// finished its own steps (the game waits on one step at a time; the server refuses
+	// the cast and the decline until then, spCounterWaitsOnParent). From then the
+	// interferer's controls live on that plan, so it is theirs to see; everyone else,
+	// and the interferer while the parent is still resolving, keep the parent.
 	const counterAwaitingMe = resolving.find((p) => {
 		if (p.plan_type !== 'spread_propaganda' || viewerID == null || p.preparer_id !== viewerID) return false;
 		const sp = parseResolutionData(p).spread_propaganda;
-		return sp?.original_plan_id != null && !sp.pre_roll_done && !sp.counter_declined;
+		if (sp?.original_plan_id == null || sp.pre_roll_done || sp.counter_declined) return false;
+		return !resolving.some((q) => q.id === sp.original_plan_id);
 	});
 	if (counterAwaitingMe) return counterAwaitingMe;
 	const suspended = (p: Plan): boolean => {

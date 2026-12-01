@@ -6,8 +6,9 @@
   Resolve has three phases:
     1. Council meeting — no dice roll yet. The preparer finalizes the decree's
        text and opens the debate (posting the proposed law to the chat).
-       Eligible players (ranked BELOW the preparer on power) leverage one asset
-       to join, or decline; this can happen before or during the debate. The
+       Once the debate is open, eligible players (ranked BELOW the preparer on power)
+       leverage one asset to join, or decline: never before, since the game waits on one
+       step at a time and a joiner decides on the final text. The
        signatory (highest-power council member; the preparer by default) can
        close the debate and call the roll only once it's open AND every eligible
        player has decided.
@@ -97,12 +98,20 @@
 				</QuotedText>
 			{/if}
 
-			<!-- Join / decline — available while the council forms (before and
-			     during the debate). -->
-			{#if scene.canDecide}
-				<JoinCouncil {ctx} {plan} {scene} bind:error={resError} />
-			{:else}
-				<PendingDeciders {ctx} {scene} />
+			<!-- Join / decline — once the debate is open, never before: the game waits on one
+			     step at a time, and a joiner leverages for or against the final text, so the
+			     preparer states the decree first (RULINGS, Propose Decree; book p.47). The
+			     server refuses an earlier join (pdDebateNotOpenMsg). -->
+			{#if scene.debateStarted}
+				{#if scene.canDecide}
+					<JoinCouncil {ctx} {plan} {scene} bind:error={resError} />
+				{:else}
+					<PendingDeciders {ctx} {scene} />
+				{/if}
+			{:else if scene.canDecide}
+				<p class="choices-note muted">
+					You may leverage an asset to join, or decline, once <PlayerName {players} id={plan.preparer_id} /> has stated the decree.
+				</p>
 			{/if}
 
 			<!-- Step 4: the signatory closes the debate (only once it's open and

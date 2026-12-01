@@ -279,55 +279,41 @@ func (saHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool 
 	return true
 }
 
-// ResolvingWaitees names everyone a resolving Seek Answers is waiting on, in total:
+// ResolvingWaitees names who a resolving Seek Answers is waiting on, one step at a
+// time (RULINGS: the game waits on one step at a time):
 //
-//   - the target of a pending "ask a player a question" pick, who owes the answer
-//     or the veto (AwaitQuestionAnswer);
-//   - the resolution actor — the preparer, or a Make Demands perform_steps winner
-//     who stands in for them — while any pick is still unperformed. Only a SECOND
-//     ask is held back by a question in flight; reveal-secret, break-resource and
-//     declare-truth stay open, so the actor is owed alongside the target until
-//     those are done.
+//   - while a question is out, the target alone, who owes the answer or the veto
+//     (AwaitQuestionAnswer). The actor's other picks wait behind it, and the
+//     routes refuse them (saRefuseWhileQuestionOut);
+//   - otherwise a Make Demands perform_steps winner, who stands in for the
+//     preparer, while any pick is still unperformed. The preparer alone rides the
+//     generic case — only a winner needs naming.
 //
-// A question out with nothing else left names the target alone; nothing owed at
-// all rides the generic case (the preparer completes). The actor alone, when it
-// is the preparer, also rides the generic case — only a winner needs naming.
+// Nothing owed at all rides the generic case (the preparer completes).
 func (saHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	resData := loadPlanResolutionData(plan)
 	sa := resData.SeekAnswers
 	if sa == nil {
 		return model.RowState{}, false
 	}
+	if sa.PendingQuestion != nil {
+		return model.RowState{
+			Kind:            model.RowStateAwaitQuestionAnswer,
+			ActingPlayerIDs: []int64{sa.PendingQuestion.TargetID},
+		}, true
+	}
 	actor := plan.PreparerID
 	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
 		actor = winner
 	}
-	actorOwes := saActorStillOwes(plan, &resData)
-
-	if sa.PendingQuestion != nil {
-		waitees := []int64{sa.PendingQuestion.TargetID}
-		if actorOwes && actor != sa.PendingQuestion.TargetID {
-			waitees = append(waitees, actor)
-		}
-		return model.RowState{Kind: model.RowStateAwaitQuestionAnswer, ActingPlayerIDs: waitees}, true
-	}
-	if actorOwes && actor != plan.PreparerID {
+	if actor != plan.PreparerID && saActorStillOwes(plan, &resData) {
 		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, true
 	}
 	return model.RowState{}, false
 }
 
-// saActorStillOwes reports whether the resolution actor has anything left to do:
-// CanComplete without the question in flight, which is the target's to settle, not
-// the actor's. (The question's own pick counts as performed — the actor cannot
-// advance it further until the target answers.)
+// saActorStillOwes reports whether the resolution actor has anything left to do
+// (CanComplete fails). Only asked while no question is out.
 func saActorStillOwes(plan *dbgen.Plan, resData *ResolutionData) bool {
-	sa := *resData.SeekAnswers
-	if sa.PendingQuestion != nil {
-		sa.PendingQuestion = nil
-		sa.AskQuestionDone++
-	}
-	probe := *resData
-	probe.SeekAnswers = &sa
-	return (saHandler{}).CanComplete(plan, &probe) != nil
+	return (saHandler{}).CanComplete(plan, resData) != nil
 }

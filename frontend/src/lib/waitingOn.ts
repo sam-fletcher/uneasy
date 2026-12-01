@@ -227,10 +227,10 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 			};
 		case 'await_counter_propaganda':
 			// The top interferer was handed a counter-propaganda plan by the
-			// preparer's mar: state their message and roll, or decline. Names the
-			// interferer, plus whoever still owes a step of the parent plan (the
-			// preparer, or a Make Demands perform_steps winner) — the server
-			// builds that set (spCounterWaitees); this just renders it.
+			// preparer's mar: state their message and roll, or decline. It comes
+			// after the preparer's other mar steps, so it names the interferer
+			// alone — the server builds that set (spCounterWaitees); this just
+			// renders it.
 			return { waitees: actingWaitees(), stepLabel: 'counter-propaganda' };
 		case 'await_chronicle_choices':
 			// Marred Chronicle Histories — every present player owes one choice.

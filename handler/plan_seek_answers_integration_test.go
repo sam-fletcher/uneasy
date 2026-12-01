@@ -796,3 +796,85 @@ func TestSeekAnswers_MakeChoice_RefusedBeforeDiceCast(t *testing.T) {
 		require.Equalf(t, http.StatusConflict, code, "%s before the cast: %v", result, body)
 	}
 }
+
+// TestSeekAnswers_QuestionPausesThePlan proves the game waits on one step at a
+// time (RULINGS, Seek Answers): while a question is out, the actor's other picks
+// (declare-truth, break-resource, reveal-secret, forfeit-step) are refused with a
+// 409 that says why, and Waiting On names the target alone, not the actor beside
+// them. Once the question is answered the actor is owed their picks again.
+func TestSeekAnswers_QuestionPausesThePlan(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+
+	plan, preparerIdx, _ := saPrepareToRoll(t, h, "make", 4)
+	otherIdx := (preparerIdx + 1) % len(h.tg.Players)
+	targetID := h.tg.Players[otherIdx].ID
+	preparerID := plan.PreparerID
+	// Nobody outranks the preparer, so the question can't be vetoed.
+	saPinKnowledgeRank(t, h, preparerID, 2)
+	resourceID, margIDs := saSeedResource(t, h, otherIdx, "ledger", 2)
+
+	h.makeChoice(plan.ID, "make", []string{"ask_question", "declare_truth", "break_resource", "reveal_secret"})
+	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
+
+	// Before the question: the actor owes their picks (generic case names them).
+	h.assertWaitees("picks owed", model.RowStatePlanResolving, preparerID)
+
+	code, body := h.post(preparerIdx, base+"/ask-question",
+		map[string]any{"target_id": targetID, "question": "Where were you?"})
+	require.Equalf(t, http.StatusOK, code, "ask: %v", body)
+
+	// The target alone is owed; the actor, who still has three picks, is not.
+	h.assertWaitees("question out", model.RowStateAwaitQuestionAnswer, targetID)
+
+	refused := []struct {
+		route string
+		body  map[string]any
+	}{
+		{"declare-truth", map[string]any{"text": "The crown is bankrupt."}},
+		{"break-resource", map[string]any{"asset_id": resourceID, "marginalia_id": margIDs[0]}},
+		{"reveal-secret", map[string]any{"asset_id": resourceID}},
+		{"seek-forfeit-step", map[string]any{"step": "break_resource"}},
+	}
+	for _, c := range refused {
+		code, body = h.post(preparerIdx, base+"/"+c.route, c.body)
+		require.Equalf(t, http.StatusConflict, code, "%s while a question is out: %v", c.route, body)
+		assert.Contains(t, body["error"], "a question is out", c.route)
+	}
+	rd := loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
+	assert.Zero(t, rd.SeekAnswers.DeclareTruthDone, "a refused pick leaves no trace")
+	assert.Empty(t, rd.SeekAnswers.DeclaredTruths)
+
+	// Answered: the question stops pausing the plan and the actor is owed again.
+	code, body = h.post(otherIdx, base+"/answer-question", map[string]any{"answer": "At the library."})
+	require.Equalf(t, http.StatusOK, code, "answer: %v", body)
+	h.assertWaitees("answered", model.RowStatePlanResolving, preparerID)
+	code, body = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "The crown is bankrupt."})
+	require.Equalf(t, http.StatusOK, code, "declare-truth after the answer: %v", body)
+}
+
+// A veto releases the pause as an answer does: no question is out, so the asker's other
+// picks are open again (and the replacement question is theirs to ask).
+func TestSeekAnswers_QuestionPause_VetoReleasesIt(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+
+	plan, preparerIdx, _ := saPrepareToRoll(t, h, "make", 4)
+	otherIdx := (preparerIdx + 1) % len(h.tg.Players)
+	targetID := h.tg.Players[otherIdx].ID
+	// The target outranks the preparer on knowledge, so they may veto the first question.
+	saPinKnowledgeRank(t, h, targetID, 2)
+	h.makeChoice(plan.ID, "make", []string{"ask_question", "declare_truth"})
+	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
+
+	code, body := h.post(preparerIdx, base+"/ask-question", map[string]any{"target_id": targetID, "question": "first?"})
+	require.Equalf(t, http.StatusOK, code, "ask: %v", body)
+	require.Equal(t, true, body["vetoable"])
+	h.assertWaitees("question out", model.RowStateAwaitQuestionAnswer, targetID)
+	code, _ = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "too early"})
+	require.Equal(t, http.StatusConflict, code)
+
+	code, body = h.post(otherIdx, base+"/veto-question", nil)
+	require.Equalf(t, http.StatusOK, code, "veto: %v", body)
+	h.assertWaitees("vetoed: the asker is owed again", model.RowStatePlanResolving, plan.PreparerID)
+	code, body = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "now allowed"})
+	require.Equalf(t, http.StatusOK, code, "declare-truth after the veto: %v", body)
+}

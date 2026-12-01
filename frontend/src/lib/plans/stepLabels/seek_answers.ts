@@ -3,25 +3,20 @@
 // still owed), so one kind owed is named and several are "the picks".
 //
 // A question in flight is the target's to answer (the server's
-// `await_question_answer`). That one kind can hold two different asks: the target's
-// answer, and, while the actor still has picks of their own, the actor's too, since the
-// server names both. The acting set says which, so the label names what the two share
-// when it holds both, and a heading never tells the actor to answer a question that
-// someone else was asked.
+// `await_question_answer`), and the plan waits on it alone: the actor's other picks are
+// refused until it is answered or vetoed (one step at a time).
 
 import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
 import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 
-export const seekAnswersStepLabel: StepLabelFn = ({ plan, roll, acting }) => {
+export const seekAnswersStepLabel: StepLabelFn = ({ plan, roll }) => {
 	const rd = parseResolutionData(plan);
 	const sa = rd.seek_answers ?? {};
 	const picks = (rd.make_mar_choices ?? []).map(c => c.option);
 	const committed = choicesCommitted(rd);
 
 	const question = sa.pending_question;
-	if (question != null) {
-		return acting.some(id => id !== question.target_id) ? 'the question and the picks' : 'answer the question';
-	}
+	if (question != null) return 'answer the question';
 
 	if (!(sa.pre_roll_done ?? false) && roll == null && !committed) return 'describe what was learned';
 	if (!committed) return 'choose the options';

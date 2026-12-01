@@ -219,6 +219,9 @@ func TestPlanScene_ProposeDecree_JoinCouncilAddsPeer(t *testing.T) {
 	assert.Equalf(t, http.StatusBadRequest, code,
 		"an eligible-but-unjoined player must be rejected: %v", body)
 
+	// Joiners decide only once the preparer has stated the decree.
+	pdStartDebate(t, h, plan.ID)
+
 	// Leverage one asset to join the council.
 	asset, err := h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
 		GameID: h.tg.Game.ID, OwnerID: h.tg.Players[1].ID,

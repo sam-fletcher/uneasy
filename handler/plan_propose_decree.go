@@ -521,8 +521,9 @@ func (pdHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 // holds the pen). Without this override the generic case would mis-attribute
 // every wait to the preparer.
 //
-//   - Pre-roll, no roll yet → the signatory (only they can call the roll;
-//     lower-power joins are optional, so they don't block).
+//   - Pre-roll, before the debate is open → the preparer alone. After it, the
+//     lower-ranked players who still owe a join/decline, then the signatory
+//     (only they can call the roll).
 //   - Roll in progress / post-roll before make-choice → generic preparer case
 //     (the preparer drives the roll and submits make-choice to pass the decree).
 //   - Mar amendment chain incomplete → the next amender.
@@ -564,24 +565,22 @@ func (pdHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		if roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID); err == nil && roll.ID != 0 {
 			return model.RowState{}, false
 		}
-		// Pre-roll council meeting. Name everyone who can currently act on a gate
-		// that blocks the roll, since several can act in parallel:
-		//   - the preparer, until they finalize the text and open the debate;
-		//   - every eligible player who still owes a join/decline decision (they
-		//     may decide before or during the debate);
-		//   - the signatory, but only once the debate is open AND all have decided
-		//     (until then they cannot call the roll, so they're not yet actionable).
-		var actors []int64
+		// Pre-roll council meeting, one step at a time (RULINGS: the game waits on
+		// one step at a time; the book numbers it, p.47):
+		//   - the preparer alone, until they state the decree and open the debate;
+		//   - then every eligible player who still owes a join/decline decision
+		//     (several may owe this one step);
+		//   - then the signatory, who calls the roll.
 		if !pd.DebateStarted {
-			actors = append(actors, plan.PreparerID)
-		}
-		if pending, err := pdPendingDeciders(ctx, q, plan, pd); err == nil {
-			actors = append(actors, pending...)
-		}
-		if len(actors) > 0 {
 			return model.RowState{
 				Kind:            model.RowStatePlanResolving,
-				ActingPlayerIDs: actors,
+				ActingPlayerIDs: []int64{plan.PreparerID},
+			}, true
+		}
+		if pending, err := pdPendingDeciders(ctx, q, plan, pd); err == nil && len(pending) > 0 {
+			return model.RowState{
+				Kind:            model.RowStatePlanResolving,
+				ActingPlayerIDs: pending,
 			}, true
 		}
 		return signatory()

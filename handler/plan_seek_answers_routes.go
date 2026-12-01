@@ -133,7 +133,7 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// Demands perform_steps winner may drive it in their stead. The mar self-flaw
 		// penalty still targets the preparer's own resources (asset.OwnerID ==
 		// plan.PreparerID below), regardless of who performs the break.
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
+		if !saRequireActorIdleOrRefuse(w, r.Context(), deps.Q, plan, player.ID) {
 			return
 		}
 
@@ -273,7 +273,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		// Make Demands perform_steps winner may drive it in their stead. The
 		// visibility is granted to the caller (player.ID) — the demander performing
 		// the step is the one who learns the secret.
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
+		if !saRequireActorIdleOrRefuse(w, r.Context(), deps.Q, plan, player.ID) {
 			return
 		}
 
@@ -366,7 +366,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"step": "break_resource" | "reveal_secret" | "mar_penalty"}
 func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActorResolving(w, r, deps.Q)
+		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -528,7 +528,7 @@ func saEligibleRevealTargetCount(ctx context.Context, deps *PlanDeps, plan *dbge
 // Request body: {"text": "..."}
 func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActorResolving(w, r, deps.Q)
+		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -837,6 +837,44 @@ func saRequireActorResolving(
 		return nil, nil, false
 	}
 	if !requireResolutionActor(w, r.Context(), q, plan, player.ID) {
+		return nil, nil, false
+	}
+	return plan, player, true
+}
+
+// saRefuseWhileQuestionOut answers 409 and reports true while a question is out.
+// A question pauses the plan until it is answered or vetoed (RULINGS, Seek
+// Answers; "the game waits on one step at a time"): a declared truth may not
+// contradict what the table knows, and an answer owed is about to be known, so
+// the actor's other picks wait for it and Waiting On names the target alone.
+func saRefuseWhileQuestionOut(w http.ResponseWriter, plan *dbgen.Plan) bool {
+	resData := loadPlanResolutionData(plan)
+	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {
+		respondErr(w, http.StatusConflict,
+			"a question is out: wait until it is answered or vetoed before doing anything else")
+		return true
+	}
+	return false
+}
+
+// saRequireActorIdleOrRefuse is requireResolutionActor plus the question-pause check,
+// for the routes that check the actor inline (break-resource, reveal-secret).
+func saRequireActorIdleOrRefuse(
+	w http.ResponseWriter, ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, playerID int64,
+) bool {
+	return requireResolutionActor(w, ctx, q, plan, playerID) && !saRefuseWhileQuestionOut(w, plan)
+}
+
+// saRequireActorIdle is saRequireActorResolving plus the question-pause check,
+// for the make-list routes that must wait while a question is out.
+func saRequireActorIdle(
+	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
+) (*dbgen.Plan, *dbgen.Player, bool) {
+	plan, player, ok := saRequireActorResolving(w, r, q)
+	if !ok {
+		return nil, nil, false
+	}
+	if saRefuseWhileQuestionOut(w, plan) {
 		return nil, nil, false
 	}
 	return plan, player, true

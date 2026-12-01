@@ -1218,13 +1218,71 @@ func TestHostFestivity_InsistedMarKeepsHostInWaitingBar(t *testing.T) {
 
 	code, body = h.post(g1, hfPath(plan.ID, "insist-host-mar"), nil)
 	require.Equalf(t, http.StatusOK, code, "insist: %v", body)
-	h.assertWaitees("insisted, host has not chosen", model.RowStateAwaitFestivityGuestTurn, g2ID, hostID)
+	// The host owes the insisted mar alone: g2's roll waits behind it.
+	h.assertWaitees("insisted, host has not chosen", model.RowStateAwaitFestivityGuestTurn, hostID)
 
 	code, body = h.post(hostIdx, hfPath(plan.ID, "resolve-host-mar"), map[string]any{
 		"insister_id": g1ID, "mar_option": "accept_duels",
 	})
 	require.Equalf(t, http.StatusOK, code, "host chooses: %v", body)
 	h.assertWaitees("host has chosen", model.RowStateAwaitFestivityGuestTurn, g2ID)
+}
+
+// TestHostFestivity_InsistedMarPausesTheEvent proves the game waits on one step at
+// a time (RULINGS, Host Festivity): once a guest insists, other guests can't roll,
+// opt out, insist or challenge (409, saying why) until the host has chosen the
+// mar, and Waiting On names the host's slot alone. The host's own moves stay open.
+func TestHostFestivity_InsistedMarPausesTheEvent(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	g1 := (hostIdx + 1) % 4
+	g2 := (hostIdx + 2) % 4
+	g3 := (hostIdx + 3) % 4
+	hostID, g1ID, g2ID, g3ID := h.tg.Players[hostIdx].ID, h.tg.Players[g1].ID, h.tg.Players[g2].ID, h.tg.Players[g3].ID
+
+	// g1 and g2 both roll a make and so hold an IOU; g3 hasn't acted.
+	hfGuestRoll(t, h, plan.ID, g1, "make", "spread_rumor", map[string]any{"rumor_text": "a whisper"})
+	hfGuestRoll(t, h, plan.ID, g2, "make", "spread_rumor", map[string]any{"rumor_text": "another"})
+	h.assertWaitees("before the insist", model.RowStateAwaitFestivityGuestTurn, g1ID, g2ID, g3ID)
+
+	code, body := h.post(g1, hfPath(plan.ID, "insist-host-mar"), nil)
+	require.Equalf(t, http.StatusOK, code, "insist: %v", body)
+	h.assertWaitees("insisted", model.RowStateAwaitFestivityGuestTurn, hostID)
+
+	// Nobody else may start another step.
+	for name, act := range map[string]func() (int, map[string]any){
+		"roll": func() (int, map[string]any) {
+			return h.post(g3, hfPath(plan.ID, "guest-roll"), map[string]any{"action": "roll"})
+		},
+		"opt out": func() (int, map[string]any) {
+			return h.post(g3, hfPath(plan.ID, "guest-roll"), map[string]any{"action": "opt_out"})
+		},
+		"insist": func() (int, map[string]any) { return h.post(g2, hfPath(plan.ID, "insist-host-mar"), nil) },
+		"challenge": func() (int, map[string]any) {
+			return h.post(g2, hfPath(plan.ID, "challenge-duel"), hfChallengeBody(g3ID))
+		},
+	} {
+		code, body = act()
+		require.Equalf(t, http.StatusConflict, code, "%s while a mar is owed: %v", name, body)
+		assert.Contains(t, body["error"], "insisted on a mar", name)
+	}
+	// The host's own earned make stays open while a mar is owed: nobody else is owed it.
+	code, body = h.post(hostIdx, hfPath(plan.ID, "host-choice"),
+		map[string]any{"choice": "spread_rumor", "rumor_text": "the host's own"})
+	require.Equalf(t, http.StatusOK, code, "host-choice while a mar is owed: %v", body)
+	h.assertWaitees("still the host's slot alone", model.RowStateAwaitFestivityGuestTurn, hostID)
+	st := hfChallengeState(t, h, plan.ID)
+	assert.NotContains(t, st.Outcomes, strconv.FormatInt(g3ID, 10), "g3's refused opt-out left no outcome")
+	assert.Contains(t, st.GuestIOUs, g2ID, "g2's refused insist left their IOU")
+
+	// The host chooses; the table is open again and names the guests who owe.
+	code, body = h.post(hostIdx, hfPath(plan.ID, "resolve-host-mar"), map[string]any{
+		"insister_id": g1ID, "mar_option": "accept_duels",
+	})
+	require.Equalf(t, http.StatusOK, code, "host chooses: %v", body)
+	h.assertWaitees("host has chosen", model.RowStateAwaitFestivityGuestTurn, g2ID, g3ID)
+	code, body = h.post(g3, hfPath(plan.ID, "guest-roll"), map[string]any{"action": "opt_out"})
+	require.Equalf(t, http.StatusOK, code, "g3 may act again: %v", body)
 }
 
 // TestHostFestivity_InsistedMarNamesPerformStepsWinner: when a Make Demands
@@ -1513,11 +1571,12 @@ func TestHostFestivity_DuelPausesTheWholeTable(t *testing.T) {
 
 	// g1 rolled a make and insisted (a mar is owed); g2 opted out (the host has
 	// two makes). So the host has something to do in every route we probe.
+	// (g2 opts out before the insist: an insisted mar holds every other guest's roll.)
 	hfGuestRoll(t, h, plan.ID, g1, "make", "spread_rumor", map[string]any{"rumor_text": "a whisper"})
-	code, body := h.post(g1, hfPath(plan.ID, "insist-host-mar"), nil)
-	require.Equalf(t, http.StatusOK, code, "insist: %v", body)
-	code, body = h.post(g2, hfPath(plan.ID, "guest-roll"), map[string]any{"action": "opt_out"})
+	code, body := h.post(g2, hfPath(plan.ID, "guest-roll"), map[string]any{"action": "opt_out"})
 	require.Equalf(t, http.StatusOK, code, "opt out: %v", body)
+	code, body = h.post(g1, hfPath(plan.ID, "insist-host-mar"), nil)
+	require.Equalf(t, http.StatusOK, code, "insist: %v", body)
 
 	code, body = hfHostDuel(t, h, plan.ID, hostIdx, h.tg.Players[g2].ID)
 	require.Equalf(t, http.StatusCreated, code, "host challenges: %v", body)
