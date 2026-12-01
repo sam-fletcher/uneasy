@@ -338,6 +338,17 @@ func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// A counter-propaganda step in flight (this plan's own, or its child's) names
 	// the interferer alone, once the parent owes no step of its own: it comes
 	// after the preparer's other mar steps (spCounterWaitees).
+	// planResolvingGate asks the FIRST resolving plan on the row, and the child is created
+	// after its parent so normally sorts after it (row_order). Were it ever asked first,
+	// the generic case would name the interferer before their turn, so a counter still
+	// waiting on its parent names the parent's actor here too.
+	if spCounterAwaitsInterferer(ctx, q, plan, &resData) {
+		if parent, parentData := spCounterParent(ctx, q, &resData); parent != nil {
+			if actor := spOwedStepActor(ctx, q, parent, parentData); actor != 0 {
+				return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, true
+			}
+		}
+	}
 	if ids := spCounterWaitees(ctx, q, plan, &resData); len(ids) > 0 {
 		return model.RowState{Kind: model.RowStateAwaitCounterPropaganda, ActingPlayerIDs: ids}, true
 	}

@@ -767,6 +767,15 @@ func TestSpreadPropaganda_CounterPropWaitsForTheParentsSteps(t *testing.T) {
 
 	// The interferer can neither cast nor decline yet.
 	childID := *loadResolutionData(parent.ResolutionData).SpreadPropaganda.RecursivePlanID
+
+	// planResolvingGate asks the first resolving plan on the row, which relies on the child
+	// sorting after its parent (row_order). Pin that, and that the child asked first would
+	// still name the parent's actor, never the interferer before their turn.
+	child := mustPlan(t, h, childID)
+	assert.Greater(t, child.RowOrder, parent.RowOrder, "the counter sorts after its parent")
+	rs, ok := spHandler{}.ResolvingWaitees(ctx, h.q, &child)
+	require.True(t, ok)
+	assert.Equal(t, []int64{h.tg.Players[prepIdx].ID}, rs.ActingPlayerIDs, "asked of the counter itself")
 	code, body := h.post(interfererIdx, spPath(childID, "sp-cast-roll"), map[string]any{"narration": "too early"})
 	require.Equalf(t, http.StatusConflict, code, "cast while the parent owes a step: %v", body)
 	assert.Contains(t, body["error"], "comes after the preparer's other steps")
