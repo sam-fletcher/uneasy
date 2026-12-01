@@ -25,10 +25,11 @@ const PANELS = [
 ];
 
 // A panel split into a frame and one component per step keeps the steps in a folder beside
-// it (`liaise/` for Clandestinely Liaise); the rules are about what the panel draws, so its
+// it (`liaise/` for Clandestinely Liaise, `decree/` for Propose Decree); the rules are about what the panel draws, so its
 // source is the frame and every step.
 const STEP_FOLDERS: Record<string, string> = {
 	'ClandestinelyLiaisePanel.svelte': 'liaise',
+	'ProposeDecreePanel.svelte': 'decree',
 };
 function sourceOf(file: string): string {
 	const folder = STEP_FOLDERS[file];
