@@ -211,7 +211,7 @@ test('a selected card is a bright gold border and a tick, with no fill, and does
 	}
 });
 
-test('conscripting a character: the preview is a piece, the name is plain text, the inputs are 16px', async ({ browser }) => {
+test('conscripting a character: no preview card, the form is headed in gold, the inputs are 16px', async ({ browser }) => {
 	const g = await seed(['ret_gus', 'ret_hal']);
 	const gus = g.players.find((p) => p.display_name === 'ret_gus')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_gus', g.game_id);
@@ -228,17 +228,14 @@ test('conscripting a character: the preview is a piece, the name is plain text, 
 		await page.reload();
 
 		const panel = page.locator('.mc-choice');
-		const preview = panel.locator('.acf-preview');
-		await expect(preview).toBeVisible();
 
-		// The preview stands for a card, so it is drawn as one.
-		const p = await paint(preview);
-		expect(p.border).toBe(await resolve(page, '--color-border-piece'));
-		expect(p.radius).toBe('4px');
-
-		// The name on it is just text: a line you can't press gets no box.
-		const name = await paint(preview.locator('.acf-name'));
-		expect(name.borderWidth).toBe('0px');
+		// No preview card: the form's fields are the form. Its sub-heading names
+		// the new piece, in deep gold, and nothing around the form is boxed.
+		await expect(panel.locator('.acf-preview')).toHaveCount(0);
+		const heading = panel.locator('.acf-heading');
+		await expect(heading).toHaveText(/New peer/i);
+		expect((await paint(heading)).color).toBe(await resolve(page, '--color-text-gold'));
+		expect((await paint(panel.locator('.acf'))).borderWidth).toBe('0px');
 
 		// Inputs are 16px or iPhone Safari zooms the page when one is focused.
 		for (const input of await panel.locator('.sp-input').all()) {

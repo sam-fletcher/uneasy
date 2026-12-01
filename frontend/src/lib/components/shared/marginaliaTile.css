@@ -1,6 +1,6 @@
 /* The marginalia tile: one note on an asset, drawn as a small game piece.
-   It is the m-tile in RetinueView's 2×2 grid, HelpContent's static replica of
-   it, and the preview in AssetCreationForm. Import as a side effect wherever
+   It is the m-tile in RetinueView's 2×2 grid and HelpContent's static replica
+   of it. Import as a side effect wherever
    .m-tile is used; component-local <style> blocks layer on top for anything
    that diverges (tap-target sizing, the interactive and add-slot states),
    since those don't apply to the static replica.

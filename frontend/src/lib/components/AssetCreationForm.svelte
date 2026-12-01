@@ -4,22 +4,24 @@
   every creation route requires exactly one marginalia alongside the name —
   see adr/ASSET_CREATION_MARGINALIA_PLAN.md.
 
-  Renders a live preview card on top (type, name, the one marginalia slot)
-  followed by two SuggestionPicker sections. No internal submit button and no
-  forced fill order — the caller owns the CTA and gates it on
-  `name.trim() && marginalia.trim()`.
+  Headed by a sub-heading that says what is being made ("[glyph] NEW PEER"),
+  then the fields: two SuggestionPicker sections, the name and the first
+  marginalia. There is no preview card: the fields are the form. No internal
+  submit button and no forced fill order — the caller owns the CTA and gates
+  it on `name.trim() && marginalia.trim()`.
 
-  The preview is a game piece, like the card it stands for: the warm border,
-  the piece corner and the raised surface, with the marginalia tile inside it.
-  The name is just text on it: a line you can't press gets no box.
+  `fixedName` is a name already decided (a pre-roll's draft): it is drawn as
+  plain text under the heading in place of the name field, and submitted
+  unchanged. `heading={false}` drops the sub-heading for a caller whose step
+  title already names the asset (the Prologue claim sheet).
 -->
 <script lang="ts">
-	import './shared/marginaliaTile.css';
 	import type { AssetType } from '$lib/api';
 	import { getAssetSuggestions } from '$lib/api';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
+	import '$lib/components/shared/subHeading.css';
 
 	interface Props {
 		gameID: number | string;
@@ -27,6 +29,8 @@
 		name: string;
 		marginalia: string;
 		disabled?: boolean;
+		/** Field prompts. The defaults are plain labels; a caller with its own
+		 *  words (the Closing's "The title, in your words") passes them. */
 		nameLabel?: string;
 		marginaliaLabel?: string;
 		/** Field placeholders. Worth overriding where the marginalia slot has a
@@ -34,6 +38,10 @@
 		 *  it, not a free note — so the generic prompt would misdescribe it. */
 		namePlaceholder?: string;
 		marginaliaPlaceholder?: string;
+		/** A name already decided: drawn as text, not as a field, and submitted as is. */
+		fixedName?: string;
+
+		heading?: boolean;
 	}
 
 	let {
@@ -42,10 +50,12 @@
 		name = $bindable(''),
 		marginalia = $bindable(''),
 		disabled = false,
-		nameLabel = '1 · Name',
-		marginaliaLabel = '2 · First marginalia',
+		nameLabel = 'Name',
+		marginaliaLabel = 'First marginalia',
 		namePlaceholder = 'Name your new asset…',
 		marginaliaPlaceholder = 'A description, a function, a fun fact, or something more poetic…',
+		fixedName = undefined,
+		heading = true,
 	}: Props = $props();
 
 	const typeLabels: Record<AssetType, string> = {
@@ -54,6 +64,11 @@
 		artifact: 'Artifact',
 		resource: 'Resource',
 	};
+
+	// A decided name is the name submitted, whatever the field held before.
+	$effect(() => {
+		if (fixedName !== undefined) name = fixedName;
+	});
 
 	let nameSuggestions = $state<string[]>([]);
 	let nameSuggLoading = $state(true);
@@ -114,32 +129,30 @@
 </script>
 
 <div class="acf">
-	<div class="acf-preview">
-		<div class="acf-badge">
-			<AssetTypeIcon type={assetType} size={16} />
-			<span>{typeLabels[assetType]}</span>
-		</div>
-		<div class="acf-name" class:filled={!!name.trim()}>
-			{name.trim() || 'Unnamed'}
-		</div>
-		<div class="m-tile" class:empty={!marginalia.trim()}>
-			{marginalia.trim() || '—'}
-		</div>
-	</div>
+	{#if heading}
+		<p class="sub-heading acf-heading">
+			<span class="acf-glyph"><AssetTypeIcon type={assetType} size={16} /></span>
+			<span>New {typeLabels[assetType].toLowerCase()}</span>
+		</p>
+	{/if}
 
-	<section class="acf-section">
-		<p class="acf-label">{nameLabel}</p>
-		<SuggestionPicker
-			suggestions={nameSuggestions}
-			bind:value={name}
-			loading={nameSuggLoading}
-			placeholder={namePlaceholder}
-			maxlength={TEXT_LIMITS.NAME}
-			onReroll={rerollNames}
-			rerolling={nameRerolling}
-			{disabled}
-		/>
-	</section>
+	{#if fixedName !== undefined}
+		<p class="acf-fixed-name">{fixedName}</p>
+	{:else}
+		<section class="acf-section">
+			<p class="acf-label">{nameLabel}</p>
+			<SuggestionPicker
+				suggestions={nameSuggestions}
+				bind:value={name}
+				loading={nameSuggLoading}
+				placeholder={namePlaceholder}
+				maxlength={TEXT_LIMITS.NAME}
+				onReroll={rerollNames}
+				rerolling={nameRerolling}
+				{disabled}
+			/>
+		</section>
+	{/if}
 
 	<section class="acf-section">
 		<p class="acf-label">{marginaliaLabel}</p>
@@ -164,64 +177,33 @@
 		gap: var(--space-3);
 	}
 
-	.acf-preview {
+	/* The sub-heading with its type glyph in front. Deep gold, like the words:
+	   the glyph takes --color-text-gold so a watcher's copy greys both. */
+	.acf-heading {
 		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-3);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-	}
-
-	/* The type, as words with its icon. Not a badge: it can't be pressed. */
-	.acf-badge {
-		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		font-size: var(--text-label);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--color-text-secondary);
+	}
+	.acf-glyph {
+		display: inline-flex;
+	}
+	.acf-glyph :global(.type-icon) {
+		color: var(--color-text-gold);
 	}
 
-	/* The name as it will read on the card, which is the card's own title and so
-	   upright. Until one is typed it says "Unnamed" in faint upright text, like
-	   an empty state: a placeholder and nothing more. */
-	.acf-name {
-		min-height: var(--size-tap);
-		width: 100%;
-		max-width: 320px;
-		box-sizing: border-box;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		text-align: center;
-		padding: 0 var(--space-3);
+	/* A decided name: plain upright text, the name the caller already has. */
+	.acf-fixed-name {
+		margin: 0;
 		font-size: var(--text-body);
-		color: var(--color-text-faint);
-		overflow-wrap: anywhere;
-	}
-	.acf-name.filled {
 		font-style: normal;
 		color: var(--color-text);
+		overflow-wrap: anywhere;
 	}
 
-	.acf-preview .m-tile {
-		width: 100%;
-		max-width: 320px;
-		box-sizing: border-box;
-		justify-content: center;
-		text-align: center;
-	}
-
-	/* A small-capitals label: the heading of the field below it. */
+	/* A field's prompt: a label, not a heading. */
 	.acf-label {
-		font-size: var(--text-label);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--color-text-gold);
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 		margin: 0 0 var(--space-1);
 	}
 </style>
