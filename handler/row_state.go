@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	dbgen "uneasy/db/gen"
@@ -462,15 +464,14 @@ func planResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Pla
 	return model.RowState{}, false
 }
 
-// firstKey returns an arbitrary key from m. We don't care which war we
-// surface when several owe costs on the same row — the client fetches
-// full war state to render specifics.
-func firstKey[K comparable, V any](m map[K]V) (K, bool) {
-	for k := range m {
-		return k, true
+// oldestWarID returns the lowest war id in m: the older war, whose cost of
+// battle is paid first (RULINGS, Make War). The game waits on one war at a time, so
+// the row state names it, not whichever the map happens to yield first.
+func oldestWarID[V any](m map[int64]V) (int64, bool) {
+	if len(m) == 0 {
+		return 0, false
 	}
-	var zero K
-	return zero, false
+	return slices.Min(slices.Collect(maps.Keys(m))), true
 }
 
 func isNoRows(err error) bool {
@@ -505,10 +506,11 @@ func isNoRows(err error) bool {
 // battle cost on the current row. ok is false when neither applies. Split out of
 // ComputeRowState to keep it short.
 //
-// For a battle cost, ActingPlayerIDs is each war's next payer (payment is strictly
-// ordered, so one per war) — except that a war with an open peace proposal
-// contributes its unvoted participants instead (mwBattleCostWaitees), because that
-// war is waiting on the vote, not on a payment.
+// For a battle cost, ActingPlayerIDs is the older war's next payer alone: payment
+// is strictly ordered, and with two wars owing the older one goes first
+// (mwBattleCostWaitees) — except that a war with an open peace proposal
+// contributes its unvoted participants instead, because that war is waiting on the
+// vote, not on a payment.
 func warConflictGate(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -538,7 +540,7 @@ func warConflictGate(
 	if err != nil {
 		return model.RowState{}, false, err
 	}
-	if warID, ok := firstKey(outstanding); ok {
+	if warID, ok := oldestWarID(outstanding); ok {
 		// Who is owed depends on the war, not just the ledger: a war under an
 		// open peace proposal waits on its voters, not its payers.
 		waitees, wErr := mwBattleCostWaitees(ctx, q, outstanding)

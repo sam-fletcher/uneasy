@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-	activeWarPlans, dedupeWars, keepOpenWar, nameWarInTakeover, PEACE_VOTE_LABEL, peaceVoteLabel, SETTLE_WARS_LABEL,
+	activeWarPlans, dedupeWars, keepOpenWar, nameWarInTakeover, PEACE_VOTE_LABEL, peaceVoteLabel,
 	warCanExist, warGateActive, warGatePlans, warPanelHidden,
 } from './warGate';
 import type { Plan, RowState, WarStateResponse } from '$lib/api';
@@ -17,6 +17,7 @@ function war(originPlanID: number, over: Partial<WarStateResponse> = {}): WarSta
 		origin_plan_id: originPlanID,
 		status: 'active',
 		outstanding_costs: [],
+		waits_on_older_war: false,
 		open_claims: [],
 		...over,
 	} as WarStateResponse;
@@ -64,10 +65,12 @@ describe('warGatePlans', () => {
 		expect(out.map(p => p.id)).toEqual([7]);
 	});
 
-	it('surfaces every war that owes something, not just the one the row state names', () => {
-		const wars = [war(7, { outstanding_costs: owes }), war(8, { outstanding_costs: owes })];
+	// The game waits on one war at a time (RULINGS, Make War): the older war's panel
+	// is the open step, and a younger war that also owes sits behind it.
+	it('surfaces only the war whose turn it is, not a younger war waiting behind it', () => {
+		const wars = [war(7, { outstanding_costs: owes }), war(8, { outstanding_costs: owes, waits_on_older_war: true })];
 		const out = warGatePlans(rs('await_battle_cost'), wars, [plan(7), plan(8)]);
-		expect(out.map(p => p.id)).toEqual([7, 8]);
+		expect(out.map(p => p.id)).toEqual([7]);
 	});
 
 	it('skips a war with nothing outstanding, and an ended war that owes a cost', () => {
@@ -152,66 +155,39 @@ describe('peaceVoteLabel', () => {
 	// A peace vote is the same row state as a payment, so without this the heading
 	// told the voter "Your move", "Pay the cost of battle".
 	it('says "vote on the peace proposal" while the one war that owes has a proposal open', () => {
-		expect(peaceVoteLabel(onCost(70), [owing(7, 1, [2])], 2)).toBe(PEACE_VOTE_LABEL);
+		expect(peaceVoteLabel(onCost(70), [owing(7, 1, [2])])).toBe(PEACE_VOTE_LABEL);
 		expect(PEACE_VOTE_LABEL).toBe('vote on the peace proposal');
 	});
 
 	it('leaves the payment label alone when no proposal is open', () => {
-		expect(peaceVoteLabel(onCost(70), [owing(7, 1)], 1)).toBeNull();
+		expect(peaceVoteLabel(onCost(70), [owing(7, 1)])).toBeNull();
 	});
 
 	it('does nothing for any other row state, or before the wars have loaded', () => {
 		const w = owing(7, 1, [2]);
-		expect(peaceVoteLabel(rs('scene_setting'), [w], 2)).toBeNull();
-		expect(peaceVoteLabel(null, [w], 2)).toBeNull();
-		expect(peaceVoteLabel(onCost(70), [], 2)).toBeNull();
+		expect(peaceVoteLabel(rs('scene_setting'), [w])).toBeNull();
+		expect(peaceVoteLabel(null, [w])).toBeNull();
+		expect(peaceVoteLabel(onCost(70), [])).toBeNull();
 	});
 
-	// Two wars can owe on one row. The row state names one of them, and which one
-	// is arbitrary (the server picks from a map), while acting_player_ids covers
-	// both. So the label must not depend on the war the row names, or every heading
-	// would flip between two answers each time the row state is recomputed.
-	describe('with two wars owing on the same row', () => {
-		// War A is at a vote (player 2 and 3 must vote); war B is at a payment (player 4 pays).
-		const a = owing(7, 1, [2, 3]);
-		const b = owing(8, 4);
-
-		it('is the same whichever war the row state names, and in whatever order the wars come', () => {
-			for (const viewer of [2, 3, 4, 5]) {
-				const answers = new Set([
-					peaceVoteLabel(onCost(a.war_id), [a, b], viewer),
-					peaceVoteLabel(onCost(b.war_id), [a, b], viewer),
-					peaceVoteLabel(onCost(undefined), [b, a], viewer),
-					peaceVoteLabel({ kind: 'await_battle_cost' } as RowState, [b, a], viewer),
-				]);
-				expect(answers.size, `viewer ${viewer}`).toBe(1);
-			}
-		});
-
-		it('tells each player their own business: a voter votes, the payer pays', () => {
-			expect(peaceVoteLabel(onCost(), [a, b], 2)).toBe(PEACE_VOTE_LABEL);
-			expect(peaceVoteLabel(onCost(), [a, b], 3)).toBe(PEACE_VOTE_LABEL);
-			expect(peaceVoteLabel(onCost(), [a, b], 4)).toBeNull();
-		});
-
-		it('says something true of both to a player who is waiting on both, or on neither', () => {
-			expect(peaceVoteLabel(onCost(), [a, b], 5)).toBe(SETTLE_WARS_LABEL);
-			// One player who must vote on A and pay for B.
-			const both = owing(9, 2);
-			expect(peaceVoteLabel(onCost(), [a, both], 2)).toBe(SETTLE_WARS_LABEL);
-		});
-
-		it('is the vote label for everyone once both wars are at a vote', () => {
-			const c = owing(8, 4, [5]);
-			for (const viewer of [1, 2, 4, 5, 6]) expect(peaceVoteLabel(onCost(), [a, c], viewer)).toBe(PEACE_VOTE_LABEL);
-		});
+	// Two wars can owe on one row, but only the older one is the open step, so the
+	// label is read off it alone, whichever order the wars arrive in.
+	it('reads only the war whose turn it is, in whatever order the wars come', () => {
+		const a = owing(7, 1, [2, 3]);                                       // older, at a vote
+		const b = { ...owing(8, 4), waits_on_older_war: true };              // younger, waiting
+		expect(peaceVoteLabel(onCost(), [a, b])).toBe(PEACE_VOTE_LABEL);
+		expect(peaceVoteLabel(onCost(), [b, a])).toBe(PEACE_VOTE_LABEL);
+		// And the other way about: the older war is at a payment, the younger has a proposal.
+		const c = owing(7, 1);
+		const d = { ...owing(8, 4, [5]), waits_on_older_war: true };
+		expect(peaceVoteLabel(onCost(), [c, d])).toBeNull();
 	});
 
 	it('ignores a war that is not blocking the row (nothing owed, or ended)', () => {
 		const idle = war(9, { open_proposal: proposal([2]) } as Partial<WarStateResponse>); // no outstanding costs
-		expect(peaceVoteLabel(onCost(), [owing(7, 1), idle], 2)).toBeNull();
+		expect(peaceVoteLabel(onCost(), [owing(7, 1), idle])).toBeNull();
 		const ended = war(9, { status: 'ended', outstanding_costs: owes, open_proposal: proposal([2]) } as Partial<WarStateResponse>);
-		expect(peaceVoteLabel(onCost(), [owing(7, 1), ended], 2)).toBeNull();
+		expect(peaceVoteLabel(onCost(), [owing(7, 1), ended])).toBeNull();
 	});
 });
 

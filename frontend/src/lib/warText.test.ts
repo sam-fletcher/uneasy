@@ -29,7 +29,7 @@ const part = (player_id: number, side: 1 | 2, over: Record<string, unknown> = {}
 });
 const war = (participants: ReturnType<typeof part>[], over: Partial<WarStateResponse> = {}) => ({
 	war_id: 1, origin_plan_id: 9, status: 'active', started_at_row: 4, ended_at_row: null,
-	end_reason: null, current_row: 5, participants, battle_costs: [], outstanding_costs: [],
+	end_reason: null, current_row: 5, participants, battle_costs: [], outstanding_costs: [], waits_on_older_war: false,
 	open_proposal: null, open_claims: [], join_open: true, next_join_row: 6, ...over,
 }) as unknown as WarStateResponse;
 

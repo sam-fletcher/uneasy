@@ -88,8 +88,12 @@ type WarStateResponse struct {
 	Participants     []warParticipantInfo `json:"participants"`
 	BattleCosts      []warBattleCostInfo  `json:"battle_costs"`
 	OutstandingCosts []warOutstandingCost `json:"outstanding_costs"`
-	OpenProposal     *peaceProposalInfo   `json:"open_proposal"`
-	OpenClaims       []surrenderClaimInfo `json:"open_claims"`
+	// WaitsOnOlderWar is true while this war owes costs this row but an older war
+	// still owes its own: the older war pays first, so nobody in this one is owed
+	// a payment or a peace proposal yet (mwEarlierWarOwesCosts).
+	WaitsOnOlderWar bool                 `json:"waits_on_older_war"`
+	OpenProposal    *peaceProposalInfo   `json:"open_proposal"`
+	OpenClaims      []surrenderClaimInfo `json:"open_claims"`
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
 	// this row (an open peace proposal included). The join handler refuses
@@ -98,6 +102,15 @@ type WarStateResponse struct {
 	// NextJoinRow is the row whose cost of battle they can next join in, for the
 	// line that says when. Null when the record has no such row left.
 	NextJoinRow *int16 `json:"next_join_row"`
+}
+
+// warOutstandingCostInfos is the wire form of a war's unpaid (payer, opponent) pairs.
+func warOutstandingCostInfos(missing []gamepkg.BattleCostKey) []warOutstandingCost {
+	out := make([]warOutstandingCost, 0, len(missing))
+	for _, k := range missing {
+		out = append(out, warOutstandingCost{PayerID: k.PayerID, OpponentID: k.OpponentID})
+	}
+	return out
 }
 
 // GetWarState handles GET /api/plans/:planId/war-state. Any player at the
@@ -235,9 +248,11 @@ func buildWarState(
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	outCosts := make([]warOutstandingCost, 0, len(missing))
-	for _, k := range missing {
-		outCosts = append(outCosts, warOutstandingCost{PayerID: k.PayerID, OpponentID: k.OpponentID})
+	outCosts := warOutstandingCostInfos(missing)
+
+	waitsOnOlder, err := mwWaitsOnOlderWar(ctx, q, war, game.CurrentRow, len(missing) > 0)
+	if err != nil {
+		return WarStateResponse{}, err
 	}
 
 	var openProposal *peaceProposalInfo
@@ -337,6 +352,7 @@ func buildWarState(
 		Participants:     pinfo,
 		BattleCosts:      binfo,
 		OutstandingCosts: outCosts,
+		WaitsOnOlderWar:  waitsOnOlder,
 		OpenProposal:     openProposal,
 		OpenClaims:       claimInfos,
 		JoinOpen:         joinOpen,

@@ -87,6 +87,13 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not compute outstanding costs", err)
 			return
 		}
+		if earlier, eErr := mwEarlierWarOwesCosts(ctx, deps.Q, war, game.CurrentRow); eErr != nil {
+			respondInternalErr(w, r, "could not check the older war's costs", eErr)
+			return
+		} else if earlier {
+			respondErr(w, http.StatusConflict, mwEarlierWarMsg)
+			return
+		}
 		if len(missing) == 0 || missing[0].PayerID != player.ID {
 			respondErr(w, http.StatusConflict,
 				"only the active participant whose turn it is to pay cost of battle may propose peace")

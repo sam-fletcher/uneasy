@@ -177,7 +177,7 @@
 		});
 		// A peace vote is the same row state as a payment, so it carries the same
 		// label; say what is actually being asked (lib/warGate.ts).
-		const peace = peaceVoteLabel(rowState, wars, currentPlayerID);
+		const peace = peaceVoteLabel(rowState, wars);
 		return peace ? { ...state, stepLabel: peace } : state;
 	});
 	$effect(() => { waitingOn = waitingOnState; });

@@ -7,7 +7,7 @@
   and one band above one panel is enough. This line is for the panels the
   band does not cover: the delay vote (the war has no row yet, so no band), a
   surrender claim left over from a war that has just ended, and the play area
-  when two wars owe a cost at once and each panel must say which war it is.
+  when two wars have a surrender claim open at once and each panel must say which war it is.
   Same mark and colour as the band, but it is only a label, so it is not drawn
   as a control.
 -->

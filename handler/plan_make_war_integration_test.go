@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
@@ -816,17 +817,18 @@ func TestMakeWarHTTP_PeaceVote_AcceptIsLogged(t *testing.T) {
 	require.Equal(t, 1, count, "a repeated accept must not post a second line")
 }
 
-// TestMakeWarHTTP_PeaceVote_NamesEveryoneOwedAcrossWars: the override for a war
-// under proposal must not REPLACE the acting set — the trap the audit found in a
-// sibling plan, where an override named whoever was newest and dropped everyone
-// else who was owed (handler/plan_contract.go, ResolvingWaitees). With one war
-// awaiting votes and another awaiting payment, the table is waiting on both.
-func TestMakeWarHTTP_PeaceVote_NamesEveryoneOwedAcrossWars(t *testing.T) {
+// TestMakeWarHTTP_TwoWars_PayOneAtATime: the game waits on one step at a time
+// (RULINGS, Make War). With two wars owing the cost of battle on the row, the
+// older war pays first: Waiting On names that war's next payer alone, the younger
+// war's payer and peace proposer are refused (409, saying why), and an open peace
+// proposal in the older war holds its own war's turn, so the younger still waits.
+// Once the older war is settled the younger war's payer is owed.
+func TestMakeWarHTTP_TwoWars_PayOneAtATime(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	ctx := context.Background()
 	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
 
-	// A second, unrelated war between the other two players, still owed.
+	// A second, younger war between the other two players, also owed.
 	bDecl := h.tg.Players[(prepIdx+2)%len(h.tg.Players)]
 	bEnemy := h.tg.Players[(prepIdx+3)%len(h.tg.Players)]
 	origin := createPlanOnRow(t, h.q, &h.tg.Game, &bDecl, model.PlanMakeWar, model.CategoryPower, warRow)
@@ -838,16 +840,39 @@ func TestMakeWarHTTP_PeaceVote_NamesEveryoneOwedAcrossWars(t *testing.T) {
 			WarID: warB.ID, PlayerID: p, Side: side, JoinedAtRow: warRow,
 		}))
 	}
+	warA, err := h.q.GetWarByOriginPlan(ctx, planID)
+	require.NoError(t, err)
 	h.jumpToRow(warRow + 1)
 
-	code, body := h.post(prepIdx, warRoute(planID, "propose-peace"), map[string]any{"terms": "A truce."})
-	require.Equalf(t, http.StatusOK, code, "propose-peace: %v", body)
+	// One payer in all: the older war's. (Before this, each war named its own.)
+	frontA, frontB := warFrontPayer(t, h, warA.ID), warFrontPayer(t, h, warB.ID)
+	require.NotEqual(t, frontA, frontB, "the two wars owe different payers")
+	h.assertWaitees("older war pays first", model.RowStateAwaitBattleCost, frontA)
+	require.NotNil(t, h.rowState().WarID)
+	assert.Equal(t, warA.ID, *h.rowState().WarID, "the row state names the older war")
 
-	// War A waits on its one voter; war B still waits on its next payer (payment
-	// is strictly ordered, so just the one). The war-A proposer is owed nothing,
-	// so is absent.
-	h.assertWaitees("one war voting, one war paying", model.RowStateAwaitBattleCost,
-		h.tg.Players[enemyIdx].ID, warFrontPayer(t, h, warB.ID))
+	// The younger war's payer and proposer are refused while the older war owes.
+	bIdx := pdPlayerIdx(t, h, frontB)
+	code, body := h.post(bIdx, warRoute(origin.ID, "pay-battle-cost"),
+		map[string]any{"opponent_id": h.tg.Players[(bIdx+1)%5].ID, "choice": "break_asset"})
+	require.Equalf(t, http.StatusConflict, code, "younger war pays first: %v", body)
+	assert.Contains(t, body["error"], "older war pays its cost of battle first")
+	code, body = h.post(bIdx, warRoute(origin.ID, "propose-peace"), map[string]any{"terms": "A truce."})
+	require.Equalf(t, http.StatusConflict, code, "younger war proposes peace first: %v", body)
+	assert.Contains(t, body["error"], "older war pays its cost of battle first")
+
+	// An open proposal in the older war holds its own war's turn: its voters are
+	// owed, the younger war's payer still isn't.
+	code, body = h.post(prepIdx, warRoute(planID, "propose-peace"), map[string]any{"terms": "A truce."})
+	require.Equalf(t, http.StatusOK, code, "propose-peace in the older war: %v", body)
+	proposalID := int64(body["proposal_id"].(float64))
+	h.assertWaitees("older war voting", model.RowStateAwaitBattleCost, h.tg.Players[enemyIdx].ID)
+
+	// Peace ends the older war; only then is the younger war's payer owed.
+	code, body = h.post(enemyIdx, warRoute(planID, "vote-peace"), map[string]any{"proposal_id": proposalID, "accepted": true})
+	require.Equalf(t, http.StatusOK, code, "vote-peace accept: %v", body)
+	h.assertWaitees("older war settled", model.RowStateAwaitBattleCost, frontB)
+	assert.Equal(t, warB.ID, *h.rowState().WarID)
 }
 
 // warFrontPayer is the player first in a war's reverse-power payment queue this

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import WarStatus from './WarStatus.svelte';
+import CostOfBattle from './CostOfBattle.svelte';
 import type { Plan, Player, WarStateResponse } from '$lib/api';
 
 // An ended war can still hold a surrender claim that gates the row. The
@@ -195,5 +196,32 @@ describe('the way in, outside the cost of battle', () => {
 	it('leaves the way in to the play area while the sheet points there', () => {
 		const { body } = render(WarStatus, { props: props(3, active, { settledInPlay: true }) });
 		expect(body).not.toContain('You’re not in this war');
+	});
+});
+
+// The game waits on one war at a time (RULINGS, Make War): a younger war that owes its
+// cost of battle waits behind the older one, so its front payer is shown no form.
+describe('CostOfBattle while an older war pays first', () => {
+	const owing = {
+		...active, join_open: false, outstanding_costs: [{ payer_id: 1, opponent_id: 2 }],
+	} as unknown as WarStateResponse;
+	const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const draw = (war: WarStateResponse) => render(CostOfBattle, {
+		props: {
+			war, planID: 1, players, assets: [], currentPlayerID: 1, myPart: null, amFullParticipant: true,
+			onChanged: noop, setError: noop,
+		},
+	}).body;
+
+	it("gives the front payer their form when it is this war's turn", () => {
+		const body = draw(owing);
+		expect(body).toContain('Your cost of battle');
+		expect(said(body)).not.toContain('The older war pays');
+	});
+
+	it('shows the front payer no form, and says why, while an older war owes', () => {
+		const body = draw({ ...owing, waits_on_older_war: true } as unknown as WarStateResponse);
+		expect(body).not.toContain('Your cost of battle');
+		expect(said(body)).toContain('The older war pays its cost of battle first.');
 	});
 });

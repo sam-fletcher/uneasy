@@ -34,8 +34,16 @@ const WAR_GATE_KINDS: ReadonlySet<string> = new Set([
 /** What the row is waiting for when the war costs are being settled by a vote, in
  *  the same lower-case grammar as lib/waitingOn.ts's step labels. */
 export const PEACE_VOTE_LABEL = 'vote on the peace proposal';
-/** The same, when one war is at a vote and another is at a payment. */
-export const SETTLE_WARS_LABEL = 'settle the costs of war';
+
+/**
+ * Is a war the one the table is waiting on? Only one war owes its cost of battle at a
+ * time: the older war pays first, and a younger war that also owes this row waits
+ * behind it (`waits_on_older_war`, the server's mwEarlierWarOwesCosts; RULINGS, Make
+ * War). So of the wars that owe a cost, at most one is the open step.
+ */
+function owesNow(w: WarStateResponse): boolean {
+	return w.status === 'active' && w.outstanding_costs.length > 0 && !w.waits_on_older_war;
+}
 
 /**
  * The step label to use in place of "pay the cost of battle" when that is not what
@@ -45,32 +53,16 @@ export const SETTLE_WARS_LABEL = 'settle the costs of war';
  * row state is still `await_battle_cost`, and the label is read off the kind alone,
  * so without this a voter's heading says "Your move", "Pay the cost of battle".
  *
- * Two wars can owe on the same row. The row state names only one of them, and not
- * a stable one, while `acting_player_ids` covers all of them. So this reads every war
- * that is blocking the row, never the one the row state happens to name:
- *   - no blocking war has a proposal open: null (the payment label stands);
- *   - every blocking war has one: the vote label, for everyone;
- *   - a mix: the viewer's own business if it is only one kind (a vote, or a
- *     payment), and otherwise a label that is true of both.
+ * Read off the one war that owes now, never the war the row state names: the two are
+ * the same war, but this needs no id the row state may not carry.
  */
 export function peaceVoteLabel(
 	rowState: RowState | null | undefined,
 	wars: WarStateResponse[],
-	viewerID: number | null,
 ): string | null {
 	if (rowState?.kind !== 'await_battle_cost') return null;
-	const blocking = wars.filter(w => w.status === 'active' && w.outstanding_costs.length > 0);
-	const voting = blocking.filter(w => w.open_proposal != null);
-	if (voting.length === 0) return null;
-	if (voting.length === blocking.length) return PEACE_VOTE_LABEL;
-
-	const votes = viewerID != null && voting.some(w => w.open_proposal!.awaiting.includes(viewerID));
-	const pays = viewerID != null && blocking.some(
-		w => w.open_proposal == null && w.outstanding_costs[0].payer_id === viewerID,
-	);
-	if (votes && !pays) return PEACE_VOTE_LABEL;
-	if (pays && !votes) return null;
-	return SETTLE_WARS_LABEL;
+	const owing = wars.find(owesNow);
+	return owing?.open_proposal != null ? PEACE_VOTE_LABEL : null;
 }
 
 /**
@@ -86,8 +78,8 @@ export function keepOpenWar(openID: number | null, livePlanIDs: readonly number[
 
 /**
  * Does a war panel in the play-area takeover need the war's name above it? Not when
- * one band sits over one panel and already names it. Yes when two wars owe at once
- * (each panel must say which) or when the war has no band (it has just ended and
+ * one band sits over one panel and already names it. Yes when two wars have a claim open
+ * at once (each panel must say which) or when the war has no band (it has just ended and
  * left a surrender claim).
  */
 export function nameWarInTakeover(
@@ -120,13 +112,13 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
 
 /**
  * The Make War plans whose panels the play area must show while a war gate is
- * open — one per war that still owes something on this row.
+ * open — one per war that owes something now: the older war's cost, and each open claim.
  *
  * Driven off the war state rather than `rowState.war_id` alone: the row state
- * names one war (clients fetch the rest separately) and carries no war id at
- * all for await_surrender_claim, while two wars can owe on the same row. Every
- * war with something outstanding is surfaced, so no obligation is hidden
- * behind another war's panel.
+ * carries no war id at all for await_surrender_claim, and several wars can have a
+ * surrender claim open. A cost of battle is owed by one war at a time, the older
+ * (a younger war that owes waits behind it and is not surfaced), but every open
+ * claim is.
  *
  * Returns [] when no gate is open, and also while `wars` is still in flight —
  * the caller then renders its normal play area, which is already gated and
@@ -144,8 +136,8 @@ export function warGatePlans(
 		// side ends the war in the same call that opens its claims, and those
 		// claims still gate the row. The server lists such a war (and only
 		// while a claim is open) precisely so this can surface it.
-		const owesCosts = w.status === 'active' && w.outstanding_costs.length > 0;
-		if (!owesCosts && w.open_claims.length === 0) continue;
+		// A war waiting behind an older one owes nothing yet (owesNow).
+		if (!owesNow(w) && w.open_claims.length === 0) continue;
 		const plan = plans.find(p => p.id === w.origin_plan_id);
 		// Never the same plan twice, whatever `wars` holds: the caller keys its
 		// {#each} on the plan id (see dedupeWars for what a repeat costs).

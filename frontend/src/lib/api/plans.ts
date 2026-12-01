@@ -991,6 +991,9 @@ export interface WarStateResponse {
 	battle_costs: WarBattleCostInfo[];
 	/** Reverse-power-ordered (payer, opponent) pairs still owed *this* row. */
 	outstanding_costs: WarOutstandingCost[];
+	/** An older war still owes its cost of battle this row, so this one waits: nobody
+	 *  in it is owed a payment or may propose peace yet. */
+	waits_on_older_war: boolean;
 	open_proposal: WarPeaceProposalInfo | null;
 	open_claims: WarSurrenderClaimInfo[];
 	/** A player outside the war can join it now: its cost of battle is being paid

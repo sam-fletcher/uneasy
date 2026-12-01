@@ -154,58 +154,84 @@ func mwOutstandingCostsForWars(
 	return out, nil
 }
 
-// mwBattleCostWaitees names every player the cost-of-battle gate can act on, across
-// every war that owes something on this row. `outstanding` is
-// mwOutstandingCostsForWars' war_id → missing-payments map.
+// mwBattleCostWaitees names the players the cost-of-battle gate can act on: the
+// OLDER war's turn only, whichever war that is. The game waits on one step at a
+// time (RULINGS, Make War), so with two wars owing on the row the older one (the
+// lowest war id) pays first and the younger waits, however many payers it has.
+// `outstanding` is mwOutstandingCostsForWars' war_id → missing-payments map.
 //
-// Usually that is the war's next payer: payment runs in strict reverse-power
-// order and mwPayBattleCostHandler takes a payment only from the front of the
-// queue, so naming the others would notify players the server would answer
-// "another participant must pay first".
+// Within that war it is usually the next payer: payment runs in strict
+// reverse-power order and mwPayBattleCostHandler takes a payment only from the
+// front of the queue, so naming the others would notify players the server would
+// answer "another participant must pay first".
 //
 // A war with an OPEN PEACE PROPOSAL is waiting on the vote instead: proposing
 // peace IS the proposer's cost-of-battle choice for the row (see
-// mwProposePeaceHandler), and nobody can pay while it stands. It contributes every
-// voter who hasn't accepted. Naming the payers there told the player holding
-// Accept/Reject that the table was waiting on everyone but them.
-//
-// The substitution is per-war on purpose. ResolvingWaitees' contract
-// (handler/plan_contract.go) is that an override must name EVERYONE who is
-// owed, never swap the acting set for whoever acted most recently — so a
-// second war with a payment due still contributes its payer here. Wars are
-// visited in id order so the set is stable between calls.
+// mwProposePeaceHandler), and nobody can pay while it stands. It names every
+// voter who hasn't accepted, and holds its own war's turn, so a younger war still
+// waits behind it. Naming the payers there told the player holding Accept/Reject
+// that the table was waiting on everyone but them.
 func mwBattleCostWaitees(
 	ctx context.Context,
 	q *dbgen.Queries,
 	outstanding map[int64][]gamepkg.BattleCostKey,
 ) ([]int64, error) {
-	seen := map[int64]bool{}
-	var ids []int64
-	add := func(id int64) {
-		if !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
+	if len(outstanding) == 0 {
+		return nil, nil
 	}
-	for _, warID := range slices.Sorted(maps.Keys(outstanding)) {
-		awaiting, open, err := mwPeaceAwaitees(ctx, q, warID)
-		if err != nil {
-			return nil, err
-		}
-		if open {
-			for _, id := range awaiting {
-				add(id)
-			}
-			continue
-		}
-		// Payment runs in strict reverse-power order (mwPayBattleCostHandler refuses
-		// anyone but the front of the queue), so only that one player can act in this
-		// war. Naming every unpaid payer sent the turn notification to players the
-		// server would answer "another participant must pay first".
-		add(outstanding[warID][0].PayerID)
+	warID := slices.Min(slices.Collect(maps.Keys(outstanding)))
+	awaiting, open, err := mwPeaceAwaitees(ctx, q, warID)
+	if err != nil {
+		return nil, err
 	}
-	return ids, nil
+	if open {
+		return awaiting, nil
+	}
+	// Payment runs in strict reverse-power order (mwPayBattleCostHandler refuses
+	// anyone but the front of the queue), so only that one player can act in this
+	// war.
+	return []int64{outstanding[warID][0].PayerID}, nil
 }
+
+// mwEarlierWarOwesCosts reports whether a war older than `war` still has costs of
+// battle outstanding on `row`. The older war's turn comes first, so a payment or
+// a peace proposal in the younger war is refused until the older is paid
+// (RULINGS, Make War: the cost of battle is paid one war at a time).
+func mwEarlierWarOwesCosts(
+	ctx context.Context,
+	q *dbgen.Queries,
+	war dbgen.War,
+	row int16,
+) (bool, error) {
+	wars, err := q.ListActiveWarsByGame(ctx, war.GameID)
+	if err != nil {
+		return false, err
+	}
+	earlier := make([]dbgen.War, 0, len(wars))
+	for _, w := range wars {
+		if w.ID < war.ID {
+			earlier = append(earlier, w)
+		}
+	}
+	owed, err := mwOutstandingCostsForWars(ctx, q, war.GameID, earlier, row)
+	if err != nil {
+		return false, err
+	}
+	return len(owed) > 0, nil
+}
+
+// mwWaitsOnOlderWar reports whether `war` owes costs this row (owes) but must wait
+// behind an older war that also does. A war that owes nothing waits on nobody.
+func mwWaitsOnOlderWar(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16, owes bool) (bool, error) {
+	if war.Status != warStatusActive || !owes {
+		return false, nil
+	}
+	return mwEarlierWarOwesCosts(ctx, q, war, row)
+}
+
+// mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an
+// older war's cost of battle is still owed.
+const mwEarlierWarMsg = "the older war pays its cost of battle first: wait until it is settled"
 
 // mwPeaceAwaitees returns the active participants who still owe a vote on this
 // war's open peace proposal, and whether a proposal is open at all. No open

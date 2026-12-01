@@ -39,8 +39,12 @@
 	// the pointer kept saying "waiting on <proposer> to pay" and the proposer
 	// kept a payment form open beside their own proposal.
 	const peaceOnTable = $derived(war.open_proposal != null);
+	// The cost of battle is paid one war at a time, the older war first (RULINGS, Make
+	// War): while an older war still owes, nobody here is owed a payment, and the server
+	// refuses it (mwEarlierWarMsg).
+	const waitsOnOlder = $derived(war.waits_on_older_war);
 	const itsMyCostTurn = $derived(
-		!peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
+		!waitsOnOlder && !peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
 	);
 
 	const myOwedOpponents = $derived(
@@ -80,7 +84,11 @@
 
 {#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0}
 	<div class="owed">
-		{#if peaceOnTable}
+		{#if waitsOnOlder}
+			<p class="owed-note">
+				The older war pays its cost of battle first. This war's follows once it is settled.
+			</p>
+		{:else if peaceOnTable}
 			<p class="owed-note">
 				Peace terms are on the table — the cost of battle waits on the vote.
 			</p>
