@@ -3,7 +3,7 @@ import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle } from './hel
 import { E2E } from './baseUrl';
 
 // One player, two devices. Reading Laws, Rumors or chat on one of them moves a
-// marker the server keeps for that player, and the pale "new" dot should go on
+// marker the server keeps for that player, and the blue "new" dot should go on
 // the other one too. The marker is private to the player, so nothing is pushed:
 // the other device asks for it when the player comes back to it (ws.ts's
 // onForeground, wired in the table page).
@@ -198,7 +198,7 @@ test('Chat: reading on the laptop clears the dot on the Chat tab on the phone wh
 	const { phone, gameID } = await seed(browser);
 	const bob = await device(browser, 'bob', PHONE);
 
-	// The phone is open on Play. Bob writes; the Chat tab gets its pale dot.
+	// The phone is open on Play. Bob writes; the Chat tab gets its blue dot.
 	await open(phone.page, gameID);
 	const said = await bob.ctx.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'are you there?' } });
 	expect(said.ok()).toBeTruthy();

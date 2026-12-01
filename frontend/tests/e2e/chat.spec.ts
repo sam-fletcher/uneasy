@@ -111,7 +111,7 @@ test('catch-up: messages sent while away light the Chat tab and show the "N new"
   await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: awayMessage } });
 
   // Mobile viewport: below 744px the chat is a tab, and the tab is where the
-  // pale "new" dot shows. From two columns up the chat is docked and always on
+  // blue "new" dot shows. From two columns up the chat is docked and always on
   // screen, so there is no closed state to put a dot on. See feedback_mobile_first.
   const alicePage = await aliceCtx.newPage();
   await alicePage.setViewportSize({ width: 390, height: 844 });
@@ -687,7 +687,7 @@ test('the dot on the Chat column name clears once new messages have been seen', 
   await alicePage.setViewportSize({ width: 1280, height: 800 }); // three columns
   await alicePage.goto(`/table/${tableId}`);
   const chat = alicePage.getByRole('complementary', { name: 'Chat' });
-  // The column name carries the same pale dot as the tab would, and no number.
+  // The column name carries the same blue dot as the tab would, and no number.
   const name = chat.locator('.pane-name');
   await expect(name).toContainText('Chat');
   await expect(chat.getByText('waiting for you')).toBeVisible();

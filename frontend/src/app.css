@@ -172,7 +172,7 @@
 	--color-info: var(--blue-500);           /* informational */
 	--color-neutral: var(--neutral-500);     /* default/offline/unset state — status dots, disabled borders */
 	--color-leveraged: var(--orange-400);    /* spent/committed-but-refreshable: leveraged asset border + retinue badge */
-	--color-highlight: var(--blue-300);      /* prepare/row-activity cue: hover-prepare border + plan-count badge; also the prologue take chip's ink on dark grounds */
+	--color-highlight: var(--blue-300);      /* "new since you looked" (the blue dot, NewDot / CornerMark); also the prepare/row-activity cue: hover-prepare border + plan-count badge, and the prologue take chip's ink on dark grounds */
 	--color-accent-dim: var(--gold-600);     /* outline/idle gold — MC-toggle idle state, successor crown */
 	--color-danger-muted: var(--red-500);    /* muted red border/fill — at-risk borders (marginalia slot + header risk disc), torn marks, tone "never" swatch, MC-swap hover/focus */
 	--color-tone-include: var(--green-500);  /* tone-setting "include" swatch/tile fill */

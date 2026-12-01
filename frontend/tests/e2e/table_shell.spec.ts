@@ -15,9 +15,10 @@ import { playTurnScene } from './helpers/turn_scene';
 //   800   Chat docked on the right; the left column has two tabs (744 and up)
 //   1280  three columns, no tabs (1112 and up)
 //
-// The marks are the other half of the contract: a gold clock on Play only when
-// it is YOUR move, and a pale dot for "new since you looked" on Chat and on the
-// Public Record (whenever Laws or Rumors has one). Never a number.
+// The marks are the other half of the contract: a red badge on Play only when
+// it is YOUR move, and a blue dot for "new since you looked" on Chat and on the
+// Public Record (whenever Laws or Rumors has one). Never a number. (The gold
+// clock is on the chips, not on Play.)
 
 const PHONE = { width: 375, height: 812 };
 const TWO = { width: 800, height: 1000 };
@@ -95,7 +96,7 @@ test('phone: opens on Play, with Home, the title and Help above three tabs', asy
   await ctx.close();
 });
 
-test('the clock sits on whoever the game waits on, gold on you, and marks Play only for you', async ({ browser }) => {
+test('the clock sits on whoever the game waits on, gold on you, and the red badge marks Play only for you', async ({ browser }) => {
   const { ctx, page } = await openTable(browser, PHONE);
 
   // alice is on the move in the seeded table: her own chip says so, bob's does
@@ -117,7 +118,7 @@ test('the clock sits on whoever the game waits on, gold on you, and marks Play o
   await expect(bob).toContainText('bob');
   await expect(bob.locator('[data-shape]')).toHaveCount(1);
 
-  // Bob's view: the game is waiting on alice, so there is no clock on Play.
+  // Bob's view: the game is waiting on alice, so there is no badge on Play.
   const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
   await bobCtx.request.post('/api/dev/login?username=bob');
   const bobPage = await bobCtx.newPage();
@@ -273,7 +274,7 @@ test('three columns: every pane is a column with its name, and a sheet covers on
   await expect(chatColumn(page).getByRole('heading', { name: 'Chat' })).toBeVisible();
 
   // The column names carry the same marks as the tabs do on a phone: the
-  // gold clock on Play (it is alice's move) and the dot on the Public Record.
+  // red badge on Play (it is alice's move) and the blue dot on the Public Record.
   await expect(playColumn(page).getByRole('img', { name: 'your move' })).toBeVisible();
   await expect(recordColumn(page).getByRole('img', { name: 'new laws or rumors' })).toBeVisible();
 

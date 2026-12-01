@@ -259,7 +259,7 @@
 	const phaseHeading = $derived(stepHeading(waitingOn, currentPlayerID, players));
 
 	// Every player the game is currently waiting on — drives the clock on the
-	// player row's chips, and whether Play's mark is lit. Derived from
+	// player row's chips, and whether Play's badge is lit. Derived from
 	// `waitingOn`, NOT blockingPlayerID: the latter is phase-specific and
 	// single-player, while a row can be waiting on several people at once (see
 	// waitingOn.ts / ResolvingWaitees). Sharing the bar's source is the point —
@@ -331,10 +331,10 @@
 	);
 
 	// ── Marks on the tabs and column names ────────────────────────────────────
-	// Two marks with one meaning each. The clock on Play means it is YOUR move
-	// (the player row already says whose move it is for everyone else); the pale
-	// dot means something new since you last had that pane on screen. Neither
-	// carries a count.
+	// Two marks with one meaning each, both on the label's corner. The red badge
+	// on Play means it is YOUR move (the clocks on the player row already say whose
+	// move it is for everyone else); the blue dot means something new since you
+	// last had that pane on screen. Neither carries a count.
 	const isMyMove = $derived(currentPlayerID != null && waitingPlayerIDs.has(currentPlayerID));
 	const hasUnreadChat = $derived(countUnread(chatFeedPosts, chatLastReadPostID, currentPlayerID) > 0);
 
@@ -481,8 +481,8 @@
 	// live title marginalia, so the surfaces can't derive it from their own props.
 	provideSuccession(() => assets, () => game?.throne_established ?? false);
 
-	// Per-player count of "needlessly at-risk" assets — the warning mark on each
-	// player's chip (the avoidable case; see isNeedlesslyAtRisk). Only whether
+	// Per-player count of "needlessly at-risk" assets — the red badge on your
+	// own chip (the avoidable case; see isNeedlesslyAtRisk). Only whether
 	// it is above zero is drawn; the count itself is in the retinue.
 	// Suppressed in the lobby: every joiner starts with a bare [Main Character]
 	// peer, so the mark would fire on all chips at once and greet a new player

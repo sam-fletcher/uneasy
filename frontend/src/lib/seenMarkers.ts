@@ -1,6 +1,6 @@
 // seenMarkers.ts — keeping a player's "new to me" markers in step across devices.
 //
-// The server keeps three per-player markers that drive the pale dots: the
+// The server keeps three per-player markers that drive the blue dots: the
 // highest law rev seen, the highest rumor rev seen, and the newest chat post
 // read. Each device holds its own copy, set when the table loads and moved when
 // the player reads something there. Reading on another device moves the server's

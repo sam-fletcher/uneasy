@@ -45,11 +45,13 @@
 
 <style>
 	/* The offsets put the dot's centre on the corner, a little out and up, so it
-	   reads as pinned to the label rather than part of it. */
+	   reads as pinned to the label rather than part of it. A pill's box corner is
+	   empty air, so a pill sets --corner-top / --corner-right to sit the dot on its
+	   curve instead (PlayerRow does). */
 	.corner-mark {
 		position: absolute;
-		top: -5px;
-		right: -7px;
+		top: var(--corner-top, -5px);
+		right: var(--corner-right, -7px);
 		width: 10px;
 		height: 10px;
 		border-radius: var(--radius-dot);

@@ -160,6 +160,12 @@
 	   <PlayerName>, so it keeps the player's colour inside the chip. */
 	.row-chip {
 		position: relative;
+		/* The chip is a pill, so its box corner is empty air: this puts the badge's
+		   centre ~4px in from each edge, on the curve (CornerMark). The ring then
+		   reaches 3px above the chip, inside the scroller's 4px top padding, so
+		   nothing is clipped and the row's height is unchanged. */
+		--corner-top: -1px;
+		--corner-right: -1px;
 		flex: none;
 		gap: var(--space-2);
 	}
