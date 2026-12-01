@@ -363,16 +363,15 @@
 			: `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 	// ── Player roster ────────────────────────────────────────────────────────
-	// A locked-ready participant (no dice to add) is called out explicitly so
-	// the actor can see at a glance who's been auto-readied vs. who's still
-	// thinking. The actor's "Ready" click can resolve the roll the instant
-	// every other participant is ready; surfacing locked-ready prevents
-	// surprise resolutions.
+	// What the list adds to the who-line and the clocks on the chips: each player's side and
+	// whether they have dice to add. Whether they have pressed Ready is not said here, because
+	// the who-line and the chips already name who the roll waits on (DECISIONS, Screen anatomy,
+	// "Several players acting"; the Prologue's closing ruled out a roster the same way).
+	// A participant who is ready with no side has no dice to add.
 	function rosterStatus(p: RollParticipant): string {
-		const ready = p.is_ready ? 'ready' : 'not ready';
-		if (p.player_id === roll.actor_id) return `actor · ${ready}`;
-		if (p.is_ready && p.intent == null) return 'no dice · ready';
-		return `${p.intent ?? 'choosing…'} · ${ready}`;
+		if (p.player_id === roll.actor_id) return 'actor';
+		if (p.is_ready && p.intent == null) return 'no dice';
+		return p.intent ?? 'choosing…';
 	}
 
 	// ── Footer tally ─────────────────────────────────────────────────────────
