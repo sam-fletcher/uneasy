@@ -11,7 +11,7 @@
                                leveraged.
   Everyone else sees who the table is waiting on.
 
-  The panel is a heading and its steps, with no box: the play area already
+  The panel is its steps under the step heading MainEventView draws, with no box: the play area already
   frames it, and boxes are for things a player presses. The cost of conscripting is a
   warning notice (orange: careful), not a red tinted box, since nothing has
   been lost yet and the player is choosing it.
@@ -96,9 +96,9 @@
 	}
 </script>
 
+<!-- No heading of its own: the open step's heading (StepHeading, "Choose a new main
+     character", with who it waits on) is the screen's one heading. -->
 <div class="mc-choice">
-	<h3>Main character lost</h3>
-
 	{#if amActing}
 		<p class="lede">
 			Your main character is no longer yours: they were taken, traded away or
@@ -157,12 +157,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	h3 {
-		margin: 0;
-		font-family: var(--font-serif);
-		font-size: var(--text-heading);
-		color: var(--color-accent);
 	}
 	.lede {
 		margin: 0;

@@ -221,6 +221,25 @@ describe('DiceRollPanel as a step', () => {
 		expect(html).toMatch(/class="plain-list roster[^"]*"/);
 		expect(html).not.toContain('class="chip" style');
 	});
+
+	// The who-line and the clocks on the chips already say who the roll waits on, so a line
+	// per player says each one's side, never whether they have pressed Ready (DECISIONS,
+	// Screen anatomy, "Several players acting").
+	it('says each player\'s side and dice, and not whether they are ready', () => {
+		const html = plain(panel({
+			participants: [
+				participant(ACTOR, null, true), participant(1, 'interfere', false),
+				participant(3, 'aid', true), participant(4, null, true), participant(5, null, false),
+			],
+		}));
+		const roster = html.slice(html.indexOf('plain-list roster'), html.indexOf('footer-summary'));
+		expect(roster).toContain('wren · actor');
+		expect(roster).toContain('· interfere');
+		expect(roster).toContain('· aid');
+		expect(roster).toContain('· no dice');
+		expect(roster).toContain('· choosing…');
+		expect(roster).not.toMatch(/ready/);
+	});
 });
 
 describe('DiceRollPanel: the notice naming the assets a draft will leverage', () => {

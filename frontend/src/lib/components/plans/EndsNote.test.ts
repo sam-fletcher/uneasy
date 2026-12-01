@@ -112,6 +112,14 @@ describe('the main-character-lost screen says why and who is waited on', () => {
 		currentPlayerID, actingPlayerIDs: [OTHER],
 	});
 
+	it('draws no heading of its own: the step heading above it is the screen\'s one heading', () => {
+		for (const seat of [PREPARER, OTHER]) {
+			const body = render(MainCharacterChoicePanel, { props: props(seat) }).body;
+			expect(body).not.toMatch(/<h[1-6]/);
+			expect(body).not.toContain('Main character lost');
+		}
+	});
+
 	it('explains the loss to the player who must choose', () => {
 		const body = render(MainCharacterChoicePanel, { props: props(OTHER) }).body.replace(/\s+/g, ' ');
 		expect(body).toContain('taken, traded away or destroyed');
