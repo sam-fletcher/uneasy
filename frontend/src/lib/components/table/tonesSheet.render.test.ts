@@ -64,13 +64,13 @@ describe('the Tones sheet before tones lock', () => {
 describe('the Tones sheet once tones lock', () => {
 	const body = sheet(true);
 
-	it('lists only the topics someone set, grouped Never, Avoid detail, Include', () => {
-		const never = body.indexOf('>Never<');
-		const avoid = body.indexOf('>Avoid detail<');
+	it('lists only the topics someone set, grouped Include, Avoid detail, Never', () => {
 		const include = body.indexOf('>Include<');
-		expect(never).toBeGreaterThan(-1);
-		expect(avoid).toBeGreaterThan(never);
-		expect(include).toBeGreaterThan(avoid);
+		const avoid = body.indexOf('>Avoid detail<');
+		const never = body.indexOf('>Never<');
+		expect(include).toBeGreaterThan(-1);
+		expect(avoid).toBeGreaterThan(include);
+		expect(never).toBeGreaterThan(avoid);
 		for (const set of ['Harm to children', 'Plague', 'Betrayal']) expect(body).toContain(set);
 		// The topics with no opinion are counted, not listed.
 		expect(body).not.toContain('Religion');

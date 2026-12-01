@@ -3,17 +3,19 @@
 // Before the Main Event the sheet is a grid of every topic, to set tones on. Once
 // they lock, a grid of 41 tiles is hard to scan for the few that matter, so the
 // sheet lists only the topics someone took a position on, grouped by how firm
-// that position is, with a line counting the rest. The order puts "Never" first:
-// it is the one a player must not miss.
+// that position is, with a line counting the rest. The order puts "Include"
+// first: what the table wants in the game is inspiration for a scene, and a
+// player opening the sheet shouldn't be met by the things nobody wants (owner,
+// 2026-12-01; it was Never first, as the one a player must not miss).
 //
 // Pure: no Svelte, no fetches.
 
 import type { ToneTopic, ToneTopicStatus } from '$lib/api';
 
-/** The three positions a topic can be set to, strongest first. */
+/** The three positions a topic can be set to. */
 export type SetTone = Exclude<ToneTopicStatus, 'default'>;
 
-export const TONE_ORDER: readonly SetTone[] = ['never', 'avoid_detail', 'include'];
+export const TONE_ORDER: readonly SetTone[] = ['include', 'avoid_detail', 'never'];
 
 /** What the group is called. The same words the grid's key uses. */
 export const TONE_LABEL: Record<ToneTopicStatus, string> = {

@@ -11,7 +11,7 @@
     - ONCE TONES LOCK, the sheet is reference. A grid of every topic is hard to
       scan for the few that matter, and its tiles can't be pressed any more yet
       are drawn as controls. So it lists only the topics someone set, grouped by
-      how firm the position is (Never first, since it matters most), with one
+      position (Include first, as inspiration for scenes; Never last), with one
       line counting the rest. The grouping is `$lib/toneGroups`.
 
   The page owns the data and the writes (they are shared with the live-update
