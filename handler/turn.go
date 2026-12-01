@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -491,6 +492,67 @@ func autoPassFocus(r *http.Request, s *db.Store, manager *hub.Manager, game *dbg
 	return nil
 }
 
+// passFocusOpenStates are the row states in which the focus player may pass the
+// marker: their scene is over and they owe only the step-5 action (prepare a plan
+// or refresh), which PreparePlan and RefreshAssets make by passing for them. This
+// route is the recovery for when that automatic pass failed, so it opens from the
+// same state and no other.
+//
+// An allowlist, so a row state added later starts shut: a blocklist would let it
+// through silently. (#177's mainCharacterSwapOpenStates is the same shape.) Not a
+// switch or a map either: the exhaustive linter would demand every state be listed.
+var passFocusOpenStates = []model.RowStateKind{
+	model.RowStatePostSceneAction,
+}
+
+// passFocusClosedMessage is the one line a refused pass shows.
+const passFocusClosedMessage = "the focus marker can only be passed once your turn's scene is over " +
+	"and nothing else is waiting on the table"
+
+// requirePassFocusOpen writes the refusal and returns false when the caller may
+// not pass the marker now: their own delay reveal is still open, or the row is in
+// a state outside passFocusOpenStates.
+func requirePassFocusOpen(
+	w http.ResponseWriter,
+	r *http.Request,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	player *dbgen.Player,
+) bool {
+	ctx := r.Context()
+
+	// A caller whose own delay reveal is still open must not pass focus. The
+	// reveal decides whether their declaration lands on a row at all, and if
+	// it falls through (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §6) the preparer
+	// is owed the chance to prepare something else — which a pass would have
+	// spent. The row-advance gate already holds the ROW for an open reveal;
+	// this holds the TURN.
+	if plans, pErr := q.ListPlansByGame(ctx, game.ID); pErr == nil {
+		if dr := openDelayRevealPlanFor(plans, player.ID); dr != nil {
+			respondErr(w, http.StatusConflict,
+				"your "+planLabel(dr.PlanType)+" is still waiting on its delay reveal — "+
+					"you cannot pass focus until it settles")
+			return false
+		}
+	}
+
+	// The turn may only end where the loop says it ends: after the scene, with
+	// nothing else in flight. Held to an allowlist (passFocusOpenStates), so a
+	// raw call cannot move the marker, and so advance the row, under a plan that
+	// is still resolving, a roll, a battle cost or a surrender claim.
+	rs, err := ComputeRowState(ctx, q, game.ID)
+	if err != nil {
+		respondInternalErr(w, r, "could not read the row state", err)
+		return false
+	}
+	if !slices.Contains(passFocusOpenStates, rs.Kind) {
+		respondErr(w, http.StatusConflict, passFocusClosedMessage)
+		return false
+	}
+
+	return true
+}
+
 // PassFocus handles POST /api/tables/{id}/pass-focus.
 //
 // Implements rules steps 6–8 of the per-row loop:
@@ -519,19 +581,8 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		// A caller whose own delay reveal is still open must not pass focus. The
-		// reveal decides whether their declaration lands on a row at all, and if
-		// it falls through (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §6) the preparer
-		// is owed the chance to prepare something else — which a pass would have
-		// spent. The row-advance gate already holds the ROW for an open reveal;
-		// this holds the TURN.
-		if plans, pErr := s.Q.ListPlansByGame(ctx, game.ID); pErr == nil {
-			if dr := openDelayRevealPlanFor(plans, player.ID); dr != nil {
-				respondErr(w, http.StatusConflict,
-					"your "+planLabel(dr.PlanType)+" is still waiting on its delay reveal — "+
-						"you cannot pass focus until it settles")
-				return
-			}
+		if !requirePassFocusOpen(w, r, s.Q, game, player) {
+			return
 		}
 
 		// Step 6: pass focus to the next player clockwise.
@@ -691,6 +742,14 @@ func rowAdvanceBlockReason(
 	}
 	if openDelayRevealPlan(plans) != nil {
 		return "a pending war declaration or liaison is still awaiting its delay reveal"
+	}
+	// A plan still resolving holds the row. PassFocus's row-state allowlist and
+	// ComputeRowState's own order already keep this from being reached, but the
+	// gate is shared with autoPassFocus and the finale's advance, and a plan
+	// mid-resolution (a duel waiting on its take) can still hold a stake that a
+	// battle cost, due on the next row, would then break.
+	if slices.ContainsFunc(plans, func(p dbgen.Plan) bool { return p.Status == model.PlanResolving }) {
+		return "a plan is still resolving"
 	}
 
 	outstanding, err := mwOutstandingCostsForGame(ctx, q, gameID, currentRow)

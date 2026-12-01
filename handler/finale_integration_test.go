@@ -764,8 +764,11 @@ func TestPassFocus_BlockedWhileOwnDelayRevealOpen(t *testing.T) {
 	require.Equalf(t, http.StatusConflict, code, "pass-focus should be refused: %v", body)
 	require.Contains(t, body["error"], "delay reveal")
 
-	// A player with no open reveal of their own is unaffected.
+	// A player with no open reveal of their own is turned away too, by the row-state
+	// gate rather than the reveal one: the table is waiting on the reveal, so no
+	// turn can end until it settles.
 	h.setFocus(1)
 	code, body = h.post(1, path, nil)
-	require.Equalf(t, http.StatusOK, code, "an uninvolved focus player may still pass: %v", body)
+	require.Equalf(t, http.StatusConflict, code, "nobody passes while the reveal is open: %v", body)
+	require.Equal(t, passFocusClosedMessage, body["error"])
 }

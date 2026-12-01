@@ -235,9 +235,9 @@ func pduelMarMayDecline(result string, claimable []int64) bool {
 // counted; it is still leveraged, harmlessly. This is a one-line net only: no
 // in-turn action can destroy a staked asset while a take waits (a war joins only
 // in the cost of battle, and a main character changes only in a scene or the plan
-// step; the out-of-turn ruling of 2026-11-30). Two direct-API routes, plan resolve
-// and pass-focus, are not yet gated by row state and can still reach a break; they
-// are tracked as a work item. Only the loser's own stakes may be claimed (the
+// step; the out-of-turn ruling of 2026-11-30), and the two routes that predate the
+// row-state gates, plan resolve and pass-focus, now refuse in any state but the one
+// the table is waiting on. Only the loser's own stakes may be claimed (the
 // rules say "take a number of opponent's staked assets").
 func pduelClaimable(
 	ctx context.Context, q *dbgen.Queries, stakes []dbgen.DuelStakedAsset, loserID int64,

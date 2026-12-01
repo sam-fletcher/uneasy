@@ -511,8 +511,7 @@ func TestProposeDuelHTTP_Mar_TakeIsExactlyTheDifficulty(t *testing.T) {
 // breaks the claim half-applied (takeAssetEffect refused it only after every stake
 // had been leveraged). This is a net: no in-turn action can destroy a staked asset
 // while a take waits (the out-of-turn ruling of 2026-11-30), so the destruction
-// here is set up directly in the test. Two direct-API routes are not yet gated and
-// are tracked as a work item.
+// here is set up directly in the test.
 func TestProposeDuelHTTP_Mar_DestroyedStakeIsNotClaimable(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()

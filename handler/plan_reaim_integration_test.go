@@ -40,6 +40,21 @@ func (h *planLifecycle) destroyAssets(ids ...int64) {
 	}
 }
 
+// resolveOnADepletedBoard starts a plan without POST /resolve. The two tests that
+// destroy every asset to leave a plan nothing to aim at also destroy every main
+// character, a board play cannot reach: the table would hold in
+// await_main_character_choice, where the route (rightly) refuses to start a plan.
+// What they test is the plan's own re-aim hold, so they take the kickoff the
+// route performs, minus the row-state gate.
+func (h *planLifecycle) resolveOnADepletedBoard(planID int64) {
+	h.t.Helper()
+	plan, err := h.q.GetPlanByID(context.Background(), planID)
+	require.NoError(h.t, err)
+	_, err = kickoffPlanResolution(context.Background(), h.q, h.manager, &plan)
+	require.NoError(h.t, err)
+	broadcastRowState(context.Background(), h.q, h.manager, h.tg.Game.ID)
+}
+
 // reaimOptions fetches GET /plans/{id}/reaim as a player and returns the
 // response body.
 func (h *planLifecycle) reaimOptions(playerIdx int, planID int64) map[string]any {
@@ -252,7 +267,7 @@ func TestReAim_ExchangeCourtiers_NoValidTarget_ClosesWithNoEffectAndLogs(t *test
 		}
 	}
 	h.jumpToRow(*plan.RowNumber)
-	require.Nil(t, h.resolve(plan.ID))
+	h.resolveOnADepletedBoard(plan.ID)
 
 	closed, err := h.q.GetPlanByID(ctx, plan.ID)
 	require.NoError(t, err)
@@ -380,7 +395,7 @@ func TestReAim_SpreadRumors_NoValidSubject_ClosesWithNoEffectAndLogs(t *testing.
 		h.destroyAssets(a.ID)
 	}
 	h.jumpToRow(*plan.RowNumber)
-	require.Nil(t, h.resolve(plan.ID))
+	h.resolveOnADepletedBoard(plan.ID)
 
 	closed, err := h.q.GetPlanByID(ctx, plan.ID)
 	require.NoError(t, err)
@@ -463,7 +478,9 @@ func TestReAim_MakeDemands_TargetNoLongerPending_ReAimsToAnotherPendingPlan(t *t
 	other := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[thirdIdx],
 		model.PlanSeekAnswers, model.CategoryEsteem, *demand.RowNumber)
 
-	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanResolved}))
+	// Cancelled, not resolved: a plan that resolved on the row owes a follow-scene turn
+	// before the next one may start, and these tests are about the demand's own hold.
+	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanCancelled}))
 	h.jumpToRow(*demand.RowNumber)
 	require.Nil(t, h.resolveAndCast(demand.ID), "no roll while the demand has nothing to demand against")
 
@@ -507,7 +524,9 @@ func TestReAim_MakeDemands_NoValidTarget_ClosesWithNoEffectAndLogs(t *testing.T)
 	ctx := context.Background()
 	target, demand, _, _, _ := mdPrepared(t, h)
 
-	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanResolved}))
+	// Cancelled, not resolved: a plan that resolved on the row owes a follow-scene turn
+	// before the next one may start, and these tests are about the demand's own hold.
+	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanCancelled}))
 	h.jumpToRow(*demand.RowNumber)
 	require.Nil(t, h.resolveAndCast(demand.ID))
 

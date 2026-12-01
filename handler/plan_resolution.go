@@ -122,6 +122,23 @@ func ResolvePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		// Only the plan the table is waiting to start may start. ComputeRowState is
+		// the order the UI and the auto-kickoff follow: the next pending plan, with
+		// no roll, war cost, plan mid-resolution or follow-scene turn ahead of it.
+		// Checking status and row alone let a raw call start a second plan while
+		// another resolved (a duel waiting on its take, say) or start one ahead of
+		// its turn. An allowlist of one: every other row state refuses, so a state
+		// added later starts shut.
+		rs, err := ComputeRowState(ctx, s.Q, game.ID)
+		if err != nil {
+			respondInternalErr(w, r, "could not read the row state", err)
+			return
+		}
+		if rs.Kind != model.RowStatePlanPending || rs.PlanID == nil || *rs.PlanID != plan.ID {
+			respondErr(w, http.StatusConflict, "this plan is not the next one to resolve")
+			return
+		}
+
 		roll, err := kickoffPlanResolution(ctx, s.Q, manager, plan)
 		if err != nil {
 			respondInternalErr(w, r, "could not begin resolution", err)

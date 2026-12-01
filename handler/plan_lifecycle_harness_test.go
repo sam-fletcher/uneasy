@@ -253,7 +253,7 @@ func (h *planLifecycle) resolve(planID int64) *dbgen.DiceRoll {
 	h.t.Helper()
 	path := "/api/plans/" + strconv.FormatInt(planID, 10) + "/resolve"
 	code, body := h.post(h.preparerIdxFor(planID), path, nil)
-	require.Equalf(h.t, http.StatusOK, code, "resolve failed: %v", body)
+	require.Equalf(h.t, http.StatusOK, code, "resolve failed: %v (row state %s)", body, h.rowState().Kind)
 	if body["roll"] == nil {
 		return nil
 	}

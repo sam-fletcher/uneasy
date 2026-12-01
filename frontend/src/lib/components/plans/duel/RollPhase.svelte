@@ -124,8 +124,7 @@
 
 	// Only what is still on the table counts: a ticked staked asset that has left the
 	// list (destroyed) must neither count towards the button nor be sent (the server
-	// would answer 422). No in-turn action destroys one while a take waits, but two
-	// direct-API routes are not yet gated (see pduelClaimable).
+	// would answer 422). Nothing in play destroys one while a take waits (see pduelClaimable).
 	const liveSelection = $derived(
 		takeSelectionIDs.filter(id => loserStakeAssets.some(a => a.id === id)),
 	);
