@@ -19,9 +19,3 @@
 		{/each}
 	</ul>
 </div>
-
-<style>
-	/* A list of invoked artifacts: the indent a list needs, and no margin, as the plan's
-	   other lists have. */
-	.plan-notes.chp-list { margin: 0; padding-left: var(--space-4); }
-</style>

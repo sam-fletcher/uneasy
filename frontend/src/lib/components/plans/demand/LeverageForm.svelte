@@ -99,11 +99,3 @@
 			text="Submitting settles your leverage. Any other hold on the roll, and everyone readying, are separate." />
 	{/if}
 </div>
-
-<style>
-	.demand-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-</style>

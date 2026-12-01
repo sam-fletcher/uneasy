@@ -140,10 +140,3 @@
 	<EndsNote show={resolveEndsPlan}
 		text="This is the last newcomer: Make Introductions resolves when you submit." />
 </div>
-
-<style>
-	/* An outcome already handed out is struck through as well as faint, so it
-	   reads as taken without colour. (The chip's own aria-disabled look makes it
-	   faint.) */
-	.struck { text-decoration: line-through; }
-</style>

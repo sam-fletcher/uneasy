@@ -883,11 +883,17 @@ describe('the demand overlay', () => {
 	const overlaySource = OVERLAY.map(read).join('\n');
 	const overlayStyle = OVERLAY.map((f) => styleOf(read(f))).join('\n');
 	const css = declarations(overlayStyle);
+	// .demand-form's rule is in the shared sheet, with .plan-form (one definition), so read it there.
+	const sheet = declarations(read('planPanel.css'));
+	const declared = (sel: string) => [
+		...props(css, sel),
+		...sheet.filter((d) => d.selector.split(',').map((x) => x.trim()).includes(sel)).map((d) => d.prop),
+	];
 
 	it('is a group on the page: no box, no fill, no ink of its own', () => {
 		for (const sel of ['.demand-summary', '.demand-form']) {
 			for (const forbidden of ['background', 'border', 'border-top', 'padding', 'color', 'box-shadow']) {
-				expect(props(css, sel), `${sel} ${forbidden}`).not.toContain(forbidden);
+				expect(declared(sel), `${sel} ${forbidden}`).not.toContain(forbidden);
 			}
 		}
 		// It was the app's one light panel; nothing on it is inked for a light ground.

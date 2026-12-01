@@ -47,6 +47,9 @@ const SHARED_ONLY: Record<string, string[]> = {
 	// the class → the only files that may declare a rule for it
 	'step-actions': ['lib/components/shared/actionButton.css'],
 	'step-groups': ['lib/components/plans/planPanel.css'],
+	// The three rules that were copied into two step components each (the panel splits' copies).
+	'demand-form': ['lib/components/plans/planPanel.css'],
+	'struck': ['lib/components/plans/planPanel.css'],
 };
 /** Names that must not come back at all: each was replaced by the piece named beside it. */
 const GONE: Record<string, string> = {
@@ -66,6 +69,12 @@ describe('one definition each', () => {
 			declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
 		expect(declaredIn).toEqual(owners);
 	});
+	// `has` needs a class name that starts after a non-word character; .chp-list follows .plan-notes.
+	it('.chp-list (the plan notes\' list) is declared only in the shared sheet', () => {
+		const declaredIn = FILES.filter((f) =>
+			declarations(cssOf(f)).some((d) => /\.chp-list(?![\w-])/.test(d.selector))).map(rel);
+		expect(declaredIn).toEqual(['lib/components/plans/planPanel.css']);
+	});
 
 	it.each(Object.entries(GONE))('.%s is gone: use %s', (name) => {
 		const declaredIn = FILES.filter((f) =>
@@ -74,6 +83,21 @@ describe('one definition each', () => {
 		const usedIn = FILES.filter((f) => f.endsWith('.svelte') &&
 			new RegExp(`class(?::|=)[^>]*(^|[^\\w-])${name}(?![\\w-])`).test(markupOf(f))).map(rel);
 		expect(usedIn, `markup using .${name}`).toEqual([]);
+	});
+});
+
+describe('the Complete press', () => {
+	// The four steps that complete a plan all draw the one button (busy flag, error line).
+	const COMPLETE_STEPS = [
+		'plans/propaganda/AfterChoices.svelte',
+		'plans/histories/MakeStep.svelte',
+		'plans/histories/MarStep.svelte',
+		'plans/demand/CompleteDemand.svelte',
+	];
+	it.each(COMPLETE_STEPS)('%s presses Complete through <CompleteButton>', (file) => {
+		const src = readFileSync(join(COMPONENTS, file), 'utf8');
+		expect(src).toContain('<CompleteButton');
+		expect(src, 'no copy of the busy-and-error wrapper').not.toMatch(/completePlan\(|resBusy/);
 	});
 });
 

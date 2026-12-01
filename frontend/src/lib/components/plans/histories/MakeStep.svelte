@@ -5,8 +5,9 @@
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { completePlan, type Plan } from '$lib/api';
+	import type { Plan } from '$lib/api';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
+	import CompleteButton from '../shared/CompleteButton.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { resolutionActorID } from '../shared';
 	import type { PlanContext } from '../types';
@@ -24,19 +25,6 @@
 
 	const players = $derived(ctx.players);
 	const plans = $derived(ctx.plans);
-	const onPlansChanged = $derived(ctx.onPlansChanged);
-
-	let resBusy = $state(false);
-	async function onComplete(p: Plan) {
-		if (resBusy) return;
-		resBusy = true; error = '';
-		try {
-			await completePlan(p.id);
-			onPlansChanged();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { resBusy = false; }
-	}
 </script>
 
 <div class="choices-section">
@@ -64,10 +52,7 @@
 				All choices made. The scene stays open — play it out in the chat, and when
 				it has found its ending, wrap it.
 			</p>
-			<button class="action-btn primary"
-				onclick={() => onComplete(plan)} disabled={resBusy}>
-				{resBusy ? '…' : 'Wrap the scene'}
-			</button>
+			<CompleteButton {ctx} {plan} label="Wrap the scene" bind:error />
 			<EndsNote text="This ends Chronicle Histories: the plan resolves when you wrap the scene." />
 		{:else}
 			<p class="ft-prompt muted">
