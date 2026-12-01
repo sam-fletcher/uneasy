@@ -127,14 +127,19 @@ test("your retinue: pieces, the at-risk count, 'Leveraged' in words, and 44px co
 	}
 });
 
-test("someone else's retinue says who can still shore the assets up", async ({ browser }) => {
+test("someone else's retinue shows its notes and empty slots, and no warning", async ({ browser }) => {
 	const g = await seed(['ret_cara', 'ret_dan']);
 	const { ctx, page } = await playerPage(browser, 'ret_cara', g.game_id);
 	try {
 		const sheet = await openRetinue(page, 'ret_dan');
-		// Dan is seat 2: the triangle, and he is named in the sentence.
+		// Dan is seat 2: the triangle.
 		await expect(sheet.locator('.sheet-title svg[data-shape="triangle"]')).toBeVisible();
-		await expect(sheet).toContainText('4 assets have too few marginalia. ret_dan can still shore them up.');
+		// A warning appears only where the viewer can act on it: Cara can't fill
+		// Dan's slots, so there is no at-risk line. The facts stay on the tiles.
+		await expect(sheet).not.toContainText('too few marginalia');
+		await expect(sheet).not.toContainText('can still shore');
+		await expect(sheet.locator('[data-tone="danger"]')).toHaveCount(0);
+		await expect(sheet.locator('.m-tile.empty').first()).toBeVisible();
 		// Nothing here is theirs to edit: no add slot, no rename, no controls.
 		await expect(sheet.locator('.m-tile.add')).toHaveCount(0);
 		await expect(sheet.locator('button.tile-name')).toHaveCount(0);

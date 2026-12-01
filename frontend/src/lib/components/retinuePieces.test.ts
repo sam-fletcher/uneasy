@@ -202,18 +202,29 @@ describe('RetinueView: the at-risk count lives here', () => {
 		expect(mine).toContain('one break could destroy them');
 	});
 
-	it("tells everyone else, naming the owner, and in the singular when it's one", () => {
-		const body = text(retinue([atRisk(1), safe(2)]));
-		expect(body).toContain('1 asset has too few marginalia');
-		expect(body).toContain('wren can still shore it up');
-		expect(html(RetinueView, { playerId: 2, players, members: [], assets: [atRisk(1)], viewerPlayerId: 1 }).replace(/<!--[\s\S]*?-->/g, ''))
-			.toMatch(/<span class="player-name"[^>]*>wren<\/span> can still shore it up/);
+	it("says nothing to another player: a warning appears only where they can act on it", () => {
+		// wren (2) owns the at-risk asset; otto (1) is looking at it. otto can't fill
+		// the slot, so no notice, no "shore it up", and no red "+" on the tile.
+		const body = retinue([atRisk(1), safe(2)]);
+		expect(text(body)).not.toContain('too few marginalia');
+		expect(text(body)).not.toContain('can still shore');
+		expect(body).not.toContain('data-tone="danger"');
+		expect(body).not.toMatch(/class="[^"]*\bat-risk\b/);
+		// The facts stay on the tile: the asset's notes are still drawn.
+		expect(text(body)).toContain('one note');
+	});
+
+	it('says nothing to a spectator with no seat either', () => {
+		const body = retinue([atRisk(1)], { viewerPlayerId: null });
+		expect(text(body)).not.toContain('too few marginalia');
+		expect(text(body)).not.toContain('need marginalia');
 	});
 
 	it('is a danger notice with the tear mark, so red is never alone', () => {
-		const body = retinue([atRisk(1)]);
+		// Looked at by its owner (otto owns it here), so the notice is shown.
+		const body = retinue([{ ...atRisk(1), owner_id: 1 }], { playerId: 1, viewerPlayerId: 1 });
 		expect(body).toContain('data-tone="danger"');
-		expect(text(body)).toContain('too few marginalia');
+		expect(text(body)).toContain('1 asset needs marginalia');
 	});
 
 	it('is absent when nothing is at risk, and ignores destroyed assets', () => {

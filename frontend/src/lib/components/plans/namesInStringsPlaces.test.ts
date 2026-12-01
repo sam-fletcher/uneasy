@@ -5,7 +5,6 @@ import type { Asset, Player } from '$lib/api';
 import { interferenceLine } from '$lib/plans/interference';
 import { playerSlot } from '$lib/slotText';
 import AssetCardSelectable from '../AssetCardSelectable.svelte';
-import RetinueView from '../RetinueView.svelte';
 import OptionCard from '$lib/components/shared/OptionCard.svelte';
 import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
 import SlotText from '$lib/components/shared/SlotText.svelte';
@@ -127,18 +126,6 @@ describe('a name inside a control takes the control\'s colour: the name is insid
 		expect(out).toMatch(/<button[^>]*class="war-band[^"]*"[\s\S]*war-band-name[\s\S]*player-name[\s\S]*<\/button>/);
 		expect(out).toMatch(named('ravi'));
 		expect(out).toMatch(named('sol'));
-	});
-});
-
-describe('Retinue: the at-risk notice names the owner', () => {
-	it('draws the owner of a thin retinue in their colour, in the notice', () => {
-		const out = render(RetinueView, {
-			props: {
-				playerId: 2, players, members: [], viewerPlayerId: 1,
-				assets: [asset(1, 2, 'Dame Orr', { marginalia: [{ id: 1, text: 'one', is_torn: false }] as never })],
-			},
-		}).body;
-		expect(clean(out)).toMatch(named('sol', ' can still shore it up'));
 	});
 });
 
