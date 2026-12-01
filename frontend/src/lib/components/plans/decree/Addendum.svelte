@@ -51,7 +51,7 @@
 </script>
 
 <div class="plan-form">
-	<div class="titled">
+	<div class="decree-title-block">
 		<p class="choices-header">The addendum</p>
 		<p class="ft-prompt">
 			Add your rider to the final law's text.

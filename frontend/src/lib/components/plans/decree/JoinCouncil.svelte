@@ -57,7 +57,7 @@
 </script>
 
 <div class="plan-form">
-	<div class="titled">
+	<div class="decree-title-block">
 		<p class="choices-header">Join the council</p>
 		<p class="ft-prompt">
 			Leverage one of your assets to join the debate. It becomes a die you can

@@ -92,11 +92,11 @@ const ariaDisabled = (b: Btn) => /aria-disabled="true"/.test(b.open);
 
 /** The HTML with the framework's comment markers dropped, so adjacent elements read as adjacent. */
 const clean = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/>\s+</g, '><');
-/** A title and the sentence under it, in one `.titled` block. */
+/** A title and the sentence under it, in one `.decree-title-block`. */
 function expectTitled(html: string, title: string) {
 	const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	expect(clean(html), `"${title}" sits in a titled block with its sentence`).toMatch(
-		new RegExp(`<div class="titled[^"]*"><p class="choices-header">${escaped}</p><p class="ft-prompt`),
+	expect(clean(html), `"${title}" sits in a title block with its sentence`).toMatch(
+		new RegExp(`<div class="decree-title-block[^"]*"><p class="choices-header">${escaped}</p><p class="ft-prompt`),
 	);
 }
 

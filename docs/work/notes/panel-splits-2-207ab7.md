@@ -46,8 +46,14 @@ peer-name resize and suggestion-pool fetch key on the peer count and the draft n
 
 **Four things moved that were not step components:**
 
-- `.titled` (a title and its sentence as one block, used by five decree steps) moved from Propose Decree's
-  scoped CSS to `planPanel.css`, with its comment.
+- A title and its sentence as one block, used by five decree steps, moved from Propose Decree's scoped CSS to
+  `planPanel.css` as **`.decree-title-block`**. It first moved as `.titled`, which the marginalia tile already
+  uses as a modifier (`RetinueView`, `HelpContent`, the styleguide), so the global rule stacked every crowned
+  tile's crown under its text. Review caught it: the identity run only compared the Play pane. Fixed by the
+  rename, and proved on a crowned tile in the Retinue sheet and in Help, on three builds: `main`, the branch
+  before the rename (column, the bug) and the branch after (row; both shots are byte-identical to `main`'s).
+  That rule is the only one moved from scoped CSS into a global file; every other rule in the new components
+  is scoped, so the same trap has nowhere else to come from.
 - `planPanelsA/B.test.ts` read the new folders through `STEP_FOLDERS`, as the first split did.
 - `planPanelsC.test.ts` (the overlay block) and `sharedRecipes.test.ts` (the button-row counts and the
   `<OptionCard>` list) now read the overlay's four files and Make Demands' three card-drawing steps; two
@@ -97,11 +103,14 @@ on `:8186`, **both on one private database**, so a game parked in a state is the
   (planPanelsC, in `demand/CounterDemand` and `demand/LeverageForm`). All 16 went red.
 - **`make check-fast` passes** (svelte-check 0 errors, 139 test files, 2,889 tests, Go vet and unit tests,
   deadcode, the hooks, the tracker check). **`make test-integration` passes**, on its own private database.
-- **e2e against the build of this branch, 78 tests, all pass** (with #116's guard on: an uncaught error or an
+- **e2e against the build of this branch, 119 tests, all pass** (with #116's guard on: an uncaught error or an
   unexpected `console.error` fails a spec): `propose_decree` (9), `make_introductions` (8),
-  `spread_propaganda` (9), `exchange_courtiers` (13), `chronicle_histories` (19), `make_demands` (20).
-  `propose_duel` was not run: `BoutsPhase` is untouched, but `TargetPlanDemandOverlay` is rendered on a duel
-  (its parked view is above, as every seat); `reaim.spec.ts` and the Liaise specs were not run.
+  `spread_propaganda` (9), `exchange_courtiers` (13), `chronicle_histories` (19), `make_demands` (20), and,
+  because the overlay is drawn by every plan panel, `clandestinely_liaise` (9) and
+  `clandestinely_liaise_secret_text` (3) (its perform-steps test puts a demand on a liaison), `propose_duel` (12)
+  (the overlay reads `ownStakeLaid`), `seek_answers` (10), `reaim` (2) and `finished_lines` (5). Run again on the
+  build with the review's fixes; so was the identity run above (168 views, the only markup difference the
+  renamed class).
 
 **Not covered by a parked state**, so covered only by the unit tests (which pass) and the specs above: the
 preparer's "Complete plan" buttons in Spread Propaganda and Make Demands (`CompleteDemand`, and the one in
@@ -119,6 +128,10 @@ pick or typed text now lives in the step":
 - **Make Introductions, Arrival:** the form seeds itself from the draft when it mounts. Before, the panel had
   seeded it once, whenever the panel mounted. A form that unmounts and remounts for the same draft (nothing in
   the flows I know does) now starts from the draft's name again.
+- **Overlay, LeverageForm:** the form shows only while this plan's roll is open, so a roll that dropped out of
+  context for a moment (a socket reconnect) would have lost its picks. The picks are held by the overlay frame
+  (`bind:selectedLeverageIDs`), as the old panel held them. The retarget form's picks are the form's own: it
+  hides only when the roll has closed or the aim is settled, both permanent.
 - **Overlay, RetargetForm:** seeds the player and asset from the plan *when the form first appears*, not when
   the overlay first mounts. Only different if the plan was re-aimed in between, in which case the new target
   is the right thing to show.
@@ -137,5 +150,10 @@ None.
   else referenced it.
 - **`MakeDemandsPanel`'s `landingRow` was noted dead in `redesign-plan-panels-c-e37a80`** and is gone now
   (the split dropped it with the rest of the unused derived state).
+- **Follow-up, duplicated bits** (left on purpose; each is small and the copies are scoped): `.demand-form`
+  is declared in both `RetargetForm` and `LeverageForm`, `.struck` in `ResolvePeer` and `FatesMirror`,
+  `.plan-notes.chp-list` in `InvokedArtifacts` and `MarStep`; and the `completePlan` busy-and-error wrapper
+  (`resBusy`, `onComplete`) is written out in `propaganda/AfterChoices`, `histories/MakeStep`,
+  `histories/MarStep` and `demand/CompleteDemand`. A shared recipe or a `useCompletePlan` helper would take them.
 - **The nondeterministic example names in the asset form** (`sp-example`) differ between two loads of the same
   page, which makes a before/after comparison need masking. Not a bug; worth knowing for the next proof.

@@ -5,12 +5,12 @@
   The peers named pre-roll are DRAFTS, not assets: nobody joins a retinue until
   they arrive, and arriving is what creates them (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md
   D4). So this panel addresses peers by draft id throughout, reads their names
-  out of resolution_data rather than the asset list, and owns two arrival forms:
+  out of resolution_data rather than the asset list. Two arrival forms are drawn:
 
-    - the preparer's, for the make step's "add marginalia to each" and for a
-      delayed peer finally turning up on their rescheduled row;
-    - another player's, for the two mar outcomes whose marginalia isn't the
-      preparer's to write.
+    - the preparer's (`introductions/Arrival`), for the make step's "add marginalia to each"
+      and for a delayed peer finally turning up on their rescheduled row;
+    - another player's (`introductions/AuthorMarginalia`), for the two mar outcomes whose
+      marginalia isn't the preparer's to write.
 
   This panel is the frame. Each step's UI lives in `introductions/`: PrepForm, NamePeers,
   Arrival, MarFates (AuthorMarginalia, ResolvePeer and FatesMirror). The frame picks the open

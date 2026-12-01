@@ -22,14 +22,16 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { OverlayScene } from './overlayScene';
 
-	let { plan, players, assets, scene }: {
+	let { plan, players, assets, scene, selectedLeverageIDs = $bindable([]) }: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
 		scene: OverlayScene;
+		/** The picks, held by the overlay: the form shows only while this plan's roll is open, so
+		 *  a roll that blinks out of context (a socket reconnect) must not take them with it. */
+		selectedLeverageIDs?: number[];
 	} = $props();
 
-	let selectedLeverageIDs = $state<number[]>([]);
 	let leverageBusy = $state(false);
 	let leverageError = $state('');
 

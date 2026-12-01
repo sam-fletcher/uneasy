@@ -12,7 +12,7 @@
 	const players = $derived(ctx.players);
 </script>
 
-<div class="titled">
+<div class="decree-title-block">
 	<p class="choices-header">The council</p>
 	{#if scene.council.length === 0}
 		<p class="choices-note muted">Something has gone wrong; try refreshing the page.</p>

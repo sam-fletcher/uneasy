@@ -33,7 +33,7 @@
 {#each scene.pendingDeciderIDs as pid, i (pid)}
 	{@const who = playerName(players, pid)}
 	<div class="plan-form">
-		<div class="titled">
+		<div class="decree-title-block">
 			<p class="choices-header"><PlayerName {players} id={pid} /> may join</p>
 			{#if i === 0}
 				<p class="ft-prompt">

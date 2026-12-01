@@ -16,8 +16,9 @@
 
   This is the frame. The banner and the two forms are components of their own beside it:
   DemandBanner, RetargetForm (the keep_or_change_target winner's) and LeverageForm (the
-  control_leverage winner's). `overlayScene` works out, once, the facts they share. Each form
-  keeps its own picks.
+  control_leverage winner's). `overlayScene` works out, once, the facts they share. The retarget
+  form keeps its own picks; the leverage picks are held here, because that form shows only while
+  the plan's roll is open.
 -->
 <script lang="ts">
 	import type { Plan, Player, Asset } from '$lib/api';
@@ -54,6 +55,10 @@
 		plan, plans, currentPlayerID, ownStakeLaid, activeRoll: activeRoll(),
 	}));
 
+	// The leverage picks live here, not in LeverageForm: the form is mounted only while the
+	// plan's roll is open, and a roll that drops out of context for a moment must not lose them.
+	let selectedLeverageIDs = $state<number[]>([]);
+
 	// Sync bindables out to the parent.
 	$effect(() => { controlLeverageWinnerID = scene.winners.control_leverage ?? null; });
 </script>
@@ -69,7 +74,7 @@
 
 		<!-- ── Leverage picker ─────────────────────────────────────────── -->
 		{#if scene.showLeverageForm}
-			<LeverageForm {plan} {players} {assets} {scene} />
+			<LeverageForm {plan} {players} {assets} {scene} bind:selectedLeverageIDs />
 		{/if}
 	</div>
 {/if}

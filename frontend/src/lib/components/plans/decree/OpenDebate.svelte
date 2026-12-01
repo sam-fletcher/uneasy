@@ -48,7 +48,7 @@
 
 {#if scene.isPreparer}
 	<div class="plan-form">
-		<div class="titled">
+		<div class="decree-title-block">
 			<p class="choices-header">The decree</p>
 			<p class="ft-prompt">
 				Decide the text of the law you're proposing, then open the debate.
