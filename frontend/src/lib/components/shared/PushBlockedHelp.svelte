@@ -7,9 +7,23 @@
   is in browser settings, in a different place per browser — deriveBlockedHelp
   picks the branch, this renders it. Shown by the Profile push row and by the
   lobby soft-ask once an attempt has actually been refused.
+
+  Drawn as a warning notice (its `lead`, the mark and orange text) with the
+  steps under it as a plain ordered list. Ruled 2026-11-30 (R14-34-push-notice),
+  like the retinue's "No device set up for reminders": a notice is a mark and
+  coloured text, and a list of steps is a plain list. Each caller passes its own
+  lead-in, so its wording stays where it was.
 -->
 <script lang="ts">
 	import { deriveBlockedHelp, isIOSDevice } from '$lib/push';
+	import Notice from './Notice.svelte';
+
+	interface Props {
+		/** The first line, said as a warning. Each caller words it for its own screen. */
+		lead: string;
+	}
+
+	const { lead }: Props = $props();
 
 	const help = deriveBlockedHelp({
 		ua: typeof navigator === 'undefined' ? '' : navigator.userAgent,
@@ -18,6 +32,7 @@
 </script>
 
 <div class="push-blocked">
+	<Notice tone="warning">{lead}</Notice>
 	<ol>
 		{#each help.steps as step, i (i)}
 			<li>{step}</li>
@@ -29,17 +44,13 @@
 </div>
 
 <style>
-	/* A thin warning rule down the left of the steps. It is kept as it was,
-	   until the owner rules on it (docs/work/questions/push-blocked-rule.md). */
 	.push-blocked {
-		border-left: 2px solid var(--color-warning-border);
-		padding: var(--space-1) 0 var(--space-1) var(--space-3);
 		margin: var(--space-1) 0;
 	}
 	/* Kept as block flow rather than a flex column: a flex item's marker box is
 	   inconsistent across engines, and the step numbers are the point here. */
 	ol {
-		margin: 0;
+		margin: var(--space-2) 0 0;
 		padding-left: var(--space-4);
 		list-style: decimal;
 		color: var(--color-text);
