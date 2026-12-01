@@ -165,7 +165,7 @@ describe('every preparation form\'s main button names its plan', () => {
 		['make_demands', 'plans/MakeDemandsPanel.svelte'],
 		['make_introductions', 'plans/introductions/PrepForm.svelte'],
 		['propose_decree', 'plans/decree/PrepForm.svelte'],
-		['spread_propaganda', 'plans/SpreadPropagandaPanel.svelte'],
+		['spread_propaganda', 'plans/propaganda/PrepForm.svelte'],
 		['propose_duel', 'plans/duel/PrepForm.svelte'],
 		['host_festivity', 'plans/festivity/PrepForm.svelte'],
 		['clandestinely_liaise', 'plans/liaise/PrepForm.svelte'],
