@@ -1,8 +1,8 @@
 <!-- Courtiers/Riposte.svelte
   Mar, "riposte": the target takes the requested peer, and the preparer (or a Make Demands
   winner standing in) may break one of its marginalia first or surrender it intact. A peer
-  that could not survive a break can only be surrendered. Everyone else is told what the
-  riposte is over, and shown the notes that could be torn, greyed out and inert.
+  that could not survive a break can only be surrendered. Everyone else sees that player's own
+  screen, as a copy (the panel is drawn as the first player the game waits on).
 -->
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
@@ -87,23 +87,4 @@
 		</div>
 		<EndsNote text="Either choice is the last step: Exchange Courtiers resolves when you submit." />
 	</div>
-{:else}
-	<p class="ft-prompt muted">
-		The riposte is over <AssetName name={scene.requestedPeerName} />.
-	</p>
-	<!-- The notes they could tear first, greyed out and inert. Nothing to mirror
-	     when the peer could not survive a break: the line is all there is. -->
-	{#if scene.canBreakFirst}
-		<fieldset class="resolve-mirror-wrap resolve-mirror" disabled>
-			<CardPicker
-				label="Marginalium to break"
-				items={scene.requestedPeerMarginalia}
-				{players}
-				emptyMessage="This peer has no marginalia to break."
-				marginaliaMode
-				selectedMarginaliaID={null}
-				readOnly
-			/>
-		</fieldset>
-	{/if}
 {/if}

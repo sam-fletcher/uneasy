@@ -47,12 +47,16 @@
 	} from './shared';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
-	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, preparerStakes, targetStakes, bouts, myUnresolvedStakes, onPlansChanged, onRefresh }: {
+	let { plan, duelRes, players, assets, currentPlayerID, viewerID, amParticipant, preparerStakes, targetStakes, bouts, myUnresolvedStakes, onPlansChanged, onRefresh }: {
 		plan: Plan;
 		duelRes: DuelRes;
 		players: Player[];
 		assets: Asset[];
+		/** Who the screen is drawn as: the player whose turn it is, in a watcher's copy. */
 		currentPlayerID: number | null;
+		/** The real viewer. A stake's die is the viewer's to read when it is the viewer's OWN,
+		 *  whoever the screen is drawn as: never decide it from `currentPlayerID`. */
+		viewerID?: number | null;
 		amParticipant: boolean;
 		preparerStakes: DuelStake[];
 		targetStakes: DuelStake[];
@@ -77,6 +81,7 @@
 	// A tie on the last bout has no later winner to hand the set-aside dice to.
 	const isFinalBout = $derived(duelRes.currentBout + (boutInProgress ? 0 : 1) >= totalBouts);
 
+	const viewer = $derived(viewerID === undefined ? currentPlayerID : viewerID);
 	const currentActorID = $derived(
 		boutInProgress ? (latestBout?.responder_id ?? null)
 			: duelRes.initiativeID,
@@ -119,7 +124,7 @@
 		call: 'high' | 'low' | null;
 	};
 	function viewRemaining(s: DuelStake): RemainingStake {
-		const mine = currentPlayerID != null && s.player_id === currentPlayerID;
+		const mine = viewer != null && s.player_id === viewer;
 		return {
 			id: s.id,
 			name: assetName(assets, s.asset_id),
@@ -150,7 +155,7 @@
 		return v.die == null ? 'hidden die' : `die ${v.die}`;
 	}
 	function remainingLabel(v: RemainingStake, ownerID: number | null): string {
-		const mine = currentPlayerID != null && ownerID === currentPlayerID;
+		const mine = viewer != null && ownerID === viewer;
 		const owner = mine ? 'Your' : `${playerName(players, ownerID)}'s`;
 		if (v.call != null) return `${owner} die under ${v.name}, opened the bout calling ${callWord(v.call)}`;
 		return v.die == null ? `${owner} hidden die under ${v.name}` : `${owner} die under ${v.name}`;
@@ -210,7 +215,7 @@
 <!-- One side's die in a Played row: the tile, then its word. The arrow before the
      word marks the die that opened the bout, which is why a lower die can have won. -->
 {#snippet playedCell(d: PlayedDie, ownerID: number | null, right: boolean)}
-	<div class="cell stake-line resolved" class:right class:is-mine={currentPlayerID != null && ownerID === currentPlayerID}>
+	<div class="cell stake-line resolved" class:right class:is-mine={viewer != null && ownerID === viewer}>
 		<span class="cell-name"><AssetName name={stakeName(d.stakeID)} /></span>
 		<span class="die-col">
 			<DieTile face={d.die} status={d.status} label={playedLabel(d, ownerID)} />
@@ -229,14 +234,14 @@
 		     the bright gold border alone: the card shares its row with another column and
 		     the name needs the width, so no tick (Round 11). `stake-line pick` are the hooks
 		     the specs count the stakes and press a pick by. -->
-		<OptionCard class={['stake-line', 'pick', 'bout-card', 'is-mine', right && 'right']} title={v.name}
+		<OptionCard class={['stake-line', 'pick', 'bout-card', viewer != null && ownerID === viewer && 'is-mine', right && 'right']} title={v.name}
 			selected={pickedStakeID === v.id} tick={false} onclick={() => togglePick(v.id)}>
 			{#snippet aside()}
 				<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={cardDieLabel(v)} /></span>
 			{/snippet}
 		</OptionCard>
 	{:else}
-		<div class="cell stake-line" class:right class:is-mine={currentPlayerID != null && ownerID === currentPlayerID}>
+		<div class="cell stake-line" class:right class:is-mine={viewer != null && ownerID === viewer}>
 			<span class="cell-name"><AssetName name={v.name} /></span>
 			<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} /></span>
 		</div>

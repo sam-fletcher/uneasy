@@ -49,8 +49,10 @@
 	outline-offset: 2px;
 }
 
+/* A watcher's copy draws the actor's buttons greyed out too (lib/copyGuard.ts keeps them still). */
 .action-btn:disabled,
-.action-btn[aria-disabled='true'] {
+.action-btn[aria-disabled='true'],
+[data-watching='true'] .action-btn:not([data-watching='off'] .action-btn) {
 	background: var(--color-surface-2);
 	border-color: transparent;
 	color: var(--color-text-faint);

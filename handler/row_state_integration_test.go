@@ -5,6 +5,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"testing"
 	"time"
@@ -138,6 +139,40 @@ func TestComputeRowState_AwaitMainCharacterChoice(t *testing.T) {
 	state, err = ComputeRowState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
 	assert.NotEqual(t, model.RowStateAwaitMainCharacterChoice, state.Kind)
+}
+
+// TestListPlayersMissingMainCharacter_SeatOrder pins the order a watcher's copy depends on:
+// the first id here is the player a watcher's copy of the step is drawn as, so two loads must
+// list the same players the same way — seat order (joined_at), and by id for players who share
+// a timestamp.
+func TestListPlayersMissingMainCharacter_SeatOrder(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	tg := newTestGame(t, q, 3)
+	ctx := context.Background()
+
+	// Everyone joined in one instant: only the id can break the tie.
+	_, err := pool.Exec(ctx, `UPDATE players SET joined_at = '2026-01-01T00:00:00Z' WHERE game_id = $1`, tg.Game.ID)
+	require.NoError(t, err)
+
+	// Players 2 and 0 lose their main characters to player 1, in that order.
+	for _, i := range []int{2, 0} {
+		mc, err := q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{
+			GameID: tg.Game.ID, OwnerID: tg.Players[i].ID,
+		})
+		require.NoError(t, err)
+		require.NoError(t, q.TransferAsset(ctx, dbgen.TransferAssetParams{ID: mc.ID, OwnerID: tg.Players[1].ID}))
+	}
+
+	want := []int64{tg.Players[0].ID, tg.Players[2].ID}
+	if want[0] > want[1] {
+		want[0], want[1] = want[1], want[0]
+	}
+	for range 5 {
+		got, err := q.ListPlayersMissingMainCharacter(ctx, tg.Game.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
 }
 
 // TestComputeRowState_AwaitMainCharacterChoice_PreemptsTurn proves the gate
@@ -1417,3 +1452,35 @@ func startTurnScene(t *testing.T, q *dbgen.Queries, game *dbgen.Game, focus *dbg
 
 // shim to keep `time` imported in case future tests want timestamps.
 var _ = pgtype.Timestamptz{Time: time.Time{}, Valid: false}
+
+// TestGetPlayersByGame_SeatOrder: Chronicle's pending list and every roster feed a watcher's copy, which is
+// drawn as the first player of a list, so players who joined in one instant must list the same way on
+// every load: by id, after joined_at.
+func TestGetPlayersByGame_SeatOrder(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	tg := newTestGame(t, q, 3)
+	ctx := context.Background()
+
+	_, err := pool.Exec(ctx, `UPDATE players SET joined_at = '2026-01-01T00:00:00Z' WHERE game_id = $1`, tg.Game.ID)
+	require.NoError(t, err)
+
+	want := []int64{tg.Players[0].ID, tg.Players[1].ID, tg.Players[2].ID}
+	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
+	for range 5 {
+		got, err := q.GetPlayersByGame(ctx, tg.Game.ID)
+		require.NoError(t, err)
+		ids := make([]int64, len(got))
+		for i, p := range got {
+			ids[i] = p.ID
+		}
+		assert.Equal(t, want, ids)
+		byGames, err := q.ListPlayersByGames(ctx, []int64{tg.Game.ID})
+		require.NoError(t, err)
+		ids2 := make([]int64, len(byGames))
+		for i, p := range byGames {
+			ids2[i] = p.ID
+		}
+		assert.Equal(t, want, ids2)
+	}
+}

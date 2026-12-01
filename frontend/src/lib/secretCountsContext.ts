@@ -15,6 +15,8 @@ import type { Secret } from './api';
 import { knownCount } from './secretCounts';
 
 const KEY = Symbol('secretCounts');
+/** For a test that has to provide a viewer's known counts to a component it renders. */
+export const SECRET_COUNTS_KEY = KEY;
 
 export interface SecretCounts {
 	/** Secrets on the asset whose content the viewer can read. */

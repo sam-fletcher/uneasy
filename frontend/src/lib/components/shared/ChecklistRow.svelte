@@ -156,7 +156,7 @@
 			<RowMark kind="caret" {open} />
 		</button>
 	{:else if action === 'navigate'}
-		<button type="button" class="tap-row row-head" onclick={onSelect}>
+		<button type="button" class="tap-row row-head" data-reads onclick={onSelect}>
 			{@render headContent()}
 			<RowMark kind="arrow" />
 		</button>

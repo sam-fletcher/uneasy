@@ -122,14 +122,16 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	await expect(alice.locator('.council-list li')).toHaveText(['alice · signatory']);
 	await expect(bob.locator('.council-list li')).toHaveText(['alice · signatory']);
 	await expect(alice.getByText('The decree', { exact: true })).toBeVisible();
-	await expect(bob.getByText('alice is finalizing the decree…')).toBeVisible();
+	// bob sees alice's own screen as a copy: the text box and her button, greyed out (round 16).
+	await expect(bob.getByText('The decree', { exact: true })).toBeVisible();
+	await expect(bob.getByRole('button', { name: 'Open the debate' })).toBeDisabled();
 	await expectHeading(alice, 'Your move. State the decree');
 	await expectHeading(bob, 'Waiting on alice. State the decree');
 	await expectHeading(carol, 'Waiting on alice. State the decree');
 	await expect(bob.getByText('Join the council')).toHaveCount(0);
-	await expect(bob.getByText('once alice has stated the decree')).toBeVisible();
+	await expect(bob.getByText('once alice has stated the decree')).toHaveCount(0);
 	await expect(bob.locator('.quoted-text')).toHaveCount(0);
-	await expect(bob.getByRole('button', { name: 'Open the debate' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Open the debate' })).toBeDisabled(); // alice's screen, as a copy
 	for (const who of ['bob', 'carol']) {
 		await expectWaitingOn({ bob, carol }[who as 'bob' | 'carol'], ['alice'], who, 'including');
 	}
@@ -153,7 +155,7 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 
 	// The signatory can't close the debate while anyone is undecided.
 	const endDebate = alice.getByRole('button', { name: 'End the debate' });
-	await expect(endDebate).toBeDisabled();
+	await expect(endDebate).toHaveCount(0); // not drawn until everyone has decided
 	// Who is undecided is the heading's who-line: alice owes the debate's close, and they owe their decisions.
 	await expect(stepHeading(alice)).toContainText('bob');
 	await expect(stepHeading(alice)).toContainText('carol');
@@ -165,14 +167,15 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	await expectWaitingOn(bob, ['bob', 'carol'], 'bob');
 	await expectWaitingOn(alice, ['bob', 'carol'], 'alice');
 
-	// alice is not deciding, so she sees each pending player's picker greyed out and inert (their own
-	// un-leveraged assets, in the third person); bob, who is deciding, has his live picker and is
-	// shown none of carol's.
-	await expect(alice.getByText('bob may join')).toBeVisible();
-	await expect(alice.getByText('carol may join')).toBeVisible();
-	await expect(alice.locator('.resolve-mirror .select-tap').first()).toHaveAttribute('aria-disabled', 'true');
-	await expect(alice.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
-	await expect(bob.getByText('carol may join')).toHaveCount(0);
+	// alice is not deciding, so she sees ONE joiner's screen, the first waiting (bob's own, as a copy):
+	// one picker, not one per undecided player, its buttons greyed out, a press on a card doing nothing.
+	await expect(alice.getByText('Join the council')).toHaveCount(1);
+	await expect(alice.getByText('bob may join')).toHaveCount(0);
+	const copyBox = alice.locator('.select-tap').first();
+	await copyBox.click({ force: true });
+	await expect(copyBox).toHaveAttribute('aria-checked', 'false');
+	await expect(alice.getByRole('button', { name: 'Join', exact: true })).toBeDisabled();
+	await expect(alice.getByText('End the debate')).toHaveCount(0);
 
 	// bob joins by leveraging one asset, through the picker.
 	const spare = await spareAsset(g, 'bob');
@@ -182,9 +185,9 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	await expect(alice.locator('.council-list li')).toHaveCount(2);
 	await expect(stepHeading(alice)).toContainText('carol');
 	await expect(stepHeading(alice)).not.toContainText('bob');
-	// bob has decided, so his picker is gone from alice's page; carol's is now bob's to watch.
-	await expect(alice.getByText('bob may join')).toHaveCount(0);
-	await expect(bob.getByText('carol may join')).toBeVisible();
+	// bob has decided, so alice's copy flips to carol's screen live, and bob watches carol's picker too.
+	await expect(bob.getByText('Join the council')).toBeVisible();
+	await expect(bob.getByRole('button', { name: 'Join', exact: true })).toBeDisabled();
 	await expect
 		.poll(async () => (await assets(g)).find(a => a.id === spare.id)?.is_leveraged)
 		.toBe(true);
@@ -194,7 +197,8 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 
 	// carol declines: it buys nothing, but it unblocks the table and is shown.
 	await carol.getByRole('button', { name: 'Decline' }).click();
-	await expect(carol.getByText('You declined to join the council.')).toBeVisible();
+	// Nobody is left to decide: carol, no longer owed, sees the signatory's own screen as a copy.
+	await expect(carol.getByRole('button', { name: 'End the debate' })).toBeDisabled();
 	await expect(alice.getByText('Declined: carol')).toBeVisible();
 	await expect(endDebate).toBeEnabled();
 	// Nobody is left to decide, so there is no picker for anyone to watch.
@@ -249,7 +253,7 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	await expectHeading(bob, 'Waiting on alice. Place the addendum');
 	await expectHeading(carol, 'Waiting on alice. Place the addendum');
 	await expect(bob.locator('.quoted-text .choices-header')).toHaveText('The law');
-	await expect(carol.getByRole('button', { name: 'Place addendum' })).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'Place addendum' })).toBeDisabled(); // alice's screen, as a copy
 	await expectWaitingOn(bob, ['alice'], 'bob');
 
 	// The steps are ordered, and only the right person may take each.
@@ -279,7 +283,7 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	const enact = alice.getByRole('button', { name: 'Enact the law' });
 	await expect(enact).toBeDisabled();
 	await expectHeading(bob, 'Waiting on alice. Enact the law');
-	await expect(carol.getByRole('button', { name: 'Enact the law' })).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'Enact the law' })).toBeDisabled(); // alice's screen, as a copy
 	expect((await act(g, 'bob', planID, 'enact-law', { resource_name: 'Salt Tax', resource_marginalia: ['x'] })).status()).toBe(403);
 	expect((await act(g, 'alice', planID, 'enact-law', { resource_marginalia: ['x'] })).status()).toBe(400);
 	expect((await act(g, 'alice', planID, 'enact-law', { resource_name: 'Salt Tax' })).status()).toBe(400);
@@ -362,11 +366,12 @@ test('mar: the council amends lowest power first, one at a time; the law is enac
 	// Lowest power first: carol (rank 2), then bob (rank 1). The preparer doesn't amend.
 	await expect.poll(async () => (await decreeState(g, planID)).amendment_order).toEqual([g.ids.carol, g.ids.bob]);
 	await expectHeading(carol, /^Your move(?: · also .+)?\. Amend the law$/);
-	await expect(alice.getByText('The council is amending the law (2 to go). Next: carol.')).toBeVisible();
-	await expect(bob.getByText('The council is amending the law (2 to go). Next: carol.')).toBeVisible();
+	// The others see carol's own amend screen as a copy, her button greyed out.
+	await expect(alice.getByRole('button', { name: 'Submit amendment' })).toBeDisabled();
+	await expect(bob.getByRole('button', { name: 'Submit amendment' })).toBeDisabled();
 	await expect(alice.locator('.quoted-text .choices-header')).toHaveText('The law');
 	await expectWaitingOn(alice, ['carol'], 'alice');
-	await expect(bob.getByRole('button', { name: 'Submit amendment' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Submit amendment' })).toBeDisabled(); // carol's screen, as a copy
 
 	// Out of turn, and from the preparer: refused.
 	expect((await act(g, 'bob', planID, 'amend-decree', { text: 'bob jumps the queue' })).status()).toBe(409);
@@ -383,7 +388,7 @@ test('mar: the council amends lowest power first, one at a time; the law is enac
 
 	// Then bob, who works from carol's version, and leaves it be.
 	await expect(bob.getByPlaceholder('The amended law…')).toHaveValue(AMENDED);
-	await expect(alice.getByText('The council is amending the law (1 to go). Next: bob.')).toBeVisible();
+	await expect(alice.getByRole('button', { name: 'Leave unchanged' })).toBeDisabled(); // bob's screen, as a copy
 	await bob.getByRole('button', { name: 'Leave unchanged' }).click();
 
 	// bob signs: an addendum, then alice enacts — on a mar there's no resource form.
@@ -438,7 +443,8 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 
 	await actOK(g, 'alice', planID, 'start-debate', { text: LAW });
 	await expect(bob.getByText('Join the council')).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'End the debate' })).toBeDisabled();
+	// Not drawn before everyone has decided: the server refuses it until then (round 16).
+	await expect(carol.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
 	await expect(stepHeading(carol)).toContainText('bob');
 	await expect(alice.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
 	await bob.getByRole('button', { name: 'Decline' }).click();
@@ -480,7 +486,7 @@ test('phone width: the join and decline buttons are real tap targets and nothing
 	await expect(alice.getByRole('button', { name: 'Open the debate' })).toBeVisible();
 	const box = await alice.getByRole('button', { name: 'Open the debate' }).boundingBox();
 	expect(box!.height).toBeGreaterThanOrEqual(44);
-	await expect(bob.getByText('once alice has stated the decree')).toBeVisible();
+	await expect(bob.getByRole('button', { name: 'Open the debate' })).toBeDisabled(); // her screen, as a copy
 	for (const page of [alice, bob, carol]) {
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow, 'before the debate').toBeLessThanOrEqual(0);

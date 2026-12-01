@@ -28,6 +28,8 @@
 	import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 	import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
 	import { clStateOf, liaiseSeats } from './liaise/shared';
+	import OwnSettled from './shared/OwnSettled.svelte';
+	import { viewerOf } from './types';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -53,6 +55,9 @@
 
 {:else if plan}
 	{@const seats = liaiseSeats(ctx, plan, clState)}
+	<!-- The viewer's own seats, for their own settled part inside a copy (drawn from the viewer, not
+	     from the player the screen is drawn as). -->
+	{@const mine = ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null}
 	<ResolvingCard {plan} {players} error={resError}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		{#if aimSettler != null}
@@ -69,9 +74,13 @@
 
 		{:else if clState.phase === 'secrets_we_keep'}
 			<SecretsWeKeep {ctx} {plan} {seats} bind:error={resError} />
+			{#if mine?.iKeptSecret}
+				<OwnSettled>{mine.participants.some(p => !mine.keepSecretSubmittedIDs.has(p.player_id)) ? "You've committed your secret." : 'Both secrets are committed.'}</OwnSettled>
+			{/if}
 
 		{:else if clState.phase === 'things_we_share'}
 			<ThingsWeShare {ctx} {plan} {seats} bind:error={resError} />
+			{#if mine?.iShared}<OwnSettled>You've submitted your pick.</OwnSettled>{/if}
 
 		{:else if clState.phase === 'when_will_i_see_you_again'}
 			<WhenWillISeeYouAgain {ctx} {plan} {seats} />

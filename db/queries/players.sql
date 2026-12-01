@@ -22,7 +22,9 @@ WHERE p.account_id = $1 AND p.game_id = $2;
 SELECT * FROM players WHERE id = $1;
 
 -- name: GetPlayersByGame :many
-SELECT * FROM players WHERE game_id = $1 ORDER BY joined_at;
+-- Seat order: joined_at, then id for players who joined in one transaction and share a timestamp, so
+-- two loads never list the same players differently (a watcher's copy is drawn as the first of a list).
+SELECT * FROM players WHERE game_id = $1 ORDER BY joined_at, id;
 
 -- name: ListPlayersByGames :many
 -- Rosters for several games at once, for the profile page's table list — that
@@ -34,7 +36,7 @@ SELECT * FROM players WHERE game_id = $1 ORDER BY joined_at;
 -- orderings in step, since the roster order is the seat order the cards render.
 SELECT * FROM players
 WHERE game_id = ANY(sqlc.arg(game_ids)::BIGINT[])
-ORDER BY game_id, joined_at;
+ORDER BY game_id, joined_at, id;
 
 -- name: ListPlayersByAccount :many
 SELECT p.*, g.join_code, g.phase

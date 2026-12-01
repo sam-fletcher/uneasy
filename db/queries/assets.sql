@@ -115,6 +115,10 @@ WHERE owner_id = $1 AND game_id = $2 AND is_destroyed = FALSE;
 -- non-empty result means those players owe a replacement choice (their main
 -- character was taken, traded, or destroyed). Drives
 -- RowStateAwaitMainCharacterChoice.
+--
+-- Seat order (joined_at, then id for players who joined in one transaction and
+-- share a timestamp): the first id is the one a watcher's copy of the step is
+-- drawn as, so two loads must never list the same players differently.
 SELECT p.id FROM players p
 WHERE p.game_id = $1
   AND NOT EXISTS (
@@ -124,7 +128,7 @@ WHERE p.game_id = $1
       AND a.is_main_character = TRUE
       AND a.is_destroyed = FALSE
   )
-ORDER BY p.joined_at;
+ORDER BY p.joined_at, p.id;
 
 -- name: DestroyAsset :exec
 UPDATE assets SET is_destroyed = TRUE, destroyed_at = now() WHERE id = $1;

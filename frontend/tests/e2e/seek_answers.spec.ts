@@ -236,8 +236,8 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	await expect(bob.getByRole('button', { name: 'Answer', exact: true })).toBeVisible();
 	const vetoBtn = bob.getByRole('button', { name: 'Veto (ask another)' });
 	await expect(vetoBtn).toBeVisible();
-	// Alice's own panel flips to the waiting state.
-	await expect(alice.getByText('to answer or veto')).toBeVisible();
+	// Alice's own panel flips to bob's screen, as a copy: his Answer button, greyed out and doing nothing.
+	await expect(alice.getByRole('button', { name: 'Answer', exact: true })).toBeDisabled();
 
 	// ── Leg 2: bob vetoes. Alice must be re-prompted to ask again, live. ─────
 	await vetoBtn.click();
@@ -296,7 +296,7 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	await sa.openTables(t);
 
 	// ── Pre-roll: no dice yet. The preparer is asked, and the button says it opens the roll.
-	// Everyone else gets no form (the heading says whose move it is) but sees how hard the roll is. ──
+	// Everyone else sees her screen as a copy (the heading says whose move it is), and how hard the roll is. ──
 	await expect(alice.page.getByText('What you learned')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
 	await expect(alice.page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
@@ -305,8 +305,9 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	}
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Describe what was learned', { timeout: 10_000 });
-		await expect(p.page.getByPlaceholder('Where you have been looking')).toHaveCount(0);
-		await expect(p.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toHaveCount(0);
+		// The actor's own form: the text box empty (resolution has no live drafts) and the button greyed out.
+		await expect(p.page.getByPlaceholder('Where you have been looking')).toHaveValue('');
+		await expect(p.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
 	}
 
 	// Only the preparer may cast the dice.
@@ -375,12 +376,17 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	await expect(alice.page.getByText('choose exactly 2')).toBeVisible({ timeout: 10_000 });
 	// The line gives the number owed: the shortfall, capped by the resources she can still flaw.
 	await expect(alice.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/)).toBeVisible();
-	// Bystanders get the same options greyed out, a wait line, and nothing to press.
+	// Bystanders see her own screen as a copy: the same options, and a press on one does nothing.
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Choose the options', { timeout: 10_000 });
 		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
-		await expect(sa.more(p.page, sa.OPT.declareTruth)).toBeDisabled();
-		await expect(p.page.getByText(/alice must also describe a flaw in \(break\) \d+ of their own resource assets/)).toBeVisible();
+		const declareMore = sa.more(p.page, sa.OPT.declareTruth);
+		const declareCount = p.page.locator('.stepper-row', { has: declareMore }).locator('.stepper-count');
+		const declareBefore = await declareCount.textContent();
+		await declareMore.click({ force: true });
+		await expect(declareCount).toHaveText(declareBefore!); // a press on a copy counts nothing
+		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
+		await expect(p.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/)).toBeVisible();
 	}
 
 	// ── The shared Stepper: capped per option, exact total, 44px targets ──
@@ -430,7 +436,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 		// Two kinds of pick are owed at once, so the heading names what they share.
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Carry out the picks');
 		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
-		await expect(p.page.getByRole('button', { name: 'Reveal secrets' })).toHaveCount(0);
+		await expect(p.page.getByRole('button', { name: 'Reveal secrets' })).toBeDisabled(); // alice's sub-flow, as a copy
 	}
 	await expect(alice.page.getByRole('button', { name: 'Reveal secrets' })).toBeVisible();
 	const plan = await sa.getPlan(alice.ctx.request, t.planID);
@@ -576,7 +582,7 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	expect(early.status()).toBe(409);
 	expect(await early.text()).toContain('a question is out');
 	await expect(carol.page.getByText(Q)).toBeVisible();
-	await expect(carol.page.getByRole('button', { name: 'Answer', exact: true })).toHaveCount(0);
+	await expect(carol.page.getByRole('button', { name: 'Answer', exact: true })).toBeDisabled(); // bob's screen, as a copy
 	await expect(bob.page.getByRole('button', { name: 'Answer', exact: true })).toBeVisible({ timeout: 10_000 });
 	// Bob ranks below alice on knowledge here, so he has no veto: not offered, and refused.
 	await expect(bob.page.getByRole('button', { name: 'Veto (ask another)' })).toHaveCount(0);
@@ -623,7 +629,8 @@ test('seek answers make: a pick with no valid target is carried by the forfeit h
 	await expect(alice.page.getByText('No asset\'s secrets remain to learn.')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByText('This pick has no valid target.')).toBeVisible();
 	await expect(stepHeading(carol.page)).toHaveText("Waiting on alice. Learn an asset's secrets", { timeout: 10_000 });
-	await expect(carol.page.getByRole('button', { name: 'Skip — no valid targets' })).toHaveCount(0);
+	// carol sees alice's own screen as a copy; pressing her Skip does nothing (the plan stays resolving below).
+	await carol.page.getByRole('button', { name: 'Skip — no valid targets' }).click({ force: true });
 	expect(await sa.planStatus(alice.ctx.request, t.planID)).toBe('resolving');
 	// Only the preparer may forfeit.
 	const stolen = await carol.ctx.request.post(`/api/plans/${t.planID}/seek-forfeit-step`, { data: { step: 'reveal_secret' } });

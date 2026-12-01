@@ -939,7 +939,7 @@ WHERE p.game_id = $1
       AND a.is_main_character = TRUE
       AND a.is_destroyed = FALSE
   )
-ORDER BY p.joined_at
+ORDER BY p.joined_at, p.id
 `
 
 // Returns the ids of players in a game who have no non-destroyed main
@@ -947,6 +947,10 @@ ORDER BY p.joined_at
 // non-empty result means those players owe a replacement choice (their main
 // character was taken, traded, or destroyed). Drives
 // RowStateAwaitMainCharacterChoice.
+//
+// Seat order (joined_at, then id for players who joined in one transaction and
+// share a timestamp): the first id is the one a watcher's copy of the step is
+// drawn as, so two loads must never list the same players differently.
 func (q *Queries) ListPlayersMissingMainCharacter(ctx context.Context, gameID int64) ([]int64, error) {
 	rows, err := q.db.Query(ctx, listPlayersMissingMainCharacter, gameID)
 	if err != nil {

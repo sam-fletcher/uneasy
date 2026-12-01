@@ -12,6 +12,7 @@
 	import { parseSpreadRumorsData } from '$lib/plans/resolutionData/spread_rumors';
 	import PreRollStep from '../shared/PreRollStep.svelte';
 	import type { PlanContext } from '../types';
+	import { shouldFetchSecretDraft } from './shared';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 
 	let { ctx, plan, error = $bindable('') }: {
@@ -37,7 +38,9 @@
 	$effect(() => {
 		const holder = srData.secret_asset_id;
 		const secretID = srData.secret_id;
-		if (!isPreparer || !srData.is_secret || holder == null || secretID == null) return;
+		// Never in a watcher's copy: the draft is the actor's, and a copy of a text step shows
+		// the box empty (resolution has no live drafts; round 16).
+		if (!shouldFetchSecretDraft(ctx.copy ?? false, isPreparer, srData.is_secret ?? false) || holder == null || secretID == null) return;
 		let stale = false;
 		getSecrets(holder)
 			.then(r => { if (!stale) secretDraft = r.secrets.find(x => x.id === secretID)?.text ?? null; })

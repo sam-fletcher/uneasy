@@ -3,13 +3,13 @@ import { render } from 'svelte/server';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import { MAR_OPTIONS } from './shared';
 import type { PlanContext } from './types';
-import { LIVE_WRAP, MIRROR, mirrorOf } from './mirrorMatchers';
+import { copyContext } from '$lib/plans/copyContext';
 
-// A seat that isn't acting is told in the third person what the plan holds, and
-// only the actual addressee sees second-person wording. Who the plan is waiting on
-// at each step after the roll is the open step's heading's to say ("Waiting on sol
-// — choose how to respond to the mar", from plans/stepLabels), so the panel prints
-// no line for it.
+// A seat the game isn't waiting on sees a COPY of the first waiting player's own screen
+// (round 16): the panel is drawn as that player (`copyOf`, what PlanPanel does from the
+// heading), in their own words, "you" included, with nothing of its own for a watcher. Who the
+// plan is waiting on is the open step's heading's to say ("Waiting on sol — choose how to
+// respond to the mar", from plans/stepLabels), so the panel prints no line for it.
 
 const PREPARER = 1;
 const TARGET = 2;
@@ -33,7 +33,7 @@ function renderFor(
 	rollOutcome: 'make' | 'mar' | null = null,
 	assets = ASSETS,
 	/** Top-level resolution_data (make_mar_choices, choice_submitted, …) and the live-roll flag. */
-	extra: { top?: Record<string, unknown>; rollActive?: boolean; plans?: unknown[]; rankings?: unknown[]; activeRoll?: unknown } = {},
+	extra: { top?: Record<string, unknown>; rollActive?: boolean; plans?: unknown[]; rankings?: unknown[]; activeRoll?: unknown; copyOf?: number } = {},
 ): string {
 	const plan = {
 		id: 9, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: PREPARER,
@@ -48,7 +48,7 @@ function renderFor(
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(ExchangeCourtiersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(ExchangeCourtiersPanel, { props: { ctx: copyContext(ctx, extra.copyOf ?? null), plan: plan as never, mode: 'resolve' } }).body;
 }
 
 const text = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -57,9 +57,11 @@ describe('before the offer', () => {
 	it('says what the trade is for in the preparation line (the heading says who is proposing it)', () => {
 		expect(text(renderFor(BYSTANDER, {}))).toMatch(/prepared Exchange Courtiers for sol's Lord Vane/);
 	});
-	it('names the preparer when they have no peers to trade', () => {
-		const t = text(renderFor(BYSTANDER, {}, null, ASSETS.filter(a => a.owner_id !== PREPARER)));
-		expect(t).toContain('ravi has no peers to trade for');
+	it('is the preparer\'s own screen when they have no peers to trade, for a watcher', () => {
+		const none = ASSETS.filter(a => a.owner_id !== PREPARER);
+		const own = renderFor(PREPARER, {}, null, none);
+		expect(text(own)).toContain('You have no peers for sol to request in trade.');
+		expect(renderFor(BYSTANDER, {}, null, none, { copyOf: PREPARER })).toBe(own);
 	});
 	it('says it to the preparer too', () => {
 		expect(text(renderFor(PREPARER, {}))).toMatch(/prepared Exchange Courtiers for sol's Lord Vane/);
@@ -68,13 +70,10 @@ describe('before the offer', () => {
 
 describe('after the offer', () => {
 	const offered = { fair_trade_asset_id: 6 };
-	it('addresses the target in the second person', () => {
-		expect(text(renderFor(TARGET, offered))).toContain('You asked for Dame Orr');
-	});
-	it('names the target for a bystander', () => {
-		const t = text(renderFor(BYSTANDER, offered));
-		expect(t).not.toContain('You asked for');
-		expect(t).toContain('sol asked for Dame Orr');
+	it('has the preparer decide, and nothing is said about the target\'s ask a second time', () => {
+		const t = text(renderFor(PREPARER, offered));
+		expect(t).toContain('will hand over Lord Vane if you give them Dame Orr');
+		expect(t).not.toContain('asked for Dame Orr');
 	});
 });
 
@@ -170,7 +169,7 @@ describe('commit marker', () => {
 			const t = text(renderFor(PREPARER, riposte, 'mar', withNotes, MARKED));
 			expect(t).toContain('You may break it first');
 			expect(t).toContain('Either choice is the last step');
-			expect(text(renderFor(BYSTANDER, riposte, 'mar', ASSETS, MARKED))).toContain('The riposte is over');
+			expect(text(renderFor(BYSTANDER, riposte, 'mar', withNotes, { ...MARKED, copyOf: PREPARER }))).toContain('You may break it first');
 		});
 	});
 });
@@ -213,10 +212,11 @@ describe('riposte: breaking the requested peer first', () => {
 		expect(t).toContain('Dame Orr has no marginalia to tear');
 	});
 
-	it('shows a seat that is not deciding neither of the buttons', () => {
-		const t = text(renderFor(BYSTANDER, riposte, 'mar', orrWith([note(1)]), MARKED));
-		expect(t).not.toContain('Break, then surrender');
-		expect(t).not.toContain('Surrender intact');
+	it('draws a watcher the preparer\'s own buttons: the copy is their screen, and the guard keeps them still', () => {
+		const own = renderFor(PREPARER, riposte, 'mar', orrWith([note(1), note(2)]), MARKED);
+		const copy = renderFor(BYSTANDER, riposte, 'mar', orrWith([note(1), note(2)]), { ...MARKED, copyOf: PREPARER });
+		expect(copy).toBe(own);
+		expect(text(copy)).toContain('Break, then surrender');
 	});
 
 	// A Make Demands perform-steps winner decides the preparer's steps in their place
@@ -294,52 +294,49 @@ describe('the difficulty, before the dice', () => {
 	});
 });
 
-// The preparer answers the target's offer with one of two buttons (accept, or decline and
-// roll). That is not a pick, so a watcher is given no greyed copy of the buttons: the
-// convention here is that a button only its actor can press is left out, not shown dead,
-// and two dead full-width buttons cost a phone screen to say what a sentence says. A
-// watcher is told what each answer does instead, in the third person.
-describe('the fair trade\'s answer, as a watcher sees it', () => {
-	const offered = { fair_trade_asset_id: 6 };
-	const ACCEPTS = 'If ravi accepts, the peers swap and Exchange Courtiers resolves with no roll.';
-	const DECLINES = 'If ravi declines, it goes on to the dice.';
+// ── A watcher's copy is the chooser's own screen ──────────────────────────────────────
+//
+// Round 16: the panel is drawn as the first player the game waits on. The test is literal:
+// the copy beside that player's own screen is the same markup, so it carries the actor's
+// sentence AND the picker (Fair Trade's copy used to drop the sentence, and Main's showed the
+// picker without it), in their own words, "you" included. What a watcher may not see is
+// whatever the server masked from their payload; nothing in this plan is hidden.
 
-	it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('tells %s what each answer does', (_, seat) => {
-		const t = text(renderFor(seat, offered));
-		expect(t).toContain(ACCEPTS);
-		expect(t).toContain(DECLINES);
+describe("the fair trade: a watcher's copy", () => {
+	const offered = { fair_trade_asset_id: 6 };
+
+	it("is the target's own screen while the target names a peer: sentence, picker and button", () => {
+		const own = renderFor(TARGET, {});
+		for (const viewer of [PREPARER, BYSTANDER]) expect(renderFor(viewer, {}, null, ASSETS, { copyOf: TARGET })).toBe(own);
+		const t = text(own);
+		expect(t).toContain('ravi wants Lord Vane. You may name one of their peers to receive in exchange');
+		expect(t).toContain('Peer to receive in trade');
+		expect(t).toContain('Dame Orr');
+		expect(t).toContain('Propose trade');
+		// Only the preparer's peers can be named: the target's own is the one being asked for.
+		expect(own.match(/<div class="card /g)).toHaveLength(1);
 	});
 
-	it('gives a watcher no button to answer with, greyed or otherwise', () => {
-		for (const seat of [TARGET, BYSTANDER]) {
-			const body = renderFor(seat, offered);
-			expect(body).not.toMatch(/<button[^>]*>\s*(Accept|Decline)/);
-			expect(body).not.toMatch(/<[^>]*(aria-label|title)="(Accept|Decline)/);
-			expect(text(body)).not.toContain('Accept — exchange without rolling');
+	it("is the preparer's own screen once the offer is in: both buttons, and what each does", () => {
+		const own = renderFor(PREPARER, offered);
+		for (const viewer of [TARGET, BYSTANDER]) expect(renderFor(viewer, offered, null, ASSETS, { copyOf: PREPARER })).toBe(own);
+		expect(own).toMatch(/<button[^>]*>\s*Accept — exchange without rolling/);
+		expect(own).toMatch(/<button[^>]*>\s*Decline — proceed to dice roll/);
+		expect(text(own)).toContain('Accepting ends the plan with no roll: the peers swap and Exchange Courtiers resolves.');
+	});
+
+	it('has no line that is only for a watcher', () => {
+		for (const [res, copyOf] of [[{}, TARGET], [offered, PREPARER]] as const) {
+			const t = text(renderFor(BYSTANDER, res, null, ASSETS, { copyOf }));
+			for (const gone of ['If ravi accepts', 'If ravi declines', 'sol asked for', 'has no peers to trade for']) {
+				expect(t).not.toContain(gone);
+			}
 		}
 	});
 
-	it('speaks of ravi, not "you", to a bystander', () => {
-		expect(text(renderFor(BYSTANDER, offered))).not.toMatch(/\byou(r)?\b/i);
-	});
-
-	it('keeps the second person for the target\'s own offer only: the answers are said neutrally', () => {
-		const t = text(renderFor(TARGET, offered));
-		expect(t).toContain('You asked for Dame Orr');
-		expect(t.replace('You asked for Dame Orr in exchange.', '')).not.toMatch(/\byou(r)?\b/i);
-	});
-
-	it('is left to the preparer\'s own step: the two buttons, and what they do, once', () => {
-		const body = renderFor(PREPARER, offered);
-		expect(body).toMatch(/<button[^>]*>\s*Accept — exchange without rolling/);
-		expect(body).toMatch(/<button[^>]*>\s*Decline — proceed to dice roll/);
-		expect(text(body)).not.toContain(ACCEPTS);
-		expect(text(body)).toContain('Accepting ends the plan with no roll');
-	});
-
 	// A Make Demands winner holding keep-assets takes the targeted peer in the preparer's place
-	// (only the incoming side of an exchange redirects), so "the peers swap" would be wrong:
-	// the offered peer still goes to the target, the targeted one to the winner.
+	// (only the incoming side of an exchange redirects), so "the peers swap" would be wrong: the
+	// offered peer still goes to the target, the targeted one to the winner.
 	describe('when a keep-assets winner takes the targeted peer', () => {
 		const keeper = (winner: number) => [{
 			id: 12, plan_type: 'make_demands', status: 'resolved', result: 'make', preparer_id: BYSTANDER, targeted_plan_id: 9,
@@ -347,92 +344,70 @@ describe('the fair trade\'s answer, as a watcher sees it', () => {
 		}];
 		const SAYS = 'Lord Vane goes to mel and Dame Orr goes to sol, and Exchange Courtiers resolves';
 
-		it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('tells %s who gets which peer, not that they swap', (_, seat) => {
-			const t = text(renderFor(seat, offered, null, ASSETS, { plans: keeper(BYSTANDER) }));
-			expect(t).toContain(`If ravi accepts, ${SAYS} with no roll.`);
-			expect(t).not.toContain('the peers swap');
-			expect(t).toContain(DECLINES);
-		});
-
-		it('tells the preparer the same, in the note under their buttons', () => {
+		it('tells the preparer who gets which peer, not that they swap', () => {
 			const t = text(renderFor(PREPARER, offered, null, ASSETS, { plans: keeper(BYSTANDER) }));
 			expect(t).toContain(`Accepting ends the plan with no roll: ${SAYS}. Declining goes on to the dice.`);
 			expect(t).not.toContain('the peers swap');
 		});
 
+		it('says the same in a watcher\'s copy of it', () => {
+			const own = renderFor(PREPARER, offered, null, ASSETS, { plans: keeper(BYSTANDER) });
+			expect(renderFor(TARGET, offered, null, ASSETS, { plans: keeper(BYSTANDER), copyOf: PREPARER })).toBe(own);
+		});
+
 		it('still says the peers swap when the preparer holds keep-assets themself', () => {
 			const t = text(renderFor(PREPARER, offered, null, ASSETS, { plans: keeper(PREPARER) }));
 			expect(t).toContain('Accepting ends the plan with no roll: the peers swap and Exchange Courtiers resolves.');
-			expect(text(renderFor(BYSTANDER, offered, null, ASSETS, { plans: keeper(PREPARER) }))).toContain(ACCEPTS);
 		});
-	});
-
-	it('is not there before the offer, or once the answer is in', () => {
-		expect(text(renderFor(BYSTANDER, {}))).not.toContain(ACCEPTS);
-		expect(text(renderFor(BYSTANDER, { ...offered, fair_trade_accepted: false }, 'make'))).not.toContain(ACCEPTS);
 	});
 });
 
-describe('what a watcher sees of the picks', () => {
+describe('the difficulty, before the dice', () => {
+	const rankings = [{ id: 1, game_id: 1, category: 'power', player_id: TARGET, rank: 2 }];
+
+	it("is the target's power status, for every seat, before the offer and while the roll is out", () => {
+		for (const seat of [PREPARER, TARGET, BYSTANDER]) {
+			const before = text(renderFor(seat, {}, null, ASSETS, { rankings }));
+			expect(before).toContain('Difficulty 4');
+			expect(before).toContain('sol’s status on the power track: 6 minus rank 2 is 4');
+			const rolling = text(renderFor(seat, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, { rankings, rollActive: true }));
+			expect(rolling).toContain('Difficulty 4');
+		}
+	});
+
+	it('is gone once the dice have landed', () => {
+		for (const o of ['make', 'mar'] as const) {
+			expect(text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, o, ASSETS, { rankings }))).not.toContain('1 easy');
+		}
+	});
+
+	it("does not come back when another plan's roll opens after this plan's choice is committed", () => {
+		// `rollOutcome` follows whichever roll is on the table, so it is null again for the new one.
+		const other = { id: 8, plan_id: 77, outcome: null, difficulty: 2, adjusted_difficulty: null };
+		const t = text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, {
+			rankings, top: { choice_submitted: true }, activeRoll: other,
+		}));
+		expect(t).not.toContain('1 easy');
+		expect(t).not.toContain('What can happen');
+	});
+});
+
+describe("the picks after the roll: a watcher's copy", () => {
 	const declined = { fair_trade_asset_id: 6, fair_trade_accepted: false };
 	const note = (id: number, assetID: number, torn = false) => ({ id, asset_id: assetID, position: id, text: `note ${id}`, is_torn: torn });
 	const withNotes = (assetID: number, notes: ReturnType<typeof note>[]) =>
 		ASSETS.map(a => (a.id === assetID ? { ...a, marginalia: notes } : a));
+	const MARKED = { top: { choice_submitted: true } };
 
-	describe('the trade the target may name', () => {
-		it.each([['the preparer', PREPARER], ['a bystander', BYSTANDER]] as const)('shows %s the preparer\'s peers, greyed, under the line', (_, seat) => {
-			const body = renderFor(seat, {});
-			expect(body).toMatch(MIRROR);
-			const t = text(body);
-			expect(t).toMatch(/prepared Exchange Courtiers for sol's Lord Vane/);
-			expect(t).toContain('Peer to receive in trade');
-			expect(t).toContain('Dame Orr');
-			// Only the preparer's peers can be named: the target's own is the one being asked for.
-			expect(body.match(/<div class="card /g)).toHaveLength(1);
-			// Inert to the keyboard as well as to a tap: the cards say they are disabled.
-			const rows = rowsOf(body);
-			expect(rows.length).toBeGreaterThan(0);
-			for (const r of rows) expect(r).toContain('aria-disabled="true"');
-		});
-
-		it('leaves the target the live picker, with its button', () => {
-			const body = renderFor(TARGET, {});
-			expect(body).not.toMatch(MIRROR);
-			expect(text(body)).toContain('Propose trade');
-		});
-
-		it.each([['the preparer', PREPARER], ['a bystander', BYSTANDER]] as const)('addresses %s as no one: the line and the picker are in the third person', (_, seat) => {
-			expect(text(renderFor(seat, {}))).not.toMatch(/\byou(r)?\b/i);
-		});
-
-		it('draws no picker when the preparer has no peer to name', () => {
-			const t = renderFor(BYSTANDER, {}, null, ASSETS.filter(a => a.owner_id !== PREPARER));
-			expect(t).not.toMatch(MIRROR);
-		});
-	});
-
-	describe('the make: how the trade went', () => {
-		it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('shows %s the three options, greyed, with the button greyed out', (_, seat) => {
-			const body = renderFor(seat, declined, 'make');
-			expect(body).toMatch(MIRROR);
-			const t = text(body);
+	describe('the make: how the trade went (the preparer chooses)', () => {
+		it("is the preparer's own screen: sentence, the three options, and the button", () => {
+			const own = renderFor(PREPARER, declined, 'make');
+			for (const viewer of [TARGET, BYSTANDER]) expect(renderFor(viewer, declined, 'make', ASSETS, { copyOf: PREPARER })).toBe(own);
+			const t = text(own);
+			expect(t).toContain('You beat the difficulty');
 			for (const w of ['Messy', 'Legal', 'Conspiracy']) expect(t).toContain(w);
-			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
-		});
-
-		it('speaks of the preparer, not "you", to anyone who is not choosing', () => {
-			const t = text(renderFor(BYSTANDER, declined, 'make'));
-			expect(t).toContain('ravi beat the difficulty');
-			expect(t).toContain('transferred to ravi');
-			expect(t).toContain('The target will break one of the preparer\'s assets');
-			expect(t).not.toMatch(/\byou(r)?\b/i);
-		});
-
-		it('is still the live picker for the player who chooses', () => {
-			const body = renderFor(PREPARER, declined, 'make');
-			expect(body).not.toMatch(MIRROR);
-			expect(body).toContain('Apply choices');
-			expect(text(body)).toContain('The target will break one of your assets');
+			expect(t).toContain('Apply choices');
+			expect(t).toContain('The target will break one of your assets');
 		});
 	});
 
@@ -444,132 +419,74 @@ describe('what a watcher sees of the picks', () => {
 		}];
 
 		it('is the preparer when nobody holds keep-assets', () => {
-			expect(text(renderFor(BYSTANDER, declined, 'make'))).toContain('transferred to ravi');
 			expect(text(renderFor(PREPARER, declined, 'make'))).toContain('transferred to you');
 		});
 
-		it('is the keep-assets winner, in the actor\'s line and in a watcher\'s', () => {
-			const demand = { plans: keeper(BYSTANDER) };
-			const watcher = text(renderFor(TARGET, declined, 'make', ASSETS, demand));
-			expect(watcher).toContain('transferred to mel');
-			expect(watcher).not.toContain('transferred to ravi');
-			const actor = text(renderFor(PREPARER, declined, 'make', ASSETS, demand));
+		it("is the keep-assets winner, in the chooser's line", () => {
+			const actor = text(renderFor(PREPARER, declined, 'make', ASSETS, { plans: keeper(BYSTANDER) }));
 			expect(actor).toContain('transferred to mel');
 			expect(actor).not.toContain('transferred to you');
 		});
 
-		it('reads "you" for the winner themself, when they are the one looking', () => {
-			const demand = { plans: keeper(BYSTANDER) };
-			expect(text(renderFor(BYSTANDER, declined, 'make', ASSETS, demand))).toContain('transferred to you');
+		it('reads "you" for the winner themself, whose screen it is', () => {
+			expect(text(renderFor(BYSTANDER, declined, 'make', ASSETS, { plans: keeper(BYSTANDER) }))).toContain('transferred to you');
 		});
 	});
 
-	describe('the mar: how to respond', () => {
-		it.each([['the preparer', PREPARER], ['a bystander', BYSTANDER]] as const)('shows %s the three options, greyed, with the tiers the margin puts out of reach', (_, seat) => {
-			const body = renderFor(seat, declined, 'mar');
-			expect(body).toMatch(MIRROR);
-			const t = text(body);
+	describe('the mar: how to respond (the target chooses)', () => {
+		it("is the target's own screen: sentence, the three options with the tiers out of reach, and the button", () => {
+			const own = renderFor(TARGET, declined, 'mar');
+			for (const viewer of [PREPARER, BYSTANDER]) expect(renderFor(viewer, declined, 'mar', ASSETS, { copyOf: TARGET })).toBe(own);
+			const t = text(own);
+			expect(t).toContain("ravi's plan was marred by 1 — choose how you respond.");
 			for (const w of ['A Fair Trade', 'Riposte', 'Forfeit']) expect(t).toContain(w);
 			// result 1 against difficulty 2: a margin of 1, so tiers 2 and 3 are out of reach.
 			expect(t).toContain('needs −2');
 			expect(t).toContain('needs −3');
-			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
-		});
-
-		it('speaks of the target and the preparer, not "you"', () => {
-			const t = text(renderFor(BYSTANDER, declined, 'mar'));
-			// How far it marred, and no line about who responds: the open step's heading says.
-			expect(t).toContain('ravi\'s plan was marred by 1.');
-			expect(t).not.toContain('chooses how to respond');
-			expect(t).toContain('The target takes the requested peer');
-			expect(t).toContain('The preparer may break the requested peer first');
-			expect(t).not.toMatch(/\byou(r)?\b/i);
-		});
-
-		it('is still the live picker for the target, who is the one choosing', () => {
-			const body = renderFor(TARGET, declined, 'mar');
-			expect(body).not.toMatch(MIRROR);
-			expect(body).toContain('Apply choices');
-			// The space before the dash is kept (a block body's leading space is trimmed).
-			expect(text(body)).toContain('marred by 1 — choose how you respond.');
+			expect(own).toContain('Apply choices');
 		});
 	});
 
-	describe('the messy break', () => {
+	describe('the messy break (the target breaks)', () => {
 		const messy = { ...declined, messy_break_required: true, messy_break_done: false };
-		const MARKED = { top: { choice_submitted: true } };
 		const assets = withNotes(6, [note(1, 6), note(2, 6)]);
 
-		it.each([['the preparer', PREPARER], ['a bystander', BYSTANDER]] as const)('shows %s the preparer\'s marginalia, greyed, and no button', (_, seat) => {
-			const body = renderFor(seat, messy, 'make', assets, MARKED);
-			expect(body).toMatch(MIRROR);
-			const t = text(body);
-			// No line of its own: the open step's heading says who is breaking what.
+		it("is the target's own screen: sentence, the preparer's marginalia and the button", () => {
+			const own = renderFor(TARGET, messy, 'make', assets, MARKED);
+			for (const viewer of [PREPARER, BYSTANDER]) expect(renderFor(viewer, messy, 'make', assets, { ...MARKED, copyOf: TARGET })).toBe(own);
+			const t = text(own);
+			expect(t).toContain('The exchange was messy. You may break one of ravi');
 			expect(t).toContain('Marginalium to break');
-			expect(t).not.toContain('break one of');
-			expect(body).not.toContain('Break marginalia');
-			const rows = rowsOf(body);
-			expect(rows.length).toBeGreaterThan(0);
-			for (const r of rows) expect(r).toContain('aria-disabled="true"');
-			expect(t).not.toMatch(/\byou(r)?\b/i);
-		});
-
-		it('leaves the target the live picker', () => {
-			const body = renderFor(TARGET, messy, 'make', assets, MARKED);
-			expect(body).not.toMatch(MIRROR);
-			expect(body).toContain('Break marginalia');
+			expect(t).toContain('Break marginalia');
 		});
 	});
 
-	describe('the riposte', () => {
+	describe('the riposte (the preparer surrenders the peer)', () => {
 		const riposte = { ...declined, riposte_allowed: true };
-		const MARKED = { top: { choice_submitted: true } };
 		const assets = withNotes(6, [note(1, 6), note(2, 6)]);
 
-		it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('shows %s the notes that could be torn, greyed, and no button', (_, seat) => {
-			const body = renderFor(seat, riposte, 'mar', assets, MARKED);
-			expect(body).toMatch(MIRROR);
-			expect(text(body)).toContain('Marginalium to break');
-			expect(body).not.toContain('Break, then surrender');
-			expect(body).not.toContain('Surrender intact');
-			for (const r of rowsOf(body)) expect(r).toContain('aria-disabled="true"');
-			expect(text(body)).not.toMatch(/\byou(r)?\b/i);
-		});
-
-		it('draws no picker when the peer has no second note to tear', () => {
-			const body = renderFor(BYSTANDER, riposte, 'mar', withNotes(6, [note(1, 6)]), MARKED);
-			expect(body).not.toMatch(MIRROR);
-		});
-
-		it('leaves the preparer the live picker and buttons', () => {
-			const body = renderFor(PREPARER, riposte, 'mar', assets, MARKED);
-			expect(body).not.toMatch(MIRROR);
-			expect(body).toContain('Break, then surrender');
+		it("is the preparer's own screen: sentence, the notes that could be torn and both buttons", () => {
+			const own = renderFor(PREPARER, riposte, 'mar', assets, MARKED);
+			for (const viewer of [TARGET, BYSTANDER]) expect(renderFor(viewer, riposte, 'mar', assets, { ...MARKED, copyOf: PREPARER })).toBe(own);
+			const t = text(own);
+			expect(t).toContain('Riposte: sol takes your Dame Orr.');
+			expect(t).toContain('Marginalium to break');
+			expect(t).toContain('Break, then surrender');
+			expect(t).toContain('Surrender intact');
 		});
 	});
 
-	describe('nothing hidden, nothing operable', () => {
-		it('every watcher of a pick reads the same page: nothing in it depends on who is looking', () => {
-			const asMake = (seat: number) => text(renderFor(seat, declined, 'make'));
-			expect(asMake(TARGET)).toBe(asMake(BYSTANDER));
-			const asMar = (seat: number) => text(renderFor(seat, declined, 'mar'));
-			expect(asMar(PREPARER)).toBe(asMar(BYSTANDER));
-		});
-
-		it('no mirror holds a text field or a live submit button', () => {
-			const cases = [
-				renderFor(BYSTANDER, {}),
-				renderFor(BYSTANDER, declined, 'make'),
-				renderFor(BYSTANDER, declined, 'mar'),
-				renderFor(BYSTANDER, { ...declined, messy_break_required: true }, 'make', withNotes(6, [note(1, 6), note(2, 6)]), { top: { choice_submitted: true } }),
-			];
-			for (const body of cases) {
-				const m = [mirrorOf(body)];
-				expect(m, 'expected a mirror').not.toBeNull();
-				expect(m![0]).not.toContain('<textarea');
-				// A copy draws the actor's button, greyed out (round 16): never a live one.
-				for (const b of m![0].matchAll(/<button[^>]*class="[^"]*primary[^>]*>/g)) expect(b[0]).toContain('disabled=""');
+	it('draws no line that is only a watcher\'s', () => {
+		for (const [res, outcome, extra, copyOf] of [
+			[declined, 'make', {}, PREPARER],
+			[declined, 'mar', {}, TARGET],
+			[{ ...declined, messy_break_required: true }, 'make', MARKED, TARGET],
+			[{ ...declined, riposte_allowed: true }, 'mar', MARKED, PREPARER],
+		] as const) {
+			const t = text(renderFor(BYSTANDER, res, outcome, ASSETS, { ...extra, copyOf }));
+			for (const gone of ['The riposte is over', 'ravi beat the difficulty', 'transferred to ravi', 'chooses how to respond']) {
+				expect(t).not.toContain(gone);
 			}
-		});
+		}
 	});
 });

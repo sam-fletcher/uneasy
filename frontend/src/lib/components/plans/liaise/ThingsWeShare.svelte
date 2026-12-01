@@ -58,8 +58,12 @@
 	// picker can't already read — otherwise the chip reveals nothing. The
 	// existence count is public; "known" is viewer-scoped via the shared lookup.
 	const secretCounts = useSecretCounts();
-	const hasUnknownSecret = (a: Asset): boolean =>
-		hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
+	// In a watcher's copy the picker is someone else, and what THEY can already read is not in the
+	// viewer's payload (nor should it be): the copy lists by existence, never from the viewer's own
+	// known counts, which would hide assets the actor's list has (round 16, hidden information).
+	const hasUnknownSecret = (a: Asset): boolean => ctx.copy
+		? a.secret_count > 0
+		: hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
 	// update_peer / break_peer target the partner's MEETING PEER specifically —
 	// the peer they brought to this liaison. From the preparer's seat that's
 	// partnerPeerID; from the partner's seat it's preparerPeerID.
@@ -177,9 +181,7 @@
 	<p class="ft-prompt">
 		Pick one option. Picks are revealed once both players have submitted.
 	</p>
-	{#if seats.amLockedOut}
-		<p class="choices-note"><PlayerName {players} id={seats.preparerSeatHolder} /> is making your pick for you.</p>
-	{:else if seats.iShared}
+	{#if seats.iShared}
 		<p class="choices-note">You've submitted your pick.</p>
 	{:else}
 		{#if seats.actingForPreparerSeat}

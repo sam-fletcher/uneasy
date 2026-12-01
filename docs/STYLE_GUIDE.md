@@ -122,6 +122,20 @@ so it is grey. A locked chip stays faint.
 - **Where it sits.** `ResolvingCard` (every plan's open step: heading, error, body, but not the
   finished lines), `PlanPanel`'s preparation page, and the scene setup form with its heading.
   The who-line, the player chips and the finished lines are the viewer's own, outside it.
+- **What is in it: the first waitee's own screen, by drawing the panel as them.** A copy is not
+  designed; the plan panel is rendered with `ctx.currentPlayerID` set to `heading.copyOf` (the first
+  of the server's acting ids; `lib/plans/copyContext.ts`), so every "am I the actor" a panel works out
+  is theirs, in their words ("you" included), and the copy matches their screen by construction. The
+  test is literal: set it beside their screen; only the grey look, greyed-out buttons that do nothing,
+  and what the viewer may not see may differ. A panel therefore has **no branch of its own for a
+  watcher**: write the actor's screen once. Two things need the real viewer, in `ctx.viewerID` /
+  `viewerOf(ctx)`: what the viewer may not read (decide it from the viewer's own payload, never from
+  the drawn-as id: a copy lists secrets by existence, not by what the actor has read) and the viewer's
+  own optional move, which sits below the copy under its own sub-heading in `data-watching='off'`.
+- **Its controls do nothing.** `use:copyGuard` (`lib/copyGuard.ts`) on the switch's container swallows
+  every press, keystroke and change on a control inside a copy, except anything that only reads (a
+  disclosure, `aria-expanded`, or `data-reads`) and anything inside a `data-watching='off'` wrapper.
+  `.action-btn` inside a copy is drawn in its disabled look.
 - **Gold text uses `--color-text-gold`, not `--color-accent`.** Same gold; its own name, so the
   switch can grey a heading without greying a gold border or a main button's fill, which share
   `--color-accent`. A new deep-gold *word* in a step takes it.

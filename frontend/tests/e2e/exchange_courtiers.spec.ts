@@ -122,14 +122,19 @@ test('fair trade accepted: both peers change hands, the log names both, then the
 	const { alice, bob, carol } = pages;
 
 	// Pre-roll, before any offer: the target is asked, the preparer waits, and a
-	// bystander sees the same peers greyed out (never an action).
+	// bystander sees a copy of the target's own screen: the same sentence and peers, the button
+	// drawn greyed out, pressing a card does nothing (round 16).
 	await expect(bob.getByText('You may name one of their peers to receive in exchange')).toBeVisible();
 	await expect(bob.getByRole('button', { name: 'Propose trade' })).toBeDisabled();
 	await expect(alice.getByText(`alice prepared Exchange Courtiers for bob's ${PEER.bob}`)).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Propose trade' })).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'Propose trade' })).toBeDisabled();
 	for (const watcher of [alice, carol]) {
+		await expect(watcher.getByText('You may name one of their peers to receive in exchange')).toBeVisible();
 		await expect(watcher.getByText('Peer to receive in trade')).toBeVisible();
-		await expect(watcher.locator('.resolve-mirror .select-tap').first()).toHaveAttribute('aria-disabled', 'true');
+		const box = watcher.locator('.select-tap').first();
+		await box.click({ force: true });
+		await expect(box).toHaveAttribute('aria-checked', 'false'); // a press does nothing in a copy
+		await expect(watcher.getByRole('button', { name: 'Propose trade' })).toBeDisabled();
 	}
 	// The difficulty, before the dice, for everyone: bob's power status.
 	for (const p of [alice, bob, carol]) await expect(p.getByText(/status on the power track/)).toBeVisible();
@@ -144,13 +149,14 @@ test('fair trade accepted: both peers change hands, the log names both, then the
 
 	// The preparer is handed the decision live; the target waits on it.
 	await expect(alice.getByText(`bob will hand over ${PEER.bob} if you give them ${PEER.alice}`)).toBeVisible();
-	await expect(bob.getByText(`You asked for ${PEER.alice} in exchange.`)).toBeVisible();
+	await expect(bob.getByText(`will hand over ${PEER.bob} if you give them ${PEER.alice}`)).toBeVisible(); // alice's screen, as a copy
 	await expect(alice.getByRole('button', { name: 'Accept — exchange without rolling' })).toBeVisible();
-	// The players waiting on that answer are told what each leads to, and are given no button of their own.
+	// The players waiting on that answer see alice's own screen as a copy: her note on what accepting
+	// does, and her two buttons greyed out and doing nothing.
 	for (const waiting of [bob, carol]) {
-		await expect(waiting.getByText('If alice accepts, the peers swap and Exchange Courtiers resolves with no roll.')).toBeVisible();
-		await expect(waiting.getByText('If alice declines, it goes on to the dice.')).toBeVisible();
-		await expect(waiting.getByRole('button', { name: /^(Accept|Decline)/ })).toHaveCount(0);
+		await expect(waiting.getByText('Accepting ends the plan with no roll: the peers swap and Exchange Courtiers resolves.')).toBeVisible();
+		await expect(waiting.getByRole('button', { name: /^Accept/ })).toBeDisabled();
+		await expect(waiting.getByRole('button', { name: /^Decline/ })).toBeDisabled();
 	}
 	// Nothing has moved yet.
 	expect(await ownerOf(g, g.peers.bob)).toBe(g.ids.bob);
@@ -189,11 +195,14 @@ test('mar: the target chooses; capped by the margin; "A Fair Trade" still swaps 
 	await expect(bob.getByRole('button', { name: 'A Fair Trade' })).toBeVisible();
 	await expect(bob.getByText('needs −2')).toBeVisible(); // Riposte is out of reach
 	await expect(bob.getByText('needs −3')).toBeVisible(); // so is Forfeit
-	// Everyone else sees the same options greyed out, in the third person, with no button.
+	// Everyone else sees the target's own screen as a copy: the same sentence and options, and a press
+	// on an option picks nothing, so the button stays greyed out (round 16).
 	for (const watcher of [alice, carol]) {
-		await expect(watcher.getByText("alice's plan was marred by 1.")).toBeVisible();
-		await expect(watcher.getByRole('button', { name: 'A Fair Trade' })).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
+		await expect(watcher.getByText("alice's plan was marred by 1")).toBeVisible();
+		const fair = watcher.getByRole('button', { name: 'A Fair Trade' });
+		await fair.click({ force: true });
+		await expect(fair).toHaveAttribute('aria-pressed', 'false'); // a press on a copy picks nothing
+		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 	}
 	// (No assertion on carol's wait line here: when the roll is created and forced
 	// within milliseconds her page can keep "Dice roll in progress…" until reload —
@@ -227,8 +236,11 @@ test('mar by 2: riposte lets the preparer break the requested peer before bob ta
 
 	// The preparer is now the one who acts; the target and bystander wait.
 	await expect(alice.getByText(`Riposte: bob takes your ${PEER.alice}`)).toBeVisible();
-	await expect(bob.getByText(`The riposte is over ${PEER.alice}.`)).toBeVisible();
-	await expect(carol.getByText(`The riposte is over ${PEER.alice}.`)).toBeVisible();
+	// …and they see her own screen as a copy: her sentence, her buttons drawn greyed out.
+	for (const watcher of [bob, carol]) {
+		await expect(watcher.getByText(`Riposte: bob takes your ${PEER.alice}`)).toBeVisible();
+		await expect(watcher.getByRole('button', { name: 'Surrender intact' })).toBeDisabled();
+	}
 	// Still alice's until she decides.
 	expect(await ownerOf(g, g.peers.alice)).toBe(g.ids.alice);
 
@@ -296,10 +308,12 @@ test('make: the targeted peer transfers, the target owes a messy break, then it 
 	await expect(alice.getByText('You beat the difficulty by 0')).toBeVisible();
 	await expect(alice.getByText('needs +1')).toBeVisible();
 	await expect(alice.getByText('needs +2')).toBeVisible();
-	// The target and a bystander see the same three options greyed out, and no button.
+	// The target and a bystander see her own screen as a copy: the same options, and a press picks nothing.
 	for (const watcher of [bob, carol]) {
-		await expect(watcher.getByRole('button', { name: /Messy/ })).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
+		const messy = watcher.getByRole('button', { name: /Messy/ });
+		await messy.click({ force: true });
+		await expect(messy).toHaveAttribute('aria-pressed', 'false'); // a press on a copy picks nothing
+		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 	}
 
 	await alice.getByText('Messy').click();
@@ -387,10 +401,10 @@ test('re-aim: a peer destroyed before resolution pauses the plan for the prepare
 	await expect(panel.getByText(`The peer ${PEER.bob} has been destroyed.`)).toBeVisible();
 	expect(await ownerOf(g, g.peers.bob)).toBe(g.ids.bob);
 	await expect(alice.getByRole('button', { name: 'Re-aim this plan' })).toBeDisabled();
-	// Target and bystander just wait for the preparer — and get no controls.
+	// Target and bystander see the preparer's own screen as a copy: her picker, the button greyed out.
 	for (const p of [bob, carol]) {
-		await expect(p.getByText('A plan may change its target when the original no longer makes sense.')).toBeVisible();
-		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
+		await expect(p.getByText('Choose a new target.')).toBeVisible();
+		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toBeDisabled();
 		await expect(p.getByRole('button', { name: 'Propose trade' })).toHaveCount(0);
 	}
 	// The server refuses every other route while the re-aim is owed.
@@ -414,7 +428,7 @@ test('re-aim: a peer destroyed before resolution pauses the plan for the prepare
 	// to name a trade; bob (no longer the target) only watches.
 	await expect(carol.getByText('You may name one of their peers to receive in exchange')).toBeVisible();
 	await expect(alice.getByText(`alice prepared Exchange Courtiers, now for carol's ${PEER.carol}`)).toBeVisible();
-	await expect(bob.getByRole('button', { name: 'Propose trade' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Propose trade' })).toBeDisabled(); // carol's screen, as a copy
 
 	await expectPlanLog(carol, planID, [
 		`has lost its mark: The peer ${PEER.bob} has been destroyed.`,
@@ -428,9 +442,12 @@ test('after the offer, a bystander is not addressed as the one who asked', async
 	const { g, planID } = await resolvingGame(browser);
 	const { alice, bob, carol } = await openAll(g);
 	await offerTrade(g, planID);
-	await expect(bob.getByText("You asked for")).toBeVisible();
+	// After the offer the step is the preparer's: everyone sees her own screen (a copy for the others).
 	await expect(alice.getByText('will hand over')).toBeVisible();
-	await expect(carol.getByText('You asked for')).toHaveCount(0);
+	await expect(bob.getByText('will hand over')).toBeVisible();
+	await expect(carol.getByText('will hand over')).toBeVisible();
+	await expect(carol.getByRole('button', { name: /Accept — exchange without rolling/ })).toBeDisabled();
+	for (const p of [bob, carol]) await expect(p.getByText('You asked for')).toHaveCount(0);
 });
 
 // Regression (audit Tier 6): a non-acting seat is always told who the plan is

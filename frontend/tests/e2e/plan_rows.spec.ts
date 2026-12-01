@@ -52,10 +52,12 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 	await expect(alice.getByRole('button', { name: /^Refresh 1 asset/ })).toBeVisible();
 	await expect(bob.getByRole('button', { name: /^Refresh 1 asset/ })).toBeVisible();
 
-	// A watcher can open it: it reads a sentence, with no picker and a greyed-out button.
+	// A watcher can open it: the focus player's own row, in their words, with the picker and a
+	// greyed-out button (round 16: a copy is 1:1). Pressing the card does nothing.
 	await bob.getByRole('button', { name: /^Refresh 1 asset/ }).click();
-	await expect(bob.locator('#plan-row-refresh')).toContainText('can refresh up to 1 leveraged asset');
-	await expect(bob.locator('#plan-row-refresh').getByRole('button', { name: /^Refresh \d Asset/ })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
+	await expect(bob.locator('#plan-row-refresh')).toContainText('refresh up to 1 of your leveraged assets');
+	await bob.locator('#plan-row-refresh').getByRole('checkbox').first().click();
+	await expect(bob.locator('#plan-row-refresh').getByRole('button', { name: 'Refresh 0 Assets' })).toBeDisabled(); // drawn greyed out, not dropped; still 0 after the press
 
 	// The focus player picks the asset and presses the main button.
 	await alice.getByRole('button', { name: /^Refresh 1 asset/ }).click();

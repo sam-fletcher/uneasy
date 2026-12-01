@@ -105,10 +105,10 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	for (const p of [alice, bob, carol]) {
 		await expect(p.getByText('knowledge rank (2; a lower rank is better) and the number of artifacts invoked (0)')).toBeVisible();
 	}
-	// The others wait (the heading says on whom and for what); they get neither the
-	// submit button nor an enabled scene field.
+	// The others see her own screen as a copy (the heading says on whom and for what): the submit
+	// button drawn greyed out, and the scene field not enabled.
 	await expectHeading(bob, 'Waiting on alice. Set the scene');
-	await expect(bob.getByRole('button', { name: 'Set the scene & gather your dice' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Set the scene & gather your dice' })).toBeDisabled();
 	await expect(carol.getByPlaceholder('Describe the moment from the past')).toBeDisabled();
 
 	// Invoking three artifacts raises the meter past the rank floor, live, for alice.
@@ -250,8 +250,7 @@ test('make: the outcome is applied on the roll; two options, one at a time, and 
 			data: { option: 'echo_present', asset_id: bobArt.id, narration: 'The treaty reads differently now.' } }),
 		200);
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
-	await expect(bob.getByText(/All choices are made\. The scene stays open until\s+alice wraps it\./)).toBeVisible();
-	await expect(bob.getByRole('button', { name: 'Wrap the scene' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Wrap the scene' })).toBeDisabled(); // alice's screen, as a copy
 
 	// A third option is refused, exactly.
 	await expectStatus(
@@ -347,14 +346,15 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	// The wrap button is the preparer's, and shut until everyone has chosen.
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeDisabled();
 	await expect(alice.getByText('0 of 3 have chosen.')).toBeVisible();
-	await expect(bob.getByRole('button', { name: 'Wrap the scene' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Wrap the scene' })).toHaveCount(0); // bob is owed a pick: his own screen
 	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/complete`), 409);
 
 	// Bob tears a line on his own artifact through the UI.
 	await chooseOption(bob, OPT.break);
 	await pickMarginalia(bob, "bob's artifact", 'a second, kept note');
 	await bob.getByRole('button', { name: 'Submit choice' }).click();
-	await expect(bob.getByText('Your choice has been submitted.')).toBeVisible();
+	// Bob is done: he now sees the first player still owed, as a copy.
+	await expectHeading(bob, /^Waiting on /);
 	// The others see it live, no reload.
 	await expect(alice.getByText('bob: broke')).toBeVisible();
 	await expect(alice.getByText('1 of 3 have chosen.')).toBeVisible();
@@ -366,7 +366,7 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	// Carol picks a narrative option; alice (the preparer) chooses too.
 	await chooseOption(carol, OPT.echo);
 	await carol.getByRole('button', { name: 'Submit choice' }).click();
-	await expect(carol.getByText('Your choice has been submitted.')).toBeVisible();
+	await expectHeading(carol, /^(Waiting on |Your move)/);
 	await expect(alice.getByText('2 of 3 have chosen.')).toBeVisible();
 	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/complete`), 409);
 	await chooseOption(alice, OPT.control);
@@ -408,7 +408,8 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 	await chooseOption(bob, OPT.break);
 	await pickMarginalia(bob, "carol's artifact", marg.text);
 	await bob.getByRole('button', { name: 'Submit choice' }).click();
-	await expect(bob.getByText('Your choice has been submitted.')).toBeVisible();
+	// Bob is done: he now sees the first player still owed, as a copy.
+	await expectHeading(bob, /^Waiting on /);
 
 	// Carol's own picker no longer offers it.
 	await carol.reload();
@@ -433,7 +434,7 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 	await chooseOption(carol, OPT.invoke);
 	await pickArtifact(carol, "alice's artifact");
 	await carol.getByRole('button', { name: 'Submit choice' }).click();
-	await expect(carol.getByText('Your choice has been submitted.')).toBeVisible();
+	await expectHeading(carol, /^(Waiting on |Your move)/);
 	const d = await chronicleData(g, planID);
 	expect(d.invoked_artifact_ids).toContain(aliceArt.id);
 	expect(d.steps?.find(x => x.option === 'invoke_another')?.asset_id).toBe(aliceArt.id);
@@ -456,10 +457,12 @@ for (const outcome of ['make', 'mar'] as const) {
 		// The waiting bar names the people who owe something, and not the others.
 		if (outcome === 'make') {
 			await expect(alice.getByRole('button', { name: 'Submit choice' })).toBeVisible();
-			// Non-preparers see the controls greyed out, never live.
+			// Non-preparers see her screen as a copy: the controls greyed out, never live.
 			for (const p of [bob, carol]) {
 				await expectHeading(p, 'Waiting on alice. Choose a make option');
-				await expect(p.getByRole('button', { name: OPT.echo, exact: true })).toBeDisabled();
+				const echo = p.getByRole('button', { name: OPT.echo, exact: true });
+				await echo.click({ force: true });
+				await expect(echo).toHaveAttribute('aria-pressed', 'false'); // a press on a copy picks nothing
 				await expect(p.getByRole('button', { name: 'Submit choice' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 			}
 		} else {

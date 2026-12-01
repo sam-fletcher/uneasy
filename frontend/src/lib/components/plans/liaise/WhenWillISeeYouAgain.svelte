@@ -26,9 +26,7 @@
 		Reveal a die face (1–6) to choose how many rows until the next liaison.
 		If either of you picks 0, no follow-up is scheduled.
 	</p>
-	{#if seats.amLockedOut}
-		<p class="choices-note"><PlayerName {players} id={seats.preparerSeatHolder} /> is revealing a face for you.</p>
-	{:else if clState.redelayRevealID != null && currentPlayerID != null}
+	{#if clState.redelayRevealID != null && currentPlayerID != null}
 		<!-- actingAs: the reveal's entries are keyed by seat, so a stand-in
 		     for the preparer (or one player holding both seats) submits
 		     under the seat(s) they hold, not their own id. -->

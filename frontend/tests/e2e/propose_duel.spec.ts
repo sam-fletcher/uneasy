@@ -289,13 +289,13 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	]);
 
 	// The arms/wits framing is the heading, and the main character is the default
-	// duellist. The bystander sees the matchup but no controls.
+	// duellist. The bystander sees a copy of a duellist's own screen, its buttons greyed out (round 16).
 	await expect(alice.getByText('Who fights for you')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.getByText('fights for themselves')).toBeVisible();
 	await expect(bob.getByText('Who fights for you')).toBeVisible();
-	await expect(carol.getByText('The duellists are choosing their stakes.')).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Send someone else' })).toHaveCount(0);
-	await expect(carol.getByRole('button', { name: /^Commit/ })).toHaveCount(0);
+	await expect(carol.getByText('Who fights for you')).toBeVisible();
+	await expect(carol.getByText('The duellists are choosing their stakes.')).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: /^Commit/ })).toBeDisabled();
 
 	// Sending a peer in your stead: the picker holds a local choice, the log gets
 	// ONE line on Confirm, and the opponent's "Facing …" line follows live.
@@ -320,7 +320,8 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	const aStake = section(alice, 'The stakes');
 	await aStake.locator('.card', { hasText: 'Alice Peer 2' }).getByRole('checkbox').click();
 	await aStake.getByRole('button', { name: 'Commit 1 stake' }).click();
-	await expect(alice.getByText("You've staked 1 asset.")).toBeVisible();
+	// Alice is done, so she watches the first duellist still owed (a copy); the heading says so.
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
 	expect((await duelState(g, 'bob')).stakes, "bob must not see alice's stakes yet").toHaveLength(0);
 	expect((await duelState(g, 'carol')).stakes, 'a bystander sees no stakes in setup').toHaveLength(0);
 	expect(bodies(await duelLog(g, 'bob'), 'on the line'), 'the stake log waits for both').toHaveLength(0);
@@ -347,7 +348,7 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	expect(bodies(await duelLog(g, 'carol'), 'on the line')).toHaveLength(2);
 	// Alice (top of the track) opens; the bystander gets no declare controls.
 	await expect(section(alice, 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
-	await expect(section(carol, 'Bout').getByRole('button', { name: /Declare|Respond/ })).toHaveCount(0);
+	await expect(section(carol, 'Bout').getByRole('button', { name: /Declare|Respond/ }).first()).toBeDisabled(); // alice's, as a copy
 	// Real stake ids, so the refusals below come from the turn/seat checks and not
 	// from an unknown or foreign stake.
 	const aliceStakeID = (await duelState(g, 'alice')).stakes.find(x => x.player_id === g.ids.alice)!.id;
@@ -404,9 +405,9 @@ test('bouts: each viewer sees only their own dice — over the API, the DOM and 
 	await aBout.getByRole('button', { name: 'Lower' }).click();
 	await aBout.getByRole('button', { name: 'Declare' }).click();
 	await expect(bBout).toContainText('alice calls lower with Alice Peer 1.', { timeout: 10_000 });
-	// The responder is not told who answers (they do); a bystander is.
+	// The responder is not told who answers (they do); a bystander sees the responder's own screen as a copy.
 	await expect(bBout).not.toContainText('bob answers');
-	await expect(cBout).toContainText('bob answers.');
+	await expect(cBout).toContainText('alice calls lower with Alice Peer 1.');
 	await expect.poll(() => dieReads(bBout.locator('.stake-line:not(.is-mine)'))).toEqual(['?', '?']);
 
 	// The call is public — on the wire and on the log — but no die travels with it.
@@ -539,7 +540,7 @@ test('bout 2: both duellists agree whose turn it is', async ({ browser }) => {
 		const pages = { alice, bob };
 		await expect(stepHeading(carol), "the bystander's who-line names the real declarer").toHaveText(`Waiting on ${next}. Declare the bout`);
 		await expect(section(pages[next], 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
-		await expect(section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }), `${other}'s page offers a turn it does not have`).toHaveCount(0);
+		await expect(section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }), `${other}'s page offers a turn it does not have`).toBeDisabled(); // the declarer's own button, as a copy
 	}
 });
 
@@ -592,7 +593,8 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		await expect(claim.locator('.card', { hasText: 'Alice Peer 1' })).toBeVisible();
 		await expectHeading(alice, 'Waiting on bob. Take staked assets or spare them');
 		await expectHeading(carol, 'Waiting on bob. Take staked assets or spare them');
-		await expect(takeSection(alice).getByRole('button')).toHaveCount(0);
+		// Alice sees bob's own screen as a copy: his buttons, greyed out and doing nothing.
+		await expect(takeSection(alice).getByRole('button', { name: 'Spare alice' })).toBeDisabled();
 		expect((await planWithData(g)).plan.status).toBe('resolving');
 		expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving', acting_player_ids: [g.ids.bob] });
 		await (await tickTake(bob, ['Alice Peer 1'])).click();

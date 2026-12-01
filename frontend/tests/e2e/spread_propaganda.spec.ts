@@ -194,7 +194,7 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// ── Pre-roll: no roll exists; the preparer is asked, the bystander waits ──
 	await expect(alice.page.getByText('Spread your message')).toBeVisible({ timeout: 10_000 });
 	await expectHeading(bob.page, 'Waiting on alice. State the message');
-	await expect(bob.page.locator('.pre-roll')).toHaveCount(0);
+	await expect(bob.page.locator('.pre-roll')).toHaveCount(1); // alice's own step, as a copy
 
 	// The server refuses a choice before the dice are cast.
 	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
@@ -227,9 +227,12 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// greyed, inert mirror: every option on offer, none of them operable, no button.
 	await expectHeading(bob.page, 'Waiting on alice. Choose the mar options');
 	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
-	await expect(bob.page.locator('.resolve-mirror .stepper-row')).toHaveCount(4);
-	await expect(bob.page.locator('.resolve-mirror .stepper-row button').first()).toBeDisabled();
-	await expect(bob.page.locator('.resolve-mirror .stepper-row button').last()).toBeDisabled();
+	await expect(bob.page.locator('.stepper-row')).toHaveCount(4);
+	const lastRowCount = bob.page.locator('.stepper-row').last().locator('.stepper-count');
+	const countBefore = await lastRowCount.textContent();
+	await bob.page.locator('.stepper-row button').last().click({ force: true });
+	await expect(lastRowCount).toHaveText(countBefore!); // a press on a copy counts nothing
+	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // a press picked nothing
 
 	// ── The shared Stepper: capped per option, exact total, 44px targets ──
 	const more = (name: string) => alice.page.getByRole('button', { name: `More ${name}` });
@@ -327,7 +330,7 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	await expect(alice.page.getByText('Your message sets society ablaze')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
 	await expectHeading(bob.page, 'Waiting on alice. Create the artifact');
-	await expect(bob.page.getByText('Your message sets society ablaze')).toHaveCount(0);
+	await expect(bob.page.getByText('Your message sets society ablaze')).toBeVisible(); // her words, as a copy
 
 	// The narration of the changes, the name and the first note are all required.
 	const create = alice.page.getByRole('button', { name: 'Create artifact' });
@@ -515,10 +518,15 @@ test('counter-propaganda: the option names the top interferer and shows the tall
 	await expect(alice.page.getByText('Top interferer: bob, with 1 die.')).toBeVisible({ timeout: 10_000 });
 	// The option itself is open for the pick, and says so in words, without a letter.
 	await expect(alice.page.getByRole('button', { name: 'More The top interferer may spread' })).toBeEnabled();
-	// Only the preparer is choosing, so everyone else sees the same option and its line in a
-	// greyed mirror, which they cannot press.
+	// Only the preparer is choosing, so everyone else sees her own screen as a copy: the same option
+	// and its line, and a press on it picks nothing.
 	await expect(bob.page.getByText('Top interferer: bob, with 1 die.')).toBeVisible({ timeout: 10_000 });
-	await expect(bob.page.getByRole('button', { name: 'More The top interferer may spread' })).toBeDisabled();
+	const topMore = bob.page.getByRole('button', { name: 'More The top interferer may spread' });
+	const topCount = bob.page.locator('.stepper-row', { has: topMore }).locator('.stepper-count');
+	const topBefore = await topCount.textContent();
+	await topMore.click({ force: true });
+	await expect(topCount).toHaveText(topBefore!); // a press on a copy counts nothing
+	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 });
 
 test('counter-propaganda: it waits for the parent\'s steps, then the interferer states a message the table reads first', async ({ browser }) => {

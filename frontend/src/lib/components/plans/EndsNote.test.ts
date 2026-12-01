@@ -126,12 +126,15 @@ describe('the main-character-lost screen says why and who is waited on', () => {
 		expect(body).toContain('waiting on you');
 	});
 
-	it('names who is waited on, and why, for everyone else', () => {
-		// Svelte keeps the template's line breaks, so compare with whitespace folded.
+	// Round 16: no watcher-only lede. MainEventView draws the panel AS the first player who owes the
+	// choice (heading.copyOf), so a watcher reads that player's own words, greyed.
+	it("is the same screen for a watcher, drawn as the chooser: their words, and no line about who lost", () => {
+		const own = render(MainCharacterChoicePanel, { props: props(OTHER) }).body;
+		expect(own).toContain('waiting');
 		const body = render(MainCharacterChoicePanel, { props: props(PREPARER) }).body.replace(/\s+/g, ' ');
-		// The waiting player's name is drawn in their colour (its own span).
-		expect(body).toMatch(/<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)?sol(?:<!--[^>]*-->)?<\/span>(?:<!--[^>]*-->)* lost their main character/);
-		expect(body).toContain('The log says what happened');
+		// Un-drawn-as, a non-chooser gets nothing of their own (the page always draws a watcher as the chooser).
+		expect(body).not.toContain('lost their main character');
+		expect(body).not.toContain('The log says what happened.');
 		expect(body).not.toContain('plan that just ended');
 	});
 });

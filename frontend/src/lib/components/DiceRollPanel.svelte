@@ -259,8 +259,9 @@
 	}
 
 	// ── decide_vote actions ───────────────────────────────────────────────────
-	const onCallVote = () => run(() => callVote(roll.id));
-	const onSkipVote = () => run(() => skipVote(roll.id));
+	// Only the roller's own: the buttons are drawn for everyone (a copy), and do nothing for the rest.
+	const onCallVote = () => { if (isActor) run(() => callVote(roll.id)); };
+	const onSkipVote = () => { if (isActor) run(() => skipVote(roll.id)); };
 
 	// ── voting actions ────────────────────────────────────────────────────────
 	const myVote = $derived(votes.find(v => v.player_id === currentPlayerID));
@@ -467,17 +468,17 @@
 
 		<!-- ── Stage: decide_vote ──────────────────────────────────────────────── -->
 		{#if stage === 'decide_vote'}
-			{#if isActor}
-				<div class="step-actions">
-					<button class="action-btn primary" onclick={onCallVote} disabled={busy}>
-						Call difficulty vote
-					</button>
-					<button class="action-btn secondary" onclick={onSkipVote} disabled={busy}>
-						Skip vote
-					</button>
-				</div>
-			{/if}
-			<!-- Everyone else has nothing to do but wait: the heading already says on whom. -->
+			<!-- The actor's own two buttons, for everyone: a player the game isn't waiting on sees the
+			     same screen greyed out, doing nothing (round 16: a copy is 1:1, so no watcher-only
+			     blank). The heading says on whom the game waits. -->
+			<div class="step-actions">
+				<button class="action-btn primary" onclick={onCallVote} disabled={busy || !isActor}>
+					Call difficulty vote
+				</button>
+				<button class="action-btn secondary" onclick={onSkipVote} disabled={busy || !isActor}>
+					Skip vote
+				</button>
+			</div>
 		{/if}
 
 		<!-- ── Stage: voting ───────────────────────────────────────────────────── -->
