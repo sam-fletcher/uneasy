@@ -197,6 +197,13 @@
 		currentPlayerID != null && game.focus_player_id === currentPlayerID
 	);
 
+	// Scene setup, as a copy: the viewer isn't among the waitees the heading's who-line
+	// names (stepHeading.watching), so they see the focus player's form grey (app.css,
+	// [data-watching]). Only while setting a scene: other states' headings stay as they are.
+	const sceneCopy = $derived(
+		rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer),
+	);
+
 	// Refresh-assets sub-step: which leveraged assets the focus player has
 	// selected. Keyed on focus_player_id (not currentPlayerID) so the
 	// derived `maxRefresh` count is meaningful for every observer — the
@@ -444,7 +451,8 @@
 			<!-- The open step's heading, unless a card, the preparation step or an open roll
 			     has claimed it (see `headingClaims`). -->
 			{#if headingClaims === 0}
-				<StepHeading {heading} />
+				<!-- Scene setup's heading is part of its copy: grey with it (sceneCopy). -->
+				<div data-watching={sceneCopy}><StepHeading {heading} /></div>
 			{/if}
 
 			<!-- ── Scene structure ────────────────────────────────────────────
@@ -522,17 +530,19 @@
 					onRollCreated={onPlanRollCreated}
 				/>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
-				<SceneSetupForm
-					gameID={game.id}
-					{assets}
-					{players}
-					focusPlayerID={game.focus_player_id}
-					prompt={followOnPromptForRow(plans, game.current_row)}
-					onSceneStarted={onSceneRefresh}
-					readOnly={!isFocusPlayer}
-					draft={sceneSetupDraft}
-					isFirstScene={game.current_row === 1}
-				/>
+				<div data-watching={sceneCopy}>
+					<SceneSetupForm
+						gameID={game.id}
+						{assets}
+						{players}
+						focusPlayerID={game.focus_player_id}
+						prompt={followOnPromptForRow(plans, game.current_row)}
+						onSceneStarted={onSceneRefresh}
+						readOnly={!isFocusPlayer}
+						draft={sceneSetupDraft}
+						isFirstScene={game.current_row === 1}
+					/>
+				</div>
 			{/if}
 
 			<!-- ── Plan panel ───────────────────────────────────────────────── -->

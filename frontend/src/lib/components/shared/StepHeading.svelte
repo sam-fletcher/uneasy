@@ -52,7 +52,7 @@
 		font-size: var(--text-heading);
 		font-weight: inherit;
 		line-height: 1.3;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 	}
 	/* The line above: 14px, the secondary size. "Your move" is the nudge, in the
 	   bright gold that means you; the rest is faint, and each name is in its

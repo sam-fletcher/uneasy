@@ -21,7 +21,7 @@ import type { Asset, Player, SceneSetupDraft } from '$lib/api';
 const SCENE_SOURCE = readFileSync(join(__dirname, 'SceneSetupForm.svelte'), 'utf8');
 const SCENE_CSS = compoundOnly(styleOf(SCENE_SOURCE));
 const GOLD = 'var(--color-you)';
-const GREY = 'var(--color-text-secondary)';
+const GREY = 'var(--color-theirs)';
 
 const player = (id: number, display_name: string, seat_order: number) =>
 	({ id, display_name, seat_order, token_color: null }) as unknown as Player;

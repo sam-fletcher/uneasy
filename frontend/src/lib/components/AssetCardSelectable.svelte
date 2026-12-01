@@ -483,8 +483,8 @@
 	   YOU. Its box is grey too, so the tick is the same colour as the frame. It
 	   comes after .card.disabled, which a watcher's card always is. */
 	.card.theirs {
-		border-color: var(--color-text-secondary);
-		box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+		border-color: var(--color-theirs);
+		box-shadow: inset 0 0 0 1px var(--color-theirs);
 	}
 
 	.header {

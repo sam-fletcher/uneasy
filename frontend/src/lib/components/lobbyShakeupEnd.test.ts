@@ -410,7 +410,7 @@ describe('the four screens, as styled', () => {
 		const prop = (name: string) => recipe.find((d) => d.prop === name)?.value;
 		expect(prop('font-size')).toBe('var(--text-label)');
 		expect(prop('text-transform')).toBe('uppercase');
-		expect(prop('color')).toBe('var(--color-accent)');
+		expect(prop('color')).toBe('var(--color-text-gold)');
 		for (const file of ['phases/LobbyView.svelte', 'phases/ShakeUpView.svelte']) {
 			const source = read(file);
 			expect(source, `${file} imports the recipe`).toContain('shared/subHeading.css');

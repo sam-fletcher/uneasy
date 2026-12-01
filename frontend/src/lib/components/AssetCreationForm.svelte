@@ -221,7 +221,7 @@
 		font-size: var(--text-label);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		margin: 0 0 var(--space-1);
 	}
 </style>

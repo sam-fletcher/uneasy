@@ -430,6 +430,10 @@
 <!-- ── Preparation dispatch ─────────────────────────────────────────────── -->
 {#if prepEnabled && !needsResolution && !suppressPrep}
 	<div class="prep-section">
+	<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
+	     focus player's screen as a grey copy. From the heading's waitees, the same ones
+	     as its who-line; with no heading, from who the focus player is. -->
+	<div data-watching={heading ? heading.watching : !isFocusPlayer}>
 		<!-- Preparing is the open step: its heading is the current ask, for the
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
@@ -514,16 +518,19 @@
 						</p>
 						{#if isFocusPlayer}
 							{@render refresh.picker()}
-							<div class="form-actions">
-								<button class="action-btn primary" onclick={refresh.onRefresh} disabled={refresh.busy}>
-									{refresh.busy ? '…' : `Refresh ${refresh.count} Asset${refresh.count === 1 ? '' : 's'}`}
-								</button>
-							</div>
 						{/if}
+						<!-- A watcher's copy draws the button too, greyed out and inert (round 16:
+						     the actor's buttons are drawn, never dropped). -->
+						<div class="form-actions">
+							<button class="action-btn primary" onclick={refresh.onRefresh} disabled={!isFocusPlayer || refresh.busy}>
+								{refresh.busy ? '…' : `Refresh ${refresh.count} Asset${refresh.count === 1 ? '' : 's'}`}
+							</button>
+						</div>
 					</PlanRow>
 				</div>
 			</div>
 		{/if}
+	</div>
 	</div>
 {/if}
 

@@ -190,7 +190,7 @@
 	   say the same thing, so colour is never the only signal. */
 	.checklist-row[data-tone='primary'] .row-title,
 	.checklist-row[data-tone='blocker'] .row-title {
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 	}
 	.checklist-row[data-tone='done'] .row-glyph { color: var(--color-success); }
 	.checklist-row[data-tone='warn'] .row-title { color: var(--color-warning); }

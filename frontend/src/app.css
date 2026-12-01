@@ -162,9 +162,11 @@
 	--color-text: var(--parchment-100);           /* MAIN: primary parchment text */
 	--color-text-secondary: var(--parchment-250); /* SECONDARY: secondary lines, log lines, tab labels */
 	--color-text-faint: var(--parchment-400);     /* FAINT: timestamps, captions. The dimmest allowed */
+	--color-text-gold: var(--gold-400);           /* DEEP gold as TEXT: a step's heading, a sub-heading, a field label. The same gold as --color-accent; its own name so a watcher's copy can grey the words (see [data-watching] below) without greying the gold fills and borders that share --color-accent */
+	--color-theirs: var(--parchment-250);         /* SOMEONE ELSE'S PICK: its 2px frame, its tick and the words on its chip. Secondary-coloured, and kept off --color-text-secondary so a watcher's copy, which pushes that token down to faint, doesn't wash the pick out */
 
 	/* ── Accent + semantic ───────────────────────────────────────────────── */
-	--color-accent: var(--gold-400);         /* DEEP gold: the game itself: headings, the brand, the main button, crowns, top rank */
+	--color-accent: var(--gold-400);         /* DEEP gold: the game itself: the brand, the main button, crowns, top rank, gold borders and fills. Headings' words take --color-text-gold instead */
 	--color-you: var(--gold-150);            /* BRIGHT gold: "you": the border of what you've picked, your focus ring, the waiting glyph on your chip. Kept off headings and off fills */
 	--color-accent-hover: var(--gold-300);   /* lighter gold for hovers */
 	--color-danger: var(--red-300);          /* danger, errors + the at-risk game state (one concept, ruling 3) */
@@ -252,6 +254,46 @@
 	--layout-title-bar: 52px;     /* Home, the title, Help */
 	--layout-column-head: 52px;   /* a column's name bar: the same height as Chat's header, so the three line up */
 	--layout-tab-bar: 56px;       /* the pane tabs at the foot */
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   A watcher's copy: `data-watching` on the container of an open step.
+
+   A player the game isn't waiting on sees a copy of the first waiting player's
+   screen, grey throughout (decisions: "Screen anatomy" > "Several players
+   acting", round 16). The switch re-points the text tokens inside its container,
+   one shade down: main and deep-gold text become secondary, secondary becomes
+   faint, and faint, the floor, stays faint. Nothing inside restyles itself.
+
+   What it leaves alone, because none of it is a text token: player names and
+   shapes (their own colour), a pick's frame and tick (--color-theirs), marks that
+   aren't words (the difficulty meter's fill, a disc), and borders and fills.
+
+   The shades come from the primitives, not from each other: --color-text can't be
+   pointed at --color-text-secondary while that is pointed at --color-text-faint on
+   the same element. `color` is set again so text that names no colour inherits grey.
+
+   `display: contents` (any value) makes the container add no box, so wrapping an open
+   step in it moves nothing; `data-watching='false'` is a live step's, with no re-pointing.
+   `data-watching='off'` puts the real shades back, for a viewer's own
+   move that sits inside a copy (the host's earned makes while guests owe).
+   ────────────────────────────────────────────────────────────────────────── */
+[data-watching] {
+	display: contents;
+}
+[data-watching='true'] {
+	--color-text: var(--parchment-250);
+	--color-text-secondary: var(--parchment-400);
+	--color-text-faint: var(--parchment-400);
+	--color-text-gold: var(--parchment-250);
+	color: var(--color-text);
+}
+[data-watching='off'] {
+	--color-text: var(--parchment-100);
+	--color-text-secondary: var(--parchment-250);
+	--color-text-faint: var(--parchment-400);
+	--color-text-gold: var(--gold-400);
+	color: var(--color-text);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

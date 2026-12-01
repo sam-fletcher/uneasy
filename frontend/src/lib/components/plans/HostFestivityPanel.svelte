@@ -241,7 +241,10 @@
 				/>
 			{/if}
 
-			<!-- Your move(s): each control appears only for the player who can use it. -->
+			<!-- Your move(s): each control appears only for the player who can use it.
+			     The host's own moves (the earned makes, a pending mar, ending the event) are
+			     live whoever the game waits on, so inside a watcher's grey copy they step out
+			     of it: data-watching='off' puts the normal colours back (app.css). -->
 			{#if isResolving && iAmGuest && !amHost && !fest.pendingChallenge && myOutcome == null}
 				<SocializingTurn
 					{plan} {fest} {players} {assets} {currentPlayerID}
@@ -251,21 +254,27 @@
 			{/if}
 
 			{#if isResolving && amStepActor && hostMakesLeft > 0 && !fest.pendingChallenge}
-				<HostChoosing {plan} {fest} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID} {onPlansChanged} />
+				<div data-watching="off">
+					<HostChoosing {plan} {fest} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID} {onPlansChanged} />
+				</div>
 			{/if}
 
 			{#if isResolving && amStepActor && !fest.pendingChallenge && fest.unchosenHostMars.length > 0}
-				<HostPendingMar
-					{plan} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID}
-					unchosenHostMars={fest.unchosenHostMars}
-					{onPlansChanged}
-				/>
+				<div data-watching="off">
+					<HostPendingMar
+						{plan} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID}
+						unchosenHostMars={fest.unchosenHostMars}
+						{onPlansChanged}
+					/>
+				</div>
 			{/if}
 
 			{#if isResolving && iHaveIOU && !fest.pendingChallenge && !blockedByOtherRoll && hostMarOwedBy == null}
-				<div class="choices-section">
-					<p class="choices-header">Your hold over the host</p>
-					<InsistFlow {plan} {onPlansChanged} />
+				<div data-watching="off">
+					<div class="choices-section">
+						<p class="choices-header">Your hold over the host</p>
+						<InsistFlow {plan} {onPlansChanged} />
+					</div>
 				</div>
 			{/if}
 
@@ -283,26 +292,28 @@
 			{/if}
 
 			{#if isResolving && amStepActor}
-				<div class="complete-section">
-					{#if endError}<ErrorText message={endError} variant="panel" />{/if}
-					<button
-						class="action-btn primary"
-						onclick={onEndEvent}
-						disabled={endBusy || !endable}
-						title={endable ? '' : 'Everyone must settle first: all guests chosen and all Mars inflicted.'}
-					>
-						{endBusy ? '…' : 'End the event'}
-					</button>
-					{#if endable}
-						<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
-					{:else}
-						<p class="choices-note muted">You can end the event once every guest has settled: all guests chosen and all Mars inflicted.</p>
-					{/if}
-					{#if hostMakesLeft > 0}
-						<p class="choices-note muted">
-							Ending now forfeits {amHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
-						</p>
-					{/if}
+				<div data-watching="off">
+					<div class="complete-section">
+						{#if endError}<ErrorText message={endError} variant="panel" />{/if}
+						<button
+							class="action-btn primary"
+							onclick={onEndEvent}
+							disabled={endBusy || !endable}
+							title={endable ? '' : 'Everyone must settle first: all guests chosen and all Mars inflicted.'}
+						>
+							{endBusy ? '…' : 'End the event'}
+						</button>
+						{#if endable}
+							<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
+						{:else}
+							<p class="choices-note muted">You can end the event once every guest has settled: all guests chosen and all Mars inflicted.</p>
+						{/if}
+						{#if hostMakesLeft > 0}
+							<p class="choices-note muted">
+								Ending now forfeits {amHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
+							</p>
+						{/if}
+					</div>
 				</div>
 			{:else if !isResolving}
 				<p class="choices-applied">The festivity has wound down.</p>

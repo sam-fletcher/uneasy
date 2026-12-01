@@ -83,6 +83,11 @@
 		return rd.reaim != null || rd.demand_retarget_finalized === true;
 	});
 
+	// A copy for whoever the game isn't waiting on, an open roll included: the roll is drawn
+	// above the switch, in the finished lines' slot, so it answers for its own screen and a
+	// readied roller keeps it live, while the body below is still a copy for them.
+	const watching = $derived(!!f && !!f.heading?.watching);
+
 	const notes = $derived(showNotes ? (plan.preparation_notes ?? '').trim() : '');
 </script>
 
@@ -105,18 +110,24 @@
 		{#if f?.roll}{@render f.roll()}{/if}
 	</div>
 
-	<!-- The open step. While the roll is open it IS the open step and carries its
-	     own heading, so the card draws none. -->
-	{#if f && !f.rollOpen}
-		<StepHeading heading={f.heading} />
-	{/if}
+	<!-- The open step: its heading, any error and the panel's body. While the roll is
+	     open it IS the open step and carries its own heading, so the card draws none.
+	     When the game isn't waiting on the viewer, all of it is a copy of the first
+	     waiting player's screen and is drawn grey: ONE switch here for every plan, from
+	     the same waitees as the who-line (stepHeading.watching). The finished lines
+	     above stay outside it. -->
+	<div data-watching={watching}>
+		{#if f && !f.rollOpen}
+			<StepHeading heading={f.heading} />
+		{/if}
 
-	{#if error}
-		<ErrorText message={error} variant="panel" />
-	{/if}
+		{#if error}
+			<ErrorText message={error} variant="panel" />
+		{/if}
 
-	<!-- The panel's own body: a column of groups, with the group gap between them. -->
-	<div class="step-groups">
-		{@render children()}
+		<!-- The panel's own body: a column of groups, with the group gap between them. -->
+		<div class="step-groups">
+			{@render children()}
+		</div>
 	</div>
 </div>
