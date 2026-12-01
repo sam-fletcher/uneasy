@@ -39,8 +39,9 @@
 	import type { PrologueClaimOutcome } from '$lib/prologue/claimApply';
 	import SuggestionPicker from '../SuggestionPicker.svelte';
 	import AssetCreationForm from '../AssetCreationForm.svelte';
+	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
-	import { assetTypeLabel, stealPreview, trackCode } from '$lib/prologue/choosing';
+	import { assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '$lib/prologue/choosing';
 	import { deriveClaimSteps, toggleStep } from '$lib/prologue/claimSteps';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '$lib/dismissOnBack.svelte';
@@ -340,7 +341,7 @@
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
 						     string, so the two can't disagree. -->
-						<span class="step-title"><TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} /></span>
+						<span class="step-title">{#if slot}<span class="step-glyph"><AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} /></span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} /></span>
 						<span class="step-summary">
 							—
 							{#if preview && preview.ownerID === currentPlayerID}
@@ -381,7 +382,7 @@
 							{#if cardSlot}
 								<span class="track-code">{trackCode(cardSlot.suit)}</span>
 							{/if}
-							<span class="step-title">{step.title}</span>
+							<span class="step-title">{#if step.kind === 'asset'}<span class="step-glyph"><AssetTypeIcon type={choiceAssetType} size={16} /></span>{:else if cardSlot}<span class="step-glyph"><AssetTypeIcon type={assetTypeFor(cardSlot.suit)} size={16} /></span>{/if}{step.title}</span>
 							{#if !isOpen && step.complete}
 								<span class="step-summary">{step.summary}</span>
 							{/if}
@@ -398,6 +399,7 @@
 										bind:name={assetText}
 										bind:marginalia={assetMarginalia}
 										disabled={submitting}
+										heading={false}
 									/>
 								{:else if step.kind === 'marginalia' && isTitles}
 									<label class="field">
@@ -533,6 +535,9 @@
 	}
 	.step.done .step-marker { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); }
 	.step-title { color: var(--color-accent); flex-shrink: 0; }
+	/* The type's glyph in front of a step's title, in the title's own colour. */
+	.step-glyph { display: inline-flex; vertical-align: middle; margin-right: var(--space-1); }
+	.step-glyph :global(.type-icon) { color: inherit; }
 	.step.done:not(.open) .step-title { color: var(--color-text); }
 	.step-summary {
 		flex: 1;

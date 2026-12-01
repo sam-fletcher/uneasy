@@ -245,8 +245,10 @@ test('make: the preparer describes each arrival; the last arrival ends the plan'
 	await forceRoll(f, 'make');
 
 	// Name pre-filled from the pre-roll; the button stays off until a marginalia is written.
-	await expect(alice.getByText('arrives at court. Describe them', { exact: false })).toBeVisible({ timeout: 10_000 });
-	await expect(alice.locator('.acf input').first()).toHaveValue('Lady Ashby');
+	await expect(alice.getByText('Describe each newcomer', { exact: false })).toBeVisible({ timeout: 10_000 });
+	// The name is decided by the pre-roll: text under the sub-heading, not a field.
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Ashby');
+	await expect(alice.locator('.acf input')).toHaveCount(0);
 	const arrive = alice.getByRole('button', { name: 'They arrive', exact: true });
 	await expect(arrive).toBeDisabled();
 	await expectHeading(bob, 'Waiting on alice. Describe each arrival');
@@ -257,7 +259,7 @@ test('make: the preparer describes each arrival; the last arrival ends the plan'
 	await arrive.click();
 
 	// Second (last) peer: the button says the plan resolves.
-	await expect(alice.locator('.acf input').first()).toHaveValue('Sir Oswin', { timeout: 10_000 });
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Sir Oswin', { timeout: 10_000 });
 	await alice.locator('.acf textarea').first().fill('Owes everyone money.');
 	await alice.getByRole('button', { name: 'They arrive — the plan resolves' }).click();
 
@@ -389,9 +391,9 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 	await forceRoll(f, 'make');
 
 	// Post-roll the winner gets the arrival form and the preparer sees the wait.
-	await expect(bob.getByText('arrives at court. Describe them', { exact: false })).toBeVisible({ timeout: 10_000 });
+	await expect(bob.getByText('Describe each newcomer', { exact: false })).toBeVisible({ timeout: 10_000 });
 	await expectHeading(alice, 'Waiting on bob. Describe each arrival');
-	await expect(alice.getByText('arrives at court. Describe them', { exact: false })).toBeVisible(); // bob's form, as a copy
+	await expect(alice.getByText('Describe each newcomer', { exact: false })).toBeVisible(); // bob's form, as a copy
 
 	await bob.locator('.acf textarea').first().fill('Bob vouches for them.');
 	await expectWaitingOn(alice, ['bob'], 'alice');
@@ -445,7 +447,7 @@ test('make: the arrival form appears live when the dice land, without a reload',
 	const pages = await openPages(browser, f);
 	await nameAndRoll(pages.alice, ['Lady Ashby']);
 	await forceRoll(f, 'make');
-	await expect(pages.alice.getByText('arrives at court. Describe them', { exact: false }))
+	await expect(pages.alice.getByText('Describe each newcomer', { exact: false }))
 		.toBeVisible({ timeout: 10_000 });
 });
 

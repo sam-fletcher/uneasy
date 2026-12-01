@@ -67,8 +67,6 @@
 			bind:name={resourceName}
 			bind:marginalia={resourceMarginalia}
 			disabled={enactBusy}
-			nameLabel="1 · Name the resource"
-			marginaliaLabel="2 · First marginalia"
 		/>
 	{/if}
 	<button class="action-btn primary"

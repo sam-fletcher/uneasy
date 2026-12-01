@@ -7,7 +7,6 @@
   that carries one traveller). Mounted only for the actor with a peer owed.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import { introductionsArrival, type Plan } from '$lib/api';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import type { PlanContext } from '../types';
@@ -67,12 +66,11 @@
 {#if arrivingDraft}
 	<div class="plan-form">
 		<p class="ft-prompt">
-			{#if delayed}
-				<AssetName name={arrivingDraft.name} /> has finally reached court. Describe them
-				as they arrive.
-			{:else}
-				<AssetName name={arrivingDraft.name} /> arrives at court. Describe them —
-				every newcomer needs a marginalia.
+			<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the
+			     creation form": the name comes from the pre-roll, so the sentence drops it). The
+			     count and the last-arrival note are the make step's; a delayed peer has neither. -->
+			Describe each newcomer — every one needs a marginalia.
+			{#if !delayed}
 				{#if scene.arrivalsOwed > 1}<span class="muted">({scene.arrivalsOwed} left)</span>{/if}
 				{#if scene.arrivalsOwed === 1}<span class="muted">The last arrival ends the plan.</span>{/if}
 			{/if}
@@ -82,9 +80,8 @@
 			assetType="peer"
 			bind:name={arrivalName}
 			bind:marginalia={arrivalMarginalia}
+			fixedName={arrivingDraft.name}
 			disabled={arrivalBusy}
-			nameLabel="1 · Name"
-			marginaliaLabel="2 · First marginalia"
 		/>
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitArrival}
