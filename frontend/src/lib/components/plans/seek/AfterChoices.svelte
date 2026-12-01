@@ -60,24 +60,31 @@
 
 	<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!canSubflow} disabled={!canSubflow}>
 
-		{#if scene.brRemaining > 0}
-			<BreakResource {ctx} {plan} {scene} {drafts} bind:error />
-		{/if}
-
-		{#if scene.rsRemaining > 0}
-			<RevealSecret {ctx} {plan} {scene} {drafts} bind:error />
-		{/if}
-
-		{#if scene.dtRemaining > 0}
-			<DeclareTruth {ctx} {plan} {scene} {drafts} bind:error />
-		{/if}
-
-		{#if scene.aqRemaining > 0}
+		<!-- A question out pauses the plan until it is answered or vetoed: the other picks
+		     wait behind it, one step at a time (the server refuses them,
+		     saRefuseWhileQuestionOut), so only the question is drawn. -->
+		{#if scene.pendingQuestion != null}
 			<AskQuestion {ctx} {plan} {scene} {drafts} bind:error />
-		{/if}
+		{:else}
+			{#if scene.brRemaining > 0}
+				<BreakResource {ctx} {plan} {scene} {drafts} bind:error />
+			{/if}
 
-		{#if scene.marRemaining > 0}
-			<MarPenalty {ctx} {plan} {scene} {drafts} bind:error />
+			{#if scene.rsRemaining > 0}
+				<RevealSecret {ctx} {plan} {scene} {drafts} bind:error />
+			{/if}
+
+			{#if scene.dtRemaining > 0}
+				<DeclareTruth {ctx} {plan} {scene} {drafts} bind:error />
+			{/if}
+
+			{#if scene.aqRemaining > 0}
+				<AskQuestion {ctx} {plan} {scene} {drafts} bind:error />
+			{/if}
+
+			{#if scene.marRemaining > 0}
+				<MarPenalty {ctx} {plan} {scene} {drafts} bind:error />
+			{/if}
 		{/if}
 
 		<!-- Completion is always the preparer's (the server's CompletePlan

@@ -103,16 +103,6 @@ const CASES: Array<[string, Case[]]> = [
 			over: { acting: [TARGET] }, label: 'answer the question',
 		},
 		{
-			// The server names the target AND the actor while the actor still has picks of
-			// their own, so "answer the question" would tell the actor to answer it.
-			step: 'a question in flight while the actor still owes picks: two asks at once',
-			plan: plan('seek_answers', {
-				make_mar_choices: [{ option: 'ask_question' }, { option: 'declare_truth' }],
-				seek_answers: { pre_roll_done: true, pending_question: { target_id: TARGET, question: 'Why?', vetoable: false } },
-			}),
-			over: { acting: [TARGET, PREPARER] }, label: 'the question and the picks',
-		},
-		{
 			step: 'one kind of pick left',
 			plan: plan('seek_answers', {
 				make_mar_choices: [{ option: 'declare_truth' }, { option: 'declare_truth' }],

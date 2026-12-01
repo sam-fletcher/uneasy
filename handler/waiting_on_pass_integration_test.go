@@ -208,9 +208,9 @@ func TestWaitingOn_ProposeDuel_PerformStepsWinnerNeverHoldsASeat(t *testing.T) {
 
 // TestWaitingOn_SeekAnswers_PerformStepsWinnerAndPendingQuestion: after the
 // winner commits the make-list the winner is who is owed. While a question is out
-// the target is owed too — but so is the winner, who may still reveal a secret
-// (only a second ask is held back) — and once the winner has nothing left the bar
-// narrows to the target alone, then back to the preparer, who completes.
+// the target alone is owed (the game waits on one step at a time: the winner's
+// reveal is refused until it is answered), then the winner again, who finishes the
+// list and the plan resolves.
 func TestWaitingOn_SeekAnswers_PerformStepsWinnerAndPendingQuestion(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 
@@ -235,16 +235,18 @@ func TestWaitingOn_SeekAnswers_PerformStepsWinnerAndPendingQuestion(t *testing.T
 	code, body := h.post(demanderIdx, base+"/ask-question",
 		map[string]any{"target_id": target, "question": "where were you?"})
 	require.Equalf(t, http.StatusOK, code, "ask-question: %v", body)
-	h.assertWaitees("question out, reveal still owed",
-		model.RowStateAwaitQuestionAnswer, target, demander)
+	h.assertWaitees("question out, the target alone", model.RowStateAwaitQuestionAnswer, target)
 
 	code, body = h.post(demanderIdx, base+"/reveal-secret", map[string]any{"asset_id": holder})
-	require.Equalf(t, http.StatusOK, code, "reveal-secret: %v", body)
-	h.assertWaitees("only the answer is owed", model.RowStateAwaitQuestionAnswer, target)
+	require.Equalf(t, http.StatusConflict, code, "reveal-secret waits behind the question: %v", body)
 
 	code, body = h.post(targetIdx, base+"/answer-question", map[string]any{"answer": "at home"})
 	require.Equalf(t, http.StatusOK, code, "answer-question: %v", body)
-	// The answer was the last thing owed: the plan resolved itself.
+	h.assertWaitees("answered, the reveal is owed again", model.RowStatePlanResolving, demander)
+
+	code, body = h.post(demanderIdx, base+"/reveal-secret", map[string]any{"asset_id": holder})
+	require.Equalf(t, http.StatusOK, code, "reveal-secret: %v", body)
+	// The reveal was the last thing owed: the plan resolved itself.
 	_ = preparer
 	h.requireEnded(plan.ID)
 }

@@ -491,7 +491,7 @@ describe('a plan\'s own step', () => {
 		expect(mainEventWaitingOn(input({ rowState: rs })).stepLabel).toBe('respond to the exchange');
 	});
 
-	it('a Seek Answers question names the question alone, or the question and the picks when both are open', () => {
+	it('a Seek Answers question is the target\'s alone to answer: the actor\'s picks wait behind it', () => {
 		const seek = {
 			id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: 3,
 			resolution_data: JSON.stringify({
@@ -502,7 +502,7 @@ describe('a plan\'s own step', () => {
 		const at = (acting: number[]) =>
 			mainEventWaitingOn(input({ rowState: rowState('await_question_answer', { plan_id: 9, acting_player_ids: acting }), plans: [seek] })).stepLabel;
 		expect(at([4])).toBe('answer the question');
-		expect(at([4, 3])).toBe('the question and the picks');
+		// The server names the target alone while a question is out, so there is one ask.
 		// Not loaded yet: the kind's own label.
 		expect(mainEventWaitingOn(input({ rowState: rowState('await_question_answer', { acting_player_ids: [4, 3] }) })).stepLabel)
 			.toBe('answer the question');

@@ -566,19 +566,15 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	const A = "The treasurer, out of the orphans' fund.";
 	const ask = await alice.ctx.request.post(`/api/plans/${t.planID}/ask-question`, { data: { target_id: t.ids.bob, question: Q } });
 	expect(ask.ok(), `ask: ${await ask.text()}`).toBeTruthy();
-	// The question is out but alice still owes her declared truth, so the table waits on both of
-	// them for different things: the heading names what the two share, to the asker and the asked
-	// alike, never "answer the question" to the one who asked it.
-	for (const p of [alice, bob]) {
-		await expect(stepHeading(p.page)).toHaveText(/^Your move(?: · also .+)?\. The question and the picks$/, { timeout: 10_000 });
-	}
-	await expect(stepHeading(carol.page)).toHaveText(/^Waiting on (bob and alice|alice and bob)\. The question and the picks$/);
-	const dt = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, { data: { text: 'The seal is warm.' } });
-	expect(dt.ok(), `declare-truth: ${await dt.text()}`).toBeTruthy();
-	// Carol, who is not asked, still reads the question and who owes the answer.
+	// The question pauses the plan: the game waits on one step at a time, so only bob is owed, and
+	// alice's declared truth waits behind his answer (RULINGS, Seek Answers).
 	await expect(stepHeading(carol.page)).toHaveText('Waiting on bob. Answer the question', { timeout: 10_000 });
 	await expect(stepHeading(alice.page)).toHaveText('Waiting on bob. Answer the question');
 	await expect(stepHeading(bob.page)).toHaveText(/^Your move(?: · also .+)?\. Answer the question$/);
+	await expect(alice.page.getByPlaceholder('Declare something true about the world…')).toHaveCount(0);
+	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, { data: { text: 'The seal is warm.' } });
+	expect(early.status()).toBe(409);
+	expect(await early.text()).toContain('a question is out');
 	await expect(carol.page.getByText(Q)).toBeVisible();
 	await expect(carol.page.getByRole('button', { name: 'Answer', exact: true })).toHaveCount(0);
 	await expect(bob.page.getByRole('button', { name: 'Answer', exact: true })).toBeVisible({ timeout: 10_000 });
@@ -592,6 +588,10 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	expect(wrong.status()).toBe(403);
 	const ans = await bob.ctx.request.post(`/api/plans/${t.planID}/answer-question`, { data: { answer: A } });
 	expect(ans.ok(), `answer: ${await ans.text()}`).toBeTruthy();
+	// Answered: alice's truth is owed again, and then the plan is done.
+	await expect(stepHeading(carol.page)).toHaveText('Waiting on alice. Declare a truth', { timeout: 10_000 });
+	const dt = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, { data: { text: 'The seal is warm.' } });
+	expect(dt.ok(), `declare-truth: ${await dt.text()}`).toBeTruthy();
 
 	await expect.poll(() => sa.planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
 	await expect.poll(async () =>
