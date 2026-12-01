@@ -851,3 +851,30 @@ func TestSeekAnswers_QuestionPausesThePlan(t *testing.T) {
 	code, body = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "The crown is bankrupt."})
 	require.Equalf(t, http.StatusOK, code, "declare-truth after the answer: %v", body)
 }
+
+// A veto releases the pause as an answer does: no question is out, so the asker's other
+// picks are open again (and the replacement question is theirs to ask).
+func TestSeekAnswers_QuestionPause_VetoReleasesIt(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+
+	plan, preparerIdx, _ := saPrepareToRoll(t, h, "make", 4)
+	otherIdx := (preparerIdx + 1) % len(h.tg.Players)
+	targetID := h.tg.Players[otherIdx].ID
+	// The target outranks the preparer on knowledge, so they may veto the first question.
+	saPinKnowledgeRank(t, h, targetID, 2)
+	h.makeChoice(plan.ID, "make", []string{"ask_question", "declare_truth"})
+	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
+
+	code, body := h.post(preparerIdx, base+"/ask-question", map[string]any{"target_id": targetID, "question": "first?"})
+	require.Equalf(t, http.StatusOK, code, "ask: %v", body)
+	require.Equal(t, true, body["vetoable"])
+	h.assertWaitees("question out", model.RowStateAwaitQuestionAnswer, targetID)
+	code, _ = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "too early"})
+	require.Equal(t, http.StatusConflict, code)
+
+	code, body = h.post(otherIdx, base+"/veto-question", nil)
+	require.Equalf(t, http.StatusOK, code, "veto: %v", body)
+	h.assertWaitees("vetoed: the asker is owed again", model.RowStatePlanResolving, plan.PreparerID)
+	code, body = h.post(preparerIdx, base+"/declare-truth", map[string]any{"text": "now allowed"})
+	require.Equalf(t, http.StatusOK, code, "declare-truth after the veto: %v", body)
+}
