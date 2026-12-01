@@ -1,0 +1,195 @@
+<!-- Demand/RetargetForm.svelte
+  The keep_or_change_target winner's form: keep this plan's target or re-aim it (a player
+  and an asset; for a liaison, a player and the peer they bring). Both buttons finalize:
+  "keep" is as much a decision as re-aiming, and the roll (or, for a duel or liaison, the
+  plan's first step) is held open until one of them lands (see demandRetarget's doc).
+-->
+<script lang="ts">
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { demandRetarget, type Plan, type Player, type Asset } from '$lib/api';
+	import { parseLiaiseData } from '$lib/plans/resolutionData/liaise';
+	import { liaisePeersOf } from '../shared';
+	import PlayerChips from '../PlayerChips.svelte';
+	import CardPicker from '../CardPicker.svelte';
+	import FormField from '../FormField.svelte';
+	import EndsNote from '../shared/EndsNote.svelte';
+	import type { OverlayScene } from './overlayScene';
+
+	let { plan, players, assets, scene }: {
+		plan: Plan;
+		players: Player[];
+		assets: Asset[];
+		scene: OverlayScene;
+	} = $props();
+
+	let retargetPlayerID = $state<number | null>(null);
+	let retargetAssetID = $state<number | null>(null);
+	// A liaison is a meeting between two specific peers, so a re-aim also names the
+	// new partner's. It starts as the current partner's, and clears when the partner changes.
+	let retargetPeerID = $state<number | null>(null);
+	let retargetBusy = $state(false);
+	let retargetError = $state('');
+
+	// Initialize retarget pickers to current values when the plan changes.
+	let lastRetargetPlanID = $state<number | null>(null);
+	$effect(() => {
+		if (plan.id !== lastRetargetPlanID) {
+			lastRetargetPlanID = plan.id;
+			retargetPlayerID = plan.target_player_id;
+			retargetAssetID = plan.target_asset_id;
+			retargetPeerID = parseLiaiseData(plan).partner_peer_id ?? null;
+		}
+	});
+
+	const isLiaise = $derived(plan.plan_type === 'clandestinely_liaise');
+	/** Who a liaison can be re-aimed at: anyone but the preparer. */
+	const liaisePartnerChoices = $derived(players.filter(p => p.id !== plan.preparer_id));
+	const noPeerToBring = (p: Player) => liaisePeersOf(assets, p.id).length === 0;
+	// Why a liaison can only be kept, when it can: mirrors the server's mdLiaiseReaimAllowed.
+	const NOT_RESOLVING_REASON = 'This liaison can be re-aimed once it is resolving; until then it can only be kept.';
+	// The reason is a key, not a sentence: one of the two names the preparer, so the markup writes it.
+	const liaiseReaimBlocked = $derived.by((): 'not_resolving' | 'peer_gone' | null => {
+		if (!isLiaise) return null;
+		if (plan.status !== 'resolving') return 'not_resolving';
+		const mine = parseLiaiseData(plan).preparer_peer_id;
+		if (mine == null || !liaisePeersOf(assets, plan.preparer_id).some(a => a.id === mine)) {
+			return 'peer_gone';
+		}
+		return null;
+	});
+	const unavailablePartners = $derived(isLiaise ? liaisePartnerChoices.filter(noPeerToBring) : []);
+	const retargetPeers = $derived(
+		isLiaise && retargetPlayerID != null ? liaisePeersOf(assets, retargetPlayerID) : [],
+	);
+
+	// Filter the asset picker by the currently-chosen target player. If no
+	// player is chosen the asset list is hidden (re-aiming to a null player
+	// means clearing the target entirely).
+	const retargetCandidateAssets = $derived(
+		retargetPlayerID == null
+			? []
+			: assets.filter(a => a.owner_id === retargetPlayerID && !a.is_destroyed),
+	);
+
+	function selectRetargetPlayer(p: Player) {
+		if (retargetPlayerID === p.id) {
+			retargetPlayerID = null;
+			retargetAssetID = null;
+			retargetPeerID = null;
+		} else {
+			retargetPlayerID = p.id;
+			retargetPeerID = p.id === parseLiaiseData(plan).partner_id
+				? (parseLiaiseData(plan).partner_peer_id ?? null)
+				: null;
+			// Clear asset on player change unless it already belongs to them.
+			if (retargetAssetID != null) {
+				const a = assets.find(x => x.id === retargetAssetID);
+				if (!a || a.owner_id !== p.id) retargetAssetID = null;
+			}
+		}
+	}
+
+	// Both branches finalize: "keep" is as much a decision as re-aiming, and the
+	// roll is held open until one of them lands (see demandRetarget's doc).
+	async function submitRetarget(keep: boolean) {
+		if (retargetBusy) return;
+		retargetBusy = true; retargetError = '';
+		try {
+			await demandRetarget(plan.id, keep
+				? { keep: true }
+				: isLiaise
+					? { target_player_id: retargetPlayerID, partner_peer_id: retargetPeerID }
+					: { target_player_id: retargetPlayerID, target_asset_id: retargetAssetID });
+		} catch (e) {
+			retargetError = e instanceof Error ? e.message : 'Could not settle this plan’s target.';
+		} finally { retargetBusy = false; }
+	}
+</script>
+
+<div class="demand-form">
+	<p class="choices-header">This plan's target</p>
+	{#if scene.retargetFinalized}
+		<p class="choices-note">
+			You've settled where this plan is aimed{scene.retargetHoldsRoll
+				? ' — the roll is no longer held for you'
+				: ''}. You may still adjust it until {scene.targetRolls
+				? 'the dice land'
+				: 'the plan begins'}.
+		</p>
+	{:else}
+		<p class="choices-note">
+			Keeping the target is as much your call as re-aiming it — but the
+			table needs to hear which{scene.retargetHoldsRoll ? ', so the roll waits on you' : scene.retargetHoldsPlan ? ', so the plan waits on you before its first step' : ' you choose'}.
+		</p>
+	{/if}
+	{#if retargetError}<ErrorText message={retargetError} variant="panel" />{/if}
+	<FormField label={isLiaise ? 'Who they meet' : 'Target player'}>
+		<PlayerChips
+			players={isLiaise ? liaisePartnerChoices : players}
+			isActive={(p) => retargetPlayerID === p.id}
+			isDisabled={isLiaise ? noPeerToBring : undefined}
+			onSelect={selectRetargetPlayer}
+		/>
+	</FormField>
+	{#if liaiseReaimBlocked}
+		<p class="choices-note">
+			{#if liaiseReaimBlocked === 'not_resolving'}
+				{NOT_RESOLVING_REASON}
+			{:else}
+				<PlayerName {players} id={plan.preparer_id} />'s own meeting peer is gone, so this liaison can only be kept.
+			{/if}
+		</p>
+	{/if}
+	{#each unavailablePartners as p (p.id)}
+		<p class="choices-note muted">
+			<PlayerName player={p} /> is unavailable: they have no peer left to bring to the meeting.
+		</p>
+	{/each}
+
+	{#if isLiaise}
+		{#if retargetPlayerID != null}
+			{#snippet peerLabel()}The peer <PlayerName {players} id={retargetPlayerID} /> brings{/snippet}
+			<CardPicker
+				label={peerLabel}
+				items={retargetPeers}
+				{players}
+				emptyMessage="This player has no peer to bring."
+				selected={retargetPeerID}
+				onSelect={(id) => (retargetPeerID = id)}
+			/>
+		{/if}
+	{:else if retargetPlayerID != null}
+		<CardPicker
+			label="Target asset (optional)"
+			items={retargetCandidateAssets}
+			{players}
+			emptyMessage="This player has no intact assets."
+			selected={retargetAssetID}
+			onSelect={(id) => (retargetAssetID = id)}
+		/>
+	{/if}
+
+	<div class="step-actions stacking">
+		<button class="action-btn primary" onclick={() => submitRetarget(false)}
+			disabled={retargetBusy || (isLiaise && (liaiseReaimBlocked != null || retargetPlayerID == null || retargetPeerID == null))}>
+			{retargetBusy ? '…' : 'Re-aim this plan'}
+		</button>
+		<button class="action-btn secondary" onclick={() => submitRetarget(true)}
+			disabled={retargetBusy}>
+			{retargetBusy ? '…' : 'Keep the current target'}
+		</button>
+	</div>
+	<EndsNote show={!scene.retargetFinalized && (scene.retargetHoldsRoll || scene.retargetHoldsPlan)}
+		text={scene.retargetHoldsRoll
+			? 'Submitting releases your hold on the roll. You can still adjust the target until the dice land.'
+			: 'Submitting releases your hold: the plan can begin its first step.'} />
+</div>
+
+<style>
+	.demand-form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+</style>

@@ -874,7 +874,15 @@ describe('the Make Demands draft', () => {
 });
 
 describe('the demand overlay', () => {
-	const css = cssOf('demand/TargetPlanDemandOverlay.svelte');
+	// The overlay is a frame and the banner and two forms it holds; the rules are about what it
+	// draws, so its source is all four.
+	const OVERLAY = [
+		'demand/TargetPlanDemandOverlay.svelte', 'demand/DemandBanner.svelte',
+		'demand/RetargetForm.svelte', 'demand/LeverageForm.svelte',
+	];
+	const overlaySource = OVERLAY.map(read).join('\n');
+	const overlayStyle = OVERLAY.map((f) => styleOf(read(f))).join('\n');
+	const css = declarations(overlayStyle);
 
 	it('is a group on the page: no box, no fill, no ink of its own', () => {
 		for (const sel of ['.demand-summary', '.demand-form']) {
@@ -883,7 +891,7 @@ describe('the demand overlay', () => {
 			}
 		}
 		// It was the app's one light panel; nothing on it is inked for a light ground.
-		expect(styleOf(read('demand/TargetPlanDemandOverlay.svelte'))).not.toContain('--color-bg');
+		expect(overlayStyle).not.toContain('--color-bg');
 	});
 
 	it('sets what the demand does as plain secondary text, with no colour of its own', () => {
@@ -892,7 +900,7 @@ describe('the demand overlay', () => {
 	});
 
 	it('draws its buttons in the shared step row, the stacking one, and its groups in the shared gap', () => {
-		const src = read('demand/TargetPlanDemandOverlay.svelte');
+		const src = overlaySource;
 		expect(src).toContain('class="step-actions stacking"');
 		expect(src).toContain('class="step-groups"');
 		// It keeps no copy of either: both recipes are shared (actionButton.css, planPanel.css).
