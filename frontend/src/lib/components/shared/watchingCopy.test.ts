@@ -168,8 +168,29 @@ describe('the preparation page and scene setup read the same flag', () => {
 		const page = src('phases/MainEventView.svelte');
 		expect(page).toMatch(/const sceneCopy = \$derived\(\s*rowState\?\.kind === 'scene_setting' && \(heading \? heading\.watching : !isFocusPlayer\)/);
 		expect(page.match(/<div data-watching=\{stepCopy\}>/g)).toHaveLength(1);
-		expect(page).toMatch(/const stepCopy = \$derived\(sceneCopy \|\| mcCopy\)/);
+		expect(page).toMatch(/const stepCopy = \$derived\(sceneCopy \|\| mcCopy \|\| takeoverCopy\)/);
 		expect(page.match(/<div data-watching=\{sceneCopy\} use:copyGuard=\{sceneCopy\}>/g)).toHaveLength(1);
+	});
+});
+
+// The page's own takeovers (a war's cost of battle and claims, the delay reveal) are drawn as the first
+// waiting player, in the same copy switch, and keyed on whose copy it is.
+describe('the war and delay-reveal takeovers are a copy of the first waitee', () => {
+	const page = readFileSync(join(__dirname, '..', 'phases/MainEventView.svelte'), 'utf8');
+
+	it('reads the heading\'s flag, draws as heading.copyOf, and keeps the war bands the viewer\'s own', () => {
+		expect(page).toMatch(/const takeoverCopy = \$derived\(\(delayRevealActive \|\| warGateTakeover\) && !!heading\?\.watching\)/);
+		expect(page).toMatch(/const takeoverCopyOf = \$derived\(takeoverCopy \? \(heading\?\.copyOf \?\? null\) : null\)/);
+		expect(page).toContain('copyContext(warCtx, takeoverCopyOf)');
+		expect(page).toMatch(/<WarBands [^>]*ctx=\{warCtx\}/);
+	});
+
+	it('wraps both takeovers in the switch and the guard, keyed on whose copy it is', () => {
+		expect(page.match(/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>\s*(?:<!--[\s\S]*?-->\s*)?\{#key takeoverCopyOf\}/g)).toHaveLength(2);
+		// …and no takeover panel is handed the viewer's own context any more.
+		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));
+		expect(takeovers).not.toContain('ctx={warCtx}');
+		expect(takeovers.match(/ctx=\{takeoverCtx\}/g)).toHaveLength(3);
 	});
 });
 
