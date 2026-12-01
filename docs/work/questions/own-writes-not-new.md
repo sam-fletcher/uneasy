@@ -2,7 +2,7 @@
 title: "Is a law or rumor you wrote, or edited, new to you?"
 ---
 
-The redesign puts a pale "new" dot on Laws and Rumors and on each entry you haven't
+The redesign puts a blue "new" dot on Laws and Rumors and on each entry you haven't
 seen, and says edits count as new. It doesn't say whether your own writing counts. I took
 it the way chat works, where your own posts never count as unread: the person who writes or edits
 a law or rumor isn't told it is new to them.

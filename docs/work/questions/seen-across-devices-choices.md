@@ -2,7 +2,7 @@
 title: "Is catching up on return enough for the dots across devices, and should chat's divider move with the dot?"
 ---
 
-The pale "new" dots on Laws, Rumors and Chat now agree across a player's devices by one rule: a
+The blue "new" dots on Laws, Rumors and Chat now agree across a player's devices by one rule: a
 tab that comes back to the foreground, or a window that gains focus, asks the server for the
 player's three markers and moves its dots to match (`onForeground` in `lib/ws.ts`, wired in the
 table page; the read is `GET /tables/{id}/seen`). Three calls in it were mine, not yours:
