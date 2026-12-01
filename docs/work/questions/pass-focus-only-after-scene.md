@@ -12,3 +12,8 @@ scene, so nothing players do has changed.
 Is that right, or should the pass also open from `scene_setting`, so a focus player who can't or
 won't set a scene can still end their turn? Allowing it is one line in `passFocusOpenStates`
 (`handler/turn.go`). Keeping it shut means a turn is always scene, then step 5, then pass.
+
+Update: `prepare-plan` and `refresh-assets` now open from the same list and no other (they end
+the turn too, so a raw call from `scene_setting` could skip the scene as well). So the question
+covers all three: allowing a pass without a scene means adding `scene_setting` to
+`passFocusOpenStates`, which opens all three routes at once.
