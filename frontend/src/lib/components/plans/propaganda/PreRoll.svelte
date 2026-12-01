@@ -74,9 +74,7 @@
 	<button class="action-btn secondary" onclick={() => declineCounter(plan)} disabled={preRollBusy}>
 		Decline: spread nothing
 	</button>
-	<EndsNote text={scene.parentStatus === 'resolving'
-		? 'Declining ends this counter-propaganda with no effect. The Spread Propaganda it answers carries on.'
-		: scene.parentStatus === 'resolved'
-			? 'Declining ends this counter-propaganda with no effect. The Spread Propaganda it answers has already ended.'
-			: 'Declining ends this counter-propaganda with no effect.'} />
+	<EndsNote text={scene.parentStatus === 'resolved'
+		? 'Declining ends this counter-propaganda with no effect. The Spread Propaganda it answers has already ended.'
+		: 'Declining ends this counter-propaganda with no effect.'} />
 {/if}
