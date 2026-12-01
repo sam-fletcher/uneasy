@@ -34,7 +34,9 @@
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '$lib/pageCache';
 	import { logBoundaryError } from '$lib/boundaryError';
 	import { reportRenderCrash } from '$lib/renderCrash';
-	import { handleWSMessage as runWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
+	import {
+		handleWSMessage as runWSMessage, syncActiveRoll, refreshProjectedRankings, type WSContext,
+	} from './ws-handlers';
 	import {
 		reconnectResync, resolveAnchor, enterHistoryMode, countUnread, type ChatFeedContext,
 	} from '$lib/chatFeed';
@@ -46,7 +48,7 @@
 		Law, Rumor, Treaty,
 		ChatPost, SceneEntry, RecordRow, PresenceMember, PlayerActivity,
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
-		Plan, PlanToken, Secret,
+		Plan, PlanToken, Secret, ProjectedRankings,
 	} from '$lib/api';
 	import MainEventView from '$lib/components/phases/MainEventView.svelte';
 	import PublicRecord from '$lib/components/PublicRecord.svelte';
@@ -75,6 +77,7 @@
 	import { stepHeading } from '$lib/stepHeading';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '$lib/tableTitle';
+	import { adoptProjected, createLatestWins } from '$lib/projectedRankings';
 	import { tableLayout, watchTableLayout } from '$lib/tableLayout.svelte';
 	import { provideSheetHost } from '$lib/sheetHost';
 	import { hasNewEntries, seenThrough, type Revisioned } from '$lib/lawsRumorsSeen';
@@ -91,6 +94,12 @@
 	let players = $state<Player[]>([]);
 	let toneTopics = $state<ToneTopic[]>([]);
 	let rankings = $state<Ranking[]>([]);
+	// The Rankings sheet's After board: the next ranking update run on the plans
+	// already prepared, the same for every seat. Null while none is ahead (before
+	// the Prologue's closing, from row 13). Kept on the server's latest by the
+	// guard below, which the WS handlers share: see $lib/projectedRankings.
+	let projectedRankings = $state<ProjectedRankings | null>(null);
+	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
 	let laws = $state<Law[]>([]);
 	// Agreed peace terms, listed under the laws (migration 061).
@@ -569,6 +578,8 @@
 		// is built. Nothing reads it until a message arrives, so laziness is free.
 		get toneWrites() { return toneWrites; },
 		get rankings() { return rankings; }, set rankings(v) { rankings = v; },
+		get projectedRankings() { return projectedRankings; }, set projectedRankings(v) { projectedRankings = v; },
+		projectedGuard,
 		get assets() { return assets; }, set assets(v) { assets = v; },
 		get laws() { return laws; }, set laws(v) { laws = v; },
 		get treaties() { return treaties; }, set treaties(v) { treaties = v; },
@@ -623,7 +634,7 @@
 	// produced. If you add server-owned state above, add it to both.
 	function captureSnapshot(): TableSnapshot {
 		return {
-			game, players, toneTopics, rankings, assets, laws, treaties, rumors, members,
+			game, players, toneTopics, rankings, projectedRankings, assets, laws, treaties, rumors, members,
 			playerActivity, secrets, currentPlayerID, prologueActivePlayerID,
 			recordRows, plans, planTokens, activeScene, activeScenePeers, rowState,
 			bankedDice, activeRoll, activeRollDice, activeRollVotes,
@@ -639,7 +650,7 @@
 
 	function applySnapshot(s: TableSnapshot) {
 		game = s.game; players = s.players; toneTopics = s.toneTopics;
-		rankings = s.rankings; assets = s.assets; laws = s.laws; treaties = s.treaties; rumors = s.rumors;
+		rankings = s.rankings; projectedRankings = s.projectedRankings; assets = s.assets; laws = s.laws; treaties = s.treaties; rumors = s.rumors;
 		members = s.members; playerActivity = s.playerActivity; secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
 		prologueActivePlayerID = s.prologueActivePlayerID;
@@ -684,6 +695,10 @@
 			// phase nobody is waiting on, and saves a round trip in every other.
 			// ListVisibleSecretsForGame has no phase gate and returns [] when there
 			// is nothing visible.
+			// Take a number before the read, so a WS refetch asked for while this is
+			// out (a plan prepared, an update landing) outranks it: see
+			// $lib/projectedRankings.
+			const projectedSeq = projectedGuard.next();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -702,6 +717,9 @@
 			players = data.players;
 			if (data.tone_topics) toneTopics = data.tone_topics;
 			if (data.rankings) rankings = data.rankings;
+			// undefined = that read failed or the server predates the field: keep
+			// what we have. null = no update is ahead.
+			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, board => { projectedRankings = board; });
 			if (data.current_prologue_player_id !== undefined) prologueActivePlayerID = data.current_prologue_player_id;
 			if (data.laws) laws = data.laws;
 			if (data.treaties) treaties = data.treaties;
@@ -1024,7 +1042,18 @@
 </script>
 
 <div class="table-page" data-layout={layoutMode}>
-	<TableTitleBar {title} gameId={gameID} route={page.url.pathname} phase={game?.phase} />
+	<TableTitleBar
+		{title}
+		gameId={gameID}
+		route={page.url.pathname}
+		phase={game?.phase}
+		{game}
+		{players}
+		{rankings}
+		projected={projectedRankings}
+		{currentPlayerID}
+		onRankingsOpen={() => refreshProjectedRankings(wsCtx)}
+	/>
 
 	<PlayerRow
 		{players}

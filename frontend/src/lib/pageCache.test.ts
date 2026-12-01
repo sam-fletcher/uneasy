@@ -12,7 +12,7 @@ const acct = { id: 1, username: 'alice' } as Account;
 // never partial, so the fixture fills every field.
 function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 	return {
-		game: null, players: [], toneTopics: [], rankings: [], assets: [],
+		game: null, players: [], toneTopics: [], rankings: [], projectedRankings: null, assets: [],
 		laws: [], treaties: [], rumors: [], members: [], playerActivity: [], secrets: [],
 		currentPlayerID: null, prologueActivePlayerID: null,
 		recordRows: [], plans: [], planTokens: [],

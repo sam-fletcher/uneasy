@@ -3,8 +3,10 @@
   plan does to their own rank on its track at the NEXT rank update (owner's
   ruling, "Preparing a plan", 2026-11-29).
 
-      up    ↑ climbs (a double ↑ for two places)
+      up    ↑ climbs
       down  ↓ falls even so
+
+  Two arrows mean more than one place, ↑ or ↓.
       hold  =  holds where they would otherwise have fallen: it defends
 
   Secondary text colour, like every row mark. Drawn as strokes, not typed as
@@ -25,12 +27,16 @@
 		mark: RankMark;
 		/** Places climbed or fallen; 2 or more draws the double arrow. */
 		shift?: number;
+		/** Replaces the plan page's accessible name. Those names speak to the
+		 *  player choosing a plan ("even so"); the Rankings sheet's After board
+		 *  names a player instead. */
+		label?: string;
 	}
-	const { mark, shift = 1 }: Props = $props();
+	const { mark, shift = 1, label }: Props = $props();
 
 	const PATH = $derived(
 		mark === 'up' ? (shift >= 2 ? 'M12 21V9.5M6 15.5l6-6 6 6M6 9l6-6 6 6' : 'M12 19.5V5M6 11l6-6 6 6')
-		: mark === 'down' ? 'M12 4.5V19M6 13l6 6 6-6'
+		: mark === 'down' ? (shift >= 2 ? 'M12 3V14.5M6 8.5l6 6 6-6M6 15l6 6 6-6' : 'M12 4.5V19M6 13l6 6 6-6')
 		: mark === 'hold' ? 'M5 9.5h14M5 14.5h14'
 		: '',
 	);
@@ -48,7 +54,7 @@
 			stroke-linecap="round"
 			stroke-linejoin="round"
 			role="img"
-			aria-label={rankMarkName(mark, shift)}
+			aria-label={label ?? rankMarkName(mark, shift)}
 		>
 			<path d={PATH} />
 		</svg>

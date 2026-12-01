@@ -25,6 +25,9 @@
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import WeightMeter from '$lib/components/shared/WeightMeter.svelte';
+	import RankMark from '$lib/components/plans/RankMark.svelte';
+	import { markKey, type RankMarks } from '$lib/projectedRankings';
+	import { moveName } from '$lib/rankingsSheet';
 	import '$lib/components/shared/trackCode.css';
 	import type {
 		Player,
@@ -68,6 +71,13 @@
 		// drawn in a dashed outline at that rank, so the board shows the order
 		// the list below it is choosing.
 		placing?: { track: PrologueTrack; order: number[]; ranks: number[] } | null;
+		// The Rankings sheet's After board: who moves, as the plan page's rank
+		// marks, at the right edge of their piece. Pass a Map (empty on the Now
+		// board) to leave room for the mark at the edge of EVERY piece, so a
+		// piece is the same size whether or not it carries one and the board
+		// doesn't move when the sheet flips between Now and After. Null (the
+		// default) draws no mark and reserves nothing.
+		marks?: RankMarks | null;
 	}
 
 	let {
@@ -80,7 +90,8 @@
 		currentPlayerID = null,
 		showCards = true,
 		showTrackNames = true,
-		placing = null
+		placing = null,
+		marks = null
 	}: Props = $props();
 
 	// `cardSuit` is a data key now, not a picture: suits are retired from the
@@ -369,7 +380,17 @@
 						<span class="sr-rank">rank {row.rank}{row.isDummy ? ', unclaimed' : ''}</span>
 						{#if row.playerID != null}
 							{@const pid = row.playerID}
-							<div class="chip" class:tentative={row.isTentative}>
+							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
+							<div class="chip" class:tentative={row.isTentative} class:marked={marks != null}>
+								{#if move}
+									<!-- Secondary ink, at the piece's right edge, out of the flow so
+									     it moves nothing. Named by RankMark, never a bare arrow. -->
+									<span class="move-mark"><RankMark
+										mark={move.mark}
+										shift={move.shift}
+										label={moveName(players.find((p) => p.id === pid)?.display_name ?? 'A player', move.mark, move.shift)}
+									/></span>
+								{/if}
 								<div class="chip-head">
 									<span class="chip-name"><PlayerName {players} id={pid} label size={12} /></span>
 									{#if showCards && c.doneSet.has(pid)}
@@ -594,6 +615,18 @@
 	.chip.tentative {
 		background: transparent;
 		border-style: dashed;
+	}
+	/* The After board's arrow lives in a strip at the right edge (the 20px mark and
+	   a 4px gap each side of it), on every piece of the board, so the name has the
+	   same room whether or not its piece moves. */
+	.chip { position: relative; }
+	.chip.marked { padding-right: var(--space-5); }
+	.move-mark {
+		position: absolute;
+		top: 50%;
+		right: var(--space-1);
+		display: inline-flex;
+		transform: translateY(-50%);
 	}
 	.chip-head {
 		display: flex;

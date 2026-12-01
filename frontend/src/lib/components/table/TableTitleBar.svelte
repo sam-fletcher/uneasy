@@ -1,6 +1,11 @@
 <!--
   TableTitleBar.svelte — the top row of the table page: Home, the table's title,
-  and Help. Nothing else.
+  the Rankings podium and Help. Nothing else.
+
+  The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
+  absent, not disabled, until all three tracks are set. A spacer after Home, the
+  width of the podium and the gap before it, keeps the title centred while the
+  podium is there.
 
   The title names the middle level of detail ("Row 6 · Seek Answers",
   "Prologue · Choosing"): the phase alone is too coarse to earn the space, and
@@ -11,15 +16,31 @@
 -->
 <script lang="ts">
 	import HelpButton from '$lib/components/HelpButton.svelte';
+	import RankingsSheet from '$lib/components/table/RankingsSheet.svelte';
+	import type { Game, Player, ProjectedRankings, Ranking } from '$lib/api';
+	import { podiumShown } from '$lib/rankingsSheet';
 
 	interface Props {
 		title: string;
 		gameId: string;
 		route: string;
 		phase?: string;
+		/** What the podium needs. `game` is null until the table has loaded. */
+		game?: Game | null;
+		players?: Player[];
+		rankings?: Ranking[];
+		projected?: ProjectedRankings | null;
+		currentPlayerID?: number | null;
+		onRankingsOpen?: () => void;
 	}
 
-	const { title, gameId, route, phase }: Props = $props();
+	const {
+		title, gameId, route, phase,
+		game = null, players = [], rankings = [], projected = null, currentPlayerID = null,
+		onRankingsOpen,
+	}: Props = $props();
+
+	const showPodium = $derived(podiumShown(game));
 </script>
 
 <header class="title-bar">
@@ -28,7 +49,11 @@
 			<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" />
 		</svg>
 	</a>
+	{#if showPodium}<span class="balance" aria-hidden="true"></span>{/if}
 	<h1 class="title">{title}</h1>
+	{#if showPodium}
+		<RankingsSheet {players} {rankings} {projected} {currentPlayerID} onOpen={onRankingsOpen} />
+	{/if}
 	<HelpButton {gameId} {route} {phase} />
 </header>
 
@@ -53,6 +78,8 @@
 		border-radius: var(--radius-control);
 		text-decoration: none;
 	}
+	/* Where the podium's mirror image would be: the same width as a button. */
+	.balance { width: var(--size-tap); height: var(--size-tap); flex: none; }
 	.home:hover { color: var(--color-text); background: var(--color-surface); }
 	.home:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
 
