@@ -71,6 +71,20 @@ func TestResolvePlan_RefusedWhileAnotherPlanResolving(t *testing.T) {
 	h.requirePlanStatus(second.ID, model.PlanPending)
 }
 
+// The gate lets the one plan the table is waiting on through: a prepared plan on
+// its row, with nothing ahead of it, starts.
+func TestResolvePlan_AllowedForTheNextPendingPlan(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "researching the archives"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanSeekAnswers, PreparationNotes: &notes})
+	require.NotNil(t, plan.RowNumber)
+	h.jumpToRow(*plan.RowNumber)
+	h.assertWaitees("next pending", model.RowStatePlanPending, h.tg.Players[h.preparerIdxFor(plan.ID)].ID)
+
+	h.resolve(plan.ID) // asserts 200
+	h.requirePlanStatus(plan.ID, model.PlanResolving)
+}
+
 // Plans resolve in row order: a later plan cannot jump the queue.
 func TestResolvePlan_RefusedOutOfOrder(t *testing.T) {
 	h := newPlanLifecycle(t, 2)
