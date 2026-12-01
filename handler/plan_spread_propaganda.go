@@ -151,6 +151,10 @@ func spCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		resData := loadResolutionData(plan.ResolutionData)
+		if spCounterWaitsOnParent(ctx, deps.Q, &resData) {
+			respondErr(w, http.StatusConflict, spCounterWaitMsg)
+			return
+		}
 		difficulty, err := spHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute difficulty", err)
@@ -332,9 +336,8 @@ func (spHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	resData := loadPlanResolutionData(plan)
 	// A counter-propaganda step in flight (this plan's own, or its child's) names
-	// the interferer AND whoever must move a parent step still owed: everyone who
-	// can act is named, since push follows this set and the row stalls on any of
-	// them being missed.
+	// the interferer alone, once the parent owes no step of its own: it comes
+	// after the preparer's other mar steps (spCounterWaitees).
 	if ids := spCounterWaitees(ctx, q, plan, &resData); len(ids) > 0 {
 		return model.RowState{Kind: model.RowStateAwaitCounterPropaganda, ActingPlayerIDs: ids}, true
 	}
@@ -1058,6 +1061,11 @@ func spCounterAwaitsInterferer(
 	return true
 }
 
+// spCounterWaitMsg is the 409 for a counter-propaganda cast or decline made while
+// the preparer's own plan still owes a step.
+const spCounterWaitMsg = "counter-propaganda comes after the preparer's other steps: " +
+	"wait until they have finished them"
+
 // spDeclineCounterHandler handles POST /api/plans/:planId/sp-decline-counter.
 //
 // The top interferer, handed a counter-propaganda plan by the preparer's mar,
@@ -1081,6 +1089,10 @@ func spDeclineCounterHandler(deps *PlanDeps) http.HandlerFunc {
 		resData := loadResolutionData(plan.ResolutionData)
 		if !spCounterAwaitsInterferer(ctx, deps.Q, plan, &resData) {
 			respondErr(w, http.StatusConflict, "there is no counter-propaganda to decline")
+			return
+		}
+		if spCounterWaitsOnParent(ctx, deps.Q, &resData) {
+			respondErr(w, http.StatusConflict, spCounterWaitMsg)
 			return
 		}
 		resData.EnsureSpreadPropaganda().CounterDeclined = true
@@ -1124,46 +1136,61 @@ func spOwedStepActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, re
 	return plan.PreparerID
 }
 
+// spCounterParent loads the parent of a counter-propaganda plan (mar option d)
+// and its resolution data. nil when plan is not a counter or the parent is gone.
+func spCounterParent(
+	ctx context.Context, q *dbgen.Queries, resData *ResolutionData,
+) (*dbgen.Plan, *ResolutionData) {
+	sp := resData.SpreadPropaganda
+	if sp == nil || sp.OriginalPlanID == nil {
+		return nil, nil
+	}
+	pp, err := q.GetPlanByID(ctx, *sp.OriginalPlanID)
+	if err != nil {
+		return nil, nil
+	}
+	pd := loadPlanResolutionData(&pp)
+	return &pp, &pd
+}
+
+// spCounterWaitsOnParent reports whether a counter-propaganda plan must still
+// wait because the preparer's own plan owes a step (artifact, give_peer,
+// break_self). Counter-propaganda comes after the preparer's other mar steps
+// (RULINGS, Spread Propaganda; the game waits on one step at a time), so the
+// interferer's cast and decline are refused until the parent has performed or
+// forfeited them all. The parent exists from the commit but its picks come first.
+func spCounterWaitsOnParent(ctx context.Context, q *dbgen.Queries, resData *ResolutionData) bool {
+	parent, parentData := spCounterParent(ctx, q, resData)
+	return parent != nil && spOwedStepActor(ctx, q, parent, parentData) != 0
+}
+
 // spCounterWaitees names who the table waits on while a counter-propaganda plan
-// sits at its pre-roll step: the interferer (cast or decline) and, when the
-// parent still owes a step, whoever performs it. It is computed the same way from
-// either plan of the pair. nil when no counter-propaganda step is waiting.
+// sits at its pre-roll step: the interferer alone (cast or decline), and only once
+// the parent owes no step of its own. While it does, the counter is not open and
+// nil comes back, so the parent's own waitees name whoever performs its step. It is
+// computed the same way from either plan of the pair. nil when no
+// counter-propaganda step is waiting.
 func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData) []int64 {
 	sp := resData.SpreadPropaganda
 	if sp == nil {
 		return nil
 	}
-	var interferer int64
-	var parent *dbgen.Plan
-	var parentData *ResolutionData
 	switch {
 	case spCounterAwaitsInterferer(ctx, q, plan, resData):
-		interferer = plan.PreparerID
-		if sp.OriginalPlanID != nil {
-			if pp, err := q.GetPlanByID(ctx, *sp.OriginalPlanID); err == nil {
-				pd := loadPlanResolutionData(&pp)
-				parent, parentData = &pp, &pd
-			}
+		if spCounterWaitsOnParent(ctx, q, resData) {
+			return nil
 		}
+		return []int64{plan.PreparerID}
 	case sp.RecursivePlanID != nil:
 		child, err := q.GetPlanByID(ctx, *sp.RecursivePlanID)
 		if err != nil {
 			return nil
 		}
 		cd := loadPlanResolutionData(&child)
-		if !spCounterAwaitsInterferer(ctx, q, &child, &cd) {
+		if !spCounterAwaitsInterferer(ctx, q, &child, &cd) || spCounterWaitsOnParent(ctx, q, &cd) {
 			return nil
 		}
-		interferer = child.PreparerID
-		parent, parentData = plan, resData
-	default:
-		return nil
+		return []int64{child.PreparerID}
 	}
-	ids := []int64{interferer}
-	if parent != nil {
-		if actor := spOwedStepActor(ctx, q, parent, parentData); actor != 0 && actor != interferer {
-			ids = append(ids, actor)
-		}
-	}
-	return ids
+	return nil
 }

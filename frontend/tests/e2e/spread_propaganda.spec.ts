@@ -521,18 +521,29 @@ test('counter-propaganda: the option names the top interferer and shows the tall
 	await expect(bob.page.getByRole('button', { name: 'More The top interferer may spread' })).toBeDisabled();
 });
 
-test('counter-propaganda: the interferer, with the parent still owing a step, can state a message the table reads first', async ({ browser }) => {
+test('counter-propaganda: it waits for the parent\'s steps, then the interferer states a message the table reads first', async ({ browser }) => {
 	const t = await setUp(browser);
 	await openTables(t);
 	const childID = await marWithBobInterfering(t, ['give_peer', 'counter_prop']);
 	const { alice, bob } = t;
 
-	// The parent still owes alice's give_peer, so it stays open — and bob, who owes the
-	// counter step, is shown ITS form, while alice keeps the parent's panel.
+	// The game waits on one step at a time: alice's give_peer is first, so bob is shown the
+	// parent's panel, waiting on her, and is refused the counter step if he tries it early.
+	await expect(alice.page.getByText('hand it to another player')).toBeVisible({ timeout: 10_000 });
+	await expectHeading(bob.page, 'Waiting on alice. Give up a peer');
+	await expect(bob.page.getByText('Answer with propaganda of your own')).toHaveCount(0);
+	const early = await bob.ctx.request.post(`/api/plans/${childID}/sp-cast-roll`, { data: { narration: 'too early' } });
+	expect(early.status()).toBe(409);
+	expect(await early.text()).toContain("comes after the preparer's other steps");
+
+	// Alice hands the peer over; the counter opens, and bob, who owes it, is shown ITS form.
+	const step = alice.page.locator('.plan-form', { hasText: 'A peer leaves your retinue' });
+	await step.getByRole('checkbox').first().click();
+	await step.getByRole('button', { name: 'bob' }).click();
+	await step.getByRole('button', { name: 'Give up peer' }).click();
 	await expect(bob.page.getByText('Answer with propaganda of your own')).toBeVisible({ timeout: 10_000 });
 	await expect(bob.page.getByRole('button', { name: 'Decline: spread nothing' })).toBeVisible();
-	await expect(alice.page.getByText('Answer with propaganda of your own')).toHaveCount(0);
-	await expect(alice.page.getByText('hand it to another player')).toBeVisible();
+	await expectHeading(alice.page, 'Waiting on bob. Counter-propaganda');
 
 	// No roll for the child until bob speaks; once he does, the message is on the record.
 	const MESSAGE = 'The crown starves its own people.';
