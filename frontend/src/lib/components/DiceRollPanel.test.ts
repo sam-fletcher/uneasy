@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { rollDraft } from '$lib/rollDraft.svelte';
 import DiceRollPanel from './DiceRollPanel.svelte';
 import type { DiceRollDie, RollIntent, RollParticipant } from '$lib/api';
 import { aHeading } from '$lib/stepHeadingTestKit';
@@ -95,7 +96,7 @@ import { join } from 'node:path';
 type Stage = 'decide_vote' | 'voting' | 'leverage' | 'resolved';
 
 function panel(
-	over: { stage?: Stage; currentPlayerID?: number; dice?: DiceRollDie[]; participants?: RollParticipant[]; outcome?: 'make' | 'mar' | null; heading?: StepHeading | null; heldDecisions?: string[] } = {},
+	over: { stage?: Stage; currentPlayerID?: number; dice?: DiceRollDie[]; participants?: RollParticipant[]; outcome?: 'make' | 'mar' | null; heading?: StepHeading | null; heldDecisions?: string[]; assets?: unknown[] } = {},
 ): string {
 	const { body } = render(DiceRollPanel, {
 		props: {
@@ -109,7 +110,7 @@ function panel(
 			votes: [],
 			participants: over.participants ?? [participant(ACTOR, null), participant(1, null), participant(3, null)],
 			bankedDice: [],
-			assets: [],
+			assets: (over.assets ?? []) as never,
 			currentPlayerID: over.currentPlayerID ?? 1,
 			players,
 			heading: over.heading ?? null,
@@ -219,6 +220,21 @@ describe('DiceRollPanel as a step', () => {
 		const html = panel();
 		expect(html).toMatch(/class="plain-list roster[^"]*"/);
 		expect(html).not.toContain('class="chip" style');
+	});
+});
+
+describe('DiceRollPanel: the notice naming the assets a draft will leverage', () => {
+	it('draws each asset italic, joined as a list', () => {
+		const mine = (id: number, name: string) =>
+			({ id, name, owner_id: 1, asset_type: 'resource', is_leveraged: false, is_destroyed: false, is_main_character: false });
+		rollDraft.begin(9);
+		rollDraft.assetIds = new Set([70, 71]);
+		try {
+			const html = panel({ currentPlayerID: 1, assets: [mine(70, 'Lady Merrow'), mine(71, 'The Old Mill')] });
+			expect(html).toMatch(/<em class="asset-name">Lady Merrow<\/em> and <em class="asset-name">The Old Mill<\/em> will be leveraged/);
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 });
 

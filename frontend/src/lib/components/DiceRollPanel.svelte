@@ -41,7 +41,7 @@
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import { playerSlot } from '$lib/slotText';
+	import { assetSlot, playerSlot } from '$lib/slotText';
 	import { playerName } from './plans/shared';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
@@ -354,8 +354,9 @@
 	});
 
 	// What the draft will spend, in a notice: leveraging an asset is a cost.
-	const draftedAssetNames = $derived(
-		visibleAssets.filter(a => draftAssetIds.has(a.id)).map(a => a.name)
+	// Asset slots, so the notice draws each name italic (lib/slotText.ts).
+	const draftedAssetSlots = $derived(
+		visibleAssets.filter(a => draftAssetIds.has(a.id)).map(a => assetSlot(a.id))
 	);
 	const joinNames = (names: string[]) =>
 		names.length <= 1 ? (names[0] ?? '')
@@ -591,8 +592,8 @@
 
 				<!-- What the pick will cost. Leveraging an asset turns it, so it is
 				     said before the button that commits it. -->
-				{#if draftedAssetNames.length > 0}
-					<Notice tone="warning">{joinNames(draftedAssetNames)} will be leveraged.</Notice>
+				{#if draftedAssetSlots.length > 0}
+					<Notice tone="warning"><SlotText text={joinNames(draftedAssetSlots)} {players} {assets} /> will be leveraged.</Notice>
 				{/if}
 				{#if draftBankedIds.size > 0}
 					<Notice tone="warning">
