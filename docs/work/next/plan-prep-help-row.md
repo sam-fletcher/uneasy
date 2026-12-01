@@ -30,7 +30,7 @@ after: next/rankings-sheet.md
   > Tap [the podium glyph, inline] at the top right to see how the ranks will change.
   >
   > *(a legend, no heading, smaller and secondary)*
-  > ↑ You'll gain a rank (two arrows: more than one)
+  > ↑ You'll gain a rank
   > ↓ You're already losing a rank, and this plan won't help
   > = You'll keep the rank you'd otherwise lose
 
