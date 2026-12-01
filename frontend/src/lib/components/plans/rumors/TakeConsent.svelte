@@ -8,7 +8,7 @@
 	import { respondTakeConsent, type Plan } from '$lib/api';
 	import type { TakeConsentRequest } from '$lib/plans/resolutionData/spread_rumors';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import { playerName, assetName, planActors } from '../shared';
+	import { assetName, planActors } from '../shared';
 	import type { PlanContext } from '../types';
 	import { countIn, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
@@ -102,15 +102,14 @@
 			</button>
 		</div>
 		<EndsNote
-			show={countIn(pendingConsent.choices, 'break_target') === 0 && countIn(pendingConsent.choices, 'hide_source') === 0}
-			text="If you agree, that is the last step: Spread Rumors resolves. If you disagree, {playerName(players, pendingConsent.requested_by)} picks again." />
+			show={countIn(pendingConsent.choices, 'break_target') === 0 && countIn(pendingConsent.choices, 'hide_source') === 0}>
+			If you agree, that is the last step: Spread Rumors resolves. If you disagree, <PlayerName {players} id={pendingConsent.requested_by} /> picks again.
+		</EndsNote>
 	</div>
 {:else}
 	<p class="ft-prompt muted">
 		Asking <PlayerName {players} id={pendingConsent.victim_id} /> to give up
-		{pendingConsent.asset_ids.length === 1
-			? assetName(assets, pendingConsent.asset_ids[0])
-			: `${pendingConsent.asset_ids.length} assets`}.
+		{#if pendingConsent.asset_ids.length === 1}<AssetName {assets} id={pendingConsent.asset_ids[0]} />{:else}{pendingConsent.asset_ids.length} assets{/if}.
 	</p>
 {/if}
 

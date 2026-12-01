@@ -490,9 +490,11 @@ an asset takes one of three shapes, never a plain name: a **snippet** where the 
 `CardPicker`'s `emptyMessage`, `EndsNote`'s children); the **ids** passed down so the component draws
 the name (`CardPicker`'s `showOwner`, `DelayThresholdNote`, `SimultaneousRevealInput`'s `players`,
 `WarNameText`); or a **slot** in wording that is built away from the markup in a `.ts` file
-(`{target}`, `{host}`, `{p12}`), drawn by `<SlotText>` (`lib/slotText.ts`). An `aria-label` stays a
-plain string, since assistive tech reads text, not colour; build it with `playerName()`. A few names
-inside strings are still plain; the tracker's `inline-text-names-in-strings` lists them.
+(`{target}`, `{host}`, `{p12}` for a player, `{a7}` for an asset, which comes out italic), drawn by
+`<SlotText>` (`lib/slotText.ts`; the War join choices, the difficulty reasons, the roll's headline and
+Spread Rumors' option lines use it). An `aria-label` stays a plain string, since assistive tech reads
+text, not colour; build it with `playerName()`, or `plainSlots()` from a slot text. In a **chip**, wrap a
+label that mixes words and a name in one `<span>`, as "Inline text" says.
 
 ## Layout widths
 

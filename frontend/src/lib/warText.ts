@@ -11,6 +11,7 @@ import type { Plan, Player, WarStateResponse } from '$lib/api';
 import type { BattleSubmission } from '$lib/components/plans/war/BattleCostForm.svelte';
 import { parseMakeWarData } from '$lib/plans/resolutionData/make_war';
 import { playerName } from '$lib/components/plans/shared';
+import { playerSlot } from '$lib/slotText';
 
 export interface WarLeaders {
 	/** Side 1: whoever declared the war. */
@@ -48,6 +49,14 @@ export function warName(plan: Plan, players: Player[]): string {
 /** The leader of a side: side 1 is the declarer, side 2 the first enemy named. */
 export function sideLeader(side: 1 | 2, leaders: WarLeaders): string {
 	return side === 1 ? leaders.declarer : (leaders.enemy ?? 'the enemy');
+}
+
+/** The same leader as a slot (`{p12}`), for wording a panel draws with <SlotText> so the name
+ *  takes its player's colour. A side with no named enemy reads "the enemy", which is no slot. */
+export function sideLeaderSlot(side: 1 | 2, plan: Plan): string {
+	const parties = warParties(plan);
+	const id = side === 1 ? parties.declarerID : parties.enemyID;
+	return id == null ? 'the enemy' : playerSlot(id);
 }
 
 /** Where the war stands, in one or two words, for the band. */
@@ -116,11 +125,11 @@ export interface JoinChoice {
 	id: JoinChoiceID;
 	/** The side joined, or null for staying out. */
 	side: 1 | 2 | null;
-	/** The chip: "Join otto". */
+	/** The chip: "Join otto". Slot text (lib/slotText.ts): draw it with <SlotText>. */
 	label: string;
-	/** The main button once this is picked: "Join otto’s side". */
+	/** The main button once this is picked: "Join otto’s side". Slot text. */
 	button: string;
-	/** What it costs, shown under the chips once this one is picked. */
+	/** What it costs, shown under the chips once this one is picked. Slot text. */
 	cost: string;
 }
 
@@ -135,16 +144,12 @@ export interface JoinChoice {
 export function joinChoices(
 	war: WarStateResponse,
 	plan: Plan,
-	players: Player[],
 	begun: boolean,
 ): JoinChoice[] {
-	const leaders = warLeaders(plan, players);
 	const sides: (1 | 2)[] = [1, 2];
 	const joins = sides.map<JoinChoice>(side => {
-		const leader = sideLeader(side, leaders);
-		const against = nameList(
-			joinOpponents(war, side).map(id => playerName(players, id)),
-		);
+		const leader = sideLeaderSlot(side, plan);
+		const against = nameList(joinOpponents(war, side).map(playerSlot));
 		const after = 'Then you pay the cost of battle each time the record advances, until the war ends.';
 		let cost: string;
 		if (!begun) {

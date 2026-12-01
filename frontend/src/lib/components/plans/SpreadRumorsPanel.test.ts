@@ -11,14 +11,14 @@ import type { PlanContext } from './types';
 const asset = (id: number, owner_id: number, name: string, is_main_character = false) =>
 	({ id, owner_id, name, is_main_character, is_destroyed: false, is_leveraged: false }) as never;
 
-function renderAsPreparer(): string {
+function renderAsPreparer(currentPlayerID = 1, choices = ['take_asset', 'break_target', 'leverage_target']): string {
 	const resolution = {
 		spread_rumors: {
 			pre_roll_done: true,
 			rumor_text: 'A debt was never paid.',
 			counter_rumor_text: 'The Duke hides a bastard.',
 			pending_take_consent: {
-				choices: ['take_asset', 'break_target', 'leverage_target'],
+				choices,
 				result: 'mar', asset_ids: [3], victim_id: 1, requested_by: 2,
 			},
 		},
@@ -34,7 +34,7 @@ function renderAsPreparer(): string {
 			asset(20, 2, 'Target Artifact'),
 		],
 		players: [{ id: 1, display_name: 'ravi' }, { id: 2, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID: 1, focusPlayerID: null, isFocusPlayer: false,
+		rankings: [], currentPlayerID, focusPlayerID: null, isFocusPlayer: false,
 		rollActive: false, rollOutcome: 'mar', activeRoll: null,
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
@@ -95,7 +95,7 @@ describe('SpreadRumorsPanel mar after a zero-pick commit', () => {
 // any other asset as hard as the preparer's own esteem RANK. The two run opposite ways,
 // which is what the number alone could not tell a player.
 describe('SpreadRumorsPanel difficulty, before the dice', () => {
-	const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 	function renderPreRoll(opts: {
 		seat: number; targetIsMainCharacter: boolean; outcome?: 'make' | 'mar' | null;
@@ -152,5 +152,40 @@ describe('SpreadRumorsPanel difficulty, before the dice', () => {
 
 	it('is gone once the dice have landed', () => {
 		expect(textOf(renderPreRoll({ seat: 3, targetIsMainCharacter: true, outcome: 'make' }))).not.toContain('1 easy');
+	});
+});
+
+// The names in the options' wording (the picker, the "What can happen?" tab, the take's consent
+// screen) used to be built into strings, so they came out plain. They are slots now, drawn by
+// <SlotText>: a player in their colour, an asset italic.
+describe('SpreadRumorsPanel names in its option wording', () => {
+	const words = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const playerSpan = (name: string) =>
+		new RegExp(`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</span>`);
+	const assetSpan = (name: string) =>
+		new RegExp(`<em class="asset-name"[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</em>`);
+
+	it('the picker draws the preparer in their colour and the main character italic, as the counter-rumor\'s author', () => {
+		const html = renderZeroPick(false);
+		expect(html).toMatch(playerSpan('ravi'));
+		expect(html).toMatch(assetSpan('Preparer Main'));
+		expect(words(html)).toContain('Break Preparer Main — tear one of its marginalia');
+		expect(words(html)).toContain('Take an asset from ravi — they must consent');
+		// No slot token reaches the screen, and the buttons' accessible names stay plain words.
+		expect(html).not.toMatch(/\{[pa]\d+\}/);
+		expect(html).toContain('aria-label="Fewer Break Preparer Main — tear one of its marginalia"');
+	});
+
+	it('someone waiting on a take sees the victim in their colour and the asset italic', () => {
+		const html = renderAsPreparer(2);
+		expect(html).toMatch(playerSpan('ravi'));
+		expect(html).toMatch(assetSpan('Preparer Artifact'));
+		expect(words(html)).toContain('Asking ravi to give up Preparer Artifact.');
+	});
+
+	it('the victim\'s consent line names the asker in their colour, inside its note', () => {
+		const html = renderAsPreparer(1, ['take_asset']);
+		expect(words(html)).toContain('If you disagree, sol picks again.');
+		expect(html).toMatch(playerSpan('sol'));
 	});
 });

@@ -25,7 +25,8 @@
 	import WarBands from '$lib/components/plans/war/WarBands.svelte';
 	import WarName from '$lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '$lib/components/plans/types';
-	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions, playerName } from '$lib/components/plans/shared';
+	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '$lib/components/plans/shared';
+	import { playerSlot } from '$lib/slotText';
 	import {
 		refreshAssets,
 		listWars,
@@ -59,7 +60,6 @@
 		 * first snapshot fetch; treated as a "still loading" state by the
 		 * render chain below. See model/row_state.go for the type. */
 		rowState: RowState | null;
-		playerNameMap: Map<number, string>;
 		/** Active (unresolved) dice roll, or null if none. */
 		activeRoll: DiceRoll | null;
 		activeRollDice: DiceRollDie[];
@@ -111,7 +111,6 @@
 		currentPlayerID,
 		recordRows = $bindable(),
 		rowState,
-		playerNameMap,
 		activeRoll = $bindable(),
 		activeRollDice = $bindable(),
 		activeRollVotes = $bindable(),
@@ -338,7 +337,8 @@
 		if (planID == null || activeRoll?.outcome != null) return [];
 		const targetPlan = plans.find(p => p.id === planID);
 		if (!targetPlan) return [];
-		const preparer = playerName(players, targetPlan.preparer_id);
+		// Slot text: the roll panel draws the name in the player's colour (lib/slotText.ts).
+		const preparer = playerSlot(targetPlan.preparer_id);
 		return heldRollDecisions(targetPlan, plans, currentPlayerID).map(option =>
 			option === 'control_leverage'
 				? `how many of ${preparer}’s assets go onto the roll`
@@ -421,7 +421,6 @@
 			{assets}
 			{currentPlayerID}
 			{players}
-			{playerNameMap}
 			{actorLeverageBlocked}
 			{heldDecisions}
 			heading={planHeading}
@@ -479,7 +478,6 @@
 					{players}
 					{currentPlayerID}
 					actingPlayerIDs={mcActingIDs}
-					{playerNameMap}
 				/>
 			{:else if warGateTakeover}
 				<!-- ── War-gate takeover ─────────────────────────────────────

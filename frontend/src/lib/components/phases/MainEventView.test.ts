@@ -31,7 +31,6 @@ function view(rowState: RowState | null, currentPlayerID: number | null = 2, pla
 		props: {
 			game, players, rankings: [], laws: [], rumors: [], assets: [],
 			currentPlayerID, recordRows: [], rowState,
-			playerNameMap: new Map([[1, 'alice'], [2, 'bob']]),
 			activeRoll: null, activeRollDice: [], activeRollVotes: [], activeRollParticipants: [],
 			bankedDice: [], plans, planTokens: [],
 			onPlansChanged: () => {}, waitingOn: { waitees: [] },

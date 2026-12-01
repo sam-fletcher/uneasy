@@ -25,6 +25,7 @@
 	import AssetCreationForm from '$lib/components/AssetCreationForm.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
+	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
 	import EndsNote from '$lib/components/plans/shared/EndsNote.svelte';
 
 	interface Props {
@@ -34,10 +35,9 @@
 		currentPlayerID: number | null;
 		/** Players who still owe a replacement choice (server-authoritative). */
 		actingPlayerIDs: number[];
-		playerNameMap: Map<number, string>;
 	}
 
-	let { gameID, assets, players, currentPlayerID, actingPlayerIDs, playerNameMap }: Props = $props();
+	let { gameID, assets, players, currentPlayerID, actingPlayerIDs }: Props = $props();
 
 	const amActing = $derived(currentPlayerID != null && actingPlayerIDs.includes(currentPlayerID));
 
@@ -49,11 +49,7 @@
 		),
 	);
 
-	const otherWaiters = $derived(
-		actingPlayerIDs
-			.filter((id) => id !== currentPlayerID)
-			.map((id) => playerNameMap.get(id) ?? `Player ${id}`),
-	);
+	const otherWaiters = $derived(actingPlayerIDs.filter((id) => id !== currentPlayerID));
 
 	let busy = $state(false);
 	let err = $state<string | null>(null);
@@ -148,7 +144,7 @@
 		{#if err}<ErrorText message={err} />{/if}
 	{:else}
 		<p class="lede">
-			{otherWaiters.length > 0 ? otherWaiters.join(', ') : 'A player'} lost
+			{#if otherWaiters.length > 0}<PlayerNames {players} ids={otherWaiters} />{:else}A player{/if} lost
 			{otherWaiters.length > 1 ? 'their main characters' : 'their main character'} and must
 			choose {otherWaiters.length > 1 ? 'replacements' : 'a replacement'} before play
 			goes on. The log says what happened.

@@ -27,7 +27,7 @@
 	const view = $derived(planDifficulty(
 		plan,
 		{
-			plans: ctx.plans, assets: ctx.assets, players: ctx.players,
+			plans: ctx.plans, assets: ctx.assets,
 			rankings: ctx.rankings, activeRoll: ctx.activeRoll,
 		},
 		{ invokedCount },
@@ -36,6 +36,6 @@
 
 {#if view}
 	<div class="choices-section">
-		<DifficultyMeter {headline} value={view.value} floor={view.floor} reason={view.reason} />
+		<DifficultyMeter {headline} value={view.value} floor={view.floor} reason={view.reason} players={ctx.players} />
 	</div>
 {/if}

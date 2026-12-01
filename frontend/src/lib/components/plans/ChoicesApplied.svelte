@@ -10,6 +10,9 @@
 	/** `summary` is a viewer-neutral wording for options whose `label` speaks to
 	 * the picker in the second person ("Hide yourself…"): this list is shown to
 	 * everyone, including players who didn't make the pick. */
+	import type { Asset, Player } from '$lib/api';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
+
 	interface Option { key: string; label: string; summary?: string }
 	interface Props {
 		/** The applied choice keys (resolution_data.make_mar_choices → option). */
@@ -18,8 +21,12 @@
 		options: readonly Option[];
 		/** Heading above the list. */
 		label?: string;
+		/** With these, a `{p12}` / `{a7}` slot in an option's wording is drawn as that player or
+		 *  asset (lib/slotText.ts); without them the text is shown as written. */
+		players?: Player[];
+		assets?: Pick<Asset, 'id' | 'name'>[];
 	}
-	let { choices, options, label = 'Choices applied:' }: Props = $props();
+	let { choices, options, label = 'Choices applied:', players = [], assets = [] }: Props = $props();
 
 	const applied = $derived(
 		options
@@ -33,7 +40,7 @@
 		<p class="choices-summary-label">{label}</p>
 		<ul class="choices-summary-list">
 			{#each applied as entry}
-				<li>{entry.label} × {entry.count}</li>
+				<li><SlotText text={entry.label} {players} {assets} /> × {entry.count}</li>
 			{/each}
 		</ul>
 	</div>

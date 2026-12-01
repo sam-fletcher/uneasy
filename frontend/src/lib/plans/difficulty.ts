@@ -13,8 +13,9 @@
 // character, and how many artifacts have been invoked are on every client. No
 // secret reaches this, so a watcher's meter is the actor's.
 
-import type { Asset, DiceRoll, Plan, Player, Ranking, RankingCategory } from '$lib/api';
-import { choicesCommitted, parseResolutionData, playerName, PLAN_SHORT } from '$lib/components/plans/shared';
+import type { Asset, DiceRoll, Plan, Ranking, RankingCategory } from '$lib/api';
+import { choicesCommitted, parseResolutionData, PLAN_SHORT } from '$lib/components/plans/shared';
+import { playerSlot } from '$lib/slotText';
 import { parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
 
 /** A difficulty is between 1 and 6, whatever the arithmetic says
@@ -32,7 +33,8 @@ export interface DifficultyView {
 	 *  `value` is what the table chose to add (artifacts invoked, peers introduced,
 	 *  a power gap). Equal to `value` for a plan that adds nothing. */
 	floor: number;
-	/** Viewer-neutral: it names players, never "you", because everyone reads it. */
+	/** Viewer-neutral: it names players, never "you", because everyone reads it. The names are
+	 *  slots (`{p12}`, lib/slotText.ts): draw it with <SlotText> so each takes its player's colour. */
 	reason: string;
 }
 
@@ -40,7 +42,6 @@ export interface DifficultyView {
 export interface DifficultyEnv {
 	plans: Plan[];
 	assets: Asset[];
-	players: Player[];
 	rankings: Ranking[];
 	/** The table's open roll, if any. Used only when it belongs to the plan asked about. */
 	activeRoll: DiceRoll | null;
@@ -51,6 +52,9 @@ export interface DifficultyOpts {
 	 *  committed. Without it the plan's own invoked artifacts are counted. */
 	invokedCount?: number;
 }
+
+/** A player as a slot; a player the plan doesn't name reads as plain words. */
+const who = (id: number | null): string => (id == null ? 'a player' : playerSlot(id));
 
 function rankOf(rankings: Ranking[], category: RankingCategory, playerID: number | null): number | null {
 	if (playerID == null) return null;
@@ -65,12 +69,12 @@ const statusOf = (rank: number): number => MAX_DIFFICULTY - rank;
  *  the top: a first-time player reads "rank 3" as a high number, so it is said. */
 const LOWER_IS_BETTER = 'a lower rank is better';
 
-/** "ada's rank on the knowledge track: 2 (a lower rank is better)." */
+/** "{p1}’s rank on the knowledge track: 2 (a lower rank is better)." */
 function rankReason(name: string, category: RankingCategory, rank: number): string {
 	return `The difficulty is ${name}’s rank on the ${category} track: ${rank} (${LOWER_IS_BETTER}).`;
 }
 
-/** "bea's status on the power track: 6 minus rank 2 is 4." */
+/** "{p2}’s status on the power track: 6 minus rank 2 is 4." */
 function statusReason(name: string, category: RankingCategory, rank: number): string {
 	return `The difficulty is ${name}’s status on the ${category} track: ${MAX_DIFFICULTY} minus rank ${rank} is ${statusOf(rank)}.`;
 }
@@ -79,8 +83,8 @@ function statusReason(name: string, category: RankingCategory, rank: number): st
  *  worked out (a rank not loaded, an asset not on the board), and for the two plans
  *  that never roll. */
 function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): DifficultyView | null {
-	const { players, rankings } = env;
-	const preparer = playerName(players, plan.preparer_id);
+	const { rankings } = env;
+	const preparer = who(plan.preparer_id);
 
 	switch (plan.plan_type) {
 		case 'seek_answers':
@@ -100,7 +104,7 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 			const rank = rankOf(rankings, category, plan.target_player_id);
 			if (rank == null) return null;
 			const value = clamp(statusOf(rank));
-			return { value, floor: value, reason: statusReason(playerName(players, plan.target_player_id), category, rank) };
+			return { value, floor: value, reason: statusReason(who(plan.target_player_id), category, rank) };
 		}
 
 		case 'host_festivity': {
@@ -117,7 +121,7 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 				const rank = rankOf(rankings, 'esteem', target.owner_id);
 				if (rank == null) return null;
 				const value = clamp(statusOf(rank));
-				const owner = playerName(players, target.owner_id);
+				const owner = who(target.owner_id);
 				return {
 					value, floor: value,
 					reason: `The rumor targets ${owner}’s main character, so the difficulty is ${owner}’s status on the esteem track: ${MAX_DIFFICULTY} minus rank ${rank} is ${statusOf(rank)}.`,
@@ -187,8 +191,8 @@ function demandFormula(plan: Plan, env: DifficultyEnv): DifficultyView | null {
 	const value = clamp(raw);
 
 	const targetName = PLAN_SHORT[target.plan_type] ?? target.plan_type;
-	const demander = playerName(env.players, plan.preparer_id);
-	const targetPlayer = playerName(env.players, target.preparer_id);
+	const demander = who(plan.preparer_id);
+	const targetPlayer = who(target.preparer_id);
 
 	const parts: string[] = [];
 	parts.push(own == null

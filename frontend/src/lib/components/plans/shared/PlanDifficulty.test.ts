@@ -19,7 +19,7 @@ const plan = (over: Record<string, unknown> = {}) => ({
 	resolution_data: null, ...over,
 }) as never;
 
-const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('PlanDifficulty', () => {
 	it('draws the number and where it came from, to a viewer who is not the preparer', () => {
@@ -28,6 +28,11 @@ describe('PlanDifficulty', () => {
 		expect(t).toContain('ada’s rank on the knowledge track: 3');
 		expect(t).toContain('1 easy');
 		expect(t).toContain('6 hard');
+	});
+
+	it('draws the player it names in their colour, so the reason reads like any other line naming them', () => {
+		const html = render(PlanDifficulty, { props: { plan: plan(), ctx: ctx() } }).body;
+		expect(html).toMatch(/<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)*ada/);
 	});
 
 	it('names no viewer: nothing in it says "you" or "your"', () => {

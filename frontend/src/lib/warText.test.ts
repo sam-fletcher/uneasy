@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan, Player, WarStateResponse } from '$lib/api';
 import {
-	joinChoices, joinClosedLine, joinOpponents, joinPaymentsClash, nameList, sideLeader, warLede, warLeaders, warName, warStatusWord,
+	joinChoices, joinClosedLine, joinOpponents, joinPaymentsClash, nameList, sideLeader, sideLeaderSlot, warLede, warLeaders, warName, warStatusWord,
 } from './warText';
 
 // The war band and the war's panel say the same few things in many places, so
@@ -57,6 +57,12 @@ describe('the sides are named after their leaders', () => {
 		const l = warLeaders(plan(), players);
 		expect(sideLeader(1, l)).toBe('otto');
 		expect(sideLeader(2, l)).toBe('Wren');
+	});
+
+	it('as slots for a panel that draws the names: {p<id>}, or plain words when no enemy was named', () => {
+		expect(sideLeaderSlot(1, plan())).toBe('{p1}');
+		expect(sideLeaderSlot(2, plan())).toBe('{p2}');
+		expect(sideLeaderSlot(2, plan({ resolution_data: null }))).toBe('the enemy');
 	});
 });
 
@@ -136,43 +142,43 @@ describe('payments that ask for the same thing twice', () => {
 describe('the three choices a bystander has', () => {
 	const w = war([part(1, 1), part(2, 2)]);
 
-	it('are named after the leaders, with a button that names the commitment', () => {
-		const c = joinChoices(w, plan(), players, true);
-		expect(c.map(x => x.label)).toEqual(['Join otto', 'Join Wren', 'Stay out']);
-		expect(c.map(x => x.button)).toEqual(['Join otto’s side', 'Join Wren’s side', 'Stay out']);
+	it('are named after the leaders (as slots the panel draws in their colours), with a button that names the commitment', () => {
+		const c = joinChoices(w, plan(), true);
+		expect(c.map(x => x.label)).toEqual(['Join {p1}', 'Join {p2}', 'Stay out']);
+		expect(c.map(x => x.button)).toEqual(['Join {p1}’s side', 'Join {p2}’s side', 'Stay out']);
 		expect(c.map(x => x.side)).toEqual([1, 2, null]);
 	});
 
 	it('never say "Side 1" or "Side 2"', () => {
-		for (const x of joinChoices(w, plan(), players, true)) {
+		for (const x of joinChoices(w, plan(), true)) {
 			expect(`${x.label} ${x.button} ${x.cost}`).not.toMatch(/Side \d/);
 		}
 	});
 
 	it('price joining as this row’s cost against the opponents already in, per side, once the war has begun', () => {
-		const [join1, join2] = joinChoices(w, plan(), players, true);
-		expect(join1.cost).toContain('Joining now is this row’s cost of battle, paid against each opponent: now Wren.');
-		expect(join2.cost).toContain('now otto.');
+		const [join1, join2] = joinChoices(w, plan(), true);
+		expect(join1.cost).toContain('Joining now is this row’s cost of battle, paid against each opponent: now {p2}.');
+		expect(join2.cost).toContain('now {p1}.');
 		for (const x of [join1, join2]) expect(x.cost).toContain('pay the cost of battle each time the record advances');
 	});
 
 	it('name every opponent when there are several, and skip one who has surrendered', () => {
 		const many = war([part(1, 1), part(2, 2), part(3, 2), part(4, 2, { surrendered_at_row: 5 })]);
-		expect(joinChoices(many, plan(), players, true)[0].cost).toContain('now Wren and Mira.');
+		expect(joinChoices(many, plan(), true)[0].cost).toContain('now {p2} and {p3}.');
 	});
 
 	it('say joining is free while the delay is still being voted', () => {
-		const [join1] = joinChoices(w, plan({ row_number: null }), players, false);
+		const [join1] = joinChoices(w, plan({ row_number: null }), false);
 		expect(join1.cost).toContain('free while the war’s delay is still being voted');
 		expect(join1.cost).not.toContain('cost of battle, paid');
 		// ...and once the vote has closed, a war that is only planned already charges.
-		const [planned] = joinChoices(w, plan({ status: 'pending', row_number: 7 }), players, true);
+		const [planned] = joinChoices(w, plan({ status: 'pending', row_number: 7 }), true);
 		expect(planned.cost).toContain('this row’s cost of battle');
 		expect(planned.cost).not.toContain('free');
 	});
 
 	it('say staying out is only a note, and that the war can still be joined', () => {
-		const stay = joinChoices(w, plan(), players, true)[2];
+		const stay = joinChoices(w, plan(), true)[2];
 		expect(stay.cost).toBe('Staying out tells the table you won’t join. You can still join later, while the war lasts.');
 	});
 });

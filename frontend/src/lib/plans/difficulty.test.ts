@@ -12,11 +12,9 @@ const ADA = 1;
 const BEA = 2;
 const CYR = 3;
 
-const players = [
-	{ id: ADA, display_name: 'ada' },
-	{ id: BEA, display_name: 'bea' },
-	{ id: CYR, display_name: 'cyr' },
-] as never;
+// The reasons name players as slots ({p1}), drawn in their colours by <SlotText>.
+const slot = (id: number) => `{p${id}}`;
+
 
 type Cat = 'power' | 'esteem' | 'knowledge';
 function ranks(entries: [Cat, number, number][]) {
@@ -32,7 +30,7 @@ function plan(over: Record<string, unknown> = {}) {
 }
 
 function env(over: Partial<DifficultyEnv> = {}): DifficultyEnv {
-	return { plans: [], assets: [], players, rankings: [], activeRoll: null, ...over };
+	return { plans: [], assets: [], rankings: [], activeRoll: null, ...over };
 }
 
 describe('planDifficulty: the plans whose difficulty is the preparer\'s rank', () => {
@@ -40,7 +38,7 @@ describe('planDifficulty: the plans whose difficulty is the preparer\'s rank', (
 		const v = planDifficulty(plan(), env({ rankings: ranks([['knowledge', ADA, 2]]) }));
 		expect(v).toMatchObject({ value: 2, floor: 2 });
 		expect(v?.reason).toContain('knowledge');
-		expect(v?.reason).toContain('ada');
+		expect(v?.reason).toContain(slot(ADA));
 	});
 
 	it('Spread Propaganda is the preparer\'s esteem rank', () => {
@@ -73,7 +71,7 @@ describe('planDifficulty: the plans whose difficulty is a status (6 minus rank)'
 		expect(planDifficulty(p, env({ rankings: ranks([['power', BEA, 2]]) }))).toMatchObject({ value: 4, floor: 4 });
 		expect(planDifficulty(p, env({ rankings: ranks([['power', BEA, 5]]) }))?.value).toBe(1);
 		const v = planDifficulty(p, env({ rankings: ranks([['power', BEA, 2]]) }));
-		expect(v?.reason).toContain('bea');
+		expect(v?.reason).toContain(slot(BEA));
 		expect(v?.reason).toContain('status');
 	});
 
@@ -97,14 +95,14 @@ describe('planDifficulty: Spread Rumors, in its two branches', () => {
 		const v = planDifficulty(plan({ plan_type: 'spread_rumors', target_asset_id: 50 }), env({ assets: [mc] as never, rankings: rk }));
 		expect(v).toMatchObject({ value: 4, floor: 4 });
 		expect(v?.reason).toContain('main character');
-		expect(v?.reason).toContain('bea');
+		expect(v?.reason).toContain(slot(BEA));
 	});
 
 	it('any other asset\'s difficulty is the preparer\'s own esteem rank', () => {
 		const v = planDifficulty(plan({ plan_type: 'spread_rumors', target_asset_id: 51 }), env({ assets: [other] as never, rankings: rk }));
 		expect(v).toMatchObject({ value: 3, floor: 3 });
 		expect(v?.reason).toContain('not a main character');
-		expect(v?.reason).toContain('ada');
+		expect(v?.reason).toContain(slot(ADA));
 	});
 
 	it('is nothing until the target asset is known', () => {
@@ -182,6 +180,7 @@ describe('planDifficulty: Make Demands, the target plan\'s own difficulty plus t
 		expect(v).toMatchObject({ value: 5, floor: 2 });
 		expect(v?.reason).toContain('Seek Answers');
 		expect(v?.reason).toContain('adds 3');
+		expect(v?.reason).toContain(`${slot(BEA)} outranks ${slot(ADA)}`);
 	});
 
 	it('adds nothing when the target player does not outrank the demander', () => {

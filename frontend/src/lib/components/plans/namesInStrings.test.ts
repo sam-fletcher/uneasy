@@ -5,7 +5,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Asset, Player } from '$lib/api';
 import { demandBuffet, DEMANDER_SLOT, TARGET_SLOT } from '$lib/plans/buffets';
-import { playerSlot, splitSlots } from '$lib/slotText';
+import { assetSlot, plainSlots, playerSlot, splitSlots } from '$lib/slotText';
 import CardPicker from './CardPicker.svelte';
 import DelayThresholdNote from './shared/DelayThresholdNote.svelte';
 import EndsNote from './shared/EndsNote.svelte';
@@ -48,6 +48,18 @@ describe('slots: a sentence kept as a string, its players drawn by <PlayerName>'
 		expect(clean(out)).toMatch(nameSpan('Wren'));
 		expect(clean(out)).toMatch(nameSpan('Mira'));
 		expect(words(out)).toBe('Choose how many of Wren’s assets, Mira.');
+	});
+
+	it('an asset slot is drawn italic, and plainSlots gives the same sentence as plain words', () => {
+		expect(splitSlots(`Break ${assetSlot(7)} for ${playerSlot(2)}`)).toEqual([
+			{ text: 'Break ' }, { assetID: 7 }, { text: ' for ' }, { playerID: 2 },
+		]);
+		const assets = [{ id: 7, name: 'Dame Orr' }];
+		const text = `Break ${assetSlot(7)} for ${playerSlot(2)}`;
+		const out = render(SlotText, { props: { text, players, assets } }).body;
+		expect(clean(out)).toContain('<em class="asset-name">Dame Orr</em>');
+		expect(clean(out)).toMatch(nameSpan('Wren'));
+		expect(plainSlots(text, { players, assets })).toBe('Break Dame Orr for Wren');
 	});
 
 	it('draws a slot nobody fills as the unknown player, not a made-up name', () => {
