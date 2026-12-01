@@ -21,18 +21,18 @@ describe('lockedTones', () => {
 		topic('Torture', 'avoid_detail'),
 	];
 
-	it('groups Never first, then Avoid detail, then Include', () => {
-		expect(TONE_ORDER).toEqual(['never', 'avoid_detail', 'include']);
+	it('groups Include first, then Avoid detail, then Never', () => {
+		expect(TONE_ORDER).toEqual(['include', 'avoid_detail', 'never']);
 		const { groups } = lockedTones(topics);
-		expect(groups.map((g) => g.label)).toEqual(['Never', 'Avoid detail', 'Include']);
+		expect(groups.map((g) => g.label)).toEqual(['Include', 'Avoid detail', 'Never']);
 	});
 
 	it('lists only topics someone set, in the order the server sent them', () => {
 		const { groups } = lockedTones(topics);
 		expect(groups.map((g) => g.topics.map((t) => t.topic))).toEqual([
-			['Harm to children'],
-			['Plague', 'Torture'],
 			['Betrayal', 'Poison'],
+			['Plague', 'Torture'],
+			['Harm to children'],
 		]);
 		// A topic nobody set is in no group.
 		expect(groups.flatMap((g) => g.topics).some((t) => t.status === 'default')).toBe(false);

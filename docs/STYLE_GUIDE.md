@@ -1383,7 +1383,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   they clear together.
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
-  Never, Avoid detail, Include (a swatch and a word each), with one line counting
+  Include, Avoid detail, Never (a swatch and a word each), with one line counting
   the rest (`$lib/toneGroups.ts`).
 
 ### Log marks
