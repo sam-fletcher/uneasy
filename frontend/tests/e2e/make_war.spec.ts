@@ -125,7 +125,11 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	// The two in the war reveal a face and owe nothing else; carol only watches.
 	await expect(alice.getByRole('button', { name: 'Submit' })).toBeVisible();
 	await expect(bob.getByRole('button', { name: 'Submit' })).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Submit' })).toHaveCount(0);
+	// Carol is not in the war: she sees alice's own ballot, greyed and empty (round 16), its buttons drawn
+	// and doing nothing; pressing one changes nothing for anyone.
+	await expect(carol.getByRole('button', { name: 'Submit', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await carol.getByRole('button', { name: 'Pick 2' }).click({ force: true });
+	await expect(carol.locator('[aria-pressed="true"]')).toHaveCount(0);
 	await expect(stepHeading(carol)).toContainText('The delay reveal');
 	await expectWaitingOn(carol, ['alice', 'bob'], 'carol');
 
@@ -256,7 +260,10 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 	await expectWaitingOn(pages.carol, ['carol'], 'carol');
 	for (const who of ['alice', 'bob'] as Who[]) {
 		await expect(stepHeading(pages[who])).toContainText('Waiting on carol. Pay the cost of battle');
-		await expect(costForm(pages[who])).toHaveCount(0);
+		// The copy (round 16): carol's own form, drawn and doing nothing, with nothing paid or picked.
+		await expect(costForm(pages[who])).toBeVisible();
+		await expect(costForm(pages[who]).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
+		await expect(costForm(pages[who]).locator('[aria-pressed="true"]')).toHaveCount(1); // the form's resting "Break an asset"
 		await expectWaitingOn(pages[who], ['carol'], who);
 	}
 	// People already in the war are not offered a side to join.
@@ -313,7 +320,9 @@ test('cost of battle: paying by breaking tears the marginalia, hands the turn on
 	await expect(stepHeading(alice)).toContainText('Waiting on bob. Pay the cost of battle');
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	await expectWaitingOn(alice, ['bob'], 'alice');
-	await expect(costForm(carol)).toHaveCount(0);
+	// Carol has paid, so she is done: bob's own form is the copy she sees (round 16), drawn and doing nothing.
+	await expect(costForm(carol)).toBeVisible();
+	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
 
 	// The post sits on the row being paid (5), not the war's own row (3).
 	expect((await postWith(g, 'broke')).row_number).toBe(5);
@@ -389,10 +398,12 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	await expectWaitingOn(carol, ['alice', 'bob'], 'carol');
 	await expect(costForm(carol)).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Accept' })).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Accept' })).toHaveCount(0);
-
-	// The proposer has no Accept/Reject to press on their own terms.
-	await expect(carol.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+	// The proposer is not a voter on their own terms: they see the first voter's (alice's) screen as a
+	// copy, with Accept and Reject drawn and doing nothing (round 16).
+	await expect(carol.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-disabled', 'true');
+	await expect(carol.getByRole('button', { name: 'Reject' })).toHaveAttribute('aria-disabled', 'true');
+	await carol.getByRole('button', { name: 'Accept' }).click({ force: true });
+	expect((await warState(g)).open_proposal?.proposer_id, 'a press in a copy votes for no one').toBe(g.ids.carol);
 
 	// Bob accepts, alice rejects: the rejection is announced, naming both.
 	await bob.getByRole('button', { name: 'Accept' }).click();
@@ -484,8 +495,10 @@ test('surrender: emptying a side ends the war while the claim stays open for the
 	await expect(alice.getByText('Spoils of war', { exact: true })).toBeVisible();
 	await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
 	for (const p of [bob, carol]) {
-		await expect(p.getByText("alice is choosing one of bob's assets to take.")).toBeVisible();
-		await expect(p.getByRole('button', { name: 'Take', exact: true })).toHaveCount(0);
+		// Everyone else sees the claimant's own form as a copy (round 16): drawn, greyed, doing nothing.
+		await expect(p.getByText('Spoils of war', { exact: true })).toBeVisible();
+		await expect(p.getByRole('button', { name: 'Take', exact: true })).toHaveAttribute('aria-disabled', 'true');
+		await expect(p.getByText("alice is choosing one of bob's assets to take.")).toHaveCount(0);
 	}
 	await expectWaitingOn(alice, ['alice'], 'alice');
 	await expectWaitingOn(carol, ['alice'], 'carol');
@@ -626,7 +639,9 @@ test('a bystander who never joined sees the whole war but is never asked for any
 
 	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
-	await expect(costForm(carol)).toHaveCount(0);
+	// A copy of bob's own form, drawn and doing nothing: carol is never asked for anything.
+	await expect(costForm(carol)).toBeVisible();
+	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
 	await expectWaitingOn(carol, ['bob'], 'carol');
 	await expect(carol.locator('.owed-line')).toHaveText(['bob against alice', 'alice against bob']);
 

@@ -1,0 +1,212 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { render } from 'svelte/server';
+import SimultaneousRevealInput from './SimultaneousRevealInput.svelte';
+import CostOfBattle from './war/CostOfBattle.svelte';
+import WarStatus from './war/WarStatus.svelte';
+import type { Plan, SimultaneousReveal, WarStateResponse } from '$lib/api';
+import { warViewerView } from '$lib/warViewer';
+
+// Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
+// waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own
+// screen (the ballot is theirs and empty; the payer's form is theirs and empty), and nothing the
+// viewer may not see gets in: no face before the reveal (the actor's or anyone else's), and no war payment
+// before it is paid. What the viewer's OWN part adds is drawn from the viewer's own payload.
+
+const A = 1; // the first player the game waits on
+const V = 2; // the viewer
+const C = 3;
+const PLAYERS = [{ id: A, display_name: 'ravi' }, { id: V, display_name: 'sol' }, { id: C, display_name: 'mei' }];
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const noop = () => {};
+
+// The reveal widget listens for window events, which a server render has none of.
+beforeAll(() => { (globalThis as { window?: unknown }).window = { addEventListener() {}, removeEventListener() {} }; });
+afterAll(() => { delete (globalThis as { window?: unknown }).window; });
+
+// ── The delay ballot ─────────────────────────────────────────────────────────
+
+// As the server sends it to the VIEWER (V): V's own face is there, A has not submitted, and C has, with
+// the face masked. Two faces are planted where a server fault could put them (C's, and V's own for the
+// bystander cases) so a copy that drew from the wrong entry would print them.
+const reveal = (over: Partial<SimultaneousReveal> = {}): SimultaneousReveal => ({
+	id: 5, game_id: 1, plan_id: 9, reveal_type: 'make_war_delay', is_complete: false, result_delay: null,
+	entries: [
+		{ player_id: A, face: null, revealed_at: null },
+		{ player_id: V, face: 4, revealed_at: '2026-12-01T10:00:00Z' },
+		{ player_id: C, face: 6, revealed_at: '2026-12-01T10:05:00Z' },
+	],
+	...over,
+} as SimultaneousReveal);
+
+const ballot = (props: Record<string, unknown>) => render(SimultaneousRevealInput, {
+	props: {
+		revealID: 5, currentPlayerID: A, players: PLAYERS as never,
+		participants: [A, V, C].map(id => ({ player_id: id, name_id: id })),
+		initial: reveal(), ...props,
+	},
+}).body;
+
+describe("the delay ballot: a copy is the first waiting player's own, empty", () => {
+	const pressed = (html: string) => (html.match(/aria-pressed="true"/g) ?? []).length;
+
+	it("draws the actor's empty ballot for a bystander, with no face and no ballot of their own", () => {
+		const html = ballot({ viewerSeats: [] }); // the viewer is not a participant
+		expect(pressed(html)).toBe(0); // nobody's pick is on a chip
+		expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>Submit<\/button>/);
+		expect(html).not.toContain('Your locked ballot');
+		expect(textOf(html)).toContain('2 of 3 submitted.');
+	});
+
+	it("never prints anyone's face while the reveal is open, whoever the entries name", () => {
+		// V's face is 4 and C's 6: for a bystander neither is a pick, a sentence or a locked ballot.
+		const html = ballot({ viewerSeats: [] });
+		expect(pressed(html)).toBe(0);
+		expect(textOf(html)).not.toMatch(/\b[46]\b/);
+		expect((html.match(/aria-label="Pick \d"/g) ?? []).length).toBe(6); // the faces to pick from, one to six
+	});
+
+	it("a face on the drawn-as player's OWN entry never becomes a pick in their copy", () => {
+		// The server masks it (the actor has not submitted), but if a submitted face ever reached the entry of the
+		// player the screen is drawn as, a copy must still not highlight it or seed it: only the viewer's own face
+		// is ever read, and only for the viewer's seats.
+		const planted = reveal({ entries: [
+			{ player_id: A, face: 5, revealed_at: '2026-12-01T10:00:00Z' },
+			{ player_id: V, face: null, revealed_at: null },
+			{ player_id: C, face: null, revealed_at: null },
+		] });
+		const copy = ballot({ viewerSeats: [], initial: planted });
+		expect(pressed(copy)).toBe(0);
+		expect(copy).not.toContain('Your locked ballot');
+		// …whereas A's OWN live screen, drawn as A with no copy, does seed it: the test tells the two apart.
+		expect(pressed(ballot({ initial: planted }))).toBe(1);
+	});
+
+	it("draws a finished viewer's OWN locked ballot beside the copy, and no one else's", () => {
+		const html = ballot({ viewerSeats: [V] });
+		expect(html).toContain('data-watching="off"'); // the viewer's own: normal colours, not grey
+		const own = html.slice(html.indexOf('Your locked ballot'));
+		expect(own).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="Your pick 4"/); // locked, 4 chosen
+		expect((own.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+		expect(own).toMatch(/<button[^>]*\bdisabled\b[^>]*aria-label="Your pick 4"|<button[^>]*aria-label="Your pick 4"[^>]*\bdisabled\b/);
+		expect(own).not.toMatch(/aria-pressed="true"[^>]*aria-label="Your pick 6"/); // C's planted 6 stays out
+		expect(pressed(html.slice(0, html.indexOf('Your locked ballot')))).toBe(0); // the copy above it stays empty
+	});
+
+	it("says nothing of the viewer's own while their seat is still open", () => {
+		const open = reveal({ entries: [
+			{ player_id: A, face: null, revealed_at: null },
+			{ player_id: V, face: null, revealed_at: null },
+			{ player_id: C, face: null, revealed_at: '2026-12-01T10:05:00Z' },
+		] });
+		expect(ballot({ viewerSeats: [V], initial: open })).not.toContain('Your locked ballot');
+	});
+
+	it('draws the faces for everyone once the reveal is complete, the same for every viewer', () => {
+		const done = reveal({ is_complete: true, result_delay: 4 });
+		const html = ballot({ viewerSeats: [V], initial: done });
+		expect(textOf(html)).toContain('The reveal');
+		expect(html).not.toContain('Your locked ballot');
+	});
+
+	it("takes the viewer's seats from the prop, whoever the screen is drawn as", () => {
+		// The same locked ballot whether the copy is drawn as A or as C: it follows the viewer's seats.
+		for (const as of [A, C]) {
+			const html = ballot({ currentPlayerID: as, viewerSeats: [V] });
+			expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Your pick 4"/);
+		}
+	});
+});
+
+// ── The war: cost of battle, claims, the way in ──────────────────────────────
+
+const asset = (id: number, name: string, owner_id: number) => ({
+	id, name, owner_id, asset_type: 'resource', is_destroyed: false, is_main_character: false, is_leveraged: false,
+	secret_count: 0, marginalia: [{ id: id * 10, text: `${name} note`, is_torn: false }],
+});
+// ravi pays against mei; sol (the viewer) owns assets too, with names that must never reach ravi's form.
+const ASSETS = [asset(10, 'RaviLedger', A), asset(20, 'SolSecretPact', V), asset(30, 'MeiGarrison', C)];
+const owing = {
+	war_id: 1, origin_plan_id: 1, status: 'active', end_reason: null, ended_at_row: null,
+	participants: [{ player_id: A, side: 1, surrendered_at_row: null }, { player_id: C, side: 2, surrendered_at_row: null }],
+	outstanding_costs: [{ payer_id: A, opponent_id: C }], open_claims: [], open_proposal: null,
+	join_open: true, next_join_row: 6, waits_on_older_war: false,
+} as unknown as WarStateResponse;
+const warPlan = {
+	id: 1, plan_type: 'make_war', preparer_id: A, status: 'resolved', row_number: 4,
+	resolution_data: JSON.stringify({ make_war: { enemy_player_ids: [C] } }),
+} as unknown as Plan;
+
+describe("the cost of battle: a copy is the payer's own form, empty", () => {
+	const draw = (currentPlayerID: number) => render(CostOfBattle, {
+		props: {
+			war: owing, planID: 1, players: PLAYERS as never, assets: ASSETS as never, currentPlayerID,
+			myPart: owing.participants[0], amFullParticipant: true, onChanged: noop, setError: noop,
+		},
+	}).body;
+
+	it("is the payer's form, drawn from the payer's assets and nothing the viewer owns", () => {
+		// The page draws the takeover as ravi (the first payer), from the viewer's own payload of assets.
+		const html = draw(A);
+		expect(html).toContain('Your cost of battle');
+		expect(textOf(html)).toContain('RaviLedger');
+		expect(textOf(html)).not.toContain('SolSecretPact'); // the viewer's pact is not on ravi's form
+	});
+});
+
+describe('the war takeovers: the first claimant or payer is who the copy is drawn as', () => {
+	const ended = {
+		...owing, status: 'ended', end_reason: 'surrender', ended_at_row: 4, outstanding_costs: [],
+		participants: [{ player_id: A, side: 1, surrendered_at_row: null }, { player_id: C, side: 2, surrendered_at_row: 4 }],
+		open_claims: [{ id: 1, surrendered_id: C, claimant_id: A }, { id: 2, surrendered_id: C, claimant_id: V }],
+	} as unknown as WarStateResponse;
+	const status = (currentPlayerID: number) => textOf(render(WarStatus, {
+		props: {
+			war: ended, plan: warPlan, players: PLAYERS as never, assets: ASSETS as never, currentPlayerID,
+			amParticipant: currentPlayerID !== V, begun: true, onChanged: noop, setError: noop,
+		},
+	}).body).replace(/ 's /g, "'s ");
+
+	it("says, as the first claimant's own screen does, who else is still choosing", () => {
+		expect(status(A)).toContain("sol is choosing one of mei's assets to take.");
+		expect(status(A)).not.toContain('ravi is choosing');
+	});
+});
+
+describe("what is the viewer's own inside a copy of a war step", () => {
+	const ctx = (viewer: number, copy = true) => ({ currentPlayerID: A, viewerID: viewer, copy });
+	const war = (over: Record<string, unknown> = {}) => ({
+		...owing, participants: [{ player_id: A, side: 1, surrendered_at_row: null }, { player_id: C, side: 2, surrendered_at_row: null }],
+		open_proposal: null, ...over,
+	}) as unknown as WarStateResponse;
+	const delayPlan = { ...warPlan, status: 'pending', row_number: null } as Plan;
+
+	it("a participant's seat is their own, not the player the screen is drawn as", () => {
+		expect(warViewerView(ctx(C), war(), warPlan).viewerSeats).toEqual([C]); // drawn as A, viewer is C
+		expect(warViewerView(ctx(V), war(), warPlan).viewerSeats).toEqual([]); // not in the war: no ballot
+		expect(warViewerView({ currentPlayerID: A, copy: false }, war(), warPlan).viewerSeats).toBeUndefined(); // live
+	});
+
+	it("a vote shown beside the copy is the viewer's, not the one the screen is drawn as", () => {
+		const open = war({ open_proposal: { id: 1, proposer_id: A, terms: 't', votes: [{ player_id: C, accepted: true }, { player_id: A, accepted: false }], awaiting: [] } });
+		expect(warViewerView(ctx(C), open, warPlan).viewerVote).toEqual({ player_id: C, accepted: true });
+		expect(warViewerView(ctx(V), open, warPlan).viewerVote).toBeNull();
+		expect(warViewerView({ currentPlayerID: C, copy: false }, open, warPlan).viewerVote).toBeNull(); // live: the panel's own line
+	});
+
+	it('the way in is offered only to an outsider, in the delay vote or the cost of battle, in a copy', () => {
+		expect(warViewerView(ctx(V), war(), delayPlan).mayJoin).toBe(true); // delay vote: free
+		expect(warViewerView(ctx(V), war({ join_open: true }), warPlan).mayJoin).toBe(true); // cost of battle
+		expect(warViewerView(ctx(V), war({ join_open: false }), warPlan).mayJoin).toBe(false); // between
+		expect(warViewerView(ctx(C), war(), delayPlan).mayJoin).toBe(false); // already in it
+		expect(warViewerView(ctx(V), war({ status: 'ended' }), warPlan).mayJoin).toBe(false);
+		expect(warViewerView({ currentPlayerID: V, copy: false }, war(), delayPlan).mayJoin).toBe(false); // a live screen has WarStatus's own
+	});
+
+	it('the panel draws that block below the copy, under a sub-heading, live, for the viewer', () => {
+		const src = readFileSync(join(__dirname, 'MakeWarPanel.svelte'), 'utf8');
+		expect(src).toContain('warViewerView(ctx, war, plan)');
+		expect(src).toMatch(/<div data-watching="off" class="own-moves">\s*<h3 class="sub-heading">Your move<\/h3>\s*<WarJoin [^>]*currentPlayerID=\{viewerID\}/);
+	});
+});
