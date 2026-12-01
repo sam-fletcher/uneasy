@@ -1,25 +1,83 @@
 import { describe, expect, it } from 'vitest';
 import { adoptProjected, createLatestWins, marksOf, markKey } from './projectedRankings';
-import { afterLabel, afterWarning, podiumShown, shownTab, withBoardIDs } from './rankingsSheet';
+import {
+	afterLabel, afterWarning, latestRankingUpdate, podiumShown, rankingsDot, shownTab, withBoardIDs,
+} from './rankingsSheet';
 import type { ProjectedRankings } from '$lib/api';
 
 const projected = (afterRow: number): ProjectedRankings => ({ after_row: afterRow, rankings: [], moves: [] });
 
 describe('podiumShown', () => {
-	it('is absent before all three tracks are set, and there from the Prologue\'s closing on', () => {
+	it('is absent before the main event: the lobby and every step of the Prologue, the closing included', () => {
 		expect(podiumShown(null)).toBe(false);
-		expect(podiumShown({ phase: 'lobby', prologue_ranking_step: null })).toBe(false);
-		expect(podiumShown({ phase: 'prologue', prologue_ranking_step: null })).toBe(false);
-		for (const step of [
-			'declare_power', 'place_set_asides_power', 'declare_knowledge',
-			'place_set_asides_knowledge', 'declare_esteem', 'place_set_asides_esteem',
-		] as const) {
-			expect(podiumShown({ phase: 'prologue', prologue_ranking_step: step }), step).toBe(false);
-		}
-		expect(podiumShown({ phase: 'prologue', prologue_ranking_step: 'closing' })).toBe(true);
+		expect(podiumShown({ phase: 'lobby' })).toBe(false);
+		expect(podiumShown({ phase: 'prologue' })).toBe(false);
+	});
+
+	it('is there from the main event on', () => {
 		for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
-			expect(podiumShown({ phase, prologue_ranking_step: null }), phase).toBe(true);
+			expect(podiumShown({ phase }), phase).toBe(true);
 		}
+	});
+});
+
+// The same cases as TestLatestRankingUpdate in handler/ranking_latest_test.go:
+// the derivation is written once in each language and must agree.
+describe('latestRankingUpdate', () => {
+	const at = (phase: 'lobby' | 'prologue' | 'main_event' | 'shake_up' | 'ended', current_row: number) =>
+		latestRankingUpdate({ phase, current_row });
+
+	it('is none in the lobby and the Prologue, and before the game has loaded', () => {
+		expect(latestRankingUpdate(null)).toBeNull();
+		expect(at('lobby', 1)).toBeNull();
+		expect(at('prologue', 1)).toBeNull();
+	});
+
+	it('is the Prologue\'s (0) once the main event has begun, until the advance past row 4', () => {
+		expect(at('main_event', 1)).toBe(0);
+		expect(at('main_event', 4)).toBe(0);
+	});
+
+	it('moves on the advance that crosses each engrailed line, not before', () => {
+		expect(at('main_event', 5)).toBe(4);
+		expect(at('main_event', 8)).toBe(4);
+		expect(at('main_event', 9)).toBe(8);
+		expect(at('main_event', 12)).toBe(8);
+		expect(at('main_event', 13)).toBe(12);
+	});
+
+	it('holds at 12 through the Shake-Up and the end: bumps never count', () => {
+		expect(at('shake_up', 14)).toBe(12);
+		expect(at('ended', 14)).toBe(12);
+	});
+});
+
+describe('rankingsDot', () => {
+	it('lights when an update has landed and none has been seen', () => {
+		expect(rankingsDot(0, null)).toBe(true);
+	});
+
+	it('lights while the marker is below the latest update, and clears at it', () => {
+		expect(rankingsDot(8, 4)).toBe(true);
+		expect(rankingsDot(8, 8)).toBe(false);
+		expect(rankingsDot(0, 0)).toBe(false);
+	});
+
+	it('lights on row 1 for a new player: the Prologue\'s update has landed and they have seen none', () => {
+		// The podium's first appearance. The owner welcomed the dot there: it draws
+		// attention to a new permanent button.
+		const latest = latestRankingUpdate({ phase: 'main_event', current_row: 1 });
+		expect(latest).toBe(0);
+		expect(rankingsDot(latest, null)).toBe(true);
+	});
+
+	it('is dark when no update has landed, whatever the marker', () => {
+		expect(rankingsDot(null, null)).toBe(false);
+		expect(rankingsDot(null, 4)).toBe(false);
+	});
+
+	it('is dark when the marker is unknown: a server that does not send it, or a table not loaded', () => {
+		expect(rankingsDot(4, undefined)).toBe(false);
 	});
 });
 

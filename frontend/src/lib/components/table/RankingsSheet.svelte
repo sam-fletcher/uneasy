@@ -16,9 +16,16 @@
   row 13, through the Shake-Up and game over, there is no update to guess at and
   the sheet is the Now board alone, with no chips.
 
-  The button is absent, not disabled, before all three tracks are set.
+  The button is absent, not disabled, before the main event begins.
+
+  A blue dot lies on the podium glyph's corner while a rank update has landed that the
+  player hasn't seen (NewDot, the corner placement the tabs use; the page owns the
+  marker). Opening the sheet, on either chip, is what clears it. While the sheet
+  is open the latest update counts as seen, so one that lands under the player's
+  eyes (the row advance) never lights the dot for them.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import '$lib/components/shared/modalShell.css';
 	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
 	import TrackBoard from '$lib/components/phases/prologue/TrackBoard.svelte';
@@ -26,6 +33,7 @@
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import LogMark from '$lib/components/LogMark.svelte';
 	import type { Player, ProjectedRankings, Ranking } from '$lib/api';
+	import CornerMark from '$lib/components/shared/CornerMark.svelte';
 	import { marksOf } from '$lib/projectedRankings';
 	import {
 		afterLabel, afterWarning, shownTab, withBoardIDs, type RankingsTab,
@@ -39,9 +47,21 @@
 		/** Asked for as the sheet opens, so a board that missed an event (a
 		 *  dropped socket) is current by the time anyone reads it. */
 		onOpen?: () => void;
+		/** The podium carries the blue dot: a rank update has landed that this
+		 *  player hasn't seen. */
+		newDot?: boolean;
+		/** The latest update that has landed (latestRankingUpdate), null before any. */
+		latestUpdate?: number | null;
+		/** The player has the sheet on screen with this update in it: the page
+		 *  records it as seen. Called as the sheet opens and again whenever the
+		 *  latest update changes while it stays open. */
+		onSeen?: (update: number) => void;
 	}
 
-	const { players, rankings, projected, currentPlayerID, onOpen }: Props = $props();
+	const {
+		players, rankings, projected, currentPlayerID, onOpen,
+		newDot = false, latestUpdate = null, onSeen,
+	}: Props = $props();
 
 	let open = $state(false);
 	// What the player picked, and for which update (see shownTab).
@@ -58,10 +78,37 @@
 		open = true;
 		onOpen?.();
 	}
+
+	// Open on the latest update, or it lands while open: either way the player is
+	// looking at it. It also re-runs when the dot itself changes, because the
+	// page's marker can arrive after the sheet is open (a table painted from its
+	// snapshot shows the podium before /state has said what this player has seen):
+	// the dot then lights under an open sheet and must be reported at once, or it
+	// would still be lit when the sheet closes. Untracked beyond that, so only
+	// `open`, the update and the dot re-run this, not whatever the page's handler reads.
+	$effect(() => {
+		if (!open || latestUpdate == null || !newDot) return;
+		const update = latestUpdate;
+		untrack(() => onSeen?.(update));
+	});
 </script>
 
-<button type="button" class="podium-button" onclick={openSheet} aria-label="Rankings">
-	<span class="podium-mark"><LogMark family="ranking" /></span>
+<!-- The dot has no words of its own: the button's name carries them, as a chip's
+     aria-label does (CornerMark). -->
+<button
+	type="button"
+	class="podium-button"
+	onclick={openSheet}
+	aria-label={newDot ? 'Rankings, new update' : 'Rankings'}
+>
+	<!-- The dot (the blue "new" CornerMark, which NewDot corner draws) lies on the
+	     glyph's corner, as a tab's lies on its label's, not on the corner of the
+	     44px tap box around it. It has no words of its own, so it is hidden from a
+	     screen reader: the button's name says "new update". -->
+	<span class="podium-mark">
+		<LogMark family="ranking" />
+		{#if newDot}<CornerMark tone="new" />{/if}
+	</span>
 </button>
 
 <RetinueSheet {open} onClose={() => (open = false)}>
@@ -131,9 +178,12 @@
 		cursor: pointer;
 	}
 	.podium-button:hover { color: var(--color-text); background: var(--color-surface); }
+	/* The dot's ring is the page background, to cut it out of what it lies on; on
+	   hover the button is a surface, so the ring follows or a bg-coloured halo shows. */
+	.podium-button:hover :global(.corner-mark) { box-shadow: 0 0 0 2px var(--color-surface); }
 	.podium-button:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
 	/* The house mark at the title bar's icon size, in secondary like Home and Help. */
-	.podium-mark { display: inline-flex; width: 20px; height: 20px; }
+	.podium-mark { position: relative; display: inline-flex; width: 20px; height: 20px; }
 	.podium-mark :global(.mark) { width: 100%; height: 100%; }
 
 	.rankings-sheet {

@@ -7,20 +7,59 @@
 
 import type { Game, ProjectedRankings, Ranking } from '$lib/api/types';
 
-/** The podium is there once all three tracks are set: the Prologue's closing,
- *  and every phase after it. Absent, not disabled, before that. */
-export function podiumShown(game: Pick<Game, 'phase' | 'prologue_ranking_step'> | null): boolean {
+/** The podium first appears when the main event begins and stays through the
+ *  Shake-Up and once the game has ended; never in the lobby or any step of the
+ *  Prologue, the closing included (its Play area already shows the board, so the
+ *  button would repeat it, and the podium needs no knowledge of the Prologue).
+ *  Absent, not disabled, before that. */
+export function podiumShown(game: Pick<Game, 'phase'> | null): boolean {
 	if (!game) return false;
 	switch (game.phase) {
 		case 'main_event':
 		case 'shake_up':
 		case 'ended':
 			return true;
-		case 'prologue':
-			return game.prologue_ranking_step === 'closing';
 		default:
 			return false;
 	}
+}
+
+/** The last rank update that has landed in the game, named by the row it falls
+ *  after: 0 for the Prologue's, then 4, 8 or 12; null while none has (the lobby
+ *  and the Prologue). It is what the podium's blue dot compares the viewer's
+ *  marker with.
+ *
+ *  Mirrors latestRankingUpdate in handler/ranking_latest.go, which is the one the
+ *  server clamps the marker with; both are pinned on the same cases. The update
+ *  after row L runs when the row advance crosses L, so it has run once
+ *  current_row is above L: row 4 is still the Prologue's board, row 5 the first
+ *  update's, and row 13 the third's. The Shake-Up and the end hold at 12: its
+ *  bumps move ranks but never count (ruled with the Rankings sheet). */
+export function latestRankingUpdate(
+	game: Pick<Game, 'phase' | 'current_row'> | null,
+): number | null {
+	if (!game) return null;
+	switch (game.phase) {
+		case 'main_event': {
+			let update = 0;
+			for (const line of [4, 8, 12]) if (game.current_row > line) update = line;
+			return update;
+		}
+		case 'shake_up':
+		case 'ended':
+			return 12;
+		default:
+			return null;
+	}
+}
+
+/** Whether the podium carries the blue dot: an update has landed and the viewer
+ *  hasn't seen it. `seen` is the viewer's marker: null = none seen, undefined =
+ *  not known (the table hasn't loaded, or the server predates the marker), which
+ *  shows no dot rather than a dot nobody can clear. */
+export function rankingsDot(latest: number | null, seen: number | null | undefined): boolean {
+	if (latest == null || seen === undefined) return false;
+	return seen === null || seen < latest;
 }
 
 export type RankingsTab = 'now' | 'after';

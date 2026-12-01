@@ -46,12 +46,25 @@ export function markRumorsSeen(gameID: string | number, seenRev: number): Promis
 	});
 }
 
-/** The reply of getSeenMarkers: the Laws and Rumors markers as `GET /state`
- *  carries them, and chat's as `GET /posts` does. */
+/** Records that the player has seen the rank update `seenUpdate`, the latest the
+ *  client knows of (0, 4, 8 or 12; see latestRankingUpdate in $lib/rankingsSheet).
+ *  Monotonic and private like the two above. Returns the stored value: higher
+ *  than asked if another device went further, lower if the game hasn't reached
+ *  `seenUpdate`, null while no update has landed. */
+export function markRankingsSeen(gameID: string | number, seenUpdate: number): Promise<{ seen_update: number | null }> {
+	return apiFetch(`/tables/${gameID}/seen/rankings`, {
+		method: 'PUT',
+		body: JSON.stringify({ seen_update: seenUpdate }),
+	});
+}
+
+/** The reply of getSeenMarkers: the Laws, Rumors and Rankings markers as
+ *  `GET /state` carries them, and chat's as `GET /posts` does. */
 export type SeenMarkersReply = LawsRumorsSeen & { last_read_post_id: number };
 
-/** The viewer's three "new to me" markers in one small read: the highest law rev
- *  and rumor rev they have seen, and the newest chat post they have read. This is
+/** The viewer's four "new to me" markers in one small read: the highest law rev
+ *  and rumor rev they have seen, the newest chat post they have read, and the
+ *  last rank update they have seen. This is
  *  what a tab asks when the player comes back to it, to learn what they read on
  *  another device (see $lib/seenMarkers). It is the same data `GET /state` and
  *  `GET /posts` carry, without the board or the feed around it. Always the

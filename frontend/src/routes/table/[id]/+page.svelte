@@ -20,7 +20,7 @@
 		getActiveRollForGame, listBankedDice,
 		listPlans, listPlanTokens,
 		getVisibleSecrets,
-		markLawsSeen, markRumorsSeen, listLaws, listRumors, getSeenMarkers,
+		markLawsSeen, markRumorsSeen, markRankingsSeen, listLaws, listRumors, getSeenMarkers,
 		getActiveScene,
 		type Scene,
 		type ScenePeerView,
@@ -81,7 +81,10 @@
 	import { tableLayout, watchTableLayout } from '$lib/tableLayout.svelte';
 	import { provideSheetHost } from '$lib/sheetHost';
 	import { hasNewEntries, seenThrough, type Revisioned } from '$lib/lawsRumorsSeen';
-	import { mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread } from '$lib/seenMarkers';
+	import {
+		advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+	} from '$lib/seenMarkers';
+	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -96,7 +99,7 @@
 	let rankings = $state<Ranking[]>([]);
 	// The Rankings sheet's After board: the next ranking update run on the plans
 	// already prepared, the same for every seat. Null while none is ahead (before
-	// the Prologue's closing, from row 13). Kept on the server's latest by the
+	// the main event, from row 13). Kept on the server's latest by the
 	// guard below, which the WS handlers share: see $lib/projectedRankings.
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
@@ -364,6 +367,29 @@
 		paneMarksFor({ lawsNew, rumorsNew, yourMove: isMyMove, unreadChat: hasUnreadChat })
 	);
 
+	// The podium's dot (migration 064): the last rank update this player has
+	// seen, named by the row it falls after. null = none seen; undefined = not
+	// known yet, or a server that doesn't send it, which shows no dot. The
+	// game's latest update comes from phase and current_row (latestRankingUpdate),
+	// so the dot lights on the row advance, for every seat.
+	let rankingsSeenUpdate = $state<number | null | undefined>(undefined);
+	const latestUpdate = $derived(latestRankingUpdate(game));
+	const rankingsNew = $derived(rankingsDot(latestUpdate, rankingsSeenUpdate));
+
+	// The sheet reports each update the player has had on screen: as it opens,
+	// and again if one lands while it is open (so the dot never lights under
+	// their eyes). Optimistic and best effort, like Laws: the dot clears at once,
+	// the server keeps the higher of two devices' reports, and a miss only leaves
+	// the dot up on another device.
+	function reportRankingsSeen(update: number) {
+		if (rankingsSeenUpdate === undefined) return; // not loaded, or an older server
+		if (rankingsSeenUpdate !== null && update <= rankingsSeenUpdate) return;
+		rankingsSeenUpdate = update;
+		markRankingsSeen(gameID, update)
+			.then((r) => { rankingsSeenUpdate = advanceRankingsMarker(rankingsSeenUpdate, r.seen_update); })
+			.catch(() => { /* best effort */ });
+	}
+
 	// Opening a list (with the Public Record on screen) is what marks it seen.
 	// The highest rev already reported per list is kept so a reply that lands
 	// lower than asked (the server clamps) can't set off a loop of requests.
@@ -430,11 +456,15 @@
 	// to a phone cost nothing. (A marker not loaded yet counts as worth asking.)
 	async function rereadSeenMarkers() {
 		if (!rereadCouldClearADot({
-			lawsNew, rumorsNew, unreadChat: hasUnreadChat, laws: lawsSeenRev, rumors: rumorsSeenRev,
+			lawsNew, rumorsNew, unreadChat: hasUnreadChat, rankingsNew,
+			laws: lawsSeenRev, rumors: rumorsSeenRev,
 		})) return;
 		try {
 			const fresh = await getSeenMarkers(gameID);
-			const current = { laws: lawsSeenRev, rumors: rumorsSeenRev, chat: chatLastReadPostID };
+			const current = {
+				laws: lawsSeenRev, rumors: rumorsSeenRev, chat: chatLastReadPostID,
+				rankings: rankingsSeenUpdate,
+			};
 			const next = mergeSeenMarkers(current, fresh);
 			// Chat's "4 new" divider has its own rule (dividerMarkerAfterReread):
 			// it follows the dot only when chat was read on another device and Chat
@@ -448,6 +478,7 @@
 			lawsSeenRev = next.laws;
 			rumorsSeenRev = next.rumors;
 			chatLastReadPostID = next.chat;
+			rankingsSeenUpdate = next.rankings;
 		} catch {
 			/* best effort */
 		}
@@ -730,6 +761,10 @@
 			if (data.laws_rumors_seen) {
 				lawsSeenRev = data.laws_rumors_seen.laws;
 				rumorsSeenRev = data.laws_rumors_seen.rumors;
+				// Forward only: this read may have been in flight while the sheet
+				// reported a newer update here. An older server omits the field,
+				// which leaves it unknown and the dot dark.
+				rankingsSeenUpdate = advanceRankingsMarker(rankingsSeenUpdate, data.laws_rumors_seen.rankings);
 			}
 			members = data.players.map(p => ({
 				id: p.id,
@@ -1053,6 +1088,9 @@
 		projected={projectedRankings}
 		{currentPlayerID}
 		onRankingsOpen={() => refreshProjectedRankings(wsCtx)}
+		{rankingsNew}
+		latestRankingUpdate={latestUpdate}
+		onRankingsSeen={reportRankingsSeen}
 	/>
 
 	<PlayerRow

@@ -273,9 +273,10 @@ type PlayerCard struct {
 }
 
 type PlayerLawsRumorsSeen struct {
-	PlayerID      int64 `db:"player_id" json:"player_id"`
-	LawsSeenRev   int64 `db:"laws_seen_rev" json:"laws_seen_rev"`
-	RumorsSeenRev int64 `db:"rumors_seen_rev" json:"rumors_seen_rev"`
+	PlayerID           int64  `db:"player_id" json:"player_id"`
+	LawsSeenRev        int64  `db:"laws_seen_rev" json:"laws_seen_rev"`
+	RumorsSeenRev      int64  `db:"rumors_seen_rev" json:"rumors_seen_rev"`
+	RankingsSeenUpdate *int16 `db:"rankings_seen_update" json:"rankings_seen_update"`
 }
 
 type PrologueChoice struct {

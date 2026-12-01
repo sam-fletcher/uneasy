@@ -113,20 +113,23 @@ func TestProjectedRankings_AbsentAtRow13(t *testing.T) {
 	}
 }
 
-// Before the Prologue's closing there is no board to offer, and the response
-// says so with null.
-func TestProjectedRankings_AbsentBeforeTheClosing(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	h.jumpToRow(2)
-	step := "declare_power"
-	require.NoError(t, h.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{
-		ID: h.tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	require.NoError(t, h.q.SetPrologueRankingStep(context.Background(), dbgen.SetPrologueRankingStepParams{
-		ID: h.tg.Game.ID, PrologueRankingStep: &step,
-	}))
+// In the Prologue, the closing included, there is no board to offer (the podium
+// first appears when the main event begins), and the response says so with null.
+func TestProjectedRankings_AbsentInTheWholePrologue(t *testing.T) {
+	for _, step := range []string{"declare_power", "closing"} {
+		h := newPlanLifecycle(t, 3)
+		h.jumpToRow(2)
+		require.NoError(t, h.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{
+			ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+		}))
+		require.NoError(t, h.q.SetPrologueRankingStep(context.Background(), dbgen.SetPrologueRankingStepParams{
+			ID: h.tg.Game.ID, PrologueRankingStep: &step,
+		}))
 
-	got, present := projectedFrom(t, h, 0, "/rankings")
-	assert.True(t, present)
-	assert.Nil(t, got)
+		for _, route := range []string{"/state", "/rankings"} {
+			got, present := projectedFrom(t, h, 0, route)
+			assert.True(t, present, step+" "+route)
+			assert.Nil(t, got, step+" "+route)
+		}
+	}
 }

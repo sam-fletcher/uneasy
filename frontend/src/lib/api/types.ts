@@ -283,6 +283,11 @@ export interface Rumor {
 export interface LawsRumorsSeen {
 	laws: number;
 	rumors: number;
+	/** The last rank update the viewer has seen, named by the row it falls after
+	 *  (0 for the Prologue's, then 4, 8, 12); null when they have seen none. Absent
+	 *  from a server that predates the podium's dot: read that as "no dot", never
+	 *  as null (see $lib/rankingsSheet). */
+	rankings?: number | null;
 }
 
 export interface Secret {

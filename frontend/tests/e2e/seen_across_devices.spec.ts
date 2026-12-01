@@ -270,6 +270,12 @@ test('a return with no dot lit makes no request; one with a dot lit does', async
 	await chatTab(phone.page).click();
 	await expect(chatTab(phone.page).getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 10_000 });
 	await expect(recordTab(phone.page).getByRole('img')).toHaveCount(0);
+	// The podium's dot counts too (a seeded seat has seen no rank update): look at
+	// the Rankings sheet, which clears it.
+	await phone.page.getByRole('button', { name: /^Rankings/ }).click();
+	await expect(phone.page.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+	await phone.page.keyboard.press('Escape');
+	await expect(phone.page.getByRole('button', { name: 'Rankings', exact: true })).toBeVisible();
 	await openPane(phone.page, 'Play');
 
 	let asked = 0;

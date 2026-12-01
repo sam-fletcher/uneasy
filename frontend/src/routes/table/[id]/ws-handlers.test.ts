@@ -958,20 +958,19 @@ describe('the projected rankings board', () => {
 		expect(ctx.projectedRankings, 'the stale answer is dropped').toEqual(board(4, 20));
 	});
 
-	it('is refetched when the Prologue reaches its closing, so the chips are there when the sheet first opens', async () => {
+	it('is not refetched for a Prologue step, the closing included: the podium first appears in the main event', async () => {
 		const ctx = makeCtx({ game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' } } as Partial<WSContext>);
 		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
 		// The step events also announce themselves on window, which node lacks.
 		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
 
-		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'declare_power' } });
-		await settle();
-		expect(getRankingsMock, 'no podium before the closing, so nothing to fetch').not.toHaveBeenCalled();
-
-		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'closing' } });
-		await settle();
-		expect(ctx.game?.prologue_ranking_step).toBe('closing');
-		expect(ctx.projectedRankings).toEqual(board(4, 7));
+		for (const step of ['declare_power', 'closing']) {
+			handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step } });
+			await settle();
+			expect(ctx.game?.prologue_ranking_step).toBe(step); // the step still lands locally
+		}
+		expect(getRankingsMock, 'no podium in the Prologue, so nothing to fetch').not.toHaveBeenCalled();
+		expect(ctx.projectedRankings).toBeNull();
 		vi.unstubAllGlobals();
 	});
 

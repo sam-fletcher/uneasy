@@ -15,7 +15,6 @@ package handler
 
 import (
 	dbgen "uneasy/db/gen"
-	gamepkg "uneasy/game"
 	"uneasy/model"
 )
 
@@ -270,22 +269,15 @@ func (p *rankingProjection) Board() *projectedBoard {
 	return &projectedBoard{AfterRow: p.AfterRow, Rankings: p.Rankings(), Moves: moves}
 }
 
-// updateAhead reports whether the Rankings sheet may offer an After board:
-// from the Prologue's closing (every track is set) until row 13. Callers use it
-// to decide whether to READ the plan tokens at all, so it carries both tests: the
-// phase keeps a lobby or a half-ranked Prologue from projecting a board nobody
-// can see yet, and nextRankingUpdate says no update is ahead from row 13, where
-// the token read would be wasted.
+// updateAhead reports whether the Rankings sheet may offer an After board: in
+// the main event, until row 13. Callers use it to decide whether to READ the plan
+// tokens at all, so it carries both tests: the phase keeps every other phase
+// (the podium appears only when the main event begins, so the lobby and the whole
+// Prologue have no sheet to feed) from projecting a board nobody can see, and
+// nextRankingUpdate says no update is ahead from row 13, where the token read
+// would be wasted.
 func updateAhead(game dbgen.Game) bool {
-	switch game.Phase {
-	case model.PhasePrologue:
-		if game.PrologueRankingStep == nil || *game.PrologueRankingStep != gamepkg.PrologueStepClosing {
-			return false
-		}
-	case model.PhaseMainEvent:
-	case model.PhaseLobby, model.PhaseShakeUp, model.PhaseEnded:
-		return false
-	default:
+	if game.Phase != model.PhaseMainEvent {
 		return false
 	}
 	_, ahead := nextRankingUpdate(game.CurrentRow)
@@ -293,7 +285,7 @@ func updateAhead(game dbgen.Game) bool {
 }
 
 // projectedBoardFor is the board the next update leaves, or nil when none is
-// ahead (before the closing, from row 13, in the Shake-Up and after the game).
+// ahead (outside the main event, and from row 13).
 // Pure over the rows it is given, so GET /state, which already holds the
 // rankings, adds one token read and no more.
 func projectedBoardFor(game dbgen.Game, rankings []dbgen.Ranking, tokens []dbgen.PlanToken) *projectedBoard {

@@ -195,25 +195,30 @@ func (q *Queries) GetLawByID(ctx context.Context, id int64) (Law, error) {
 const getLawsRumorsSeen = `-- name: GetLawsRumorsSeen :one
 
 SELECT COALESCE(s.laws_seen_rev, 0)::BIGINT   AS laws_seen_rev,
-       COALESCE(s.rumors_seen_rev, 0)::BIGINT AS rumors_seen_rev
+       COALESCE(s.rumors_seen_rev, 0)::BIGINT AS rumors_seen_rev,
+       s.rankings_seen_update                 AS rankings_seen_update
 FROM players p
 LEFT JOIN player_laws_rumors_seen s ON s.player_id = p.id
 WHERE p.id = $1
 `
 
 type GetLawsRumorsSeenRow struct {
-	LawsSeenRev   int64 `db:"laws_seen_rev" json:"laws_seen_rev"`
-	RumorsSeenRev int64 `db:"rumors_seen_rev" json:"rumors_seen_rev"`
+	LawsSeenRev        int64  `db:"laws_seen_rev" json:"laws_seen_rev"`
+	RumorsSeenRev      int64  `db:"rumors_seen_rev" json:"rumors_seen_rev"`
+	RankingsSeenUpdate *int16 `db:"rankings_seen_update" json:"rankings_seen_update"`
 }
 
 // ── "New" markers (migration 058) ────────────────────────────────────
-// The viewer's two markers. A player with no row reads 0 for both (everything
-// is new to them), which is why this joins from players rather than selecting
-// from the markers table: it always returns a row for a real player.
+// The viewer's markers. A player with no row reads 0 for the two lists
+// (everything is new to them), which is why this joins from players rather than
+// selecting from the markers table: it always returns a row for a real player.
+// rankings_seen_update (migration 064) rides along so /state needs no extra
+// read; it stays NULL for a player who has seen no rank update, and means
+// nothing to the two lists.
 func (q *Queries) GetLawsRumorsSeen(ctx context.Context, id int64) (GetLawsRumorsSeenRow, error) {
 	row := q.db.QueryRow(ctx, getLawsRumorsSeen, id)
 	var i GetLawsRumorsSeenRow
-	err := row.Scan(&i.LawsSeenRev, &i.RumorsSeenRev)
+	err := row.Scan(&i.LawsSeenRev, &i.RumorsSeenRev, &i.RankingsSeenUpdate)
 	return i, err
 }
 
@@ -345,6 +350,38 @@ func (q *Queries) MarkLawsSeen(ctx context.Context, arg MarkLawsSeenParams) (int
 	var laws_seen_rev int64
 	err := row.Scan(&laws_seen_rev)
 	return laws_seen_rev, err
+}
+
+const markRankingsSeen = `-- name: MarkRankingsSeen :one
+INSERT INTO player_laws_rumors_seen (player_id, rankings_seen_update)
+VALUES (
+  $1,
+  LEAST($2::SMALLINT, $3::SMALLINT)
+)
+ON CONFLICT (player_id) DO UPDATE
+  SET rankings_seen_update = GREATEST(
+    player_laws_rumors_seen.rankings_seen_update, EXCLUDED.rankings_seen_update)
+RETURNING rankings_seen_update::SMALLINT AS rankings_seen_update
+`
+
+type MarkRankingsSeenParams struct {
+	PlayerID        int64 `db:"player_id" json:"player_id"`
+	RequestedUpdate int16 `db:"requested_update" json:"requested_update"`
+	LatestUpdate    int16 `db:"latest_update" json:"latest_update"`
+}
+
+// Moves the viewer's rank-update marker forward to requested_update and returns
+// the stored value (migration 064). Monotonic (GREATEST ignores the NULL of a
+// player who has seen none, so any value beats it; a late or replayed request
+// can't move it back) and clamped to latest_update (LEAST: a client can't mark an
+// update that hasn't landed). latest_update comes from the game, derived in Go
+// by latestRankingUpdate, never stored; the caller does not call this when no
+// update has landed. Two devices racing end at the higher value in either order.
+func (q *Queries) MarkRankingsSeen(ctx context.Context, arg MarkRankingsSeenParams) (int16, error) {
+	row := q.db.QueryRow(ctx, markRankingsSeen, arg.PlayerID, arg.RequestedUpdate, arg.LatestUpdate)
+	var rankings_seen_update int16
+	err := row.Scan(&rankings_seen_update)
+	return rankings_seen_update, err
 }
 
 const markRumorsSeen = `-- name: MarkRumorsSeen :one

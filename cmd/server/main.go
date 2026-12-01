@@ -458,6 +458,7 @@ func setupRouter(
 			r.Get("/tables/{id}/seen", handler.GetSeenMarkers(store))
 			r.Put("/tables/{id}/seen/laws", handler.MarkLawsSeen(store))
 			r.Put("/tables/{id}/seen/rumors", handler.MarkRumorsSeen(store))
+			r.Put("/tables/{id}/seen/rankings", handler.MarkRankingsSeen(store))
 			r.Patch("/rumors/{rumorId}", handler.UpdateRumor(store, manager))
 
 			// Public record + scene threading
