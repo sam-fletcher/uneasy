@@ -4,15 +4,13 @@ package handler
 
 // plan_make_war_join_safety_integration_test.go — what join-war must not do under
 // load or when refused: charge twice, join across something that holds the table,
-// broadcast or reveal on a join that is then refused. Plus migration 062's two
-// pending-joiner cases, and the proposer's debt to a joiner. The ordinary join
-// cases are in plan_make_war_join_integration_test.go.
+// broadcast or reveal on a join that is then refused, and the proposer's debt to a
+// joiner. The ordinary join cases are in plan_make_war_join_integration_test.go.
 
 import (
 	"context"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -178,46 +176,6 @@ func TestMakeWarJoin_ARefusedJoinBroadcastsNothingAndGrantsNoSecret(t *testing.T
 	require.Contains(t, sent, model.EventMarginaliaTorn)
 	require.Contains(t, sent, model.EventSecretVisibilityGrant)
 	h.assertSecretVisible("after a good join", asset, secretID, outIdx)
-}
-
-// Migration 062 tidies a pending joiner and drops no schema: one who paid nothing is
-// removed, one who paid against some opponents is kept and made an ordinary
-// participant. The column stays (a later migration drops it), unused.
-func TestMigration062_PendingJoiners(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	ctx := context.Background()
-	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
-	war, err := h.q.GetWarByOriginPlan(ctx, planID)
-	require.NoError(t, err)
-	nothingIdx, partIdx := (prepIdx+2)%5, (prepIdx+3)%5
-	for _, idx := range []int{nothingIdx, partIdx} {
-		require.NoError(t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
-			WarID: war.ID, PlayerID: h.tg.Players[idx].ID, Side: game.WarSideDeclarer, JoinedAtRow: warRow,
-		}))
-	}
-	// Both pending, as the old join left them; one has made an entry payment.
-	_, err = h.pool.Exec(ctx, `UPDATE war_participants SET entry_payment_complete = FALSE
-		WHERE war_id = $1 AND player_id IN ($2, $3)`, war.ID, h.tg.Players[nothingIdx].ID, h.tg.Players[partIdx].ID)
-	require.NoError(t, err)
-	_, err = h.q.CreateBattleCost(ctx, dbgen.CreateBattleCostParams{
-		WarID: war.ID, RowNumber: warRow + 1, PayerID: h.tg.Players[partIdx].ID,
-		OpponentID: h.tg.Players[enemyIdx].ID, Choice: "break_asset", IsEntry: true,
-	})
-	require.NoError(t, err)
-
-	up, err := os.ReadFile("../db/migrations/062_war_join_in_cost_step.up.sql")
-	require.NoError(t, err)
-	_, err = h.pool.Exec(ctx, string(up))
-	require.NoError(t, err)
-
-	_, kept := warParticipantSide(t, h, war.ID, h.tg.Players[partIdx].ID)
-	_, gone := warParticipantSide(t, h, war.ID, h.tg.Players[nothingIdx].ID)
-	require.True(t, kept, "paid some: stays in")
-	require.False(t, gone, "paid nothing: sent back outside")
-	var complete bool
-	require.NoError(t, h.pool.QueryRow(ctx, `SELECT entry_payment_complete FROM war_participants
-		WHERE war_id = $1 AND player_id = $2`, war.ID, h.tg.Players[partIdx].ID).Scan(&complete))
-	require.True(t, complete, "and no one is half in: the old binary, still serving, agrees")
 }
 
 // An open peace proposal's proposer hasn't paid (proposing is their cost-of-battle

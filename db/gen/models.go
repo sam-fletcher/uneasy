@@ -524,12 +524,11 @@ type WarBattleCost struct {
 }
 
 type WarParticipant struct {
-	WarID                int64  `db:"war_id" json:"war_id"`
-	PlayerID             int64  `db:"player_id" json:"player_id"`
-	Side                 int16  `db:"side" json:"side"`
-	JoinedAtRow          int16  `db:"joined_at_row" json:"joined_at_row"`
-	SurrenderedAtRow     *int16 `db:"surrendered_at_row" json:"surrendered_at_row"`
-	EntryPaymentComplete bool   `db:"entry_payment_complete" json:"entry_payment_complete"`
+	WarID            int64  `db:"war_id" json:"war_id"`
+	PlayerID         int64  `db:"player_id" json:"player_id"`
+	Side             int16  `db:"side" json:"side"`
+	JoinedAtRow      int16  `db:"joined_at_row" json:"joined_at_row"`
+	SurrenderedAtRow *int16 `db:"surrendered_at_row" json:"surrendered_at_row"`
 }
 
 type WarPeaceProposal struct {

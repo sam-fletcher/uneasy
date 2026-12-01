@@ -319,7 +319,7 @@ func (q *Queries) GetWarByOriginPlan(ctx context.Context, originPlanID int64) (W
 }
 
 const getWarParticipant = `-- name: GetWarParticipant :one
-SELECT war_id, player_id, side, joined_at_row, surrendered_at_row, entry_payment_complete FROM war_participants
+SELECT war_id, player_id, side, joined_at_row, surrendered_at_row FROM war_participants
 WHERE war_id = $1 AND player_id = $2
 `
 
@@ -337,7 +337,6 @@ func (q *Queries) GetWarParticipant(ctx context.Context, arg GetWarParticipantPa
 		&i.Side,
 		&i.JoinedAtRow,
 		&i.SurrenderedAtRow,
-		&i.EntryPaymentComplete,
 	)
 	return i, err
 }
@@ -426,7 +425,7 @@ func (q *Queries) ListActiveOrClaimedWarsByGame(ctx context.Context, gameID int6
 }
 
 const listActiveWarParticipants = `-- name: ListActiveWarParticipants :many
-SELECT war_id, player_id, side, joined_at_row, surrendered_at_row, entry_payment_complete FROM war_participants
+SELECT war_id, player_id, side, joined_at_row, surrendered_at_row FROM war_participants
 WHERE war_id = $1
   AND surrendered_at_row IS NULL
 ORDER BY side, player_id
@@ -448,7 +447,6 @@ func (q *Queries) ListActiveWarParticipants(ctx context.Context, warID int64) ([
 			&i.Side,
 			&i.JoinedAtRow,
 			&i.SurrenderedAtRow,
-			&i.EntryPaymentComplete,
 		); err != nil {
 			return nil, err
 		}
@@ -742,7 +740,7 @@ func (q *Queries) ListTreaties(ctx context.Context, gameID int64) ([]ListTreatie
 }
 
 const listWarParticipants = `-- name: ListWarParticipants :many
-SELECT war_id, player_id, side, joined_at_row, surrendered_at_row, entry_payment_complete FROM war_participants
+SELECT war_id, player_id, side, joined_at_row, surrendered_at_row FROM war_participants
 WHERE war_id = $1
 ORDER BY side, player_id
 `
@@ -762,7 +760,6 @@ func (q *Queries) ListWarParticipants(ctx context.Context, warID int64) ([]WarPa
 			&i.Side,
 			&i.JoinedAtRow,
 			&i.SurrenderedAtRow,
-			&i.EntryPaymentComplete,
 		); err != nil {
 			return nil, err
 		}
