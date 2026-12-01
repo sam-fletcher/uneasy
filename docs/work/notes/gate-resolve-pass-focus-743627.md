@@ -69,10 +69,25 @@ Against this worktree's code, on private databases (both dropped, server on :817
   refresh-assets' automatic pass for the same reason (a player with no peers has no main character).
 
 ## Open questions for the owner
-- None blocking. See the first behaviour change above for the one rule choice (no pass without a scene).
+- **May a focus player pass without playing their scene?** `/pass-focus` now opens from
+  `post_scene_action` only, so no. Allowing it is one line in `passFocusOpenStates`. Filed as
+  `docs/work/questions/pass-focus-only-after-scene.md`.
+
+## What a stuck advance recovers through
+`autoPassFocus` moves the marker before it tries the row advance. If the advance then fails, or is
+held (unpaid battle costs, open surrender claims, the vote just opened), focus has already moved and
+the old holder has nothing to retry. The new holder cannot call `/pass-focus` at once either: the
+table is in `await_battle_cost`, `scene_setting` and so on. The advance is re-run when the new
+holder's turn ends, either by their own `autoPassFocus` (prepare-plan or refresh-assets) or by
+`/pass-focus` from `post_scene_action`. The ending vote's resolution and an Explosive Finale's
+row 13 (`finaleTerminalAdvance`) perform their own advance. `/pass-focus` itself now recovers only a
+pass that never moved the marker. The comments on `autoPassFocus` and `rowAdvanceBlockReason`, and
+the `advance_error` text ("it will retry when the next turn ends"), say so.
 
 ## Noticed, not fixed
 - `PreparePlan` and `RefreshAssets` consult no row state either and end the turn through
   `autoPassFocus`. Filed as `docs/work/next/gate-prepare-plan-and-refresh-assets.md`; not verified
   by a failing test yet.
 - `autoPassFocus` has no row-state check of its own; it relies on its two callers' gates.
+- Races on both routes (two reads outside a transaction, a double `OnResolve`, two concurrent
+  passes, `/resolve` as a retry): pre-existing, filed as `docs/work/next/resolve-and-pass-focus-races.md`.
