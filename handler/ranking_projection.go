@@ -5,11 +5,11 @@ package handler
 //
 //   - the rank mark on each row of the preparation step: what preparing this
 //     plan does to the player's own rank on its track at the next update; and
-//   - the Projected rankings panel: the track board as that update leaves it.
+//   - the Rankings sheet's After board: the track board as that update leaves it.
 //
 // Both come from one run of applyRankingSwaps (ranking.go) on a COPY of the
 // board, so the rule for how tokens move players lives in one place and the
-// panel can never show a board the marks disagree with. Owner's ruling,
+// sheet can never show a board the marks disagree with. Owner's ruling,
 // "Preparing a plan", 2026-11-29: next update only, from what is already
 // prepared, and never how a pick moves anyone else.
 
@@ -207,7 +207,18 @@ func (p *rankingProjection) Mark(playerID int64, planType model.PlanType, cat mo
 	if with == 0 || without == 0 {
 		return rankMarkNone, 0
 	}
-	return rankMarkFor(p.realPlace(cat, current), p.realPlace(cat, without), p.realPlace(cat, with))
+	pCurrent := p.realPlace(cat, current)
+	pWithout := p.realPlace(cat, without)
+	pWith := p.realPlace(cat, with)
+	// A pick that changes nothing gets no mark, even when the rank it leaves is a
+	// climb: the climb already comes from the plans prepared, and this pick adds
+	// nothing to it (owner's ruling, "Preparing a plan" amended 2026-12-01). This
+	// lives here, not in rankMarkFor, because Board() calls rankMarkFor with
+	// without == with on purpose: the After board must still show who climbs.
+	if pWith == pWithout && pWith < pCurrent {
+		return rankMarkNone, 0
+	}
+	return rankMarkFor(pCurrent, pWithout, pWith)
 }
 
 // ── The projected board, as every player is sent it ──────────────────────────

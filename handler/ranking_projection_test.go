@@ -296,3 +296,76 @@ func TestUpdateAhead_NotFromRow13(t *testing.T) {
 	assert.True(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue, PrologueRankingStep: &closing}))
 	assert.False(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue}))
 }
+
+// twoOnTheTrack is every track with dummies at 1, 3 and 5, a at rank 2 and b at
+// rank 4: a is the one real player above b on each track.
+func twoOnTheTrack(a, b int64) []dbgen.Ranking {
+	var out []dbgen.Ranking
+	for _, cat := range rankingCategoryOrder {
+		for rank := int16(1); rank <= 5; rank++ {
+			r := dbgen.Ranking{GameID: 1, Category: cat, Rank: rank}
+			switch rank {
+			case 2:
+				r.PlayerID = new(a)
+			case 4:
+				r.PlayerID = new(b)
+			}
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// A pick that changes nothing gets no mark, even though the rank it leaves is a
+// climb. b already climbs past a on Make Demands; a second Power plan from b
+// adds nothing, since b is already the top real player. Without the prepared
+// plan the same pick is a climb and is marked up.
+func TestMark_NoMarkWhenThePickChangesNothing(t *testing.T) {
+	const a, b int64 = 1, 2
+	project := func(tokens ...dbgen.PlanToken) *rankingProjection {
+		return newRankingProjection(&eligibilityBoard{
+			gameID: 1, rankings: twoOnTheTrack(a, b), tokens: tokens,
+		}, 2)
+	}
+
+	mark, shift := project().Mark(b, model.PlanMakeWar, model.CategoryPower)
+	assert.Equal(t, rankMarkUp, mark, "control: Make War alone climbs b past a")
+	assert.EqualValues(t, 1, shift)
+
+	prepared := dbgen.PlanToken{ID: 1, PlanType: model.PlanMakeDemands, PlayerID: b}
+	mark, shift = project(prepared).Mark(b, model.PlanMakeWar, model.CategoryPower)
+	assert.Equal(t, rankMarkNone, mark, "the climb is the prepared plan's, not this pick's")
+	assert.Zero(t, shift)
+}
+
+// Falls even so is still a fall: a pick that leaves the rank where the plans
+// already prepared leave it, and that rank is lower than now, is marked down.
+func TestMark_FallsEvenSoStaysDown(t *testing.T) {
+	p := mockProjection(6)
+	mark, shift := p.Mark(mockAlice, model.PlanClandestinelyLiaise, model.CategoryKnowledge)
+	assert.Equal(t, rankMarkDown, mark, "the prepared plans and this one both leave her a place lower")
+	assert.EqualValues(t, 1, shift)
+}
+
+// The After board still marks a climber up. Board() calls rankMarkFor with
+// without == with, so the no-mark case for a pick that changes nothing must not
+// be moved into rankMarkFor: that would drop every climb from the board. This
+// test fails if it is.
+func TestProjectedBoard_ClimberStaysMarkedUp(t *testing.T) {
+	const a, b int64 = 1, 2
+	p := newRankingProjection(&eligibilityBoard{
+		gameID: 1, rankings: twoOnTheTrack(a, b),
+		tokens: []dbgen.PlanToken{{ID: 1, PlanType: model.PlanMakeDemands, PlayerID: b}},
+	}, 2)
+	require.NotNil(t, p)
+	var power []rankMove
+	for _, m := range p.Board().Moves {
+		if m.Category == model.CategoryPower {
+			power = append(power, m)
+		}
+	}
+	assert.ElementsMatch(t, []rankMove{
+		{PlayerID: b, Category: model.CategoryPower, Mark: rankMarkUp, Shift: 1},
+		{PlayerID: a, Category: model.CategoryPower, Mark: rankMarkDown, Shift: 1},
+	}, power)
+}

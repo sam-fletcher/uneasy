@@ -307,7 +307,8 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 		// once up front.
 		esteemLocked := board.hasEsteemLockout(subjectID)
 		// One run of the next ranking update, from the plans already prepared:
-		// the marks below and the projected board are both read from it.
+		// the rank marks below are read from it (the Rankings sheet reads the
+		// board itself, from /state and /rankings).
 		projection := newRankingProjection(board, game.CurrentRow)
 
 		for planType, h := range AllHandlers() {
@@ -336,20 +337,10 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			eligible = append(eligible, entry)
 		}
 
-		// The Projected rankings panel's board: null once no update is ahead.
-		var projected map[string]any
-		if projection != nil {
-			projected = map[string]any{
-				"after_row": projection.AfterRow,
-				"rankings":  projection.Rankings(),
-			}
-		}
-
 		respond(w, http.StatusOK, map[string]any{
 			"player_id":  subjectID,
 			"eligible":   eligible,
 			"ineligible": ineligible,
-			"projection": projected,
 		})
 	}
 }
