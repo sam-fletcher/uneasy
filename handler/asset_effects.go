@@ -188,7 +188,6 @@ func emitAssetDestruction(
 	if game, gerr := q.GetGameByID(ctx, asset.GameID); gerr == nil {
 		emitAssetDestroyedAt(ctx, q, manager, asset.GameID, *asset, logRow(game), breakSeverity(asset.OwnerID, actorID))
 	}
-	settleDuelClaimsAfterDestroy(ctx, q, manager, asset.ID)
 }
 
 // assetIsBlank reports whether an asset carries no marginalia rows at all —
