@@ -11,7 +11,9 @@ then each wrote. Only one's focus move won, so a turn could get two step-5 actio
 or a plan and a refresh). The gate is unchanged; what is new is what happens after it.
 
 - New `commitStepFive` (`handler/turn.go`) runs the write and the focus move in one transaction.
-  It first takes the game's row lock (`LockGameForTurnEnd`, `SELECT … FOR UPDATE`), then re-checks
+  It first takes the game's row lock (`LockGameForTurnEnd`, `SELECT … FOR NO KEY UPDATE`: not
+  `FOR UPDATE`, which would block every insert that references the game, through its KEY SHARE
+  lock), then re-checks
   the phase, the holder and the row state under that lock. A second call waits for the first to
   commit, then is refused (409) with nothing written: no plan, no refresh, no log post, no
   broadcast. The conditional `MoveFocusPlayer` is the last check; zero rows rolls the write back.
@@ -97,11 +99,11 @@ as they were.
 
 ## Noticed, not fixed
 
-- **`/api/dev/seed` get-or-create race.** Accounts are looked up then created, so parallel e2e
+- **`/api/dev/seed` get-or-create race** (tracker item `e2e-parallel-seed-and-preroll-flake`). Accounts are looked up then created, so parallel e2e
   workers that seed the same usernames collide (`duplicate key … accounts_username_lower`). That
   is why the six-worker runs fail at seeding. It is a test-harness bug, not in the game, and it
   stops the six-worker config from measuring the rumors race. Not fixed here.
-- **Two failures at the pre-roll** in the six-worker after run: the "The rumor" field was not
+- **Two failures at the pre-roll** (tracker item `e2e-parallel-seed-and-preroll-flake`) in the six-worker after run: the "The rumor" field was not
   found within 5 s, after the plan poll had passed. Not investigated; not the read race.
 - **Three test files are not gofmt-clean** (`plan_make_war_integration_test.go`,
   `push_notifications_integration_test.go`, `wait_state_integration_test.go`). This branch does
