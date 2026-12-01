@@ -680,9 +680,6 @@
 					<button class="action-btn secondary">Keep the current target</button>
 				</div>
 			</Cell>
-			<Cell label="small · legacy, for the few dense spots that have it">
-				<button class="action-btn secondary small">Small</button>
-			</Cell>
 		</div>
 		<p class="note">
 			Hover lifts the main button's gold and lightens the secondary's border. Focus draws a 2px

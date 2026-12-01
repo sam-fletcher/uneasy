@@ -49,14 +49,6 @@
 	outline-offset: 2px;
 }
 
-/* Smaller than the touch minimum on purpose and kept only for the few dense
-   spots that already use it; new work should use the 44px button. */
-.action-btn.small {
-	padding: var(--space-1) var(--space-3);
-	font-size: var(--text-small);
-	min-height: 36px;
-}
-
 .action-btn:disabled,
 .action-btn[aria-disabled='true'] {
 	background: var(--color-surface-2);
