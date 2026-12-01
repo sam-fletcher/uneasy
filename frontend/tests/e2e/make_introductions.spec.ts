@@ -85,10 +85,21 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 	}
 
 	await api(ctx.alice, 'post', '/api/dev/advance-row', { game_id: gameID, advance_to: row });
-	if (performSteps) await winPerformSteps(ctx, gameID, demandID);
+	if (performSteps) {
+		await winPerformSteps(ctx, gameID, demandID);
+		// A turn sits between two plans on a row: the focus player (carol, after the
+		// two prepares) sets a scene and passes, refreshing nothing, and only then does
+		// the table start the next plan.
+		await api(ctx.carol, 'post', `/api/tables/${gameID}/scenes`, {
+			location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [],
+		});
+		await api(ctx.carol, 'post', `/api/tables/${gameID}/end-scene`);
+		await api(ctx.carol, 'post', `/api/tables/${gameID}/refresh-assets`, { asset_ids: [] });
+	}
 
-	// Advancing onto the row kicks the plan off itself; tolerate the explicit
-	// resolve having nothing left to do.
+	// Advancing onto the row kicks the plan off itself; the explicit resolve is only
+	// the retry route, which the server accepts for no plan but the one next to start.
+	// Tolerate it having nothing left to do.
 	const res = await ctx.alice.post(`/api/plans/${planID}/resolve`);
 	if (!res.ok()) expect(await res.text()).toContain('not in pending status');
 	return { gameID, ctx, ids, planID };
