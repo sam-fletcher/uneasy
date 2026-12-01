@@ -405,7 +405,7 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// and recovered via the manual /pass-focus endpoint rather than
 		// failing the request.
 		if pass != nil {
-			if err := finishFocusPass(r, s, manager, game, pass.next, pass.skipped); err != nil {
+			if err := finishFocusPass(r, s, manager, pass.game, pass.next, pass.skipped); err != nil {
 				loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after refresh-assets", "err", err)
 			}
 		}
@@ -602,6 +602,9 @@ func requireTurnEndOpen(
 // marker inside its transaction and returns this; the caller makes the rest of the
 // pass (finishFocusPass) once the transaction has committed.
 type turnPass struct {
+	// game is the game row as the call locked it, before the move: the holder it
+	// names is the one who passed, and its row is the row the pass ends.
+	game    *dbgen.Game
 	next    *dbgen.Player
 	skipped []int64
 }
@@ -671,7 +674,7 @@ func commitStepFive(
 		if moved == 0 {
 			return httpErr(http.StatusConflict, "the focus marker has already moved")
 		}
-		pass = &turnPass{next: next, skipped: skipped}
+		pass = &turnPass{game: &locked, next: next, skipped: skipped}
 		return nil
 	})
 	if err != nil {

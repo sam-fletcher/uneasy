@@ -14,7 +14,15 @@ SELECT * FROM games WHERE id = $1;
 -- call (prepare-plan, refresh-assets) takes it first, then re-checks the holder
 -- and the row state, so two of them from one holder run one after the other: the
 -- second sees what the first committed. Plain GetGameByID takes no lock.
-SELECT * FROM games WHERE id = $1 FOR UPDATE;
+--
+-- FOR NO KEY UPDATE, not FOR UPDATE. Every insert into a table with a foreign key
+-- to games (posts, war costs, secrets, marginalia, assets, ...) takes a KEY SHARE
+-- lock on that games row. FOR UPDATE conflicts with KEY SHARE, so it would block
+-- every such insert on the game while a step-5 call held it, and could deadlock
+-- against a transaction that locks an owner's assets and then inserts such a row.
+-- FOR NO KEY UPDATE conflicts with the mode UPDATE games takes (the move, the
+-- row advance), so step-5 calls still serialise, and it lets KEY SHARE through.
+SELECT * FROM games WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ListGamesByIDs :many
 -- The batched form of GetGameByID, for the profile page's table list — which

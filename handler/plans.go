@@ -522,7 +522,7 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// one-click commit rather than requiring a separate Pass Focus press. The
 		// plan has already committed, so a failure here is logged and recovered
 		// via the manual /pass-focus endpoint rather than failing the request.
-		finishPrepareTurn(r, s, manager, game, &plan, pass)
+		finishPrepareTurn(r, s, manager, &plan, pass)
 
 		resp := map[string]any{"plan": plan}
 		if counterPlanID != nil {
@@ -539,7 +539,6 @@ func finishPrepareTurn(
 	r *http.Request,
 	s *db.Store,
 	manager *hub.Manager,
-	game *dbgen.Game,
 	plan *dbgen.Plan,
 	pass *turnPass,
 ) {
@@ -552,7 +551,7 @@ func finishPrepareTurn(
 	}
 	// The plan has already committed, so a failure here is logged and recovered via
 	// the manual /pass-focus endpoint rather than failing the request.
-	if err := finishFocusPass(r, s, manager, game, pass.next, pass.skipped); err != nil {
+	if err := finishFocusPass(r, s, manager, pass.game, pass.next, pass.skipped); err != nil {
 		loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after prepare-plan", "err", err)
 	}
 }

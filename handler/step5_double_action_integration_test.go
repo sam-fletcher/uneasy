@@ -4,16 +4,19 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
 
@@ -50,17 +53,44 @@ func raceTwo(fire1, fire2 func() int) (int, int) {
 	return c1, c2
 }
 
-// countCodes counts the 2xx answers and the 409 refusals among the codes.
+// countCodes counts the 2xx answers and the refusals among the codes. A loser may be
+// refused two ways: 409 from the step-5 check under the row lock, or 403 from
+// requireFocusPlayer when it starts after the first call has already passed the
+// marker. Either one means nothing was written.
 func countCodes(codes ...int) (succeeded, refused int) {
 	for _, c := range codes {
 		switch {
 		case c >= 200 && c < 300:
 			succeeded++
-		case c == http.StatusConflict:
+		case c == http.StatusConflict, c == http.StatusForbidden:
 			refused++
 		}
 	}
 	return succeeded, refused
+}
+
+// The step-5 lock must not block inserts that reference the game. Every row with a
+// foreign key to games takes a KEY SHARE lock on that game's row, and FOR UPDATE
+// conflicts with it: a FOR UPDATE here would hang this insert until the deadline.
+// FOR NO KEY UPDATE, which the lock uses, lets it through.
+func TestStepFiveLock_DoesNotBlockReferencingInserts(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	ctx := context.Background()
+
+	tx, err := h.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = h.q.WithTx(tx).LockGameForTurnEnd(ctx, h.tg.Game.ID)
+	require.NoError(t, err)
+
+	// From another connection, while the lock is held.
+	insertCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err = h.q.CreateAsset(insertCtx, dbgen.CreateAssetParams{
+		GameID: h.tg.Game.ID, OwnerID: h.tg.Players[0].ID, CreatorID: h.tg.Players[0].ID,
+		AssetType: model.AssetPeer, Name: "Lock probe",
+	})
+	require.NoError(t, err, "an insert that references the game must not wait on the step-5 lock")
 }
 
 // prepareBody is the JSON body of a prepare-plan call.
@@ -100,7 +130,7 @@ func TestStepFive_ConcurrentPreparesMakeOnePlan(t *testing.T) {
 
 			ok, refused := countCodes(c1, c2)
 			assert.Equalf(t, 1, ok, "exactly one prepare succeeds: %d, %d", c1, c2)
-			assert.Equalf(t, 1, refused, "the other is refused with 409: %d, %d", c1, c2)
+			assert.Equalf(t, 1, refused, "the other is refused (409 or 403): %d, %d", c1, c2)
 			assert.Equal(t, before+1, h.planCount(), "exactly one plan is created")
 			assert.Len(t, postsWithCode(t, h.q, h.tg.Game.ID, "plan.prepared"), 1, "one plan, one log line")
 			assert.Len(t, postsWithCode(t, h.q, h.tg.Game.ID, "scene.focus_passed"), 1, "the turn passes once")
@@ -131,7 +161,7 @@ func TestStepFive_ConcurrentPrepareAndRefreshOneAction(t *testing.T) {
 
 			ok, refused := countCodes(cPrepare, cRefresh)
 			assert.Equalf(t, 1, ok, "exactly one step-5 action lands: prepare %d, refresh %d", cPrepare, cRefresh)
-			assert.Equalf(t, 1, refused, "the other is refused with 409: prepare %d, refresh %d", cPrepare, cRefresh)
+			assert.Equalf(t, 1, refused, "the other is refused (409 or 403): prepare %d, refresh %d", cPrepare, cRefresh)
 			planned := h.planCount() - before
 			assert.Equal(t, map[bool]int{true: 1, false: 0}[cPrepare == http.StatusCreated], planned,
 				"a plan exists only if the prepare was the one that landed")
@@ -163,7 +193,7 @@ func TestStepFive_ConcurrentWarPreparesMakeOneReveal(t *testing.T) {
 
 			ok, refused := countCodes(c1, c2)
 			assert.Equalf(t, 1, ok, "exactly one war is prepared: %d, %d", c1, c2)
-			assert.Equalf(t, 1, refused, "the other is refused with 409: %d, %d", c1, c2)
+			assert.Equalf(t, 1, refused, "the other is refused (409 or 403): %d, %d", c1, c2)
 			assert.Equal(t, before+1, h.planCount(), "exactly one war plan is created")
 			assert.Equal(t, h.tg.Players[0].ID, h.focusHolder(), "the war holds the turn open: no pass")
 			assert.Empty(t, postsWithCode(t, h.q, h.tg.Game.ID, "scene.focus_passed"), "no pass is logged")
