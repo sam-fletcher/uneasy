@@ -118,7 +118,10 @@ describe('the step\'s button row', () => {
 
 describe('the option card and the chips', () => {
 	it.each([
-		'plans/MakeDemandsPanel.svelte',
+		// Make Demands' cards moved with its steps: the target picker, the draft, the counter-demand.
+		'plans/demand/PrepForm.svelte',
+		'plans/demand/DraftPicker.svelte',
+		'plans/demand/CounterDemand.svelte',
 		'plans/MakeMarPicker.svelte',
 		'plans/ReAimPlanCard.svelte',
 		'plans/duel/BoutsPhase.svelte',
