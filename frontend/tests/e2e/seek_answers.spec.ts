@@ -378,7 +378,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	// Bystanders get the same options greyed out, a wait line, and nothing to press.
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Choose the options', { timeout: 10_000 });
-		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 		await expect(sa.more(p.page, sa.OPT.declareTruth)).toBeDisabled();
 		await expect(p.page.getByText(/alice must also describe a flaw in \(break\) \d+ of their own resource assets/)).toBeVisible();
 	}
@@ -693,7 +693,7 @@ test('seek answers make: a bystander sees each step land live, with no reload', 
 
 // Make Demands' perform_steps winner drives the choices in the preparer's stead; the preparer
 // is told who is choosing rather than shown a picker the server would refuse.
-test('seek answers under perform_steps: the preparer sees a wait line, not a picker', async ({ browser }) => {
+test('seek answers under perform_steps: the preparer sees the picker greyed out, with a wait line in the heading', async ({ browser }) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
 	await H.prepareDemand(f);
 	await H.reachRow(f);
@@ -706,5 +706,5 @@ test('seek answers under perform_steps: the preparer sees a wait line, not a pic
 	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, result: 2 });
 	const { alice } = await H.openPages(browser, f);
 	await expectHeading(alice, 'Waiting on bob. Choose the options');
-	await expect(alice.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+	await expect(alice.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 });

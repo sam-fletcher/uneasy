@@ -165,13 +165,12 @@
 			Once prepared, you and your partner each reveal
 			a die face to set the delay (average rounded up).
 		</p>
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep}
-					disabled={prepBusy || !prepSubmittable}>
-					{prepBusy ? '…' : 'Prepare Clandestinely Liaise'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep}
+				disabled={readOnly || prepBusy || !prepSubmittable}>
+				{prepBusy ? '…' : 'Prepare Clandestinely Liaise'}
+			</button>
+		</div>
 	</div>
 </fieldset>

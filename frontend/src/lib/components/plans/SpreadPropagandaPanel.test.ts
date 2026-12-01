@@ -199,9 +199,9 @@ describe('Spread Propaganda: what a watcher sees of the mar picks', () => {
 		}
 	});
 
-	it('has no button to commit anything', () => {
+	it('has no live button to commit anything: the button is drawn greyed out', () => {
 		const body = renderSP({ seat: OTHER, outcome: 'mar' });
-		expect(body).not.toContain('Apply choices');
+		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
 		expect(body).not.toContain('last step');
 	});
 

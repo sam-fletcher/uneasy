@@ -58,12 +58,11 @@
 			<textarea rows={2} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="What are you spreading through the realm, and how? Distributing pamphlets? Giving sermons? Feeding talking points to town criers?" required></textarea>
 		</label>
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Spread Propaganda'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep} disabled={readOnly || prepBusy || !prepNotes.trim()}>
+				{prepBusy ? '…' : 'Prepare Spread Propaganda'}
+			</button>
+		</div>
 	</div>
 </fieldset>

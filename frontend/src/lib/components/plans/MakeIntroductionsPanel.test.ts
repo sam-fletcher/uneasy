@@ -100,9 +100,10 @@ describe('MakeIntroductionsPanel mar fates with a perform_steps winner', () => {
 		expect(renderFor(WINNER, MAR)).toContain('Resolve peer');
 	});
 
-	it('shows the preparer no form, and no line about the winner', () => {
+	it('shows the preparer no live form, and no line about the winner', () => {
 		const body = renderFor(PREPARER, MAR);
-		expect(body).not.toContain('Resolve peer');
+		// The settler's button is drawn, greyed out (round 16): never a live one.
+		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
 		expect(body).not.toContain('resolving the marred introductions');
 	});
 });
@@ -131,10 +132,10 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
-		it('mar, bystander: no form, no line about the actor, no dice wait', () => {
+		it('mar, bystander: no live form, no line about the actor, no dice wait', () => {
 			const body = marAs(WINNER);
 			expect(body).not.toContain('resolving the marred introductions');
-			expect(body).not.toContain('Resolve peer');
+			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
@@ -267,13 +268,13 @@ describe('Make Introductions: what a watcher sees of the mar fates', () => {
 		for (const c of chips) expect(c).toContain('aria-pressed="false"');
 	});
 
-	it('has no button, no field and no sub-form: nothing to commit, nothing typed', () => {
+	it('has a greyed-out button, no field and no sub-form: nothing to commit, nothing typed', () => {
 		const body = renderFor(WINNER, TWO);
 		const mirror = mirrorOf(body);
-		expect(mirror).not.toContain('Resolve peer');
+		// The settler's button is drawn, greyed out and inert (round 16).
+		expect(mirror).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
 		expect(mirror).not.toContain('<textarea');
 		expect(mirror).not.toContain('Joins which retinue');
-		expect(body).not.toContain('Resolve peer');
 	});
 
 	it('speaks of no one in the second person, and is the same page for every watcher', () => {

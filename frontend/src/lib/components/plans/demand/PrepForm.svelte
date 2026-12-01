@@ -141,14 +141,13 @@
 					placeholder="Why are you getting involved?" required></textarea>
 			</label>
 
-			{#if !readOnly}
-				<div class="form-actions">
-					<button class="action-btn primary" onclick={submitPrep}
-						disabled={prepBusy || targetPlanID == null || !prepNotes.trim()}>
-						{prepBusy ? '…' : 'Prepare Make Demands'}
-					</button>
-				</div>
-			{/if}
+			<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+			<div class="form-actions">
+				<button class="action-btn primary" onclick={submitPrep}
+					disabled={readOnly || prepBusy || targetPlanID == null || !prepNotes.trim()}>
+					{prepBusy ? '…' : 'Prepare Make Demands'}
+				</button>
+			</div>
 		{/if}
 	</div>
 </fieldset>

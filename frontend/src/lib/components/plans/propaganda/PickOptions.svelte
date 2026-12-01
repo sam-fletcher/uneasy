@@ -188,12 +188,13 @@
 	<p class="choices-note">
 		Total picks: <strong>{marTotalPicked}</strong>{#if marPicksNeeded != null}{' '}/ {marPicksNeeded}{/if}
 	</p>
+	<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
+	<button class="action-btn primary"
+		onclick={() => onApplyChoices(plan, 'mar')}
+		disabled={!amChoiceActor || choicesBusy || marTotalPicked === 0 || (marPicksNeeded != null && marTotalPicked !== marPicksNeeded)}>
+		{choicesBusy ? '…' : 'Apply choices'}
+	</button>
 	{#if amChoiceActor}
-		<button class="action-btn primary"
-			onclick={() => onApplyChoices(plan, 'mar')}
-			disabled={choicesBusy || marTotalPicked === 0 || (marPicksNeeded != null && marTotalPicked !== marPicksNeeded)}>
-			{choicesBusy ? '…' : 'Apply choices'}
-		</button>
 		<EndsNote
 			show={marTotalPicked > 0 && (marCounts.give_peer ?? 0) === 0 && (marCounts.break_self ?? 0) === 0}
 			text="No step is left after these picks, so Spread Propaganda resolves when you apply them." />

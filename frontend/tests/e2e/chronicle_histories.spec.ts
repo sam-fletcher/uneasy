@@ -460,7 +460,7 @@ for (const outcome of ['make', 'mar'] as const) {
 			for (const p of [bob, carol]) {
 				await expectHeading(p, 'Waiting on alice. Choose a make option');
 				await expect(p.getByRole('button', { name: OPT.echo, exact: true })).toBeDisabled();
-				await expect(p.getByRole('button', { name: 'Submit choice' })).toHaveCount(0);
+				await expect(p.getByRole('button', { name: 'Submit choice' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 			}
 		} else {
 			// Everyone gets their own live picker.

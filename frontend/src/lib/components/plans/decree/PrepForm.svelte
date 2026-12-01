@@ -65,12 +65,11 @@
 			<textarea rows={3} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="What law are you drafting?" required></textarea>
 		</label>
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Propose Decree'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep} disabled={readOnly || prepBusy || !prepNotes.trim()}>
+				{prepBusy ? '…' : 'Prepare Propose Decree'}
+			</button>
+		</div>
 	</div>
 </fieldset>

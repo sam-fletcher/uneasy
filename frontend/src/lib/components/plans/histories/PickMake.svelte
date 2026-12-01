@@ -140,12 +140,13 @@
 			<textarea rows={2} bind:value={makeNarration} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Describe this beat of the scene (optional)"></textarea>
 		</FormField>
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
+		<button class="action-btn primary"
+			onclick={() => submitMakeStep(plan)}
+			disabled={!amChoiceActor || makeBusy || !makeReady}>
+			{makeBusy ? '…' : 'Submit choice'}
+		</button>
 		{#if amChoiceActor}
-			<button class="action-btn primary"
-				onclick={() => submitMakeStep(plan)}
-				disabled={makeBusy || !makeReady}>
-				{makeBusy ? '…' : 'Submit choice'}
-			</button>
 			<EndsNote show={scene.makeRemaining === 1} text="This is the last choice. The scene stays open for you to play out; the plan ends when you wrap it." />
 		{/if}
 	</div>

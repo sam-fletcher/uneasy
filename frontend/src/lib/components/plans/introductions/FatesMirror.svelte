@@ -28,5 +28,7 @@
 				><span class:fate-used={used}>{opt.label}</span></Chip>
 			{/each}
 		</div>
+		<!-- The settler's button, drawn greyed out and inert (round 16). -->
+		<button class="action-btn primary" disabled>Resolve peer</button>
 	</div>
 </fieldset>

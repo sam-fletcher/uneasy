@@ -94,13 +94,12 @@
 			/>
 		</FormField>
 		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes} theirs={readOnly} />
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep}
-					disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Propose Duel'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep}
+				disabled={readOnly || prepBusy || prepTargetPlayerID == null || !prepNotes.trim()}>
+				{prepBusy ? '…' : 'Prepare Propose Duel'}
+			</button>
+		</div>
 	</div>
 </fieldset>

@@ -44,7 +44,7 @@ function ctxFor(plan: Record<string, unknown>, seat: Seat, extra: Record<string,
 	} as PlanContext;
 }
 
-function panel(
+function panelHTML(
 	component: Component<any>, planType: string, resolution: Record<string, unknown>,
 	seat: Seat, extra: Record<string, unknown> = {}, planExtra: Record<string, unknown> = {},
 ): string {
@@ -52,7 +52,14 @@ function panel(
 		id: PLAN_ID, plan_type: planType, status: 'resolving', preparer_id: SEAT.preparer,
 		preparation_notes: 'x', resolution_data: JSON.stringify(resolution), ...planExtra,
 	};
-	return textOf(render(component, { props: { ctx: ctxFor(plan, seat, extra), plan: plan as never, mode: 'resolve' } }).body);
+	return render(component, { props: { ctx: ctxFor(plan, seat, extra), plan: plan as never, mode: 'resolve' } }).body;
+}
+
+function panel(
+	component: Component<any>, planType: string, resolution: Record<string, unknown>,
+	seat: Seat, extra: Record<string, unknown> = {}, planExtra: Record<string, unknown> = {},
+): string {
+	return textOf(panelHTML(component, planType, resolution, seat, extra, planExtra));
 }
 
 const made = (outcome: 'make' | 'mar') => ({
@@ -344,8 +351,15 @@ describe('Seek Answers, what is the preparer\'s', () => {
 		expect(t).not.toContain('your dice result');
 	});
 
+	// A copy draws the actor's button too, greyed out and inert (round 16): inside the disabled
+	// mirror, so nobody but the stand-in has a live one.
 	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)('gives no one but the stand-in the live picker (seat %i)', (seat) => {
-		expect(seek(seat, 'make', true)).not.toContain('Apply choices');
+		const html = panelHTML(SeekAnswersPanel, 'seek_answers', { seek_answers: { pre_roll_done: true } }, seat, {
+			demand: true, assets: [resource], rollOutcome: 'make',
+			activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result: 1, difficulty: 3, adjusted_difficulty: 3 },
+		});
+		expect(html).toMatch(/<fieldset[^>]*resolve-mirror[^>]*disabled/);
+		expect(html).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
 	});
 });
 

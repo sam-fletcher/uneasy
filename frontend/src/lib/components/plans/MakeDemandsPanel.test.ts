@@ -130,7 +130,8 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 			const body = renderMD({ seat, ...make({ draft: [] }) });
 			const mirror = mirrorOf(body);
 			const buttons = [...mirror.matchAll(/<button\b[^>]*>/g)].map(m => m[0]);
-			expect(buttons).toHaveLength(4);
+			// The four cards, and the picker's button drawn greyed out beside them (round 16).
+			expect(buttons).toHaveLength(5);
 			// A native `disabled` takes a card out of the tab order and out of a tap, and the
 			// fieldset it sits in disables every control under it as well.
 			for (const b of buttons) {
@@ -138,7 +139,6 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 				expect(b).not.toMatch(/tabindex="0"/);
 			}
 			expect(mirror).not.toMatch(/<(input|textarea|select|a)\b/);
-			expect(body).not.toContain(PICK_OPTION);
 		}
 	});
 

@@ -112,7 +112,7 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	// ── The focus player: one main button, grey until a place and a time ─────
 	const begin = alice.page.getByRole('button', { name: 'Begin Scene' });
 	await expect(begin).toBeDisabled();
-	await expect(bob.page.getByRole('button', { name: 'Begin Scene' })).toHaveCount(0);
+	await expect(bob.page.getByRole('button', { name: 'Begin Scene' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 
 	const daysAlice = alice.page.getByRole('button', { name: 'Days later' });
 	await daysAlice.click();
