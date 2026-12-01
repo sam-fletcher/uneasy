@@ -156,7 +156,7 @@ describe('Make Introductions chips', () => {
 		const taken = byLabel(body, 'Another retinue');
 		expect(hasClass(taken, 'chip')).toBe(true);
 		expect(ariaDisabled(taken)).toBe(true);
-		expect(body).toMatch(/aria-disabled="true"><span class="[^"]*\bstruck\b[^"]*">Another retinue</);
+		expect(body).toMatch(/aria-disabled="true"><span class="[^"]*\bfate-used\b[^"]*">Another retinue</);
 		for (const free of ['Not who you thought', 'Delayed', 'Broken journey']) {
 			expect(ariaDisabled(byLabel(body, free)), free).toBe(false);
 		}

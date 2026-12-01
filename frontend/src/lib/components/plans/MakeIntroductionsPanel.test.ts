@@ -255,8 +255,8 @@ describe('Make Introductions: what a watcher sees of the mar fates', () => {
 		expect(t).toContain('Ser Oak');
 		expect(t).toContain('1 remaining');
 		// Delayed was Lady Vane's, so it reads as taken.
-		expect(body).toMatch(/<span class="[^"]*\bstruck\b[^"]*">Delayed/);
-		expect(body).not.toMatch(/<span class="[^"]*\bstruck\b[^"]*">Another retinue/);
+		expect(body).toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Delayed/);
+		expect(body).not.toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Another retinue/);
 	});
 
 	it('shows none of the fates as picked: the actor\'s choice is not sent to anyone', () => {

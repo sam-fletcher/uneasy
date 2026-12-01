@@ -7,8 +7,9 @@
   pickers greyed out and inert. Both are built from the preparer's public retinue.
 -->
 <script lang="ts">
-	import { completePlan, forfeitSpreadPropagandaStep, type Plan } from '$lib/api';
+	import { forfeitSpreadPropagandaStep, type Plan } from '$lib/api';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
+	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';
 	import { SP_ALL_OPTIONS, type PropagandaScene } from './shared';
 	import CreateArtifact from './CreateArtifact.svelte';
@@ -24,18 +25,6 @@
 	} = $props();
 
 	const onPlansChanged = $derived(ctx.onPlansChanged);
-
-	let resBusy = $state(false);
-	async function onComplete(p: Plan) {
-		if (resBusy) return;
-		resBusy = true; error = '';
-		try {
-			await completePlan(p.id);
-			onPlansChanged();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { resBusy = false; }
-	}
 
 	// Discharge a depletable step that has picks owed but no live target — no peer
 	// left to give, nothing left to break. The server re-checks that no target
@@ -79,8 +68,6 @@
 		<p class="complete-note">
 			Write any follow-scene narration in the chat, then complete the plan.
 		</p>
-		<button class="action-btn primary" onclick={() => onComplete(plan)} disabled={resBusy}>
-			{resBusy ? '…' : 'Complete plan'}
-		</button>
+		<CompleteButton {ctx} {plan} bind:error />
 	{/if}
 </div>

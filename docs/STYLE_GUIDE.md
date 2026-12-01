@@ -667,7 +667,9 @@ Reuse before writing new CSS — these live in
 undersells it, since it is reused outside the chat feed.
 
 Plus `plans/shared/` (Buffet, DifficultyMeter, EndsNote: the one sentence under a submit
-that ends a plan or sub-flow; show it only in states where it is true) for plan flows and
+that ends a plan or sub-flow; show it only in states where it is true, and CompleteButton: the
+press that completes a plan, with its busy label and error line, so every Complete reads and
+fails the same way) for plan flows and
 `HelpContent` for the ?-panel help.
 
 ### Recipes
@@ -808,6 +810,7 @@ all on `/dev/styleguide` under "Play steps":
 | `plans/shared/DieTile.svelte` | one die: a 44px game piece whose edge is its owner's colour. The die mark before it is rolled, its face after; cancelled and repeated dice are dashed, never faded. With `status` (the duel's bouts only) it is the 32px tile whose edge is its state, and `call` puts a `CallArrow` in place of the face |
 | `shared/CallArrow.svelte` | the up or down arrow of a bout's call, drawn as SVG: on the opener's die, before its word, and in the sentence "hal calls ↑ higher with …" |
 | `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
+| `plans/shared/CompleteButton.svelte` | **the** press that completes a plan (the preparer's Complete, or a Chronicle Histories actor's `Wrap the scene`): one busy flag (the label reads `…` while the call is out), and a failure lands in the panel's error line. Takes `label` and `disabled`; nothing else copies the busy-and-error wrapper |
 | `plans/shared/headingSlot.ts` | who draws the heading. The page draws it at the top by default, so no state is left without one; a card, the preparation step or an open roll **claims** it while it draws it in its own open step |
 | `lib/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |
 | `plans/ResolvingCard.svelte` | the plan's frame. All twelve panels wrap their body in it |

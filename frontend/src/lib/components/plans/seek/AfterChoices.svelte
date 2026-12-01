@@ -10,8 +10,9 @@
   the fieldset, at full opacity for every viewer.
 -->
 <script lang="ts">
-	import { completePlan, type Plan } from '$lib/api';
+	import type { Plan } from '$lib/api';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
+	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';
 	import { OPTIONS, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -31,22 +32,7 @@
 		error?: string;
 	} = $props();
 
-	const onPlansChanged = $derived(ctx.onPlansChanged);
-
 	const canSubflow = $derived(scene.amChoiceActor);
-
-	// ── Complete ────────────────────────────────────────────────────────────
-	let resBusy = $state(false);
-	async function onComplete(p: Plan) {
-		if (resBusy) return;
-		resBusy = true; error = '';
-		try {
-			await completePlan(p.id);
-			onPlansChanged();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { resBusy = false; }
-	}
 </script>
 
 <div class="complete-section">
@@ -93,10 +79,7 @@
 			<p class="complete-note">
 				Bring the scene to a close, then complete the plan.
 			</p>
-			<button class="action-btn primary"
-				onclick={() => onComplete(plan)} disabled={resBusy}>
-				{resBusy ? '…' : 'Complete plan'}
-			</button>
+			<CompleteButton {ctx} {plan} bind:error />
 		{/if}
 	</fieldset>
 </div>

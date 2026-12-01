@@ -101,7 +101,7 @@
 			<Chip selected={marOutcome === opt.key}
 				aria-disabled={used ? true : undefined}
 				onclick={() => pickOutcome(opt.key)}
-			><span class:struck={used}>{opt.label}</span></Chip>
+			><span class:fate-used={used}>{opt.label}</span></Chip>
 		{/each}
 	</div>
 	{#if usedNotice}
@@ -140,10 +140,3 @@
 	<EndsNote show={resolveEndsPlan}
 		text="This is the last newcomer: Make Introductions resolves when you submit." />
 </div>
-
-<style>
-	/* An outcome already handed out is struck through as well as faint, so it
-	   reads as taken without colour. (The chip's own aria-disabled look makes it
-	   faint.) */
-	.struck { text-decoration: line-through; }
-</style>

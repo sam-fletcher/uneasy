@@ -185,11 +185,3 @@
 			? 'Submitting releases your hold on the roll. You can still adjust the target until the dice land.'
 			: 'Submitting releases your hold: the plan can begin its first step.'} />
 </div>
-
-<style>
-	.demand-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-</style>

@@ -6,7 +6,8 @@
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { completePlan, type Plan } from '$lib/api';
+	import type { Plan } from '$lib/api';
+	import CompleteButton from '../shared/CompleteButton.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { resolutionActorID } from '../shared';
 	import type { PlanContext } from '../types';
@@ -24,19 +25,6 @@
 	const players = $derived(ctx.players);
 	const plans = $derived(ctx.plans);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
-	const onPlansChanged = $derived(ctx.onPlansChanged);
-
-	let resBusy = $state(false);
-	async function onComplete(p: Plan) {
-		if (resBusy) return;
-		resBusy = true; error = '';
-		try {
-			await completePlan(p.id);
-			onPlansChanged();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { resBusy = false; }
-	}
 </script>
 
 <!-- Every player picks one option during mar ─────────────────── -->
@@ -92,10 +80,7 @@
 				{#if scene.marRequired > 0}{scene.marEntries.length} of {scene.marRequired} have chosen.{:else}Everyone chooses one option.{/if}
 			{/if}
 		</p>
-		<button class="action-btn primary"
-			onclick={() => onComplete(plan)} disabled={resBusy || !scene.allMarSubmitted}>
-			{resBusy ? '…' : 'Wrap the scene'}
-		</button>
+		<CompleteButton {ctx} {plan} label="Wrap the scene" disabled={!scene.allMarSubmitted} bind:error />
 		<EndsNote text="This ends Chronicle Histories: the plan resolves when you wrap the scene." />
 	{:else if scene.allMarSubmitted}
 		<p class="ft-prompt muted">
@@ -106,9 +91,6 @@
 </div>
 
 <style>
-	/* A list of submitted choices: the indent a list needs, and no margin, as the plan's
-	   other lists have. */
-	.plan-notes.chp-list { margin: 0; padding-left: var(--space-4); }
 	/* A note after a list sits a step lower, so it reads as the list's own line. */
 	.complete-note.chp-after { margin-top: var(--space-2); }
 </style>
