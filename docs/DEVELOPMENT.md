@@ -111,6 +111,7 @@ make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
 make check-frontend     # svelte-check on the frontend
 make check-fast         # vet + unit + frontend (no DB needed)
+make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make check              # everything, including integration and e2e
 ```
 
