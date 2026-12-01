@@ -26,15 +26,16 @@ Builds `docs/work/next/asset-creation-form.md` (ruled 2026-12-01, round 17). The
 ## Behaviour changes to look at before merging
 
 - **Arrival's sentence** is now "Describe each newcomer — every one needs a marginalia." with the "(N left)" count after it, as the item says.
-- **The delayed arrival's sentence** changed too, and the item does not say how. It now reads "They have finally reached court. Describe them as they arrive." (the name, which is now on the form, is gone from it). See the first open question.
-- **Take steps keep their title colour** (text, not deep gold), so their glyph is text-coloured too. The item asked for "the title's deep gold"; a take title is not deep gold on `main` either. See the second open question.
+- **The delayed arrival's sentence** is "Describe each newcomer — every one needs a marginalia." with no count, the same sentence as the make step. The ruling (DECISIONS, "Assets: the creation form") says the sentence drops the name for both arrivals, and the delayed one has no count or last-arrival note.
+- **Take steps keep their title colour** (text, not deep gold), so their glyph is text-coloured too. Open question: `docs/work/questions/take-step-glyph-colour.md`.
 - **The Closing** now shows a "NEW PEER" sub-heading under its "Claim a title" chips.
 - **Every default label** in a form is "Name" and "First marginalia" (was "1 · Name" and "2 · First marginalia"). The `Name your new asset…` placeholders are unchanged, so `propose_decree` and `spread_propaganda` still find their fields.
 
 ## Open questions for the owner
 
-1. **The delayed arrival's sentence.** The item settles the make step's sentence, not the delayed one. I wrote "They have finally reached court. Describe them as they arrive." Is that the wording?
-2. **Take-step glyph colour.** Should a take step's glyph be deep gold like the other step titles, which would mean recolouring the take title too? I kept it with the title.
+1. **Take-step glyph colour**, in `docs/work/questions/take-step-glyph-colour.md`. Should take titles be deep gold like the other step titles? I kept the glyph with its title.
+
+The delayed arrival's sentence was first a question here, but the ruling answers it (see above), so it is applied and not filed.
 
 ## Noticed, not fixed
 
