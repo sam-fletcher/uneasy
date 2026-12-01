@@ -117,7 +117,7 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	for (const watcher of [pages.carol, other]) {
 		await expect(draftCards(watcher)).toHaveCount(4);
 		for (const c of await draftCards(watcher).all()) await expect(c).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Pick option' })).toHaveCount(0);
+		await expect(watcher.getByRole('button', { name: 'Pick option' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 		await expect(card(watcher, 'Keep or change target')).toContainText('Seek Answers isn’t aimed at anything a demand could redirect.');
 		await expect(card(watcher, 'Control leverage')).toContainText('Choose how many of');
 	}
@@ -442,7 +442,7 @@ test('perform steps: the roll stays the preparer\'s, then the winner takes over 
 	}
 	await expectWaitingOn(bob, ['bob'], 'bob');
 	await expectHeading(carol, 'Waiting on bob. Choose the options');
-	await expect(carol.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 
 	// Only bob can act: alice, though it is her plan, is refused.
 	const refused = await f.api.alice.post(`/api/plans/${f.targetID}/make-choice`, { data: { result: 'make', choices: ['declare_truth', 'declare_truth'] } });
@@ -472,12 +472,12 @@ test('perform steps: the roll stays the preparer\'s, then the winner takes over 
 });
 
 // The preparer is told who is choosing, not shown a picker the server would refuse.
-test('perform steps: the preparer sees a wait line, not a picker she cannot submit', async ({ browser }) => {
+test('perform steps: the preparer sees the picker greyed out, with a wait line in the heading', async ({ browser }) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
 	await performStepsOpen(f);
 	const { alice } = await H.openPages(browser, f);
 	await expectHeading(alice, 'Waiting on bob. Choose the options');
-	await expect(alice.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+	await expect(alice.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 });
 
 test('a marred demand: the target preparer places the counter-demand, the demander waits, and placing it ends the plan', async ({ browser }) => {

@@ -124,12 +124,13 @@
 	<p class="choices-note">
 		Total picks: <strong>{picks.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
 	</p>
+	<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
+	<button class="action-btn primary"
+		onclick={() => onApplyChoices(plan, rollOutcome!)}
+		disabled={!isActor || picks.busy || picks.total === 0 || (requiredPicks != null && picks.total !== requiredPicks)}>
+		{picks.busy ? '…' : ((picks.counts.take_asset ?? 0) > 0 ? 'Next: choose assets' : 'Apply choices')}
+	</button>
 	{#if isActor}
-		<button class="action-btn primary"
-			onclick={() => onApplyChoices(plan, rollOutcome!)}
-			disabled={picks.busy || picks.total === 0 || (requiredPicks != null && picks.total !== requiredPicks)}>
-			{picks.busy ? '…' : ((picks.counts.take_asset ?? 0) > 0 ? 'Next: choose assets' : 'Apply choices')}
-		</button>
 		<EndsNote show={picks.total > 0 && (picks.counts.take_asset ?? 0) === 0 && (picks.counts.break_target ?? 0) === 0 && (picks.counts.hide_source ?? 0) === 0} text={LAST_STEP_TEXT} />
 	{/if}
 </fieldset>

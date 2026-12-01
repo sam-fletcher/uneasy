@@ -142,10 +142,10 @@ describe('as the focus player', () => {
 });
 
 describe('as a watcher', () => {
-	it('has no button to begin the scene', () => {
+	// Round 16: a copy draws the actor's button too, greyed out and inert.
+	it('draws the button to begin the scene, greyed out', () => {
 		const html = draw({ readOnly: true });
-		expect(html).not.toContain('Begin Scene');
-		expect(html).not.toContain('action-btn');
+		expect(html).toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
 	});
 
 	it('has every control disabled, the fields and the chips and the cards alike', () => {

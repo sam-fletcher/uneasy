@@ -160,8 +160,8 @@ describe('Checkbox: someone else\'s tick', () => {
 		const css = stripComments(readFileSync(join(__dirname, 'checkbox.css'), 'utf8'));
 		const theirs = declarations(css).filter((d) => d.selector.includes('.theirs') && d.selector.includes('.check-box'));
 		const sel = theirs.find((d) => d.prop === 'border-color');
-		expect(sel?.value).toBe('var(--color-text-secondary)');
+		expect(sel?.value).toBe('var(--color-theirs)');
 		expect(theirs.some((d) => d.selector.includes('.check-input:checked + .check-box.theirs'))).toBe(true);
-		expect(theirs.find((d) => d.prop === 'color')?.value).toBe('var(--color-text-secondary)');
+		expect(theirs.find((d) => d.prop === 'color')?.value).toBe('var(--color-theirs)');
 	});
 });

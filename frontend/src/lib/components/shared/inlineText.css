@@ -63,7 +63,7 @@
    a colour of its own, deep gold at the heading size, because the game is staging
    the moment two named pieces meet. */
 .asset-name.set-piece-peer {
-	color: var(--color-accent);
+	color: var(--color-text-gold);
 	font-size: var(--text-heading);
 }
 

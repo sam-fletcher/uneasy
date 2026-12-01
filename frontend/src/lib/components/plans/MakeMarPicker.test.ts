@@ -23,7 +23,7 @@ describe('MakeMarPicker', () => {
 		expect(body).toMatch(/<button[^>]*>\s*Apply choices/);
 	});
 
-	it('read-only: the same cards inside the greyed mirror, in neutral words, with no button', () => {
+	it('read-only: the same cards inside the greyed mirror, in neutral words, with its button greyed out', () => {
 		const body = render(MakeMarPicker, { props: { ...base, readOnly: true } }).body;
 		expect(body).toMatch(/<fieldset[^>]*resolve-mirror[^>]*disabled/);
 		const t = text(body);
@@ -31,7 +31,7 @@ describe('MakeMarPicker', () => {
 		expect(t).toContain('Legal');
 		expect(t).toContain('one of the preparer\'s assets');
 		expect(t).not.toContain('your assets');
-		expect(body).not.toContain('Apply choices');
+		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
 	});
 
 	it('read-only: its prompt says what is chosen, not what the viewer should do', () => {

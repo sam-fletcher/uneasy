@@ -373,7 +373,8 @@ describe('the duel\'s bouts', () => {
 		const name = css.filter((d) => d.selector.startsWith('.cell-name'));
 		expect(name.find((d) => d.prop === '-webkit-line-clamp')?.value).toBe('2');
 		// The deep gold is the VS and nothing else here; a stake is told apart by its name and state.
-		expect(styleOf(read('duel/BoutsPhase.svelte')).match(/--color-accent/g)).toHaveLength(1);
+		// (As text, so a watcher's copy can grey it: --color-text-gold, app.css.)
+		expect(styleOf(read('duel/BoutsPhase.svelte')).match(/--color-text-gold/g)).toHaveLength(1);
 	});
 });
 
@@ -877,7 +878,8 @@ describe('the Make Demands draft', () => {
 		// The board is there, in a disabled mirror, with nothing to pick with (the cards and their
 		// third-person wording are pinned in MakeDemandsPanel.test.ts).
 		expect(body).toMatch(/<fieldset[^>]*resolve-mirror[^>]*disabled/);
-		expect(body).not.toContain('Pick option');
+		// The picker's button is drawn too, greyed out (round 16).
+		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>Pick option/);
 		expect(card(body, 'Perform steps')).toContain('disabled');
 		// Control leverage is already taken, and the card says by whom.
 		expect(plain(card(body, 'Control leverage'))).toContain('Taken by alice');

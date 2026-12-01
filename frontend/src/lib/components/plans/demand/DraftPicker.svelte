@@ -99,6 +99,9 @@
 						{/if}
 					{/each}
 				</div>
+				<!-- The picker's button, drawn greyed out and inert (round 16: the actor's
+				     buttons are drawn, never dropped). -->
+				<button class="action-btn primary" disabled>Pick option</button>
 			</fieldset>
 		{/if}
 	{:else}

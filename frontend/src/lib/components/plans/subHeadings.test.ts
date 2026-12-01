@@ -37,7 +37,7 @@ describe('a sub-heading is a small deep-gold label', () => {
 			'font-size': 'var(--text-label)',
 			'text-transform': 'uppercase',
 			'letter-spacing': '0.1em',
-			color: 'var(--color-accent)',
+			color: 'var(--color-text-gold)',
 		});
 	});
 
@@ -145,7 +145,7 @@ describe('SetPiece', () => {
 			color: 'var(--color-text-faint)',
 		});
 		const inline = declarations(readFileSync(join(HERE, '..', 'shared', 'inlineText.css'), 'utf8'));
-		expect(inline).toContainEqual({ selector: '.asset-name.set-piece-peer', prop: 'color', value: 'var(--color-accent)' });
+		expect(inline).toContainEqual({ selector: '.asset-name.set-piece-peer', prop: 'color', value: 'var(--color-text-gold)' });
 		expect(inline).toContainEqual({ selector: '.asset-name.set-piece-peer', prop: 'font-size', value: 'var(--text-heading)' });
 	});
 });

@@ -10,7 +10,7 @@
   `lockReason`. Parent owns selected[].
 
   `readOnly` is a watcher's view: the same cards inside the shared greyed mirror
-  (planPanel.css), described in the neutral words (`neutralDesc`), with no button.
+  (planPanel.css), described in the neutral words (`neutralDesc`), its button drawn greyed out.
   It shows the options on offer and which the margin puts out of reach, never a
   pick: the picker's own picks are local state that nobody else is sent.
 -->
@@ -41,7 +41,7 @@
 		lockReason?: (key: string) => string | undefined;
 		/** Shown under the submit button when applying the current picks ends the plan. */
 		endsText?: string | null;
-		/** A watcher's greyed, inert copy: neutral wording, no button. */
+		/** A watcher's greyed, inert copy: neutral wording, its button drawn greyed out. */
 		readOnly?: boolean;
 	}
 
@@ -85,12 +85,11 @@
 			</div>
 		{/if}
 
-		{#if !readOnly}
-			<button class="action-btn primary" onclick={onSubmit} disabled={busy || (single && nothingSelected)}>
-				{busy ? '…' : 'Apply choices'}
-			</button>
-			{#if endsText}<EndsNote text={endsText} />{/if}
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert. -->
+		<button class="action-btn primary" onclick={onSubmit} disabled={readOnly || busy || (single && nothingSelected)}>
+			{busy ? '…' : 'Apply choices'}
+		</button>
+		{#if endsText && !readOnly}<EndsNote text={endsText} />{/if}
 	</div>
 {/snippet}
 

@@ -31,6 +31,13 @@ export interface StepHeading {
 	label: string;
 	/** The viewer is one of the people the game is waiting on. */
 	yours: boolean;
+	/** The viewer is not, and the game waits on a player: so what they see of the open
+	 *  step is a copy of that player's screen, drawn grey (`data-watching`, app.css).
+	 *  It is derived from the same waitees as `yours` and the who-line, so the grey and
+	 *  the line can never disagree: the instant the viewer joins or leaves the waitees,
+	 *  both flip together. A state with no player owed (the lobby's "1 more player to
+	 *  join", the end's "Final standings") has no screen to copy. */
+	watching: boolean;
 	/** Who else is owed, for the who-line: every player but the viewer, at most
 	 *  `MAX_NAMED` of them, then any free-text waitee. */
 	who: WhoPart[];
@@ -69,7 +76,7 @@ export function stepHeading(
 		// step label still set). Only a state that says so (`alone`: the end's "Final
 		// standings") draws its heading with no who-line.
 		return state.alone && state.stepLabel
-			? { label: capitalise(state.stepLabel), yours: false, who: [], more: false, alone: true }
+			? { label: capitalise(state.stepLabel), yours: false, watching: false, who: [], more: false, alone: true }
 			: null;
 	}
 
@@ -95,5 +102,6 @@ export function stepHeading(
 	if (!yours && who.length === 0) who.push({ text: 'others' });
 
 	const label = capitalise(state.stepLabel ?? '');
-	return { label, yours, who, more };
+	const watching = !yours && waitees.some(w => w.kind === 'player');
+	return { label, yours, watching, who, more };
 }

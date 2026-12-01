@@ -8,7 +8,7 @@ import { capitalise, type StepHeading as StepHeadingData } from '$lib/stepHeadin
 /** "Your move" or "Waiting on wren" over the step. */
 export function aHeading(label: string, over: Partial<StepHeadingData> = {}): StepHeadingData {
 	const yours = over.yours ?? true;
-	return { label: capitalise(label), yours, who: yours ? [] : [{ text: 'wren' }], more: false, ...over };
+	return { label: capitalise(label), yours, watching: !yours, who: yours ? [] : [{ text: 'wren' }], more: false, ...over };
 }
 
 /** The heading as the page reads it, from the DOM the component draws:

@@ -357,7 +357,7 @@
 		text-align: center;
 		font-size: var(--text-small);
 		letter-spacing: 0.12em;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 	}
 
 	/* A stake that is not mine to play is a plain row: its name and its die. Sized for

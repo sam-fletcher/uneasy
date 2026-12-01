@@ -412,12 +412,12 @@ describe('what a watcher sees of the picks', () => {
 	});
 
 	describe('the make: how the trade went', () => {
-		it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('shows %s the three options, greyed, with no button', (_, seat) => {
+		it.each([['the target', TARGET], ['a bystander', BYSTANDER]] as const)('shows %s the three options, greyed, with the button greyed out', (_, seat) => {
 			const body = renderFor(seat, declined, 'make');
 			expect(body).toMatch(MIRROR);
 			const t = text(body);
 			for (const w of ['Messy', 'Legal', 'Conspiracy']) expect(t).toContain(w);
-			expect(body).not.toContain('Apply choices');
+			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
 		});
 
 		it('speaks of the preparer, not "you", to anyone who is not choosing', () => {
@@ -473,7 +473,7 @@ describe('what a watcher sees of the picks', () => {
 			// result 1 against difficulty 2: a margin of 1, so tiers 2 and 3 are out of reach.
 			expect(t).toContain('needs −2');
 			expect(t).toContain('needs −3');
-			expect(body).not.toContain('Apply choices');
+			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
 		});
 
 		it('speaks of the target and the preparer, not "you"', () => {
@@ -556,7 +556,7 @@ describe('what a watcher sees of the picks', () => {
 			expect(asMar(PREPARER)).toBe(asMar(BYSTANDER));
 		});
 
-		it('no mirror holds a text field or a submit button', () => {
+		it('no mirror holds a text field or a live submit button', () => {
 			const cases = [
 				renderFor(BYSTANDER, {}),
 				renderFor(BYSTANDER, declined, 'make'),
@@ -567,7 +567,8 @@ describe('what a watcher sees of the picks', () => {
 				const m = [mirrorOf(body)];
 				expect(m, 'expected a mirror').not.toBeNull();
 				expect(m![0]).not.toContain('<textarea');
-				expect(m![0]).not.toMatch(/<button[^>]*class="[^"]*primary/);
+				// A copy draws the actor's button, greyed out (round 16): never a live one.
+				for (const b of m![0].matchAll(/<button[^>]*class="[^"]*primary[^>]*>/g)) expect(b[0]).toContain('disabled=""');
 			}
 		});
 	});

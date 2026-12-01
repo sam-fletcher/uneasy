@@ -219,14 +219,13 @@
 			{/if}
 		{/if}
 
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep}
-					disabled={prepBusy || prepTargetAssetID == null
-						|| (prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}>
-					{prepBusy ? '…' : 'Prepare Spread Rumors'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep}
+				disabled={readOnly || prepBusy || prepTargetAssetID == null
+					|| (prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}>
+				{prepBusy ? '…' : 'Prepare Spread Rumors'}
+			</button>
+		</div>
 	</div>
 </fieldset>

@@ -428,19 +428,17 @@
 
 	{#if error}<ErrorText message={error} />{/if}
 
-	{#if !readOnly}
-		<!-- The step's one main button. Greyed out until the form can be
-		     submitted (a place and a time), which is how Send reads before there
-		     is text. -->
-		<button
-			type="button"
-			class="action-btn primary"
-			onclick={submit}
-			disabled={!canSubmit || submitting}
-		>
-			{submitting ? '…' : 'Begin Scene'}
-		</button>
-	{/if}
+	<!-- The step's one main button. Greyed out until the form can be
+	     submitted (a place and a time), which is how Send reads before there
+	     is text. A watcher's copy draws it too, always greyed out and inert. -->
+	<button
+		type="button"
+		class="action-btn primary"
+		onclick={submit}
+		disabled={readOnly || !canSubmit || submitting}
+	>
+		{submitting ? '…' : 'Begin Scene'}
+	</button>
 </section>
 
 <style>
@@ -561,8 +559,8 @@
 		box-shadow: inset 0 0 0 1px var(--color-you);
 	}
 	input[type='text'].theirs {
-		border-color: var(--color-text-secondary);
-		box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+		border-color: var(--color-theirs);
+		box-shadow: inset 0 0 0 1px var(--color-theirs);
 		color: var(--color-text);
 	}
 

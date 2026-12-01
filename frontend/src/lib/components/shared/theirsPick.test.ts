@@ -32,7 +32,7 @@ const cardCss = (() => {
 const cardRules = compoundOnly(cardCss);
 
 const GOLD = 'var(--color-you)';
-const GREY = 'var(--color-text-secondary)';
+const GREY = 'var(--color-theirs)';
 
 describe('Chip: someone else\'s pick', () => {
 	it('a pick the viewer made carries selected, and not theirs', () => {

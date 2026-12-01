@@ -193,7 +193,7 @@ test('mar: the target chooses; capped by the margin; "A Fair Trade" still swaps 
 	for (const watcher of [alice, carol]) {
 		await expect(watcher.getByText("alice's plan was marred by 1.")).toBeVisible();
 		await expect(watcher.getByRole('button', { name: 'A Fair Trade' })).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 	}
 	// (No assertion on carol's wait line here: when the roll is created and forced
 	// within milliseconds her page can keep "Dice roll in progress…" until reload —
@@ -299,7 +299,7 @@ test('make: the targeted peer transfers, the target owes a messy break, then it 
 	// The target and a bystander see the same three options greyed out, and no button.
 	for (const watcher of [bob, carol]) {
 		await expect(watcher.getByRole('button', { name: /Messy/ })).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+		await expect(watcher.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 	}
 
 	await alice.getByText('Messy').click();

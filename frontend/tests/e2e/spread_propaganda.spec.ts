@@ -226,7 +226,7 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// The bystander is told what alice is on by the heading, and sees her picker as a
 	// greyed, inert mirror: every option on offer, none of them operable, no button.
 	await expectHeading(bob.page, 'Waiting on alice. Choose the mar options');
-	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 	await expect(bob.page.locator('.resolve-mirror .stepper-row')).toHaveCount(4);
 	await expect(bob.page.locator('.resolve-mirror .stepper-row button').first()).toBeDisabled();
 	await expect(bob.page.locator('.resolve-mirror .stepper-row button').last()).toBeDisabled();

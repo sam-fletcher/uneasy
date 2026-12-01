@@ -99,13 +99,12 @@
 			Once declared, all involved players reveal a die face to set the delay (average rounded up).
 			Other players may join either side whenever the Public Record advances.
 		</p>
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep}
-					disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Make War'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep}
+				disabled={readOnly || prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}>
+				{prepBusy ? '…' : 'Prepare Make War'}
+			</button>
+		</div>
 	</div>
 </fieldset>

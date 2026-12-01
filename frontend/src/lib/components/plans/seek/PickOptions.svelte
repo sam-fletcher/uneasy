@@ -100,12 +100,11 @@
 		<p class="choices-note">
 			Total picks: <strong>{drafts.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
 		</p>
-		{#if canPick}
-			<button class="action-btn primary"
-				onclick={() => onApplyChoices(plan, rollOutcome!)}
-				disabled={choicesBusy || drafts.total === 0 || (requiredPicks != null && drafts.total !== requiredPicks)}>
-				{choicesBusy ? '…' : 'Apply choices'}
-			</button>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
+		<button class="action-btn primary"
+			onclick={() => onApplyChoices(plan, rollOutcome!)}
+			disabled={!canPick || choicesBusy || drafts.total === 0 || (requiredPicks != null && drafts.total !== requiredPicks)}>
+			{choicesBusy ? '…' : 'Apply choices'}
+		</button>
 	</div>
 </fieldset>

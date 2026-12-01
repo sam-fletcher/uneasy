@@ -5,7 +5,7 @@
    component needs .sub-heading. */
 .sub-heading {
 	margin: 0;
-	color: var(--color-accent);
+	color: var(--color-text-gold);
 	font-size: var(--text-label);
 	font-weight: inherit;
 	text-transform: uppercase;

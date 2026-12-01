@@ -141,14 +141,13 @@
 				placeholder="How are you planning to take them into your retinue?" required></textarea>
 		</label>
 
-		{#if !readOnly}
-			<div class="form-actions">
-				<button class="action-btn primary" onclick={submitPrep}
-					disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
-					{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
-				</button>
-			</div>
-		{/if}
+		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={submitPrep}
+				disabled={readOnly || prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
+				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
+			</button>
+		</div>
 	</div>
 </fieldset>
 <!-- Outside the disabled fieldset so its toggle/tabs stay interactive in

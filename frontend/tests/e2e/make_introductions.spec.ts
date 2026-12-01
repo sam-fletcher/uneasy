@@ -287,7 +287,7 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 		const fate = p.locator('.resolve-mirror').getByRole('button', { name: 'Another retinue', exact: true });
 		await expect(fate).toBeDisabled();
 		await expect(fate).toHaveAttribute('aria-pressed', 'false');
-		await expect(p.getByRole('button', { name: 'Resolve peer' })).toHaveCount(0);
+		await expect(p.getByRole('button', { name: 'Resolve peer' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 	}
 	// The mar commits with no picks, so the panel knows it is committed from the
 	// auto-apply marker alone — and nobody is left looking at the dice wait or
