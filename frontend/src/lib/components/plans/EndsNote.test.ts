@@ -109,7 +109,7 @@ describe('Make Introductions mar says when a submit is the last', () => {
 describe('the main-character-lost screen says why and who is waited on', () => {
 	const props = (currentPlayerID: number) => ({
 		gameID: 1, assets: [], players: [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }] as never,
-		currentPlayerID, actingPlayerIDs: [OTHER], playerNameMap: new Map([[OTHER, 'sol']]),
+		currentPlayerID, actingPlayerIDs: [OTHER],
 	});
 
 	it('explains the loss to the player who must choose', () => {
@@ -121,7 +121,8 @@ describe('the main-character-lost screen says why and who is waited on', () => {
 	it('names who is waited on, and why, for everyone else', () => {
 		// Svelte keeps the template's line breaks, so compare with whitespace folded.
 		const body = render(MainCharacterChoicePanel, { props: props(PREPARER) }).body.replace(/\s+/g, ' ');
-		expect(body).toContain('sol lost their main character');
+		// The waiting player's name is drawn in their colour (its own span).
+		expect(body).toMatch(/<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)?sol(?:<!--[^>]*-->)?<\/span>(?:<!--[^>]*-->)* lost their main character/);
 		expect(body).toContain('The log says what happened');
 		expect(body).not.toContain('plan that just ended');
 	});

@@ -38,7 +38,11 @@
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import DieMark from '$lib/components/shared/DieMark.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
+	import { playerSlot } from '$lib/slotText';
+	import { playerName } from './plans/shared';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
@@ -52,12 +56,12 @@
 		assets: Asset[];
 		currentPlayerID: number | null;
 		players: Player[];
-		playerNameMap: Map<number, string>;
 		/** True when the actor cannot leverage their own assets (Make Demands
 		 *  control_leverage winner has authority). */
 		actorLeverageBlocked?: boolean;
 		/** What the viewer still owes as a Make Demands winner holding this roll, in words
-		 *  ("how many of bea's assets go onto the roll"), or empty. While they owe it the
+		 *  ("how many of {p2}’s assets go onto the roll"), or empty. Slot text
+		 *  (lib/slotText.ts): a `{p2}` is drawn as that player, in their colour. While they owe it the
 		 *  roll waits on them and the server refuses their Ready, so the button gives way
 		 *  to the decision. */
 		heldDecisions?: string[];
@@ -75,7 +79,6 @@
 		assets,
 		currentPlayerID,
 		players,
-		playerNameMap,
 		actorLeverageBlocked = false,
 		heldDecisions = [],
 		heading = null,
@@ -200,7 +203,8 @@
 	// What a die is, in words: whose it is and why it isn't counting. The tile's
 	// accessible name and its tooltip (the visible cue is its edge and face).
 	function dieLabel(d: DiceRollDie): string {
-		const who = playerNameMap.get(d.player_id) ?? '?';
+		// An accessible name and tooltip: plain text, since assistive tech reads words, not colour.
+		const who = playerName(players, d.player_id);
 		if (d.is_interference) return `${who}'s die, interfering${d.is_cancelled ? ', cancelled' : ''}`;
 		const src = d.leveraged_asset_id
 			? assets.find(a => a.id === d.leveraged_asset_id)?.name ?? 'asset'
@@ -220,7 +224,8 @@
 			? roll.shake_up_category[0].toUpperCase() + roll.shake_up_category.slice(1)
 			: 'their category'
 	);
-	const actorName = $derived(playerNameMap.get(roll.actor_id) ?? '?');
+	// Slot text, drawn by <SlotText> so the actor's name takes their colour.
+	const actorSlot = $derived(playerSlot(roll.actor_id));
 
 	// One sentence on what is being rolled, so the dice below it have a subject.
 	// Numbers of dice are words, as a person would say them.
@@ -230,7 +235,7 @@
 	const brief = $derived.by(() => {
 		// Shake-Up says this itself, in the screen around the roll.
 		if (isShakeUp) return '';
-		let text = `${actorName} rolls ${word(actorPool.length)} ${dieNoun(actorPool.length)} against difficulty ${effectiveDifficulty}`;
+		let text = `${actorSlot} rolls ${word(actorPool.length)} ${dieNoun(actorPool.length)} against difficulty ${effectiveDifficulty}`;
 		if (roll.adjusted_difficulty != null && roll.adjusted_difficulty !== roll.difficulty) {
 			text += `, ${roll.adjusted_difficulty > roll.difficulty ? 'up' : 'down'} from ${roll.difficulty} by the vote`;
 		}
@@ -368,7 +373,6 @@
 		if (p.is_ready && p.intent == null) return 'no dice · ready';
 		return `${p.intent ?? 'choosing…'} · ${ready}`;
 	}
-	const playerFor = (id: number) => players.find(p => p.id === id);
 
 	// ── Footer tally ─────────────────────────────────────────────────────────
 	// Counts PLAYERS by side, in the same unit as "N of M ready" beside it and
@@ -400,9 +404,8 @@
 					? assets.find(a => a.id === d.leveraged_asset_id) : undefined;
 				return {
 					id: d.id,
-					player: playerFor(d.player_id),
-					playerName: playerNameMap.get(d.player_id) ?? '?',
-					source: asset ? asset.name : 'banked die',
+					playerID: d.player_id,
+					asset,
 					isInterference: d.is_interference,
 				};
 			})
@@ -453,7 +456,7 @@
 {:else}
 	<section class="roll-step" aria-label="Dice roll">
 		<StepHeading {heading} />
-		{#if brief}<p class="roll-brief">{brief}</p>{/if}
+		{#if brief}<p class="roll-brief"><SlotText text={brief} {players} /></p>{/if}
 
 		{#if error}
 			<ErrorText message={error} />
@@ -512,7 +515,7 @@
 			{#if isShakeUp && !isActor}
 				<!-- Shake-up rolls are actor-only; a non-roller has nothing to do but
 				     watch the dice fill in. -->
-				<p class="muted-text">{actorName} is rolling for {shakeUpCategoryLabel}…</p>
+				<p class="muted-text"><PlayerName {players} id={roll.actor_id} /> is rolling for {shakeUpCategoryLabel}…</p>
 			{:else}
 				{#if !isShakeUp && !myReady && heldDecisions.length === 0}
 					<p class="roll-brief">
@@ -616,7 +619,7 @@
 					<!-- The demand's decision comes first: the roll waits on it, and the server
 					     refuses their Ready until it is made, so there is no button to press. -->
 					<Notice tone="warning">
-						The roll waits for your Make Demands choice: {joinNames(heldDecisions)}. Make it in the Demand section; Ready comes after.
+						The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it in the Demand section; Ready comes after.
 					</Notice>
 				{:else}
 					<div class="step-actions">
@@ -649,8 +652,10 @@
 							<ul class="plain-list">
 								{#each commitFeed as c (c.id)}
 									<li>
-										<PlayerShape player={c.player} size={12} />
-										<span>{c.playerName} · {c.source} · {c.isInterference ? 'interfere' : 'aid'}</span>
+										<span>
+											<PlayerName {players} id={c.playerID} label />
+											· {#if c.asset}<AssetName name={c.asset.name} />{:else}banked die{/if} · {c.isInterference ? 'interfere' : 'aid'}
+										</span>
 									</li>
 								{/each}
 							</ul>
@@ -662,8 +667,7 @@
 					<ul class="plain-list roster">
 						{#each participants as p (p.player_id)}
 							<li>
-								<PlayerShape player={playerFor(p.player_id)} size={12} />
-								<span>{playerNameMap.get(p.player_id) ?? '?'} · {rosterStatus(p)}</span>
+								<span><PlayerName {players} id={p.player_id} label /> · {rosterStatus(p)}</span>
 							</li>
 						{/each}
 					</ul>

@@ -149,7 +149,6 @@
 	);
 	// Whose turn it is to announce a spend (reverse-rank order, server-driven).
 	const isMyTurn = $derived(currentActor != null && currentActor === currentPlayerID);
-	const playerNameMap = $derived(new Map(players.map(p => [p.id, p.display_name])));
 
 	// ── Act tracker ──────────────────────────────────────────────────────────
 	const CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
@@ -491,7 +490,6 @@
 					{assets}
 					{currentPlayerID}
 					{players}
-					{playerNameMap}
 				/>
 			{:else}
 				<p class="muted-text">Waiting for the next roll to start…</p>

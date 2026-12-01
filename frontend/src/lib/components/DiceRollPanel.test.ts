@@ -17,7 +17,6 @@ const players = [
 	{ id: 3, display_name: 'pia' },
 	{ id: 4, display_name: 'quin' },
 ] as never;
-const playerNameMap = new Map([[1, 'otto'], [2, 'wren'], [3, 'pia'], [4, 'quin']]);
 
 let nextDie = 1;
 const die = (player_id: number, extra: Partial<DiceRollDie> = {}): DiceRollDie =>
@@ -46,7 +45,6 @@ function footer(participants: RollParticipant[], dice: DiceRollDie[]): string {
 			assets: [],
 			currentPlayerID: 4,
 			players,
-			playerNameMap,
 		},
 	});
 	const m = body.match(/<p class="footer-summary[^"]*">([\s\S]*?)<\/p>/);
@@ -114,7 +112,6 @@ function panel(
 			assets: [],
 			currentPlayerID: over.currentPlayerID ?? 1,
 			players,
-			playerNameMap,
 			heading: over.heading ?? null,
 			heldDecisions: over.heldDecisions ?? [],
 		},
@@ -122,15 +119,29 @@ function panel(
 	return body.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
 }
 
+/** The words, with each player's name span unwrapped: the name is drawn in its colour (a span of
+ *  its own), and these tests read the sentence around it. */
+const plain = (html: string) => html.replace(/<span class="player-name[^"]*"[^>]*>(?:<svg[\s\S]*?<\/svg>)?(?:<span class="player-name-text">)?([^<]*)(?:<\/span>)?<\/span>/g, '$1');
+const coloured = (name: string) =>
+	new RegExp(`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>${name}</span>`);
+
 describe('DiceRollPanel as a step', () => {
 	it('open, it is a region named for the roll with the heading first', () => {
 		const html = panel({ heading: aHeading('the roll', { yours: false }) });
 		expect(html).toContain('aria-label="Dice roll"');
-		expect(html.indexOf('The roll</span>')).toBeLessThan(html.indexOf('wren rolls two dice against difficulty 3'));
+		expect(html.indexOf('The roll</span>')).toBeLessThan(plain(html).indexOf('wren rolls two dice against difficulty 3'));
 	});
 
 	it('says what is being rolled in a sentence', () => {
-		expect(panel()).toContain('wren rolls two dice against difficulty 3.');
+		expect(plain(panel())).toContain('wren rolls two dice against difficulty 3.');
+	});
+
+	it('draws the actor\'s name in their colour, in the sentence and in the roster', () => {
+		const html = panel();
+		expect(html).toMatch(coloured('wren'));
+		// The roster names everyone with their shape; the sentence names the actor without one.
+		expect(html.match(/class="player-name"/g)?.length).toBeGreaterThanOrEqual(1);
+		expect(html.match(/class="player-name labelled"/g)?.length).toBe(3);
 	});
 
 	it('a Shake-Up roll adds no sentence of its own: the Shake-Up screen already says it', () => {
@@ -142,7 +153,7 @@ describe('DiceRollPanel as a step', () => {
 					result: null, outcome: null, stage: 'leverage',
 				} as never,
 				dice: baseDice(), votes: [], participants: [participant(ACTOR, null)], bankedDice: [],
-				assets: [], currentPlayerID: 1, players, playerNameMap,
+				assets: [], currentPlayerID: 1, players,
 			},
 		});
 		expect(body).not.toContain('roll-brief');
@@ -215,11 +226,13 @@ describe('DiceRollPanel as a step', () => {
 // resolve the roll with the decision unmade, so the server now refuses it, and the
 // panel gives them the reminder instead of a button that would only be refused.
 describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
-	const held = ['how many of wren’s assets go onto the roll'];
+	// The reasons are slot text: {p2} is wren, drawn in their colour.
+	const held = ['how many of {p2}’s assets go onto the roll'];
 
 	it('shows the decision they owe in place of Ready and Pass', () => {
 		const html = panel({ currentPlayerID: 1, heldDecisions: held });
-		expect(html).toContain('The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it in the Demand section; Ready comes after.');
+		expect(plain(html)).toContain('The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it in the Demand section; Ready comes after.');
+		expect(html).toMatch(coloured('wren'));
 		expect(html).not.toMatch(/action-btn primary/);
 		expect(html).not.toMatch(/>\s*Pass\s*</);
 		// And no line sending them to pass, which they cannot do yet.
@@ -228,7 +241,7 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 
 	it('joins two decisions held by one winner', () => {
 		const html = panel({ currentPlayerID: 1, heldDecisions: [...held, 'keep or change who the plan is aimed at'] });
-		expect(html).toContain('how many of wren’s assets go onto the roll and keep or change who the plan is aimed at');
+		expect(plain(html)).toContain('how many of wren’s assets go onto the roll and keep or change who the plan is aimed at');
 	});
 
 	it('leaves everyone else their Pass button', () => {

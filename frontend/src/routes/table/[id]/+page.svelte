@@ -1186,7 +1186,6 @@
 							{currentPlayerID}
 							bind:recordRows
 							{rowState}
-							{playerNameMap}
 							bind:activeRoll
 							bind:activeRollDice
 							bind:activeRollVotes
