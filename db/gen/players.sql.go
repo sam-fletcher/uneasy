@@ -221,9 +221,11 @@ func (q *Queries) GetPlayerByID(ctx context.Context, id int64) (Player, error) {
 }
 
 const getPlayersByGame = `-- name: GetPlayersByGame :many
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at FROM players WHERE game_id = $1 ORDER BY joined_at
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at FROM players WHERE game_id = $1 ORDER BY joined_at, id
 `
 
+// Seat order: joined_at, then id for players who joined in one transaction and share a timestamp, so
+// two loads never list the same players differently (a watcher's copy is drawn as the first of a list).
 func (q *Queries) GetPlayersByGame(ctx context.Context, gameID int64) ([]Player, error) {
 	rows, err := q.db.Query(ctx, getPlayersByGame, gameID)
 	if err != nil {
@@ -400,7 +402,7 @@ func (q *Queries) ListPlayersByAccount(ctx context.Context, accountID int64) ([]
 const listPlayersByGames = `-- name: ListPlayersByGames :many
 SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at FROM players
 WHERE game_id = ANY($1::BIGINT[])
-ORDER BY game_id, joined_at
+ORDER BY game_id, joined_at, id
 `
 
 // Rosters for several games at once, for the profile page's table list — that
