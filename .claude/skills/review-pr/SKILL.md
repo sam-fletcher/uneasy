@@ -33,14 +33,16 @@ section:
 - **Public repo:** a personal-path hit exits non-zero and is a must-fix. Read
   the other hits: a passing mention of a private file is the existing
   style; copied private text or a long rulebook passage is a must-fix.
+- **Exit 2** means the PR could not be read (gh or git failed). Fix that
+  and rerun; don't judge from a partial report.
 
 Then the judgement checks:
 
 - **The e2e specs covering what it touched were run.** CI runs no e2e, so
   a spec the PR didn't run breaks unnoticed until the nightly run. #154
   and #156 each did, caught days later in #172. Check the PR's Evidence
-  names the specs the e2e section lists. Each `NONE` entry needs a spec
-  the Evidence names, found by hand.
+  names the specs the e2e section lists. Each `NONE` entry is checked by
+  hand (some files, like `/dev/styleguide`, have no spec).
 - **The PR body** has every `pr` skill section, with Evidence before and
   after, and says what wasn't verified.
 - **Commits** follow the `commit` skill: logical, and real decisions carry
@@ -50,7 +52,14 @@ Then the judgement checks:
   `docs/work/questions/`, the note exists, and the PR edits no other
   entry's file and no other session's note (that would bring back the
   shared-file conflicts, or overwrite another session's record). (A
-  coordinator's own setup PR has no work session, so no note.)
+  coordinator's own setup PR has no work session, so no note.) Read its
+  FLAG lines: an edit to another entry's file is fine only when this PR's
+  own change made that entry false, and the review says so. A `finished
+  item` line is the item the PR completes and needs no check; a delete
+  flagged as an item is checked the same way as an edit.
+
+**Done when:** every section has been read, each FLAG has a verdict, and
+each NONE has been checked by hand.
 
 ## 3. Review on separate axes
 

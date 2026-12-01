@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for pr_precheck.py: the pure parts, and the exit status on fixtures.
+"""Tests for pr_precheck.py: the pure parts, the report, and the exit status.
 
 Run with `make test-tooling` (part of `make check-fast`). No GitHub and no
-network: the CLI cases read a saved PR from a temporary file.
+network: the CLI cases read a saved PR from a temporary file, or fake `gh`.
 """
 
 import contextlib
@@ -10,9 +10,11 @@ import io
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pr_precheck as pc  # noqa: E402
@@ -31,16 +33,21 @@ def diff_for(path, *lines, new=False):
 
 
 def pr(**overrides):
-    """A saved PR with nothing wrong in it, for the CLI and render cases."""
+    """A saved PR with nothing wrong in it, for the report and CLI cases."""
     data = {
         "number": 999, "title": "Fixture", "state": "OPEN",
         "head": "claude/fixture", "head_oid": "a" * 40, "base": "main",
-        "body": "## Why\n\nA plain body.\n", "commits": [],
+        "body": "## Why\n\nA plain body.\n", "commits": [], "note": "",
         "diff": "", "checks": [{"name": "check", "bucket": "pass", "link": ""}],
-        "behind": 0, "errors": {}, "specs": {},
+        "behind": 0, "specs": {},
     }
     data.update(overrides)
     return data
+
+
+def completed(returncode=0, stdout="", stderr=""):
+    return subprocess.CompletedProcess(args=[], returncode=returncode,
+                                       stdout=stdout, stderr=stderr)
 
 
 class DiffParsing(unittest.TestCase):
@@ -85,41 +92,92 @@ class DiffParsing(unittest.TestCase):
 
 
 class TrackerFiles(unittest.TestCase):
-    def test_edit_or_delete_of_an_entry_is_flagged_and_an_added_one_is_not(self):
+    def test_edit_of_an_entry_is_flagged_and_an_added_one_is_not(self):
         lines, flagged = pc.tracker_entries([
             ("A", "docs/work/notes/mine.md"),
-            ("D", "docs/work/next/done-item.md"),
             ("M", "docs/work/questions/someone-elses.md"),
             ("M", "docs/work/README.md"),
             ("A", "docs/work/next/new-item.md"),
             ("M", "frontend/src/x.ts"),
-        ])
-        self.assertEqual(flagged, 2)
+        ], "")
+        self.assertEqual(flagged, 1)
         text = "\n".join(lines)
         self.assertIn("added   docs/work/notes/mine.md", text)
-        self.assertIn("deleted docs/work/next/done-item.md  FLAG", text)
         self.assertIn("edited  docs/work/questions/someone-elses.md  FLAG", text)
         self.assertIn("M  docs/work/README.md", text)
         self.assertNotIn("frontend/src", text)
 
+    def test_deleted_item_named_by_the_note_is_a_finished_item_not_a_flag(self):
+        note = "Finishes `gate-prepare-plan` and leaves the rest."
+        lines, flagged = pc.tracker_entries([
+            ("D", "docs/work/next/gate-prepare-plan.md"),
+            ("D", "docs/work/next/unrelated-item.md"),
+        ], note)
+        self.assertEqual(flagged, 1)
+        text = "\n".join(lines)
+        self.assertIn("deleted docs/work/next/gate-prepare-plan.md  finished item", text)
+        self.assertNotIn("gate-prepare-plan.md  FLAG", text)
+        self.assertIn("unrelated-item.md  FLAG", text)
+
+    def test_an_item_is_named_by_its_words_not_only_its_slug(self):
+        # The notes write the title, not the slug: "Gate prepare-plan and refresh-assets".
+        note = "# Gate prepare-plan and refresh-assets; close the resolve races"
+        self.assertTrue(pc.names_item("gate-prepare-plan-and-refresh-assets", note))
+        self.assertTrue(pc.names_item("resolve-and-pass-focus-races", "close the resolve, pass-focus races"))
+        self.assertTrue(pc.names_item("at-risk-line-own-retinue-only", "the owner's retinue, at-risk line, only"))
+
+    def test_an_item_whose_words_are_not_all_named_is_flagged(self):
+        self.assertFalse(pc.names_item("gate-prepare-plan-and-refresh-assets", "gate only"))
+        _, flagged = pc.tracker_entries(
+            [("D", "docs/work/next/gate-prepare-plan.md")], "gate only")
+        self.assertEqual(flagged, 1)
+
+    def test_deleted_question_is_flagged_even_if_named(self):
+        _, flagged = pc.tracker_entries(
+            [("D", "docs/work/questions/q.md")], "answered in q")
+        self.assertEqual(flagged, 1)
+
     def test_no_docs_work_files(self):
-        lines, flagged = pc.tracker_entries([("M", "frontend/src/x.ts")])
+        lines, flagged = pc.tracker_entries([("M", "frontend/src/x.ts")], "")
         self.assertEqual((lines, flagged), (["  no files under docs/work/"], 0))
 
 
 class E2eMapping(unittest.TestCase):
-    def test_labels_are_stems_or_the_route_url_segment(self):
-        self.assertEqual(pc.name_pattern("frontend/src/lib/components/FairTrade.svelte")[0],
-                         "FairTrade")
-        self.assertEqual(pc.name_pattern("frontend/src/lib/slotText.ts")[0], "slotText")
+    def test_route_labels_map_the_url_and_skip_groups(self):
         self.assertEqual(pc.name_pattern("frontend/src/routes/table/[id]/+page.svelte")[0],
                          "/table/")
-        self.assertEqual(pc.name_pattern("frontend/src/routes/[id]/+layout.ts")[0], "/routes/")
+        self.assertEqual(pc.name_pattern("frontend/src/routes/dev/styleguide/+page.svelte")[0],
+                         "/dev/styleguide/")
+        self.assertEqual(pc.name_pattern("frontend/src/routes/(app)/settings/+page.svelte")[0],
+                         "/settings/")
+        self.assertEqual(pc.name_pattern("frontend/src/routes/+page.svelte")[0], "/")
+        self.assertEqual(pc.name_pattern("frontend/src/routes/+layout.svelte")[0], "/")
+
+    def test_root_route_matches_a_quoted_slash_only(self):
+        _, pattern = pc.name_pattern("frontend/src/routes/+page.svelte")
+        self.assertTrue(pattern.search("await page.goto('/')"))
+        self.assertTrue(pattern.search('page.goto("/?x=1")'))
+        self.assertFalse(pattern.search("await page.goto('/table/abc')"))
 
     def test_route_pattern_matches_the_url_not_the_word(self):
         _, pattern = pc.name_pattern("frontend/src/routes/table/[id]/+page.svelte")
         self.assertTrue(pattern.search("await page.goto(`/table/${tableId}`)"))
         self.assertFalse(pattern.search("the table shell"))
+
+    def test_generic_basenames_are_not_matched_by_name(self):
+        self.assertEqual(pc.name_pattern("frontend/src/lib/api/plans.ts"), ("plans", None))
+        self.assertEqual(pc.name_pattern("frontend/src/lib/types.ts"), ("types", None))
+        self.assertEqual(pc.name_pattern("frontend/src/lib/shared.ts"), ("shared", None))
+
+    def test_a_component_name_matches_only_as_a_whole_word(self):
+        specs = {
+            "frontend/tests/e2e/a.spec.ts": "await page.getByText('RetinueViewer')",
+            "frontend/tests/e2e/b.spec.ts": "open the RetinueView panel",
+            "frontend/tests/e2e/c.spec.ts": "table_shell",
+        }
+        pattern = pc.name_pattern("frontend/src/lib/RetinueView.svelte")[1]
+        self.assertEqual(pc.specs_mentioning(pattern, specs),
+                         ["frontend/tests/e2e/b.spec.ts"])
 
     def test_targets_skip_deleted_unit_tests_and_other_folders(self):
         targets, skipped = pc.e2e_targets([
@@ -136,15 +194,15 @@ class E2eMapping(unittest.TestCase):
         ])
         self.assertEqual(skipped, 1)
 
-    def test_a_name_matches_only_as_a_whole_word(self):
-        specs = {
-            "frontend/tests/e2e/a.spec.ts": "await page.getByText('RetinueViewer')",
-            "frontend/tests/e2e/b.spec.ts": "open the RetinueView panel",
-            "frontend/tests/e2e/c.spec.ts": "table_shell",
-        }
-        pattern = pc.name_pattern("frontend/src/lib/RetinueView.svelte")[1]
-        self.assertEqual(pc.specs_mentioning(pattern, specs),
-                         ["frontend/tests/e2e/b.spec.ts"])
+    def test_head_specs_read_the_branch_so_a_spec_it_adds_counts(self):
+        listing = "frontend/tests/e2e/new_one.spec.ts\nfrontend/tests/e2e/helpers/x.ts\n"
+        shown = {"frontend/tests/e2e/new_one.spec.ts": "await page.goto('/table/1')"}
+
+        def fake_run_ok(args, what):
+            return listing if args[1] == "ls-tree" else shown[args[-1].split(":", 1)[1]]
+
+        with mock.patch.object(pc, "run_ok", side_effect=fake_run_ok):
+            self.assertEqual(pc.head_specs("f" * 40), shown)
 
 
 class CiAndPublicRepo(unittest.TestCase):
@@ -156,24 +214,75 @@ class CiAndPublicRepo(unittest.TestCase):
     def test_personal_path_hits_added_lines_only(self):
         data = pr(diff=diff_for("docs/x.md", "@@ -1 +1,2 @@", "-" + PERSONAL, "+" + PERSONAL,
                                 "+cites _RULES"))
-        hits = pc.public_hits(data)
-        self.assertEqual([(t, w) for t, w, _ in hits], [
-            ("personal path", "docs/x.md:1"),
-            ("_RULES", "docs/x.md:2"),
-        ])
+        hits = [(t, w) for t, w, _, _, _ in pc.public_hits(data)]
+        self.assertEqual(hits, [("personal path", "docs/x.md:1"), ("_RULES", "docs/x.md:2")])
 
     def test_personal_path_in_body_and_commit_messages(self):
         data = pr(body="line\n" + PERSONAL,
                   commits=[{"oid": "abcdef123456", "headline": "h",
                             "body": "x\n" + PERSONAL}])
-        where = [w for t, w, _ in pc.public_hits(data) if t == "personal path"]
+        where = [w for t, w, _, _, _ in pc.public_hits(data) if t == "personal path"]
         # The headline is line 1 of a commit message.
         self.assertEqual(where, ["PR body:2", "commit abcdef1:3"])
 
     def test_adr_needs_a_word_boundary(self):
         data = pr(body="see adr/DECISIONS.md\npadr/ no")
-        self.assertEqual([w for t, w, _ in pc.public_hits(data) if t == "adr/"],
+        self.assertEqual([w for t, w, _, _, _ in pc.public_hits(data) if t == "adr/"],
                          ["PR body:1"])
+
+
+class Window(unittest.TestCase):
+    def test_a_match_far_into_a_long_line_is_shown_with_ellipses_either_side(self):
+        text = "x" * 300 + "DESIGN_PRINCIPLES" + "y" * 300
+        start = text.index("DESIGN_PRINCIPLES")
+        shown = pc.window(text, start, start + len("DESIGN_PRINCIPLES"))
+        self.assertIn("DESIGN_PRINCIPLES", shown)
+        self.assertTrue(shown.startswith("…") and shown.endswith("…"))
+        self.assertLessEqual(len(shown), pc.SHOW_CHARS + 2)
+
+    def test_a_match_near_the_start_has_no_leading_ellipsis(self):
+        text = "_RULES " + "z" * 400
+        shown = pc.window(text, 0, len("_RULES"))
+        self.assertTrue(shown.startswith("_RULES"))
+        self.assertTrue(shown.endswith("…"))
+
+    def test_a_match_near_the_end_has_no_trailing_ellipsis(self):
+        text = "z" * 400 + " adr/"
+        start = text.index("adr/")
+        shown = pc.window(text, start, start + 4)
+        self.assertTrue(shown.endswith("adr/"))
+        self.assertTrue(shown.startswith("…"))
+
+    def test_a_short_line_is_shown_whole(self):
+        self.assertEqual(pc.window("  see _RULES  ", 6, 12), "see _RULES")
+
+    def test_the_report_shows_the_term_of_a_clipped_hit(self):
+        diff = diff_for("docs/work/questions/q.md", "@@ -0,0 +1 @@",
+                        "+" + "p" * 300 + " DESIGN_PRINCIPLES", new=True)
+        lines, failed = pc.render(pr(diff=diff))
+        hit = [line for line in lines if "DESIGN_PRINCIPLES" in line and "[" in line]
+        self.assertEqual(len(hit), 1)
+        self.assertFalse(failed)
+
+
+class Report(unittest.TestCase):
+    def test_a_merged_pr_skips_the_count_and_says_so(self):
+        lines, _ = pc.render(pr(state="MERGED", behind=None))
+        text = "\n".join(lines)
+        self.assertIn("merged: skipped; nothing left to rebase", text)
+        self.assertNotIn("commit(s) missing", text)
+
+    def test_an_open_pr_counts_what_it_is_missing(self):
+        lines, _ = pc.render(pr(behind=6))
+        self.assertIn("6 origin/main commit(s) missing from claude/fixture", "\n".join(lines))
+
+    def test_a_none_entry_is_listed_for_a_hand_check(self):
+        lines, _ = pc.render(pr(
+            diff=diff_for("frontend/src/lib/Solo.svelte", "@@ -0,0 +1 @@", "+<p/>", new=True),
+            specs={"frontend/tests/e2e/x.spec.ts": "nothing relevant"}))
+        text = "\n".join(lines)
+        self.assertIn("NONE: no spec names these, checked by hand (1):", text)
+        self.assertIn("    frontend/src/lib/Solo.svelte", text)
 
 
 class Cli(unittest.TestCase):
@@ -188,9 +297,13 @@ class Cli(unittest.TestCase):
                 code = pc.main([str(data["number"]), "--fixture", str(path)])
         return code, out.getvalue()
 
+    def test_a_clean_report_exits_zero(self):
+        code, _ = self.run_fixture(pr())
+        self.assertEqual(code, pc.EXIT_OK)
+
     def test_personal_path_in_the_body_exits_one(self):
         code, text = self.run_fixture(pr(body="oops " + PERSONAL))
-        self.assertEqual(code, 1)
+        self.assertEqual(code, pc.EXIT_PERSONAL)
         self.assertIn("[personal path] PR body:1", text)
         self.assertIn("FAIL", text)
 
@@ -198,23 +311,93 @@ class Cli(unittest.TestCase):
         code, text = self.run_fixture(pr(
             checks=[{"name": "check", "bucket": "pending", "link": "https://x"}],
             body="mentions _RULES and adr/ only"))
-        self.assertEqual(code, 0)
+        self.assertEqual(code, pc.EXIT_OK)
         self.assertIn("pending: 0 of 1 passed; checks still running", text)
         self.assertIn("[_RULES] PR body:1", text)
 
-    def test_unlisted_e2e_component_is_called_out(self):
-        code, text = self.run_fixture(pr(
-            diff=diff_for("frontend/src/lib/Solo.svelte", "@@ -0,0 +1 @@", "+<p/>", new=True),
-            specs={"frontend/tests/e2e/x.spec.ts": "nothing relevant"}))
-        self.assertEqual(code, 0)
-        self.assertIn("NONE: 1 file(s) no spec names", text)
-        self.assertIn("    frontend/src/lib/Solo.svelte", text)
+    def test_a_missing_fixture_exits_two_without_a_traceback(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = pc.main(["1", "--fixture", "/nonexistent/saved.json"])
+        self.assertEqual(code, pc.EXIT_UNREADABLE)
+        self.assertIn("pr-precheck: cannot read fixture", err.getvalue())
 
     def test_missing_number_is_a_usage_error(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
             pc.main([])
         self.assertIn("usage", err.getvalue())
+
+
+class GatherFailures(unittest.TestCase):
+    """Each way GitHub or git can fail must exit 2, not 0 and not 1."""
+
+    def exit_code(self, fake_sh=None, fake_run=None):
+        err = io.StringIO()
+        patches = []
+        if fake_sh is not None:
+            patches.append(mock.patch.object(pc, "sh", side_effect=fake_sh))
+        if fake_run is not None:
+            patches.append(mock.patch("subprocess.run", side_effect=fake_run))
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = pc.main(["187"])
+        return code, err.getvalue()
+
+    def test_gh_pr_view_failing_exits_two(self):
+        code, err = self.exit_code(lambda args: completed(1, "", "no pull request found"))
+        self.assertEqual(code, pc.EXIT_UNREADABLE)
+        self.assertIn("gh pr view 187 failed: no pull request found", err)
+
+    def test_gh_missing_exits_two_without_a_traceback(self):
+        code, err = self.exit_code(fake_run=FileNotFoundError(2, "No such file", "gh"))
+        self.assertEqual(code, pc.EXIT_UNREADABLE)
+        self.assertIn("pr-precheck: cannot run gh", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_gh_printing_non_json_exits_two(self):
+        def fake(args):
+            return completed(0, "<html>not json</html>", "")
+        code, err = self.exit_code(fake)
+        self.assertEqual(code, pc.EXIT_UNREADABLE)
+        self.assertIn("did not print JSON", err)
+
+    def test_git_fetch_failing_exits_two(self):
+        view = json.dumps({
+            "number": 187, "title": "t", "state": "OPEN", "body": "", "headRefName": "b",
+            "headRefOid": "a" * 40, "baseRefName": "main", "commits": []})
+
+        def fake(args):
+            if args[0] == "gh" and args[1] == "pr" and args[2] == "view":
+                return completed(0, view)
+            if args[0] == "gh" and args[2] == "diff":
+                return completed(0, "")
+            if args[0] == "gh" and args[2] == "checks":
+                return completed(0, "[]")
+            if args[0] == "git" and args[1] == "fetch":
+                return completed(1, "", "fatal: unable to access origin")
+            return completed(0, "")
+
+        code, err = self.exit_code(fake)
+        self.assertEqual(code, pc.EXIT_UNREADABLE)
+        self.assertIn("git fetch origin failed: fatal: unable to access origin", err)
+
+    def test_pending_checks_json_with_exit_zero_is_read(self):
+        with mock.patch.object(pc, "sh", return_value=completed(
+                0, '[{"bucket": "pending", "name": "check", "link": "x"}]')):
+            self.assertEqual(pc.gather_checks(188)[0]["bucket"], "pending")
+
+    def test_failed_checks_still_print_their_json(self):
+        with mock.patch.object(pc, "sh", return_value=completed(
+                1, '[{"bucket": "fail", "name": "check", "link": "x"}]')):
+            self.assertEqual(pc.gather_checks(188)[0]["bucket"], "fail")
+
+    def test_a_pr_with_no_checks_has_none(self):
+        with mock.patch.object(pc, "sh", return_value=completed(
+                1, "", "no checks reported on the branch")):
+            self.assertEqual(pc.gather_checks(5), [])
 
 
 if __name__ == "__main__":
