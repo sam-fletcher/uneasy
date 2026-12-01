@@ -59,26 +59,21 @@ than guessing — the `grilling` skill shows how to ask.
 
 ## Coordinating sessions
 
-- **One coordinating session**, in the main checkout. It plans, starts one
-  session per independent piece of work, and reviews each piece's draft PR
-  (`review-pr`) before marking it ready for the owner. It doesn't write
-  product code itself.
+- **One coordinating session**, in the main checkout, plans, starts one
+  session per independent piece of work, and reviews each draft PR
+  (`review-pr`) before marking it ready for the owner. It follows the
+  `coordinate` skill and writes no product code.
 - **`retro`** looks back at a finished session and proposes changes to
   this setup, when the owner asks for one.
 - **Design sessions run one design board each** with the owner: a topic made of
-  related tracker questions, on its own page of the private design canvas. The
-  coordinator starts them on Opus at high effort; how they run is in the private
-  folder (its CLAUDE.md says where). Each ends with a PR that deletes the
-  answered questions and adds the build items, which the coordinator reviews
-  and then builds.
+  related tracker questions, on its own page of the private design canvas. How
+  they run is in the private folder (its CLAUDE.md says where). Each ends with a
+  PR that deletes the answered questions and adds the build items.
 - **Each work session gets its own worktree and branch.** No session starts
   sessions of its own — work fans out one level, never two.
 - **Work sessions follow the `work-session` skill** (in `.claude/skills/`):
   start-up check, house rules, verification bar, tracker and note, git.
-  `test-worktree` and `drive-plan` cover how to verify. A coordinator's brief
-  only needs the task, the files, and what done looks like.
-- Pieces that touch disjoint files run in parallel. A pass that touches most
-  of the plan files runs alone.
+  `test-worktree` and `drive-plan` cover how to verify.
 - **Each work session deletes or edits its own item file in
   [docs/work/next/](docs/work/next/), adds a file per new item or owner
   question, and writes its hand-over note to

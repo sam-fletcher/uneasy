@@ -1,0 +1,115 @@
+---
+name: coordinate
+description: The coordinating session's working agreement — keep the queue moving, write briefs, choose each session's model, start design boards, route merge conflicts, hand over. Use when you are the coordinating session (the main checkout, planning and reviewing rather than building): at its start, after every session report, merge notice or review, and before writing any brief.
+---
+
+# Coordinating
+
+The coordinating session runs in the main checkout. It plans, starts one
+session per independent piece of work, and reviews each draft PR
+(`review-pr`) before marking it ready; the owner merges. It writes no
+product code. Its own setup PRs (skills, tracker items, tooling) are fine.
+
+## 1. The loop
+
+Run this after every session report, `sync_main` merge notice and review,
+and at the start of the session:
+
+1. **Act on merge notices.** A merged design PR makes its build items
+   startable. A merged work PR finishes its piece.
+2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
+   item that is on `main`, waits on nothing, and touches no files a running
+   session touches (§2). Hold a piece for an owner merge only when it needs
+   that unmerged PR's code or files.
+3. **Tell the owner what follows.** For each PR waiting on them, say what its
+   merge unblocks. For a design PR, that's: merge, then its build items start.
+
+**Done when** every unblocked item has been started, or named with the
+reason it's held.
+
+The reason: the owner shouldn't pace the queue. Twice they had to prompt a
+coordinator to start unblocked work, and once to ask what followed a merged
+design PR.
+
+## 2. Starting a session
+
+- **The item is on `main` first.** A brief that exists only on an unmerged
+  branch gets edited by two PRs at once, and the session builds from a copy
+  that may still change.
+- **Run in parallel only on disjoint files.** A pass that touches most of the
+  plan files runs alone.
+- **Pass the model and the effort in every call**, never rely on what the
+  session inherits:
+
+  | Work | Model | Effort |
+  |---|---|---|
+  | Design board, coordination, analysis | Opus 5.5 | high (board); medium–extra-high by task |
+  | PR reviewer | Opus 5.5 | medium (`review-pr` says how many) |
+  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet 5.5 | high or extra-high |
+  | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku 5.5 | high only |
+
+  To tell settled from open, ask: *would two careful developers given this
+  brief make essentially the same PR?* If so, it's settled. Size, area and
+  "changes behaviour" don't decide it. Settle what you can while writing the
+  brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
+  gets an Opus review. The reason is the 5-hour usage limit, which has
+  stalled this project repeatedly.
+- **Design boards:** one session per board, a topic made of related tracker
+  questions, run as the private folder's design README describes. Each ends
+  in a PR that deletes the answered questions and adds build items. You
+  review it, the owner merges it, then the builds start (§1).
+
+## 3. Writing a brief
+
+A brief is everything a fresh session knows. Beyond the task, the files and
+what done looks like, cover the cases reviews kept catching, because a
+session only checks the ones it's told about:
+
+- **Who acts, by role.** Name every role that acts in the step, never a
+  stand-in for one. "As a watcher of the focus player" led a build to grey
+  every non-focus player's picks, including four kinds of actor's own picks.
+- **Every place it touches.** Grep first and list the callers, screens or
+  plans in the brief. A finished-lines brief with no list missed two cases
+  until the owner spotted them in review.
+- **Two at once.** Two taps, two players, and what a refused action has
+  already done (sent, broadcast, charged) before it's refused. A war-join
+  build double-charged on two taps, and sent a secret before undoing a
+  refused join.
+- **The deploy.** What happens to a game parked mid-step, to a tab still open
+  on the old code, and to a migration while the old server still reads what
+  it drops (`pr`'s Merge danger lists the one-way doors).
+- **The viewpoints.** Each seat to screenshot at 375px: the actor, the other
+  party, a bystander. Four reviews in one session flagged a missing one.
+- **The reading of any rule**, settled in the brief rather than left to the
+  session, with the ruling cited by name.
+
+**Done when** each bullet is either in the brief or plainly doesn't apply.
+
+## 4. After a review
+
+- **Post the review at once,** with CI stated honestly ("still running at
+  this head", never "passes" unless it did). The owner reads it on the PR and
+  can mark it ready and merge it themselves. Tell them the URL in the same
+  turn.
+- **Note which model built the PR.** If Haiku builds keep drawing must-fixes,
+  work out why (a brief that wasn't really settled, or a kind of change Haiku
+  handles badly) and send that kind to Sonnet until the findings settle.
+- **Merge conflicts** come to you from the owner, so you always know where
+  each branch stands. Look at the conflicting hunks first (`git merge-tree`
+  or a trial rebase).
+  - **Easy** (tracker or note files, imports, hunks that don't overlap in
+    meaning): a Haiku 5.5 subagent at high effort, working in that PR's own
+    worktree so the session's branch moves too. It rebases onto `origin/main`,
+    resolves, runs `make check-fast` and force-pushes, only while that session
+    is idle.
+  - **Hard** (overlapping logic, where the change's intent decides the
+    resolution): back to the work session that wrote it.
+  - The reason is cost: a fresh Haiku helper is cheaper than messaging a
+    session whose context is full.
+
+## 5. Handing over
+
+When the owner is about to end the session, write
+`docs/work/notes/coord-<date>.md` in a setup PR. It holds what's in flight
+(each PR and session, and what it waits on), what's held and why, and any
+lessons the next coordinator needs that aren't yet in this skill.
