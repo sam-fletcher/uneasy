@@ -22,17 +22,25 @@ and feel.
 
 ## 2. Pre-checks
 
-Cheap, mechanical, and enough to send it straight back:
+Run `make pr-precheck N=<n>` first. It prints the mechanical checks, one
+labelled section each: CI, up to date, public repo, tracker, and e2e
+coverage (the specs that mention each changed component). Read every
+section:
 
-- **CI** passes (`gh pr checks <n>`).
+- **CI:** pending is not a failure; rerun later rather than sending it back.
+- **Up to date:** any `origin/main` commits missing from the head branch
+  send it back: the session rebases and re-runs its checks first.
+- **Public repo:** a `/Users/` hit exits non-zero and is a must-fix. Read
+  the other hits: a passing mention of a private file is the existing
+  style; copied private text or a long rulebook passage is a must-fix.
+
+Then the judgement checks:
+
 - **The e2e specs covering what it touched were run.** CI runs no e2e, so
   a spec the PR didn't run breaks unnoticed until the nightly run. #154
-  and #156 each did, caught days later in #172. Map the changed files to
-  their specs (`git grep` the component or route names in
-  `frontend/tests/e2e/`) and check the PR's Evidence names them.
-- **Up to date:** after `git fetch origin`,
-  `git rev-list --count origin/<head branch>..origin/main` is 0. If not, the
-  session rebases and re-runs its checks first.
+  and #156 each did, caught days later in #172. Check the PR's Evidence
+  names the specs the e2e section lists. Each `NONE` entry needs a spec
+  the Evidence names, found by hand.
 - **The PR body** has every `pr` skill section, with Evidence before and
   after, and says what wasn't verified.
 - **Commits** follow the `commit` skill: logical, and real decisions carry
@@ -43,10 +51,6 @@ Cheap, mechanical, and enough to send it straight back:
   entry's file and no other session's note (that would bring back the
   shared-file conflicts, or overwrite another session's record). (A
   coordinator's own setup PR has no work session, so no note.)
-- **Public repo:** search the diff, PR body and commit messages for
-  `_RULES`, `DESIGN_PRINCIPLES`, `adr/` and `/Users/`, and read each hit. A
-  passing mention of a private file is the existing style; copied private
-  text, a long rulebook passage, or a personal path is a must-fix.
 
 ## 3. Review on separate axes
 

@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check
+        tracker tracker-check pr-precheck test-tooling
 
 # Full build: compile the frontend and produce a single Go binary that
 # embeds it. Output: ./server
@@ -160,6 +160,17 @@ tracker:
 tracker-check:
 	python3 docs/work/tracker.py --check
 
+# review-pr section 2's mechanical pre-checks for one PR: CI, freshness, the
+# public-repo search, the tracker files and e2e coverage. Exits 1 only for a
+# personal absolute path in the PR. `make pr-precheck N=<n>`.
+pr-precheck:
+	@test -n "$(N)" || { echo "usage: make pr-precheck N=<pull request number>" >&2; exit 2; }
+	@python3 docs/work/pr_precheck.py $(N)
+
+# The tests for docs/work/ tooling (the tracker and pr-precheck).
+test-tooling:
+	python3 docs/work/test_pr_precheck.py
+
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.
 # Assumes `docker compose up` is already running (a preflight aborts the run
@@ -171,7 +182,7 @@ test-e2e: frontend-install
 
 check: check-fast test-integration test-e2e
 
-check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks tracker-check
+check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check
 
 # Regenerate sqlc bindings after touching db/queries/*.sql or migrations.
 sqlc:
