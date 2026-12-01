@@ -105,3 +105,74 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 	await ctx.close();
 });
+
+// The help row for the whole stage: shut above the plans while a rank update is
+// ahead (rows 1 to 12), and gone from row 13 with the marks it explains. It has
+// no › row of its own any more: the rankings open from the podium in the title bar.
+const HELP = 'How preparing a plan works';
+
+// Seeds a main event at row N and plays alice's scene through, so the table opens
+// on the preparation step (the rows and the help row), as a player's turn does.
+async function seedAtRow(row: number) {
+	const fixture = await pwRequest.newContext({ baseURL: E2E });
+	const res = await fixture.post('/api/dev/seed', {
+		data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: row },
+	});
+	expect(res.ok(), 'seed').toBeTruthy();
+	const { game_id: gameID } = await res.json();
+	track(gameID);
+	expect((await fixture.post('/api/dev/login?username=alice')).ok()).toBeTruthy();
+	const scene = await fixture.post(`/api/tables/${gameID}/scenes`, {
+		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.ok(), 'scene').toBeTruthy();
+	expect((await fixture.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
+	await fixture.dispose();
+	return gameID as number;
+}
+
+test('row 3: the help row is shut above the plans, and the › row is gone', async ({ browser }) => {
+	const gameID = await seedAtRow(3);
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post('/api/dev/login?username=alice');
+	const page = await ctx.newPage();
+	await page.goto(`/table/${gameID}`);
+
+	const help = page.getByRole('button', { name: HELP });
+	await expect(help).toBeVisible();
+	await expect(help).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('button', { name: 'Projected rankings' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
+
+	await help.click();
+	const body = page.locator('#prep-help-body');
+	await expect(body.getByText('Prepare or refresh.')).toBeVisible();
+	await expect(body.getByRole('img', { name: 'the Rankings button' })).toBeVisible();
+	await expect(body.locator('.legend [data-mark]')).toHaveCount(3);
+	await expect(body.locator('.legend')).toContainText("You'll gain a rank");
+	await ctx.close();
+});
+
+test('a watcher can open the help row too', async ({ browser }) => {
+	const gameID = await seedAtRow(3);
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post('/api/dev/login?username=bob');
+	const page = await ctx.newPage();
+	await page.goto(`/table/${gameID}`);
+
+	await page.getByRole('button', { name: HELP }).click();
+	await expect(page.locator('#prep-help-body').getByText('Prepare or refresh.')).toBeVisible();
+	await ctx.close();
+});
+
+test('row 13: no help row', async ({ browser }) => {
+	const gameID = await seedAtRow(13);
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post('/api/dev/login?username=alice');
+	const page = await ctx.newPage();
+	await page.goto(`/table/${gameID}`);
+
+	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: HELP })).toHaveCount(0);
+	await ctx.close();
+});

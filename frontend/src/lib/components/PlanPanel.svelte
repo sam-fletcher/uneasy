@@ -39,11 +39,11 @@
 	import { PLAN_SHORT, PLAN_DESCRIPTION, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
 	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '$lib/planRows';
 	import { EligibilityLoader, eligibilityInputsKey } from '$lib/planEligibility';
-	import LogMark from './LogMark.svelte';
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '$lib/plans/resolutionData/host_festivity';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
 	import PlanRow from './plans/PlanRow.svelte';
+	import PrepareHelp from './plans/PrepareHelp.svelte';
 	import RankMark from './plans/RankMark.svelte';
 	import ReasonText from './plans/ReasonText.svelte';
 	import ResolvingCard from './plans/ResolvingCard.svelte';
@@ -53,9 +53,7 @@
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
-	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
-	import RetinueSheet from './RetinueSheet.svelte';
-	import TrackBoard from './phases/prologue/TrackBoard.svelte';
+	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 	import { highlightedRow } from '$lib/highlight';
 	import type { PlanContext } from './plans/types';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
@@ -192,7 +190,6 @@
 	// The endpoint answers for the FOCUS player whoever asks, so a watcher loads it
 	// too and draws a 1:1 copy: the focus player's rows, rank marks and reasons.
 
-	let projectedOpen = $state(false);
 	let eligibility = $state<PlanEligibilityResponse | null>(null);
 	let eligibilityError = $state('');
 	// Which plan row is open. One at a time, and opening another shuts it: opening
@@ -288,7 +285,6 @@
 			loader.reset();
 			openRow = null;
 			readerOpen = new Set();
-			projectedOpen = false;
 			highlightedRow.set(null);
 		});
 	});
@@ -318,15 +314,11 @@
 		return displaySelectedPlanType === pt || (!isFocusPlayer && readerOpen.has(pt));
 	}
 
-	// ── Projected rankings (a › row, and a slide-up panel) ───────────────────
-	// The track board as the next ranking update leaves it, from the plans already
-	// prepared. The server runs that update once; the rank marks on the rows and
-	// this board both come from it. A placeholder until the Public Record gets
-	// its own Current and Projected rankings panels (owner's ruling).
-	const projection = $derived(eligibility?.projection ?? null);
-	const projectedRankings = $derived<Ranking[]>(
-		(projection?.rankings ?? []).map((r, i) => ({ ...r, id: -(i + 1) })),
-	);
+	// ── The help row's window (rows 1 to 12) ────────────────────────────────
+	// The rank marks on these rows come from the next ranking update, which the
+	// server runs only while one is ahead: row 13 has none, so no marks and no
+	// help row there. The help row explains the marks, so it shows over the same rows.
+	const updateAhead = $derived(currentRow <= 12);
 
 	// ── Explosive Finale bonus warning ───────────────────────────────────────
 	// Opening a row commits nothing — the prep form below has its own submit — so
@@ -450,17 +442,12 @@
 		{:else if planCells.size === 0}
 			<p class="muted">No plans available to prepare this turn.</p>
 		{:else}
-			<!-- The projected board is the one thing on this page that talks about
-			     the rankings: it opens ELSEWHERE (a slide-up panel), so it is a ›
-			     row. Gone once no ranking update is ahead. -->
-			{#if projection}
-				<ChecklistRow
-					title="Projected rankings"
-					action="navigate"
-					onSelect={() => (projectedOpen = true)}
-				>
-					{#snippet glyph()}<LogMark family="ranking" />{/snippet}
-				</ChecklistRow>
+			<!-- The help row for the whole stage, shut, above the plans. It shows while an
+			     update is ahead: the same rows the rank marks are drawn on. -->
+			{#if updateAhead}
+				<HelpDisclosure title="How preparing a plan works" id="prep-help-body">
+					<PrepareHelp />
+				</HelpDisclosure>
 			{/if}
 
 			<!-- Twelve disclosure rows in three tracks, in the order the rankings update
@@ -599,14 +586,3 @@
 		{/if}
 	</PlanRow>
 {/snippet}
-
-<!-- The projected rankings, slid up (like Help). -->
-<RetinueSheet open={projectedOpen} onClose={() => (projectedOpen = false)}>
-	<div class="projected-sheet">
-		<h3 class="sheet-title">Projected rankings</h3>
-		{#if projection}
-			<p class="muted">After row {projection.after_row}, if no one prepares another plan before then.</p>
-			<TrackBoard {players} rankings={projectedRankings} {currentPlayerID} showCards={false} activeTrack={null} />
-		{/if}
-	</div>
-</RetinueSheet>

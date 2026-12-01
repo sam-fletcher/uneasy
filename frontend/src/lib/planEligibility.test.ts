@@ -3,7 +3,7 @@ import type { PlanEligibilityResponse } from '$lib/api';
 import { EligibilityLoader, eligibilityInputsKey } from './planEligibility';
 
 function answer(tag: string): PlanEligibilityResponse {
-	return { player_id: 1, eligible: [], ineligible: [{ plan_type: 'make_war', category: 'power', code: 'attempted', reason: tag }], projection: null };
+	return { player_id: 1, eligible: [], ineligible: [{ plan_type: 'make_war', category: 'power', code: 'attempted', reason: tag }] };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
