@@ -19,10 +19,13 @@
 	without reading it. An unknown family renders nothing rather than a bullet:
 	every family is supposed to have a mark, so a blank is the louder bug.
 
-	Three members — `chat`, `clock` and `war` — are not system-post families and
+	Four members — `chat`, `clock`, `war` and `written` — are not system-post families and
 	are never reached via familyOf() (war's lines are routed to `war` by code, in
 	markForCode); they are requested by name. They sit here anyway so that "where
-	the house marks are drawn" stays one answer.
+	the house marks are drawn" stays one answer. `written` is the pencil the
+	`marginalia` family used to be: it marks a player's own written words that are
+	not a note on an asset (a preparer's quoted line on a resolving plan), so the
+	note mark can be the folded sheet.
 -->
 <script lang="ts">
 	let { family }: { family: string | null } = $props();
@@ -52,11 +55,19 @@
 			<!-- crest -->
 			<path d="M12 3l8 3v6.5c0 5-4.6 7.8-8 9.2-3.4-1.4-8-4.2-8-9.2V6z" />
 		{:else if family === 'marginalia'}
-			<!-- pencil -->
+			<!-- folded sheet, two lines written on it: a note on an asset. The
+			     tear is this sheet torn, so the two read as one family. -->
+			<path d="M5 3h10l4 4v14H5z" />
+			<path d="M15 3v4h4" />
+			<path d="M8.5 12h7" />
+			<path d="M8.5 16h5" />
+		{:else if family === 'written'}
+			<!-- pencil: words a player wrote that are not a note on an asset, such
+			     as a preparer's quoted line. Same drawing the marginalia had. -->
 			<path d="M4 20h4l10-10a2.83 2.83 0 0 0-4-4L4 16z" />
 			<path d="M13.5 6.5l4 4" />
 		{:else if family === 'tear'}
-			<!-- torn sheet — the hostile counterpart to the pencil. Staggered on
+			<!-- torn sheet — the hostile counterpart to the sheet. Staggered on
 			     purpose: squared up, its silhouette is the die's. -->
 			<path d="M10 2.5H4.5v15H10" />
 			<path d="M14 6.5h5.5v15H14" />
