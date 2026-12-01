@@ -12,7 +12,7 @@ the hand-over notes up to 2026-10-30 — are private and live outside the repo
 
 | Folder | One file per | Front matter |
 |---|---|---|
-| [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file |
+| [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file (once that file is deleted, `make tracker` shows the pointer as done) |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
 | [notes/](notes/) | work session's hand-over note | none |
 

@@ -141,10 +141,19 @@ def load(folder, required, legacy=frozenset(), legacy_exempt=()):
                 problems.append(f"{rel}: missing '{key}'{hint}")
         if "order" in required and fields.get("order") and not fields["order"].isdigit():
             problems.append(f"{rel}: 'order' must be a whole number")
+        # A missing target is not a problem: an item's file is deleted when the
+        # item is done, and a question's when it is answered, so "gone" means
+        # the dependency is met. Failing on it broke check-fast for the PR that
+        # finished the first item, unless that PR also edited the second
+        # item's file, which the one-file-per-entry rule forbids. Only the
+        # shape is checked, to catch a pointer that could never have existed.
         for key in ("after", "blocked"):
             target = fields.get(key)
-            if target and not (WORK / target).exists():
-                problems.append(f"{rel}: '{key}' points at {target}, which doesn't exist")
+            if target and not (target.startswith(("next/", "questions/"))
+                               and target.endswith(".md")):
+                problems.append(
+                    f"{rel}: '{key}' must name next/<item>.md or "
+                    f"questions/<question>.md, not {target}")
         items.append((rel, fields))
     return items, problems
 
@@ -168,10 +177,12 @@ def main():
     print("Next (by order):")
     for rel, f in sorted(next_items, key=lambda i: (int(i[1].get("order") or 0), i[0])):
         extra = ""
-        if f.get("blocked"):
-            extra = f"  [blocked on {f['blocked']}]"
-        elif f.get("after"):
-            extra = f"  [after {f['after']}]"
+        for key, label in (("blocked", "blocked on"), ("after", "after")):
+            target = f.get(key)
+            if target:
+                done = "" if (WORK / target).exists() else ", done"
+                extra = f"  [{label} {target}{done}]"
+                break
         print(f"  {f.get('order', '?'):>4}  {f.get('title', rel)}{extra}")
         print(f"        {rel}")
     print("\nWaiting on the owner:")
