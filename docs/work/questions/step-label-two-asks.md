@@ -2,16 +2,16 @@
 title: "When one wait holds two different asks, the heading names what they share"
 ---
 
-The heading is one phrase for everyone the game waits on. Usually that is one ask. In two places the server's
+The heading is one phrase for everyone the game waits on. Usually that is one ask. In one place the server's
 single wait covers two different asks at once, one for each of two people it names, and a phrase for either ask would
-tell the other person to do the wrong thing. (A round-12 ruling took the other two away: the game waits on one step at
-a time, so Propose Decree's debate and Seek Answers' question each name one ask. They read "state the decree" and
-"answer the question".) Each of these is named for what the two asks share, never for one of them:
+tell the other person to do the wrong thing. (A round-12 ruling took the others away: the game waits on one step at
+a time, so Propose Decree's debate, Seek Answers' question, Host Festivity's insisted mar and Spread Propaganda's
+counter each name one ask. They read "state the decree", "answer the question", "the festivity" and
+"counter-propaganda".) This one is named for what the two asks share, never for one of them:
 
 | plan | the two asks | when only one is open | when both are |
 |---|---|---|---|
 | Make Introductions, a mar | the actor settles each newcomer's fate; a recipient or author writes a newcomer's marginalia | "settle each newcomer" / "describe a newcomer" | **"the newcomers"** |
-| Spread Propaganda's counter-propaganda, Host Festivity | (these already read this way) | | "counter-propaganda", "the festivity" |
 
 So a player reads, for example, "Your move — the newcomers" whether they settle a newcomer's fate or write a
 newcomer's marginalia, and the panel under it shows each their own controls. The cost is that the heading is vaguer
