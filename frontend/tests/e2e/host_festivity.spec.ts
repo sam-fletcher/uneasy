@@ -54,11 +54,13 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 
 	// Host: introduces the event, holds the free make earned for hosting, and
 	// can't wind it down yet. No roll controls at all.
-	await expect(alice.getByText('As host: Introduce the event in the chat.')).toBeVisible();
+	// (The host sees the first guest's screen as a copy, then her own moves under their sub-heading.)
+	await expect(alice.getByText('Make your entrance in chat')).toBeVisible();
+	await expect(alice.locator('.sub-heading', { hasText: 'Your move' })).toBeVisible();
 	await hostMakes(alice, '0 of 1 taken');
 	await expect(alice.getByRole('button', { name: 'End the event' })).toBeDisabled();
-	await expect(alice.getByRole('button', { name: 'Opt out' })).toHaveCount(0);
-	await expect(alice.getByRole('button', { name: 'Roll · difficulty' })).toHaveCount(0);
+	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
+	await expect(alice.getByRole('button', { name: 'Roll · difficulty' })).toBeDisabled(); // the first guest's, as a copy
 	await expect(scoreRow(alice, 'alice')).toContainText('Working the room');
 	await expect(scoreRow(alice, 'alice')).toContainText('0 of 1 Make taken');
 
@@ -184,7 +186,8 @@ test('a make-roller insists; the host, not the guest, chooses the mar', async ({
 	// (Positive first: carol's page must have rendered the insist before "nothing" means anything.)
 	await expect(scoreRow(carol, 'alice')).toContainText('1 Mar to choose');
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar to choose');
-	await expect(bob.getByText('insists you take a Mar')).toHaveCount(0);
+	// bob sees the host's own screen as a copy ("you" is hers, round 16); the choice stays hers.
+	await expect(bob.getByText('insists you take a Mar')).toHaveCount(1);
 	await expect(carol.getByRole('button', { name: 'Take this Mar' })).toHaveCount(0);
 	await expectStatus(await act(g, 'bob', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' }), 403);
 	await expectStatus(await act(g, 'carol', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' }), 403);
@@ -229,8 +232,14 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	await forceRoll(g, rollID, 'make');
 	await expectLocked(await act(g, 'carol', planID, 'guest-roll', { action: 'opt_out' }));
 	await expectLocked(await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR }));
-	await expect(carol.getByText('Waiting for bob to finish their roll…')).toBeVisible();
+	// The dice are done: the game now waits on bob alone, so carol sees his own choice screen as a copy
+	// (round 16) and not her own wait line.
+	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'End the event' })).toBeDisabled();
+	// The host's own make is an optional move the server refuses while bob's choice is open: not drawn,
+	// no wait line under a "Your move" sub-heading (round 16).
+	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
+	await expect(alice.locator('.sub-heading', { hasText: 'Your move' })).toHaveCount(0);
 
 	// Bob concludes; the table is free again, and the host's picker is back.
 	await choose(g, 'bob', planID, { choice: 'spread_rumor', rumor_text: RUMOR });
@@ -265,7 +274,8 @@ test('the host\'s Make picker and pending Mar keep what she typed through a duel
 		choice: 'challenge_duel', target_player_id: g.ids.carol, duel_type: 'arms', preparation_notes: 'The orchard gate.',
 	});
 	expect(challenge.status(), await challenge.text()).toBe(201);
-	await expect(alice.getByText('Awaiting the target')).toBeVisible();
+	// The game waits on the target alone: alice sees carol's own screen as a copy, her buttons greyed out.
+	await expect(alice.getByRole('button', { name: 'Accept challenge' })).toBeDisabled();
 	await expect(alice.getByText('bob insists you take a Mar')).toHaveCount(0);
 	await expect(alice.getByText('Your extra Makes')).toHaveCount(0);
 
@@ -311,9 +321,11 @@ test('an insisted mar pauses the event: nobody else rolls, opts out, insists or 
 	// The game waits on one step at a time: alice owes the mar alone.
 	await expect(stepHeading(dave)).toHaveText('Waiting on alice. The festivity', { timeout: 10_000 });
 	await expect(stepHeading(alice)).toHaveText('Your move. The festivity');
-	await expect(dave.getByText('A guest has insisted on a mar')).toBeVisible();
-	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toBeDisabled();
-	await expect(dave.getByRole('button', { name: 'Opt out' })).toBeDisabled();
+	// dave sees alice's own screen as a copy (her pending mar), and his own Roll and Opt out are moves
+	// the server refuses while the mar is owed, so they are not drawn at all.
+	await expect(dave.getByText('bob insists you take a Mar')).toBeVisible();
+	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toHaveCount(0);
+	await expect(dave.getByRole('button', { name: 'Opt out' })).toHaveCount(0);
 	// Carol holds an IOU of her own, but can't insist while bob's mar is owed.
 	await expect(carol.getByRole('button', { name: 'Insist the host take a Mar' })).toHaveCount(0);
 
@@ -383,7 +395,7 @@ test('the host ends the event only when everything is settled; generic complete 
 	await expect(end).toBeEnabled();
 	await expect(alice.getByText('Ending now forfeits your 1 unclaimed Make.')).toBeVisible();
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar from guests');
-	await expect(bob.getByRole('button', { name: 'End the event' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'End the event' })).toHaveCount(0); // only the host's own screen draws it (as on main)
 	await expectStatus(await act(g, 'bob', planID, 'end-event'), 403);
 	await end.click();
 
@@ -429,9 +441,9 @@ test('the host spends an earned make on a duel; a guest bound by accept_duels ca
 	await expect(dave.getByRole('button', { name: 'Accept challenge' })).toBeEnabled();
 	await expect(dave.getByRole('button', { name: 'Decline' })).toBeEnabled();
 	await expect(dave.getByText("you can't decline")).toHaveCount(0);
-	await expect(carol.getByText('Awaiting the target')).toBeVisible();
-	await expect(alice.getByText('Awaiting the target')).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Accept challenge' })).toHaveCount(0);
+	// Everyone else sees the target's own screen as a copy: its buttons drawn greyed out.
+	await expect(carol.getByRole('button', { name: 'Accept challenge' })).toBeDisabled();
+	await expect(alice.getByRole('button', { name: 'Accept challenge' })).toBeDisabled();
 	await expectStatus(await act(g, 'carol', planID, 'respond-challenge', { accept: false }), 403);
 
 	await dave.getByRole('button', { name: 'Decline' }).click();
@@ -450,7 +462,8 @@ test('the host spends an earned make on a duel; a guest bound by accept_duels ca
 	await expect(carol.getByRole('button', { name: 'Decline' })).toBeDisabled();
 	// And she is told why on the page, where a touch screen can read it.
 	await expect(carol.getByText("You must accept any duel challenge during this event, so you can't decline.")).toBeVisible();
-	await expect(alice.getByText("you can't decline")).toHaveCount(0);
+	// alice sees carol's own screen as a copy, so the same line, and her buttons greyed out.
+	await expect(alice.getByText("you can't decline")).toHaveCount(1);
 	await expectStatus(await act(g, 'carol', planID, 'respond-challenge', { accept: false }), 409);
 	await expectStatus(await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR }), 409);
 });

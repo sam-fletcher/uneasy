@@ -211,11 +211,11 @@ test('pre-roll: everyone sees the difficulty meter and the buffet; only the prep
 	await expect(bob.getByText('Each peer gets a different one of these:')).toBeVisible();
 	await expect(bob.getByText('Broken journey', { exact: false }).first()).toBeVisible();
 
-	// Only alice gets the naming form; the others are told who is naming.
+	// Only alice can name; the others see her own naming form as a copy, its button greyed out.
 	await expect(alice.getByRole('button', { name: 'Name peers & roll' })).toBeVisible();
 	for (const p of [bob, carol]) {
 		await expectHeading(p, 'Waiting on alice. Name the new peers');
-		await expect(p.getByRole('button', { name: 'Name peers & roll' })).toHaveCount(0);
+		await expect(p.getByRole('button', { name: 'Name peers & roll' })).toBeDisabled();
 	}
 	// ...and the server agrees: a non-preparer cannot name a peer.
 	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/create-peer`, { data: { name: 'Interloper' } });
@@ -282,11 +282,10 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	await expect(alice.getByText('(2 remaining):')).toBeVisible({ timeout: 10_000 });
 	for (const p of [bob, carol]) {
 		await expectHeading(p, 'Waiting on alice. Settle each newcomer');
-		// ...and sees the four fates greyed out and inert, nothing picked, no button.
+		// ...and sees her own form as a copy: the four fates, nothing picked, a press picks nothing.
 		await expect(p.getByText('(2 remaining):')).toBeVisible();
-		const fate = p.locator('.resolve-mirror').getByRole('button', { name: 'Another retinue', exact: true });
-		await expect(fate).toBeDisabled();
-		await expect(fate).toHaveAttribute('aria-pressed', 'false');
+		const fate = p.getByRole('button', { name: 'Another retinue', exact: true });
+		await fate.click({ force: true });
 		await expect(p.getByRole('button', { name: 'Resolve peer' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 	}
 	// The mar commits with no picks, so the panel knows it is committed from the
@@ -345,7 +344,8 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	// (Both arrive live, with no reload.)
 	await expect(bob.locator('.ft-prompt', { hasText: 'is joining your retinue' })).toBeVisible({ timeout: 10_000 });
 	await expect(carol.locator('.ft-prompt', { hasText: "isn't who alice thought they were" })).toBeVisible({ timeout: 10_000 });
-	await expect(alice.locator('.ft-prompt', { hasText: 'Write the marginalia' })).toHaveCount(0);
+	// alice is not owed one: she sees the first player who is, as a copy.
+	await expect(alice.locator('.ft-prompt', { hasText: 'Write the marginalia' }).first()).toBeVisible();
 
 	await bob.getByPlaceholder('Who has arrived at court?').fill('A cousin with debts.');
 	await bob.getByRole('button', { name: 'Write marginalia' }).click();
@@ -372,7 +372,7 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 
 	// Pre-roll the winner is just a bystander: alice names, bob waits.
 	await expect(stepHeading(bob)).toHaveText('Waiting on alice. Name the new peers', { timeout: 10_000 });
-	await expect(bob.getByRole('button', { name: 'Name peers & roll' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Name peers & roll' })).toBeDisabled(); // her screen, as a copy
 	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/create-peer`, { data: { name: 'Demander pick' } });
 	expect(res.status()).toBe(403);
 
@@ -391,7 +391,7 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 	// Post-roll the winner gets the arrival form and the preparer sees the wait.
 	await expect(bob.getByText('arrives at court. Describe them', { exact: false })).toBeVisible({ timeout: 10_000 });
 	await expectHeading(alice, 'Waiting on bob. Describe each arrival');
-	await expect(alice.getByText('arrives at court', { exact: false })).toHaveCount(0);
+	await expect(alice.getByText('arrives at court. Describe them', { exact: false })).toBeVisible(); // bob's form, as a copy
 
 	await bob.locator('.acf textarea').first().fill('Bob vouches for them.');
 	await expectWaitingOn(alice, ['bob'], 'alice');

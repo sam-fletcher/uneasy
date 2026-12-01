@@ -266,15 +266,21 @@ test('make: pre-roll narration opens the roll; a take needs consent, a repeat re
 	await expect(more(alice, TAKE)).toBeEnabled({ timeout: 10_000 });
 	await expectHeading(bob, 'Waiting on alice. Choose the options');
 	await expect(more(bob, TAKE)).toHaveCount(1);
-	await expect(more(bob, TAKE)).toBeDisabled();
+	// alice's screen, as a copy: a press counts nothing
+	const takeCount = bob.locator('.stepper-row', { has: more(bob, TAKE) }).locator('.stepper-count');
+	const takeBefore = await takeCount.textContent();
+	await more(bob, TAKE).click({ force: true });
+	await expect(takeCount).toHaveText(takeBefore!);
+	await expect(bob.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 
 	await requestTake(alice, "bob's artifact");
 
 	// The victim is asked, by name, for exactly that asset; the others just wait.
 	await expect(bob.getByText('Consent needed')).toBeVisible({ timeout: 10_000 });
 	await expect(bob.getByText('alice wants to take')).toBeVisible();
-	await expect(cara.getByText('Asking bob to give up')).toBeVisible();
-	await expect(alice.getByText('Asking bob to give up')).toBeVisible();
+	// Everyone else sees bob's own consent screen as a copy.
+	await expect(cara.getByText('Consent needed')).toBeVisible();
+	await expect(alice.getByText('Consent needed')).toBeVisible();
 	expect(await actingIDs(t.alice.request, t.gameID)).toEqual([t.players.bob]);
 
 	// A second request while one is open is refused, not silently re-opened.
@@ -438,9 +444,11 @@ test('mar: the target-asset owner is the actor, writes the counter-rumor, and th
 	await expect(alice.locator('.consent-assets')).toContainText("alice's artifact");
 	expect(await actingIDs(t.alice.request, t.gameID)).toEqual([t.players.alice]);
 
-	// Bystanders only see who is being waited on.
-	await expect(cara.getByText('Consent needed')).toHaveCount(0);
-	await expect(cara.getByText('Asking alice to give up')).toBeVisible();
+	// Bystanders see alice's own consent screen as a copy; pressing its button does nothing.
+	await expect(cara.getByText('Consent needed')).toBeVisible();
+	await expect(cara.getByText('Asking alice to give up')).toHaveCount(0);
+	await cara.getByRole('button', { name: 'Agree', exact: true }).click({ force: true });
+	expect((await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolving');
 
 	await alice.getByRole('button', { name: 'Agree', exact: true }).click();
 	await expect.poll(async () => (await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolved');

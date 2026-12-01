@@ -84,8 +84,9 @@ test('spread rumors: a rumor whose subject was destroyed pauses for the preparer
 
 	// Bob (whose artifact it was) and carol only wait, and get no controls.
 	for (const p of [pb, pc]) {
-		await expect(p.getByText('A plan may change its target when the original no longer makes sense.')).toBeVisible({ timeout: 10_000 });
-		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
+		// The preparer's own screen, as a copy: her picker and her button greyed out.
+		await expect(p.getByText('Choose a new target.')).toBeVisible({ timeout: 10_000 });
+		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toBeDisabled();
 	}
 
 	// Picking a card enables the button; picking another moves the pick.
@@ -170,9 +171,8 @@ test('make demands: the demand offers the plans it can still be aimed at, picked
 	await reaim.click();
 	await expect.poll(() => sent).toEqual({ target_player_id: null, target_asset_id: null, target_plan_id: f.targetID });
 
-	// A bystander gets the wait line and no controls.
+	// A bystander sees the preparer's screen as a copy.
 	const carol = await open('carol');
-	await expect(carol.getByText('A plan may change its target when the original no longer makes sense.')).toBeVisible({ timeout: 10_000 });
-	await expect(carol.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
-	await expect(carol.getByRole('button', { name: /Seek Answers/ })).toHaveCount(0);
+	await expect(carol.getByText('Choose a new target.')).toBeVisible({ timeout: 10_000 });
+	await expect(carol.getByRole('button', { name: 'Re-aim this plan' })).toBeDisabled();
 });

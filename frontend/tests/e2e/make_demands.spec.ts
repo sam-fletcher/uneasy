@@ -84,7 +84,8 @@ test('the demands roll: the actor may skip the vote, everyone else waits on them
 	await expect(pages.bob.getByRole('button', { name: 'Skip vote' })).toBeVisible();
 	await expect(pages.bob.getByRole('button', { name: 'Call difficulty vote' })).toBeVisible();
 	for (const n of ['alice', 'carol'] as const) {
-		await expect(pages[n].getByRole('button', { name: 'Skip vote' })).toHaveCount(0);
+		// Everyone else sees bob's own two buttons, greyed out and doing nothing (round 16).
+		await expect(pages[n].getByRole('button', { name: 'Skip vote' })).toBeDisabled();
 		await expectWaitingOn(pages[n], ['bob'], n);
 	}
 
@@ -112,12 +113,13 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	await expectHeading(pick, /^Your move(?: · also .+)?\. Draft pick$/);
 	await expectHeading(other, `Waiting on ${first}. Draft pick`);
 	await expectHeading(pages.carol, `Waiting on ${first}. Draft pick`);
-	// Everyone who is not picking sees the same four cards, greyed out and inert, and no button to
-	// pick with: the board the picker chooses from. A native `disabled` takes them out of the tab order.
+	// Everyone who is not picking sees the picker's own screen as a copy: the same four cards and the
+	// Pick button. A press on a card picks nothing, so the button stays greyed out (round 16).
 	for (const watcher of [pages.carol, other]) {
 		await expect(draftCards(watcher)).toHaveCount(4);
-		for (const c of await draftCards(watcher).all()) await expect(c).toBeDisabled();
-		await expect(watcher.getByRole('button', { name: 'Pick option' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
+		await draftCards(watcher).first().click({ force: true });
+		await expect(draftCards(watcher).first()).toHaveAttribute('aria-pressed', 'false'); // a press on a copy picks nothing
+		await expect(watcher.getByRole('button', { name: 'Pick option' })).toBeDisabled();
 		await expect(card(watcher, 'Keep or change target')).toContainText('Seek Answers isn’t aimed at anything a demand could redirect.');
 		await expect(card(watcher, 'Control leverage')).toContainText('Choose how many of');
 	}
@@ -147,11 +149,10 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	await submit.click();
 
 	await expect.poll(async () => draftOf(f)).toEqual([[first, 'control_leverage']]);
-	// A watcher's board marks the taken card with whoever holds it, still inert; the picker's own
-	// list has dropped it (it is a finished step above the cards now).
-	await expect(card(pages.carol, 'Control leverage')).toContainText(`Taken by ${first}`);
-	await expect(card(pages.carol, 'Control leverage')).toBeDisabled();
-	await expect(draftCards(pages.carol)).toHaveCount(4);
+	// A watcher sees the next picker's own screen as a copy: the taken card is gone from it, as from
+	// the picker's own list (it is a finished step above the cards now).
+	await expect(draftCards(pages.carol)).toHaveCount(3);
+	await expect(pages.carol.getByText('Control leverage', { exact: false })).toHaveCount(0);
 
 	// The second picker takes the other live option; now only duds remain.
 	await expectHeading(other, /^Your move(?: · also .+)?\. Draft pick$/);
@@ -316,8 +317,9 @@ test('control leverage against a plan with no roll of the preparer\'s own is a d
 	for (const p of [alice, bob, carol]) {
 		await expect(p.getByText('drew leverage control, but Propose Duel has no roll of its own')).toBeVisible();
 	}
-	// The winner gets an explanation instead of a picker (and no "leverage none" button).
-	await expect(bob.getByText('This option drew a dud.')).toBeVisible();
+	// Nobody waits on the winner (there is no roll to leverage on), so bob sees the first waiting
+	// player's screen as a copy, and the banner above has already said the option drew a dud
+	// (round 16: no screen of his own). No "leverage none" button either way.
 	await expect(bob.getByRole('button', { name: 'Leverage none — let the roll fail' })).toHaveCount(0);
 	// The server agrees, with a specific refusal rather than a failure.
 	const res = await f.api.bob.post(`/api/plans/${f.targetID}/demand-leverage`, { data: { asset_ids: [] } });
@@ -434,10 +436,11 @@ test('perform steps: the roll stays the preparer\'s, then the winner takes over 
 
 	// Everyone sees the demand in effect.
 	for (const p of [alice, bob, carol]) await expect(p.getByText('Demand from bob')).toBeVisible();
-	// The winner is told they act in the preparer's place; the others, who.
+	// The winner is told they act in the preparer's place. The others see the winner's own screen as a
+	// copy (round 16), in the winner's words.
 	await expect(bob.getByText("You will pick the make or mar options for alice once alice has rolled.")).toBeVisible();
 	for (const [p, who] of [[alice, 'alice'], [carol, 'carol']] as const) {
-		await expect(p.getByText("bob will pick the make or mar options for alice once alice has rolled.")).toBeVisible();
+		await expect(p.getByText("You will pick the make or mar options for alice once alice has rolled.")).toBeVisible();
 		await expectWaitingOn(p, ['bob'], who);
 	}
 	await expectWaitingOn(bob, ['bob'], 'bob');
@@ -491,7 +494,8 @@ test('a marred demand: the target preparer places the counter-demand, the demand
 	await expect(alice.getByText('The demand was marred. You may place a free counter-demand')).toBeVisible();
 	for (const p of [bob, carol]) {
 		await expectHeading(p, 'Waiting on alice. The counter-demand');
-		await expect(p.getByRole('button', { name: 'Place counter-demand' })).toHaveCount(0);
+		// alice's own screen, as a copy: her button drawn greyed out (round 16).
+		await expect(p.getByRole('button', { name: 'Place counter-demand' })).toBeDisabled();
 	}
 	await expect(bob.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 
@@ -644,8 +648,8 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 		await expect(draft(page).locator('.done-step')).toHaveCount(0);
 		await expect(draft(page)).not.toContainText(/ picked (Control leverage|Perform steps)/);
 	}
-	// The watcher's cards still say who holds what.
-	await expect(draft(pages.carol)).toContainText('Taken by');
+	// A watcher sees the next picker's own screen: the options still on offer, the taken ones gone.
+	await expect(draft(pages.carol)).not.toContainText('Taken by');
 
 	// The same two drafters pick again, each their second option: four picks, the draft is complete
 	// (and the step moves on, so what is left to see is that no pick ever became a line).

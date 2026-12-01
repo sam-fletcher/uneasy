@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, stepHeading } from './helpers';
 import {
 	NOTES, SECRET_MARKER, ALICE_SECRET, BOB_SECRET, ALICE_UNDERSIDE, BOB_UNDERSIDE, closeContextsAfterEach, seedLiaise,
 	readableSecrets, openAll, pickCard, section, meetingBox, post, logBodies, liaiseData,
@@ -78,7 +78,8 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	}
 
 	await keep(aliceSec).click();
-	await expect(alice.getByText("You've committed your secret.")).toBeVisible();
+	// Alice is no longer owed, so she watches bob's own screen (a copy: greyed, buttons doing nothing).
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
 	await expect
 		.poll(() => frames.carol.some(f => f.includes('liaise.keep_secret_submitted')), { message: 'carol heard of the pick live' })
 		.toBe(true);

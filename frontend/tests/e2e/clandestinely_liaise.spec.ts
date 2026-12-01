@@ -137,7 +137,10 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 	// Preparer (alice) submits FIRST — this is the soft-lock ordering. Her own
 	// refetch leaves her at 1/2 submitted, waiting on bob.
 	await keepSecretInPanel(alice, 'Alice Confidant', ALICE_SECRET);
-	await expect(section(alice, 'Secrets we keep').getByText("You've committed your secret.")).toBeVisible();
+	// Alice is no longer owed: she watches the first player still owed (bob), a copy of his own screen,
+	// his button drawn greyed out and doing nothing (round 16).
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 
 	// Partner (bob) submits SECOND. With both secrets in, the server auto-advances
 	// the liaison straight to Things We Share — there is no manual "Advance" click.
@@ -249,7 +252,8 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 
 	// Alice nominates her Confidant (written while carol's page is open).
 	await keepSecretInPanel(alice, 'Alice Confidant', ALICE_SECRET);
-	await expect(alice.getByText("You've committed your secret.")).toBeVisible();
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 
 	// What is public: that she wrote a secret, on which asset, and that the asset now bears one.
 	await expectLogged(g, 'wrote a secret on', 'carol');
@@ -351,9 +355,10 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	const artifact = (await fetchAssets(g)).find(a => a.name === "alice's artifact")!;
 	expect(artifact.owner_id).toBe(g.ids.alice);
 
-	// The bystander watches: the heading says what the pair is on, and there are no controls.
+	// The bystander watches: the heading says what the pair is on.
 	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/, { timeout: 10_000 });
-	await expect(carol.getByRole('button', { name: 'Submit share choice' })).toHaveCount(0);
+	// …and sees the first pair member's own screen, the button drawn greyed out and doing nothing.
+	await expect(carol.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
 	await expect(section(alice, 'Things we share')).toBeVisible();
 
 	// Alice breaks bob's meeting peer; her only marginalia there is its last, so she is warned.
@@ -362,7 +367,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	await pickCard(aliceShare, 'Bob Confidant');
 	await expect(aliceShare.locator('.notice')).toBeVisible();
 	await submitShare(aliceShare);
-	await expect(alice.getByText("You've submitted your pick.")).toBeVisible();
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /); // done: she watches the next player's screen
 	await expectWaitingOn(bob, ['bob'], 'bob');
 	await expectWaitingOn(carol, ['bob'], 'carol');
 	// Nothing is applied until both picks are in.
@@ -589,10 +594,11 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	const bobSec = section(bob, 'Secrets we keep');
 	await expect(bobSec).toBeVisible({ timeout: 10_000 });
 
-	// The winner is offered alice's side; alice is told who nominates for her and gets no form.
+	// The winner is offered alice's side. Alice is a watcher: she sees the first waiting player's own
+	// screen (a copy, round 16), its button drawn greyed out and doing nothing, and no line of her own.
 	await expect(bobSec.getByText("You hold alice's side of this meeting")).toBeVisible();
-	await expect(section(alice, 'Secrets we keep').getByText('bob is nominating on your behalf.')).toBeVisible();
-	await expect(alice.getByRole('button', { name: 'Keep this secret' })).toHaveCount(0);
+	await expect(section(alice, 'Secrets we keep').getByText('is nominating on your behalf')).toHaveCount(0);
+	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 	await expect(section(carol, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeVisible();
 	await post(g, 'alice', url('keep-secret'), { asset_id: g.peers.alice }, 403);
 
@@ -609,7 +615,7 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	expect((await asset(g, g.peers.alice, 'carol')).secret_count, "the secret sits on alice's asset").toBe(1);
 
 	// Things We Share: the winner picks for alice's seat, aimed at alice's partner; alice cannot.
-	await expect(section(alice, 'Things we share').getByText('bob is making your pick for you.')).toBeVisible();
+	await expect(section(alice, 'Things we share').getByText('is making your pick for you')).toHaveCount(0);
 	await post(g, 'alice', url('share-choice'), { choice: 'leverage_partner', target_asset_id: carolPeer }, 403);
 	const bobShare = await chooseShare(bob, "Leverage partner's asset, bank a die");
 	await pickCard(bobShare, 'Carol Confidant');
