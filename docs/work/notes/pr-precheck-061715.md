@@ -13,9 +13,10 @@
     deleted still reports correctly.
   - gh's stderr is captured apart, so its `hint: … gh event listen` lines
     never reach the report.
-  - Exit status is 1 only for a personal absolute path in an added diff
-    line, the PR body or a commit message. Every other hit is printed for
-    the reviewer to read.
+  - Exit status: 0 clean; 1 only for a personal absolute path in an added
+    diff line, the PR body or a commit message; 2 when the PR cannot be read
+    (gh or git failed or is missing). Every other hit is printed for the
+    reviewer to read.
   - It sits next to `tracker.py`, because the repo has no scripts folder.
 - **`docs/work/test_pr_precheck.py`** tests the pure parts: diff parsing and
   line numbers, tracker classification, route and component name mapping,
@@ -52,13 +53,16 @@
 
 ## Behaviour changes to look at before merging
 
-- The tracker section flags every delete of an entry the branch did not
-  create, including the item the PR itself finishes. That is expected, so
-  the flag asks the reviewer to confirm it is the right item. It does not
-  fail the run.
+- The tracker section marks a deleted item `finished item` when the note or
+  commits name every significant word of its slug (notes name items by title,
+  so a slug match alone would miss them). Any other delete, and every edit to
+  an entry the branch did not create, is a FLAG for the reviewer to judge.
+  Flags never fail the run.
 - The e2e section matches by name. A component matches its file name as a
-  whole word. A route file (`+page.svelte`) matches its URL segment, such
-  as `/table/`. Generic names (`shared.ts`) match many specs. `NONE` means
+  whole word. A route file maps to its URL (`table/[id]` to `/table/`, a root
+  page to a quoted `'/'`, `(group)` segments dropped). Generic basenames
+  (`shared`, `plans`, `types`, ...) are listed for a hand check, not matched.
+  Specs are read at the PR's head, so a spec the PR adds counts. `NONE` means
   no spec names the file; it does not mean the file is uncovered.
 - Unit-test files (`*.test.ts`) are not listed; the count of skipped files
   is printed.
