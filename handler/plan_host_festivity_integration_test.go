@@ -1266,6 +1266,11 @@ func TestHostFestivity_InsistedMarPausesTheEvent(t *testing.T) {
 		require.Equalf(t, http.StatusConflict, code, "%s while a mar is owed: %v", name, body)
 		assert.Contains(t, body["error"], "insisted on a mar", name)
 	}
+	// The host's own earned make stays open while a mar is owed: nobody else is owed it.
+	code, body = h.post(hostIdx, hfPath(plan.ID, "host-choice"),
+		map[string]any{"choice": "spread_rumor", "rumor_text": "the host's own"})
+	require.Equalf(t, http.StatusOK, code, "host-choice while a mar is owed: %v", body)
+	h.assertWaitees("still the host's slot alone", model.RowStateAwaitFestivityGuestTurn, hostID)
 	st := hfChallengeState(t, h, plan.ID)
 	assert.NotContains(t, st.Outcomes, strconv.FormatInt(g3ID, 10), "g3's refused opt-out left no outcome")
 	assert.Contains(t, st.GuestIOUs, g2ID, "g2's refused insist left their IOU")

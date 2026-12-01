@@ -230,8 +230,11 @@ func hfBlockWhileMarOwed(
 	if state.HostMarsOwed() == 0 || state.ActiveRoller(roster) == actorID {
 		return false
 	}
-	respondErr(w, http.StatusConflict,
-		"a guest has insisted on a mar: wait for the host to choose it before anyone else acts")
+	respondErr(
+		w,
+		http.StatusConflict,
+		"a guest has insisted on a mar: no other guest can roll, opt out, insist or challenge until the host has chosen it",
+	)
 	return true
 }
 
