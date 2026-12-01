@@ -43,6 +43,7 @@
 	import { mainEventWaitingOn, type WaitingOnState } from '$lib/waitingOn';
 	import { untrack } from 'svelte';
 	import { stepHeading } from '$lib/stepHeading';
+	import { copyGuard } from '$lib/copyGuard';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import { provideHeadingSlot } from '$lib/components/plans/shared/headingSlot';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -203,6 +204,12 @@
 	const sceneCopy = $derived(
 		rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer),
 	);
+
+	// A lost main character, as a copy: the first player who owes a replacement choice has their own
+	// screen (their words, their peers, the button) and everyone else sees it grey and still. The
+	// panel is drawn as them (`heading.copyOf`, the first of the server's acting ids).
+	const mcCopy = $derived(rowState?.kind === 'await_main_character_choice' && !!heading?.watching);
+	const stepCopy = $derived(sceneCopy || mcCopy);
 
 	// Refresh-assets sub-step: which leveraged assets the focus player has
 	// selected. Keyed on focus_player_id (not currentPlayerID) so the
@@ -452,7 +459,7 @@
 			     has claimed it (see `headingClaims`). -->
 			{#if headingClaims === 0}
 				<!-- Scene setup's heading is part of its copy: grey with it (sceneCopy). -->
-				<div data-watching={sceneCopy}><StepHeading {heading} /></div>
+				<div data-watching={stepCopy}><StepHeading {heading} /></div>
 			{/if}
 
 			<!-- ── Scene structure ────────────────────────────────────────────
@@ -480,13 +487,15 @@
 					facilitatorID={game.facilitator_id}
 				/>
 			{:else if mcChoiceActive}
-				<MainCharacterChoicePanel
-					gameID={game.id}
-					{assets}
-					{players}
-					{currentPlayerID}
-					actingPlayerIDs={mcActingIDs}
-				/>
+				<div data-watching={mcCopy} use:copyGuard={mcCopy}>
+					<MainCharacterChoicePanel
+						gameID={game.id}
+						{assets}
+						{players}
+						currentPlayerID={mcCopy ? (heading?.copyOf ?? currentPlayerID) : currentPlayerID}
+						actingPlayerIDs={mcActingIDs}
+					/>
+				</div>
 			{:else if warGateTakeover}
 				<!-- ── War-gate takeover ─────────────────────────────────────
 					The row is blocked on a cost of battle, or on spoils of war still to be taken.
@@ -530,7 +539,7 @@
 					onRollCreated={onPlanRollCreated}
 				/>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
-				<div data-watching={sceneCopy}>
+				<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
 					<SceneSetupForm
 						gameID={game.id}
 						{assets}

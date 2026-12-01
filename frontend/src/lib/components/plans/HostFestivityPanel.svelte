@@ -23,6 +23,7 @@
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
+	import '$lib/components/shared/subHeading.css';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import {
 		endFestivity,
@@ -53,7 +54,7 @@
 		{ key: 'opt', label: 'Opt out', always: OPT_OUT_EFFECT },
 	];
 
-	import type { PlanPanelProps } from './types';
+	import { viewerOf, type PlanPanelProps } from './types';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -105,13 +106,10 @@
 	// the host is locked out of them (the server's requireResolutionActor). So is
 	// ending the event (a step too, owner ruling 2026-11-04). Mirrors the server:
 	// with a winner it is ONLY the winner, never the host as well.
-	const amStepActor = $derived(
-		plan != null && currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans),
-	);
+	const viewerID = $derived(viewerOf(ctx));
 	const iAmGuest = $derived(currentPlayerID != null && fest.guests.includes(currentPlayerID));
 	const myOutcome = $derived(meKey ? fest.outcomes[meKey] ?? null : null);
 	const myRollID = $derived(meKey ? fest.guestRollIDs[meKey] ?? null : null);
-	const iHaveIOU = $derived(currentPlayerID != null && fest.guestIOUs.includes(currentPlayerID));
 
 	function esteemRank(playerID: number | null): number {
 		if (playerID == null) return 999;
@@ -141,6 +139,7 @@
 		activeRollerID != null && activeRollerID !== currentPlayerID,
 	);
 
+
 	// An insisted mar the host (or their stand-in) hasn't chosen pauses the event:
 	// guests can't roll, opt out, insist or challenge until it is chosen (RULINGS,
 	// Host Festivity; the server's hfBlockWhileMarOwed). A guest finishing a roll they
@@ -154,6 +153,30 @@
 	const hostMakesLeft = $derived(
 		plan == null ? 0 : earnedHostMakes(fest, plan.preparer_id) - fest.hostMakesTaken.length,
 	);
+	// The moves of one player (an earned make, a pending mar, a hold over the host, ending the
+	// event): which of them the server would accept for `id` now. The body draws them for the player
+	// the screen is drawn AS (a copy of the first waiting guest has none of the host's); a viewer
+	// inside a copy gets their OWN below it, live, under a sub-heading (round 16, R16OwnMove).
+	function movesFor(id: number | null, own = false) {
+		const stepActor = plan != null && id != null && id === resolutionActorID(plan, plans);
+		const blocked = activeRollerID != null && activeRollerID !== id;
+		return {
+			isHost: plan != null && id === plan.preparer_id,
+			stepActor, blocked,
+			makes: isResolving && stepActor && hostMakesLeft > 0 && !fest.pendingChallenge && !(own && blocked),
+			mar: isResolving && stepActor && !fest.pendingChallenge && fest.unchosenHostMars.length > 0 && !(own && blocked),
+			iou: isResolving && id != null && fest.guestIOUs.includes(id) && !fest.pendingChallenge && !blocked && hostMarOwedBy == null,
+		};
+	}
+	const actorMoves = $derived(movesFor(currentPlayerID));
+	// The viewer's own moves are optional, so they are drawn only while the server would accept them
+	// (not while a guest's roll is open): the actor's own screen keeps its wait line.
+	const ownMoves = $derived(ctx.copy ? movesFor(viewerID, true) : null);
+	const ownHasMoves = $derived(ownMoves != null && (ownMoves.makes || ownMoves.mar || ownMoves.iou));
+	// Ending the event is drawn where it always was, for the viewer, in normal colours (the owner's open
+	// question `watcher-copy-host-end-event`: not moved here).
+	const viewerIsHost = $derived(plan != null && viewerID === plan.preparer_id);
+	const viewerStepActor = $derived(plan != null && viewerID != null && viewerID === resolutionActorID(plan, plans));
 	// Whether the host may now wind the event down.
 	const endable = $derived(plan != null && festivityEndable(fest));
 
@@ -210,6 +233,25 @@
 	}
 </script>
 
+{#snippet movesBlock(m: ReturnType<typeof movesFor>)}
+	{#if m.makes}
+		<HostChoosing plan={plan!} {fest} {players} {assets} amHost={m.isHost} blockedByOtherRoll={m.blocked} {activeRollerID} {onPlansChanged} />
+	{/if}
+	{#if m.mar}
+		<HostPendingMar
+			plan={plan!} {players} {assets} amHost={m.isHost} blockedByOtherRoll={m.blocked} {activeRollerID}
+			unchosenHostMars={fest.unchosenHostMars}
+			{onPlansChanged}
+		/>
+	{/if}
+	{#if m.iou}
+		<div class="choices-section">
+			<p class="choices-header">Your hold over the host</p>
+			<InsistFlow plan={plan!} {onPlansChanged} />
+		</div>
+	{/if}
+{/snippet}
+
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 
@@ -253,30 +295,7 @@
 				/>
 			{/if}
 
-			{#if isResolving && amStepActor && hostMakesLeft > 0 && !fest.pendingChallenge}
-				<div data-watching="off">
-					<HostChoosing {plan} {fest} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID} {onPlansChanged} />
-				</div>
-			{/if}
-
-			{#if isResolving && amStepActor && !fest.pendingChallenge && fest.unchosenHostMars.length > 0}
-				<div data-watching="off">
-					<HostPendingMar
-						{plan} {players} {assets} {amHost} {blockedByOtherRoll} {activeRollerID}
-						unchosenHostMars={fest.unchosenHostMars}
-						{onPlansChanged}
-					/>
-				</div>
-			{/if}
-
-			{#if isResolving && iHaveIOU && !fest.pendingChallenge && !blockedByOtherRoll && hostMarOwedBy == null}
-				<div data-watching="off">
-					<div class="choices-section">
-						<p class="choices-header">Your hold over the host</p>
-						<InsistFlow {plan} {onPlansChanged} />
-					</div>
-				</div>
-			{/if}
+			{@render movesBlock(actorMoves)}
 
 			{#if centeredNames.length > 0}
 				<div class="choices-section">
@@ -291,7 +310,7 @@
 				</div>
 			{/if}
 
-			{#if isResolving && amStepActor}
+			{#if isResolving && viewerStepActor}
 				<div data-watching="off">
 					<div class="complete-section">
 						{#if endError}<ErrorText message={endError} variant="panel" />{/if}
@@ -310,13 +329,23 @@
 						{/if}
 						{#if hostMakesLeft > 0}
 							<p class="choices-note muted">
-								Ending now forfeits {amHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
+								Ending now forfeits {viewerIsHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
 							</p>
 						{/if}
 					</div>
 				</div>
 			{:else if !isResolving}
 				<p class="choices-applied">The festivity has wound down.</p>
+			{/if}
+
+			<!-- The viewer's own optional moves, BELOW the whole copy under their own sub-heading, live and
+			     in normal colours (round 16, R16OwnMove): only inside a copy, and only what the server
+			     would accept (a waitee's own screen has them in place, above). -->
+			{#if ownMoves && ownHasMoves}
+				<div data-watching="off" class="own-moves">
+					<h3 class="sub-heading">Your move</h3>
+					{@render movesBlock(ownMoves)}
+				</div>
 			{/if}
 		</div>
 

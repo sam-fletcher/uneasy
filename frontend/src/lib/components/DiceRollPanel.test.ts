@@ -203,6 +203,20 @@ describe('DiceRollPanel as a step', () => {
 		expect(panel({ currentPlayerID: ACTOR })).toMatch(/action-btn primary"[^>]*>\s*Roll\s*</);
 	});
 
+	// Round 16: a copy is 1:1. The step "call a difficulty vote?" is the roller's, so everyone else
+	// sees the roller's two buttons, greyed out, in place of the old blank under the heading.
+	it('draws the roller\'s vote buttons to everyone, live for the roller and greyed out for the rest', () => {
+		const own = panel({ stage: 'decide_vote', currentPlayerID: ACTOR });
+		const watcher = panel({ stage: 'decide_vote', currentPlayerID: 1 });
+		for (const html of [own, watcher]) {
+			expect(html).toMatch(/>\s*Call difficulty vote\s*</);
+			expect(html).toMatch(/>\s*Skip vote\s*</);
+		}
+		expect(own).not.toMatch(/<button[^>]*disabled=""[^>]*>\s*Call difficulty vote/);
+		expect(watcher).toMatch(/<button[^>]*disabled=""[^>]*>\s*Call difficulty vote/);
+		expect(watcher).toMatch(/<button[^>]*disabled=""[^>]*>\s*Skip vote/);
+	});
+
 	it('shows aid and interfere as chips a player can press, to everyone but the actor', () => {
 		const other = panel({ currentPlayerID: 1 });
 		expect(other).toMatch(/class="chip[^"]*"[^>]*>\s*Aid\s*</);

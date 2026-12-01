@@ -34,6 +34,7 @@
 
 	import PrepForm from './duel/PrepForm.svelte';
 	import SetupPhase from './duel/SetupPhase.svelte';
+	import OwnSettled from './shared/OwnSettled.svelte';
 	import BoutsPhase from './duel/BoutsPhase.svelte';
 	import BoutExplainer from './duel/BoutExplainer.svelte';
 	import BoutsLine from './duel/BoutsLine.svelte';
@@ -44,7 +45,7 @@
 	import LogMark from '../LogMark.svelte';
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 
-	import type { PlanPanelProps } from './types';
+	import { viewerOf, type PlanPanelProps } from './types';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -221,15 +222,21 @@
 			</p>
 
 		{:else if duelRes.phase === 'setup' || duelRes.phase === ''}
+			{@const viewerStakes = ctx.copy ? stakes.filter(s => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase
 				{plan} {duelRes} {players} {assets} {currentPlayerID}
 				{amParticipant} {amPreparer} {amTarget} {myMaxStakes}
 				{myStakes} {onPlansChanged} onRefresh={refreshDuelState}
 			/>
+			<!-- The viewer's own blind stake, settled, beside the copy of the duellist still to stake (their
+			     own payload: the server shows a stake to its owner only). -->
+			{#if viewerStakes.length > 0}
+				<OwnSettled>You've staked {viewerStakes.length} asset{viewerStakes.length === 1 ? '' : 's'}.</OwnSettled>
+			{/if}
 
 		{:else if duelRes.phase === 'bouts'}
 			<BoutsPhase
-				{plan} {duelRes} {players} {assets} {currentPlayerID}
+				{plan} {duelRes} {players} {assets} {currentPlayerID} viewerID={viewerOf(ctx)}
 				{amParticipant}
 				{preparerStakes} {targetStakes} {bouts} {myUnresolvedStakes}
 				{onPlansChanged} onRefresh={refreshDuelState}

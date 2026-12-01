@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import type { PlanContext } from './types';
-import { MIRROR, mirrorOf } from './mirrorMatchers';
+import { copyContext } from '$lib/plans/copyContext';
 
 // A Make Demands perform_steps win hands the whole resolution to the winner and
 // locks the preparer out (the server 403s them). The arrival form must follow
@@ -41,7 +41,8 @@ const MAR: Branch = {
 	marker: { choice_auto_applied: true },
 };
 
-function renderFor(currentPlayerID: number, branch: Branch = MAKE): string {
+/** `copyOf`: the first player the game waits on, when the viewer is not one of them (a copy of their screen). */
+function renderFor(currentPlayerID: number, branch: Branch = MAKE, copyOf?: number): string {
 	const target = {
 		id: 9, plan_type: 'make_introductions', status: 'resolving', preparer_id: PREPARER,
 		preparation_notes: 'x',
@@ -68,7 +69,7 @@ function renderFor(currentPlayerID: number, branch: Branch = MAKE): string {
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(MakeIntroductionsPanel, { props: { ctx, plan: target as never, mode: 'resolve' } }).body;
+	return render(MakeIntroductionsPanel, { props: { ctx: copyContext(ctx, copyOf ?? null), plan: target as never, mode: 'resolve' } }).body;
 }
 
 describe('MakeIntroductionsPanel with a perform_steps winner', () => {
@@ -100,10 +101,10 @@ describe('MakeIntroductionsPanel mar fates with a perform_steps winner', () => {
 		expect(renderFor(WINNER, MAR)).toContain('Resolve peer');
 	});
 
-	it('shows the preparer no live form, and no line about the winner', () => {
-		const body = renderFor(PREPARER, MAR);
-		// The settler's button is drawn, greyed out (round 16): never a live one.
-		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
+	it("shows the locked-out preparer the winner's own screen as a copy, and no line about the winner", () => {
+		const body = renderFor(PREPARER, MAR, WINNER);
+		expect(body).toBe(renderFor(WINNER, MAR));
+		expect(body).toContain('Resolve peer');
 		expect(body).not.toContain('resolving the marred introductions');
 	});
 });
@@ -114,8 +115,10 @@ describe('MakeIntroductionsPanel mar fates with a perform_steps winner', () => {
 describe('MakeIntroductionsPanel commit marker', () => {
 	const DRAFTS = [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Sir Pell' }];
 	const MAR_PENDING = { peer_count: 2, mar_pending: true, drafts: DRAFTS };
-	const marAs = (id: number, extra: Partial<Branch> = {}) =>
-		renderFor(id, { ...MAR, mi: MAR_PENDING, noWinner: true, ...extra });
+	const marAs = (id: number, extra: Partial<Branch> & { copyOf?: number } = {}) => {
+		const { copyOf, ...branch } = extra;
+		return renderFor(id, { ...MAR, mi: MAR_PENDING, noWinner: true, ...branch }, copyOf);
+	};
 
 	describe('committed (the dice have landed and the server applied the outcome)', () => {
 		it('mar, actor: the fate form, no dice wait or difficulty preview', () => {
@@ -132,16 +135,10 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
-		it('mar, bystander: no live form, no line about the actor, no dice wait', () => {
-			const body = marAs(WINNER);
+		it("mar, bystander: the actor's own screen as a copy, no line about the actor, no dice wait", () => {
+			const body = marAs(WINNER, { copyOf: PREPARER } as Partial<Branch>);
 			expect(body).not.toContain('resolving the marred introductions');
-			expect(body).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
-			expect(body).not.toContain('Dice roll in progress');
-		});
-
-		it('mar, bystander, roll still on screen: the same', () => {
-			const body = marAs(WINNER, { rollActive: true });
-			expect(body).not.toContain('resolving the marred introductions');
+			expect(body).toContain('Resolve peer');
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
@@ -162,10 +159,11 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
-		it('make, bystander: no form, and no line about the actor', () => {
-			const body = renderFor(WINNER, { ...MAKE, noWinner: true });
+		it("make, bystander: the actor's own arrival form as a copy, and no line about the actor", () => {
+			const body = renderFor(WINNER, { ...MAKE, noWinner: true }, PREPARER);
 			expect(body).not.toContain('welcoming the new peers');
-			expect(body).not.toContain('They arrive');
+			expect(body).toBe(renderFor(PREPARER, { ...MAKE, noWinner: true }));
+			expect(body).toContain('They arrive');
 		});
 	});
 
@@ -236,7 +234,7 @@ describe('Make Introductions: the difficulty, from the shared meter', () => {
 	});
 });
 
-describe('Make Introductions: what a watcher sees of the mar fates', () => {
+describe("Make Introductions: a watcher's copy of the mar fates", () => {
 	const TWO: Branch = {
 		rollOutcome: 'mar',
 		mi: {
@@ -248,50 +246,27 @@ describe('Make Introductions: what a watcher sees of the mar fates', () => {
 		noWinner: true,
 	};
 
-	it('is the four fates, greyed and inert, with the one already handed out struck through', () => {
-		const body = renderFor(WINNER, TWO);
-		expect(body).toMatch(MIRROR);
-		const t = textOf(body);
+	// Round 16: the screen of the player settling the newcomers, not a greyed list of its own.
+	it("is the settler's own screen, markup for markup", () => {
+		const own = renderFor(PREPARER, TWO);
+		expect(renderFor(WINNER, TWO, PREPARER)).toBe(own);
+		const t = textOf(own);
 		for (const w of ['Another retinue', 'Not who you thought', 'Delayed', 'Broken journey']) expect(t).toContain(w);
 		expect(t).toContain('Ser Oak');
 		expect(t).toContain('1 remaining');
-		// Delayed was Lady Vane's, so it reads as taken.
-		expect(body).toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Delayed/);
-		expect(body).not.toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Another retinue/);
+		expect(own).toContain('Resolve peer');
+		expect(own).toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Delayed/);
 	});
 
-	it('shows none of the fates as picked: the actor\'s choice is not sent to anyone', () => {
-		const body = renderFor(WINNER, TWO);
-		const mirror = mirrorOf(body);
-		const chips = [...mirror.matchAll(/<button[^>]*class="chip[^"]*"[^>]*>/g)].map(m => m[0]);
-		expect(chips).toHaveLength(4);
-		for (const c of chips) expect(c).toContain('aria-pressed="false"');
+	it('draws no fates board of its own: nothing is picked, and a viewer who is not settling gets the form', () => {
+		const copy = renderFor(WINNER, TWO, PREPARER);
+		expect(copy).not.toMatch(/<fieldset[^>]*resolve-mirror/);
+		expect(copy).toContain('Resolve peer');
 	});
 
-	it('has a greyed-out button, no field and no sub-form: nothing to commit, nothing typed', () => {
-		const body = renderFor(WINNER, TWO);
-		const mirror = mirrorOf(body);
-		// The settler's button is drawn, greyed out and inert (round 16).
-		expect(mirror).toMatch(/<button[^>]*disabled=""[^>]*>\s*Resolve peer/);
-		expect(mirror).not.toContain('<textarea');
-		expect(mirror).not.toContain('Joins which retinue');
-	});
-
-	it('speaks of no one in the second person, and is the same page for every watcher', () => {
-		const a = textOf(renderFor(WINNER, TWO));
-		// (The fate named "Not who you thought" is the book's own wording, and the name the
-		// Buffet and the recap already use, so it is the one "you" allowed.)
-		expect(a.replace('Not who you thought', '')).not.toMatch(/\byou(r)?\b/i);
-		// A second watcher: with a perform_steps winner, the preparer is a watcher too.
-		const b = textOf(renderFor(PREPARER, { ...TWO, noWinner: false }));
-		expect(b).toContain('Ser Oak');
-		expect(b).toMatch(/1 remaining/);
-	});
-
-	it('is still the live form, with its button, for the player settling the newcomers', () => {
-		const body = renderFor(PREPARER, TWO);
-		expect(body).not.toMatch(MIRROR);
-		expect(body).toContain('Resolve peer');
+	it('keeps the settler\'s words: the copy is the form, not a neutral list', () => {
+		const t = textOf(renderFor(WINNER, TWO, PREPARER));
+		expect(t).toContain('Resolve Ser Oak (1 remaining):');
 	});
 
 	it('is gone once every newcomer has a fate', () => {
@@ -302,6 +277,6 @@ describe('Make Introductions: what a watcher sees of the mar fates', () => {
 				{ draft_id: 'd2', outcome: 'broken_journey', done: true },
 			] },
 		};
-		expect(renderFor(WINNER, done)).not.toMatch(MIRROR);
+		expect(renderFor(WINNER, done, PREPARER)).not.toContain('Resolve peer');
 	});
 });

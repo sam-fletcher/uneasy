@@ -65,8 +65,6 @@ export function liaiseSeats(
 	const amParticipant = mySeats.length > 0;
 	/** Moving the meeting on is a step: whoever holds the preparer's seat presses it. */
 	const canAdvance = mySeats.includes(plan.preparer_id);
-	/** In the meeting but with no seat to fill: the preparer, locked out by a demand. */
-	const amLockedOut = (amPreparer || amPartner) && mySeats.length === 0;
 	/** Seat-holders' names, for "waiting on …" copy — the preparer's seat shows its holder. */
 	const holderName = playerName(players, preparerSeatHolder);
 	const standingIn = currentPlayerID != null && currentPlayerID !== plan.preparer_id
@@ -95,7 +93,7 @@ export function liaiseSeats(
 
 	return {
 		amPreparer, amPartner, preparerSeatHolder, mySeats, amParticipant,
-		canAdvance, amLockedOut, holderName, standingIn, participants,
+		canAdvance, holderName, standingIn, participants,
 		keepSecretSubmittedIDs, activeKeepSeat, activeShareSeat, giftRecipientID, actingForPreparerSeat,
 		/** Has every seat the viewer fills submitted keep-secret? */
 		iKeptSecret: mySeats.length > 0 && activeKeepSeat == null,

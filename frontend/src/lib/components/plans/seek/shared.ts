@@ -174,7 +174,7 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	// harmless to show greyed.
 	const revealableAssets = assets.filter(a =>
 		!a.is_destroyed && a.owner_id !== preparerID
-		&& (isPreparer ? hiddenCount(a, known(a.id)) > 0 : a.secret_count > 0),
+		&& (isPreparer && !ctx.copy ? hiddenCount(a, known(a.id)) > 0 : a.secret_count > 0),
 	);
 
 	// Other players the preparer can question.

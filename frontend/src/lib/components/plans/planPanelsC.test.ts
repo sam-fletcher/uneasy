@@ -16,6 +16,7 @@ import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import MakeWarPanel from './MakeWarPanel.svelte';
 import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
 import type { PlanContext } from './types';
+import { copyContext } from '$lib/plans/copyContext';
 
 /*
  * The redesign's rulings, held for the three plans with the longest sub-flows:
@@ -803,7 +804,7 @@ describe('a duel challenge that cannot be declined', () => {
 // ── Make Demands ─────────────────────────────────────────────────────────────
 
 describe('the Make Demands draft', () => {
-	function draft(viewer: number, targetType = 'seek_answers'): string {
+	function draft(viewer: number, targetType = 'seek_answers', copyOf?: number): string {
 		const target = { id: 9, plan_type: targetType, status: 'pending', preparer_id: ALICE, row_number: 5 };
 		const demand = {
 			id: 12, plan_type: 'make_demands', status: 'resolving', preparer_id: BOB, targeted_plan_id: 9,
@@ -819,7 +820,7 @@ describe('the Make Demands draft', () => {
 			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 		} as PlanContext;
-		return strip(render(MakeDemandsPanel, { props: { ctx, plan: demand as never, mode: 'resolve' } }).body);
+		return strip(render(MakeDemandsPanel, { props: { ctx: copyContext(ctx, copyOf ?? null), plan: demand as never, mode: 'resolve' } }).body);
 	}
 
 	it('has no finished line inside the draft: finished steps sit above the heading, never under it', () => {
@@ -871,18 +872,18 @@ describe('the Make Demands draft', () => {
 		expect(perform).toContain('aria-disabled="false"');
 	});
 
-	it('shows the player who is not up the same cards, greyed out and inert, and no line about who is (the heading says it)', () => {
-		const body = draft(CAROL);
-		expect(body).not.toContain('Waiting for bob to pick');
-		expect(body).not.toContain('Your turn to pick');
-		// The board is there, in a disabled mirror, with nothing to pick with (the cards and their
-		// third-person wording are pinned in MakeDemandsPanel.test.ts).
-		expect(body).toMatch(/<fieldset[^>]*resolve-mirror[^>]*disabled/);
-		// The picker's button is drawn too, greyed out (round 16).
-		expect(body).toMatch(/<button[^>]*disabled=""[^>]*>Pick option/);
-		expect(card(body, 'Perform steps')).toContain('disabled');
-		// Control leverage is already taken, and the card says by whom.
-		expect(plain(card(body, 'Control leverage'))).toContain('Taken by alice');
+	// Round 16: a copy is the next picker's own screen (alice, here, with control leverage taken
+	// by her and bob up), drawn from the viewer's own payload. No board of the watcher's own.
+	it("shows the player who is not up the next picker's own screen, and no line about who is (the heading says it)", () => {
+		const own = draft(BOB);
+		const copy = draft(CAROL, 'seek_answers', BOB);
+		expect(copy).toBe(own);
+		expect(copy).not.toContain('Waiting for bob to pick');
+		expect(copy).not.toContain('Your turn to pick');
+		expect(copy).not.toMatch(/<fieldset[^>]*resolve-mirror/);
+		expect(copy).toMatch(/<button[^>]*>Pick option/);
+		// Control leverage is already taken, so it is not on the picker's board.
+		expect(plain(copy)).not.toContain('Taken by');
 	});
 });
 

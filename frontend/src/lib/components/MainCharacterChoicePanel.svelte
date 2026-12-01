@@ -3,13 +3,14 @@
   their main character (it was taken, traded, or destroyed) and must choose a
   replacement before play resumes.
 
-  Every player sees the panel (the whole table is paused). Only a player who is
-  in `actingPlayerIDs` gets inputs:
+  Every player sees the panel (the whole table is paused). A player in `actingPlayerIDs` has it
+  live; everyone else sees the first of them as a copy (round 16: the panel is drawn AS that
+  player, `currentPlayerID`, greyed and still by MainEventView), so there is no line of its own for
+  a watcher. Only a player who is in `actingPlayerIDs` gets inputs:
     • Has at least one peer  → promote one (free).
     • Has no peers left      → conscript a brand new peer as main character, at
                                the custom-rule cost of all their assets becoming
                                leveraged.
-  Everyone else sees who the table is waiting on.
 
   The panel is its steps under the step heading MainEventView draws, with no box: the play area already
   frames it, and boxes are for things a player presses. The cost of conscripting is a
@@ -25,7 +26,6 @@
 	import AssetCreationForm from '$lib/components/AssetCreationForm.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
 	import EndsNote from '$lib/components/plans/shared/EndsNote.svelte';
 
 	interface Props {
@@ -48,8 +48,6 @@
 			(a) => a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_destroyed,
 		),
 	);
-
-	const otherWaiters = $derived(actingPlayerIDs.filter((id) => id !== currentPlayerID));
 
 	let busy = $state(false);
 	let err = $state<string | null>(null);
@@ -142,13 +140,6 @@
 
 		<EndsNote text="Play goes on once every player who lost a main character has chosen a new one." />
 		{#if err}<ErrorText message={err} />{/if}
-	{:else}
-		<p class="lede">
-			{#if otherWaiters.length > 0}<PlayerNames {players} ids={otherWaiters} />{:else}A player{/if} lost
-			{otherWaiters.length > 1 ? 'their main characters' : 'their main character'} and must
-			choose {otherWaiters.length > 1 ? 'replacements' : 'a replacement'} before play
-			goes on. The log says what happened.
-		</p>
 	{/if}
 </div>
 

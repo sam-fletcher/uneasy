@@ -18,6 +18,7 @@ import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
+import { copyContext } from '$lib/plans/copyContext';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
 // split the two redirects between two different players (`standInFixture.ts`). Each
@@ -31,8 +32,8 @@ const peer = (id: number, name: string, owner_id: number) => ({
 });
 
 function ctxFor(plan: Record<string, unknown>, seat: Seat, extra: Record<string, unknown> = {}): PlanContext {
-	const { demand = true, ...rest } = extra as { demand?: boolean | Parameters<typeof withDemand>[1] };
-	return {
+	const { demand = true, copyOf, ...rest } = extra as { demand?: boolean | Parameters<typeof withDemand>[1]; copyOf?: number };
+	return copyContext({
 		gameID: 1, currentRow: 5, endingMode: null,
 		plans: [plan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never,
 		assets: [peer(5, 'Lord Vane', SEAT.other), peer(6, 'Dame Orr', SEAT.preparer)] as never,
@@ -41,7 +42,7 @@ function ctxFor(plan: Record<string, unknown>, seat: Seat, extra: Record<string,
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 		...rest,
-	} as PlanContext;
+	} as PlanContext, copyOf ?? null);
 }
 
 function panelHTML(
@@ -245,7 +246,8 @@ describe('Clandestinely Liaise, who receives the gift', () => {
 	it('seats the stand-in, not the preparer, in the preparer\'s seat', () => {
 		expect(seatsFor(SEAT.standIn).preparerSeatHolder).toBe(SEAT.standIn);
 		expect(seatsFor(SEAT.standIn).standingIn).toBe(true);
-		expect(seatsFor(SEAT.preparer).amLockedOut).toBe(true);
+		// A preparer a demand locked out holds no seat: they are a watcher, and see a copy.
+		expect(seatsFor(SEAT.preparer).mySeats).toEqual([]);
 	});
 });
 
@@ -488,18 +490,16 @@ describe('Chronicle Histories, who wraps the scene', () => {
 });
 
 describe('Make Introductions, who settles the newcomers', () => {
-	const intros = (seat: Seat, demand: boolean) =>
+	const intros = (seat: Seat, demand: boolean, copyOf?: Seat) =>
 		panel(MakeIntroductionsPanel, 'make_introductions', {
 			make_introductions: { peer_count: 1, mar_pending: true, drafts: [{ id: 'd1', name: 'Lady Vane' }] },
 			make_mar_choices: [], choice_auto_applied: true,
-		}, seat, { demand, ...made('mar') });
+		}, seat, { demand, ...made('mar'), ...(copyOf != null ? { copyOf } : {}) });
 
-	it('gives the stand-in the fates form and everyone else the greyed list', () => {
+	it("gives the stand-in the fates form and everyone else a copy of it (the panel is drawn as the stand-in)", () => {
 		expect(intros(SEAT.standIn, true)).toContain('Resolve Lady Vane');
 		for (const seat of [SEAT.preparer, SEAT.keeper, SEAT.other] as const) {
-			const t = intros(seat, true);
-			expect(t).toContain('Resolving Lady Vane');
-			expect(t).not.toContain('Resolve Lady Vane');
+			expect(intros(seat, true, SEAT.standIn)).toBe(intros(SEAT.standIn, true));
 		}
 	});
 

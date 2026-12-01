@@ -9,8 +9,8 @@
 	import type { Plan } from '$lib/api';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import { resolutionActorID } from '../shared';
-	import type { PlanContext } from '../types';
+	import { viewerOf, type PlanContext } from '../types';
+	import OwnSettled from '../shared/OwnSettled.svelte';
 	import { optionLabel, stepVerb, type ChronicleScene } from './shared';
 	import PickMar from './PickMar.svelte';
 
@@ -23,7 +23,6 @@
 	} = $props();
 
 	const players = $derived(ctx.players);
-	const plans = $derived(ctx.plans);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 </script>
 
@@ -41,6 +40,11 @@
 		<PickMar {ctx} {plan} {scene} bind:error />
 	{:else}
 		<p class="choices-note muted">Your choice has been submitted.</p>
+	{/if}
+	<!-- Inside a copy the screen is drawn as the next chooser, so the viewer's own settled pick is
+	     drawn from the viewer. -->
+	{#if ctx.copy && scene.marEntries.some(e => e.playerID === viewerOf(ctx))}
+		<OwnSettled>Your choice has been submitted.</OwnSettled>
 	{/if}
 
 	<!-- Committed state (Tier-1, ADR-006). Steps carry each choice's target;
@@ -82,11 +86,6 @@
 		</p>
 		<CompleteButton {ctx} {plan} label="Wrap the scene" disabled={!scene.allMarSubmitted} bind:error />
 		<EndsNote text="This ends Chronicle Histories: the plan resolves when you wrap the scene." />
-	{:else if scene.allMarSubmitted}
-		<p class="ft-prompt muted">
-			Every player has chosen. The scene stays open until
-			<PlayerName {players} id={resolutionActorID(plan, plans)} /> wraps it.
-		</p>
 	{/if}
 </div>
 

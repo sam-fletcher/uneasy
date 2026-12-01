@@ -174,3 +174,9 @@ export function flatChoices(options: readonly RumorOption[], counts: Record<stri
 	}
 	return flat;
 }
+
+/** Whether to ask for the preparer's kept-secret draft to start the rumor field from. Only their own
+ *  screen: in a watcher's copy the panel is drawn AS the preparer, and the draft is theirs to read, never
+ *  the viewer's (round 16; a copy of a text step shows the box empty, resolution has no live drafts). */
+export const shouldFetchSecretDraft = (copy: boolean, isPreparer: boolean, isSecret: boolean): boolean =>
+	!copy && isPreparer && isSecret;

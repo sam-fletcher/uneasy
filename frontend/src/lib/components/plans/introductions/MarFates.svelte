@@ -1,7 +1,7 @@
 <!-- Introductions/MarFates.svelte
   Mar: each peer's fate, settled one at a time. The recap of the fates already handed out,
   then — for whoever owes them — the marginalia for a peer the plan has sent their way, the
-  actor's form for the next peer (everyone else sees its four fates, greyed), and, when
+  actor's form for the next peer (everyone else sees that same form as a copy), and, when
   every newcomer is settled, the line saying what the plan waits on.
 -->
 <script lang="ts">
@@ -10,7 +10,6 @@
 	import { marOutcomeLabel, type IntroductionsScene } from './shared';
 	import AuthorMarginalia from './AuthorMarginalia.svelte';
 	import ResolvePeer from './ResolvePeer.svelte';
-	import FatesMirror from './FatesMirror.svelte';
 
 	let { ctx, plan, scene, error = $bindable('') }: {
 		ctx: PlanContext;
@@ -34,12 +33,6 @@
 
 	{#if scene.isActor && scene.unresolvedDrafts.length > 0}
 		<ResolvePeer {ctx} {plan} {scene} bind:error />
-	{/if}
-
-	<!-- Everyone not settling the newcomers sees the four fates, greyed out and inert,
-	     with the ones already handed out struck through. -->
-	{#if !scene.isActor && scene.unresolvedDrafts.length > 0}
-		<FatesMirror {scene} />
 	{/if}
 
 	{#if scene.isActor && scene.unresolvedDrafts.length === 0 && !scene.allPeersDone}

@@ -120,13 +120,9 @@
 		Each of you picks one of your own assets to hold the secret of this
 		meeting, and writes the meeting on its underside.
 	</p>
-	{#if seats.amLockedOut}
-		<!-- A demand handed this seat to someone else; say so rather than
-		     offering a form the server would refuse. -->
-		<p class="choices-note">
-			<PlayerName {players} id={seats.preparerSeatHolder} /> is nominating on your behalf.
-		</p>
-	{:else if seats.iKeptSecret}
+	<!-- A preparer a demand locked out of their seat is not owed this step: they are a watcher, and see
+	     the first waiting player's own screen (round 16), never a line of their own about it. -->
+	{#if seats.iKeptSecret}
 		<!-- Who is still owed is the step heading's who-line to say. -->
 		<p class="choices-note">
 			{seats.participants.some(p => !seats.keepSecretSubmittedIDs.has(p.player_id))
