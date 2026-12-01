@@ -46,7 +46,7 @@ Against this branch's own build (`make build`, a private database, port 8175):
   All eight specs pass against the final build (re-run after the rename below).
 - 375px by eye, before and after on one database: alice on her move with at-risk assets and unread
   chat (red badge on "You" and Play, blue dots on Public Record and Chat), bob in the same game (a badge
-  on his own chip only; none on alice's, which keeps its clock; none on Play), and the prologue-closing
+  on their own chip only; none on alice's, which keeps its clock; none on Play), and the prologue-closing
   table with three clocks on the chips (all three fit with the badge, no scrolling). One shot at
   900px (two columns).
 - Not run: `make check-fast`'s Go half and `make test-integration` (frontend-only change, no Go
