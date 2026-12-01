@@ -25,6 +25,7 @@
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import { joinWar, type Asset, type JoinPayment, type Plan, type Player, type WarStateResponse } from '$lib/api';
 	import Chip from '$lib/components/shared/Chip.svelte';
@@ -35,7 +36,7 @@
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
 	import { warStayOuts, stayOutOfWar } from '$lib/warStayOuts';
 	import {
-		warLeaders, sideLeader, joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash,
+		sideLeaderSlot, joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash,
 		type JoinChoiceID,
 	} from '$lib/warText';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
@@ -79,11 +80,10 @@
 			: [],
 	);
 
-	const leaders = $derived(warLeaders(plan, players));
 	const sides = $derived(
 		([1, 2] as const).map(side => ({
 			side,
-			label: `${sideLeader(side, leaders)}’s side`,
+			label: `${sideLeaderSlot(side, plan)}’s side`,
 			members: war.participants
 				.filter(p => p.side === side)
 				.map(p => ({ part: p, player: players.find(pl => pl.id === p.player_id) ?? null })),
@@ -101,7 +101,7 @@
 		!amParticipant && war.status === 'active' && !(settledInPlay && war.join_open),
 	);
 
-	const choices = $derived(joinChoices(war, plan, players, begun));
+	const choices = $derived(joinChoices(war, plan, begun));
 	let pick = $state<JoinChoiceID | null>(null);
 	const picked = $derived(pick ?? (stayedOut ? 'stay' : null));
 	const chosen = $derived(choices.find(c => c.id === picked) ?? null);
@@ -169,7 +169,7 @@
 	<div class="sides-grid">
 		{#each sides as s (s.side)}
 			<div class="side" data-side={s.side}>
-				<div class="side-label">{s.label}</div>
+				<div class="side-label"><SlotText text={s.label} {players} /></div>
 				{#if s.members.length === 0}
 					<div class="member"><span class="member-note">No one yet</span></div>
 				{:else}
@@ -198,7 +198,8 @@
 						disabled={joinBusy || (joinClosed && c.side != null)}
 						onclick={() => pickChip(c.id)}
 					>
-						{c.label}
+						<!-- One span: a chip lays its children out as flex items with a gap, which would open a hole after "Join". -->
+						<span><SlotText text={c.label} {players} /></span>
 					</Chip>
 				{/each}
 			</div>
@@ -211,7 +212,7 @@
 				{#if settledOut}
 					<p class="join-cost">You’re staying out of this war. You can still join while it lasts.</p>
 				{:else}
-					<p class="join-cost">{chosen.cost}</p>
+					<p class="join-cost"><SlotText text={chosen.cost} {players} /></p>
 					{#each payAgainst as opp (opp)}
 						<div class="join-pay" role="group" aria-label="Your payment against {players.find(p => p.id === opp)?.display_name ?? 'an opponent'}">
 							<BattleCostForm
@@ -233,7 +234,7 @@
 					{/if}
 					<button type="button" class="action-btn primary join-main" onclick={commit}
 						disabled={joinBusy || (paying && !payReady)}>
-						{joinBusy ? '…' : chosen.button}
+						{#if joinBusy}…{:else}<SlotText text={chosen.button} {players} />{/if}
 					</button>
 				{/if}
 			{:else}

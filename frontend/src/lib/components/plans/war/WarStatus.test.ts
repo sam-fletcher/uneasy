@@ -14,6 +14,16 @@ const players = [
 ] as Player[];
 
 // Ana declared war on Ben.
+// The chip whose words (tags and comments gone) are `label`: a name inside is its own span.
+const chipFor = (body: string, label: string) =>
+	[...body.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)]
+		.map(m => m[0])
+		.find(b => b.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').trim() === label) ?? '';
+
+/** The words, with each name's span unwrapped. */
+const plain = (html: string) =>
+	html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1');
+
 const plan = {
 	id: 1, plan_type: 'make_war', preparer_id: 1, status: 'resolved', row_number: 4,
 	resolution_data: JSON.stringify({ make_war: { enemy_player_ids: [2] } }),
@@ -80,8 +90,10 @@ describe('WarStatus after a surrender', () => {
 describe('the sides, named after their leaders', () => {
 	it('labels each side with its leader, never "Side 1" or "Declarer"', () => {
 		const { body } = render(WarStatus, { props: props(3, active) });
-		expect(body).toContain('Ana’s side');
-		expect(body).toContain('Ben’s side');
+		expect(plain(body)).toContain('Ana’s side');
+		expect(plain(body)).toContain('Ben’s side');
+		// ...and each name is drawn in its player's colour, not as plain text.
+		expect(body).toMatch(/<div class="side-label[^"]*">[\s\S]*?class="player-name"[^>]*--player-name-color/);
 		expect(body).not.toMatch(/Side \d|Declarer|Enemies/);
 	});
 
@@ -105,7 +117,8 @@ describe('the way in, for someone outside the war', () => {
 	it('is three chips named for the leaders, and a main button that waits for a pick', () => {
 		const { body } = render(WarStatus, { props: props(3, active) });
 		expect(body).toContain('You’re not in this war.');
-		for (const label of ['Join Ana', 'Join Ben', 'Stay out']) expect(body).toContain(label);
+		for (const label of ['Join Ana', 'Join Ben', 'Stay out']) expect(chipFor(body, label), label).not.toBe('');
+		expect(chipFor(body, 'Join Ana')).toMatch(/class="player-name"[^>]*--player-name-color/);
 		// Nothing is picked yet: every chip is unpressed, and there is no cost to
 		// read, so the one main button is greyed out and says there is a choice.
 		expect(body.match(/aria-pressed="false"/g)?.length).toBe(3);
@@ -156,9 +169,6 @@ describe('WarStatus: "What can happen"', () => {
 // A war under way is joined only in the cost of battle (owner, 2026-11-30). Outside it the
 // two Join chips are faint and a line names the row; Stay out stays live.
 describe('the way in, outside the cost of battle', () => {
-	const chipFor = (body: string, label: string) =>
-		new RegExp(`<button[^>]*>(?:<!---->)?\\s*${label}\\s*(?:<!---->)?</button>`).exec(body)?.[0] ?? '';
-
 	it('greys the Join chips, keeps Stay out live, and names the row', () => {
 		const { body } = render(WarStatus, { props: props(3, between) });
 		expect(chipFor(body, 'Join Ana')).toMatch(/\bdisabled\b/);
