@@ -13,8 +13,9 @@
 
   The AT-RISK COUNT lives here, not on the player row: a notice at the top
   says how many assets are one tear from destruction and still have a slot to
-  fill, in words, for you and for anyone looking at your retinue. The empty
-  slot to fill is still marked on the tile itself.
+  fill, in words, for you alone: a warning appears only where the viewer can act
+  on it. Anyone else looking at the retinue sees the notes and empty slots on
+  the tiles, and no line. The empty slot to fill is marked on the owner's tile.
 
   The owner's shape sits beside the title, once, since every tile on this
   sheet has the same owner.
@@ -473,16 +474,14 @@
 					{/if}
 				</p>
 			{/if}
-			{#if atRiskCount > 0}
-				<!-- The at-risk count. Red is "something could be lost"; the words
-				     say it too. The tear is the house mark for a note about to go. -->
+			{#if atRiskCount > 0 && isSelf}
+				<!-- The at-risk count, for the owner only: the warning appears only
+				     where the viewer can act on it. Red is "something could be lost";
+				     the words say it too. The tear is the house mark for a note about
+				     to go. Others see the facts on the tiles, not this line. -->
 				<Notice tone="danger">
 					{#snippet mark()}<LogMark family="tear" />{/snippet}
-					{#if isSelf}
-						{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. Fill an empty slot, or one break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
-					{:else}
-						{atRiskCount} {atRiskCount === 1 ? 'asset has' : 'assets have'} too few marginalia. <PlayerName {player} /> can still shore {atRiskCount === 1 ? 'it' : 'them'} up.
-					{/if}
+					{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. Fill an empty slot, or one break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
 				</Notice>
 			{/if}
 		</header>
