@@ -41,7 +41,7 @@ Also: a line in `docs/STYLE_GUIDE.md` says how a log quote is written; the item 
   without fences still parses; `stripLogMarkup`. `log_quotes_test.go` covers the fences and the stripping
   of typed fences (the stripping test fails without the strip).
 - `make check-fast`: passes.
-- `go test -tags=integration ./handler/` on a private database: <see PR for the result>. The plain
+- `go test -tags=integration ./handler/` on a private database: passes (about 8 minutes). The plain
   `make test-integration` timed out at Go's default 10 minutes under load (a test sat in `truncateAll`);
   I re-ran with `-timeout 60m`.
 - e2e `chat.spec.ts` and `finished_lines.spec.ts` against my own server (:8174): 21 passed.
