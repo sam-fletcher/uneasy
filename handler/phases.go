@@ -265,6 +265,9 @@ type gameStateReads struct {
 	treatiesOK bool
 	rankings   []dbgen.Ranking
 	rankingsOK bool
+	// The plan tokens the Rankings sheet's After board is projected from.
+	tokens   []dbgen.PlanToken
+	tokensOK bool
 	// The viewer's own "new" markers for laws and rumors (migration 058).
 	// Private: the one thing in this struct that differs per viewer.
 	seen   dbgen.GetLawsRumorsSeenRow
@@ -354,6 +357,15 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 			out.rankingsOK = e == nil
 		})
 		run(func() { out.loadPhaseSpecific(ctx, q, game) })
+		// Only while an update is ahead: the projection is nil otherwise, so
+		// a Shake-Up or finished game pays for no extra read.
+		if updateAhead(game) {
+			run(func() {
+				var e error
+				out.tokens, e = q.ListPlanTokensByGame(ctx, gameID)
+				out.tokensOK = e == nil
+			})
+		}
 	}
 
 	wg.Wait()
@@ -433,6 +445,13 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 		}
 		if reads.rankingsOK {
 			result["rankings"] = reads.rankings
+			// The After board, for every seat. Absent only when a read failed
+			// (the client keeps what it had); null means no update is ahead.
+			if !updateAhead(game) {
+				result["projected_rankings"] = (*projectedBoard)(nil)
+			} else if reads.tokensOK {
+				result["projected_rankings"] = projectedBoardFor(game, reads.rankings, reads.tokens)
+			}
 		}
 		if reads.prologueActiveSet {
 			result["current_prologue_player_id"] = reads.prologueActiveID
