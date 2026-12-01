@@ -4,6 +4,7 @@ import { E2E } from './baseUrl';
 import {
   seedWarGame, runScene, declareWar, revealFaces, closeContextsAfterEach,
 } from './helpers/make_war';
+import { playTurnScene } from './helpers/turn_scene';
 
 // The table page's frame: a title bar and a player row over three panes, Public
 // Record, Play and Chat. A wide window shows them as columns and a narrow one
@@ -207,6 +208,7 @@ test('phone: a plan line in the Public Record opens Chat at that point', async (
   // The feed has to have something to land on: a prepared plan writes its
   // plan.prepared post, which is where its line in the record opens Chat. (A
   // row's number does nothing, so a plan or a scene is the only way in.)
+  await playTurnScene(ctx.request, tableId);
   const prep = await ctx.request.post(`/api/tables/${tableId}/prepare-plan`, {
     data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
   });

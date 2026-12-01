@@ -7,6 +7,7 @@ import {
 	fetchAssets, asset, settleDelay, readableSecrets, openAll, pickCard, section, post, expectLogged, logBodies, currentRow, cap,
 	type LGame, type Who,
 } from './helpers/clandestinely_liaise';
+import { playTurnScene } from './helpers/turn_scene';
 
 // End-to-end for Clandestinely Liaise — specifically the "Secrets We Keep"
 // hand-off, which had the same soft-lock bug class as Propose Duel: a
@@ -82,6 +83,7 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 
 	// ── Alice prepares the liaison with bob, naming both meeting peers;
 	//    OnPrepare opens a delay reveal ──────────────────────────────────────
+	await playTurnScene(aliceCtx.request, game_id);
 	const prep = await aliceCtx.request.post(`/api/tables/${game_id}/prepare-plan`, {
 		data: {
 			plan_type: 'clandestinely_liaise',
@@ -163,6 +165,7 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	const assets = await fetchAssets(g);
 	const aliceArtifact = assets.find(a => a.name === "alice's artifact")!.id;
 	const carolPeer = assets.find(a => a.name === "carol's main character")!.id;
+	await playTurnScene(g.ctx.alice.request, g.gameID);
 	const prep = (data: Record<string, unknown>) => g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
 		data: {
 			plan_type: 'clandestinely_liaise', target_player_id: g.ids.bob,

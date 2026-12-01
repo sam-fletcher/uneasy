@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
+import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Clandestinely Liaise specs: a three-player main-event game
 // where alice prepares a liaison with bob and carol is the bystander. The seeded
@@ -151,6 +152,7 @@ export async function post(g: LGame, who: Who, url: string, data: unknown, statu
 
 /** Alice prepares the liaison with bob, naming both Confidants. */
 export async function prepareLiaison(g: LGame, overrides: Record<string, unknown> = {}): Promise<number> {
+	await playTurnScene(g.ctx.alice.request, g.gameID);
 	const res = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
 		data: {
 			plan_type: 'clandestinely_liaise',

@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest, type APIResponse, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
+import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Host Festivity specs: a four-player main-event game where
 // alice hosts and bob, carol and dave are guests.
@@ -71,6 +72,7 @@ export async function seedHFGame(browser: Browser, viewport = { width: 375, heig
 
 /** Alice prepares Host Festivity and the record jumps to its row; it opens as resolving. */
 export async function startFestivity(g: HFGame): Promise<number> {
+	await playTurnScene(g.ctx.alice.request, g.gameID);
 	const prep = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
 		data: { plan_type: 'host_festivity', preparation_notes: 'A masque at the Orangery.' },
 	});

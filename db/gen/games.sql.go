@@ -206,6 +206,30 @@ func (q *Queries) ListGamesNeedingNotificationReconcile(ctx context.Context) ([]
 	return items, nil
 }
 
+const moveFocusPlayer = `-- name: MoveFocusPlayer :execrows
+UPDATE games SET focus_player_id = $1
+WHERE id = $2 AND focus_player_id = $3
+`
+
+type MoveFocusPlayerParams struct {
+	ToPlayerID   *int64 `db:"to_player_id" json:"to_player_id"`
+	ID           int64  `db:"id" json:"id"`
+	FromPlayerID *int64 `db:"from_player_id" json:"from_player_id"`
+}
+
+// Passes the focus marker from the holder the caller read (from_player_id) to
+// to_player_id, and only while that holder still has it. Zero rows means someone
+// else moved it first, so the caller must not log a pass or advance the row. Two
+// concurrent passes both read the same holder; an unconditional write let both
+// through.
+func (q *Queries) MoveFocusPlayer(ctx context.Context, arg MoveFocusPlayerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveFocusPlayer, arg.ToPlayerID, arg.ID, arg.FromPlayerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setCurrentRow = `-- name: SetCurrentRow :exec
 UPDATE games SET current_row = $2 WHERE id = $1
 `

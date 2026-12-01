@@ -21,6 +21,7 @@ async function demandAfterRoll(browser: Parameters<typeof H.openPages>[0], notes
 	const f = await H.seedMD();
 	if (notes) {
 		// prepareDemand fixes its own short note; this one is sized to fit a desktop column and not a phone's.
+		await H.runScene(f, 'bob');
 		const md = await H.call(f.api.bob, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
 			plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: notes,
 		});

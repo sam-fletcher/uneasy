@@ -6,6 +6,7 @@ import {
 	selectStakes, declare, respond, duelLog, planWithData, rowState, assetsOf, section, openTableWithFrames, planJSON,
 	type Duel, type DiceDuel, type Who,
 } from './helpers/propose_duel';
+import { playTurnScene } from './helpers/turn_scene';
 
 // End-to-end for Propose Duel — the gnarliest interactive plan flow, and
 // the first plan spec to drive a full resolution through the UI.
@@ -105,6 +106,7 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	expect((await mkPeer(bobCtx, 'Bob Peer')).ok()).toBeTruthy();
 
 	// ── Alice (focus) prepares the duel vs bob. delay 5 → lands on row 6 ─────
+	await playTurnScene(aliceCtx.request, game_id);
 	const prep = await aliceCtx.request.post(`/api/tables/${game_id}/prepare-plan`, {
 		data: {
 			plan_type: 'propose_duel',

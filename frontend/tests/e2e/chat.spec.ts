@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from './fixtures';
 import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
+import { playTurnScene } from './helpers/turn_scene';
 
 // End-to-end coverage for the multi-player chat path: two browser contexts
 // (alice, bob), each with its own cookie jar; alice creates a table, bob
@@ -300,6 +301,7 @@ test('jumping to a plan outside the loaded window enters history mode; Return to
   // The jump the Public Record offers is a plan line (row numbers are not
   // tappable). A prepared plan has a plan.prepared post to land on, written now,
   // so the filler below pushes it out of the window.
+  await playTurnScene(aliceCtx.request, gameID);
   const prepRes = await aliceCtx.request.post(`/api/tables/${gameID}/prepare-plan`, {
     data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
   });
@@ -511,6 +513,7 @@ test('plan-scene: a festivity renders both players\' in-character posts inside o
   await devLogin(bobCtx.request, 'bob');
 
   // Alice hosts a festivity.
+  await playTurnScene(aliceCtx.request, tableId);
   const prepRes = await aliceCtx.request.post(`/api/tables/${tableId}/prepare-plan`, {
     data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
   });
@@ -551,10 +554,10 @@ test('plan-scene: a festivity renders both players\' in-character posts inside o
   await expect(chat).toBeVisible();
 
   // Both in-character lines render inside ONE scene container — the plan
-  // itself, not a location/time turn-scene.
-  const header = chat.locator('.scene-header');
+  // itself, not a location/time turn-scene. (Alice's turn scene, which the table
+  // needs before she may prepare, is in the feed too, so pick the plan's header.)
+  const header = chat.locator('.scene-header', { hasText: 'Host Festivity' });
   await expect(header).toBeVisible();
-  await expect(header).toContainText('Host Festivity');
   await expect(header).toBeDisabled(); // live
 
   await expect(chat.getByText(hostLine)).toBeVisible();

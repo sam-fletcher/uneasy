@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIResponse, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
 import { deleteGame } from '../helpers';
+import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Propose Duel specs: a five-player main-event game where
 // alice challenges bob. The esteem track is pinned so bob is last (rank 5): the
@@ -86,6 +87,7 @@ export async function seedDuel(browser: Browser, opts: DuelOptions = {}): Promis
 	}
 	const ids = { alice: seeded.players[0].id, bob: seeded.players[1].id, carol: seeded.players[2].id };
 
+	await playTurnScene(ctx.alice.request, seeded.game_id);
 	const prep = await ctx.alice.request.post(`/api/tables/${seeded.game_id}/prepare-plan`, {
 		data: {
 			plan_type: 'propose_duel',

@@ -27,6 +27,7 @@ import (
 // shakeUpStateWrites are the queries that move Shake-Up or focus state.
 var shakeUpStateWrites = map[string]bool{
 	"SetFocusPlayer":          true,
+	"MoveFocusPlayer":         true,
 	"SetShakeUpStep":          true,
 	"SetGamePhase":            true,
 	"RefreshAllAssets":        true,

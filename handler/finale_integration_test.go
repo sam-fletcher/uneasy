@@ -63,6 +63,7 @@ func spendFinaleSlot(t *testing.T, h *planLifecycle, playerIdx int) {
 // prepareRaw drives prepare-plan as the current focus player WITHOUT asserting
 // success — these tests care about the rejections as much as the acceptances.
 func prepareRaw(h *planLifecycle, req PreparePlanRequest) (int, map[string]any) {
+	h.finishTurnScene(h.focusPlayerIdx()) // prepare-plan opens only once the turn's scene is over
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
 	return h.post(h.focusPlayerIdx(), path, req)
 }

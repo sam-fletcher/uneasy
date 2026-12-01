@@ -29,6 +29,15 @@ UPDATE games SET phase = $2 WHERE id = $1;
 -- name: SetFocusPlayer :exec
 UPDATE games SET focus_player_id = $2 WHERE id = $1;
 
+-- name: MoveFocusPlayer :execrows
+-- Passes the focus marker from the holder the caller read (from_player_id) to
+-- to_player_id, and only while that holder still has it. Zero rows means someone
+-- else moved it first, so the caller must not log a pass or advance the row. Two
+-- concurrent passes both read the same holder; an unconditional write let both
+-- through.
+UPDATE games SET focus_player_id = sqlc.arg(to_player_id)
+WHERE id = sqlc.arg(id) AND focus_player_id = sqlc.arg(from_player_id);
+
 -- name: SetCurrentRow :exec
 UPDATE games SET current_row = $2 WHERE id = $1;
 

@@ -23,7 +23,7 @@ import (
 //
 // Exceptions go in planWriteAllowed with the reason.
 var planWriteQueries = []string{
-	"SetPlanResolutionData", "SetPlanStatus", "SetPlanResult", "SetPlanPreparationNotes",
+	"SetPlanResolutionData", "SetPlanStatus", "SetPlanResolvingIfPending", "SetPlanResult", "SetPlanPreparationNotes",
 	"SetPlanRowAndOrder", "SetDemandOptionWinners", "SetPlanTargets", "SetPlanTargetedPlan",
 	"SetPlanFinaleBonus", "ShiftRowOrderAtOrAfter",
 }

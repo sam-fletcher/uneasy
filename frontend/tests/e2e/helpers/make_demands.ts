@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
 import { deleteGame } from '../helpers';
+import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Make Demands specs. Three players: alice prepares the
 // TARGET plan, bob is the demander, carol a bystander. Everything up to the
@@ -86,6 +87,7 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 		: target === 'spread_rumors'
 			? { plan_type: 'spread_rumors', target_asset_id: await assetOf(api.alice, gameID, ids.bob), preparation_notes: 'Something about the Duchess and her wine.' }
 			: { plan_type: 'propose_duel', target_player_id: ids.carol, duel_type: 'arms', preparation_notes: 'On the green at dawn.' };
+	await playTurnScene(api.alice, gameID);
 	const targetID: number = (await call(api.alice, 'post', `/api/tables/${gameID}/prepare-plan`, body)).plan.id;
 	const { plans } = await call(api.alice, 'get', `/api/tables/${gameID}/plans`);
 	const row: number = plans.find((p: { id: number }) => p.id === targetID).row_number;
@@ -102,6 +104,7 @@ export async function assetOf(ctx: APIRequestContext, gameID: number, ownerID: n
 
 /** Bob prepares a Make Demands against the target plan. */
 export async function prepareDemand(f: MDFixture): Promise<number> {
+	await playTurnScene(f.api.bob, f.gameID);
 	const md = await call(f.api.bob, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
 		plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: 'Hand it over, or else.',
 	});

@@ -224,6 +224,7 @@ func (h *planLifecycle) get(playerIdx int, path string) (int, map[string]any) {
 func (h *planLifecycle) prepare(req PreparePlanRequest) dbgen.Plan {
 	h.t.Helper()
 	focusIdx := h.focusPlayerIdx()
+	h.finishTurnScene(focusIdx)
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
 	code, body := h.post(focusIdx, path, req)
 	require.Equalf(h.t, http.StatusCreated, code, "prepare-plan failed: %v", body)
@@ -233,6 +234,28 @@ func (h *planLifecycle) prepare(req PreparePlanRequest) dbgen.Plan {
 	refreshed, err := h.q.GetPlanByID(context.Background(), p.ID)
 	require.NoError(h.t, err)
 	return refreshed
+}
+
+// finishTurnScene brings the focus player's turn to the step-5 action: the table
+// opens prepare-plan and refresh-assets only once the turn's scene is over
+// (post_scene_action), so a test that prepares from a fresh game plays the scene
+// first. It writes the scene rows directly, as startTurnScene does, so it adds no
+// log lines to the tests that count them, and it does nothing from any state but
+// scene_setting or scene_active, so a test that means to prepare from another
+// state still meets the gate.
+func (h *planLifecycle) finishTurnScene(focusIdx int) {
+	h.t.Helper()
+	ctx := context.Background()
+	game, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
+	require.NoError(h.t, err)
+	switch rs := h.rowState(); rs.Kind {
+	case model.RowStateSceneSetting:
+		scene := startTurnScene(h.t, h.q, &game, &h.tg.Players[focusIdx])
+		require.NoError(h.t, h.q.EndScene(ctx, scene.ID))
+	case model.RowStateSceneActive:
+		require.NotNil(h.t, rs.SceneID)
+		require.NoError(h.t, h.q.EndScene(ctx, *rs.SceneID))
+	}
 }
 
 // jumpToRow advances game.current_row directly to row. Used to skip the
