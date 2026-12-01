@@ -31,6 +31,7 @@ const STEP_FOLDERS: Record<string, string> = {
 	'ClandestinelyLiaisePanel.svelte': 'liaise',
 	'ProposeDecreePanel.svelte': 'decree',
 	'MakeIntroductionsPanel.svelte': 'introductions',
+	'ExchangeCourtiersPanel.svelte': 'courtiers',
 };
 function sourceOf(file: string): string {
 	const folder = STEP_FOLDERS[file];

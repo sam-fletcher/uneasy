@@ -1,0 +1,77 @@
+<!-- Courtiers/PickChoice.svelte
+  The make/mar choice. EC picks exactly one option (single-select), so a choice replaces
+  any prior selection rather than toggling it on/off.
+
+  The choice actor picks (the preparer on a make, the target on a mar, or the Make Demands
+  winner standing in); everyone else sees the same picker greyed out and inert, in the
+  third person.
+-->
+<script lang="ts">
+	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import { makeChoice, type Plan } from '$lib/api';
+	import MakeMarPicker from '../MakeMarPicker.svelte';
+	import type { PlanContext } from '../types';
+	import type { CourtiersScene } from './shared';
+
+	let { ctx, plan, scene, outcome, error = $bindable('') }: {
+		ctx: PlanContext;
+		plan: Plan;
+		scene: CourtiersScene;
+		outcome: 'make' | 'mar';
+		/** The panel's error line (ResolvingCard draws it). */
+		error?: string;
+	} = $props();
+
+	const assets = $derived(ctx.assets);
+	const players = $derived(ctx.players);
+	const currentPlayerID = $derived(ctx.currentPlayerID);
+	const onPlansChanged = $derived(ctx.onPlansChanged);
+
+	let selectedChoices = $state<string[]>([]);
+	let choicesBusy = $state(false);
+
+	function selectChoice(key: string) {
+		selectedChoices = [key];
+	}
+
+	async function onApplyChoices(p: Plan) {
+		if (choicesBusy) return;
+		choicesBusy = true; error = '';
+		try {
+			await makeChoice(p.id, outcome, selectedChoices);
+			onPlansChanged();
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not apply choices.';
+		} finally { choicesBusy = false; }
+	}
+</script>
+
+<MakeMarPicker
+	readOnly={!scene.choiceActor}
+	{outcome}
+	options={scene.pickerOptions}
+	selected={selectedChoices}
+	busy={choicesBusy}
+	single
+	disabledKeys={scene.disabledChoiceKeys}
+	lockReason={scene.choiceLockReason}
+	onToggle={selectChoice}
+	onSubmit={() => onApplyChoices(plan)}
+	endsText={selectedChoices.length > 0 && !selectedChoices.includes('messy') && !selectedChoices.includes('riposte')
+		? 'No step is left after this pick, so Exchange Courtiers resolves when you apply it.'
+		: null}
+>
+	{#snippet header()}
+		{#if outcome === 'make'}
+			<p class="choices-note">
+				{#if scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if} — the targeted peer
+				(<AssetName {assets} id={plan.target_asset_id} />) will be transferred to {#if scene.peerGoesTo === currentPlayerID}you{:else}<PlayerName {players} id={scene.peerGoesTo} />{/if}.
+			</p>
+		{:else}
+			<p class="choices-note">
+				<PlayerName {players} id={plan.preparer_id} />'s plan was marred{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if}{#if scene.choiceActor}{' '}— choose how you respond.{:else}.{/if}
+			</p>
+		{/if}
+	{/snippet}
+</MakeMarPicker>

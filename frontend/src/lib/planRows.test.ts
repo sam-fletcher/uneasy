@@ -161,7 +161,7 @@ describe('a plan row', () => {
 describe('every preparation form\'s main button names its plan', () => {
 	const FORMS: [PlanType, string][] = [
 		['chronicle_histories', 'plans/ChronicleHistoriesPanel.svelte'],
-		['exchange_courtiers', 'plans/ExchangeCourtiersPanel.svelte'],
+		['exchange_courtiers', 'plans/courtiers/PrepForm.svelte'],
 		['make_demands', 'plans/MakeDemandsPanel.svelte'],
 		['make_introductions', 'plans/introductions/PrepForm.svelte'],
 		['propose_decree', 'plans/decree/PrepForm.svelte'],
