@@ -441,6 +441,17 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
+		// Preparing a plan ends the turn (autoPassFocus below), so it opens from the
+		// same row states as a pass: the scene over, nothing else waiting. Without
+		// this a raw call from a resolving plan, a roll or a scene not yet played
+		// reached the row advance /pass-focus is gated against. It sits after the
+		// validation, not before, so a refusal that names its own reason (a delay
+		// reveal still open, the endgame vote, the Explosive Finale's choice) keeps
+		// saying it; this one catches every other state, before anything is written.
+		if !requireTurnEndOpen(w, r, s.Q, game, stepFiveClosedMessage) {
+			return
+		}
+
 		// Reject duel_type early so we don't open a transaction for an
 		// avoidable validation failure.
 		if body.PlanType == model.PlanProposeDuel {

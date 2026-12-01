@@ -175,6 +175,9 @@ func TestEndingVote_PassFocusOnRow7_OpensVoteAndBlocksAdvance(t *testing.T) {
 // post-commit side effect.
 func TestEndingVote_AutoPassFocusOnRow7_OpensVoteAndBlocksAdvance(t *testing.T) {
 	h := newVoteHarness(t, 2, gametest.WithCurrentRow(endgameVoteRow))
+	// Refreshing opens only once the turn's scene is over.
+	scene := startTurnScene(t, h.q, &h.game, &h.players[0])
+	require.NoError(t, h.q.EndScene(context.Background(), scene.ID))
 
 	rec := h.as(t, h.players[0], "POST", h.path("/refresh-assets"),
 		map[string]any{"asset_ids": []int64{}})

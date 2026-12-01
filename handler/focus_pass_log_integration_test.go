@@ -109,22 +109,15 @@ func TestFocusPassLog_PassFocus_NamesSkippedPlayers(t *testing.T) {
 				destroyPlayerAssets(t, q, tg.Players[i].ID)
 				names = append(names, playerDisplayName(ctx, q, tg.Players[i].ID))
 			}
-			tok, err := db.NewCookieToken()
+			// Through autoPassFocus, the pass refresh-assets and prepare-plan make, which
+			// is the same nextFocusPlayer and the same post as the route. Not through
+			// either of those routes: a player with no peers has no main character, so
+			// the table is held in await_main_character_choice, where they (and
+			// PassFocus) rightly refuse.
+			game, err := q.GetGameByID(ctx, tg.Game.ID)
 			require.NoError(t, err)
-			_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{Token: tok, AccountID: tg.Players[0].AccountID})
-			require.NoError(t, err)
-
-			// Through refresh-assets (nothing refreshed), whose automatic pass is the
-			// same nextFocusPlayer and the same post as the route. A player with no
-			// peers has no main character, so the table is held in
-			// await_main_character_choice, where PassFocus (rightly) refuses.
-			req := httptest.NewRequest("POST", "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/refresh-assets",
-				strings.NewReader(`{"asset_ids":[]}`))
-			req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
-			focusPassRouter(t, pool, q).ServeHTTP(rec, req)
-			require.Equalf(t, http.StatusOK, rec.Code, "refresh-assets: %s", rec.Body.String())
+			require.NoError(t, autoPassFocus(
+				httptest.NewRequest("POST", "/", nil), db.NewStore(pool), hub.NewManager(), &game))
 
 			posts := postsWithCode(t, q, tg.Game.ID, "scene.focus_passed")
 			require.Len(t, posts, 1)
@@ -143,6 +136,9 @@ func TestFocusPassLog_PassFocus_NamesSkippedPlayers(t *testing.T) {
 // PassFocus is only the recovery endpoint, so both must post.
 func TestFocusPassLog_AutoPassFocus_Posts(t *testing.T) {
 	q, tg, router, tok := focusPassSetup(t)
+	// Refreshing opens only once the turn's scene is over.
+	scene := startTurnScene(t, q, &tg.Game, &tg.Players[0])
+	require.NoError(t, q.EndScene(context.Background(), scene.ID))
 
 	req := httptest.NewRequest("POST", "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/refresh-assets",
 		strings.NewReader(`{"asset_ids":[]}`))

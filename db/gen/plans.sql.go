@@ -575,6 +575,22 @@ func (q *Queries) SetPlanResolutionData(ctx context.Context, arg SetPlanResoluti
 	return err
 }
 
+const setPlanResolvingIfPending = `-- name: SetPlanResolvingIfPending :execrows
+UPDATE plans SET status = 'resolving' WHERE id = $1 AND status = 'pending'
+`
+
+// The kickoff's status flip: pending -> resolving, and only from pending. Zero
+// rows means another caller (the auto-kickoff or a /resolve) already started the
+// plan, so this one must not run OnResolve a second time. A plain SetPlanStatus
+// would write 'resolving' over a plan another request had just started.
+func (q *Queries) SetPlanResolvingIfPending(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, setPlanResolvingIfPending, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setPlanResult = `-- name: SetPlanResult :exec
 UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1
 `

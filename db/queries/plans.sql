@@ -39,6 +39,13 @@ ORDER BY row_order ASC;
 -- Finale slot to collapse onto. Player-facing copy says "fell through".
 UPDATE plans SET status = $2 WHERE id = $1;
 
+-- name: SetPlanResolvingIfPending :execrows
+-- The kickoff's status flip: pending -> resolving, and only from pending. Zero
+-- rows means another caller (the auto-kickoff or a /resolve) already started the
+-- plan, so this one must not run OnResolve a second time. A plain SetPlanStatus
+-- would write 'resolving' over a plan another request had just started.
+UPDATE plans SET status = 'resolving' WHERE id = $1 AND status = 'pending';
+
 -- name: SetPlanResult :exec
 UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1;
 

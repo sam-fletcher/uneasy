@@ -361,6 +361,12 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, hErr)
 			return
 		}
+		// Refreshing ends the turn, so it opens from the same row states as a pass.
+		// After the validation above, so a bad request is still told what is wrong
+		// with it; before anything is written.
+		if !requireTurnEndOpen(w, r, s.Q, game, stepFiveClosedMessage) {
+			return
+		}
 		// One UPDATE ... RETURNING for every asset (was an UPDATE plus a
 		// re-read per asset). An empty list refreshes nothing, and skips the
 		// statement.
@@ -433,11 +439,22 @@ func autoPassFocus(r *http.Request, s *db.Store, manager *hub.Manager, game *dbg
 	if err != nil {
 		return fmt.Errorf("determine next focus player: %w", err)
 	}
-	if err = s.Q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{
-		ID:            game.ID,
-		FocusPlayerID: new(next.ID),
-	}); err != nil {
+	// Conditional on the holder still being the one this call read: two concurrent
+	// passes both read the same holder, and only the first may move the marker, log
+	// the pass and advance the row. Losing is a no-op, not an error: someone else
+	// has already ended this turn.
+	moved, err := s.Q.MoveFocusPlayer(ctx, dbgen.MoveFocusPlayerParams{
+		ID:           game.ID,
+		FromPlayerID: game.FocusPlayerID,
+		ToPlayerID:   new(next.ID),
+	})
+	if err != nil {
 		return fmt.Errorf("update focus player: %w", err)
+	}
+	if moved == 0 {
+		loggerFromContext(ctx).InfoContext(ctx,
+			"auto pass-focus: the marker had already moved; nothing to do", "game_id", game.ID)
+		return nil
 	}
 
 	h, hasHub := manager.Get(game.ID)
@@ -497,14 +514,17 @@ func autoPassFocus(r *http.Request, s *db.Store, manager *hub.Manager, game *dbg
 	return nil
 }
 
-// passFocusOpenStates are the row states in which the focus player may pass the
-// marker: their scene is over and they owe only the step-5 action (prepare a plan
-// or refresh), which PreparePlan and RefreshAssets make by passing for them. This
-// route is the recovery for when that automatic pass failed, so it opens from the
-// same state and no other.
+// passFocusOpenStates are the row states in which the focus player may end their
+// turn: their scene is over and they owe only the step-5 action. Three routes end a
+// turn and all open from this list and no other:
+//
+//   - PreparePlan and RefreshAssets, the step-5 action itself, which pass the marker
+//     for the player (autoPassFocus);
+//   - PassFocus, the recovery for when that automatic pass failed, which happens
+//     from this same state.
 //
 // Rule choice, not in the rulebook: a turn is scene, then step 5, then pass, so a
-// pass from scene_setting or scene_active would skip the scene. Nothing in the UI
+// call from scene_setting or scene_active would skip the scene. Nothing in the UI
 // does that; whether to allow it is the owner's call
 // (docs/work/questions/pass-focus-only-after-scene.md).
 //
@@ -519,6 +539,38 @@ var passFocusOpenStates = []model.RowStateKind{
 const passFocusClosedMessage = "the focus marker can only be passed once your turn's scene is over " +
 	"and nothing else is waiting on the table"
 
+// stepFiveClosedMessage is the line a refused prepare-plan or refresh-assets shows.
+const stepFiveClosedMessage = "you can only prepare a plan or refresh assets once your turn's scene is over " +
+	"and nothing else is waiting on the table"
+
+// requireTurnEndOpen writes the refusal and returns false unless the table is in a
+// row state a turn may end from (passFocusOpenStates). It reads ComputeRowState, as
+// the UI and the auto-kickoff do, so a raw call cannot move the marker, and so
+// advance the row, under a plan that is still resolving, a roll, a battle cost or a
+// surrender claim. closedMessage is what the refusal says.
+//
+// Still a read outside a transaction: it keeps out a call made from the wrong
+// state, not two calls made at once. The conditional focus move (MoveFocusPlayer)
+// is what stops those.
+func requireTurnEndOpen(
+	w http.ResponseWriter,
+	r *http.Request,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	closedMessage string,
+) bool {
+	rs, err := ComputeRowState(r.Context(), q, game.ID)
+	if err != nil {
+		respondInternalErr(w, r, "could not read the row state", err)
+		return false
+	}
+	if !slices.Contains(passFocusOpenStates, rs.Kind) {
+		respondErr(w, http.StatusConflict, closedMessage)
+		return false
+	}
+	return true
+}
+
 // requirePassFocusOpen writes the refusal and returns false when the caller may
 // not pass the marker now: their own delay reveal is still open, or the row is in
 // a state outside passFocusOpenStates.
@@ -529,15 +581,13 @@ func requirePassFocusOpen(
 	game *dbgen.Game,
 	player *dbgen.Player,
 ) bool {
-	ctx := r.Context()
-
 	// A caller whose own delay reveal is still open must not pass focus. The
 	// reveal decides whether their declaration lands on a row at all, and if
 	// it falls through (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §6) the preparer
 	// is owed the chance to prepare something else — which a pass would have
 	// spent. The row-advance gate already holds the ROW for an open reveal;
 	// this holds the TURN.
-	if plans, pErr := q.ListPlansByGame(ctx, game.ID); pErr == nil {
+	if plans, pErr := q.ListPlansByGame(r.Context(), game.ID); pErr == nil {
 		if dr := openDelayRevealPlanFor(plans, player.ID); dr != nil {
 			respondErr(w, http.StatusConflict,
 				"your "+planLabel(dr.PlanType)+" is still waiting on its delay reveal — "+
@@ -546,21 +596,7 @@ func requirePassFocusOpen(
 		}
 	}
 
-	// The turn may only end where the loop says it ends: after the scene, with
-	// nothing else in flight. Held to an allowlist (passFocusOpenStates), so a
-	// raw call cannot move the marker, and so advance the row, under a plan that
-	// is still resolving, a roll, a battle cost or a surrender claim.
-	rs, err := ComputeRowState(ctx, q, game.ID)
-	if err != nil {
-		respondInternalErr(w, r, "could not read the row state", err)
-		return false
-	}
-	if !slices.Contains(passFocusOpenStates, rs.Kind) {
-		respondErr(w, http.StatusConflict, passFocusClosedMessage)
-		return false
-	}
-
-	return true
+	return requireTurnEndOpen(w, r, q, game, passFocusClosedMessage)
 }
 
 // PassFocus handles POST /api/tables/{id}/pass-focus.
@@ -602,11 +638,20 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		if err = s.Q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{
-			ID:            game.ID,
-			FocusPlayerID: new(next.ID),
-		}); err != nil {
+		// Conditional on the holder still being the caller: of two concurrent
+		// passes only the first moves the marker, so only it logs the pass and
+		// advances the row. The other finds the marker gone and is refused.
+		moved, err := s.Q.MoveFocusPlayer(ctx, dbgen.MoveFocusPlayerParams{
+			ID:           game.ID,
+			FromPlayerID: game.FocusPlayerID,
+			ToPlayerID:   new(next.ID),
+		})
+		if err != nil {
 			respondInternalErr(w, r, "could not update focus player", err)
+			return
+		}
+		if moved == 0 {
+			respondErr(w, http.StatusConflict, "the focus marker has already moved")
 			return
 		}
 

@@ -512,6 +512,7 @@ func TestLiaise_Prepare_RejectsPeerNotOwned(t *testing.T) {
 	notes := "a meeting"
 	partnerID := h.tg.Players[1].ID
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
+	h.finishTurnScene(h.focusPlayerIdx())
 	code, body := h.post(h.focusPlayerIdx(), path, PreparePlanRequest{
 		PlanType:         model.PlanClandestinelyLiaise,
 		TargetPlayerID:   &partnerID,
@@ -538,6 +539,7 @@ func TestLiaise_PrepareResponse_CarriesPartnerAndReveal(t *testing.T) {
 	notes := "under a bridge"
 	partnerID := h.tg.Players[1].ID
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
+	h.finishTurnScene(h.focusPlayerIdx())
 	code, body := h.post(h.focusPlayerIdx(), path, PreparePlanRequest{
 		PlanType:         model.PlanClandestinelyLiaise,
 		TargetPlayerID:   &partnerID,

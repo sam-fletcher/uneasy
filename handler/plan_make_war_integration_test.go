@@ -676,6 +676,7 @@ func TestMakeWarHTTP_EnemyNotInGameRejected(t *testing.T) {
 
 	notes := "War on a stranger"
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
+	h.finishTurnScene(h.focusPlayerIdx())
 	code, body := h.post(h.focusPlayerIdx(), path, PreparePlanRequest{
 		PlanType:         model.PlanMakeWar,
 		EnemyPlayerIDs:   []int64{outsider},

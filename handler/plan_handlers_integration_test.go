@@ -655,6 +655,7 @@ func TestSpreadRumors_Secret_RejectsForeignAsset(t *testing.T) {
 	notes := "a damning whisper"
 	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[otherIdx])
 	path := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prepare-plan"
+	h.finishTurnScene(focusIdx)
 	code, body := h.post(focusIdx, path, PreparePlanRequest{
 		PlanType:         model.PlanSpreadRumors,
 		TargetAssetID:    &target,

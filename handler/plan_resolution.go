@@ -49,7 +49,29 @@ func GetPlan(s *db.Store) http.HandlerFunc {
 
 // ── ResolvePlan ───────────────────────────────────────────────────────────────
 
-// kickoffPlanResolution flips a pending plan to 'resolving', broadcasts the
+// errPlanAlreadyStarted is what startPlanResolution returns when another caller
+// started the plan first. The /resolve route answers 409.
+var errPlanAlreadyStarted = errors.New("plan has already started resolving")
+
+// kickoffPlanResolution is the auto-kickoff's entry (broadcastRowState): it starts a
+// pending plan with startPlanResolution, and treats a plan someone else already
+// started as nothing to do — no roll, no error, no second OnResolve. Of two callers
+// that both read the plan as pending, the one that loses the status flip just
+// returns, and the caller recomputes the row state as for any kickoff.
+func kickoffPlanResolution(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	plan *dbgen.Plan,
+) (*dbgen.DiceRoll, error) {
+	roll, err := startPlanResolution(ctx, q, manager, plan)
+	if errors.Is(err, errPlanAlreadyStarted) {
+		return nil, nil //nolint:nilnil // nothing to do is not a failure, and no roll was made
+	}
+	return roll, err
+}
+
+// startPlanResolution flips a pending plan to 'resolving', broadcasts the
 // plan.resolving event, and invokes the plan handler's OnResolve hook (which
 // usually creates a dice roll, but for some plan types performs other
 // initialization or even fully resolves the plan, e.g. Make War).
@@ -62,10 +84,18 @@ func GetPlan(s *db.Store) http.HandlerFunc {
 //     follow. Most callers go through broadcastRowState which handles both
 //     the kickoff and the final broadcast in a single helper call.
 //
+// The flip is pending-only (SetPlanResolvingIfPending), so of two callers that both
+// read the plan as pending — the auto-kickoff in broadcastRowState and a /resolve
+// — exactly one starts it (the auto-kickoff goes through kickoffPlanResolution).
+// The other gets errPlanAlreadyStarted and runs nothing: OnResolve twice is not
+// caught by the one-open-roll index for a plan that resolves at kickoff (Make War,
+// for one).
+//
 // Returns the dice roll if one was created, or nil. Errors are returned
-// verbatim — the auto-kickoff path logs and leaves the plan pending; the
-// HTTP endpoint surfaces them as 500.
-func kickoffPlanResolution(
+// verbatim — the auto-kickoff path logs them; the HTTP endpoint surfaces them as
+// 500, except errPlanAlreadyStarted (409). An OnResolve that fails leaves the
+// plan 'resolving', not pending: the flip is not undone.
+func startPlanResolution(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
@@ -76,11 +106,12 @@ func kickoffPlanResolution(
 		return nil, fmt.Errorf("no handler for plan type %q", plan.PlanType)
 	}
 
-	if err := setPlanStatus(ctx, q, dbgen.SetPlanStatusParams{
-		ID:     plan.ID,
-		Status: model.PlanResolving,
-	}); err != nil {
+	started, err := setPlanResolvingIfPending(ctx, q, plan.ID)
+	if err != nil {
 		return nil, fmt.Errorf("set plan status: %w", err)
+	}
+	if !started {
+		return nil, errPlanAlreadyStarted
 	}
 	// Refresh the local copy so the broadcast payload reflects the new status.
 	plan.Status = model.PlanResolving
@@ -97,10 +128,13 @@ func kickoffPlanResolution(
 
 // ResolvePlan handles POST /api/plans/:planId/resolve.
 //
-// Normally the kickoff happens automatically inside advanceAndBroadcastRowState
-// whenever the table enters kind=plan_pending. This endpoint remains as a retry
-// for the rare case where OnResolve fails — the row state stays pending and the
-// plan's PREPARER can re-trigger it.
+// Normally the kickoff happens automatically inside broadcastRowState whenever the
+// table enters kind=plan_pending, so this route starts the plan the table is
+// waiting on only when nobody got there first (a 409 says someone did). It is NOT a
+// retry for a failed OnResolve, whatever it once claimed: the kickoff marks the plan
+// 'resolving' before OnResolve runs, so after a failure the plan is no longer
+// pending and this route refuses it. Whether it should be a real retry, or have no
+// recovery job at all, is open: docs/work/questions/resolve-retry-route.md.
 //
 // Not the focus player: per the rules each plan is resolved by whoever prepared
 // it, and the focus player only sets scenes and prepares plans. requirePlanPreparer
@@ -139,7 +173,13 @@ func ResolvePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		roll, err := kickoffPlanResolution(ctx, s.Q, manager, plan)
+		roll, err := startPlanResolution(ctx, s.Q, manager, plan)
+		if errors.Is(err, errPlanAlreadyStarted) {
+			// Lost the race to the auto-kickoff (or another /resolve) after the
+			// gate above passed.
+			respondErr(w, http.StatusConflict, "this plan has already started resolving")
+			return
+		}
 		if err != nil {
 			respondInternalErr(w, r, "could not begin resolution", err)
 			return

@@ -255,6 +255,7 @@ func TestSpreadRumors_SecretRumorStillNeedsItsText(t *testing.T) {
 		plansBefore, err := h.q.ListPlansByGame(ctx, h.tg.Game.ID)
 		require.NoError(t, err)
 
+		h.finishTurnScene(prepIdx)
 		code, body := h.post(prepIdx, "/api/tables/"+itoa(h.tg.Game.ID)+"/prepare-plan", PreparePlanRequest{
 			PlanType: model.PlanSpreadRumors, TargetAssetID: &subject, PreparationNotes: blank, SecretAssetID: &holder,
 		})
@@ -700,6 +701,7 @@ func TestSpreadRumors_ValidatePreparation_ChecksTheTargetAsset(t *testing.T) {
 	assert.Empty(t, validate(living, ""), "a rumor may be left unwritten: a secret one has no public note by design")
 
 	// And through the real route.
+	h.finishTurnScene(h.focusPlayerIdx())
 	code, body := h.post(h.focusPlayerIdx(), "/api/tables/"+itoa(h.tg.Game.ID)+"/prepare-plan", PreparePlanRequest{
 		PlanType: model.PlanSpreadRumors, TargetAssetID: &foreign.ID, PreparationNotes: new("a rumor"),
 	})

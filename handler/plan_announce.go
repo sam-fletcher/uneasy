@@ -182,6 +182,21 @@ func setPlanStatus(ctx context.Context, q *dbgen.Queries, arg dbgen.SetPlanStatu
 	return err
 }
 
+// setPlanResolvingIfPending is the kickoff's status flip, and only from pending.
+// It reports whether this call made the change: false means the plan was already
+// started (or is no longer pending), so the caller must not run its OnResolve.
+func setPlanResolvingIfPending(ctx context.Context, q *dbgen.Queries, planID int64) (bool, error) {
+	n, err := q.SetPlanResolvingIfPending(ctx, planID)
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		return false, nil
+	}
+	notePlanChanged(ctx, planID)
+	return true, nil
+}
+
 func setPlanResult(ctx context.Context, q *dbgen.Queries, arg dbgen.SetPlanResultParams) error {
 	err := q.SetPlanResult(ctx, arg)
 	if err == nil {

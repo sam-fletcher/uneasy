@@ -123,6 +123,7 @@ func countRefreshAssets(t *testing.T, k int) int64 {
 	// Row 3 so up to three assets may be refreshed.
 	h.jumpToRow(3)
 	ids := leverageOwnAssets(t, h, focus, k)
+	h.finishTurnScene(focus) // refresh opens only once the turn's scene is over; not what is measured
 	var code int
 	var body map[string]any
 	got := measure(counter, func() {
