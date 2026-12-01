@@ -558,7 +558,4 @@ func mdReplayDeclared(vc *ValidationContext, plan *dbgen.Plan, resData *Resoluti
 			vc.PartnerPeerID = partnerPeerID
 		}
 	}
-	if sr := resData.SpreadRumors; sr != nil {
-		vc.KeptSecret = sr.IsSecret
-	}
 }
