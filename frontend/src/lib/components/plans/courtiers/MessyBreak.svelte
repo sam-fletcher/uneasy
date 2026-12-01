@@ -1,8 +1,7 @@
 <!-- Courtiers/MessyBreak.svelte
   Make, "messy": the exchange was messy, so the target breaks one of the preparer's
-  marginalia before the plan completes. Everyone else sees the notes the target is
-  choosing among, greyed out and inert. No line of its own for them: the open step's
-  heading says who is breaking what.
+  marginalia before the plan completes. Everyone else sees the target's own screen,
+  as a copy (the panel is drawn as the first player the game waits on).
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
@@ -64,19 +63,5 @@
 			{messyBusy ? '…' : 'Break marginalia'}
 		</button>
 		<EndsNote text="This is the last step: Exchange Courtiers resolves when you submit." />
-	</div>
-{:else}
-	<div class="messy-break-section">
-		<fieldset class="resolve-mirror-wrap resolve-mirror" disabled>
-			<BreakPicker
-				label="Marginalium to break"
-				items={scene.preparerMarginaliaAssets}
-				{players}
-				emptyMessage="The preparer has no marginalia to break."
-				selectedMarginaliaID={null}
-				onSelect={() => {}}
-				readOnly
-			/>
-		</fieldset>
 	</div>
 {/if}

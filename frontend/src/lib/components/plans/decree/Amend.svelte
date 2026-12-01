@@ -1,14 +1,13 @@
 <!-- Decree/Amend.svelte
   Mar: the council amends the law in turn, lowest power first. The amender rewrites the
-  body (or leaves it unchanged); everyone else is told who is next.
+  body (or leaves it unchanged); everyone else sees the amender's own screen, as a copy.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { amendDecree, skipAmend, type Plan } from '$lib/api';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { amendSeedKey, type DecreeScene } from './shared';
 
 	let { ctx, plan, scene, error = $bindable('') }: {
 		ctx: PlanContext;
@@ -18,17 +17,19 @@
 		error?: string;
 	} = $props();
 
-	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	let amendDraft = $state('');
 	let amendBusy = $state(false);
-	let amendSeededFor = $state<number | null>(null);
-	// Seed the amend editor with the current law body when it becomes my turn.
+	let amendSeededFor = $state<string | null>(null);
+	// Seed the amend editor with the current law body when it becomes the drawn player's turn: once per
+	// (plan, amender), so a copy that moves on to the next amender is seeded with the law as it stands
+	// at THEIR turn, not the previous one's.
 	$effect(() => {
-		if (scene.myAmendTurn && amendSeededFor !== plan.id) {
+		const key = amendSeedKey(plan.id, scene.nextAmender);
+		if (scene.myAmendTurn && amendSeededFor !== key) {
 			amendDraft = scene.lawText;
-			amendSeededFor = plan.id;
+			amendSeededFor = key;
 		}
 	});
 	async function submitAmend(p: Plan) {
@@ -79,9 +80,4 @@
 		<EndsNote show={scene.amendmentsRemaining === 1}
 			text="You are the last amender: amending or leaving it unchanged ends the amendments, and the signatory's addendum comes next." />
 	</div>
-{:else}
-	<p class="choices-note muted">
-		The council is amending the law ({scene.amendmentsRemaining} to go).
-		{#if scene.nextAmender != null}Next: <PlayerName {players} id={scene.nextAmender} />.{/if}
-	</p>
 {/if}

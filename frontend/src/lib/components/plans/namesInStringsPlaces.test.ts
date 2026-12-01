@@ -179,10 +179,6 @@ describe('Exchange Courtiers: what accepting does names who receives which peer'
 		const note = draw(SEAT.preparer).match(/<p class="ends-note[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
 		expect(note).toMatch(CLAUSE);
 	});
-
-	it('what a watcher is told the preparer\'s answer does says the same, with the names in colour', () => {
-		expect(draw(SEAT.keeper)).toMatch(CLAUSE);
-	});
 });
 
 describe('Seek Answers: the mar penalty\'s empty picker names whose resources are meant', () => {

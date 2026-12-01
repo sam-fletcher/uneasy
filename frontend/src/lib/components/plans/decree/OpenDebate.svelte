@@ -1,13 +1,12 @@
 <!-- Decree/OpenDebate.svelte
   Step 1 of the council meeting: the preparer finalizes the decree's text and opens the
-  debate (which posts the proposed law to the chat). Everyone else is told it is being
-  finalized.
+  debate (which posts the proposed law to the chat). Everyone else sees this same screen
+  as a copy of the preparer's (the panel is drawn as them: ctx.currentPlayerID).
 
   A textbox pre-populated with the drafted decree; the preparer edits it as desired.
   The text is the step's own: it is on screen exactly while the debate is unopened.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { startDebate, type Plan } from '$lib/api';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import type { PlanContext } from '../types';
@@ -21,7 +20,6 @@
 		error?: string;
 	} = $props();
 
-	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	let debateDraft = $state('');
@@ -64,8 +62,4 @@
 			{debateBusy ? '…' : 'Open the debate'}
 		</button>
 	</div>
-{:else}
-	<p class="choices-note muted">
-		<PlayerName {players} id={plan.preparer_id} /> is finalizing the decree…
-	</p>
 {/if}

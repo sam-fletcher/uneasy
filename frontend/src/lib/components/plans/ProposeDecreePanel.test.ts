@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
-import { MIRROR, mirrorsOf } from './mirrorMatchers';
+import { copyContext } from '$lib/plans/copyContext';
 
 // Propose Decree showed no difficulty until the dice panel, and nothing said what a
 // make or a mar of a law would do. Before the dice land (the council meeting, and the
@@ -68,22 +68,18 @@ describe('Propose Decree: "What can happen"', () => {
 	});
 });
 
-// ── Joining the council, as a watcher sees it ─────────────────────────────────────────
+// ── A watcher's copy: the first deciding player's own screen ──────────────────────────
 //
-// Each player ranked below the preparer decides for themself: leverage one asset to join,
-// or decline. Only they saw a picker; everyone else (the preparer who signs, the players
-// already seated, a player who has decided) saw a line, or nothing. They now see each
-// pending decider's picker, greyed out and inert, in the third person. The cards are that
-// player's own un-leveraged assets, which every client already holds (existence and
-// leverage are public; nothing per viewer is used). The amendment and the addendum stay
-// lines: a watcher is shown no live draft of a resolution step, so a mirror of those text
-// boxes could only ever be empty.
+// Round 16: a player the game isn't waiting on sees a 1:1 copy of the first waiting player's
+// screen. For Decree that is ONE joiner's screen (not one per undecided player, and not a
+// watcher-only line), and the signatory's "End the debate" is not drawn until its step.
+// The panel is drawn AS the first waitee (copyContext, what PlanPanel does from the heading),
+// so the test is literal: the copy, set beside that player's own screen, is the same markup.
 
-describe('Propose Decree: joining the council, as a watcher sees it', () => {
+describe("Propose Decree: a watcher's copy is the first waitee's own screen", () => {
 	const RAVI = 1; // preparer, signs
 	const SOL = 2;
 	const MEI = 3;
-	const rowsOf = (html: string) => [...html.matchAll(/<[^>]*role="checkbox"[^>]*>/g)].map(m => m[0]);
 	const asset = (id: number, name: string, owner_id: number, extra: Record<string, unknown> = {}) => ({
 		id, name, owner_id, asset_type: 'resource', is_destroyed: false, is_main_character: false,
 		is_leveraged: false, secret_count: 0, marginalia: [] as unknown[], ...extra,
@@ -96,6 +92,8 @@ describe('Propose Decree: joining the council, as a watcher sees it', () => {
 
 	function renderCouncil(opts: {
 		seat: number | null;
+		/** The first player the game waits on, when the viewer is not one of them. */
+		copyOf?: number;
 		declined?: number[];
 		council?: number[];
 		debateStarted?: boolean;
@@ -124,137 +122,103 @@ describe('Propose Decree: joining the council, as a watcher sees it', () => {
 			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 		} as PlanContext;
-		return render(ProposeDecreePanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+		return render(ProposeDecreePanel, {
+			props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: plan as never, mode: 'resolve' },
+		}).body;
 	}
 
-	it('shows the preparer each pending decider\'s picker, greyed, with only that player\'s un-leveraged assets', () => {
-		const body = renderCouncil({ seat: RAVI });
-		expect(mirrorsOf(body)).toHaveLength(2);
-		const [sol, mei] = mirrorsOf(body).map(textOf);
-		expect(sol).toContain('Sol Hold');
-		// Leveraged already: not on offer.
-		expect(sol).not.toContain('Sol Seal');
-		expect(mei).toContain('Mei Ledger');
-		expect(mei).toContain('Mei Cloak');
-		// Destroyed, and another player's: not on offer.
-		expect(mei).not.toContain('Mei Wreck');
-		expect(mei).not.toContain('Sol Hold');
-		expect(mei).not.toContain('The Old Charter');
+	const joinButtons = (html: string) => (html.match(/<button[^>]*>\s*(Join|Decline)\s*<\/button>/g) ?? []).length;
+
+	it("is the first decider's screen, markup for markup", () => {
+		const own = renderCouncil({ seat: SOL });
+		for (const viewer of [RAVI, null]) expect(renderCouncil({ seat: viewer, copyOf: SOL })).toBe(own);
 	});
 
-	it('names whose picker each one is, and what they are choosing, in the third person', () => {
-		const t = textOf(renderCouncil({ seat: RAVI }));
-		expect(t).toContain('sol may join');
-		expect(t).toContain('mei may join');
-		expect(t).toContain('They may leverage one of their assets to join the debate, or decline.');
-		expect(t.match(/Their un-leveraged assets/g)).toHaveLength(2);
+	it('is ONE joiner\'s screen, not one per undecided player', () => {
+		const t = textOf(renderCouncil({ seat: RAVI, copyOf: SOL }));
+		expect(t.match(/Join the council/g)).toHaveLength(1);
+		// sol's own assets, not mei's: the picker is sol's.
+		expect(t).toContain('Sol Hold');
+		expect(t).not.toContain('Mei Ledger');
+		expect(t).not.toContain('Sol Seal'); // leveraged already: not on offer to sol either
 	});
 
-	it('is inert: every card says it is disabled, and there is no Join or Decline button', () => {
-		for (const seat of [RAVI, null]) {
-			const body = renderCouncil({ seat });
-			expect(mirrorsOf(body)).toHaveLength(2);
-			for (const m of mirrorsOf(body)) {
-				const rows = rowsOf(m);
-				expect(rows.length).toBeGreaterThan(0);
-				for (const r of rows) {
-					expect(r).toContain('aria-disabled="true"');
-					expect(r).toContain('tabindex="-1"');
-				}
-				// The card's own header button sits inside a disabled fieldset, which disables it;
-				// nothing in the mirror is in the tab order, and nothing in it can be submitted.
-				expect(m).toMatch(/^<fieldset[^>]*\bdisabled\b/);
-				expect(m).not.toMatch(/\btabindex="0"/);
-				expect(m).not.toMatch(/<(input|textarea|select|a)\b/);
-				expect(m).not.toMatch(/type="submit"/);
-			}
-			expect(body).not.toMatch(/<button[^>]*>\s*Join\s*<\/button>/);
-			expect(body).not.toMatch(/<button[^>]*>\s*Decline\s*<\/button>/);
+	it("draws the actor's own words and buttons, and no watcher-only line", () => {
+		const t = textOf(renderCouncil({ seat: RAVI, copyOf: SOL }));
+		expect(t).toContain('Leverage one of your assets to join the debate.');
+		expect(joinButtons(renderCouncil({ seat: RAVI, copyOf: SOL }))).toBe(2);
+		for (const gone of ['may join', 'Their un-leveraged', 'You declined', 'already seated', 'is finalizing', 'is amending']) {
+			expect(t).not.toContain(gone);
 		}
 	});
 
-	it('addresses a watcher as no one: no second-person word', () => {
-		for (const seat of [RAVI, null]) {
-			expect(textOf(mirrorsOf(renderCouncil({ seat })).join(' '))).not.toMatch(/\byou(r)?\b/i);
-		}
-		// The whole page for the preparer too, but for the signatory's own prompt and the
-		// difficulty line, which are not about the join.
-		const t = textOf(renderCouncil({ seat: RAVI }));
-		expect(t).not.toContain('Leverage one asset to join the debate — it becomes a die you can use');
+	it('has no "End the debate" for the signatory while anyone has yet to decide', () => {
+		// ravi signs, and is not waited on until sol and mei have both decided: the copy is sol's.
+		expect(textOf(renderCouncil({ seat: RAVI, copyOf: SOL }))).not.toContain('End the debate');
+		// A watcher who is not the signatory sees none either.
+		expect(textOf(renderCouncil({ seat: MEI, council: [RAVI, MEI], copyOf: SOL }))).not.toContain('End the debate');
 	});
 
-	it('leaves the player who decides the live picker, with its buttons, and no mirror of their own', () => {
-		const body = renderCouncil({ seat: MEI, council: [RAVI], declined: [SOL] });
-		// sol has declined, so mei is the only one left: the live picker, not a mirror of it.
-		expect(mirrorsOf(body)).toHaveLength(0);
-		expect(body).toMatch(/<button[^>]*>\s*Join\s*<\/button>/);
-		expect(body).toMatch(/<button[^>]*>\s*Decline\s*<\/button>/);
-		expect(textOf(body)).toContain('you can use');
+	it('is the signatory\'s own screen once everyone has decided', () => {
+		const own = renderCouncil({ seat: RAVI, council: [RAVI, SOL], declined: [MEI] });
+		expect(textOf(own)).toContain('End the debate');
+		expect(renderCouncil({ seat: SOL, council: [RAVI, SOL], declined: [MEI], copyOf: RAVI })).toBe(own);
 	});
 
-	it('does not draw a decider\'s own picker twice, nor a co-decider\'s to someone who still has to decide', () => {
-		// sol and mei both owe a decision: each has the live picker and is given no mirror.
-		for (const seat of [SOL, MEI]) expect(mirrorsOf(renderCouncil({ seat }))).toHaveLength(0);
+	it('flips to the next decider when the first one decides', () => {
+		const before = renderCouncil({ seat: RAVI, copyOf: SOL });
+		const after = renderCouncil({ seat: RAVI, copyOf: MEI, council: [RAVI, SOL] });
+		expect(before).not.toBe(after);
+		expect(textOf(after)).toContain('Mei Ledger');
+		expect(after).toBe(renderCouncil({ seat: MEI, council: [RAVI, SOL] }));
 	});
 
-	it('shows a player who has decided, or who is already seated, the pickers still open', () => {
-		const sol = renderCouncil({ seat: SOL, council: [RAVI, SOL] });
-		expect(mirrorsOf(sol)).toHaveLength(1);
-		expect(textOf(mirrorsOf(sol)[0]!)).toContain('Mei Ledger');
-		const declined = renderCouncil({ seat: SOL, declined: [SOL] });
-		expect(mirrorsOf(declined)).toHaveLength(1);
-		expect(textOf(declined)).toContain('You declined to join the council.');
+	it('is the preparer\'s screen before the debate opens, with no word about who may join', () => {
+		const own = renderCouncil({ seat: RAVI, debateStarted: false });
+		const copy = renderCouncil({ seat: SOL, debateStarted: false, copyOf: RAVI });
+		expect(copy).toBe(own);
+		expect(textOf(copy)).toContain('Open the debate');
+		expect(textOf(copy)).not.toContain('once ravi has stated the decree');
 	});
 
-	it('is gone once nobody is left to decide', () => {
-		for (const seat of [RAVI, SOL, MEI]) {
-			const body = renderCouncil({ seat, council: [RAVI, SOL], declined: [MEI] });
-			expect(body).not.toMatch(MIRROR);
-		}
+	it('says when the actor has nothing to leverage, so can only decline, as their own screen does', () => {
+		const t = textOf(renderCouncil({ seat: RAVI, copyOf: MEI, assets: ASSETS.filter(a => a.owner_id !== MEI) }));
+		expect(t).toContain('You have no un-leveraged assets to offer');
 	});
 
 	it('is gone once the roll is called', () => {
-		expect(renderCouncil({ seat: RAVI, rolling: true })).not.toMatch(MIRROR);
+		expect(textOf(renderCouncil({ seat: RAVI, rolling: true, copyOf: SOL }))).not.toContain('Join the council');
 	});
 
-	// The game waits on one step at a time (RULINGS, Propose Decree): the preparer states
-	// the decree first, so no joiner's step is open, or drawn, before the debate is.
-	it('is not there before the debate opens: joining waits for the stated decree', () => {
-		expect(mirrorsOf(renderCouncil({ seat: RAVI, debateStarted: false }))).toHaveLength(0);
-		const joiner = renderCouncil({ seat: SOL, debateStarted: false });
-		expect(textOf(joiner)).not.toContain('Decline');
-		expect(textOf(joiner)).toContain('once ravi has stated the decree');
-	});
-
-	it('says when a player has nothing to leverage, so can only decline', () => {
-		const t = textOf(renderCouncil({ seat: RAVI, assets: ASSETS.filter(a => a.owner_id !== MEI) }));
-		expect(t).toContain('mei has no un-leveraged assets to offer, so can only decline.');
-	});
-
-	it('shows two watchers the same page: nothing in it is per viewer', () => {
-		const a = mirrorsOf(renderCouncil({ seat: RAVI, council: [RAVI, SOL], declined: [] }));
-		const b = mirrorsOf(renderCouncil({ seat: SOL, council: [RAVI, SOL], declined: [] }));
-		expect(a).toEqual(b);
-	});
-
-	it('leaves the amendment and the addendum as lines: no mirror of a text step', () => {
-		const pd = {
+	it('shows the amender\'s screen on a mar, and the addendum actor\'s after it', () => {
+		const pd = (extra: Record<string, unknown>) => ({
 			signatory_id: RAVI, signatory_player_ids: [RAVI, SOL, MEI], outcome: 'mar', law_text: 'No private armies.',
-			amendment_order: [SOL, MEI], amended_by: [],
+			amendment_order: [SOL, MEI], ...extra,
+		});
+		const draw = (pdv: object, seat: number, copyOf?: number) => {
+			const plan = { id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: RAVI,
+				preparation_notes: 'x', resolution_data: JSON.stringify({ propose_decree: pdv }) };
+			const ctx = {
+				gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: ASSETS as never,
+				players: [{ id: RAVI, display_name: 'ravi' }, { id: SOL, display_name: 'sol' }, { id: MEI, display_name: 'mei' }] as never,
+				rankings: [] as never, currentPlayerID: seat, focusPlayerID: null, isFocusPlayer: false,
+				rollActive: false, rollOutcome: 'mar', activeRoll: null as never,
+				onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
+				readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			} as PlanContext;
+			return render(ProposeDecreePanel, {
+				props: { ctx: copyContext(ctx, copyOf ?? null), plan: plan as never, mode: 'resolve' },
+			}).body;
 		};
-		const plan = { id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: RAVI,
-			preparation_notes: 'x', resolution_data: JSON.stringify({ propose_decree: pd }) };
-		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: ASSETS as never,
-			players: [{ id: RAVI, display_name: 'ravi' }, { id: SOL, display_name: 'sol' }, { id: MEI, display_name: 'mei' }] as never,
-			rankings: [] as never, currentPlayerID: RAVI, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: 'mar', activeRoll: null as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
-		} as PlanContext;
-		const body = render(ProposeDecreePanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
-		expect(body).not.toMatch(MIRROR);
-		expect(body).not.toContain('<textarea');
-		expect(textOf(body)).toContain('The council is amending the law (2 to go).');
+		// sol amends first: ravi's copy is sol's screen, with its textarea and both buttons.
+		const amend = draw(pd({ amended_by: [] }), RAVI, SOL);
+		expect(amend).toBe(draw(pd({ amended_by: [] }), SOL));
+		expect(amend).toContain('<textarea');
+		expect(textOf(amend)).toContain('Submit amendment');
+		expect(textOf(amend)).not.toContain('The council is amending');
+		// Amendments done: the signatory's addendum.
+		const addendum = draw(pd({ amended_by: [SOL, MEI] }), MEI, RAVI);
+		expect(addendum).toBe(draw(pd({ amended_by: [SOL, MEI] }), RAVI));
+		expect(textOf(addendum)).toContain('Place addendum');
 	});
 });

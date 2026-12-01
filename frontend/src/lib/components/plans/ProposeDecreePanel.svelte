@@ -25,7 +25,7 @@
   make the resource asset is created at that same enactment step.
 
   This panel is the frame. Each step's UI lives in `decree/`: PrepForm, CouncilRoster,
-  OpenDebate, JoinCouncil (and PendingDeciders, what everyone else sees meanwhile), CallRoll,
+  OpenDebate, JoinCouncil, CallRoll,
   Amend, Addendum and Enact. The frame picks the open step, works out the facts several steps
   read (`decreeScene`, handed to each), and keeps the error line ResolvingCard draws; each
   step owns the text or picks it types, which are on screen for the whole of the step's life.
@@ -41,12 +41,12 @@
 	import { DECREE_BUFFET } from '$lib/plans/buffets';
 	import QuotedText from './shared/QuotedText.svelte';
 
-	import type { PlanPanelProps } from './types';
+	import { viewerOf, type PlanPanelProps } from './types';
+	import OwnSettled from './shared/OwnSettled.svelte';
 	import PrepForm from './decree/PrepForm.svelte';
 	import CouncilRoster from './decree/CouncilRoster.svelte';
 	import OpenDebate from './decree/OpenDebate.svelte';
 	import JoinCouncil from './decree/JoinCouncil.svelte';
-	import PendingDeciders from './decree/PendingDeciders.svelte';
 	import CallRoll from './decree/CallRoll.svelte';
 	import Amend from './decree/Amend.svelte';
 	import Addendum from './decree/Addendum.svelte';
@@ -101,17 +101,17 @@
 			<!-- Join / decline — once the debate is open, never before: the game waits on one
 			     step at a time, and a joiner leverages for or against the final text, so the
 			     preparer states the decree first (RULINGS, Propose Decree; book p.47). The
-			     server refuses an earlier join (pdDebateNotOpenMsg). -->
-			{#if scene.debateStarted}
-				{#if scene.canDecide}
-					<JoinCouncil {ctx} {plan} {scene} bind:error={resError} />
-				{:else}
-					<PendingDeciders {ctx} {scene} />
-				{/if}
-			{:else if scene.canDecide}
-				<p class="choices-note muted">
-					You may leverage an asset to join, or decline, once <PlayerName {players} id={plan.preparer_id} /> has stated the decree.
-				</p>
+			     server refuses an earlier join (pdDebateNotOpenMsg). One screen for whoever the
+			     game waits on: a deciding player's own, and a watcher's copy of the FIRST one
+			     owed (the panel is drawn as them, ctx.currentPlayerID), never one per decider
+			     (round 16). -->
+			{#if scene.debateStarted && scene.canDecide}
+				<JoinCouncil {ctx} {plan} {scene} bind:error={resError} />
+			{/if}
+			<!-- A joiner who has declined: their own part, settled, beside the copy of the next one (the
+			     roster says it publicly; this is the viewer's own line, as main had it). -->
+			{#if ctx.copy && scene.debateStarted && scene.declined.includes(viewerOf(ctx) ?? -1)}
+				<OwnSettled>You declined to join the council.</OwnSettled>
 			{/if}
 
 			<!-- Step 4: the signatory closes the debate (only once it's open and
