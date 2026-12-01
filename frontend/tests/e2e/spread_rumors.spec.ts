@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type APIRequestContext, type Browse
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
+import { playTurnScene } from './helpers/turn_scene';
 
 // Regression specs for what the 12-plan UX audit fixed in Spread Rumors:
 //
@@ -113,6 +114,7 @@ async function openTable(
 
 	// Prepare at row 1 (the plan lands at row 5), jump there and resolve. Advancing
 	// onto the row may already have kicked resolution off; either is fine.
+	await playTurnScene(alice.request, gameID);
 	const prep = await alice.request.post(`/api/tables/${gameID}/prepare-plan`, {
 		data: {
 			plan_type: 'spread_rumors',

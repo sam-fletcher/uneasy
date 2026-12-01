@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type APIRequestContext, type Browse
 import { cleanupGameAfterEach } from './helpers';
 import { E2E } from './baseUrl';
 import * as MD from './helpers/make_demands';
+import { playTurnScene } from './helpers/turn_scene';
 
 // The Re-aim panel (ReAimPanel.svelte) stands in for a plan's own panel while the
 // plan is paused because its prepare-time target is gone. Exchange Courtiers'
@@ -56,6 +57,7 @@ test('spread rumors: a rumor whose subject was destroyed pauses for the preparer
 	const { assets } = await api(alice, 'get', `/api/tables/${gameID}/assets`);
 	const artifact = (assets as { id: number; owner_id: number; asset_type: string; name: string }[])
 		.find(a => a.owner_id === ids.bob && a.asset_type === 'artifact')!;
+	await playTurnScene(alice, gameID);
 	const { plan } = await api(alice, 'post', `/api/tables/${gameID}/prepare-plan`, {
 		plan_type: 'spread_rumors', target_asset_id: artifact.id, preparation_notes: 'A debt was never paid.',
 	});

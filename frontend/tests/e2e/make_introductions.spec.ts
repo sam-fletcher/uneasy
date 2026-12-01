@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type APIRequestContext, type Page }
 import { cleanupGameAfterEach, expectHeading, expectWaitingOn, stepHeading } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { E2E } from './baseUrl';
+import { playTurnScene } from './helpers/turn_scene';
 
 // Regression specs for what the 12-plan UX audit fixed in Make Introductions:
 //
@@ -70,6 +71,7 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 		ids[n] = seed.players[i].id;
 	}
 
+	await playTurnScene(ctx.alice, gameID);
 	const mi = await api(ctx.alice, 'post', `/api/tables/${gameID}/prepare-plan`, {
 		plan_type: 'make_introductions', peer_count: peerCount, preparation_notes: 'Two useful people.',
 	});
@@ -78,6 +80,7 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 
 	let demandID = 0;
 	if (performSteps) {
+		await playTurnScene(ctx.bob, gameID);
 		const md = await api(ctx.bob, 'post', `/api/tables/${gameID}/prepare-plan`, {
 			plan_type: 'make_demands', target_plan_id: planID, preparation_notes: 'A demand.',
 		});

@@ -582,6 +582,7 @@ test('one demand per target: a second demand against the same plan is refused', 
 	// carol outranks bob in power, so the shield doesn't turn her away first.
 	const f = await H.seedMD({ target: 'seek_answers', power: [2, 1, 0] });
 	await H.prepareDemand(f);
+	await H.runScene(f, 'carol');
 	const res = await f.api.carol.post(`/api/tables/${f.gameID}/prepare-plan`, {
 		data: { plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: 'Me too.' },
 	});

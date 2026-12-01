@@ -589,6 +589,11 @@ A few things it encodes so you don't rediscover them:
   focus player may prepare. That is why Make Demands takes two turns: one
   player lays down a target plan (handing focus on), the next demands it. A
   raw `advance-row` does *not* rotate focus.
+- **Each preparer plays a placeholder scene first.** The server opens
+  `prepare-plan` and `refresh-assets` only once the turn's scene is over, as in
+  play, so the tool sets and ends one scene per preparer before it prepares.
+  Any script of your own that prepares from a fresh seed must do the same (POST
+  `/scenes`, then `/end-scene`).
 - Exchange Courtiers needs **both** `target_player_id` and `target_asset_id`.
 - A dev-seeded retinue holds exactly one peer — the main character — so
   peer-targeting plans trip the MC-replacement gate unless you add one. The

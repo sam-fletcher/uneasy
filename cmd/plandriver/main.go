@@ -235,6 +235,9 @@ func preparePlan(
 		var resp struct {
 			Plan plan `json:"plan"`
 		}
+		if err := playTurnScene(clients[names[0]], gameID); err != nil {
+			return "", nil, plan{}, err
+		}
 		if err := clients[names[0]].post(
 			fmt.Sprintf("/api/tables/%d/prepare-plan", gameID), map[string]any{
 				"plan_type": "seek_answers", "preparation_notes": "A quiet inquiry.",
@@ -260,6 +263,9 @@ func preparePlan(
 	}
 
 	preparer := clients[names[preparerIdx]]
+	if err := playTurnScene(preparer, gameID); err != nil {
+		return "", nil, plan{}, err
+	}
 	var prepared struct {
 		Plan plan `json:"plan"`
 	}
@@ -268,6 +274,21 @@ func preparePlan(
 		return "", nil, plan{}, err
 	}
 	return names[preparerIdx], preparer, prepared.Plan, nil
+}
+
+// playTurnScene sets and ends the focus player's scene for the row.
+//
+// The table opens prepare-plan only once the turn's scene is over (the row state
+// is post_scene_action), as it does in play, so a game seeded straight onto a row
+// has to run one first. The scene is a placeholder: nobody reads it, it only moves
+// the turn on to the step the driver came for.
+func playTurnScene(focus *client, gameID int64) error {
+	if err := focus.post(fmt.Sprintf("/api/tables/%d/scenes", gameID), map[string]any{
+		"location_custom": "The Orangery", "time_elapsed": "days", "present_peer_ids": []int64{},
+	}, nil); err != nil {
+		return err
+	}
+	return focus.post(fmt.Sprintf("/api/tables/%d/end-scene", gameID), nil, nil)
 }
 
 func cmdForce(args []string) error {
