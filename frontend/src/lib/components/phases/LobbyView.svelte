@@ -301,11 +301,9 @@
 					</p>
 				{:else if pushState === 'denied'}
 					<div role="status">
-						<p class="muted-text">
-							Your browser has notifications blocked for this site. That's a browser
-							setting, so we can't ask again from here — but you can undo it:
-						</p>
-						<PushBlockedHelp />
+						<PushBlockedHelp
+							lead="Your browser has notifications blocked for this site. That's a browser setting, so we can't ask again from here — but you can undo it:"
+						/>
 					</div>
 				{:else}
 					<p class="muted-text">

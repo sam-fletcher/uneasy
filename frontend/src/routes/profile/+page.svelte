@@ -425,11 +425,9 @@
 					<span class="muted-text small">Add Uneasy to your Home Screen (Share → Add to Home Screen) to enable push on iPhone/iPad.</span>
 				{:else if pushState === 'denied'}
 					<div class="push-blocked-row">
-						<span class="muted-text small">
-							Blocked by your browser. We can't ask again from here — this switch only
-							exists in your browser's own settings:
-						</span>
-						<PushBlockedHelp />
+						<PushBlockedHelp
+							lead="Blocked by your browser. We can't ask again from here — this switch only exists in your browser's own settings:"
+						/>
 					</div>
 				{:else}
 					<span>Push notifications: {pushState === 'on' ? 'On' : 'Off'}</span>
