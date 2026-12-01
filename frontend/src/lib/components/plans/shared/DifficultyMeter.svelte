@@ -10,11 +10,15 @@
   read-only, so every player sees the same meter.
 -->
 <script lang="ts">
+	import type { Player } from '$lib/api';
+	import SlotText from '$lib/components/shared/SlotText.svelte';
+
 	let {
 		value,
 		floor,
 		max = 6,
 		reason = '',
+		players = [],
 		nextLabel = '',
 		headline = 'Difficulty',
 		lowLabel = 'easy',
@@ -23,7 +27,10 @@
 		value: number;
 		floor: number;
 		max?: number;
+		/** Slot text (lib/slotText.ts): a `{p12}` in it is drawn as that player, in their colour. */
 		reason?: string;
+		/** Who the slots in `reason` name. */
+		players?: Player[];
 		nextLabel?: string;
 		headline?: string;
 		lowLabel?: string;
@@ -47,7 +54,7 @@
 		<span class="meter-label">{headline}</span>
 		<span class="meter-value">{value}</span>
 	</div>
-	{#if reason}<p class="meter-reason">{reason}</p>{/if}
+	{#if reason}<p class="meter-reason"><SlotText text={reason} {players} /></p>{/if}
 
 	<div class="meter-bar" role="img" aria-label={`${headline} ${value} of ${max}`}>
 		{#each segments as seg (seg.n)}

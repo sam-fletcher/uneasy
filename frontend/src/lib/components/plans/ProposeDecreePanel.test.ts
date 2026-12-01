@@ -12,7 +12,7 @@ import { MIRROR, mirrorsOf } from './mirrorMatchers';
 const PREPARER = 1;
 const OTHER = 2;
 const BYSTANDER = 3;
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed'; outcome?: 'make' | 'mar' | null }): string {
 	const pd: Record<string, unknown> = {

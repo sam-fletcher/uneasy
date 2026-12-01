@@ -16,7 +16,7 @@ afterAll(() => { vi.unstubAllGlobals(); });
 const CHALLENGER = 1;
 const CHALLENGED = 2;
 const BYSTANDER = 3;
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 const PEERS = [
 	{ id: 11, owner_id: CHALLENGER, asset_type: 'peer', name: 'Ser Ott', is_main_character: true, is_destroyed: false },

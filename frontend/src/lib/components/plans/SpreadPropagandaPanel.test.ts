@@ -67,7 +67,7 @@ describe('Spread Propaganda mar option labels', () => {
 const OTHER = 2;
 const BYSTANDER = 3;
 const plainText = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const peer = (id: number, owner: number, name: string) => ({
 	id, name, owner_id: owner, asset_type: 'peer', is_destroyed: false, is_main_character: false, is_leveraged: false,
 	secret_count: 2,
