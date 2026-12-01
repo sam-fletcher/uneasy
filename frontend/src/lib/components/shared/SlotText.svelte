@@ -12,25 +12,28 @@
 
   The name is drawn like any name in a sentence (the style guide's "Inline text"):
   in the player's colour, no shape, and the control's colour inside a button or chip.
-  `{p12}` is player 12, for a builder that takes a `nameOf(id)` (slotText.ts). A `{…}`
-  that is neither is left as written, and a slot whose id is null reads as an unknown
-  player.
+  `{p12}` is player 12, for a builder that takes a `nameOf(id)` (slotText.ts), and `{a7}`
+  is asset 7, drawn italic (pass `assets`). A `{…}` that is none of these is left as
+  written, and a slot whose id is null reads as an unknown player.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
+	import type { Asset, Player } from '$lib/api';
+	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { splitSlots } from '$lib/slotText';
 
 	interface Props {
 		text: string;
 		players: Player[];
+		/** Who the `{a7}` asset slots name. */
+		assets?: Pick<Asset, 'id' | 'name'>[];
 		/** Slot name → the player who fills it. `{p12}` slots need no entry. */
 		ids?: Record<string, number | null>;
 	}
 
-	const { text, players, ids = {} }: Props = $props();
+	const { text, players, assets = [], ids = {} }: Props = $props();
 
 	const parts = $derived(splitSlots(text, ids));
 </script>
 
-{#each parts as part}{#if 'text' in part}{part.text}{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}
+{#each parts as part}{#if 'text' in part}{part.text}{:else if 'assetID' in part}<AssetName {assets} id={part.assetID} />{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}
