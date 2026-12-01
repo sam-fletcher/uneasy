@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import '$lib/components/shared/chip.css';
-	import type { Player } from '$lib/api';
+	import type { Asset, Player } from '$lib/api';
 	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 
@@ -41,7 +41,7 @@
 		open?: boolean;
 		/** For tabs whose text has `{name}` slots (buffets.ts): who fills each, so the
 		 *  names are drawn by <PlayerName>. Without it the text is shown as written. */
-		slots?: { players: Player[]; ids: Record<string, number | null> };
+		slots?: { players: Player[]; assets?: Pick<Asset, 'id' | 'name'>[]; ids?: Record<string, number | null> };
 	} = $props();
 
 	// One per mounted Buffet: a table can show two (Exchange Courtiers), and the
@@ -54,7 +54,7 @@
 </script>
 
 {#snippet words(text: string)}
-	{#if slots}<SlotText {text} players={slots.players} ids={slots.ids} />{:else}{text}{/if}
+	{#if slots}<SlotText {text} players={slots.players} assets={slots.assets} ids={slots.ids} />{:else}{text}{/if}
 {/snippet}
 
 <div class="choices-section buffet">
@@ -77,7 +77,7 @@
 					{/if}
 					<ul class="buffet-list">
 						{#each current.opts as o (o.key)}
-							<li>{o.label}{#if o.desc}{' '}<span class="muted">{@render words(o.desc)}</span>{/if}</li>
+							<li>{@render words(o.label)}{#if o.desc}{' '}<span class="muted">{@render words(o.desc)}</span>{/if}</li>
 						{/each}
 					</ul>
 				{/if}

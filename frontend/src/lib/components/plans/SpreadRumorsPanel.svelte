@@ -116,7 +116,7 @@
 			<PlanDifficulty {plan} {ctx} />
 		{/if}
 		{#if !choicesDone}
-			<Buffet tabs={scene.buffet} />
+			<Buffet tabs={scene.buffet} slots={{ players, assets }} />
 		{/if}
 		<!-- The rumor is the text this step is about, so it is centred under a small label
 		     (Round 6); what it is about is in the preparation line above. Before the

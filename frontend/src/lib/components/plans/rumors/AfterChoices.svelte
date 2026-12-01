@@ -12,6 +12,7 @@
   picker area; only the actor works the pickers.
 -->
 <script lang="ts">
+	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import {
 		completePlan, breakTarget, hideSource, forfeitSpreadRumorsStep,
@@ -22,7 +23,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '$lib/assetRisk';
-	import { parseResolutionData, playerName } from '../shared';
+	import { parseResolutionData } from '../shared';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 	import { countIn, LAST_STEP_TEXT as lastText, type RumorScene } from './shared';
@@ -134,18 +135,20 @@
 	}
 </script>
 
+{#snippet hideLabel()}{#if isActor && !standingIn}Hide on one of your assets{:else}Hide on one of <PlayerName {players} id={scene.shelterID} />'s assets{/if}{/snippet}
+
 <div class="complete-section">
 	<!-- Committed state (Tier-1, ADR-006): the picked options and what each
 	     step actually did, at full opacity for EVERY viewer, outside the
 	     greyed picker area. -->
-	<ChoicesApplied choices={existingChoices} options={scene.options} />
+	<ChoicesApplied choices={existingChoices} options={scene.options} {players} assets={ctx.assets} />
 	<ResolvedSoFar {ctx} {plan} {scene} />
 
 	<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!isActor} disabled={!isActor}>
 
 	{#if btRemaining > 0}
 		<div class="plan-form">
-			<p class="choices-header">{scene.mar ? `Break ${scene.mcName}` : 'Break the target asset'}</p>
+			<p class="choices-header">{#if scene.mar}Break <AssetName name={scene.mcName} />{:else}Break the target asset{/if}</p>
 			<p class="choices-note">{btRemaining} remaining.</p>
 			<CardPicker
 				label="Marginalium to tear"
@@ -192,7 +195,7 @@
 					the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor.
 				{:else if isActor}
 					An asset of your choice will hide the Secret that you spread the rumor.
-				{:else if scene.shelterName !== scene.actorName}
+				{:else if scene.shelterID !== scene.actorID}
 					<PlayerName {players} id={scene.actorID} />, the Make Demands winner, chooses which of <PlayerName {players} id={scene.shelterID} />'s assets
 					hides the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor — their character stays
 					unnamed at court, but the table sees it.
@@ -202,7 +205,7 @@
 				{/if}
 			</p>
 			<CardPicker
-				label={isActor && !standingIn ? 'Hide on one of your assets' : `Hide on one of ${playerName(players, scene.shelterID)}'s assets`}
+				label={hideLabel}
 				items={hsAssetOptions}
 				{players}
 				readOnly={!isActor}

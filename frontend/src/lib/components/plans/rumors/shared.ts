@@ -12,10 +12,13 @@
 import type { Plan } from '$lib/api';
 import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
 import type { SpreadRumorsResolutionData } from '$lib/plans/resolutionData/spread_rumors';
-import { breakableAssets, breaksAvailable, playerName, resolutionActorID } from '../shared';
+import { assetSlot, playerSlot } from '$lib/slotText';
+import { breakableAssets, breaksAvailable, resolutionActorID } from '../shared';
 import type { PlanContext } from '../types';
 
 export interface RumorOption {
+	/** Slot text (lib/slotText.ts): the names in `label` and `summary` are `{p12}` / `{a7}` slots,
+	 *  drawn by <SlotText> in their colours; `plainSlots` gives the plain words for an aria-label. */
 	key: string;
 	label: string;
 	/** Viewer-neutral wording where `label` speaks to the picker ("Hide yourself…"). */
@@ -28,12 +31,16 @@ export interface RumorOption {
  * it carries the whole sentence. The labels read for the branch in play: on a
  * mar every option is aimed at the preparer's main character and the preparer's
  * assets, not at the rumor's original subject.
+ *
+ * The names are slots, not strings, so the panels can draw them in their colours: `mc` is the
+ * asset slot of the main character (or plain words when there is none), `preparer` and
+ * `targetOwner` are player slots.
  */
 function rumorOptions(
 	mar: boolean,
 	names: { mc: string; preparer: string; targetOwner: string },
 ): RumorOption[] {
-	const mc = mar ? names.mc : '';
+	const mc = names.mc;
 	return [
 		{ key: 'break_target', label: mar
 			? `Break ${mc} — tear one of its marginalia`
@@ -50,7 +57,7 @@ function rumorOptions(
 }
 
 export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsResolutionData) {
-	const { assets, players, currentPlayerID, plans, rollOutcome } = ctx;
+	const { assets, currentPlayerID, plans, rollOutcome } = ctx;
 	const mar = rollOutcome === 'mar';
 
 	// The preparer resolves their own plan; the perform_steps demand winner may
@@ -78,6 +85,7 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 		? assets.find(a => a.id === srData.counter_target_asset_id) ?? null
 		: liveMainCharacter;
 	const mcName = mcAsset?.name ?? 'their main character';
+	const mcSlot = mcAsset ? assetSlot(mcAsset.id) : mcName;
 
 	// ── Actor routing ────────────────────────────────────────────────────────
 	// On make the preparer drives the picker and sub-flows. On mar the
@@ -95,11 +103,9 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 	const actorID = mar && targetAssetOwnerID != null
 		? targetAssetOwnerID
 		: resolutionActorID(plan, plans);
-	const actorName = playerName(players, actorID);
 	// Whose assets shelter the secret: the preparer's on a make (whoever is acting),
 	// the counter-rumor's author on a mar.
 	const shelterID = mar ? actorID : plan.preparer_id;
-	const shelterName = playerName(players, shelterID);
 
 	// ── Break target ─────────────────────────────────────────────────────────
 	// Candidate assets for the break-target picker.
@@ -122,9 +128,9 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 
 	// ── The options, as this viewer's branch calls them ──────────────────────
 	const optionsFor = (forMar: boolean) => rumorOptions(forMar, {
-		mc: mcName,
-		preparer: playerName(players, plan.preparer_id),
-		targetOwner: playerName(players, targetAssetOwnerID),
+		mc: mcSlot,
+		preparer: playerSlot(plan.preparer_id),
+		targetOwner: targetAssetOwnerID != null ? playerSlot(targetAssetOwnerID) : 'the asset’s owner',
 	});
 	const options = optionsFor(mar);
 
@@ -144,7 +150,7 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 	return {
 		srData, mar, isPreparer, isActor,
 		targetAsset, targetAssetOwnerID, mcAsset, mcName,
-		actorID, actorName, shelterID, shelterName,
+		actorID, shelterID,
 		btMarginaliaAssets, btMarginaliaCap,
 		options, buffet,
 	};
