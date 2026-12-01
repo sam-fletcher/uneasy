@@ -47,7 +47,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -57,7 +56,6 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
-	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -219,48 +217,6 @@ func (pduelHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, resData *ResolutionDa
 	return resData.Duel != nil && resData.Duel.Phase == duelPhaseDone
 }
 
-// settleDuelClaimsAfterDestroy re-checks every duel still waiting on a claim
-// when a staked asset is destroyed. The claim's UI only offers a decision while
-// one exists (a pick smaller than the pile, or a mar with something to take or
-// spare), so a destruction that leaves none — the loser's last stake, or a make
-// whose surviving stakes now fit the budget — would leave the duel in 'roll'
-// with the bar naming a player who has no button. Nothing else would ever
-// apply the claim: the auto-apply only runs when the roll lands. So settle it
-// here, through the same path the roll uses; ApplyChoice is a no-op while a real
-// decision remains, so a destruction that leaves one changes nothing.
-//
-// Best effort: the destruction already happened and is logged, so a failure
-// here is logged rather than failing the break that caused it.
-func settleDuelClaimsAfterDestroy(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, assetID int64,
-) {
-	logger := slog.Default()
-	plans, err := q.ListResolvingDuelPlansStakingAsset(ctx, assetID)
-	if err != nil {
-		logger.ErrorContext(
-			ctx,
-			"duel: could not list duels staking a destroyed asset",
-			"asset_id",
-			assetID,
-			"error",
-			err,
-		)
-		return
-	}
-	for _, p := range plans {
-		roll, err := q.GetDiceRollByPlanID(ctx, &p.ID)
-		if err != nil || roll.Outcome == nil {
-			continue // no final roll yet: the stakes are still being decided on
-		}
-		if err := applyAutoChoiceOnRoll(ctx, q, manager, &roll); err != nil {
-			logger.ErrorContext(ctx, "duel: could not settle the claim after a stake was destroyed",
-				"plan_id", p.ID, "asset_id", assetID, "error", err)
-			continue
-		}
-		broadcastRowState(ctx, q, manager, p.GameID)
-	}
-}
-
 // pduelSpare is the make-choice value by which the opponent spares the loser of
 // a mar duel instead of taking stakes. All or nothing: it is the only legal
 // choice that takes none, and it travels alone.
@@ -274,10 +230,15 @@ func pduelMarMayDecline(result string, claimable []int64) bool {
 }
 
 // pduelClaimable lists the loser's staked assets that can change hands. A stake
-// destroyed while the claim waited is gone from play and can't (takeAssetEffect
+// destroyed before the claim is made is gone from play and can't (takeAssetEffect
 // refuses it, after the leverage had applied), so it is neither claimable nor
-// counted; it is still leveraged, harmlessly. Only the loser's own stakes may be
-// claimed (the rules say "take a number of opponent's staked assets").
+// counted; it is still leveraged, harmlessly. This is a one-line net only: no
+// in-turn action can destroy a staked asset while a take waits (a war joins only
+// in the cost of battle, and a main character changes only in a scene or the plan
+// step; the out-of-turn ruling of 2026-11-30). Two direct-API routes, plan resolve
+// and pass-focus, are not yet gated by row state and can still reach a break; they
+// are tracked as a work item. Only the loser's own stakes may be claimed (the
+// rules say "take a number of opponent's staked assets").
 func pduelClaimable(
 	ctx context.Context, q *dbgen.Queries, stakes []dbgen.DuelStakedAsset, loserID int64,
 ) ([]int64, map[int64]bool) {

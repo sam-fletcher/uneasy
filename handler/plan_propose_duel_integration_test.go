@@ -506,11 +506,13 @@ func TestProposeDuelHTTP_Mar_TakeIsExactlyTheDifficulty(t *testing.T) {
 	require.False(t, ok, "a refused request posts nothing")
 }
 
-// TestProposeDuelHTTP_Mar_DestroyedStakeIsNotClaimable: a stake destroyed while
-// the claim waited can't change hands, so it neither counts toward the take nor
+// TestProposeDuelHTTP_Mar_DestroyedStakeIsNotClaimable: a stake destroyed before the
+// claim is made can't change hands, so it neither counts toward the take nor
 // breaks the claim half-applied (takeAssetEffect refused it only after every stake
-// had been leveraged). Play can destroy a stake mid-claim (any break, or a
-// main-character swap that destroys the old one), so the filter is live.
+// had been leveraged). This is a net: no in-turn action can destroy a staked asset
+// while a take waits (the out-of-turn ruling of 2026-11-30), so the destruction
+// here is set up directly in the test. Two direct-API routes are not yet gated and
+// are tracked as a work item.
 func TestProposeDuelHTTP_Mar_DestroyedStakeIsNotClaimable(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()
@@ -533,110 +535,6 @@ func TestProposeDuelHTTP_Mar_DestroyedStakeIsNotClaimable(t *testing.T) {
 	got, err := h.q.GetAssetByID(context.Background(), prepA)
 	require.NoError(t, err)
 	require.Equal(t, h.tg.Players[targIdx].ID, got.OwnerID)
-}
-
-// duelDestroyStake destroys a staked asset through the same helper every break
-// goes through (breakAsset → emitAssetDestruction), so the test drives the real
-// hook rather than flipping the row.
-func duelDestroyStake(t *testing.T, h *planLifecycle, ownerIdx int, assetID int64) {
-	t.Helper()
-	a, err := h.q.GetAssetByID(context.Background(), assetID)
-	require.NoError(t, err)
-	destroyed, err := breakAsset(context.Background(), h.q, h.manager, &a, nil, h.tg.Players[ownerIdx].ID)
-	require.NoError(t, err)
-	require.True(t, destroyed)
-}
-
-// seedMakeWithPileOfThree runs a duel to a make of result 2 against a target who
-// staked three (the target sits at rank 4, so difficulty 2 and room for three):
-// the budget is smaller than the pile, so the preparer owes a real pick.
-func seedMakeWithPileOfThree(
-	t *testing.T, h *planLifecycle, targIdx int, prepStake int64, pile []int64,
-) (planID int64, prepIdx int) {
-	t.Helper()
-	planID, prepIdx = seedDuelToBoutsRanked(t, h, targIdx, []int64{prepStake}, pile, 4)
-	pinDuelDice(t, h, planID, prepIdx, targIdx, preparerSweepsPrep, preparerSweepsTarg)
-	runDuelBouts(t, h, planID, prepIdx, targIdx)
-	return planID, prepIdx
-}
-
-// TestProposeDuelHTTP_Mar_AllStakesDestroyedSettlesItself: the preparer's only
-// stake is destroyed (a main-character swap, say) while the mar waits for the
-// opponent. Nothing is left to take or spare, so the UI shows no button, and the
-// server must settle the claim itself or the duel freezes in 'roll' with the bar
-// naming a player who has nothing to press. Destroying the stake settles it.
-func TestProposeDuelHTTP_Mar_AllStakesDestroyedSettlesItself(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	prepIdx0 := h.focusPlayerIdx()
-	targIdx := (prepIdx0 + 1) % 5
-
-	prepPeer := h.seedPeer(prepIdx0, "Preparer stake")
-	targPeer := h.seedPeer(targIdx, "Target stake")
-	planID, _ := seedDuelToRollPinned(t, h, targIdx,
-		[]int64{prepPeer}, []int64{targPeer}, targetSweepsPrep, targetSweepsTarg)
-	status, _ := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolving, status, "the mar waits on the opponent")
-
-	duelDestroyStake(t, h, prepIdx0, prepPeer)
-
-	status, result := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolved, status, "no stake left: nothing to decide, so the duel settles itself")
-	require.Equal(t, "mar", result)
-	got, err := h.q.GetAssetByID(context.Background(), targPeer)
-	require.NoError(t, err)
-	assert.True(t, got.IsLeveraged, "the surviving stake is still leveraged")
-	_, ok := duelPostWith(duelSystemPosts(t, h.q, h.tg.Game.ID), "won the duel")
-	assert.True(t, ok, "the settlement is posted")
-}
-
-// TestProposeDuelHTTP_Make_AllStakesDestroyedSettlesItself: a make whose budget (2)
-// is smaller than the pile (3) waits for the preparer to pick. If every stake is
-// destroyed there is no pick left, and the duel must settle itself.
-func TestProposeDuelHTTP_Make_AllStakesDestroyedSettlesItself(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	prepIdx0 := h.focusPlayerIdx()
-	targIdx := (prepIdx0 + 1) % 5
-
-	prepPeer := h.seedPeer(prepIdx0, "Preparer stake")
-	pile := []int64{h.seedPeer(targIdx, "T1"), h.seedPeer(targIdx, "T2"), h.seedPeer(targIdx, "T3")}
-	planID, _ := seedMakeWithPileOfThree(t, h, targIdx, prepPeer, pile)
-	status, _ := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolving, status, "budget 2 < pile 3: the preparer must pick")
-
-	for _, id := range pile {
-		duelDestroyStake(t, h, targIdx, id)
-	}
-
-	status, result := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolved, status, "no stake left to pick: the duel settles itself")
-	require.Equal(t, "make", result)
-}
-
-// TestProposeDuelHTTP_Make_OneStakeDestroyedLeavesNoChoice: the same make with one
-// of three stakes destroyed. The two survivors fit the budget (2), so the one legal
-// answer is "take both" and the server applies it; leaving it to the client would
-// freeze, because the picker no longer offers a choice.
-func TestProposeDuelHTTP_Make_OneStakeDestroyedLeavesNoChoice(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	prepIdx0 := h.focusPlayerIdx()
-	targIdx := (prepIdx0 + 1) % 5
-
-	prepPeer := h.seedPeer(prepIdx0, "Preparer stake")
-	pile := []int64{h.seedPeer(targIdx, "T1"), h.seedPeer(targIdx, "T2"), h.seedPeer(targIdx, "T3")}
-	planID, prepIdx := seedMakeWithPileOfThree(t, h, targIdx, prepPeer, pile)
-	status, _ := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolving, status, "budget 2 < pile 3: the preparer must pick")
-
-	duelDestroyStake(t, h, targIdx, pile[0])
-
-	status, result := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolved, status)
-	require.Equal(t, "make", result)
-	for _, id := range pile[1:] {
-		a, err := h.q.GetAssetByID(context.Background(), id)
-		require.NoError(t, err)
-		assert.Equal(t, h.tg.Players[prepIdx].ID, a.OwnerID, "the survivors change hands")
-	}
 }
 
 // TestProposeDuelHTTP_FinalRollAutoResolves: the duel's final roll has no
