@@ -7,7 +7,7 @@
   column (Chat is docked on the right and needs none). From three columns up
   there are none: every pane is on screen.
 
-  Each tab carries its pane's marks (PaneMarks), and the chosen one wears the
+  Each tab carries its pane's mark on its label's corner (PaneMarks), and the chosen one wears the
   "you" gold: a line along its top and gold text. The bar stays on the bottom edge
   at every width, so it doesn't move when a tablet is turned.
 -->
@@ -36,8 +36,10 @@
 			aria-current={pane === current ? 'page' : undefined}
 			onclick={() => onSelect(pane)}
 		>
-			<span>{PANE_LABEL[pane]}</span>
-			<PaneMarks {pane} marked={marks[pane]} />
+			<span class="pane-label">
+				{PANE_LABEL[pane]}
+				<PaneMarks {pane} marked={marks[pane]} />
+			</span>
 		</button>
 	{/each}
 </nav>
@@ -69,6 +71,10 @@
 		color: var(--color-text-secondary);
 		cursor: pointer;
 	}
+
+	/* The marks sit on the label's own corner (CornerMark), so they take no
+	   width from the tab. */
+	.pane-label { position: relative; }
 
 	/* The line is an inset shadow, so choosing a tab never moves the bar's
 	   own 1px rule or the text below it. */

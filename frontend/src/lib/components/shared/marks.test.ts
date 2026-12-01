@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import BarbuteMark from './BarbuteMark.svelte';
 import ClockMark from './ClockMark.svelte';
 import DieMark from './DieMark.svelte';
+import CornerMark from './CornerMark.svelte';
 import NewDot from './NewDot.svelte';
 import PlayerShape from './PlayerShape.svelte';
 import LogMark from '../LogMark.svelte';
@@ -91,6 +92,29 @@ describe('NewDot', () => {
 		expect(html(NewDot)).toContain('aria-label="new"');
 		expect(html(NewDot, { label: 'new law' })).toContain('aria-label="new law"');
 		expect(html(NewDot)).toContain('role="img"');
+	});
+
+	it('is inline by default and lays itself on the corner when asked', () => {
+		expect(html(NewDot)).toContain('class="new-dot');
+		expect(html(NewDot)).not.toContain('corner-mark');
+		const corner = html(NewDot, { corner: true, label: 'new messages' });
+		expect(corner).toContain('class="corner-mark');
+		expect(corner).toContain('data-tone="new"');
+		expect(corner).toContain('aria-label="new messages"');
+	});
+});
+
+describe('CornerMark', () => {
+	it('is the red badge for "act" and the blue dot for "new", one drawing', () => {
+		expect(html(CornerMark, { tone: 'act' })).toContain('data-tone="act"');
+		expect(html(CornerMark, { tone: 'new' })).toContain('data-tone="new"');
+	});
+
+	it('is decoration unless it is given words', () => {
+		expect(html(CornerMark, { tone: 'act' })).toContain('aria-hidden="true"');
+		const said = html(CornerMark, { tone: 'act', label: 'your move' });
+		expect(said).toContain('aria-label="your move"');
+		expect(said).toContain('role="img"');
 	});
 });
 

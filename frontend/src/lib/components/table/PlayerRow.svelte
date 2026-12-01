@@ -7,11 +7,14 @@
 
       a clock       the game is waiting on this player. Bright gold on you,
                     secondary on everyone else.
-      a warning     one or more of this player's assets is one tear from
-                    destruction but still has an empty marginalia slot. No
-                    number: the count is in the retinue, where it can be acted on.
+      a red badge   on YOUR chip only, on its top-right corner: one or more of
+                    your assets is one tear from destruction but still has an
+                    empty marginalia slot (the door it opens is your retinue,
+                    where you fix it). Nobody else's chip carries one: a
+                    notification is about you, and an opponent can do nothing
+                    about it from here. No number: the count is in the retinue.
                     The page passes none once the game has ended: nothing can be
-                    broken after that, so the warning would point at nothing.
+                    broken after that, so the badge would point at nothing.
 
   The row spans the full width and never wraps: it scrolls sideways, with no
   scrollbar and a fade on whichever edge has more. At two and three columns
@@ -27,6 +30,7 @@
 	import { tick } from 'svelte';
 	import type { Player } from '$lib/api';
 	import ClockMark from '$lib/components/shared/ClockMark.svelte';
+	import CornerMark from '$lib/components/shared/CornerMark.svelte';
 
 	interface Props {
 		players: Player[];
@@ -84,7 +88,7 @@
 		{#each players as player (player.id)}
 			{@const isMe = player.id === currentPlayerID}
 			{@const waiting = waitingPlayerIDs.has(player.id)}
-			{@const atRisk = (atRiskByPlayer.get(player.id) ?? 0) > 0}
+			{@const atRisk = isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0}
 			<button
 				type="button"
 				class="chip compact row-chip"
@@ -98,12 +102,8 @@
 					<ClockMark tone={isMe ? 'you' : 'other'} />
 				{/if}
 				{#if atRisk}
-					<!-- A copy of the warning mark in Notice.svelte (same path), in the
-					     at-risk red. It stays a copy only until the marks in Notice
-					     become one shared component; this then imports that. -->
-					<svg class="risk" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M12 3.5L21.5 20H2.5zM12 10v4.5M12 17.5v0.01" />
-					</svg>
+					<!-- The chip's aria-label says it in words. -->
+					<CornerMark tone="act" />
 				{/if}
 			</button>
 		{/each}
@@ -159,6 +159,7 @@
 	/* chip.css gives the shape of a chip; the name inside is a fixed
 	   <PlayerName>, so it keeps the player's colour inside the chip. */
 	.row-chip {
+		position: relative;
 		flex: none;
 		gap: var(--space-2);
 	}
@@ -173,10 +174,5 @@
 	}
 	@media (min-width: 744px) {
 		.row-chip :global(.player-name-text) { max-width: 20ch; }
-	}
-
-	.risk {
-		flex: none;
-		color: var(--color-danger);
 	}
 </style>

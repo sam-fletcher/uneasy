@@ -1309,7 +1309,7 @@
 	   rule beside it: a line down the side would collide with a span's own rule.
 	   Same `auto 1fr auto` grid as plain rows, so toggling "hide bookkeeping"
 	   never reflows a row's shape, only its colour. The chat tab itself carries no
-	   gold for an important event, only the pale dot (Screen anatomy). */
+	   gold for an important event, only the blue dot (Screen anatomy). */
 	.log.important {
 		color: var(--color-accent);
 	}
