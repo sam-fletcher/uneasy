@@ -438,9 +438,13 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 			result["treaties"] = reads.treaties
 		}
 		if reads.seenOK {
-			result["laws_rumors_seen"] = map[string]int64{
-				"laws":   reads.seen.LawsSeenRev,
-				"rumors": reads.seen.RumorsSeenRev,
+			// "rankings" is the last rank update seen (null: none), the podium's
+			// dot (migration 064). An older client ignores it; a newer client on
+			// an older server finds it absent and shows no dot.
+			result["laws_rumors_seen"] = map[string]any{
+				"laws":     reads.seen.LawsSeenRev,
+				"rumors":   reads.seen.RumorsSeenRev,
+				"rankings": reads.seen.RankingsSeenUpdate,
 			}
 		}
 		if reads.rankingsOK {

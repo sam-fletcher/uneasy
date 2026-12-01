@@ -177,11 +177,15 @@ RETURNING *;
 -- ── "New" markers (migration 058) ────────────────────────────────────
 
 -- name: GetLawsRumorsSeen :one
--- The viewer's two markers. A player with no row reads 0 for both (everything
--- is new to them), which is why this joins from players rather than selecting
--- from the markers table: it always returns a row for a real player.
+-- The viewer's markers. A player with no row reads 0 for the two lists
+-- (everything is new to them), which is why this joins from players rather than
+-- selecting from the markers table: it always returns a row for a real player.
+-- rankings_seen_update (migration 064) rides along so /state needs no extra
+-- read; it stays NULL for a player who has seen no rank update, and means
+-- nothing to the two lists.
 SELECT COALESCE(s.laws_seen_rev, 0)::BIGINT   AS laws_seen_rev,
-       COALESCE(s.rumors_seen_rev, 0)::BIGINT AS rumors_seen_rev
+       COALESCE(s.rumors_seen_rev, 0)::BIGINT AS rumors_seen_rev,
+       s.rankings_seen_update                 AS rankings_seen_update
 FROM players p
 LEFT JOIN player_laws_rumors_seen s ON s.player_id = p.id
 WHERE p.id = $1;
@@ -221,3 +225,21 @@ VALUES (
 ON CONFLICT (player_id) DO UPDATE
   SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
 RETURNING rumors_seen_rev;
+
+-- name: MarkRankingsSeen :one
+-- Moves the viewer's rank-update marker forward to requested_update and returns
+-- the stored value (migration 064). Monotonic (GREATEST ignores the NULL of a
+-- player who has seen none, so any value beats it; a late or replayed request
+-- can't move it back) and clamped to latest_update (LEAST: a client can't mark an
+-- update that hasn't landed). latest_update comes from the game, derived in Go
+-- by latestRankingUpdate, never stored; the caller does not call this when no
+-- update has landed. Two devices racing end at the higher value in either order.
+INSERT INTO player_laws_rumors_seen (player_id, rankings_seen_update)
+VALUES (
+  sqlc.arg(player_id),
+  LEAST(sqlc.arg(requested_update)::SMALLINT, sqlc.arg(latest_update)::SMALLINT)
+)
+ON CONFLICT (player_id) DO UPDATE
+  SET rankings_seen_update = GREATEST(
+    player_laws_rumors_seen.rankings_seen_update, EXCLUDED.rankings_seen_update)
+RETURNING rankings_seen_update::SMALLINT AS rankings_seen_update;
