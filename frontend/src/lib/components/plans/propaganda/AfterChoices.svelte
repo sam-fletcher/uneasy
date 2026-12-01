@@ -53,7 +53,7 @@
 
 	<!-- The picks still owed. -->
 	{#if scene.marEffectsPending}
-		<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!scene.amChoiceActor} disabled={!scene.amChoiceActor}>
+		<fieldset class="resolve-mirror-wrap">
 			{#if scene.needsGivePeer}
 				<GivePeer {ctx} {plan} {scene} forfeit={forfeitStep} {forfeitBusy} bind:error />
 			{/if}

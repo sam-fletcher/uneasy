@@ -92,8 +92,7 @@
 	}
 </script>
 
-<fieldset class="resolve-mirror-wrap choices-section"
-	class:resolve-mirror={!isActor} disabled={!isActor}>
+<fieldset class="resolve-mirror-wrap choices-section">
 	<p class="choices-header">
 		<span class="outcome-{rollOutcome}">
 			{rollOutcome === 'make' ? 'Make' : 'Mar'}

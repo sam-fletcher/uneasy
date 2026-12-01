@@ -221,16 +221,10 @@
 	opacity: 1;
 }
 
-/* Transparent fieldset wrapping a RESOLVE phase, so players waiting on the
-   actor see the same UI, inert, instead of a bare "X is resolving…" line
-   (Tier-1 read-only mirroring, ADR-006). `disabled` blocks every descendant
-   control for free, and each control's own disabled look (raised-twice
-   surface, faint text) is what says "not yours": the whole block is NOT
-   faded, since a fade takes text under the contrast floor. CardPicker /
-   PlayerChips take readOnly separately (their cards aren't form controls).
-
-   Committed state — the "Resolved so far" lists — belongs OUTSIDE this wrapper:
-   it is what happened, not what someone else is doing. */
+/* Transparent fieldset wrapping a RESOLVE phase's picker: the layout only. A watcher
+   no longer gets a mirror of it; their screen is a copy of the actor's (copyContext.ts),
+   inert through copyGuard. Committed state — the "Resolved so far" lists — belongs
+   OUTSIDE this wrapper: it is what happened, not what someone else is doing. */
 .resolve-mirror-wrap {
 	display: flex;
 	flex-direction: column;
@@ -239,9 +233,6 @@
 	padding: 0;
 	margin: 0;
 	min-width: 0;
-}
-.resolve-mirror-wrap.resolve-mirror {
-	pointer-events: none;
 }
 
 /* Committed-state summary (Tier-1): the choices already made, shown plainly to

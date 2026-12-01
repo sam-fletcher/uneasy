@@ -880,7 +880,6 @@ describe('the Make Demands draft', () => {
 		expect(copy).toBe(own);
 		expect(copy).not.toContain('Waiting for bob to pick');
 		expect(copy).not.toContain('Your turn to pick');
-		expect(copy).not.toMatch(/<fieldset[^>]*resolve-mirror/);
 		expect(copy).toMatch(/<button[^>]*>Pick option/);
 		// Control leverage is already taken, so it is not on the picker's board.
 		expect(plain(copy)).not.toContain('Taken by');

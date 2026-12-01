@@ -158,8 +158,7 @@
 	}
 </script>
 
-<fieldset class="resolve-mirror-wrap choices-section"
-	class:resolve-mirror={!amChoiceActor} disabled={!amChoiceActor}>
+<fieldset class="resolve-mirror-wrap choices-section">
 	<p class="choices-header">
 		<span class="outcome-mar">Mar</span> options
 	</p>

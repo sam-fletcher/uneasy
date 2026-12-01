@@ -260,7 +260,6 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 
 	it('draws no fates board of its own: nothing is picked, and a viewer who is not settling gets the form', () => {
 		const copy = renderFor(WINNER, TWO, PREPARER);
-		expect(copy).not.toMatch(/<fieldset[^>]*resolve-mirror/);
 		expect(copy).toContain('Resolve peer');
 	});
 

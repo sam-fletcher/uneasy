@@ -9,10 +9,8 @@
   the parent gates out-of-reach levels via `disabledKeys` and explains why via
   `lockReason`. Parent owns selected[].
 
-  `readOnly` is a watcher's view: the same cards inside the shared greyed mirror
-  (planPanel.css), described in the neutral words (`neutralDesc`), its button drawn greyed out.
-  It shows the options on offer and which the margin puts out of reach, never a
-  pick: the picker's own picks are local state that nobody else is sent.
+  A watcher never gets this picker: their screen is a copy of the choice actor's
+  (plans/copyContext.ts), drawn with this same picker.
 -->
 <script lang="ts">
 	import './planPanel.css';
@@ -41,13 +39,11 @@
 		lockReason?: (key: string) => string | undefined;
 		/** Shown under the submit button when applying the current picks ends the plan. */
 		endsText?: string | null;
-		/** A watcher's greyed, inert copy: neutral wording, its button drawn greyed out. */
-		readOnly?: boolean;
 	}
 
 	let {
 		outcome, options, selected, busy, onToggle, onSubmit, header,
-		single = false, disabledKeys = [], lockReason, endsText = null, readOnly = false,
+		single = false, disabledKeys = [], lockReason, endsText = null,
 	}: Props = $props();
 
 	const nothingSelected = $derived(selected.length === 0);
@@ -64,20 +60,16 @@
 		{#if header}{@render header()}{/if}
 
 		{#if options.length > 0}
-			<!-- The player choosing is told what to do; a watcher, what is being chosen. -->
-		<p class="choices-note">{readOnly
-			? (single ? 'One of these options is chosen:' : 'The options to apply:')
-			: (single ? 'Choose one option:' : 'Select options to apply:')}</p>
+		<p class="choices-note">{single ? 'Choose one option:' : 'Select options to apply:'}</p>
 			<div class="option-list">
 				{#each options as opt (opt.key)}
 					{@const isLocked = disabledKeys.includes(opt.key)}
 					<OptionCard
 						title={opt.label}
 						badge={opt.level != null ? `${sign}${opt.level}` : undefined}
-						description={(readOnly ? opt.neutralDesc ?? opt.desc : opt.desc) || undefined}
+						description={opt.desc || undefined}
 						reason={isLocked ? lockReason?.(opt.key) : undefined}
 						selected={selected.includes(opt.key)}
-						theirs={readOnly}
 						disabled={isLocked}
 						onclick={() => onToggle(opt.key)}
 					/>
@@ -85,20 +77,11 @@
 			</div>
 		{/if}
 
-		<!-- A watcher's copy draws the button too, greyed out and inert. -->
-		<button class="action-btn primary" onclick={onSubmit} disabled={readOnly || busy || (single && nothingSelected)}>
+		<button class="action-btn primary" onclick={onSubmit} disabled={busy || (single && nothingSelected)}>
 			{busy ? '…' : 'Apply choices'}
 		</button>
-		{#if endsText && !readOnly}<EndsNote text={endsText} />{/if}
+		{#if endsText}<EndsNote text={endsText} />{/if}
 	</div>
 {/snippet}
 
-<!-- A watcher's copy sits inside the shared mirror: a disabled fieldset, so every card is
-     inert, and nothing in it can be committed. -->
-{#if readOnly}
-	<fieldset class="resolve-mirror-wrap resolve-mirror" disabled>
-		{@render picker()}
-	</fieldset>
-{:else}
-	{@render picker()}
-{/if}
+{@render picker()}

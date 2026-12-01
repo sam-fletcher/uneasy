@@ -72,7 +72,6 @@
 			breakMargID = mID;
 			breakAssetID = parent?.id ?? null;
 		}}
-		readOnly={!amChoiceActor}
 	/>
 	{#if breakWarn}<Notice>{breakWarn}</Notice>{/if}
 	{#if scene.preparerBreakable.length === 0}
