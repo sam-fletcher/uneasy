@@ -101,7 +101,7 @@
 
 		{#if notes}
 			<FinishedStep>
-				{#snippet mark()}<LogMark family="marginalia" />{/snippet}
+				{#snippet mark()}<LogMark family="written" />{/snippet}
 				<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
 			</FinishedStep>
 		{/if}

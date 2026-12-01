@@ -644,10 +644,18 @@
 					{/each}
 				</span>
 			</Cell>
+			<Cell label="LogMark · notes: the marginalia sheet, its tear, and the pencil for written words">
+				<span class="log-run">
+					{#each ['marginalia', 'tear', 'written'] as family (family)}
+						<span class="log-mark-box"><LogMark {family} /></span>
+					{/each}
+				</span>
+			</Cell>
 		</div>
 		<p class="note">
 			The new clock and barbute are LogMark families too (the last two above), so the app keeps
-			one place where marks are drawn. <code>PlayerShape</code>, <code>NewDot</code> and <code>CornerMark</code> are
+			one place where marks are drawn. The sheet is a note on an asset, the tear is that sheet torn,
+			and the pencil (<code>written</code>) is for words a player wrote that are not a note. <code>PlayerShape</code>, <code>NewDot</code> and <code>CornerMark</code> are
 			filled shapes at small sizes, so they have their own components.
 		</p>
 	</Section>
@@ -1193,7 +1201,7 @@
 					otto prepared Seek Answers
 				</FinishedStep>
 				<FinishedStep>
-					{#snippet mark()}<LogMark family="marginalia" />{/snippet}
+					{#snippet mark()}<LogMark family="written" />{/snippet}
 					otto: “Who really holds the western holdfast, and for how long, and on whose word?”
 				</FinishedStep>
 				<FinishedStep>
