@@ -79,7 +79,9 @@ Each has burned this project before; the memory index has the detail.
   board and posts nothing). Anchor posts with `logRow(game)`.
 - **Who must act:** a new wait must be wired into `ComputeRowState`,
   `ResolvingWaitees` and `frontend/src/lib/waitingOn.ts`. `ResolvingWaitees`
-  *adds to* the acting set; it doesn't replace it.
+  *replaces* the generic "the preparer acts" case, so it must name exactly the
+  players the server will let act now, and only for the step in front: the
+  game waits on one step at a time.
 - **Server-authoritative sub-flows:** done-state lives in `resolution_data`
   behind a backend guard, never in client-local `$state`.
 - **Hidden information:** secret text never reaches the action log or a
