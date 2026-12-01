@@ -1,0 +1,19 @@
+// copyContext.ts
+// A watcher's copy is the first waiting player's own screen (round 16, "Several players
+// acting"), so the plan panels draw it AS that player: `currentPlayerID` is theirs, and every
+// "am I the actor / the signatory / the one to choose" a panel works out is theirs too. That
+// is what makes the copy 1:1 by construction, with no watcher-only screen to drift.
+//
+// The real viewer stays in `viewerID`. Anything the viewer may not see (secret text, a duel's
+// stakes and dice, a vote before its reveal) is decided from that and from the viewer's own
+// payload, never from the player the screen is drawn as: the server already masks the payload
+// per viewer, and a card of the actor's must not show its underside to a watcher.
+
+import type { PlanContext } from '$lib/components/plans/types';
+
+/** The context a copy of `copyOf`'s screen is drawn from; `ctx` itself when `copyOf` is
+ *  null (the viewer's own screen). */
+export function copyContext(ctx: PlanContext, copyOf: number | null): PlanContext {
+	if (copyOf == null) return ctx;
+	return { ...ctx, currentPlayerID: copyOf, viewerID: ctx.viewerID !== undefined ? ctx.viewerID : ctx.currentPlayerID, copy: true };
+}

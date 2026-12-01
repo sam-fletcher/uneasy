@@ -63,7 +63,7 @@
 			<div class="buffet-tabs" role="tablist">
 				{#each tabs as t (t.key)}
 					<button type="button" class="chip compact buffet-tab" class:selected={active === t.key}
-						role="tab" aria-selected={active === t.key} onclick={() => (active = t.key)}>{t.label}</button>
+						role="tab" data-reads aria-selected={active === t.key} onclick={() => (active = t.key)}>{t.label}</button>
 				{/each}
 			</div>
 

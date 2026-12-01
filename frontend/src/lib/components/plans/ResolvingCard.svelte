@@ -32,6 +32,7 @@
 	import LogMark from '../LogMark.svelte';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { copyGuard } from '$lib/copyGuard';
 
 	interface Props {
 		plan: Plan;
@@ -116,7 +117,7 @@
 	     waiting player's screen and is drawn grey: ONE switch here for every plan, from
 	     the same waitees as the who-line (stepHeading.watching). The finished lines
 	     above stay outside it. -->
-	<div data-watching={watching}>
+	<div data-watching={watching} use:copyGuard={watching}>
 		{#if f && !f.rollOpen}
 			<StepHeading heading={f.heading} />
 		{/if}
@@ -126,8 +127,14 @@
 		{/if}
 
 		<!-- The panel's own body: a column of groups, with the group gap between them. -->
+		<!-- Keyed on whose copy it is (null for a live step): a viewer who becomes a waitee mid-step, or
+		     whose copy moves on to the next waitee, gets the step fresh. A copy's components hold the
+		     first waitee's seeds (an amend box seeded with the law as it stood at their turn), and
+		     keeping them across the flip would show a stale box. -->
 		<div class="step-groups">
-			{@render children()}
+			{#key watching ? (f?.heading?.copyOf ?? null) : null}
+				{@render children()}
+			{/key}
 		</div>
 	</div>
 </div>

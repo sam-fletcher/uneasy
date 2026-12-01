@@ -115,7 +115,7 @@ describe('the group gap', () => {
 
 	it('is the frame\'s: the card puts the panel\'s body in it, and the panels that nest groups use it', () => {
 		expect(markupOf(join(COMPONENTS, 'plans/ResolvingCard.svelte'))).toMatch(
-			/<div class="step-groups">\s*\{@render children\(\)\}\s*<\/div>/);
+			/<div class="step-groups">\s*\{#key [^}]+\}\s*\{@render children\(\)\}\s*\{\/key\}\s*<\/div>/);
 		for (const f of ['plans/HostFestivityPanel.svelte', 'plans/duel/SetupPhase.svelte', 'plans/demand/TargetPlanDemandOverlay.svelte']) {
 			expect(markupOf(join(COMPONENTS, f)), f).toContain('class="step-groups"');
 		}

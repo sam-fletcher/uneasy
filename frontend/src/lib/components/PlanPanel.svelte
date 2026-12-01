@@ -56,6 +56,8 @@
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 	import { highlightedRow } from '$lib/highlight';
 	import type { PlanContext } from './plans/types';
+	import { copyContext } from '$lib/plans/copyContext';
+	import { copyGuard } from '$lib/copyGuard';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '$lib/plans/rollOwnership';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -375,7 +377,13 @@
 		},
 	}));
 
-	const ctx = $derived<PlanContext>({
+	// A watcher's copy of a resolving plan is the first waiting player's own screen: the panels
+	// draw it AS them (round 16), from the viewer's own payload. `heading.copyOf` is that
+	// player, from the same waitees as the who-line, so the copy and the line flip together.
+	// Preparation and scene setup have their own mirror (focusPlayerID) and are left alone.
+	const copyOfID = $derived(resolvingPlan && heading?.watching ? (heading.copyOf ?? null) : null);
+
+	const ctx = $derived<PlanContext>(copyContext({
 		gameID, currentRow, endingMode, plans, assets, players, rankings,
 		currentPlayerID, focusPlayerID, isFocusPlayer,
 		rollActive, rollOutcome, activeRoll,
@@ -383,7 +391,7 @@
 		readOnly: !isFocusPlayer,
 		prepDraft: prepDraftForSelection,
 		emitPrepDraft,
-	});
+	}, copyOfID));
 
 	// ── Card-selection draft emission (focus player only) ────────────────────
 	// Broadcast which card is currently selected so non-focus viewers can
@@ -425,7 +433,7 @@
 	<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
 	     focus player's screen as a grey copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
-	<div data-watching={heading ? heading.watching : !isFocusPlayer}>
+	<div data-watching={heading ? heading.watching : !isFocusPlayer} use:copyGuard={heading ? heading.watching : !isFocusPlayer}>
 		<!-- Preparing is the open step: its heading is the current ask, for the
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
@@ -435,7 +443,7 @@
 			     not behind it, so a player can always refresh or pass. -->
 			<ErrorText message={eligibilityError} variant="panel" />
 			<div class="form-actions">
-				<button class="action-btn secondary" onclick={() => loader.load()}>Try again</button>
+				<button class="action-btn secondary" data-reads onclick={() => loader.load()}>Try again</button>
 			</div>
 		{:else if eligibility === null}
 			<p class="muted">Checking eligibility…</p>
@@ -494,19 +502,17 @@
 						<!-- Instead of preparing a plan: the book's refresh step (up to as many
 						     leveraged assets as the row number). It always ends the turn, even
 						     with none picked. -->
+						<!-- The focus player's own sentence and picker, for everyone: a watcher's
+						     copy is the same row, in the same words, greyed out and inert (round
+						     16, copies are 1:1). The actor's picks are not broadcast, so the
+						     copy's picker and its count read as theirs does before they pick. -->
 						<p class="ft-prompt">
-							{#if isFocusPlayer}
-								{refresh.max > 0
-									? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
-									: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
-							{:else}
-								<PlayerName {players} id={subjectID} /> can refresh up to {refresh.max} leveraged asset{refresh.max === 1 ? '' : 's'} instead of preparing a plan.
-							{/if}
+							{refresh.max > 0
+								? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
+								: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
 						</p>
-						{#if isFocusPlayer}
-							{@render refresh.picker()}
-						{/if}
-						<!-- A watcher's copy draws the button too, greyed out and inert (round 16:
+						{@render refresh.picker()}
+						<!-- The button is drawn for a watcher too, greyed out and inert (round 16:
 						     the actor's buttons are drawn, never dropped). -->
 						<div class="form-actions">
 							<button class="action-btn primary" onclick={refresh.onRefresh} disabled={!isFocusPlayer || refresh.busy}>

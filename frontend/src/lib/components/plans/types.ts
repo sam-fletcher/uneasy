@@ -33,7 +33,21 @@ export interface PlanContext {
 	assets: Asset[];
 	players: Player[];
 	rankings: Ranking[];
+	/** WHO THE SCREEN IS DRAWN AS. The viewer's own id while the game waits on them (or on no
+	 *  one); in a watcher's copy, the first waiting player's id, so every panel draws that
+	 *  player's own screen (round 16: a copy is 1:1). Read it for "what would they see / do
+	 *  here"; never for what the VIEWER may read. */
 	currentPlayerID: number | null;
+	/** The real viewer, always. Anything the viewer may not see (secret text, a duel's
+	 *  stakes and dice, a vote before its reveal) is decided from this and from the viewer's
+	 *  own payload, never from `currentPlayerID`: the copy draws as someone else, and a card
+	 *  of theirs must not show its underside to a watcher. */
+	viewerID?: number | null;
+	/** (Both optional so a hand-built context, in a test, stays the viewer's own: absent
+	 *  `viewerID` means `currentPlayerID`, absent `copy` means false. Use `viewerOf`.) */
+	/** True in a watcher's copy: `currentPlayerID` is someone else, and every control is
+	 *  inert (lib/copyGuard.ts). */
+	copy?: boolean;
 	/** The focus player: whose turn it is. While a plan is being prepared, this is the
 	 *  preparer. A read-only mirror of their form is built from this id, not the viewer's. */
 	focusPlayerID: number | null;
@@ -73,3 +87,7 @@ export interface PlanPanelProps {
 	plan?: Plan | null;
 	mode: PlanMode;
 }
+
+/** The real viewer of a screen drawn from `ctx`: never the player a copy is drawn as. */
+export const viewerOf = (ctx: Pick<PlanContext, 'currentPlayerID' | 'viewerID'>): number | null =>
+	ctx.viewerID !== undefined ? ctx.viewerID : ctx.currentPlayerID;

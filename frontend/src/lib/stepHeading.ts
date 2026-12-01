@@ -38,6 +38,12 @@ export interface StepHeading {
 	 *  both flip together. A state with no player owed (the lobby's "1 more player to
 	 *  join", the end's "Final standings") has no screen to copy. */
 	watching: boolean;
+	/** Whose screen the copy is: the FIRST player the game waits on, in the server's
+	 *  `acting_player_ids` order (the who-line's first name). Set exactly when `watching`
+	 *  is, so a viewer's copy and its grey flip together; when that player finishes the
+	 *  next one is first and the copy becomes theirs, with no mark and no reload. Null
+	 *  for a waitee (their own live screen) and for a state with no player owed. */
+	copyOf: number | null;
 	/** Who else is owed, for the who-line: every player but the viewer, at most
 	 *  `MAX_NAMED` of them, then any free-text waitee. */
 	who: WhoPart[];
@@ -76,7 +82,7 @@ export function stepHeading(
 		// step label still set). Only a state that says so (`alone`: the end's "Final
 		// standings") draws its heading with no who-line.
 		return state.alone && state.stepLabel
-			? { label: capitalise(state.stepLabel), yours: false, watching: false, who: [], more: false, alone: true }
+			? { label: capitalise(state.stepLabel), yours: false, watching: false, copyOf: null, who: [], more: false, alone: true }
 			: null;
 	}
 
@@ -103,5 +109,7 @@ export function stepHeading(
 
 	const label = capitalise(state.stepLabel ?? '');
 	const watching = !yours && waitees.some(w => w.kind === 'player');
-	return { label, yours, watching, who, more };
+	const first = waitees.find(w => w.kind === 'player');
+	const copyOf = watching && first?.kind === 'player' ? first.playerID : null;
+	return { label, yours, watching, copyOf, who, more };
 }

@@ -60,6 +60,15 @@ describe('ChecklistRow — action modes', () => {
 		expect(html).not.toContain('data-kind="caret"');
 	});
 
+	// A row that opens something elsewhere only reads, so inside a watcher's copy it must stay live
+	// (lib/copyGuard.ts lets through what is marked data-reads or aria-expanded).
+	it("action='navigate' is marked as only reading, so a watcher's copy lets it open", () => {
+		const { body: html } = render(ChecklistRow, {
+			props: { title: 'Projected rankings', action: 'navigate', onSelect: () => {} },
+		});
+		expect(html).toMatch(/<button[^>]*\bdata-reads\b/);
+	});
+
 	it("action='none' is not interactive, and shows its body unconditionally", () => {
 		const { body: html } = render(ChecklistRow, {
 			props: { title: 'Name your main character', children: body() },

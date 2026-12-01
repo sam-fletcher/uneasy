@@ -206,7 +206,7 @@ describe('a state with nobody owed', () => {
 
 	it('draws its heading alone, with no who-line, only when the state says so', () => {
 		expect(stepHeading({ waitees: [], stepLabel: 'final standings', alone: true }, 1, players)).toEqual({
-			label: 'Final standings', yours: false, watching: false, who: [], more: false, alone: true,
+			label: 'Final standings', yours: false, watching: false, copyOf: null, who: [], more: false, alone: true,
 		});
 		// `alone` with no label still has nothing to say.
 		expect(stepHeading({ waitees: [], alone: true }, 1, players)).toBeNull();

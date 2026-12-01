@@ -9,6 +9,7 @@ import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
 import { stepHeading, type StepHeading } from '$lib/stepHeading';
 import { mainEventWaitingOn } from '$lib/waitingOn';
 import { declarations } from './cssTestKit';
+import { amendSeedKey } from '../plans/decree/shared';
 
 /*
  * A watcher's copy (round 16): a player the game isn't waiting on sees the first
@@ -63,6 +64,24 @@ describe('the switch is the who-line\'s own fact', () => {
 		const readied = headingFor([1], 2);
 		expect(readied).toMatchObject({ watching: true, yours: false });
 		expect(readied?.who).toEqual([{ player: players[0] }]);
+	});
+
+	// Whose screen the copy is: the FIRST player in the server's order, which is the who-line's first
+	// name. A waitee has no copy; when the first finishes, the next is first.
+	it('names the first waitee, in the server\'s order, as whose screen the copy is', () => {
+		expect(headingFor([2, 1], 3)?.copyOf).toBe(2);
+		expect(headingFor([1, 2], 3)?.copyOf).toBe(1);
+		expect(headingFor([1, 2], 3)?.who).toEqual([{ player: players[0] }, { player: players[1] }]);
+	});
+
+	it('has no copy for a waitee, nor for a state with no player owed', () => {
+		expect(headingFor([1, 2], 2)?.copyOf).toBeNull();
+		expect(stepHeading({ waitees: [], stepLabel: 'final standings', alone: true }, 3, players)?.copyOf).toBeNull();
+	});
+
+	it('flips to the next waitee live, with no reload, when the first finishes', () => {
+		expect(headingFor([1, 2], 3)?.copyOf).toBe(1);
+		expect(headingFor([2], 3)?.copyOf).toBe(2);
 	});
 
 	it('never disagrees with the who-line, whoever is owed', () => {
@@ -141,13 +160,45 @@ describe('the preparation page and scene setup read the same flag', () => {
 	const src = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 
 	it('PlanPanel switches its preparation step on the heading\'s watching', () => {
-		expect(src('PlanPanel.svelte')).toMatch(/<div data-watching=\{heading \? heading\.watching : !isFocusPlayer\}>/);
+		// …and its controls answer to the same flag: a copy's buttons do nothing (lib/copyGuard.ts).
+		expect(src('PlanPanel.svelte')).toMatch(/<div data-watching=\{heading \? heading\.watching : !isFocusPlayer\} use:copyGuard=\{heading \? heading\.watching : !isFocusPlayer\}>/);
 	});
 
 	it('MainEventView switches scene setup\'s heading and form on the heading\'s watching', () => {
 		const page = src('phases/MainEventView.svelte');
 		expect(page).toMatch(/const sceneCopy = \$derived\(\s*rowState\?\.kind === 'scene_setting' && \(heading \? heading\.watching : !isFocusPlayer\)/);
-		expect(page.match(/<div data-watching=\{sceneCopy\}>/g)).toHaveLength(2);
+		expect(page.match(/<div data-watching=\{stepCopy\}>/g)).toHaveLength(1);
+		expect(page).toMatch(/const stepCopy = \$derived\(sceneCopy \|\| mcCopy\)/);
+		expect(page.match(/<div data-watching=\{sceneCopy\} use:copyGuard=\{sceneCopy\}>/g)).toHaveLength(1);
+	});
+});
+
+describe("the step's components are fresh when the viewer joins or leaves the waitees", () => {
+	const src = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
+
+	// A copy's components hold the first waitee's seeds; carried across the flip to the viewer's own
+	// turn they showed a stale box (an amend box seeded with the law as it stood at carol's turn).
+	it("ResolvingCard keys its body on whose copy it is, so a copy that moves to the next waitee is fresh", () => {
+		expect(src('plans/ResolvingCard.svelte')).toMatch(
+			/\{#key watching \? \(f\?\.heading\?\.copyOf \?\? null\) : null\}\s*\{@render children\(\)\}\s*\{\/key\}/);
+	});
+
+	// The same flip one level down: Decree's amend box seeds once per (plan, amender), so the copy of the
+	// amender after carol is seeded with the law as it stands at THEIR turn.
+	it('the amend box is seeded again for the next amender', () => {
+		expect(amendSeedKey(9, 3)).not.toBe(amendSeedKey(9, 2));
+		expect(amendSeedKey(9, 3)).toBe(amendSeedKey(9, 3));
+		expect(amendSeedKey(9, null)).not.toBe(amendSeedKey(9, 3));
+	});
+
+	it("'Try again' on an eligibility error only refetches, so a copy lets it through", () => {
+		expect(src('PlanPanel.svelte')).toMatch(/<button class="action-btn secondary" data-reads onclick=\{\(\) => loader\.load\(\)\}>Try again/);
+	});
+
+	// Anything that only reads must stay live inside a copy (lib/copyGuard.ts), and the buffet's tabs
+	// are a switch between two readings, not a pick.
+	it("the buffet's tabs are marked as only reading", () => {
+		expect(src('plans/shared/Buffet.svelte')).toMatch(/role="tab" data-reads/);
 	});
 });
 
