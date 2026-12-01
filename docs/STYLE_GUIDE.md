@@ -679,10 +679,8 @@ more; `/dev/styleguide` shows every state.
   out**: raised-twice surface, faint text, no border, never opacity. That is how
   Send reads before there is text, and Join before there is a code. Use
   `aria-disabled="true"` where a tap should say why. 44px tall at least; the
-  corner is `--radius-control`. `.action-btn.small` (36px) survives only for
-  the few dense spots that already use it (the prologue's closing stage); it
-  goes with `docs/work/next/action-btn-small.md`, so the touch floor has no
-  exceptions.
+  corner is `--radius-control`. There is no smaller button: the touch floor has
+  no exceptions.
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
   must not be drawn in that shape. **Selected is a 2px bright gold border and

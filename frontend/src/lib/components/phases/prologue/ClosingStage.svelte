@@ -332,7 +332,7 @@
 						aria-label="New main character name"
 					/>
 					<button
-						class="action-btn secondary small"
+						class="action-btn secondary"
 						onclick={submitMcRename}
 						disabled={!mcRenameDraft.trim() || savingMcRename}
 					>
@@ -395,7 +395,7 @@
 							marginaliaPlaceholder="How does this title sit on them?"
 						/>
 						<button
-							class="action-btn secondary small"
+							class="action-btn secondary"
 							onclick={submitExtraPeer}
 							disabled={!extraPeerText.trim() || !extraTitleText.trim() || creatingExtra}
 						>
@@ -431,7 +431,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="action-btn secondary small" onclick={() => onOpenRetinue?.()}>Open Retinue</button>
+				<button class="action-btn secondary" onclick={() => onOpenRetinue?.()}>Open Retinue</button>
 			</ChecklistRow>
 		{/if}
 
