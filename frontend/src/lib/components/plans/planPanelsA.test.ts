@@ -32,6 +32,7 @@ const STEP_FOLDERS: Record<string, string> = {
 	'SpreadRumorsPanel.svelte': 'rumors',
 	'SeekAnswersPanel.svelte': 'seek',
 	'SpreadPropagandaPanel.svelte': 'propaganda',
+	'ChronicleHistoriesPanel.svelte': 'histories',
 };
 const source = (name: string) => {
 	const folder = STEP_FOLDERS[name];
