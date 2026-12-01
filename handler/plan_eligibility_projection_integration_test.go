@@ -2,10 +2,10 @@
 
 package handler
 
-// handler/plan_eligibility_projection_integration_test.go — the rank marks and
-// the projected board on GET /plan-eligibility are the next ranking update run
-// early. The tests hold them to the real thing: what the response says would
-// happen is what runRankingUpdate then does.
+// handler/plan_eligibility_projection_integration_test.go — the rank marks on
+// GET /plan-eligibility are the next ranking update run early, and the After
+// board on the rankings routes is the same run. The tests hold them to the real
+// thing: what the response says would happen is what runRankingUpdate then does.
 
 import (
 	"context"
@@ -26,10 +26,6 @@ type eligibilityResponse struct {
 		RankMark  string         `json:"rank_mark"`
 		RankShift int16          `json:"rank_shift"`
 	} `json:"eligible"`
-	Projection *struct {
-		AfterRow int16           `json:"after_row"`
-		Rankings []dbgen.Ranking `json:"rankings"`
-	} `json:"projection"`
 }
 
 func getEligibility(t *testing.T, h *planLifecycle, asker int) eligibilityResponse {
@@ -55,8 +51,8 @@ func ranksOf(rankings []dbgen.Ranking) map[model.RankingCategory]map[int16]int64
 	return out
 }
 
-// The projected board is what the update then produces, from the same tokens.
-func TestPlanEligibility_ProjectionMatchesTheRealUpdate(t *testing.T) {
+// The After board is what the update then produces, from the same tokens.
+func TestRankingProjection_BoardIsTheRealUpdate(t *testing.T) {
 	h := newPlanLifecycle(t, 4)
 	h.jumpToRow(2)
 	ctx := context.Background()
@@ -67,14 +63,15 @@ func TestPlanEligibility_ProjectionMatchesTheRealUpdate(t *testing.T) {
 	makePlanWithToken(t, h.q, &h.tg.Game, &h.tg.Players[3], model.PlanSeekAnswers, model.CategoryKnowledge)
 
 	before := ranksOf(mustRankings(t, h))
-	got := getEligibility(t, h, 0)
-	require.NotNil(t, got.Projection)
-	assert.EqualValues(t, 4, got.Projection.AfterRow, "the update after row 4 is the next one from row 2")
-	projected := ranksOf(got.Projection.Rankings)
+	board, present := projectedFrom(t, h, 0, "/rankings")
+	require.True(t, present)
+	require.NotNil(t, board)
+	assert.EqualValues(t, 4, board.AfterRow, "the update after row 4 is the next one from row 2")
+	projected := ranksOf(board.Rankings)
 
 	final, _, err := runRankingUpdate(ctx, h.q, h.tg.Game.ID)
 	require.NoError(t, err)
-	assert.Equal(t, ranksOf(final), projected, "the Projected rankings board is the update, run early")
+	assert.Equal(t, ranksOf(final), projected, "the After board is the update, run early")
 	assert.NotEqual(t, before, projected,
 		"the tokens move people, so the projection differs from the board as it was")
 }
@@ -114,14 +111,13 @@ func TestPlanEligibility_ClimbingMarkHappens(t *testing.T) {
 	assert.Equal(t, start-shift, end, "the mark said climb %d", shift)
 }
 
-// Once no update is ahead there is nothing to project and nothing to mark.
-func TestPlanEligibility_NoProjectionAtRow13(t *testing.T) {
+// Once no update is ahead there is nothing to mark.
+func TestPlanEligibility_NoMarksAtRow13(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	h.jumpToRow(13)
 	setEndingMode(t, h, EndingModeExplosiveFinale)
 
 	got := getEligibility(t, h, 0)
-	assert.Nil(t, got.Projection)
 	for _, e := range got.Eligible {
 		assert.Empty(t, e.RankMark, string(e.PlanType))
 	}
@@ -143,7 +139,6 @@ func TestPlanEligibility_WatcherSeesTheFocusPlayersMarks(t *testing.T) {
 		return m
 	}
 	assert.Equal(t, marksOf(focus), marksOf(watcher))
-	assert.Equal(t, focus.Projection, watcher.Projection)
 	marked := 0
 	for _, e := range focus.Eligible {
 		if e.RankMark != "" {

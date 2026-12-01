@@ -637,10 +637,6 @@ export interface PlanEligibilityResponse {
 	player_id: number;
 	eligible: EligiblePlan[];
 	ineligible: IneligiblePlan[];
-	/** The next ranking update run on a copy of the board, from the plans already
-	 *  prepared: the board the Projected rankings panel draws. Null once no
-	 *  update is ahead (row 13). */
-	projection: { after_row: number; rankings: Ranking[] } | null;
 }
 
 /** One row of the public record as returned by GET /api/tables/:id/record. */

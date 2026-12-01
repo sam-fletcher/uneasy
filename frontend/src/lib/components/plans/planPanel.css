@@ -400,9 +400,3 @@
 	color: var(--color-text-secondary);
 }
 
-/* The projected rankings, slid up. */
-.projected-sheet {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
