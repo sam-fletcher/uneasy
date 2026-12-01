@@ -122,7 +122,7 @@ describe('the "new" dot', () => {
 		expect(count(html2, 'new-dot')).toBe(1);
 	});
 
-	it('is the shared pale dot, which says "new" to a screen reader', () => {
+	it('is the shared blue dot, which says "new" to a screen reader', () => {
 		const html = draw({ laws: [law(1, 7)], seenLaws: 0 });
 		expect(html).toContain('role="img" aria-label="new"');
 	});

@@ -110,7 +110,7 @@ spacing; the most a list needs is a divider line between its rows.
 | job | token | for |
 |---|---|---|
 | **deep gold**: the game | `--color-accent` | headings, the brand, the main button, crowns, top rank, important log lines |
-| **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip |
+| **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip (never on Play: that is the red badge) |
 
 Keep bright gold off headings and off fills. **A selected thing gets a 2px
 `--color-you` border and no fill**, plus bright text on a chip or a tick on a
@@ -293,7 +293,7 @@ each fact gets **one** channel, and it is the same channel on every surface:
 |---|---|
 | **identity** | the player's shape and their name in their colour; the current player always reads **You** |
 | **waiting on** | the clock mark: bright gold on you (`tone="you"`), secondary on anyone else |
-| **at risk** | a warning mark in the at-risk red, with no number (the count is in the retinue) |
+| **at risk** | the red badge on your own chip's corner, with no number (the count is in the retinue). Other players' chips carry none |
 | **ready / not ready** | words in the row's trailing slot, never colour |
 
 There is no gold border, no glow and no ring: the clock is the one way to say the
@@ -315,8 +315,31 @@ player colour). Do not reach for a green ring again: `--color-success` sits
 
 **At-risk is red-500 rim + red-300 ink** where it is a box, as on `RetinueView`'s
 marginalia slot and the closing stage's checklist row. On the player row it is the
-warning mark in `--color-danger`. The retinue is where the count lives, because it
-is where a player can act on it.
+red badge (`CornerMark tone="act"`, `--color-danger`) on **your own** chip only: a
+notification is about you, and nobody else can act on it from there. The retinue is
+where the count lives, because it is where a player can act on it.
+
+**Marks: a red badge for what needs you, a blue dot for what's new.** Two
+notification marks, after the two patterns players already know (an app icon's red
+badge, Mail's blue unread dot). **The test:** if looking clears it, it's the blue dot;
+if only acting clears it, it's the red badge.
+
+| mark | colour | means | where |
+|---|---|---|---|
+| **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk |
+| **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, a law or rumor you haven't seen, a profile row with unread chat |
+
+On a door's **label** (a tab, a column name, a sub-tab, a chip, a shut chat span) both
+are the same drawing on the label's top-right corner: a 10px dot ringed in the page
+colour, from one component (`CornerMark`, which `NewDot corner` wraps), so the
+placement can't drift between the chip, the tabs and the sub-tabs. It adds no width.
+**Beside words, or on an entry that is itself new**, the blue dot stays inline (8px,
+`NewDot`). The two never fall on the same door. The gold clock stays on chips,
+rosters and the profile, where it answers "who is the game waiting on?"; it leaves
+the Play tab, whose badge answers "where do I go?". The status dots are new (blue),
+needs you (the red badge) and online (green). Two players are blue (Sapphire,
+Turquoise); they are shapes, never circles, and ΔE 15+ from the dot, but if playtesters
+confuse them with it, reopen the ruling.
 
 **Player colours** (categorical, owned by `lib/playerColor.ts`; reference
 block in `app.css`, sync enforced by `designTokens.test.ts`) are jewel
@@ -378,7 +401,7 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
   by", "Signed by", "Spread by"). A hidden source reads "Unknown" in the unknown-player grey, upright, with **no**
   shape (see "Inline text"). A rumor's "About" line, above its text, names the asset, in italics
   as every asset name is, with the shape of whoever owns it now.
-- **The "new" dot** (`NewDot`) starts an entry above the viewer's marker. It is drawn against the
+- **The "new" dot** (`NewDot`, blue, inline here) starts an entry above the viewer's marker. It is drawn against the
   marker **as it was when the list opened**: the table page reports a list as seen the moment it
   is on screen, and the dot must outlive that. Switching list, or leaving and returning, opens
   it again against the newer marker. An edit made through the entry's own Edit button isn't new to
@@ -644,7 +667,8 @@ Reuse before writing new CSS — these live in
 | `ToneMark.svelte` | the four marks a notice wears (a warning triangle, a danger octagon, a success tick, an info "i"), drawn once. `Notice` takes its default mark from it; so does anything else that needs a tone's mark, including the tick in a selected card's checkbox |
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
 | `DieMark.svelte` | the die, in place of the 🎲 emoji |
-| `NewDot.svelte` | the pale "new since you looked" dot |
+| `NewDot.svelte` | the blue "new since you looked" dot: inline beside words, or `corner` on a door's label |
+| `CornerMark.svelte` | the notification mark on a label's top-right corner: the red badge (`act`, needs you) or the blue dot (`new`). The one placement the chip, the tabs and the sub-tabs share |
 | `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's |
 | `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header) and the spend animation. Never round: a filled circle is a status dot |
 | `cornerBadge.css` | corner count badge on a glyph that is itself a count of secrets |
@@ -660,7 +684,7 @@ Reuse before writing new CSS — these live in
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
-| `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock and the at-risk mark), `ConnectionNotice` (the strip that says the live connection is down, between the player row and the panes), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the marks it shares with its tab), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
+| `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down, between the player row and the panes), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
 | `LogMark.svelte`† | the house SVG marks (14 chat-log families + `chat`, `clock`, `war`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
 
 † `LogMark.svelte` lives in `components/`, not `shared/` — the name
@@ -784,11 +808,14 @@ more; `/dev/styleguide` shows every state.
   a deep gold `.sheet-title` first in the body, and no border. A control that
   has to read as raised again inside it takes the raised-twice fill. Sheets
   never nest.
-- **Marks** (`PlayerShape`, `ClockMark`, `BarbuteMark`, `DieMark`, `NewDot`). One
-  component each, so a mark is drawn once. The clock, barbute and die are
-  `LogMark` families that the component wraps. The new dot means "new since you
-  looked" everywhere. It is deliberately not gold: its form says "new", and
-  colour is kept for saying whose something is (bright gold means you).
+- **Marks** (`PlayerShape`, `ClockMark`, `BarbuteMark`, `DieMark`, `NewDot`,
+  `CornerMark`). One component each, so a mark is drawn once. The clock, barbute
+  and die are `LogMark` families that the component wraps. The new dot means "new
+  since you looked" everywhere, and is blue (`--color-highlight`), the colour of
+  Mail's unread dot; it is deliberately not gold, which says whose something is
+  (bright gold means you). Its counterpart, the red badge, means "needs you" (see
+  "Marks: a red badge for what needs you"). Both lay themselves on a label's
+  top-right corner through `CornerMark`.
 - **Focus** is always `outline: 2px solid var(--color-you)`, offset from the
   edge (inside it for a row).
 
@@ -1163,7 +1190,7 @@ they hold almost no recipes of their own. What they decide:
 - **The end is the Prologue's recap.** `EndedView` is one line of thanks and
   `shared/StandingsRecap` with the final board: every player at their real place, the
   dummies' ranks empty, nothing sorted by total and nothing renumbered. The at-risk
-  triangle leaves the player chips once the game has ended (the page passes no counts),
+  badge leaves the player chips once the game has ended (the page passes no counts),
   because nothing can be broken after that.
 
 `lobbyShakeupEnd.test.ts` checks what these emit and that none of them draws a
@@ -1337,7 +1364,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   and Clandestinely Liaise show none, since the book gives them neither
   (`$lib/chatView.ts`). The plan's closing sentence stays under the rule even when
   the span is folded, so a shut span still says what comes next. A folded span with
-  something unread carries the pale dot. A scene in progress is locked open: its
+  something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
   header is disabled, says "Live" and has no caret.
 - **Header and composer.** The header is the Tones chip and the Hide bookkeeping
   switch, one line, with no heading on a phone (the tab names the pane) and the
@@ -1345,7 +1372,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   (greyed out until there is text, so it never spends the deep gold on nothing) and,
   above them, "Speaking as" **only when there is a voice to choose**. The keyboard
   opens only when the box is tapped: nothing here ever calls `focus()` on arrival.
-- **The pale dot on Chat clears once the new messages have been on screen.** Opening
+- **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The
   read marker moves two seconds after the pane is on screen, the window is visible

@@ -36,6 +36,7 @@
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import ClockMark from '$lib/components/shared/ClockMark.svelte';
 	import DieMark from '$lib/components/shared/DieMark.svelte';
+	import CornerMark from '$lib/components/shared/CornerMark.svelte';
 	import NewDot from '$lib/components/shared/NewDot.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import OptionCard from '$lib/components/shared/OptionCard.svelte';
@@ -616,9 +617,15 @@
 				<span class="tone-sample picked"><ToneMark tone="success" size={24} label="picked" /></span>
 				<ToneMark tone="success" />
 			</Cell>
-			<Cell label="NewDot · with the tab it sits on">
+			<Cell label="Blue dot (NewDot) · new since you looked, clears when you look. Inline beside words; on a door's label it sits on the corner">
 				<span class="with-dot">Chat <NewDot /></span>
+				<span class="corner-label">Chat <NewDot corner label="new messages" /></span>
 				<NewDot />
+			</Cell>
+			<Cell label="Red badge (CornerMark act) · needs you, stays until you act. Play's tab, and your own chip while an asset is at risk">
+				<span class="corner-label">Play <CornerMark tone="act" label="your move" /></span>
+				<span class="chip compact corner-chip">You <CornerMark tone="act" /></span>
+				<span class="chip compact corner-chip">carol</span>
 			</Cell>
 			<Cell label="RowMark · 20px: caret (shut, open) expands here; arrow opens elsewhere">
 				<RowMark kind="caret" />
@@ -640,7 +647,7 @@
 		</div>
 		<p class="note">
 			The new clock and barbute are LogMark families too (the last two above), so the app keeps
-			one place where marks are drawn. <code>PlayerShape</code> and <code>NewDot</code> are
+			one place where marks are drawn. <code>PlayerShape</code>, <code>NewDot</code> and <code>CornerMark</code> are
 			filled shapes at small sizes, so they have their own components.
 		</p>
 	</Section>
@@ -699,12 +706,12 @@
 					Interfere
 				</Chip>
 			</Cell>
-			<Cell label="compact tab chips · with the new dot">
+			<Cell label="compact tab chips · with the new dot on the label's corner">
 				<Chip compact kind="tab" selected={subTab === 'events'} onclick={() => (subTab = 'events')}>
 					Events
 				</Chip>
 				<Chip compact kind="tab" selected={subTab === 'laws'} onclick={() => (subTab = 'laws')}>
-					Laws <NewDot />
+					<span class="corner-label">Laws <NewDot corner label="new laws" /></span>
 				</Chip>
 				<Chip compact kind="tab" selected={subTab === 'rumors'} onclick={() => (subTab = 'rumors')}>
 					Rumors
@@ -1559,6 +1566,14 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
+	/* Specimen only: the label a corner mark sits on. */
+	.corner-label,
+	.corner-chip {
+		position: relative;
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
+	}
+	.corner-chip { color: var(--color-text); }
 	.with-dot {
 		display: inline-flex;
 		align-items: center;

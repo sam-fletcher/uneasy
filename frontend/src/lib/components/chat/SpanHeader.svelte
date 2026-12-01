@@ -7,7 +7,7 @@
   and the caret at its end that says "this expands in place". The span's lines sit
   indented behind a thin rule under it; there is no card and no box.
 
-      [mark]  Name  [preparer's shape]  STATUS                [new dot]  [caret]
+      [mark]  Name[new dot]  [preparer's shape]  STATUS                [caret]
 
   - the mark is the family's own (the flag for a plan, the barbute for war, the
     quotation marks for a scene), 16px, faint unless the caller colours it;
@@ -15,8 +15,8 @@
     thing that says whose plan it is and no name sits beside it;
   - the status is a status word (small capitals, never a chip): "Resolving",
     "Make", "Mar", "Live";
-  - the pale dot shows only while the span is folded and holds something unread,
-    so a collapsed span still says there is news inside it;
+  - the blue dot sits on the name's top-right corner, only while the span is folded
+    and holds something unread, so a collapsed span still says there is news inside it;
   - a span that cannot fold (the live scene) has no caret and is disabled.
 
   Extra attributes (data-post-id, data-plan-id, class) pass to the <button>.
@@ -82,7 +82,12 @@
 			<LogMark {family} />
 		{/if}
 	</span>
-	<span class="span-title">{title}</span>
+	<span class="span-title">
+		{title}
+		{#if unread && !expanded}
+			<NewDot corner label="new in this span" />
+		{/if}
+	</span>
 	{#if preparer}
 		<PlayerShape player={preparer} label={preparer.display_name} />
 	{/if}
@@ -90,9 +95,6 @@
 		<span class={['status-word', 'span-status', status.tone !== 'neutral' && status.tone]}>{status.word}</span>
 	{:else}
 		<span class="span-status"></span>
-	{/if}
-	{#if unread && !expanded}
-		<NewDot label="new in this span" />
 	{/if}
 	{#if !locked && caret}
 		<RowMark kind="caret" open={expanded} />
@@ -125,6 +127,7 @@
 	   shrinks and wraps; the status and caret keep their own width and are never
 	   pushed out of the row (a long banner once cut "Live" to "Liv"). */
 	.span-title {
+		position: relative;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}

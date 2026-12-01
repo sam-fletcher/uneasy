@@ -2,7 +2,7 @@
 title: "Should a finished table's profile row still show unread chat?"
 ---
 
-The brief says the row shows the pale dot and "N new" when there is unread chat, with no exception
+The brief says the row shows the blue dot and "N new" when there is unread chat, with no exception
 for finished tables. The old card hid the unread chip on finished games, and this piece kept that
 rule, so a "Game over" row never shows "N new".
 

@@ -234,7 +234,7 @@ describe("a plan's resolution", () => {
 		expect(body).not.toMatch(/class="plan-outcome[^>]*>\s*<span[^>]*>Make</);
 	});
 
-	it('shows a pale dot on a folded span that holds something unread, and none on an open one', () => {
+	it('shows a blue dot on a folded span that holds something unread, and none on an open one', () => {
 		const posts = planSpan(7, closeMake());
 		// Everything is unread and the divider sits above the span, not inside it:
 		// the span is resolved, so it starts folded, and says there is news inside.

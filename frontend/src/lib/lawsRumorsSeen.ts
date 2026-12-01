@@ -1,6 +1,6 @@
 // lawsRumorsSeen.ts — "is this law or rumor new to me?", in one place.
 //
-// The redesigned table page puts a pale dot on the Laws and Rumors sub-tabs, on
+// The redesigned table page puts a blue dot on the Laws and Rumors sub-tabs, on
 // the Public Record tab above them, and on each entry the player hasn't looked
 // at yet; an edit counts as new. The server keeps a marker per player and list,
 // the highest `rev` they have seen (migration 058), and each entry carries a

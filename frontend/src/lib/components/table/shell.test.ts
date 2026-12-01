@@ -36,11 +36,11 @@ describe('PaneTabs', () => {
 			props: { panes: ['record', 'play', 'chat'], current: 'play', marks: none, onSelect: noop },
 		});
 		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
-		expect(body).toMatch(/aria-current="page"[^>]*>\s*<span>Play<\/span>/);
+		expect(body).toMatch(/aria-current="page"[^>]*>\s*<span class="pane-label[^"]*">Play/);
 		for (const word of ['Public Record', 'Play', 'Chat']) expect(body).toContain(word);
 	});
 
-	it('draws the clock on Play only when it is your move, and the dot on Chat when there is something new', () => {
+	it('draws the red badge on Play only when it is your move, and the blue dot on Chat when there is something new', () => {
 		const marked = render(PaneTabs, {
 			props: {
 				panes: ['record', 'play', 'chat'],
@@ -51,6 +51,10 @@ describe('PaneTabs', () => {
 		}).body;
 		expect(marked).toContain('aria-label="your move"');
 		expect(marked).toContain('aria-label="new messages"');
+		// Play's mark is the red badge, not the gold clock; Chat's is the blue dot.
+		expect(marked).not.toContain('clock-mark');
+		expect(marked.match(/data-tone="act"/g)).toHaveLength(1);
+		expect(marked.match(/data-tone="new"/g)).toHaveLength(1);
 		expect(marked).not.toContain('aria-label="new laws or rumors"');
 
 		const quiet = render(PaneTabs, {
@@ -87,7 +91,7 @@ describe('RecordTabs', () => {
 			props: { current: 'laws', lawsNew: true, rumorsNew: true, onSelect: noop },
 		});
 		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
-		expect(body).toMatch(/aria-current="page"[^>]*>\s*<span>Laws<\/span>/);
+		expect(body).toMatch(/aria-current="page"[^>]*>\s*<span class="tab-label[^"]*">Laws/);
 		expect(body).toContain('aria-label="new laws"');
 		expect(body).toContain('aria-label="new rumors"');
 		const events = body.slice(body.indexOf('Events'), body.indexOf('Laws'));
@@ -133,15 +137,41 @@ describe('PlayerRow', () => {
 		expect(body).not.toContain('clock-mark');
 	});
 
-	it('shows a warning mark for at-risk assets with no number anywhere', () => {
+	it('gives your own chip a red badge while one of your assets is at risk, with no number anywhere', () => {
 		const { body } = render(PlayerRow, {
-			props: { ...base, atRiskByPlayer: new Map([[2, 3]]) },
+			props: { ...base, atRiskByPlayer: new Map([[1, 3]]) },
 		});
-		expect(body.match(/class="risk[ "]/g)).toHaveLength(1);
-		expect(body).toContain('some assets need marginalia');
+		expect(body.match(/class="corner-mark[ "]/g)).toHaveLength(1);
+		expect(body).toContain('data-tone="act"');
+		expect(body).toContain("View alice's retinue (you) — some assets need marginalia");
+		expect(body).not.toContain('<svg class="risk"');
 		// The count of 3 must not reach the page in any form.
 		expect(body).not.toMatch(/>\s*3\s*</);
 		expect(body).not.toContain('3 assets');
+	});
+
+	it("puts no badge on another player's chip, however many of their assets are at risk", () => {
+		const { body } = render(PlayerRow, {
+			props: { ...base, atRiskByPlayer: new Map([[2, 3]]) },
+		});
+		expect(body).not.toContain('corner-mark');
+		expect(body).not.toContain('marginalia');
+	});
+
+	it('draws no badge on your chip when none of your assets is at risk', () => {
+		const { body } = render(PlayerRow, {
+			props: { ...base, atRiskByPlayer: new Map([[1, 0]]) },
+		});
+		expect(body).not.toContain('corner-mark');
+	});
+
+	it('shows both the clock and the badge on a chip that is yours-at-risk and waiting', () => {
+		const { body } = render(PlayerRow, {
+			props: { ...base, waitingPlayerIDs: new Set([1]), atRiskByPlayer: new Map([[1, 1]]) },
+		});
+		expect(body).toContain('clock-mark');
+		expect(body).toContain('corner-mark');
+		expect(body).toContain('your move — some assets need marginalia');
 	});
 
 	it('gives every player a shape beside their name', () => {

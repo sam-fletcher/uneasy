@@ -8,8 +8,10 @@
 
     first   the table's own title ($lib/tableTitle), the same words the table
             page's title bar says, so the row tells you what you'll find when
-            you open it. At its end, when chat has gone unread, the pale
-            "new" dot and "N new" in plain words.
+            you open it. At its end, when chat has gone unread, the blue
+            "new" dot and "N unread" in plain words. ("Unread" because away
+            from the messages it says what is counted; the chat's own divider,
+            where the new messages start, says "N new".)
     second  who is at the table: each player as their shape and their name in
             their colour. They are not drawn as chips: the row is the control,
             and a chip shape would say each name can be pressed on its own.
@@ -53,9 +55,9 @@
 	const bell = $derived(tableBell(t));
 	const unread = $derived(ended ? 0 : t.unread_count);
 
-	// "99+ new": the number hints at which table has more waiting, and stops
+	// "99+ unread": the number hints at which table has more waiting, and stops
 	// being exact past a screenful of chat.
-	const unreadWords = $derived(`${unread > 99 ? '99+' : unread} new`);
+	const unreadWords = $derived(`${unread > 99 ? '99+' : unread} unread`);
 
 	// The clock and the colour are pictures, so each player's row also carries
 	// the words for a screen reader (visually hidden, in reading order).

@@ -25,7 +25,7 @@
   each with their shape. It comes from the server worked out from the accepted
   peace proposal, and counts toward the Laws tab's "new" dot like a law does.
 
-  A pale "new" dot starts an entry you haven't seen. The server keeps, per player
+  A blue "new" dot starts an entry you haven't seen. The server keeps, per player
   and per list, the highest revision seen, and an edit draws a new revision, so an
   edit counts as new (lib/lawsRumorsSeen). The table page reports a list as seen
   the moment it is on screen, and the marker it holds moves as it does, so this

@@ -8,7 +8,7 @@
   column is laid out the same whatever the window's width. The chosen chip wears
   the selected state (Chip kind="tab").
 
-  Laws and Rumors carry the pale "new" dot while they hold something you haven't
+  Laws and Rumors carry the blue "new" dot, on the label's corner, while they hold something you haven't
   seen (an edit counts), and the Public Record tab above carries it too. The dot
   clears when you open that chip. It carries no count; the lists hold the totals.
 -->
@@ -37,13 +37,18 @@
 <nav class="record-tabs" aria-label="Public Record">
 	{#each tabs as tab (tab.id)}
 		<Chip kind="tab" compact selected={current === tab.id} onclick={() => onSelect(tab.id)}>
-			<span>{tab.label}</span>
-			{#if tab.marked}<NewDot label={tab.dot} />{/if}
+			<span class="tab-label">
+				{tab.label}
+				{#if tab.marked}<NewDot corner label={tab.dot} />{/if}
+			</span>
 		</Chip>
 	{/each}
 </nav>
 
 <style>
+	/* The dot sits on the label's own corner (CornerMark). */
+	.tab-label { position: relative; }
+
 	/* Three equal chips across the column. */
 	.record-tabs {
 		display: grid;

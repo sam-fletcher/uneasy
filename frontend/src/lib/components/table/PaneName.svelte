@@ -1,6 +1,6 @@
 <!--
-  PaneName.svelte — a column's name, in small capitals, with the marks its tab
-  would carry.
+  PaneName.svelte — a column's name, in small capitals, with the mark its tab
+  would carry on its corner.
 
   From three columns, Public Record, Play and Chat each start with their name,
   since no tab names them there; from two columns only Chat does, because the
@@ -21,8 +21,10 @@
 </script>
 
 <h2 class="pane-name">
-	<span>{PANE_LABEL[pane]}</span>
-	<PaneMarks {pane} {marked} />
+	<span class="pane-label">
+		{PANE_LABEL[pane]}
+		<PaneMarks {pane} {marked} />
+	</span>
 </h2>
 
 <style>
@@ -37,4 +39,6 @@
 		text-transform: uppercase;
 		color: var(--color-text-secondary);
 	}
+	/* The marks sit on the label's own corner (CornerMark). */
+	.pane-label { position: relative; }
 </style>

@@ -231,10 +231,10 @@ test('the ended screen is "Final standings": one heading, no who-line, and the r
     ),
   );
   // Mid-game the seeded retinues hold assets one tear from destruction, so the chips carry the
-  // at-risk triangle. That is what makes the assertion after the end bite.
+  // red at-risk badge. That is what makes the assertion after the end bite.
   const during = await ctxs.alice.newPage();
   await during.goto(`/table/${seeded.game_id}`);
-  await expect(during.getByRole('navigation', { name: 'Players' }).locator('.risk')).not.toHaveCount(0);
+  await expect(during.getByRole('navigation', { name: 'Players' }).locator('.corner-mark[data-tone="act"]')).not.toHaveCount(0);
   await during.close();
 
   await playShakeUpToEnd((n) => ctxs[n].request, seeded.game_id, seeded.players);
@@ -263,8 +263,8 @@ test('the ended screen is "Final standings": one heading, no who-line, and the r
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Nothing can be broken once the game has ended, so no chip carries the at-risk mark.
-  await expect(page.getByRole('navigation', { name: 'Players' }).locator('.risk')).toHaveCount(0);
+  // Nothing can be broken once the game has ended, so no chip carries the at-risk badge.
+  await expect(page.getByRole('navigation', { name: 'Players' }).locator('.corner-mark[data-tone="act"]')).toHaveCount(0);
 
   // Laws and Rumors open their tabs on the Public Record.
   await page.locator('.record-pair .record-row').nth(1).click();

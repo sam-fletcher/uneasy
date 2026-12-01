@@ -5,9 +5,11 @@
 // pane's tab and its column name wear the same marks, so a mark means the same
 // thing at any width:
 //
-//     Public Record   the pale "new" dot, whenever Laws or Rumors has something new
-//     Play            the gold clock, only while it is YOUR move
-//     Chat            the pale "new" dot, while there are messages you haven't seen
+//     Public Record   the blue "new" dot, whenever Laws or Rumors has something new
+//     Play            the red badge, only while it is YOUR move
+//     Chat            the blue "new" dot, while there are messages you haven't seen
+//
+// Both sit on the corner of the label (shared/CornerMark.svelte).
 
 export type PaneId = 'record' | 'play' | 'chat';
 
