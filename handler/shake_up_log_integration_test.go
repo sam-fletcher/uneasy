@@ -167,7 +167,7 @@ func TestShakeUpLog_Announce_BreakNamesTheMarginalia(t *testing.T) {
 	announced := postsWithCode(t, h.q, h.gameID(), "shake_up.spend_announced")
 	require.Len(t, announced, 1)
 	assert.Contains(t, announced[0].Body, "targeting "+playerDisplayName(ctx, h.q, owner.ID)+"'s **Granary**")
-	assert.Contains(t, announced[0].Body, `to tear “well-stocked”`)
+	assert.Contains(t, announced[0].Body, `to tear `+curlyQuote("well-stocked"))
 }
 
 func TestShakeUpLog_ClaimTitle_AnnounceAndCommitCarryTitleAndWording(t *testing.T) {
@@ -203,7 +203,7 @@ func TestShakeUpLog_ClaimTitle_AnnounceAndCommitCarryTitleAndWording(t *testing.
 
 	posts := committedPosts(t, h.q, h.gameID())
 	require.Len(t, posts, 1)
-	assert.Contains(t, posts[0], `: “crowned at the Midwinter Accord”`,
+	assert.Contains(t, posts[0], `: `+curlyQuote("crowned at the Midwinter Accord"),
 		"the commit line carries the marginalia wording the peer's card now shows")
 }
 

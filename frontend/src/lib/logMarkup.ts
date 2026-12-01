@@ -24,8 +24,23 @@
 // escapeHtml unchanged — which is what lets us escape FIRST and expand marks
 // second (see renderLogBody).
 //
+// A third, invisible pair of marks fences a player's own words:
+//
+//   QUOTE_OPEN “text” QUOTE_CLOSE   → the span is shown exactly as typed
+//
+// The style guide's "Inline text" rule says a quote is never parsed for names
+// or assets, so a typed **x** or @@1|bob@@ between the fences stays as typed.
+// Skipping the text between the curly marks themselves would not work: a
+// player can type “ or ” (a phone keyboard turns a typed " into one), and a
+// line can hold two quotes with a real mark between them. The fences are
+// two characters the server strips from the player's text before it writes
+// them (handler/log_quotes.go), so nothing typed can end a span early or late.
+// They are default-ignorable characters, so an old tab that doesn't know them
+// shows nothing extra.
+//
 // Old posts stored before a mark existed simply render plain; nothing
-// rewrites history.
+// rewrites history. That includes posts from before the fences: their quotes
+// keep being parsed.
 
 import type { Player } from './api';
 import { playerColorByID } from './playerColor';
@@ -40,6 +55,20 @@ const ASSET_MARK = /\*\*(.+?)\*\*/g;
  * well-formed token or a plain name, never a half-parsed one.
  */
 const PLAYER_MARK = /@@(\d+)\|([^@|]*)@@/g;
+
+/**
+ * The invisible fences around a quoted span (U+2063 INVISIBLE SEPARATOR and
+ * U+2064 INVISIBLE PLUS). Keep in step with quoteOpen/quoteClose in
+ * handler/log_quotes.go.
+ */
+const QUOTE_OPEN = '\u2063';
+const QUOTE_CLOSE = '\u2064';
+
+/** A fenced span; the body is shown verbatim. Non-greedy: the server strips the fences from typed text, so the first close ends it. */
+const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}([\\s\\S]*?)${QUOTE_CLOSE}`, 'g');
+
+/** Any fence left over, e.g. an unmatched one: removed, never shown. */
+const STRAY_FENCE = new RegExp(`[${QUOTE_OPEN}${QUOTE_CLOSE}]`, 'g');
 
 /**
  * Hex colours only reach the style attribute. playerColorByID can return a
@@ -74,13 +103,30 @@ function escapeHtml(s: string): string {
  * as a chat byline's would.
  */
 export function renderLogBody(body: string, players: ColorPlayer[]): string {
-	return escapeHtml(body)
-		.replace(ASSET_MARK, '<em class="asset-name">$1</em>')
-		.replace(PLAYER_MARK, (_match, id: string, name: string) => {
-			const color = playerColorByID(Number(id), players);
-			const style = HEX_COLOR.test(color) ? ` style="--player-name-color: ${color}"` : '';
-			return `<span class="player-name"${style}>${name}</span>`;
-		});
+	const expand = (text: string) =>
+		text
+			.replace(STRAY_FENCE, '')
+			.replace(ASSET_MARK, '<em class="asset-name">$1</em>')
+			.replace(PLAYER_MARK, (_match, id: string, name: string) => {
+				const color = playerColorByID(Number(id), players);
+				const style = HEX_COLOR.test(color) ? ` style="--player-name-color: ${color}"` : '';
+				return `<span class="player-name"${style}>${name}</span>`;
+			});
+	return mapOutsideQuotes(escapeHtml(body), expand);
+}
+
+/**
+ * Applies `fn` to the text outside the fenced quote spans and leaves the spans'
+ * contents as typed (the fences themselves are dropped).
+ */
+function mapOutsideQuotes(text: string, fn: (outside: string) => string): string {
+	let out = '';
+	let last = 0;
+	for (const m of text.matchAll(QUOTE_SPAN)) {
+		out += fn(text.slice(last, m.index)) + m[1];
+		last = m.index + m[0].length;
+	}
+	return out + fn(text.slice(last));
 }
 
 /**
@@ -88,5 +134,7 @@ export function renderLogBody(body: string, players: ColorPlayer[]): string {
  * where no markup can render. Leaves the words themselves exactly as written.
  */
 export function stripLogMarkup(body: string): string {
-	return body.replace(ASSET_MARK, '$1').replace(PLAYER_MARK, '$2');
+	return mapOutsideQuotes(body, (outside) =>
+		outside.replace(STRAY_FENCE, '').replace(ASSET_MARK, '$1').replace(PLAYER_MARK, '$2')
+	);
 }
