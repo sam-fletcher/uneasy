@@ -41,7 +41,7 @@
     one edit of a question this branch did not create.
   - #188 (open, draft): CI pending. Section 1 reports pending, and the run
     exits 0.
-- A `/Users/` dry run on a saved fixture (a personal path in the PR body)
+- A dry run on a saved fixture with a personal absolute path in its PR body
   exits 1 and prints `FAIL`. The fixture was a throwaway file in the
   scratchpad, not a real PR.
 - `make check-fast` is run on this branch as the last step before the PR;

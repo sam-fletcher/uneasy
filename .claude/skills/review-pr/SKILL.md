@@ -30,7 +30,7 @@ section:
 - **CI:** pending is not a failure; rerun later rather than sending it back.
 - **Up to date:** any `origin/main` commits missing from the head branch
   send it back: the session rebases and re-runs its checks first.
-- **Public repo:** a `/Users/` hit exits non-zero and is a must-fix. Read
+- **Public repo:** a personal-path hit exits non-zero and is a must-fix. Read
   the other hits: a passing mention of a private file is the existing
   style; copied private text or a long rulebook passage is a must-fix.
 
