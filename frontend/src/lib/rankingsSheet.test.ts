@@ -8,19 +8,15 @@ import type { ProjectedRankings } from '$lib/api';
 const projected = (afterRow: number): ProjectedRankings => ({ after_row: afterRow, rankings: [], moves: [] });
 
 describe('podiumShown', () => {
-	it('is absent before all three tracks are set, and there from the Prologue\'s closing on', () => {
+	it('is absent before the main event: the lobby and every step of the Prologue, the closing included', () => {
 		expect(podiumShown(null)).toBe(false);
-		expect(podiumShown({ phase: 'lobby', prologue_ranking_step: null })).toBe(false);
-		expect(podiumShown({ phase: 'prologue', prologue_ranking_step: null })).toBe(false);
-		for (const step of [
-			'declare_power', 'place_set_asides_power', 'declare_knowledge',
-			'place_set_asides_knowledge', 'declare_esteem', 'place_set_asides_esteem',
-		] as const) {
-			expect(podiumShown({ phase: 'prologue', prologue_ranking_step: step }), step).toBe(false);
-		}
-		expect(podiumShown({ phase: 'prologue', prologue_ranking_step: 'closing' })).toBe(true);
+		expect(podiumShown({ phase: 'lobby' })).toBe(false);
+		expect(podiumShown({ phase: 'prologue' })).toBe(false);
+	});
+
+	it('is there from the main event on', () => {
 		for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
-			expect(podiumShown({ phase, prologue_ranking_step: null }), phase).toBe(true);
+			expect(podiumShown({ phase }), phase).toBe(true);
 		}
 	});
 });
@@ -65,6 +61,14 @@ describe('rankingsDot', () => {
 		expect(rankingsDot(8, 4)).toBe(true);
 		expect(rankingsDot(8, 8)).toBe(false);
 		expect(rankingsDot(0, 0)).toBe(false);
+	});
+
+	it('lights on row 1 for a new player: the Prologue\'s update has landed and they have seen none', () => {
+		// The podium's first appearance. The owner welcomed the dot there: it draws
+		// attention to a new permanent button.
+		const latest = latestRankingUpdate({ phase: 'main_event', current_row: 1 });
+		expect(latest).toBe(0);
+		expect(rankingsDot(latest, null)).toBe(true);
 	});
 
 	it('is dark when no update has landed, whatever the marker', () => {

@@ -3,7 +3,7 @@
   the Rankings podium and Help. Nothing else.
 
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
-  absent, not disabled, until all three tracks are set. A spacer after Home, the
+  absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
   width of the podium and the gap before it, keeps the title centred while the
   podium is there.
 

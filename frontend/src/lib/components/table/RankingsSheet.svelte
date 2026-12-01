@@ -16,7 +16,7 @@
   row 13, through the Shake-Up and game over, there is no update to guess at and
   the sheet is the Now board alone, with no chips.
 
-  The button is absent, not disabled, before all three tracks are set.
+  The button is absent, not disabled, before the main event begins.
 
   A blue dot lies on the podium glyph's corner while a rank update has landed that the
   player hasn't seen (NewDot, the corner placement the tabs use; the page owns the

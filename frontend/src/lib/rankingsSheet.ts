@@ -7,17 +7,18 @@
 
 import type { Game, ProjectedRankings, Ranking } from '$lib/api/types';
 
-/** The podium is there once all three tracks are set: the Prologue's closing,
- *  and every phase after it. Absent, not disabled, before that. */
-export function podiumShown(game: Pick<Game, 'phase' | 'prologue_ranking_step'> | null): boolean {
+/** The podium first appears when the main event begins and stays through the
+ *  Shake-Up and once the game has ended; never in the lobby or any step of the
+ *  Prologue, the closing included (its Play area already shows the board, so the
+ *  button would repeat it, and the podium needs no knowledge of the Prologue).
+ *  Absent, not disabled, before that. */
+export function podiumShown(game: Pick<Game, 'phase'> | null): boolean {
 	if (!game) return false;
 	switch (game.phase) {
 		case 'main_event':
 		case 'shake_up':
 		case 'ended':
 			return true;
-		case 'prologue':
-			return game.prologue_ranking_step === 'closing';
 		default:
 			return false;
 	}

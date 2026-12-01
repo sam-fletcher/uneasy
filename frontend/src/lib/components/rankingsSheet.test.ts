@@ -124,11 +124,12 @@ describe('the podium button', () => {
 		expect(dark).not.toContain('data-tone="new"');
 	});
 
-	it('is absent, not disabled, before the Prologue\'s closing', () => {
+	it('is absent, not disabled, before the main event: no Prologue step has one, the closing included', () => {
 		for (const g of [
 			null,
 			game({ phase: 'lobby' }),
 			game({ phase: 'prologue', prologue_ranking_step: 'declare_power' }),
+			game({ phase: 'prologue', prologue_ranking_step: 'closing' }),
 		]) {
 			const out = bar(g);
 			expect(out).not.toContain('aria-label="Rankings"');
@@ -137,11 +138,8 @@ describe('the podium button', () => {
 		}
 	});
 
-	it('is there from the closing on, with a spacer after Home that keeps the title centred', () => {
-		for (const g of [
-			game({ phase: 'prologue', prologue_ranking_step: 'closing' }),
-			game({}), game({ phase: 'shake_up' }), game({ phase: 'ended' }),
-		]) {
+	it('is there from the main event on, with a spacer after Home that keeps the title centred', () => {
+		for (const g of [game({}), game({ phase: 'shake_up' }), game({ phase: 'ended' })]) {
 			const out = bar(g);
 			expect(out).toContain('aria-label="Rankings"');
 			expect(out.indexOf('Home')).toBeLessThan(out.indexOf('class="balance'));

@@ -258,8 +258,9 @@ func TestProjectedBoard_MovesSkipDummies(t *testing.T) {
 	}, power, "rank numbers differ by two, but only one real player is passed")
 }
 
-// The sheet offers an After board from the Prologue's closing to row 12, and
-// from nowhere else.
+// The sheet offers an After board in the main event until row 12, and from
+// nowhere else: nothing in the lobby or any step of the Prologue, the closing
+// included (the podium first appears when the main event begins).
 func TestProjectedBoardFor_WhenAnUpdateIsAhead(t *testing.T) {
 	closing := gamepkg.PrologueStepClosing
 	choosing := gamepkg.PrologueStepDeclarePower
@@ -269,12 +270,13 @@ func TestProjectedBoardFor_WhenAnUpdateIsAhead(t *testing.T) {
 	rk, tk := mockRankings(), mockTokens()
 
 	assert.Nil(t, projectedBoardFor(game(model.PhaseLobby, 0, nil), rk, tk))
-	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, &choosing), rk, tk), "no podium before the closing")
+	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, &choosing), rk, tk), "no podium in the Prologue")
 	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, nil), rk, tk))
-
-	atClosing := projectedBoardFor(game(model.PhasePrologue, 0, &closing), rk, tk)
-	require.NotNil(t, atClosing, "the closing is when the board is first set")
-	assert.EqualValues(t, 4, atClosing.AfterRow)
+	assert.Nil(
+		t,
+		projectedBoardFor(game(model.PhasePrologue, 0, &closing), rk, tk),
+		"nor at the closing: the Play area shows the board",
+	)
 
 	for _, row := range []int16{1, 4, 5, 8, 9, 12} {
 		assert.NotNil(t, projectedBoardFor(game(model.PhaseMainEvent, row, nil), rk, tk), "row %d", row)
@@ -293,6 +295,6 @@ func TestUpdateAhead_NotFromRow13(t *testing.T) {
 		assert.True(t, updateAhead(main(row)), "row %d", row)
 	}
 	assert.False(t, updateAhead(main(13)), "row 13: no update ahead, so no token read")
-	assert.True(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue, PrologueRankingStep: &closing}))
+	assert.False(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue, PrologueRankingStep: &closing}))
 	assert.False(t, updateAhead(dbgen.Game{Phase: model.PhasePrologue}))
 }

@@ -99,7 +99,7 @@
 	let rankings = $state<Ranking[]>([]);
 	// The Rankings sheet's After board: the next ranking update run on the plans
 	// already prepared, the same for every seat. Null while none is ahead (before
-	// the Prologue's closing, from row 13). Kept on the server's latest by the
+	// the main event, from row 13). Kept on the server's latest by the
 	// guard below, which the WS handlers share: see $lib/projectedRankings.
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();

@@ -288,3 +288,36 @@ test('a marker that loads after the sheet is open never leaves the dot lit when 
   await expect(darkPodium(page)).toBeVisible();
   await ctx.close();
 });
+
+test('row 1: the podium first appears with its dot lit for every seat, and opening clears it', async ({ browser }) => {
+  // The main event's start: the Prologue's update has landed (update 0) and a new
+  // player has seen none, so every seat gets the dot. The owner welcomed that: it
+  // draws attention to a new permanent button.
+  const { ctx, page: alice } = await openTable(browser, {
+    phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 1,
+  });
+  const tableId = Number(new URL(alice.url()).pathname.split('/').pop());
+  const bob = await deviceFor(browser, tableId, 'bob');
+  await expect(litPodium(alice)).toBeVisible();
+  await expect(litPodium(bob.page)).toBeVisible();
+  await alice.screenshot({ path: 'test-results/rankings-row1-alice.png' });
+
+  await litPodium(alice).click();
+  await expect(alice.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+  await alice.keyboard.press('Escape');
+  await expect(darkPodium(alice)).toBeVisible();
+  await expect(litPodium(bob.page)).toBeVisible(); // bob's own marker, untouched
+  await bob.ctx.close();
+  await ctx.close();
+});
+
+test('the Prologue\'s closing has no podium: its Play area already shows the board', async ({ browser }) => {
+  const { ctx, page } = await openTable(browser, {
+    phase: 'prologue_closing', players: ['alice', 'bob', 'carol'],
+  });
+  await expect(tableTitle(page)).toHaveText(/Prologue/);
+  await expect(podiumOf(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'How to play & feedback' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/rankings-closing-no-podium.png' });
+  await ctx.close();
+});

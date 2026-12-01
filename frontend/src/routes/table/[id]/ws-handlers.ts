@@ -695,10 +695,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			if (msg.type === EventTypes.PrologueRankingStepChanged && ctx.game) {
 				const step = (msg.payload as { step: string }).step;
 				ctx.game = { ...ctx.game, prologue_ranking_step: step ? (step as Game['prologue_ranking_step']) : null };
-				// The closing is when every track is set and the podium appears. Ask
-				// for the After board now, so the chips are there when the sheet
-				// first opens and don't arrive after it and push the board down.
-				if (step === 'closing') refreshProjectedRankings(ctx);
 			}
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
