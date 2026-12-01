@@ -31,6 +31,15 @@ and the preparer's notes (`notesSuffix`, Spread Rumors), Shake-Up title wording,
 One *server* caller was not a log body: the Spread Rumors secret's default text. It now uses the new
 `plainCurlyQuote` (curly marks, no fences) so the secret's text carries no invisible characters.
 
+**A fence typed outside a quote** (review fix): an asset or player name, or an unquoted note, could carry a
+copied fence into a body and pair with a real quote's closer. `assetMark` and `playerMark` now strip fences,
+`EmitSystemPost` (the only path that writes a system post) runs `normalizeLogBody`, which keeps each
+well-formed quote `curlyQuote` wrote and drops every other fence character, and the renderer only accepts
+the exact shape (opener, curly marks around fence-free text, closer).
+
+Tests went into `logMarkup.test.ts`, not `shared/inlineText.test.ts`: that file renders Svelte components
+(`Quote`, `AssetName`), and the log goes through `renderLogBody`, whose tests live in `logMarkup.test.ts`.
+
 Also: a line in `docs/STYLE_GUIDE.md` says how a log quote is written; the item file is deleted.
 
 ## How it was verified
