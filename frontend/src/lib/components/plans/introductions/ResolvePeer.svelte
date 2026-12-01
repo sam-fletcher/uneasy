@@ -101,7 +101,7 @@
 			<Chip selected={marOutcome === opt.key}
 				aria-disabled={used ? true : undefined}
 				onclick={() => pickOutcome(opt.key)}
-			><span class:struck={used}>{opt.label}</span></Chip>
+			><span class:fate-used={used}>{opt.label}</span></Chip>
 		{/each}
 	</div>
 	{#if usedNotice}

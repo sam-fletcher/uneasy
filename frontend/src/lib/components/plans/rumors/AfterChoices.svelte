@@ -15,10 +15,11 @@
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import {
-		completePlan, breakTarget, hideSource, forfeitSpreadRumorsStep,
+		breakTarget, hideSource, forfeitSpreadRumorsStep,
 		type Plan,
 	} from '$lib/api';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
+	import CompleteButton from '../shared/CompleteButton.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
@@ -121,18 +122,6 @@
 		} finally { forfeitBusy = false; }
 	}
 
-	// ── Complete ─────────────────────────────────────────────────────────────
-	let resBusy = $state(false);
-	async function onComplete(p: Plan) {
-		if (resBusy) return;
-		resBusy = true; error = '';
-		try {
-			await completePlan(p.id);
-			onPlansChanged();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { resBusy = false; }
-	}
 </script>
 
 {#snippet hideLabel()}{#if isActor && !standingIn}Hide on one of your assets{:else}Hide on one of <PlayerName {players} id={scene.shelterID} />'s assets{/if}{/snippet}
@@ -244,10 +233,7 @@
 			<p class="complete-note">
 				Post any follow-scene narration in the chat, then complete.
 			</p>
-			<button class="action-btn primary"
-				onclick={() => onComplete(plan)} disabled={resBusy}>
-				{resBusy ? '…' : 'Complete plan'}
-			</button>
+			<CompleteButton {ctx} {plan} bind:error />
 		{/if}
 	{/if}
 </div>

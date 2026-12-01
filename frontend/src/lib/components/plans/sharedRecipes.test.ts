@@ -49,7 +49,7 @@ const SHARED_ONLY: Record<string, string[]> = {
 	'step-groups': ['lib/components/plans/planPanel.css'],
 	// The three rules that were copied into two step components each (the panel splits' copies).
 	'demand-form': ['lib/components/plans/planPanel.css'],
-	'struck': ['lib/components/plans/planPanel.css'],
+	'fate-used': ['lib/components/plans/planPanel.css'],
 };
 /** Names that must not come back at all: each was replaced by the piece named beside it. */
 const GONE: Record<string, string> = {
@@ -87,12 +87,14 @@ describe('one definition each', () => {
 });
 
 describe('the Complete press', () => {
-	// The four steps that complete a plan all draw the one button (busy flag, error line).
+	// The six steps that complete a plan all draw the one button (busy flag, error line).
 	const COMPLETE_STEPS = [
 		'plans/propaganda/AfterChoices.svelte',
 		'plans/histories/MakeStep.svelte',
 		'plans/histories/MarStep.svelte',
 		'plans/demand/CompleteDemand.svelte',
+		'plans/seek/AfterChoices.svelte',
+		'plans/rumors/AfterChoices.svelte',
 	];
 	it.each(COMPLETE_STEPS)('%s presses Complete through <CompleteButton>', (file) => {
 		const src = readFileSync(join(COMPONENTS, file), 'utf8');

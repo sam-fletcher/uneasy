@@ -25,7 +25,7 @@
 			{#each MI_MAR_OPTIONS as opt (opt.key)}
 				{@const used = scene.usedOutcomes.has(opt.key)}
 				<Chip aria-disabled={used ? true : undefined}
-				><span class:struck={used}>{opt.label}</span></Chip>
+				><span class:fate-used={used}>{opt.label}</span></Chip>
 			{/each}
 		</div>
 	</div>
