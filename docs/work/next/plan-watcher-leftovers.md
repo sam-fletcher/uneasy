@@ -11,8 +11,8 @@ inventory; `notes/watcher-leftovers-6b3edb.md` finished the pickers it left as l
   `plans/shared/PlanDifficulty.svelte` already works it out; the open question is where a meter would sit
   in an event with no single roll.
 
-Text steps are not on this list and stay lines: a watcher is shown no live draft of a resolution step, so a
-mirror of a text box could only ever be empty. That covers Propose Decree's amendment and addendum.
+Text steps are not on this list: `watcher-copies-1to1` (ruled 2026-12-01) makes a watcher's view of them a
+1:1 copy of the actor's text box, empty while resolution has no live drafts.
 
 **Files:** `plans/HostFestivityPanel.svelte`, `plans/festivity/SocializingTurn.svelte`.
 
