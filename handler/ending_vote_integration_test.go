@@ -90,6 +90,19 @@ func (h *voteHarness) as(t *testing.T, actor dbgen.Player, method, path string, 
 	return rec
 }
 
+// passFocus is actor passing the focus marker the way a table does: after the
+// scene that opens their turn. PassFocus opens only from post_scene_action, so the
+// seeded game (which has no scene yet) gets the actor's turn scene started and
+// ended first; reload the game for the current row, since an earlier pass may have
+// advanced it.
+func (h *voteHarness) passFocus(t *testing.T, actor dbgen.Player) *httptest.ResponseRecorder {
+	t.Helper()
+	game := h.reload(t)
+	scene := startTurnScene(t, h.q, &game, &actor)
+	require.NoError(t, h.q.EndScene(context.Background(), scene.ID))
+	return h.as(t, actor, "POST", h.path("/pass-focus"), nil)
+}
+
 func (h *voteHarness) path(suffix string) string {
 	return "/api/tables/" + strconv.FormatInt(h.game.ID, 10) + suffix
 }
@@ -130,7 +143,7 @@ func (h *voteHarness) postWithCode(t *testing.T, code string) *dbgen.ScenePost {
 func TestEndingVote_PassFocusOnRow7_OpensVoteAndBlocksAdvance(t *testing.T) {
 	h := newVoteHarness(t, 3, gametest.WithCurrentRow(endgameVoteRow))
 
-	rec := h.as(t, h.players[0], "POST", h.path("/pass-focus"), nil)
+	rec := h.passFocus(t, h.players[0])
 	require.Equalf(t, http.StatusOK, rec.Code, "pass-focus failed: %s", rec.Body.String())
 
 	var resp map[string]any
@@ -174,17 +187,19 @@ func TestEndingVote_AutoPassFocusOnRow7_OpensVoteAndBlocksAdvance(t *testing.T) 
 	assert.Equal(t, model.RowStateAwaitEndgameVote, h.rowState(t).Kind)
 }
 
-// Opening is idempotent: a second pass over an already-open vote must not
-// re-post the boundary narration or otherwise churn.
+// Opening is idempotent: a second pass over an already-open vote is refused and
+// must not re-post the boundary narration or otherwise churn.
 func TestEndingVote_OpeningIsIdempotent(t *testing.T) {
 	h := newVoteHarness(t, 2, gametest.WithCurrentRow(endgameVoteRow))
 	ctx := context.Background()
 
 	require.Equalf(t, http.StatusOK,
-		h.as(t, h.players[0], "POST", h.path("/pass-focus"), nil).Code, "first pass")
-	// Focus has moved to players[1]; they pass too, hitting the same gate.
-	require.Equalf(t, http.StatusOK,
-		h.as(t, h.players[1], "POST", h.path("/pass-focus"), nil).Code, "second pass")
+		h.passFocus(t, h.players[0]).Code, "first pass")
+	// Focus has moved to players[1]; they try to pass too. The table is now in
+	// await_endgame_vote, so PassFocus turns the call away before it reaches the
+	// advance gate at all.
+	require.Equalf(t, http.StatusConflict,
+		h.passFocus(t, h.players[1]).Code, "second pass")
 
 	posts, err := h.q.ListGamePosts(ctx, h.game.ID)
 	require.NoError(t, err)
@@ -211,7 +226,7 @@ func TestEndingVote_NotOpenedWhenModeAlreadySet(t *testing.T) {
 		ID: h.game.ID, EndingMode: &mode,
 	}))
 
-	rec := h.as(t, h.players[0], "POST", h.path("/pass-focus"), nil)
+	rec := h.passFocus(t, h.players[0])
 	require.Equalf(t, http.StatusOK, rec.Code, "pass-focus failed: %s", rec.Body.String())
 
 	g := h.reload(t)
@@ -224,7 +239,7 @@ func TestEndingVote_NotOpenedWhenModeAlreadySet(t *testing.T) {
 func TestEndingVote_NotOpenedOnOtherRows(t *testing.T) {
 	h := newVoteHarness(t, 2, gametest.WithCurrentRow(endgameVoteRow-1))
 
-	rec := h.as(t, h.players[0], "POST", h.path("/pass-focus"), nil)
+	rec := h.passFocus(t, h.players[0])
 	require.Equalf(t, http.StatusOK, rec.Code, "pass-focus failed: %s", rec.Body.String())
 
 	g := h.reload(t)
@@ -557,7 +572,7 @@ func (h *voteHarness) openVote(t *testing.T) {
 	}
 	require.NotZero(t, focus.ID)
 
-	rec := h.as(t, focus, "POST", h.path("/pass-focus"), nil)
+	rec := h.passFocus(t, focus)
 	require.Equalf(t, http.StatusOK, rec.Code, "pass-focus failed: %s", rec.Body.String())
 	require.True(t, h.reload(t).EndingVoteOpen, "the row-advance gate must have opened the vote")
 }

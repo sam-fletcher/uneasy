@@ -202,10 +202,13 @@ export async function runScene(f: MDFixture, who: Name) {
 /**
  * Once the demand is done a focus turn still sits between it and its target (the
  * general row rules put one between any two plans), so the third player runs a
- * scene and the target is then resolved by its preparer.
+ * scene, passes the focus on (refreshing nothing), and the table then starts the
+ * target on its own. The resolve call below is the retry route, which the server
+ * accepts only for the plan the table is waiting to start.
  */
 export async function startTarget(f: MDFixture) {
 	await runScene(f, 'carol');
+	await call(f.api.carol, 'post', `/api/tables/${f.gameID}/refresh-assets`, { asset_ids: [] });
 	const res = await f.api.alice.post(`/api/plans/${f.targetID}/resolve`);
 	if (!res.ok()) expect(await res.text()).toContain('not in pending status');
 }

@@ -22,6 +22,13 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
     ['alice', 'bob', 'carol'].map((n) => playerContext(browser, n)),
   );
   // Row 7 is complete once the focus player (alice) passes: that is what opens the vote.
+  // The server lets the marker move only after the turn's scene, so alice plays one first.
+  const scene = await aliceCtx.request.post(`/api/tables/${id}/scenes`, {
+    data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+  });
+  expect(scene.status(), `scene: ${await scene.text()}`).toBe(201);
+  const end = await aliceCtx.request.post(`/api/tables/${id}/end-scene`);
+  expect(end.status(), `end-scene: ${await end.text()}`).toBe(200);
   const pass = await aliceCtx.request.post(`/api/tables/${id}/pass-focus`);
   expect(pass.ok(), 'pass-focus should open the vote').toBeTruthy();
 
