@@ -482,11 +482,14 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		var plan dbgen.Plan
 		var stashed *dbgen.Asset // the asset holding a Spread Rumors secret rumor
-		err := s.InTx(ctx, func(q *dbgen.Queries) error {
+		// The plan and the focus pass commit together (commitStepFive): a second
+		// step-5 call from the same holder is refused, and writes no plan.
+		pass, err := commitStepFive(r, s, game, player, func(q *dbgen.Queries) (bool, error) {
+			var passes bool
 			var txErr error
-			plan, stashed, txErr = createPlanInTx(
+			plan, stashed, passes, txErr = createPlanForTurn(
 				ctx, q, s, game, player, &body, meta, targetRow, count, validation.FinaleBonus, manager)
-			return txErr
+			return passes, txErr
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -501,35 +504,25 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			announceSecret(ctx, s.Q, manager, *stashed, player.ID,
 				secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
 		}
-		broadcastRowState(ctx, s.Q, manager, game.ID)
+		// Only when the turn holds open. A pass broadcasts the row state itself,
+		// after its pending-plan check: broadcastRowState auto-kicks-off a pending
+		// plan, which would hide that plan from the check and let the row advance
+		// past it.
+		if pass == nil {
+			broadcastRowState(ctx, s.Q, manager, game.ID)
+		}
 
 		// Consume any pending counter-demand waiting on this player: the
 		// target of a previously marred demand deferred their free counter
 		// to "the next plan you prepare" — synthesize it now.
 		counterPlanID := consumePendingCounterDemandFor(ctx, s.Q, manager, game, &plan)
 
-		// Preparing a plan is the focus player's step-5 action; pass the
-		// focus marker automatically so the prepare button is a one-click
-		// commit rather than requiring a separate Pass Focus press. The
-		// plan has already committed, so a failure here is logged and
-		// recovered via the manual /pass-focus endpoint rather than
-		// failing the request.
-		//
-		// EXCEPT for a plan still waiting on its delay reveal (Make War,
-		// Clandestinely Liaise): it is not prepared yet — it has no row, and the
-		// reveal may yet land it past row 13, in which case it falls through and
-		// never happened at all. Passing now would spend the turn on a plan that
-		// may not exist, so the pass is deferred to finalizeReveal, which makes
-		// it once the plan actually lands (and does not make it if it doesn't).
-		// The preparer keeps focus meanwhile, but can't spend it: the row state
-		// is await_delay_reveal, and prepare/refresh/pass all refuse them.
-		if hasOpenDelayReveal(&plan) && isDelayRevealPlanType(plan.PlanType) {
-			loggerFromContext(ctx).InfoContext(ctx,
-				"prepare-plan: holding focus until the delay reveal settles",
-				"plan_id", plan.ID, "preparer_id", player.ID)
-		} else if err := autoPassFocus(r, s, manager, game); err != nil {
-			loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after prepare-plan", "err", err)
-		}
+		// Preparing a plan is the focus player's step-5 action; the pass (moved
+		// inside commitStepFive) is finished here so the prepare button is a
+		// one-click commit rather than requiring a separate Pass Focus press. The
+		// plan has already committed, so a failure here is logged and recovered
+		// via the manual /pass-focus endpoint rather than failing the request.
+		finishPrepareTurn(r, s, manager, &plan, pass)
 
 		resp := map[string]any{"plan": plan}
 		if counterPlanID != nil {
@@ -537,6 +530,61 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		respond(w, http.StatusCreated, resp)
 	}
+}
+
+// finishPrepareTurn finishes a committed prepare-plan's turn: the focus pass that
+// commitStepFive moved (pass), or, when pass is nil, the line saying focus is held
+// until the plan's delay reveal settles.
+func finishPrepareTurn(
+	r *http.Request,
+	s *db.Store,
+	manager *hub.Manager,
+	plan *dbgen.Plan,
+	pass *turnPass,
+) {
+	ctx := r.Context()
+	if pass == nil {
+		loggerFromContext(ctx).InfoContext(ctx,
+			"prepare-plan: holding focus until the delay reveal settles",
+			"plan_id", plan.ID, "preparer_id", plan.PreparerID)
+		return
+	}
+	// The plan has already committed, so a failure here is logged and recovered via
+	// the manual /pass-focus endpoint rather than failing the request.
+	if err := finishFocusPass(r, s, manager, pass.game, pass.next, pass.skipped); err != nil {
+		loggerFromContext(ctx).ErrorContext(ctx, "auto pass-focus after prepare-plan", "err", err)
+	}
+}
+
+// createPlanForTurn is PreparePlan's write, run inside commitStepFive's transaction.
+// It creates the plan and reports whether the plan passes the focus marker.
+//
+// A plan still waiting on its delay reveal (Make War, Clandestinely Liaise) does not
+// pass it: the plan is not prepared yet — it has no row, and the reveal may yet land it
+// past row 13, in which case it falls through and never happened at all. Passing now
+// would spend the turn on a plan that may not exist, so the pass waits for the reveal
+// (finalizeReveal makes it once the plan lands, and not if it doesn't). The preparer
+// keeps focus meanwhile, but can't spend it: the row state is await_delay_reveal, and
+// prepare/refresh/pass all refuse them.
+func createPlanForTurn(
+	ctx context.Context,
+	q *dbgen.Queries,
+	s *db.Store,
+	game *dbgen.Game,
+	player *dbgen.Player,
+	body *PreparePlanRequest,
+	meta PlanMetadata,
+	targetRow *int16,
+	count int64,
+	finaleBonus bool,
+	manager *hub.Manager,
+) (dbgen.Plan, *dbgen.Asset, bool, error) {
+	plan, stashed, err := createPlanInTx(ctx, q, s, game, player, body, meta, targetRow, count, finaleBonus, manager)
+	if err != nil {
+		return dbgen.Plan{}, nil, false, err
+	}
+	holdsTurn := hasOpenDelayReveal(&plan) && isDelayRevealPlanType(plan.PlanType)
+	return plan, stashed, !holdsTurn, nil
 }
 
 // createPlanInTx handles the database transaction for plan creation, including

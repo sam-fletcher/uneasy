@@ -55,9 +55,21 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	await prepare.click();
 	await expect(alice.getByText('Prepare Spread Rumors')).toHaveCount(0, { timeout: 10_000 });
 
-	const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json();
-	const plan = (plans.plans ?? plans).find((p: { plan_type: string }) => p.plan_type === 'spread_rumors');
-	expect(plan, 'the blank open rumor was prepared').toBeTruthy();
+	// The panel can close before the prepare POST lands, so poll for the plan rather than read once.
+	// The poll keeps the plan it last saw, so the test uses that value instead of fetching again.
+	const seen: { plan?: { id: number } } = {};
+	await expect
+		.poll(
+			async () => {
+				const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json();
+				seen.plan = (plans.plans ?? plans).find((p: { plan_type: string }) => p.plan_type === 'spread_rumors');
+				return seen.plan;
+			},
+			{ message: 'the blank open rumor was prepared', timeout: 10_000 },
+		)
+		.toBeTruthy();
+	const plan = seen.plan;
+	if (!plan) throw new Error('the blank open rumor was prepared');
 
 	// Fast-forward to its resolution: the pre-roll opens with the rumor field empty.
 	const adv = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: plan.id } });

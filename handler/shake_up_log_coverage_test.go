@@ -43,6 +43,8 @@ var shakeUpStateWrites = map[string]bool{
 // "<file>:<function>".
 var shakeUpLogAllowed = map[string]string{
 	"shake_up_pay_abandon.go:shakeUpCommitAndApply": "applyShakeUpEffect ends every applier in EmitShakeUpCommitted",
+	"turn.go:autoPassFocus":                         "moves the marker, then finishFocusPass posts the pass (EmitFocusPassed)",
+	"turn.go:commitStepFive":                        "moves the marker inside the step's transaction; finishFocusPass posts the pass (EmitFocusPassed) after the commit, so it lands after the step's own post",
 }
 
 // shakeUpLogFile reports whether a handler file is in the sweep: the Shake-Up
