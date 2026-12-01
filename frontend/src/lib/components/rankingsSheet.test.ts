@@ -112,6 +112,18 @@ describe('the podium button', () => {
 		expect(out.indexOf('aria-label="Rankings"')).toBeLessThan(out.indexOf('How to play'));
 	});
 
+	it('carries the blue dot, named in the button\'s own label, only while an update is unseen', () => {
+		const lit = html(TableTitleBar, {
+			title: 'Row 5', gameId: '1', route: '/table/1', game: game({}), players, rankings: now,
+			projected, rankingsNew: true, latestRankingUpdate: 4,
+		});
+		expect(lit).toContain('aria-label="Rankings, new update"');
+		expect(lit).toContain('data-tone="new"'); // the corner dot, drawn once
+		const dark = bar(game({}));
+		expect(dark).not.toContain('new update');
+		expect(dark).not.toContain('data-tone="new"');
+	});
+
 	it('is absent, not disabled, before the Prologue\'s closing', () => {
 		for (const g of [
 			null,

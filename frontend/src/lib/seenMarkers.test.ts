@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread } from './seenMarkers';
+import {
+	advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+} from './seenMarkers';
 
 // The three markers a table page holds for "what is new to me": Laws, Rumors and
 // chat. Another device may have moved any of them, and a re-read brings the
@@ -89,5 +91,40 @@ describe('dividerMarkerAfterReread', () => {
 
 	it('never moves back', () => {
 		expect(dividerMarkerAfterReread({ divider: 90, chat: 50, chatOnScreen: false }, fresh(80))).toBe(90);
+	});
+});
+
+// The podium's dot (migration 064): the last rank update seen, where null means
+// none and undefined means the page does not know (not loaded, or an older server).
+describe('the rank-update marker', () => {
+	it('takes an update another device saw, and never moves back', () => {
+		expect(advanceRankingsMarker(4, 8)).toBe(8);
+		expect(advanceRankingsMarker(8, 4)).toBe(8);
+		expect(advanceRankingsMarker(0, 0)).toBe(0);
+	});
+
+	it('fills a marker nobody has loaded, with a value or with "none seen"', () => {
+		expect(advanceRankingsMarker(undefined, 4)).toBe(4);
+		expect(advanceRankingsMarker(undefined, null)).toBeNull();
+		expect(advanceRankingsMarker(null, 0)).toBe(0);
+	});
+
+	it('keeps what the page has when the server says none seen, or does not say', () => {
+		expect(advanceRankingsMarker(4, null)).toBe(4);
+		expect(advanceRankingsMarker(4, undefined)).toBe(4);
+		expect(advanceRankingsMarker(undefined, undefined)).toBeUndefined();
+	});
+
+	it('merges into the page\'s markers, and an older server\'s reply leaves it alone', () => {
+		const current = { laws: 1, rumors: 1, chat: 1, rankings: 4 };
+		expect(mergeSeenMarkers(current, { laws: 1, rumors: 1, last_read_post_id: 1, rankings: 8 }).rankings).toBe(8);
+		expect(mergeSeenMarkers(current, { laws: 1, rumors: 1, last_read_post_id: 1 })).toBe(current);
+		expect(mergeSeenMarkers(current, { laws: 1, rumors: 1, last_read_post_id: 1, rankings: 0 })).toBe(current);
+	});
+
+	it('is worth a re-read while the dot is lit, and not otherwise', () => {
+		const dark = { lawsNew: false, rumorsNew: false, unreadChat: false, laws: 1, rumors: 1 };
+		expect(rereadCouldClearADot({ ...dark, rankingsNew: true })).toBe(true);
+		expect(rereadCouldClearADot({ ...dark, rankingsNew: false })).toBe(false);
 	});
 });

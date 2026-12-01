@@ -1,4 +1,4 @@
-import { test, expect, type Browser } from './fixtures';
+import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 import { closeContextsAfterEach } from './helpers/make_war';
@@ -15,6 +15,9 @@ const PHONE = { width: 375, height: 812 };
 const TWO = { width: 800, height: 1000 };
 
 const track = cleanupGameAfterEach();
+// A seeded player has seen no update, so the podium may carry its dot, which is
+// part of its name ("Rankings, new update"); these tests are about the sheet.
+const podiumOf = (page: Page) => page.getByRole('button', { name: /^Rankings/ });
 closeContextsAfterEach();
 
 async function openTable(
@@ -39,7 +42,7 @@ test('row 3: the podium opens Now, After row 4 adds the warning under a board th
   const { ctx, page } = await openTable(browser, {
     phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3,
   });
-  const podium = page.getByRole('button', { name: 'Rankings', exact: true });
+  const podium = podiumOf(page);
   await expect(podium).toBeVisible();
   await podium.click();
 
@@ -75,7 +78,7 @@ test('row 13: the same podium, and Now alone with no chips', async ({ browser })
   const { ctx, page } = await openTable(browser, {
     phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 13,
   });
-  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
+  await podiumOf(page).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
   await expect(sheet.locator('.board-grid')).toBeVisible();
@@ -88,7 +91,7 @@ test('the Shake-Up: Now alone', async ({ browser }) => {
   const { ctx, page } = await openTable(browser, {
     phase: 'shake_up', players: ['alice', 'bob', 'carol'], shake_up_tokens: 3, shake_up_step: 'spending',
   });
-  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
+  await podiumOf(page).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.locator('.board-grid')).toBeVisible();
   await expect(sheet.getByRole('navigation', { name: 'Which board' })).toHaveCount(0);
@@ -99,7 +102,7 @@ test('two columns: the sheet covers the left column and leaves the chat alone', 
   const { ctx, page } = await openTable(browser, {
     phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3,
   }, TWO);
-  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
+  await podiumOf(page).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const sheet = (await dialog.boundingBox())!;
@@ -114,5 +117,174 @@ test('the title stays centred with the podium there', async ({ browser }) => {
   });
   const box = (await tableTitle(page).boundingBox())!;
   expect(box.x + box.width / 2).toBeCloseTo(PHONE.width / 2, 0);
+  await ctx.close();
+});
+
+// ── The podium's blue dot ──────────────────────────────────────────────────
+// A per-player marker on the server (migration 064): the last rank update seen.
+// The dot lights on every seat when an update lands, opening the sheet clears it
+// for that player only, and another device of theirs loses it on coming back.
+
+/** Another device (browser context) for a seat of an already-seeded table. */
+async function deviceFor(browser: Browser, tableId: number, as: string) {
+  const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+  expect((await ctx.request.post(`/api/dev/login?username=${as}`)).ok()).toBeTruthy();
+  const page = await ctx.newPage();
+  await page.goto(`/table/${tableId}`);
+  await expect(tableTitle(page)).toHaveText(/\S/);
+  return { ctx, page };
+}
+
+/** The browser's own signal for a tab brought back to the front (see
+ *  seen_across_devices.spec.ts): hidden, then visible, firing visibilitychange. */
+async function comeBack(page: Page) {
+  await page.evaluate(() => {
+    const set = (state: string) =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    set('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    set('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+const litPodium = (page: Page) => page.getByRole('button', { name: 'Rankings, new update' });
+const darkPodium = (page: Page) => page.getByRole('button', { name: 'Rankings', exact: true });
+
+test('the dot lights for every seat when the row-4 update lands, and opening clears it for that player only', async ({ browser }) => {
+  const contexts: BrowserContext[] = [];
+  const { ctx, page: alice } = await openTable(browser, {
+    phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 4,
+  });
+  contexts.push(ctx);
+  const tableId = Number(new URL(alice.url()).pathname.split('/').pop());
+  const bob = await deviceFor(browser, tableId, 'bob');
+  contexts.push(bob.ctx);
+
+  // Row 4: only the Prologue's update has landed, and neither seat has opened the
+  // sheet, so both have the dot. Both look, and it clears.
+  for (const page of [alice, bob.page]) {
+    await expect(litPodium(page)).toBeVisible();
+    await litPodium(page).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(darkPodium(page)).toBeVisible();
+  }
+
+  // The row 4 -> 5 advance runs the first update. Nobody reloads: the dot comes
+  // with the row advance, for every seat.
+  const advance = await ctx.request.post('/api/dev/advance-row', { data: { game_id: tableId, advance_to: 5 } });
+  expect(advance.ok()).toBeTruthy();
+  await expect(litPodium(alice)).toBeVisible();
+  await expect(litPodium(bob.page)).toBeVisible();
+
+  // Alice opens the sheet: her dot clears, bob's stays.
+  await litPodium(alice).click();
+  await expect(alice.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+  await alice.keyboard.press('Escape');
+  await expect(darkPodium(alice)).toBeVisible();
+  await expect(litPodium(bob.page)).toBeVisible();
+
+  // And it holds across a reload: the marker is on the server.
+  await alice.reload();
+  await expect(darkPodium(alice)).toBeVisible();
+  await bob.page.reload();
+  await expect(litPodium(bob.page)).toBeVisible();
+  for (const c of contexts) await c.close();
+});
+
+test('a second device of the same player loses the dot on coming back', async ({ browser }) => {
+  const { ctx, page: laptop } = await openTable(browser, {
+    phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 5,
+  }, PHONE, 'bob');
+  const tableId = Number(new URL(laptop.url()).pathname.split('/').pop());
+  const phone = await deviceFor(browser, tableId, 'bob');
+  await expect(litPodium(laptop)).toBeVisible();
+  await expect(litPodium(phone.page)).toBeVisible();
+
+  await litPodium(laptop).click();
+  await expect(laptop.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+  // Nothing is pushed to the other device...
+  await phone.page.waitForTimeout(1500);
+  await expect(litPodium(phone.page)).toBeVisible();
+  // ...it asks when the player comes back to it.
+  await comeBack(phone.page);
+  await expect(darkPodium(phone.page)).toBeVisible();
+  await phone.ctx.close();
+  await ctx.close();
+});
+
+test('an update that lands while the sheet is open never lights the dot', async ({ browser }) => {
+  const { ctx, page } = await openTable(browser, {
+    phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 8,
+  });
+  const tableId = Number(new URL(page.url()).pathname.split('/').pop());
+  await litPodium(page).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
+
+  // The row 8 -> 9 advance runs the second update under the open sheet.
+  const advance = await ctx.request.post('/api/dev/advance-row', { data: { game_id: tableId, advance_to: 9 } });
+  expect(advance.ok()).toBeTruthy();
+  await expect(tableTitle(page)).toHaveText(/Row 9/);
+  await page.keyboard.press('Escape');
+  await expect(darkPodium(page)).toBeVisible();
+  // The server agrees: a reload keeps it dark.
+  await page.reload();
+  await expect(darkPodium(page)).toBeVisible();
+  await ctx.close();
+});
+
+test('the Shake-Up and a game with no update behind it carry no dot once seen', async ({ browser }) => {
+  const { ctx, page } = await openTable(browser, {
+    phase: 'shake_up', players: ['alice', 'bob', 'carol'], shake_up_tokens: 3, shake_up_step: 'spending',
+  });
+  await litPodium(page).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(darkPodium(page)).toBeVisible();
+  await ctx.close();
+});
+
+test('a marker that loads after the sheet is open never leaves the dot lit when it closes', async ({ browser }) => {
+  // A table returned to is painted from its snapshot, which shows the podium
+  // before /state has said what this player has seen (the marker is not
+  // snapshotted, so the dot is dark). Open the sheet in that gap: when /state
+  // lands the marker says "update unseen", the dot would light under the open
+  // sheet, and unless that is reported at once it is lit when the sheet closes.
+  const { ctx, page } = await openTable(browser, {
+    phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 5,
+  });
+  const tableId = Number(new URL(page.url()).pathname.split('/').pop());
+  await expect(litPodium(page)).toBeVisible();
+
+  // Out to the profile and back in by clicking, which is what paints a snapshot
+  // (a hard navigation drops the cache).
+  await page.locator('a.home').click();
+  const card = page.locator(`a.table-link[href="/table/${tableId}"]`);
+  await expect(card).toBeVisible();
+  const held = new Promise<void>((release) => {
+    void page.route(new RegExp(`/api/tables/${tableId}/state(\\?|$)`), async (route) => {
+      await page.waitForTimeout(1500); // the slow production round trip
+      await route.continue();
+      release();
+    });
+  });
+  await card.click();
+  // Painted from the snapshot: the podium is there and, with the marker not
+  // loaded yet, dark.
+  await expect(darkPodium(page)).toBeVisible();
+  await darkPodium(page).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
+
+  await held;
+  // /state has landed: the marker says nothing has been seen, so the dot would
+  // be lit, but the sheet is open and the player is looking at the ranks.
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  await expect(darkPodium(page)).toBeVisible();
+  // The server agrees: it was reported, not just hidden locally.
+  await page.reload();
+  await expect(darkPodium(page)).toBeVisible();
   await ctx.close();
 });

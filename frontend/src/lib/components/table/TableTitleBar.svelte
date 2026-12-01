@@ -32,12 +32,17 @@
 		projected?: ProjectedRankings | null;
 		currentPlayerID?: number | null;
 		onRankingsOpen?: () => void;
+		/** The podium's blue dot, the latest rank update, and the report that the
+		 *  player has had it on screen (see RankingsSheet). */
+		rankingsNew?: boolean;
+		latestRankingUpdate?: number | null;
+		onRankingsSeen?: (update: number) => void;
 	}
 
 	const {
 		title, gameId, route, phase,
 		game = null, players = [], rankings = [], projected = null, currentPlayerID = null,
-		onRankingsOpen,
+		onRankingsOpen, rankingsNew = false, latestRankingUpdate = null, onRankingsSeen,
 	}: Props = $props();
 
 	const showPodium = $derived(podiumShown(game));
@@ -52,7 +57,13 @@
 	{#if showPodium}<span class="balance" aria-hidden="true"></span>{/if}
 	<h1 class="title">{title}</h1>
 	{#if showPodium}
-		<RankingsSheet {players} {rankings} {projected} {currentPlayerID} onOpen={onRankingsOpen} />
+		<RankingsSheet
+			{players} {rankings} {projected} {currentPlayerID}
+			onOpen={onRankingsOpen}
+			newDot={rankingsNew}
+			latestUpdate={latestRankingUpdate}
+			onSeen={onRankingsSeen}
+		/>
 	{/if}
 	<HelpButton {gameId} {route} {phase} />
 </header>
