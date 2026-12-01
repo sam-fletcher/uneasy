@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -31,14 +30,7 @@ func DevLogin(s *db.Store) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		account, err := s.Q.GetAccountByUsername(ctx, username)
-		if errors.Is(err, pgx.ErrNoRows) {
-			hash, _ := bcrypt.GenerateFromPassword([]byte("dev"), bcrypt.MinCost)
-			account, err = s.Q.CreateAccount(ctx, dbgen.CreateAccountParams{
-				Username:     username,
-				PasswordHash: string(hash),
-			})
-		}
+		account, err := gametest.FindOrCreateAccount(ctx, s.Q, username)
 		if err != nil {
 			respondInternalErr(w, r, "could not get/create account", err)
 			return

@@ -34,7 +34,7 @@ import (
 
 // passwordResetHarness wires POST /api/password-resets and POST
 // /api/sessions (login), both logged-out, against a freshly seeded game.
-// tg.Players[0]'s account has password "dev" (see gametest.findOrCreateAccount).
+// tg.Players[0]'s account has password "dev" (see gametest.FindOrCreateAccount).
 type passwordResetHarness struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
