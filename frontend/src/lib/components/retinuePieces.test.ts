@@ -89,11 +89,52 @@ describe('AssetCardSelectable', () => {
 		expect(card({ ownerColor: UNKNOWN_GREY })).not.toContain('data-shape');
 	});
 
-	it('says "Leveraged" in words beside the die, and only when it is', () => {
+	it('says "Leveraged" with the orange die alone, labelled for a screen reader, and only when it is', () => {
+		// Round 17 (2026-12-01): the die replaces the word. It carries the label.
 		const on = card({ asset: asset(7, { is_leveraged: true }) });
-		expect(text(on)).toContain('Leveraged');
-		expect(on).toMatch(/class="[^"]*\bstatus-word\b[^"]*\blev-word\b/);
-		expect(text(card())).not.toContain('Leveraged');
+		expect(on).toMatch(/class="lev-die[^"]*"[^>]*role="img"[^>]*aria-label="Leveraged"/);
+		expect(on).toMatch(/class="die-mark[ "]/);
+		expect(text(on)).not.toContain('Leveraged');
+		expect(card()).not.toContain('lev-die');
+	});
+
+	it('draws the type as a glyph before the name, and never as a word', () => {
+		const body = card({ asset: asset(7, { asset_type: 'artifact', name: 'The Bleeding Crown' }) });
+		expect(body.indexOf('class="type-icon ')).toBeGreaterThan(-1);
+		expect(body.indexOf('class="type-icon ')).toBeLessThan(body.indexOf('The Bleeding Crown'));
+		expect(text(body)).not.toMatch(/\b(Artifact|Peer|Holding|Resource)\b(?!.*Crown)/);
+	});
+
+	it('counts the intact notes beside the note mark, and shows the torn ones only in the open list', () => {
+		const shut = card({ asset: asset(7, {}, ['a', 'b', 'c'], [2]) });
+		expect(shut).toMatch(/class="note-mark[^"]*"/);
+		expect(text(shut)).toMatch(/\b2\s*$/);
+		expect(text(shut)).not.toContain('2 / 3');
+	});
+
+	it('says "Destroyed" as a word under the name: it has no mark', () => {
+		const body = card({ asset: asset(7, { is_destroyed: true }, ['lost'], [1]) });
+		expect(body).toMatch(/class="status-word danger"[^>]*>Destroyed</);
+		expect(body).toMatch(/class="card[^"]*\bdestroyed\b/);
+	});
+
+	it('goes red for the owner only when one break could destroy it, and not at all when told not to', () => {
+		const risky = asset(7, {}, ['one']);
+		expect(card({ asset: risky })).toMatch(/class="count[^"]*\bat-risk\b/);
+		expect(card({ asset: risky, atRiskMark: false })).not.toMatch(/\bat-risk\b/);
+	});
+
+	it('draws the owner shape only when asked: the retinue draws it once, by its title', () => {
+		expect(card()).toContain('data-shape');
+		expect(card({ showOwner: false })).not.toContain('data-shape');
+	});
+
+	it('draws a note you own as a line you tap to edit it, with no edit mark', () => {
+		const body = card({
+			asset: asset(7, {}, ['keeps the ledgers']), defaultExpanded: true, onEditNote: () => {},
+		});
+		expect(body).toMatch(/<button[^>]*class="card-line-btn[^"]*"[^>]*aria-label="Edit marginalia 1"/);
+		expect(body).not.toContain('✎');
 	});
 
 	it('shows a tick, and the checkbox state, only when selected', () => {
@@ -199,7 +240,8 @@ describe('RetinueView: the at-risk count lives here', () => {
 			}),
 		);
 		expect(mine).toContain('2 assets need marginalia');
-		expect(mine).toContain('one break could destroy them');
+		expect(mine).toContain('One break could destroy them');
+		expect(mine).not.toContain('Fill an empty slot');
 	});
 
 	it("says nothing to another player: a warning appears only where they can act on it", () => {
@@ -210,8 +252,9 @@ describe('RetinueView: the at-risk count lives here', () => {
 		expect(text(body)).not.toContain('can still shore');
 		expect(body).not.toContain('data-tone="danger"');
 		expect(body).not.toMatch(/class="[^"]*\bat-risk\b/);
-		// The facts stay on the tile: the asset's notes are still drawn.
-		expect(text(body)).toContain('one note');
+		expect(body).not.toContain('Add a marginalia');
+		// The facts stay on the cards: each is still drawn, with its count of notes.
+		expect(text(body)).toContain('Asset 1');
 	});
 
 	it('says nothing to a spectator with no seat either', () => {
@@ -234,38 +277,68 @@ describe('RetinueView: the at-risk count lives here', () => {
 	});
 });
 
-describe('RetinueView: status is words, not badges', () => {
-	it('says the type as a status word, and no longer draws it as a chip', () => {
+describe('RetinueView: the cards and the status line', () => {
+	it('draws each asset as the one card: shut, its type a glyph, never a word', () => {
 		const body = retinue([asset(1, { asset_type: 'artifact' })]);
-		expect(body).toMatch(/class="status-word"[^>]*>Artifact</);
-		expect(body).not.toContain('class="asset-type"');
+		expect(body).toMatch(/class="card[ "]/);
+		expect(body).toMatch(/class="type-icon /);
+		expect(text(body)).not.toContain('Artifact');
+		expect(body).not.toContain('asset-tile');
+		expect(body).toContain('aria-expanded="false"');
 	});
 
-	it('says "Leveraged" under a leveraged asset and counts them in the header', () => {
+	it('shows the leveraged count as X/Y, always, and a die on each leveraged card', () => {
 		const body = retinue([asset(1, { is_leveraged: true }), asset(2, { is_leveraged: true }), asset(3)]);
-		expect(text(body)).toContain('2 leveraged assets');
-		expect(body.match(/>\s*(?:<[^>]+>\s*)*Leveraged</g)?.length).toBeGreaterThanOrEqual(2);
+		expect(text(body)).toContain('2/3 leveraged assets');
+		expect(body.match(/aria-label="Leveraged"/g)).toHaveLength(2);
+		// Grey at 0: the count stays, in plain text with no orange.
+		const zero = retinue([asset(1), asset(2)]);
+		expect(text(zero)).toContain('0/2 leveraged assets');
+		expect(zero).not.toMatch(/class="status-word[^"]*\blev-word\b/);
+		expect(body).toMatch(/class="status-word[^"]*\blev-word\b/);
+	});
+
+	it('counts only live assets in Y, so Y - X is the free dice', () => {
+		const dead = asset(3, { is_destroyed: true, destroyed_at: '2026-11-01' }, ['lost'], [1]);
+		expect(text(retinue([asset(1, { is_leveraged: true }), asset(2), dead]))).toContain('1/2 leveraged assets');
 	});
 
 	it('says "Destroyed" in red on a tombstone, and draws no cross over it', () => {
 		const body = retinue([asset(1, { is_destroyed: true, destroyed_at: '2026-11-01' }, ['lost'], [1])]);
 		expect(body).toMatch(/class="status-word danger"[^>]*>Destroyed</);
-		expect(body).toMatch(/class="[^"]*\basset-tile\b[^"]*\bdestroyed\b/);
+		expect(body).toMatch(/class="card[^"]*\bdestroyed\b/);
 		expect(body).not.toContain('tombstone-x');
 	});
 
-	it('says "Sets next scene" for the focus player, as a word', () => {
+	it('says "Sets next scene" for the focus player, as a word, on the same line as the count', () => {
 		expect(text(retinue([asset(1)], { focusPlayerId: 2 }))).toContain('Sets next scene');
 		expect(text(retinue([asset(1)], { focusPlayerId: 1 }))).not.toContain('Sets next scene');
+		const line = retinue([asset(1)], { focusPlayerId: 2 }).match(/<p class="header-status[\s\S]*?<\/p>/)![0];
+		expect(text(line)).toMatch(/leveraged assets.*Sets next scene/);
 	});
 
-	it("wears the owner's shape beside the title, once", () => {
+	it("wears the owner's shape beside the title, once, and the cards wear none", () => {
 		const body = retinue([asset(1), asset(2)]);
 		expect(body).toContain('data-shape="triangle"');
 		expect(body.match(/data-shape=/g)).toHaveLength(1);
 		// The owner's name is its own coloured element and the 's follows it.
 		expect(text(body).replace(/ '/g, "'")).toContain("wren's Retinue");
 		expect(body).toMatch(/class="player-name"[^>]*--player-name-color/);
+	});
+
+	it("shows presence beside someone else's title, and none on your own sheet", () => {
+		expect(retinue([asset(1)])).toContain('class="presence');
+		const mine = retinue([asset(1)], { playerId: 1, viewerPlayerId: 1 });
+		expect(mine).not.toContain('class="presence');
+		expect(text(mine)).not.toContain('here now');
+	});
+
+	it("offers nothing to edit on someone else's cards", () => {
+		const body = retinue([asset(1)]);
+		for (const word of ['Rename', 'Make main character', 'Write a secret', 'Add a marginalia']) {
+			expect(text(body), word).not.toContain(word);
+		}
+		expect(body).not.toContain('card-line-btn');
 	});
 });
 
@@ -284,13 +357,10 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(value(tile, '.m-tile', 'background')).toBe('var(--color-surface)');
 	});
 
-	it('an asset card and an asset tile are pieces too', () => {
+	it('an asset card is a piece too', () => {
 		expect(value(card, '.card', 'border')).toBe('1px solid var(--color-border-piece)');
 		expect(value(card, '.card', 'border-radius')).toBe('var(--radius-piece)');
 		expect(value(card, '.card', 'background')).toBe('var(--color-surface)');
-		expect(value(retinueCss, '.asset-tile', 'border')).toBe('1px solid var(--color-border-piece)');
-		expect(value(retinueCss, '.asset-tile', 'border-radius')).toBe('var(--radius-piece)');
-		expect(value(retinueCss, '.asset-tile', 'background')).toBe('var(--color-surface)');
 	});
 
 	it('selected is the bright gold border and nothing is filled', () => {
@@ -334,7 +404,7 @@ describe('the pieces are drawn from the piece tokens', () => {
 			'--radius-sm', '--radius-md', '--radius-lg',
 		];
 		const files = [
-			'shared/marginaliaTile.css', 'AssetCardSelectable.svelte', 'RetinueView.svelte',
+			'shared/marginaliaTile.css', 'shared/cardLines.css', 'shared/rankStrip.css', 'AssetCardSelectable.svelte', 'RetinueView.svelte',
 			'AssetCreationForm.svelte', 'MainCharacterChoicePanel.svelte', 'SuggestionPicker.svelte',
 		];
 		for (const f of files) {
@@ -375,8 +445,20 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(source).not.toMatch(/filter\([^)]*isNeedlesslyAtRisk[^)]*\)\.length/);
 	});
 
-	it('every pressable thing on the tile head is at the touch minimum', () => {
-		expect(value(retinueCss, '.ctl', 'min-width')).toBe('var(--size-tap)');
-		expect(value(retinueCss, '.ctl', 'min-height')).toBe('var(--size-tap)');
+	it('every line you press in an open card is at the touch minimum', () => {
+		const lines = declarations(read('shared/cardLines.css'));
+		expect(value(lines, '.card-line-btn', 'min-height')).toBe('var(--size-tap)');
+	});
+
+	it('the rank strip is a line above and below, not a box, in the one shared rule', () => {
+		const strip = declarations(read('shared/rankStrip.css'));
+		expect(value(strip, '.rank-strip', 'border-top')).toBe('1px solid var(--color-border)');
+		expect(value(strip, '.rank-strip', 'border-bottom')).toBe('1px solid var(--color-border)');
+		expect(value(strip, '.rank-strip', 'border')).toBeUndefined();
+		expect(value(strip, '.rank-strip', 'border-radius')).toBeUndefined();
+		expect(value(strip, '.rank-strip', 'background')).toBeUndefined();
+		// Help draws the strip too, from the same rule: it must not fork it.
+		const help = declarations(styleOf(read('HelpContent.svelte')));
+		expect(help.filter((d) => d.selector === '.rank-strip' || d.selector === '.ex-rankstrip' && d.prop.startsWith('border'))).toEqual([]);
 	});
 });

@@ -175,7 +175,8 @@ describe('as a watcher', () => {
 		// The cards, in the order they are drawn: two holdings, then the main
 		// character (always checked), then the peers.
 		const checked = (name: string) => {
-			const card = html.slice(html.indexOf(name) - 900, html.indexOf(name));
+			// The nearest checkbox before the name is the one in the same card's header.
+			const card = html.slice(0, html.indexOf(name));
 			return [...card.matchAll(/aria-checked="(true|false)"/g)].pop()![1];
 		};
 		expect(checked('Ravi Holdfast')).toBe('true');

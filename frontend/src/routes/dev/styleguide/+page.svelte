@@ -1072,7 +1072,7 @@
 					/>
 				</div>
 			</Cell>
-			<Cell label="Asset card · leveraged: orange, beside its word">
+			<Cell label="Asset card · leveraged: the orange die alone, with the owner under the name">
 				<div class="piece-col">
 					<AssetCardSelectable
 						asset={cardLeveraged}

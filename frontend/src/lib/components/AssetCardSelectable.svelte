@@ -20,9 +20,20 @@
 	`ownerColor` (so callers need not change); the card's own left edge no
 	longer wears the colour.
 
-	Status reads as words, not badges: "Leveraged" sits under the name in
-	orange beside the die. The card's colour and weight carry nothing the words
-	don't also say.
+	THE SHUT ROW is one row: the owner's shape, the type glyph, the name (it
+	wraps, never cut off), then at the right the filled star (main character), the
+	orange die (leveraged), the eyes, the marginalia mark with the count of intact
+	notes, and the caret. The type is the glyph alone, never a word. "Leveraged" is
+	the die alone, labelled for screen readers: a recorded departure (owner, round
+	17, 2026-12-01) from "status reads as words", because the die is the game's own
+	leverage mark. "Destroyed" stays a word under the name: it has no mark. The
+	count and caret go red when one break could destroy the asset (`atRiskMark`).
+
+	THE OPEN CARD in the pickers is the marginalia list. In the retinue the same
+	card is handed snippets (`lead`, `noteEditor`, `afterNotes`, `secrets`, `foot`,
+	`nameEditor`) so a player's own asset can be edited in place, with its notes,
+	secrets and foot row drawn by one frame; `onEditNote` makes each live note a
+	line you tap to edit it.
 
 	The component is intentionally small: it doesn't mutate the asset or
 	tear marginalia. The one exception is leverage during a dice roll — pass
@@ -38,8 +49,10 @@
 	import './shared/checkbox.css';
 	import './shared/chip.css';
 	import './shared/statusText.css';
+	import './shared/subHeading.css';
+	import './shared/cardLines.css';
 	import { untrack, type Snippet } from 'svelte';
-	import type { Asset } from '$lib/api';
+	import type { Asset, Marginalium } from '$lib/api';
 	import { isBlankAsset, isNeedlesslyAtRisk } from '$lib/assetRisk';
 	import { seatForColor } from '$lib/playerColor';
 	import { hiddenCount } from '$lib/secretCounts';
@@ -57,6 +70,11 @@
 		asset: Asset;
 		/** Hex color to use for the owner's dot and the selected border. */
 		ownerColor: string;
+		/**
+		 * Draw the owner's shape before the name. Off in the retinue, where every
+		 * card has the same owner and the shape sits once beside the sheet's title.
+		 */
+		showOwner?: boolean;
 		/** Subtitle to render under the name (e.g. "Owned by Alice"). Optional. */
 		ownerLabel?: string;
 		/**
@@ -127,11 +145,52 @@
 		leverageDrafted?: boolean;
 		leverageDisabled?: boolean;
 		onToggleLeverage?: (asset: Asset) => void;
+		/**
+		 * Open or shut, for a caller that needs to open a card itself (the retinue
+		 * opens the main character's card for the swap). Bind it, or leave it:
+		 * unbound, the card keeps its own state, starting at `defaultExpanded`.
+		 */
+		open?: boolean;
+		/**
+		 * Red count and caret when one break could destroy the asset. On by
+		 * default; the retinue turns it off on someone else's cards, because the
+		 * warning appears only where the viewer can act on it.
+		 */
+		atRiskMark?: boolean;
+		/** Draw MARGINALIA / SECRETS sub-headings in the open card (the retinue). */
+		sectioned?: boolean;
+		/**
+		 * In marginalia-pick mode, keep a blank 24px slot where the checkbox sits in
+		 * the selectable variant, so a list that mixes the two lines up. The
+		 * retinue's swap turns it off: its card must read like the shut one.
+		 */
+		actSlot?: boolean;
+		/**
+		 * Makes each live note a line you tap to edit it (your own retinue). The
+		 * line whose id is `editingNoteID` is drawn as `noteEditor` instead.
+		 */
+		onEditNote?: (m: Marginalium) => void;
+		editingNoteID?: number | null;
+		noteEditor?: Snippet<[Marginalium]>;
+		/** Lines after the notes ("+ Add a marginalia", or the field that adds one). */
+		afterNotes?: Snippet;
+		/** What stands above the notes (the swap's instructions, a rename's buttons). */
+		lead?: Snippet;
+		/** The SECRETS section. */
+		secrets?: Snippet;
+		/** The foot row: what you can do to the whole asset. */
+		foot?: Snippet;
+		/**
+		 * While present, the name is this field (renaming), across the row, and the
+		 * card is held open with its counters gone.
+		 */
+		nameEditor?: Snippet;
 	}
 
 	let {
 		asset,
 		ownerColor,
+		showOwner = true,
 		ownerLabel,
 		ownerNote,
 		selectable = false,
@@ -149,6 +208,18 @@
 		leverageDrafted = false,
 		leverageDisabled = false,
 		onToggleLeverage,
+		open = $bindable(untrack(() => defaultExpanded)),
+		atRiskMark = true,
+		sectioned = false,
+		actSlot = true,
+		onEditNote,
+		editingNoteID = null,
+		noteEditor,
+		afterNotes,
+		lead,
+		secrets,
+		foot,
+		nameEditor,
 	}: Props = $props();
 
 	// Committed dice are locked; drafted/committed both render filled.
@@ -169,21 +240,20 @@
 	const knownSecrets = $derived(Math.max(0, knownSecretCount ?? 0));
 	const hiddenSecrets = $derived(hiddenCount(asset, knownSecrets));
 
-	// `defaultExpanded` is intentionally a one-shot initial-value hint, not a
-	// live binding — once the user toggles the card we want their state to
-	// stick even if the parent passes a new default. `untrack` makes that
-	// intent explicit and silences the state_referenced_locally warning.
-	let expandedRaw = $state(untrack(() => defaultExpanded));
-	// In marginalia-pick mode the card is always expanded: the marginalia
-	// list IS the picker, so hiding it would defeat the mode.
-	const expanded = $derived(marginaliaSelectable ? true : expandedRaw);
+	// `open` starts at `defaultExpanded` and is a one-shot hint after that: once
+	// the user toggles the card we want their state to stick even if the parent
+	// passes a new default. A parent that binds `open` can open or shut the card.
+	// In marginalia-pick mode the card is always open (the list IS the picker),
+	// and while renaming it is held open under the name field.
+	const renaming = $derived(nameEditor != null);
+	const expanded = $derived(marginaliaSelectable || renaming ? true : open);
 
 	function toggleExpand(e: MouseEvent) {
 		// Don't toggle expand when the click came from the select tap area.
 		if ((e.target as HTMLElement).closest('.select-tap')) return;
 		// Marginalia-pick mode keeps the card open; header is non-collapsing.
 		if (marginaliaSelectable) return;
-		expandedRaw = !expandedRaw;
+		open = !open;
 	}
 
 	function handleSelect() {
@@ -197,7 +267,7 @@
 	}
 
 	const liveMarginalia = $derived(asset.marginalia.filter(m => !m.is_torn));
-	const tornCount = $derived(asset.marginalia.length - liveMarginalia.length);
+	const dead = $derived(asset.is_destroyed);
 
 	// A blank asset has no marginalia line to pick, so in pick mode it offers a
 	// single whole-asset row instead: breaking it destroys it outright. Sentinel
@@ -217,16 +287,26 @@
 
 	// One tear from destruction but a slot is still fillable — tint the count
 	// and caret red so the fragility reads at a glance. See isNeedlesslyAtRisk.
-	const atRisk = $derived(isNeedlesslyAtRisk(asset));
+	const atRisk = $derived(atRiskMark && isNeedlesslyAtRisk(asset));
 
 	// The owner's shape. Null for a colour that isn't one of the five seat
 	// colours, in which case no mark is drawn rather than a wrong one.
-	const ownerSeat = $derived(seatForColor(ownerColor));
+	const ownerSeat = $derived(showOwner ? seatForColor(ownerColor) : null);
 
 	// Line-of-succession crown lookup (ADR-007). Undefined when no provider is
 	// mounted (isolated stories/tests) → no crowns render.
 	const succession = useSuccession();
 </script>
+
+<!-- The owner's shape and the type glyph, in front of the name. The shape says
+     whose it is (decoration to a screen reader: the name or the "Owned by" line
+     is nearby); the glyph says what it is, and is labelled, since no word does. -->
+{#snippet leadMarks()}
+	{#if ownerSeat != null}
+		<span class="lead-mark"><PlayerShape seat={ownerSeat} color={ownerColor} /></span>
+	{/if}
+	<span class="lead-mark type-glyph"><AssetTypeIcon type={asset.asset_type} /></span>
+{/snippet}
 
 <div
 	class="card"
@@ -235,8 +315,21 @@
 	class:theirs={(selectable && selected && theirs) || marginaliaTheirs}
 	class:marginalia-selectable={marginaliaSelectable}
 	class:has-leverage={leverageMode && !selectable && !marginaliaSelectable}
+	class:destroyed={dead}
 	class:disabled
 >
+	{#if nameEditor}
+		<!-- Renaming: the name becomes a field across the row. No button, no
+		     counters: the row is the field, and Cancel / Save sit under it. -->
+		<div class="header editing">
+			<span class="name-block">
+				<span class="name">
+					{@render leadMarks()}
+					{@render nameEditor()}
+				</span>
+			</span>
+		</div>
+	{:else}
 	<button
 		type="button"
 		class="header"
@@ -261,7 +354,7 @@
 			>
 				{#if selected}<ToneMark tone="success" />{/if}
 			</span>
-		{:else if marginaliaSelectable}
+		{:else if marginaliaSelectable && actSlot}
 			<!-- Placeholder keeps the header grid columns aligned with the
 			     selectable variant; the actual checkbox lives on each
 			     marginalia line below. -->
@@ -299,40 +392,36 @@
 
 		<span class="name-block">
 			<span class="name">
-				{#if ownerSeat != null}
-					<!-- Whose it is: the owner's shape, in their colour. The name
-					     (or the "Owned by" line) is nearby, so it is decoration
-					     to a screen reader. -->
-					<PlayerShape seat={ownerSeat} color={ownerColor} />
-				{/if}
+				{@render leadMarks()}
 				<span class="name-text">{asset.name}</span>
 			</span>
-			{#if ownerLabel || ownerNote || asset.is_leveraged}
+			{#if ownerLabel || ownerNote || dead}
 				<span class="sub">
 					{#if ownerNote}
 						<span class="owner-label">{@render ownerNote()}</span>
 					{:else if ownerLabel}
 						<span class="owner-label">{ownerLabel}</span>
 					{/if}
-					{#if asset.is_leveraged}
-						<!-- Passive status: this asset is spent for a roll until
-						     refreshed. Orange, beside its word, so the colour never
-						     has to say it alone. Shown in every mode (leverage
-						     mode filters leveraged assets out of its own list, so
-						     no double-die there). -->
-						<span class="status-word lev-word" title="Spent for a roll until refreshed">
-							<DieMark size={14} />Leveraged
-						</span>
+					{#if dead}
+						<!-- No mark for it, so it stays a word. -->
+						<span class="status-word danger">Destroyed</span>
 					{/if}
 				</span>
 			{/if}
 		</span>
 
-		<!-- Status glyphs + type live in one right-aligned cluster, generously
-		     separated from the name by the 1fr name-block. -->
+		<!-- Status marks in one right-aligned cluster: the filled star, the
+		     orange die, the eyes, the note mark with its count, the caret. -->
 		<span class="meta">
 			{#if asset.is_main_character}
 				<span class="main-badge" title="Main character"><StarMark size={14} label="Main character" /></span>
+			{/if}
+			{#if asset.is_leveraged}
+				<!-- Leveraged: the die alone, orange. A word would say it twice and
+				     cost a row; the label says it for a screen reader. -->
+				<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed">
+					<DieMark size={16} />
+				</span>
 			{/if}
 			{#if showSecrets && knownSecrets > 0}
 				<!-- Open eye: secrets whose content you can read. -->
@@ -353,13 +442,14 @@
 					</svg><span class="sec-num">{hiddenSecrets}</span>
 				</span>
 			{/if}
-			<AssetTypeIcon type={asset.asset_type} />
+			<!-- The note mark and the count of INTACT notes: torn ones show in the
+			     open list. -->
 			<span
 				class="count"
 				class:at-risk={atRisk}
-				title={atRisk ? 'Too few notes — one break could destroy this asset' : undefined}
+				title={atRisk ? 'Too few notes — one break could destroy this asset' : `${liveMarginalia.length} intact ${liveMarginalia.length === 1 ? 'note' : 'notes'}`}
 			>
-				{liveMarginalia.length}{tornCount > 0 ? ` / ${asset.marginalia.length}` : ''}
+				<span class="note-mark"><LogMark family="marginalia" /></span>{liveMarginalia.length}
 			</span>
 			{#if !marginaliaSelectable}
 				<!-- A caret: tapping the header expands the card in place. -->
@@ -367,14 +457,17 @@
 			{/if}
 		</span>
 	</button>
+	{/if}
 
 	{#if expanded}
 		<div class="body">
+			{#if lead}{@render lead()}{/if}
+			{#if sectioned}<h3 class="sub-heading">Marginalia</h3>{/if}
 			{#if blankPickable}
 				<!-- Nothing to tear: the pick is the asset itself. Same checkbox
 				     affordance as a marginalia line so the row reads as one of them. -->
-				<ul class="marginalia">
-					<li class:picked={blankPicked && !theirs}>
+				<ul class="card-lines marginalia">
+					<li class="card-line" class:picked={blankPicked && !theirs}>
 						<span
 							class="select-tap check-box m-tap"
 							class:theirs={blankPicked && theirs}
@@ -397,55 +490,79 @@
 						</span>
 					</li>
 				</ul>
-			{:else if asset.marginalia.length === 0}
+			{:else if asset.marginalia.length === 0 && !afterNotes}
 				<p class="empty-note">No marginalia recorded.</p>
 			{:else}
-				<ul class="marginalia">
+				<ul class="card-lines marginalia">
 					{#each asset.marginalia as m (m.id)}
 						{@const isPickable = marginaliaSelectable && !m.is_torn}
 						{@const isPicked = isPickable && selectedMarginaliaID === m.id}
-						<li class:torn={m.is_torn} class:picked={isPicked && !theirs}>
+						{#if noteEditor && editingNoteID === m.id}
 							{#if m.is_torn}
-								<!-- The house tear, in red: a torn note is a loss. The line
-								     through the words says it too, without colour. -->
-								<span class="torn-mark" role="img" aria-label="torn"><LogMark family="tear" /></span>
-							{:else if marginaliaSelectable}
-								<span
-									class="select-tap check-box m-tap"
-									class:theirs={isPicked && theirs}
-									role="checkbox"
-									tabindex={disabled ? -1 : 0}
-									aria-checked={isPicked}
-									aria-disabled={disabled}
-									onclick={(e) => { e.stopPropagation(); handleMarginaliaSelect(m.id); }}
-									onkeydown={(e) => {
-										if (e.key === ' ' || e.key === 'Enter') {
-											e.preventDefault();
-											handleMarginaliaSelect(m.id);
-										}
-									}}
-								>
-									{#if isPicked}<ToneMark tone="success" />{/if}
-								</span>
-							{:else}
-								<span class="bullet" aria-hidden="true">•</span>
+								<!-- Torn while it was being edited: the struck line stays above the
+								     field, so it is clear which note the field's notice is about. -->
+								<li class="card-line torn">
+									<span class="torn-mark" role="img" aria-label="torn"><LogMark family="tear" /></span>
+									<span class="m-line"><span class="m-text">{m.text}</span></span>
+								</li>
 							{/if}
-							<!-- Text + crown share a centred line so the glyph sits on the
-							     text's vertical middle, independent of the row's baseline
-							     alignment and 32px min-height. -->
-							<span class="m-line">
-								<span class="m-text">{m.text}</span>
-								{#if m.title}
-									{@const crown = succession?.crown(m.id)}
-									{#if crown}
-										<CrownGlyph mark={crown} size={14} />
-									{/if}
+							<li class="card-line editing">{@render noteEditor(m)}</li>
+						{:else}
+							<li class="card-line" class:torn={m.is_torn} class:picked={isPicked && !theirs}>
+								{#if m.is_torn}
+									<!-- The house tear, in red: a torn note is a loss. The line
+									     through the words says it too, without colour. -->
+									<span class="torn-mark" role="img" aria-label="torn"><LogMark family="tear" /></span>
+								{:else if marginaliaSelectable}
+									<span
+										class="select-tap check-box m-tap"
+										class:theirs={isPicked && theirs}
+										role="checkbox"
+										tabindex={disabled ? -1 : 0}
+										aria-checked={isPicked}
+										aria-disabled={disabled}
+										onclick={(e) => { e.stopPropagation(); handleMarginaliaSelect(m.id); }}
+										onkeydown={(e) => {
+											if (e.key === ' ' || e.key === 'Enter') {
+												e.preventDefault();
+												handleMarginaliaSelect(m.id);
+											}
+										}}
+									>
+										{#if isPicked}<ToneMark tone="success" />{/if}
+									</span>
 								{/if}
-							</span>
-						</li>
+								{#if onEditNote && !m.is_torn}
+									<!-- Your own note: the whole line is the button, and it
+									     has no edit mark (a filled note never had one). -->
+									<button type="button" class="card-line-btn" onclick={() => onEditNote(m)} aria-label={`Edit marginalia ${m.position}`}>
+										<span class="m-text">{m.text}</span>
+										{#if m.title}
+											{@const crown = succession?.crown(m.id)}
+											{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
+										{/if}
+									</button>
+								{:else}
+									<!-- Text + crown share a centred line so the glyph sits on the
+									     text's vertical middle. -->
+									<span class="m-line">
+										<span class="m-text">{m.text}</span>
+										{#if m.title}
+											{@const crown = succession?.crown(m.id)}
+											{#if crown}
+												<CrownGlyph mark={crown} size={14} />
+											{/if}
+										{/if}
+									</span>
+								{/if}
+							</li>
+						{/if}
 					{/each}
+					{#if afterNotes}{@render afterNotes()}{/if}
 				</ul>
 			{/if}
+			{#if secrets}{@render secrets()}{/if}
+			{#if foot}{@render foot()}{/if}
 		</div>
 	{/if}
 </div>
@@ -468,6 +585,12 @@
 	.card.disabled .count,
 	.card.disabled .meta { color: var(--color-text-faint); }
 
+	/* A destroyed asset (the retinue's tombstone): faint words, "Destroyed" in
+	   red under the name. The border stays the piece's: it is still a card. */
+	.card.destroyed .name,
+	.card.destroyed .count,
+	.card.destroyed .m-text { color: var(--color-text-faint); }
+
 	/* SELECTED: the 2px bright gold border with no fill. The second pixel is an
 	   inset shadow so selecting never moves the card or its neighbours. It stays
 	   gold when the card is also disabled: it still shows which one was picked.
@@ -487,6 +610,9 @@
 		box-shadow: inset 0 0 0 1px var(--color-theirs);
 	}
 
+	/* The shut row. Columns: the optional "act" slot (checkbox, die toggle), the
+	   name block (1fr), the status cluster. The name wraps, never cut off, so the
+	   row grows to the name's height with the cluster centred beside it. */
 	.header {
 		display: grid;
 		grid-template-columns: auto 1fr auto;
@@ -498,6 +624,7 @@
 		border: none;
 		text-align: left;
 		color: inherit;
+		font: inherit;
 		cursor: pointer;
 		min-height: var(--size-tap);
 	}
@@ -505,6 +632,8 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
+	/* Renaming: a row, not a button. */
+	.header.editing { display: block; cursor: default; }
 
 	/* select/marginalia/leverage modes all add one left "act" slot, giving 3
 	   children — the base .header layout above already fits that. Plain
@@ -514,7 +643,7 @@
 	/* Header click is a no-op in marginalia-pick mode (the card stays open)
 	   so don't suggest a pointer affordance there. */
 	.card.marginalia-selectable .header { cursor: default; }
-	.card:not(.selectable):not(.marginalia-selectable):not(.has-leverage) .header { grid-template-columns: 1fr auto; }
+	.card:not(.selectable):not(.has-leverage) .header:not(.editing):not(:has(.select-tap-placeholder)) { grid-template-columns: 1fr auto; }
 
 	.select-tap-placeholder {
 		width: 24px;
@@ -522,20 +651,11 @@
 		flex-shrink: 0;
 	}
 
-	/* The marginalia row's own checkbox + selected state. In pick mode the row
-	   carries a checkbox, so centre-align the line with it rather than sitting
-	   the text on its baseline (which leaves the box floating high). */
-	.marginalia li {
-		min-height: 32px;
-	}
 	/* Pick mode: every live row is a 44px tap target (docs/STYLE_GUIDE.md). The
 	   24px box stays the visible affordance; its ::after is stretched over the
 	   whole row (the li is the positioned ancestor — .m-tap deliberately isn't),
 	   so tapping the text picks it too, and neighbouring rows never overlap
 	   because each is a full 44px tall. */
-	.card.marginalia-selectable .marginalia li {
-		align-items: center;
-	}
 	.card.marginalia-selectable .marginalia li:not(.torn) {
 		min-height: var(--size-tap);
 		position: relative;
@@ -546,7 +666,8 @@
 		inset: 0;
 	}
 	/* A picked line is bright gold, the one place a pick reaches the text. */
-	.marginalia li.picked {
+	.marginalia li.picked,
+	.marginalia li.picked .m-text {
 		color: var(--color-you);
 	}
 
@@ -568,39 +689,31 @@
 		gap: var(--space-1);
 	}
 
-	/* Name holds the owner's shape and the (truncating) text; status glyphs
-	   live in the right-aligned .meta cluster and status words in .sub. */
+	/* The owner's shape, the type glyph, then the name. The glyphs sit on the
+	   first line's middle, so a name that wraps hangs under its own first word. */
 	.name {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-2);
 		min-width: 0;
 		font-size: var(--text-body);
+		line-height: 1.3;
 		color: var(--color-text);
 	}
+	.lead-mark {
+		display: inline-flex;
+		align-items: center;
+		flex: none;
+		height: 1.3em;
+	}
+	.type-glyph { color: var(--color-text-secondary); }
 
 	.name-text {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
-	/* Expanded card: the header is already showing the full marginalia list,
-	   so let the name breathe onto a second line instead of hard-truncating —
-	   engaging with a card should reveal the full name. Collapsed rows keep
-	   the single-line ellipsis above so list density stays intact. */
-	.header[aria-expanded='true'] .name-text {
-		overflow: hidden;
-		white-space: normal;
-		text-overflow: clip;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-	}
-
-	/* Under the name: who owns it, and any status words. */
+	/* Under the name: who owns it, and "Destroyed". */
 	.sub {
 		display: flex;
 		flex-wrap: wrap;
@@ -613,18 +726,16 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Leveraged: orange, beside the die and its word. The status-word recipe
-	   (small capitals) with the leveraged colour. */
-	.lev-word {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		color: var(--color-leveraged);
-	}
-
 	.main-badge {
 		display: inline-flex;
 		color: var(--color-accent);
+		flex-shrink: 0;
+	}
+
+	/* The die: orange, the game's own leverage mark. */
+	.lev-die {
+		display: inline-flex;
+		color: var(--color-leveraged);
 		flex-shrink: 0;
 	}
 
@@ -651,37 +762,34 @@
 		flex-shrink: 0;
 	}
 
-	/* The marginalia count reads like a note in the margin: a vertical hairline
-	   separates it from the type icon, and it stretches to the row height so the
-	   rule has presence. Default text colour matches the name; only the at-risk
-	   case goes red. */
+	/* The note mark and the count of intact notes. Text colour at rest; only the
+	   at-risk case goes red. */
 	.count {
-		align-self: stretch;
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		padding-left: var(--space-2);
-		border-left: 1px solid var(--color-border);
+		gap: var(--space-1);
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text);
 	}
+	.note-mark { display: inline-flex; width: 16px; height: 16px; }
+	.note-mark :global(svg) { width: 100%; height: 100%; }
 
 	.caret-slot { display: inline-flex; }
 
-	/* Needlessly-at-risk: red count + caret. Red is "something could be lost";
-	   the title on .count carries the meaning for non-colour users, and the
+	/* Needlessly-at-risk: red count, mark and caret. Red is "something could be
+	   lost"; the title on .count carries the meaning for non-colour users, and the
 	   retinue says it in words. RowMark sets its own colour, so the override
 	   reaches in with :global. */
 	.count.at-risk { color: var(--color-danger); font-weight: 600; }
 	.caret-slot.at-risk :global(.row-mark) { color: var(--color-danger); }
 
 	/* Narrow columns (small phones; any record-phase column): claw back a few
-	   px from the meta cluster's gaps so more of the name survives before
-	   ellipsis. Icon sizes are untouched — legibility of the glyphs is a hard
+	   px from the meta cluster's gaps so more of the name survives before it
+	   wraps. Icon sizes are untouched — legibility of the glyphs is a hard
 	   requirement. Container query, not viewport (docs/STYLE_GUIDE.md
 	   "Layout widths"). */
 	@container column (max-width: 400px) {
 		.meta { gap: var(--space-1); }
-		.count { padding-left: var(--space-1); }
 	}
 
 	/* Leverage draft toggle: the house chip, drawn 36px tall inside a 44px
@@ -699,33 +807,17 @@
 	.lev-tap::after { content: ''; position: absolute; inset: -4px; }
 
 	.body {
-		padding: 0 var(--space-3) var(--space-3) var(--space-4);
+		padding: var(--space-1) var(--space-3) var(--space-3);
 		border-top: 1px solid var(--color-border);
 	}
-
-	.marginalia {
-		list-style: none;
-		margin: var(--space-2) 0 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
-	}
-
-	.marginalia li {
-		display: flex;
-		gap: var(--space-2);
-		align-items: baseline;
-	}
+	.body > .sub-heading { padding-top: var(--space-2); }
+	.body > .sub-heading:not(:first-child) { margin-top: var(--space-2); }
 
 	/* A torn note: faint words with a line through them. The red is the tear mark. */
-	.marginalia li.torn { color: var(--color-text-faint); text-decoration: line-through; }
+	.card-line.torn { color: var(--color-text-faint); text-decoration: line-through; }
 
 	/* Text + trailing crown on one centred line. align-items:center keeps the
-	   glyph on the text's vertical middle even though the row aligns to baseline
-	   and is taller (min-height 32px) than the text. */
+	   glyph on the text's vertical middle even when the words wrap. */
 	.m-line {
 		display: flex;
 		align-items: center;
@@ -733,8 +825,6 @@
 		min-width: 0;
 		flex: 1;
 	}
-
-	.bullet { color: var(--color-text-faint); }
 	.torn-mark {
 		display: inline-flex;
 		flex: none;
