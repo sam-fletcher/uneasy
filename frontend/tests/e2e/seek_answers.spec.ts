@@ -504,8 +504,11 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	expect(carolSees.includes(SECRET), 'secret text reached a bystander').toBe(false);
 	expect(carolSees, "the secret's existence is public").toContain('"secret_count":1');
 	await carol.page.reload();
-	// The reloaded board shows the asset that carries the secret, with its public count of 1.
-	await expect(carol.page.getByRole('button', { name: "bob's holding Holding 1" })).toBeVisible({ timeout: 10_000 });
+	// The reloaded Where picker lists the asset that carries the secret: its glyph before the
+	// name, then its intact-note count ("1"). The picker passes no known-secret count, so it
+	// draws no secret eye; existence is checked on the secrets API above.
+	// The glyph-first order is the one asset card (ca99a875, PR #225), which replaced the old name-first row.
+	await expect(carol.page.getByRole('button', { name: "Holding bob's holding 1" })).toBeVisible({ timeout: 10_000 });
 	expect((await carol.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
 	// The log tells the table what happened to the board, never what was written.
 	const posts = await (await carol.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text();
