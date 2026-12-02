@@ -36,6 +36,16 @@ describe('isCut', () => {
 		expect(isCut(fakeLine(400, 500, 'normal'))).toBe(false);
 	});
 
+	it('counts room the line\'s own chevron is taking, so the answer does not depend on how it got here', () => {
+		// 374px of words; a 400px row with a 28px chevron leaves the text 372. Shut and
+		// showing the chevron, the line must not be called cut when, plain, it would fit.
+		expect(isCut(fakeLine(374, 372))).toBe(true);
+		expect(isCut(fakeLine(374, 372), 28)).toBe(false);
+		// Past the room it would have without the chevron, it is cut either way.
+		expect(isCut(fakeLine(401, 372), 28)).toBe(true);
+		expect(isCut(fakeLine(401, 400))).toBe(true);
+	});
+
 	it('puts the line\'s own white-space back, so nothing is drawn differently', () => {
 		const open = fakeLine(400, 300, 'normal');
 		isCut(open);

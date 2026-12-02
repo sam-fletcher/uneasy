@@ -20,7 +20,7 @@ H.cleanupAfterEach();
 async function demandAfterRoll(browser: Parameters<typeof H.openPages>[0], notes?: string) {
 	const f = await H.seedMD();
 	if (notes) {
-		// prepareDemand fixes its own short note; this one is sized to fit a desktop column and not a phone's.
+		// prepareDemand fixes its own short note; a given one is sized (noteInTheBand) to fit a desktop column and not a phone's.
 		await H.runScene(f, 'bob');
 		const md = await H.call(f.api.bob, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
 			plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: notes,
@@ -32,6 +32,68 @@ async function demandAfterRoll(browser: Parameters<typeof H.openPages>[0], notes
 	await H.reachRow(f);
 	await H.rollDemand(f, 'make');
 	return { f, pages: await H.openPages(browser, f) };
+}
+
+/**
+ * A note sized for THIS browser's font metrics, never a fixed string: a platform that sets
+ * the same words a few pixels wider (Linux's Chromium does: 374px where macOS's 360)
+ * would tip a hand-sized note from "fits" to "cut" at the wide column. It is found by
+ * measuring, in a throwaway game, the three widths that matter on a wide screen:
+ *   - `plain`: the room a line has when it presses nothing,
+ *   - `shut`:  the room it has once it is cut, because its own chevron (and the gap
+ *              beside it) is drawn in the row and narrows the text,
+ *   - the words' own width, by setting candidates in a copy of bob's real line.
+ * The note is aimed at the middle of (shut, plain]: past a phone's column, so cut
+ * there, and inside the wide column, so plain there. It is also the band a line can
+ * be stuck in when it arrives from a narrower window (a button because it is cut,
+ * cut because it is a button), which a note nearer either end would never reach.
+ */
+let bandNote: Promise<string> | undefined;
+function noteInTheBand(browser: Parameters<typeof H.openPages>[0]) {
+	return (bandNote ??= (async () => {
+		const { pages } = await demandAfterRoll(browser);
+		const page = pages.alice;
+		const prep = page.locator('.done-step', { hasText: 'bob prepared Make Demands' });
+		await expect(prep.getByRole('button')).toBeVisible({ timeout: 10_000 });
+		// At 375px the preparation line is cut: its chevron and the gap beside it are what a cut line pays.
+		const chevron = await prep.evaluate((el) => {
+			const row = el.querySelector<HTMLElement>('.done-line')!;
+			return el.querySelector<HTMLElement>('.row-mark')!.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0);
+		});
+		await page.setViewportSize({ width: 1400, height: 900 });
+		const note = page.locator('.done-step', { hasText: 'Hand it over' });
+		await expect(note.getByRole('button'), 'the short note fits a wide column').toHaveCount(0);
+		const found = await note.evaluate((el, chevron) => {
+			const text = el.querySelector<HTMLElement>('.done-text')!;
+			const plain = text.clientWidth;
+			// A copy of the line to measure candidates in, out of the row's flow.
+			const copy = text.cloneNode(true) as HTMLElement;
+			Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', flex: 'none', width: 'max-content', overflow: 'visible' });
+			text.parentElement!.append(copy);
+			const copyQuote = copy.querySelector<HTMLElement>('.quote')!;
+			const width = (words: string) => {
+				copyQuote.textContent = `\u201c${words}\u201d`;
+				return copy.getBoundingClientRect().width;
+			};
+			const aim = plain - chevron / 2;
+			const pool = 'Hand it over, or else, and be quick about it, my lord. I shall not ask a second time, nor a third.'.split(' ');
+			let words = '';
+			for (const w of pool) {
+				const next = words ? `${words} ${w}` : w;
+				if (width(next) > aim) break;
+				words = next;
+			}
+			// Words come in 20 to 60px steps; a few narrow letters close the rest of the gap.
+			while (width(words) < aim - 3) words += 'i';
+			const result = { words, width: width(words), plain, shut: plain - chevron };
+			copy.remove();
+			return result;
+		}, chevron);
+		expect(found.words.startsWith('Hand it over'), 'the note keeps the words the specs look for').toBe(true);
+		expect(found.width, 'wider than a cut line has').toBeGreaterThan(found.shut);
+		expect(found.width, 'narrower than a plain line has').toBeLessThanOrEqual(found.plain);
+		return found.words;
+	})());
 }
 
 const steps = (page: Page) => page.locator('.done-step');
@@ -122,8 +184,9 @@ test('375px: the preparation line is cut, opens to the whole of it, and shuts ag
 
 test('a line that is cut on a phone is plain on a wide screen, and follows the window as it is resized', async ({ browser }) => {
 	// The play column stops growing at about 424px, so the preparation line is cut there too;
-	// bob's note is sized to run past a phone's column and fit a desktop one.
-	const { pages } = await demandAfterRoll(browser, 'Hand it over, or else, and be quick about it, my lord.');
+	// bob's note is measured (noteInTheBand) to run past a phone's column and fit a desktop one.
+	const words = await noteInTheBand(browser);
+	const { pages } = await demandAfterRoll(browser, words);
 	const page = pages.alice;
 	const note = page.locator('.done-step', { hasText: 'Hand it over' });
 	await expect(note.getByRole('button')).toBeVisible({ timeout: 10_000 });
@@ -140,14 +203,14 @@ test('a line that is cut on a phone is plain on a wide screen, and follows the w
 	await page.setViewportSize({ width: 375, height: 812 });
 	await expect(note.getByRole('button')).toBeVisible();
 	await note.getByRole('button').click();
-	await expect(note.locator('.done-text')).toContainText('Hand it over, or else, and be quick about it, my lord.');
+	await expect(note.locator('.done-text')).toContainText(words);
 	await expect(note.locator('.done-detail')).toHaveCount(0);
 });
 
 test('an open cut line closes when the window grows until it fits, and keeps its focus', async ({ browser }) => {
 	// Closing is the choice (an open line that fits has nothing left to show). The button goes
 	// with it, so focus it held moves to the line's own step, never to <body>.
-	const { pages } = await demandAfterRoll(browser, 'Hand it over, or else, and be quick about it, my lord.');
+	const { pages } = await demandAfterRoll(browser, await noteInTheBand(browser));
 	const page = pages.alice;
 	const note = page.locator('.done-step', { hasText: 'Hand it over' });
 	const button = note.getByRole('button');
@@ -168,7 +231,7 @@ test('an open cut line closes when the window grows until it fits, and keeps its
 });
 
 test('a cut line that is not focused closes without touching focus', async ({ browser }) => {
-	const { pages } = await demandAfterRoll(browser, 'Hand it over, or else, and be quick about it, my lord.');
+	const { pages } = await demandAfterRoll(browser, await noteInTheBand(browser));
 	const page = pages.alice;
 	const note = page.locator('.done-step', { hasText: 'Hand it over' });
 	await note.getByRole('button').click();

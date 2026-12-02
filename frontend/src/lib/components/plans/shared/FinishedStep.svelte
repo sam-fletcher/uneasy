@@ -28,7 +28,10 @@
   Whether a line is cut is measured where it renders (lineFit.ts: the text's
   scrollWidth against its clientWidth, as one line), re-checked on resize, on a
   change of the words and when the fonts arrive, so the same line can be a
-  button on a phone and plain on a wide screen. Server-side, and before the first
+  button on a phone and plain on a wide screen. A line with no detail has its chevron
+  only because it is cut, and the chevron takes room from the text; that room is
+  counted back in the measure, so a line's answer never depends on whether it came
+  from a narrower window (see isCut's `spare`). Server-side, and before the first
   measure, it is assumed to fit. A cut line is a real <button> (aria-expanded),
   so keyboard and screen-reader users get it too, and its name is the whole text.
   If the window grows until an open line fits, it closes and becomes plain; focus
@@ -44,7 +47,7 @@
 -->
 <script lang="ts">
 	import '$lib/components/shared/tapRow.css';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import { isCut } from './lineFit';
 
@@ -79,7 +82,18 @@
 	$effect(() => {
 		const el = textEl;
 		if (!el) return;
-		const measure = () => { cut = isCut(el); };
+		// A line with no detail has a chevron only because it is cut, and the chevron
+		// takes room from the text: count that room back, or a line that fits plain
+		// (wider than the shrunk box, narrower than the plain one) would stay a button
+		// once it had become one. A detail line always has its chevron, so it gets
+		// no credit for it.
+		const hasDetail = untrack(() => !!detail);
+		const measure = () => {
+			const row = el.parentElement;
+			const caret = hasDetail ? null : row?.querySelector<HTMLElement>('.row-mark');
+			const gap = row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0;
+			cut = isCut(el, caret ? caret.offsetWidth + gap : 0);
+		};
 		measure();
 		// The line's box changes on resize or rotation (and when it opens and wraps);
 		// its words change when a name or a note does; a web font arriving changes
