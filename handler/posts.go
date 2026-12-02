@@ -463,7 +463,7 @@ func EmitSystemPost(
 	}
 	post, err := q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 		GameID:     gameID,
-		Body:       body,
+		Body:       normalizeLogBody(body),
 		RowNumber:  rowNumber,
 		PlanID:     planID,
 		SceneID:    sceneID,

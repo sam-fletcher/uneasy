@@ -109,3 +109,89 @@ describe('stripLogMarkup', () => {
 		expect(stripLogMarkup('Row 4 begins')).toBe('Row 4 begins');
 	});
 });
+
+// A player's own words in a log line sit between QUOTE_OPEN and QUOTE_CLOSE
+// (handler/log_quotes.go writes them). The text between is shown exactly as
+// typed: the style guide's "Inline text" rule says a quote is never parsed.
+// The two sentinels are invisible, and the server strips them from the player's
+// text, so no typed text can end the span early or late.
+const OPEN = '\u2063';
+const CLOSE = '\u2064';
+const quoted = (text: string) => `${OPEN}“${text}”${CLOSE}`;
+
+describe('renderLogBody — a quote is never parsed', () => {
+	it('leaves **x** inside a quote as typed', () => {
+		const html = renderLogBody(`@@7|alice@@ added marginalia ${quoted('the **x** is mine')}`, PLAYERS);
+		expect(html).toContain('“the **x** is mine”');
+		expect(html).not.toContain('<em');
+	});
+
+	it('leaves @@1|name@@ inside a quote as typed', () => {
+		const html = renderLogBody(`@@7|alice@@ edited a law to ${quoted('ask @@8|bob@@ first')}`, PLAYERS);
+		expect(html).toContain('“ask @@8|bob@@ first”');
+		// only alice, outside the quote, is a name
+		expect(html.match(/class="player-name/g)).toHaveLength(1);
+	});
+
+	it('still renders the same marks outside the quote', () => {
+		const html = renderLogBody(`@@7|alice@@ added ${quoted('**x**')} to **Old Keep**`, PLAYERS);
+		expect(html).toContain('“**x**”');
+		expect(html).toContain('<em class="asset-name">Old Keep</em>');
+		expect(html).toContain('>alice</span>');
+	});
+
+	it('survives a curly quote typed inside the words', () => {
+		// A phone keyboard turns a typed " into a curly mark, so this is routine.
+		const html = renderLogBody(`added ${quoted('he said “no” and **x**')} to **Old Keep**`, PLAYERS);
+		expect(html).toContain('“he said “no” and **x**”');
+		expect(html.match(/<em class="asset-name">/g)).toHaveLength(1);
+	});
+
+	it('handles two quotes in one line, with a mark between them', () => {
+		const html = renderLogBody(`${quoted('**a**')} then **Old Keep** then ${quoted('@@7|b@@')}`, PLAYERS);
+		expect(html).toContain('“**a**”');
+		expect(html).toContain('“@@7|b@@”');
+		expect(html).toContain('<em class="asset-name">Old Keep</em>');
+	});
+
+	it('handles an empty quote', () => {
+		expect(renderLogBody(`wrote ${quoted('')} to **Old Keep**`, PLAYERS)).toBe(
+			'wrote “” to <em class="asset-name">Old Keep</em>'
+		);
+	});
+
+	it('still escapes HTML inside a quote', () => {
+		const html = renderLogBody(`wrote ${quoted('<img src=x onerror=alert(1)>')}`, PLAYERS);
+		expect(html).toContain('&lt;img');
+		expect(html).not.toContain('<img');
+	});
+
+	it('shows no sentinel in the output, and ignores a stray one', () => {
+		expect(renderLogBody(`wrote ${quoted('hi')}`, PLAYERS)).toBe('wrote “hi”');
+		expect(renderLogBody(`odd ${OPEN}**x**`, PLAYERS)).toBe('odd <em class="asset-name">x</em>');
+	});
+
+	it('keeps parsing a quote in an old post that has no sentinels', () => {
+		// Posts stored before the sentinels existed are not rewritten.
+		expect(renderLogBody('wrote “**x**”', PLAYERS)).toBe('wrote “<em class="asset-name">x</em>”');
+	});
+});
+
+describe('renderLogBody — a stray fence', () => {
+	it('does not pair with a real one and swallow the text between', () => {
+		// An asset named a<fence>b, then a real quote: the stray opener must not
+		// reach the real closer.
+		const html = renderLogBody(`**a${OPEN}b** held ${quoted('m **x**')} by @@7|alice@@`, PLAYERS);
+		expect(html).toContain('<em class="asset-name">ab</em>');
+		expect(html).toContain('“m **x**”');
+		expect(html).toContain('>alice</span>');
+	});
+});
+
+describe('stripLogMarkup — a quote is never parsed', () => {
+	it('keeps a quoted **x** and drops the sentinels', () => {
+		expect(stripLogMarkup(`@@7|alice@@ wrote ${quoted('**x**')} on **Old Keep**`)).toBe(
+			'alice wrote “**x**” on Old Keep'
+		);
+	});
+});

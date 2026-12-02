@@ -132,7 +132,7 @@ func TestMakeWarHTTP_PeaceAcceptKeepsATreaty(t *testing.T) {
 
 	// And the closing line quotes the terms.
 	posts := warSystemPosts(t, h.q, h.tg.Game.ID)
-	require.True(t, anyContains(posts, `agreed to peace terms: “`+terms+`” — the war is over.`),
+	require.True(t, anyContains(posts, `agreed to peace terms: `+curlyQuote(terms)+` — the war is over.`),
 		"closing line quotes the terms, got %v", posts)
 }
 

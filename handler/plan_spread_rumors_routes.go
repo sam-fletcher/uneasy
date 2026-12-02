@@ -1139,11 +1139,11 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 				respondInternalErr(w, r, "could not load the rumor", rErr)
 				return
 			}
-			secretText = "You were the source of the rumor: " + curlyQuote(rumor.Text)
+			secretText = "You were the source of the rumor: " + plainCurlyQuote(rumor.Text)
 			if shelterOwner != player.ID {
 				// A Make Demands winner wrote this about the preparer, so "you" would be false.
 				secretText = playerPlainName(ctx, deps.Q, shelterOwner) +
-					" was the source of the rumor: " + curlyQuote(rumor.Text)
+					" was the source of the rumor: " + plainCurlyQuote(rumor.Text)
 			}
 		}
 
