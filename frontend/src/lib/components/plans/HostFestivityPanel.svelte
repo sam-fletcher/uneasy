@@ -122,7 +122,7 @@
 		currentPlayerID != null && fest.acceptDuels.includes(currentPlayerID),
 	);
 
-	// Roll difficulty = the host's esteem status (6 − rank, min 1), the same for
+	// Roll difficulty = 6 minus the host's esteem rank (min 1), the same for
 	// every guest. Mirrors gamepkg.HostFestivityDifficulty so the button can show
 	// it without a server round-trip.
 	const difficulty = $derived(Math.max(6 - esteemRank(plan?.preparer_id ?? null), 1));

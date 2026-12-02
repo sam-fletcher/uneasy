@@ -393,7 +393,7 @@
 	/* A dashed seat: unmistakably empty, and a button, so it is a control (the
 	   neutral control border and the control corner) and stays 44px. The dash is
 	   the house "not filled in yet" mark (StandingStrip's dummy slots,
-	   DifficultyMeter's next segment). Set a gap below the last seat's rule so
+	   the old difficulty meter's next segment). Set a gap below the last seat's rule so
 	   the box doesn't hug it. */
 	.invite-chair {
 		display: flex;

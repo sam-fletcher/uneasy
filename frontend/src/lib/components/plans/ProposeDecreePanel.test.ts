@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '$lib/plans/copyContext';
@@ -14,7 +15,7 @@ const OTHER = 2;
 const BYSTANDER = 3;
 const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed'; outcome?: 'make' | 'mar' | null }): string {
+function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed'; outcome?: 'make' | 'mar' | null; adjusted?: number }): string {
 	const pd: Record<string, unknown> = {
 		signatory_id: PREPARER, signatory_player_ids: [PREPARER, OTHER], debate_started: true, law_text: 'No private armies.',
 	};
@@ -33,7 +34,7 @@ function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed';
 		] as never,
 		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
 		rollActive: opts.phase === 'rolling', rollOutcome: opts.phase === 'passed' ? (opts.outcome ?? 'make') : null,
-		activeRoll: (opts.phase === 'rolling' ? { id: 4, plan_id: 9, difficulty: 3, adjusted_difficulty: null, result: null } : null) as never,
+		activeRoll: (opts.phase === 'rolling' ? { id: 4, plan_id: 9, difficulty: 3, adjusted_difficulty: opts.adjusted ?? null, result: null } : null) as never,
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 	} as PlanContext;
@@ -43,15 +44,26 @@ function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed';
 describe('Propose Decree: the difficulty before the dice', () => {
 	it.each(['council', 'rolling'] as const)('shows everyone the preparer\'s power rank in the %s step', (phase) => {
 		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
-			const t = textOf(renderPD({ seat, phase }));
-			expect(t).toContain('Difficulty 3');
-			expect(t).toContain('ravi’s rank on the power track: 3');
+			expect(pieceIn(renderPD({ seat, phase }))).toMatchObject({
+				value: 3, base: 3, from: 'easy', track: 'power', rank: 3, rankPlayer: PREPARER, pushes: [],
+			});
 		}
+	});
+
+	// The vote's reveal replaces "The vote moved it from 3 to 5": the rank stays ringed and the
+	// vote is the bracket (R20-94). It can lower a difficulty too.
+	it('shows the vote as a push off the preparer\'s rank once it has revealed, for everyone', () => {
+		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
+			expect(pieceIn(renderPD({ seat, phase: 'rolling', adjusted: 5 }))).toMatchObject({
+				value: 5, base: 3, from: 'easy', rank: 3, pushes: ['vote:2'],
+			});
+		}
+		expect(pieceIn(renderPD({ seat: OTHER, phase: 'rolling', adjusted: 1 }))).toMatchObject({ value: 1, base: 3, pushes: ['vote:-2'] });
 	});
 
 	it('is gone once the dice have landed and the law is being written', () => {
 		for (const o of ['make', 'mar'] as const) {
-			expect(textOf(renderPD({ seat: BYSTANDER, phase: 'passed', outcome: o }))).not.toContain('1 easy');
+			expect(pieceIn(renderPD({ seat: BYSTANDER, phase: 'passed', outcome: o }))).toBeNull();
 		}
 	});
 });

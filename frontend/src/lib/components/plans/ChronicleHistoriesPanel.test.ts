@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import ChronicleHistoriesPanel from './ChronicleHistoriesPanel.svelte';
 import type { PlanContext } from './types';
 
@@ -54,36 +55,40 @@ function renderCH(opts: {
 	return render(ChronicleHistoriesPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
 
-describe('Chronicle Histories: the difficulty meter', () => {
-	it('shows everyone the starting difficulty before the cast: the rank, and a lower rank is better', () => {
-		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
-			const t = textOf(renderCH({ seat }));
-			expect(t).toContain('Starting difficulty 2');
-			expect(t).toContain('knowledge rank (2; a lower rank is better)');
-			expect(t).toContain('artifacts invoked (0)');
+describe('Chronicle Histories: the difficulty piece', () => {
+	const SEATS = [PREPARER, OTHER, BYSTANDER];
+	const KNOWLEDGE = { track: 'knowledge', from: 'easy', rankPlayer: PREPARER };
+
+	it('shows everyone the rank as the stop, filled from the easy end, with no bracket before anything is invoked', () => {
+		for (const seat of SEATS) {
+			expect(pieceIn(renderCH({ seat }))).toMatchObject({ ...KNOWLEDGE, value: 2, base: 2, stop: 2, rank: 2, pushes: [] });
 		}
 	});
 
-	it('stays after the cast, for everyone, at the difficulty the roll was made at', () => {
-		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
-			const t = textOf(renderCH({ seat, cast: true, invoked: [11, 12, 13, 14] }));
-			expect(t).toContain('Difficulty 4');
-			expect(t).toContain('artifacts invoked (4)');
-			expect(t).toContain('1 easy');
-			// It is no longer a start: the invocations are final.
-			expect(t).not.toContain('Starting difficulty');
+	it('stays after the cast, for everyone: the rank is ringed and the artifacts invoked past it are the bracket', () => {
+		for (const seat of SEATS) {
+			const piece = pieceIn(renderCH({ seat, cast: true, invoked: [11, 12, 13, 14] }));
+			expect(piece).toMatchObject({ ...KNOWLEDGE, value: 4, base: 2, stop: 2, pushes: ['artifacts:2'] });
 		}
 	});
 
 	it('stays at the rank after the cast when the artifacts invoked do not pass it', () => {
-		const t = textOf(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], rank: 3 }));
-		expect(t).toContain('Difficulty 3');
-		expect(t).toContain('knowledge rank (3;');
+		expect(pieceIn(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], rank: 3 })))
+			.toMatchObject({ ...KNOWLEDGE, value: 3, base: 3, pushes: [] });
+	});
+
+	it('draws it in the preparer\'s colour, whoever is looking', () => {
+		// The chip's colour is its player's, not the viewer's.
+		const preparer = /--rank-chip-color: (#[0-9A-Fa-f]{6})/.exec(renderCH({ seat: PREPARER }))?.[1];
+		expect(preparer).toBeDefined();
+		for (const seat of [OTHER, BYSTANDER]) {
+			expect(/--rank-chip-color: (#[0-9A-Fa-f]{6})/.exec(renderCH({ seat }))?.[1]).toBe(preparer);
+		}
 	});
 
 	it('is gone once the dice have landed', () => {
 		for (const o of ['make', 'mar'] as const) {
-			expect(textOf(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], outcome: o }))).not.toContain('1 easy');
+			expect(pieceIn(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], outcome: o }))).toBeNull();
 		}
 	});
 

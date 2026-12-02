@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import ProposeDuelPanel from './ProposeDuelPanel.svelte';
 import type { PlanContext } from './types';
 
@@ -41,24 +42,24 @@ function renderDuel(opts: { seat: number; phase: 'setup' | 'bouts' | 'roll' | 'd
 }
 
 describe('Propose Duel: the difficulty', () => {
-	it.each(['setup', 'bouts'] as const)('is the challenged player\'s esteem status, for everyone, in the %s step', (phase) => {
+	it.each(['setup', 'bouts'] as const)('is the challenged player\'s esteem, filled from the hard end, for everyone, in the %s step', (phase) => {
 		for (const seat of [CHALLENGER, CHALLENGED, BYSTANDER]) {
-			const t = textOf(renderDuel({ seat, phase }));
-			expect(t).toContain('Difficulty 4');
-			expect(t).toContain('sol’s status on the esteem track: 6 minus rank 2 is 4');
+			expect(pieceIn(renderDuel({ seat, phase }))).toMatchObject({
+				value: 4, base: 4, from: 'hard', track: 'esteem', rank: 2, stop: 4, rankPlayer: CHALLENGED, pushes: [],
+			});
 		}
 	});
 
-	it('is no longer a bare figure on a "ravi vs sol" line: the pairing is a set piece, and the meter shows it', () => {
+	it('is no longer a bare figure on a "ravi vs sol" line: the pairing is a set piece, and the difficulty piece shows it', () => {
 		const t = textOf(renderDuel({ seat: BYSTANDER, phase: 'setup' }));
 		expect(t).not.toContain('ravi vs sol');
 		expect(t).toMatch(/ravi\s+faces\s+sol/);
 		expect(t).not.toMatch(/sol\s*·\s*difficulty/);
-		expect(t).toMatch(/Difficulty 4/);
+		expect(pieceIn(renderDuel({ seat: BYSTANDER, phase: 'setup' }))?.value).toBe(4);
 	});
 
 	it('is gone once the dice have landed', () => {
-		for (const o of ['make', 'mar'] as const) expect(textOf(renderDuel({ seat: BYSTANDER, phase: 'roll', outcome: o }))).not.toContain('1 easy');
+		for (const o of ['make', 'mar'] as const) expect(pieceIn(renderDuel({ seat: BYSTANDER, phase: 'roll', outcome: o }))).toBeNull();
 	});
 });
 

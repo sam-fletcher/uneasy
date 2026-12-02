@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '$lib/plans/copyContext';
@@ -125,7 +126,7 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			const body = marAs(PREPARER);
 			expect(body).toContain('Resolve peer');
 			expect(body).not.toContain('Dice roll in progress');
-			expect(body).not.toContain('plus 1 for each');
+			expect(body).not.toContain('class="piece');
 			expect(body).not.toContain('What can happen');
 		});
 
@@ -197,7 +198,7 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			const body = renderFor(PREPARER, {
 				rollOutcome: null, mi: { peer_count: 2, drafts: DRAFTS }, noWinner: true,
 			});
-			expect(body).toContain('plus 1 for each');
+			expect(pieceIn(body)?.pushes).toEqual(['peers:2']);
 			expect(body).toContain('What can happen');
 		});
 	});
@@ -218,19 +219,19 @@ describe('MakeIntroductionsPanel commit marker', () => {
 
 const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-describe('Make Introductions: the difficulty, from the shared meter', () => {
-	it('is 2 plus a peer each, for the preparer and for everyone else, before the dice', () => {
+describe('Make Introductions: the difficulty piece', () => {
+	it('has no rank line: the base 2 is ringed and each peer is a push, for the preparer and for everyone else', () => {
 		for (const seat of [PREPARER, WINNER]) {
-			const t = textOf(renderFor(seat, { rollOutcome: null, mi: { peer_count: 2 }, noWinner: true }));
-			expect(t).toContain('Difficulty 4');
-			expect(t).toContain('2, plus 1 for each of the 2 peers introduced.');
-			expect(t).toContain('1 easy');
+			const piece = pieceIn(renderFor(seat, { rollOutcome: null, mi: { peer_count: 2 }, noWinner: true }));
+			expect(piece).toMatchObject({ value: 4, base: 2, pushes: ['peers:2'] });
+			expect(piece?.from, 'no rank sets it').toBeUndefined();
+			expect(piece?.rank).toBeUndefined();
 		}
 	});
 
 	it('is gone once the dice have landed', () => {
-		expect(textOf(renderFor(WINNER, MAR))).not.toContain('1 easy');
-		expect(textOf(renderFor(WINNER, MAKE))).not.toContain('1 easy');
+		expect(pieceIn(renderFor(WINNER, MAR))).toBeNull();
+		expect(pieceIn(renderFor(WINNER, MAKE))).toBeNull();
 	});
 });
 

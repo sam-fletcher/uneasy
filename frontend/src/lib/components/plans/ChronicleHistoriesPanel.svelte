@@ -58,7 +58,7 @@
 	// The error line ResolvingCard draws; every resolve step writes it.
 	let resError = $state('');
 
-	// The artifacts ticked to invoke, held here because the difficulty meter reads them.
+	// The artifacts ticked to invoke, held here because the difficulty piece reads them.
 	const picks = new InvokePicks();
 </script>
 
@@ -67,22 +67,22 @@
 
 {:else if plan}
 	{@const scene = chronicleScene(ctx, plan)}
-	<!-- The meter (shared/PlanDifficulty) works out max(knowledge rank, #invoked), clamped
-	     to the book's 1–6 band, from the table's rankings. Before the cast the preparer's
-	     number is their live, uncommitted tick count; for everyone else, and for the
-	     preparer once the artifacts are cast, it is what the plan has recorded. -->
+	<!-- The piece (shared/PlanDifficulty) works out max(knowledge rank, #invoked), clamped
+	     to the book's 1–6 band, from the table's rankings: the rank is the ringed stop and the
+	     artifacts past it are the bracket. Before the cast the preparer's count is their live,
+	     uncommitted tick count; for everyone else, and for the preparer once the artifacts are
+	     cast, it is what the plan has recorded. -->
 	{@const liveInvokedCount = !scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined}
 
 	<ResolvingCard {plan} {players} error={resError}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 
-		<!-- The difficulty meter, read-only to all. It is the table's cue to help or
+		<!-- The difficulty piece, read-only to all. It is the table's cue to help or
 		     interfere, so it stays through the cast and the roll, and goes when the dice
-		     land. Before the cast it is a start (the preparer can still raise it); after,
-		     the artifacts are final. -->
+		     land. Before the cast the preparer can still raise it (the bracket grows as they
+		     tick); after, the artifacts are final. -->
 		{#if diceNotYetLanded(plan, ctx)}
-			<PlanDifficulty {plan} {ctx} invokedCount={liveInvokedCount}
-				headline={scene.invokePhaseClosed ? 'Difficulty' : 'Starting difficulty'} />
+			<PlanDifficulty {plan} {ctx} invokedCount={liveInvokedCount} />
 		{/if}
 
 		<!-- "What can happen" reference (shared) ──────────────────────────── -->

@@ -35,7 +35,7 @@
 		currentPlayerID: number | null;
 		myRollID: number | null;
 		myEffectiveOutcome: 'make' | 'mar' | null;
-		/** Roll difficulty (host's esteem status), shown on the Roll button. */
+		/** Roll difficulty (6 minus the host's esteem rank), shown on the Roll button. */
 		difficulty: number;
 		/** True while another guest's roll-and-choice is in progress — blocks acting. */
 		blockedByOtherRoll: boolean;
@@ -256,7 +256,6 @@
 				class="action-btn primary"
 				onclick={onRoll}
 				disabled={actionBusy || held}
-				title="Difficulty {difficulty} — the host's standing in esteem (higher is harder to impress)"
 			>
 				{actionBusy ? '…' : `Roll · difficulty ${difficulty}`}
 			</button>

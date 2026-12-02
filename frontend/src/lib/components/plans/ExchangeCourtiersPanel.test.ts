@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import { MAR_OPTIONS } from './shared';
 import type { PlanContext } from './types';
@@ -267,30 +268,28 @@ const rowsOf = (html: string) => [...html.matchAll(/<[^>]*role="checkbox"[^>]*>/
 describe('the difficulty, before the dice', () => {
 	const rankings = [{ id: 1, game_id: 1, category: 'power', player_id: TARGET, rank: 2 }];
 
-	it('is the target\'s power status, for every seat, before the offer and while the roll is out', () => {
+	it('is the TARGET\'s power, filled from the hard end, for every seat, before the offer and while the roll is out', () => {
 		for (const seat of [PREPARER, TARGET, BYSTANDER]) {
-			const before = text(renderFor(seat, {}, null, ASSETS, { rankings }));
-			expect(before).toContain('Difficulty 4');
-			expect(before).toContain('sol’s status on the power track: 6 minus rank 2 is 4');
-			const rolling = text(renderFor(seat, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, { rankings, rollActive: true }));
-			expect(rolling).toContain('Difficulty 4');
+			const piece = { value: 4, base: 4, from: 'hard', track: 'power', rank: 2, stop: 4, rankPlayer: TARGET, pushes: [] };
+			expect(pieceIn(renderFor(seat, {}, null, ASSETS, { rankings }))).toMatchObject(piece);
+			expect(pieceIn(renderFor(seat, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, { rankings, rollActive: true }))).toMatchObject(piece);
 		}
 	});
 
 	it('is gone once the dice have landed', () => {
 		for (const o of ['make', 'mar'] as const) {
-			expect(text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, o, ASSETS, { rankings }))).not.toContain('1 easy');
+			expect(pieceIn(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, o, ASSETS, { rankings }))).toBeNull();
 		}
 	});
 
 	it('does not come back when another plan\'s roll opens after this plan\'s choice is committed', () => {
 		// `rollOutcome` follows whichever roll is on the table, so it is null again for the new one.
 		const other = { id: 8, plan_id: 77, outcome: null, difficulty: 2, adjusted_difficulty: null };
-		const t = text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, {
+		const html = renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, {
 			rankings, top: { choice_submitted: true }, activeRoll: other,
-		}));
-		expect(t).not.toContain('1 easy');
-		expect(t).not.toContain('What can happen');
+		});
+		expect(pieceIn(html)).toBeNull();
+		expect(text(html)).not.toContain('What can happen');
 	});
 });
 
@@ -365,30 +364,28 @@ describe("the fair trade: a watcher's copy", () => {
 describe('the difficulty, before the dice', () => {
 	const rankings = [{ id: 1, game_id: 1, category: 'power', player_id: TARGET, rank: 2 }];
 
-	it("is the target's power status, for every seat, before the offer and while the roll is out", () => {
+	it("is the TARGET's power, filled from the hard end, for every seat, before the offer and while the roll is out", () => {
 		for (const seat of [PREPARER, TARGET, BYSTANDER]) {
-			const before = text(renderFor(seat, {}, null, ASSETS, { rankings }));
-			expect(before).toContain('Difficulty 4');
-			expect(before).toContain('sol’s status on the power track: 6 minus rank 2 is 4');
-			const rolling = text(renderFor(seat, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, { rankings, rollActive: true }));
-			expect(rolling).toContain('Difficulty 4');
+			const piece = { value: 4, base: 4, from: 'hard', track: 'power', rank: 2, stop: 4, rankPlayer: TARGET, pushes: [] };
+			expect(pieceIn(renderFor(seat, {}, null, ASSETS, { rankings }))).toMatchObject(piece);
+			expect(pieceIn(renderFor(seat, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, { rankings, rollActive: true }))).toMatchObject(piece);
 		}
 	});
 
 	it('is gone once the dice have landed', () => {
 		for (const o of ['make', 'mar'] as const) {
-			expect(text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, o, ASSETS, { rankings }))).not.toContain('1 easy');
+			expect(pieceIn(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, o, ASSETS, { rankings }))).toBeNull();
 		}
 	});
 
 	it("does not come back when another plan's roll opens after this plan's choice is committed", () => {
 		// `rollOutcome` follows whichever roll is on the table, so it is null again for the new one.
 		const other = { id: 8, plan_id: 77, outcome: null, difficulty: 2, adjusted_difficulty: null };
-		const t = text(renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, {
+		const html = renderFor(BYSTANDER, { fair_trade_asset_id: 6, fair_trade_accepted: false }, null, ASSETS, {
 			rankings, top: { choice_submitted: true }, activeRoll: other,
-		}));
-		expect(t).not.toContain('1 easy');
-		expect(t).not.toContain('What can happen');
+		});
+		expect(pieceIn(html)).toBeNull();
+		expect(text(html)).not.toContain('What can happen');
 	});
 });
 

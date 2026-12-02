@@ -1,7 +1,7 @@
 <!-- shared/WeightMeter.svelte
   A prologue card's value as a 1–4 "weight", drawn as the house segmented meter
   (adr/PROLOGUE_UX_ROUND2_PLAN.md, decision 2 — the `.seg` idiom from
-  plans/shared/DifficultyMeter, shrunk to an ornament). Never stars; stars
+  the old plans/shared/DifficultyMeter, shrunk to an ornament). Never stars; stars
   aren't in this app's visual language.
 
   Shared because Round 2 gives it two homes with the same object in each: the

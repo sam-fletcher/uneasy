@@ -1,5 +1,5 @@
-// What a plan's roll will be set at, and why, for the meter every plan shows before
-// its dice land.
+// What a plan's roll will be set at, and what it is made of, for the rank and difficulty
+// piece every plan shows before its dice land (shared/DifficultyPiece.svelte).
 //
 // Before a roll exists the client has to work the number out itself, from what every
 // player already holds: the rankings, the assets, the plan. That is the same
@@ -7,14 +7,14 @@
 // MakeDemandsDifficulty in game/demands.go), so a change to either is a change to
 // both. Once a roll has been made for the plan its own value is the one shown, so
 // this can only ever be wrong before the roll, never in it: the roll panel and the
-// meter agree from the cast on, and a drift shows as a meter that jumps at the cast.
+// piece agree from the cast on, and a drift shows as a number that jumps at the cast.
 //
 // Everything here is public: ranks, who holds an asset and whether it is a main
 // character, and how many artifacts have been invoked are on every client. No
-// secret reaches this, so a watcher's meter is the actor's.
+// secret reaches this, so a watcher's piece is the actor's.
 
 import type { Asset, DiceRoll, Plan, Ranking, RankingCategory } from '$lib/api';
-import { choicesCommitted, parseResolutionData, PLAN_SHORT } from '$lib/components/plans/shared';
+import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
 import { playerSlot } from '$lib/slotText';
 import { parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
 
@@ -24,18 +24,83 @@ export const MAX_DIFFICULTY = 6;
 
 const clamp = (n: number): number => Math.min(Math.max(n, 1), MAX_DIFFICULTY);
 
-/** What a meter needs: how hard, how much of that is the plan's own base, and the
- *  one line that says where the number came from. */
+/** Which end of the 1–6 scale a rank fills from. Rank 1 is the top of a track, so a plan
+ *  whose difficulty IS the rank is easiest there and fills from the easy end; a plan that
+ *  reads the OTHER player's standing (6 minus the rank, never stored) gets harder the higher
+ *  they stand and fills from the hard end. Round 20 ruling, 2026-12-02: the piece shows the
+ *  stop and the end, never the arithmetic or the word for 6 minus a rank. */
+export type RankEnd = 'easy' | 'hard';
+
+/** The rank a plan's difficulty starts from: whose, on which track, and which end it fills
+ *  from. The chip sits at `rankStop`. */
+export interface RankSource {
+	playerID: number | null;
+	category: RankingCategory;
+	rank: number;
+	from: RankEnd;
+}
+
+/** Where a rank stops on the 1–6 scale: its own number from the easy end, 6 minus it from the
+ *  hard end. */
+export const rankStop = (s: Pick<RankSource, 'rank' | 'from'>): number =>
+	clamp(s.from === 'easy' ? s.rank : MAX_DIFFICULTY - s.rank);
+
+/** What moves a difficulty off the rank's stop. Ruled words, round 20: the signed change comes
+ *  first and the final number is never repeated (it is right above). */
+export type PushCause =
+	| { kind: 'artifacts' }
+	| { kind: 'peers' }
+	| { kind: 'gap'; outranker: number | null; outranked: number | null }
+	| { kind: 'vote' };
+
+export interface DifficultyPush {
+	/** Signed, and what the difficulty actually moved by once clamped to 1–6. */
+	change: number;
+	cause: PushCause;
+}
+
+/** What the piece draws: how hard, the number the plan's own base stops at, the rank behind
+ *  it (when one sets it), and what moved it from there. */
 export interface DifficultyView {
 	/** 1 to 6. */
 	value: number;
-	/** The part that comes from the plan's own base. What lies between this and
-	 *  `value` is what the table chose to add (artifacts invoked, peers introduced,
-	 *  a power gap). Equal to `value` for a plan that adds nothing. */
-	floor: number;
-	/** Viewer-neutral: it names players, never "you", because everyone reads it. The names are
-	 *  slots (`{p12}`, lib/slotText.ts): draw it with <SlotText> so each takes its player's colour. */
-	reason: string;
+	/** Where the plan's own base stops: the chip's number, and the ringed one when something
+	 *  moves it. Equal to `value` when nothing does. 0 only for a demand on a plan with no roll,
+	 *  where nothing is the base and the gap is all there is. */
+	base: number;
+	/** The rank that sets the base. Null where no rank does (Make Introductions) and where the
+	 *  client can't say (a roll that disagrees with the formula). */
+	rank: RankSource | null;
+	/** What was added to or taken from the base, in the order it happened. */
+	pushes: DifficultyPush[];
+}
+
+/** The words under the bracket, as slot text for <SlotText>. They start with the signed change
+ *  and never repeat the final number, which is right above, or the track, which the chip already
+ *  names (round 20, 2026-12-02).
+ *
+ *  The gap line is written from the screen's player, as the owner wrote it ("+1: bob outranks
+ *  you"): "you" only when `screenPlayerID` is the player outranked (the demander). Round 16: every
+ *  player sees one screen, their own live one or a 1:1 copy of the first waiting player's, in that
+ *  player's words, so a watcher of the demander's screen reads "you" too. A screen whose player is
+ *  neither name (an aider's own aid-or-interfere screen, a stand-in's) reads both names.
+ *  `screenPlayerID` is `ctx.currentPlayerID` (copyContext.ts), never `viewerID`. */
+export function pushWords(
+	push: DifficultyPush,
+	screenPlayerID: number | null = null,
+	nameOf: (id: number) => string = playerSlot,
+): string {
+	const signed = `${push.change < 0 ? '\u2212' : '+'}${Math.abs(push.change)}`;
+	const who = (id: number | null) => (id == null ? 'a player' : nameOf(id));
+	switch (push.cause.kind) {
+		case 'artifacts': return `${signed} from artifacts invoked`;
+		case 'peers': return `${signed} from peers introduced`;
+		case 'vote': return `${signed} from the vote`;
+		case 'gap': {
+			const outranked = push.cause.outranked != null && push.cause.outranked === screenPlayerID ? 'you' : who(push.cause.outranked);
+			return `${signed}: ${who(push.cause.outranker)} outranks ${outranked}`;
+		}
+	}
 }
 
 /** The state this reads, all of it on every client. */
@@ -53,30 +118,58 @@ export interface DifficultyOpts {
 	invokedCount?: number;
 }
 
-/** A player as a slot; a player the plan doesn't name reads as plain words. */
-const who = (id: number | null): string => (id == null ? 'a player' : playerSlot(id));
-
 function rankOf(rankings: Ranking[], category: RankingCategory, playerID: number | null): number | null {
 	if (playerID == null) return null;
 	return rankings.find(r => r.category === category && r.player_id === playerID)?.rank ?? null;
 }
 
-/** Status is the opposite way round to rank: rank 1 is the highest standing, and a
- *  status of 5. The track a plan reads decides which one is its difficulty. */
-const statusOf = (rank: number): number => MAX_DIFFICULTY - rank;
-
-/** Rank 1 is the best standing, and a plan whose difficulty is a rank is easiest at
- *  the top: a first-time player reads "rank 3" as a high number, so it is said. */
-const LOWER_IS_BETTER = 'a lower rank is better';
-
-/** "{p1}’s rank on the knowledge track: 2 (a lower rank is better)." */
-function rankReason(name: string, category: RankingCategory, rank: number): string {
-	return `The difficulty is ${name}’s rank on the ${category} track: ${rank} (${LOWER_IS_BETTER}).`;
+/** A view of a difficulty that is just a rank's stop. */
+export function viewAtStop(source: RankSource): DifficultyView {
+	const value = rankStop(source);
+	return { value, base: value, rank: source, pushes: [] };
 }
 
-/** "{p2}’s status on the power track: 6 minus rank 2 is 4." */
-function statusReason(name: string, category: RankingCategory, rank: number): string {
-	return `The difficulty is ${name}’s status on the ${category} track: ${MAX_DIFFICULTY} minus rank ${rank} is ${statusOf(rank)}.`;
+/** Add what moves a view, one push at a time: each reads what it actually moved the (clamped)
+ *  difficulty by, and one that moved nothing is dropped. */
+function pushed(view: DifficultyView, add: { delta: number; cause: PushCause }[]): DifficultyView {
+	let value = view.value;
+	const pushes = [...view.pushes];
+	for (const { delta, cause } of add) {
+		const next = clamp(value + delta);
+		if (next !== value) pushes.push({ change: next - value, cause });
+		value = next;
+	}
+	return { ...view, value, pushes };
+}
+
+/** Exchange Courtiers reads the target's power, Propose Duel the challenged player's esteem:
+ *  both from the hard end. Null when the rank isn't on this client yet. Public so a prep form
+ *  can show a target's piece before there is a plan. */
+export function targetPlayerRank(
+	planType: 'exchange_courtiers' | 'propose_duel',
+	targetPlayerID: number | null,
+	rankings: Ranking[],
+): RankSource | null {
+	const category: RankingCategory = planType === 'exchange_courtiers' ? 'power' : 'esteem';
+	const rank = rankOf(rankings, category, targetPlayerID);
+	return rank == null ? null : { playerID: targetPlayerID, category, rank, from: 'hard' };
+}
+
+/** Spread Rumors: a main character's difficulty is its owner's esteem from the hard end; any
+ *  other asset's is the PREPARER's own esteem rank from the easy end, whoever owns it (book:
+ *  rumors on an asset that is not a main character use the preparer's esteem rank). Public for
+ *  the prep form's asset list. */
+export function rumorRank(
+	asset: Pick<Asset, 'is_main_character' | 'owner_id'>,
+	preparerID: number | null,
+	rankings: Ranking[],
+): RankSource | null {
+	if (asset.is_main_character) {
+		const rank = rankOf(rankings, 'esteem', asset.owner_id);
+		return rank == null ? null : { playerID: asset.owner_id, category: 'esteem', rank, from: 'hard' };
+	}
+	const rank = rankOf(rankings, 'esteem', preparerID);
+	return rank == null ? null : { playerID: preparerID, category: 'esteem', rank, from: 'easy' };
 }
 
 /** What the plan's own formula gives, with no roll consulted. Null when it can't be
@@ -84,7 +177,6 @@ function statusReason(name: string, category: RankingCategory, rank: number): st
  *  that never roll. */
 function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): DifficultyView | null {
 	const { rankings } = env;
-	const preparer = who(plan.preparer_id);
 
 	switch (plan.plan_type) {
 		case 'seek_answers':
@@ -94,68 +186,43 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 				: plan.plan_type === 'spread_propaganda' ? 'esteem' : 'power';
 			const rank = rankOf(rankings, category, plan.preparer_id);
 			if (rank == null) return null;
-			const value = clamp(rank);
-			return { value, floor: value, reason: rankReason(preparer, category, rank) };
+			return viewAtStop({ playerID: plan.preparer_id, category, rank, from: 'easy' });
 		}
 
 		case 'exchange_courtiers':
 		case 'propose_duel': {
-			const category: RankingCategory = plan.plan_type === 'exchange_courtiers' ? 'power' : 'esteem';
-			const rank = rankOf(rankings, category, plan.target_player_id);
-			if (rank == null) return null;
-			const value = clamp(statusOf(rank));
-			return { value, floor: value, reason: statusReason(who(plan.target_player_id), category, rank) };
+			const source = targetPlayerRank(plan.plan_type, plan.target_player_id, rankings);
+			return source && viewAtStop(source);
 		}
 
 		case 'host_festivity': {
 			const rank = rankOf(rankings, 'esteem', plan.preparer_id);
 			if (rank == null) return null;
-			const value = clamp(statusOf(rank));
-			return { value, floor: value, reason: statusReason(preparer, 'esteem', rank) };
+			return viewAtStop({ playerID: plan.preparer_id, category: 'esteem', rank, from: 'hard' });
 		}
 
 		case 'spread_rumors': {
 			const target = env.assets.find(a => a.id === plan.target_asset_id);
 			if (target == null) return null;
-			if (target.is_main_character) {
-				const rank = rankOf(rankings, 'esteem', target.owner_id);
-				if (rank == null) return null;
-				const value = clamp(statusOf(rank));
-				const owner = who(target.owner_id);
-				return {
-					value, floor: value,
-					reason: `The rumor targets ${owner}’s main character, so the difficulty is ${owner}’s status on the esteem track: ${MAX_DIFFICULTY} minus rank ${rank} is ${statusOf(rank)}.`,
-				};
-			}
-			const rank = rankOf(rankings, 'esteem', plan.preparer_id);
-			if (rank == null) return null;
-			const value = clamp(rank);
-			return {
-				value, floor: value,
-				reason: `The target is not a main character, so the difficulty is the preparer’s own rank on the esteem track: ${preparer}, ${rank} (${LOWER_IS_BETTER}).`,
-			};
+			const source = rumorRank(target, plan.preparer_id, rankings);
+			return source && viewAtStop(source);
 		}
 
 		case 'chronicle_histories': {
+			// The HIGHER of the knowledge rank and the artifacts invoked, not their sum: the
+			// invocations only count once they pass the rank, so the push is the excess.
 			const rank = rankOf(rankings, 'knowledge', plan.preparer_id);
 			if (rank == null) return null;
 			const invoked = opts.invokedCount
 				?? (parseResolutionData(plan).chronicle_histories?.invoked_artifact_ids ?? []).length;
-			return {
-				value: clamp(Math.max(rank, invoked)),
-				floor: clamp(rank),
-				reason: `The difficulty is the higher of ${preparer}’s knowledge rank (${rank}; ${LOWER_IS_BETTER}) and the number of artifacts invoked (${invoked}).`,
-			};
+			const base = viewAtStop({ playerID: plan.preparer_id, category: 'knowledge', rank, from: 'easy' });
+			return pushed(base, [{ delta: Math.max(invoked - base.value, 0), cause: { kind: 'artifacts' } }]);
 		}
 
 		case 'make_introductions': {
 			// A plan with no peers recorded counts as one, as the server does.
 			const peers = Math.max(parseMakeIntroductionsData(plan).peer_count ?? 0, 1);
-			return {
-				value: clamp(2 + peers),
-				floor: 2,
-				reason: `2, plus 1 for each of the ${peers} ${peers === 1 ? 'peer' : 'peers'} introduced.`,
-			};
+			return pushed({ value: 2, base: 2, rank: null, pushes: [] }, [{ delta: peers, cause: { kind: 'peers' } }]);
 		}
 
 		case 'make_demands':
@@ -170,8 +237,8 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 }
 
 /** The target plan's own difficulty, plus the gap in power when its preparer outranks
- *  the demander (game.MakeDemandsDifficulty), kept to 1–6. `floor` is the target's own
- *  part: what the demand adds is the gap. */
+ *  the demander (game.MakeDemandsDifficulty), kept to 1–6. The target plan's own piece is the
+ *  base (its rank, and whatever moves it); what the demand adds is the gap. */
 function demandFormula(plan: Plan, env: DifficultyEnv): DifficultyView | null {
 	const target = env.plans.find(p => p.id === plan.targeted_plan_id);
 	// A demand can't target a demand (the server refuses it), so there is nothing to read.
@@ -179,7 +246,6 @@ function demandFormula(plan: Plan, env: DifficultyEnv): DifficultyView | null {
 
 	// A target with no roll of its own (a liaison) is 0: only the gap is left to count.
 	const own = formula(target, env, {});
-	const targetDiff = own?.value ?? 0;
 	if (own == null && target.plan_type !== 'clandestinely_liaise' && target.plan_type !== 'make_war') return null;
 
 	const demanderRank = rankOf(env.rankings, 'power', plan.preparer_id);
@@ -187,57 +253,44 @@ function demandFormula(plan: Plan, env: DifficultyEnv): DifficultyView | null {
 	if (demanderRank == null || targetRank == null) return null;
 
 	const gap = targetRank < demanderRank ? demanderRank - targetRank : 0;
-	const raw = targetDiff + gap;
-	const value = clamp(raw);
+	const cause: PushCause = { kind: 'gap', outranker: target.preparer_id, outranked: plan.preparer_id };
 
-	const targetName = PLAN_SHORT[target.plan_type] ?? target.plan_type;
-	const demander = who(plan.preparer_id);
-	const targetPlayer = who(target.preparer_id);
-
-	const parts: string[] = [];
-	parts.push(own == null
-		? `${targetName} has no roll of its own, so only the power gap counts`
-		: `${targetName} is difficulty ${targetDiff}`);
-	parts.push(gap > 0
-		? `${targetPlayer} outranks ${demander} on power by ${gap}, which adds ${gap}`
-		: `${targetPlayer} does not outrank ${demander} on power, so nothing is added`);
-	let reason = `${parts.join('; ')}.`;
-	if (raw > MAX_DIFFICULTY) reason += ` A difficulty is never above ${MAX_DIFFICULTY}.`;
-	if (raw < 1) reason += ' A difficulty is never below 1.';
-
-	return { value, floor: Math.min(value, targetDiff), reason };
+	if (own == null) {
+		// Nothing to start from: the gap is all there is, and a difficulty is never below 1.
+		const value = clamp(gap);
+		return { value, base: gap > 0 ? 0 : value, rank: null, pushes: gap > 0 ? [{ change: value, cause }] : [] };
+	}
+	return pushed(own, [{ delta: gap, cause }]);
 }
 
 /**
- * The difficulty a plan's roll is set at, or will be, and why. Null when there is
- * nothing to show: the plan never rolls, or what it is worked out from isn't on this
+ * The difficulty a plan's roll is set at, or will be, and what it is made of. Null when there
+ * is nothing to show: the plan never rolls, or what it is worked out from isn't on this
  * client yet and no roll exists to read it from.
  *
  * Once a roll has been made for this plan, its value is the one returned, so the client
  * can only be wrong before it:
- *  - the VOTE's outcome once it has revealed (`adjusted_difficulty`), with a clause saying
- *    the vote moved it, so the meter and the dice panel's "5, up from 3 by the vote" never
- *    disagree. The ballot is hidden and the adjusted value is only written when the last
- *    vote lands, so a roll carries none before the reveal and the base shows until then;
- *  - the roll's value even when the formula could not be worked out, with no reason;
- *  - no reason at all when the formula disagrees with the roll (the plan not yet refetched
- *    after a cast): a reason that explains a number that is not on screen is worse than none.
+ *  - the VOTE's outcome once it has revealed (`adjusted_difficulty`), as a push, so the piece
+ *    and the dice panel's "5, up from 3 by the vote" never disagree. The ballot is hidden and
+ *    the adjusted value is only written when the last vote lands, so a roll carries none before
+ *    the reveal and the base shows until then;
+ *  - the roll's value even when the formula could not be worked out, with no rank behind it;
+ *  - no rank and no pushes when the formula disagrees with the roll (the plan not yet
+ *    refetched after a cast): a rank that explains a number that is not on screen is worse
+ *    than none.
  */
 export function planDifficulty(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts = {}): DifficultyView | null {
 	const view = formula(plan, env, opts);
 	const roll = env.activeRoll;
 	if (roll == null || roll.plan_id !== plan.id) return view;
 
-	const base = clamp(roll.difficulty);
-	let value = base;
-	let reason = view != null && view.value === base ? view.reason : '';
+	const rolled = clamp(roll.difficulty);
+	const agreed: DifficultyView = view != null && view.value === rolled
+		? view
+		: { value: rolled, base: rolled, rank: null, pushes: [] };
 	const adjusted = roll.adjusted_difficulty;
-	if (adjusted != null && clamp(adjusted) !== base) {
-		value = clamp(adjusted);
-		const moved = `The vote moved it from ${base} to ${value}.`;
-		reason = reason ? `${reason} ${moved}` : moved;
-	}
-	return { value, floor: Math.min(view?.floor ?? value, value), reason };
+	if (adjusted == null || clamp(adjusted) === rolled) return agreed;
+	return pushed(agreed, [{ delta: clamp(adjusted) - rolled, cause: { kind: 'vote' } }]);
 }
 
 /**

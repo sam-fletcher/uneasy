@@ -108,8 +108,8 @@ primitives (a token can't be pointed at the one that is itself being re-pointed)
 
 What the switch leaves alone is everything that is not a text token: **player names and shapes**
 (their own colour), **a pick's frame, tick and chip words** (`--color-theirs`, secondary, so a
-copy's picks aren't washed out with the rest), **marks that aren't words** (the difficulty meter's
-fill), borders and fills, and asset names (still italic). A typed answer is a word like any other,
+copy's picks aren't washed out with the rest), **marks that aren't words** (the difficulty piece's
+rank fill), borders and fills, and asset names (still italic). A typed answer is a word like any other,
 so it is grey. A locked chip stays faint.
 
 - **Who it is for.** `heading.watching` (`lib/stepHeading.ts`), derived from the same waitees as
@@ -766,7 +766,7 @@ Reuse before writing new CSS — these live in
 † `LogMark.svelte` lives in `components/`, not `shared/` — the name
 undersells it, since it is reused outside the chat feed.
 
-Plus `plans/shared/` (Buffet, DifficultyMeter, EndsNote: the one sentence under a submit
+Plus `plans/shared/` (Buffet, DifficultyPiece (the RANK and DIFFICULTY lines every plan that rolls shows, with the ring and bracket when something moves the difficulty; its player chip is `shared/RankChip.svelte`, the one way to show a player's rank, and the target pickers are `plans/DifficultyList.svelte`: the whole row a button, the chosen row opens to the piece), EndsNote: the one sentence under a submit
 that ends a plan or sub-flow; show it only in states where it is true, and CompleteButton: the
 press that completes a plan, with its busy label and error line, so every Complete reads and
 fails the same way) for plan flows and
@@ -973,7 +973,7 @@ scene in quotes at body size, each player's name in their colour, the peers in i
 18px (`<AssetName setPiece>`), the connector ("meets", "faces") a small faint uppercase label,
 and 24px around it. It bends three rules on purpose (centring is otherwise for structural
 boundaries, deep gold for headings, 18px for the step heading), which is why it stays rare. It
-carries no difficulty line: the meter shows that. Make War's declaration and Make Introductions'
+carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make Introductions'
 newcomer are candidates, not built.
 
 **A set piece shows in its own step only.** Later steps carry what it settled as plain text in the
