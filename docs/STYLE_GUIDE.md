@@ -381,7 +381,10 @@ player colour). Do not reach for a green ring again: `--color-success` sits
 
 **At-risk is red ink** on an asset card's count and caret and on the open card's
 "Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
-the closing stage's checklist row. On the player row it is the
+the closing stage's checklist row. On the retinue's cards it is red on **your own** assets only. In the
+pickers (`AssetCardSelectable`'s `atRiskMark` defaults on) it is red on any card, as the round-17 board
+draws it; whether pickers should follow the retinue is open
+(`docs/work/questions/picker-at-risk-whose-cards.md`). On the player row it is the
 red badge (`CornerMark tone="act"`, `--color-danger`) on **your own** chip only: a
 notification is about you, and nobody else can act on it from there. The retinue is
 where the count lives, because it is where a player can act on it.
@@ -870,8 +873,9 @@ more; `/dev/styleguide` shows every state.
   card. Whose a card is shows as the owner's **shape** before the glyph (the retinue draws it once, by
   its title), never as a coloured edge; gold alone says "picked". A card that can't be picked drops to
   the neutral hairline and faint text; nothing fades with opacity, which would take words under the
-  contrast floor. The **at-risk** count and caret go red on your own cards only, and the retinue says
-  it in words as a danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer
+  contrast floor. The **at-risk** count and caret go red on your own cards in the retinue (in pickers, on any
+  card, pending the owner's answer: see the Colour section), and the retinue says it in words as a
+  danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer
   draws them (Help's replica still does). See the "Game pieces" section of `/dev/styleguide`.
 - **Notices** (`Notice.svelte`). A mark and coloured text, like a log line. A
   notice sits inside a step, so it is a group and gets no box or tint. Pass a

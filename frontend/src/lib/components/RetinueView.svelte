@@ -47,7 +47,7 @@
 	import { atRiskCountByPlayer } from '$lib/tableHeader';
 	import { knownCount, hiddenCount } from '$lib/secretCounts';
 	import { playerColor } from '$lib/playerColor';
-	import { mainCharacterSwapOpen, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
+	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
@@ -336,6 +336,7 @@
 	// swap in one request. Outside the window (mainCharacterSwap.ts) the foot
 	// states the rule instead.
 	let mcSwapTo = $state<number | null>(null); // new MC asset id (target of swap)
+	let mcSwapFrom = $state<number | null>(null); // the MC it began from (the card in pick mode)
 	let mcSwapPick = $state<number | null>(null); // the marginalia id picked to tear
 	let mcSwapSaving = $state(false);
 	let mcSwapError = $state<string | null>(null);
@@ -361,6 +362,7 @@
 		mcClosedFor = null;
 		mcErrorFor = null;
 		mcSwapTo = null;
+		mcSwapFrom = null;
 		mcSwapPick = null;
 		mcSwapSaving = false;
 		mcSwapError = null;
@@ -379,7 +381,7 @@
 	}
 
 	async function startMcSwap(target: Asset) {
-		if (mcSwapSaving) return;
+		if (mcSwapSaving || editingBusy) return;
 		mcSwapError = null;
 		mcErrorFor = null;
 		if (currentMC && !mainCharacterSwapOpen(rowState)) {
@@ -403,6 +405,7 @@
 			return;
 		}
 		mcSwapTo = target.id;
+		mcSwapFrom = old.id;
 		mcSwapPick = null;
 		await showMcCard(old, target);
 	}
@@ -471,6 +474,21 @@
 			secretSaving = false;
 		}
 	}
+
+	// Nothing may be mid-edit when a swap starts: the main character's card turns
+	// into the pick-a-note card, which has no room for an editor, and closing the
+	// editor would drop what was typed. So the buttons that start a swap are off
+	// while any field is open (editingBusy), and this is the same check in code.
+	const editingBusy = $derived(
+		editingAssetId != null || renamingAssetId != null || writingSecretFor != null
+	);
+
+	// A swap whose main character was destroyed or changed under it (another
+	// player's break, another tab) is cancelled: no card is in pick mode any more,
+	// so nothing on screen would end it.
+	$effect(() => {
+		if (mcSwapStale({ to: mcSwapTo, from: mcSwapFrom }, ownedAssets)) cancelMcSwap();
+	});
 
 	// Reset edit state when the player being viewed changes.
 	$effect(() => {
@@ -707,7 +725,9 @@
 						/>
 					{/snippet}
 
-					<!-- SECRETS: each you can read with the eye, how many are hidden from
+					<!-- SECRETS (not on a destroyed asset: its secrets are lost with it, and
+					     the old tombstone never opened them either; the eyes in the shut row
+					     still say how many it held): each you can read with the eye, how many are hidden from
 					     you with the struck eye, and (your own) a line that writes one. -->
 					{#snippet secretsSection()}
 						{#if !dead && (canEdit || known.length > 0 || hiddenSecrets > 0)}
@@ -715,7 +735,7 @@
 							<ul class="card-lines">
 								{#each known as s (s.id)}
 									<li class="card-line secret">
-										<span class="card-line-glyph accent" aria-hidden="true">
+										<span class="card-line-glyph" aria-hidden="true">
 											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
 										</span>
 										<span class="secret-text">{s.text}</span>
@@ -811,9 +831,9 @@
 										type="button"
 										class="card-line-btn"
 										onclick={() => startMcSwap(asset)}
-										disabled={mcSwapSaving || renaming || mcSwapTo != null}
+										disabled={mcSwapSaving || editingBusy || mcSwapTo != null}
 									>
-										<span class="card-line-glyph" aria-hidden="true"><StarMark size={16} outline /></span>
+										<span class="card-line-glyph accent" aria-hidden="true"><StarMark size={16} outline /></span>
 										Make main character
 									</button>
 								{/if}
@@ -837,10 +857,11 @@
 							ownerColor={playerColor(player)}
 							showOwner={false}
 							bind:open={() => openState[asset.id] ?? false, (v) => (openState[asset.id] = v)}
+							holdOpen={editedHere || writingSecretFor === asset.id}
 							knownSecretCount={known.length}
 							atRiskMark={canEdit}
 							sectioned={!isSwapCard}
-			actSlot={false}
+							actSlot={false}
 							marginaliaSelectable={isSwapCard}
 							selectedMarginaliaID={mcSwapPick}
 							selectedAssetID={asset.id}
@@ -1028,12 +1049,13 @@
 	.secrets-heading { padding-top: var(--space-2); margin-top: var(--space-2); }
 	.card-line.secret,
 	.card-line.hidden-secrets {
-		color: var(--color-text-secondary);
+		color: var(--color-text-faint);
 		font-size: var(--text-small);
 		align-items: flex-start;
 	}
 	.card-line.secret .card-line-glyph,
 	.card-line.hidden-secrets .card-line-glyph { padding-top: var(--space-1); }
+	.card-line.hidden-secrets .card-line-glyph { color: var(--color-text-faint); }
 	.card-line.secret { color: var(--color-text); font-size: var(--text-body); }
 	.secret-text { flex: 1; min-width: 0; }
 

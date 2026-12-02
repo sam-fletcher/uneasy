@@ -74,10 +74,37 @@ pick-a-note specimen shows the card); the full e2e suite; a real device.
   `--color-surface-sunken` is now used only by the update banner.
 - Frontend only, no API shape changed. A tab on old code keeps the old tiles until it reloads.
 
+## Review round (coordinator, 2026-12-01)
+
+- **A swap whose main character is destroyed or changed under it is cancelled** (`mcSwapStale` in
+  `mainCharacterSwap.ts`, run in an `$effect`): with no card in pick mode nothing on screen would end it.
+- **Swap versus an open field: I disabled the buttons, not cancelled the field.** "Make main character" is
+  off while any note, add, rename or secret field is open anywhere (`editingBusy`), so nothing typed is
+  lost; `startMcSwap` checks the same.
+- **A card holding a live field stays open** (`holdOpen`), so shutting it can't hide the "torn while you
+  were editing" notice.
+- **Secrets on a destroyed asset stay hidden**, deliberately. The old tombstone had `pointer-events: none`
+  and showed only a passive count ("secrets lost with this asset"), never the text; the section would be
+  new, not restored. The shut row's eyes still say how many it held.
+- The die is not drawn on a destroyed card; the eyes are secondary and the "N more, hidden from you" line
+  faint; the foot's outline star is deep gold (the boards).
+- Tests that bite, each shown to fail with its fix removed: the stuck swap, the double tap (counted on the
+  wire with two taps in one task, so only the handler's guard can drop the second), rename-on-blur.
+  New e2e: in-place note edit and save, a break landing on the edited note, Escape in the three editors,
+  writing a secret, the closed-window message, the swap vs an open field.
+- The Go note about the repeated request is re-checked against #219 (`TestMainCharacterChoice_
+  ReassertingYourOwnIsANoOp`): re-asserting is a 200 no-op in the gate, but `UpdateAsset` still posts the
+  line (counted: two `asset.main_character` posts), so the item stands.
+- Screenshots of break-a-note mode: the war cost form and Host Festivity's break-yourself picker.
+
 ## Open questions for the owner
 
-- Should the picker cards also show red only on your own assets (see above)?
-- Pronoun on the add line for non-peers ("it") — fine?
+Each is a file in `docs/work/questions/`:
+
+- `picker-at-risk-whose-cards.md`: red on another player's card in pickers (the board draws it; the
+  ruling's wording says own cards only). The style guide describes what is built.
+- `add-line-pronoun-for-assets.md`: "them" / "it" in the add line where the ruling's example says "her".
+- `leverage-chip-and-die-on-a-committed-card.md`: leverage mode shows the locked chip and the orange die.
 
 ## Noticed, not fixed
 

@@ -1,14 +1,17 @@
 <!--
 	AssetCardSelectable.svelte
 
-	Standardized expandable asset card for places where the player needs to
-	read or pick assets (scene setup, scene details, future plan UI). Comes
-	in two variants:
+	The one asset card, drawn the same everywhere an asset appears (pickers, scene
+	setup and details, the dice roll, the retinue). Variants:
 
-	- Display-only (default): name + type, expand to read marginalia.
+	- Display-only (default): glyph + name, expand to read marginalia.
 	- Selectable: a checkbox in the header toggles the card's selected state.
 	  Use the `selected`/`onToggle` props (multi-select) or pair `selected` with
 	  a parent that clears other cards before flipping (single-select).
+	- Marginalia-pick (`marginaliaSelectable`): the open card is a list of notes
+	  to pick one from (break a note, the retinue's swap).
+	- Yours to edit (the retinue): `sectioned`, plus the snippets and `onEditNote`
+	  below, drawn by RetinueView.
 
 	A card is a game piece: the warm piece border, the piece corner and the
 	raised surface. SELECTED is the 2px bright gold border with no fill, and a
@@ -157,6 +160,12 @@
 		 * warning appears only where the viewer can act on it.
 		 */
 		atRiskMark?: boolean;
+		/**
+		 * Keep the card open while it holds a live field (a note being edited or
+		 * added, a secret being written). Shutting it would hide the field and
+		 * anything it says, such as the "torn while you were editing" notice.
+		 */
+		holdOpen?: boolean;
 		/** Draw MARGINALIA / SECRETS sub-headings in the open card (the retinue). */
 		sectioned?: boolean;
 		/**
@@ -210,6 +219,7 @@
 		onToggleLeverage,
 		open = $bindable(untrack(() => defaultExpanded)),
 		atRiskMark = true,
+		holdOpen = false,
 		sectioned = false,
 		actSlot = true,
 		onEditNote,
@@ -244,9 +254,9 @@
 	// the user toggles the card we want their state to stick even if the parent
 	// passes a new default. A parent that binds `open` can open or shut the card.
 	// In marginalia-pick mode the card is always open (the list IS the picker),
-	// and while renaming it is held open under the name field.
+	// and while renaming (or holding a field, `holdOpen`) it is held open.
 	const renaming = $derived(nameEditor != null);
-	const expanded = $derived(marginaliaSelectable || renaming ? true : open);
+	const expanded = $derived(marginaliaSelectable || renaming || holdOpen ? true : open);
 
 	function toggleExpand(e: MouseEvent) {
 		// Don't toggle expand when the click came from the select tap area.
@@ -416,7 +426,7 @@
 			{#if asset.is_main_character}
 				<span class="main-badge" title="Main character"><StarMark size={14} label="Main character" /></span>
 			{/if}
-			{#if asset.is_leveraged}
+			{#if asset.is_leveraged && !dead}
 				<!-- Leveraged: the die alone, orange. A word would say it twice and
 				     cost a row; the label says it for a screen reader. -->
 				<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed">
@@ -739,9 +749,9 @@
 		flex-shrink: 0;
 	}
 
-	/* Secret indicators in the meta cluster. Open eye (known) reads in gold like
-	   the Retinue eye; struck eye (hidden) is quiet to read as "not available to
-	   you". Passive — not tap targets here. */
+	/* Secret indicators in the meta cluster: open eye (secrets you can read) and
+	   struck eye (hidden from you), both in secondary text (the boards). Passive —
+	   not tap targets here. */
 	.sec-badge {
 		display: inline-flex;
 		align-items: center;
@@ -749,7 +759,7 @@
 		flex-shrink: 0;
 	}
 	.sec-badge svg { vertical-align: -0.18em; }
-	.sec-badge.known { color: var(--color-accent); }
+	.sec-badge.known { color: var(--color-text-secondary); }
 	.sec-badge.hidden { color: var(--color-text-secondary); }
 	.sec-num { font-size: var(--text-label); font-weight: 600; }
 

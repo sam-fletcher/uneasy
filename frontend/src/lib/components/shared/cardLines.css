@@ -27,7 +27,6 @@
 	color: var(--color-text);
 	overflow-wrap: anywhere;
 }
-.card-lines > .card-line + .card-line,
 .card-line + .card-line { border-top: 1px solid var(--color-border); }
 
 /* An editor in place of a line (a note, a new note, a secret): it brings its own

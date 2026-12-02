@@ -11,6 +11,7 @@ import ToneMark from './shared/ToneMark.svelte';
 import { seatForColor } from '$lib/playerColor';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
 import type { Asset, Marginalium, Player } from '$lib/api';
+import { mcSwapStale } from '$lib/mainCharacterSwap';
 
 /*
  * The retinue and the game pieces: asset cards, marginalia tiles, the retinue
@@ -122,6 +123,33 @@ describe('AssetCardSelectable', () => {
 		const risky = asset(7, {}, ['one']);
 		expect(card({ asset: risky })).toMatch(/class="count[^"]*\bat-risk\b/);
 		expect(card({ asset: risky, atRiskMark: false })).not.toMatch(/\bat-risk\b/);
+	});
+
+	it('draws no die on a destroyed card: it is spent no more', () => {
+		const dead = asset(7, { is_destroyed: true, is_leveraged: true }, ['lost'], [1]);
+		expect(card({ asset: dead })).not.toContain('lev-die');
+	});
+
+	it('holds a card open while it has a live field, and not otherwise', () => {
+		expect(card({ holdOpen: true })).toContain('aria-expanded="true"');
+		expect(card()).toContain('aria-expanded="false"');
+	});
+
+	it('draws the edited note as its editor, in place of its line, and a torn one struck above the field', () => {
+		const editor = createRawSnippet(() => ({ render: () => '<div class="the-editor">typed words</div>' }));
+		const torn = asset(7, {}, ['kept', 'being edited'], [2]);
+		const body = card({
+			asset: torn, defaultExpanded: true, onEditNote: () => {}, editingNoteID: torn.marginalia[1].id, noteEditor: editor,
+		});
+		expect(body).toContain('the-editor');
+		expect(body).toMatch(/card-line torn[\s\S]*being edited[\s\S]*the-editor/);
+		const live = asset(7, {}, ['kept', 'being edited']);
+		const open = card({
+			asset: live, defaultExpanded: true, onEditNote: () => {}, editingNoteID: live.marginalia[1].id, noteEditor: editor,
+		});
+		expect(open).toContain('the-editor');
+		expect(open).not.toContain('Edit marginalia 2');
+		expect(open).toContain('Edit marginalia 1');
 	});
 
 	it('draws the owner shape only when asked: the retinue draws it once, by its title', () => {
@@ -342,6 +370,27 @@ describe('RetinueView: the cards and the status line', () => {
 	});
 });
 
+describe('mcSwapStale', () => {
+	const live = (mc: number | null, others: number[]) => [
+		...(mc == null ? [] : [{ id: mc, is_main_character: true }]),
+		...others.map((id) => ({ id, is_main_character: false })),
+	];
+
+	it('is never stale when no swap is under way', () => {
+		expect(mcSwapStale({ to: null, from: null }, live(1, []))).toBe(false);
+	});
+
+	it('is fine while the main character it began from is still the main character', () => {
+		expect(mcSwapStale({ to: 2, from: 1 }, live(1, [2]))).toBe(false);
+	});
+
+	it('is stale once the main character is gone (destroyed or taken), changed, or the target is gone', () => {
+		expect(mcSwapStale({ to: 2, from: 1 }, live(null, [2]))).toBe(true);
+		expect(mcSwapStale({ to: 2, from: 1 }, live(3, [2]))).toBe(true);
+		expect(mcSwapStale({ to: 2, from: 1 }, live(1, []))).toBe(true);
+	});
+});
+
 // ── the stylesheets ─────────────────────────────────────────────────────────
 
 describe('the pieces are drawn from the piece tokens', () => {
@@ -443,6 +492,14 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(source).toContain("from '$lib/tableHeader'");
 		expect(source).toContain('atRiskCountByPlayer(');
 		expect(source).not.toMatch(/filter\([^)]*isNeedlesslyAtRisk[^)]*\)\.length/);
+	});
+
+	it('the eyes are secondary, the hidden-secrets line faint, and the foot star deep gold (the boards)', () => {
+		expect(value(card, '.sec-badge.known', 'color')).toBe('var(--color-text-secondary)');
+		expect(value(card, '.sec-badge.hidden', 'color')).toBe('var(--color-text-secondary)');
+		expect(retinueCss.find((d) => d.selector.includes('.card-line.hidden-secrets') && d.prop === 'color')?.value).toBe('var(--color-text-faint)');
+		expect(value(declarations(read('shared/cardLines.css')), '.card-line-glyph.accent', 'color')).toBe('var(--color-accent)');
+		expect(stripComments(read('RetinueView.svelte'))).toMatch(/card-line-glyph accent[^>]*><StarMark/);
 	});
 
 	it('every line you press in an open card is at the touch minimum', () => {
