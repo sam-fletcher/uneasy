@@ -148,6 +148,51 @@ func mainCharacterSwapOpen(kind model.RowStateKind) bool {
 // server and in the retinue alike (R13-20).
 const mainCharacterSwapClosedMessage = "You can change main character during scenes and plan preparation."
 
+// The lines a player with no main character gets when they ask for a new one
+// before the replacement gate (RowStateAwaitMainCharacterChoice) opens. The
+// gate waits for the plan, the row's cost of battle, or the phase to end
+// (RULINGS, Assets and main characters, 2026-12-01). The Shake-Up never opens it.
+const (
+	mainCharacterAfterPlanMessage   = "You'll choose a new main character once this plan is over."
+	mainCharacterAfterBattleMessage = "You'll choose a new main character once this row's cost of battle is paid."
+	mainCharacterShakeUpMessage     = "No new main character is chosen during the Shake-Up."
+)
+
+// ensureMainCharacterChoiceGate refuses a player who has no main character a
+// new one unless the replacement gate is open for them. Writes the 409 itself
+// and returns false when refused. The row state is per game, not per viewer:
+// the gate names the players who owe a choice, and a caller with no main
+// character is always one of them, so the membership check is belt and braces.
+// Mid-plan and at the row's cost of battle the gate is shut, and the line says
+// which. The Shake-Up never opens it (RULINGS, Assets and main characters).
+func ensureMainCharacterChoiceGate(
+	w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID, playerID int64,
+) bool {
+	ctx := r.Context()
+	rs, err := ComputeRowState(ctx, q, gameID)
+	if err != nil {
+		respondInternalErr(w, r, "could not read row state", err)
+		return false
+	}
+	if rs.Kind == model.RowStateAwaitMainCharacterChoice && slices.Contains(rs.ActingPlayerIDs, playerID) {
+		return true
+	}
+	row, err := q.GetGameByID(ctx, gameID)
+	if err != nil {
+		respondInternalErr(w, r, "could not read game", err)
+		return false
+	}
+	msg := mainCharacterAfterPlanMessage
+	switch {
+	case row.Phase == model.PhaseShakeUp:
+		msg = mainCharacterShakeUpMessage
+	case rs.Kind == model.RowStateAwaitBattleCost:
+		msg = mainCharacterAfterBattleMessage
+	}
+	respondErr(w, http.StatusConflict, msg)
+	return false
+}
+
 // applyMainCharacterChange handles promoting a peer to main character. Rule
 // logic (validation, tear-required-or-not, destroy-on-tear) lives in
 // game.DecideMainCharacterChange; this function loads the inputs, runs the
@@ -187,9 +232,10 @@ func applyMainCharacterChange(
 			break
 		}
 	}
-	// Replacing a main character is shut outside the window. A player with none
-	// (the forced replacement, RowStateAwaitMainCharacterChoice) has nothing to
-	// break, so the gate doesn't apply to them.
+	// Replacing a main character that is still there is shut outside the window.
+	// A player with none has nothing to break, so the swap window doesn't apply:
+	// they choose their new main character only at the replacement gate
+	// (RowStateAwaitMainCharacterChoice), which refuses them until it opens.
 	if oldMC != nil {
 		rs, rsErr := ComputeRowState(ctx, q, asset.GameID)
 		if rsErr != nil {
@@ -200,6 +246,8 @@ func applyMainCharacterChange(
 			respondErr(w, http.StatusConflict, mainCharacterSwapClosedMessage)
 			return false
 		}
+	} else if !ensureMainCharacterChoiceGate(w, r, q, asset.GameID, player.ID) {
+		return false
 	}
 	var oldMargs []dbgen.Marginalium
 	if oldMC != nil {
