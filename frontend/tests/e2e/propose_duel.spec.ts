@@ -150,6 +150,8 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	// Bouts phase: alice has initiative (higher esteem status) → she declares.
 	const aliceBout = section(alice, 'Bout');
 	await expect(aliceBout).toBeVisible({ timeout: 10_000 });
+	// A stake card names its asset, so the name is italic on the card too (ruled 2026-12-01).
+	await expect(aliceBout.locator('.stake-line.pick', { hasText: 'Alice Peer' }).locator('em.asset-name')).toHaveCount(1);
 	await aliceBout.locator('.stake-line.pick', { hasText: 'Alice Peer' }).click();
 	await aliceBout.getByRole('button', { name: 'High' }).click();
 	await aliceBout.getByRole('button', { name: 'Declare' }).click();
