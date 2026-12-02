@@ -17,3 +17,28 @@
 .rank-strip > * {
 	justify-self: center;
 }
+
+/* The labelled strip (the Retinue): the podium and RANK first, on the same line, then the
+   three chips. Help's example does not use it, so it keeps the three-column grid above. */
+.rank-strip.rank-strip-labelled {
+	grid-template-columns: auto repeat(3, minmax(0, 1fr));
+	align-items: center;
+}
+.rank-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+.rank-glyph {
+	display: block;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--color-text-secondary);
+}
+.rank-label {
+	font-size: var(--text-label);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}

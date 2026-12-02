@@ -563,7 +563,11 @@
 		{#if rankChips.length > 0}
 			<!-- One chip per track, in the sheet's player's colour (not the viewer's), so
 			     whose ranks these are reads the same on every sheet. -->
-			<section class="rank-strip" aria-label="Track rankings">
+			<section class="rank-strip rank-strip-labelled" aria-label="Track rankings">
+				<span class="rank-head">
+					<span class="rank-glyph" aria-hidden="true"><LogMark family="ranking" /></span>
+					<span class="rank-label">Rank</span>
+				</span>
 				{#each rankChips as chip (chip.category)}
 					<RankChip {players} playerID={playerId} category={chip.category} rank={chip.rank} />
 				{/each}

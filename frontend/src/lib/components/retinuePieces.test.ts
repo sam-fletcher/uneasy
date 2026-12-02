@@ -526,13 +526,15 @@ describe('RetinueView: the rank strip is the rank chip, in the sheet\'s player\'
 		{ id: 2, game_id: 1, category: 'knowledge', player_id: 2, rank: 2 },
 		{ id: 3, game_id: 1, category: 'esteem', player_id: 2, rank: 3 },
 	] as Ranking[];
-	const strip = (body: string) => body.match(/<section class="rank-strip"[\s\S]*?<\/section>/)?.[0] ?? '';
+	const strip = (body: string) => body.match(/<section class="rank-strip[^"]*"[\s\S]*?<\/section>/)?.[0] ?? '';
 
-	it('draws three chips, the track code and the rank, and no Rank or Status beside them', () => {
+	it('draws the podium and RANK, then three chips with the track code and the rank, and no Status', () => {
 		const s = strip(retinue([asset(1)], { rankings: ranks }));
 		expect(s.match(/class="rank-chip[ "]/g)).toHaveLength(3);
-		expect(text(s)).toBe('POW 3 KNO 2 EST 3');
-		expect(s).not.toMatch(/Rank<|Status/);
+		// The podium and the one RANK label come first, on the same line; then the chips.
+		expect(text(s)).toBe('Rank POW 3 KNO 2 EST 3');
+		expect(s.match(/class="rank-label"/g)).toHaveLength(1);
+		expect(s).not.toContain('Status');
 	});
 
 	it("is the sheet's player's colour on every sheet, so another player's sheet reads as theirs", () => {
