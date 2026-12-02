@@ -412,6 +412,12 @@ func TestProposeDecree_JoinCouncil_MintsAndCleansUpDice(t *testing.T) {
 	require.NotNil(t, pd.SignatoryID)
 	assert.Equal(t, h.tg.Players[0].ID, *pd.SignatoryID, "signatory unchanged by lower-power join")
 
+	// The council list names the asset that bought the seat: one entry for the
+	// joiner, the asset they leveraged (not the refused second one), and none
+	// for the auto-seated members (the preparer and the player above them).
+	assert.Equal(t, []game.CouncilLeverage{{PlayerID: joinerID, AssetID: a1}}, pd.CouncilLeverage,
+		"the join records the leveraged asset; auto-seated members have no entry")
+
 	// Every eligible player has now decided (the only joiner joined), so the
 	// signatory can close the council. The minted die is left unspent.
 	roll := pdCallRoll(t, h, plan.ID, 0)
@@ -423,6 +429,33 @@ func TestProposeDecree_JoinCouncil_MintsAndCleansUpDice(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), unspentLeft, "unspent council dice are discarded at enactment")
+}
+
+// TestProposeDecree_JoinCouncil_TwoJoinersKeepTheirOwnAsset proves each joiner's
+// line names their own asset: a second join appends to the record rather than
+// replacing the first. (Sequential joins; whether two at the same instant can
+// lose one another's write is a separate, pre-existing question: the route has
+// no lock around its read-modify-write.)
+func TestProposeDecree_JoinCouncil_TwoJoinersKeepTheirOwnAsset(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+
+	// Preparer = players[0]; players[1] and players[2] are both eligible joiners.
+	plan := pdPrepareAndResolve(t, h, 0)
+	p1, p2 := h.tg.Players[1].ID, h.tg.Players[2].ID
+	a1 := h.seedPeer(1, "Salt ledger")
+	a2 := h.seedPeer(2, "Harbor writ")
+
+	joinPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/join-council"
+	code, body := h.post(1, joinPath, map[string]any{"asset_ids": []int64{a1}})
+	require.Equalf(t, http.StatusOK, code, "first join: %v", body)
+	code, body = h.post(2, joinPath, map[string]any{"asset_ids": []int64{a2}})
+	require.Equalf(t, http.StatusOK, code, "second join: %v", body)
+
+	pd := pdData(t, h, plan.ID)
+	assert.ElementsMatch(t, []game.CouncilLeverage{
+		{PlayerID: p1, AssetID: a1},
+		{PlayerID: p2, AssetID: a2},
+	}, pd.CouncilLeverage, "each joiner keeps their own asset")
 }
 
 // TestProposeDecree_JoinCouncil_RejectsHigherPower proves the eligibility is the

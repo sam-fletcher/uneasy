@@ -11,6 +11,13 @@ type ProposeDecreeResolutionData struct {
 	// above them on power (auto-seated at OnResolve, no leverage needed), plus
 	// any eligible player who joined by leveraging an asset.
 	SignatoryPlayerIDs []int64 `json:"signatory_player_ids,omitempty"`
+	// CouncilLeverage records, for each player who JOINED the council, the one
+	// asset they leveraged to do it (RULINGS, Propose Decree: exactly one). The
+	// council list names it. Auto-seated members never leveraged anything and have
+	// no entry; neither does a joiner whose join predates this field, so readers
+	// must treat a missing entry as "joined, asset unknown". The asset is public
+	// (it is marked leveraged and broadcast), so nothing here is masked.
+	CouncilLeverage []CouncilLeverage `json:"council_leverage,omitempty"`
 	// SignatoryID is the highest-power council member — they call the roll and
 	// attach the addendum.
 	SignatoryID *int64 `json:"signatory_id,omitempty"`
@@ -70,6 +77,12 @@ type ProposeDecreeResolutionData struct {
 	// (enact-law) — the preparer authors the name with the final law text in
 	// view — so there is no placeholder and no separate naming step.
 	ResourceAssetID *int64 `json:"resource_asset_id,omitempty"`
+}
+
+// CouncilLeverage is one joiner and the asset they leveraged into the council.
+type CouncilLeverage struct {
+	PlayerID int64 `json:"player_id"`
+	AssetID  int64 `json:"asset_id"`
 }
 
 // OutcomeApplied reports whether make-choice has been submitted — i.e. the roll

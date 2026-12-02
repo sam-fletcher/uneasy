@@ -40,6 +40,11 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	const signatoryID = rd.signatory_id ?? null;
 	const council = rd.signatory_player_ids ?? [];
 	const declined = rd.declined_player_ids ?? [];
+	// The asset each joiner leveraged to join, by player id. Only joiners have one: auto-seated members
+	// (the preparer, those above them, the monarch's owner) never leveraged, and a game parked mid-council
+	// before the server recorded this has joiners with none. Both read as "no entry".
+	const councilAssetByPlayer = new Map<number, number>(
+		(rd.council_leverage ?? []).map(l => [l.player_id, l.asset_id]));
 	const debateStarted = rd.debate_started ?? false;
 	const outcome = rd.outcome ?? '';
 	const addendum = rd.addendum ?? '';
@@ -114,7 +119,7 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 
 	return {
 		isPreparer, amChoiceActor, recipientID,
-		signatoryID, council, declined, debateStarted, addendum, addendumConnector, addendumPlaced,
+		signatoryID, council, councilAssetByPlayer, declined, debateStarted, addendum, addendumConnector, addendumPlaced,
 		lawText, lawEnacted,
 		nextAmender, amendmentsRemaining, amendmentsDone, myAmendTurn,
 		amMember, amSignatory, amAddendumActor, amDeclined, canDecide,

@@ -5,6 +5,9 @@ import { parseResolutionData } from '$lib/components/plans/shared';
 
 export interface ProposeDecreeResolutionData {
 	signatory_player_ids?: number[];
+	/** The asset each council JOINER leveraged to join (one each). Auto-seated members have no entry, and
+	 *  neither does a joiner from before the server recorded it: read a missing entry as "asset unknown". */
+	council_leverage?: { player_id: number; asset_id: number }[];
 	/** Eligible players who explicitly declined to join the council. */
 	declined_player_ids?: number[];
 	/** True once the preparer has finalized the text and opened the debate. */
