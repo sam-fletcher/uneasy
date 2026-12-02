@@ -21,6 +21,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -203,46 +204,25 @@ func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	return nil
 }
 
-// hfRefuseWith writes a 409 carrying reason when the rule refuses the action, and
-// reports whether it did. Every refusal is a 409, never a 400 or 500: the player
+// hfReasonErr is the 409 carrying reason when the rule refuses the action, and nil
+// when reason is empty. Every refusal is a 409, never a 400 or 500: the player
 // acted on a board that has since changed, and the reason says how.
-func hfRefuseWith(w http.ResponseWriter, reason string) bool {
+func hfReasonErr(reason string) error {
 	if reason == "" {
-		return false
+		return nil
 	}
-	respondErr(w, http.StatusConflict, reason)
-	return true
-}
-
-// hfRefuseGuestBreakSelf is the guest-choice check: a guest's own "break
-// yourself" mar must have a main character to tear. It writes the refusal and
-// reports true when it refused.
-func hfRefuseGuestBreakSelf(
-	ctx context.Context, deps *PlanDeps, w http.ResponseWriter, r *http.Request,
-	plan *dbgen.Plan, playerID int64, isMake bool, choice string,
-) bool {
-	if isMake || choice != gamepkg.FestivityMarBreakSelf {
-		return false
-	}
-	reason, err := hfBreakSelfRefusal(ctx, deps.Q, plan.GameID, playerID)
-	if err != nil {
-		respondInternalErr(w, r, "could not inspect your main character", err)
-		return true
-	}
-	return hfRefuseWith(w, reason)
+	return httpErr(http.StatusConflict, reason)
 }
 
 // hfRefuseChallenge is the challenge check for a guest's challenge-duel and a
-// host's make: both duellists must have something to stake. It writes the
-// refusal and reports true when it refused.
+// host's make: both duellists must have something to stake. It returns the 409
+// that refuses, or nil when the challenge can stand. q is the transaction's.
 func hfRefuseChallenge(
-	ctx context.Context, deps *PlanDeps, w http.ResponseWriter, r *http.Request,
-	plan *dbgen.Plan, challengerID, targetID int64,
-) bool {
-	reason, err := hfChallengeRefusal(ctx, deps.Q, plan.GameID, challengerID, targetID)
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, challengerID, targetID int64,
+) error {
+	reason, err := hfChallengeRefusal(ctx, q, plan.GameID, challengerID, targetID)
 	if err != nil {
-		respondInternalErr(w, r, "could not check the challenge", err)
-		return true
+		return fmt.Errorf("could not check the challenge: %w", err)
 	}
-	return hfRefuseWith(w, reason)
+	return hfReasonErr(reason)
 }

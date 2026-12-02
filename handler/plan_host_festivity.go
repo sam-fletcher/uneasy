@@ -21,7 +21,7 @@ package handler
 //     option and the host picks on their pending-mar card.
 //
 // The only ordering rule: a single roll-and-choice must conclude before the
-// next action starts (see hfBlockOnActiveRoll). The host winds the event down
+// next action starts (see hfRefuseActiveRoll). The host winds the event down
 // via the end-event route — gated on every guest having chosen, every earned
 // make taken, and every outstanding mar inflicted (FestivityResolutionData.
 // EventEndable). Generic /complete is refused (CanComplete) so the gate can't
@@ -191,51 +191,39 @@ func (hfHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-// hfBlockWhilePaused writes a 409 and returns true while the table is paused
-// for a duel — either a challenge awaiting the target's answer or the nested
-// Propose Duel it became. While paused, every festivity game action (but not
-// chat) waits: the duel is the one thing happening at the table, for host and
-// guests alike, and the play area shows the duel, not the party.
-func hfBlockWhilePaused(
-	ctx context.Context,
-	q *dbgen.Queries,
-	w http.ResponseWriter,
-	state *gamepkg.FestivityResolutionData,
-) bool {
+// hfRefusePaused returns the 409 that stops a festivity action while the table is
+// paused for a duel — either a challenge awaiting the target's answer or the
+// nested Propose Duel it became — or nil when the table is not paused. While
+// paused, every festivity game action (but not chat) waits: the duel is the one
+// thing happening at the table, for host and guests alike, and the play area
+// shows the duel, not the party. q is the transaction's, and a finished nested
+// duel's id is cleared from state as a side effect (hfNestedDuelInProgress).
+func hfRefusePaused(ctx context.Context, q *dbgen.Queries, state *gamepkg.FestivityResolutionData) error {
 	if state.PendingChallenge != nil {
-		respondErr(w, http.StatusConflict, "a duel challenge is awaiting the target's response")
-		return true
+		return httpErr(http.StatusConflict, "a duel challenge is awaiting the target's response")
 	}
 	if hfNestedDuelInProgress(ctx, q, state) {
-		respondErr(w, http.StatusConflict, "a duel is under way — the festivity resumes when it ends")
-		return true
+		return httpErr(http.StatusConflict, "a duel is under way — the festivity resumes when it ends")
 	}
-	return false
+	return nil
 }
 
-// hfBlockWhileMarOwed writes a 409 and returns true while an insisted mar waits
-// on the host's choice, for the guest actions that would start another step: a
-// roll or opt-out, a new insist, a duel challenge. An insist's only lever is when
-// it lands (RULINGS, Host Festivity: an insisted mar pauses the event until the
-// host has chosen it), and the game waits on one step at a time. The host's own
-// moves (their choice, their earned makes) and the guest still finishing a roll
-// they began before the insist are not blocked: nobody else is owed those, and a
-// game parked mid-roll must be able to finish it.
-func hfBlockWhileMarOwed(
-	w http.ResponseWriter,
-	state *gamepkg.FestivityResolutionData,
-	roster []int64,
-	actorID int64,
-) bool {
+// hfRefuseMarOwed returns the 409 that stops, while an insisted mar waits on the
+// host's choice, the guest actions that would start another step: a roll or
+// opt-out, a new insist, a duel challenge. An insist's only lever is when it lands
+// (RULINGS, Host Festivity: an insisted mar pauses the event until the host has
+// chosen it), and the game waits on one step at a time. The host's own moves
+// (their choice, their earned makes) and the guest still finishing a roll they
+// began before the insist are not blocked: nobody else is owed those, and a game
+// parked mid-roll must be able to finish it.
+func hfRefuseMarOwed(state *gamepkg.FestivityResolutionData, roster []int64, actorID int64) error {
 	if state.HostMarsOwed() == 0 || state.ActiveRoller(roster) == actorID {
-		return false
+		return nil
 	}
-	respondErr(
-		w,
+	return httpErr(
 		http.StatusConflict,
 		"a guest has insisted on a mar: no other guest can roll, opt out, insist or challenge until the host has chosen it",
 	)
-	return true
 }
 
 // planSuspendedByNested reports whether plan is a Host Festivity paused for a
@@ -281,29 +269,25 @@ func hfBroadcastUpdated(deps *PlanDeps, plan *dbgen.Plan) {
 	})
 }
 
-// hfBlockOnActiveRoll writes a 409 and returns true if another guest's
-// roll-and-choice is in progress. A single roll-and-choice must conclude
+// hfRefuseActiveRoll returns the 409 for an action while another guest's
+// roll-and-choice is in progress, or nil. A single roll-and-choice must conclude
 // (dice resolved *and* a make/mar option chosen) before any other festivity
 // action starts, so the table reads clearly. The active roller themselves is
 // exempt — they are the one completing the sequence. roster is the full guest
 // list (every player).
-func hfBlockOnActiveRoll(
-	w http.ResponseWriter,
-	state *gamepkg.FestivityResolutionData,
-	roster []int64,
-	actorID int64,
-) bool {
+func hfRefuseActiveRoll(state *gamepkg.FestivityResolutionData, roster []int64, actorID int64) error {
 	if roller := state.ActiveRoller(roster); roller != 0 && roller != actorID {
-		respondErr(w, http.StatusConflict,
+		return httpErr(http.StatusConflict,
 			"a dice roll is in progress — wait for it to conclude, then try again")
-		return true
 	}
-	return false
+	return nil
 }
 
 // ── guest-roll ───────────────────────────────────────────────────────────────
 
-//nolint:funlen,gocognit // guest roll lifecycle (opt-out vs roll-creation paths)
+// hfGuestRollHandler is a guest rolling against the host's esteem or opting out.
+// The access check and the request's shape are read before the lock; everything
+// that decides the answer is read again inside hfGuestRollInTx, on the locked row.
 func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanHostFestivity)
@@ -328,49 +312,20 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "the festivity is over")
-			return
-		}
-		resData := loadResolutionData(plan.ResolutionData)
-		state := resData.EnsureFestivity()
-		if hfBlockWhilePaused(ctx, deps.Q, w, state) {
-			return
-		}
-		// Every player at the table is a guest, so no membership check is needed.
-		roster, err := hfRoster(ctx, deps.Q, plan.GameID)
+		var roll *dbgen.DiceRoll
+		err := hfRunLocked(ctx, deps, plan.ID, func(tx *hfTx) error {
+			var inErr error
+			roll, inErr = hfGuestRollInTx(ctx, tx, player.ID, body.Action)
+			return inErr
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not load roster", err)
-			return
-		}
-		// A roll-and-choice already in flight blocks any new action.
-		if hfBlockOnActiveRoll(w, state, roster, player.ID) {
-			return
-		}
-		if hfBlockWhileMarOwed(w, state, roster, player.ID) {
-			return
-		}
-		key := strconv.FormatInt(player.ID, 10)
-		if _, acted := state.Outcomes[key]; acted {
-			respondErr(w, http.StatusConflict, "you have already rolled or opted out")
+			respondHTTPErr(w, r, err)
 			return
 		}
 
-		if body.Action == hfActionOptOut {
-			if state.Outcomes == nil {
-				state.Outcomes = map[string]string{}
-			}
-			state.Outcomes[key] = gamepkg.FestivityOutcomeOptOut
-			if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
-				respondInternalErr(w, r, "could not save opt-out", err)
-				return
-			}
-			// Opting out is announced aloud at the table, and it is what earns the
-			// host a make (rules: a make "for each guest that either rolled a mar
-			// or opted out") — so it is as much a board change as the roll.
-			hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s opted out of rolling — %s earns a make.",
-				playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID)))
+		// Committed. From here a failure leaves the festivity saved (the opt-out, or
+		// the roll and its id) and the table to learn of it on its next fetch.
+		if roll == nil {
 			broadcastEvent(
 				deps.Manager,
 				plan.GameID,
@@ -383,83 +338,129 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "action": hfActionOptOut})
 			return
 		}
-
-		// action == "roll": create a dice roll for the guest. One in-flight
-		// interactive roll per game (friendly pre-check; uq_one_open_roll_per_game
-		// is the atomic backstop on the CreateDiceRoll below).
-		if blockIfOpenRoll(ctx, w, r, deps.Q, plan.GameID) {
-			return
-		}
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-		difficulty, err := hfHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
-			return
-		}
-		// Festivity rolls skip the difficulty-vote step entirely to keep the
-		// event moving — the guest goes straight to leverage, exactly as if
-		// "Skip vote" had been pressed (advanceToLeverage below runs the same
-		// short-circuit). Duels likewise start at leverage; only generic
-		// scene/plan rolls offer the vote.
-		roll, err := deps.Q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
-			GameID:     plan.GameID,
-			PlanID:     &plan.ID,
-			RowNumber:  &game.CurrentRow,
-			ActorID:    player.ID,
-			Difficulty: difficulty,
-			Stage:      stageLeverage,
-		})
-		if err != nil {
-			if isUniqueViolation(err, openRollConstraint) {
-				respondErr(w, http.StatusConflict, openRollBusyMsg)
-				return
-			}
-			respondInternalErr(w, r, "could not create roll", err)
-			return
-		}
-		for range 2 {
-			if _, err := deps.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
-				RollID:           roll.ID,
-				PlayerID:         player.ID,
-				IsInterference:   false,
-				LeveragedAssetID: nil,
-			}); err != nil {
-				respondInternalErr(w, r, "could not create base dice", err)
-				return
-			}
-		}
-		if err := seedRollParticipants(ctx, deps.Q, plan.GameID, roll.ID, player.ID, new(plan.ID)); err != nil {
-			respondInternalErr(w, r, "could not seed participants", err)
-			return
-		}
-		if state.GuestRollIDs == nil {
-			state.GuestRollIDs = map[string]int64{}
-		}
-		state.GuestRollIDs[key] = roll.ID
-		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
-			respondInternalErr(w, r, "could not save guest roll id", err)
-			return
-		}
 		if h, ok := deps.Manager.Get(plan.GameID); ok {
-			h.BroadcastEvent(model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+			h.BroadcastEvent(model.EventRollCreated, model.RollCreatedPayload{Roll: *roll})
 			h.BroadcastEvent(model.EventFestivityGuestRolled, model.FestivityGuestRolledPayload{
 				PlanID: plan.ID, PlayerID: player.ID, Action: hfActionRoll, RollID: roll.ID,
 			})
 		}
 		// Run the leverage-entry short-circuit (force-ready anyone with no dice,
-		// emit the skip-leverage log, auto-resolve if nobody can commit). The
-		// resolution data above is already persisted, so an immediate
+		// emit the skip-leverage log, auto-resolve if nobody can commit). It is the
+		// roll's own flow, with its own writes, so it runs after the festivity's
+		// transaction, as it always did; the roll was created at the leverage stage,
+		// so if this step fails the roll is left there for its own routes to carry on.
+		// The resolution data above is already persisted, so an immediate
 		// auto-resolve sees GuestRollIDs. Mirrors the SkipVote path.
-		if err := advanceToLeverage(ctx, w, r, deps.Q, deps.Manager, &roll); err != nil {
+		if err := advanceToLeverage(ctx, w, r, deps.Q, deps.Manager, roll); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
 		respond(w, http.StatusCreated, map[string]any{"plan_id": plan.ID, "roll": roll})
 	}
+}
+
+// hfGuestRollInTx is guest-roll's transaction (tx is on it, plan locked). An
+// opt-out returns a nil roll. A roll returns the new roll, whose dice,
+// participants and recorded id are written with the festivity state, so a roll
+// that loses the one-open-roll index (a 409) leaves nothing behind.
+func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action string) (*dbgen.DiceRoll, error) {
+	plan, state, q := tx.plan, tx.state, tx.deps.Q
+	if err := tx.requireResolving("the festivity is over"); err != nil {
+		return nil, err
+	}
+	if err := hfRefusePaused(ctx, q, state); err != nil {
+		return nil, err
+	}
+	// Every player at the table is a guest, so no membership check is needed.
+	roster, err := hfRoster(ctx, q, plan.GameID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load roster: %w", err)
+	}
+	// A roll-and-choice already in flight blocks any new action.
+	if err := hfRefuseActiveRoll(state, roster, playerID); err != nil {
+		return nil, err
+	}
+	if err := hfRefuseMarOwed(state, roster, playerID); err != nil {
+		return nil, err
+	}
+	key := strconv.FormatInt(playerID, 10)
+	if _, acted := state.Outcomes[key]; acted {
+		return nil, httpErr(http.StatusConflict, "you have already rolled or opted out")
+	}
+
+	if action == hfActionOptOut {
+		if state.Outcomes == nil {
+			state.Outcomes = map[string]string{}
+		}
+		state.Outcomes[key] = gamepkg.FestivityOutcomeOptOut
+		if err := tx.save(ctx); err != nil {
+			return nil, fmt.Errorf("could not save opt-out: %w", err)
+		}
+		// Opting out is announced aloud at the table, and it is what earns the
+		// host a make (rules: a make "for each guest that either rolled a mar
+		// or opted out") — so it is as much a board change as the roll.
+		hfLog(ctx, tx.deps, plan, model.SeverityDefault, fmt.Sprintf(
+			"%s opted out of rolling — %s earns a make.",
+			playerDisplayName(ctx, q, playerID), playerDisplayName(ctx, q, plan.PreparerID)))
+		return nil, nil
+	}
+
+	// action == "roll": create a dice roll for the guest. One in-flight
+	// interactive roll per game (friendly pre-check; uq_one_open_roll_per_game
+	// is the atomic backstop on the CreateDiceRoll below).
+	if open, err := gameHasOpenRoll(ctx, q, plan.GameID); err != nil {
+		return nil, fmt.Errorf("could not check for an in-progress roll: %w", err)
+	} else if open {
+		return nil, httpErr(http.StatusConflict, openRollBusyMsg)
+	}
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load game: %w", err)
+	}
+	difficulty, err := hfHandler{}.ComputeDifficulty(ctx, q, plan, &tx.resData)
+	if err != nil {
+		return nil, fmt.Errorf("could not compute difficulty: %w", err)
+	}
+	// Festivity rolls skip the difficulty-vote step entirely to keep the
+	// event moving — the guest goes straight to leverage, exactly as if
+	// "Skip vote" had been pressed (advanceToLeverage runs the same
+	// short-circuit). Duels likewise start at leverage; only generic
+	// scene/plan rolls offer the vote.
+	roll, err := q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
+		GameID:     plan.GameID,
+		PlanID:     &plan.ID,
+		RowNumber:  &game.CurrentRow,
+		ActorID:    playerID,
+		Difficulty: difficulty,
+		Stage:      stageLeverage,
+	})
+	if err != nil {
+		if isUniqueViolation(err, openRollConstraint) {
+			return nil, httpErr(http.StatusConflict, openRollBusyMsg)
+		}
+		return nil, fmt.Errorf("could not create roll: %w", err)
+	}
+	for range 2 {
+		if _, err := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+			RollID:           roll.ID,
+			PlayerID:         playerID,
+			IsInterference:   false,
+			LeveragedAssetID: nil,
+		}); err != nil {
+			return nil, fmt.Errorf("could not create base dice: %w", err)
+		}
+	}
+	if err := seedRollParticipants(ctx, q, plan.GameID, roll.ID, playerID, new(plan.ID)); err != nil {
+		return nil, fmt.Errorf("could not seed participants: %w", err)
+	}
+	if state.GuestRollIDs == nil {
+		state.GuestRollIDs = map[string]int64{}
+	}
+	state.GuestRollIDs[key] = roll.ID
+	if err := tx.save(ctx); err != nil {
+		return nil, fmt.Errorf("could not save guest roll id: %w", err)
+	}
+	return &roll, nil
 }
 
 // ── guest-choice ─────────────────────────────────────────────────────────────
@@ -483,7 +484,7 @@ func hfGuestChoiceError(isMake bool, choice string) string {
 	return ""
 }
 
-// Body:
+// hfGuestChoiceBody is guest-choice's request: the option and whatever it needs.
 //
 //	{"choice": "<key>",
 //	 "rumor_text": "...",       // spread_rumor, rumor_about_you
@@ -492,123 +493,138 @@ func hfGuestChoiceError(isMake bool, choice string) string {
 //	 "draft_id": "..."}         // take_center_peer of an introduced peer
 //
 // challenge_duel goes through /challenge-duel, not here.
+type hfGuestChoiceBody struct {
+	Choice         string   `json:"choice"`
+	RumorText      string   `json:"rumor_text"`
+	PeerName       string   `json:"peer_name"`
+	PeerMarginalia []string `json:"peer_marginalia"`
+	AssetID        int64    `json:"asset_id"`
+	DraftID        string   `json:"draft_id"`
+	MarginaliaID   int64    `json:"marginalia_id"`
+}
+
 func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanHostFestivity)
 		if !ok {
 			return
 		}
-		var body struct {
-			Choice         string   `json:"choice"`
-			RumorText      string   `json:"rumor_text"`
-			PeerName       string   `json:"peer_name"`
-			PeerMarginalia []string `json:"peer_marginalia"`
-			AssetID        int64    `json:"asset_id"`
-			DraftID        string   `json:"draft_id"`
-			MarginaliaID   int64    `json:"marginalia_id"`
-		}
+		var body hfGuestChoiceBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		state := resData.EnsureFestivity()
-		key := strconv.FormatInt(player.ID, 10)
 		// Every player at the table is a guest, so no membership check is needed.
 		if player.ID == plan.PreparerID {
 			respondErr(w, http.StatusForbidden,
 				"the host takes their earned make via host-choice, not guest-choice")
 			return
 		}
-		if hfBlockWhilePaused(ctx, deps.Q, w, state) {
-			return
-		}
-		rollID, ok := state.GuestRollIDs[key]
-		if !ok {
-			respondErr(w, http.StatusConflict, "call guest-roll with action=roll first")
-			return
-		}
-		if _, already := state.Outcomes[key]; already {
-			respondErr(w, http.StatusConflict, "you have already submitted your choice")
-			return
-		}
-		roll, err := deps.Q.GetDiceRollByID(ctx, rollID)
+
+		ctx := r.Context()
+		var outcome string
+		err := hfRunLocked(ctx, deps, plan.ID, func(tx *hfTx) error {
+			var inErr error
+			outcome, inErr = hfGuestChoiceInTx(ctx, tx, player.ID, body)
+			return inErr
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not load roll", err)
-			return
-		}
-		if roll.Outcome == nil {
-			respondErr(w, http.StatusConflict, "your roll has not resolved yet")
-			return
-		}
-		outcome := *roll.Outcome
-
-		isMake := outcome == makeOutcome
-		if msg := hfGuestChoiceError(isMake, body.Choice); msg != "" {
-			respondErr(w, http.StatusBadRequest, msg)
-			return
-		}
-
-		// "Break yourself" needs a main character to tear: none left (their last peer
-		// went mid-plan) is refused with its reason, so the guest picks another mar.
-		if hfRefuseGuestBreakSelf(ctx, deps, w, r, plan, player.ID, isMake, body.Choice) {
-			return
-		}
-
-		// Apply effect.
-		if err := hfApplyOption(ctx, deps, plan, &resData, festivityOptionInput{
-			ActingPlayerID: player.ID, AuthorID: player.ID,
-			Choice:         body.Choice,
-			RumorText:      body.RumorText,
-			PeerName:       body.PeerName,
-			PeerMarginalia: body.PeerMarginalia,
-			AssetID:        body.AssetID,
-			DraftID:        body.DraftID,
-			MarginaliaID:   body.MarginaliaID,
-			IsMake:         isMake,
-		}); err != nil {
-			respondErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-
-		if state.Outcomes == nil {
-			state.Outcomes = map[string]string{}
-		}
-		if isMake {
-			state.Outcomes[key] = gamepkg.FestivityOutcomeMake
-			if state.GuestMakes == nil {
-				state.GuestMakes = map[string]string{}
-			}
-			state.GuestMakes[key] = body.Choice
-			state.GuestIOUs = append(state.GuestIOUs, player.ID)
-		} else {
-			state.Outcomes[key] = gamepkg.FestivityOutcomeMar
-			if state.GuestMars == nil {
-				state.GuestMars = map[string]string{}
-			}
-			state.GuestMars[key] = body.Choice
-			hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s's mar earns %s a make.",
-				playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID)))
-		}
-
-		// The choosing guest is the active roller concluding their own
-		// roll-and-choice; no active-roll guard is needed for them.
-		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
-			respondInternalErr(w, r, "could not save guest choice", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 		broadcastEvent(deps.Manager, plan.GameID, model.EventFestivityGuestChose, model.FestivityGuestChosePayload{
 			PlanID: plan.ID, PlayerID: player.ID,
-			Outcome: state.Outcomes[key], Choice: body.Choice,
+			Outcome: outcome, Choice: body.Choice,
 		})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
-			"plan_id": plan.ID, "outcome": state.Outcomes[key], "choice": body.Choice,
+			"plan_id": plan.ID, "outcome": outcome, "choice": body.Choice,
 		})
 	}
+}
+
+// hfGuestChoiceInTx is guest-choice's transaction (tx is on it, plan locked): the
+// guards, the option's own effect (a rumor, a peer, a break, a take) and the
+// recorded outcome commit together. It returns the guest's outcome, "make" or "mar".
+func hfGuestChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfGuestChoiceBody) (string, error) {
+	plan, state, q := tx.plan, tx.state, tx.deps.Q
+	key := strconv.FormatInt(playerID, 10)
+	if err := hfRefusePaused(ctx, q, state); err != nil {
+		return "", err
+	}
+	rollID, ok := state.GuestRollIDs[key]
+	if !ok {
+		return "", httpErr(http.StatusConflict, "call guest-roll with action=roll first")
+	}
+	if _, already := state.Outcomes[key]; already {
+		return "", httpErr(http.StatusConflict, "you have already submitted your choice")
+	}
+	roll, err := q.GetDiceRollByID(ctx, rollID)
+	if err != nil {
+		return "", fmt.Errorf("could not load roll: %w", err)
+	}
+	if roll.Outcome == nil {
+		return "", httpErr(http.StatusConflict, "your roll has not resolved yet")
+	}
+	isMake := *roll.Outcome == makeOutcome
+	if msg := hfGuestChoiceError(isMake, body.Choice); msg != "" {
+		return "", httpErr(http.StatusBadRequest, msg)
+	}
+
+	// "Break yourself" needs a main character to tear: none left (their last peer
+	// went mid-plan) is refused with its reason, so the guest picks another mar.
+	if !isMake && body.Choice == gamepkg.FestivityMarBreakSelf {
+		reason, err := hfBreakSelfRefusal(ctx, q, plan.GameID, playerID)
+		if err != nil {
+			return "", fmt.Errorf("could not inspect your main character: %w", err)
+		}
+		if err := hfReasonErr(reason); err != nil {
+			return "", err
+		}
+	}
+
+	// Apply effect.
+	if err := hfApplyOption(ctx, tx.deps, plan, &tx.resData, festivityOptionInput{
+		ActingPlayerID: playerID, AuthorID: playerID,
+		Choice:         body.Choice,
+		RumorText:      body.RumorText,
+		PeerName:       body.PeerName,
+		PeerMarginalia: body.PeerMarginalia,
+		AssetID:        body.AssetID,
+		DraftID:        body.DraftID,
+		MarginaliaID:   body.MarginaliaID,
+		IsMake:         isMake,
+	}); err != nil {
+		return "", httpErr(http.StatusBadRequest, err.Error())
+	}
+
+	if state.Outcomes == nil {
+		state.Outcomes = map[string]string{}
+	}
+	if isMake {
+		state.Outcomes[key] = gamepkg.FestivityOutcomeMake
+		if state.GuestMakes == nil {
+			state.GuestMakes = map[string]string{}
+		}
+		state.GuestMakes[key] = body.Choice
+		state.GuestIOUs = append(state.GuestIOUs, playerID)
+	} else {
+		state.Outcomes[key] = gamepkg.FestivityOutcomeMar
+		if state.GuestMars == nil {
+			state.GuestMars = map[string]string{}
+		}
+		state.GuestMars[key] = body.Choice
+		hfLog(ctx, tx.deps, plan, model.SeverityDefault, fmt.Sprintf(
+			"%s's mar earns %s a make.",
+			playerDisplayName(ctx, q, playerID), playerDisplayName(ctx, q, plan.PreparerID)))
+	}
+
+	// The choosing guest is the active roller concluding their own
+	// roll-and-choice; no active-roll guard is needed for them.
+	if err := tx.save(ctx); err != nil {
+		return "", fmt.Errorf("could not save guest choice: %w", err)
+	}
+	return state.Outcomes[key], nil
 }
 
 // ResolvingWaitees names every player who must still act for a resolving Host
@@ -654,7 +670,7 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	}
 	// An insisted mar pauses the event until the host has chosen it, so it is the
 	// one step owed and names whoever plays the host's part alone: guests can't
-	// roll, opt out, insist or challenge meanwhile (hfBlockWhileMarOwed).
+	// roll, opt out, insist or challenge meanwhile (hfRefuseMarOwed).
 	if state.HostMarsOwed() > 0 {
 		return model.RowState{
 			Kind:            model.RowStateAwaitFestivityGuestTurn,
@@ -692,83 +708,94 @@ func hfEndEventHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
-		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "the festivity is already over")
-			return
-		}
-
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		state := resData.EnsureFestivity()
-		if hfBlockWhilePaused(ctx, deps.Q, w, state) {
-			return
-		}
-		roster, err := hfRoster(ctx, deps.Q, plan.GameID)
+		err := hfRunLocked(ctx, deps, plan.ID, func(tx *hfTx) error {
+			return hfEndEventInTx(ctx, tx, player.ID)
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not load roster", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		// Mid-roll the event can't end (the roller has no outcome yet), but say so
-		// in the roll lock's words like every other host action, not with the
-		// end-of-event refusal.
-		if hfBlockOnActiveRoll(w, state, roster, player.ID) {
-			return
-		}
-		if !state.EventEndable(roster) {
-			respondErr(w, http.StatusConflict,
-				"the festivity is still in full swing: every guest must choose "+
-					"and all mars must be inflicted")
-			return
-		}
-
-		// Earned makes the host leaves behind lapse here. That is a state change,
-		// so it is posted before the plan resolves, like the peers settled below.
-		if lapsed := state.RemainingHostMakes(roster); lapsed > 0 {
-			plural := "s"
-			if lapsed == 1 {
-				plural = ""
-			}
-			// Name who pressed End; when a stand-in did, the makes are still the
-			// host's, so say whose they were.
-			whose := ""
-			if player.ID != plan.PreparerID {
-				whose = "the host's "
-			}
-			hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s ended the event, leaving %s%d earned make%s unclaimed.",
-				playerDisplayName(ctx, deps.Q, player.ID), whose, lapsed, plural))
-		}
-
-		// Settle the two kinds of peer left in the centre before resolving, so
-		// both land while the plan (and its action-log row) is still open: a
-		// disagreement peer no one took rejoins its owner broken, and a peer
-		// introduced at the party whom no one claimed leaves with the player who
-		// introduced them — becoming a real asset only now (D7).
-		if err := hfBreakAbandonedDisagreementPeers(ctx, deps, plan, state); err != nil {
-			respondInternalErr(w, r, "could not settle abandoned peers", err)
-			return
-		}
-		if err := hfSettleUnclaimedCenteredDrafts(ctx, deps, plan, &resData); err != nil {
-			respondInternalErr(w, r, "could not settle unclaimed peers", err)
-			return
-		}
-		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
-			respondInternalErr(w, r, "could not save festivity wind-down", err)
-			return
-		}
-
-		// The festivity always benefits the host, so its result is a make.
-		res := makeOutcome
-		// The announcement renders the festivity's custom "drew to a close" line
-		// (via hfHandler.ResolvedDescriptor) in place of "Host Festivity succeeded."
-		if err := resolvePlan(ctx, deps.Q, deps.Manager, plan, res); err != nil {
-			respondInternalErr(w, r, "could not end the festivity", err)
-			return
-		}
+		// Committed: the plan is resolved and announced (the events its helpers made
+		// were sent with the commit). If the row-state push below fails, the plan is
+		// still resolved and the table sees it on its next fetch.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "result": res})
+		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "result": makeOutcome})
 	}
+}
+
+// hfEndEventInTx is end-event's transaction (tx is on it, plan locked). The lapsed
+// makes, the abandoned peers, the unclaimed drafts that arrive, the saved state and
+// the plan's resolution commit together: an end that is refused, or that fails
+// halfway, leaves the festivity as it was.
+func hfEndEventInTx(ctx context.Context, tx *hfTx, playerID int64) error {
+	plan, state, q := tx.plan, tx.state, tx.deps.Q
+	if !actsForPreparer(ctx, q, plan, playerID) {
+		return httpErr(
+			http.StatusForbidden,
+			"only the plan's preparer (or a demand's perform-steps winner) can do this",
+		)
+	}
+	if err := tx.requireResolving("the festivity is already over"); err != nil {
+		return err
+	}
+	if err := hfRefusePaused(ctx, q, state); err != nil {
+		return err
+	}
+	roster, err := hfRoster(ctx, q, plan.GameID)
+	if err != nil {
+		return fmt.Errorf("could not load roster: %w", err)
+	}
+	// Mid-roll the event can't end (the roller has no outcome yet), but say so
+	// in the roll lock's words like every other host action, not with the
+	// end-of-event refusal.
+	if err := hfRefuseActiveRoll(state, roster, playerID); err != nil {
+		return err
+	}
+	if !state.EventEndable(roster) {
+		return httpErr(http.StatusConflict,
+			"the festivity is still in full swing: every guest must choose "+
+				"and all mars must be inflicted")
+	}
+
+	// Earned makes the host leaves behind lapse here. That is a state change,
+	// so it is posted before the plan resolves, like the peers settled below.
+	if lapsed := state.RemainingHostMakes(roster); lapsed > 0 {
+		plural := "s"
+		if lapsed == 1 {
+			plural = ""
+		}
+		// Name who pressed End; when a stand-in did, the makes are still the
+		// host's, so say whose they were.
+		whose := ""
+		if playerID != plan.PreparerID {
+			whose = "the host's "
+		}
+		hfLog(ctx, tx.deps, plan, model.SeverityDefault, fmt.Sprintf(
+			"%s ended the event, leaving %s%d earned make%s unclaimed.",
+			playerDisplayName(ctx, q, playerID), whose, lapsed, plural))
+	}
+
+	// Settle the two kinds of peer left in the centre before resolving, so
+	// both land while the plan (and its action-log row) is still open: a
+	// disagreement peer no one took rejoins its owner broken, and a peer
+	// introduced at the party whom no one claimed leaves with the player who
+	// introduced them — becoming a real asset only now (D7).
+	if err := hfBreakAbandonedDisagreementPeers(ctx, tx.deps, plan, state); err != nil {
+		return fmt.Errorf("could not settle abandoned peers: %w", err)
+	}
+	if err := hfSettleUnclaimedCenteredDrafts(ctx, tx.deps, plan, &tx.resData); err != nil {
+		return fmt.Errorf("could not settle unclaimed peers: %w", err)
+	}
+	if err := tx.save(ctx); err != nil {
+		return fmt.Errorf("could not save festivity wind-down: %w", err)
+	}
+
+	// The festivity always benefits the host, so its result is a make.
+	// The announcement renders the festivity's custom "drew to a close" line
+	// (via hfHandler.ResolvedDescriptor) in place of "Host Festivity succeeded."
+	if err := resolvePlan(ctx, q, tx.deps.Manager, plan, makeOutcome); err != nil {
+		return fmt.Errorf("could not end the festivity: %w", err)
+	}
+	return nil
 }

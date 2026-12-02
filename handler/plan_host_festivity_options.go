@@ -66,8 +66,12 @@ var festivityOptionAppliers = map[string]festivityOptionApplier{
 // hfApplyOption performs the mechanical effect for a chosen make/mar option.
 // It mutates the festivity sub-state as needed (recording centered peers,
 // accept_duels, …); the caller persists resData once the option has applied.
-// Appliers that write to the database take resData with them so their own
-// transaction can save the matching state change — see applyFestivityTakeCenterPeer.
+//
+// Every route calls it inside hfRunLocked, with the transaction's deps: each
+// applier's writes and log rows then commit (or roll back) with the state change
+// the caller saves, and what it announces waits for the commit. It opens no
+// transaction of its own — deps.InTx would start a second connection while the
+// plan row is locked.
 func hfApplyOption(
 	ctx context.Context,
 	deps *PlanDeps,
@@ -218,8 +222,9 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 // a transfer. There is no prior owner and no secret to inherit (the peer has
 // existed only as a draft), so it never touches takeAssetEffect — arrival *is*
 // creation (D4). The draft leaves the centre in the same transaction that
-// creates the asset, so a failed write can't strand a peer who is both claimed
-// and still claimable.
+// creates the asset (the route's, which the festivity lock covers), so a failed
+// write can't strand a peer who is both claimed and still claimable, and a second
+// claim of the same draft finds it gone.
 func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error {
 	draft := gamepkg.FindDraftPeer(fc.state.CenteredDrafts, fc.DraftID)
 	if draft == nil {
@@ -230,29 +235,19 @@ func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error
 	if err != nil {
 		return err
 	}
-	centered := fc.state.CenteredDrafts
-	var asset dbgen.Asset
-	err = fc.deps.InTx(ctx, func(q *dbgen.Queries) error {
-		a, _, mErr := materializeDraftPeer(
-			ctx,
-			q,
-			fc.deps.Manager,
-			fc.plan.GameID,
-			claimed,
-			newOwner,
-			claimed.CreatorID,
-		)
-		if mErr != nil {
-			return mErr
-		}
-		asset = a
-		fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(centered, claimed.ID)
-		return saveFestivity(ctx, q, fc.plan, *fc.resData)
-	})
+	asset, _, err := materializeDraftPeer(
+		ctx,
+		fc.deps.Q,
+		fc.deps.Manager,
+		fc.plan.GameID,
+		claimed,
+		newOwner,
+		claimed.CreatorID,
+	)
 	if err != nil {
-		fc.state.CenteredDrafts = centered // the transaction rolled back; so does the state
 		return fmt.Errorf("claim peer: %w", err)
 	}
+	fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(fc.state.CenteredDrafts, claimed.ID)
 	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
 		playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(asset.Name)))
 	return nil
@@ -495,10 +490,11 @@ func hfBreakAbandonedDisagreementPeers(
 // they existed only as a draft, which is why an unclaimed peer can't have been
 // broken, taken or leveraged while they worked the room.
 //
-// Every arrival and the emptied centre commit together, so a failure can't
-// leave the same draft both materialized and still claimable. The host's own
-// introductions still respect a made Make Demands' keep_assets winner, exactly
-// as they did when the asset was created up front.
+// Every arrival and the emptied centre commit together (with the rest of the
+// end-event transaction), so a failure can't leave the same draft both
+// materialized and still claimable. The host's own introductions still respect a
+// made Make Demands' keep_assets winner, exactly as they did when the asset was
+// created up front.
 func hfSettleUnclaimedCenteredDrafts(
 	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, resData *ResolutionData,
 ) error {
@@ -517,21 +513,14 @@ func hfSettleUnclaimedCenteredDrafts(
 	}
 
 	assets := make([]dbgen.Asset, len(centered))
-	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
-		for i, d := range centered {
-			a, _, mErr := materializeDraftPeer(ctx, q, deps.Manager, plan.GameID, d, owners[i], d.CreatorID)
-			if mErr != nil {
-				return mErr
-			}
-			assets[i] = a
+	for i, d := range centered {
+		a, _, err := materializeDraftPeer(ctx, deps.Q, deps.Manager, plan.GameID, d, owners[i], d.CreatorID)
+		if err != nil {
+			return fmt.Errorf("settle unclaimed peers: %w", err)
 		}
-		state.CenteredDrafts = nil
-		return saveFestivity(ctx, q, plan, *resData)
-	})
-	if err != nil {
-		state.CenteredDrafts = centered // the transaction rolled back; so does the state
-		return fmt.Errorf("settle unclaimed peers: %w", err)
+		assets[i] = a
 	}
+	state.CenteredDrafts = nil
 
 	for i, a := range assets {
 		hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(

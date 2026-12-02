@@ -636,7 +636,7 @@ describe('the host\'s pending Mar', () => {
 	});
 
 	it('does not hold back a roller over their own roll', () => {
-		// The server exempts the roller from its own open roll (hfBlockOnActiveRoll).
+		// The server exempts the roller from its own open roll (hfRefuseActiveRoll).
 		// The real case is a Make Demands stand-in who both rolls and settles the mar,
 		// but the stand-in is set by an effect that a server render never runs. So
 		// this names the host as the roller: the same comparison, viewer and roller equal.
