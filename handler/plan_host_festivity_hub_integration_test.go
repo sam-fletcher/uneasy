@@ -1,0 +1,162 @@
+//go:build integration
+
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"uneasy/model"
+)
+
+// These tests pin what the festivity routes tell a connected table, and when.
+// The race tests prove the database edits; nothing there would notice if
+// hfRunLocked handed its closure the real hub manager (events before the commit)
+// or released the held events after a rollback.
+
+// wsClient is a connected table client: a real WebSocket to the harness's router.
+// Frames arrive on a channel; the heartbeat and presence frames the hub adds on
+// its own are dropped.
+type wsClient struct {
+	frames <-chan model.WSMessage
+}
+
+func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
+	t.Helper()
+	srv := httptest.NewServer(h.router)
+	ctx, cancel := context.WithCancel(context.Background())
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+
+		"/api/tables/"+itoa(h.tg.Game.ID)+"/ws", &websocket.DialOptions{
+		HTTPHeader: http.Header{"Cookie": []string{"player_token=" + h.tokens[playerIdx]}},
+	})
+	require.NoError(t, err)
+	out := make(chan model.WSMessage, 256)
+	go func() {
+		defer close(out)
+		for {
+			_, b, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var m model.WSMessage
+			if json.Unmarshal(b, &m) != nil || m.Type == model.EventHeartbeat || strings.HasPrefix(m.Type, "presence") {
+				continue
+			}
+			out <- m
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = conn.CloseNow()
+		srv.Close()
+	})
+	return &wsClient{frames: out}
+}
+
+// markerEvent is sent straight through the hub, so a frame that was wrongly sent
+// earlier arrives before it.
+const markerEvent = "test.marker"
+
+// types reads frames until the marker and returns their types in order.
+func (c *wsClient) typesUntilMarker(t *testing.T) []string {
+	t.Helper()
+	var got []string
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case m, ok := <-c.frames:
+			require.True(t, ok, "the socket closed before the marker")
+			if m.Type == markerEvent {
+				return got
+			}
+			got = append(got, m.Type)
+		case <-timeout:
+			t.Fatalf("no marker after %v", got)
+		}
+	}
+}
+
+func sendMarker(h *planLifecycle) {
+	hub := h.manager.GetOrCreate(h.tg.Game.ID)
+	hub.BroadcastEvent(markerEvent, nil)
+}
+
+// A failed end-event rolls back its first arrival, its lapse log row and its
+// resolution, and must tell the table none of it. (The same setup as
+// TestHostFestivity_EndEventThatFailsHalfwayRollsBackWhole.)
+func TestHostFestivity_FailedEndEventAnnouncesNothing(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	hfStageUnsettleableCentre(t, h, plan.ID, hostIdx)
+	watcher := connectTableWS(t, h, (hostIdx+1)%2)
+	// Whatever the hub sent on connecting is behind the first marker.
+	sendMarker(h)
+	watcher.typesUntilMarker(t)
+
+	code, _ := postConcurrently(h, hostIdx, hfPath(plan.ID, "end-event"), nil)
+	require.Equal(t, http.StatusInternalServerError, code, "the settle failed")
+	sendMarker(h)
+
+	assert.Empty(t, watcher.typesUntilMarker(t), "a rolled-back request announces nothing to the table")
+}
+
+// A route's helper events must reach the table only once the transaction has
+// committed. The database is made to hold the commit for half a second (a
+// deferred trigger on the rumors table), so an event sent while the transaction
+// was open arrives long before its rows exist. The first event is checked against
+// what another connection can read at the moment it arrives.
+func TestHostFestivity_HelperEventsArriveOnlyAfterTheCommit(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	watcher := connectTableWS(t, h, (hostIdx+1)%3)
+	sendMarker(h)
+	watcher.typesUntilMarker(t)
+
+	for _, stmt := range []string{
+		`CREATE FUNCTION slow_commit_probe() RETURNS trigger LANGUAGE plpgsql AS
+			$$ BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$`,
+		`CREATE CONSTRAINT TRIGGER slow_commit_probe AFTER INSERT ON rumors
+			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slow_commit_probe()`,
+	} {
+		_, err := h.pool.Exec(ctx, stmt)
+		require.NoError(t, err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(ctx, "DROP TRIGGER IF EXISTS slow_commit_probe ON rumors")
+		_, _ = h.pool.Exec(ctx, "DROP FUNCTION IF EXISTS slow_commit_probe()")
+	})
+
+	done := make(chan raceResult, 1)
+	go func() {
+		code, body := hfRumorMakeCall(h, hostIdx, plan.ID, "a whisper")()
+		done <- raceResult{code, body}
+	}()
+
+	var first model.WSMessage
+	select {
+	case first = <-watcher.frames:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the table was told nothing")
+	}
+	// The rumor and its log line are the transaction's own writes: when the first
+	// word of them reaches a client, both must already be readable elsewhere.
+	assert.Equal(t, 1, hfRumorCount(t, h), "the first event (%s) arrived before the commit", first.Type)
+	assert.Contains(t, hfAllLogBodies(t, h), "spread a new rumor", "the log line was committed when it was announced")
+	res := <-done
+	require.Equal(t, http.StatusOK, res.code, "%v", res.body)
+
+	sendMarker(h)
+	types := append([]string{first.Type}, watcher.typesUntilMarker(t)...)
+	assert.Contains(t, types, model.EventRumorCreated, "the held rumor event is sent after the commit")
+	assert.Contains(t, types, model.EventScenePostCreated, "so is the log line's")
+}

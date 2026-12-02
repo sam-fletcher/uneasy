@@ -107,6 +107,9 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 	r.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
 	r.Post("/api/tables/{id}/refresh-assets", RefreshAssets(store, manager))
 	r.Get("/api/tables/{id}/asset-suggestions", GetAssetSuggestions(store))
+	// The table's WebSocket, so a test can be a connected client and see what the
+	// server announces and when (plan_host_festivity_hub_integration_test.go).
+	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	// The two reads every main-event table load makes — mounted for the
 	// query-budget tests (query_budget_integration_test.go).
 	r.Get("/api/tables/{id}/plan-eligibility", PlanEligibility(store))
