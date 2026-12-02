@@ -6,8 +6,9 @@ deleted; `help-panel-polish.md` notes that its "status" part is done here.
 
 ## What changed and why
 
-- **Retinue rank strip** (`RetinueView.svelte`, `shared/rankStrip.css`): three `RankChip`s in the
-  sheet's player's colour, in place of the Rank/Status pairs. `statusFromRank` and the status
+- **Retinue rank strip** (`RetinueView.svelte`, `shared/rankStrip.css`): the podium glyph and a
+  small RANK label on one line, then three `RankChip`s in the sheet's player's colour, in place
+  of the Rank/Status pairs. The label follows board R20-96 (coordinator review of #239). `statusFromRank` and the status
   numbers are gone. The chip is the sheet's player's, so a viewer's sheet reads the same as the
   owner's. A track with no rank draws no chip (it used to draw dashes).
 - **Duel stake line** (`plans/duel/SetupPhase.svelte`): "Your ◆ EST 2 lets you stake up to 5
@@ -23,7 +24,8 @@ deleted; `help-panel-polish.md` notes that its "status" part is done here.
   seat 1's colour ("You"). The caption says rank only: "every track shows a rank as a chip … Rank
   1 is the top." Layout untouched; `help-panel-polish` still owns the tab's redesign.
 - **Search for user-facing "status"**: see the PR body for the full list of remaining hits and why
-  each stays.
+  each stays. The dev styleguide's "Status words" heading names the `.status-word` recipe, not the
+  rank, and no player sees `/dev/styleguide`, so it stays.
 
 ## How it was verified
 
@@ -56,10 +58,6 @@ dropped at the end):
 
 ## Open questions for the owner
 
-- The dev styleguide page (`frontend/src/routes/dev/styleguide/+page.svelte`, `/dev/styleguide`)
-  still titles a section "Status words" and says "its status is a word". The words are the
-  status-word recipe's name (`.status-word`, also in `docs/STYLE_GUIDE.md`). Rename the heading
-  and copy to a non-"status" term, or leave the recipe name as design vocabulary? I left it.
 - Shake-Up wording: "lowest-ranked first" is the choice made here. Confirm it reads right.
 
 ## Noticed, not fixed
