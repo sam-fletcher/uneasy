@@ -1,56 +1,62 @@
 <!--
-  Retinue view for any player. Shows the player's assets as tiles with a
-  2x2 marginalia sub-grid. The tile is the primary interactive surface;
-  owner-only mutations (add/edit marginalia, rename, etc.) are hooked
-  directly onto the tile parts.
+  Retinue view for any player. Shows the player's assets as the one asset card
+  (AssetCardSelectable): shut to a single row, opening to its marginalia, its
+  secrets and a foot row. The same card draws an asset in every picker, so an
+  asset looks the same wherever it appears (owner, round 17, 2026-12-01).
 
-  Every tile is a game piece (the warm border, the piece corner, the raised
-  surface) and so is each marginalia tile inside it; that one level of nesting
-  is all there is. Everything else is a heading, a line of words or spacing:
-  the status of an asset (its type, "Leveraged", "Destroyed") is small capitals
-  under its name, never a badge, so a line that does nothing when tapped is not
-  drawn like a button.
+  The owner's edits happen in the open card, in place: tap a note to edit it,
+  "+ Add a marginalia" and "+ Write a secret" open their field where the line
+  was, "✎ Rename" turns the card's name into a field. Someone else's retinue is
+  the same cards with nothing to edit; the eyes say what the viewer can read.
+
+  THE TOP OF THE SHEET, in order (round 18): the title row (the owner's shape
+  and the title, with the presence beside it on someone else's sheet); the
+  reminders line (someone else's, while the game waits on them); one status line
+  ("X/Y leveraged assets", and "Sets next scene" while it is true); the at-risk
+  notice (your own sheet only); the rank strip between two lines.
+
+  THE MAIN-CHARACTER SWAP is pick, then commit: "Make main character" on a peer
+  opens the current main character's card in its pick-a-note-to-break mode;
+  picking a note only selects it, and "Swap main character" commits (a tear can't
+  be undone, so it gets two steps, like a war's join).
 
   The AT-RISK COUNT lives here, not on the player row: a notice at the top
   says how many assets are one tear from destruction and still have a slot to
   fill, in words, for you alone: a warning appears only where the viewer can act
-  on it. Anyone else looking at the retinue sees the notes and empty slots on
-  the tiles, and no line. The empty slot to fill is marked on the owner's tile.
+  on it. Anyone else looking at the retinue sees the notes on the cards and no
+  red.
 
-  The owner's shape sits beside the title, once, since every tile on this
+  The owner's shape sits beside the title, once, since every card on this
   sheet has the same owner.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/rankStrip.css';
-	import '$lib/components/shared/cornerBadge.css';
 	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/marginaliaTile.css';
 	import '$lib/components/shared/modalShell.css';
+	import '$lib/components/shared/subHeading.css';
+	import '$lib/components/shared/cardLines.css';
 	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '$lib/api';
 	import type {
 		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking, RowState,
 	} from '$lib/api';
 	import { lastActiveLabel, reminderLine, activityFor } from '$lib/playerActivity';
-	import { isNeedlesslyAtRisk, firstEmptySlotIndex } from '$lib/assetRisk';
+	import { isNeedlesslyAtRisk } from '$lib/assetRisk';
 	import { atRiskCountByPlayer } from '$lib/tableHeader';
 	import { knownCount, hiddenCount } from '$lib/secretCounts';
-	import { useSuccession } from '$lib/successionContext';
-	import { mainCharacterSwapOpen, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
+	import { playerColor } from '$lib/playerColor';
+	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
 	import { TEXT_LIMITS } from '$lib/textLimits';
+	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
-	import CrownGlyph from './CrownGlyph.svelte';
 	import LogMark from './LogMark.svelte';
 	import DieMark from '$lib/components/shared/DieMark.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
 	import StarMark from '$lib/components/shared/StarMark.svelte';
-
-	// Line-of-succession crown lookup (ADR-007). Undefined when no provider is
-	// mounted → no crowns render.
-	const succession = useSuccession();
 
 	let {
 		playerId,
@@ -85,9 +91,9 @@
 		    would *do* while they owe the table a move, and a permanent
 		    "reminders on" label on every seat is noise. */
 		isWaitedOn?: boolean;
-		/** The table's row state. It decides only whether the outline star may
-		    change a main character (mainCharacterSwap.ts); without it the window
-		    reads as shut. */
+		/** The table's row state. It decides only whether "Make main character"
+		    may replace a main character (mainCharacterSwap.ts); without it the
+		    window reads as shut. */
 		rowState?: RowState | null;
 		/** Called after the viewer writes a secret so the parent can refetch. */
 		onSecretsChanged?: () => void;
@@ -163,6 +169,8 @@
 	// Render order: live assets first (created order), then tombstones.
 	const displayAssets = $derived([...ownedAssets, ...destroyedAssets]);
 
+	// X of Y: leveraged live assets out of all live assets, so Y − X is the free
+	// dice (round 18). Destroyed assets count in neither.
 	const leveragedCount = $derived(ownedAssets.filter(a => a.is_leveraged).length);
 
 	// How many live assets are needlessly at risk: one tear from destruction
@@ -172,27 +180,23 @@
 	// can't disagree.
 	const atRiskCount = $derived(atRiskCountByPlayer(ownedAssets).get(playerId) ?? 0);
 
-	const assetTypeLabels: Record<Asset['asset_type'], string> = {
-		peer: 'Peer',
-		holding: 'Holding',
-		artifact: 'Artifact',
-		resource: 'Resource',
-	};
+	// Which cards are open. A card the user never touched is shut; the swap opens
+	// the main character's card and shuts the peer's.
+	let openState = $state<Record<number, boolean>>({});
 
-	// Build a 4-slot marginalia array (filled by 1-indexed position, padded with null).
-	function slotsFor(asset: Asset): (Marginalium | null)[] {
-		const slots: (Marginalium | null)[] = [null, null, null, null];
-		for (const m of asset.marginalia) {
-			if (m.position >= 1 && m.position <= 4) slots[m.position - 1] = m;
-		}
-		return slots;
+	// "them" for a person, "it" for a thing: the same words the at-risk notice and
+	// the swap's last-note warning use.
+	function pronoun(asset: Asset): string {
+		return asset.asset_type === 'peer' ? 'them' : 'it';
 	}
 
 	// ── Add / edit marginalia (owner only) ──────────────────────────────────
-	// When set, the matching asset's marginalia grid is replaced by an editor.
-	// editingPosition === null → adding new; otherwise editing that position.
+	// One editor at a time, drawn in the open card where the line is.
+	// editingNoteID === null → adding a new note; otherwise editing that note.
+	// A note is found by its id, not its slot, so the editor stays attached to the
+	// same note if the list changes under it.
 	let editingAssetId = $state<number | null>(null);
-	let editingPosition = $state<number | null>(null);
+	let editingNoteID = $state<number | null>(null);
 	let draftText = $state('');
 	let saving = $state(false);
 	let editError = $state<string | null>(null);
@@ -207,7 +211,7 @@
 		try {
 			const res = await getAssetSuggestions(asset.game_id, asset.asset_type, 'marginalia');
 			// Ignore if the editor was closed or moved on while we were loading.
-			if (editingAssetId === asset.id && editingPosition == null) {
+			if (editingAssetId === asset.id && editingNoteID == null) {
 				addSuggestions = res.suggestions;
 			}
 		} catch {
@@ -218,7 +222,7 @@
 
 	async function startAdd(asset: Asset) {
 		editingAssetId = asset.id;
-		editingPosition = null;
+		editingNoteID = null;
 		draftText = '';
 		editError = null;
 		addSuggestions = [];
@@ -241,41 +245,57 @@
 
 	function startEdit(asset: Asset, m: Marginalium) {
 		editingAssetId = asset.id;
-		editingPosition = m.position;
+		editingNoteID = m.id;
 		draftText = m.text;
 		editError = null;
 	}
 
 	function cancelEdit() {
 		editingAssetId = null;
-		editingPosition = null;
+		editingNoteID = null;
 		draftText = '';
 		editError = null;
 	}
 
-	async function saveEdit() {
-		const assetId = editingAssetId;
+	/**
+	 * The note an editor is attached to, read live from the asset. When another
+	 * player's break tears it (or the asset is destroyed) while you are typing, the
+	 * field does NOT close: it stays with your words in it, says what happened
+	 * and refuses to save (the server refuses a torn note too), so your text is
+	 * never thrown away silently. Cancel is yours to press.
+	 */
+	function editedNoteLost(asset: Asset): boolean {
+		if (editingNoteID == null) return false;
+		const m = asset.marginalia.find(n => n.id === editingNoteID);
+		return asset.is_destroyed || !m || m.is_torn;
+	}
+
+	async function saveEdit(asset: Asset) {
 		const text = draftText.trim();
-		if (assetId == null || !text || saving) return;
+		if (editingAssetId !== asset.id || !text || saving || editedNoteLost(asset)) return;
 		saving = true;
 		editError = null;
 		try {
-			if (editingPosition == null) {
-				await addMarginalia(assetId, text);
+			if (editingNoteID == null) {
+				await addMarginalia(asset.id, text);
 			} else {
-				await updateMarginalia(assetId, editingPosition, text);
+				const m = asset.marginalia.find(n => n.id === editingNoteID);
+				if (!m) return;
+				await updateMarginalia(asset.id, m.position, text);
 			}
 			// WS events (MarginaliaAdded / MarginaliaUpdated) update the asset prop.
 			cancelEdit();
 		} catch (e) {
 			editError = e instanceof Error ? e.message : 'Could not save.';
+		} finally {
 			saving = false;
-			return;
 		}
-		saving = false;
 	}
 
 	// ── Rename asset (owner only) ───────────────────────────────────────────
+	// The card's name becomes a field; Cancel and Save sit under it. Nothing saves
+	// on blur: tapping Cancel would blur the field first and save what you meant
+	// to abandon.
 	let renamingAssetId = $state<number | null>(null);
 	let renameDraft = $state('');
 	let renameSaving = $state(false);
@@ -309,38 +329,59 @@
 		}
 	}
 
-	// ── Set as main character (owner, peers only) ──────────────────────────
-	// Two-step flow: tap ☆ on a non-main peer → if old MC has untorn marginalia,
-	// that tile shows a picker; tapping a marginalia fires the atomic swap.
-	// Outside the window (mainCharacterSwap.ts) the star states the rule instead.
+	// ── Make main character (owner, peers only) ─────────────────────────────
+	// Pick, then commit. "Make main character" on a peer opens the current main
+	// character's card in its pick-a-note-to-break mode and shuts the peer's.
+	// Picking a note only selects it; "Swap main character" tears it and makes the
+	// swap in one request. Outside the window (mainCharacterSwap.ts) the foot
+	// states the rule instead.
 	let mcSwapTo = $state<number | null>(null); // new MC asset id (target of swap)
+	let mcSwapFrom = $state<number | null>(null); // the MC it began from (the card in pick mode)
+	let mcSwapPick = $state<number | null>(null); // the marginalia id picked to tear
 	let mcSwapSaving = $state(false);
 	let mcSwapError = $state<string | null>(null);
 
 	const currentMC = $derived(ownedAssets.find(a => a.is_main_character) ?? null);
-	// The peer whose star was tapped while the window is shut: its tile shows the
-	// one line. A player with no main character is the forced replacement, which
-	// is a separate gate and never shut.
+	// The peer whose button was pressed while the window is shut: its foot shows
+	// the one line. A player with no main character is the forced replacement,
+	// which is a separate gate and never shut.
 	let mcClosedFor = $state<number | null>(null);
 	// The peer whose direct swap (no note to tear) the server refused: the error
-	// shows on its tile, since the picker that carries mcSwapError isn't open.
+	// shows in its foot, since the picker that carries mcSwapError isn't open.
 	let mcErrorFor = $state<number | null>(null);
-	// The picker's tear is the former main character's last note: it destroys them.
+	const mcSwapTarget = $derived(ownedAssets.find(a => a.id === mcSwapTo) ?? null);
+	const mcSwapNote = $derived(
+		currentMC?.marginalia.find(m => m.id === mcSwapPick && !m.is_torn) ?? null
+	);
+	// The tear is the former main character's last note: it destroys them.
 	const mcSwapDestroys = $derived(
 		currentMC != null && currentMC.marginalia.filter(m => !m.is_torn).length === 1
 	);
-	const mcSwapTarget = $derived(ownedAssets.find(a => a.id === mcSwapTo) ?? null);
 
 	function cancelMcSwap() {
 		mcClosedFor = null;
 		mcErrorFor = null;
 		mcSwapTo = null;
+		mcSwapFrom = null;
+		mcSwapPick = null;
 		mcSwapSaving = false;
 		mcSwapError = null;
 	}
 
+	/** Opens the main character's card and brings it into view. */
+	async function showMcCard(mc: Asset, target: Asset) {
+		openState[target.id] = false;
+		openState[mc.id] = true;
+		await tick();
+		const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		document.getElementById(`asset-card-${mc.id}`)?.scrollIntoView({
+			block: 'nearest',
+			behavior: reduce ? 'auto' : 'smooth',
+		});
+	}
+
 	async function startMcSwap(target: Asset) {
-		if (mcSwapSaving) return;
+		if (mcSwapSaving || editingBusy) return;
 		mcSwapError = null;
 		mcErrorFor = null;
 		if (currentMC && !mainCharacterSwapOpen(rowState)) {
@@ -348,7 +389,7 @@
 			return;
 		}
 		// Edge case: no current MC, or current MC has no untorn marginalia → no
-		// picker needed, fire directly.
+		// note to pick, so there is nothing to commit in two steps: fire directly.
 		const old = currentMC;
 		const untorn = old ? old.marginalia.filter(m => !m.is_torn) : [];
 		if (!old || untorn.length === 0) {
@@ -364,14 +405,25 @@
 			return;
 		}
 		mcSwapTo = target.id;
+		mcSwapFrom = old.id;
+		mcSwapPick = null;
+		await showMcCard(old, target);
 	}
 
-	async function confirmMcSwap(tearPosition: number) {
-		if (mcSwapTo == null || mcSwapSaving) return;
+	function pickSwapNote(marginaliaID: number) {
+		if (mcSwapSaving) return;
+		mcSwapPick = mcSwapPick === marginaliaID ? null : marginaliaID;
+	}
+
+	// The commit. `mcSwapSaving` is set before the first await, so a second tap
+	// that lands before the first request returns is dropped here (and the button
+	// is disabled), never sent: one tap tears one note.
+	async function confirmMcSwap() {
+		if (mcSwapTo == null || mcSwapSaving || mcSwapNote == null) return;
 		mcSwapSaving = true;
 		mcSwapError = null;
 		try {
-			await updateAsset(mcSwapTo, { is_main_character: true, tear_position: tearPosition });
+			await updateAsset(mcSwapTo, { is_main_character: true, tear_position: mcSwapNote.position });
 			cancelMcSwap();
 		} catch (e) {
 			mcSwapError = e instanceof Error ? e.message : 'Could not swap main character.';
@@ -380,7 +432,7 @@
 	}
 
 	// ── Secrets (any viewer, any asset) ─────────────────────────────────────
-	let secretsOpenForAssetId = $state<number | null>(null);
+	let writingSecretFor = $state<number | null>(null);
 	let newSecretText = $state('');
 	let secretSaving = $state(false);
 	let secretError = $state<string | null>(null);
@@ -390,22 +442,21 @@
 	}
 
 	// Secrets that exist on the asset but whose content this viewer can't read:
-	// the public total minus the ones they can see. The open-eye button already
-	// carries the readable count; this feeds the passive struck-eye beside it.
+	// the public total minus the ones they can see.
 	function hiddenSecretsFor(asset: Asset): number {
 		return hiddenCount(asset, knownCount(secrets, asset.id));
 	}
 
-	function toggleSecrets(assetId: number) {
-		if (secretsOpenForAssetId === assetId) {
-			secretsOpenForAssetId = null;
-			newSecretText = '';
-			secretError = null;
-		} else {
-			secretsOpenForAssetId = assetId;
-			newSecretText = '';
-			secretError = null;
-		}
+	function startSecret(assetId: number) {
+		writingSecretFor = assetId;
+		newSecretText = '';
+		secretError = null;
+	}
+
+	function cancelSecret() {
+		writingSecretFor = null;
+		newSecretText = '';
+		secretError = null;
 	}
 
 	async function saveSecret(asset: Asset) {
@@ -415,7 +466,7 @@
 		secretError = null;
 		try {
 			await writeSecret(asset.id, text);
-			newSecretText = '';
+			cancelSecret();
 			onSecretsChanged?.();
 		} catch (e) {
 			secretError = e instanceof Error ? e.message : 'Could not write secret.';
@@ -424,13 +475,34 @@
 		}
 	}
 
+	// Nothing may be mid-edit when a swap starts: the main character's card turns
+	// into the pick-a-note card, which has no room for an editor, and closing the
+	// editor would drop what was typed. So the buttons that start a swap are off
+	// while any field is open (editingBusy), and this is the same check in code.
+	const editingBusy = $derived(
+		editingAssetId != null || renamingAssetId != null || writingSecretFor != null
+	);
+
+	// A swap whose main character was destroyed or changed under it (another
+	// player's break, another tab) is cancelled: no card is in pick mode any more,
+	// so nothing on screen would end it.
+	$effect(() => {
+		if (mcSwapStale({ to: mcSwapTo, from: mcSwapFrom }, ownedAssets)) cancelMcSwap();
+	});
+
 	// Reset edit state when the player being viewed changes.
 	$effect(() => {
 		void playerId;
 		cancelEdit();
 		cancelRename();
 		cancelMcSwap();
+		cancelSecret();
+		openState = {};
 	});
+
+	// Escape in an editor cancels the editor only: RetinueSheet listens on the
+	// window and would close the whole sheet (and the words typed) as well, so
+	// each handler below stops the key here.
 
 	// Action: focus the textarea when it mounts (replaces autofocus attribute,
 	// which Svelte's a11y rules discourage).
@@ -442,16 +514,23 @@
 <div class="retinue-view">
 	{#if player}
 		<header class="retinue-header">
-			<h2 class="sheet-title">
-				<!-- Whose retinue: their shape, in their colour. The name is right
-				     beside it, so the shape is decoration. -->
-				<PlayerShape {player} size={16} />
-				<span class="title-text">{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}</span>
-			</h2>
-			<p class="presence">
-				<span class="dot" class:online={presence?.online}></span>
-				<span class="status">{presenceLabel}</span>
-			</p>
+			<!-- The title row: the shape and the title, then (someone else's sheet)
+			     their presence beside it, wrapping under it when there is no room.
+			     Your own sheet shows none: it always said "here now". -->
+			<div class="title-row">
+				<h2 class="sheet-title">
+					<!-- Whose retinue: their shape, in their colour. The name is right
+					     beside it, so the shape is decoration. -->
+					<PlayerShape {player} size={16} />
+					<span class="title-text">{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}</span>
+				</h2>
+				{#if !isSelf}
+					<p class="presence">
+						<span class="dot" class:online={presence?.online}></span>
+						<span class="status">{presenceLabel}</span>
+					</p>
+				{/if}
+			</div>
 			{#if reminder}
 				{#if reminder.unreachable}
 					<Notice tone="warning">{reminder.text}</Notice>
@@ -459,29 +538,29 @@
 					<p class="reminder-line">{reminder.text}</p>
 				{/if}
 			{/if}
-			{#if isFocusPlayer || leveragedCount > 0}
-				<p class="header-status">
-					{#if isFocusPlayer}
-						<span class="status-word" title="Focus player: they'll set the next scene and then prepare another plan">Sets next scene</span>
-					{/if}
-					{#if leveragedCount > 0}
-						<span
-							class="status-word lev-word"
-							title={`${leveragedCount} leveraged ${leveragedCount === 1 ? 'asset' : 'assets'}: spent for a roll until refreshed`}
-						>
-							<DieMark size={14} />{leveragedCount} leveraged {leveragedCount === 1 ? 'asset' : 'assets'}
-						</span>
-					{/if}
-				</p>
-			{/if}
+			<!-- One status line: the leveraged count (always, even at 0) and, on the
+			     right, "Sets next scene" while it is true. Grey with a grey die at 0,
+			     orange from 1, as the die on a card is orange only while leveraged. -->
+			<p class="header-status">
+				<span
+					class="status-word"
+					class:lev-word={leveragedCount > 0}
+					title={`${leveragedCount} of ${ownedAssets.length} assets leveraged: spent for a roll until refreshed`}
+				>
+					<DieMark size={14} />{leveragedCount}/{ownedAssets.length} leveraged assets
+				</span>
+				{#if isFocusPlayer}
+					<span class="status-word sets-next" title="Focus player: they'll set the next scene and then prepare another plan">Sets next scene</span>
+				{/if}
+			</p>
 			{#if atRiskCount > 0 && isSelf}
 				<!-- The at-risk count, for the owner only: the warning appears only
 				     where the viewer can act on it. Red is "something could be lost";
 				     the words say it too. The tear is the house mark for a note about
-				     to go. Others see the facts on the tiles, not this line. -->
+				     to go. Others see the facts on the cards, not this line. -->
 				<Notice tone="danger">
 					{#snippet mark()}<LogMark family="tear" />{/snippet}
-					{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. Fill an empty slot, or one break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
+					{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. One break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
 				</Notice>
 			{/if}
 		</header>
@@ -515,196 +594,58 @@
 		{:else}
 			<ul class="asset-grid">
 				{#each displayAssets as asset (asset.id)}
-					<!-- A destroyed asset renders as a read-only "tombstone": all edit
-					     affordances are suppressed (canEdit), the tile is outlined with a
-					     dashed hairline, its words go faint and it says "Destroyed" in red.
-					     It's visual-only — it affects no counts. -->
+					<!-- A destroyed asset is a read-only tombstone: nothing to edit
+					     (canEdit), faint words, "Destroyed" under the name. It affects
+					     no counts. -->
 					{@const dead = asset.is_destroyed}
 					{@const canEdit = isSelf && !dead}
-					<!-- Owner-only nudge: if this asset is one tear from destruction
-					     but a slot is still fillable, flag the first empty slot to fix. -->
-					{@const atRiskSlot = canEdit && isNeedlesslyAtRisk(asset) ? firstEmptySlotIndex(asset) : null}
-					<li
-						class="asset-tile"
-						class:main-char={asset.is_main_character}
-						class:leveraged={asset.is_leveraged}
-						class:destroyed={dead}
-						aria-label={dead ? `${asset.name} — destroyed` : undefined}
-					>
-						<div class="tile-head">
-							{#if renamingAssetId === asset.id}
-								<input
-									class="rename-input"
-									type="text"
-									bind:value={renameDraft}
-									disabled={renameSaving}
-									maxlength={TEXT_LIMITS.NAME}
-									onblur={() => saveRename(asset)}
-									onkeydown={(e) => {
-										if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
-										else if (e.key === 'Enter') { e.preventDefault(); saveRename(asset); }
-									}}
-									use:focusOnMount
-								/>
-							{:else if canEdit}
-								<button type="button" class="tile-name editable" onclick={() => startRename(asset)} aria-label={`Rename ${asset.name}`}>
-									{asset.name}
+					{@const isSwapCard = mcSwapTo != null && currentMC?.id === asset.id}
+					{@const renaming = renamingAssetId === asset.id}
+					{@const editedHere = editingAssetId === asset.id}
+					{@const known = secretsForAsset(asset.id)}
+					{@const hiddenSecrets = hiddenSecretsFor(asset)}
+					{@const canAdd = canEdit && asset.marginalia.length < 4}
+
+					<!-- The note being edited, in place of its line. -->
+					{#snippet noteEditor(m: Marginalium)}
+						<div class="editor">
+							<textarea
+								class="editor-input"
+								placeholder="Write a marginalia…"
+								bind:value={draftText}
+								disabled={saving}
+								rows={3}
+								maxlength={TEXT_LIMITS.MARGINALIA}
+								onkeydown={(e) => {
+									if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveEdit(asset); }
+								}}
+								use:focusOnMount
+							></textarea>
+							{#if editedNoteLost(asset)}
+								<!-- Torn (or destroyed) under you: the words stay in the field,
+								     so copy them before you cancel. -->
+								<Notice tone="danger" live>
+									{#snippet mark()}<LogMark family="tear" />{/snippet}
+									This note was torn while you were editing it, so it can't be saved. Your words are still here.
+								</Notice>
+							{/if}
+							{#if editError}<ErrorText message={editError} />{/if}
+							<div class="editor-actions">
+								<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
+								<button type="button" class="action-btn primary" onclick={() => saveEdit(asset)} disabled={saving || !draftText.trim() || editedNoteLost(asset)}>
+									{saving ? '…' : 'Save'}
 								</button>
-							{:else}
-								<span class="tile-name">
-									{asset.name}
-								</span>
-							{/if}
-							<!-- The controls and the secret indicators, together at the right
-							     edge. Every control is a 44px square; the passive ones are not. -->
-							<div class="tile-head-meta">
-							{#if asset.is_main_character}
-								<!-- Main character: the filled star. Passive — the MC is changed
-								     by the outline-star toggle on another peer, not by un-setting
-								     it here. -->
-								<span class="hi main-star" title="Main character">
-									<StarMark size={18} label="Main character" />
-								</span>
-							{:else if canEdit && asset.asset_type === 'peer' && renamingAssetId !== asset.id && mcSwapTo == null}
-								<!-- Make-main-character toggle: the outline star (reads as "set
-								     this"), the same size as the filled one. -->
-								<button
-									type="button"
-									class="hi ctl mc-toggle"
-									onclick={() => startMcSwap(asset)}
-									disabled={mcSwapSaving}
-									aria-label={`Make ${asset.name} the main character`}
-									title="Make main character"
-								>
-									<StarMark size={18} outline />
-								</button>
-							{/if}
-							{#if !dead && (isSelf || secretsForAsset(asset.id).length > 0)}
-								<!-- Open (known) eye. On your own assets it's the
-								     write-a-secret control, prefixed with an inline "+" (the
-								     same add convention as the marginalia "+" tiles). On others'
-								     assets it's read-only and only appears when you can actually
-								     read something. The readable count rides the eye's corner. -->
-								<button
-									type="button"
-									class="hi ctl secrets-btn"
-									class:active={secretsOpenForAssetId === asset.id}
-									onclick={() => toggleSecrets(asset.id)}
-									aria-label={isSelf
-										? (secretsForAsset(asset.id).length > 0 ? `Write or view ${secretsForAsset(asset.id).length} secret(s)` : 'Write a secret')
-										: `View ${secretsForAsset(asset.id).length} secret(s)`}
-									title={isSelf ? 'Write a secret' : 'Secrets you can read'}
-								>
-									{#if isSelf}<span class="secrets-plus" aria-hidden="true">+</span>{/if}
-									<span class="eye">
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-											<circle cx="12" cy="12" r="3" />
-										</svg>
-										{#if secretsForAsset(asset.id).length > 0}<span class="corner-badge known">{secretsForAsset(asset.id).length}</span>{/if}
-									</span>
-								</button>
-							{:else if dead && secretsForAsset(asset.id).length > 0}
-								<!-- Tombstone: the readable-secret count survives as a passive,
-								     non-clickable record of secrets lost with the asset. -->
-								<span
-									class="hi secrets-static"
-									title={`${secretsForAsset(asset.id).length} secret${secretsForAsset(asset.id).length === 1 ? '' : 's'} lost with this asset`}
-									aria-label={`${secretsForAsset(asset.id).length} secrets lost with this asset`}
-								>
-									<span class="eye">
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-											<circle cx="12" cy="12" r="3" />
-										</svg>
-										<span class="corner-badge known">{secretsForAsset(asset.id).length}</span>
-									</span>
-								</span>
-							{/if}
-							{#if hiddenSecretsFor(asset) > 0}
-								<!-- Struck eye: secrets that exist here but are hidden from
-								     this viewer (total − readable). Passive; its count rides the
-								     corner like the open eye's, so both eyes share one footprint. -->
-								<span
-									class="hi hidden-secrets"
-									title={`${hiddenSecretsFor(asset)} secret${hiddenSecretsFor(asset) === 1 ? '' : 's'} hidden from you`}
-									aria-label={`${hiddenSecretsFor(asset)} secrets hidden from you`}
-								>
-									<span class="eye">
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-											<circle cx="12" cy="12" r="3" />
-											<line x1="3" y1="21" x2="21" y2="3" />
-										</svg>
-										<span class="corner-badge hidden">{hiddenSecretsFor(asset)}</span>
-									</span>
-								</span>
-							{/if}
 							</div>
 						</div>
-						<!-- What it is and where it stands, as words: the type, then
-						     "Leveraged" in orange beside the die, or "Destroyed" in red. -->
-						<p class="tile-status">
-							<span class="status-word">{assetTypeLabels[asset.asset_type]}</span>
-							{#if asset.is_leveraged}
-								<span class="status-word lev-word" title="Spent for a roll until refreshed">
-									<DieMark size={14} />Leveraged
-								</span>
-							{/if}
-							{#if dead}
-								<span class="status-word danger">Destroyed</span>
-							{/if}
-						</p>
-						{#if renamingAssetId === asset.id && renameError}
-							<ErrorText message={renameError} />
-						{/if}
-						{#if mcClosedFor === asset.id && !mainCharacterSwapOpen(rowState)}
-							<!-- Outside the window the star is still tappable and states the
-							     rule: one line wherever it is shut, not one per circumstance
-							     (R13-20; the server refuses the same swap with a 409). -->
-							<p class="mc-closed-line" role="status">{MAIN_CHARACTER_SWAP_CLOSED}</p>
-						{/if}
-						{#if mcErrorFor === asset.id && mcSwapError}
-							<ErrorText message={mcSwapError} />
-						{/if}
-						{#if mcSwapTo != null && currentMC && asset.id === currentMC.id}
-							<div class="mc-picker">
-								<p class="m-editor-label">
-									Make <i>{mcSwapTarget?.name ?? 'this peer'}</i> your main character
-								</p>
-								<p class="mc-picker-line">
-									Your former main character is broken: tap the note to tear.
-								</p>
-								{#if mcSwapDestroys}
-									<!-- The last note: the tear destroys them. Red, with the tear mark
-									     the at-risk notice uses (R13-21). -->
-									<Notice tone="danger">
-										{#snippet mark()}<LogMark family="tear" />{/snippet}
-										This is the last note on <i>{asset.name}</i>: tearing it destroys them.
-									</Notice>
-								{/if}
-								<div class="mc-picker-list">
-									{#each slotsFor(asset) as slot, i (i)}
-										{#if slot && !slot.is_torn}
-											<button type="button" class="mc-picker-item" disabled={mcSwapSaving} onclick={() => confirmMcSwap(slot.position)}>
-												<span class="m-pos">{i + 1}.</span>
-												<span class="m-tile-text">{slot.text}</span>
-											</button>
-										{/if}
-									{/each}
-								</div>
-								{#if mcSwapError}<ErrorText message={mcSwapError} />{/if}
-								<div class="m-editor-actions">
-									<button type="button" class="action-btn secondary" onclick={cancelMcSwap} disabled={mcSwapSaving}>Cancel</button>
-								</div>
-							</div>
-						{:else if editingAssetId === asset.id}
-							<div class="m-editor">
-								<p class="m-editor-label">
-									{editingPosition == null ? 'Adding marginalia' : `Editing marginalia ${editingPosition} of 4`}
-								</p>
-								{#if editingPosition == null}
-									<!-- Add: offer type-keyed examples, or write your own. -->
+					{/snippet}
+
+					<!-- After the notes: the line that adds one (red when one break could
+					     destroy the asset), or the field in its place. -->
+					{#snippet afterNotes()}
+						{#if editedHere && editingNoteID == null}
+							<li class="card-line editing">
+								<div class="editor">
 									<SuggestionPicker
 										suggestions={addSuggestions}
 										bind:value={draftText}
@@ -715,105 +656,225 @@
 										rerolling={addRerolling}
 										disabled={saving}
 									/>
-								{:else}
-									<textarea
-										class="m-editor-input"
-										placeholder="Write a marginalia…"
-										bind:value={draftText}
-										disabled={saving}
-										rows={3}
-										maxlength={TEXT_LIMITS.MARGINALIA}
-										onkeydown={(e) => {
-											if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
-											else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveEdit(); }
-										}}
-										use:focusOnMount
-									></textarea>
-								{/if}
-								{#if editError}<ErrorText message={editError} />{/if}
-								<div class="m-editor-actions">
-									<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
-									<button type="button" class="action-btn primary" onclick={saveEdit} disabled={saving || !draftText.trim()}>
-										{saving ? '…' : 'Save'}
-									</button>
-								</div>
-							</div>
-						{:else}
-							<div class="m-grid">
-								{#each slotsFor(asset) as slot, i (i)}
-									{#if slot}
-										{@const crown = slot.title ? succession?.crown(slot.id) : undefined}
-										{#if canEdit && !slot.is_torn}
-											<button type="button" class="m-tile filled" class:titled={!!crown} onclick={() => startEdit(asset, slot)} aria-label={`Edit marginalia ${slot.position}`}>
-												<span class="m-tile-text">{slot.text}</span>
-												{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
-											</button>
-										{:else}
-											<div class="m-tile" class:torn={slot.is_torn} class:titled={!!crown}>
-												<span class="m-tile-text">{slot.text}</span>
-												{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
-											</div>
-										{/if}
-									{:else if canEdit}
-										<button
-											type="button"
-											class="m-tile empty add"
-											class:at-risk={i === atRiskSlot}
-											onclick={() => startAdd(asset)}
-											aria-label={i === atRiskSlot ? `Add marginalia to ${asset.name} — it has too few notes and could be destroyed` : 'Add marginalia'}
-											title={i === atRiskSlot ? 'Too few notes — add one so a single break can’t destroy this asset' : undefined}
-										>
-											<span class="add-plus" aria-hidden="true">+</span>
-										</button>
-									{:else}
-										<div class="m-tile empty" aria-label="empty marginalia slot"></div>
+									{#if editedNoteLost(asset) || asset.is_destroyed}
+										<Notice tone="danger" live>
+											{#snippet mark()}<LogMark family="tear" />{/snippet}
+											This asset was destroyed while you were writing, so the note can't be saved. Your words are still here.
+										</Notice>
 									{/if}
-								{/each}
-							</div>
+									{#if editError}<ErrorText message={editError} />{/if}
+									<div class="editor-actions">
+										<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
+										<button type="button" class="action-btn primary" onclick={() => saveEdit(asset)} disabled={saving || !draftText.trim() || asset.is_destroyed}>
+											{saving ? '…' : 'Save'}
+										</button>
+									</div>
+								</div>
+							</li>
+						{:else if canAdd}
+							{@const risky = isNeedlesslyAtRisk(asset)}
+							<li class="card-line add" class:at-risk={risky}>
+								<button type="button" class="card-line-btn" onclick={() => startAdd(asset)}>
+									<span class="card-line-glyph" aria-hidden="true">+</span>
+									{risky ? `Add a marginalia — one break could destroy ${pronoun(asset)}` : 'Add a marginalia'}
+								</button>
+							</li>
 						{/if}
-						{#if secretsOpenForAssetId === asset.id}
-							<div class="secrets-panel">
-								<p class="m-editor-label">Secrets</p>
-								{#if secretsForAsset(asset.id).length === 0}
-									<p class="empty-note small">No secrets visible to you.</p>
-								{:else}
-									<ul class="secrets-list">
-										{#each secretsForAsset(asset.id) as s (s.id)}
-											<li class="secret-row">
-												<span class="secret-text">{s.text}</span>
-												{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
-											</li>
-										{/each}
-									</ul>
+					{/snippet}
+
+					<!-- Above the notes: the swap's instructions, or a rename's buttons. -->
+					{#snippet lead()}
+						{#if renaming}
+							{#if renameError}<ErrorText message={renameError} />{/if}
+							<div class="editor-actions rename-actions">
+								<button type="button" class="action-btn secondary" onclick={cancelRename} disabled={renameSaving}>Cancel</button>
+								<button type="button" class="action-btn primary" onclick={() => saveRename(asset)} disabled={renameSaving || !renameDraft.trim()}>
+									{renameSaving ? '…' : 'Save'}
+								</button>
+							</div>
+						{:else if isSwapCard}
+							<p class="swap-intro">
+								Make <i>{mcSwapTarget?.name ?? 'this peer'}</i> your main character.
+								<i>{asset.name}</i> is broken: pick the note to tear.
+							</p>
+							{#if mcSwapDestroys}
+								<!-- The last note: the tear destroys them. Red, with the tear mark
+								     the at-risk notice uses (R13-21). -->
+								<Notice tone="danger">
+									{#snippet mark()}<LogMark family="tear" />{/snippet}
+									This is the last note on <i>{asset.name}</i>: tearing it destroys them.
+								</Notice>
+							{/if}
+						{/if}
+					{/snippet}
+
+					<!-- The card's name, as a field, while renaming. -->
+					{#snippet nameEditor()}
+						<input
+							class="rename-input"
+							type="text"
+							aria-label={`Rename ${asset.name}`}
+							bind:value={renameDraft}
+							disabled={renameSaving}
+							maxlength={TEXT_LIMITS.NAME}
+							onkeydown={(e) => {
+								if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
+								else if (e.key === 'Enter') { e.preventDefault(); saveRename(asset); }
+							}}
+							use:focusOnMount
+						/>
+					{/snippet}
+
+					<!-- SECRETS (not on a destroyed asset: its secrets are lost with it, and
+					     the old tombstone never opened them either; the eyes in the shut row
+					     still say how many it held): each you can read with the eye, how many are hidden from
+					     you with the struck eye, and (your own) a line that writes one. -->
+					{#snippet secretsSection()}
+						{#if !dead && (canEdit || known.length > 0 || hiddenSecrets > 0)}
+							<h3 class="sub-heading secrets-heading">Secrets</h3>
+							<ul class="card-lines">
+								{#each known as s (s.id)}
+									<li class="card-line secret">
+										<span class="card-line-glyph" aria-hidden="true">
+											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+										</span>
+										<span class="secret-text">{s.text}</span>
+										{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
+									</li>
+								{/each}
+								{#if hiddenSecrets > 0}
+									<li class="card-line hidden-secrets">
+										<span class="card-line-glyph" aria-hidden="true">
+											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg>
+										</span>
+										<span>
+											{#if known.length > 0}{hiddenSecrets} more, hidden from you
+											{:else}{hiddenSecrets} {hiddenSecrets === 1 ? 'secret' : 'secrets'}, hidden from you{/if}
+										</span>
+									</li>
 								{/if}
-								{#if isSelf}
-									<textarea
-										class="m-editor-input"
-										placeholder="Write a secret on this asset. Secrets can be anything, as long as:
+								{#if canEdit}
+									{#if writingSecretFor === asset.id}
+										<li class="card-line editing">
+											<div class="editor">
+												<textarea
+													class="editor-input"
+													placeholder="Write a secret on this asset. Secrets can be anything, as long as:
 	1. It doesn't contradict anything already established
 	2. Your character has the ability to know or make true
 	3. It doesn't take away agency from another player's character."
-										bind:value={newSecretText}
-										disabled={secretSaving}
-										rows={4}
-										maxlength={TEXT_LIMITS.NARRATIVE}
-										onkeydown={(e) => {
-											if (e.key === 'Escape') { e.preventDefault(); toggleSecrets(asset.id); }
-											else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveSecret(asset); }
-										}}
-									></textarea>
-									{#if secretError}<ErrorText message={secretError} />{/if}
-								{/if}
-								<div class="m-editor-actions">
-									<button type="button" class="action-btn secondary" onclick={() => toggleSecrets(asset.id)} disabled={secretSaving}>Close</button>
-									{#if isSelf}
-										<button type="button" class="action-btn primary" onclick={() => saveSecret(asset)} disabled={secretSaving || !newSecretText.trim()}>
-											{secretSaving ? '…' : 'Add secret'}
-										</button>
+													bind:value={newSecretText}
+													disabled={secretSaving}
+													rows={4}
+													maxlength={TEXT_LIMITS.NARRATIVE}
+													onkeydown={(e) => {
+														if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(); }
+														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveSecret(asset); }
+													}}
+													use:focusOnMount
+												></textarea>
+												{#if secretError}<ErrorText message={secretError} />{/if}
+												<div class="editor-actions">
+													<button type="button" class="action-btn secondary" onclick={cancelSecret} disabled={secretSaving}>Cancel</button>
+													<button type="button" class="action-btn primary" onclick={() => saveSecret(asset)} disabled={secretSaving || !newSecretText.trim()}>
+														{secretSaving ? '…' : 'Save'}
+													</button>
+												</div>
+											</div>
+										</li>
+									{:else}
+										<li class="card-line add">
+											<button type="button" class="card-line-btn" onclick={() => startSecret(asset.id)}>
+												<span class="card-line-glyph" aria-hidden="true">+</span>
+												Write a secret
+											</button>
+										</li>
 									{/if}
-								</div>
-							</div>
+								{/if}
+							</ul>
 						{/if}
+					{/snippet}
+
+					<!-- The foot: "✎ Rename" on the left and, on your other peers,
+					     "☆ Make main character" on the right; while swapping, the
+					     commit and what it will tear. -->
+					{#snippet foot()}
+						{#if isSwapCard}
+							<div class="swap-commit">
+								<div class="editor-actions swap-actions">
+									<button type="button" class="action-btn primary" onclick={confirmMcSwap} disabled={mcSwapSaving || mcSwapNote == null}>
+										{mcSwapSaving ? '…' : 'Swap main character'}
+									</button>
+									<button type="button" class="action-btn secondary" onclick={cancelMcSwap} disabled={mcSwapSaving}>Cancel</button>
+								</div>
+								<p class="swap-line">
+									{#if mcSwapNote}
+										{#if mcSwapDestroys}
+											Tears “{mcSwapNote.text}” and destroys <i>{asset.name}</i>. This can’t be undone.
+										{:else}
+											Tears “{mcSwapNote.text}” from <i>{asset.name}</i>. This can’t be undone.
+										{/if}
+									{:else}
+										Pick the note to tear.
+									{/if}
+								</p>
+								{#if mcSwapError}<ErrorText message={mcSwapError} />{/if}
+							</div>
+						{:else}
+							<div class="card-foot">
+								<button type="button" class="card-line-btn" onclick={() => startRename(asset)} disabled={renaming || mcSwapTo != null}>
+									<span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>
+									Rename
+								</button>
+								{#if asset.asset_type === 'peer' && !asset.is_main_character}
+									<button
+										type="button"
+										class="card-line-btn"
+										onclick={() => startMcSwap(asset)}
+										disabled={mcSwapSaving || editingBusy || mcSwapTo != null}
+									>
+										<span class="card-line-glyph accent" aria-hidden="true"><StarMark size={16} outline /></span>
+										Make main character
+									</button>
+								{/if}
+							</div>
+							{#if mcClosedFor === asset.id && !mainCharacterSwapOpen(rowState)}
+								<!-- Outside the window the button is still tappable and states
+								     the rule: one line wherever it is shut, not one per
+								     circumstance (R13-20; the server refuses the same swap
+								     with a 409). -->
+								<p class="swap-line" role="status">{MAIN_CHARACTER_SWAP_CLOSED}</p>
+							{/if}
+							{#if mcErrorFor === asset.id && mcSwapError}
+								<ErrorText message={mcSwapError} />
+							{/if}
+						{/if}
+					{/snippet}
+
+					<li class="asset-item" id={`asset-card-${asset.id}`}>
+						<AssetCardSelectable
+							{asset}
+							ownerColor={playerColor(player)}
+							showOwner={false}
+							bind:open={() => openState[asset.id] ?? false, (v) => (openState[asset.id] = v)}
+							holdOpen={editedHere || writingSecretFor === asset.id}
+							knownSecretCount={known.length}
+							atRiskMark={canEdit}
+							sectioned={!isSwapCard}
+							actSlot={false}
+							marginaliaSelectable={isSwapCard}
+							selectedMarginaliaID={mcSwapPick}
+							selectedAssetID={asset.id}
+							onMarginaliaToggle={(id) => pickSwapNote(id)}
+							onEditNote={canEdit && !isSwapCard ? (m) => startEdit(asset, m) : undefined}
+							editingNoteID={editedHere ? editingNoteID : null}
+							{noteEditor}
+							afterNotes={!isSwapCard && (canAdd || (editedHere && editingNoteID == null)) ? afterNotes : undefined}
+							lead={renaming || isSwapCard ? lead : undefined}
+							secrets={isSwapCard ? undefined : secretsSection}
+							foot={isSwapCard || (canEdit && !renaming) ? foot : undefined}
+							nameEditor={renaming ? nameEditor : undefined}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -836,13 +897,29 @@
 		gap: var(--space-2);
 	}
 
+	/* The title and, on someone else's sheet, their presence beside it. It wraps
+	   under the title when there is no room (a long name, "last here 3 days ago")
+	   rather than squeezing either. */
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: var(--space-3);
+		min-width: 0;
+	}
+
 	/* The shared sheet title (deep gold, heading size, 44px tall, clear of the
 	   close button) with the owner's shape in front. The text is what gives way
 	   when a name runs long: display names can run to 40 characters. */
 	.retinue-header .sheet-title {
 		gap: var(--space-2);
 		min-width: 0;
+		/* Beside the presence the title no longer needs the close button's
+		   clearance on its own; the row as a whole keeps clear of it. */
+		padding-right: 0;
+		margin-bottom: 0;
 	}
+	.title-row { padding-right: calc(var(--space-5) * 2); margin-bottom: var(--space-2); }
 	.title-text {
 		min-width: 0;
 		overflow: hidden;
@@ -857,6 +934,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		margin: 0;
+		min-width: 0;
 	}
 	.status {
 		font-size: var(--text-small);
@@ -883,39 +961,35 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* The retinue's status words: "Sets next scene" and the leveraged count.
-	   Small capitals, no box. */
+	/* The one status line: the leveraged count on the left, "Sets next scene" at
+	   the right edge while it is true. Small capitals, no box. */
 	.header-status {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
 		column-gap: var(--space-4);
 		row-gap: var(--space-1);
 		margin: 0;
 	}
+	.header-status .sets-next { margin-left: auto; }
 
-	/* Leveraged: orange, beside the die and its words. The status-word recipe
-	   with the leveraged colour. */
-	.lev-word {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		color: var(--color-leveraged);
-	}
+	/* Leveraged: orange, beside the die and its words, from 1. At 0 the line
+	   stays in plain secondary text with a grey die (the status-word default). */
+	.status-word { display: inline-flex; align-items: center; gap: var(--space-1); }
+	.lev-word { color: var(--color-leveraged); }
 
 	/* Prose placeholders ("No assets yet."), upright and faint. Named -note, not .empty:
-	   as .empty it collided with `.m-tile.empty`, and the marginalia tiles were
-	   silently inheriting its styling — which slanted the "+" in every
-	   empty slot back when the placeholder was italic. Same class of leak as the `.muted` one the July 2026 UI audit
-	   caught; keep placeholder-prose classes off single-word names that a state
-	   modifier might also want. */
+	   a bare state-class name collides with state classes elsewhere (it once
+	   slanted the "+" in every empty marginalia slot); keep placeholder-prose classes
+	   off single-word names that a state modifier might also want. */
 	.empty-note {
 		color: var(--color-text-faint);
 		font-size: var(--text-small);
 		margin: 0;
 	}
 
-	/* ── Asset tiles ─────────────────────────────────────────────────────── */
+	/* ── The cards ───────────────────────────────────────────────────────── */
 
 	.asset-grid {
 		list-style: none;
@@ -926,311 +1000,23 @@
 		gap: var(--space-3);
 	}
 
-	/* An asset is a game piece: the warm border, the piece corner, the raised
-	   surface. */
-	.asset-tile {
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-		padding: var(--space-3);
+	/* ── In-place editors (a note, a new note, a secret, a name) ─────────────── */
+
+	.editor {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-
-	/* Tombstone: a destroyed asset kept visible as a read-only record. It drops
-	   to a dashed neutral hairline and faint words (text stays legible: nothing
-	   is faded with opacity) and carries the word "Destroyed" in red. The big
-	   cross it used to wear ran through that word and the notes, so it is gone.
-	   All edit affordances are already suppressed in markup via canEdit;
-	   pointer-events is a backstop. */
-	.asset-tile.destroyed {
-		border: 1px dashed var(--color-border);
-		color: var(--color-text-faint);
-		pointer-events: none;
-	}
-	.asset-tile.destroyed .tile-name { color: var(--color-text-faint); }
-	.asset-tile.destroyed .m-tile { border-color: var(--color-border); }
-	/* The main character is distinguished by the filled star in its tile head, so
-	   the warm border is shared by every asset tile. Leveraged tiles carry the
-	   die and "Leveraged" under the name as their only "exhausted" cue. */
-
-	.tile-head {
+	.editor-actions {
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
+		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	/* A head that holds a control is as tall as the control (the 44px touch
-	   minimum); a read-only head is only as tall as the name. */
-	.tile-head:has(.ctl, button.tile-name, .rename-input) { min-height: var(--size-tap); }
-
-	/* The controls and secret indicators, kept together and pushed to the right
-	   edge. */
-	.tile-head-meta {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		flex-shrink: 0;
-	}
-
-	.tile-name {
-		font-size: var(--text-body);
-		color: var(--color-text);
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	/* The name is a button for its owner (tap to rename). It has no box at rest,
-	   so it reads as the title it is; the border appears on hover and the ring on
-	   focus. 44px tall like every pressable thing. */
-	button.tile-name.editable {
-		background: none;
-		border: 1px solid transparent;
-		padding: 0 var(--space-2);
-		margin: 0 calc(-1 * var(--space-2));
-		min-height: var(--size-tap);
-		border-radius: var(--radius-control);
-		font-family: inherit;
-		text-align: left;
-		cursor: pointer;
-		max-width: 100%;
-	}
-	button.tile-name.editable:hover { border-color: var(--color-border-control-hover); background: var(--color-surface-hover); }
-	button.tile-name.editable:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-
-	/* The type, "Leveraged" and "Destroyed", as words under the name. */
-	.tile-status {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		column-gap: var(--space-3);
-		row-gap: 0;
-		margin: 0;
-	}
-
-	/* ── Tile-head controls and indicators ───────────────────────────────────
-	   Every pressable thing is a 44px square: the outline star (make main
-	   character) and the eye (write or read secrets). They are controls, so they
-	   take a control's look: the neutral border, the control corner and the
-	   raised-twice fill (they stand on a raised tile). The passive ones (the
-	   filled star, the struck eye) are plain glyphs with no box, so nothing that
-	   can't be pressed looks like something that can. */
-	.hi {
-		position: relative;
-		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-	.ctl {
-		min-width: var(--size-tap);
-		min-height: var(--size-tap);
-		padding: 0;
-		box-sizing: border-box;
-		background: var(--color-surface-2);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-control);
-		cursor: pointer;
-	}
-	.ctl:hover:not(:disabled) { border-color: var(--color-border-control-hover); }
-	.ctl:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.ctl:disabled { color: var(--color-text-faint); cursor: not-allowed; }
-	/* The corner badge rides the glyph, not the 44px box around it. */
-	.eye { position: relative; display: inline-flex; }
-
-	/* Main character: the filled star, deep gold (the game's colour). */
-	.main-star { color: var(--color-accent); }
-
-	/* Make-main-character toggle: the outline star, quiet at rest. */
-	.mc-toggle { color: var(--color-text-secondary); }
-	.mc-toggle:hover:not(:disabled) { color: var(--color-accent); }
-
-	/* Writable/readable secrets eye — an inline "+" beside the eye. */
-	.secrets-btn {
-		gap: var(--space-1);
-		padding: 0 var(--space-2);
-		color: var(--color-accent);
-	}
-	.secrets-btn:hover { color: var(--color-accent-hover); }
-	/* The open panel: the control stays pressed, shown by its border. */
-	.secrets-btn.active { border-color: var(--color-border-control-hover); }
-	/* Inline "+" prefix on the writable (own-asset) eye. */
-	.secrets-plus { font-size: var(--text-body); font-weight: 600; line-height: 1; }
-
-	/* Tombstone's passive readable-secret eye — same gold as the live eye, but
-	   a plain span (no box, no hover), a record rather than a control. */
-	.secrets-static { color: var(--color-accent); }
-
-	/* Struck eye: quiet, to read as "not available to you" against the gold eye. */
-	.hidden-secrets { color: var(--color-text-secondary); }
-
-	/* Secrets panel (expanded under the marginalia area): a line above, a heading
-	   and plain entries separated by lines. Read-only entries are not boxes. */
-	.secrets-panel {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		padding-top: var(--space-2);
-		border-top: 1px solid var(--color-border);
-	}
-
-	.secrets-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.secret-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: var(--space-2);
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border);
-		font-size: var(--text-small);
-		line-height: 1.4;
-		color: var(--color-text-secondary);
-	}
-	.secret-row:last-child { border-bottom: 0; }
-
-	.secret-text { flex: 1; word-break: break-word; }
-
-	.empty-note.small { font-size: var(--text-small); padding: var(--space-1) 0; }
-
-	/* Pick-a-marginalia-to-break picker (replaces grid on old MC during swap).
-	   Which note to break is a choice, so it wears no meaning colour: the red
-	   it used to take on hover is gone, and the label above says what it does. */
-	.mc-picker {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.mc-picker-line,
-	.mc-closed-line {
-		margin: 0;
-		font-size: var(--text-body);
-		color: var(--color-text-secondary);
-	}
-
-	.mc-picker-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.mc-picker-item {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		text-align: left;
-		min-height: var(--size-tap);
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-		font-family: inherit;
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
-		cursor: pointer;
-	}
-	.mc-picker-item:hover:not(:disabled) { background: var(--color-surface-hover); }
-	.mc-picker-item:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.mc-picker-item:disabled { color: var(--color-text-faint); cursor: not-allowed; }
-
-	.mc-picker-item .m-pos {
-		flex-shrink: 0;
-		color: var(--color-accent);
-	}
-
-	/* ── Marginalia 2×2 grid ─────────────────────────────────────────────── */
-
-	.m-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
-	}
-
-	/* Base look (background/border/color/torn/titled/empty) comes from
-	   shared/marginaliaTile.css; this is just the real grid's tap-target
-	   sizing and clipping, which the static HelpContent replica doesn't need. */
-	.m-tile {
-		min-height: var(--size-tap);
-		overflow: hidden;
-	}
-
-	/* Three lines: at the 14px note size a tile holds about 16 characters a
-	   line, so two lines cut off the notes players actually write. */
-	.m-tile-text {
-		display: -webkit-box;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-		word-break: break-word;
-	}
-
-	/* "+" add affordance on owner empty slots */
-	.m-tile.empty.add {
-		justify-content: center;
-		color: var(--color-text-faint);
-		cursor: pointer;
-		font-family: inherit;
-		font-size: inherit;
-	}
-	.m-tile.empty.add:hover { color: var(--color-text); background: var(--color-surface-hover); }
-	.m-tile.empty.add:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.add-plus { font-size: var(--text-title); line-height: 1; }
-
-	/* Needlessly-at-risk nudge: solid red rim + red "+" on the next fillable
-	   slot. Red is "something could be lost"; the notice at the top of the sheet
-	   says it in words. Hover/focus keep the red so the warning doesn't disappear
-	   mid-interaction. */
-	.m-tile.empty.add.at-risk {
-		border-style: solid;
-		border-color: var(--color-danger-muted);
-		color: var(--color-danger);
-	}
-	.m-tile.empty.add.at-risk:hover { color: var(--color-danger); }
-
-	/* Owner edit affordance on filled (untorn) slots */
-	.m-tile.filled {
-		text-align: left;
-		font-family: inherit;
-		color: var(--color-text-secondary);
-		cursor: pointer;
-	}
-	.m-tile.filled:hover { background: var(--color-surface-hover); }
-	.m-tile.filled:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-
-	/* ── Inline marginalia editor (replaces grid while active) ───────────── */
-
-	.m-editor {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	/* A small-capitals label: the heading of whatever opens under the tile. */
-	.m-editor-label {
-		font-size: var(--text-label);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--color-accent);
-		margin: 0;
-	}
+	.rename-actions { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
 
 	/* An input: the control corner, a neutral border and the raised-twice fill
-	   (it stands on a raised tile), at the 16px body size iOS needs to not zoom. */
-	.m-editor-input,
+	   (it stands on a raised card), at the 16px body size iOS needs to not zoom. */
+	.editor-input,
 	.rename-input {
 		font-family: inherit;
 		font-size: var(--text-body);
@@ -1239,7 +1025,7 @@
 		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-control);
 	}
-	.m-editor-input {
+	.editor-input {
 		width: 100%;
 		box-sizing: border-box;
 		line-height: 1.4;
@@ -1250,16 +1036,47 @@
 	.rename-input {
 		flex: 1;
 		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
 		min-height: var(--size-tap);
 		padding: var(--space-1) var(--space-3);
 	}
-	.m-editor-input:focus,
+	.editor-input:focus,
 	.rename-input:focus { outline: 2px solid var(--color-you); outline-offset: 2px; }
 
-	.m-editor-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
+	/* ── Secrets ─────────────────────────────────────────────────────────── */
 
+	.secrets-heading { padding-top: var(--space-2); margin-top: var(--space-2); }
+	.card-line.secret,
+	.card-line.hidden-secrets {
+		color: var(--color-text-faint);
+		font-size: var(--text-small);
+		align-items: flex-start;
+	}
+	.card-line.secret .card-line-glyph,
+	.card-line.hidden-secrets .card-line-glyph { padding-top: var(--space-1); }
+	.card-line.hidden-secrets .card-line-glyph { color: var(--color-text-faint); }
+	.card-line.secret { color: var(--color-text); font-size: var(--text-body); }
+	.secret-text { flex: 1; min-width: 0; }
+
+	/* ── The swap ────────────────────────────────────────────────────────── */
+
+	.swap-intro,
+	.swap-line {
+		margin: 0;
+		color: var(--color-text);
+	}
+	.swap-intro { padding: var(--space-2) 0; }
+	.swap-line {
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
+	}
+	.swap-commit {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--color-border);
+	}
+	.swap-actions { justify-content: flex-start; }
 </style>

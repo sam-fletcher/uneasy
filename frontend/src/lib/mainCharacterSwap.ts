@@ -23,3 +23,20 @@ export function mainCharacterSwapOpen(
 ): boolean {
 	return rowState?.main_character_swap_open === true;
 }
+
+/**
+ * True when a swap in progress can no longer be finished as it began: the main
+ * character it would break is gone (destroyed, or no longer the main character:
+ * another player's break, another tab) or has changed, or the peer it would
+ * promote is no longer a live asset of the player. The retinue cancels such a
+ * swap, because with no card in its pick mode the swap would stay "in progress"
+ * with nothing to press to end it.
+ */
+export function mcSwapStale(
+	swap: { to: number | null; from: number | null },
+	liveAssets: { id: number; is_main_character: boolean }[],
+): boolean {
+	if (swap.to == null) return false;
+	const mc = liveAssets.find(a => a.is_main_character) ?? null;
+	return mc == null || mc.id !== swap.from || !liveAssets.some(a => a.id === swap.to);
+}

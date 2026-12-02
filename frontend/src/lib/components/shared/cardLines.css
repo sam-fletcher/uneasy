@@ -1,0 +1,85 @@
+/* The lines inside an open asset card: a note, "+ Add a marginalia", a secret,
+   "+ Write a secret". One recipe, because the card draws some of them itself
+   (AssetCardSelectable) and the retinue hands it the rest as snippets, and a
+   snippet is styled by the component that wrote it, not the one that shows it.
+   Import as a side effect wherever a component draws a line for the card.
+
+   A line is at least 44px tall when it can be pressed and has a hairline above
+   it unless it is the first in its group. Lines are text, never boxes: the card
+   is the one box. */
+
+.card-lines {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.card-line {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 40px;
+	padding: var(--space-1) 0;
+	font-size: var(--text-body);
+	line-height: 1.4;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.card-line + .card-line { border-top: 1px solid var(--color-border); }
+
+/* An editor in place of a line (a note, a new note, a secret): it brings its own
+   spacing and is as wide as the card. */
+.card-line.editing { display: block; padding: var(--space-2) 0; }
+
+/* A line that is pressed: the whole row is the button, with no box of its own. */
+.card-line-btn {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--size-tap);
+	padding: var(--space-1) 0;
+	background: none;
+	border: 0;
+	font: inherit;
+	line-height: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.card-line-btn:hover:not(:disabled) { background: var(--color-surface-hover); }
+.card-line-btn:focus-visible { outline: 2px solid var(--color-you); outline-offset: -2px; }
+.card-line-btn:disabled { color: var(--color-text-faint); cursor: not-allowed; }
+
+/* "+ Add a marginalia", "+ Write a secret": quiet at rest, in secondary text. */
+.card-line.add { color: var(--color-text-secondary); font-size: var(--text-small); }
+.card-line.add .card-line-btn { color: var(--color-text-secondary); }
+/* The red one: "one break could destroy it". The words say it too. */
+.card-line.add.at-risk .card-line-btn { color: var(--color-danger); }
+
+/* The glyph at the head of a line (a plus, an eye): a fixed box so the words
+   start in one column however wide the glyph is. */
+.card-line-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	color: var(--color-text-secondary);
+}
+.card-line-glyph.accent { color: var(--color-accent); }
+
+/* The foot of an open card: what you can do to the whole asset, as lines. */
+.card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	border-top: 1px solid var(--color-border);
+	font-size: var(--text-small);
+}
+.card-foot .card-line-btn { flex: none; color: var(--color-text-secondary); }

@@ -447,3 +447,32 @@ func TestMainCharacterChoice_RefusedDuringTheCostStep(t *testing.T) {
 		})
 	}
 }
+
+// A double tap on the swap's commit button sends the same request twice. The
+// retinue's button is disabled while the first is in flight, but a second can
+// still arrive (a second tab, a retry), so the route has to cope. It does, by
+// the lookup of the old main character excluding the asset being promoted: after
+// the first request the old one has lost its flag and the target holds it, so
+// the second finds nobody to break and tears nothing. One request, one tear.
+func TestMainCharacterSwap_RepeatedRequestTearsOnce(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	ctx := context.Background()
+	mc, spare := h.mcSwapFixture("loyal, for now", "tired")
+	body := map[string]any{"is_main_character": true, "tear_position": 2}
+
+	for i := range 2 {
+		code, resp := h.do("PUT", 0, assetPath(spare.ID, "/"), body)
+		require.Equalf(t, http.StatusOK, code, "request %d: %v", i+1, resp)
+	}
+
+	margs, err := h.q.ListMarginaliaByAsset(ctx, mc.ID)
+	require.NoError(t, err)
+	torn := 0
+	for _, m := range margs {
+		if m.IsTorn {
+			torn++
+		}
+	}
+	require.Equal(t, 1, torn, "the second request must not tear another note")
+	h.requireMainCharacter(spare.ID)
+}

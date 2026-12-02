@@ -56,7 +56,7 @@ a phone in daylight.
 
 The names predate the ladder; they were kept so no component had to change
 when the values did. One more token, `--color-surface-sunken`, is left over: it
-is the update banner's tint and the rank strip's fill, and goes once the owner
+is the update banner's tint, and goes once the owner
 rules on the banner's tint (`docs/work/questions/update-banner-tint.md`). The page is a dark neutral grey rather than black, since
 light type on pure black looks smeared while a phone scrolls. Fills stay
 neutral: the warmth in the palette comes from the text, the golds and the
@@ -379,8 +379,12 @@ which is the form to reuse if it ever comes back to the pills ("last seen
 player colour). Do not reach for a green ring again: `--color-success` sits
 ΔE 6.0 from player-3's jade, right on the near-duplicate bar.
 
-**At-risk is red-500 rim + red-300 ink** where it is a box, as on `RetinueView`'s
-marginalia slot and the closing stage's checklist row. On the player row it is the
+**At-risk is red ink** on an asset card's count and caret and on the open card's
+"Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
+the closing stage's checklist row. On the retinue's cards it is red on **your own** assets only. In the
+pickers (`AssetCardSelectable`'s `atRiskMark` defaults on) it is red on any card, as the round-17 board
+draws it; whether pickers should follow the retinue is open
+(`docs/work/questions/picker-at-risk-whose-cards.md`). On the player row it is the
 red badge (`CornerMark tone="act"`, `--color-danger`) on **your own** chip only: a
 notification is about you, and nobody else can act on it from there. The retinue is
 where the count lives, because it is where a player can act on it.
@@ -748,7 +752,8 @@ Reuse before writing new CSS — these live in
 | `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue claim). Carries its own reduced-motion guard |
 | `marginaliaTile.css` | **the** marginalia tile (`.m-tile`): a game piece, with the warm border, the piece corner and the raised surface. Torn is a line through faint words with a red line; an empty slot is a dashed outline |
 | `modalShell.css` | the sheet's scrim, close button and title, and the full-screen sheet variant; see Recipes |
-| `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue |
+| `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue, and Help's example of it: a line above and a line below, no box (a box marks a thing you can touch) |
+| `cardLines.css` | the lines inside an open asset card (a note, "+ Add a marginalia", a secret, the foot row): text, never boxes, 44px when pressed. Shared because the retinue hands the card some of its lines as snippets |
 | `statusText.css` | caption and error text (`.muted-text`, `.error-text`) and **the** status word (`.status-word`: small capitals in a colour, never a chip) |
 | `trackCode.css` | the prologue ranking track as three letters (`POW`/`KNO`/`EST`, and `ANY`), as plain small capitals with no box; `.take` is the take blue. **The** way a track reaches the screen in a tight slot. Read the letters from `choosing.ts`'s `trackCode()`, never a literal |
 | `ChecklistRow.svelte` | **the** checklist/disclosure row: glyph · title+subtitle · state word · caret-or-arrow, with an optional body. A `tapRow.css` row, so no box. Used by the lobby's *While you wait* and the prologue's closing stage; `action` picks the affordance (see the caret rule above) |
@@ -854,18 +859,24 @@ more; `/dev/styleguide` shows every state.
   colour: "Resolving", "Set aside", "Make", "Mar", a checklist state. Plain
   secondary text for a state; a meaning colour only for a result, always beside
   its word. Never a border or a fill.
-- **Game pieces** (`marginaliaTile.css`, `AssetCardSelectable.svelte`, the tiles in
-  `RetinueView.svelte`). An asset card and a marginalia tile are pieces: the warm piece border, the
-  piece corner, the raised surface. A tile sits inside a card, and that is the only nesting.
+- **Game pieces** (`AssetCardSelectable.svelte`, `marginaliaTile.css`). An asset is drawn by **one card
+  everywhere** (the pickers, scene setup, the dice roll, and your retinue): the warm piece border, the
+  piece corner, the raised surface. It is **shut to one row**: the type glyph, then the name (it wraps,
+  never cut off), then at the right the filled star (main character), the orange die (leveraged), the
+  eyes (secrets you can read, then hidden ones), the note mark with the count of intact notes, and the
+  caret. The type is the glyph alone, never a word; **"Leveraged" is the die alone**, labelled for
+  screen readers (a recorded departure from "status is words": the die is the game's own leverage
+  mark); "Destroyed" stays a red word under the name because it has no mark. It opens to its notes,
+  and in the retinue to its secrets and a foot row, drawn as lines, never boxes (`cardLines.css`).
   **Selected** is the 2px bright gold border with no fill, plus a tick in the card's checkbox (the
-  success tone's tick from `ToneMark`); the second pixel is an inset shadow, so picking never moves the card. Whose a
-  card is shows as the owner's **shape** beside its name, never as a coloured edge; the owner's
-  colour is kept for that and gold alone says "picked". Status is **words under the name** (the type, "Leveraged", "Destroyed"), never a
-  badge: leveraged is orange beside the die and its word, destroyed is red, and the type is plain
-  secondary text. A card that can't be picked drops to the neutral hairline and faint text; nothing
-  fades with opacity, which would take words under the contrast floor. The **at-risk count** lives in
-  the retinue sheet as a danger notice in words, and the empty slot to fill keeps its red rim. See the
-  "Game pieces" section of `/dev/styleguide`.
+  success tone's tick from `ToneMark`); the second pixel is an inset shadow, so picking never moves the
+  card. Whose a card is shows as the owner's **shape** before the glyph (the retinue draws it once, by
+  its title), never as a coloured edge; gold alone says "picked". A card that can't be picked drops to
+  the neutral hairline and faint text; nothing fades with opacity, which would take words under the
+  contrast floor. The **at-risk** count and caret go red on your own cards in the retinue (in pickers, on any
+  card, pending the owner's answer: see the Colour section), and the retinue says it in words as a
+  danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer
+  draws them (Help's replica still does). See the "Game pieces" section of `/dev/styleguide`.
 - **Notices** (`Notice.svelte`). A mark and coloured text, like a log line. A
   notice sits inside a step, so it is a group and gets no box or tint. Pass a
   house mark of the noun as `mark` when one fits better than the tone's default.

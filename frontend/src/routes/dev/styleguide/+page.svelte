@@ -21,6 +21,7 @@
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/statusText.css';
 	import '$lib/components/shared/marginaliaTile.css';
+	import '$lib/components/shared/cardLines.css';
 	import '$lib/components/plans/planPanel.css';
 	import { onMount } from 'svelte';
 	import type { Asset, Plan, Player, WarStateResponse } from '$lib/api';
@@ -213,6 +214,8 @@
 	);
 	const cardAtRisk = sampleAsset(5, { name: 'Wren’s Tower', asset_type: 'holding' }, [NOTES[0]]);
 	const cardMarginalia = sampleAsset(6, { name: 'Lady Merrow' }, NOTES);
+	const cardOwn = sampleAsset(7, { name: 'Sister Agathe', secret_count: 2 }, [NOTES[0]]);
+	const cardDestroyed = sampleAsset(8, { name: 'Odo Vane', is_destroyed: true, is_leveraged: true }, [{ text: 'Gone to ground.', torn: true }]);
 	let cardPicked = $state(false);
 	let notePicked = $state<number | null>(null);
 
@@ -1072,7 +1075,7 @@
 					/>
 				</div>
 			</Cell>
-			<Cell label="Asset card · leveraged: orange, beside its word">
+			<Cell label="Asset card · leveraged: the orange die alone, with the owner under the name">
 				<div class="piece-col">
 					<AssetCardSelectable
 						asset={cardLeveraged}
@@ -1107,6 +1110,64 @@
 						asset={cardAtRisk}
 						ownerColor={playerColor({ token_color: null, seat_order: 1 })}
 						defaultExpanded
+					/>
+				</div>
+			</Cell>
+			<Cell label="Asset card · yours, open (the retinue): notes you tap to edit, the red add line, secrets, the foot">
+				<div class="piece-col">
+					{#snippet ownAfter()}
+						<li class="card-line add at-risk">
+							<button type="button" class="card-line-btn">
+								<span class="card-line-glyph" aria-hidden="true">+</span>
+								Add a marginalia — one break could destroy them
+							</button>
+						</li>
+					{/snippet}
+					{#snippet ownSecrets()}
+						<h3 class="sub-heading">Secrets</h3>
+						<ul class="card-lines">
+							<li class="card-line"><span class="card-line-glyph" aria-hidden="true">·</span><span>Owes bob a life.</span></li>
+							<li class="card-line" style="color: var(--color-text-faint); font-size: var(--text-small)"><span class="card-line-glyph" style="color: var(--color-text-faint)" aria-hidden="true">·</span><span>1 more, hidden from you</span></li>
+							<li class="card-line add"><button type="button" class="card-line-btn"><span class="card-line-glyph" aria-hidden="true">+</span>Write a secret</button></li>
+						</ul>
+					{/snippet}
+					{#snippet ownFoot()}
+						<div class="card-foot">
+							<button type="button" class="card-line-btn"><span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>Rename</button>
+							<button type="button" class="card-line-btn"><span class="card-line-glyph accent" aria-hidden="true"><StarMark size={16} outline /></span>Make main character</button>
+						</div>
+					{/snippet}
+					<AssetCardSelectable
+						asset={cardOwn}
+						ownerColor={playerColor({ token_color: null, seat_order: 1 })}
+						showOwner={false}
+						knownSecretCount={1}
+						defaultExpanded
+						sectioned
+						onEditNote={() => {}}
+						afterNotes={ownAfter}
+						secrets={ownSecrets}
+						foot={ownFoot}
+					/>
+				</div>
+			</Cell>
+			<Cell label="Asset card · someone else's in the retinue: the red is off (atRiskMark), nothing to edit">
+				<div class="piece-col">
+					<AssetCardSelectable
+						asset={cardAtRisk}
+						ownerColor={playerColor({ token_color: null, seat_order: 2 })}
+						showOwner={false}
+						atRiskMark={false}
+						sectioned
+					/>
+				</div>
+			</Cell>
+			<Cell label="Asset card · destroyed: faint, “Destroyed” in red under the name, no die">
+				<div class="piece-col">
+					<AssetCardSelectable
+						asset={cardDestroyed}
+						ownerColor={playerColor({ token_color: null, seat_order: 2 })}
+						showOwner={false}
 					/>
 				</div>
 			</Cell>
