@@ -33,12 +33,13 @@ import (
 
 // silentEffects are the calls that change the board without writing the log.
 var silentEffects = map[string]bool{
-	"breakMarginalia": true,
-	"breakAsset":      true,
-	"takeAssetEffect": true,
-	"TearMarginalia":  true,
-	"TransferAsset":   true,
-	"DestroyAsset":    true,
+	"breakMarginalia":  true,
+	"breakAsset":       true,
+	"takeAssetEffect":  true,
+	"breakAssetWrites": true,
+	"TearMarginalia":   true,
+	"TransferAsset":    true,
+	"DestroyAsset":     true,
 }
 
 // logCoverageAllowed lists the functions that may call a silent effect without
@@ -47,7 +48,8 @@ var logCoverageAllowed = map[string]string{
 	"asset_effects.go:breakMarginalia":             "primitive: a thin wrapper over breakAsset",
 	"asset_effects.go:breakAsset":                  "primitive: posts asset.destroyed via emitAssetDestruction; the actor line is the caller's",
 	"asset_effects.go:takeAssetEffect":             "primitive: transfers and grants secret visibility; the caller words the post",
-	"plan_chronicle_histories.go:chApplyMarEffect": "returns the log body to chMarChoiceHandler, which posts it",
+	"asset_effects.go:breakAssetWrites":            "primitive: the rows half of breakAsset; announceBreak posts the destruction, the caller words the actor line",
+	"plan_chronicle_histories.go:chApplyMarEffect": "returns a marEffect whose logLine the callers post after the commit",
 	"plan_spread_rumors_routes.go:takeRumorAsset": "moves the asset only; srCommitTakeConsent posts it with " +
 		"announceRumorTake, after the victim's consent line, so the effect and its post are split on purpose",
 }

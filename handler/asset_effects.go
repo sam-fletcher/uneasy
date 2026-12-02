@@ -129,11 +129,30 @@ func breakAsset(
 	m *dbgen.Marginalium,
 	tornBy int64,
 ) (destroyed bool, err error) {
+	destroyed, err = breakAssetWrites(ctx, q, asset, m, tornBy)
+	if err != nil {
+		return false, err
+	}
+	announceBreak(ctx, q, manager, asset, m, tornBy, destroyed)
+	return destroyed, nil
+}
+
+// breakAssetWrites is breakAsset's database half: the tear (or the outright
+// destroy of a blank asset), the secret-visibility grant and the destroy-if-all-torn
+// check, and nothing that reaches a client. A plan route that breaks inside a
+// transaction calls this through the transaction's queries and calls announceBreak
+// after the commit, so a refused or rolled-back request announces nothing.
+func breakAssetWrites(
+	ctx context.Context,
+	q *dbgen.Queries,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	tornBy int64,
+) (destroyed bool, err error) {
 	if m == nil {
 		if err = q.DestroyAsset(ctx, asset.ID); err != nil {
 			return false, err
 		}
-		emitAssetDestruction(ctx, q, manager, asset, tornBy)
 		return true, nil
 	}
 
@@ -151,23 +170,38 @@ func breakAsset(
 		PlayerID: tornBy,
 	})
 
-	broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
-		AssetID:  asset.ID,
-		Position: m.Position,
-		TornByID: tornBy,
-	})
-	broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
-		AssetID:  asset.ID,
-		PlayerID: tornBy,
-	})
-
 	// If that was the last intact marginalia, the asset is destroyed.
 	destroyedRows, _ := q.DestroyIfAllMarginaliaTorn(ctx, asset.ID)
-	if destroyedRows > 0 {
-		emitAssetDestruction(ctx, q, manager, asset, tornBy)
-		return true, nil
+	return destroyedRows > 0, nil
+}
+
+// announceBreak is breakAsset's other half: the marginalia.torn and visibility-grant
+// events for a tear, then the asset.destroyed event and system post when the break
+// destroyed the asset. It runs after breakAssetWrites, and after the commit when
+// the writes were in a transaction.
+func announceBreak(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	tornBy int64,
+	destroyed bool,
+) {
+	if m != nil {
+		broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
+			AssetID:  asset.ID,
+			Position: m.Position,
+			TornByID: tornBy,
+		})
+		broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
+			AssetID:  asset.ID,
+			PlayerID: tornBy,
+		})
 	}
-	return false, nil
+	if destroyed {
+		emitAssetDestruction(ctx, q, manager, asset, tornBy)
+	}
 }
 
 // emitAssetDestruction broadcasts asset.destroyed and writes the matching
