@@ -122,8 +122,6 @@ const pdDebateNotOpenMsg = "the preparer has not stated the decree yet: join or 
 // adds a member and the one die they leverage in.
 //
 // Request body: {"asset_ids": [N]}  (exactly one)
-//
-//nolint:funlen,gocognit // verify-and-leverage loop with eligibility branches
 func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -180,87 +178,30 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-
-		// An eligible player decides once. If they have already joined or declined,
-		// they cannot join again (this also guards the auto-seated monarchOwner, who
-		// is below the preparer on rank but already sits on the council).
-		if slices.Contains(pd.SignatoryPlayerIDs, player.ID) {
-			respondErr(w, http.StatusConflict, "you are already on the council")
-			return
-		}
-		if slices.Contains(pd.DeclinedPlayerIDs, player.ID) {
-			respondErr(w, http.StatusConflict, "you have already declined to join the council")
-			return
-		}
-		if !pd.DebateStarted {
-			respondErr(w, http.StatusConflict, pdDebateNotOpenMsg)
-			return
-		}
-
-		// Verify and leverage each specified asset. Each leveraged asset provides
-		// one die "to help or interfere when the roll comes" (pre-roll rule 2): we
-		// mark the asset leveraged (the join cost) and mint an ephemeral 'decree'
-		// banked die the joiner spends during the roll's leverage stage. Any decree
-		// die left unspent is discarded when the law is enacted (ApplyChoice).
-		for _, assetID := range body.AssetIDs {
-			asset, err := deps.Q.GetAssetByID(ctx, assetID)
-			if err != nil {
-				respondErr(w, http.StatusNotFound, fmt.Sprintf("asset %d not found", assetID))
-				return
-			}
-			if asset.GameID != plan.GameID {
-				respondErr(w, http.StatusBadRequest, "asset does not belong to this game")
-				return
-			}
-			if asset.OwnerID != player.ID {
-				respondErr(w, http.StatusForbidden, "you do not own this asset")
-				return
-			}
-			if asset.IsLeveraged {
-				respondErr(w, http.StatusConflict, fmt.Sprintf("asset %d is already leveraged", assetID))
-				return
-			}
-			if err := deps.Q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
-				ID:          assetID,
-				IsLeveraged: true,
-			}); err != nil {
-				respondInternalErr(w, r, "could not leverage asset", err)
-				return
-			}
-			if _, err := deps.Q.CreateBankedDie(ctx, dbgen.CreateBankedDieParams{
-				GameID:   plan.GameID,
-				PlayerID: player.ID,
-				Source:   decreeBankedDieSource,
-			}); err != nil {
-				respondInternalErr(w, r, "could not create council die", err)
-				return
-			}
-			broadcastEvent(deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
-				AssetID:  assetID,
-				PlayerID: player.ID,
-			})
-		}
-
-		// Add to council. The signatory does NOT move: it was fixed when the
-		// council was seated (OnResolve), and joining cannot change it. A joiner is
-		// by eligibility ranked below the preparer, so they can never out-rank the
-		// sitting signatory; and the game's linear async flow offers no chance to
-		// depose the monarch between seating and the roll. So joining only adds a
-		// member and their one die.
-		pd.SignatoryPlayerIDs = append(pd.SignatoryPlayerIDs, player.ID)
-		// Remember which asset bought the seat, for the council list. The route
-		// takes exactly one (len checked above), so one entry per joiner.
-		pd.CouncilLeverage = append(pd.CouncilLeverage, gamepkg.CouncilLeverage{
-			PlayerID: player.ID,
-			AssetID:  body.AssetIDs[0],
+		// One transaction under the plan's row lock (pdJoinCouncilInTx): the guards
+		// below are re-read from the locked row, and the asset's leverage, the die and
+		// the seat are one step. Two joins at once each see the other's seat, and a join
+		// refused for any reason rolls the asset and the die back with it, so nobody pays
+		// for a seat they do not hold. The events and the log wait for the commit.
+		var join pdJoinOutcome
+		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			join, inErr = pdJoinCouncilInTx(ctx, q, plan.ID, player.ID, body.AssetIDs[0])
+			return inErr
 		})
-
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save council data", err)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
+		pd := join.pd
+
+		// Tell the table about the leverage now that it has committed: sent from inside
+		// the transaction, a join that rolled back would have shown other players an
+		// asset leveraged that never was.
+		broadcastEvent(deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+			AssetID:  body.AssetIDs[0],
+			PlayerID: player.ID,
+		})
 
 		// Add the joiner's main character as a plan-scene peer (adr/CHAT_OVERHAUL_PLAN.md
 		// Phase 5) so they can speak in character for the rest of the council
@@ -295,6 +236,94 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			"council":      pd.SignatoryPlayerIDs,
 		})
 	}
+}
+
+// pdJoinOutcome is what a committed join leaves for the response: the council as
+// saved.
+type pdJoinOutcome struct {
+	pd *gamepkg.ProposeDecreeResolutionData
+}
+
+// pdJoinCouncilInTx is the join's transaction (q is on it): lock the plan, check
+// the decision is still open on the row as it now stands, then leverage the asset,
+// mint the die and seat the joiner. A refusal comes back as an *httpError, which
+// rolls everything back.
+//
+// Each leveraged asset provides one die "to help or interfere when the roll comes"
+// (pre-roll rule 2): the asset is marked leveraged (the join cost) and an ephemeral
+// 'decree' banked die is minted for the joiner to spend during the roll's leverage
+// stage. Any decree die left unspent is discarded when the law is enacted
+// (ApplyChoice).
+func pdJoinCouncilInTx(
+	ctx context.Context, q *dbgen.Queries, planID, playerID, assetID int64,
+) (pdJoinOutcome, error) {
+	locked, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return pdJoinOutcome{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if locked.Status != model.PlanResolving {
+		return pdJoinOutcome{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(locked.ResolutionData)
+	pd := resData.EnsureProposeDecree()
+
+	// An eligible player decides once. If they have already joined or declined,
+	// they cannot join again (this also guards the auto-seated monarchOwner, who
+	// is below the preparer on rank but already sits on the council).
+	if slices.Contains(pd.SignatoryPlayerIDs, playerID) {
+		return pdJoinOutcome{}, httpErr(http.StatusConflict, "you are already on the council")
+	}
+	if slices.Contains(pd.DeclinedPlayerIDs, playerID) {
+		return pdJoinOutcome{}, httpErr(http.StatusConflict, "you have already declined to join the council")
+	}
+	if !pd.DebateStarted {
+		return pdJoinOutcome{}, httpErr(http.StatusConflict, pdDebateNotOpenMsg)
+	}
+
+	asset, err := q.GetAssetByID(ctx, assetID)
+	if err != nil {
+		return pdJoinOutcome{}, httpErr(http.StatusNotFound, fmt.Sprintf("asset %d not found", assetID))
+	}
+	if asset.GameID != locked.GameID {
+		return pdJoinOutcome{}, httpErr(http.StatusBadRequest, "asset does not belong to this game")
+	}
+	if asset.OwnerID != playerID {
+		return pdJoinOutcome{}, httpErr(http.StatusForbidden, "you do not own this asset")
+	}
+	if asset.IsLeveraged {
+		return pdJoinOutcome{}, httpErr(http.StatusConflict, fmt.Sprintf("asset %d is already leveraged", assetID))
+	}
+	if err := q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
+		ID:          assetID,
+		IsLeveraged: true,
+	}); err != nil {
+		return pdJoinOutcome{}, fmt.Errorf("could not leverage asset: %w", err)
+	}
+	if _, err := q.CreateBankedDie(ctx, dbgen.CreateBankedDieParams{
+		GameID:   locked.GameID,
+		PlayerID: playerID,
+		Source:   decreeBankedDieSource,
+	}); err != nil {
+		return pdJoinOutcome{}, fmt.Errorf("could not create council die: %w", err)
+	}
+
+	// Add to council. The signatory does NOT move: it was fixed when the
+	// council was seated (OnResolve), and joining cannot change it. A joiner is
+	// by eligibility ranked below the preparer, so they can never out-rank the
+	// sitting signatory; and the game's linear async flow offers no chance to
+	// depose the monarch between seating and the roll. So joining only adds a
+	// member and their one die.
+	pd.SignatoryPlayerIDs = append(pd.SignatoryPlayerIDs, playerID)
+	// Remember which asset bought the seat, for the council list. The route
+	// takes exactly one (len checked by the caller), so one entry per joiner.
+	pd.CouncilLeverage = append(pd.CouncilLeverage, gamepkg.CouncilLeverage{
+		PlayerID: playerID,
+		AssetID:  assetID,
+	})
+	if err := saveResolutionData(ctx, q, planID, resData); err != nil {
+		return pdJoinOutcome{}, fmt.Errorf("could not save council data: %w", err)
+	}
+	return pdJoinOutcome{pd: pd}, nil
 }
 
 // ── Decline Council ────────────────────────────────────────────────────────────
@@ -344,24 +373,36 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		if slices.Contains(pd.SignatoryPlayerIDs, player.ID) {
-			respondErr(w, http.StatusConflict, "you are already on the council")
-			return
-		}
-		if slices.Contains(pd.DeclinedPlayerIDs, player.ID) {
-			respondErr(w, http.StatusConflict, "you have already declined to join the council")
-			return
-		}
-		if !pd.DebateStarted {
-			respondErr(w, http.StatusConflict, pdDebateNotOpenMsg)
-			return
-		}
-
-		pd.DeclinedPlayerIDs = append(pd.DeclinedPlayerIDs, player.ID)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save your decision", err)
+		// The same one-transaction shape as the join, so a decline and a join at once
+		// cannot lose each other's write.
+		var pd *gamepkg.ProposeDecreeResolutionData
+		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+			locked, inErr := q.LockPlanForUpdate(ctx, plan.ID)
+			if inErr != nil {
+				return fmt.Errorf("lock plan: %w", inErr)
+			}
+			if locked.Status != model.PlanResolving {
+				return httpErr(http.StatusConflict, "plan is not in resolving status")
+			}
+			resData := loadResolutionData(locked.ResolutionData)
+			pd = resData.EnsureProposeDecree()
+			if slices.Contains(pd.SignatoryPlayerIDs, player.ID) {
+				return httpErr(http.StatusConflict, "you are already on the council")
+			}
+			if slices.Contains(pd.DeclinedPlayerIDs, player.ID) {
+				return httpErr(http.StatusConflict, "you have already declined to join the council")
+			}
+			if !pd.DebateStarted {
+				return httpErr(http.StatusConflict, pdDebateNotOpenMsg)
+			}
+			pd.DeclinedPlayerIDs = append(pd.DeclinedPlayerIDs, player.ID)
+			if inErr = saveResolutionData(ctx, q, plan.ID, resData); inErr != nil {
+				return fmt.Errorf("could not save your decision: %w", inErr)
+			}
+			return nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 

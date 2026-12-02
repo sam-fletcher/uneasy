@@ -514,6 +514,46 @@ func (q *Queries) ListPlansByRow(ctx context.Context, arg ListPlansByRowParams) 
 	return items, nil
 }
 
+const lockPlanForUpdate = `-- name: LockPlanForUpdate :one
+SELECT id, game_id, plan_type, category, preparer_id, target_player_id, target_asset_id, row_number, row_order, prepared_at_row, status, result, resolved_at, preparation_notes, resolution_data, targeted_plan_id, demand_option_winners, is_finale_bonus FROM plans WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Reads the plan under its row lock, held until the transaction ends. A route that
+// reads resolution_data, changes it and saves it back takes this first and decides
+// from the row it returns (never from a copy read before), so two such routes on one
+// plan run one after the other and the second sees what the first committed.
+//
+// FOR NO KEY UPDATE, not FOR UPDATE: every insert referencing the plan (a duel bout or
+// stake, a roll, a child plan) takes a KEY SHARE lock on this
+// row, and FOR UPDATE would block those inserts and can deadlock against them. FOR NO
+// KEY UPDATE conflicts with itself and with UPDATE plans (every resolution_data save),
+// not with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
+func (q *Queries) LockPlanForUpdate(ctx context.Context, id int64) (Plan, error) {
+	row := q.db.QueryRow(ctx, lockPlanForUpdate, id)
+	var i Plan
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.PlanType,
+		&i.Category,
+		&i.PreparerID,
+		&i.TargetPlayerID,
+		&i.TargetAssetID,
+		&i.RowNumber,
+		&i.RowOrder,
+		&i.PreparedAtRow,
+		&i.Status,
+		&i.Result,
+		&i.ResolvedAt,
+		&i.PreparationNotes,
+		&i.ResolutionData,
+		&i.TargetedPlanID,
+		&i.DemandOptionWinners,
+		&i.IsFinaleBonus,
+	)
+	return i, err
+}
+
 const setDemandOptionWinners = `-- name: SetDemandOptionWinners :exec
 UPDATE plans SET demand_option_winners = $2 WHERE id = $1
 `
