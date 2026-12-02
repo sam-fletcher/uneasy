@@ -82,7 +82,7 @@
 	import { provideSheetHost } from '$lib/sheetHost';
 	import { hasNewEntries, seenThrough, type Revisioned } from '$lib/lawsRumorsSeen';
 	import {
-		advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+		advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
 	} from '$lib/seenMarkers';
 	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
 	import { provideSecretCounts } from '$lib/secretCountsContext';
@@ -159,6 +159,16 @@
 	let chatHasMoreAfter = $state(false);
 	let chatLastReadPostID = $state(0);
 	let chatInitialReadMarker = $state(0);
+	// True once the window has been hidden since the last re-read
+	// (rereadSeenMarkers clears it). A hidden window has nobody reading at the
+	// divider, even when Chat is docked on screen; a return by focus alone never
+	// sets it. Plain, not $state: nothing renders from it. Starts false on each
+	// mount, so a table the player moves to starts clean.
+	let hiddenSinceReread = false;
+	// Chat's read marker as the window was hidden. Coming back, a visible Chat
+	// column reads the new messages itself before the re-read looks, so the
+	// marker it compares against must be the one from before the window went away.
+	let chatReadWhenHidden = 0;
 	let chatLoadingOlder = $state(false);
 	const chatFeed: ChatFeedContext = {
 		get gameID() { return gameID; },
@@ -455,12 +465,25 @@
 	// A read can only clear dots, so with none lit it is skipped: most returns
 	// to a phone cost nothing. (A marker not loaded yet counts as worth asking.)
 	async function rereadSeenMarkers() {
+		// Take the hidden flag and clear it before anything else, so every path
+		// below (skipped, failed or ran) leaves it false. Clearing here rather than
+		// in a finally means a hide that lands while the request is in flight is
+		// kept for the next re-read, not wiped by this one.
+		const hidden = hiddenSinceReread;
+		hiddenSinceReread = false;
+		// Chat counts as unread if it is unread now, or was when the window was
+		// hidden (see chatReadWhenHidden). The return itself may already have read
+		// the messages on this device, so the dot now can be off while the news was
+		// there to be re-read.
+		const chatUnread = hasUnreadChat
+			|| (hidden && countUnread(chatFeedPosts, chatReadWhenHidden, currentPlayerID) > 0);
 		if (!rereadCouldClearADot({
-			lawsNew, rumorsNew, unreadChat: hasUnreadChat, rankingsNew,
+			lawsNew, rumorsNew, unreadChat: chatUnread, rankingsNew,
 			laws: lawsSeenRev, rumors: rumorsSeenRev,
 		})) return;
 		try {
 			const fresh = await getSeenMarkers(gameID);
+			const chatRead = hidden ? chatReadWhenHidden : chatLastReadPostID;
 			const current = {
 				laws: lawsSeenRev, rumors: rumorsSeenRev, chat: chatLastReadPostID,
 				rankings: rankingsSeenUpdate,
@@ -468,10 +491,16 @@
 			const next = mergeSeenMarkers(current, fresh);
 			// Chat's "4 new" divider has its own rule (dividerMarkerAfterReread):
 			// it follows the dot only when chat was read on another device and Chat
-			// is off screen, so a divider this device's own reading left behind
-			// survives a return that only moved Laws or Rumors.
+			// is off screen, or the window was hidden since the last re-read (nobody
+			// could have been reading at it). A window that stayed visible keeps its
+			// divider even with Chat docked on screen. A divider this device's own
+			// reading left behind also survives a return that only moved Laws or Rumors.
 			chatInitialReadMarker = dividerMarkerAfterReread(
-				{ divider: chatInitialReadMarker, chat: chatLastReadPostID, chatOnScreen: paneShown.chat },
+				{
+					divider: chatInitialReadMarker,
+					chat: chatRead,
+					chatOnScreen: chatOnScreenForDivider(paneShown.chat, hidden),
+				},
 				fresh,
 			);
 			if (next === current) return;
@@ -893,6 +922,19 @@
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
+
+	// Remember that the window was hidden, for chat's divider (see
+	// rereadSeenMarkers). Set on hide only; the return that follows is what reads
+	// it, and rereadSeenMarkers clears it.
+	onMount(() => {
+		const onHidden = () => {
+			if (document.visibilityState !== 'hidden') return;
+			hiddenSinceReread = true;
+			chatReadWhenHidden = chatLastReadPostID;
+		};
+		document.addEventListener('visibilitychange', onHidden);
+		return () => document.removeEventListener('visibilitychange', onHidden);
 	});
 
 	onMount(async () => {

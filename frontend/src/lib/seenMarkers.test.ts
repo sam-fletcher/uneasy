@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+	chatOnScreenForDivider,
 } from './seenMarkers';
 
 // The three markers a table page holds for "what is new to me": Laws, Rumors and
@@ -89,8 +90,33 @@ describe('dividerMarkerAfterReread', () => {
 		expect(dividerMarkerAfterReread({ divider: 40, chat: 50, chatOnScreen: true }, fresh(80))).toBe(40);
 	});
 
+	// Docked Chat is on screen, but a window hidden since the last re-read had
+	// nobody reading at the divider: chat read on another device moves it, as it
+	// does for a phone on another tab. The caller passes chatOnScreenForDivider.
+	it('moves when chat was read elsewhere and the window was hidden, even with Chat docked on screen', () => {
+		const chatOnScreen = chatOnScreenForDivider(true, true);
+		expect(dividerMarkerAfterReread({ divider: 40, chat: 50, chatOnScreen }, fresh(80))).toBe(80);
+	});
+
 	it('never moves back', () => {
 		expect(dividerMarkerAfterReread({ divider: 90, chat: 50, chatOnScreen: false }, fresh(80))).toBe(90);
+	});
+});
+
+// The divider's "on screen" input. Chat counts as on screen only when its pane is
+// shown AND the window stayed visible since the last re-read.
+describe('chatOnScreenForDivider', () => {
+	it('is true for a docked Chat in a window that stayed visible (the reader may be at the divider)', () => {
+		expect(chatOnScreenForDivider(true, false)).toBe(true);
+	});
+
+	it('is false for a docked Chat once the window was hidden since the last re-read', () => {
+		expect(chatOnScreenForDivider(true, true)).toBe(false);
+	});
+
+	it('is false when Chat is not shown (a phone on another tab), hidden or not', () => {
+		expect(chatOnScreenForDivider(false, false)).toBe(false);
+		expect(chatOnScreenForDivider(false, true)).toBe(false);
 	});
 });
 
