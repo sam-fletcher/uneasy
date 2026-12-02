@@ -524,6 +524,15 @@ type WarBattleCost struct {
 	IsEntry     bool               `db:"is_entry" json:"is_entry"`
 }
 
+type WarCostWaiver struct {
+	GameID     int64              `db:"game_id" json:"game_id"`
+	WarID      int64              `db:"war_id" json:"war_id"`
+	RowNumber  int16              `db:"row_number" json:"row_number"`
+	PayerID    int64              `db:"payer_id" json:"payer_id"`
+	OpponentID int64              `db:"opponent_id" json:"opponent_id"`
+	LoggedAt   pgtype.Timestamptz `db:"logged_at" json:"logged_at"`
+}
+
 type WarParticipant struct {
 	WarID            int64  `db:"war_id" json:"war_id"`
 	PlayerID         int64  `db:"player_id" json:"player_id"`

@@ -622,7 +622,9 @@ type turnPass struct {
 // elsewhere rolls its write back.
 //
 // Nothing here posts to the log or broadcasts, so a refused call leaves none of it
-// behind. The caller makes those for the call that commits.
+// behind. The caller makes those for the call that commits. (The row-state read above logs
+// nothing either: inside a transaction mwSettledOutstandingCosts doesn't, because this call
+// may still roll back.)
 func commitStepFive(
 	r *http.Request,
 	s *db.Store,
@@ -892,7 +894,7 @@ func rowAdvanceBlockReason(
 	game *dbgen.Game,
 ) string {
 	logger := loggerFromContext(ctx)
-	gameID, currentRow := game.ID, game.CurrentRow
+	gameID := game.ID
 
 	// An open delay reveal (Make War / Clandestinely Liaise) holds the row
 	// until every participant has submitted their die. Such a plan has a NULL
@@ -921,7 +923,10 @@ func rowAdvanceBlockReason(
 		return "a plan is still resolving"
 	}
 
-	outstanding, err := mwOutstandingCostsForGame(ctx, q, gameID, currentRow)
+	// Log any waived payment before the row can move past it: the row-state read that
+	// precedes most advances has done this already, but autoPassFocus and the finale's
+	// advance reach the gate directly, and a waiver is only ever logged on its own row.
+	outstanding, err := mwOutstandingCostsAfterWaivers(ctx, q, manager, game)
 	if err != nil {
 		logger.WarnContext(ctx, "row-advance gate: could not check outstanding war costs; skipping advance", "err", err)
 		return "could not verify war costs; the row holds until the next pass"

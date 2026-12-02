@@ -478,6 +478,17 @@ func EmitSystemPost(
 			"err", err)
 		return
 	}
+	broadcastSystemPost(manager, gameID, post)
+}
+
+// broadcastSystemPost sends a saved system post to the open tables of its game. A nil
+// manager (a reader with no hub on its context) sends nothing: the post is saved and shows
+// on the next load. Shared by EmitSystemPost and the one writer that inserts its post in the
+// same statement as something else (mwPostWaiver), so the two can't drift.
+func broadcastSystemPost(manager *hub.Manager, gameID int64, post dbgen.ScenePost) {
+	if manager == nil {
+		return
+	}
 	if h, ok := manager.Get(gameID); ok {
 		h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 	}

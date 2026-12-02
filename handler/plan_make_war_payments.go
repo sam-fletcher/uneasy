@@ -9,8 +9,10 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -40,7 +42,7 @@ import (
 // payment is applied; each opposing non-surrendered opponent then has one
 // open surrender claim, redeemable via /take-surrender-asset.
 //
-//nolint:funlen,gocognit // orchestrates many sequential war-cost validation branches
+
 func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -76,71 +78,29 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "war is no longer active")
 			return
 		}
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
+		// One transaction under the war's lock: the asset the payment breaks, its ledger row
+		// and a surrender it carries commit together. Without it a reader could see the
+		// payer's last asset gone and the payment not yet recorded, and waive it
+		// (mwCostsForWar). Everything the turn order and the payment depend on is read
+		// after the lock is taken, so two taps of the button can't pay twice: the second
+		// waits, then finds the pair paid.
+		var game dbgen.Game
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			txDeps := &PlanDeps{Store: deps.WithQ(q), Manager: deps.Manager}
+			var err error
+			game, err = mwPayBattleCostInTx(ctx, w, r, txDeps, plan, player, war, body.OpponentID,
+				body.Choice, body.MarginaliaID, body.AssetID1, body.AssetID2, body.Surrender)
+			return err
+		})
+		var refusal mwPayRefusalError
+		switch {
+		case errors.As(err, &refusal):
+			respondErr(w, http.StatusConflict, string(refusal))
 			return
-		}
-
-		snap, err := mwSnapshotWar(ctx, deps.Q, war)
-		if err != nil {
-			respondInternalErr(w, r, "could not load war participants", err)
+		case errors.Is(err, errMwPayResponded):
 			return
-		}
-		ranks, err := mwPowerRanks(ctx, deps.Q, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load rankings", err)
-			return
-		}
-		missing, err := mwOutstandingCostsForWar(ctx, deps.Q, snap, ranks, game.CurrentRow)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute outstanding costs", err)
-			return
-		}
-		if len(missing) == 0 {
-			respondErr(w, http.StatusConflict, "no battle costs are outstanding this row")
-			return
-		}
-		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
-			return
-		}
-		if missing[0].PayerID != player.ID {
-			respondErr(w, http.StatusConflict,
-				"another participant must pay their battle cost first (reverse power order)")
-			return
-		}
-		owesOpponent := false
-		for _, k := range missing {
-			if k.PayerID == player.ID && k.OpponentID == body.OpponentID {
-				owesOpponent = true
-				break
-			}
-		}
-		if !owesOpponent {
-			respondErr(w, http.StatusConflict, "you do not owe a cost to that opponent this row")
-			return
-		}
-
-		assetID1, assetID2, ok := mwApplyCostChoice(
-			ctx, deps, player,
-			body.Choice, body.MarginaliaID, body.AssetID1, body.AssetID2, w, r,
-		)
-		if !ok {
-			return
-		}
-
-		if _, err := deps.Q.CreateBattleCost(ctx, dbgen.CreateBattleCostParams{
-			WarID:       war.ID,
-			RowNumber:   game.CurrentRow,
-			PayerID:     player.ID,
-			OpponentID:  body.OpponentID,
-			Choice:      body.Choice,
-			AssetID1:    assetID1,
-			AssetID2:    assetID2,
-			Surrendered: body.Surrender,
-			IsEntry:     false,
-		}); err != nil {
-			respondInternalErr(w, r, "could not record battle cost", err)
+		case err != nil:
+			respondInternalErr(w, r, "could not pay the cost of battle", err)
 			return
 		}
 
@@ -149,17 +109,7 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			PayerID: player.ID, OpponentID: body.OpponentID,
 			Choice: body.Choice, Surrendered: body.Surrender,
 		})
-
-		oppName := playerDisplayName(ctx, deps.Q, body.OpponentID)
-		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-			"%s %s to pay the cost of battle against %s.",
-			playerMark(player.ID, player.DisplayName), mwCostVerb(body.Choice), oppName))
-
 		if body.Surrender {
-			if err := mwApplySurrender(ctx, deps, plan, war, snap, player.ID, game); err != nil {
-				respondInternalErr(w, r, "could not apply surrender", err)
-				return
-			}
 			// Surrender opens claims and may end the war — both flip RowState.
 			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 			respond(w, http.StatusOK, map[string]any{
@@ -171,7 +121,8 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			})
 			return
 		}
-		// Paying a cost may clear the AwaitBattleCost gate.
+		// Paying a cost may clear the AwaitBattleCost gate — and, when it broke the payer's
+		// last asset, waives their next payment, which this recomputation logs.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
@@ -181,6 +132,112 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			"choice":      body.Choice,
 		})
 	}
+}
+
+// mwPayRefusalError is a payment refused for a reason the player can read (always a 409). It
+// is returned from inside the payment's transaction, which rolls back, and answered once
+// the transaction has ended.
+type mwPayRefusalError string
+
+func (e mwPayRefusalError) Error() string { return string(e) }
+
+// errMwPayResponded stops the payment's transaction after mwApplyCostChoice has already
+// written the HTTP error, so the rollback is not answered a second time.
+var errMwPayResponded = errors.New("pay-battle-cost: response already written")
+
+// mwPayBattleCostInTx is the payment's transaction (deps is on its queries): lock the war,
+// re-read the turn order, check the caller is next and owes that opponent, apply the
+// choice, record it and log it, and apply a surrender the payment carries. A refusal comes
+// back as an mwPayRefusalError, which rolls everything back. It returns the game row the
+// payment was made against.
+func mwPayBattleCostInTx(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	deps *PlanDeps,
+	plan *dbgen.Plan,
+	player *dbgen.Player,
+	war dbgen.War,
+	opponentID int64,
+	choice string,
+	marginaliaID, assetID1In, assetID2In int64,
+	surrender bool,
+) (dbgen.Game, error) {
+	q := deps.Q
+	// The war as it stands under the lock: it may have ended while this call waited.
+	locked, err := q.LockWarForPayment(ctx, war.ID)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("lock war: %w", err)
+	}
+	if locked.Status != warStatusActive {
+		return dbgen.Game{}, mwPayRefusalError("war is no longer active")
+	}
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("load game: %w", err)
+	}
+	snap, err := mwSnapshotWar(ctx, q, locked)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("load war participants: %w", err)
+	}
+	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("load rankings: %w", err)
+	}
+	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("compute outstanding costs: %w", err)
+	}
+	refuse := func(msg string) (dbgen.Game, error) {
+		return dbgen.Game{}, mwPayRefusalError(msg)
+	}
+	if len(missing) == 0 {
+		return refuse("no battle costs are outstanding this row")
+	}
+	earlier, err := mwEarlierWarOwesCosts(ctx, q, locked, game.CurrentRow)
+	if err != nil {
+		return dbgen.Game{}, fmt.Errorf("check the older war's costs: %w", err)
+	}
+	if earlier {
+		return refuse(mwEarlierWarMsg)
+	}
+	if missing[0].PayerID != player.ID {
+		return refuse(
+			"another participant must pay their battle cost first (reverse power order)")
+	}
+	if !slices.Contains(missing, gamepkg.BattleCostKey{PayerID: player.ID, OpponentID: opponentID}) {
+		return refuse("you do not owe a cost to that opponent this row")
+	}
+
+	assetID1, assetID2, ok := mwApplyCostChoice(
+		ctx, deps, player, choice, marginaliaID, assetID1In, assetID2In, w, r,
+	)
+	if !ok {
+		return dbgen.Game{}, errMwPayResponded
+	}
+	if _, err := q.CreateBattleCost(ctx, dbgen.CreateBattleCostParams{
+		WarID:       war.ID,
+		RowNumber:   game.CurrentRow,
+		PayerID:     player.ID,
+		OpponentID:  opponentID,
+		Choice:      choice,
+		AssetID1:    assetID1,
+		AssetID2:    assetID2,
+		Surrendered: surrender,
+		IsEntry:     false,
+	}); err != nil {
+		return dbgen.Game{}, fmt.Errorf("record battle cost: %w", err)
+	}
+	mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
+		"%s %s to pay the cost of battle against %s.",
+		playerMark(player.ID, player.DisplayName), mwCostVerb(choice),
+		playerDisplayName(ctx, q, opponentID)))
+	if surrender {
+		if err := mwApplySurrender(ctx, deps, plan, locked, snap, player.ID, game); err != nil {
+			return dbgen.Game{}, fmt.Errorf("apply surrender: %w", err)
+		}
+	}
+	return game, nil
 }
 
 // mwApplySurrender marks payer surrendered, opens a surrender claim for each

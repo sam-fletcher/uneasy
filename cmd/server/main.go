@@ -349,6 +349,8 @@ func setupRouter(
 			r.Use(appMiddleware.BodyLimit)
 			// Announces every plan change a request saved, once, after it ends.
 			r.Use(handler.AnnouncePlanChanges(store, manager))
+			// The hub rides on every request, for the readers that log as a side effect.
+			r.Use(handler.WithHubManager(manager))
 
 			// Accounts & sessions
 			r.With(credentialLimiter).Post("/accounts", handler.CreateAccount(store))

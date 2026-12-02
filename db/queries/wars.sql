@@ -65,6 +65,33 @@ ON CONFLICT DO NOTHING;
 -- join reads the ledger, and a payment that starts after waits for the join.
 SELECT id FROM wars WHERE id = $1 FOR UPDATE;
 
+-- name: LockWarForPayment :one
+-- Returns the war as it stands under the lock. Serialises a cost-of-battle payment with the other writers of the same war's ledger, so
+-- a payer's asset break, its ledger row and a surrender it carries commit as one step and
+-- a reader never sees the asset gone with the payment still owed (it would waive it).
+-- FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
+-- FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
+-- payment's own ledger row and a post in the game go through. Never lock the games row for
+-- this: that blocks every post and secret insert in the game.
+SELECT * FROM wars WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: PostWarCostWaiver :one
+-- Claims the right to log one waived payment AND inserts the log line, in one statement: the
+-- post exists exactly when this call's claim landed. No row comes back (pgx.ErrNoRows) when
+-- another reader holds the claim. The statement is its own transaction, so a failure
+-- leaves neither the claim nor the post. system_code is the war's own, plan.make_war.
+WITH claim AS (
+  INSERT INTO war_cost_waivers (game_id, war_id, row_number, payer_id, opponent_id)
+  VALUES (@game_id, @war_id, @row_number, @payer_id, @opponent_id)
+  ON CONFLICT DO NOTHING
+  RETURNING game_id
+)
+INSERT INTO scene_posts (game_id, body, row_number, plan_id, severity, system_code, system_data)
+SELECT claim.game_id, @body::text, sqlc.narg('post_row')::smallint, @plan_id::bigint,
+       @severity::int, 'plan.make_war', @system_data::jsonb
+FROM claim
+RETURNING *;
+
 -- name: GetWarParticipant :one
 SELECT * FROM war_participants
 WHERE war_id = $1 AND player_id = $2;

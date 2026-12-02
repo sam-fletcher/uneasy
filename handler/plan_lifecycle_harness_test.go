@@ -99,6 +99,8 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
+	// As in the server: the hub rides on the request.
+	r.Use(WithHubManager(manager))
 	r.Post("/api/tables/{id}/prepare-plan", PreparePlan(store, manager))
 	// Pass Focus — step 6 of the row loop — and Refresh Assets, the other half
 	// of step 5. Mounted so tests can assert the turn-level gates on them (a

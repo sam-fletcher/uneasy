@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -101,8 +102,6 @@ func rowStateFromReads(
 	game *dbgen.Game,
 	reads *rowStateReads,
 ) (model.RowState, error) {
-	gameID := game.ID
-
 	// 2. Open interactive dice roll — top-of-chain gate, above everything else.
 	if rs, ok, gErr := diceRollGate(ctx, q, reads.openRoll); gErr != nil {
 		return model.RowState{}, gErr
@@ -120,7 +119,7 @@ func rowStateFromReads(
 
 	// 3/4. War-conflict gates (open surrender claim, then outstanding battle
 	// costs) — the highest-priority unresolved blocks, above plan resolution.
-	if rs, ok, gErr := warConflictGate(ctx, q, gameID, game.CurrentRow, reads.claims, reads.wars); gErr != nil {
+	if rs, ok, gErr := warConflictGate(ctx, q, game, reads.claims, reads.wars); gErr != nil {
 		return model.RowState{}, gErr
 	} else if ok {
 		return rs, nil
@@ -516,8 +515,7 @@ func isNoRows(err error) bool {
 func warConflictGate(
 	ctx context.Context,
 	q *dbgen.Queries,
-	gameID int64,
-	currentRow int16,
+	game *dbgen.Game,
 	claims []dbgen.WarSurrenderClaim,
 	wars []dbgen.War,
 ) (model.RowState, bool, error) {
@@ -538,7 +536,11 @@ func warConflictGate(
 		}, true, nil
 	}
 
-	outstanding, err := mwOutstandingCostsForWars(ctx, q, gameID, wars, currentRow)
+	// A payment owed by a payer who owns nothing is waived: the owed list leaves it out, and
+	// this is the reader that logs it, once (mwSettledOutstandingCosts). Every
+	// computation of the row state runs through here, so a table parked with such a
+	// payment before the rule unsticks, and says why, on its next load.
+	outstanding, err := mwSettledOutstandingCosts(ctx, q, hubManagerFrom(ctx), *game, wars)
 	if err != nil {
 		return model.RowState{}, false, err
 	}
@@ -681,6 +683,9 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	if manager == nil {
 		return
 	}
+	// A waived cost of battle is logged by whichever reader finds it first; this one
+	// carries the hub, so the line reaches the tables that are open (hubManagerFrom).
+	ctx = withHubManager(ctx, manager)
 	state, err := ComputeRowState(ctx, q, gameID)
 	if err != nil {
 		return
@@ -821,4 +826,32 @@ func delayRevealPendingSubmitters(ctx context.Context, q *dbgen.Queries, plan *d
 		}
 	}
 	return ids, nil
+}
+
+// hubManagerKey carries the hub down to the row-state readers, which have no manager
+// parameter (ComputeRowState is called from forty places that only hold a query handle).
+type hubManagerKey struct{}
+
+// withHubManager returns ctx carrying the hub. A reader that posts to the log as a side
+// effect (mwSettledOutstandingCosts) broadcasts the post through it; with none, it still posts and
+// the line arrives on the next load.
+func withHubManager(ctx context.Context, manager *hub.Manager) context.Context {
+	return context.WithValue(ctx, hubManagerKey{}, manager)
+}
+
+// WithHubManager puts the hub on every request's context, so a row-state reader that logs
+// a line as a side effect (a waived cost of battle, mwSettledOutstandingCosts) can send it
+// to the open tables whichever handler happened to compute the state.
+func WithHubManager(manager *hub.Manager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(withHubManager(r.Context(), manager)))
+		})
+	}
+}
+
+// hubManagerFrom is the hub withHubManager stored, or nil.
+func hubManagerFrom(ctx context.Context) *hub.Manager {
+	m, _ := ctx.Value(hubManagerKey{}).(*hub.Manager)
+	return m
 }

@@ -786,6 +786,95 @@ func (q *Queries) LockWarForJoin(ctx context.Context, id int64) (int64, error) {
 	return id_2, err
 }
 
+const lockWarForPayment = `-- name: LockWarForPayment :one
+SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_reason, created_at FROM wars WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Returns the war as it stands under the lock. Serialises a cost-of-battle payment with the other writers of the same war's ledger, so
+// a payer's asset break, its ledger row and a surrender it carries commit as one step and
+// a reader never sees the asset gone with the payment still owed (it would waive it).
+// FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
+// FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
+// payment's own ledger row and a post in the game go through. Never lock the games row for
+// this: that blocks every post and secret insert in the game.
+func (q *Queries) LockWarForPayment(ctx context.Context, id int64) (War, error) {
+	row := q.db.QueryRow(ctx, lockWarForPayment, id)
+	var i War
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OriginPlanID,
+		&i.Status,
+		&i.StartedAtRow,
+		&i.EndedAtRow,
+		&i.EndReason,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const postWarCostWaiver = `-- name: PostWarCostWaiver :one
+WITH claim AS (
+  INSERT INTO war_cost_waivers (game_id, war_id, row_number, payer_id, opponent_id)
+  VALUES ($6, $7, $8, $9, $10)
+  ON CONFLICT DO NOTHING
+  RETURNING game_id
+)
+INSERT INTO scene_posts (game_id, body, row_number, plan_id, severity, system_code, system_data)
+SELECT claim.game_id, $1::text, $2::smallint, $3::bigint,
+       $4::int, 'plan.make_war', $5::jsonb
+FROM claim
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id
+`
+
+type PostWarCostWaiverParams struct {
+	Body       string `db:"body" json:"body"`
+	PostRow    *int16 `db:"post_row" json:"post_row"`
+	PlanID     int64  `db:"plan_id" json:"plan_id"`
+	Severity   int32  `db:"severity" json:"severity"`
+	SystemData []byte `db:"system_data" json:"system_data"`
+	GameID     int64  `db:"game_id" json:"game_id"`
+	WarID      int64  `db:"war_id" json:"war_id"`
+	RowNumber  int16  `db:"row_number" json:"row_number"`
+	PayerID    int64  `db:"payer_id" json:"payer_id"`
+	OpponentID int64  `db:"opponent_id" json:"opponent_id"`
+}
+
+// Claims the right to log one waived payment AND inserts the log line, in one statement: the
+// post exists exactly when this call's claim landed. No row comes back (pgx.ErrNoRows) when
+// another reader holds the claim. The statement is its own transaction, so a failure
+// leaves neither the claim nor the post. system_code is the war's own, plan.make_war.
+func (q *Queries) PostWarCostWaiver(ctx context.Context, arg PostWarCostWaiverParams) (ScenePost, error) {
+	row := q.db.QueryRow(ctx, postWarCostWaiver,
+		arg.Body,
+		arg.PostRow,
+		arg.PlanID,
+		arg.Severity,
+		arg.SystemData,
+		arg.GameID,
+		arg.WarID,
+		arg.RowNumber,
+		arg.PayerID,
+		arg.OpponentID,
+	)
+	var i ScenePost
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.RowNumber,
+		&i.PlanID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.SystemCode,
+		&i.SystemData,
+		&i.SpeakingAsAssetID,
+		&i.Severity,
+		&i.SceneID,
+	)
+	return i, err
+}
+
 const setPeaceProposalStatus = `-- name: SetPeaceProposalStatus :exec
 UPDATE war_peace_proposals
 SET status = $2, resolved_at = now()
