@@ -332,3 +332,43 @@ test("a divider this device's own reading left behind survives a return that onl
 	await expect(chat.getByText('read on the phone')).toBeVisible();
 	await expect(chat.getByRole('separator', { name: /new message/ })).toBeVisible();
 });
+
+test('a docked Chat whose window was hidden: a read on another device moves the divider when you come back', async ({ browser }) => {
+	// On the laptop, Chat is a column, so it is on screen all the time. But the window
+	// was hidden the whole while, so nobody was reading at the divider. The phone reads
+	// the three messages; when the laptop comes back, its dot goes and the "3 new"
+	// divider moves with it (as it does for a phone on another tab). It is not left
+	// hanging with no dot.
+	const { phone, gameID } = await seed(browser);
+	const bob = await device(browser, 'bob', PHONE);
+	for (const body of ['one', 'two', 'three']) {
+		const said = await bob.ctx.request.post(`/api/tables/${gameID}/posts`, { data: { body } });
+		expect(said.ok()).toBeTruthy();
+	}
+
+	// The laptop's window is in the background from the start: visibilityState reads
+	// hidden, so the Chat column does not report anything it shows.
+	const laptop = await device(browser, 'alice', LAPTOP);
+	await laptop.page.addInitScript(() => {
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+	});
+	await open(laptop.page, gameID);
+	const column = laptop.page.getByRole('complementary', { name: 'Chat' });
+	await expect(column.getByText('three')).toBeVisible();
+	await expect(column.getByRole('separator', { name: /new message/ })).toBeVisible();
+
+	// Another device reads them: the phone opens Chat.
+	await open(phone.page, gameID);
+	await chatTab(phone.page).click();
+	await expect(phone.page.locator('[aria-label="Chat"]').getByText('three')).toBeVisible();
+	await expect
+		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id)
+		.toBeGreaterThan(0);
+
+	// The laptop comes back to the foreground. Its dot goes, and the divider moves
+	// with it: nothing is left above the messages it has now read.
+	await comeBack(laptop.page);
+	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 3000 });
+	await expect(column.getByRole('separator', { name: /new message/ })).toHaveCount(0);
+	await expect(column.getByText('three')).toBeVisible();
+});

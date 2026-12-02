@@ -80,16 +80,25 @@ export function rereadCouldClearADot(s: DotState): boolean {
 	);
 }
 
+/** Whether chat counts as on screen for the divider rule (dividerMarkerAfterReread).
+ *
+ *  A docked Chat column is on screen, but a window that was hidden since the last
+ *  re-read was not being looked at, so nobody could be parked on the divider. Only
+ *  a Chat that was on screen in a window that stayed visible counts. */
+export function chatOnScreenForDivider(paneChat: boolean, hiddenSinceReread: boolean): boolean {
+	return paneChat && !hiddenSinceReread;
+}
+
 /** Where chat's "N new" divider should sit after a re-read.
  *
  *  The divider is frozen where the window loaded, so that it holds still under a
  *  reader working through the unread run. It moves with the dot only when the
  *  news is that chat's own marker moved on another device, and Chat is off
- *  screen (so nobody is parked on it). It compares the server's marker with this
- *  device's own chat marker, not with the merged one: this device's reading is
- *  already in its marker, so a merged comparison would swallow a divider this
- *  device left behind whenever only Laws or Rumors moved elsewhere. Never moves
- *  back. */
+ *  screen, or the window was hidden (so nobody is parked on it). It compares
+ *  the server's marker with this device's own chat marker, not with the merged
+ *  one: this device's reading is already in its marker, so a merged comparison
+ *  would swallow a divider this device left behind whenever only Laws or Rumors
+ *  moved elsewhere. Never moves back. */
 export function dividerMarkerAfterReread(
 	now: { divider: number; chat: number; chatOnScreen: boolean },
 	fresh: SeenMarkersReply,
