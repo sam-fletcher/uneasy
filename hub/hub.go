@@ -67,6 +67,9 @@ type Manager struct {
 	// Maintained by each hub's run() goroutine on the register / unregister /
 	// force-drop paths, read by HTTP handlers via IsAccountOnline.
 	presence map[int64]int
+	// hold is set only on the stand-in a Held hands out (see held.go): its hubs keep
+	// what they are sent instead of delivering it.
+	hold *Held
 }
 
 // NewManager returns a ready Manager.
@@ -78,6 +81,9 @@ func NewManager() *Manager {
 // connection to any table. "Online" therefore means "has a table open right
 // now" — a user reading their profile page (no WS) counts as offline.
 func (m *Manager) IsAccountOnline(accountID int64) bool {
+	if m.hold != nil {
+		return m.hold.real.IsAccountOnline(accountID)
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.presence[accountID] > 0
@@ -108,6 +114,9 @@ func (m *Manager) presenceDec(accountID int64) {
 // left). Callers registering a client must use the Register return value and
 // retry with a fresh GetOrCreate on failure — see handler.WebSocket.
 func (m *Manager) GetOrCreate(tableID int64) *Hub {
+	if m.hold != nil {
+		return m.hold.real.GetOrCreate(tableID) // a client registers on the real hub, never a held one
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if h, ok := m.hubs[tableID]; ok {
@@ -131,6 +140,9 @@ func (m *Manager) remove(tableID int64, h *Hub) {
 
 // Get returns the hub for tableID if it exists.
 func (m *Manager) Get(tableID int64) (*Hub, bool) {
+	if m.hold != nil {
+		return &Hub{tableID: tableID, held: m.hold}, true
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	h, ok := m.hubs[tableID]
@@ -157,6 +169,9 @@ type Hub struct {
 	// heartbeatEvery is how often run() sends the heartbeat. A field, not the
 	// constant, so a test can shorten it without touching shared state.
 	heartbeatEvery time.Duration
+	// held is set only on the proxies a held Manager returns: Broadcast keeps the
+	// message there instead of queueing it on a hub that does not exist.
+	held *Held
 }
 
 func newHub(tableID int64, m *Manager) *Hub {
@@ -240,6 +255,10 @@ func (h *Hub) dieIfEmpty() bool {
 
 // Broadcast enqueues a JSON message for delivery to all connected clients.
 func (h *Hub) Broadcast(msg []byte) {
+	if h.held != nil {
+		h.held.add(h.tableID, msg)
+		return
+	}
 	select {
 	case h.broadcast <- msg:
 	default:
@@ -262,6 +281,9 @@ func (h *Hub) BroadcastEvent(eventType string, payload any) {
 // pumps. Returns false if the hub shut down before the client could be
 // added — the caller should fetch a fresh hub via GetOrCreate and retry.
 func (h *Hub) Register(c *Client) bool {
+	if h.held != nil {
+		return false // a held proxy has no run loop; the caller retries and gets the real hub
+	}
 	select {
 	case h.register <- c:
 		return true
@@ -275,6 +297,9 @@ func (h *Hub) Register(c *Client) bool {
 // client was force-dropped for a full send buffer and its pumps unwound
 // after the hub died).
 func (h *Hub) Unregister(c *Client) {
+	if h.held != nil {
+		return
+	}
 	select {
 	case h.unregister <- c:
 	case <-h.done:
