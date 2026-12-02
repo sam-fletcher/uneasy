@@ -163,8 +163,10 @@ const (
 // and returns false when refused. The row state is per game, not per viewer:
 // the gate names the players who owe a choice, and a caller with no main
 // character is always one of them, so the membership check is belt and braces.
-// Mid-plan and at the row's cost of battle the gate is shut, and the line says
-// which. The Shake-Up never opens it (RULINGS, Assets and main characters).
+// Mid-plan the gate is shut with the plan line. In the cost-of-battle step, a
+// battle cost owed or a surrender claim open (a surrender is a form of paying
+// the cost, RULINGS, Make War), it's shut with the battle line. The Shake-Up
+// never opens it (RULINGS, Assets and main characters).
 func ensureMainCharacterChoiceGate(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID, playerID int64,
 ) bool {
@@ -186,7 +188,7 @@ func ensureMainCharacterChoiceGate(
 	switch {
 	case row.Phase == model.PhaseShakeUp:
 		msg = mainCharacterShakeUpMessage
-	case rs.Kind == model.RowStateAwaitBattleCost:
+	case rs.Kind == model.RowStateAwaitBattleCost || rs.Kind == model.RowStateAwaitSurrenderClaim:
 		msg = mainCharacterAfterBattleMessage
 	}
 	respondErr(w, http.StatusConflict, msg)
@@ -246,7 +248,9 @@ func applyMainCharacterChange(
 			respondErr(w, http.StatusConflict, mainCharacterSwapClosedMessage)
 			return false
 		}
-	} else if !ensureMainCharacterChoiceGate(w, r, q, asset.GameID, player.ID) {
+	} else if !asset.IsMainCharacter && !ensureMainCharacterChoiceGate(w, r, q, asset.GameID, player.ID) {
+		// Re-asserting the main character this asset already is changes nothing:
+		// it stays the old 200 no-op, not a refusal. Only choosing a new one waits.
 		return false
 	}
 	var oldMargs []dbgen.Marginalium
