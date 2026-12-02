@@ -62,7 +62,7 @@ Against this worktree's own code, on a private database
 
 ## Open questions for the owner
 
-None.
+- Should a take's tick (and a done step's) be read aloud as "check mark", or hidden from speech? Filed as `docs/work/questions/take-tick-read-aloud.md`.
 
 ## Noticed, not fixed
 
