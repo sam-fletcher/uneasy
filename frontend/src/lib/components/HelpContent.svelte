@@ -24,7 +24,8 @@
 	import ClockMark from './shared/ClockMark.svelte';
 	import PlayerShape from './shared/PlayerShape.svelte';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
-	import type { Asset } from '$lib/api';
+	import type { Asset, Player, RankingCategory } from '$lib/api';
+	import RankChip from './shared/RankChip.svelte';
 
 	// It only ever lives in the ? sheet: the help fills the sheet to a fixed
 	// height and the body scrolls internally, so the footer is pinned and blank
@@ -111,11 +112,16 @@
 		return layout[face] ?? [];
 	}
 
-	// Example player's ranks for the Rankings-tab replicas (status = 6 − rank).
-	const exRankStrip: { label: string; rank: number; status: number }[] = [
-		{ label: 'Power', rank: 2, status: 4 },
-		{ label: 'Knowledge', rank: 1, status: 5 },
-		{ label: 'Esteem', rank: 4, status: 2 },
+	// The example player's ranks for the Rankings-tab replica: the real rank chip, in the
+	// colour of seat 1 (the "You" of the example row above).
+	const exPlayers: Player[] = [{
+		id: 1, game_id: 0, account_id: 0, display_name: 'You', joined_at: '',
+		is_facilitator: false, token_color: null, seat_order: 1,
+	}];
+	const exRankStrip: { category: RankingCategory; rank: number }[] = [
+		{ category: 'power', rank: 2 },
+		{ category: 'knowledge', rank: 1 },
+		{ category: 'esteem', rank: 4 },
 	];
 
 	// The four asset types for the Assets-tab reference grid. The glyph comes
@@ -271,18 +277,12 @@
 
 			<figure class="diagram">
 				<div class="rank-strip ex-rankstrip" aria-hidden="true">
-					{#each exRankStrip as t}
-						<div class="rank-cell">
-							<span class="rank-label">{t.label}</span>
-							<div class="rank-pair">
-								<span class="rank-stat"><span class="rank-num">{t.rank}</span><span class="rank-sublabel">Rank</span></span>
-								<span class="rank-stat"><span class="rank-num">{t.status}</span><span class="rank-sublabel">Status</span></span>
-							</div>
-						</div>
+					{#each exRankStrip as t (t.category)}
+						<RankChip players={exPlayers} playerID={1} category={t.category} rank={t.rank} />
 					{/each}
 				</div>
-				<figcaption>At the top of each Retinue, every track shows your Rank (how hard your own actions are)
-					and Status (how hard others find you to target). Rank and Status always mirror each other.</figcaption>
+				<figcaption>At the top of each Retinue, every track shows a rank as a chip: the track's code, then the
+					rank, in the player's colour. Rank 1 is the top.</figcaption>
 			</figure>
 		{/if}
 

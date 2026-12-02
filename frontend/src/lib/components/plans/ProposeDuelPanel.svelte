@@ -87,12 +87,9 @@
 		const r = rankings.find(x => x.category === 'esteem' && x.player_id === playerID);
 		return r?.rank ?? null;
 	}
-	function statusOf(playerID: number | null): number {
-		const r = esteemRank(playerID);
-		if (r == null) return 0;
-		return Math.max(6 - r, 0);
-	}
-	const myMaxStakes = $derived(1 + statusOf(currentPlayerID));
+	// The stake cap is worked out in SetupPhase from this rank. It is null until the rank
+	// has loaded, and the cap is then not drawn at all: never a guessed one.
+	const myEsteemRank = $derived(esteemRank(currentPlayerID));
 
 	// ── Duel-state fetch + live refresh ──────────────────────────────────────
 	let duelState = $state<DuelStateResponse | null>(null);
@@ -203,7 +200,7 @@
 			/>
 		{/if}
 
-		<!-- Until the dice land: the difficulty (the challenged player's esteem status; on a
+		<!-- Until the dice land: the difficulty (the challenged player's esteem, drawn from the hard end; on a
 		     mar it is how many of the loser's stakes change hands, so it is worth knowing
 		     before staking), and what a make and a mar do. -->
 		{#if diceNotYetLanded(plan, ctx) && duelRes.phase !== 'done'}
@@ -225,7 +222,7 @@
 			{@const viewerStakes = ctx.copy ? stakes.filter(s => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase
 				{plan} {duelRes} {players} {assets} {currentPlayerID}
-				{amParticipant} {amPreparer} {amTarget} {myMaxStakes}
+				{amParticipant} {amPreparer} {amTarget} {myEsteemRank}
 				{myStakes} {onPlansChanged} onRefresh={refreshDuelState}
 			/>
 			<!-- The viewer's own blind stake, settled, beside the copy of the duellist still to stake (their

@@ -10,7 +10,7 @@ import StarMark from './shared/StarMark.svelte';
 import ToneMark from './shared/ToneMark.svelte';
 import { seatForColor } from '$lib/playerColor';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
-import type { Asset, Marginalium, Player } from '$lib/api';
+import type { Asset, Marginalium, Player, Ranking } from '$lib/api';
 import { mcSwapStale } from '$lib/mainCharacterSwap';
 
 /*
@@ -519,3 +519,33 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(help.filter((d) => d.selector === '.rank-strip' || d.selector === '.ex-rankstrip' && d.prop.startsWith('border'))).toEqual([]);
 	});
 });
+
+describe('RetinueView: the rank strip is the rank chip, in the sheet\'s player\'s colour', () => {
+	const ranks = [
+		{ id: 1, game_id: 1, category: 'power', player_id: 2, rank: 3 },
+		{ id: 2, game_id: 1, category: 'knowledge', player_id: 2, rank: 2 },
+		{ id: 3, game_id: 1, category: 'esteem', player_id: 2, rank: 3 },
+	] as Ranking[];
+	const strip = (body: string) => body.match(/<section class="rank-strip"[\s\S]*?<\/section>/)?.[0] ?? '';
+
+	it('draws three chips, the track code and the rank, and no Rank or Status beside them', () => {
+		const s = strip(retinue([asset(1)], { rankings: ranks }));
+		expect(s.match(/class="rank-chip[ "]/g)).toHaveLength(3);
+		expect(text(s)).toBe('POW 3 KNO 2 EST 3');
+		expect(s).not.toMatch(/Rank<|Status/);
+	});
+
+	it("is the sheet's player's colour on every sheet, so another player's sheet reads as theirs", () => {
+		// wren (seat 2, peridot) is the sheet; otto (seat 1, lavender) is the viewer.
+		const ownedByViewer = strip(retinue([asset(1)], { rankings: ranks, viewerPlayerId: 2 }));
+		const otherSheet = strip(retinue([asset(1)], { rankings: ranks, viewerPlayerId: 1 }));
+		for (const s of [ownedByViewer, otherSheet]) {
+			expect(s.match(new RegExp(`--rank-chip-color: ${PERIDOT}`, 'gi'))).toHaveLength(3);
+		}
+	});
+
+	it('is absent when the player has no ranks yet', () => {
+		expect(retinue([asset(1)], { rankings: [] })).not.toContain('class="rank-strip"');
+	});
+});
+

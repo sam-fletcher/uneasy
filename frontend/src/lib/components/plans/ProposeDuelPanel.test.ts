@@ -20,11 +20,18 @@ const BYSTANDER = 3;
 const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 const PEERS = [
-	{ id: 11, owner_id: CHALLENGER, asset_type: 'peer', name: 'Ser Ott', is_main_character: true, is_destroyed: false },
-	{ id: 12, owner_id: CHALLENGED, asset_type: 'peer', name: 'Dame Orr', is_main_character: true, is_destroyed: false },
+	{ id: 11, owner_id: CHALLENGER, asset_type: 'peer', name: 'Ser Ott', is_main_character: true, is_destroyed: false, marginalia: [] },
+	{ id: 12, owner_id: CHALLENGED, asset_type: 'peer', name: 'Dame Orr', is_main_character: true, is_destroyed: false, marginalia: [] },
 ];
 
-function renderDuel(opts: { seat: number; phase: 'setup' | 'bouts' | 'roll' | 'done'; peers?: boolean; outcome?: 'make' | 'mar' | null }): string {
+function renderDuel(opts: {
+	seat: number; phase: 'setup' | 'bouts' | 'roll' | 'done'; peers?: boolean; outcome?: 'make' | 'mar' | null;
+	/** The preparer's (the duellist's) esteem rank; null leaves it unloaded. Default 2. */
+	myRank?: number | null;
+	/** The real viewer, when the screen is a watcher's copy of `seat`'s. */
+	viewer?: number;
+}): string {
+	const myRank = opts.myRank === undefined ? 2 : opts.myRank;
 	const plan = {
 		id: 9, plan_type: 'propose_duel', status: 'resolving', preparer_id: CHALLENGER, target_player_id: CHALLENGED,
 		preparation_notes: 'at dawn', resolution_data: JSON.stringify({ duel: { phase: opts.phase, duel_type: 'arms' } }),
@@ -32,8 +39,11 @@ function renderDuel(opts: { seat: number; phase: 'setup' | 'bouts' | 'roll' | 'd
 	const ctx = {
 		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: (opts.peers ? PEERS : []) as never,
 		players: [{ id: CHALLENGER, display_name: 'ravi' }, { id: CHALLENGED, display_name: 'sol' }, { id: BYSTANDER, display_name: 'mei' }] as never,
-		rankings: [{ id: 1, game_id: 1, category: 'esteem', player_id: CHALLENGED, rank: 2 }] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
+		rankings: [
+			{ id: 1, game_id: 1, category: 'esteem', player_id: CHALLENGED, rank: 2 },
+			...(myRank == null ? [] : [{ id: 2, game_id: 1, category: 'esteem', player_id: CHALLENGER, rank: myRank }]),
+		] as never,
+		currentPlayerID: opts.seat, viewerID: opts.viewer, copy: opts.viewer !== undefined, focusPlayerID: null, isFocusPlayer: false,
 		rollActive: false, rollOutcome: opts.outcome ?? null, activeRoll: null,
 		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
@@ -97,5 +107,33 @@ describe('Propose Duel: "What can happen"', () => {
 
 	it('is gone once the dice have landed: the claim step says what each side may take', () => {
 		for (const o of ['make', 'mar'] as const) expect(renderDuel({ seat: BYSTANDER, phase: 'roll', outcome: o })).not.toContain('What can happen');
+	});
+});
+
+describe('Propose Duel: the stake line', () => {
+	// The duellist's own screen says what their rank allows, with the rank chip inline. The cap is
+	// 1 + esteem status (6 − rank), the server's game.MaxStakes; the words are round 20's.
+	const STAKE_LINE = /Your\s+EST\s+2\s+lets you stake up to 5 assets\./;
+
+	it('says the cap with the rank chip inline, on the duellist\'s own screen', () => {
+		const html = renderDuel({ seat: CHALLENGER, phase: 'setup', peers: true });
+		expect(textOf(html)).toMatch(STAKE_LINE);
+		expect(html).toContain('aria-label="ravi, esteem rank 2"');
+		// The picker's own label drops the old parenthetical; no second cap line is drawn.
+		expect(textOf(html)).not.toContain('esteem allows');
+	});
+
+	it('is the same words on a watcher\'s copy of the duellist\'s screen: the chip is the duellist\'s, not the watcher\'s', () => {
+		const html = renderDuel({ seat: CHALLENGER, phase: 'setup', peers: true, viewer: BYSTANDER });
+		expect(textOf(html)).toMatch(STAKE_LINE);
+		expect(html).toContain('aria-label="ravi, esteem rank 2"');
+	});
+
+	it('is absent until the duellist\'s rank has loaded: no cap is drawn the server would refuse', () => {
+		const html = renderDuel({ seat: CHALLENGER, phase: 'setup', peers: true, myRank: null });
+		expect(textOf(html)).not.toMatch(/lets you stake/);
+		expect(textOf(html)).not.toMatch(/Pick 1/);
+		// (The difficulty piece draws the challenged player's chip; the duellist's own chip is what is absent.)
+		expect(html).not.toContain('ravi, esteem rank');
 	});
 });
