@@ -89,6 +89,9 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   await expect(tableTitle(spender)).toContainText('Shake-Up');
   await expectHeading(spender, 'Your move. Spend a token');
+  // A reactor with tokens is told the turn order in rank words: lowest-ranked first (the server
+  // walks rank 5 down to rank 1, ShakeUpTurnOrder).
+  await expect(reactA.getByText('Players take turns in reverse rank, lowest-ranked first.')).toBeVisible();
   // What a reaction costs is said above the choice, and each token moves the cost by one (not a cap of one).
   await expect(spender.getByText(
     'Pick one option. It costs one token. Others may spend tokens of their own before you commit, each raising or lowering the cost by one.',

@@ -84,9 +84,11 @@ test("your retinue: one shut card per asset, the die for 'Leveraged', X/Y, the a
 		await expect(sheet.locator('.sheet-title')).toContainText('Your Retinue');
 
 		// The owner's shape (seat 1: the diamond) sits beside the title, once; the
-		// cards wear none. Your own sheet shows no presence.
+		// cards wear none. The rank strip's three chips carry the shape too, by design
+		// (round 20): they are the one rank mark, so they are counted apart.
 		await expect(sheet.locator('.sheet-title svg[data-shape="diamond"]')).toBeVisible();
-		await expect(sheet.locator('[data-shape]')).toHaveCount(1);
+		await expect(sheet.locator('.rank-strip [data-shape]')).toHaveCount(3);
+		await expect(sheet.locator('[data-shape]:not(.rank-strip [data-shape])')).toHaveCount(1);
 		await expect(sheet.locator('.presence')).toHaveCount(0);
 
 		// One status line: X/Y leveraged assets, orange from 1.
