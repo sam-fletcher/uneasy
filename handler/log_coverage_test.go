@@ -37,6 +37,7 @@ var silentEffects = map[string]bool{
 	"breakAsset":       true,
 	"takeAssetEffect":  true,
 	"breakAssetWrites": true,
+	"takeAssetWrites":  true,
 	"TearMarginalia":   true,
 	"TransferAsset":    true,
 	"DestroyAsset":     true,
@@ -49,6 +50,7 @@ var logCoverageAllowed = map[string]string{
 	"asset_effects.go:breakAsset":                  "primitive: posts asset.destroyed via emitAssetDestruction; the actor line is the caller's",
 	"asset_effects.go:takeAssetEffect":             "primitive: transfers and grants secret visibility; the caller words the post",
 	"asset_effects.go:breakAssetWrites":            "primitive: the rows half of breakAsset; announceBreak posts the destruction, the caller words the actor line",
+	"asset_effects.go:takeAssetWrites":             "primitive: the rows half of takeAssetEffect; the caller words the post",
 	"plan_chronicle_histories.go:chApplyMarEffect": "returns a marEffect whose logLine the callers post after the commit",
 	"plan_spread_rumors_routes.go:takeRumorAsset": "moves the asset only; srCommitTakeConsent posts it with " +
 		"announceRumorTake, after the victim's consent line, so the effect and its post are split on purpose",

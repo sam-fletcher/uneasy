@@ -357,13 +357,25 @@ func materializeDraftPeer(
 func grantSecretsOnTake(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID, assetID, newOwnerID int64,
 ) {
+	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
+	announceSecretGrant(manager, gameID, assetID, newOwnerID)
+}
+
+// grantSecretsOnTakeWrites is grantSecretsOnTake's database half, for a route that
+// takes an asset inside a transaction and announces after the commit.
+func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,
 		PlayerID: newOwnerID,
 	})
+}
+
+// announceSecretGrant broadcasts that a player may now read an asset's secrets (the
+// event carries the ids, never the text).
+func announceSecretGrant(manager *hub.Manager, gameID, assetID, playerID int64) {
 	broadcastEvent(manager, gameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 		AssetID:  assetID,
-		PlayerID: newOwnerID,
+		PlayerID: playerID,
 	})
 }
 
@@ -379,6 +391,19 @@ func takeAssetEffect(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, assetID, oldOwnerID, newOwnerID int64,
 ) (dbgen.Asset, error) {
+	updated, err := takeAssetWrites(ctx, q, assetID, newOwnerID)
+	if err != nil {
+		return dbgen.Asset{}, err
+	}
+	announceTake(manager, gameID, assetID, updated, oldOwnerID, newOwnerID)
+	return updated, nil
+}
+
+// takeAssetWrites is takeAssetEffect's database half: the transfer and the new
+// owner's secret visibility, nothing sent to a client. A route that takes inside a
+// transaction calls this through the transaction's queries and announceTake after
+// the commit.
+func takeAssetWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) (dbgen.Asset, error) {
 	// A destroyed asset is gone from play; it must never change hands. Plans
 	// re-check their targets when they resolve (plan_reaim.go), so reaching this
 	// means a target died mid-resolution — refuse rather than hand over a husk.
@@ -392,13 +417,22 @@ func takeAssetEffect(
 		return dbgen.Asset{}, err
 	}
 	updated, _ := q.GetAssetByID(ctx, assetID)
+	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
+	return updated, nil
+}
+
+// announceTake is takeAssetEffect's other half: asset.taken, then the secret-visibility
+// grant. The grant names assetID, not updated.ID: updated is the zero asset if the
+// re-read after the transfer failed.
+func announceTake(
+	manager *hub.Manager, gameID, assetID int64, updated dbgen.Asset, oldOwnerID, newOwnerID int64,
+) {
 	broadcastEvent(manager, gameID, model.EventAssetTaken, model.AssetTakenPayload{
 		Asset:      updated,
 		OldOwnerID: oldOwnerID,
 		NewOwnerID: newOwnerID,
 	})
-	grantSecretsOnTake(ctx, q, manager, gameID, assetID, newOwnerID)
-	return updated, nil
+	announceSecretGrant(manager, gameID, assetID, newOwnerID)
 }
 
 // assetDestroyedPayload builds the asset.destroyed payload, re-reading the row
