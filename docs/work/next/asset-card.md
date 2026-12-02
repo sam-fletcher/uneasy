@@ -1,7 +1,6 @@
 ---
 title: "One asset card everywhere: the retinue's tiles become the picker's cards"
 order: 98
-after: next/marginalia-mark.md
 ---
 
 **Ruled 2026-12-01** on the private canvas, page `r17`, rows 9–11. Boards: `R17-110-r4-shut` (your retinue,
@@ -39,13 +38,45 @@ everywhere, and a shut card is one row, so a retinue of six fits where two tiles
 **Someone else's retinue:** the same cards with nothing to edit: no add, write, rename or make-main lines, no
 red. The eyes say what you can and can't read.
 
-**Before building, settle** `questions/retinue-card-open-points.md` (where the main-character swap's
-"tap a note to tear" picker goes, the succession crowns, the top of the sheet). A short design session may be
-the way to do that. Related, still open: `questions/pickable-cards-name-colour.md`,
-`questions/reminders-line-on-others-retinue.md`.
+**Settled in round 18** (2026-12-01, private canvas page `r18`; the decisions file has it under the same
+heading, "The retinue as cards (round 18)"):
+
+- **The main-character swap** (`R18-11-A`, `R18-12-A-last`). "☆ Make main character" on a peer opens your
+  current main character's card, scrolled into view (the peer's card shuts), in the card's pick-a-note-to-break
+  mode. Picking a note only selects it. A main button, "Swap main character", commits, with Cancel beside it and
+  a line under it naming the note that tears and saying it can't be undone. When it's the last note, round 13's
+  red warning stays above it ("tearing it destroys them"). Today one tap on a note tears it at once
+  (`confirmMcSwap`); that becomes pick, then commit. Outside the swap window the existing closed message stays.
+- **Succession crowns** stay at the end of the titled note's line in the open card, and in the picker card's
+  notes, as built. Not in the shut row.
+- **The top of the sheet, in order** (`R18-80-A-own`, `R18-81-A-theirs`, `R18-82-A-zero`):
+  1. The title row: the shape and the title, then **on someone else's sheet** the presence dot and words beside
+     the title (wrapping under it when there's no room). **Your own sheet shows no presence.**
+  2. On someone else's sheet, the reminders line, unchanged (a warning when no reminder can reach them).
+  3. One status line: **"⚄ X/Y leveraged assets"** on the left (small capitals, always shown, even at 0/Y),
+     **"Sets next scene"** on the right only while it's true. Y is live assets (not destroyed), so Y − X is the
+     free dice. Grey with a grey die at 0; the leveraged orange from 1.
+  4. The at-risk notice, your own sheet only, reworded: **"Z assets need marginalia. One break could destroy
+     them."** (singular: "1 asset needs marginalia. One break could destroy it.")
+  5. The rank strip, **unboxed**: a divider line above and below instead of the border (it lives in
+     `rankStrip.css`; check its other users before changing the shared rule).
+
+  The open card's red add line keeps its own wording ("Add a marginalia — one break could destroy her").
+
+**Someone else's retinue, unchanged by round 18 otherwise:** the reminders line stays a warning when they can't
+be reached (the owner: a missed reminder can stall the game). The owner-colour split inside pickable cards
+stays as built.
+
+**Boards to build from:** `R18-11-A` (swap), `R18-12-A-last` (last note), `R18-21-B` (crowns on the note line
+only), `R18-80-A-own`, `R18-81-A-theirs`, `R18-82-A-zero` (the top). In `R18-80`–`82` the cards are drawn
+without crowns in the shut row, which is right.
 
 **Verify** at 375px: your retinue shut, one card open, adding and editing a note, renaming, the main-character
-swap, an at-risk asset, a leveraged and a destroyed one; someone else's retinue; the picker card in scene setup,
-in leverage mode (the dice roll) and in break-a-note mode.
+swap (pick, commit, the last-note warning, outside the window), an at-risk asset, a leveraged and a destroyed
+one, 0/Y and X/Y, the focus player's "Sets next scene"; someone else's retinue, waited on (presence beside the
+title, the reminders line under it) and not; the monarch's and a successor's crown in an open card; the picker
+card in scene setup, in leverage mode (the dice roll) and in break-a-note mode. `/api/dev/crown` and
+`/api/dev/tear-marginalia` reach the crown and at-risk states; the seeded game's row state has the swap window
+open at scene setting.
 
-**Suggested model:** Sonnet, after the open points are settled.
+**Suggested model:** Sonnet.
