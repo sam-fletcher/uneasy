@@ -103,7 +103,9 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 
 	// Everyone sees the same starting difficulty, floored by alice's knowledge rank.
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('knowledge rank (2; a lower rank is better) and the number of artifacts invoked (0)')).toBeVisible();
+		await expect(p.locator('.piece')).toHaveAttribute('data-value', '2');
+		await expect(p.locator('.piece')).toHaveAttribute('data-from', 'easy');
+		await expect(p.locator('.piece')).not.toHaveAttribute('data-pushes', /.+/);
 	}
 	// The others see her own screen as a copy (the heading says on whom and for what): the submit
 	// button drawn greyed out, and the scene field not enabled.
@@ -115,10 +117,12 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	await pickArtifact(alice, "alice's artifact");
 	await pickArtifact(alice, "bob's artifact");
 	await pickArtifact(alice, "carol's artifact");
-	await expect(alice.getByText('knowledge rank (2; a lower rank is better) and the number of artifacts invoked (3)')).toBeVisible();
+	await expect(alice.locator('.piece')).toHaveAttribute('data-value', '3');
+	await expect(alice.locator('.piece')).toHaveAttribute('data-pushes', 'artifacts:1');
 	// Two invocations sit under the floor: the difficulty stays at the rank.
 	await pickArtifact(alice, "carol's artifact");
-	await expect(alice.getByText('knowledge rank (2; a lower rank is better) and the number of artifacts invoked (2)')).toBeVisible();
+	await expect(alice.locator('.piece')).toHaveAttribute('data-value', '2');
+	await expect(alice.locator('.piece')).not.toHaveAttribute('data-pushes', /.+/);
 
 	// The submit needs a scene.
 	const cast = alice.getByRole('button', { name: 'Set the scene & gather your dice' });
@@ -139,11 +143,9 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	// interfere), no longer a "starting" one, at the roll's difficulty.
 	await expect(bob.getByText('Invoked artifacts')).toBeVisible();
 	await expect(bob.getByText('Invoke artifacts to shed light on')).toHaveCount(0);
-	await expect(bob.getByText('Starting difficulty')).toHaveCount(0);
 	for (const p of [alice, bob, carol]) {
-		await expect(p.locator('.meter-label', { hasText: /^Difficulty$/ })).toBeVisible();
-		await expect(p.locator('.meter-value')).toHaveText('2');
-		await expect(p.getByText('and the number of artifacts invoked (2)')).toBeVisible();
+		await expect(p.locator('.piece')).toHaveAttribute('data-value', '2');
+		await expect(p.locator('.piece .lab', { hasText: 'Difficulty' })).toBeVisible();
 	}
 	await expectNoHorizontalScroll(bob);
 });
@@ -531,10 +533,11 @@ test('the Buffet words the take-control option as the player whose character it 
 	await expectNoHorizontalScroll(alice);
 });
 
-test('pre-roll: the meter says a lower rank is better, and the scene field says it goes to the chat', async ({ browser }) => {
+test('pre-roll: the piece has no "lower is better" note, and the scene field says it goes to the chat', async ({ browser }) => {
 	const { g } = await resolvingGame(browser, PHONE);
 	const { alice } = await openAll(g);
-	await expect(alice.getByText('a lower rank is better')).toBeVisible();
+	await expect(alice.locator('.piece')).toBeVisible();
+	await expect(alice.locator('.piece')).not.toContainText(/status/i);
 	await expect(alice.getByText('Set the scene (this goes to the chat)')).toBeVisible();
 	await alice.screenshot({ path: 'test-results/chronicle-preroll-375.png', fullPage: true });
 });

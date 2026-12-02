@@ -25,7 +25,7 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 
 	await alice.getByText('Spread Rumors', { exact: true }).click();
 	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();
-	await alice.locator('button', { hasText: "bob's holding" }).getByRole('checkbox').click();
+	await alice.locator('.difficulty-row', { hasText: "bob's holding" }).click();
 
 	const prepare = alice.getByRole('button', { name: 'Prepare Spread Rumors' });
 	// Open and blank: nothing to write yet, so nothing stops her.
