@@ -146,6 +146,13 @@ and copy nothing in from the private folder.
 
 ## 7. Report
 
+**Stop your servers first.** Stop every server you started, by PID, after
+checking its cwd is your worktree (ports are shared). Keep your private
+database: if the review sends the PR back, it still holds the games your
+screenshots used, and restarting the server against it takes seconds.
+Servers left running hold a port another session may pick; two from
+#210's before/after check were still up after it merged.
+
 Your final message mirrors the note, in short: what changed, what was
 verified against your code (and what wasn't), behaviour changes, open
 questions, and the draft PR's URL. Be plain about anything unfinished or
