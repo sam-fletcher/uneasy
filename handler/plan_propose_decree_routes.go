@@ -250,6 +250,12 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		// depose the monarch between seating and the roll. So joining only adds a
 		// member and their one die.
 		pd.SignatoryPlayerIDs = append(pd.SignatoryPlayerIDs, player.ID)
+		// Remember which asset bought the seat, for the council list. The route
+		// takes exactly one (len checked above), so one entry per joiner.
+		pd.CouncilLeverage = append(pd.CouncilLeverage, gamepkg.CouncilLeverage{
+			PlayerID: player.ID,
+			AssetID:  body.AssetIDs[0],
+		})
 
 		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
 			respondInternalErr(w, r, "could not save council data", err)
