@@ -328,8 +328,8 @@ describe('createConnection status: the notice threshold', () => {
 		latestSocket().fail();
 		await vi.advanceTimersByTimeAsync(2000); // retry at 3s fails
 		latestSocket().fail();
-		// Re-arming on each failure would push 'down' out to 3s + 5s. It is due
-		// at 5s from the drop, two seconds from here.
+		// Re-arming on each failure would push 'down' out to 3s + 6s. It is due
+		// at 6s from the drop, three seconds from here.
 		await vi.advanceTimersByTimeAsync(DISCONNECT_NOTICE_DELAY_MS - 3000);
 		expect(statuses).toEqual(['down']);
 		conn.disconnect();
@@ -497,7 +497,7 @@ describe('createConnection retryNow', () => {
 		conn.disconnect();
 	});
 
-	it('resolves when the attempt fails, so "Trying…" does not stick on a dead network', async () => {
+	it('resolves when the attempt fails, so a caller is not left waiting on a dead network', async () => {
 		const { conn } = watched();
 		await openAndSettle();
 		latestSocket().fail();
@@ -519,6 +519,48 @@ describe('createConnection retryNow', () => {
 
 		void conn.retryNow();
 		expect(socketCount()).toBe(before);
+		conn.disconnect();
+	});
+
+	it('opens one socket however many times it is called while an attempt is under way', async () => {
+		// "Try now" is never disabled, so a player on a bad network taps it several
+		// times in a row. Each tap calls retryNow; none after the first may open
+		// another socket or leave one that nothing owns.
+		const { conn } = watched();
+		await openAndSettle();
+		latestSocket().fail();
+		await vi.advanceTimersByTimeAsync(1000);
+		latestSocket().fail(); // waiting 2s for the next attempt
+		const before = socketCount();
+
+		void conn.retryNow(); // pre-empts the pending retry: one new socket
+		void conn.retryNow();
+		void conn.retryNow();
+		expect(socketCount()).toBe(before + 1);
+
+		// The pre-empted timer is gone too: nothing else connects when it was due.
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(socketCount()).toBe(before + 1);
+
+		// Still one attempt once the socket is open and its resync is running.
+		latestSocket().open();
+		void conn.retryNow();
+		expect(socketCount()).toBe(before + 1);
+		conn.disconnect();
+	});
+
+	it('opens one socket when it is called repeatedly on a loop that has died', async () => {
+		const { conn } = watched();
+		await openAndSettle();
+		latestSocket().fail();
+		await vi.advanceTimersByTimeAsync(1000);
+		latestSocket().readyState = FakeWebSocket.CLOSED; // failed without a close event
+		const stuckAt = socketCount();
+
+		void conn.retryNow();
+		void conn.retryNow();
+		void conn.retryNow();
+		expect(socketCount()).toBe(stuckAt + 1);
 		conn.disconnect();
 	});
 
