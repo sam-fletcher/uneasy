@@ -143,7 +143,7 @@
 	--color-bg: var(--neutral-950);             /* the PAGE: the panes, and ink on gold buttons */
 	--color-surface: var(--neutral-875);        /* RAISED: a game piece, a chip, a sheet */
 	--color-surface-2: var(--neutral-750);      /* RAISED TWICE: a control on a raised thing */
-	--color-surface-sunken: var(--neutral-900); /* LEFTOVER: the update banner's tint and the rank strip's fill; see docs/work/next/retire-surface-sunken.md */
+	--color-surface-sunken: var(--neutral-900); /* LEFTOVER: the update banner's tint; see docs/work/next/retire-surface-sunken.md */
 
 	/* ── Borders ───────────────────────────────────────────────────────────
 	   Two box borders: warm for a game piece, neutral for a control, each drawn

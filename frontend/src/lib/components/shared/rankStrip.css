@@ -1,15 +1,18 @@
 /* Shared Power/Knowledge/Esteem rank-strip look: a 3-column grid of
    rank/status pairs. Import this file as a side effect wherever a component
-   needs .rank-strip. */
+   needs .rank-strip.
+
+   It is a line above and a line below, not a box: a box marks a thing you can
+   touch, and the strip is only read (owner, round 18, 2026-12-01). The retinue
+   and Help's example both draw it from this rule, so they cannot drift. */
 
 .rank-strip {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	gap: var(--space-2);
-	background: var(--color-surface-sunken);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-piece);
-	padding: var(--space-2) var(--space-3);
+	border-top: 1px solid var(--color-border);
+	border-bottom: 1px solid var(--color-border);
+	padding: var(--space-3);
 }
 .rank-cell {
 	display: flex;
