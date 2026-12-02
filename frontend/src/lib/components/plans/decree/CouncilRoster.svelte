@@ -4,12 +4,22 @@
 <script lang="ts">
 	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
 	let { ctx, scene }: { ctx: PlanContext; scene: DecreeScene } = $props();
 
 	const players = $derived(ctx.players);
+
+	// The asset a joiner leveraged, if there is one to name. Looked up by id in the table's assets, so it
+	// shows the asset's name now (a rename since the join shows). An asset that is no longer in that list
+	// (destroyed since) leaves the line as it is for a member who leveraged nothing: nothing is named
+	// rather than a "?". Auto-seated members and legacy joiners have no entry at all.
+	function leveragedAssetID(pid: number): number | null {
+		const id = scene.councilAssetByPlayer.get(pid);
+		return id != null && ctx.assets.some(a => a.id === id) ? id : null;
+	}
 </script>
 
 <div class="decree-title-block">
@@ -20,7 +30,7 @@
 		<ul class="council-list">
 			{#each scene.council as pid}
 				<li>
-					<PlayerName {players} id={pid} />{#if pid === scene.signatoryID}{' '}· signatory{/if}
+					<PlayerName {players} id={pid} />{#if pid === scene.signatoryID}{' '}· signatory{/if}{#if leveragedAssetID(pid) != null}{' '}· leveraged <AssetName assets={ctx.assets} id={leveragedAssetID(pid)} />{/if}
 				</li>
 			{/each}
 		</ul>
