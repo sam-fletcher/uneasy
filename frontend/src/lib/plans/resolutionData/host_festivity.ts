@@ -13,6 +13,25 @@ export interface PendingChallenge {
 	notes?: string;
 }
 
+/** The server's answer to one question about a player: a closed option or
+ *  target is `unavailable`, with the line to show beside it. */
+export interface FestivityCheck {
+	unavailable: boolean;
+	reason?: string;
+}
+
+/** The server's per-player answers, keyed by player id. Written on every
+ *  festivity save (server: FestivityAvailability). Absent on a state saved before
+ *  the server sent it: nothing is greyed then, and the server still refuses. */
+export interface FestivityAvailability {
+	/** May this player take "break yourself"? */
+	break_self?: Record<string, FestivityCheck>;
+	/** May this player call a duel (a make)? */
+	challenger?: Record<string, FestivityCheck>;
+	/** May this player be challenged to a duel? */
+	challenge_target?: Record<string, FestivityCheck>;
+}
+
 // Host Festivity has no phases — the event is open while the plan is resolving
 // and ends when the host winds it down. There is no stored guest list either:
 // every player at the table attends, so the guest set is derived from the
@@ -37,6 +56,8 @@ export interface FestivityResolutionData {
 	 *  until a guest claims one, or the event ends and they leave with their
 	 *  introducer (D7). Players see these merged with `centered_asset_ids`. */
 	centered_drafts?: DraftPeer[];
+	/** Which greyed options and duel targets the server closes right now, and why. */
+	availability?: FestivityAvailability;
 }
 
 /** The plan the table is actually playing. Normally the one `resolving` plan —

@@ -555,6 +555,15 @@ func announcePlanResolved(
 		PlanID: plan.ID,
 		Result: eventResult,
 	})
+	// A duel a festivity spawned strips its players, and the festivity sits paused
+	// on it until now: refresh the festivity's answers and clear the pending duel.
+	if plan.PlanType == model.PlanProposeDuel {
+		if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
+			loggerFromContext(ctx).WarnContext(ctx,
+				"could not refresh the festivity a duel resolved inside",
+				"duel_plan_id", plan.ID, "err", err)
+		}
+	}
 	EmitPlanResolved(ctx, q, manager, plan, result)
 }
 

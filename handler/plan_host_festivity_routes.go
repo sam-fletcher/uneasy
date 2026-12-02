@@ -59,7 +59,7 @@ func hfInsistHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		state.UnchosenHostMars = append(state.UnchosenHostMars, player.ID)
 
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save insist", err)
 			return
 		}
@@ -183,43 +183,36 @@ func hfResolveHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// Soft-lock guard for break_self: if the host's main character can absorb
-		// no break at all, there is nothing to land. Settle the debt as a no-op so
-		// the event can still be wound down rather than blocking on the impossible.
-		// A *blank* main character is not that case — the break destroys it
-		// outright (D3) — so it falls through to hfApplyOption below.
-		passed := false
+		// A break_self the host's main character cannot take (none left, or nothing
+		// left to tear) is refused with its reason, so the host picks another mar.
+		// It is never passed: a passed mar would let the host skip one a guest
+		// insisted on. A blank main character is breakable (D3), so it goes ahead.
 		if body.MarOption == gamepkg.FestivityMarBreakSelf {
-			canBreak, herr := hfHostCanBreakSelf(ctx, deps, plan)
+			reason, herr := hfBreakSelfRefusal(ctx, deps.Q, plan.GameID, plan.PreparerID)
 			if herr != nil {
 				respondInternalErr(w, r, "could not inspect host main character", herr)
 				return
 			}
-			if !canBreak {
-				hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-					"%s had nothing left to tear — the insisted break passes.",
-					playerDisplayName(ctx, deps.Q, plan.PreparerID)))
-				passed = true
+			if hfRefuseWith(w, reason) {
+				return
 			}
 		}
 
 		// The host is the actor and supplies the specifics themselves.
-		if !passed {
-			if err := hfApplyOption(ctx, deps, plan, &resData, festivityOptionInput{
-				ActingPlayerID: plan.PreparerID,
-				AuthorID:       player.ID,
-				Choice:         body.MarOption,
-				RumorText:      body.RumorText,
-				AssetID:        body.AssetID,
-				MarginaliaID:   body.MarginaliaID,
-			}); err != nil {
-				respondErr(w, http.StatusBadRequest, err.Error())
-				return
-			}
+		if err := hfApplyOption(ctx, deps, plan, &resData, festivityOptionInput{
+			ActingPlayerID: plan.PreparerID,
+			AuthorID:       player.ID,
+			Choice:         body.MarOption,
+			RumorText:      body.RumorText,
+			AssetID:        body.AssetID,
+			MarginaliaID:   body.MarginaliaID,
+		}); err != nil {
+			respondErr(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		hfSettleHostMar(ctx, deps, plan, state, body.InsisterID, body.MarOption)
 
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save resolved mar", err)
 			return
 		}
@@ -327,7 +320,7 @@ func hfHostChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		state.HostMakesTaken = append(state.HostMakesTaken, body.Choice)
 
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save host make", err)
 			return
 		}
@@ -373,6 +366,10 @@ func hfHostChallengeDuel(
 	}
 	if msg := hfChallengeTermsError(duelType, notes); msg != "" {
 		respondErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	// Both duellists stake, so a challenge with a stakeless side stalls for good.
+	if hfRefuseChallenge(ctx, deps, w, r, plan, plan.PreparerID, targetID) {
 		return
 	}
 	state.HostMakesTaken = append(state.HostMakesTaken, gamepkg.FestivityMakeChallengeDuel)
@@ -452,7 +449,7 @@ func hfOpenChallenge(
 		DuelType:     duelType,
 		Notes:        notes,
 	}
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, *resData); err != nil {
+	if err := saveFestivity(ctx, deps.Q, plan, *resData); err != nil {
 		return err
 	}
 	broadcastEvent(
@@ -472,6 +469,25 @@ func hfOpenChallenge(
 		playerDisplayName(ctx, deps.Q, targetID)))
 	broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 	return nil
+}
+
+// hfSpendChallengeMake records a guest's make as challenge_duel, once. The make
+// is spent when the challenge is issued, whatever the target answers, and an
+// earlier record is left as it is.
+func hfSpendChallengeMake(state *gamepkg.FestivityResolutionData, playerID int64) {
+	ck := strconv.FormatInt(playerID, 10)
+	if state.Outcomes == nil {
+		state.Outcomes = map[string]string{}
+	}
+	if state.GuestMakes == nil {
+		state.GuestMakes = map[string]string{}
+	}
+	if _, already := state.GuestMakes[ck]; already {
+		return
+	}
+	state.Outcomes[ck] = gamepkg.FestivityOutcomeMake
+	state.GuestMakes[ck] = gamepkg.FestivityMakeChallengeDuel
+	state.GuestIOUs = append(state.GuestIOUs, playerID)
 }
 
 // ── challenge-duel ───────────────────────────────────────────────────────────
@@ -565,20 +581,15 @@ func hfChallengeDuelHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, msg)
 			return
 		}
+		// Both duellists stake: refuse a challenger or target with nothing to stake
+		// (a stale picker can send this after the target lost their last peer).
+		if hfRefuseChallenge(ctx, deps, w, r, plan, player.ID, body.TargetPlayerID) {
+			return
+		}
 
 		// Record the challenger's make pick up front: challenge_duel is spent
 		// whether or not the target accepts (per house rule).
-		if state.Outcomes == nil {
-			state.Outcomes = map[string]string{}
-		}
-		if state.GuestMakes == nil {
-			state.GuestMakes = map[string]string{}
-		}
-		if _, already := state.GuestMakes[ck]; !already {
-			state.Outcomes[ck] = gamepkg.FestivityOutcomeMake
-			state.GuestMakes[ck] = gamepkg.FestivityMakeChallengeDuel
-			state.GuestIOUs = append(state.GuestIOUs, player.ID)
-		}
+		hfSpendChallengeMake(state, player.ID)
 		if err := hfOpenChallenge(
 			ctx,
 			deps,
@@ -643,7 +654,7 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 			// Challenger's make is already spent; just clear the challenge.
 			challengerID := pc.ChallengerID
 			state.PendingChallenge = nil
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+			if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 				respondInternalErr(w, r, "could not save decline", err)
 				return
 			}
@@ -721,7 +732,7 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 
 		state.PendingChallenge = nil
 		state.PendingDuelPlanID = &duelPlan.ID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save accept", err)
 			return
 		}

@@ -1,6 +1,7 @@
 import type { Asset, DraftPeer } from '$lib/api';
 import { HOST_SLOT } from '$lib/slotText';
 import { assetName } from '../shared';
+import type { FestivityAvailability } from '$lib/plans/resolutionData/host_festivity';
 
 // Shared make/mar option lists for the festivity sub-components. The
 // guest's own turn shows MAKE_OPTS or MAR_OPTS depending on roll outcome;
@@ -80,7 +81,22 @@ export type FestRes = {
 	centeredAssetIDs: number[];
 	/** Peers introduced at the party, who own no asset row until claimed (D7). */
 	centeredDrafts: DraftPeer[];
+	/** The server's answers for each player; drawn, never worked out here. */
+	availability?: FestivityAvailability;
 };
+
+/** The three questions the server answers per player (FestivityAvailability). */
+export type RefusalKind = 'break_self' | 'challenger' | 'challenge_target';
+
+/** Why the server refuses `playerID` on this question, or null when it stands.
+ *  The client draws this and never works it out: an old tab, with no answer in its
+ *  state, greys nothing, and the server's 409 still refuses the pick. */
+export function refusalOf(fest: FestRes, kind: RefusalKind, playerID: number | null): string | null {
+	if (playerID == null) return null;
+	const check = fest.availability?.[kind]?.[String(playerID)];
+	if (!check?.unavailable) return null;
+	return check.reason || 'not available';
+}
 
 /** Extra makes the host has earned: one for hosting, one per guest who marred
  *  or opted out. They're the host's spoils, counted — not tied to a guest. */

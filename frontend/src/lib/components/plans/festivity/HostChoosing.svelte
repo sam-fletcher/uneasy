@@ -28,7 +28,7 @@
 	import PlayerChips from '../PlayerChips.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
 	import {
-		MAKE_OPTS, challengeReady, earnedHostMakes, centeredPeerCards, centeredPeerPick, isDraftCard,
+		MAKE_OPTS, challengeReady, earnedHostMakes, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf,
 		type FestRes,
 	} from './options';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -76,19 +76,39 @@
 		});
 	});
 
+	// The same for the server's refusals: a make the host can't take, or a target who
+	// now has nothing to stake, is cleared rather than left selected behind a grey chip.
+	$effect(() => {
+		const refusedMake = draft.picked != null && makeRefusal(draft.picked) != null;
+		const refusedTarget = draft.duelTargetID != null
+			&& refusalOf(fest, 'challenge_target', draft.duelTargetID) != null;
+		untrack(() => {
+			if (refusedMake) draft.picked = null;
+			if (refusedTarget) draft.duelTargetID = null;
+		});
+	});
+
 	let hostPickerBusy = $state(false);
 	let hostPickerError = $state('');
 
 	// Whether the picked make has its required sub-input filled in — mirrors the
 	// per-choice checks in submitHostChoice so the button stays disabled (the
 	// server's non-empty validation is the backstop, not the first line).
+	// The server's refusal of a make for the host: a duel needs a stake on each side.
+	function makeRefusal(key: string): string | null {
+		if (key === 'challenge_duel') return refusalOf(fest, 'challenger', plan.preparer_id);
+		return null;
+	}
+
 	const hostChoiceReady = $derived.by(() => {
 		if (!draft.picked) return false;
+		if (makeRefusal(draft.picked) != null) return false;
 		switch (draft.picked) {
 			case 'spread_rumor': return draft.rumor.trim().length > 0;
 			case 'introduce_peer': return draft.peerName.trim().length > 0 && draft.peerMarginalia.trim().length > 0;
 			case 'take_center_peer': return draft.assetID != null;
-			case 'challenge_duel': return challengeReady(draft.duelTargetID, draft.duelPlace);
+			case 'challenge_duel': return challengeReady(draft.duelTargetID, draft.duelPlace)
+				&& refusalOf(fest, 'challenge_target', draft.duelTargetID) == null;
 			default: return true;
 		}
 	});
@@ -153,8 +173,11 @@
 		<FormField label="Take a Make — pick one">
 			<div class="chip-row">
 				{#each MAKE_OPTS as o}
+					{@const refused = makeRefusal(o.key)}
 					<Chip
 						selected={draft.picked === o.key}
+						class={refused != null ? 'unavailable' : undefined}
+						disabled={refused != null}
 						onclick={() => {
 							draft.picked = draft.picked === o.key ? null : o.key;
 							draft.assetID = null;
@@ -163,6 +186,10 @@
 					>{o.label}</Chip>
 				{/each}
 			</div>
+			{#each MAKE_OPTS as o}
+				{@const refused = makeRefusal(o.key)}
+				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
+			{/each}
 		</FormField>
 		{#if draft.picked === 'spread_rumor'}
 			<label class="form-label">
@@ -193,8 +220,15 @@
 				<PlayerChips
 					players={duelTargets}
 					isActive={(p) => draft.duelTargetID === p.id}
+					isDisabled={(p) => refusalOf(fest, 'challenge_target', p.id) != null}
 					onSelect={(p) => (draft.duelTargetID = draft.duelTargetID === p.id ? null : p.id)}
 				/>
+				{#each duelTargets as p (p.id)}
+					{@const refused = refusalOf(fest, 'challenge_target', p.id)}
+					{#if refused != null}
+						<p class="choices-note muted"><PlayerName {players} id={p.id} /> — {refused}.</p>
+					{/if}
+				{/each}
 				{#if draft.duelTargetID != null && fest.acceptDuels.includes(draft.duelTargetID)}
 					<p class="choices-note muted">
 						This challenge must be accepted.

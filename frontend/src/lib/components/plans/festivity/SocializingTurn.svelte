@@ -5,6 +5,7 @@
   /guest-choice (the festivity then surfaces a ChallengeBanner).
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import Chip from '$lib/components/shared/Chip.svelte';
@@ -18,7 +19,7 @@
 	import { breakableAssets } from '../shared';
 	import { destructionWarning } from '$lib/assetRisk';
 	import {
-		MAKE_OPTS, MAR_OPTS, challengeReady, centeredPeerCards, centeredPeerPick, isDraftCard, type FestRes,
+		MAKE_OPTS, MAR_OPTS, challengeReady, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf, type FestRes,
 	} from './options';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -105,14 +106,37 @@
 		fest.guests.filter(id => id !== currentPlayerID),
 	);
 
+	// The server's refusal of an option for this player, or null when it stands.
+	// Only "break yourself" and a challenge can be refused.
+	function optionRefusal(key: string): string | null {
+		if (key === 'break_self') return refusalOf(fest, 'break_self', currentPlayerID);
+		if (key === 'challenge_duel') return refusalOf(fest, 'challenger', currentPlayerID);
+		return null;
+	}
+
+	// A pick the server now refuses (a break with no main character left, a duel
+	// that is no longer possible, a target with nothing to stake) is cleared rather
+	// than left selected behind a grey chip. Writes only when stale.
+	$effect(() => {
+		const refusedChoice = pickedChoice != null && optionRefusal(pickedChoice) != null;
+		const refusedTarget = pickedDuelTargetID != null
+			&& refusalOf(fest, 'challenge_target', pickedDuelTargetID) != null;
+		untrack(() => {
+			if (refusedChoice) pickedChoice = null;
+			if (refusedTarget) pickedDuelTargetID = null;
+		});
+	});
+
 	// Whether the picked option has all its required sub-input filled in.
 	// Mirrors the per-choice checks in submitMyChoice so the Submit button
 	// stays disabled until the work is done.
 	const choiceReady = $derived.by(() => {
 		if (!pickedChoice) return false;
+		if (optionRefusal(pickedChoice) != null) return false;
 		switch (pickedChoice) {
 			case 'challenge_duel':
-				return challengeReady(pickedDuelTargetID, pickedDuelPlace);
+				return challengeReady(pickedDuelTargetID, pickedDuelPlace)
+					&& refusalOf(fest, 'challenge_target', pickedDuelTargetID) == null;
 			case 'introduce_peer':
 				return peerName.trim().length > 0 && peerMarginalia.trim().length > 0;
 			case 'spread_rumor':
@@ -251,8 +275,11 @@
 		<FormField label="Pick one option">
 			<div class="chip-row">
 				{#each opts as o}
+					{@const refused = optionRefusal(o.key)}
 					<Chip
 						selected={pickedChoice === o.key}
+						class={refused != null ? 'unavailable' : undefined}
+						disabled={refused != null}
 						onclick={() => {
 							pickedChoice = pickedChoice === o.key ? null : o.key;
 							pickedAssetID = null;
@@ -262,6 +289,10 @@
 					>{o.label}</Chip>
 				{/each}
 			</div>
+			{#each opts as o}
+				{@const refused = optionRefusal(o.key)}
+				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
+			{/each}
 		</FormField>
 
 		{#if pickedChoice === 'spread_rumor' || pickedChoice === 'rumor_about_you'}
@@ -321,8 +352,15 @@
 				<PlayerChips
 					players={duelTargetPlayers}
 					isActive={(p) => pickedDuelTargetID === p.id}
+					isDisabled={(p) => refusalOf(fest, 'challenge_target', p.id) != null}
 					onSelect={(p) => (pickedDuelTargetID = pickedDuelTargetID === p.id ? null : p.id)}
 				/>
+				{#each duelTargetPlayers as p (p.id)}
+					{@const refused = refusalOf(fest, 'challenge_target', p.id)}
+					{#if refused != null}
+						<p class="choices-note muted"><PlayerName {players} id={p.id} /> — {refused}.</p>
+					{/if}
+				{/each}
 				{#if pickedDuelTargetID != null && fest.acceptDuels.includes(pickedDuelTargetID)}
 					<p class="choices-note muted">
 						This challenge must be accepted.

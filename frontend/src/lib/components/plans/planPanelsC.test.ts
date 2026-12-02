@@ -657,7 +657,7 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		hostMarDraft.picked = picked;
 		return plain(strip(render(HostPendingMar, {
 			props: {
-				plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB],
+				plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB], breakRefusal: null,
 				blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
 			},
 		}).body));
@@ -682,7 +682,7 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 			hostMarDraft.picked = picked;
 			return strip(render(HostPendingMar, {
 				props: {
-					plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB],
+					plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB], breakRefusal: null,
 					blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
 				},
 			}).body);
@@ -717,7 +717,7 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 			hostMarDraft.picked = picked;
 			return strip(render(HostPendingMar, {
 				props: {
-					plan: hostPlan, players, assets: [], amHost: false, unchosenHostMars: [BOB],
+					plan: hostPlan, players, assets: [], amHost: false, unchosenHostMars: [BOB], breakRefusal: null,
 					blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
 				},
 			}).body);

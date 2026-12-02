@@ -44,7 +44,7 @@
 	import HostPendingMar from './festivity/HostPendingMar.svelte';
 	import {
 		festivityEndable, earnedHostMakes, centeredPeerNames, type FestRes,
-		MAKE_OPTS, MAR_OPTS, MAKE_ALWAYS, MAR_ALWAYS, OPT_OUT_EFFECT,
+		MAKE_OPTS, MAR_OPTS, MAKE_ALWAYS, MAR_ALWAYS, OPT_OUT_EFFECT, refusalOf,
 	} from './festivity/options';
 
 	// Tabs for the shared read-only buffet reference (make / mar / opt-out).
@@ -89,6 +89,7 @@
 			pendingChallenge: f.pending_challenge ?? null,
 			centeredAssetIDs: f.centered_asset_ids ?? [],
 			centeredDrafts: f.centered_drafts ?? [],
+			availability: f.availability,
 		};
 	});
 	// Peers waiting in the centre — introduced drafts and disagreement peers
@@ -241,6 +242,7 @@
 		<HostPendingMar
 			plan={plan!} {players} {assets} amHost={m.isHost} blockedByOtherRoll={m.blocked} {activeRollerID}
 			unchosenHostMars={fest.unchosenHostMars}
+			breakRefusal={refusalOf(fest, 'break_self', plan?.preparer_id ?? null)}
 			{onPlansChanged}
 		/>
 	{/if}

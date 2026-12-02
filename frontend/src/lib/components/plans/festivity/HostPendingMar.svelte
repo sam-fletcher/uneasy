@@ -36,7 +36,7 @@
 	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
-	let { plan, players, assets, amHost, unchosenHostMars, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
+	let { plan, players, assets, amHost, unchosenHostMars, breakRefusal, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
@@ -45,6 +45,8 @@
 		amHost: boolean;
 		/** Guests whose insistence the host hasn't answered yet, oldest first. */
 		unchosenHostMars: number[];
+		/** Why the server refuses "break yourself" for the host right now, or null. */
+		breakRefusal: string | null;
 		/** True while a guest's roll-and-choice is in progress: the server refuses a
 		 *  settlement until it concludes, so the picker waits too. */
 		blockedByOtherRoll: boolean;
@@ -71,12 +73,12 @@
 		untrack(() => draft.begin(planID, insister));
 	});
 
-	// break_self target: the host's main character, if a break can land on it —
-	// an intact marginalia to tear, or a blank MC the break destroys outright.
+	// break_self target: the host's main character's marginalia to tear, or a blank
+	// MC the break destroys outright. Whether a break can land at all is the
+	// server's answer (breakRefusal), not worked out here.
 	const hostMC = $derived(
 		breakableAssets(assets.filter(a => a.owner_id === plan.preparer_id && a.is_main_character)),
 	);
-	const canBreak = $derived(hostMC.length > 0);
 	const breakWarn = $derived(destructionWarning(hostMC[0]));
 
 	// disagreement target: one of the host's own peers — never the main character,
@@ -86,11 +88,14 @@
 			a.owner_id === plan.preparer_id && a.asset_type === 'peer'
 			&& !a.is_main_character && !a.is_destroyed),
 	);
-	// An option the host can't carry out is shown but locked, with the reason.
-	const lockReason = (key: string): string | undefined =>
-		key === 'disagreement' && hostPeers.length === 0
+	// An option the host can't carry out is shown but locked, with the reason. Break
+	// yourself takes the server's reason as it is (it names no one).
+	const lockReason = (key: string): string | undefined => {
+		if (key === 'break_self') return breakRefusal ?? undefined;
+		return key === 'disagreement' && hostPeers.length === 0
 			? (amHost ? 'You have no peers' : `${HOST_SLOT} has no peers`)
 			: undefined;
+	};
 
 	// The draft outlives a duel, and a duel can change the board under it: the peer
 	// picked may have been taken or lost, the marginalia torn. Drop a pick that no
@@ -116,7 +121,7 @@
 		switch (draft.picked) {
 			case 'rumor_about_you': return draft.rumor.trim().length > 0;
 			case 'disagreement': return draft.assetID != null;
-			case 'break_self': return !canBreak || draft.marginaliaID != null;
+			case 'break_self': return breakRefusal == null && draft.marginaliaID != null;
 			case 'accept_duels': return true;
 			default: return false;
 		}
@@ -132,8 +137,6 @@
 				insister_id: insisterID,
 			};
 			if (picked === 'rumor_about_you') body.rumor_text = draft.rumor.trim();
-			// For break_self with nothing left to tear, the server settles it as a
-			// no-op; the placeholder id is ignored in that case.
 			if (picked === 'break_self') body.marginalia_id = draft.marginaliaID ?? 0;
 			if (picked === 'disagreement') body.asset_id = draft.assetID!;
 			await resolveHostMar(plan.id, body);
@@ -200,23 +203,17 @@
 					{@render subject()} must accept any duel challenge for the rest of the event.
 				</p>
 			{:else if draft.picked === 'break_self'}
-				{#if canBreak}
-					<CardPicker
-						label="Marginalia to tear"
-						items={hostMC}
-						{players}
-						emptyMessage={nothingToBreak}
-						marginaliaMode
-						selectedMarginaliaID={draft.marginaliaID}
-						selectedAssetID={hostMC[0]?.id ?? null}
-						onSelectMarginalia={(mID) => (draft.marginaliaID = mID)}
-					/>
-					{#if breakWarn}<Notice tone="warning">{breakWarn}</Notice>{/if}
-				{:else}
-					<p class="choices-note muted">
-						{@render subject()} {amHost ? 'have' : 'has'} nothing left to tear — pass the break.
-					</p>
-				{/if}
+				<CardPicker
+					label="Marginalia to tear"
+					items={hostMC}
+					{players}
+					emptyMessage={nothingToBreak}
+					marginaliaMode
+					selectedMarginaliaID={draft.marginaliaID}
+					selectedAssetID={hostMC[0]?.id ?? null}
+					onSelectMarginalia={(mID) => (draft.marginaliaID = mID)}
+				/>
+				{#if breakWarn}<Notice tone="warning">{breakWarn}</Notice>{/if}
 			{:else if draft.picked === 'disagreement'}
 				<CardPicker
 					label="Peer to set in the center"
@@ -232,9 +229,7 @@
 			{#if error}<ErrorText message={error} variant="panel" />{/if}
 			{#if draft.picked}
 				<button class="action-btn primary" onclick={submit} disabled={busy || !ready}>
-					{busy ? '…'
-					: draft.picked === 'break_self' && !canBreak ? 'Pass the break'
-					: 'Take this Mar'}
+					{busy ? '…' : 'Take this Mar'}
 				</button>
 			{/if}
 		{/if}

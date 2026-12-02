@@ -207,6 +207,18 @@ describe('Host Festivity, who drives the host\'s steps', () => {
 		expect(t).toContain('Your extra Makes');
 		expect(t).toContain('Ending now forfeits your 1 unclaimed Make');
 	});
+
+	it('reads the host\'s duel refusal to a stand-in as the host\'s, never "you" about the preparer', () => {
+		const t = panel(HostFestivityPanel, 'host_festivity', {
+			festivity: {
+				outcomes: { [SEAT.preparer]: 'host' },
+				availability: {
+					challenger: { [SEAT.preparer]: { unavailable: true, reason: 'Nothing to stake, so no duel can be called' } },
+				},
+			},
+		}, SEAT.standIn, { demand: true });
+		expect(t).toContain('Propose a duel — Nothing to stake, so no duel can be called.');
+	});
 });
 
 describe('Clandestinely Liaise, who receives the gift', () => {
