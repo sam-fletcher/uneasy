@@ -31,6 +31,7 @@
 		type Account,
 	} from '$lib/api';
 	import { createConnection, type WSMessage } from '$lib/ws';
+	import { clearConnection, publishConnection, setConnectionDown } from '$lib/connectionStatus.svelte';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '$lib/pageCache';
 	import { logBoundaryError } from '$lib/boundaryError';
 	import { reportRenderCrash } from '$lib/renderCrash';
@@ -54,7 +55,6 @@
 	import PublicRecord from '$lib/components/PublicRecord.svelte';
 	import TableTitleBar from '$lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '$lib/components/table/PlayerRow.svelte';
-	import ConnectionNotice from '$lib/components/table/ConnectionNotice.svelte';
 	import ShellColumn from '$lib/components/table/ShellColumn.svelte';
 	import PaneName from '$lib/components/table/PaneName.svelte';
 	import PaneTabs from '$lib/components/table/PaneTabs.svelte';
@@ -573,24 +573,11 @@
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
 	let disconnect: (() => void) | null = null;
-	let retryConnectionNow: (() => Promise<void>) | null = null;
 
-	// True while ws.ts says the live connection has been down long enough to
-	// matter (it waits out short blips itself, so this never flickers). The
-	// board on screen is the last one we had until it clears, and it clears only
-	// after the reconnect's resync (loadGameState, below) has replaced it.
-	let connectionDown = $state(false);
-	// A "Try now" the player pressed is still in flight.
-	let tryingConnection = $state(false);
-
-	async function tryConnectionNow() {
-		tryingConnection = true;
-		try {
-			await retryConnectionNow?.();
-		} finally {
-			tryingConnection = false;
-		}
-	}
+	// Whether the connection is down is not drawn here: the strip lives at the
+	// very top of the screen, in +layout.svelte, and reads it from
+	// $lib/connectionStatus. This page publishes into it (onStatus and the retry,
+	// in onMount) and clears it in onDestroy.
 
 	// Reactive context handed to the extracted WS dispatcher (ws-handlers.ts).
 	// Each accessor is backed by a $state rune above, so the dispatcher's
@@ -932,11 +919,11 @@
 			// front of every table load.
 			mePromise = getMe();
 			const conn = createConnection(gameID, handleWSMessage, loadGameState, {
-				onStatus: (status) => (connectionDown = status === 'down'),
+				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: rereadSeenMarkers,
 			});
 			disconnect = conn.disconnect;
-			retryConnectionNow = conn.retryNow;
+			publishConnection(() => void conn.retryNow());
 
 			me = await mePromise;
 			if (!me) {
@@ -998,6 +985,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
 	});
 
@@ -1100,13 +1088,6 @@
 		{atRiskByPlayer}
 		onSelect={(playerID) => (retinueOpenForPlayer = playerID)}
 	/>
-
-	<!-- Across the whole frame, above all three panes: a dropped connection is
-	     about the table, not one pane, and the board below looks fine while it
-	     is stale. -->
-	{#if connectionDown}
-		<ConnectionNotice trying={tryingConnection} onTry={tryConnectionNow} />
-	{/if}
 
 	{#if loadError}
 		<ErrorText message={loadError} extra="error" />

@@ -295,16 +295,14 @@ export const FOREGROUND_MIN_GAP_MS = 2_000;
  *  at about 1s and 3s. A reconnect on this schedule isn't instant: the
  *  handshake and the resync (several requests, ~0.4s each against production)
  *  take 1–2s after the retry fires. A recovery on the first retry therefore
- *  lands at about 2–3s, comfortably inside five seconds, which covers a server
- *  restart, a wifi handoff, and the page waking from a lock screen (which
- *  reconnects at once). A recovery on the *second* retry lands at about
- *  4–5s, right at the edge: on production it can still show the notice for a
- *  moment. Whether to move the edge out to 6s is the owner's call
- *  (docs/work/questions/connection-notice-look.md). A drop that survives two
- *  retries is not a blip, and the notice then stays up until a later retry
- *  (7s, 15s…) or the player's "Try now" brings the table back. It is short
- *  next to what it guards against, a board that has been wrong for hours. */
-export const DISCONNECT_NOTICE_DELAY_MS = 5_000;
+ *  lands at about 2–3s, which covers a server restart, a wifi handoff, and the
+ *  page waking from a lock screen (which reconnects at once). A recovery on the
+ *  *second* retry lands at about 4–5s: at a 5s edge the warning could flash and
+ *  vanish, so the owner ruled the edge out to 6s (design round 19). A drop that
+ *  survives two retries is not a blip, and the notice then stays up until a
+ *  later retry (7s, 15s…) or the player's "Try now" brings the table back. It is
+ *  short next to what it guards against, a board that has been wrong for hours. */
+export const DISCONNECT_NOTICE_DELAY_MS = 6_000;
 
 /** How long a connection may be silent before the page gives up on it. The
  *  server sends a heartbeat every 30s (hub.heartbeatInterval), so a healthy
@@ -520,9 +518,14 @@ export function createConnection(
 	// stays free to change on its own.
 	//
 	// Resolves once that attempt has settled: the table is live again, or the
-	// attempt failed (or was already in flight and failed), so the button can
-	// show "Trying…" for exactly that long instead of looking dead when the
-	// network is still down. Resolves at once if the table is already live.
+	// attempt failed (or was already in flight and failed). Resolves at once if
+	// the table is already live.
+	//
+	// Safe to call as often as a thumb can tap: the button is never disabled, so
+	// several taps in a row each land here. Only the first starts an attempt;
+	// from then on `ws` is CONNECTING (or OPEN, mid-resync) with no retry
+	// pending, so none of the branches below connects again, and the later calls
+	// just wait on the same attempt. (ws.test.ts pins it.)
 	function retryNow(): Promise<void> {
 		if (stopped || live) return Promise.resolve();
 		const settled = new Promise<void>((resolve) => attemptWaiters.push(resolve));
@@ -535,8 +538,8 @@ export function createConnection(
 		// is a loop that has died: the loop only continues from onclose, and a
 		// socket the browser failed without ever firing `close` (a connection
 		// blocked outright, say) never reaches it. Left alone, "Try now" would
-		// wait for an event that is not coming and read "Trying…" forever, so
-		// the button restarts the loop. (CLOSING is not that: its close event is
+		// wait for an event that is not coming, and the table would stay down
+		// however many times it was pressed, so the button restarts the loop. (CLOSING is not that: its close event is
 		// still due, and will schedule the retry itself.)
 		const loopDied = retryTimer === null && ws !== null && ws.readyState === WebSocket.CLOSED;
 		if (retryTimer !== null || loopDied) {

@@ -59,7 +59,6 @@
 
 	/* neutral — cool greys: chrome, the elevation ladder, plain text */
 	--neutral-950: #1a1a1a;   /* the page */
-	--neutral-900: #1e1e1e;
 	--neutral-875: #242424;   /* raised: a piece, a chip, a sheet */
 	--neutral-800: #2a2a2a;   /* the quietest rule; was raised-twice */
 	--neutral-750: #2e2e2e;   /* raised twice: a control on a raised thing */
@@ -143,7 +142,6 @@
 	--color-bg: var(--neutral-950);             /* the PAGE: the panes, and ink on gold buttons */
 	--color-surface: var(--neutral-875);        /* RAISED: a game piece, a chip, a sheet */
 	--color-surface-2: var(--neutral-750);      /* RAISED TWICE: a control on a raised thing */
-	--color-surface-sunken: var(--neutral-900); /* LEFTOVER: the update banner's tint; see docs/work/next/retire-surface-sunken.md */
 
 	/* ── Borders ───────────────────────────────────────────────────────────
 	   Two box borders: warm for a game piece, neutral for a control, each drawn

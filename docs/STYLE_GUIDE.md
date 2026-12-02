@@ -55,9 +55,7 @@ a phone in daylight.
 | **raised twice** | `--color-surface-2` | a control standing on a raised thing (an input inside a sheet, say) |
 
 The names predate the ladder; they were kept so no component had to change
-when the values did. One more token, `--color-surface-sunken`, is left over: it
-is the update banner's tint, and goes once the owner
-rules on the banner's tint (`docs/work/questions/update-banner-tint.md`). The page is a dark neutral grey rather than black, since
+when the values did. The page is a dark neutral grey rather than black, since
 light type on pure black looks smeared while a phone scrolls. Fills stay
 neutral: the warmth in the palette comes from the text, the golds and the
 borders of game pieces. And a fill says something about a *control* (its
@@ -762,7 +760,7 @@ Reuse before writing new CSS — these live in
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
-| `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down, between the player row and the panes), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
+| `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down; drawn at the very top of the screen by `+layout.svelte`, not inside the page), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
 | `LogMark.svelte`† | the house SVG marks (14 chat-log families + `chat`, `clock`, `war`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
 
 † `LogMark.svelte` lives in `components/`, not `shared/` — the name
@@ -878,16 +876,18 @@ more; `/dev/styleguide` shows every state.
   danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer
   draws them (Help's replica still does). See the "Game pieces" section of `/dev/styleguide`.
 - **Notices** (`Notice.svelte`). A mark and coloured text, like a log line. A
-  notice sits inside a step, so it is a group and gets no box or tint. Pass a
-  house mark of the noun as `mark` when one fits better than the tone's default.
-  The update banner is the one place that keeps a tinted background, since it is
-  app chrome rather than game content. The one notice that is not inside a step
-  is the **connection notice** (`table/ConnectionNotice.svelte`): a warning
-  `Notice` with a "Try now" button, shown across the table's frame while the live
-  connection is down, because a dropped connection is about the whole table and
-  the board looks fine while it is stale. It is untinted like every other notice;
-  whether it should take the banner's tint is an open question
-  (`docs/work/questions/connection-notice-look.md`).
+  notice inside the game sits inside a step, so it is a group and gets no box or
+  tint. Pass a house mark of the noun as `mark` when one fits better than the
+  tone's default. The two strips about the app, not the game, are the exception:
+  they stand on the raised grey (`--color-surface`, "raised" meaning the layer
+  above the panes), at the very top of the screen, in `+layout.svelte`. The
+  **connection warning** (`table/ConnectionNotice.svelte`) comes first: a warning
+  `Notice` with a "Try now" button, shown while the table's live connection is
+  down. It is at the top because a dropped connection is about the whole app
+  rather than one pane, and under the player row it implied the chips were still
+  live. "Try now" is always live (no "Trying…" state): "Reconnecting…" already
+  says an attempt is running. The **update banner** (`UpdateBanner.svelte`) is
+  under it. A 1px `--color-border` line separates the two and closes the last.
 - **Sheets** (`RetinueSheet.svelte`, `modalShell.css`). A raised surface, rounded
   on its top corners, with a scrim and a soft shadow: the one layer that floats
   above the panes, so the only thing that casts a shadow. A 44px close button,
@@ -1204,8 +1204,8 @@ rule here applies the recipes above to a screen that has no game in it.
   the text tokens. The Public Record diagram in Help is drawn 1:1 for that reason.
 - **The landing title is the one `--text-display` user.** Its small word is half
   that size, written as `calc(var(--text-display) * 0.5)`, which the guard accepts.
-- **The update banner keeps its tint,** the one tinted strip in the app. Its
-  token is the sunken surface, pending the question in `docs/work/questions/`.
+- **The two strips about the app stand on the raised grey.** The connection
+  warning and the update banner both take `--color-surface` (see "Notices").
 
 ### The lobby, the Shake-Up, the ending vote and the end
 
