@@ -5,7 +5,8 @@ import { E2E } from './baseUrl';
 
 // The table says so when its live connection drops, and takes the notice away
 // when the board is current again (docs: ws.ts "Telling the player the table
-// has gone quiet"; the strip is table/ConnectionNotice.svelte).
+// has gone quiet"; the strip is table/ConnectionNotice.svelte, drawn at the very
+// top of the screen by routes/+layout.svelte from lib/connectionStatus).
 //
 // HOW THE SOCKET IS CUT. Playwright's `context.setOffline(true)` does not do it:
 // against this app, Chromium fired no `close` on the open WebSocket for 8s after
@@ -24,7 +25,7 @@ import { E2E } from './baseUrl';
 //     and so is not a failure ws.ts's retry loop ever sees.
 //
 // ws.ts itself, the page, and the real server are all untouched; only where the
-// socket points changes. The notice has a 5s threshold, so these specs take a
+// socket points changes. The notice has a 6s threshold, so these specs take a
 // few real seconds each.
 
 const track = cleanupGameAfterEach();
@@ -125,8 +126,8 @@ test('a drop that lasts shows the notice; coming back clears it with the board c
 	await page.waitForTimeout(2000);
 	await expect(notice(page)).toHaveCount(0);
 
-	// Past the 5s threshold it is there, in words, with the way to act.
-	await expect(notice(page)).toBeVisible({ timeout: 8000 });
+	// Past the 6s threshold it is there, in words, with the way to act.
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
 	await expect(notice(page)).toContainText("This table isn't updating");
 	await expect(page.getByRole('button', { name: 'Try now' })).toBeVisible();
 
@@ -158,9 +159,9 @@ test('a blip that heals inside the threshold never shows the notice', async ({ b
 	await expect.poll(() => openSockets(page), { timeout: 5000 }).toBe(1);
 
 	// Wait out the whole threshold and then some. If reconnecting did not cancel
-	// the drop's timer, the notice would turn up at 5s for a connection that is
+	// the drop's timer, the notice would turn up at 6s for a connection that is
 	// fine.
-	await page.waitForTimeout(6500);
+	await page.waitForTimeout(7500);
 	await expect(notice(page)).toHaveCount(0);
 	await expect(tableTitle(page)).toHaveText('Row 1');
 });
@@ -169,15 +170,17 @@ test('"Try now" retries at once and clears the notice when the connection is bac
 	const { page, alice, gameID } = await setUp(browser);
 
 	await cut(page);
-	await expect(notice(page)).toBeVisible({ timeout: 8000 });
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
 	const tryNow = page.getByRole('button', { name: 'Try now' });
 
-	// Still unreachable: the attempt fails, the strip stays, and the button is
-	// usable again. (A dead port fails in milliseconds, too fast to catch the
-	// "Trying…" label here; connectionNotice.render.test.ts pins that state.)
+	// Still unreachable: the attempt fails and the strip stays. The button never
+	// changes: no "Trying…" label, no aria-disabled, whether or not an attempt is
+	// in flight.
 	await tryNow.click();
 	await expect(notice(page)).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Try now' })).toBeVisible();
+	await expect(tryNow).toBeVisible();
+	await expect(tryNow).not.toHaveAttribute('aria-disabled', /.*/);
+	await expect(page.getByRole('button', { name: 'Trying…' })).toHaveCount(0);
 
 	// Reachable again, and the next retry could be many seconds off (the backoff
 	// has grown): the button does not wait for it.
@@ -186,6 +189,26 @@ test('"Try now" retries at once and clears the notice when the connection is bac
 	await page.getByRole('button', { name: 'Try now' }).click();
 	await expect(notice(page)).toHaveCount(0, { timeout: 4000 });
 	await expect(tableTitle(page)).toHaveText('Row 2');
+});
+
+test('tapping "Try now" repeatedly leaves one socket, not several', async ({ browser }) => {
+	// The button is never disabled, so a player on a bad network taps it again
+	// and again. Each tap reaches ws.ts's retryNow; only the first may start an
+	// attempt.
+	const { page } = await setUp(browser);
+	await cut(page);
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
+
+	await restore(page);
+	const tryNow = page.getByRole('button', { name: 'Try now' });
+	// Fast taps, in one task, so the later ones land while the first attempt is
+	// still connecting or resyncing (the button may vanish under the last).
+	await tryNow.evaluate((el) => {
+		for (let i = 0; i < 5; i++) (el as HTMLButtonElement).click();
+	});
+	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
+	await page.waitForTimeout(1000);
+	expect(await openSockets(page), 'one live socket').toBe(1);
 });
 
 test('a reconnect whose fetch fails keeps the notice up, and clears it when a fetch lands', async ({ browser }) => {
@@ -204,7 +227,7 @@ test('a reconnect whose fetch fails keeps the notice up, and clears it when a fe
 	});
 
 	await cut(page);
-	await expect(notice(page)).toBeVisible({ timeout: 8000 });
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
 	const res = await alice.request.post('/api/dev/advance-row', {
 		data: { game_id: gameID, advance_to: 2 },
 	});
@@ -224,11 +247,25 @@ test('a reconnect whose fetch fails keeps the notice up, and clears it when a fe
 	await expect(tableTitle(page)).toHaveText('Row 2');
 });
 
-test('at 375px the notice and its 44px button fit the frame without scrolling sideways', async ({ browser }) => {
+/** Move inside the app the way a link does (SvelteKit takes the click over), so
+ *  the page is not reloaded and the layout's state survives, as it does for a
+ *  player. */
+async function clientNavigate(page: Page, href: string) {
+	await page.evaluate((to) => {
+		const a = document.createElement('a');
+		a.href = to;
+		a.id = '__client-nav';
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	}, href);
+}
+
+test('at 375px the notice sits at the very top, on the raised grey, and its 44px button fits', async ({ browser }) => {
 	const { page } = await setUp(browser, 375);
 
 	await cut(page);
-	await expect(notice(page)).toBeVisible({ timeout: 8000 });
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
 
 	const button = page.getByRole('button', { name: 'Try now' });
 	const box = await button.boundingBox();
@@ -241,9 +278,76 @@ test('at 375px the notice and its 44px button fit the frame without scrolling si
 	);
 	expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(0);
 
-	// The notice sits above the panes, below the player row: it does not cover
-	// the table, it moves it down.
-	const noticeBox = await notice(page).boundingBox();
+	// The very top of the screen: nothing above it, and the whole table (title
+	// bar, player row, panes) below it, so it can't be read as the chips' own.
+	const strip = page.locator('.connection-notice');
+	const stripBox = await strip.boundingBox();
+	expect(stripBox!.y, 'flush with the top of the screen').toBe(0);
 	const panes = await page.locator('.panes').boundingBox();
-	expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(panes!.y);
+	expect(stripBox!.y + stripBox!.height).toBeLessThanOrEqual(panes!.y);
+	const title = await tableTitle(page).boundingBox();
+	expect(stripBox!.y + stripBox!.height, 'above the title bar').toBeLessThanOrEqual(title!.y);
+
+	// The raised grey, with its line under it.
+	const look = await strip.evaluate((el) => {
+		const cs = getComputedStyle(el);
+		const raised = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim();
+		const probe = document.createElement('div');
+		probe.style.background = raised;
+		document.body.appendChild(probe);
+		const raisedRGB = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return { bg: cs.backgroundColor, raisedRGB, line: cs.borderBottomWidth };
+	});
+	expect(look.bg).toBe(look.raisedRGB);
+	expect(look.line).toBe('1px');
+
+	// The whole frame fits the viewport with the strip in it: the chat strip is
+	// still on screen at the bottom (the strip takes room from the shell).
+	const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+	expect(docHeight).toBeLessThanOrEqual(900);
+});
+
+test('leaving the table while it is down clears the warning, and it never shows on the profile page', async ({ browser }) => {
+	const { page } = await setUp(browser, 375);
+	await cut(page);
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
+
+	await clientNavigate(page, '/profile');
+	await expect(page).toHaveURL(/\/profile$/);
+	await expect(notice(page)).toHaveCount(0);
+	// Nothing on the profile page can bring it back: no socket there.
+	await page.waitForTimeout(7000);
+	await expect(notice(page)).toHaveCount(0);
+});
+
+test('going from one table to another does not carry the warning or the old connection over', async ({ browser }) => {
+	const { page, gameID } = await setUp(browser, 375);
+	// A second table for bob, to move to without a reload.
+	const alice = await browser.newContext({ baseURL: E2E });
+	opened.push(alice);
+	await alice.request.post('/api/dev/login?username=alice');
+	const seed2 = await (
+		await alice.request.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } })
+	).json();
+	track(seed2.game_id);
+	const other = seed2.game_id as number;
+	expect(other).not.toBe(gameID);
+
+	await cut(page);
+	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
+	await restore(page); // table B must be reachable
+
+	await clientNavigate(page, `/table/${other}`);
+	await expect(page).toHaveURL(new RegExp(`/table/${other}$`));
+	// B's own connection, not A's: the warning is gone, and one live socket
+	// belongs to B.
+	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
+	await expect(tableTitle(page)).toHaveText('Row 1');
+	await expect.poll(() => page.evaluate((id) =>
+		window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`)).length, other,
+	)).toBe(1);
+	await expect.poll(() => page.evaluate((id) =>
+		window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`)).length, gameID,
+	)).toBe(0);
 });

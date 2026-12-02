@@ -4,6 +4,8 @@
 	import { page } from '$app/state';
 	import { getMe, type Account } from '$lib/api';
 	import { watchForNewVersion } from '$lib/appVersion';
+	import { connectionStatus } from '$lib/connectionStatus.svelte';
+	import ConnectionNotice from '$lib/components/table/ConnectionNotice.svelte';
 	import HelpButton from '$lib/components/HelpButton.svelte';
 	import UpdateBanner from '$lib/components/UpdateBanner.svelte';
 	import { registerServiceWorker } from '$lib/push';
@@ -53,6 +55,13 @@
 	<title>Uneasy Lies the Head</title>
 </svelte:head>
 
+<!-- The two strips about the app, not the game, on the raised grey at the very
+     top: the connection warning first, the update banner under it. The table
+     page owns the connection and publishes into connectionStatus; only a table
+     page has a socket, so only there is the warning ever raised. -->
+{#if connectionStatus.down && connectionStatus.retry}
+	<ConnectionNotice onTry={connectionStatus.retry} />
+{/if}
 <UpdateBanner />
 
 {#if showHeader && me}
@@ -83,7 +92,15 @@
 {/if}
 
 <main class:full-bleed={isTableRoute} class:flush={isFlushRoute}>
-	{@render children()}
+	<!-- Keyed on the route's id so that going from /table/A to /table/B tears
+	     the page down and builds it again. SvelteKit would otherwise reuse the
+	     component for a change of parameter alone, and the page opens its
+	     connection once, in onMount, for the id it first saw: B's URL would
+	     show A's board, A's socket and A's connection warning. Only the table
+	     route has a parameter; every other route's key never changes. -->
+	{#key page.params.id}
+		{@render children()}
+	{/key}
 </main>
 
 <style>
@@ -104,13 +121,14 @@
 	}
 
 	/* Table route only: make the body a viewport-height flex column so the
-	   update banner (auto height) and the game shell (fills the rest) split
-	   the viewport exactly. Without this the shell's own 100dvh would sit
+	   two strips about the app (the connection warning and the update banner,
+	   auto height) and the game shell (fills the rest) split the viewport
+	   exactly. Without this the shell's own 100dvh would sit
 	   *below* the banner and push the bottom-pinned chat strip off-screen.
 	   Doing it in CSS rather than by measuring the bar in JS keeps the two in
 	   sync through every reflow — the copy re-wraps at different widths, and a
 	   measured value is always a frame behind. Other routes scroll normally
-	   and just take the banner as an ordinary block above them. */
+	   and just take the strips as ordinary blocks above them. */
 	:global(body:has(main.full-bleed)) {
 		display: flex;
 		flex-direction: column;

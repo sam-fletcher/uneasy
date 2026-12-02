@@ -20,7 +20,8 @@
 	// frame behind on every reflow, so the copy re-wrapping at a different
 	// width silently desyncs the shell. +layout.svelte makes the two flex
 	// siblings of one viewport-height column instead, which the browser keeps
-	// exact for free.
+	// exact for free. The connection warning is the other flex sibling, above
+	// this bar.
 </script>
 
 {#if show}
@@ -34,16 +35,17 @@
 {/if}
 
 <style>
-	/* The one tinted strip in the app. It is app chrome, about the software
-	   rather than the game, so it keeps a tinted ground while game content
-	   takes none (docs/STYLE_GUIDE.md "Notices"). */
+	/* One of the two strips about the app rather than the game (the other is
+	   the connection warning, table/ConnectionNotice.svelte). Both stand on the
+	   raised grey, the sheet's ground; a notice inside the game takes no ground
+	   (docs/STYLE_GUIDE.md "Notices"). */
 	.update-banner {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 		padding: var(--space-2) var(--space-4);
-		background: var(--color-surface-sunken);
+		background: var(--color-surface);
 		border-bottom: 1px solid var(--color-border);
 	}
 
