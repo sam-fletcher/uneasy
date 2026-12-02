@@ -233,9 +233,12 @@
 		<!-- A stake of mine I can play: a control, so it has the control's border. Picked is
 		     the bright gold border alone: the card shares its row with another column and
 		     the name needs the width, so no tick (Round 11). `stake-line pick` are the hooks
-		     the specs count the stakes and press a pick by. -->
-		<OptionCard class={['stake-line', 'pick', 'bout-card', viewer != null && ownerID === viewer && 'is-mine', right && 'right']} title={v.name}
+		     the specs count the stakes and press a pick by. The card is a button that names
+		     an asset, so the name is italic like every other mention (ruled 2026-12-01); only
+		     an asset's own card keeps its name upright. -->
+		<OptionCard class={['stake-line', 'pick', 'bout-card', viewer != null && ownerID === viewer && 'is-mine', right && 'right']}
 			selected={pickedStakeID === v.id} tick={false} onclick={() => togglePick(v.id)}>
+			{#snippet title()}<AssetName name={v.name} />{/snippet}
 			{#snippet aside()}
 				<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={cardDieLabel(v)} /></span>
 			{/snippet}
