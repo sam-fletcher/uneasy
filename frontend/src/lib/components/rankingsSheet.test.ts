@@ -150,6 +150,18 @@ describe('the podium button', () => {
 		expect(balance('width')).toBe('var(--size-tap)');
 	});
 
+	it('gives the spacer up before the title when the title is too long, and sits the podium against Help', () => {
+		const css = declarations(styleOf(read('table', 'TableTitleBar.svelte')));
+		const rule = (selector: string, p: string) => css.find((d) => d.selector === selector && d.prop === p)?.value;
+		// No gap in the bar: the title's margins are the gap, so the podium and Help touch.
+		expect(rule('.title-bar', 'gap')).toBeUndefined();
+		// The title's basis is its content (auto), not 0, so the spacer's shrinking is what it gives up first.
+		expect(rule('.title', 'flex')).toBe('1 1 auto');
+		// The spacer's shrink factor dwarfs the title's (1): the overflow lands on it.
+		const shrink = Number(rule('.balance', 'flex')?.split(/\s+/)[1]);
+		expect(shrink).toBeGreaterThan(100);
+	});
+
 	it('is the same button for every seat: it takes the board, never a viewer', () => {
 		const sheet = html(RankingsSheet, { players, rankings: now, projected, currentPlayerID: 2 });
 		expect(sheet).toContain('aria-label="Rankings"');

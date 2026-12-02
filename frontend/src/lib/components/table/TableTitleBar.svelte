@@ -4,8 +4,11 @@
 
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
   absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
-  width of the podium and the gap before it, keeps the title centred while the
-  podium is there.
+  width of the podium, keeps the title centred while the podium is there: Home and
+  the spacer make the same width as the podium and Help, which sit against each
+  other. When the title is too long for its room, the spacer gives up its width
+  first, so the title shifts left into it; only once the spacer is gone does the
+  title shorten with its ellipsis.
 
   The title names the middle level of detail ("Row 6 · Seek Answers",
   "Prologue · Choosing"): the phase alone is too coarse to earn the space, and
@@ -69,10 +72,11 @@
 </header>
 
 <style>
+	/* No gap between the flex items: the title's margins are the gap on each side
+	   of it, so the podium and Help sit against each other. */
 	.title-bar {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
 		flex: none;
 		min-height: var(--layout-title-bar);
 		padding: 0 var(--space-1);
@@ -89,17 +93,25 @@
 		border-radius: var(--radius-control);
 		text-decoration: none;
 	}
-	/* Where the podium's mirror image would be: the same width as a button. */
-	.balance { width: var(--size-tap); height: var(--size-tap); flex: none; }
+	/* Where the podium's mirror image would be: as wide as the podium, so Home and
+	   the spacer make the width of the podium and Help. Its shrink factor (1000,
+	   against the title's 1) is what makes it give up its width first. When the
+	   title overflows, nearly all the overflow lands on the spacer, so the title
+	   moves left into the room; the title gives up well under a pixel of it, and
+	   only once the spacer has shrunk to nothing does the title shrink and show
+	   its ellipsis. */
+	.balance { flex: 0 1000 auto; min-width: 0; width: var(--size-tap); height: var(--size-tap); }
 	.home:hover { color: var(--color-text); background: var(--color-surface); }
 	.home:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
 
-	/* The game's colour, at the heading size, centred between the two buttons.
+	/* The game's colour, at the heading size. It takes the room between the two
+	   groups, so while it fits it sits centred over the bar. Its basis is its
+	   content (`auto`, not `0`), so the spacer's shrinking comes before its own.
 	   One line: a long title shortens rather than growing the bar. */
 	.title {
-		flex: 1;
+		flex: 1 1 auto;
 		min-width: 0;
-		margin: 0;
+		margin: 0 var(--space-2);
 		text-align: center;
 		font-size: var(--text-heading);
 		font-weight: 400;
