@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import SeekAnswersPanel from './SeekAnswersPanel.svelte';
 import { seekAnswersMarPenalty } from './shared';
 import type { PlanContext } from './types';
@@ -294,11 +295,11 @@ describe('the pre-roll, before the dice', () => {
 		expect(text(body)).not.toContain('Starts from your preparation note');
 	});
 
-	it('shows everyone the difficulty, and where it comes from, before the dice', () => {
+	it('shows everyone the difficulty, and the rank it comes from, before the dice', () => {
 		for (const seat of [PREPARER, OTHER]) {
-			const t = text(renderPreRoll({ seat }));
-			expect(t).toContain('Difficulty 2');
-			expect(t).toContain('ravi’s rank on the knowledge track: 2');
+			expect(pieceIn(renderPreRoll({ seat }))).toMatchObject({
+				value: 2, base: 2, from: 'easy', track: 'knowledge', rank: 2, rankPlayer: PREPARER, pushes: [],
+			});
 		}
 	});
 
@@ -311,14 +312,15 @@ describe('the pre-roll, before the dice', () => {
 
 	it('does not bring the meter back when another plan\'s roll opens after this plan\'s dice have landed', () => {
 		// `rollOutcome` follows whichever roll is on the table: it is null again for the newly opened one.
-		const t = text(renderPreRoll({ seat: OTHER, preRollDone: true, committedWithOtherRoll: true }));
-		expect(t).not.toContain('1 easy');
+		const body = renderPreRoll({ seat: OTHER, preRollDone: true, committedWithOtherRoll: true });
+		const t = text(body);
+		expect(pieceIn(body)).toBeNull();
 		expect(t).not.toContain('What can happen');
 	});
 
 	it('draws the meter only until the dice land', () => {
-		expect(text(renderPreRoll({ seat: PREPARER, preRollDone: true, outcome: null }))).toContain('Difficulty 2');
-		expect(text(renderPreRoll({ seat: PREPARER, preRollDone: true, outcome: 'make' }))).not.toContain('1 easy');
-		expect(text(renderPreRoll({ seat: OTHER, preRollDone: true, outcome: 'mar' }))).not.toContain('1 easy');
+		expect(pieceIn(renderPreRoll({ seat: PREPARER, preRollDone: true, outcome: null }))?.value).toBe(2);
+		expect(pieceIn(renderPreRoll({ seat: PREPARER, preRollDone: true, outcome: 'make' }))).toBeNull();
+		expect(pieceIn(renderPreRoll({ seat: OTHER, preRollDone: true, outcome: 'mar' }))).toBeNull();
 	});
 });

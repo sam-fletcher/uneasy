@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import type { PlanContext } from './types';
 
@@ -128,30 +129,27 @@ describe('SpreadRumorsPanel difficulty, before the dice', () => {
 	}
 
 	it('does not come back when another plan\'s roll opens after this plan\'s dice have landed', () => {
-		const t = textOf(renderPreRoll({ seat: 3, targetIsMainCharacter: true, committedWithOtherRoll: true }));
-		expect(t).not.toContain('1 easy');
+		expect(pieceIn(renderPreRoll({ seat: 3, targetIsMainCharacter: true, committedWithOtherRoll: true }))).toBeNull();
 	});
 
-	it('about a main character: the owner\'s esteem status, for the preparer and for everyone else', () => {
+	it('about a main character: the OWNER\'s esteem from the hard end, for the preparer and for everyone else', () => {
 		for (const seat of [1, 2, 3]) {
-			const t = textOf(renderPreRoll({ seat, targetIsMainCharacter: true }));
-			expect(t).toContain('Difficulty 4');
-			expect(t).toContain('main character');
-			expect(t).toContain('sol’s status on the esteem track: 6 minus rank 2 is 4');
+			expect(pieceIn(renderPreRoll({ seat, targetIsMainCharacter: true }))).toMatchObject({
+				value: 4, base: 4, from: 'hard', track: 'esteem', rank: 2, rankPlayer: 2, pushes: [],
+			});
 		}
 	});
 
-	it('about any other asset: the preparer\'s own esteem rank', () => {
+	it('about any other asset: the PREPARER\'s own esteem rank from the easy end, though sol owns it', () => {
 		for (const seat of [1, 3]) {
-			const t = textOf(renderPreRoll({ seat, targetIsMainCharacter: false }));
-			expect(t).toContain('Difficulty 3');
-			expect(t).toContain('not a main character');
-			expect(t).toContain('ravi, 3');
+			expect(pieceIn(renderPreRoll({ seat, targetIsMainCharacter: false }))).toMatchObject({
+				value: 3, base: 3, from: 'easy', track: 'esteem', rank: 3, rankPlayer: 1, pushes: [],
+			});
 		}
 	});
 
 	it('is gone once the dice have landed', () => {
-		expect(textOf(renderPreRoll({ seat: 3, targetIsMainCharacter: true, outcome: 'make' }))).not.toContain('1 easy');
+		expect(pieceIn(renderPreRoll({ seat: 3, targetIsMainCharacter: true, outcome: 'make' }))).toBeNull();
 	});
 });
 

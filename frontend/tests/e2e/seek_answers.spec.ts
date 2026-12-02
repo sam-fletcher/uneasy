@@ -301,7 +301,7 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	await expect(alice.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
 	await expect(alice.page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
 	for (const p of [alice, bob, carol]) {
-		await expect(p.page.getByText(/rank on the knowledge track/)).toBeVisible();
+		await expect(p.page.locator('.piece')).toHaveAttribute('data-track', 'knowledge');
 	}
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Describe what was learned', { timeout: 10_000 });

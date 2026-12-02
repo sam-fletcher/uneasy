@@ -63,7 +63,7 @@ export function trackLabel(suit: string): string {
  * track you haven't picked yet, not a track), but a picture for the fourth
  * member of a set of words breaks the set and forces a legend. It earns a
  * *treatment* instead — the dashed border in shared/trackCode.css, borrowing
- * DifficultyMeter's dashed-means-not-yet idiom.
+ * the old difficulty meter's dashed-means-not-yet idiom.
  *
  * That code is 'ANY' (Round 3, decision 1). POW/KNO/EST are the first syllable
  * of the track's own name, which is why they need no legend — the reader

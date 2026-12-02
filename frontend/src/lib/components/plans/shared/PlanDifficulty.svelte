@@ -1,12 +1,10 @@
 <!-- shared/PlanDifficulty.svelte
-  A plan's difficulty meter, drawn the same way in every plan that rolls. Each panel
-  puts this in the open step before the dice land, so the table can see how hard the
-  roll is, and why, while it decides whether to help or interfere (the meter was only
-  ever in Make Introductions and Chronicle Histories; everywhere else the number was
-  a bare figure in the roll's own line).
+  A plan's rank and difficulty piece (DifficultyPiece), drawn the same way in every plan
+  that rolls. Each panel puts this in the open step before the dice land, so the table can
+  see how hard the roll is, and what sets it, while it decides whether to help or interfere.
 
-  What the number is, and why, is worked out in lib/plans/difficulty.ts from state
-  every player holds, so a watcher's meter is the actor's. It draws nothing for a plan
+  What the number is, and what it is made of, is worked out in lib/plans/difficulty.ts from
+  state every player holds, so a watcher's piece is the actor's. It draws nothing for a plan
   that never rolls, or when what it reads isn't on this client yet.
 -->
 <script lang="ts">
@@ -14,14 +12,13 @@
 	import type { Plan } from '$lib/api';
 	import { planDifficulty } from '$lib/plans/difficulty';
 	import type { PlanContext } from '../types';
-	import DifficultyMeter from './DifficultyMeter.svelte';
+	import DifficultyPiece from './DifficultyPiece.svelte';
 
-	let { plan, ctx, invokedCount, headline = 'Difficulty' }: {
+	let { plan, ctx, invokedCount }: {
 		plan: Plan;
 		ctx: PlanContext;
 		/** Chronicle Histories: the artifacts the preparer has ticked so far. */
 		invokedCount?: number;
-		headline?: string;
 	} = $props();
 
 	const view = $derived(planDifficulty(
@@ -36,6 +33,6 @@
 
 {#if view}
 	<div class="choices-section">
-		<DifficultyMeter {headline} value={view.value} floor={view.floor} reason={view.reason} players={ctx.players} />
+		<DifficultyPiece {view} players={ctx.players} screenPlayerID={ctx.currentPlayerID} />
 	</div>
 {/if}

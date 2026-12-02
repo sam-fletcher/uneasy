@@ -5,7 +5,9 @@
 	import '$lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '$lib/api';
-	import PlayerChips from '../PlayerChips.svelte';
+	import DifficultyList from '../DifficultyList.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import { targetPlayerRank, viewAtStop } from '$lib/plans/difficulty';
 	import FormField from '../FormField.svelte';
 	import DuelTermsFields from './DuelTermsFields.svelte';
 	import { playersExcept } from '../shared';
@@ -37,6 +39,12 @@
 	// the preparer chooses from, not the watcher's.
 	const draftPreparerID = $derived(readOnly ? focusPlayerID : currentPlayerID);
 	const otherPlayers = $derived(playersExcept(players, draftPreparerID));
+	// One row per player the preparer can challenge, each with the difficulty it would be:
+	// the challenged player's esteem from the hard end (the piece opens on the chosen one).
+	const targetRows = $derived(otherPlayers.map(p => {
+		const source = targetPlayerRank('propose_duel', p.id, ctx.rankings);
+		return { id: p.id, view: source && viewAtStop(source) };
+	}));
 
 	async function submitPrep() {
 		if (prepBusy) return;
@@ -86,12 +94,15 @@
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<FormField label="Challenger">
-			<PlayerChips
-				players={otherPlayers}
-				isActive={(p) => prepTargetPlayerID === p.id}
-				onSelect={(p) => (prepTargetPlayerID = prepTargetPlayerID === p.id ? null : p.id)}
+			<DifficultyList
+				items={targetRows}
+				{players}
+				selected={prepTargetPlayerID}
+				onSelect={(id) => (prepTargetPlayerID = prepTargetPlayerID === id ? null : id)}
 				{readOnly}
-			/>
+			>
+				{#snippet title(id)}<PlayerName {players} {id} label fixed />{/snippet}
+			</DifficultyList>
 		</FormField>
 		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes} theirs={readOnly} />
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->

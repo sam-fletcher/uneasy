@@ -68,6 +68,11 @@ const text = (html: string) => html
 const chipNames = (html: string) =>
 	(html.match(/<button\b[^>]*class="[^"]*\bchip\b[\s\S]*?<\/button>/g) ?? []).map(text);
 
+/** The rows of a difficulty list (Exchange Courtiers' and Propose Duel's target players): a row
+ *  per player the form offers, its title, and with no rankings loaded nothing else. */
+const rowNames = (html: string) =>
+	(html.match(/<button\b[^>]*class="[^"]*\bdifficulty-row\b[\s\S]*?<\/button>/g) ?? []).map(text);
+
 /** The player chips of a form that has other chips too (Duel's Arms and Wits): only the player-chips row. */
 const playerChips = (html: string) => {
 	const row = html.split('player-chips')[1]?.split('</div>')[0] ?? '';
@@ -81,20 +86,20 @@ const targetOptions = (html: string) =>
 		text(card.match(/option-desc[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? ''),
 	]);
 
-describe('Exchange Courtiers: the target chips', () => {
+describe('Exchange Courtiers: the target list', () => {
 	const DRAFT = { target_player_id: TARGET, target_asset_id: 11, notes: 'x' };
 	const render_ = (seat: number) =>
 		render(ExchangeCourtiersPanel, { props: { ctx: ctxFor(seat, DRAFT), plan: null, mode: 'prep' } }).body;
 
-	it("the preparer's own chips are everyone but the preparer", () => {
-		expect(chipNames(render_(PREPARER))).toEqual(['bob', 'carol']);
+	it("the preparer's own list is everyone but the preparer", () => {
+		expect(rowNames(render_(PREPARER))).toEqual(['bob', 'carol']);
 	});
 
 	it.each([
 		['the target (bob)', TARGET],
 		['a bystander (carol)', BYSTANDER],
 	])('a watcher, %s, is shown the preparer\'s chips, not their own', (_, seat) => {
-		const names = chipNames(render_(seat));
+		const names = rowNames(render_(seat));
 		expect(names).toEqual(['bob', 'carol']);
 		expect(names).not.toContain('alice');
 	});
@@ -134,20 +139,20 @@ describe('Clandestinely Liaise: the partner chips and the meeting-peer list', ()
 	});
 });
 
-describe('Propose Duel: the challenger chips', () => {
+describe('Propose Duel: the challenger list', () => {
 	const DRAFT = { target_player_id: TARGET, duel_type: 'arms', notes: 'the square' };
 	const render_ = (seat: number) =>
 		render(DuelPrepForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
 
-	it("the preparer's own chips are everyone but the preparer", () => {
-		expect(playerChips(render_(PREPARER))).toEqual(['bob', 'carol']);
+	it("the preparer's own list is everyone but the preparer", () => {
+		expect(rowNames(render_(PREPARER))).toEqual(['bob', 'carol']);
 	});
 
 	it.each([
 		['the challenger (bob)', TARGET],
 		['a bystander (carol)', BYSTANDER],
 	])("a watcher, %s, is shown the preparer's list: everyone but alice", (_, seat) => {
-		const names = playerChips(render_(seat));
+		const names = rowNames(render_(seat));
 		expect(names).toEqual(['bob', 'carol']);
 		expect(names).not.toContain('alice');
 	});

@@ -200,8 +200,11 @@ test('pre-roll: everyone sees the difficulty meter and the buffet; only the prep
 
 	// The meter (2 + 2 peers = 4) and its reason are public.
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('2, plus 1 for each of the 2 peers introduced.')).toBeVisible({ timeout: 10_000 });
-		await expect(p.getByRole('img', { name: 'Difficulty 4 of 6' })).toBeVisible();
+		// No rank sets it: the DIFFICULTY row alone, its base 2 ringed and the two peers the bracket.
+		await expect(p.locator('.piece')).toHaveAttribute('data-value', '4', { timeout: 10_000 });
+		await expect(p.locator('.piece')).toHaveAttribute('data-base', '2');
+		await expect(p.locator('.piece')).toHaveAttribute('data-pushes', 'peers:2');
+		await expect(p.locator('.piece')).not.toHaveAttribute('data-from', /.+/);
 	}
 
 	// The buffet is collapsed until tapped, then previews the make and the mar.
@@ -300,7 +303,7 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 		expect(committed.make_mar_choices ?? []).toHaveLength(0);
 	}
 	for (const p of [alice, bob, carol]) {
-		await expect(p.locator('.meter-label', { hasText: 'Difficulty' })).toHaveCount(0);
+		await expect(p.locator('.piece')).toHaveCount(0);
 	}
 
 	// First peer: another retinue — bob's. Needs a target before it can go.

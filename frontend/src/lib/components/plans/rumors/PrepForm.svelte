@@ -15,6 +15,12 @@
 	import { spreadRumorsPrepDraft } from '$lib/plans/prepDraft';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
+	import DifficultyList from '../DifficultyList.svelte';
+	import AssetTypeIcon from '../../AssetTypeIcon.svelte';
+	import StarMark from '$lib/components/shared/StarMark.svelte';
+	import DieMark from '$lib/components/shared/DieMark.svelte';
+	import LogMark from '../../LogMark.svelte';
+	import { rumorRank, viewAtStop } from '$lib/plans/difficulty';
 	import { playerName, assetName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -78,6 +84,17 @@
 			? []
 			: intactAssets.filter(a => a.owner_id === prepFilterOwnerID)
 	);
+
+	// The rumor's preparer: the viewer on their own form, the focus player on a watcher's mirror.
+	// It matters here because any asset that is not a main character is set by THEIR esteem rank.
+	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
+	// One row per intact asset of the chosen owner, each with the difficulty it would be: a main
+	// character's is its owner's esteem from the hard end, any other asset's the preparer's own
+	// esteem rank from the easy end (the piece turns round between two of one owner's assets).
+	const assetRows = $derived(filteredIntactAssets.map(a => {
+		const source = rumorRank(a, draftPreparerID, ctx.rankings);
+		return { id: a.id, view: source && viewAtStop(source) };
+	}));
 
 	// Pre-select the first owner so cards appear without an extra tap.
 	// Skip in read-only — the draft sync below is authoritative for viewers.
@@ -162,15 +179,41 @@
 		</FormField>
 
 		{#if prepFilterOwnerID != null}
-			<CardPicker
-				label="Asset the rumor is about"
-				items={filteredIntactAssets}
-				{players}
-				emptyMessage="This player has no intact assets."
-				selected={prepTargetAssetID}
-				onSelect={(id) => (prepTargetAssetID = id)}
-				{readOnly}
-			/>
+			<FormField label="Asset the rumor is about">
+				{#if filteredIntactAssets.length === 0}
+					<p class="choices-note muted">This player has no intact assets.</p>
+				{:else}
+					<DifficultyList
+						items={assetRows}
+						{players}
+						selected={prepTargetAssetID}
+						onSelect={(id) => (prepTargetAssetID = prepTargetAssetID === id ? null : id)}
+						{readOnly}
+					>
+						{#snippet title(id)}
+							{@const asset = filteredIntactAssets.find(a => a.id === id)}
+							{#if asset}
+								{@const notes = (asset.marginalia ?? []).filter(m => !m.is_torn).length}
+								<AssetTypeIcon type={asset.asset_type} />
+								<!-- The asset card's own marks, after the name on the same line (round 20, R20-121): the
+								     star, the orange die when leveraged, and the count of intact notes. The name and the
+								     count are red at 0: a blank asset is destroyed outright by one break, and a leveraged
+								     one can't serve the leverage option. A long name wraps rather than squeeze the chip. -->
+								<span class={['asset-name-text', notes === 0 && 'no-notes']}>{asset.name}</span>
+								<span class="asset-marks">
+									{#if asset.is_main_character}<span class="main-star"><StarMark size={14} label="Main character" /></span>{/if}
+									{#if asset.is_leveraged}
+										<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed"><DieMark size={16} /></span>
+									{/if}
+									<span class={['note-count', notes === 0 && 'no-notes']} title={`${notes} intact ${notes === 1 ? 'note' : 'notes'}`}>
+										<span class="note-mark"><LogMark family="marginalia" /></span>{notes}
+									</span>
+								</span>
+							{/if}
+						{/snippet}
+					</DifficultyList>
+				{/if}
+			</FormField>
 		{/if}
 		{#if readOnly}
 			<!-- A watcher is never sent the rumor's text, kept secret or not: the draft is read by
@@ -229,3 +272,23 @@
 		</div>
 	</div>
 </fieldset>
+
+<style>
+	/* The marks beside an asset's name in the list, as the asset card draws them: the star in deep gold,
+	   the die in orange, the note count in text colour. They stay together and the name wraps first. */
+	.asset-name-text { min-width: 0; overflow-wrap: anywhere; }
+	.asset-marks {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex: none;
+		font-size: var(--text-label);
+	}
+	.main-star { display: inline-flex; color: var(--color-accent); }
+	.lev-die { display: inline-flex; color: var(--color-leveraged); }
+	.note-count { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; color: var(--color-text); }
+	.note-mark { display: inline-flex; width: 16px; height: 16px; }
+	.note-mark :global(svg) { width: 100%; height: 100%; }
+	/* Red at 0: nothing to tear, so one break destroys it. */
+	.no-notes { color: var(--color-danger); }
+</style>

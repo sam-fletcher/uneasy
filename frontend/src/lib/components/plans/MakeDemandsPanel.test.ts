@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '$lib/plans/copyContext';
@@ -54,23 +55,23 @@ function renderMD(opts: {
 }
 
 describe('Make Demands: the difficulty before the dice', () => {
-	it('shows everyone how hard the roll is, and why: the target plan\'s difficulty plus the power gap', () => {
+	it('shows everyone how hard the roll is: the target plan\'s own piece plus the power gap as a bracket', () => {
 		for (const seat of [ADA, BEA, CYR]) {
-			const t = textOf(renderMD({ seat }));
-			expect(t).toContain('Difficulty 5');
-			expect(t).toContain('Seek Answers is difficulty 2; bea outranks ada on power by 3, which adds 3.');
-			expect(t).toContain('1 easy');
+			// The base is the target plan's own piece (bea's knowledge rank, from the easy end); the
+			// power gap is the push, and the chip is bea's whoever is looking.
+			expect(pieceIn(renderMD({ seat }))).toMatchObject({
+				value: 5, base: 2, from: 'easy', track: 'knowledge', rank: 2, rankPlayer: BEA, pushes: ['gap:3'],
+			});
 		}
 	});
 
 	it('is the roll\'s own value once it exists, not the client\'s sum', () => {
 		// A roll made at 6 shows 6, whatever the rankings add up to.
-		const t = textOf(renderMD({ seat: CYR }));
-		expect(t).toContain('Difficulty 5');
+		expect(pieceIn(renderMD({ seat: CYR }))?.value).toBe(5);
 	});
 
 	it('is gone once the dice have landed', () => {
-		for (const o of ['make', 'mar'] as const) expect(textOf(renderMD({ seat: CYR, outcome: o }))).not.toContain('1 easy');
+		for (const o of ['make', 'mar'] as const) expect(pieceIn(renderMD({ seat: CYR, outcome: o }))).toBeNull();
 	});
 
 	it('says what the demand targets in the preparation line, not as a lead line in the open step', () => {
@@ -78,7 +79,7 @@ describe('Make Demands: the difficulty before the dice', () => {
 		expect(t).not.toContain('Targeting');
 		const at = t.search(/prepared Make Demands against bea's Seek Answers \(row \d+\)/);
 		expect(at, 'the preparation line carries the target').toBeGreaterThan(-1);
-		expect(at).toBeLessThan(t.indexOf('Difficulty 5'));
+		expect(at).toBeLessThan(t.indexOf('Difficulty'));
 	});
 });
 

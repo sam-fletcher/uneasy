@@ -7,7 +7,9 @@
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
-	import PlayerChips from '../PlayerChips.svelte';
+	import DifficultyList from '../DifficultyList.svelte';
+	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import { targetPlayerRank, viewAtStop } from '$lib/plans/difficulty';
 	import FormField from '../FormField.svelte';
 	import Buffet from '../shared/Buffet.svelte';
 	import { playersExcept } from '../shared';
@@ -42,6 +44,12 @@
 	// the preparer chooses from, not the watcher's.
 	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
 	const otherPlayers = $derived(playersExcept(players, draftPreparerID));
+	// One row per player the preparer can aim at, each with the difficulty it would be:
+	// the target's power from the hard end (the piece opens on the chosen one).
+	const targetRows = $derived(otherPlayers.map(p => {
+		const source = targetPlayerRank('exchange_courtiers', p.id, ctx.rankings);
+		return { id: p.id, view: source && viewAtStop(source) };
+	}));
 	const ecTargetPlayerAssets = $derived(
 		ecTargetPlayerID != null
 			? assets.filter(a => a.owner_id === ecTargetPlayerID && a.asset_type === 'peer' && !a.is_destroyed)
@@ -115,12 +123,15 @@
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 
 		<FormField label="Target player">
-			<PlayerChips
-				players={otherPlayers}
-				isActive={(p) => ecTargetPlayerID === p.id}
-				onSelect={(p) => selectTargetPlayer(p.id)}
+			<DifficultyList
+				items={targetRows}
+				{players}
+				selected={ecTargetPlayerID}
+				onSelect={selectTargetPlayer}
 				{readOnly}
-			/>
+			>
+				{#snippet title(id)}<PlayerName {players} {id} label fixed />{/snippet}
+			</DifficultyList>
 		</FormField>
 
 		{#if ecTargetPlayerID != null}

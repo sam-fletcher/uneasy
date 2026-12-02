@@ -37,9 +37,10 @@ function expectRefused(res: APIResponse) {
 	expect(res.status()).toBeLessThan(500);
 }
 
-/** A player chip in the target-player row (the table header has same-named buttons, but their names say more). */
+/** A player's row in the target-player list (round 20: the whole row is the button, and the table
+ *  header has same-named buttons, so this is the row by its class). */
 function chip(page: Page, name: string) {
-	return page.getByRole('button', { name, exact: true });
+	return page.locator('.difficulty-row', { hasText: name });
 }
 
 /** Tick a card in a CardPicker (peers and marginalia are chosen by checkbox). */
@@ -137,7 +138,11 @@ test('fair trade accepted: both peers change hands, the log names both, then the
 		await expect(watcher.getByRole('button', { name: 'Propose trade' })).toBeDisabled();
 	}
 	// The difficulty, before the dice, for everyone: bob's power status.
-	for (const p of [alice, bob, carol]) await expect(p.getByText(/status on the power track/)).toBeVisible();
+	// bob's power rank, filled from the hard end.
+	for (const p of [alice, bob, carol]) {
+		await expect(p.locator('.piece')).toHaveAttribute('data-from', 'hard');
+		await expect(p.locator('.piece')).toHaveAttribute('data-track', 'power');
+	}
 
 	// The preparation line names the exact peer being angled for.
 	await expect(carol.getByRole('complementary', { name: 'Chat' }).locator('.feed')).toContainText(
@@ -419,8 +424,9 @@ test('re-aim: a peer destroyed before resolution pauses the plan for the prepare
 	});
 	expectRefused(bobTry);
 
-	// alice re-aims at carol's courtier through the panel.
-	await chip(alice, 'carol').click();
+	// alice re-aims at carol's courtier through the panel. The re-aim panel keeps its player chips
+	// (only the prep form's list shows the difficulty), so this is the chip, not a list row.
+	await alice.getByRole('button', { name: 'carol', exact: true }).click();
 	await pickCard(alice, PEER.carol);
 	await alice.getByRole('button', { name: 'Re-aim this plan' }).click();
 

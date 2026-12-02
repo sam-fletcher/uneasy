@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { pieceIn } from './pieceTestKit';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import type { PlanContext } from './types';
 
@@ -108,14 +109,14 @@ function renderSP(opts: {
 describe('Spread Propaganda: the difficulty before the dice', () => {
 	it('shows everyone how hard the roll is, and why, until the dice land', () => {
 		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
-			const t = textOf(renderSP({ seat, outcome: null }));
-			expect(t).toContain('Difficulty 3');
-			expect(t).toContain('ravi’s rank on the esteem track: 3');
+			expect(pieceIn(renderSP({ seat, outcome: null }))).toMatchObject({
+				value: 3, base: 3, from: 'easy', track: 'esteem', rank: 3, rankPlayer: PREPARER, pushes: [],
+			});
 		}
 	});
 
 	it('is gone once the dice have landed', () => {
-		expect(textOf(renderSP({ seat: OTHER, outcome: 'mar' }))).not.toContain('1 easy');
+		expect(pieceIn(renderSP({ seat: OTHER, outcome: 'mar' }))).toBeNull();
 	});
 });
 
@@ -177,8 +178,7 @@ describe('Spread Propaganda: the difficulty when another plan rolls', () => {
 			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
 			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
 		} as PlanContext;
-		const t = textOf(render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
-		expect(t).not.toContain('1 easy');
+		expect(pieceIn(render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body)).toBeNull();
 	});
 });
 

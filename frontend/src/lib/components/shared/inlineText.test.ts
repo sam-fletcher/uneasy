@@ -81,6 +81,9 @@ describe('player colour on a name is written by <PlayerName>, never by hand', ()
 	const ALLOWED = new Set([
 		'lib/components/shared/PlayerName.svelte',
 		'lib/components/plans/PlayerChips.svelte',
+		// The rank chip's border and rank number take the chip's player's colour: a mark of
+		// whose rank it is (the shape beside it is the other half), with no name in it.
+		'lib/components/shared/RankChip.svelte',
 		// Chat colours bylines and the persona picker its own way: an in-character
 		// speaker wears the muted mask-cast of the player's colour, which no
 		// component here draws (the style guide's "Player colours").
