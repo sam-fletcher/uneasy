@@ -135,7 +135,7 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 		state.Outcomes = map[string]string{}
 	}
 	state.Outcomes[strconv.FormatInt(plan.PreparerID, 10)] = gamepkg.FestivityOutcomeHost
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+	if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 		return nil, fmt.Errorf("save festivity setup: %w", err)
 	}
 	// kickoffPlanResolution broadcasts plan.resolving *before* OnResolve runs,
@@ -361,7 +361,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 				state.Outcomes = map[string]string{}
 			}
 			state.Outcomes[key] = gamepkg.FestivityOutcomeOptOut
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+			if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 				respondInternalErr(w, r, "could not save opt-out", err)
 				return
 			}
@@ -440,7 +440,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 			state.GuestRollIDs = map[string]int64{}
 		}
 		state.GuestRollIDs[key] = roll.ID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save guest roll id", err)
 			return
 		}
@@ -464,6 +464,25 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 // ── guest-choice ─────────────────────────────────────────────────────────────
 
+// hfGuestChoiceError checks the option's name for a guest's pick: a make or a mar
+// from its list, and a duel only through /challenge-duel. It returns the 400
+// message, or "" when the name is fine.
+func hfGuestChoiceError(isMake bool, choice string) string {
+	if !isMake {
+		if !gamepkg.IsValidFestivityMarOption(choice) {
+			return "invalid mar option for festivity"
+		}
+		return ""
+	}
+	if !gamepkg.IsValidFestivityMakeOption(choice) {
+		return "invalid make option for festivity"
+	}
+	if choice == gamepkg.FestivityMakeChallengeDuel {
+		return "use /challenge-duel to trigger a duel"
+	}
+	return ""
+}
+
 // Body:
 //
 //	{"choice": "<key>",
@@ -473,8 +492,6 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 //	 "draft_id": "..."}         // take_center_peer of an introduced peer
 //
 // challenge_duel goes through /challenge-duel, not here.
-//
-
 func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanHostFestivity)
@@ -529,17 +546,14 @@ func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		outcome := *roll.Outcome
 
 		isMake := outcome == makeOutcome
-		if isMake {
-			if !gamepkg.IsValidFestivityMakeOption(body.Choice) {
-				respondErr(w, http.StatusBadRequest, "invalid make option for festivity")
-				return
-			}
-			if body.Choice == gamepkg.FestivityMakeChallengeDuel {
-				respondErr(w, http.StatusBadRequest, "use /challenge-duel to trigger a duel")
-				return
-			}
-		} else if !gamepkg.IsValidFestivityMarOption(body.Choice) {
-			respondErr(w, http.StatusBadRequest, "invalid mar option for festivity")
+		if msg := hfGuestChoiceError(isMake, body.Choice); msg != "" {
+			respondErr(w, http.StatusBadRequest, msg)
+			return
+		}
+
+		// "Break yourself" needs a main character to tear: none left (their last peer
+		// went mid-plan) is refused with its reason, so the guest picks another mar.
+		if hfRefuseGuestBreakSelf(ctx, deps, w, r, plan, player.ID, isMake, body.Choice) {
 			return
 		}
 
@@ -582,7 +596,7 @@ func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// The choosing guest is the active roller concluding their own
 		// roll-and-choice; no active-roll guard is needed for them.
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save guest choice", err)
 			return
 		}
@@ -741,7 +755,7 @@ func hfEndEventHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not settle unclaimed peers", err)
 			return
 		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
 			respondInternalErr(w, r, "could not save festivity wind-down", err)
 			return
 		}

@@ -109,6 +109,32 @@ type FestivityResolutionData struct {
 	// parked in the center (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md, D4/D7).
 	// Players see one list: the UI merges these with CenteredAssetIDs.
 	CenteredDrafts []DraftPeer `json:"centered_drafts,omitempty"`
+	// Availability is the server's answer, per player, to which greyed options
+	// and duel targets are closed right now, with the reason to show. The
+	// handler writes it on every festivity save (saveResolutionData), so the
+	// client only draws it; each route re-checks the same rule and answers 409
+	// with the same reason.
+	Availability *FestivityAvailability `json:"availability,omitempty"`
+}
+
+// FestivityCheck is one answer from the server: Unavailable says the option or
+// target is closed, and Reason is the line to show beside it.
+type FestivityCheck struct {
+	Unavailable bool   `json:"unavailable"`
+	Reason      string `json:"reason,omitempty"`
+}
+
+// FestivityAvailability holds the per-player answers the festivity draws
+// greyed out. Keys are player ids as strings, as in Outcomes; every player at
+// the table has an entry in each map.
+type FestivityAvailability struct {
+	// BreakSelf: may this player take the "break yourself" mar?
+	BreakSelf map[string]FestivityCheck `json:"break_self,omitempty"`
+	// Challenger: may this player call a duel (a make)? Both duellists stake, so
+	// a challenger with nothing to stake cannot start one.
+	Challenger map[string]FestivityCheck `json:"challenger,omitempty"`
+	// ChallengeTarget: may this player be challenged to a duel?
+	ChallengeTarget map[string]FestivityCheck `json:"challenge_target,omitempty"`
 }
 
 // ConsumeUnchosenHostMar removes insisterID's unchosen mar once the host has

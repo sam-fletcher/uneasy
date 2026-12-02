@@ -98,7 +98,7 @@ func applyFestivityRumor(ctx context.Context, fc *festivityOptionContext) error 
 	}
 	var targetAssetID *int64
 	if !fc.IsMake {
-		if mcID, err := hfFindMainCharacter(ctx, fc.deps, fc.plan.GameID, fc.ActingPlayerID); err == nil {
+		if mcID, err := hfFindMainCharacter(ctx, fc.deps.Q, fc.plan.GameID, fc.ActingPlayerID); err == nil {
 			targetAssetID = &mcID
 		}
 	}
@@ -247,7 +247,7 @@ func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error
 		}
 		asset = a
 		fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(centered, claimed.ID)
-		return saveResolutionData(ctx, q, fc.plan.ID, *fc.resData)
+		return saveFestivity(ctx, q, fc.plan, *fc.resData)
 	})
 	if err != nil {
 		fc.state.CenteredDrafts = centered // the transaction rolled back; so does the state
@@ -342,7 +342,7 @@ func applyFestivityAcceptDuels(ctx context.Context, fc *festivityOptionContext) 
 // or, on a blank main character, to destroying it outright (D3), so an insisted
 // break can still be discharged by a player whose MC carries no notes.
 func applyFestivityBreakSelf(ctx context.Context, fc *festivityOptionContext) error {
-	mcID, err := hfFindMainCharacter(ctx, fc.deps, fc.plan.GameID, fc.ActingPlayerID)
+	mcID, err := hfFindMainCharacter(ctx, fc.deps.Q, fc.plan.GameID, fc.ActingPlayerID)
 	if err != nil {
 		return fmt.Errorf("find main character: %w", err)
 	}
@@ -526,7 +526,7 @@ func hfSettleUnclaimedCenteredDrafts(
 			assets[i] = a
 		}
 		state.CenteredDrafts = nil
-		return saveResolutionData(ctx, q, plan.ID, *resData)
+		return saveFestivity(ctx, q, plan, *resData)
 	})
 	if err != nil {
 		state.CenteredDrafts = centered // the transaction rolled back; so does the state
@@ -541,27 +541,19 @@ func hfSettleUnclaimedCenteredDrafts(
 	return nil
 }
 
-// hfHostCanBreakSelf reports whether an insisted break_self has anything to
-// land on: the host's main character either has an un-torn marginalia to tear,
-// or is blank, in which case the break destroys it outright (D3). Only an
-// all-torn-but-alive MC — a state a live game never reaches — has nothing.
-func hfHostCanBreakSelf(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) (bool, error) {
-	mcID, err := hfFindMainCharacter(ctx, deps, plan.GameID, plan.PreparerID)
-	if err != nil {
-		return false, err
-	}
-	return assetIsBreakable(ctx, deps.Q, mcID)
-}
+// errNoMainCharacter is what hfFindMainCharacter returns when the player has no
+// live main character in the game. It is a state a player reaches when they
+// lose their last peer mid-plan (the owner's ruling, 2026-12-01: no new main
+// character until the plan ends), so callers must treat it as an answer, not
+// a failure.
+var errNoMainCharacter = errors.New("no main character found")
 
-func hfFindMainCharacter(ctx context.Context, deps *PlanDeps, gameID, playerID int64) (int64, error) {
-	assets, err := deps.Q.ListAssetsByOwner(ctx, playerID)
+// hfFindMainCharacter is the one lookup for a player's live main character in
+// the game. It returns errNoMainCharacter when there is none.
+func hfFindMainCharacter(ctx context.Context, q *dbgen.Queries, gameID, playerID int64) (int64, error) {
+	assets, err := q.ListAssetsByOwner(ctx, playerID)
 	if err != nil {
 		return 0, err
 	}
-	for _, a := range assets {
-		if a.GameID == gameID && a.IsMainCharacter {
-			return a.ID, nil
-		}
-	}
-	return 0, errors.New("no main character found")
+	return hfMainCharacterIn(gameID, assets)
 }
