@@ -67,11 +67,11 @@ async function openRetinue(page: Page, name: string) {
 	return sheet;
 }
 
-test("your retinue: pieces, the at-risk count, 'Leveraged' in words, and 44px controls", async ({ browser }) => {
+test("your retinue: one shut card per asset, the die for 'Leveraged', X/Y, the at-risk count, 44px lines", async ({ browser }) => {
 	const g = await seed(['ret_alice', 'ret_bob']);
 	const { ctx, page } = await playerPage(browser, 'ret_alice', g.game_id);
 	try {
-		// Leverage alice's holding so one tile carries the status word.
+		// Leverage alice's holding so one card carries the die.
 		const assets = (await (await ctx.request.get(`/api/tables/${g.game_id}/assets`)).json()) as {
 			assets?: { id: number; asset_type: string; owner_id: number }[];
 		};
@@ -83,43 +83,47 @@ test("your retinue: pieces, the at-risk count, 'Leveraged' in words, and 44px co
 		const sheet = await openRetinue(page, 'ret_alice');
 		await expect(sheet.locator('.sheet-title')).toContainText('Your Retinue');
 
-		// The owner's shape (seat 1: the diamond) sits beside the title, once.
+		// The owner's shape (seat 1: the diamond) sits beside the title, once; the
+		// cards wear none. Your own sheet shows no presence.
 		await expect(sheet.locator('.sheet-title svg[data-shape="diamond"]')).toBeVisible();
 		await expect(sheet.locator('[data-shape]')).toHaveCount(1);
+		await expect(sheet.locator('.presence')).toHaveCount(0);
+
+		// One status line: X/Y leveraged assets, orange from 1.
+		const status = sheet.locator('.header-status');
+		await expect(status).toContainText('1/4 leveraged assets');
+		expect((await paint(status.locator('.lev-word'))).color).toBe(await resolve(page, '--color-leveraged'));
 
 		// A seeded asset carries one note, so all four are one tear from
 		// destruction with a slot free: the count is here, in words.
-		await expect(sheet).toContainText('4 assets need marginalia');
+		await expect(sheet).toContainText('4 assets need marginalia. One break could destroy them.');
 
 		// An asset is a game piece: the warm border and the piece corner, on the
-		// raised surface.
-		const tile = sheet.locator('.asset-tile').first();
-		const p = await paint(tile);
+		// raised surface, shut to one row.
+		const card = sheet.locator('.card').first();
+		const p = await paint(card);
 		expect(p.border).toBe(await resolve(page, '--color-border-piece'));
 		expect(p.borderWidth).toBe('1px');
 		expect(p.radius).toBe('4px');
 		expect(p.background).toBe(await resolve(page, '--color-surface'));
+		await expect(card.locator('button.header')).toHaveAttribute('aria-expanded', 'false');
 
-		// So is a marginalia tile inside it.
-		const m = await paint(sheet.locator('.m-tile.filled').first());
-		expect(m.border).toBe(await resolve(page, '--color-border-piece'));
-		expect(m.radius).toBe('4px');
+		// "Leveraged" is the orange die alone, labelled; the type is a glyph, not a word.
+		const lev = sheet.locator('.card', { has: page.getByRole('img', { name: 'Leveraged' }) });
+		await expect(lev).toHaveCount(1);
+		expect((await paint(lev.locator('.lev-die'))).color).toBe(await resolve(page, '--color-leveraged'));
+		await expect(lev).not.toContainText('Leveraged');
+		await expect(lev.locator('.type-glyph [role="img"]')).toHaveAttribute('aria-label', 'Holding');
 
-		// "Leveraged" is a word, in orange, not a lone glyph.
-		const word = sheet.locator('.asset-tile', { hasText: 'Leveraged' }).locator('.lev-word').first();
-		await expect(word).toHaveText(/Leveraged/);
-		expect((await paint(word)).color).toBe(await resolve(page, '--color-leveraged'));
+		// At risk: the count and the caret are red.
+		const red = await resolve(page, '--color-danger');
+		expect((await paint(card.locator('.count'))).color).toBe(red);
 
-		// The type is plain words, not a chip: no box of any kind.
-		const type = tile.locator('.tile-status .status-word').first();
-		const t = await paint(type);
-		expect(t.borderWidth).toBe('0px');
-		expect(t.background).toBe('rgba(0, 0, 0, 0)');
-
-		// Every control on the tile head meets the touch floor.
-		for (const eye of await sheet.locator('.secrets-btn').all()) {
-			const box = (await eye.boundingBox())!;
-			expect(box.width).toBeGreaterThanOrEqual(44);
+		// Open one: every line you can press meets the touch floor.
+		await card.locator('button.header').click();
+		await expect(card.getByRole('button', { name: 'Add a marginalia' })).toBeVisible();
+		for (const line of await card.locator('.card-line-btn').all()) {
+			const box = (await line.boundingBox())!;
 			expect(box.height).toBeGreaterThanOrEqual(44);
 		}
 	} finally {
@@ -127,22 +131,76 @@ test("your retinue: pieces, the at-risk count, 'Leveraged' in words, and 44px co
 	}
 });
 
-test("someone else's retinue shows its notes and empty slots, and no warning", async ({ browser }) => {
+test("someone else's retinue shows the cards and the eyes, and nothing to edit or warn about", async ({ browser }) => {
 	const g = await seed(['ret_cara', 'ret_dan']);
 	const { ctx, page } = await playerPage(browser, 'ret_cara', g.game_id);
 	try {
 		const sheet = await openRetinue(page, 'ret_dan');
-		// Dan is seat 2: the triangle.
+		// Dan is seat 2: the triangle. Presence sits beside the title.
 		await expect(sheet.locator('.sheet-title svg[data-shape="triangle"]')).toBeVisible();
+		await expect(sheet.locator('.presence')).toBeVisible();
 		// A warning appears only where the viewer can act on it: Cara can't fill
-		// Dan's slots, so there is no at-risk line. The facts stay on the tiles.
-		await expect(sheet).not.toContainText('too few marginalia');
-		await expect(sheet).not.toContainText('can still shore');
+		// Dan's slots, so there is no at-risk line and no red on his cards.
+		await expect(sheet).not.toContainText('need marginalia');
 		await expect(sheet.locator('[data-tone="danger"]')).toHaveCount(0);
-		await expect(sheet.locator('.m-tile.empty').first()).toBeVisible();
-		// Nothing here is theirs to edit: no add slot, no rename, no controls.
-		await expect(sheet.locator('.m-tile.add')).toHaveCount(0);
-		await expect(sheet.locator('button.tile-name')).toHaveCount(0);
+		expect((await paint(sheet.locator('.card .count').first())).color).not.toBe(await resolve(page, '--color-danger'));
+		// Open a card: his notes, and nothing here is Cara's to edit.
+		await sheet.locator('.card button.header').first().click();
+		for (const name of ['Add a marginalia', 'Write a secret', 'Rename', 'Make main character']) {
+			await expect(sheet.getByRole('button', { name })).toHaveCount(0);
+		}
+		await expect(sheet.locator('.card-line-btn')).toHaveCount(0);
+	} finally {
+		await ctx.close();
+	}
+});
+
+test('the swap is pick, then commit: picking a note tears nothing, the main button tears one', async ({ browser }) => {
+	const g = await seed(['ret_ivy', 'ret_jon']);
+	const ivy = g.players.find((p) => p.display_name === 'ret_ivy')!.id;
+	const { ctx, page } = await playerPage(browser, 'ret_ivy', g.game_id);
+	try {
+		const api = ctx.request;
+		const spare = await api.post(`/api/dev/tables/${g.game_id}/assets`, {
+			data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
+		});
+		expect(spare.ok()).toBeTruthy();
+		const all = (await (await api.get(`/api/tables/${g.game_id}/assets`)).json()) as {
+			assets: { id: number; owner_id: number; is_main_character: boolean; name: string }[];
+		};
+		const mc = all.assets.find((a) => a.owner_id === ivy && a.is_main_character)!;
+		expect((await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'Loyal, for now.' } })).ok()).toBeTruthy();
+		await page.reload();
+
+		const sheet = await openRetinue(page, 'ret_ivy');
+		const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
+		await agathe.locator('button.header').click();
+		await agathe.getByRole('button', { name: 'Make main character' }).click();
+
+		// The main character's card opens in its pick-a-note mode; the peer's shuts.
+		const old = sheet.locator('.card', { hasText: mc.name });
+		await expect(old.getByRole('checkbox')).toHaveCount(2);
+		await expect(sheet.locator('button.header', { hasText: 'Sister Agathe' })).toHaveAttribute('aria-expanded', 'false');
+		const commit = sheet.getByRole('button', { name: 'Swap main character' });
+		await expect(commit).toBeDisabled();
+
+		// Picking only selects: the server still shows two intact notes.
+		await old.getByRole('checkbox').last().click();
+		await expect(commit).toBeEnabled();
+		await expect(sheet).toContainText('This can’t be undone.');
+		const intact = async () => {
+			const r = (await (await api.get(`/api/tables/${g.game_id}/assets`)).json()) as {
+				assets: { id: number; marginalia: { is_torn: boolean }[] }[];
+			};
+			return r.assets.find((a) => a.id === mc.id)!.marginalia.filter((m) => !m.is_torn).length;
+		};
+		expect(await intact()).toBe(2);
+
+		// A double tap tears one note, not two: the button is disabled while the
+		// first request is in flight and the server tears nothing on a repeat.
+		await commit.dblclick();
+		await expect.poll(intact).toBe(1);
+		await expect(sheet.locator('button.header', { hasText: 'Sister Agathe' }).getByRole('img', { name: 'Main character' })).toBeVisible();
 	} finally {
 		await ctx.close();
 	}
