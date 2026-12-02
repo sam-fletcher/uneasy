@@ -147,11 +147,6 @@ describe('Spread Propaganda counter-propaganda Decline tells the truth about the
 		const ctx = ctxFor(child, PREPARER, { plans: plans as never });
 		return render(SpreadPropagandaPanel, { props: { ctx, plan: child as never, mode: 'resolve' } }).body;
 	}
-	it('says the parent carries on while it is still resolving', () => {
-		const body = renderCounter('resolving');
-		expect(body).toContain('carries on');
-		expect(body).not.toContain('has already ended');
-	});
 	it('says only the ending when the parent is not known', () => {
 		const child = spPlan({ spread_propaganda: { original_plan_id: 3 } });
 		const body = render(SpreadPropagandaPanel, { props: { ctx: ctxFor(child, PREPARER), plan: child as never, mode: 'resolve' } }).body;

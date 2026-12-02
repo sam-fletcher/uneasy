@@ -321,15 +321,12 @@ func assetWasMainCharacter(ctx context.Context, q *dbgen.Queries, assetID int64)
 }
 
 // counterParentLine says what a declined counter-propaganda leaves of the plan it
-// answered, from that plan's real state: it may still owe a step, or have resolved
-// already (a mar whose only pick was the counter owes nothing).
+// answered. A counter opens only once that plan owes no step (spCounterWaitsOnParent),
+// and it resolves in the same request that completes its last step, so by the time
+// a counter can be declined the parent has already ended.
 func counterParentLine(ctx context.Context, q *dbgen.Queries, parentID int64) string {
-	parent, err := q.GetPlanByID(ctx, parentID)
-	if err != nil {
+	if _, err := q.GetPlanByID(ctx, parentID); err != nil {
 		return ""
-	}
-	if parent.Status == model.PlanResolving {
-		return "The Spread Propaganda it answered is not ended by this."
 	}
 	return "The Spread Propaganda it answered has already ended."
 }
