@@ -65,6 +65,17 @@ ON CONFLICT DO NOTHING;
 -- join reads the ledger, and a payment that starts after waits for the join.
 SELECT id FROM wars WHERE id = $1 FOR UPDATE;
 
+-- name: LockWarForPayment :one
+-- Returns the war as it stands under the lock. Serialises a cost-of-battle payment with the
+-- other writers of the same war's ledger, so what the payment checks (who is next, whether
+-- this break leaves the payer with nothing) and what it does (the break, its ledger row, a
+-- surrender it carries) are one step, and two taps of the button pay once.
+-- FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
+-- FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
+-- payment's own ledger row and a post in the game go through. Never lock the games row for
+-- this: that blocks every post and secret insert in the game.
+SELECT * FROM wars WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: GetWarParticipant :one
 SELECT * FROM war_participants
 WHERE war_id = $1 AND player_id = $2;
