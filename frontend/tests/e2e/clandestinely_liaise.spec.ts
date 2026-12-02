@@ -198,7 +198,14 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	await expect(stepHeading(pages.alice)).toHaveText('Your move · also bob. The delay reveal');
 	await expect(stepHeading(pages.bob)).toHaveText('Your move · also alice. The delay reveal');
 	await expect(pages.carol.locator('.set-piece')).toContainText("alice's Alice Confidant meets bob's Bob Confidant");
-	await expect(pages.carol.getByRole('button', { name: 'Submit' })).toHaveCount(0);
+	// The bystander sees the first waiting seat's own ballot (round 16), empty and greyed: the buttons are
+	// drawn and do nothing. No face is anyone's yet, and none is shown.
+	const carolSubmit = pages.carol.getByRole('button', { name: 'Submit', exact: true });
+	await expect(carolSubmit).toHaveAttribute('aria-disabled', 'true');
+	await expect(pages.carol.getByRole('button', { name: 'Pick 3' })).toHaveAttribute('aria-disabled', 'true');
+	await expect(pages.carol.locator('[aria-pressed="true"]')).toHaveCount(0);
+	await pages.carol.getByRole('button', { name: 'Pick 3' }).click({ force: true });
+	await expect(pages.carol.locator('[aria-pressed="true"]')).toHaveCount(0);
 	// The bystander cannot reveal a face either.
 	const revealID = (await liaiseData(g)).delay_reveal_id as number;
 	await post(g, 'carol', `/api/reveals/${revealID}/submit`, { face: 3 }, 403);
@@ -207,7 +214,16 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	await pages.alice.getByRole('button', { name: 'Pick 2' }).click();
 	await pages.alice.getByRole('button', { name: 'Submit', exact: true }).click();
 	await expect(stepHeading(pages.alice)).toContainText('Waiting on bob');
-	await expect(pages.alice.getByRole('button', { name: 'Pick 2' })).toBeDisabled();
+	// Done: alice sees the next waiting seat's (bob's) empty ballot, greyed, with her own locked ballot beside it
+	// (round 16), from her own payload. Her 2 is on no chip of the copy, only on her locked ballot.
+	const locked = pages.alice.getByRole('group', { name: 'Your locked ballot' });
+	await expect(locked.getByRole('button', { name: 'Your pick 2' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(locked.getByRole('button', { name: 'Your pick 2' })).toBeDisabled();
+	await expect(locked.locator('[aria-pressed="true"]')).toHaveCount(1);
+	await expect(pages.alice.getByRole('button', { name: 'Pick 2', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await expect(pages.alice.locator('[aria-pressed="true"]')).toHaveCount(1); // only the locked one
+	// Nobody else is shown alice's face.
+	await expect(pages.carol.getByRole('group', { name: 'Your locked ballot' })).toHaveCount(0);
 	expect((await fetchPlan(g)).row_number, 'no row until both faces are in').toBeNull();
 
 	// Bob's face completes the reveal: delay = ceil((2 + 5) / 2) = 4 rows ahead.

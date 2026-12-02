@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import './planPanel.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { submitReveal, type Player, type SimultaneousReveal } from '$lib/api';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '$lib/useWindowEvents';
@@ -44,6 +44,15 @@
 		 *  both seats, if they are also the partner). The server routes a submission
 		 *  to the first of these still open; the picker stays live until none is. */
 		actingAs?: number[];
+		/** Inside a watcher's copy (round 16): `currentPlayerID` is the first waiting player, whose own
+		 *  empty ballot is drawn grey, and these are the seats the real VIEWER fills. Once every one of
+		 *  them is in, the viewer's own locked ballot is told beside the copy (OwnSettled), from the
+		 *  viewer's own reveal payload: the server returns a caller's own face before the reveal and
+		 *  nobody else's, and the copy never draws a face from the player it is drawn as. */
+		viewerSeats?: number[];
+		/** The reveal as already loaded, for a render test: the widget loads its own after it mounts,
+		 *  which a server render never reaches. The app never passes it. */
+		initial?: SimultaneousReveal | null;
 	}
 
 	let {
@@ -55,10 +64,27 @@
 		maxFace = 6,
 		prompt = 'Pick a face',
 		actingAs,
+		viewerSeats,
+		initial = null,
 	}: Props = $props();
 
-	let reveal = $state<SimultaneousReveal | null>(null);
-	let picked = $state<number | null>(null);
+	/** The entry a viewer who fills `seats` has submitted: once EVERY seat is in, the first of them; else null.
+	 *  Whose entry counts is the caller's to say: the screen's own player for a live ballot, the real viewer's
+	 *  seats (`viewerSeats`) for the locked ballot told beside a copy. */
+	function submittedEntry(r: SimultaneousReveal | null, seats: number[]) {
+		if (!r) return null;
+		const done = new Set(r.entries.filter(e => e.revealed_at != null).map(e => e.player_id));
+		return seats.every(seat => done.has(seat))
+			? (r.entries.find(e => seats.includes(e.player_id) && e.revealed_at != null) ?? null)
+			: null;
+	}
+
+	let reveal = $state<SimultaneousReveal | null>(untrack(() => initial));
+	// A live ballot seeds the highlight from the viewer's own submitted face (the server returns a caller's
+	// own face before the reveal). A COPY (`viewerSeats` given) never does: it is another player's empty
+	// ballot, and a face on that player's entry must not become a pick on it.
+	let picked = $state<number | null>(untrack(() =>
+		viewerSeats === undefined ? (submittedEntry(initial, actingAs ?? [currentPlayerID])?.face ?? null) : null));
 	let busy = $state(false);
 	let error = $state('');
 
@@ -74,11 +100,16 @@
 		new Set(reveal?.entries.filter(e => e.revealed_at != null).map(e => e.player_id) ?? [])
 	);
 	// The viewer is "done" once every seat they act for is in.
-	const mySubmission = $derived(
-		mySeats.every(seat => submittedIDs.has(seat))
-			? (reveal?.entries.find(e => mySeats.includes(e.player_id) && e.revealed_at != null) ?? null)
-			: null
-	);
+	const mySubmission = $derived(submittedEntry(reveal, mySeats));
+	// The viewer's own ballot, for a copy: the faces of the viewer's seats, once they are all in. Only
+	// ever the caller's own entries carry a face before the reveal (the server masks the rest).
+	const viewerFaces = $derived.by(() => {
+		if (!viewerSeats || viewerSeats.length === 0 || !reveal) return null;
+		if (!viewerSeats.every(seat => submittedIDs.has(seat))) return null;
+		return viewerSeats
+			.map(seat => reveal!.entries.find(e => e.player_id === seat)?.face)
+			.filter((f): f is number => f != null);
+	});
 	const waitingOn = $derived(
 		participants.filter(p => !submittedIDs.has(p.player_id))
 	);
@@ -91,7 +122,7 @@
 			reveal = loaded;
 			// Restore the local highlight after a reload: the server returns the
 			// viewer's own face even before completion, so re-seed `picked` from it.
-			if (picked == null && mySubmission?.face != null) {
+			if (viewerSeats === undefined && picked == null && mySubmission?.face != null) {
 				picked = mySubmission.face;
 			}
 		} catch (e) {
@@ -171,6 +202,20 @@
 		{:else if waitingOn.length < participants.length}
 			<p class="choices-note">{participants.length - waitingOn.length} of {participants.length} submitted.</p>
 		{/if}
+		<!-- The viewer's own locked ballot, settled, beside the copy (round 16: where everyone fills in the same
+		     ballot, a finished player's settled part is their own locked ballot). Normal colours, not the copy's grey. -->
+		{#if viewerFaces}
+			<div data-watching="off" class="own-ballot" role="group" aria-label="Your locked ballot">
+				<p class="picker-label">Your ballot</p>
+				<div class="chip-row face-row">
+					{#each faces as face}
+						<Chip selected={viewerFaces.includes(face)} disabled aria-label="Your pick {face}">
+							<D6Face value={face} size={28} />
+						</Chip>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	{/if}
 
 	{#if error}<ErrorText message={error} />{/if}
@@ -179,6 +224,11 @@
 <style>
 	.face-row {
 		justify-content: center;
+	}
+	.own-ballot {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 	.submit-row {
 		display: flex;

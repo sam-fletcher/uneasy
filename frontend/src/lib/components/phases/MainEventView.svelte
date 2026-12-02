@@ -25,6 +25,7 @@
 	import WarBands from '$lib/components/plans/war/WarBands.svelte';
 	import WarName from '$lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '$lib/components/plans/types';
+	import { copyContext } from '$lib/plans/copyContext';
 	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '$lib/components/plans/shared';
 	import { playerSlot } from '$lib/slotText';
 	import {
@@ -209,7 +210,6 @@
 	// screen (their words, their peers, the button) and everyone else sees it grey and still. The
 	// panel is drawn as them (`heading.copyOf`, the first of the server's acting ids).
 	const mcCopy = $derived(rowState?.kind === 'await_main_character_choice' && !!heading?.watching);
-	const stepCopy = $derived(sceneCopy || mcCopy);
 
 	// Refresh-assets sub-step: which leveraged assets the focus player has
 	// selected. Keyed on focus_player_id (not currentPlayerID) so the
@@ -291,6 +291,11 @@
 	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
 	const takeoverPlanIDs = $derived(warGateWarPlans.map(p => p.id));
+
+	// A war's cost of battle or claim, and a delay reveal, are the page's own takeovers outside any
+	// plan's card: the same copy, drawn as the same first waiting player (`takeoverCtx`, below).
+	const takeoverCopy = $derived((delayRevealActive || warGateTakeover) && !!heading?.watching);
+	const stepCopy = $derived(sceneCopy || mcCopy || takeoverCopy);
 
 	// ── Who draws the heading ─────────────────────────────────────────────────
 	// The heading belongs at the top of the open step. This view draws it at the
@@ -421,6 +426,13 @@
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	});
+	// The war bands and sheets keep the viewer's own context (`warCtx`). The two takeovers draw as the
+	// first waiting player while the viewer isn't among those the game waits on (round 16: every
+	// player sees one screen). What the viewer may not see (a delay ballot's faces before the
+	// reveal) is read from the viewer's own payload inside the panels, never from the context's
+	// `currentPlayerID`.
+	const takeoverCopyOf = $derived(takeoverCopy ? (heading?.copyOf ?? null) : null);
+	const takeoverCtx = $derived(copyContext(warCtx, takeoverCopyOf));
 </script>
 
 <!-- The roll, as a step. One definition, drawn in one of two places (see below). -->
@@ -504,6 +516,10 @@
 					puts this above plan resolution and the scene, so it is the
 					whole play area, not a card under one.
 				-->
+				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
+				<!-- Keyed on whose copy it is, so when the first payer pays and the copy moves to the next, the
+				     step is drawn fresh (as ResolvingCard does). -->
+				{#key takeoverCopyOf}
 				{#each warGateWarPlans as p (p.id)}
 					<div class="war-area">
 						<!-- One band above one panel already names the war. Name it here
@@ -512,19 +528,25 @@
 						{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
 							<WarName plan={p} {players} />
 						{/if}
-						<LazyPlanPanel planType="make_war" ctx={warCtx} plan={p} mode="resolve" />
+						<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
 					</div>
 				{/each}
+				{/key}
+				</div>
 			{:else if delayRevealActive && delayRevealPlan}
+				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
+				{#key takeoverCopyOf}
 				{#if delayRevealPlan.plan_type === 'make_war'}
 					<div class="war-area">
 						<!-- No band yet: the war has no row until this vote closes. -->
 						<WarName plan={delayRevealPlan} {players} />
-						<LazyPlanPanel planType="make_war" ctx={warCtx} plan={delayRevealPlan} mode="delayReveal" />
+						<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
 					</div>
 				{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
-					<LazyPlanPanel planType="clandestinely_liaise" ctx={warCtx} plan={delayRevealPlan} mode="delayReveal" />
+					<LazyPlanPanel planType="clandestinely_liaise" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
 				{/if}
+				{/key}
+				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
 				<SceneDetailsPanel
 					gameID={game.id}
