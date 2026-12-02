@@ -306,7 +306,9 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 //
 // Guarded to that exact situation: rejected if the caller still has a main
 // character (nothing to replace) or still owns a non-destroyed peer (they must
-// promote it via PUT /assets/{id} instead, which is free).
+// promote it via PUT /assets/{id} instead, which is free), and rejected until
+// the replacement gate opens for the caller (ensureMainCharacterChoiceGate):
+// mid-plan, at a row's cost of battle and in the Shake-Up they wait.
 // Body: { name, marginalia: ["text", ...] }  (>= 1 marginalia, per the
 // asset-creation rule).
 func ReplaceMainCharacterWithNewPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
@@ -327,6 +329,9 @@ func ReplaceMainCharacterWithNewPeer(s *db.Store, manager *hub.Manager) http.Han
 			return
 		}
 		if !ensureOwesConscription(w, owned, gameID) {
+			return
+		}
+		if !ensureMainCharacterChoiceGate(w, r, s.Q, gameID, player.ID) {
 			return
 		}
 

@@ -9,11 +9,13 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/model"
 )
 
@@ -150,23 +152,298 @@ func TestMainCharacterSwap_DemoteRefused(t *testing.T) {
 	h.requireMainCharacter(mc.ID)
 }
 
-// The forced replacement is a separate gate: a player who lost their main
-// character picks a peer through the same route, whatever the row state, with
-// no old main character to tear.
-func TestMainCharacterSwap_ForcedReplacementStillWorks(t *testing.T) {
-	h := newAssetHarness(t, 2)
+// A player who has lost their main character chooses a new one only at the
+// replacement gate. Until it opens, both routes refuse: promoting a peer and
+// conscripting one would otherwise let a player time a new main character
+// against a plan's resolution (RULINGS, Assets and main characters, 2026-12-01).
+
+// loseMainCharacter gives player 0's main character to player 1. With withSpare,
+// player 0 keeps a spare peer to promote, and it is returned.
+func (h *assetHarness) loseMainCharacter(withSpare bool) dbgen.Asset {
+	h.t.Helper()
 	ctx := context.Background()
-	mc, spare := h.mcSwapFixture("loyal, for now")
-	code, _ := h.takeAsset(1, mc.ID)
-	require.Equal(t, http.StatusOK, code)
+	owner := h.tg.Players[0]
+	mc, err := h.q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{
+		GameID: h.tg.Game.ID, OwnerID: owner.ID,
+	})
+	require.NoError(h.t, err)
+	var spare dbgen.Asset
+	if withSpare {
+		spare, err = h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
+			GameID: h.tg.Game.ID, OwnerID: owner.ID, CreatorID: owner.ID,
+			AssetType: model.AssetPeer, Name: "Lady Wenna",
+		})
+		require.NoError(h.t, err)
+	}
+	code, body := h.takeAsset(1, mc.ID)
+	require.Equalf(h.t, http.StatusOK, code, "%v", body)
+	return spare
+}
 
-	// A plan resolving would close the window for anyone holding a main character.
-	p := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[1],
+// resolvePlanOnRow puts a plan on the current row into resolution.
+func (h *assetHarness) resolvePlanOnRow() {
+	h.t.Helper()
+	p := createPlanOnRow(h.t, h.q, &h.tg.Game, &h.tg.Players[1],
 		model.PlanProposeDecree, model.CategoryEsteem, h.tg.Game.CurrentRow)
-	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: p.ID, Status: model.PlanResolving}))
-	h.requireRowState(model.RowStatePlanResolving, false)
+	require.NoError(h.t, h.q.SetPlanStatus(context.Background(), dbgen.SetPlanStatusParams{
+		ID: p.ID, Status: model.PlanResolving,
+	}))
+}
 
-	code, body := h.do("PUT", 0, assetPath(spare.ID, "/"), map[string]any{"is_main_character": true})
-	require.Equalf(t, http.StatusOK, code, "%v", body)
-	h.requireMainCharacter(spare.ID)
+// promoteRoute is the free route: player 0 makes a spare peer their main character.
+func (h *assetHarness) promoteRoute(spare dbgen.Asset) (int, map[string]any) {
+	return h.do("PUT", 0, assetPath(spare.ID, "/"), map[string]any{"is_main_character": true})
+}
+
+// conscriptRoute is the paid route: player 0 conscripts a brand-new main character.
+func (h *assetHarness) conscriptRoute() (int, map[string]any) {
+	return h.do("POST", 0, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/replace-main-character",
+		map[string]any{"name": "Heir", "marginalia": []string{"bold"}})
+}
+
+// requireNoMainCharacter fails if player 0 holds a live main character in the game.
+func (h *assetHarness) requireNoMainCharacter() {
+	h.t.Helper()
+	owned, err := h.q.ListAssetsByOwner(context.Background(), h.tg.Players[0].ID)
+	require.NoError(h.t, err)
+	for _, a := range owned {
+		if a.GameID == h.tg.Game.ID && a.IsMainCharacter && !a.IsDestroyed {
+			h.t.Fatalf("player 0 has a main character (%s) after a refused choice", a.Name)
+		}
+	}
+}
+
+// ownedAssets counts player 0's live assets in the game. The seeded game gives
+// every player more than a main character, so tests compare counts, not totals.
+func (h *assetHarness) ownedAssets() int {
+	h.t.Helper()
+	owned, err := h.q.ListAssetsByOwner(context.Background(), h.tg.Players[0].ID)
+	require.NoError(h.t, err)
+	live := 0
+	for _, a := range owned {
+		if a.GameID == h.tg.Game.ID && !a.IsDestroyed {
+			live++
+		}
+	}
+	return live
+}
+
+// Mid-resolution, both routes refuse with the line for that state, and nothing
+// changes: no peer is promoted and no new peer is conscripted.
+func TestMainCharacterChoice_RefusedMidResolution(t *testing.T) {
+	t.Run("promote", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		spare := h.loseMainCharacter(true)
+		h.resolvePlanOnRow()
+		h.requireRowState(model.RowStatePlanResolving, false)
+
+		code, body := h.promoteRoute(spare)
+		require.Equalf(t, http.StatusConflict, code, "%v", body)
+		require.Equal(t, mainCharacterAfterPlanMessage, body["error"])
+		h.requireNoMainCharacter()
+	})
+	t.Run("conscript", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		h.loseMainCharacter(false)
+		before := h.ownedAssets()
+		h.resolvePlanOnRow()
+		h.requireRowState(model.RowStatePlanResolving, false)
+
+		code, body := h.conscriptRoute()
+		require.Equalf(t, http.StatusConflict, code, "%v", body)
+		require.Equal(t, mainCharacterAfterPlanMessage, body["error"])
+		h.requireNoMainCharacter()
+		require.Equal(t, before, h.ownedAssets(), "a refused conscript adds no peer")
+	})
+}
+
+// At the replacement gate, a player with no main character can choose one by
+// either route, whatever it costs (the conscript costs leverage on every asset).
+func TestMainCharacterChoice_OpenAtTheGate(t *testing.T) {
+	t.Run("promote", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		spare := h.loseMainCharacter(true)
+		h.requireRowState(model.RowStateAwaitMainCharacterChoice, false)
+
+		code, body := h.promoteRoute(spare)
+		require.Equalf(t, http.StatusOK, code, "%v", body)
+		h.requireMainCharacter(spare.ID)
+	})
+	t.Run("conscript", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		h.loseMainCharacter(false)
+		before := h.ownedAssets()
+		h.requireRowState(model.RowStateAwaitMainCharacterChoice, false)
+
+		code, body := h.conscriptRoute()
+		require.Equalf(t, http.StatusCreated, code, "%v", body)
+		require.Equal(t, before+1, h.ownedAssets(), "the conscript adds one peer")
+	})
+}
+
+// In the Shake-Up no replacement gate runs, so a player left without a main
+// character stays without one: both routes refuse with the Shake-Up line.
+func TestMainCharacterChoice_RefusedInTheShakeUp(t *testing.T) {
+	t.Run("promote", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		spare := h.loseMainCharacter(true)
+		h.setPhaseAndRow(model.PhaseShakeUp, 14)
+		h.requireRowState(model.RowStatePhaseNotMainEvent, false)
+
+		code, body := h.promoteRoute(spare)
+		require.Equalf(t, http.StatusConflict, code, "%v", body)
+		require.Equal(t, mainCharacterShakeUpMessage, body["error"])
+		h.requireNoMainCharacter()
+	})
+	t.Run("conscript", func(t *testing.T) {
+		h := newAssetHarness(t, 2)
+		h.loseMainCharacter(false)
+		before := h.ownedAssets()
+		h.setPhaseAndRow(model.PhaseShakeUp, 14)
+		h.requireRowState(model.RowStatePhaseNotMainEvent, false)
+
+		code, body := h.conscriptRoute()
+		require.Equalf(t, http.StatusConflict, code, "%v", body)
+		require.Equal(t, mainCharacterShakeUpMessage, body["error"])
+		h.requireNoMainCharacter()
+		require.Equal(t, before, h.ownedAssets(), "a refused conscript adds no peer")
+	})
+}
+
+// Another player calling the promote route with the peerless player's peer
+// gets the existing ownership refusal, at the gate as anywhere else.
+func TestMainCharacterChoice_AnotherPlayersRouteUnchanged(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	spare := h.loseMainCharacter(true)
+	h.requireRowState(model.RowStateAwaitMainCharacterChoice, false)
+
+	code, body := h.do("PUT", 1, assetPath(spare.ID, "/"), map[string]any{"is_main_character": true})
+	require.Equalf(t, http.StatusForbidden, code, "%v", body)
+	require.Equal(t, "you do not own this asset", body["error"])
+	h.requireNoMainCharacter()
+}
+
+// Two taps on Conscript at the gate give one new peer: the second finds the
+// player has a main character and is refused by the existing guard.
+func TestMainCharacterChoice_SecondConscriptAtTheGateRefused(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	h.loseMainCharacter(false)
+	before := h.ownedAssets()
+
+	code, body := h.conscriptRoute()
+	require.Equalf(t, http.StatusCreated, code, "%v", body)
+	code, body = h.conscriptRoute()
+	require.Equalf(t, http.StatusConflict, code, "%v", body)
+	require.Equal(t, "you already have a main character", body["error"])
+	require.Equal(t, before+1, h.ownedAssets(), "two taps give one peer")
+}
+
+// Re-asserting the main character a player already has changes nothing, so it
+// stays the old 200 no-op. Only choosing a new main character waits on the gate.
+func TestMainCharacterChoice_ReassertingYourOwnIsANoOp(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(h *assetHarness)
+	}{
+		{"a plan resolving", func(h *assetHarness) {
+			h.resolvePlanOnRow()
+			h.requireRowState(model.RowStatePlanResolving, false)
+		}},
+		{"the Shake-Up", func(h *assetHarness) {
+			h.setPhaseAndRow(model.PhaseShakeUp, 14)
+			h.requireRowState(model.RowStatePhaseNotMainEvent, false)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newAssetHarness(t, 2)
+			mc, _ := h.mcSwapFixture()
+			tc.setup(h)
+
+			code, body := h.do("PUT", 0, assetPath(mc.ID, "/"), map[string]any{"is_main_character": true})
+			require.Equalf(t, http.StatusOK, code, "%v", body)
+			h.requireMainCharacter(mc.ID)
+		})
+	}
+}
+
+// openWar puts the table on row 2 with a war from row 1 that owes its cost. With
+// withSides, player 0 declares it against player 1, so both are payers.
+func (h *assetHarness) openWar(withSides bool) dbgen.War {
+	h.t.Helper()
+	ctx := context.Background()
+	require.NoError(h.t, h.q.SetCurrentRow(ctx, dbgen.SetCurrentRowParams{
+		ID: h.tg.Game.ID, CurrentRow: 2,
+	}))
+	h.tg.Game.CurrentRow = 2
+
+	origin := createPlanOnRow(h.t, h.q, &h.tg.Game, &h.tg.Players[1],
+		model.PlanMakeWar, model.CategoryPower, 1)
+	require.NoError(h.t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{
+		ID: origin.ID, Status: model.PlanResolved,
+	}))
+	row1 := int16(1)
+	require.NoError(h.t, h.q.SetPlanRowAndOrder(ctx, dbgen.SetPlanRowAndOrderParams{
+		ID: origin.ID, RowNumber: &row1, RowOrder: 0,
+	}))
+	war, err := h.q.CreateWar(ctx, dbgen.CreateWarParams{
+		GameID: h.tg.Game.ID, OriginPlanID: origin.ID, StartedAtRow: 1,
+	})
+	require.NoError(h.t, err)
+	if withSides {
+		for i, side := range []int16{gamepkg.WarSideDeclarer, gamepkg.WarSideEnemy} {
+			require.NoError(h.t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
+				WarID: war.ID, PlayerID: h.tg.Players[i].ID, Side: side, JoinedAtRow: 1,
+			}))
+		}
+	}
+	return war
+}
+
+// A player with no main character who asks while the row's cost of battle is
+// owed, or while a surrender claim is open, hears the battle line. A surrender is
+// a form of paying the cost (RULINGS, Make War), so both are the cost-of-battle
+// step, and the gate waits behind it.
+func TestMainCharacterChoice_RefusedDuringTheCostStep(t *testing.T) {
+	cases := []struct {
+		name  string
+		want  model.RowStateKind
+		setup func(h *assetHarness)
+	}{
+		{"a battle cost owed", model.RowStateAwaitBattleCost, func(h *assetHarness) {
+			h.openWar(true)
+		}},
+		{"a surrender claim open", model.RowStateAwaitSurrenderClaim, func(h *assetHarness) {
+			war := h.openWar(false)
+			require.NoError(h.t, h.q.CreateSurrenderClaim(context.Background(), dbgen.CreateSurrenderClaimParams{
+				WarID: war.ID, SurrenderedID: h.tg.Players[0].ID, ClaimantID: h.tg.Players[1].ID,
+			}))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+", promote", func(t *testing.T) {
+			h := newAssetHarness(t, 2)
+			spare := h.loseMainCharacter(true)
+			tc.setup(h)
+			h.requireRowState(tc.want, false)
+
+			code, body := h.promoteRoute(spare)
+			require.Equalf(t, http.StatusConflict, code, "%v", body)
+			require.Equal(t, mainCharacterAfterBattleMessage, body["error"])
+			h.requireNoMainCharacter()
+		})
+		t.Run(tc.name+", conscript", func(t *testing.T) {
+			h := newAssetHarness(t, 2)
+			h.loseMainCharacter(false)
+			before := h.ownedAssets()
+			tc.setup(h)
+			h.requireRowState(tc.want, false)
+
+			code, body := h.conscriptRoute()
+			require.Equalf(t, http.StatusConflict, code, "%v", body)
+			require.Equal(t, mainCharacterAfterBattleMessage, body["error"])
+			h.requireNoMainCharacter()
+			require.Equal(t, before, h.ownedAssets(), "a refused conscript adds no peer")
+		})
+	}
 }
