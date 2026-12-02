@@ -75,11 +75,12 @@ describe('TableRow: first line', () => {
 		expect(html(table({ unread_count: 250 }))).toContain('99+ unread');
 	});
 
-	// The server already sends 0 for a finished table's wait list; unread is the
-	// one the old card hid explicitly, so this keeps it hidden.
-	it('says nothing about unread chat on a finished table', () => {
+	// A finished table shows unread chat like any other (R19-40-A): the dot means
+	// "new since you looked" wherever the row sits. It still reads "Game over".
+	it('shows the blue dot and "N unread" on a finished table, and still says Game over', () => {
 		const body = html(table({ phase: 'ended', unread_count: 5 }));
-		expect(body).not.toContain('new-dot');
+		expect(body).toContain('new-dot');
+		expect(body).toContain('5 unread');
 		expect(body).toContain('Game over');
 	});
 });
