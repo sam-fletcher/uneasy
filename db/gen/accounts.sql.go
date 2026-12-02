@@ -38,6 +38,26 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 	return i, err
 }
 
+const ensureAccount = `-- name: EnsureAccount :exec
+INSERT INTO accounts (username, password_hash)
+VALUES ($1, $2)
+ON CONFLICT (LOWER(username)) DO NOTHING
+`
+
+type EnsureAccountParams struct {
+	Username     string `db:"username" json:"username"`
+	PasswordHash string `db:"password_hash" json:"password_hash"`
+}
+
+// Dev get-or-create in one statement: two parallel seeds that both miss a
+// lookup must not race a plain INSERT into accounts_username_lower. A losing
+// insert waits for the winner's commit, then does nothing; the caller reads
+// the row back with GetAccountByUsername.
+func (q *Queries) EnsureAccount(ctx context.Context, arg EnsureAccountParams) error {
+	_, err := q.db.Exec(ctx, ensureAccount, arg.Username, arg.PasswordHash)
+	return err
+}
+
 const getAccountByID = `-- name: GetAccountByID :one
 SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours FROM accounts WHERE id = $1
 `

@@ -138,7 +138,7 @@ func seedBase(ctx context.Context, q *dbgen.Queries, usernames []string, cfg see
 
 	players := make([]dbgen.Player, n)
 	for i, username := range usernames {
-		acct, err := findOrCreateAccount(ctx, q, username)
+		acct, err := FindOrCreateAccount(ctx, q, username)
 		if err != nil {
 			return SeededGame{}, fmt.Errorf("account %q: %w", username, err)
 		}
@@ -393,17 +393,20 @@ func reload(ctx context.Context, q *dbgen.Queries, seeded SeededGame) (SeededGam
 	return seeded, nil
 }
 
-func findOrCreateAccount(ctx context.Context, q *dbgen.Queries, username string) (dbgen.Account, error) {
-	acct, err := q.GetAccountByUsername(ctx, username)
-	if err == nil {
-		return acct, nil
+// FindOrCreateAccount returns the dev account for username (password "dev"),
+// creating it if missing. The create is one INSERT … ON CONFLICT on the
+// lower-cased name, then a read-back: a lookup-then-insert let two parallel
+// seeds both miss the lookup, and the loser failed on accounts_username_lower.
+func FindOrCreateAccount(ctx context.Context, q *dbgen.Queries, username string) (dbgen.Account, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("dev"), bcrypt.MinCost)
+	if err != nil {
+		return dbgen.Account{}, fmt.Errorf("hash dev password: %w", err)
 	}
-	// Any error (including pgx.ErrNoRows) — try to create. If the
-	// underlying issue was something other than missing-row, the create
-	// will surface a real error.
-	hash, _ := bcrypt.GenerateFromPassword([]byte("dev"), bcrypt.MinCost)
-	return q.CreateAccount(ctx, dbgen.CreateAccountParams{
+	if err = q.EnsureAccount(ctx, dbgen.EnsureAccountParams{
 		Username:     username,
 		PasswordHash: string(hash),
-	})
+	}); err != nil {
+		return dbgen.Account{}, err
+	}
+	return q.GetAccountByUsername(ctx, username)
 }

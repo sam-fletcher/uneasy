@@ -52,24 +52,20 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	// Back to open, and prepare it blank.
 	await alice.getByText('Keep it secret for now').click();
 	await expect(prepare).toBeEnabled();
+	// Wait for the prepare POST itself, not for the plan to show up in the list. The plan commits
+	// before the request finishes: the handler then passes the focus (and, with nothing pending on
+	// the row, advances it) from the row it read. A dev advance-row that lands in that gap jumps
+	// the row, and the pass then advances it once more, past the plan, which stays pending on a row
+	// that is over (the pre-roll never opens). The response arrives after that tail has run.
+	const prepared = alice.waitForResponse(
+		res => res.request().method() === 'POST' && res.url().endsWith(`/api/tables/${g.gameID}/prepare-plan`),
+	);
 	await prepare.click();
+	const preparedRes = await prepared;
+	expect(preparedRes.status(), `prepare-plan failed: ${await preparedRes.text()}`).toBe(201);
+	const { plan } = (await preparedRes.json()) as { plan: { id: number; plan_type: string } };
+	expect(plan.plan_type).toBe('spread_rumors');
 	await expect(alice.getByText('Prepare Spread Rumors')).toHaveCount(0, { timeout: 10_000 });
-
-	// The panel can close before the prepare POST lands, so poll for the plan rather than read once.
-	// The poll keeps the plan it last saw, so the test uses that value instead of fetching again.
-	const seen: { plan?: { id: number } } = {};
-	await expect
-		.poll(
-			async () => {
-				const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json();
-				seen.plan = (plans.plans ?? plans).find((p: { plan_type: string }) => p.plan_type === 'spread_rumors');
-				return seen.plan;
-			},
-			{ message: 'the blank open rumor was prepared', timeout: 10_000 },
-		)
-		.toBeTruthy();
-	const plan = seen.plan;
-	if (!plan) throw new Error('the blank open rumor was prepared');
 
 	// Fast-forward to its resolution: the pre-roll opens with the rumor field empty.
 	const adv = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: plan.id } });

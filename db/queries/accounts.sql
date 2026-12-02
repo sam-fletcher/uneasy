@@ -5,6 +5,15 @@ INSERT INTO accounts (username, password_hash, email)
 VALUES ($1, $2, $3)
 RETURNING *;
 
+-- name: EnsureAccount :exec
+-- Dev get-or-create in one statement: two parallel seeds that both miss a
+-- lookup must not race a plain INSERT into accounts_username_lower. A losing
+-- insert waits for the winner's commit, then does nothing; the caller reads
+-- the row back with GetAccountByUsername.
+INSERT INTO accounts (username, password_hash)
+VALUES ($1, $2)
+ON CONFLICT (LOWER(username)) DO NOTHING;
+
 -- name: GetAccountByID :one
 SELECT * FROM accounts WHERE id = $1;
 
