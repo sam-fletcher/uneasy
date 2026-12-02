@@ -84,17 +84,14 @@
 	<strong>{scene.makeRemaining}</strong> of {scene.makeBudget}
 	choice{scene.makeBudget === 1 ? '' : 's'} remaining — weave them into the scene.
 </p>
-<!-- The choice actor picks; everyone else sees the same controls
-     greyed out and inert, rather than a bare waiting line. -->
-<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!amChoiceActor}
-	disabled={!amChoiceActor}>
+<!-- The choice actor picks. A watcher's screen is a copy of theirs (copyContext.ts). -->
+<fieldset class="resolve-mirror-wrap">
 	<div class="plan-form">
 		<FormField label="Choose an option">
 			<div class="chip-row">
 				{#each OPTIONS as opt}
 					<Chip
 						selected={makeOption === opt.key}
-						theirs={!amChoiceActor}
 						aria-disabled={opt.key === 'break_artifact' && !canBreak}
 						title={opt.key === 'break_artifact' && !canBreak ? BREAK_HINT : undefined}
 						onclick={() => {
@@ -113,7 +110,6 @@
 				label="Invoked artifact to break (tear a marginalia)"
 				items={scene.breakableInvoked}
 				{players}
-				readOnly={!amChoiceActor}
 				emptyMessage="No intact marginalia on invoked artifacts."
 				showOwner
 				marginaliaMode
@@ -129,7 +125,6 @@
 				label="Artifact to invoke"
 				items={scene.uninvokedArtifacts}
 				{players}
-				readOnly={!amChoiceActor}
 				emptyMessage="No eligible artifacts."
 				showOwner
 				selected={makeAssetID}

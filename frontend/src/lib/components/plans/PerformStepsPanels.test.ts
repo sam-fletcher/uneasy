@@ -76,12 +76,6 @@ const CASES: Case[] = [
 	},
 ];
 
-/** The form is "live" when its label is present and not inside a disabled fieldset. */
-function live(body: string, form: string): boolean {
-	return body.includes(form) && !body.includes('resolve-mirror-wrap choices-section resolve-mirror')
-		&& !/<fieldset[^>]*resolve-mirror[^>]*disabled/.test(body);
-}
-
 function renderFor(c: Case, currentPlayerID: number): string {
 	const target = {
 		id: 9, plan_type: c.planType, status: 'resolving', preparer_id: PREPARER,
@@ -136,13 +130,12 @@ const SEEK_PRE_ROLL: Case = {
 describe.each([...CASES, DECREE_ADDENDUM])('$name with a perform_steps winner', (c) => {
 	it('gives the post-roll form to the winner', () => {
 		const body = renderFor(c, WINNER);
-		expect(live(body, c.form)).toBe(true);
+		expect(body).toContain(c.form);
 		expect(body).not.toContain(c.wait);
 	});
 
-	it('shows the preparer no working form, and no line about the winner (the heading says it)', () => {
+	it('draws no line about the winner for the preparer (the heading says it; their screen is the winner\'s copy)', () => {
 		const body = renderFor(c, PREPARER);
-		expect(live(body, c.form)).toBe(false);
 		expect(body).not.toContain(c.wait);
 	});
 });

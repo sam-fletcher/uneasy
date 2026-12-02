@@ -67,7 +67,6 @@
 		emptyMessage={noPeersToGive}
 		selected={givePeerID}
 		onSelect={(id) => (givePeerID = id)}
-		readOnly={!amChoiceActor}
 	/>
 	{#if scene.preparerPeers.length === 0}
 		<p class="choices-note muted">Nothing left to give — this pick has no valid target.</p>
@@ -83,7 +82,6 @@
 			players={playersExcept(players, plan.preparer_id)}
 			isActive={(pl) => giveToPlayerID === pl.id}
 			onSelect={(pl) => (giveToPlayerID = pl.id)}
-			readOnly={!amChoiceActor}
 		/>
 		{#if amChoiceActor}
 			<button class="action-btn primary" onclick={() => submitGivePeer(plan)}

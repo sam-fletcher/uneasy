@@ -66,7 +66,6 @@
 		label="Choose a marginalia to tear"
 		items={scene.penaltyResources}
 		{players}
-		readOnly={!canSubflow}
 		emptyMessage={noResources}
 		marginaliaMode
 		selectedMarginaliaID={drafts.maMargID}

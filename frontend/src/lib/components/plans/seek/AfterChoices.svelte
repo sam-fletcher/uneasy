@@ -44,7 +44,7 @@
 	<ChoicesApplied choices={scene.existingChoices} options={OPTIONS} />
 	<ResolvedSoFar {ctx} {scene} />
 
-	<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!canSubflow} disabled={!canSubflow}>
+	<fieldset class="resolve-mirror-wrap">
 
 		<!-- A question out pauses the plan until it is answered or vetoed: the other picks
 		     wait behind it, one step at a time (the server refuses them,

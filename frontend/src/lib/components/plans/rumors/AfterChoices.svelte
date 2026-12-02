@@ -133,7 +133,7 @@
 	<ChoicesApplied choices={existingChoices} options={scene.options} {players} assets={ctx.assets} />
 	<ResolvedSoFar {ctx} {plan} {scene} />
 
-	<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!isActor} disabled={!isActor}>
+	<fieldset class="resolve-mirror-wrap">
 
 	{#if btRemaining > 0}
 		<div class="plan-form">
@@ -143,7 +143,6 @@
 				label="Marginalium to tear"
 				items={scene.btMarginaliaAssets}
 				{players}
-				readOnly={!isActor}
 				emptyMessage="Nothing left to break."
 				marginaliaMode
 				selectedMarginaliaID={btMargID}
@@ -197,7 +196,6 @@
 				label={hideLabel}
 				items={hsAssetOptions}
 				{players}
-				readOnly={!isActor}
 				selected={hsAssetID}
 				onSelect={(id) => (hsAssetID = id)}
 			/>

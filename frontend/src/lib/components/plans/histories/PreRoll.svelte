@@ -56,7 +56,6 @@
 		multi
 		selectedMulti={picks.selected}
 		onSelectMulti={(ids) => (picks.selected = ids)}
-		readOnly={!scene.isPreparer}
 	/>
 	<FormField label="Set the scene (this goes to the chat)">
 		<textarea rows={3} bind:value={sceneText} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}

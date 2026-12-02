@@ -3,7 +3,7 @@
   any prior selection rather than toggling it on/off.
 
   The choice actor picks (the preparer on a make, the target on a mar, or the Make Demands
-  winner standing in); everyone else sees the same picker greyed out and inert, in the
+  winner standing in); everyone else watches a copy of it (plans/copyContext.ts), in the
   third person.
 -->
 <script lang="ts">
@@ -48,7 +48,6 @@
 </script>
 
 <MakeMarPicker
-	readOnly={!scene.choiceActor}
 	{outcome}
 	options={scene.pickerOptions}
 	selected={selectedChoices}

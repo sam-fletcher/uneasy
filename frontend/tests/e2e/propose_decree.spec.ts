@@ -201,8 +201,6 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	await expect(carol.getByRole('button', { name: 'End the debate' })).toBeDisabled();
 	await expect(alice.getByText('Declined: carol')).toBeVisible();
 	await expect(endDebate).toBeEnabled();
-	// Nobody is left to decide, so there is no picker for anyone to watch.
-	for (const page of [alice, bob, carol]) await expect(page.locator('.resolve-mirror')).toHaveCount(0);
 
 	// A decision is made once.
 	expect((await act(g, 'bob', planID, 'join-council', { asset_ids: [spare.id] })).status()).toBe(409);

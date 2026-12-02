@@ -72,7 +72,7 @@
 	const marPenalty = $derived(scene.marPenalty);
 </script>
 
-<fieldset class="resolve-mirror-wrap" class:resolve-mirror={!canPick} disabled={!canPick}>
+<fieldset class="resolve-mirror-wrap">
 	<div class="choices-section">
 		<p class="choices-header">
 			<span class="outcome-{rollOutcome}">

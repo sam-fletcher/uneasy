@@ -53,7 +53,6 @@
 		label="Marginalium to tear"
 		items={scene.brResourcesWithMarginalia}
 		{players}
-		readOnly={!canSubflow}
 		emptyMessage="No resource can be broken."
 		showOwner
 		marginaliaMode

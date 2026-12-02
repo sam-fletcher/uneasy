@@ -45,21 +45,3 @@ describe('CardPicker in marginalia mode', () => {
 	});
 });
 
-describe('BreakPicker, read-only', () => {
-	const draw = (readOnly?: boolean) => render(BreakPicker, {
-		props: {
-			label: 'Marginalium to break', items: [asset] as never, players: players as never,
-			emptyMessage: 'Nothing.', selectedMarginaliaID: null, onSelect: () => {}, readOnly,
-		},
-	}).body;
-
-	it('is operable by default', () => {
-		for (const row of rows(draw())) expect(row).toContain('aria-disabled="false"');
-	});
-
-	it('passes read-only down to its rows', () => {
-		const r = rows(draw(true));
-		expect(r).toHaveLength(2);
-		for (const row of r) expect(row).toContain('aria-disabled="true"');
-	});
-});

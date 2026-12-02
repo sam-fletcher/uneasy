@@ -49,7 +49,6 @@
 		label="Asset"
 		items={scene.revealableAssets}
 		{players}
-		readOnly={!canSubflow}
 		emptyMessage="No asset's secrets remain to learn."
 		showOwner
 		selected={drafts.rsAssetID}

@@ -353,16 +353,6 @@ describe('Seek Answers, what is the preparer\'s', () => {
 		expect(t).not.toContain('your dice result');
 	});
 
-	// A copy draws the actor's button too, greyed out and inert (round 16): inside the disabled
-	// mirror, so nobody but the stand-in has a live one.
-	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)('gives no one but the stand-in the live picker (seat %i)', (seat) => {
-		const html = panelHTML(SeekAnswersPanel, 'seek_answers', { seek_answers: { pre_roll_done: true } }, seat, {
-			demand: true, assets: [resource], rollOutcome: 'make',
-			activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result: 1, difficulty: 3, adjusted_difficulty: 3 },
-		});
-		expect(html).toMatch(/<fieldset[^>]*resolve-mirror[^>]*disabled/);
-		expect(html).toMatch(/<button[^>]*disabled=""[^>]*>\s*Apply choices/);
-	});
 });
 
 describe('Spread Rumors, what is the preparer\'s', () => {
