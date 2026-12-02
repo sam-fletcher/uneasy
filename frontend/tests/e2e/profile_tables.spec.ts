@@ -125,18 +125,25 @@ test('a row says the table\'s title and its players, and shows no join code', as
 
 test('unread chat shows as "N unread" on the row it belongs to, and no other', async ({ page, browser }) => {
   const { me, other } = names();
-  const { mine, theirs } = await openProfile(page, me, other);
+  const { mine, theirs, done } = await openProfile(page, me, other);
 
+  // Bob posts in the live table I owe a move in, and in the finished one I
+  // haven't opened: a finished table shows its unread chat too (R19-40-A).
   const otherCtx = await browser.newContext({ baseURL: E2E });
   await devLogin(otherCtx.request, other);
-  for (const body of ['first', 'second']) {
-    const res = await otherCtx.request.post(`/api/tables/${mine.id}/posts`, { data: { body } });
-    expect(res.ok(), 'chat post failed').toBeTruthy();
+  for (const tableID of [mine.id, done.id]) {
+    for (const body of ['first', 'second']) {
+      const res = await otherCtx.request.post(`/api/tables/${tableID}/posts`, { data: { body } });
+      expect(res.ok(), 'chat post failed').toBeTruthy();
+    }
   }
   await otherCtx.close();
 
   await page.reload();
   await expect(page.locator(`a[href="/table/${mine.id}"]`)).toContainText('2 unread');
+  const finishedRow = page.locator(`a[href="/table/${done.id}"]`);
+  await expect(finishedRow).toContainText('2 unread');
+  await expect(finishedRow).toContainText('Game over');
   await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+ unread/);
 });
 

@@ -53,7 +53,12 @@
 
 	const ended = $derived(t.phase === 'ended');
 	const bell = $derived(tableBell(t));
-	const unread = $derived(ended ? 0 : t.unread_count);
+	// Unread chat shows whatever the phase. The dot means "new since you looked",
+	// and that holds on a finished table too (R19-40-A): a debrief posted after
+	// the game ends is exactly what a player should see. The Finished heading
+	// already keeps these rows below every table that wants a move, so the dot
+	// doesn't compete with them.
+	const unread = $derived(t.unread_count);
 
 	// "99+ unread": the number hints at which table has more waiting, and stops
 	// being exact past a screenful of chat.
