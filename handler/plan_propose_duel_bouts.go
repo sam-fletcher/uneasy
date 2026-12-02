@@ -34,24 +34,6 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		seat := player.ID
 
-		resData := loadResolutionData(plan.ResolutionData)
-		state := resData.EnsureDuel()
-		if state.Phase != duelPhaseBouts {
-			respondErr(w, http.StatusConflict, "bout-declare is only allowed in 'bouts' phase")
-			return
-		}
-		if state.InitiativePlayerID == nil || *state.InitiativePlayerID != seat {
-			respondErr(w, http.StatusForbidden, "only the player with initiative may declare")
-			return
-		}
-
-		// Ensure no unresolved bout exists.
-		latest, latestErr := deps.Q.GetLatestDuelBout(r.Context(), plan.ID)
-		if latestErr == nil && !latest.ResolvedAt.Valid {
-			respondErr(w, http.StatusConflict, "a bout is already in progress — responder must respond first")
-			return
-		}
-
 		var body struct {
 			StakeID     int64  `json:"stake_id"`
 			Declaration string `json:"declaration"`
@@ -66,40 +48,23 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		stake, err := deps.Q.GetDuelStake(ctx, body.StakeID)
-		if err != nil {
-			respondErr(w, http.StatusNotFound, "stake not found")
-			return
-		}
-		if stake.PlanID != plan.ID || stake.PlayerID != seat {
-			respondErr(w, http.StatusForbidden, "that stake is not yours")
-			return
-		}
-		if stake.IsResolved {
-			respondErr(w, http.StatusConflict, "that stake has already been resolved")
-			return
-		}
-
-		boutNumber := state.CurrentBout + 1
-		_, err = deps.Q.CreateDuelBout(ctx, dbgen.CreateDuelBoutParams{
-			PlanID:          plan.ID,
-			BoutNumber:      boutNumber,
-			DeclarerID:      seat,
-			DeclarerStakeID: body.StakeID,
-			ResponderID:     pduelOpponentID(plan, seat),
-			Declaration:     &body.Declaration,
-			DeclarerDie:     &stake.HiddenDie,
+		// The bout row and the counter that numbers the next one are one step, under
+		// the plan's row lock. Saved apart, a bout-respond that read the plan between
+		// the two writes put the old counter back, and the next declare numbered a bout
+		// that already existed (a 500 on the bout number's unique key); and two declares
+		// at once both passed the "no bout in progress" check. Everything the checks read
+		// is read under the lock.
+		var declared pduelDeclared
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			declared, inErr = pduelDeclareInTx(ctx, q, plan.ID, seat, body.StakeID, body.Declaration)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not create bout", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		state.CurrentBout = boutNumber
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save bout state", err)
-			return
-		}
+		boutNumber, stake := declared.boutNumber, declared.stake
 
 		// The responder needs a duel event to refetch the bout list and render
 		// the respond UI; broadcastRowState alone won't refresh their panel.
@@ -131,6 +96,71 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
+// pduelDeclared is what a committed declare leaves for the announcement.
+type pduelDeclared struct {
+	boutNumber int16
+	stake      dbgen.DuelStakedAsset
+}
+
+// pduelDeclareInTx is bout-declare's transaction (q is on it): lock the plan, check
+// the declare is still allowed on the row as it now stands, then create the bout and
+// save the counter. A refusal comes back as an *httpError, which rolls back.
+func pduelDeclareInTx(
+	ctx context.Context, q *dbgen.Queries, planID, seat, stakeID int64, declaration string,
+) (pduelDeclared, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return pduelDeclared{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return pduelDeclared{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	state := resData.EnsureDuel()
+	if state.Phase != duelPhaseBouts {
+		return pduelDeclared{}, httpErr(http.StatusConflict, "bout-declare is only allowed in 'bouts' phase")
+	}
+	if state.InitiativePlayerID == nil || *state.InitiativePlayerID != seat {
+		return pduelDeclared{}, httpErr(http.StatusForbidden, "only the player with initiative may declare")
+	}
+
+	// Ensure no unresolved bout exists.
+	latest, latestErr := q.GetLatestDuelBout(ctx, plan.ID)
+	if latestErr == nil && !latest.ResolvedAt.Valid {
+		return pduelDeclared{}, httpErr(http.StatusConflict,
+			"a bout is already in progress — responder must respond first")
+	}
+
+	stake, err := q.GetDuelStake(ctx, stakeID)
+	if err != nil {
+		return pduelDeclared{}, httpErr(http.StatusNotFound, "stake not found")
+	}
+	if stake.PlanID != plan.ID || stake.PlayerID != seat {
+		return pduelDeclared{}, httpErr(http.StatusForbidden, "that stake is not yours")
+	}
+	if stake.IsResolved {
+		return pduelDeclared{}, httpErr(http.StatusConflict, "that stake has already been resolved")
+	}
+
+	boutNumber := state.CurrentBout + 1
+	if _, err = q.CreateDuelBout(ctx, dbgen.CreateDuelBoutParams{
+		PlanID:          plan.ID,
+		BoutNumber:      boutNumber,
+		DeclarerID:      seat,
+		DeclarerStakeID: stakeID,
+		ResponderID:     pduelOpponentID(&plan, seat),
+		Declaration:     &declaration,
+		DeclarerDie:     &stake.HiddenDie,
+	}); err != nil {
+		return pduelDeclared{}, fmt.Errorf("could not create bout: %w", err)
+	}
+	state.CurrentBout = boutNumber
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return pduelDeclared{}, fmt.Errorf("could not save bout state: %w", err)
+	}
+	return pduelDeclared{boutNumber: boutNumber, stake: stake}, nil
+}
+
 // ── Bout Respond ──────────────────────────────────────────────────────────────
 
 // pduelBoutRespondHandler: POST /api/plans/:planId/bout-respond
@@ -139,7 +169,8 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 // records the outcome, swaps initiative, and — if this was the final bout —
 // creates the standard dice roll with accumulated dice pre-assigned.
 //
-//nolint:funlen,gocognit // bout state machine (response/auto-advance/result)
+// The writes are one transaction under the plan's row lock (pduelRespondInTx);
+// the log lines, the events and the final roll's resolution wait for the commit.
 func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanProposeDuel)
@@ -154,124 +185,33 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		seat := player.ID
 
-		resData := loadResolutionData(plan.ResolutionData)
-		state := resData.EnsureDuel()
-		if state.Phase != duelPhaseBouts {
-			respondErr(w, http.StatusConflict, "bout-respond is only allowed in 'bouts' phase")
-			return
-		}
-
-		ctx := r.Context()
-		latest, err := deps.Q.GetLatestDuelBout(ctx, plan.ID)
-		if err != nil {
-			respondErr(w, http.StatusConflict, "no bout in progress")
-			return
-		}
-		if latest.ResolvedAt.Valid {
-			respondErr(w, http.StatusConflict, "most recent bout is already resolved")
-			return
-		}
-		if latest.ResponderID != seat {
-			respondErr(w, http.StatusForbidden, "you are not the responder for this bout")
-			return
-		}
-
 		var body struct {
 			StakeID int64 `json:"stake_id"`
 		}
-		if err = json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
 
-		respStake, err := deps.Q.GetDuelStake(ctx, body.StakeID)
-		if err != nil {
-			respondErr(w, http.StatusNotFound, "stake not found")
-			return
-		}
-		if respStake.PlanID != plan.ID || respStake.PlayerID != seat {
-			respondErr(w, http.StatusForbidden, "that stake is not yours")
-			return
-		}
-		if respStake.IsResolved {
-			respondErr(w, http.StatusConflict, "that stake has already been resolved")
-			return
-		}
-
-		decSide := pduelSide(plan, latest.DeclarerID)
-		declDie := int16(0)
-		if latest.DeclarerDie != nil {
-			declDie = *latest.DeclarerDie
-		}
-		outcome, err := gamepkg.ResolveBout(
-			decSide, gamepkg.Declaration(*latest.Declaration), declDie, respStake.HiddenDie,
-		)
-		if err != nil {
-			respondInternalErr(w, r, "could not resolve bout", err)
-			return
-		}
-
-		winnerPtr := gamepkg.BoutWinnerID(outcome, decSide, latest.DeclarerID, latest.ResponderID)
-
-		err = deps.Q.ResolveDuelBout(ctx, dbgen.ResolveDuelBoutParams{
-			ID:               latest.ID,
-			ResponderStakeID: &respStake.ID,
-			ResponderDie:     &respStake.HiddenDie,
-			WinnerID:         winnerPtr,
-			IsMatch:          outcome.Match,
+		ctx := r.Context()
+		var res pduelResponded
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			res, inErr = pduelRespondInTx(ctx, q, plan.ID, seat, body.StakeID)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not resolve bout", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
+		latest, winnerPtr, outcome := res.latest, res.winner, res.outcome
 
-		// Mark both stakes resolved. Track is_winner per stake only when a
-		// stake's die ended up in the winner's accumulated pool.
-		declarerIsWinner := winnerPtr != nil && *winnerPtr == latest.DeclarerID
-		responderIsWinner := winnerPtr != nil && *winnerPtr == latest.ResponderID
-		_ = deps.Q.SetDuelStakeResolved(ctx, dbgen.SetDuelStakeResolvedParams{
-			ID: latest.DeclarerStakeID, IsWinner: &declarerIsWinner,
-		})
-		_ = deps.Q.SetDuelStakeResolved(ctx, dbgen.SetDuelStakeResolvedParams{
-			ID: respStake.ID, IsWinner: &responderIsWinner,
-		})
+		pduelLogBoutResult(ctx, deps, &res.plan, &latest, res.respDie, outcome.Match, winnerPtr, res.final != nil)
 
-		// Swap initiative to the other side.
-		nextInit := pduelOpponentID(plan, latest.DeclarerID)
-		state.InitiativePlayerID = &nextInit
-
-		// Check remaining stakes — the duel is over once either side runs out.
-		prepLeft, err := deps.Q.CountUnresolvedDuelStakes(ctx, dbgen.CountUnresolvedDuelStakesParams{
-			PlanID: plan.ID, PlayerID: plan.PreparerID,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not count stakes", err)
-			return
-		}
-		var targLeft int64
-		if plan.TargetPlayerID != nil {
-			targLeft, err = deps.Q.CountUnresolvedDuelStakes(ctx, dbgen.CountUnresolvedDuelStakesParams{
-				PlanID: plan.ID, PlayerID: *plan.TargetPlayerID,
-			})
-			if err != nil {
-				respondInternalErr(w, r, "could not count stakes", err)
-				return
-			}
-		}
-
-		boutsOver := prepLeft == 0 || targLeft == 0
-
-		pduelLogBoutResult(ctx, deps, plan, &latest, respStake.HiddenDie, outcome.Match, winnerPtr, boutsOver)
-
-		if boutsOver {
-			// Bouts complete — create the standard roll with accumulated dice.
-			if err := pduelCreateFinalRoll(ctx, w, r, deps, plan, &resData, state); err != nil {
+		if res.final != nil {
+			// Bouts complete: the roll and its dice are committed; announce and resolve it.
+			if err := pduelResolveFinalRoll(ctx, w, r, deps, &res.plan, res.final); err != nil {
 				respondInternalErr(w, r, "could not create final roll", err)
-				return
-			}
-		} else {
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-				respondInternalErr(w, r, "could not save state", err)
 				return
 			}
 		}
@@ -288,8 +228,8 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 				BoutNumber:   latest.BoutNumber,
 				DeclarerID:   latest.DeclarerID,
 				ResponderID:  latest.ResponderID,
-				DeclarerDie:  declDie,
-				ResponderDie: respStake.HiddenDie,
+				DeclarerDie:  res.declDie,
+				ResponderDie: res.respDie,
 				WinnerID:     winID,
 				IsMatch:      outcome.Match,
 			})
@@ -301,9 +241,146 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 			"bout":           latest.BoutNumber,
 			"winner_id":      winnerPtr,
 			"is_match":       outcome.Match,
-			"bouts_complete": boutsOver,
+			"bouts_complete": res.final != nil,
 		})
 	}
+}
+
+// pduelResponded is what a committed respond leaves for the announcements. final
+// is set when this bout ended the duel: the roll is created, not yet resolved.
+type pduelResponded struct {
+	plan    dbgen.Plan
+	latest  dbgen.DuelBout
+	declDie int16
+	respDie int16
+	outcome gamepkg.BoutOutcome
+	winner  *int64
+	final   *pduelFinalRoll
+}
+
+// pduelRespondInTx is bout-respond's transaction (q is on it): lock the plan, check
+// the respond is still allowed on the row as it now stands, record the bout and its
+// stakes, swap initiative, and either save the state or — on the last bout — create
+// the final roll and move the duel to its roll phase. A refusal comes back as an
+// *httpError, which rolls back.
+//
+//nolint:funlen // bout state machine (response/auto-advance/result)
+func pduelRespondInTx(
+	ctx context.Context, q *dbgen.Queries, planID, seat, stakeID int64,
+) (pduelResponded, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return pduelResponded{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return pduelResponded{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	state := resData.EnsureDuel()
+	if state.Phase != duelPhaseBouts {
+		return pduelResponded{}, httpErr(http.StatusConflict, "bout-respond is only allowed in 'bouts' phase")
+	}
+
+	latest, err := q.GetLatestDuelBout(ctx, plan.ID)
+	if err != nil {
+		return pduelResponded{}, httpErr(http.StatusConflict, "no bout in progress")
+	}
+	if latest.ResolvedAt.Valid {
+		return pduelResponded{}, httpErr(http.StatusConflict, "most recent bout is already resolved")
+	}
+	if latest.ResponderID != seat {
+		return pduelResponded{}, httpErr(http.StatusForbidden, "you are not the responder for this bout")
+	}
+
+	respStake, err := q.GetDuelStake(ctx, stakeID)
+	if err != nil {
+		return pduelResponded{}, httpErr(http.StatusNotFound, "stake not found")
+	}
+	if respStake.PlanID != plan.ID || respStake.PlayerID != seat {
+		return pduelResponded{}, httpErr(http.StatusForbidden, "that stake is not yours")
+	}
+	if respStake.IsResolved {
+		return pduelResponded{}, httpErr(http.StatusConflict, "that stake has already been resolved")
+	}
+
+	decSide := pduelSide(&plan, latest.DeclarerID)
+	declDie := int16(0)
+	if latest.DeclarerDie != nil {
+		declDie = *latest.DeclarerDie
+	}
+	outcome, err := gamepkg.ResolveBout(
+		decSide, gamepkg.Declaration(*latest.Declaration), declDie, respStake.HiddenDie,
+	)
+	if err != nil {
+		return pduelResponded{}, fmt.Errorf("could not resolve bout: %w", err)
+	}
+
+	winnerPtr := gamepkg.BoutWinnerID(outcome, decSide, latest.DeclarerID, latest.ResponderID)
+
+	if err = q.ResolveDuelBout(ctx, dbgen.ResolveDuelBoutParams{
+		ID:               latest.ID,
+		ResponderStakeID: &respStake.ID,
+		ResponderDie:     &respStake.HiddenDie,
+		WinnerID:         winnerPtr,
+		IsMatch:          outcome.Match,
+	}); err != nil {
+		return pduelResponded{}, fmt.Errorf("could not resolve bout: %w", err)
+	}
+
+	// Mark both stakes resolved. Track is_winner per stake only when a
+	// stake's die ended up in the winner's accumulated pool. A failed write now
+	// aborts the whole transaction (it used to be ignored): the bout would otherwise
+	// commit resolved with a stake still open.
+	declarerIsWinner := winnerPtr != nil && *winnerPtr == latest.DeclarerID
+	responderIsWinner := winnerPtr != nil && *winnerPtr == latest.ResponderID
+	if err = q.SetDuelStakeResolved(ctx, dbgen.SetDuelStakeResolvedParams{
+		ID: latest.DeclarerStakeID, IsWinner: &declarerIsWinner,
+	}); err != nil {
+		return pduelResponded{}, fmt.Errorf("could not resolve the declarer's stake: %w", err)
+	}
+	if err = q.SetDuelStakeResolved(ctx, dbgen.SetDuelStakeResolvedParams{
+		ID: respStake.ID, IsWinner: &responderIsWinner,
+	}); err != nil {
+		return pduelResponded{}, fmt.Errorf("could not resolve the responder's stake: %w", err)
+	}
+
+	// Swap initiative to the other side.
+	nextInit := pduelOpponentID(&plan, latest.DeclarerID)
+	state.InitiativePlayerID = &nextInit
+
+	// Check remaining stakes — the duel is over once either side runs out.
+	prepLeft, err := q.CountUnresolvedDuelStakes(ctx, dbgen.CountUnresolvedDuelStakesParams{
+		PlanID: plan.ID, PlayerID: plan.PreparerID,
+	})
+	if err != nil {
+		return pduelResponded{}, fmt.Errorf("could not count stakes: %w", err)
+	}
+	var targLeft int64
+	if plan.TargetPlayerID != nil {
+		targLeft, err = q.CountUnresolvedDuelStakes(ctx, dbgen.CountUnresolvedDuelStakesParams{
+			PlanID: plan.ID, PlayerID: *plan.TargetPlayerID,
+		})
+		if err != nil {
+			return pduelResponded{}, fmt.Errorf("could not count stakes: %w", err)
+		}
+	}
+
+	res := pduelResponded{
+		plan: plan, latest: latest, declDie: declDie, respDie: respStake.HiddenDie,
+		outcome: outcome, winner: winnerPtr,
+	}
+	if prepLeft == 0 || targLeft == 0 {
+		// Bouts complete — create the standard roll with accumulated dice.
+		res.final, err = pduelCreateFinalRoll(ctx, q, &plan, &resData, state)
+		if err != nil {
+			return pduelResponded{}, fmt.Errorf("could not create final roll: %w", err)
+		}
+		return res, nil
+	}
+	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return pduelResponded{}, fmt.Errorf("could not save state: %w", err)
+	}
+	return res, nil
 }
 
 // pduelLogBoutResult narrates a resolved bout — both dice are public by now. A
@@ -357,30 +434,32 @@ func pduelLogSettled(
 	pduelLog(ctx, deps, plan, model.SeverityImportant, body+" Now fate decides.")
 }
 
+// pduelFinalRoll is the duel's final roll as created inside the respond's
+// transaction: the roll row and its pre-faced dice are saved and the duel is in its
+// roll phase, but nothing has been announced or resolved.
+type pduelFinalRoll struct {
+	roll     dbgen.DiceRoll
+	prepDice []int16
+	targDice []int16
+	views    []gamepkg.DuelBoutView
+}
+
 // pduelCreateFinalRoll accumulates winning dice by side and creates the
-// plan's standard dice roll with dice pre-assigned. Preparer's accumulated
-// dice become actor dice; target's accumulated dice become interference.
-//
-// Unlike a normal plan roll, the duel's final roll has no leverage window:
-// the rules resolve it "using accumulated bout dice" with nothing else added
-// ("Both leverage all staked assets" consumes the stakes afterwards in
-// ApplyChoice — it does not add leverage dice here). Every die's face is
-// already known from the bouts, so we broadcast roll.created (to mount the
-// panel) and then finalizeRoll immediately. finalizeRoll preserves pre-set
-// faces (see rollAndCancelDice) and lands the roll at stage='resolved', so
-// players see the outcome in the standard dice panel with nothing to do.
+// plan's standard dice roll with dice pre-assigned, and saves the duel's roll
+// phase. Preparer's accumulated dice become actor dice; target's accumulated
+// dice become interference. It runs inside the respond's transaction (q is on it)
+// and announces nothing: pduelResolveFinalRoll does that once the transaction has
+// committed, so a rolled-back respond leaves no roll on the table.
 func pduelCreateFinalRoll(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
 	state *gamepkg.DuelResolutionData,
-) error {
-	bouts, err := deps.Q.ListDuelBoutsByPlan(ctx, plan.ID)
+) (*pduelFinalRoll, error) {
+	bouts, err := q.ListDuelBoutsByPlan(ctx, plan.ID)
 	if err != nil {
-		return fmt.Errorf("list bouts: %w", err)
+		return nil, fmt.Errorf("list bouts: %w", err)
 	}
 	// Build the domain snapshot (chronological bout views) and let the pure
 	// rule accumulate winning dice, including tied-bout carry-over. See
@@ -401,18 +480,18 @@ func pduelCreateFinalRoll(
 	}
 	prepDice, targDice := gamepkg.AccumulateDuelDice(views)
 
-	game, err := deps.Q.GetGameByID(ctx, plan.GameID)
+	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		return fmt.Errorf("load game: %w", err)
+		return nil, fmt.Errorf("load game: %w", err)
 	}
-	difficulty, err := pduelHandler{}.ComputeDifficulty(ctx, deps.Q, plan, resData)
+	difficulty, err := pduelHandler{}.ComputeDifficulty(ctx, q, plan, resData)
 	if err != nil {
-		return fmt.Errorf("compute difficulty: %w", err)
+		return nil, fmt.Errorf("compute difficulty: %w", err)
 	}
 
 	// Create the roll without the default 2 actor dice (createPlanRoll adds 2).
 	// Here we create the roll row directly and add one die per accumulated face.
-	rollRow, err := deps.Q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
+	rollRow, err := q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
 		GameID:     game.ID,
 		PlanID:     &plan.ID,
 		RowNumber:  &game.CurrentRow,
@@ -421,19 +500,19 @@ func pduelCreateFinalRoll(
 		Stage:      "leverage",
 	})
 	if err != nil {
-		return fmt.Errorf("create roll: %w", err)
+		return nil, fmt.Errorf("create roll: %w", err)
 	}
 
 	for _, face := range prepDice {
-		die, err := deps.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+		die, err := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
 			RollID: rollRow.ID, PlayerID: plan.PreparerID, IsInterference: false,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		f := face
-		if err := deps.Q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: die.ID, Face: &f}); err != nil {
-			return err
+		if err := q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: die.ID, Face: &f}); err != nil {
+			return nil, err
 		}
 	}
 	for _, face := range targDice {
@@ -441,23 +520,45 @@ func pduelCreateFinalRoll(
 		if plan.TargetPlayerID != nil {
 			oppID = *plan.TargetPlayerID
 		}
-		die, err := deps.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+		die, err := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
 			RollID: rollRow.ID, PlayerID: oppID, IsInterference: true,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		f := face
-		if err := deps.Q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: die.ID, Face: &f}); err != nil {
-			return err
+		if err := q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: die.ID, Face: &f}); err != nil {
+			return nil, err
 		}
 	}
 
 	state.Phase = duelPhaseRoll
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, *resData); err != nil {
-		return err
+	if err := saveResolutionData(ctx, q, plan.ID, *resData); err != nil {
+		return nil, err
 	}
+	return &pduelFinalRoll{roll: rollRow, prepDice: prepDice, targDice: targDice, views: views}, nil
+}
 
+// pduelResolveFinalRoll is the duel's final roll after the commit: log the settled
+// dice, broadcast the new roll, and resolve it at once.
+//
+// Unlike a normal plan roll, the duel's final roll has no leverage window:
+// the rules resolve it "using accumulated bout dice" with nothing else added
+// ("Both leverage all staked assets" consumes the stakes afterwards in
+// ApplyChoice — it does not add leverage dice here). Every die's face is
+// already known from the bouts, so we broadcast roll.created (to mount the
+// panel) and then finalizeRoll immediately. finalizeRoll preserves pre-set
+// faces (see rollAndCancelDice) and lands the roll at stage='resolved', so
+// players see the outcome in the standard dice panel with nothing to do.
+func pduelResolveFinalRoll(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	deps *PlanDeps,
+	plan *dbgen.Plan,
+	fr *pduelFinalRoll,
+) error {
+	rollRow, prepDice, targDice, views := fr.roll, fr.prepDice, fr.targDice, fr.views
 	oppID := plan.PreparerID
 	if plan.TargetPlayerID != nil {
 		oppID = *plan.TargetPlayerID
