@@ -333,7 +333,12 @@
 					{@const slot = cardSlots.find(s => cardStepKey(s.suit, s.value) === step.key)}
 					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
 					{@const holder = slot ? takeHolder(slot) : null}
-					<section class="step take">
+					<!-- A take is a finished step from the start (ruled 2026-12-01), so it wears
+					     the done tick: the same marker a done disclosure step shows, drawn by
+					     `.step.done .step-marker`. It is a plain row, not a disclosure, so it
+					     has no caret and no aria-expanded. -->
+					<section class="step take done">
+						<span class="step-marker">✓</span>
 						{#if slot}
 							<span class="track-code">{trackCode(slot.suit)}</span>
 						{/if}
