@@ -7,6 +7,11 @@
      page's button ("Join alice's side") makes it, so the form has no button: it
      reports what is picked through `onChange` (null until it is a whole payment).
      One form per opponent, each fixed to its opponent with `fixedOpponentID`.
+
+  A payment that leaves the payer with nothing is a surrender (RULINGS, Make War, owner
+  2026-12-02; the server decides, in mwPayBattleCostInTx, and answers a stale form with a 409).
+  This form mirrors it in cost mode from `liveAssetCount`: when the picked break would destroy
+  their last asset, "Surrender after this payment" is ticked and locked, with the reason.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
@@ -38,6 +43,9 @@
 		unleveraged: Asset[];
 		allowPeace: boolean;
 		allowSurrender: boolean;
+		/** Cost mode: how many live (not destroyed) assets the payer owns. Left out in entry
+		 *  mode, where a joiner's payments never carry a surrender. */
+		liveAssetCount?: number;
 		submitLabel?: string;            // defaults inferred from mode/kind
 		/** Cost mode: the button's action. Unused when `onChange` is given. */
 		onSubmit?: (s: BattleSubmission) => Promise<void>;
@@ -51,7 +59,7 @@
 
 	let {
 		mode, formKey, opponents, players, marginaliaAssets, unleveraged,
-		allowPeace, allowSurrender, submitLabel, onSubmit, fixedOpponentID, onChange,
+		allowPeace, allowSurrender, liveAssetCount, submitLabel, onSubmit, fixedOpponentID, onChange,
 	}: Props = $props();
 
 	type Kind = 'break_asset' | 'leverage_two' | 'propose_peace';
@@ -63,6 +71,14 @@
 	let surrender = $state(false);
 	let peaceTerms = $state('');
 	let busy = $state(false);
+
+	// The picked break would tear the last intact note of the payer's only asset.
+	const lastAssetBreak = $derived.by(() => {
+		if (mode !== 'cost' || !allowSurrender || liveAssetCount !== 1) return false;
+		if (kind !== 'break_asset' || marginaliaID == null) return false;
+		const asset = marginaliaAssets.find(a => a.marginalia.some(m => m.id === marginaliaID));
+		return asset != null && asset.marginalia.filter(m => !m.is_torn).length === 1;
+	});
 
 	const submittable = $derived.by(() => {
 		if (kind === 'propose_peace') return peaceTerms.trim().length > 0;
@@ -78,13 +94,13 @@
 		if (kind === 'break_asset') {
 			return {
 				kind: 'battle', opponent_id: opponentID!, choice: 'break_asset',
-				marginalia_id: marginaliaID!, surrender: allowSurrender && surrender,
+				marginalia_id: marginaliaID!, surrender: allowSurrender && (surrender || lastAssetBreak),
 			};
 		}
 		return {
 			kind: 'battle', opponent_id: opponentID!, choice: 'leverage_two',
 			asset_id_1: leverageIDs[0], asset_id_2: leverageIDs[1],
-			surrender: allowSurrender && surrender,
+			surrender: allowSurrender && (surrender || lastAssetBreak),
 		};
 	});
 
@@ -199,13 +215,14 @@
 
 {#if allowSurrender}
 	<!-- Surrender is irreversible, so what it does is said in words on the screen:
-	     a `title` can't be read on a phone. Peace has nothing to surrender from. -->
+	     a `title` can't be read on a phone. Peace has nothing to surrender from. A forced
+	     surrender is ticked and locked, with its reason (RULINGS, Make War, owner 2026-12-02). -->
 	<Checkbox
-		bind:checked={surrender}
-		disabled={kind === 'propose_peace'}
+		bind:checked={() => surrender || lastAssetBreak, (v) => (surrender = v)}
+		disabled={lastAssetBreak || kind === 'propose_peace'}
 		label="Surrender after this payment"
 		description="After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."
-		reason="Doesn't apply when proposing peace."
+		reason={lastAssetBreak ? 'This break destroys your last asset, so you surrender.' : "Doesn't apply when proposing peace."}
 	/>
 {/if}
 

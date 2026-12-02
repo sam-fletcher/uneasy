@@ -55,6 +55,10 @@
 
 	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
 	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
+	// Mirrors the server's count (mwLiveAssets): what decides whether the payment is a surrender.
+	const myLiveAssetCount = $derived(
+		assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed).length,
+	);
 
 	async function handleCostSubmit(s: BattleSubmission) {
 		setError('');
@@ -122,6 +126,7 @@
 			unleveraged={myUnleveraged}
 			allowPeace
 			allowSurrender
+			liveAssetCount={myLiveAssetCount}
 			onSubmit={handleCostSubmit}
 		/>
 		<EndsNote text="Play goes on once every battle cost is paid and every surrender's spoils are taken." />
