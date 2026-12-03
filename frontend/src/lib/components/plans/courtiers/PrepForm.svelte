@@ -1,7 +1,7 @@
 <!-- Courtiers/PrepForm.svelte
   Prep: the target player, the target peer (one of theirs) and the preparation note.
-  The Buffet sits outside the disabled fieldset so its toggle/tabs stay interactive in
-  read-only viewer mode.
+  The Buffet sits outside the fieldset; its toggle and tabs only read, so they stay live in a
+  watcher's copy (copyGuard leaves a disclosure alone).
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -27,6 +27,11 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
+	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
+	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
+	// stays: only the preparer owns the form's state and emits the live draft; everyone else
+	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
+	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as {
 		target_player_id?: number | null;
@@ -41,16 +46,10 @@
 	let prepError = $state('');
 	// The target peer picked, so the line under the button can say whose main character it is.
 	const targetPeer = $derived(ecTargetAssetID == null ? null : assets.find(a => a.id === ecTargetAssetID));
-	// Whose screen this is for "your": the preparer's, the focus player's. Preparation has no
-	// copyContext (PlanPanel applies it only while resolving), so a watcher's copy keeps the
-	// viewer as currentPlayerID; "your" must follow the preparer, as alice's own screen does.
-	const screenPlayerID = $derived(ctx.focusPlayerID ?? currentPlayerID);
-
-	// The player whose prep form this is. The preparer's own form is the viewer's;
-	// a watcher's read-only mirror is the focus player's, so the chips are the ones
-	// the preparer chooses from, not the watcher's.
-	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
-	const otherPlayers = $derived(playersExcept(players, draftPreparerID));
+	// The chips are the ones the preparer chooses from. `currentPlayerID` is the preparer on
+	// every screen, a watcher's copy included (PlanPanel draws it AS them), so there is
+	// nothing to pick between.
+	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 	// One row per player the preparer can aim at, each with the difficulty it would be:
 	// the target's power from the hard end (the piece opens on the chosen one).
 	const targetRows = $derived(otherPlayers.map(p => {
@@ -80,7 +79,8 @@
 	}
 
 	async function submitPrep() {
-		if (prepBusy) return;
+		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
+		if (readOnly || prepBusy) return;
 		if (!prepNotes.trim()) { prepError = 'Preparation notes are required.'; return; }
 		prepBusy = true;
 		prepError = '';
@@ -125,7 +125,7 @@
 	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
 </script>
 
-<fieldset class="plan-form-fieldset" disabled={readOnly}>
+<fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 
@@ -135,7 +135,7 @@
 				{players}
 				selected={ecTargetPlayerID}
 				onSelect={selectTargetPlayer}
-				{readOnly}
+				theirs={readOnly}
 			>
 				{#snippet title(id)}<PlayerName {players} {id} label fixed />{/snippet}
 			</DifficultyList>
@@ -149,7 +149,7 @@
 				emptyMessage="This player has no peers to exchange."
 				selected={ecTargetAssetID}
 				onSelect={(id) => (ecTargetAssetID = id)}
-				{readOnly}
+				theirs={readOnly}
 			/>
 		{/if}
 
@@ -162,13 +162,12 @@
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep}
-				disabled={readOnly || prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
+				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
 				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 			</button>
-			<MainCharacterNote asset={targetPeer} currentPlayerID={screenPlayerID} {players} />
+			<MainCharacterNote asset={targetPeer} {currentPlayerID} {players} />
 		</div>
 	</div>
 </fieldset>
-<!-- Outside the disabled fieldset so its toggle/tabs stay interactive in
-     read-only viewer mode. -->
+<!-- Outside the fieldset; a disclosure still opens in a copy (copyGuard). -->
 <Buffet tabs={EC_BUFFET_TABS} />

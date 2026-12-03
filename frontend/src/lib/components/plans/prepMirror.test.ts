@@ -7,18 +7,19 @@ import WarPrepForm from './war/PrepForm.svelte';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import type { PlanContext } from './types';
+import { prepCtx } from './prepCopyKit';
 
-// While the focus player prepares a plan, everyone else sees a read-only mirror of
-// their form. That mirror is drawn from the preparer, not from the viewer: its
-// partner chips are everyone but the preparer, and its "meeting peer" list is the
-// preparer's own peers, named as theirs. Propose Duel's challenger chips, Make
-// War's enemy chips and Make Demands' target plans work the same way. The
-// preparer's own form is unchanged.
+// While the focus player prepares a plan, everyone else sees a copy of their form, drawn AS the
+// preparer (PlanPanel's screenCopyOf; round 16): its partner chips are everyone but the preparer,
+// its "meeting peer" list is the preparer's own peers, and its words are the preparer's own
+// ("Your meeting peer"), as alice's screen says them. Propose Duel's challenger chips, Make War's
+// enemy chips and Make Demands' target plans work the same way. The preparer's own form is
+// unchanged. (prepCopy.test.ts pins that a copy is the same markup as the preparer's own, form by
+// form; this file pins what is on screen for the lists and the hidden-information line.)
 //
-// svelte/server does not run $effect, so the chip that is picked (copied from the
-// draft in an effect) is not in these renders. What is pinned here is the list
-// each viewer is given and the words around it; the picked chip is checked in the
-// browser.
+// svelte/server does not run $effect, so the chip that is picked (copied from the draft in an
+// effect) is not in these renders. What is pinned here is the list each viewer is given and the
+// words around it; the picked chip is checked in the browser.
 
 const PREPARER = 1;
 const TARGET = 2;
@@ -46,15 +47,7 @@ function ctxFor(
 	seat: number, prepDraft: Record<string, unknown> | null,
 	assets = ASSETS, plans: unknown[] = [],
 ): PlanContext {
-	return {
-		gameID: 1, currentRow: 5, endingMode: null, plans: plans as never,
-		assets: assets as never, players: PLAYERS as never, rankings: [],
-		currentPlayerID: seat, focusPlayerID: PREPARER, isFocusPlayer: seat === PREPARER,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: seat !== PREPARER, prepDraft: seat === PREPARER ? null : prepDraft,
-		emitPrepDraft: () => {},
-	} as PlanContext;
+	return prepCtx({ viewer: seat, focus: PREPARER, players: PLAYERS, assets, plans, prepDraft });
 }
 
 const text = (html: string) => html
@@ -122,19 +115,20 @@ describe('Clandestinely Liaise: the partner chips and the meeting-peer list', ()
 	it.each([
 		['the partner (bob)', TARGET, 'Tibor'],
 		['a bystander (carol)', BYSTANDER, 'Ines'],
-	])("a watcher, %s, sees the preparer's chips and the preparer's peers, named as alice's", (_, seat, ownPeer) => {
+	])("a watcher, %s, sees the preparer's chips and the preparer's peers, in the preparer's words", (_, seat, ownPeer) => {
 		const html = render_(seat);
 		expect(chipNames(html)).toEqual(['bob', 'carol']);
 		const t = text(html);
-		expect(t).toContain("alice's meeting peer");
-		expect(t).not.toContain('Your meeting peer');
+		// A copy is the preparer's own screen, "your" included (round 16), not a watcher's wording.
+		expect(t).toContain('Your meeting peer');
+		expect(t).not.toContain("alice's meeting peer");
 		expect(t).toContain('Mara');
 		expect(t).not.toContain(ownPeer);
 	});
 
-	it('the empty meeting-peer list names whose peers they are', () => {
+	it("the empty meeting-peer list is the preparer's words on every screen", () => {
 		const noAlicePeers = ASSETS.filter(a => a.owner_id !== PREPARER);
-		expect(text(render_(TARGET, noAlicePeers))).toContain('alice has no peer to bring to the meeting.');
+		expect(text(render_(TARGET, noAlicePeers))).toContain('You have no peer to bring to the meeting.');
 		expect(text(render_(PREPARER, noAlicePeers))).toContain('You have no peer to bring to the meeting.');
 	});
 });

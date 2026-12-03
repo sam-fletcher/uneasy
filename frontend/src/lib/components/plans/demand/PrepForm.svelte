@@ -19,21 +19,19 @@
 	const gameID = $derived(ctx.gameID);
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
-	const focusPlayerID = $derived(ctx.focusPlayerID);
 	const plans = $derived(ctx.plans);
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
+	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
+	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
+	// stays: only the preparer owns the form's state and emits the live draft; everyone else
+	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
+	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as {
 		target_plan_id?: number | null;
 		notes?: string;
 	} | null);
-
-	// The player whose prep form this is. The preparer's own form is the viewer's;
-	// a watcher's read-only mirror is the focus player's, so the list is the one
-	// the preparer picks from, not the watcher's. The Duel and War prep forms
-	// build their mirrors the same way.
-	const draftPreparerID = $derived(readOnly ? focusPlayerID : currentPlayerID);
 
 	// A plan is targetable iff it is not the preparer's own, not Make War, not
 	// another demand, still pending, has a row, and has not already spent its one
@@ -47,7 +45,7 @@
 		return plans.filter(p =>
 			p.plan_type !== 'make_demands' &&  // demand-on-demand: rejected server-side (Stage-4 routes can't service it)
 			p.plan_type !== 'make_war' &&
-			p.preparer_id !== draftPreparerID &&
+			p.preparer_id !== currentPlayerID &&
 			// A demand slots in *before* its target within the same row, so a
 			// target whose resolution has already started can't be demanded
 			// against — there's no "before" left.
@@ -66,7 +64,8 @@
 	let prepError = $state('');
 
 	async function submitPrep() {
-		if (prepBusy) return;
+		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
+		if (readOnly || prepBusy) return;
 		if (targetPlanID == null) { prepError = 'Pick a target plan.'; return; }
 		const notes = prepNotes.trim();
 		if (notes === '') { prepError = 'Frame the demand in fiction — preparation notes are required.'; return; }
@@ -103,7 +102,7 @@
 	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
 </script>
 
-<fieldset class="plan-form-fieldset" disabled={readOnly}>
+<fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 
@@ -144,7 +143,7 @@
 			<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 			<div class="form-actions">
 				<button class="action-btn primary" onclick={submitPrep}
-					disabled={readOnly || prepBusy || targetPlanID == null || !prepNotes.trim()}>
+					disabled={prepBusy || targetPlanID == null || !prepNotes.trim()}>
 					{prepBusy ? '…' : 'Prepare Make Demands'}
 				</button>
 			</div>

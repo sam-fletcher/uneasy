@@ -42,7 +42,7 @@
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '$lib/plans/resolutionData/host_festivity';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
-	import { provideScreenPlayer, screenPlayerOf } from '$lib/screenPlayerContext';
+	import { provideScreenPlayer } from '$lib/screenPlayerContext';
 	import PlanRow from './plans/PlanRow.svelte';
 	import PrepareHelp from './plans/PrepareHelp.svelte';
 	import RankMark from './plans/RankMark.svelte';
@@ -57,7 +57,7 @@
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
 	import { highlightedRow } from '$lib/highlight';
 	import type { PlanContext } from './plans/types';
-	import { copyContext } from '$lib/plans/copyContext';
+	import { copyContext, screenCopyOf, isScreenSubject } from '$lib/plans/copyContext';
 	import { copyGuard } from '$lib/copyGuard';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '$lib/plans/rollOwnership';
@@ -85,7 +85,7 @@
 		currentPlayerID: number | null;
 		isFocusPlayer: boolean;
 		/** The focus player's id (whose turn it is). Passed into every panel's context:
-		 *  a read-only prep mirror is drawn from it, not from the viewer. */
+		 *  every viewer but them sees their preparation as a copy, drawn AS them (screenCopyOf). */
 		focusPlayerID: number | null;
 		/**
 		 * Whether prep UI should be shown at all (post-scene action step).
@@ -378,25 +378,34 @@
 		},
 	}));
 
-	// A watcher's copy of a resolving plan is the first waiting player's own screen: the panels
-	// draw it AS them (round 16), from the viewer's own payload. `heading.copyOf` is that
-	// player, from the same waitees as the who-line, so the copy and the line flip together.
-	// Preparation and scene setup have their own mirror (focusPlayerID) and are left alone.
-	const copyOfID = $derived(resolvingPlan && heading?.watching ? (heading.copyOf ?? null) : null);
+	// A watcher's copy is the screen of the player the game waits on, drawn AS them (round 16),
+	// in every phase: the first waiting player while a plan resolves, the focus player in
+	// preparation and the Refresh row (screenCopyOf says which). The real viewer stays in
+	// `viewerID` (copyContext), for anything they may not see. Scene setup is not drawn here.
+	const copyOfID = $derived(screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID }));
 
 	const ctx = $derived<PlanContext>(copyContext({
 		gameID, currentRow, endingMode, plans, assets, players, rankings,
 		currentPlayerID, focusPlayerID, isFocusPlayer,
 		rollActive, rollOutcome, activeRoll,
 		onRollCreated, onPlansChanged, onPlanPrepared,
+		// The viewer is not the preparer: the form reads the broadcast draft and never emits.
+		// Decided from the real viewer, so it is not part of the copy (see the prep forms).
 		readOnly: !isFocusPlayer,
 		prepDraft: prepDraftForSelection,
 		emitPrepDraft,
 	}, copyOfID));
 
-	// The screen's player (see screenPlayerContext.ts): the copied player while a plan
-	// resolves, the focus player in preparation and the Refresh row.
-	provideScreenPlayer(() => screenPlayerOf(resolvingPlan != null, ctx));
+	// The preparation step and the Refresh row are a copy for every viewer but the focus
+	// player, whatever the heading says: this is what keeps a watcher's controls inert
+	// (copyGuard), so it must not depend on the heading's waitees agreeing.
+	const prepWatching = $derived(!isFocusPlayer || (heading?.watching ?? false));
+
+	// "You" on the screen being drawn: a copy of the preparer's screen says "your", as theirs does.
+	const screenIsSubject = $derived(isScreenSubject(ctx, subjectID));
+
+	// The screen's player (see screenPlayerContext.ts): `ctx.currentPlayerID`, in every phase.
+	provideScreenPlayer(() => ctx.currentPlayerID);
 
 	// ── Card-selection draft emission (focus player only) ────────────────────
 	// Broadcast which card is currently selected so non-focus viewers can
@@ -438,7 +447,7 @@
 	<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
 	     focus player's screen as a grey copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
-	<div data-watching={heading ? heading.watching : !isFocusPlayer} use:copyGuard={heading ? heading.watching : !isFocusPlayer}>
+	<div data-watching={prepWatching} use:copyGuard={prepWatching}>
 		<!-- Preparing is the open step: its heading is the current ask, for the
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
@@ -563,7 +572,7 @@
 				{players}
 				parts={reasonParts({
 					code: cell.entry.code, planType: pt, subjectID: subjectID ?? 0,
-					isYou: isFocusPlayer, currentRow, endingMode, tokens: planTokens, rankings, plans,
+					isYou: screenIsSubject, currentRow, endingMode, tokens: planTokens, rankings, plans,
 				}, track)}
 			/>
 		{:else if cell}
@@ -577,7 +586,7 @@
 				<!-- One place covers all 12 plans: it names the clamp and the cost,
 				     before anything is committed. -->
 				<Notice tone="warning" live>
-					<span class="finale-warning-head">This will be {isFocusPlayer ? 'your' : 'their'} one Explosive Finale plan.</span>
+					<span class="finale-warning-head">This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.</span>
 					{PLAN_SHORT[pt]} would normally land on row {currentRow + PLAN_DELAY[pt]},
 					past the end of the record, but it will be placed on row 13 instead.
 					Each player only gets this benefit once.

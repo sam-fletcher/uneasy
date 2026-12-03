@@ -100,6 +100,10 @@
 		/** When true, render selection state but block all interaction
 		 *  (used by non-focus prep viewers mirroring the focus player). */
 		readOnly?: boolean;
+		/** Whose the picks are: `true` greys them (someone else's pick). Defaults to `readOnly`; a
+		 *  preparation form passes it alone, since a watcher's copy is made inert by copyGuard and
+		 *  must not also be `disabled`, which would grey the card's own look (the at-risk red). */
+		theirs?: boolean;
 		/** The screen's player, whose own cards are drawn red when at risk. Omit it
 		 *  inside a plan panel: the plan root's screen player is used. Pass it where
 		 *  the picker sits outside one (the main-event and shake-up pages). */
@@ -126,6 +130,7 @@
 		selectedAssetID,
 		onSelectMarginalia,
 		readOnly = false,
+		theirs,
 		viewerID,
 	}: Props = $props();
 
@@ -215,7 +220,7 @@
 						marginaliaSelectable
 						selectedMarginaliaID={selectedMarginaliaID ?? null}
 						selectedAssetID={selectedAssetID ?? null}
-						theirs={readOnly}
+						theirs={theirs ?? readOnly}
 						disabled={readOnly}
 						onMarginaliaToggle={handleMarginaliaToggle}
 					/>
@@ -229,7 +234,7 @@
 						viewerID={screenViewer}
 						selectable
 						selected={multi ? isPickedMulti(a) : isPickedSingle(a)}
-						theirs={readOnly}
+						theirs={theirs ?? readOnly}
 						disabled={readOnly || disabledMulti(a)}
 						onToggle={() => handleToggle(a)}
 					/>

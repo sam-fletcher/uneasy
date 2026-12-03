@@ -103,8 +103,8 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    changed: the actor's, and any other player's own live screen (the
    `drive-plan` skill). A watcher's copy is mechanical, so it needs a look
    only where it draws from the real viewer (their own part below the copy,
-   hidden information) or in preparation and the Refresh row, which aren't
-   drawn through `copyContext` yet.
+   hidden information). That holds in preparation and the Refresh row too (PlanPanel's
+   `screenCopyOf`); scene setup and the Shake-Up aren't drawn through it yet.
 5. **e2e:** run any spec covering what you touched against your own server.
 
 ## 5. Record

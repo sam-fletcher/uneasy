@@ -1,0 +1,63 @@
+import { test, expect } from './fixtures';
+import { cleanupGameAfterEach } from './helpers';
+import { seedECGame, runScene, closeContextsAfterEach, PEER } from './helpers/exchange_courtiers';
+
+// Round 16: a watcher's view of the preparation step is a copy of the preparer's own screen,
+// drawn AS the preparer through copyContext (PlanPanel's screenCopyOf). It must stay inert:
+// a watcher's tab never emits a prep draft and never submits, however it is poked. (The
+// markup of every form is compared in prepCopy.test.ts; this is the browser half.)
+
+const track = cleanupGameAfterEach();
+closeContextsAfterEach();
+
+const DRAFT_EVENT = 'uneasy:prepare_plan_draft';
+
+test('a watcher\'s copy of a preparation form mirrors the preparer and never emits or submits', async ({ browser }) => {
+	const g = await seedECGame(browser, { viewport: { width: 375, height: 812 } });
+	track(g.gameID);
+	await runScene(g);
+
+	// Count the draft events each tab sends (the app turns these into WebSocket frames).
+	for (const n of ['alice', 'bob'] as const) {
+		await g.ctx[n].addInitScript((ev) => {
+			(window as unknown as { __drafts: number }).__drafts = 0;
+			window.addEventListener(ev, () => { (window as unknown as { __drafts: number }).__drafts++; });
+		}, DRAFT_EVENT);
+	}
+	const alice = await g.ctx.alice.newPage();
+	const bob = await g.ctx.bob.newPage();
+	await alice.goto(`/table/${g.gameID}`);
+	await bob.goto(`/table/${g.gameID}`);
+	const drafts = (p: typeof alice) => p.evaluate(() => (window as unknown as { __drafts: number }).__drafts);
+
+	// alice opens the row and fills the form; bob sees her form, in her words.
+	await alice.getByText('Exchange Courtiers', { exact: true }).click();
+	await bob.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
+	await alice.locator('.card', { hasText: PEER.bob }).getByRole('checkbox').click();
+	const aliceNotes = alice.getByPlaceholder('How are you planning to take them into your retinue?');
+	await aliceNotes.fill('Sweet words and a better stipend.');
+
+	const bobNotes = bob.getByPlaceholder('How are you planning to take them into your retinue?');
+	await expect(bobNotes).toHaveValue('Sweet words and a better stipend.'); // the relayed draft
+	expect(await drafts(alice), 'the preparer does emit (so the count below means something)').toBeGreaterThan(0);
+
+	// bob's chips are the preparer's: everyone but alice.
+	await expect(bob.locator('.difficulty-row')).toHaveText([/bob/, /carol/]);
+
+	// bob pokes every control in the copy. Nothing changes, nothing is sent, nothing is submitted.
+	await bob.locator('.difficulty-row', { hasText: 'carol' }).click({ force: true });
+	await bobNotes.click({ force: true });
+	await bob.keyboard.type('hello', { delay: 5 });
+	const prepare = bob.getByRole('button', { name: 'Prepare Exchange Courtiers' });
+	await expect(prepare).toBeVisible();
+	await prepare.click({ force: true });
+	const cardBox = bob.locator('.card', { hasText: PEER.bob }).getByRole('checkbox');
+	const picked = await cardBox.getAttribute('aria-checked');
+	await cardBox.click({ force: true });
+	expect(await cardBox.getAttribute('aria-checked'), 'a card in the copy does not toggle').toBe(picked);
+	await expect(bobNotes).toHaveValue('Sweet words and a better stipend.');
+	expect(await drafts(bob), 'a watcher emits no draft').toBe(0);
+
+	const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json() as { plans: { plan_type: string }[] };
+	expect(plans.plans.filter(p => p.plan_type === 'exchange_courtiers'), 'a watcher submits nothing').toHaveLength(0);
+});

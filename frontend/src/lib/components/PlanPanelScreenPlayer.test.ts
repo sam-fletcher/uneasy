@@ -3,22 +3,21 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
 import PlanPanel from './PlanPanel.svelte';
-import { screenPlayerOf } from '$lib/screenPlayerContext';
+import { copyContext, screenCopyOf } from '$lib/plans/copyContext';
 import { stepHeading } from '$lib/stepHeading';
 import { mainEventWaitingOn } from '$lib/waitingOn';
 import type { Asset, Player, Plan } from '$lib/api';
 
 /*
  * Whose cards are "the screen player's own" for the at-risk red (round 16: one screen for
- * every player). A watcher's copy of a resolving plan is drawn AS the copied player, so the
- * copied player's cards are their own. In preparation and the Refresh row there is no copy:
- * a watcher's screen is a read-only mirror of the FOCUS player's form, so the focus player's
- * cards are the own ones, whoever the watcher is.
+ * every player). The screen player is `ctx.currentPlayerID` in every phase: a watcher's copy is
+ * drawn AS the player whose screen it is, through copyContext: the first waiting player while a
+ * plan resolves, the focus player in preparation and the Refresh row (screenCopyOf says which).
  *
  * What a server render can reach: PlanPanel's resolving branch (the copy). Its preparation
  * block and Refresh row sit behind the client-loaded eligibility, so they are not drawn on the
- * server: those are pinned by the rule (screenPlayerOf) and the source below, and by the browser
- * check that ships with the PR.
+ * server: those are pinned by screenCopyOf, the source below, and prepCopy.test.ts (which draws
+ * each prep form from the context PlanPanel builds).
  */
 
 // The panel a resolving plan draws is stood in for by a probe that draws a real CardPicker.
@@ -80,17 +79,33 @@ function cardNamed(html: string, name: string): string {
 	return block;
 }
 
-describe('the screen player', () => {
-	it('is the copied player while a plan resolves: a copy shows its own cards', () => {
-		expect(screenPlayerOf(true, { currentPlayerID: ALICE, focusPlayerID: ALICE })).toBe(ALICE);
+describe('the screen a viewer is drawn', () => {
+	const heading = (watching: boolean, copyOf: number | null) => ({ watching, copyOf });
+
+	it('is the first waiting player while a plan resolves: a copy shows its own cards', () => {
+		expect(screenCopyOf({ resolving: true, heading: heading(true, ALICE), isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
+	});
+
+	it("is the viewer's own while the game waits on them", () => {
+		expect(screenCopyOf({ resolving: true, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE })).toBeNull();
 	});
 
 	it('is the focus player in preparation and the Refresh row, whoever the watcher is', () => {
-		expect(screenPlayerOf(false, { currentPlayerID: BOB, focusPlayerID: ALICE })).toBe(ALICE);
+		expect(screenCopyOf({ resolving: false, heading: null, isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
+		// …even when the heading's waitees disagree: a non-focus viewer never gets the form live.
+		expect(screenCopyOf({ resolving: false, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
 	});
 
-	it('is the viewer for the focus player’s own screen (the two are the same)', () => {
-		expect(screenPlayerOf(false, { currentPlayerID: ALICE, focusPlayerID: ALICE })).toBe(ALICE);
+	it('is the focus player’s own for their own screen', () => {
+		expect(screenCopyOf({ resolving: false, heading: null, isFocusPlayer: true, focusPlayerID: ALICE })).toBeNull();
+	});
+
+	it('draws a preparation copy as the preparer and keeps the watcher as the real viewer', () => {
+		const own = { currentPlayerID: BOB, focusPlayerID: ALICE } as never;
+		const c = copyContext(own, screenCopyOf({ resolving: false, heading: null, isFocusPlayer: false, focusPlayerID: ALICE }));
+		expect(c.currentPlayerID).toBe(ALICE);
+		expect(c.viewerID).toBe(BOB);
+		expect(c.copy).toBe(true);
 	});
 });
 
@@ -121,11 +136,12 @@ describe('the providers and the viewer passes are wired (source pins)', () => {
 		});
 	}
 
-	it('PlanPanel publishes the screen player by the resolving rule', () => {
-		expect(src('PlanPanel.svelte')).toContain('provideScreenPlayer(() => screenPlayerOf(resolvingPlan != null, ctx))');
+	it('PlanPanel publishes ctx.currentPlayerID as the screen player, in every phase', () => {
+		expect(src('PlanPanel.svelte')).toContain('provideScreenPlayer(() => ctx.currentPlayerID)');
+		expect(src('PlanPanel.svelte')).toContain('screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID })');
 	});
 
-	it('LazyPlanPanel publishes it too, answering the focus player in preparation', () => {
-		expect(src('plans/LazyPlanPanel.svelte')).toContain("provideScreenPlayer(() => screenPlayerOf(mode !== 'prep', ctx))");
+	it('LazyPlanPanel publishes it too (takeovers and the war drawer mount panels outside PlanPanel)', () => {
+		expect(src('plans/LazyPlanPanel.svelte')).toContain('provideScreenPlayer(() => ctx.currentPlayerID)');
 	});
 });
