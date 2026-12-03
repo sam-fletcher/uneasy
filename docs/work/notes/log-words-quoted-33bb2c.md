@@ -20,6 +20,15 @@ with line breaks kept.
 - `docs/STYLE_GUIDE.md` ("A quote in the action log") says the line-break and trim rules.
 - The tracker item `docs/work/next/log-player-words-quoted.md` is deleted.
 
+## Review follow-ups
+
+- The preparation-line question is narrowed: the private decisions already rule a finished
+  preparation line one line with a tap to open it (Screen anatomy, "A finished step is always one
+  line"). The question is now only whether the opened text keeps its breaks.
+- `.log-quote` also has `overflow-wrap: anywhere`, as `inlineText.css` gives a name in a label, so a
+  long unbroken run (a URL) breaks at the edge at 375px instead of overflowing. Not checked by eye
+  at 375px with such a run; it is a CSS-only change and `check-frontend` passes.
+
 ## How it was verified
 
 Against this worktree's own code:
@@ -61,13 +70,14 @@ The seek-answers note used for the before/after was a temporary local change to
 
 ## Open questions for the owner
 
-- Should the Play pane's preparation line keep line breaks too? See
+- When a finished preparation line opens on tap, should its whole text keep the preparer's line
+  breaks? The line itself is one line, as the private decisions already rule; see
   `docs/work/questions/preparation-line-breaks-in-play.md`.
 
 ## Noticed, not fixed
 
-- The Play pane's preparation line (`ResolvingCard`, the `ruth: “…”` line under the plan) shows the
-  preparer's notes with the line breaks collapsed. It isn't a log line, so the ruling didn't reach
-  it. Whether it should keep the breaks is a design call for the owner.
+- The opened Play-pane preparation line (`ResolvingCard`, the `ruth: “…”` text) shows the preparer's
+  notes with the line breaks collapsed. It isn't a log line, so the ruling didn't reach it. The
+  question above covers it.
 - `cmd/plandriver/prep.go` gives each plan one single-line note, so a tester can't seed a multi-line
   note without a local edit.

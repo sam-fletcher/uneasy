@@ -1354,7 +1354,9 @@
 	   .log-quote). They keep the line breaks the player typed, as chat does
 	   (.msg-body). Only the quoted words: the app's own log text still wraps as it
 	   always has. Set on the span, not the row, so nothing else changes. */
-	.log-body :global(.log-quote) { white-space: pre-wrap; }
+	/* A long unbroken run (a URL) breaks at the edge rather than overflowing a phone
+	   column: the same as inlineText.css's names. */
+	.log-body :global(.log-quote) { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 	.log-time { font-size: var(--text-label); color: var(--color-text-faint); white-space: nowrap; }
 
