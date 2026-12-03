@@ -4,8 +4,11 @@
 
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
   absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
-  width of the podium and the gap before it, keeps the title centred while the
-  podium is there.
+  width of the podium, keeps the title centred while the podium is there: Home and
+  the spacer make the same width as the podium and Help, which sit against each
+  other. When the title is too long for its room, the spacer gives up its width
+  first, so the title shifts left into it; only once the spacer is gone does the
+  title shorten with its ellipsis.
 
   The title names the middle level of detail ("Row 6 · Seek Answers",
   "Prologue · Choosing"): the phase alone is too coarse to earn the space, and
@@ -48,7 +51,7 @@
 	const showPodium = $derived(podiumShown(game));
 </script>
 
-<header class="title-bar">
+<header class="title-bar" class:with-podium={showPodium}>
 	<a class="home" href="/profile" aria-label="Home">
 		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" />
@@ -69,10 +72,11 @@
 </header>
 
 <style>
+	/* No gap between the flex items: the title's margins are the gap on each side
+	   of it, so the podium and Help sit against each other. */
 	.title-bar {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
 		flex: none;
 		min-height: var(--layout-title-bar);
 		padding: 0 var(--space-1);
@@ -89,17 +93,31 @@
 		border-radius: var(--radius-control);
 		text-decoration: none;
 	}
-	/* Where the podium's mirror image would be: the same width as a button. */
-	.balance { width: var(--size-tap); height: var(--size-tap); flex: none; }
+	/* Where the podium's mirror image would be: as wide as the podium, so Home and
+	   the spacer make the width of the podium and Help. It is the only item that
+	   shrinks (the title's shrink factor is 0), so when the title overflows, the
+	   spacer gives up all of the overflow and the title moves left into the room. */
+	.balance { flex: 0 1 auto; min-width: 0; width: var(--size-tap); height: var(--size-tap); }
+	/* With the podium there is one more button on the right, so one more tap
+	   target comes off the room the title can take. */
+	.title-bar.with-podium .title {
+		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-2));
+	}
 	.home:hover { color: var(--color-text); background: var(--color-surface); }
 	.home:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
 
-	/* The game's colour, at the heading size, centred between the two buttons.
-	   One line: a long title shortens rather than growing the bar. */
+	/* The game's colour, at the heading size. It takes the room between the two
+	   groups, so while it fits it sits centred over the bar. It never shrinks
+	   (flex-shrink 0): any shrink, even a fraction of a pixel, makes the box
+	   narrower than the text and draws the ellipsis while the spacer still has
+	   room. Instead it is capped by max-width at the room left once the spacer is
+	   gone, so the title can't push the podium off the bar. One line: a long
+	   title shortens rather than growing the bar. */
 	.title {
-		flex: 1;
+		flex: 1 0 auto;
 		min-width: 0;
-		margin: 0;
+		max-width: calc(100% - 2 * var(--size-tap) - 2 * var(--space-2));
+		margin: 0 var(--space-2);
 		text-align: center;
 		font-size: var(--text-heading);
 		font-weight: 400;
