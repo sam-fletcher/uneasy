@@ -75,6 +75,7 @@ func newShakeUpSpendHarness(t *testing.T, n int, opts ...gametest.Option) *shake
 	r.Post("/api/tables/{id}/shake-up/adjust", ShakeUpAdjust(store, manager))
 	r.Post("/api/tables/{id}/shake-up/pass", ShakeUpPass(store, manager))
 	r.Post("/api/tables/{id}/shake-up/commit", ShakeUpCommit(store, manager))
+	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	return &shakeUpSpendHarness{seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
 }
 
@@ -280,10 +281,11 @@ func TestShakeUpReactionGate_AdjustResetsPasses(t *testing.T) {
 
 	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 
+	// a has passed; b has not, so the gate is still open and b may adjust. (Once both had
+	// passed the cost would be fixed: TestShakeUpGateClosed.)
 	h.pass(t, a, spendID)
-	h.pass(t, b, spendID)
 	open := h.openSpendPayload(t, spenderIdx)
-	require.Equal(t, true, open["commit_ready"], "both reactors passed")
+	require.Equal(t, false, open["commit_ready"], "b has not reacted")
 
 	// b adjusts the cost — this must wipe every pass, including a's, so both
 	// must react again even though a never touched this adjustment.
@@ -543,11 +545,10 @@ func TestShakeUpAuction_TokensStrictlyDecrease(t *testing.T) {
 			status, resp := h.adjust(t, adjusterIdx, spendID, 1)
 			require.Equal(t, http.StatusOK, status, resp)
 		}
-		for i, p := range h.seeded.Players {
-			if p.ID == h.seeded.Players[actorIdx].ID {
-				continue
-			}
-			h.pass(t, i, spendID)
+		// Pass for everyone the gate is still waiting on. A player at 0 tokens is exempt, and
+		// once the last holder has passed the gate is closed, so a further pass is refused.
+		for _, id := range pendingReactorIDs(t, h.openSpendPayload(t, actorIdx)) {
+			h.pass(t, h.playerIdxByID(t, id), spendID)
 		}
 
 		var status int

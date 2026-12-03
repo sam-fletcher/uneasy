@@ -28,10 +28,12 @@
   words, "you" included). `screenPlayerID` is the player the screen is drawn as: the viewer
   on their own screen, the first waiting player on a copy. What stays the real viewer's:
   the roster's "you", and a viewer's own out-of-turn reaction (below), drawn under the
-  copy. The server accepts an adjust or a pass from any non-spender with a token while a
-  spend is open, even one who already passed and even once the commit is ready (ADR-008
-  §4 ruling 5: "any adjustment clears all passes"), so a viewer the game isn't waiting on
-  may still react: that is "an optional move of your own" (round 16, R16OwnMove).
+  copy. While the reaction gate is open the server accepts an adjust or a pass from any
+  non-spender with a token, even one who already passed (ADR-008 §4 ruling 5: "any adjustment
+  clears all passes"), so a viewer the game isn't waiting on may still react: that is "an
+  optional move of your own" (round 16, R16OwnMove). Once the gate has closed the cost is
+  fixed (owner, 2026-12-03) and the server refuses both, so no such move is drawn: the
+  spender's Pay or Abandon is all that is left.
 
   Looks (the redesign): nothing is framed. The acts, the token pools and each
   step are set apart by small labels and gaps, and only what a player can press has
@@ -380,7 +382,10 @@
 		try {
 			await shakeUpAdjust(gameID, openSpend.spend.id, direction);
 		} catch (e) {
+			// A refusal (the gate closed while this was on screen) reads plainly, and the
+			// view catches up to the state that refused it.
 			actionError = e instanceof Error ? e.message : 'Could not adjust.';
+			refresh();
 		} finally {
 			busy = false;
 		}
@@ -404,6 +409,7 @@
 			await shakeUpPass(gameID, openSpend.spend.id);
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not pass.';
+			refresh();
 		} finally {
 			busy = false;
 		}
@@ -442,13 +448,16 @@
 		id != null && (openSpend?.passes ?? []).some(p => p.player_id === id);
 	const screenPassed = $derived(passedBy(screenPlayerID));
 
-	// A viewer's own reaction, under the copy (round 16, R16OwnMove): the server accepts an
-	// adjust or a pass from any non-spender holding a token while the spend is open, whether
-	// or not the game waits on them (ADR-008 §4, ruling 5). Drawn only inside a copy, and only
-	// while the server would accept it; a waitee's own screen has the reactions in place.
+	// A viewer's own reaction, under the copy (round 16, R16OwnMove): while the reaction gate is
+	// open the server accepts an adjust or a pass from any non-spender holding a token, whether
+	// or not the game waits on them (ADR-008 §4, ruling 5). Once the gate has closed the cost is
+	// fixed and the server refuses both (owner, 2026-12-03: RULINGS, Shake-Up), so it is not
+	// drawn: the spender's Pay or Abandon is the only move left, and everyone else watches a copy
+	// of it. Drawn only inside a copy, and only while the server would accept it; a waitee's own
+	// screen has the reactions in place. `commitReady` is the server's own answer to "closed".
 	const viewerTokens = $derived(currentPlayerID == null ? 0 : tokensOf(currentPlayerID));
 	const viewerReacts = $derived(
-		copy && openSpend != null && currentPlayerID != null
+		copy && openSpend != null && !commitReady && currentPlayerID != null
 		&& openSpend.spend.player_id !== currentPlayerID && viewerTokens > 0
 	);
 	const spendOptionInfo = $derived.by(() => {
@@ -604,7 +613,7 @@
 					<!-- Each token a reactor spends moves the cost by one, and costs them that
 					     token (ADR-008 §1, the book's Shake-Up step 2): what a reaction costs bears
 					     on whether to make one, so it is said here, above the buttons. -->
-					{#if !isScreenSpend && screenTokens > 0}
+					{#if !isScreenSpend && screenTokens > 0 && !commitReady}
 						Each token of yours you spend raises or lowers it by one: raise it to make <PlayerName {players} id={openSpend.spend.player_id} /> pay more, lower it to help, or let it stand.
 					{/if}
 				</p>
@@ -659,6 +668,8 @@
 							</button>
 						</div>
 					{/if}
+				{:else if commitReady}
+					<!-- The gate has closed: the cost is fixed and nothing is left to react to. -->
 				{:else if screenTokens > 0}
 					{@render reactButtons(copy, screenPassed)}
 				{:else}

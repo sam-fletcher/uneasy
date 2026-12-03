@@ -148,8 +148,9 @@ export function shakeUpCommit(
 
 // Records that the caller reviewed the open spend and declines to adjust it
 // further ("lets it stand") — one of the two ways (adjust or pass) a reactor
-// clears themselves from the commit gate. Idempotent: passing again is a
-// no-op success. The spender may not call this on their own spend (403).
+// clears themselves from the commit gate. Passing again while the gate is open
+// is a no-op success. The spender may not call this on their own spend (403),
+// and once the gate has closed the cost is fixed: adjust and pass are a 409.
 export function shakeUpPass(
 	gameID: string | number,
 	spendID: number

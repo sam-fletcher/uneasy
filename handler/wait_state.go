@@ -277,9 +277,10 @@ func computeShakeUpWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, 
 			if pErr != nil {
 				return nil, pErr
 			}
-			if len(pending) > 0 {
+			if !shakeUpGateClosed(pending) {
 				return pending, nil
 			}
+			// Gate closed: the cost is fixed and only the spender is left to act.
 			return []int64{open.PlayerID}, nil
 		}
 		actor, err := currentShakeUpActor(ctx, q, gameID, *game.ShakeUpCategory)

@@ -106,7 +106,7 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 				"adjustments":         adj,
 				"passes":              passes,
 				"pending_reactor_ids": pending,
-				"commit_ready":        len(pending) == 0,
+				"commit_ready":        shakeUpGateClosed(pending),
 			}
 		} else if game.ShakeUpStep != nil && *game.ShakeUpStep == gamepkg.ShakeUpStepSpending &&
 			game.ShakeUpCategory != nil && len(waitees) == 1 {
