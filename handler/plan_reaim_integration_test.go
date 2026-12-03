@@ -499,7 +499,8 @@ func TestReAim_MakeDemands_TargetNoLongerPending_ReAimsToAnotherPendingPlan(t *t
 	assert.Equalf(t, http.StatusBadRequest, code, "the finished plan is not a valid aim: %v", body)
 	code, body = h.post(demanderIdx, reaimPath(demand.ID), map[string]any{"target_plan_id": other.ID})
 	require.Equalf(t, http.StatusOK, code, "re-aim: %v", body)
-	require.NotNil(t, body["roll"], "re-aiming resumes the demand: its roll is made now")
+	require.Nil(t, body["roll"], "re-aiming resumes the demand: it narrates before it rolls")
+	require.NotNil(t, h.castPreRoll(demand.ID), "and the narration opens the roll")
 
 	reloaded, err := h.q.GetPlanByID(ctx, demand.ID)
 	require.NoError(t, err)

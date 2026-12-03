@@ -110,6 +110,8 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 
 /** Resolve bob's demand as a make and draft so bob holds perform_steps. */
 async function winPerformSteps(ctx: Record<Name, APIRequestContext>, gameID: number, demandID: number) {
+	// The demand's own narration comes before its roll.
+	await api(ctx.bob, 'post', `/api/plans/${demandID}/demand-narrate`, { narration: 'Hand it over.' });
 	const { roll } = await api(ctx.alice, 'get', `/api/tables/${gameID}/rolls/active`);
 	await api(ctx.bob, 'post', `/api/rolls/${roll.id}/skip-vote`);
 	// The demand's difficulty outruns the two base dice; leverage enough assets.

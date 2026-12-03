@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
+import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import RollPhase from './duel/RollPhase.svelte';
 import ChronicleHistoriesPanel from './ChronicleHistoriesPanel.svelte';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
@@ -96,6 +97,33 @@ describe('planActors', () => {
 	it('agrees with resolutionActorID, which every panel already gates its forms on', () => {
 		const all = [plan, ...withDemand(PLAN_ID)] as never;
 		expect(resolutionActorID(plan, all)).toBe(planActors(plan, all).deciderID);
+	});
+});
+
+// The demand's own narration (before its roll) is the demander's. No demand can be drafted on another
+// demand, so a Make Demands plan never has a stand-in and `planActors` answers "the preparer" for it
+// from every seat; the form is theirs alone, and every other seat's draw of it is a copy of theirs.
+describe('Make Demands, who narrates the demand', () => {
+	const narration = (seat: Seat, copyOf?: Seat) => panel(
+		MakeDemandsPanel, 'make_demands', {}, seat, { demand: false, copyOf }, { targeted_plan_id: 8 },
+	);
+
+	it('is the demander\'s alone: planActors never hands it to anyone else', () => {
+		const demand = { id: PLAN_ID, plan_type: 'make_demands', preparer_id: SEAT.preparer } as never;
+		expect(planActors(demand, [demand] as never).deciderID).toBe(SEAT.preparer);
+	});
+
+	it('draws the form for the demander and nothing for anyone else\'s own screen', () => {
+		expect(narration(SEAT.preparer)).toContain('Explain why your character wants this');
+		for (const seat of SEATS.filter(s => s !== SEAT.preparer)) {
+			expect(narration(seat), NAME[seat]).not.toContain('Explain why your character wants this');
+		}
+	});
+
+	it('is the demander\'s own screen, word for word, for every other seat\'s copy', () => {
+		for (const seat of SEATS.filter(s => s !== SEAT.preparer)) {
+			expect(narration(seat, SEAT.preparer), NAME[seat]).toBe(narration(SEAT.preparer));
+		}
 	});
 });
 

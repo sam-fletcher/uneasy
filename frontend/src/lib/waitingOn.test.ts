@@ -66,6 +66,33 @@ describe('plan_resolving — the founding regression', () => {
 	});
 });
 
+// ── Make Demands' narration, before its roll ──────────────────────────────────
+// The demander alone owes it (the server names them: handler.mdNarrationOpen). The step reads
+// "state the demand", and the leverage/keep-or-change windows on the TARGET plan keep their own
+// row kinds: nothing here is "pre-roll".
+describe('plan_resolving — the demand\'s narration', () => {
+	const DEMANDER = 3;
+	const demand = (resolution: Record<string, unknown> = {}) => ({
+		id: 21, plan_type: 'make_demands', status: 'resolving', preparer_id: DEMANDER, targeted_plan_id: 20,
+		resolution_data: JSON.stringify(resolution),
+	}) as unknown as Plan;
+	const waiting = (plan: Plan, activeRoll: DiceRoll | null = null) =>
+		mainEventWaitingOn(input({
+			rowState: rowState('plan_resolving', { plan_id: 21, acting_player_ids: [DEMANDER] }), plans: [plan], activeRoll,
+		}));
+
+	it('names the demander alone and the step by what they owe', () => {
+		const got = waiting(demand());
+		expect(playerIDs(got.waitees)).toEqual([DEMANDER]);
+		expect(got.stepLabel).toBe('state the demand');
+	});
+
+	it('is not the step once the roll is open or the narration is said', () => {
+		expect(waiting(demand({ make_demands: { narration_done: true } })).stepLabel).toBe('the next step');
+		expect(waiting(demand(), roll({ plan_id: 21, stage: 'leverage' })).stepLabel).toBe('the next step');
+	});
+});
+
 // ── Sub-phase gates read acting_player_ids verbatim ──────────────────────────
 
 describe('actor-naming sub-phase kinds', () => {

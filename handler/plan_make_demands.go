@@ -238,23 +238,23 @@ func (mdHandler) OnPrepare(_ context.Context, deps *PlanDeps, plan *dbgen.Plan) 
 	return nil
 }
 
+// OnResolve opens the demand's narration step and returns nil: no roll yet, unless
+// the plan demanded against is no longer waiting to resolve, in which case the
+// plan pauses for its demander to re-aim it first (plan_reaim.go). The re-aim check
+// comes first because the roll's difficulty is built from the target, now read at
+// narration time, as late as it can be.
+//
+// The plan then sits in 'resolving' until the demander says why they want control
+// and what they are doing to take it; demand-narrate posts that for the table and
+// opens the roll (plan_make_demands_narration.go). Nothing is written here: an
+// absent flag is an open step (mdNarrationOpen), so re-running OnResolve after a
+// re-aim changes nothing. No log entry: the standard plan.resolving post marks the
+// start and demand-narrate posts the narration itself.
 func (mdHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) (*dbgen.DiceRoll, error) {
-	// A demand is a claim on another plan's resolution; if that plan is no longer
-	// waiting to resolve there is nothing to claim. Re-aim before rolling — the
-	// roll's difficulty is built from the target (plan_reaim.go).
-	if held, err := reaimHoldAtResolve(ctx, deps, plan, mdHandler{}); held || err != nil {
+	if _, err := reaimHoldAtResolve(ctx, deps, plan, mdHandler{}); err != nil {
 		return nil, err
 	}
-	resData := loadResolutionData(plan.ResolutionData)
-	diff, err := (mdHandler{}).ComputeDifficulty(ctx, deps.Q, plan, &resData)
-	if err != nil {
-		return nil, err
-	}
-	game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-	if err != nil {
-		return nil, fmt.Errorf("load game: %w", err)
-	}
-	return createPlanRoll(ctx, deps.Q, deps.Manager, &game, plan, diff, plan.PreparerID)
+	return nil, nil
 }
 
 // AutoApplyChoiceOnRoll opts Make Demands into recording its outcome the moment
@@ -446,6 +446,7 @@ func (mdHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 
 func (mdHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
+		"demand-narrate":  mdNarrateHandler(deps),
 		"draft-choice":    mdDraftChoiceHandler(deps),
 		"counter-demand":  mdCounterDemandHandler(deps),
 		"demand-leverage": mdDemandLeverageHandler(deps),
@@ -505,6 +506,14 @@ func mdDraftPickers(
 // Detection uses the dice roll outcome — plan.Result isn't written until the
 // demand is completed, so the roll is the source of truth during resolution.
 func (mdHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
+	// The narration comes first and the demander alone owes it. The server refuses
+	// every other player the route (requirePreRollOpen), and nothing else on a demand
+	// can be acted on before its roll, so this names exactly the player who may act.
+	// (A generic plan_resolving would name the same player; it is explicit so the one
+	// step's wait is stated beside the step.)
+	if rd := loadPlanResolutionData(plan); mdNarrationOpen(ctx, q, plan, &rd) {
+		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
+	}
 	outcome := mdRollOutcome(ctx, q, plan.ID)
 	if outcome == "" || plan.TargetedPlanID == nil {
 		return model.RowState{}, false

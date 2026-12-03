@@ -120,8 +120,20 @@ export async function reachRow(f: MDFixture) {
 	if (!res.ok()) expect(await res.text()).toContain('not in pending status');
 }
 
-/** Skip the difficulty vote, leverage bob's assets, and force the demand's roll. */
+/**
+ * Bob's narration, before the roll: why his character wants control and what he is doing to take it.
+ * The roll opens only after it. (Make Demands' code says "pre-roll" for the leverage and
+ * keep-or-change windows on the target plan; this is the demand's own step, and a different thing.)
+ * Tolerates it having been said already, so a spec that looked at the step can go on to the roll.
+ */
+export async function narrateDemand(f: MDFixture, narration = 'Hand it over: I will not ask twice.') {
+	const res = await f.api.bob.post(`/api/plans/${f.demandID}/demand-narrate`, { data: { narration } });
+	if (!res.ok()) expect(await res.text()).toContain('already been narrated');
+}
+
+/** Say the narration, skip the difficulty vote, leverage bob's assets, and force the demand's roll. */
 export async function rollDemand(f: MDFixture, outcome: 'make' | 'mar') {
+	await narrateDemand(f);
 	const { roll } = await call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`);
 	await call(f.api.bob, 'post', `/api/rolls/${roll.id}/skip-vote`);
 	const { assets } = await call(f.api.bob, 'get', `/api/tables/${f.gameID}/assets`);

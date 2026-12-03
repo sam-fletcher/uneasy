@@ -27,6 +27,8 @@ function renderMD(opts: {
 	/** More plans on the table (the demander's, for a counter-demand to name). */
 	morePlans?: unknown[];
 	counterPlaced?: boolean;
+	/** The plan's whole resolution_data, when a test needs the state a draft/counter can't build. */
+	data?: object;
 }): string {
 	const target = {
 		id: 20, plan_type: 'seek_answers', status: 'pending', preparer_id: BEA, row_number: 5, resolution_data: null,
@@ -34,7 +36,7 @@ function renderMD(opts: {
 	const demand = {
 		id: 21, plan_type: 'make_demands', status: 'resolving', preparer_id: ADA, targeted_plan_id: 20,
 		row_number: 5, preparation_notes: 'That plan is mine to direct.',
-		resolution_data: opts.draft || opts.counterPlaced ? JSON.stringify({ make_demands: { draft_choices: opts.draft ?? [], counter_demand_placed: opts.counterPlaced ?? false } }) : null,
+		resolution_data: opts.data ? JSON.stringify(opts.data) : opts.draft || opts.counterPlaced ? JSON.stringify({ make_demands: { draft_choices: opts.draft ?? [], counter_demand_placed: opts.counterPlaced ?? false } }) : null,
 	};
 	const ctx = {
 		gameID: 1, currentRow: 5, endingMode: null, plans: [target, demand, ...(opts.morePlans ?? [])] as never, assets: [] as never,
@@ -53,6 +55,54 @@ function renderMD(opts: {
 	} as PlanContext;
 	return render(MakeDemandsPanel, { props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: demand as never, mode: 'resolve' } }).body;
 }
+
+// ── The narration, before the roll ──────────────────────────────────────────────────────
+//
+// The demander says why their character wants control and what they are doing to take it, and only
+// then does the roll open (ruled 2026-12-03). ada demands, bea prepared the target plan, cyr is
+// a bystander; no stand-in is possible on a demand, so ada is always the one who acts.
+
+describe('Make Demands: the narration before the roll', () => {
+	const open = (seat: number, copyOf?: number) => renderMD({ seat, rolled: false, outcome: null, copyOf });
+
+	it("gives the demander the book's prompt, one field and a submit that opens the roll", () => {
+		const body = open(ADA);
+		expect(textOf(body)).toContain('Demand that the target player allows you to take charge');
+		expect(body.match(/<textarea/g)).toHaveLength(1);
+		expect(body).toMatch(/<button[^>]*disabled[^>]*>\s*Post &amp; open the roll/);
+	});
+
+	it("is the demander's own screen, markup for markup, for the target's preparer and a third player", () => {
+		const own = open(ADA);
+		for (const viewer of [BEA, CYR]) expect(open(viewer, ADA)).toBe(own);
+	});
+
+	it('sits under the difficulty and "What can happen", which now stand over a real step', () => {
+		const t = textOf(open(CYR, ADA));
+		expect(t.indexOf('Difficulty')).toBeGreaterThan(-1);
+		expect(t.indexOf('What can happen')).toBeGreaterThan(t.indexOf('Difficulty'));
+		expect(t.indexOf('Make your demand')).toBeGreaterThan(t.indexOf('What can happen'));
+	});
+
+	it('is never drawn for a demand that is already past it, with or without the flag', () => {
+		const rolling = renderMD({ seat: ADA, outcome: null }); // the roll exists
+		expect(rolling).not.toContain('<textarea');
+		// Parked on old code: no flag, the roll resolved and left the table, only the stored state remains.
+		for (const data of [
+			{ make_demands: { outcome: 'make' } },
+			{ make_demands: { outcome: 'mar' } },
+			{ make_demands: { draft_choices: [{ option: 'perform_steps', player_id: BEA }] } },
+			{ make_demands: { counter_demand_placed: true } },
+			{ make_demands: { narration_done: true } },
+		]) {
+			expect(renderMD({ seat: ADA, rolled: false, outcome: null, data })).not.toContain('<textarea');
+		}
+	});
+
+	it('waits for the re-aim first when the plan is paused for one', () => {
+		expect(renderMD({ seat: ADA, rolled: false, outcome: null, data: { reaim: { owed: true } } })).not.toContain('<textarea');
+	});
+});
 
 describe('Make Demands: the difficulty before the dice', () => {
 	it('shows everyone how hard the roll is: the target plan\'s own piece plus the power gap as a bracket', () => {
