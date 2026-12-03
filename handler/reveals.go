@@ -155,25 +155,17 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		// Which entry this submission fills. Normally the caller's own — but the
-		// redelay reveal is keyed by liaison SEAT, and seats are held by whoever
-		// clSeatsFor says: a Make Demands perform_steps winner holds the preparer's
-		// seat without being a registered participant, and the preparer they
-		// replaced is registered but locked out. There the seat helper is the sole
-		// authority, so a caller with no seat is refused even if an entry exists
-		// under their id.
-		entryPlayerID := player.ID
-		if reveal.RevealType == revealTypeLiaiseRedelay {
-			seats := clRevealSeatsFor(ctx, s.Q, reveal, player.ID)
-			if len(seats) == 0 {
-				respondErr(w, http.StatusForbidden, "you are not a participant in this reveal")
-				return
-			}
-			entryPlayerID = seats[0]
-			if entries, lErr := s.Q.ListRevealEntries(ctx, reveal.ID); lErr == nil {
-				entryPlayerID = clOpenSeat(seats, revealSubmitters(entries))
-			}
+		// The redelay reveal is keyed by liaison SEAT, not by the caller: seats are
+		// held by whoever clSeatsFor says (a Make Demands perform_steps winner holds the
+		// preparer's seat without being a registered participant, and the preparer they
+		// replaced is registered but locked out), and the second face in finishes the
+		// liaison, which must happen once. It has its own transaction under the plan's
+		// row lock, shared with the plan's redelay-reveal route (clSubmitRedelay).
+		if reveal.RevealType == revealTypeLiaiseRedelay && reveal.PlanID != nil {
+			submitLiaiseRedelay(w, r, s, manager, reveal, player.ID, body.Face)
+			return
 		}
+		entryPlayerID := player.ID
 
 		// Verify this player is a registered participant.
 		entry, err := s.Q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{
@@ -248,6 +240,46 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	}
 }
 
+// submitLiaiseRedelay takes a face for the liaison's "When will I see you again?"
+// reveal through the plan's locked transaction, then announces what it committed and
+// answers in the generic route's shapes.
+func submitLiaiseRedelay(
+	w http.ResponseWriter,
+	r *http.Request,
+	s *db.Store,
+	manager *hub.Manager,
+	reveal *dbgen.SimultaneousReveal,
+	callerID int64,
+	face int16,
+) {
+	ctx := r.Context()
+	deps := &PlanDeps{Store: s, Manager: manager}
+	res, err := clSubmitRedelay(ctx, deps, *reveal.PlanID, callerID, face, true)
+	if err != nil {
+		respondHTTPErr(w, r, err)
+		return
+	}
+	res.after.run(ctx, deps)
+	// A submission drops the submitter from the acting set, and the final one
+	// finalizes the liaison; both change row state.
+	broadcastRowState(ctx, s.Q, manager, reveal.GameID)
+	if !res.finalized {
+		respond(w, http.StatusOK, map[string]any{
+			"reveal_id":       reveal.ID,
+			"submitted_count": res.submitted,
+			"total_count":     res.total,
+			"is_complete":     false,
+		})
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{
+		"reveal_id":    reveal.ID,
+		"result_delay": res.resultDelay,
+		"entries":      res.entryResults,
+		"is_complete":  true,
+	})
+}
+
 // finalizeReveal runs the "all participants submitted" branch of a simultaneous
 // reveal: it computes the result delay (honouring a liaise_redelay cancel),
 // marks the reveal complete, broadcasts the faces, dispatches the reveal type's
@@ -267,21 +299,10 @@ func finalizeReveal(
 		return 0, nil, false
 	}
 
-	// liaise_redelay lets a participant pick face 0 to cancel the follow-up
-	// meeting; when either does, the result delay is 0 and nothing is scheduled.
-	// Every other reveal type uses the ceil-average of the submitted faces.
-	cancelled := false
-	if reveal.RevealType == revealTypeLiaiseRedelay {
-		for _, e := range entries {
-			if e.Face == nil || *e.Face == 0 {
-				cancelled = true
-				break
-			}
-		}
-	}
-	if !cancelled {
-		resultDelay = revealCeilAverage(entries)
-	}
+	// The delay reveals use the ceil-average of the submitted faces. (The liaison's
+	// redelay reveal, where a 0 cancels, never comes through here: see
+	// submitLiaiseRedelay.)
+	resultDelay = revealCeilAverage(entries)
 	if err := s.Q.SetRevealComplete(ctx, dbgen.SetRevealCompleteParams{
 		ID:          reveal.ID,
 		ResultDelay: &resultDelay,
@@ -319,12 +340,6 @@ func finalizeReveal(
 		case revealTypeMakeWarDelay:
 			applyMakeWarDelayResult(ctx, s.Q, manager, *reveal.PlanID, resultDelay)
 			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
-		case revealTypeLiaiseRedelay:
-			// "When will I see you again?": log the outcome, schedule the
-			// follow-up meeting unless cancelled, and mark the liaise done.
-			// No focus pass — this reveal happens mid-resolution, not at
-			// preparation, so no turn is waiting on it.
-			applyLiaiseRedelayResult(ctx, s, manager, *reveal.PlanID, resultDelay, cancelled)
 		}
 	}
 	broadcastRowState(ctx, s.Q, manager, reveal.GameID)
@@ -434,35 +449,6 @@ func applyLiaiseDelayResult(
 	EmitPlanPrepared(ctx, q, manager, plan)
 }
 
-// ── applyLiaiseRedelayResult ──────────────────────────────────────────────────
-
-// applyLiaiseRedelayResult finalizes the Clandestinely Liaise "When will I see
-// you again?" reveal: it schedules the follow-up meeting (unless the pair
-// cancelled with a 0 or there is no room left on the record), logs the outcome,
-// and marks the liaise done. Best-effort, mirroring applyLiaiseDelayResult.
-func applyLiaiseRedelayResult(
-	ctx context.Context,
-	s *db.Store,
-	manager *hub.Manager,
-	planID int64,
-	resultDelay int16,
-	cancelled bool,
-) {
-	plan, err := s.Q.GetPlanByID(ctx, planID)
-	if err != nil {
-		return
-	}
-	deps := &PlanDeps{Store: s, Manager: manager}
-	resData := loadPlanResolutionData(&plan)
-	// Best-effort, but not silent: the follow-up meeting is scheduled and logged
-	// before the liaison's own state is saved, so a failure here can leave a
-	// scheduled meeting beside a plan still showing its last phase.
-	if err := clApplyRedelayOutcome(ctx, deps, &plan, &resData, resultDelay, cancelled); err != nil {
-		loggerFromContext(ctx).ErrorContext(ctx, "liaise redelay outcome failed",
-			"plan_id", planID, "game_id", plan.GameID, "err", err)
-	}
-}
-
 // ── requireRevealAccess ───────────────────────────────────────────────────────
 
 // requireRevealAccess parses the revealId URL param, loads the reveal, and
@@ -487,21 +473,6 @@ func requireRevealAccess(
 		return nil, nil, false
 	}
 	return &reveal, player, true
-}
-
-// ── revealSubmitters ──────────────────────────────────────────────────────────
-
-// revealSubmitters returns the set of players whose entry has been submitted.
-// Submission status is revealed_at, not face — the same signal GetReveal exposes
-// to clients, since faces stay hidden until the reveal completes.
-func revealSubmitters(entries []dbgen.SimultaneousRevealEntry) map[int64]bool {
-	submitted := make(map[int64]bool, len(entries))
-	for _, e := range entries {
-		if e.RevealedAt.Valid {
-			submitted[e.PlayerID] = true
-		}
-	}
-	return submitted
 }
 
 // ── revealCeilAverage ─────────────────────────────────────────────────────────

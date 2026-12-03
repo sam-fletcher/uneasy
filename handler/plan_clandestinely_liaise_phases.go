@@ -40,47 +40,18 @@ func clAdvanceLiaiseHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// Locked like the submissions it follows: the share-choice that finishes Things
+		// We Share also opens the redelay reveal, and an advance overlapping it must see
+		// that, not open a second reveal from an old copy.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		ld := resData.EnsureLiaise()
-
 		var nextPhase LiaisePhase
-		// The terminal phases (WhenWillISeeYouAgain, Done) fall through to
-		// default — advancing from them is intentionally an error.
-		//nolint:exhaustive // terminal phases handled by default
-		switch ld.Phase {
-		case LiaiseTogetherAtLast:
-			nextPhase = LiaiseSecretsWeKeep
-		case LiaiseSecretsWeKeep:
-			// Both players must have submitted keep-secret before advancing.
-			if !clBothKeepSecretsSubmitted(*ld, plan.PreparerID) {
-				respondErr(w, http.StatusConflict, "both players must submit keep-secret before advancing")
-				return
-			}
-			nextPhase = LiaiseThingsWeShare
-		case LiaiseThingsWeShare:
-			// Both players must have submitted share-choice before advancing.
-			count, err := deps.Q.CountLiaiseChoicesByPlan(ctx, plan.ID)
-			if err != nil || count < 2 {
-				respondErr(w, http.StatusConflict, "both players must submit share-choice before advancing")
-				return
-			}
-			nextPhase = LiaiseWhenWillISeeYouAgain
-
-			// Create the redelay reveal row if not already created.
-			if err := clEnsureRedelayReveal(ctx, deps, plan, ld); err != nil {
-				respondInternalErr(w, r, "could not create redelay reveal", err)
-				return
-			}
-		default:
-			respondErr(w, http.StatusConflict, fmt.Sprintf("cannot advance from phase %q", ld.Phase))
-			return
-		}
-
-		ld.Phase = nextPhase
-
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save liaise phase", err)
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			nextPhase, inErr = clAdvanceLiaiseInTx(ctx, q, plan.ID)
+			return inErr
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
@@ -111,6 +82,56 @@ func clAdvanceLiaiseHandler(deps *PlanDeps) http.HandlerFunc {
 			"phase":   nextPhase,
 		})
 	}
+}
+
+// clAdvanceLiaiseInTx is advance-liaise's transaction (q is on it): lock the plan, check
+// the transition is open on the row as it now stands, open the redelay reveal when
+// entering that phase, and save the new phase.
+func clAdvanceLiaiseInTx(ctx context.Context, q *dbgen.Queries, planID int64) (LiaisePhase, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return "", fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return "", httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+
+	var nextPhase LiaisePhase
+	// The terminal phases (WhenWillISeeYouAgain, Done) fall through to
+	// default — advancing from them is intentionally an error.
+	//nolint:exhaustive // terminal phases handled by default
+	switch ld.Phase {
+	case LiaiseTogetherAtLast:
+		nextPhase = LiaiseSecretsWeKeep
+	case LiaiseSecretsWeKeep:
+		// Both players must have submitted keep-secret before advancing.
+		if !clBothKeepSecretsSubmitted(*ld, plan.PreparerID) {
+			return "", httpErr(http.StatusConflict, "both players must submit keep-secret before advancing")
+		}
+		nextPhase = LiaiseThingsWeShare
+	case LiaiseThingsWeShare:
+		// Both players must have submitted share-choice before advancing.
+		count, cErr := q.CountLiaiseChoicesByPlan(ctx, plan.ID)
+		if cErr != nil || count < 2 {
+			return "", httpErr(http.StatusConflict, "both players must submit share-choice before advancing")
+		}
+		nextPhase = LiaiseWhenWillISeeYouAgain
+
+		// Create the redelay reveal row if not already created.
+		if err = clEnsureRedelayReveal(ctx, q, &plan, ld); err != nil {
+			return "", fmt.Errorf("could not create redelay reveal: %w", err)
+		}
+	default:
+		return "", httpErr(http.StatusConflict, fmt.Sprintf("cannot advance from phase %q", ld.Phase))
+	}
+
+	ld.Phase = nextPhase
+	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return "", fmt.Errorf("could not save liaise phase: %w", err)
+	}
+	return nextPhase, nil
 }
 
 // clSecretHeader leads every stored Secrets We Keep secret: who the holder met,
@@ -224,23 +245,6 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		ld := resData.EnsureLiaise()
-
-		if ld.Phase != LiaiseSecretsWeKeep {
-			respondErr(w, http.StatusConflict, fmt.Sprintf("keep-secret requires phase %q, currently %q",
-				LiaiseSecretsWeKeep, ld.Phase))
-			return
-		}
-
-		// Only a seat-holder may submit: the partner, or whoever holds the
-		// preparer's slot (the preparer, unless a perform_steps winner stands in).
-		seats, ok := clRequireSeats(w, ctx, deps.Q, plan, ld, player.ID, "keep-secret")
-		if !ok {
-			return
-		}
-
 		var body struct {
 			AssetID int64   `json:"asset_id"`
 			Text    *string `json:"text"`
@@ -251,7 +255,7 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		// Checked before anything is stored, so a refused box leaves the seat open
 		// for the player to write again.
-		var written string
+		var sent *string
 		if body.Text != nil {
 			text, ok := textField(w, "text", *body.Text, maxNarrativeLen)
 			if !ok {
@@ -261,76 +265,27 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 				respondErr(w, http.StatusBadRequest, "write the meeting you are keeping secret")
 				return
 			}
-			written = text
+			sent = &text
 		}
 
-		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
-		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
-			return
-		}
-		if asset.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "asset does not belong to this game")
-			return
-		}
-		// The asset's owner is the seat this fills; the caller must hold it.
-		seat := asset.OwnerID
-		if !slices.Contains(seats, seat) {
-			respondErr(w, http.StatusForbidden, "that asset belongs to a seat you are not filling")
-			return
-		}
-
-		// Reject a duplicate submission for this seat. The UI hides the form after
-		// submitting (it derives "already kept" from the server-side kept_secrets),
-		// so a stale client, a retry, or a direct API call is the only way to reach
-		// here a second time — and without this guard it would write a second
-		// secret on a second asset and append a duplicate KeptSecrets entry. Mirror
-		// the share-choice idempotence guard below and Spread Rumors' principle
-		// that a stale client can't write a duplicate.
-		if slices.ContainsFunc(ld.KeptSecrets, func(ks KeptSecret) bool { return ks.PlayerID == seat }) {
-			respondErr(w, http.StatusConflict, "this seat has already submitted a keep-secret")
-			return
-		}
-
-		// The secret is what the player wrote, verbatim, under a header naming who
-		// they met. Only a tab that sent no text gets the prep note in its place.
-		var sent *string
-		if body.Text != nil {
-			sent = &written
-		}
-		secretText := clSecretText(ctx, deps.Q, plan, ld, seat, sent)
-		// Record keep-secret choice.
-		ld.KeptSecrets = append(ld.KeptSecrets, KeptSecret{
-			PlayerID: seat,
-			AssetID:  body.AssetID,
+		// Both seats submit "simultaneously", so the whole decision is one transaction
+		// under the plan's row lock (clKeepSecretInTx): the phase, the seat, the
+		// "already kept" guard, the secret, the record and the advance are read and
+		// written from the locked row, and the second seat always sees the first.
+		ctx := r.Context()
+		var res clKeepSecretResult
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			res, inErr = clKeepSecretInTx(ctx, q, plan.ID, player.ID, body.AssetID, sent)
+			return inErr
 		})
-
-		// Once both participants have nominated an asset, advance straight to
-		// Things We Share. Secrets We Keep has no post-submission decision — each
-		// pick is already logged as it lands — so a manual "Advance" click would be
-		// pure friction (and left the second submitter staring at a "Waiting for …"
-		// with nobody named). The phase change is server-authoritative, so a
-		// refresh can't re-prompt the keep-secret form.
-		bothKept := clBothKeepSecretsSubmitted(*ld, plan.PreparerID)
-		if bothKept {
-			ld.Phase = LiaiseThingsWeShare
-		}
-
-		// The secret and the recorded choice land together, so a failed save
-		// leaves nothing for a retry to duplicate; the announcement waits for the
-		// commit. Authored by the SEAT, not the caller: a stand-in's keystrokes are
-		// the preparer's meeting, and authorship is what lets the asset's own
-		// player read the secret on its underside.
-		if err := deps.InTx(ctx, func(q *dbgen.Queries) error {
-			if _, err := createSecret(ctx, q, asset.ID, seat, secretText); err != nil {
-				return err
-			}
-			return saveResolutionData(ctx, q, plan.ID, resData)
-		}); err != nil {
-			respondInternalErr(w, r, "could not save keep-secret choice", err)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-		announceSecret(ctx, deps.Q, deps.Manager, asset, seat,
+
+		// The secret's text is in no announcement: asset and author ids only.
+		announceSecret(ctx, deps.Q, deps.Manager, res.asset, res.seat,
 			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
 
 		// The other participant must refetch the plan to see this submission.
@@ -339,9 +294,9 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseKeepSecretSubmitted,
 			model.LiaiseKeepSecretSubmittedPayload{PlanID: plan.ID})
 
-		// When both are in we auto-advanced above; tell clients so their panels
-		// move to Things We Share live (LiaisePhaseChanged drives a plan refetch).
-		if bothKept {
+		// When both are in we auto-advanced in the transaction; tell clients so their
+		// panels move to Things We Share live (LiaisePhaseChanged drives a plan refetch).
+		if res.bothKept {
 			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
 				model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseThingsWeShare)})
 		}
@@ -356,9 +311,102 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":  plan.ID,
 			"asset_id": body.AssetID,
-			"seat":     seat,
+			"seat":     res.seat,
 		})
 	}
+}
+
+// clKeepSecretResult is what a committed keep-secret leaves for the announcements.
+type clKeepSecretResult struct {
+	asset    dbgen.Asset
+	seat     int64
+	bothKept bool
+}
+
+// clKeepSecretInTx is keep-secret's transaction (q is on it): lock the plan, then
+// check the phase, the seat, the asset and the "already kept" guard on the row as it
+// now stands, store the secret and record the choice, and, once both seats are in,
+// move the phase on to Things We Share. The secret and the record land together, so a
+// failed save leaves nothing for a retry to duplicate. A refusal comes back as an
+// *httpError, which rolls everything back, the secret included.
+//
+// The secret is authored by the SEAT, not the caller: a stand-in's keystrokes are the
+// preparer's meeting, and authorship is what lets the asset's own player read the secret
+// on its underside. sent is nil for a tab that sent no text (see clSecretText).
+func clKeepSecretInTx(
+	ctx context.Context, q *dbgen.Queries, planID, callerID, assetID int64, sent *string,
+) (clKeepSecretResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return clKeepSecretResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return clKeepSecretResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+
+	if ld.Phase != LiaiseSecretsWeKeep {
+		return clKeepSecretResult{}, httpErr(http.StatusConflict, fmt.Sprintf(
+			"keep-secret requires phase %q, currently %q", LiaiseSecretsWeKeep, ld.Phase))
+	}
+
+	// Only a seat-holder may submit: the partner, or whoever holds the
+	// preparer's slot (the preparer, unless a perform_steps winner stands in).
+	seats, err := clSeatsOrErr(ctx, q, &plan, ld, callerID, "keep-secret")
+	if err != nil {
+		return clKeepSecretResult{}, err
+	}
+
+	asset, err := q.GetAssetByID(ctx, assetID)
+	if err != nil {
+		return clKeepSecretResult{}, httpErr(http.StatusNotFound, "asset not found")
+	}
+	if asset.GameID != plan.GameID {
+		return clKeepSecretResult{}, httpErr(http.StatusBadRequest, "asset does not belong to this game")
+	}
+	// The asset's owner is the seat this fills; the caller must hold it.
+	seat := asset.OwnerID
+	if !slices.Contains(seats, seat) {
+		return clKeepSecretResult{}, httpErr(http.StatusForbidden, "that asset belongs to a seat you are not filling")
+	}
+
+	// Reject a duplicate submission for this seat. The UI hides the form after
+	// submitting (it derives "already kept" from the server-side kept_secrets),
+	// so a stale client, a retry, a direct API call or a double tap is the only way to
+	// reach here a second time — and without this guard it would write a second
+	// secret on a second asset and append a duplicate KeptSecrets entry. Mirror
+	// the share-choice idempotence guard below and Spread Rumors' principle
+	// that a stale client can't write a duplicate.
+	if slices.ContainsFunc(ld.KeptSecrets, func(ks KeptSecret) bool { return ks.PlayerID == seat }) {
+		return clKeepSecretResult{}, httpErr(http.StatusConflict, "this seat has already submitted a keep-secret")
+	}
+
+	// The secret is what the player wrote, verbatim, under a header naming who
+	// they met. Only a tab that sent no text gets the prep note in its place.
+	secretText := clSecretText(ctx, q, &plan, ld, seat, sent)
+	if _, err = createSecret(ctx, q, asset.ID, seat, secretText); err != nil {
+		return clKeepSecretResult{}, fmt.Errorf("could not save keep-secret choice: %w", err)
+	}
+	ld.KeptSecrets = append(ld.KeptSecrets, KeptSecret{
+		PlayerID: seat,
+		AssetID:  assetID,
+	})
+
+	// Once both participants have nominated an asset, advance straight to
+	// Things We Share. Secrets We Keep has no post-submission decision — each
+	// pick is already logged as it lands — so a manual "Advance" click would be
+	// pure friction (and left the second submitter staring at a "Waiting for …"
+	// with nobody named). The phase change is server-authoritative, so a
+	// refresh can't re-prompt the keep-secret form.
+	bothKept := clBothKeepSecretsSubmitted(*ld, plan.PreparerID)
+	if bothKept {
+		ld.Phase = LiaiseThingsWeShare
+	}
+	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return clKeepSecretResult{}, fmt.Errorf("could not save keep-secret choice: %w", err)
+	}
+	return clKeepSecretResult{asset: asset, seat: seat, bothKept: bothKept}, nil
 }
 
 // ── Share Choice ──────────────────────────────────────────────────────────────
@@ -390,30 +438,7 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		ld := resData.EnsureLiaise()
-
-		if ld.Phase != LiaiseThingsWeShare {
-			respondErr(w, http.StatusConflict, fmt.Sprintf("share-choice requires phase %q", LiaiseThingsWeShare))
-			return
-		}
-		// The Things We Share seats the caller may fill (writes a 403 and returns
-		// ok=false if none). The partner fills their own; the preparer's belongs to
-		// the resolution actor, so a perform_steps winner stands in (and the
-		// preparer is locked out). A caller holding both seats — the demander is
-		// also the partner — is told apart by whose assets they target, below.
-		seats, ok := clRequireSeats(w, ctx, deps.Q, plan, ld, player.ID, "share-choice")
-		if !ok {
-			return
-		}
-
-		var body struct {
-			Choice        string `json:"choice"`
-			TargetAssetID *int64 `json:"target_asset_id"`
-			TargetMargID  *int64 `json:"target_marginalia_id"`
-			UpdateText    string `json:"update_text"`
-		}
+		var body clShareChoiceBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Choice == "" {
 			respondErr(w, http.StatusBadRequest, "choice is required")
 			return
@@ -433,80 +458,30 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// The seat this fills. One seat leaves no choice; a caller holding both picks
-		// by target, since every option targets the OTHER seat's assets.
-		slotID, ok := clShareSeat(ctx, deps.Q, seats, plan, ld, body.TargetAssetID)
-		if !ok {
-			respondErr(w, http.StatusBadRequest,
-				"target_asset_id must belong to the other player in the meeting")
+		// Both players choose "simultaneously", so the whole decision is one
+		// transaction under the plan's row lock (clShareChoiceInTx): the "both are in"
+		// count, the reveal and its effects, and the advance are taken from the locked
+		// row, so the second pick always sees the first and is the one that reveals.
+		ctx := r.Context()
+		var res clShareChoiceResult
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			res, inErr = clShareChoiceInTx(ctx, q, plan.ID, player.ID, body)
+			return inErr
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
-		// Validate the target. Every Things We Share option targets the
-		// PARTNER's assets (the rules are second-person — "your partner's …").
-		// Each option carries a target asset (and break_peer a marginalia too).
-		// slotID (not player.ID) keys the seat: a winner driving the preparer's
-		// slot still targets the preparer's partner.
-		partnerID := clOtherParticipantID(plan, slotID, *ld)
-		// For update_peer/break_peer the valid target is the partner's MEETING
-		// PEER specifically (the peer they brought to this liaison).
-		meetingPeerID := clPartnerMeetingPeerID(plan, slotID, *ld)
-		if status, msg := clValidateShareTarget(ctx, deps, plan, partnerID, meetingPeerID,
-			body.Choice, body.TargetAssetID, body.TargetMargID, body.UpdateText); status != 0 {
-			respondErr(w, status, msg)
-			return
-		}
-
-		// Record the choice in liaise_choices. Effects are applied once both
-		// players have submitted. update_text is only meaningful for update_peer
-		// (the authored replacement marginalia text).
-		var updateTextPtr *string
-		if body.Choice == liaiseChoiceUpdatePeer && body.UpdateText != "" {
-			updateTextPtr = &body.UpdateText
-		}
-		if _, err := deps.Q.CreateLiaiseChoice(ctx, dbgen.CreateLiaiseChoiceParams{
-			PlanID:             plan.ID,
-			PlayerID:           slotID,
-			Choice:             body.Choice,
-			TargetAssetID:      body.TargetAssetID,
-			TargetMarginaliaID: body.TargetMargID,
-			UpdateText:         updateTextPtr,
-		}); err != nil {
-			respondInternalErr(w, r, "could not record share-choice", err)
-			return
-		}
-
-		// Mirror the submission into resolution_data so it rides the game-state
-		// snapshot: the panel derives "I've submitted" from this (refresh-safe,
-		// no client-local flag) and the WaitingOnBar names who still owes a
-		// pick. The liaise_choices upsert is idempotent (UNIQUE plan_id,
-		// player_id), so record the submitter at most once here too.
-		if !slices.Contains(ld.ShareSubmitterIDs, slotID) {
-			ld.ShareSubmitterIDs = append(ld.ShareSubmitterIDs, slotID)
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-				respondInternalErr(w, r, "could not record share submission", err)
-				return
-			}
-		}
-
-		// Once both have submitted, reveal and apply both choices.
-		bothShared, status, msg := clRevealSharesIfBothIn(ctx, deps, plan, resData)
-		if status != 0 {
-			respondErr(w, status, msg)
-			return
-		}
-
-		// With both picks revealed and applied, advance straight to "When will I
-		// see you again?" — there is no preparer decision left in this phase, so a
-		// manual "Advance" click would be pure friction (and left the second
-		// submitter staring at "Waiting for your partner…"). Mirrors the
-		// auto-advance out of Secrets We Keep; server-authoritative so a refresh
-		// can't re-prompt the share form.
-		if bothShared {
-			if msg, err := clAdvanceToRedelay(ctx, deps, plan, resData, ld); err != nil {
-				respondInternalErr(w, r, msg, err)
-				return
-			}
+		// After the commit, in the order the writes were made: each applied choice's
+		// events and log lines, then the reveal, then the phase change.
+		res.after.run(ctx, deps)
+		if res.bothShared {
+			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseChoicesRevealed,
+				model.LiaiseChoicesRevealedPayload{PlanID: plan.ID, Choices: res.revealed})
+			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
+				model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseWhenWillISeeYouAgain)})
 		}
 
 		// The submitter no longer owes a share-choice; once both are in the phase
@@ -517,63 +492,147 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
-			"player_id": slotID,
+			"player_id": res.seat,
 			"choice":    body.Choice,
 		})
 	}
 }
 
-// clAdvanceToRedelay moves a liaison whose Things We Share picks are both in on
-// to "When will I see you again?": it opens the redelay reveal (registering both
-// seats), persists the new phase and tells clients to refetch. On failure it
-// returns the message for the 500 alongside the error. ld points into resData.
-func clAdvanceToRedelay(
-	ctx context.Context,
-	deps *PlanDeps,
-	plan *dbgen.Plan,
-	resData ResolutionData,
-	ld *LiaiseResolutionData,
-) (msg string, err error) {
-	ld.Phase = LiaiseWhenWillISeeYouAgain
-	if err = clEnsureRedelayReveal(ctx, deps, plan, ld); err != nil {
-		return "could not create redelay reveal", err
-	}
-	if err = saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-		return "could not save liaise phase", err
-	}
-	broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
-		model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseWhenWillISeeYouAgain)})
-	return "", nil
+// clShareChoiceBody is a share-choice request.
+type clShareChoiceBody struct {
+	Choice        string `json:"choice"`
+	TargetAssetID *int64 `json:"target_asset_id"`
+	TargetMargID  *int64 `json:"target_marginalia_id"`
+	UpdateText    string `json:"update_text"`
 }
 
-// clRevealSharesIfBothIn checks whether both participants have submitted their
-// Things We Share choice; if so it applies both choices' effects, persists the
-// resolution_data, and broadcasts the reveal. The bothIn return reports whether
-// both submissions were in (so the caller can auto-advance the phase). Returns a
-// non-zero HTTP status + message on failure, or (false/true, 0, "") otherwise.
-func clRevealSharesIfBothIn(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, resData ResolutionData,
-) (bothIn bool, status int, msg string) {
-	count, err := deps.Q.CountLiaiseChoicesByPlan(ctx, plan.ID)
+// clShareChoiceResult is what a committed share-choice leaves for the announcements.
+type clShareChoiceResult struct {
+	seat int64
+	// bothShared is true when this was the second pick: the same transaction applied
+	// both choices and moved the liaison on to "When will I see you again?".
+	bothShared bool
+	revealed   []dbgen.ListLiaiseChoicesByPlanRow
+	after      afterCommit
+}
+
+// clShareChoiceInTx is share-choice's transaction (q is on it): lock the plan, check
+// the phase and the seat on the row as it now stands, validate the target, record the
+// pick, and — when it is the second — apply both choices' effects and move the
+// liaison on to "When will I see you again?" (opening the redelay reveal). Every
+// effect (a break, a leverage and its banked die, a transfer, a grant, an update)
+// writes through q, so a refused or losing request leaves none of them behind. A
+// refusal comes back as an *httpError, which rolls back.
+//
+// Hidden information: nothing here widens what is announced. The choices that go out
+// in the reveal are the same rows the old route broadcast; a seat's secret text is not
+// touched.
+func clShareChoiceInTx(
+	ctx context.Context, q *dbgen.Queries, planID, callerID int64, body clShareChoiceBody,
+) (clShareChoiceResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
 	if err != nil {
-		return false, http.StatusInternalServerError, "could not count choices"
+		return clShareChoiceResult{}, fmt.Errorf("lock plan: %w", err)
 	}
-	if count < 2 {
-		return false, 0, ""
+	if plan.Status != model.PlanResolving {
+		return clShareChoiceResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
 	}
-	choices, err := deps.Q.ListLiaiseChoicesByPlan(ctx, plan.ID)
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+
+	if ld.Phase != LiaiseThingsWeShare {
+		return clShareChoiceResult{}, httpErr(http.StatusConflict,
+			fmt.Sprintf("share-choice requires phase %q", LiaiseThingsWeShare))
+	}
+	// The Things We Share seats the caller may fill (a 403 if none). The partner fills
+	// their own; the preparer's belongs to the resolution actor, so a perform_steps
+	// winner stands in (and the preparer is locked out). A caller holding both seats —
+	// the demander is also the partner — is told apart by whose assets they target.
+	seats, err := clSeatsOrErr(ctx, q, &plan, ld, callerID, "share-choice")
 	if err != nil {
-		return false, http.StatusInternalServerError, "could not load choices"
+		return clShareChoiceResult{}, err
 	}
-	if err := clApplyShareChoices(ctx, deps, plan, resData, choices); err != nil {
-		return false, http.StatusInternalServerError, "could not apply share choices"
+
+	// The seat this fills. One seat leaves no choice; a caller holding both picks
+	// by target, since every option targets the OTHER seat's assets.
+	slotID, ok := clShareSeat(ctx, q, seats, &plan, ld, body.TargetAssetID)
+	if !ok {
+		return clShareChoiceResult{}, httpErr(http.StatusBadRequest,
+			"target_asset_id must belong to the other player in the meeting")
 	}
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-		return false, http.StatusInternalServerError, "could not save liaise data"
+
+	// Validate the target. Every Things We Share option targets the
+	// PARTNER's assets (the rules are second-person — "your partner's …").
+	// Each option carries a target asset (and break_peer a marginalia too).
+	// slotID (not callerID) keys the seat: a winner driving the preparer's
+	// slot still targets the preparer's partner.
+	partnerID := clOtherParticipantID(&plan, slotID, *ld)
+	// For update_peer/break_peer the valid target is the partner's MEETING
+	// PEER specifically (the peer they brought to this liaison).
+	meetingPeerID := clPartnerMeetingPeerID(&plan, slotID, *ld)
+	if status, msg := clValidateShareTarget(ctx, q, &plan, partnerID, meetingPeerID,
+		body.Choice, body.TargetAssetID, body.TargetMargID, body.UpdateText); status != 0 {
+		return clShareChoiceResult{}, httpErr(status, msg)
 	}
-	broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseChoicesRevealed,
-		model.LiaiseChoicesRevealedPayload{PlanID: plan.ID, Choices: choices})
-	return true, 0, ""
+
+	// Record the choice in liaise_choices. Effects are applied once both
+	// players have submitted. update_text is only meaningful for update_peer
+	// (the authored replacement marginalia text).
+	var updateTextPtr *string
+	if body.Choice == liaiseChoiceUpdatePeer && body.UpdateText != "" {
+		updateTextPtr = &body.UpdateText
+	}
+	if _, err = q.CreateLiaiseChoice(ctx, dbgen.CreateLiaiseChoiceParams{
+		PlanID:             plan.ID,
+		PlayerID:           slotID,
+		Choice:             body.Choice,
+		TargetAssetID:      body.TargetAssetID,
+		TargetMarginaliaID: body.TargetMargID,
+		UpdateText:         updateTextPtr,
+	}); err != nil {
+		return clShareChoiceResult{}, fmt.Errorf("could not record share-choice: %w", err)
+	}
+
+	// Mirror the submission into resolution_data so it rides the game-state
+	// snapshot: the panel derives "I've submitted" from this (refresh-safe,
+	// no client-local flag) and the WaitingOnBar names who still owes a
+	// pick. The liaise_choices upsert is idempotent (UNIQUE plan_id,
+	// player_id), so record the submitter at most once here too.
+	if !slices.Contains(ld.ShareSubmitterIDs, slotID) {
+		ld.ShareSubmitterIDs = append(ld.ShareSubmitterIDs, slotID)
+	}
+	res := clShareChoiceResult{seat: slotID}
+
+	// Once both have submitted, reveal and apply both choices.
+	count, err := q.CountLiaiseChoicesByPlan(ctx, plan.ID)
+	if err != nil {
+		return clShareChoiceResult{}, fmt.Errorf("could not count choices: %w", err)
+	}
+	if count >= 2 {
+		choices, lErr := q.ListLiaiseChoicesByPlan(ctx, plan.ID)
+		if lErr != nil {
+			return clShareChoiceResult{}, fmt.Errorf("could not load choices: %w", lErr)
+		}
+		if err = clApplyShareChoices(ctx, q, &plan, choices, &res.after); err != nil {
+			return clShareChoiceResult{}, fmt.Errorf("could not apply share choices: %w", err)
+		}
+		res.bothShared, res.revealed = true, choices
+
+		// With both picks revealed and applied, advance straight to "When will I
+		// see you again?" — there is no preparer decision left in this phase, so a
+		// manual "Advance" click would be pure friction (and left the second
+		// submitter staring at "Waiting for your partner…"). Mirrors the
+		// auto-advance out of Secrets We Keep; server-authoritative so a refresh
+		// can't re-prompt the share form. Opens the redelay reveal (both seats).
+		ld.Phase = LiaiseWhenWillISeeYouAgain
+		if err = clEnsureRedelayReveal(ctx, q, &plan, ld); err != nil {
+			return clShareChoiceResult{}, fmt.Errorf("could not create redelay reveal: %w", err)
+		}
+	}
+	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return clShareChoiceResult{}, fmt.Errorf("could not save liaise data: %w", err)
+	}
+	return res, nil
 }
 
 // clStandInAdvancer returns the Make Demands winner of the perform option who

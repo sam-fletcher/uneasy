@@ -20,6 +20,8 @@ var setPlanResultAllowed = map[string]string{
 	"plan_resolution.go":         "resolvePlan itself",
 	"plan_announce.go":           "the setPlanResult wrapper that notes the change",
 	"plan_exchange_courtiers.go": "stores the result before logging its two asset transfers, then calls announcePlanResolved",
+	"plan_clandestinely_liaise_helpers.go": "the redelay's last face stores the result inside its transaction, so the " +
+		"liaison finishes in one commit, then calls announcePlanResolved after it",
 }
 
 func TestPlansResolveThroughResolvePlan(t *testing.T) {

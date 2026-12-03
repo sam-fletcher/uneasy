@@ -56,6 +56,7 @@ import (
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -579,19 +580,21 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 // nothing to destroy and nothing that could have been broken, taken or staked
 // in the meantime. That is the whole point of D4.
 //
-// It appends the synthetic plan ID to
-// parentResData.MakeIntroductions.DelayedPeerPlanIDs but does NOT persist
-// parentResData; the caller saves it (so a caller updating other resData
+// It runs in the caller's transaction (q is on it) and sends nothing: the
+// plan.delayed_arrival event is queued on post for after the commit. It appends the
+// synthetic plan ID to parentResData.MakeIntroductions.DelayedPeerPlanIDs but does NOT
+// persist parentResData; the caller saves it (so a caller updating other resData
 // fields writes once). Returns the delay, target row, the synthetic plan ID
 // (0 when lost), and whether the peer was lost.
 func scheduleDelayedArrival(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	parentResData *ResolutionData,
 	draft DraftPeer,
+	post *afterCommit,
 ) (delay, targetRow int16, syntheticPlanID int64, lost bool, err error) {
-	g, err := deps.Q.GetGameByID(ctx, plan.GameID)
+	g, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
 		return 0, 0, 0, false, err
 	}
@@ -602,12 +605,12 @@ func scheduleDelayedArrival(
 		return delay, targetRow, 0, true, nil
 	}
 
-	count, cErr := deps.Q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
+	count, cErr := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
 		GameID:    g.ID,
 		RowNumber: new(targetRow),
 	})
 	if cErr != nil {
-		count = 0
+		return 0, 0, 0, false, fmt.Errorf("count plans on the arrival row: %w", cErr)
 	}
 
 	parentPlanID := plan.ID
@@ -621,37 +624,32 @@ func scheduleDelayedArrival(
 		},
 	}
 
-	var syntheticPlan dbgen.Plan
-	err = deps.InTx(ctx, func(q *dbgen.Queries) error {
-		sp, txErr := q.CreatePlan(ctx, dbgen.CreatePlanParams{
-			GameID:        g.ID,
-			PlanType:      model.PlanMakeIntroductions,
-			Category:      model.CategoryKnowledge,
-			PreparerID:    plan.PreparerID,
-			RowNumber:     new(targetRow),
-			RowOrder:      int16(count),
-			PreparedAtRow: g.CurrentRow,
-		})
-		if txErr != nil {
-			return errors.New("could not create delayed arrival plan")
-		}
-		syntheticPlan = sp
-		if sErr := saveResolutionData(ctx, q, syntheticPlan.ID, syntheticResData); sErr != nil {
-			return errors.New("could not save delayed arrival data")
-		}
-		return nil
+	syntheticPlan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID:        g.ID,
+		PlanType:      model.PlanMakeIntroductions,
+		Category:      model.CategoryKnowledge,
+		PreparerID:    plan.PreparerID,
+		RowNumber:     new(targetRow),
+		RowOrder:      int16(count),
+		PreparedAtRow: g.CurrentRow,
 	})
 	if err != nil {
-		return 0, 0, 0, false, err
+		return 0, 0, 0, false, fmt.Errorf("could not create delayed arrival plan: %w", err)
+	}
+	if err = saveResolutionData(ctx, q, syntheticPlan.ID, syntheticResData); err != nil {
+		return 0, 0, 0, false, fmt.Errorf("could not save delayed arrival data: %w", err)
 	}
 
 	pmi := parentResData.EnsureMakeIntroductions()
 	pmi.DelayedPeerPlanIDs = append(pmi.DelayedPeerPlanIDs, syntheticPlan.ID)
 
-	broadcastEvent(deps.Manager, g.ID, model.EventPlanDelayedArrival, model.PlanDelayedArrivalPayload{
-		PlanID:     syntheticPlan.ID,
-		PeerName:   draft.Name,
-		ArrivalRow: targetRow,
+	gameID, peerName := g.ID, draft.Name
+	post.add(func(_ context.Context, deps *PlanDeps) {
+		broadcastEvent(deps.Manager, gameID, model.EventPlanDelayedArrival, model.PlanDelayedArrivalPayload{
+			PlanID:     syntheticPlan.ID,
+			PeerName:   peerName,
+			ArrivalRow: targetRow,
+		})
 	})
 	return delay, targetRow, syntheticPlan.ID, false, nil
 }
@@ -702,53 +700,32 @@ func introductionsMarHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// The preparer resolves peers one at a time while the authors of earlier peers
+		// may be writing their marginalia, so this decision is one transaction under the
+		// plan's row lock (miMarOutcomeInTx), the same lock introductions-marginalia
+		// takes: neither save can drop the other's Done flag or arrival.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		mi := resData.EnsureMakeIntroductions()
-		if !mi.MarPending {
-			respondErr(w, http.StatusConflict, "this plan is not resolving a mar")
-			return
-		}
-		draft := gamepkg.FindDraftPeer(mi.Drafts, body.DraftID)
-		if draft == nil {
-			respondErr(w, http.StatusBadRequest, "that peer was not introduced by this plan")
-			return
-		}
-		if mi.MarOutcomeFor(draft.ID) != nil {
-			respondErr(w, http.StatusConflict, "that peer has already been resolved")
-			return
-		}
-		// "Choose a different one of these options for each new peer" (rulebook
-		// p.52): an outcome one peer already took is closed to the rest.
-		if mi.MarOutcomeTaken(body.Outcome) {
-			respondErr(w, http.StatusUnprocessableEntity,
-				"another peer already has that outcome — choose a different one for each new peer")
-			return
-		}
-
-		outcome, status, clientMsg, err := applyMIPeerOutcome(ctx, deps, plan, &resData, miPeerOutcomeRequest{
-			draft:        *draft,
-			kind:         body.Outcome,
-			targetPlayer: body.TargetPlayer,
-			text:         text,
-			journeyText:  journeyText,
-			actorID:      player.ID,
+		var res miMarOutcomeResult
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			res, inErr = miMarOutcomeInTx(ctx, q, deps.Manager, plan.ID, miPeerOutcomeRequest{
+				kind:         body.Outcome,
+				targetPlayer: body.TargetPlayer,
+				text:         text,
+				journeyText:  journeyText,
+				actorID:      player.ID,
+			}, body.DraftID)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not resolve peer", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if clientMsg != "" {
-			respondErr(w, status, clientMsg)
-			return
-		}
+		res.after.run(ctx, deps)
 
-		mi.MarOutcomes = append(mi.MarOutcomes, outcome)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record outcome", err)
-			return
-		}
 		// Every peer resolved, and no one owing a marginalia, ends the plan here.
+		// The outcome has committed by now; if completing fails it stands and the
+		// preparer's Complete finishes the plan.
 		if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
 			respondInternalErr(w, r, "could not complete the plan", err)
 			return
@@ -756,12 +733,66 @@ func introductionsMarHandler(deps *PlanDeps) http.HandlerFunc {
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":    plan.ID,
-			"draft_id":   draft.ID,
+			"draft_id":   body.DraftID,
 			"outcome":    body.Outcome,
-			"resolved":   len(mi.MarOutcomes),
-			"peer_count": mi.PeerCount,
+			"resolved":   res.resolved,
+			"peer_count": res.peerCount,
 		})
 	}
+}
+
+// miMarOutcomeResult is what a committed introductions-mar leaves for the announcements
+// and the response.
+type miMarOutcomeResult struct {
+	resolved, peerCount int
+	after               afterCommit
+}
+
+// miMarOutcomeInTx is introductions-mar's transaction (q is on it): lock the plan,
+// check on the row as it now stands that the peer is still unresolved and the outcome
+// untaken, apply the outcome and record it. A refusal comes back as an *httpError, which
+// rolls everything back, a peer materialised or a delayed arrival scheduled included.
+func miMarOutcomeInTx(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, planID int64, req miPeerOutcomeRequest, draftID string,
+) (miMarOutcomeResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return miMarOutcomeResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return miMarOutcomeResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	mi := resData.EnsureMakeIntroductions()
+	if !mi.MarPending {
+		return miMarOutcomeResult{}, httpErr(http.StatusConflict, "this plan is not resolving a mar")
+	}
+	draft := gamepkg.FindDraftPeer(mi.Drafts, draftID)
+	if draft == nil {
+		return miMarOutcomeResult{}, httpErr(http.StatusBadRequest, "that peer was not introduced by this plan")
+	}
+	if mi.MarOutcomeFor(draft.ID) != nil {
+		return miMarOutcomeResult{}, httpErr(http.StatusConflict, "that peer has already been resolved")
+	}
+	// "Choose a different one of these options for each new peer" (rulebook
+	// p.52): an outcome one peer already took is closed to the rest.
+	if mi.MarOutcomeTaken(req.kind) {
+		return miMarOutcomeResult{}, httpErr(http.StatusUnprocessableEntity,
+			"another peer already has that outcome — choose a different one for each new peer")
+	}
+
+	var res miMarOutcomeResult
+	req.draft = *draft
+	outcome, err := applyMIPeerOutcome(ctx, q, &plan, &resData, req, manager, &res.after)
+	if err != nil {
+		return miMarOutcomeResult{}, err
+	}
+	mi.MarOutcomes = append(mi.MarOutcomes, outcome)
+	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return miMarOutcomeResult{}, fmt.Errorf("could not record outcome: %w", err)
+	}
+	res.resolved, res.peerCount = len(mi.MarOutcomes), int(mi.PeerCount)
+	return res, nil
 }
 
 // miPeerOutcomeRequest is one introduced peer's mar resolution as the preparer
@@ -778,10 +809,11 @@ type miPeerOutcomeRequest struct {
 	actorID     int64
 }
 
-// applyMIPeerOutcome applies one introduced peer's mar outcome and returns the
-// recorded outcome. On a caller error it returns a non-empty clientMsg with the
-// HTTP status; on an internal failure it returns a non-nil err. The caller
-// persists resData (the outcome is appended to MarOutcomes there).
+// applyMIPeerOutcome applies one introduced peer's mar outcome in the caller's
+// transaction (q is on it) and returns the recorded outcome. A caller error comes back
+// as an *httpError; an internal failure as any other error. Every event and log line is
+// queued on post, for after the commit. The caller persists resData (the outcome is
+// appended to MarOutcomes there).
 //
 // Only broken_journey materializes its draft here. other_retinue and
 // broken_arrival record who owes the marginalia and leave the draft in limbo
@@ -789,103 +821,95 @@ type miPeerOutcomeRequest struct {
 // synthetic plan on a later row, or drops it.
 func applyMIPeerOutcome(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
 	req miPeerOutcomeRequest,
-) (MIMarOutcome, int, string, error) {
+	manager *hub.Manager,
+	post *afterCommit,
+) (MIMarOutcome, error) {
 	draft := req.draft
 	outcome := MIMarOutcome{DraftID: draft.ID, Outcome: req.kind}
+	planCopy := *plan
+	logLater := func(line func(ctx context.Context, deps *PlanDeps) string) {
+		post.add(func(ctx context.Context, deps *PlanDeps) {
+			miLog(ctx, deps, &planCopy, model.SeverityDefault, line(ctx, deps))
+		})
+	}
 
 	switch req.kind {
 	case "other_retinue":
-		recipient, vErr := miValidateOtherPlayer(ctx, deps.Q, plan, req.targetPlayer)
+		recipient, vErr := miValidateOtherPlayer(ctx, q, plan, req.targetPlayer)
 		if vErr != "" {
-			return outcome, http.StatusBadRequest, vErr, nil
+			return outcome, httpErr(http.StatusBadRequest, vErr)
 		}
 		// D6: the receiving player writes the marginalia, so this peer arrives
 		// only once they have — the owner describes their own assets. That makes
 		// (a) gate completion the same way (b) does.
 		outcome.AuthorPlayerID = &recipient
 		outcome.OwnerPlayerID = &recipient
-		miLog(
-			ctx,
-			deps,
-			plan,
-			model.SeverityDefault,
-			fmt.Sprintf(
+		logLater(func(ctx context.Context, deps *PlanDeps) string {
+			return fmt.Sprintf(
 				"%s is joining %s's retinue instead — %s will describe them.",
 				assetMark(draft.Name),
 				playerDisplayName(ctx, deps.Q, recipient),
 				playerDisplayName(ctx, deps.Q, recipient),
-			),
-		)
+			)
+		})
 
 	case "broken_arrival":
-		author, vErr := miValidateOtherPlayer(ctx, deps.Q, plan, req.targetPlayer)
+		author, vErr := miValidateOtherPlayer(ctx, q, plan, req.targetPlayer)
 		if vErr != "" {
-			return outcome, http.StatusBadRequest, vErr, nil
+			return outcome, httpErr(http.StatusBadRequest, vErr)
 		}
-		recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
+		recipient, err := AssetRecipientForPlan(ctx, q, plan)
 		if err != nil {
-			return outcome, 0, "", err
+			return outcome, err
 		}
 		outcome.AuthorPlayerID = &author // Done stays false until the author writes
 		outcome.OwnerPlayerID = &recipient
-		miLog(
-			ctx,
-			deps,
-			plan,
-			model.SeverityDefault,
-			fmt.Sprintf(
+		logLater(func(ctx context.Context, deps *PlanDeps) string {
+			return fmt.Sprintf(
 				"%s arrives, but isn't who %s thought they were — %s will say who they really are.",
 				assetMark(draft.Name),
-				playerDisplayName(ctx, deps.Q, plan.PreparerID),
+				playerDisplayName(ctx, deps.Q, planCopy.PreparerID),
 				playerDisplayName(ctx, deps.Q, author),
-			),
-		)
+			)
+		})
 
 	case miOutcomeDelayed:
-		_, targetRow, _, lost, err := scheduleDelayedArrival(ctx, deps, plan, resData, draft)
+		_, targetRow, _, lost, err := scheduleDelayedArrival(ctx, q, plan, resData, draft, post)
 		if err != nil {
-			return outcome, 0, "", err
+			return outcome, err
 		}
 		if lost {
 			// Nothing to destroy: the peer never had an assets row, so being lost
 			// is simply the draft going nowhere.
-			miLog(
-				ctx,
-				deps,
-				plan,
-				model.SeverityDefault,
-				fmt.Sprintf("%s was lost on the journey and never reached court.", assetMark(draft.Name)),
-			)
+			logLater(func(context.Context, *PlanDeps) string {
+				return fmt.Sprintf("%s was lost on the journey and never reached court.", assetMark(draft.Name))
+			})
 		} else {
-			miLog(
-				ctx,
-				deps,
-				plan,
-				model.SeverityDefault,
-				fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(draft.Name), targetRow),
-			)
+			logLater(func(context.Context, *PlanDeps) string {
+				return fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(draft.Name), targetRow)
+			})
 		}
 		outcome.Done = true
 
 	case "broken_journey":
 		if req.text == "" || req.journeyText == "" {
-			return outcome, http.StatusBadRequest,
-				"broken_journey needs the peer's marginalia and the mark the journey left", nil
+			return outcome, httpErr(http.StatusBadRequest,
+				"broken_journey needs the peer's marginalia and the mark the journey left")
 		}
-		if err := applyMIBrokenJourney(ctx, deps, plan, resData, req, &outcome); err != nil {
-			return outcome, 0, "", err
+		if err := applyMIBrokenJourney(ctx, q, plan, resData, req, &outcome, manager, post); err != nil {
+			return outcome, err
 		}
 
 	default:
-		return outcome, http.StatusBadRequest,
-			"outcome must be other_retinue, broken_arrival, delayed, or broken_journey", nil
+		return outcome, httpErr(http.StatusBadRequest,
+			"outcome must be other_retinue, broken_arrival, delayed, or broken_journey")
 	}
 
-	return outcome, 0, "", nil
+	return outcome, nil
 }
 
 // applyMIBrokenJourney materializes a peer who arrives broken from the road.
@@ -895,59 +919,55 @@ func applyMIPeerOutcome(
 // destroyed. Writing just the torn one would tear the asset's only marginalia,
 // which is exactly the destroy-on-arrival bug this replaces (see the audit in
 // adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md). It fills in outcome's owner and
-// Done, and records the arrival on resData.
+// Done, and records the arrival on resData. It writes through q (the caller's
+// transaction); the tear's announcement and the log line go on post. (The peer's own
+// asset.created event and its generic "created" post come from materializeDraftPeer,
+// which sends them as it runs, ahead of the commit.)
 func applyMIBrokenJourney(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
 	req miPeerOutcomeRequest,
 	outcome *MIMarOutcome,
+	manager *hub.Manager,
+	post *afterCommit,
 ) error {
-	recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
+	recipient, err := AssetRecipientForPlan(ctx, q, plan)
 	if err != nil {
 		return err
 	}
 	arriving := req.draft
 	arriving.Marginalia = req.text
 
-	var asset dbgen.Asset
-	err = deps.InTx(ctx, func(q *dbgen.Queries) error {
-		a, written, mErr := materializeDraftPeer(
-			ctx,
-			q,
-			deps.Manager,
-			plan.GameID,
-			arriving,
-			recipient,
-			arriving.CreatorID,
-		)
-		if mErr != nil {
-			return mErr
-		}
-		asset = a
-		m, cErr := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
-			AssetID: a.ID, Position: int16(len(written) + 1), Text: req.journeyText,
-		})
-		if cErr != nil {
-			return cErr
-		}
-		_, bErr := breakMarginalia(ctx, q, deps.Manager, &a, &m, req.actorID)
-		return bErr
+	a, written, mErr := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, recipient, arriving.CreatorID)
+	if mErr != nil {
+		return mErr
+	}
+	m, cErr := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+		AssetID: a.ID, Position: int16(len(written) + 1), Text: req.journeyText,
 	})
-	if err != nil {
-		return err
+	if cErr != nil {
+		return cErr
+	}
+	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, req.actorID)
+	if bErr != nil {
+		return bErr
 	}
 
 	mi := resData.EnsureMakeIntroductions()
-	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: req.draft.ID, AssetID: asset.ID})
+	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: req.draft.ID, AssetID: a.ID})
 	outcome.OwnerPlayerID = &recipient
 	outcome.Done = true
-	// The newcomer lands in the recipient's retinue, and the actor may be a Make
-	// Demands winner rather than the owner, so the severity follows who owns it.
-	miLog(ctx, deps, plan, breakSeverity(recipient, req.actorID),
-		fmt.Sprintf("%s survived an arduous journey — arrived broken, marked by %s.",
-			assetMark(asset.Name), curlyQuote(req.journeyText)))
+	planCopy := *plan
+	post.add(func(ctx context.Context, deps *PlanDeps) {
+		announceBreak(ctx, deps.Q, deps.Manager, &a, &m, req.actorID, destroyed)
+		// The newcomer lands in the recipient's retinue, and the actor may be a Make
+		// Demands winner rather than the owner, so the severity follows who owns it.
+		miLog(ctx, deps, &planCopy, breakSeverity(recipient, req.actorID),
+			fmt.Sprintf("%s survived an arduous journey — arrived broken, marked by %s.",
+				assetMark(a.Name), curlyQuote(req.journeyText)))
+	})
 	return nil
 }
 
@@ -998,52 +1018,22 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// Several authors may write at once (each mar outcome names its own), so the
+		// whole decision is one transaction under the plan's row lock: the outcome,
+		// its Done flag, the author and the arrival are read and written from the
+		// locked row, and one author's save cannot erase another's.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		mi := resData.EnsureMakeIntroductions()
-
-		out := mi.MarOutcomeFor(body.DraftID)
-		if out == nil || out.AuthorPlayerID == nil {
-			respondErr(w, http.StatusConflict, "no newcomer awaits a marginalia here")
-			return
-		}
-		if out.Done {
-			respondErr(w, http.StatusConflict, "that peer's marginalia has already been written")
-			return
-		}
-		if *out.AuthorPlayerID != player.ID {
-			respondErr(w, http.StatusForbidden, "only the assigned author may write this marginalia")
-			return
-		}
-		draft := gamepkg.FindDraftPeer(mi.Drafts, body.DraftID)
-		if draft == nil {
-			respondErr(w, http.StatusNotFound, "that peer was not introduced by this plan")
-			return
-		}
-		owner := plan.PreparerID
-		if out.OwnerPlayerID != nil {
-			owner = *out.OwnerPlayerID
-		}
-
-		arriving := *draft
-		arriving.Marginalia = text
-
-		var asset dbgen.Asset
+		var res miMarginaliaResult
 		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
-			a, _, mErr := materializeDraftPeer(ctx, q, deps.Manager, plan.GameID, arriving, owner, player.ID)
-			if mErr != nil {
-				return mErr
-			}
-			asset = a
-			draft.Marginalia = text
-			out.Done = true
-			mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: a.ID})
-			return saveResolutionData(ctx, q, plan.ID, resData)
+			var inErr error
+			res, inErr = miMarginaliaInTx(ctx, q, deps.Manager, plan.ID, player.ID, body.DraftID, text)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not write marginalia", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
+		asset, owner, draft := res.asset, res.owner, res.draft
 
 		// The generic "created" line (credited to the player who wrote them) says
 		// who made the newcomer and how they read; this one adds only where they
@@ -1051,6 +1041,9 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 		// so one arrival was announced twice.
 		miLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s joined %s's retinue.", assetMark(asset.Name), playerDisplayName(ctx, deps.Q, owner)))
+		// The arrival has committed by now. If completing fails, the peer stands and
+		// is marked Done (a retry is refused as "already written"), and the plan stays
+		// resolving with nothing left owed, so the preparer's Complete finishes it.
 		if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
 			respondInternalErr(w, r, "could not complete the plan", err)
 			return
@@ -1063,4 +1056,70 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 			"asset_id": asset.ID,
 		})
 	}
+}
+
+// miMarginaliaResult is what a committed introductions-marginalia leaves for the log
+// and the response.
+type miMarginaliaResult struct {
+	asset dbgen.Asset
+	owner int64
+	draft gamepkg.DraftPeer
+}
+
+// miMarginaliaInTx is introductions-marginalia's transaction (q is on it): lock the
+// plan, check on the row as it now stands that the outcome still awaits this author,
+// then materialise the peer and record the arrival and the Done flag. A refusal comes
+// back as an *httpError, which rolls everything back, so a refused or losing request
+// leaves no peer behind. (materializeDraftPeer's asset.created broadcast and its
+// generic "created" post go out as it runs, ahead of the commit; the post rides the
+// transaction.)
+func miMarginaliaInTx(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	planID, authorID int64,
+	draftID, text string,
+) (miMarginaliaResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return miMarginaliaResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return miMarginaliaResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	mi := resData.EnsureMakeIntroductions()
+
+	out := mi.MarOutcomeFor(draftID)
+	if out == nil || out.AuthorPlayerID == nil {
+		return miMarginaliaResult{}, httpErr(http.StatusConflict, "no newcomer awaits a marginalia here")
+	}
+	if out.Done {
+		return miMarginaliaResult{}, httpErr(http.StatusConflict, "that peer's marginalia has already been written")
+	}
+	if *out.AuthorPlayerID != authorID {
+		return miMarginaliaResult{}, httpErr(http.StatusForbidden, "only the assigned author may write this marginalia")
+	}
+	draft := gamepkg.FindDraftPeer(mi.Drafts, draftID)
+	if draft == nil {
+		return miMarginaliaResult{}, httpErr(http.StatusNotFound, "that peer was not introduced by this plan")
+	}
+	owner := plan.PreparerID
+	if out.OwnerPlayerID != nil {
+		owner = *out.OwnerPlayerID
+	}
+
+	arriving := *draft
+	arriving.Marginalia = text
+	asset, _, err := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, owner, authorID)
+	if err != nil {
+		return miMarginaliaResult{}, fmt.Errorf("could not write marginalia: %w", err)
+	}
+	draft.Marginalia = text
+	out.Done = true
+	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: asset.ID})
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return miMarginaliaResult{}, fmt.Errorf("could not save the arrival: %w", err)
+	}
+	return miMarginaliaResult{asset: asset, owner: owner, draft: *draft}, nil
 }

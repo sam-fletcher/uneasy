@@ -129,11 +129,30 @@ func breakAsset(
 	m *dbgen.Marginalium,
 	tornBy int64,
 ) (destroyed bool, err error) {
+	destroyed, err = breakAssetWrites(ctx, q, asset, m, tornBy)
+	if err != nil {
+		return false, err
+	}
+	announceBreak(ctx, q, manager, asset, m, tornBy, destroyed)
+	return destroyed, nil
+}
+
+// breakAssetWrites is breakAsset's database half: the tear (or the outright
+// destroy of a blank asset), the secret-visibility grant and the destroy-if-all-torn
+// check, and nothing that reaches a client. A plan route that breaks inside a
+// transaction calls this through the transaction's queries and calls announceBreak
+// after the commit, so a refused or rolled-back request announces nothing.
+func breakAssetWrites(
+	ctx context.Context,
+	q *dbgen.Queries,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	tornBy int64,
+) (destroyed bool, err error) {
 	if m == nil {
 		if err = q.DestroyAsset(ctx, asset.ID); err != nil {
 			return false, err
 		}
-		emitAssetDestruction(ctx, q, manager, asset, tornBy)
 		return true, nil
 	}
 
@@ -151,23 +170,38 @@ func breakAsset(
 		PlayerID: tornBy,
 	})
 
-	broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
-		AssetID:  asset.ID,
-		Position: m.Position,
-		TornByID: tornBy,
-	})
-	broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
-		AssetID:  asset.ID,
-		PlayerID: tornBy,
-	})
-
 	// If that was the last intact marginalia, the asset is destroyed.
 	destroyedRows, _ := q.DestroyIfAllMarginaliaTorn(ctx, asset.ID)
-	if destroyedRows > 0 {
-		emitAssetDestruction(ctx, q, manager, asset, tornBy)
-		return true, nil
+	return destroyedRows > 0, nil
+}
+
+// announceBreak is breakAsset's other half: the marginalia.torn and visibility-grant
+// events for a tear, then the asset.destroyed event and system post when the break
+// destroyed the asset. It runs after breakAssetWrites, and after the commit when
+// the writes were in a transaction.
+func announceBreak(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	tornBy int64,
+	destroyed bool,
+) {
+	if m != nil {
+		broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
+			AssetID:  asset.ID,
+			Position: m.Position,
+			TornByID: tornBy,
+		})
+		broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
+			AssetID:  asset.ID,
+			PlayerID: tornBy,
+		})
 	}
-	return false, nil
+	if destroyed {
+		emitAssetDestruction(ctx, q, manager, asset, tornBy)
+	}
 }
 
 // emitAssetDestruction broadcasts asset.destroyed and writes the matching
@@ -323,13 +357,25 @@ func materializeDraftPeer(
 func grantSecretsOnTake(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID, assetID, newOwnerID int64,
 ) {
+	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
+	announceSecretGrant(manager, gameID, assetID, newOwnerID)
+}
+
+// grantSecretsOnTakeWrites is grantSecretsOnTake's database half, for a route that
+// takes an asset inside a transaction and announces after the commit.
+func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,
 		PlayerID: newOwnerID,
 	})
+}
+
+// announceSecretGrant broadcasts that a player may now read an asset's secrets (the
+// event carries the ids, never the text).
+func announceSecretGrant(manager *hub.Manager, gameID, assetID, playerID int64) {
 	broadcastEvent(manager, gameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 		AssetID:  assetID,
-		PlayerID: newOwnerID,
+		PlayerID: playerID,
 	})
 }
 
@@ -345,6 +391,19 @@ func takeAssetEffect(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, assetID, oldOwnerID, newOwnerID int64,
 ) (dbgen.Asset, error) {
+	updated, err := takeAssetWrites(ctx, q, assetID, newOwnerID)
+	if err != nil {
+		return dbgen.Asset{}, err
+	}
+	announceTake(manager, gameID, assetID, updated, oldOwnerID, newOwnerID)
+	return updated, nil
+}
+
+// takeAssetWrites is takeAssetEffect's database half: the transfer and the new
+// owner's secret visibility, nothing sent to a client. A route that takes inside a
+// transaction calls this through the transaction's queries and announceTake after
+// the commit.
+func takeAssetWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) (dbgen.Asset, error) {
 	// A destroyed asset is gone from play; it must never change hands. Plans
 	// re-check their targets when they resolve (plan_reaim.go), so reaching this
 	// means a target died mid-resolution — refuse rather than hand over a husk.
@@ -358,13 +417,22 @@ func takeAssetEffect(
 		return dbgen.Asset{}, err
 	}
 	updated, _ := q.GetAssetByID(ctx, assetID)
+	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
+	return updated, nil
+}
+
+// announceTake is takeAssetEffect's other half: asset.taken, then the secret-visibility
+// grant. The grant names assetID, not updated.ID: updated is the zero asset if the
+// re-read after the transfer failed.
+func announceTake(
+	manager *hub.Manager, gameID, assetID int64, updated dbgen.Asset, oldOwnerID, newOwnerID int64,
+) {
 	broadcastEvent(manager, gameID, model.EventAssetTaken, model.AssetTakenPayload{
 		Asset:      updated,
 		OldOwnerID: oldOwnerID,
 		NewOwnerID: newOwnerID,
 	})
-	grantSecretsOnTake(ctx, q, manager, gameID, assetID, newOwnerID)
-	return updated, nil
+	announceSecretGrant(manager, gameID, assetID, newOwnerID)
 }
 
 // assetDestroyedPayload builds the asset.destroyed payload, re-reading the row

@@ -543,13 +543,16 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// Apply the mechanical effect (break_artifact / invoke_another mutate
 		// state and DB; echo_present / total_control are narrative). Reuses the
 		// same helper as the mar path.
-		logBody, logSeverity, status, msg := chApplyMarEffect(ctx, deps, plan, ch, player.ID, marEffectInput{
+		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, player.ID, marEffectInput{
 			choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
 		})
-		if status != 0 {
-			respondErr(w, status, msg)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
+		// Not in a transaction here (one actor at a time), so announce at once.
+		effect.announce(ctx, deps)
+		logBody, logSeverity := effect.logLine(ctx, deps.Q)
 
 		// Record as a make-path Choice (PlayerID nil) and advance the counter.
 		resData.MakeMarChoices = append(resData.MakeMarChoices, Choice{Option: body.Option})
@@ -595,9 +598,11 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 // the plan cannot complete until every player has chosen (enforced by
 // CanComplete against the player count captured on the first submission).
 //
-// Mechanical effects are applied immediately and atomically:
+// Mechanical effects are applied immediately and atomically, in one transaction
+// under the plan's row lock (chMarChoiceInTx); the announcements and the log line
+// follow the commit:
 //   - break_artifact: requires asset_id + marginalia_id (an invoked artifact);
-//     tears the marginalia via breakMarginalia (auto-destroy on the last).
+//     tears the marginalia via breakAssetWrites (auto-destroy on the last).
 //   - invoke_another: requires asset_id; adds the artifact to the invoked list.
 //   - echo_present / total_control: narrative only.
 //
@@ -621,7 +626,8 @@ func chMarChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		// Mar choices are only valid on a marred roll.
+		// Mar choices are only valid on a marred roll. The roll's outcome is fixed
+		// before any choice can be made, so this one read can stay outside the lock.
 		if !planRollIsMar(ctx, deps.Q, plan) {
 			respondErr(w, http.StatusConflict, "mar-choice is only valid when the plan rolled a mar")
 			return
@@ -648,65 +654,105 @@ func chMarChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		ch := resData.EnsureChronicleHistories()
-
-		// One choice per player.
-		for _, c := range resData.MakeMarChoices {
-			if c.PlayerID != nil && *c.PlayerID == player.ID {
-				respondErr(w, http.StatusConflict, "you have already chosen a mar option")
-				return
-			}
-		}
-
-		// Capture the gate target once, when the mar scene begins.
-		if !ch.MarActive {
-			count, err := deps.Q.CountPlayersInGame(ctx, plan.GameID)
-			if err != nil {
-				respondInternalErr(w, r, "could not count players", err)
-				return
-			}
-			ch.MarActive = true
-			ch.MarRequiredChoices = int16(count)
-		}
-
-		// Apply the mechanical effect (break_artifact / invoke_another mutate
-		// state and DB; echo_present / total_control are narrative).
-		logBody, logSeverity, status, msg := chApplyMarEffect(ctx, deps, plan, ch, player.ID, marEffectInput{
-			choice: body.Choice, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
+		// Every player chooses at once, so the whole decision is one transaction under
+		// the plan's row lock (chMarChoiceInTx): two players choosing together each
+		// see the other's recorded choice and effect, and neither save can erase the
+		// other. The announcements and the log line wait for the commit.
+		var res chMarChoiceResult
+		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+			var inErr error
+			res, inErr = chMarChoiceInTx(ctx, q, plan.ID, player.ID, marEffectInput{
+				choice: body.Choice, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
+			})
+			return inErr
 		})
-		if status != 0 {
-			respondErr(w, status, msg)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
-		// Record as a Choice with PlayerID set so the panel can attribute it,
-		// plus the step's specifics for the Tier-1 display (ADR-006).
-		resData.MakeMarChoices = append(resData.MakeMarChoices, Choice{
-			PlayerID: &player.ID,
-			Option:   body.Choice,
-		})
-		ch.Steps = append(ch.Steps, ChronicleStep{
-			PlayerID: &player.ID,
-			Option:   body.Choice,
-			AssetID:  chStepTarget(body.Choice, body.AssetID),
-		})
-
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save mar choice", err)
-			return
-		}
-
+		res.effect.announce(ctx, deps)
+		logBody, logSeverity := res.effect.logLine(ctx, deps.Q)
 		chLog(ctx, deps, plan, logSeverity, logBody)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":          plan.ID,
 			"player_id":        player.ID,
 			"choice":           body.Choice,
-			"submitted":        chDistinctMarChoosers(&resData),
-			"required_choices": ch.MarRequiredChoices,
+			"submitted":        res.submitted,
+			"required_choices": res.required,
 		})
 	}
+}
+
+// chMarChoiceResult is what a committed mar-choice leaves for the announcement and
+// the response.
+type chMarChoiceResult struct {
+	effect    marEffect
+	submitted int16
+	required  int16
+}
+
+// chMarChoiceInTx is mar-choice's transaction (q is on it): lock the plan, check on
+// the row as it now stands that this player has not chosen, apply the effect and
+// record the choice and its step. A refusal comes back as an *httpError, which rolls
+// back — a break that lost the race is torn up with it.
+func chMarChoiceInTx(
+	ctx context.Context, q *dbgen.Queries, planID, playerID int64, in marEffectInput,
+) (chMarChoiceResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return chMarChoiceResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return chMarChoiceResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	ch := resData.EnsureChronicleHistories()
+
+	// One choice per player.
+	for _, c := range resData.MakeMarChoices {
+		if c.PlayerID != nil && *c.PlayerID == playerID {
+			return chMarChoiceResult{}, httpErr(http.StatusConflict, "you have already chosen a mar option")
+		}
+	}
+
+	// Capture the gate target once, when the mar scene begins.
+	if !ch.MarActive {
+		count, countErr := q.CountPlayersInGame(ctx, plan.GameID)
+		if countErr != nil {
+			return chMarChoiceResult{}, fmt.Errorf("could not count players: %w", countErr)
+		}
+		ch.MarActive = true
+		ch.MarRequiredChoices = int16(count)
+	}
+
+	// Apply the mechanical effect (break_artifact / invoke_another mutate
+	// state and DB; echo_present / total_control are narrative).
+	effect, err := chApplyMarEffect(ctx, q, &plan, ch, playerID, in)
+	if err != nil {
+		return chMarChoiceResult{}, err
+	}
+
+	// Record as a Choice with PlayerID set so the panel can attribute it,
+	// plus the step's specifics for the Tier-1 display (ADR-006).
+	resData.MakeMarChoices = append(resData.MakeMarChoices, Choice{
+		PlayerID: &playerID,
+		Option:   in.choice,
+	})
+	ch.Steps = append(ch.Steps, ChronicleStep{
+		PlayerID: &playerID,
+		Option:   in.choice,
+		AssetID:  chStepTarget(in.choice, in.assetID),
+	})
+	if err := saveResolutionData(ctx, q, planID, resData); err != nil {
+		return chMarChoiceResult{}, fmt.Errorf("could not save mar choice: %w", err)
+	}
+	return chMarChoiceResult{
+		effect:    effect,
+		submitted: chDistinctMarChoosers(&resData),
+		required:  ch.MarRequiredChoices,
+	}, nil
 }
 
 // chStepTarget returns the artifact a choice landed on, for the Tier-1 step
@@ -731,67 +777,98 @@ type marEffectInput struct {
 	marginaliaID *int64
 }
 
-// chApplyMarEffect performs the mechanical effect of one mar choice and returns
-// the action-log body. On a validation/lookup failure it returns a non-zero
-// HTTP status and message for the caller to relay; status 0 means success.
-// break_artifact and invoke_another mutate `ch`/DB; the narrative options are
-// no-ops.
+// marEffect is what applying one mar choice did: enough for the announcements and
+// the action-log line, which run once the writes have committed.
+type marEffect struct {
+	choice     string
+	playerID   int64
+	artifact   dbgen.Asset        // break_artifact / invoke_another: the artifact
+	marginalia *dbgen.Marginalium // break_artifact: the one torn
+	destroyed  bool               // break_artifact: the tear destroyed the artifact
+}
+
+// chApplyMarEffect performs the database part of one mar choice through q, which may
+// be a transaction's: it changes rows and `ch`, and sends and logs nothing (see
+// announce and logLine). A validation or lookup failure comes back as an *httpError.
+// break_artifact and invoke_another mutate `ch`/DB; the narrative options are no-ops.
 func chApplyMarEffect(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	ch *ChronicleHistoriesResolutionData,
 	playerID int64,
 	in marEffectInput,
-) (logBody string, logSeverity int32, status int, msg string) {
-	who := playerDisplayName(ctx, deps.Q, playerID)
+) (marEffect, error) {
+	eff := marEffect{choice: in.choice, playerID: playerID}
 	switch in.choice {
 	case chChoiceBreakArtifact:
 		if in.assetID == nil || in.marginaliaID == nil {
-			return "", model.SeverityDefault, http.StatusBadRequest, "break_artifact requires asset_id and marginalia_id"
+			return eff, httpErr(http.StatusBadRequest, "break_artifact requires asset_id and marginalia_id")
 		}
 		if !slices.Contains(ch.InvokedArtifactIDs, *in.assetID) {
-			return "", model.SeverityDefault, http.StatusBadRequest, "artifact has not been invoked in this plan"
+			return eff, httpErr(http.StatusBadRequest, "artifact has not been invoked in this plan")
 		}
-		artifact, err := deps.Q.GetAssetByID(ctx, *in.assetID)
+		artifact, err := q.GetAssetByID(ctx, *in.assetID)
 		if err != nil {
-			return "", model.SeverityDefault, http.StatusNotFound, "artifact not found"
+			return eff, httpErr(http.StatusNotFound, "artifact not found")
 		}
-		m, err := deps.Q.GetMarginaliaByID(ctx, *in.marginaliaID)
+		m, err := q.GetMarginaliaByID(ctx, *in.marginaliaID)
 		if err != nil {
-			return "", model.SeverityDefault, http.StatusNotFound, "marginalia not found"
+			return eff, httpErr(http.StatusNotFound, "marginalia not found")
 		}
 		if m.AssetID != *in.assetID {
-			return "", model.SeverityDefault, http.StatusBadRequest, "marginalia does not belong to the specified artifact"
+			return eff, httpErr(http.StatusBadRequest, "marginalia does not belong to the specified artifact")
 		}
 		if m.IsTorn {
-			return "", model.SeverityDefault, http.StatusConflict, "marginalia is already torn"
+			return eff, httpErr(http.StatusConflict, "marginalia is already torn")
 		}
-		destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &artifact, &m, playerID)
+		destroyed, err := breakAssetWrites(ctx, q, &artifact, &m, playerID)
 		if err != nil {
-			return "", model.SeverityDefault, http.StatusInternalServerError, "could not break artifact"
+			return eff, fmt.Errorf("could not break artifact: %w", err)
 		}
-		return fmt.Sprintf("%s %s %s. %s", who, breakVerb(destroyed), assetMark(artifact.Name),
-				brokenAssetDetail(ctx, deps.Q, artifact.OwnerID, &m, destroyed)),
-			breakSeverity(artifact.OwnerID, playerID), 0, ""
+		eff.artifact, eff.marginalia, eff.destroyed = artifact, &m, destroyed
 	case chChoiceInvokeAnother:
 		if in.assetID == nil {
-			return "", model.SeverityDefault, http.StatusBadRequest, "invoke_another requires asset_id"
+			return eff, httpErr(http.StatusBadRequest, "invoke_another requires asset_id")
 		}
-		asset, err := deps.Q.GetAssetByID(ctx, *in.assetID)
+		asset, err := q.GetAssetByID(ctx, *in.assetID)
 		if err != nil || asset.GameID != plan.GameID || asset.AssetType != model.AssetArtifact {
-			return "", model.SeverityDefault, http.StatusBadRequest, "asset must be an artifact in this game"
+			return eff, httpErr(http.StatusBadRequest, "asset must be an artifact in this game")
 		}
 		if asset.IsDestroyed {
-			return "", model.SeverityDefault, http.StatusConflict, "that artifact has been destroyed and cannot be invoked"
+			return eff, httpErr(http.StatusConflict, "that artifact has been destroyed and cannot be invoked")
 		}
 		if !slices.Contains(ch.InvokedArtifactIDs, *in.assetID) {
 			ch.InvokedArtifactIDs = append(ch.InvokedArtifactIDs, *in.assetID)
 		}
-		return fmt.Sprintf("%s invoked %s.", who, assetMark(asset.Name)), model.SeverityDefault, 0, ""
+		eff.artifact = asset
 	default:
 		// echo_present / total_control: purely narrative.
-		return fmt.Sprintf("%s %s.", who, chNarrativeChoicePhrase(in.choice)), model.SeverityDefault, 0, ""
+	}
+	return eff, nil
+}
+
+// announce sends what a break tells clients (the tear, the visibility grant, the
+// destruction and its post). Call it after the writes have committed.
+func (e marEffect) announce(ctx context.Context, deps *PlanDeps) {
+	if e.choice == chChoiceBreakArtifact {
+		announceBreak(ctx, deps.Q, deps.Manager, &e.artifact, e.marginalia, e.playerID, e.destroyed)
+	}
+}
+
+// logLine is the action-log body and severity for the effect. Call it after the
+// writes have committed: it reads the board as the effect left it.
+func (e marEffect) logLine(ctx context.Context, q *dbgen.Queries) (string, int32) {
+	who := playerDisplayName(ctx, q, e.playerID)
+	switch e.choice {
+	case chChoiceBreakArtifact:
+		return fmt.Sprintf("%s %s %s. %s", who, breakVerb(e.destroyed), assetMark(e.artifact.Name),
+				brokenAssetDetail(ctx, q, e.artifact.OwnerID, e.marginalia, e.destroyed)),
+			breakSeverity(e.artifact.OwnerID, e.playerID)
+	case chChoiceInvokeAnother:
+		return fmt.Sprintf("%s invoked %s.", who, assetMark(e.artifact.Name)), model.SeverityDefault
+	default:
+		return fmt.Sprintf("%s %s.", who, chNarrativeChoicePhrase(e.choice)), model.SeverityDefault
 	}
 }
 

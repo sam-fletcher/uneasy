@@ -16,8 +16,9 @@ import (
 // clRedelayRevealHandler handles POST /api/plans/:planId/redelay-reveal.
 //
 // Phase 4 — When Will I See You Again?: both players submit a die face (1–6)
-// or 0 to cancel the future meeting. Handled by the reveals endpoint, but
-// this route is a convenience wrapper that submits to the linked redelay reveal.
+// or 0 to cancel the future meeting. The table's own panel submits through
+// POST /api/reveals/:revealId/submit instead, which runs the same transaction
+// (clSubmitRedelay); this route is the plan-addressed twin.
 //
 // Request body: {"face": N}  (0 = cancel, 1–6 = schedule new meeting)
 func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
@@ -35,30 +36,6 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		ld := resData.EnsureLiaise()
-
-		if ld.Phase != LiaiseWhenWillISeeYouAgain {
-			respondErr(
-				w,
-				http.StatusConflict,
-				fmt.Sprintf("redelay-reveal requires phase %q", LiaiseWhenWillISeeYouAgain),
-			)
-			return
-		}
-		seats, ok := clRequireSeats(w, ctx, deps.Q, plan, ld, player.ID, "redelay-reveal")
-		if !ok {
-			return
-		}
-		if ld.RedelayRevealID == nil {
-			respondErr(w, http.StatusConflict, "redelay reveal not initialised")
-			return
-		}
-		// The reveal's entries are keyed by seat (the preparer's and the partner's
-		// own ids), so a stand-in submits under the seat they hold, not their own id.
-		seat := clOpenSeat(seats, liaiseRedelaySubmitters(ctx, deps.Q, ld))
-
 		var body struct {
 			Face int16 `json:"face"`
 		}
@@ -67,40 +44,13 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		face := body.Face
-
-		// Record the face in the reveal entry.
-		if err := deps.Q.SetRevealEntryFace(ctx, dbgen.SetRevealEntryFaceParams{
-			RevealID: *ld.RedelayRevealID,
-			PlayerID: seat,
-			Face:     &face,
-		}); err != nil {
-			respondInternalErr(w, r, "could not record redelay reveal", err)
-			return
-		}
-
-		broadcastEvent(deps.Manager, plan.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
-			RevealID: *ld.RedelayRevealID,
-			PlayerID: seat,
-		})
-
-		// Check if both players have submitted.
-		submitted, err := deps.Q.CountRevealEntriesSubmitted(ctx, *ld.RedelayRevealID)
+		ctx := r.Context()
+		res, err := clSubmitRedelay(ctx, deps, plan.ID, player.ID, body.Face, false)
 		if err != nil {
-			respondInternalErr(w, r, "could not check reveal status", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		total, err := deps.Q.CountRevealEntries(ctx, *ld.RedelayRevealID)
-		if err != nil {
-			respondInternalErr(w, r, "could not count reveal entries", err)
-			return
-		}
-
-		if submitted >= total {
-			if !clFinalizeRedelayReveal(r, ctx, w, deps, plan, &resData) {
-				return
-			}
-		}
+		res.after.run(ctx, deps)
 
 		// A submission narrows the acting set (the submitter no longer owes a
 		// face), and the final submission finalizes the liaise — both change
@@ -110,65 +60,154 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
-			"player_id": seat,
-			"face":      face,
+			"player_id": res.seat,
+			"face":      body.Face,
 		})
 	}
 }
 
-// clEnsureRedelayReveal creates the "When will I see you again?" redelay
-// simultaneous reveal and registers both participants, if it does not already
-// exist. Mutates ld.RedelayRevealID; the caller is responsible for persisting
-// resolution_data. No-op when the reveal already exists or the partner is unset.
-func clEnsureRedelayReveal(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, ld *LiaiseResolutionData,
-) error {
-	if ld.RedelayRevealID != nil || ld.PartnerID == nil {
-		return nil
-	}
-	redelayReveal, err := deps.Q.CreateSimultaneousReveal(ctx, dbgen.CreateSimultaneousRevealParams{
-		GameID:     plan.GameID,
-		PlanID:     &plan.ID,
-		RevealType: revealTypeLiaiseRedelay,
-	})
-	if err != nil {
-		return fmt.Errorf("create redelay reveal: %w", err)
-	}
-	if err := deps.Q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
-		RevealID: redelayReveal.ID,
-		PlayerID: plan.PreparerID,
-	}); err != nil {
-		return fmt.Errorf("register preparer in redelay reveal: %w", err)
-	}
-	if err := deps.Q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
-		RevealID: redelayReveal.ID,
-		PlayerID: *ld.PartnerID,
-	}); err != nil {
-		return fmt.Errorf("register partner in redelay reveal: %w", err)
-	}
-	ld.RedelayRevealID = &redelayReveal.ID
-	return nil
+// clRedelayResult is what a committed redelay submission leaves for the response and
+// the announcements.
+type clRedelayResult struct {
+	seat      int64
+	submitted int64
+	total     int64
+	// finalized is true when this submission was the second face in, so the same
+	// transaction completed the reveal and finished the liaison.
+	finalized    bool
+	resultDelay  int16
+	entryResults []model.RevealEntryResult
+	after        afterCommit
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// clSubmitRedelay is one seat's face in "When will I see you again?", from either
+// route that takes it, as one transaction under the plan's row lock. The "both are in"
+// count is taken under the lock, so of two faces submitted together the second always
+// sees the first and is the one that finalizes: the reveal completes, the follow-up
+// meeting is scheduled (or not), the liaison is marked done and the plan resolved,
+// once, in the same commit. Their announcements are in res.after, to run after it.
+//
+// resubmitRefused is the generic reveal route's rule (a seat that has submitted
+// cannot submit again); the plan route lets a seat change its face until both are in.
+// A refusal comes back as an *httpError, which rolls everything back.
+func clSubmitRedelay(
+	ctx context.Context, deps *PlanDeps, planID, callerID int64, face int16, resubmitRefused bool,
+) (clRedelayResult, error) {
+	var res clRedelayResult
+	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		var inErr error
+		res, inErr = clSubmitRedelayInTx(ctx, q, planID, callerID, face, resubmitRefused)
+		return inErr
+	})
+	return res, err
+}
 
-// clFinalizeRedelayReveal runs the "both submitted" branch of redelay-reveal:
-// computes the result delay (or detects a cancellation), marks the reveal
-// complete, broadcasts the result, schedules a follow-up meeting if needed,
-// and marks the liaise done. Writes HTTP errors and returns false on failure.
-func clFinalizeRedelayReveal(
-	r *http.Request,
+func clSubmitRedelayInTx(
+	ctx context.Context, q *dbgen.Queries, planID, callerID int64, face int16, resubmitRefused bool,
+) (clRedelayResult, error) {
+	plan, err := q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return clRedelayResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return clRedelayResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+
+	if ld.Phase != LiaiseWhenWillISeeYouAgain {
+		return clRedelayResult{}, httpErr(http.StatusConflict,
+			fmt.Sprintf("redelay-reveal requires phase %q", LiaiseWhenWillISeeYouAgain))
+	}
+	seats, err := clSeatsOrErr(ctx, q, &plan, ld, callerID, "redelay-reveal")
+	if err != nil {
+		return clRedelayResult{}, err
+	}
+	if ld.RedelayRevealID == nil {
+		return clRedelayResult{}, httpErr(http.StatusConflict, "redelay reveal not initialised")
+	}
+	revealID := *ld.RedelayRevealID
+	reveal, err := q.GetSimultaneousReveal(ctx, revealID)
+	if err != nil {
+		return clRedelayResult{}, fmt.Errorf("load redelay reveal: %w", err)
+	}
+	if reveal.IsComplete {
+		return clRedelayResult{}, httpErr(http.StatusConflict, "reveal is already complete")
+	}
+
+	// The reveal's entries are keyed by seat (the preparer's and the partner's
+	// own ids), so a stand-in submits under the seat they hold, not their own id.
+	seat := clOpenSeat(seats, liaiseRedelaySubmitters(ctx, q, ld))
+	if resubmitRefused {
+		entry, eErr := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: seat})
+		if eErr != nil {
+			return clRedelayResult{}, httpErr(http.StatusForbidden, "you are not a participant in this reveal")
+		}
+		if entry.RevealedAt.Valid {
+			return clRedelayResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
+		}
+	}
+
+	if err = q.SetRevealEntryFace(ctx, dbgen.SetRevealEntryFaceParams{
+		RevealID: revealID,
+		PlayerID: seat,
+		Face:     &face,
+	}); err != nil {
+		return clRedelayResult{}, fmt.Errorf("could not record redelay reveal: %w", err)
+	}
+	res := clRedelayResult{seat: seat}
+	res.after.add(func(_ context.Context, deps *PlanDeps) {
+		broadcastEvent(deps.Manager, plan.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
+			RevealID: revealID,
+			PlayerID: seat,
+		})
+	})
+
+	if res.submitted, err = q.CountRevealEntriesSubmitted(ctx, revealID); err != nil {
+		return clRedelayResult{}, fmt.Errorf("could not check reveal status: %w", err)
+	}
+	if res.total, err = q.CountRevealEntries(ctx, revealID); err != nil {
+		return clRedelayResult{}, fmt.Errorf("could not count reveal entries: %w", err)
+	}
+	if res.submitted < res.total {
+		return res, nil
+	}
+	if err = clFinishRedelayInTx(ctx, q, &plan, &resData, revealID, &res); err != nil {
+		return clRedelayResult{}, err
+	}
+	return res, nil
+}
+
+// clFinishRedelayInTx is the "both submitted" branch of the redelay reveal, in the
+// caller's transaction: it computes the result delay (or detects a cancellation),
+// marks the reveal complete, schedules the follow-up Clandestinely Liaise meeting
+// unless the pair cancelled with a 0 (the delay is non-positive, or there is no
+// room left on the record), marks the liaise done and resolves the plan.
+//
+// The liaison auto-resolves here — there is no make/mar roll and no preparer
+// decision left to make, so it never goes through the manual CompletePlan
+// endpoint (which requires a roll outcome or stored result CL never has). This
+// mirrors Exchange Courtiers' fair-trade path, which likewise resolves directly
+// with a "make" outcome. The phase-change broadcast still fires because clients
+// refetch the plan on liaise.phase_changed (reveal.complete only refreshes the
+// reveal widget); the row-state recompute is left to the callers.
+//
+// It writes rows only; every event, log line and the plan-resolved announcement are
+// queued on res.after. The follow-up meeting is now part of the commit: if it cannot
+// be created the whole submission fails (and the seat may submit again) rather than
+// the pair being told they "arranged to meet again" about a meeting that was never made.
+func clFinishRedelayInTx(
 	ctx context.Context,
-	w http.ResponseWriter,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
-) bool {
+	revealID int64,
+	res *clRedelayResult,
+) error {
 	ld := resData.EnsureLiaise()
-	entries, err := deps.Q.ListRevealEntries(ctx, *ld.RedelayRevealID)
+	entries, err := q.ListRevealEntries(ctx, revealID)
 	if err != nil {
-		respondInternalErr(w, r, "could not load reveal entries", err)
-		return false
+		return fmt.Errorf("could not load reveal entries: %w", err)
 	}
 
 	cancelled := false
@@ -182,74 +221,104 @@ func clFinalizeRedelayReveal(
 	if !cancelled {
 		resultDelay = revealCeilAverage(entries)
 	}
-
-	err = deps.Q.SetRevealComplete(ctx, dbgen.SetRevealCompleteParams{
-		ID:          *ld.RedelayRevealID,
+	if err = q.SetRevealComplete(ctx, dbgen.SetRevealCompleteParams{
+		ID:          revealID,
 		ResultDelay: &resultDelay,
-	})
-	if err != nil {
-		respondInternalErr(w, r, "could not complete redelay reveal", err)
-		return false
+	}); err != nil {
+		return fmt.Errorf("could not complete redelay reveal: %w", err)
 	}
 
-	entryResults := make([]model.RevealEntryResult, 0, len(entries))
+	res.finalized = true
+	res.resultDelay = resultDelay
+	res.entryResults = make([]model.RevealEntryResult, 0, len(entries))
 	for _, e := range entries {
 		var f int16
 		if e.Face != nil {
 			f = *e.Face
 		}
-		entryResults = append(entryResults, model.RevealEntryResult{
-			PlayerID: e.PlayerID,
-			Face:     f,
-		})
+		res.entryResults = append(res.entryResults, model.RevealEntryResult{PlayerID: e.PlayerID, Face: f})
 	}
-	broadcastEvent(deps.Manager, plan.GameID, model.EventRevealComplete, model.RevealCompletePayload{
-		RevealID:    *ld.RedelayRevealID,
-		Entries:     entryResults,
-		ResultDelay: resultDelay,
+	gameID := plan.GameID
+	results := res.entryResults
+	res.after.add(func(_ context.Context, deps *PlanDeps) {
+		broadcastEvent(deps.Manager, gameID, model.EventRevealComplete, model.RevealCompletePayload{
+			RevealID:    revealID,
+			Entries:     results,
+			ResultDelay: resultDelay,
+		})
 	})
 
-	if err = clApplyRedelayOutcome(ctx, deps, plan, resData, resultDelay, cancelled); err != nil {
-		respondInternalErr(w, r, "could not complete liaise", err)
-		return false
+	line, err := clScheduleFollowUp(ctx, q, plan, ld, resultDelay, cancelled, res)
+	if err != nil {
+		return err
 	}
-	return true
+	planCopy := *plan
+	res.after.add(func(ctx context.Context, deps *PlanDeps) {
+		clLog(ctx, deps, &planCopy, model.SeverityDefault, line)
+	})
+
+	ld.Phase = LiaiseDone
+	if err = saveResolutionData(ctx, q, plan.ID, *resData); err != nil {
+		return fmt.Errorf("could not save liaise phase: %w", err)
+	}
+	res.after.add(func(_ context.Context, deps *PlanDeps) {
+		broadcastEvent(deps.Manager, gameID, model.EventLiaisePhaseChanged,
+			model.LiaisePhaseChangedPayload{PlanID: planCopy.ID, Phase: string(LiaiseDone)})
+	})
+
+	// Resolve the plan outright (status → resolved) in the same commit. A liaison
+	// always "makes": it carries no roll and no failure path. The announcement waits
+	// for the commit and reads the plan as stored.
+	result := makeOutcome
+	if err = setPlanResult(ctx, q, dbgen.SetPlanResultParams{ID: plan.ID, Result: &result}); err != nil {
+		return fmt.Errorf("could not resolve the liaison: %w", err)
+	}
+	res.after.add(func(ctx context.Context, deps *PlanDeps) {
+		refreshed, gErr := deps.Q.GetPlanByID(ctx, planCopy.ID)
+		if gErr != nil {
+			loggerFromContext(ctx).WarnContext(ctx,
+				"resolved plan could not be reloaded; announcing the stale copy",
+				"plan_id", planCopy.ID, "err", gErr)
+			refreshed = planCopy
+		}
+		announcePlanResolved(ctx, deps.Q, deps.Manager, refreshed, result)
+	})
+	return nil
 }
 
-// clApplyRedelayOutcome finalizes the "When will I see you again?" reveal once
-// the result delay is known: it schedules the follow-up Clandestinely Liaise
-// plan (unless the pair cancelled with a 0, the delay is non-positive, or there
-// is no room left on the record), logs the outcome, marks the liaise done, and
-// resolves the plan. resData is mutated and persisted.
-//
-// The liaison auto-resolves here — there is no make/mar roll and no preparer
-// decision left to make, so it never goes through the manual CompletePlan
-// endpoint (which requires a roll outcome or stored result CL never has). This
-// mirrors Exchange Courtiers' fair-trade path, which likewise resolves directly
-// with a "make" outcome. The phase-change broadcast still fires because clients
-// refetch the plan on liaise.phase_changed (reveal.complete only refreshes the
-// reveal widget); the row-state recompute is left to the callers.
-func clApplyRedelayOutcome(
+// clScheduleFollowUp is the redelay's "will they meet again?" step, in the caller's
+// transaction: it schedules the follow-up Clandestinely Liaise plan unless the pair
+// cancelled with a 0, the delay is non-positive, or there is no room left on the record,
+// queues the new plan's announcement on res.after, and returns the line the log should
+// carry.
+func clScheduleFollowUp(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
-	resData *ResolutionData,
+	ld *LiaiseResolutionData,
 	resultDelay int16,
 	cancelled bool,
-) error {
-	ld := resData.EnsureLiaise()
-
+	res *clRedelayResult,
+) (string, error) {
 	scheduled := false
 	// overflowed separates "the pair chose not to" (a face of 0) from "they
 	// chose a delay the record has no room for": both leave no meeting planned,
 	// but only the second needs a cause, or it reads as a deliberate parting.
 	overflowed := false
 	if !cancelled && resultDelay > 0 && ld.PartnerID != nil {
-		if g, gerr := deps.Q.GetGameByID(ctx, plan.GameID); gerr == nil {
+		if g, gerr := q.GetGameByID(ctx, plan.GameID); gerr == nil {
 			newRow := g.CurrentRow + resultDelay
 			if newRow <= publicRecordRowCount {
-				clScheduleNewMeeting(ctx, deps, plan, newRow, *ld.PartnerID)
+				newPlan, sErr := clScheduleNewMeeting(ctx, q, plan, newRow, *ld.PartnerID)
+				if sErr != nil {
+					return "", sErr
+				}
 				scheduled = true
+				gameID := plan.GameID
+				res.after.add(func(ctx context.Context, deps *PlanDeps) {
+					broadcastEvent(deps.Manager, gameID, model.EventPlanPrepared, model.PlanPayload{Plan: newPlan})
+					EmitPlanPrepared(ctx, deps.Q, deps.Manager, newPlan)
+				})
 			} else {
 				overflowed = true
 			}
@@ -257,26 +326,49 @@ func clApplyRedelayOutcome(
 	}
 	switch {
 	case scheduled:
-		clLog(ctx, deps, plan, model.SeverityDefault, "The pair arranged to meet again.")
+		return "The pair arranged to meet again.", nil
 	case overflowed:
 		// The cause is worded as the fell-through plan post words its own
 		// ("the chosen delay landed past row 13").
-		clLog(ctx, deps, plan, model.SeverityDefault,
-			"The pair parted ways with no future meeting planned: the chosen delay landed past row 13.")
+		return "The pair parted ways with no future meeting planned: the chosen delay landed past row 13.", nil
 	default:
-		clLog(ctx, deps, plan, model.SeverityDefault, "The pair parted ways with no future meeting planned.")
+		return "The pair parted ways with no future meeting planned.", nil
 	}
+}
 
-	ld.Phase = LiaiseDone
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, *resData); err != nil {
-		return err
+// clEnsureRedelayReveal creates the "When will I see you again?" redelay
+// simultaneous reveal and registers both participants, if it does not already
+// exist. Mutates ld.RedelayRevealID; the caller is responsible for persisting
+// resolution_data. No-op when the reveal already exists or the partner is unset.
+// q may be a transaction's.
+func clEnsureRedelayReveal(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, ld *LiaiseResolutionData,
+) error {
+	if ld.RedelayRevealID != nil || ld.PartnerID == nil {
+		return nil
 	}
-	broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
-		model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseDone)})
-
-	// Resolve the plan outright (status → resolved). A liaison always "makes":
-	// it carries no roll and no failure path.
-	return resolvePlan(ctx, deps.Q, deps.Manager, plan, makeOutcome)
+	redelayReveal, err := q.CreateSimultaneousReveal(ctx, dbgen.CreateSimultaneousRevealParams{
+		GameID:     plan.GameID,
+		PlanID:     &plan.ID,
+		RevealType: revealTypeLiaiseRedelay,
+	})
+	if err != nil {
+		return fmt.Errorf("create redelay reveal: %w", err)
+	}
+	if err := q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
+		RevealID: redelayReveal.ID,
+		PlayerID: plan.PreparerID,
+	}); err != nil {
+		return fmt.Errorf("register preparer in redelay reveal: %w", err)
+	}
+	if err := q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
+		RevealID: redelayReveal.ID,
+		PlayerID: *ld.PartnerID,
+	}); err != nil {
+		return fmt.Errorf("register partner in redelay reveal: %w", err)
+	}
+	ld.RedelayRevealID = &redelayReveal.ID
+	return nil
 }
 
 // ── Seats ─────────────────────────────────────────────────────────────────────
@@ -320,24 +412,22 @@ func clSeatsFor(
 	return seats
 }
 
-// clRequireSeats is clSeatsFor as a route guard: it writes a 403 and returns
-// ok=false when the caller holds no seat, naming step in the message.
-func clRequireSeats(
-	w http.ResponseWriter,
+// clSeatsOrErr is clSeatsFor as a guard: an *httpError 403, naming step, when the
+// caller holds no seat. For use inside a transaction.
+func clSeatsOrErr(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	ld *LiaiseResolutionData,
 	playerID int64,
 	step string,
-) ([]int64, bool) {
+) ([]int64, error) {
 	seats := clSeatsFor(ctx, q, plan, ld, playerID)
 	if len(seats) == 0 {
-		respondErr(w, http.StatusForbidden,
+		return nil, httpErr(http.StatusForbidden,
 			"only the partner, and whoever holds the preparer's slot, may submit "+step)
-		return nil, false
 	}
-	return seats, true
+	return seats, nil
 }
 
 // clOpenSeat picks which of a caller's seats a seatless submission (a redelay
@@ -454,7 +544,7 @@ func clPartnerMeetingPeerID(plan *dbgen.Plan, playerID int64, ld LiaiseResolutio
 //     rewrites it (and so also requires non-empty updateText).
 func clValidateShareTarget(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	partnerID int64,
 	meetingPeerID *int64,
@@ -468,7 +558,7 @@ func clValidateShareTarget(
 	if targetAssetID == nil {
 		return http.StatusBadRequest, fmt.Sprintf("target_asset_id is required for choice %q", choice)
 	}
-	asset, err := deps.Q.GetAssetByID(ctx, *targetAssetID)
+	asset, err := q.GetAssetByID(ctx, *targetAssetID)
 	if err != nil {
 		return http.StatusNotFound, "target asset not found"
 	}
@@ -510,7 +600,7 @@ func clValidateShareTarget(
 			}
 			return http.StatusBadRequest, fmt.Sprintf("%s requires target_marginalia_id (%s)", choice, verb)
 		}
-		m, err := deps.Q.GetMarginaliaByID(ctx, *targetMargID)
+		m, err := q.GetMarginaliaByID(ctx, *targetMargID)
 		if err != nil {
 			return http.StatusNotFound, "marginalia not found"
 		}
@@ -527,23 +617,26 @@ func clValidateShareTarget(
 	return 0, ""
 }
 
-// clScheduleNewMeeting creates a new Clandestinely Liaise plan for the re-delay meeting.
+// clScheduleNewMeeting creates a new Clandestinely Liaise plan for the re-delay meeting,
+// through q (a transaction's, in the redelay path) and announcing nothing: the caller
+// sends plan.prepared and the prepared line once the commit has happened. Any failure
+// is returned, because inside a transaction a failed statement aborts the rest.
 func clScheduleNewMeeting(
 	ctx context.Context,
-	deps *PlanDeps,
+	q *dbgen.Queries,
 	originalPlan *dbgen.Plan,
 	targetRow int16,
 	partnerID int64,
-) {
-	count, err := deps.Q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
+) (dbgen.Plan, error) {
+	count, err := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
 		GameID:    originalPlan.GameID,
 		RowNumber: new(targetRow),
 	})
 	if err != nil {
-		count = 0
+		return dbgen.Plan{}, fmt.Errorf("count plans on the follow-up's row: %w", err)
 	}
 
-	newPlan, err := deps.Q.CreatePlan(ctx, dbgen.CreatePlanParams{
+	newPlan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
 		GameID:           originalPlan.GameID,
 		PlanType:         model.PlanClandestinelyLiaise,
 		Category:         model.CategoryKnowledge,
@@ -555,7 +648,7 @@ func clScheduleNewMeeting(
 		PreparationNotes: originalPlan.PreparationNotes,
 	})
 	if err != nil {
-		return // Scheduling the new meeting is best-effort.
+		return dbgen.Plan{}, fmt.Errorf("create the follow-up meeting: %w", err)
 	}
 
 	// Initialise resolution data for the new plan. Carry forward the original
@@ -569,11 +662,8 @@ func clScheduleNewMeeting(
 			PartnerPeerID:  origLD.PartnerPeerID,
 		},
 	}
-	if err := saveResolutionData(ctx, deps.Q, newPlan.ID, newResData); err != nil {
-		loggerFromContext(ctx).ErrorContext(ctx, "could not save the follow-up meeting's state",
-			"plan_id", newPlan.ID, "game_id", newPlan.GameID, "err", err)
+	if err := saveResolutionData(ctx, q, newPlan.ID, newResData); err != nil {
+		return dbgen.Plan{}, fmt.Errorf("save the follow-up meeting's state: %w", err)
 	}
-
-	broadcastEvent(deps.Manager, originalPlan.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: newPlan})
-	EmitPlanPrepared(ctx, deps.Q, deps.Manager, newPlan)
+	return newPlan, nil
 }
