@@ -550,10 +550,10 @@ func finishFocusPass(
 //   - PassFocus, the recovery for when that automatic pass failed, which happens
 //     from this same state.
 //
-// Rule choice, not in the rulebook: a turn is scene, then step 5, then pass, so a
-// call from scene_setting or scene_active would skip the scene. Nothing in the UI
-// does that; whether to allow it is the owner's call
-// (docs/work/questions/pass-focus-only-after-scene.md).
+// A turn is scene, then step 5, then pass: the book makes the scene a fixed step
+// before step 5, so a call from scene_setting or scene_active would skip it. The
+// owner keeps it shut (2026-12-02): a way round the scene would be software
+// standing in for a player who won't set one.
 //
 // An allowlist, so a row state added later starts shut: a blocklist would let it
 // through silently. (#177's mainCharacterSwapOpenStates is the same shape.) Not a
