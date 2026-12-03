@@ -47,12 +47,11 @@ func mustAsset(t *testing.T, h *planLifecycle, id int64) dbgen.Asset {
 
 // ── Make Introductions ───────────────────────────────────────────────────────
 
-// TestWaitingOn_MakeIntroductions_Mar_NamesPreparerAndAuthor: with two peers and
-// only one resolved, the recipient owes a marginalia AND the preparer still owes
-// the second peer. The bar names both; once the preparer has resolved the last
-// peer it narrows to the recipient alone, and once the recipient writes it is
-// the preparer's to complete.
-func TestWaitingOn_MakeIntroductions_Mar_NamesPreparerAndAuthor(t *testing.T) {
+// TestWaitingOn_MakeIntroductions_Mar_OneStepAtATime: the mar runs in order (owner,
+// 2026-12-02). While any fate is unsettled the bar names the preparer alone, even with
+// a recipient already assigned; once the last fate is settled it names the recipient
+// alone; once they write, the plan ends itself.
+func TestWaitingOn_MakeIntroductions_Mar_OneStepAtATime(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 
 	planID, preparerIdx, drafts := miToMar(t, h, 2)
@@ -68,8 +67,8 @@ func TestWaitingOn_MakeIntroductions_Mar_NamesPreparerAndAuthor(t *testing.T) {
 		"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": other,
 	})
 	require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
-	h.assertWaitees("first peer sent away, second unresolved",
-		model.RowStateAwaitIntroductionsMarginalia, preparer, other)
+	h.assertWaitees("first peer sent away, second unresolved: the preparer alone",
+		model.RowStatePlanResolving, preparer)
 
 	code, body = h.post(preparerIdx, marPath, map[string]any{
 		"draft_id": drafts[1].ID, "outcome": "delayed",
@@ -84,7 +83,6 @@ func TestWaitingOn_MakeIntroductions_Mar_NamesPreparerAndAuthor(t *testing.T) {
 	// The recipient's marginalia was the last thing owed: the plan ends itself, so
 	// the bar has nobody to name and there is no Complete click for the preparer.
 	h.requireResolved(planID, "mar")
-	_ = preparer
 }
 
 // TestWaitingOn_MakeIntroductions_PerformStepsWinnerIsNamed: every Make

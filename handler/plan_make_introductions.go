@@ -51,7 +51,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
-	"slices"
 	"strings"
 
 	dbgen "uneasy/db/gen"
@@ -143,60 +142,47 @@ func (miHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 	return nil
 }
 
-// ResolvingWaitees names everyone Make Introductions is waiting on, in total:
+// ResolvingWaitees names the players Make Introductions is waiting on, one step at a
+// time (the owner's rule: the game waits on one step at a time, 2026-12-02):
 //
 //   - the resolution actor — the preparer, or the perform_steps winner standing
 //     in for them — while they owe anything: naming the peers, the roll's choice,
-//     an arrival form for a newcomer, or a mar outcome for a peer not yet
-//     resolved;
-//   - every player who owes a mar peer's marginalia — the receiving player of an
-//     "other_retinue" peer, the assigned author of a "broken_arrival" one. They
-//     are not the actor, and until they write, no asset exists and the plan
-//     cannot complete.
+//     an arrival form for a newcomer, or a mar fate for a peer not yet settled;
+//   - only then, on a mar, every player who owes a newcomer's marginalia — the
+//     receiving player of an "other_retinue" peer, the assigned author of a
+//     "broken_arrival" one. Their writing follows the fates (introductionsMarginaliaHandler
+//     refuses it until every fate is settled), so the bar never names an author
+//     beside the actor.
 //
-// Both sets are owed at once (the actor can resolve the next peer while a
-// recipient is still writing the last), so the bar names their union rather than
-// swapping one for the other. Nothing owed → the generic case, where the preparer
-// completes.
+// Nothing owed → the generic case, where the preparer completes.
 func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	mi := loadPlanResolutionData(plan).MakeIntroductions
 	if mi == nil {
 		return model.RowState{}, false
 	}
-	var waitees []int64
 	if miActorStillOwes(mi) {
+		actor := plan.PreparerID
 		// The winner takes over only once the roll has landed (or for a delayed
 		// traveller's own plan); naming and rolling stay with the preparer.
-		actor := plan.PreparerID
 		if mi.DelayedArrival || mi.MakePending || mi.MarPending {
 			if winner := performStepsWinner(ctx, q, plan); winner != 0 {
 				actor = winner
 			}
 		}
-		waitees = append(waitees, actor)
+		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, true
 	}
-	authors := mi.PendingArrivalAuthors()
-	for _, id := range authors {
-		if !slices.Contains(waitees, id) {
-			waitees = append(waitees, id)
-		}
+	if authors := mi.PendingArrivalAuthors(); len(authors) > 0 {
+		return model.RowState{Kind: model.RowStateAwaitIntroductionsMarginalia, ActingPlayerIDs: authors}, true
 	}
-	switch {
-	case len(waitees) == 0:
-		// Nothing owed. Past the branch point the preparer completes — named
-		// explicitly, because MI commits with no picks (MakeMarChoices stays
-		// empty), which the generic case reads as "a perform_steps winner has not
-		// chosen yet" and would keep naming the winner. Before it, ride the
-		// generic case.
-		if mi.DelayedArrival || mi.MakePending || mi.MarPending {
-			return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
-		}
-		return model.RowState{}, false
-	case len(authors) == 0:
-		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: waitees}, true
-	default:
-		return model.RowState{Kind: model.RowStateAwaitIntroductionsMarginalia, ActingPlayerIDs: waitees}, true
+	// Nothing owed. Past the branch point the preparer completes — named
+	// explicitly, because MI commits with no picks (MakeMarChoices stays
+	// empty), which the generic case reads as "a perform_steps winner has not
+	// chosen yet" and would keep naming the winner. Before it, ride the
+	// generic case.
+	if mi.DelayedArrival || mi.MakePending || mi.MarPending {
+		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
 	}
+	return model.RowState{}, false
 }
 
 // miActorStillOwes reports whether the resolution actor has a step left. Which
@@ -1089,6 +1075,18 @@ func miMarginaliaInTx(
 	}
 	resData := loadResolutionData(plan.ResolutionData)
 	mi := resData.EnsureMakeIntroductions()
+
+	// The fates come first (owner, 2026-12-02): nobody writes a newcomer's marginalia
+	// while the preparer still has a fate to settle, so the game never waits on two
+	// different steps at once. Decided here, on the row the lock just returned, so a fate
+	// and a write racing can't both pass: the write either sees an unsettled fate and is
+	// refused, or waits on the lock and sees them all settled. Writes already saved (a
+	// game parked on code that allowed them early) stay; only the rest wait.
+	if mi.MarPending && len(mi.MarOutcomes) < int(mi.PeerCount) {
+		return miMarginaliaResult{}, httpErr(http.StatusConflict, fmt.Sprintf(
+			"wait until every newcomer's fate is settled before writing a marginalia (%d of %d settled)",
+			len(mi.MarOutcomes), mi.PeerCount))
+	}
 
 	out := mi.MarOutcomeFor(draftID)
 	if out == nil || out.AuthorPlayerID == nil {
