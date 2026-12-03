@@ -585,6 +585,8 @@ func (h *voteHarness) openVote(t *testing.T) {
 // when the last two votes land at once each can see a complete ballot and both
 // resolve it: the vote's deferred row advance must happen once. On the unconditional
 // advance both made it and the row went 7 → 9, skipping row 8 entirely.
+// Each also closed the vote and announced the mode, so the settled-mode line and its
+// event must come once too: only the call whose close took effect announces it.
 //
 // The window is a few milliseconds wide, so each round is a fresh game and the
 // two votes are released together; a round that does not overlap proves nothing,
@@ -594,6 +596,7 @@ func TestEndingVote_TwoFinalVotesAtOnceAdvanceTheRowOnce(t *testing.T) {
 	for round := range rounds {
 		h := newVoteHarness(t, 2, gametest.WithCurrentRow(endgameVoteRow))
 		h.openVote(t)
+		frames := captureFrames(t, h.manager, h.game.ID, h.players[0])
 
 		// Sessions are made up front: only the requests race.
 		tokens := make([]string, len(h.players))
@@ -633,5 +636,14 @@ func TestEndingVote_TwoFinalVotesAtOnceAdvanceTheRowOnce(t *testing.T) {
 			"round %d: the vote's deferred advance happens once", round)
 		require.Len(t, postsWithCode(t, h.q, h.game.ID, "row.advanced"), 1,
 			"round %d: 'Row 8 begins' is posted once", round)
+		require.Len(t, postsWithCode(t, h.q, h.game.ID, "endgame.mode_set"), 1,
+			"round %d: the settled-mode line is posted once", round)
+		modeSet := 0
+		for _, typ := range eventTypes(t, frames()) {
+			if typ == model.EventEndgameModeSet {
+				modeSet++
+			}
+		}
+		require.Equal(t, 1, modeSet, "round %d: endgame.mode_set is broadcast once", round)
 	}
 }

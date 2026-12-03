@@ -376,3 +376,26 @@ func (q *Queries) SetGamePhase(ctx context.Context, arg SetGamePhaseParams) erro
 	_, err := q.db.Exec(ctx, setGamePhase, arg.ID, arg.Phase)
 	return err
 }
+
+const settleEndingVote = `-- name: SettleEndingVote :one
+UPDATE games SET ending_mode = $2, ending_vote_open = false
+WHERE id = $1 AND ending_vote_open RETURNING id
+`
+
+type SettleEndingVoteParams struct {
+	ID         int64   `db:"id" json:"id"`
+	EndingMode *string `db:"ending_mode" json:"ending_mode"`
+}
+
+// Closes the endgame vote and records the mode it settled on, in one statement,
+// but only while the vote is still open. No row returned means another resolution
+// closed it first: the caller must then do nothing further, so the table's
+// settled-mode line, its event and the deferred row advance happen once however
+// many final votes arrive together. The mode and the close are one write so a
+// failure cannot leave a closed vote with no mode.
+func (q *Queries) SettleEndingVote(ctx context.Context, arg SettleEndingVoteParams) (int64, error) {
+	row := q.db.QueryRow(ctx, settleEndingVote, arg.ID, arg.EndingMode)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
