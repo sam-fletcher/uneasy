@@ -45,9 +45,9 @@ func clAdvanceLiaiseHandler(deps *PlanDeps) http.HandlerFunc {
 		// that, not open a second reveal from an old copy.
 		ctx := r.Context()
 		var nextPhase LiaisePhase
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			nextPhase, inErr = clAdvanceLiaiseInTx(ctx, q, plan.ID)
+			nextPhase, inErr = clAdvanceLiaiseInTx(ctx, tx.Q, plan.ID)
 			return inErr
 		})
 		if err != nil {
@@ -274,9 +274,9 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		// written from the locked row, and the second seat always sees the first.
 		ctx := r.Context()
 		var res clKeepSecretResult
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = clKeepSecretInTx(ctx, q, plan.ID, player.ID, body.AssetID, sent)
+			res, inErr = clKeepSecretInTx(ctx, tx.Q, plan.ID, player.ID, body.AssetID, sent)
 			return inErr
 		})
 		if err != nil {
@@ -464,10 +464,14 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		// row, so the second pick always sees the first and is the one that reveals.
 		ctx := r.Context()
 		var res clShareChoiceResult
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = clShareChoiceInTx(ctx, q, plan.ID, player.ID, body)
-			return inErr
+			res, inErr = clShareChoiceInTx(ctx, tx.Q, plan.ID, player.ID, body)
+			if inErr != nil {
+				return inErr
+			}
+			res.after.run(ctx, tx)
+			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -475,8 +479,8 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		// After the commit, in the order the writes were made: each applied choice's
-		// events and log lines, then the reveal, then the phase change.
-		res.after.run(ctx, deps)
+		// events and log lines (sent by the commit, ahead of these), then the reveal,
+		// then the phase change.
 		if res.bothShared {
 			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseChoicesRevealed,
 				model.LiaiseChoicesRevealedPayload{PlanID: plan.ID, Choices: res.revealed})
@@ -513,7 +517,7 @@ type clShareChoiceResult struct {
 	// both choices and moved the liaison on to "When will I see you again?".
 	bothShared bool
 	revealed   []dbgen.ListLiaiseChoicesByPlanRow
-	after      afterCommit
+	after      afterWrites
 }
 
 // clShareChoiceInTx is share-choice's transaction (q is on it): lock the plan, check

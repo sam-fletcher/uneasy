@@ -50,8 +50,6 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		res.after.run(ctx, deps)
-
 		// A submission narrows the acting set (the submitter no longer owes a
 		// face), and the final submission finalizes the liaise — both change
 		// ComputeRowState's result. RevealSubmitted/Complete drive a plan
@@ -77,7 +75,7 @@ type clRedelayResult struct {
 	finalized    bool
 	resultDelay  int16
 	entryResults []model.RevealEntryResult
-	after        afterCommit
+	after        afterWrites
 }
 
 // clSubmitRedelay is one seat's face in "When will I see you again?", from either
@@ -94,10 +92,14 @@ func clSubmitRedelay(
 	ctx context.Context, deps *PlanDeps, planID, callerID int64, face int16, resubmitRefused bool,
 ) (clRedelayResult, error) {
 	var res clRedelayResult
-	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
 		var inErr error
-		res, inErr = clSubmitRedelayInTx(ctx, q, planID, callerID, face, resubmitRefused)
-		return inErr
+		res, inErr = clSubmitRedelayInTx(ctx, tx.Q, planID, callerID, face, resubmitRefused)
+		if inErr != nil {
+			return inErr
+		}
+		res.after.run(ctx, tx)
+		return nil
 	})
 	return res, err
 }
@@ -193,9 +195,10 @@ func clSubmitRedelayInTx(
 // reveal widget); the row-state recompute is left to the callers.
 //
 // It writes rows only; every event, log line and the plan-resolved announcement are
-// queued on res.after. The follow-up meeting is now part of the commit: if it cannot
-// be created the whole submission fails (and the seat may submit again) rather than
-// the pair being told they "arranged to meet again" about a meeting that was never made.
+// queued on res.after, which the transaction runs last. The follow-up meeting is now
+// part of the commit: if it cannot be created the whole submission fails (and the seat
+// may submit again) rather than the pair being told they "arranged to meet again" about
+// a meeting that was never made.
 func clFinishRedelayInTx(
 	ctx context.Context,
 	q *dbgen.Queries,

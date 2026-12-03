@@ -1221,21 +1221,21 @@ func srStoreSourceSecret(
 	writerID, shelterOwner int64,
 	text string,
 ) error {
-	return deps.InTx(ctx, func(q *dbgen.Queries) error {
-		if err := q.SetRumorSourceHidden(ctx, rumorID); err != nil {
+	return deps.InTx(ctx, func(tx *PlanDeps) error {
+		if err := tx.Q.SetRumorSourceHidden(ctx, rumorID); err != nil {
 			return err
 		}
-		secret, err := createSecret(ctx, q, secretAsset.ID, writerID, text)
+		secret, err := createSecret(ctx, tx.Q, secretAsset.ID, writerID, text)
 		if err != nil {
 			return err
 		}
 		if shelterOwner != writerID {
-			if err := q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{
+			if err := tx.Q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{
 				SecretID: secret.ID, PlayerID: shelterOwner,
 			}); err != nil {
 				return err
 			}
 		}
-		return saveResolutionData(ctx, q, plan.ID, *resData)
+		return saveResolutionData(ctx, tx.Q, plan.ID, *resData)
 	})
 }

@@ -139,9 +139,10 @@ func breakAsset(
 
 // breakAssetWrites is breakAsset's database half: the tear (or the outright
 // destroy of a blank asset), the secret-visibility grant and the destroy-if-all-torn
-// check, and nothing that reaches a client. A plan route that breaks inside a
-// transaction calls this through the transaction's queries and calls announceBreak
-// after the commit, so a refused or rolled-back request announces nothing.
+// check, and nothing that reaches a client. A plan route that must decide between
+// the tear and its announcement calls this through the transaction's queries and
+// announceBreak later; its announcement still waits for the commit, because the
+// transaction's manager is held (tx.go).
 func breakAssetWrites(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -177,8 +178,8 @@ func breakAssetWrites(
 
 // announceBreak is breakAsset's other half: the marginalia.torn and visibility-grant
 // events for a tear, then the asset.destroyed event and system post when the break
-// destroyed the asset. It runs after breakAssetWrites, and after the commit when
-// the writes were in a transaction.
+// destroyed the asset. It runs after breakAssetWrites; when the writes are in a
+// transaction, pass its held manager so the events go out with the commit.
 func announceBreak(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -313,8 +314,8 @@ func resolveBreakTarget(
 // existing transaction — worth doing, since the plan's record of the arrival
 // belongs in the same commit as the asset — and adds whatever plan-specific log
 // line the moment deserves on top of the generic asset.created post. Called that
-// way the asset.created broadcast fires just before the commit rather than just
-// after; the post itself rides the transaction and rolls back with it.
+// way, pass the transaction's held manager (deps.InTx's tx.Manager): the post rides
+// the transaction and the asset.created broadcast waits for its commit.
 func materializeDraftPeer(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -362,7 +363,8 @@ func grantSecretsOnTake(
 }
 
 // grantSecretsOnTakeWrites is grantSecretsOnTake's database half, for a route that
-// takes an asset inside a transaction and announces after the commit.
+// takes an asset inside a transaction and announces separately (through the
+// transaction's held manager, so after the commit).
 func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,

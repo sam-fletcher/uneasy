@@ -11,14 +11,15 @@ import (
 
 // liaiseChoiceApplier applies one player's Things We Share choice inside the
 // reveal's transaction (q is on it): it writes rows only, and queues every event and
-// log line on post, to go out after the commit. Every option targets the PARTNER's
+// log line on post, to be said once both choices are applied (and sent after the
+// commit). Every option targets the PARTNER's
 // asset (validated at submission in clValidateShareTarget).
 type liaiseChoiceApplier func(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error
 
 var liaiseChoiceAppliers = map[string]liaiseChoiceApplier{
@@ -37,7 +38,7 @@ func clApplyShareChoices(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choices []dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	for _, choice := range choices {
 		applier, ok := liaiseChoiceAppliers[choice.Choice]
@@ -56,7 +57,7 @@ func applyLookAtSecret(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	if choice.TargetAssetID == nil {
 		return nil
@@ -88,7 +89,7 @@ func applyUpdatePeer(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	planCopy := *plan
 	noop := func() {
@@ -158,7 +159,7 @@ func applyBreakPeer(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	if choice.TargetAssetID == nil || choice.TargetMarginaliaID == nil {
 		return nil
@@ -203,7 +204,7 @@ func applyLeveragePartner(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	if choice.TargetAssetID != nil {
 		if err := q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
@@ -255,7 +256,7 @@ func applyTakeGift(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	choice dbgen.ListLiaiseChoicesByPlanRow,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	if choice.TargetAssetID == nil {
 		return nil

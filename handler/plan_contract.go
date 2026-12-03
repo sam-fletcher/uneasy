@@ -79,7 +79,8 @@ type ChoiceValidator interface {
 //     handle.
 //   - Effect methods (OnResolve, ApplyChoice, OnPrepare, ExtraRoutes) take
 //     *PlanDeps because they mutate state and broadcast: they need the hub
-//     Manager (WebSocket events) and Store.InTx (atomic multi-write), which the
+//     Manager (WebSocket events) and deps.InTx (atomic multi-write, its events
+//     held until the commit: tx.go), which the
 //     compute tier deliberately must not have.
 //
 // CanComplete takes neither — it is a pure check over an already-loaded plan +
@@ -319,8 +320,9 @@ type PlanSceneStager interface {
 }
 
 // PlanDeps bundles shared dependencies passed to handler methods. The
-// embedded *db.Store exposes Q and Pool directly (deps.Q, deps.Pool) and
-// provides deps.InTx for atomic multi-write sequences.
+// embedded *db.Store exposes Q and Pool directly (deps.Q, deps.Pool).
+// deps.InTx (tx.go) runs atomic multi-write sequences and hands its callback
+// deps of its own whose Manager holds every event until the commit.
 type PlanDeps struct {
 	*db.Store
 

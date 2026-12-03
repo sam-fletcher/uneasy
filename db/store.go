@@ -37,10 +37,9 @@ func (s *Store) WithQ(q *dbgen.Queries) *Store {
 // transaction commits iff fn returns nil; otherwise it rolls back. The
 // deferred rollback after a successful commit is a no-op in pgx.
 //
-// WebSocket broadcasts performed inside fn fire before commit returns;
-// on the rare path where commit fails, clients may receive events that
-// don't reflect committed state. This is acceptable given the alternative
-// (partial state on every validation failure) is far more common.
+// It knows nothing of the WebSocket hub. A transaction that announces anything
+// goes through handler.PlanDeps.InTx (handler/tx.go) instead, which holds every
+// event until this commit has succeeded and drops them if it has not.
 func (s *Store) InTx(ctx context.Context, fn func(*dbgen.Queries) error) error {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {

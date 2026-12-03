@@ -373,12 +373,12 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// The refresh and the focus pass commit together (commitStepFive): a second
 		// step-5 call from the same holder is refused rather than refreshing too.
 		var refreshed []dbgen.Asset
-		pass, err := commitStepFive(r, s, game, player, func(q *dbgen.Queries) (bool, error) {
+		pass, err := commitStepFive(r, s, manager, game, player, func(tx *PlanDeps) (bool, error) {
 			if len(body.AssetIDs) == 0 {
 				return true, nil
 			}
 			var rErr error
-			refreshed, rErr = q.RefreshAssetsByIDs(ctx, body.AssetIDs)
+			refreshed, rErr = tx.Q.RefreshAssetsByIDs(ctx, body.AssetIDs)
 			if rErr != nil {
 				return false, fmt.Errorf("could not refresh assets: %w", rErr)
 			}
@@ -622,17 +622,21 @@ type turnPass struct {
 // elsewhere rolls its write back.
 //
 // Nothing here posts to the log or broadcasts, so a refused call leaves none of it
-// behind. The caller makes those for the call that commits.
+// behind. The caller makes those for the call that commits. write is handed the
+// transaction's deps: anything it announces (a plan's OnPrepare may) is held until
+// the commit.
 func commitStepFive(
 	r *http.Request,
 	s *db.Store,
+	manager *hub.Manager,
 	game *dbgen.Game,
 	player *dbgen.Player,
-	write func(q *dbgen.Queries) (passes bool, err error),
+	write func(tx *PlanDeps) (passes bool, err error),
 ) (*turnPass, error) {
 	ctx := r.Context()
 	var pass *turnPass
-	err := s.InTx(ctx, func(q *dbgen.Queries) error {
+	err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+		q := tx.Q
 		locked, err := q.LockGameForTurnEnd(ctx, game.ID)
 		if err != nil {
 			return fmt.Errorf("could not lock the game: %w", err)
@@ -651,7 +655,7 @@ func commitStepFive(
 			return httpErr(http.StatusConflict, stepFiveClosedMessage)
 		}
 
-		passes, err := write(q)
+		passes, err := write(tx)
 		if err != nil {
 			return err
 		}

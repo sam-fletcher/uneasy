@@ -475,11 +475,11 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var stashed *dbgen.Asset // the asset holding a Spread Rumors secret rumor
 		// The plan and the focus pass commit together (commitStepFive): a second
 		// step-5 call from the same holder is refused, and writes no plan.
-		pass, err := commitStepFive(r, s, game, player, func(q *dbgen.Queries) (bool, error) {
+		pass, err := commitStepFive(r, s, manager, game, player, func(tx *PlanDeps) (bool, error) {
 			var passes bool
 			var txErr error
 			plan, stashed, passes, txErr = createPlanForTurn(
-				ctx, q, s, game, player, &body, meta, targetRow, count, validation.FinaleBonus, manager)
+				ctx, tx.Q, tx.Store, game, player, &body, meta, targetRow, count, validation.FinaleBonus, tx.Manager)
 			return passes, txErr
 		})
 		if err != nil {

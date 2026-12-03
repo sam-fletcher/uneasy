@@ -115,8 +115,8 @@ func requireOneMarginalia(raw []string) (string, error) {
 
 // createAssetWithFirstMarginalia creates an asset and its first marginalia
 // (position 1) atomically. Takes q so callers choose their own transaction —
-// plan routes have deps.Store.InTx (PlanDeps embeds *db.Store); use it where
-// the route isn't already inside one.
+// plan routes have deps.InTx (tx.go); use it where the route isn't already
+// inside one.
 func createAssetWithFirstMarginalia(
 	ctx context.Context, q *dbgen.Queries, params dbgen.CreateAssetParams, margText string,
 ) (dbgen.Asset, []dbgen.Marginalium, error) {

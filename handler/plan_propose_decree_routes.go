@@ -184,9 +184,9 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		// refused for any reason rolls the asset and the die back with it, so nobody pays
 		// for a seat they do not hold. The events and the log wait for the commit.
 		var join pdJoinOutcome
-		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err = deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			join, inErr = pdJoinCouncilInTx(ctx, q, plan.ID, player.ID, body.AssetIDs[0])
+			join, inErr = pdJoinCouncilInTx(ctx, tx.Q, plan.ID, player.ID, body.AssetIDs[0])
 			return inErr
 		})
 		if err != nil {
@@ -376,8 +376,8 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		// The same one-transaction shape as the join, so a decline and a join at once
 		// cannot lose each other's write.
 		var pd *gamepkg.ProposeDecreeResolutionData
-		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
-			locked, inErr := q.LockPlanForUpdate(ctx, plan.ID)
+		err = deps.InTx(ctx, func(tx *PlanDeps) error {
+			locked, inErr := tx.Q.LockPlanForUpdate(ctx, plan.ID)
 			if inErr != nil {
 				return fmt.Errorf("lock plan: %w", inErr)
 			}
@@ -396,7 +396,7 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 				return httpErr(http.StatusConflict, pdDebateNotOpenMsg)
 			}
 			pd.DeclinedPlayerIDs = append(pd.DeclinedPlayerIDs, player.ID)
-			if inErr = saveResolutionData(ctx, q, plan.ID, resData); inErr != nil {
+			if inErr = saveResolutionData(ctx, tx.Q, plan.ID, resData); inErr != nil {
 				return fmt.Errorf("could not save your decision: %w", inErr)
 			}
 			return nil

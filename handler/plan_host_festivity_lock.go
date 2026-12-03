@@ -20,10 +20,9 @@ package handler
 //     rolls back whole;
 //  4. announce only after the commit.
 //
-// Step 4 is the awkward one, because the helpers a route calls (break an asset,
-// take one, post to the log) write a row and announce it in one function.
-// hfRunLocked hands the closure a PlanDeps whose Manager keeps what it is sent
-// (hub.Held) and sends it once the transaction has committed. The log rows those
+// Step 4 is deps.InTx's (tx.go): the helpers a route calls (break an asset, take
+// one, post to the log) write a row and announce it in one function, and the
+// transaction's deps hold every announcement until the commit. The log rows those
 // helpers write are inserted inside the transaction, so a refused request leaves
 // none behind; their broadcasts go out with everything else after the commit.
 //
@@ -66,26 +65,19 @@ type hfTx struct {
 // but the caller's own later steps fail (the route's broadcasts, the roll's stage
 // advance), the festivity is saved and the table learns of it on its next fetch.
 func hfRunLocked(ctx context.Context, deps *PlanDeps, planID int64, fn func(tx *hfTx) error) error {
-	held := deps.Manager.Hold()
-	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
-		locked, err := q.LockPlanForUpdate(ctx, planID)
+	return deps.InTx(ctx, func(tx *PlanDeps) error {
+		locked, err := tx.Q.LockPlanForUpdate(ctx, planID)
 		if err != nil {
 			return fmt.Errorf("lock plan: %w", err)
 		}
 		resData := loadResolutionData(locked.ResolutionData)
 		return fn(&hfTx{
-			deps:    &PlanDeps{Store: deps.WithQ(q), Manager: held.Manager()},
+			deps:    tx,
 			plan:    &locked,
 			resData: resData,
 			state:   resData.EnsureFestivity(),
 		})
 	})
-	if err != nil {
-		held.Discard()
-		return err
-	}
-	held.Release()
-	return nil
 }
 
 // requireResolving refuses a plan that is no longer resolving, on the locked row:

@@ -87,10 +87,9 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 		// payment are one step, so two taps of the button pay once, and "would this break
 		// leave the payer with nothing?" is answered about the assets the break then takes.
 		var game dbgen.Game
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
-			txDeps := &PlanDeps{Store: deps.WithQ(q), Manager: deps.Manager}
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var err error
-			game, err = mwPayBattleCostInTx(ctx, w, r, txDeps, plan, player, war, body.OpponentID,
+			game, err = mwPayBattleCostInTx(ctx, w, r, tx, plan, player, war, body.OpponentID,
 				body.Choice, body.MarginaliaID, body.AssetID1, body.AssetID2, body.Surrender)
 			return err
 		})
@@ -147,7 +146,8 @@ func (e mwPayRefusalError) Error() string { return string(e) }
 // written the HTTP error, so the rollback is not answered a second time.
 var errMwPayResponded = errors.New("pay-battle-cost: response already written")
 
-// mwPayBattleCostInTx is the payment's transaction (deps is on its queries): lock the war,
+// mwPayBattleCostInTx is the payment's transaction (deps is its InTx's: on its queries, with
+// every broadcast held until the commit): lock the war,
 // re-read the turn order, check the caller is next and owes that opponent, refuse a break
 // of their last asset that isn't a surrender, apply the choice, record it and log it, and
 // apply the surrender the payment carries. A refusal

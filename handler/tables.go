@@ -71,14 +71,14 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var game dbgen.Game
 		var player dbgen.Player
 		seat := int16(1)
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			g, gErr := q.CreateGame(ctx, code)
+		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			g, gErr := tx.Q.CreateGame(ctx, code)
 			if gErr != nil {
 				return errors.New("could not create table")
 			}
 			game = g
 
-			p, pErr := q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
+			p, pErr := tx.Q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
 				GameID:        game.ID,
 				DisplayName:   acct.Username,
 				AccountID:     acct.ID,
@@ -89,14 +89,14 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			player = p
 
-			if sErr := q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
+			if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
 				ID: player.ID, SeatOrder: &seat,
 			}); sErr != nil {
 				return errors.New("could not set seat order")
 			}
 			player.SeatOrder = &seat
 
-			if fErr := q.SetFacilitator(ctx, dbgen.SetFacilitatorParams{
+			if fErr := tx.Q.SetFacilitator(ctx, dbgen.SetFacilitatorParams{
 				FacilitatorID: &player.ID,
 				ID:            game.ID,
 			}); fErr != nil {
@@ -104,10 +104,10 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			game.FacilitatorID = &player.ID
 
-			if tErr := db.SeedDefaultToneTopics(ctx, q, game.ID); tErr != nil {
+			if tErr := db.SeedDefaultToneTopics(ctx, tx.Q, game.ID); tErr != nil {
 				return errors.New("could not seed tone topics")
 			}
-			if mcErr := createMainCharacterPeer(ctx, q, manager, game.ID, player); mcErr != nil {
+			if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
 				return errors.New("could not create main character")
 			}
 			return nil
@@ -197,8 +197,8 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		var player dbgen.Player
 		seat := int16(count + 1)
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			p, pErr := q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
+		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			p, pErr := tx.Q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
 				GameID:        game.ID,
 				DisplayName:   acct.Username,
 				AccountID:     acct.ID,
@@ -209,14 +209,14 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			player = p
 
-			if sErr := q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
+			if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
 				ID: player.ID, SeatOrder: &seat,
 			}); sErr != nil {
 				return errors.New("could not set seat order")
 			}
 			player.SeatOrder = &seat
 
-			if mcErr := createMainCharacterPeer(ctx, q, manager, game.ID, player); mcErr != nil {
+			if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
 				return errors.New("could not create main character")
 			}
 			return nil
