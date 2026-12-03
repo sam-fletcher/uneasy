@@ -9,8 +9,9 @@
   control-leverage and keep-or-change windows on the target plan's roll, a different step.
 
   Who acts is `planActors(...).deciderID`, the one resolver every panel uses. For a demand
-  that is always the demander: no demand can be drafted on another demand, so no stand-in
-  exists here, and the server (requirePreRollOpen) admits only the preparer. Everyone else
+  that is always the demander. Ruled: a perform-steps stand-in holds the post-roll steps only
+  (the pre-roll stays with the preparer), and the server (requirePreRollOpen) admits only the
+  preparer; also, no demand can be drafted on another demand, so no stand-in exists here. Everyone else
   sees the step as a grey copy of the demander's screen (PlanPanel draws it with
   `currentPlayerID` = the demander), so the form's words are the demander's.
 -->
