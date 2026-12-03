@@ -185,6 +185,18 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
+		// The face is committed. Everything from here on owes the table what the commit
+		// did, whether or not this client is still connected: a phone that backgrounds
+		// just after the last face cancels the request's context, and a placement that
+		// then failed its first read would leave a completed reveal, a plan with no row
+		// and nobody left to submit. So it runs on a context that outlives the request
+		// (as plan_announce.go does for its flush), and on a request carrying it, for the
+		// focus pass.
+		if afterDelayFaceCommitHook != nil {
+			afterDelayFaceCommitHook()
+		}
+		r = r.WithContext(context.WithoutCancel(ctx))
+		ctx = r.Context()
 		res.after.run(ctx, deps)
 		if !res.finalized {
 			// This submitter drops out of await_delay_reveal's pending-submitters acting
@@ -220,6 +232,10 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		})
 	}
 }
+
+// afterDelayFaceCommitHook, when set (by a test only), runs between a delay face's commit and
+// the work that follows it, so a test can cancel the request's context at exactly that moment.
+var afterDelayFaceCommitHook func()
 
 // delayFaceResult is what a committed delay-reveal face leaves for the response and
 // the announcements.

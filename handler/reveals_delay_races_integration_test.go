@@ -5,6 +5,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -337,6 +338,34 @@ func TestDelayReveal_HalfSubmittedBeforeDeploy_FinishesNormally(t *testing.T) {
 			require.Equalf(t, http.StatusOK, code, "the second face: %v", body)
 			assert.Equal(t, true, body["is_complete"])
 			assertLandedOnce(t, h, 0, s, 3) // ceil((4+2)/2)
+		})
+	}
+}
+
+// The client that sends the last face can drop the moment the face commits (a phone
+// backgrounding cancels the request's context). The plan must still land: the placement,
+// the focus pass and the announcements after the commit do not depend on that client being
+// there, or the reveal would be complete with the plan on no row and nobody left to submit.
+func TestDelayReveal_ClientGoneAfterCommit_PlanStillLands(t *testing.T) {
+	for _, c := range delayCases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			s := newDelayScene(t, h, c)
+			code, body := h.post(s.prepIdx, revealSubmitPath(s.revealID), map[string]any{"face": 2})
+			require.Equalf(t, http.StatusOK, code, "first face: %v", body)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			afterDelayFaceCommitHook = cancel
+			t.Cleanup(func() { afterDelayFaceCommitHook = nil })
+
+			req := httptest.NewRequest("POST", revealSubmitPath(s.revealID), strings.NewReader(`{"face": 2}`)).WithContext(ctx)
+			req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[s.otherIdx]})
+			req.Header.Set("Content-Type", "application/json")
+			h.router.ServeHTTP(httptest.NewRecorder(), req)
+			require.Error(t, ctx.Err(), "the client's context was cancelled after the commit")
+
+			assertLandedOnce(t, h, 0, s, 2)
 		})
 	}
 }
