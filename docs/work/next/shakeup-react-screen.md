@@ -34,7 +34,13 @@ spend", and the canvas page `r21` has the boards: rows 13–15, `R21-130` to `R2
 - **The spender's THE EXTRA COST** is a line from 0 to her remaining tokens, evenly spaced, with her
   pips over the numbers she'd pay and the cost in the large white figure. "Pay n more" and "Abandon"
   sit centred under it. The orange "raised cost" notice goes; the red forced-abandon notice stays.
-- **Watchers** see the grey copy of the first waiting player's screen, with picks hidden.
+- **After picking, a reactor keeps their own live screen** until the round resolves (`R21-155`).
+  The main button becomes the Prologue closing's green "Ready ✓ (tap to undo)" (`ClosingStage.svelte`,
+  `.done-btn.active`); −/+ are shut until it's tapped; a line under it says what you picked; your
+  move stays on the line and your held pips keep their rings. Tapping it withdraws the pick and
+  reopens the controls.
+- **Watchers** (the spender, and anyone without tokens) see the grey copy of the first waiting
+  player's screen, with picks hidden.
 - **The line gets a one-sentence text equivalent** for screen readers, e.g. "Cost 1 extra. Your
   move lowers it to 0 and counteracts up to 1 raise. carol can pay up to 2."
 
@@ -51,7 +57,7 @@ Lands with `shakeup-sealed-rounds` (see there). An open spend shows round 1 with
 
 ## Done when
 
-- The reaction screen matches `R21-150` (round 1), `R21-151` (round 2) and `R21-152` (a counteract against lowers),
+- The reaction screen matches `R21-150` (round 1), `R21-151` (round 2), `R21-152` (a counteract against lowers) and `R21-155` (picked, waiting),
   and the pay screen matches `R21-153`. Shown at 375px with before-and-after screenshots, for a
   reactor, a watcher and the spender.
 - Every button label fits one line in a 343px body.

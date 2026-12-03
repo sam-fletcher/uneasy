@@ -17,6 +17,8 @@ principle 5 (hidden from players: Secret text, and a choice that hasn't taken ef
 - **Who pays:** only the tokens that took effect are spent, split evenly across a side. Any
   remainder goes to whoever committed most, then has the most pips, then ranks highest in the act.
 - **The screens:** see `next/shakeup-react-screen.md`.
+- **After picking** (caught in the coordinator's review): a reactor keeps their own live screen,
+  with the Prologue's green "Ready ✓ (tap to undo)", until the round resolves.
 
 ## Items
 
@@ -24,6 +26,8 @@ principle 5 (hidden from players: Secret text, and a choice that hasn't taken ef
   They merge together.
 - The owner answered the two edge cases found while writing the server item (lowers past 0, and
   a counteract meeting a counteract), so no question file is added.
+- Added `questions/ready-button-one-look.md`: should the dice roll's grey "Unready" match the
+  green button chosen here?
 - No tracker question was answered by this board, so none is deleted. The brief came from the
   coordinator, not from a question file.
 

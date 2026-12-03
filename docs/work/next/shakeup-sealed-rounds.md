@@ -51,7 +51,9 @@ round trip and a defender can't commit early (lowering is refused at the cost fl
   (`POST /tables/{id}/shake-up/pick` in `cmd/server/main.go`). Keep the existing shape: one
   transaction under `LockShakeUpSpend` (`FOR NO KEY UPDATE`, never the games row), re-read the
   open state and pools inside it, announce through `deps.InTx`'s manager. The last pick resolves
-  the round in the same transaction. `shakeUpGateClosed`, `ShakeUpCommit`'s waiting check and
+  the round in the same transaction. A player who has picked may withdraw it (and pick again) until
+  the round resolves: a withdraw route, or a pick that replaces the last; the last pick in
+  resolves the round, so there's nothing left to withdraw. `shakeUpGateClosed`, `ShakeUpCommit`'s waiting check and
   `computeShakeUpWaitees` (`handler/wait_state.go`) count picks for the current round.
 - `handler/shake_up.go` `GetShakeUp`: another player's pick in the open round is only "has
   picked", never its contents (hidden-information rule: a choice that hasn't taken effect may stay
@@ -83,6 +85,6 @@ the screen's PR based on this branch), since this removes the routes the current
   pips: 1, 2, 1, the 2 from the higher-ranked of the tied pair).
 - Integration tests in `handler/shake_up_reaction_gate_integration_test.go` and the log tests
   drive a two-round spend end to end. Another player's open pick never reaches a non-picker in
-  `GetShakeUp` or on the socket. Two picks racing for the last slot resolve the round once.
+  `GetShakeUp` or on the socket. Two picks racing for the last slot resolve the round once. A withdrawn pick puts the player back in the who-line, and a withdraw after the round resolved is refused.
 - `handler/shake_up_log_coverage_test.go` passes with the new posts.
 - Model: Sonnet or above. The brief leaves the lock and transaction shape to the session.
