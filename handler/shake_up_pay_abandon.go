@@ -8,9 +8,13 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -202,10 +206,36 @@ func shakeUpAnnounceClause(ctx context.Context, q *dbgen.Queries, spend dbgen.Sh
 	return clause
 }
 
+// shakeUpGateClosedMsg is what adjust and pass answer (409) once the reaction gate has
+// closed. Owner ruling 2026-12-03 (RULINGS, Shake-Up): once every other token-holder has
+// passed, the cost is fixed; only the spender's pay-or-abandon is left.
+const shakeUpGateClosedMsg = "the reaction window has closed: the cost is fixed now"
+
+// lockOpenShakeUpSpend takes the spend's row lock (held until the transaction ends) and
+// returns the spend as it now stands, refusing one that is not open in this game. Adjust,
+// pass and commit all start here, so each decides from the row under the lock and a pair of
+// them landing together run one after the other. q must be on the transaction.
+func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID int64) (dbgen.ShakeUpSpend, error) {
+	spend, err := q.LockShakeUpSpend(ctx, spendID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbgen.ShakeUpSpend{}, httpErr(http.StatusNotFound, "spend not found")
+	}
+	if err != nil {
+		return dbgen.ShakeUpSpend{}, fmt.Errorf("lock spend: %w", err)
+	}
+	if spend.GameID != gameID || spend.CommittedAt.Valid || spend.AbandonedAt.Valid {
+		return dbgen.ShakeUpSpend{}, httpErr(http.StatusConflict, "spend is not open in this table")
+	}
+	return spend, nil
+}
+
 // ShakeUpAdjust handles POST /api/tables/{id}/shake-up/adjust.
 //
-// Body: {"spend_id", "adjustment": ±1}. Anyone with tokens may bid; each
-// adjustment costs the bidder 1 token, deducted at insert.
+// Body: {"spend_id", "adjustment": ±1}. Anyone with tokens may bid while the reaction gate
+// is open; each adjustment costs the bidder 1 token, deducted at insert. Once the gate has
+// closed (every other token-holder has passed) the cost is fixed and this is a 409. The
+// whole decision is one transaction under the spend's row lock, the same lock the commit
+// takes, so a late adjust and a Pay can't both succeed.
 func ShakeUpAdjust(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -225,65 +255,86 @@ func ShakeUpAdjust(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		spend, err := s.Q.GetShakeUpSpend(ctx, body.SpendID)
-		if err != nil {
-			respondErr(w, http.StatusNotFound, "spend not found")
-			return
-		}
-		if spend.GameID != gameID || spend.CommittedAt.Valid || spend.AbandonedAt.Valid {
-			respondErr(w, http.StatusConflict, "spend is not open in this table")
-			return
-		}
-		if spend.PlayerID == player.ID {
-			respondErr(w, http.StatusForbidden, "the spender cannot adjust their own spend")
-			return
-		}
-		if player.ShakeUpTokens < 1 {
-			respondErr(w, http.StatusConflict, "you have no tokens to adjust with")
-			return
-		}
-		// ADR-008 §1: the running cost has a hard floor of 1 — a −1 adjustment
-		// while the cost already sits at 1 would drop it below that floor, so
-		// it's rejected server-side (the UI mirrors this by disabling the
-		// reduce button at that point, aria-disabled with the reason shown).
-		if body.Adjustment == -1 {
-			adjTotal, sErr := s.Q.SumAdjustmentsForSpend(ctx, spend.ID)
-			if sErr != nil {
-				respondInternalErr(w, r, "could not total adjustments", sErr)
-				return
-			}
-			runningCost := spend.BaseCost + adjTotal
-			if runningCost <= 1 {
-				respondErr(w, http.StatusConflict, "the cost can't go below 1 token")
-				return
-			}
-		}
-		_, err = s.Q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
-			ID: player.ID, ShakeUpTokens: 1,
+		var adj dbgen.ShakeUpCostAdjustment
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var inErr error
+			adj, inErr = shakeUpAdjustInTx(ctx, tx, gameID, player.ID, body.SpendID, body.Adjustment)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not deduct token", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		adj, err := s.Q.CreateShakeUpAdjustment(ctx, dbgen.CreateShakeUpAdjustmentParams{
-			SpendID: spend.ID, PlayerID: player.ID, Adjustment: body.Adjustment,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not record adjustment", err)
-			return
-		}
-		// A cost change reopens the reaction window for everyone (ruling 5) —
-		// clear every existing pass so the commit gate re-checks from scratch.
-		if err = s.Q.DeletePassesForSpend(ctx, spend.ID); err != nil {
-			respondInternalErr(w, r, "could not reset passes", err)
-			return
-		}
-		broadcastEvent(manager, gameID, model.EventShakeUpAdjusted, model.ShakeUpAdjustedPayload{
-			SpendID: spend.ID, PlayerID: player.ID, Adjustment: body.Adjustment, AdjustmentID: adj.ID,
-		})
-		EmitShakeUpAdjusted(ctx, s.Q, manager, gameID, spend, player.ID, body.Adjustment)
 		respond(w, http.StatusOK, map[string]any{"adjustment": adj})
 	}
+}
+
+// shakeUpAdjustInTx is adjust's transaction (tx is on it): lock the spend, check on the row
+// as it now stands that the gate is still open, then burn the token, record the adjustment
+// and clear every pass. A refusal comes back as an *httpError, which rolls back; the events
+// wait for the commit.
+func shakeUpAdjustInTx(
+	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64, adjustment int16,
+) (dbgen.ShakeUpCostAdjustment, error) {
+	q := tx.Q
+	none := dbgen.ShakeUpCostAdjustment{}
+	spend, err := lockOpenShakeUpSpend(ctx, q, gameID, spendID)
+	if err != nil {
+		return none, err
+	}
+	if spend.PlayerID == playerID {
+		return none, httpErr(http.StatusForbidden, "the spender cannot adjust their own spend")
+	}
+	// The pool as it stands under the lock, not the copy parseGamePlayer read: two
+	// adjusts by one player at once each see what the other left.
+	tokens, err := q.GetShakeUpTokens(ctx, playerID)
+	if err != nil {
+		return none, fmt.Errorf("load tokens: %w", err)
+	}
+	if tokens < 1 {
+		return none, httpErr(http.StatusConflict, "you have no tokens to adjust with")
+	}
+	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
+	if err != nil {
+		return none, fmt.Errorf("check reactors: %w", err)
+	}
+	if shakeUpGateClosed(pending) {
+		return none, httpErr(http.StatusConflict, shakeUpGateClosedMsg)
+	}
+	// ADR-008 §1: the running cost has a hard floor of 1 — a −1 adjustment
+	// while the cost already sits at 1 would drop it below that floor, so
+	// it's rejected server-side (the UI mirrors this by disabling the
+	// reduce button at that point, aria-disabled with the reason shown).
+	if adjustment == -1 {
+		adjTotal, sErr := q.SumAdjustmentsForSpend(ctx, spend.ID)
+		if sErr != nil {
+			return none, fmt.Errorf("total adjustments: %w", sErr)
+		}
+		if spend.BaseCost+adjTotal <= 1 {
+			return none, httpErr(http.StatusConflict, "the cost can't go below 1 token")
+		}
+	}
+	if _, err = q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
+		ID: playerID, ShakeUpTokens: 1,
+	}); err != nil {
+		return none, fmt.Errorf("deduct token: %w", err)
+	}
+	adj, err := q.CreateShakeUpAdjustment(ctx, dbgen.CreateShakeUpAdjustmentParams{
+		SpendID: spend.ID, PlayerID: playerID, Adjustment: adjustment,
+	})
+	if err != nil {
+		return none, fmt.Errorf("record adjustment: %w", err)
+	}
+	// A cost change reopens the reaction window for everyone (ruling 5) —
+	// clear every existing pass so the commit gate re-checks from scratch.
+	if err = q.DeletePassesForSpend(ctx, spend.ID); err != nil {
+		return none, fmt.Errorf("reset passes: %w", err)
+	}
+	broadcastEvent(tx.Manager, gameID, model.EventShakeUpAdjusted, model.ShakeUpAdjustedPayload{
+		SpendID: spend.ID, PlayerID: playerID, Adjustment: adjustment, AdjustmentID: adj.ID,
+	})
+	EmitShakeUpAdjusted(ctx, q, tx.Manager, gameID, spend, playerID, adjustment)
+	return adj, nil
 }
 
 // ShakeUpPass handles POST /api/tables/{id}/shake-up/pass.
@@ -291,8 +342,9 @@ func ShakeUpAdjust(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // Body: {"spend_id"}. Records that the caller has reviewed the open spend and
 // declines to adjust it further ("lets it stand") — one of the two ways
 // (adjust or pass) a reactor can clear themselves from the commit gate
-// (ruling 5). Idempotent: passing again on a spend you already passed on is a
-// no-op success, not an error.
+// (ruling 5). Passing again while the gate is open is a no-op success. Once the
+// gate has closed the cost is fixed and every pass, a repeat included, is a 409.
+// One transaction under the spend's row lock, as adjust.
 func ShakeUpPass(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -307,48 +359,63 @@ func ShakeUpPass(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		spend, err := s.Q.GetShakeUpSpend(ctx, body.SpendID)
-		if err != nil {
-			respondErr(w, http.StatusNotFound, "spend not found")
-			return
-		}
-		if spend.GameID != gameID || spend.CommittedAt.Valid || spend.AbandonedAt.Valid {
-			respondErr(w, http.StatusConflict, "spend is not open in this table")
-			return
-		}
-		if spend.PlayerID == player.ID {
-			respondErr(w, http.StatusForbidden, "the spender cannot pass on their own spend")
-			return
-		}
-
-		existing, err := s.Q.ListPassesForSpend(ctx, spend.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not check existing passes", err)
-			return
-		}
-		alreadyPassed := false
-		for _, p := range existing {
-			if p.PlayerID == player.ID {
-				alreadyPassed = true
-				break
-			}
-		}
-
-		pass, err := s.Q.CreateShakeUpPass(ctx, dbgen.CreateShakeUpPassParams{
-			SpendID: spend.ID, PlayerID: player.ID,
+		var pass dbgen.ShakeUpSpendPass
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var inErr error
+			pass, inErr = shakeUpPassInTx(ctx, tx, gameID, player.ID, body.SpendID)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not record pass", err)
+			respondHTTPErr(w, r, err)
 			return
-		}
-		if !alreadyPassed {
-			broadcastEvent(manager, gameID, model.EventShakeUpPassed, model.ShakeUpPassedPayload{
-				SpendID: spend.ID, PlayerID: player.ID,
-			})
-			EmitShakeUpPassed(ctx, s.Q, manager, gameID, spend, player.ID)
 		}
 		respond(w, http.StatusOK, map[string]any{"pass": pass})
 	}
+}
+
+// shakeUpPassInTx is pass's transaction (tx is on it): lock the spend, check the gate is
+// still open on the row as it now stands, record the pass. The announcements wait for the
+// commit.
+func shakeUpPassInTx(
+	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64,
+) (dbgen.ShakeUpSpendPass, error) {
+	q := tx.Q
+	none := dbgen.ShakeUpSpendPass{}
+	spend, err := lockOpenShakeUpSpend(ctx, q, gameID, spendID)
+	if err != nil {
+		return none, err
+	}
+	if spend.PlayerID == playerID {
+		return none, httpErr(http.StatusForbidden, "the spender cannot pass on their own spend")
+	}
+	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
+	if err != nil {
+		return none, fmt.Errorf("check reactors: %w", err)
+	}
+	if shakeUpGateClosed(pending) {
+		return none, httpErr(http.StatusConflict, shakeUpGateClosedMsg)
+	}
+
+	existing, err := q.ListPassesForSpend(ctx, spend.ID)
+	if err != nil {
+		return none, fmt.Errorf("check existing passes: %w", err)
+	}
+	alreadyPassed := slices.ContainsFunc(existing, func(p dbgen.ShakeUpSpendPass) bool {
+		return p.PlayerID == playerID
+	})
+	pass, err := q.CreateShakeUpPass(ctx, dbgen.CreateShakeUpPassParams{
+		SpendID: spend.ID, PlayerID: playerID,
+	})
+	if err != nil {
+		return none, fmt.Errorf("record pass: %w", err)
+	}
+	if !alreadyPassed {
+		broadcastEvent(tx.Manager, gameID, model.EventShakeUpPassed, model.ShakeUpPassedPayload{
+			SpendID: spend.ID, PlayerID: playerID,
+		})
+		EmitShakeUpPassed(ctx, q, tx.Manager, gameID, spend, playerID)
+	}
+	return pass, nil
 }
 
 // ShakeUpCommit handles POST /api/tables/{id}/shake-up/commit.
@@ -362,6 +429,9 @@ func ShakeUpPass(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // a "pay" that the spender can't actually afford is rejected (409), never
 // capped. Every committed or adjuster token stays burned either way (no
 // refunds). Advances the category if everyone is now at zero tokens.
+//
+// One transaction under the spend's row lock, the lock adjust and pass take: the gate check
+// and the payment are read and written under it, so a late adjust can't land between them.
 func ShakeUpCommit(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -377,101 +447,117 @@ func ShakeUpCommit(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		spend, err := s.Q.GetShakeUpSpend(ctx, body.SpendID)
+		var res shakeUpCommitResult
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var inErr error
+			res, inErr = shakeUpCommitInTx(ctx, tx, gameID, player.ID, body.SpendID, body.Intent)
+			return inErr
+		})
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "spend not found")
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if spend.GameID != gameID || spend.CommittedAt.Valid || spend.AbandonedAt.Valid {
-			respondErr(w, http.StatusConflict, "spend is not open in this table")
-			return
-		}
-		if spend.PlayerID != player.ID {
-			respondErr(w, http.StatusForbidden, "only the spender can commit")
-			return
-		}
-
-		// The spender cannot rush the commit (ruling 5): every other player who
-		// still holds a token must react — adjust or explicitly pass — first.
-		pending, err := shakeUpPendingReactors(ctx, s.Q, gameID, spend)
-		if err != nil {
-			respondInternalErr(w, r, "could not check reactors", err)
-			return
-		}
-		if len(pending) > 0 {
-			names := make([]string, len(pending))
-			for i, pid := range pending {
-				// Plain: this names players in an HTTP error string, not a log body.
-				names[i] = playerPlainName(ctx, s.Q, pid)
-			}
-			respondErr(w, http.StatusConflict,
-				fmt.Sprintf("waiting on %s to react", strings.Join(names, ", ")))
-			return
-		}
-
-		adjTotal, err := s.Q.SumAdjustmentsForSpend(ctx, spend.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not total adjustments", err)
-			return
-		}
-		// The adjust-time floor guard (§1) keeps base_cost + adjTotal ≥ 1
-		// always, and base_cost is always 1, so extra == adjTotal is always
-		// ≥ 0 here — never a refund.
-		extra := adjTotal
-		finalCost := spend.BaseCost + extra
-		outcome := "committed"
-		forced := false
-
-		switch {
-		case extra == 0:
-			// Cost unchanged (or net-lowered back to the floor): the purchase
-			// completes automatically, exactly as before. The chooser may not
-			// back out.
-			if err = shakeUpCommitAndApply(ctx, s.Q, manager, gameID, &spend, finalCost); err != nil {
-				respondErr(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		case body.Intent == "pay":
-			if player.ShakeUpTokens < extra {
-				respondErr(w, http.StatusConflict, fmt.Sprintf(
-					"you cannot afford the raised cost (need %d more token(s), you have %d) — you must abandon",
-					extra, player.ShakeUpTokens))
-				return
-			}
-			if _, err = s.Q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
-				ID: player.ID, ShakeUpTokens: extra,
-			}); err != nil {
-				respondInternalErr(w, r, "could not deduct raised cost", err)
-				return
-			}
-			if err = shakeUpCommitAndApply(ctx, s.Q, manager, gameID, &spend, finalCost); err != nil {
-				respondErr(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		case body.Intent == "abandon":
-			outcome = "abandoned"
-			forced = player.ShakeUpTokens < extra
-			if err = shakeUpAbandonAndLog(ctx, s.Q, manager, gameID, &spend, finalCost, forced); err != nil {
-				respondErr(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		default:
-			respondErr(w, http.StatusBadRequest,
-				`the cost was raised — intent must be "pay" or "abandon"`)
-			return
-		}
-
-		// Maybe advance the category. The announce consumed the spender's turn
-		// whether the spend committed or was abandoned (ADR-008).
-		if err = maybeAdvanceShakeUpCategory(ctx, s.Q, manager, gameID); err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-
 		respond(w, http.StatusOK, map[string]any{
-			"spend_id": spend.ID, "final_cost": finalCost, "outcome": outcome, "forced": forced,
+			"spend_id": res.spendID, "final_cost": res.finalCost, "outcome": res.outcome, "forced": res.forced,
 		})
 	}
+}
+
+// shakeUpCommitResult is what a committed (or abandoned) spend leaves for the response.
+type shakeUpCommitResult struct {
+	spendID   int64
+	finalCost int16
+	outcome   string
+	forced    bool
+}
+
+// shakeUpCommitInTx is commit's transaction (tx is on it). A refusal comes back as an
+// *httpError and rolls back, so a payment that was charged and then failed to apply never
+// stands.
+func shakeUpCommitInTx(
+	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64, intent string,
+) (shakeUpCommitResult, error) {
+	q := tx.Q
+	none := shakeUpCommitResult{}
+	spend, err := lockOpenShakeUpSpend(ctx, q, gameID, spendID)
+	if err != nil {
+		return none, err
+	}
+	if spend.PlayerID != playerID {
+		return none, httpErr(http.StatusForbidden, "only the spender can commit")
+	}
+
+	// The spender cannot rush the commit (ruling 5): every other player who
+	// still holds a token must react — adjust or explicitly pass — first.
+	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
+	if err != nil {
+		return none, fmt.Errorf("check reactors: %w", err)
+	}
+	if !shakeUpGateClosed(pending) {
+		names := make([]string, len(pending))
+		for i, pid := range pending {
+			// Plain: this names players in an HTTP error string, not a log body.
+			names[i] = playerPlainName(ctx, q, pid)
+		}
+		return none, httpErr(http.StatusConflict,
+			fmt.Sprintf("waiting on %s to react", strings.Join(names, ", ")))
+	}
+
+	adjTotal, err := q.SumAdjustmentsForSpend(ctx, spend.ID)
+	if err != nil {
+		return none, fmt.Errorf("total adjustments: %w", err)
+	}
+	// The adjust-time floor guard (§1) keeps base_cost + adjTotal ≥ 1
+	// always, and base_cost is always 1, so extra == adjTotal is always
+	// ≥ 0 here — never a refund.
+	extra := adjTotal
+	finalCost := spend.BaseCost + extra
+	res := shakeUpCommitResult{spendID: spend.ID, finalCost: finalCost, outcome: "committed"}
+	// The pool as it stands under the lock.
+	tokens, err := q.GetShakeUpTokens(ctx, playerID)
+	if err != nil {
+		return none, fmt.Errorf("load tokens: %w", err)
+	}
+
+	switch {
+	case extra == 0:
+		// Cost unchanged (or net-lowered back to the floor): the purchase
+		// completes automatically, exactly as before. The chooser may not
+		// back out.
+		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost); err != nil {
+			return none, err
+		}
+	case intent == "pay":
+		if tokens < extra {
+			return none, httpErr(http.StatusConflict, fmt.Sprintf(
+				"you cannot afford the raised cost (need %d more token(s), you have %d) — you must abandon",
+				extra, tokens))
+		}
+		if _, err = q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
+			ID: playerID, ShakeUpTokens: extra,
+		}); err != nil {
+			return none, fmt.Errorf("deduct raised cost: %w", err)
+		}
+		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost); err != nil {
+			return none, err
+		}
+	case intent == "abandon":
+		res.outcome = "abandoned"
+		res.forced = tokens < extra
+		if err = shakeUpAbandonAndLog(ctx, q, tx.Manager, gameID, &spend, finalCost, res.forced); err != nil {
+			return none, err
+		}
+	default:
+		return none, httpErr(http.StatusBadRequest,
+			`the cost was raised — intent must be "pay" or "abandon"`)
+	}
+
+	// Maybe advance the category. The announce consumed the spender's turn
+	// whether the spend committed or was abandoned (ADR-008).
+	if err = maybeAdvanceShakeUpCategory(ctx, q, tx.Manager, gameID); err != nil {
+		return none, err
+	}
+	return res, nil
 }
 
 // shakeUpCommitAndApply locks in finalCost, applies the mechanical effect (which
@@ -558,6 +644,12 @@ func currentShakeUpActor(ctx context.Context, q *dbgen.Queries, gameID int64, ca
 	}
 	return gamepkg.NextShakeUpActor(order, hasTokens, lastActor), nil
 }
+
+// shakeUpGateClosed is the one answer to "has the reaction gate closed?": every other
+// token-holder has passed, so nobody is pending. The commit refuses while it is false;
+// adjust and pass refuse once it is true (owner, 2026-12-03). The waitees and the snapshot's
+// commit_ready read it too, so none of them can disagree.
+func shakeUpGateClosed(pending []int64) bool { return len(pending) == 0 }
 
 // shakeUpPendingReactors returns the ids of every player other than the
 // spender who still holds ≥1 token and has not yet passed on this spend

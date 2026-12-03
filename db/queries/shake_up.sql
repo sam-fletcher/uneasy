@@ -36,6 +36,19 @@ RETURNING *;
 -- name: GetShakeUpSpend :one
 SELECT * FROM shake_up_spends WHERE id = $1;
 
+-- name: LockShakeUpSpend :one
+-- Reads the spend under its row lock, held until the transaction ends. Adjust, pass and
+-- commit each take this first and decide from the row it returns, so a late adjust and a
+-- Pay (or an adjust and the last pass) run one after the other and the second sees what
+-- the first committed: whether the reaction gate has closed is read here, never from a copy
+-- taken before.
+--
+-- FOR NO KEY UPDATE, not FOR UPDATE: the adjustment and pass inserts reference the spend and
+-- take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
+-- NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
+-- with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
+SELECT * FROM shake_up_spends WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: GetOpenShakeUpSpend :one
 SELECT * FROM shake_up_spends
 WHERE game_id = $1 AND committed_at IS NULL AND abandoned_at IS NULL

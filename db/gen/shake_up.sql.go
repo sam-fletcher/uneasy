@@ -378,6 +378,44 @@ func (q *Queries) ListShakeUpTokensByGame(ctx context.Context, gameID int64) ([]
 	return items, nil
 }
 
+const lockShakeUpSpend = `-- name: LockShakeUpSpend :one
+SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at FROM shake_up_spends WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Reads the spend under its row lock, held until the transaction ends. Adjust, pass and
+// commit each take this first and decide from the row it returns, so a late adjust and a
+// Pay (or an adjust and the last pass) run one after the other and the second sees what
+// the first committed: whether the reaction gate has closed is read here, never from a copy
+// taken before.
+//
+// FOR NO KEY UPDATE, not FOR UPDATE: the adjustment and pass inserts reference the spend and
+// take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
+// NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
+// with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
+func (q *Queries) LockShakeUpSpend(ctx context.Context, id int64) (ShakeUpSpend, error) {
+	row := q.db.QueryRow(ctx, lockShakeUpSpend, id)
+	var i ShakeUpSpend
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.PlayerID,
+		&i.Category,
+		&i.OptionKey,
+		&i.TargetAssetID,
+		&i.TargetPlayerID,
+		&i.BaseCost,
+		&i.FinalCost,
+		&i.CommittedAt,
+		&i.Applied,
+		&i.CreatedAt,
+		&i.TargetMarginaliaID,
+		&i.TargetTitleID,
+		&i.TitleFlavor,
+		&i.AbandonedAt,
+	)
+	return i, err
+}
+
 const setShakeUpStep = `-- name: SetShakeUpStep :exec
 
 
