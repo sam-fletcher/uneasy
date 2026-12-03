@@ -15,7 +15,10 @@ UPDATE players SET shake_up_tokens = shake_up_tokens + $2 WHERE id = $1
 RETURNING shake_up_tokens;
 
 -- name: SubShakeUpTokens :one
-UPDATE players SET shake_up_tokens = shake_up_tokens - $2 WHERE id = $1
+-- Never takes a pool below zero: with fewer than $2 tokens held no row matches and the call
+-- fails with no rows, so "tokens are never negative" is the query's guarantee, not just what its
+-- callers happen to check first.
+UPDATE players SET shake_up_tokens = shake_up_tokens - $2 WHERE id = $1 AND shake_up_tokens >= $2
 RETURNING shake_up_tokens;
 
 -- name: GetShakeUpTokens :one
@@ -37,13 +40,13 @@ RETURNING *;
 SELECT * FROM shake_up_spends WHERE id = $1;
 
 -- name: LockShakeUpSpend :one
--- Reads the spend under its row lock, held until the transaction ends. Adjust, pass and
--- commit each take this first and decide from the row it returns, so a late adjust and a
--- Pay (or an adjust and the last pass) run one after the other and the second sees what
+-- Reads the spend under its row lock, held until the transaction ends. Pick, withdraw and
+-- commit each take this first and decide from the row it returns, so a late pick and a
+-- Pay (or the last two picks) run one after the other and the second sees what
 -- the first committed: whether the reaction gate has closed is read here, never from a copy
 -- taken before.
 --
--- FOR NO KEY UPDATE, not FOR UPDATE: the adjustment and pass inserts reference the spend and
+-- FOR NO KEY UPDATE, not FOR UPDATE: the pick and round inserts reference the spend and
 -- take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
 -- NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
 -- with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
@@ -77,30 +80,42 @@ WHERE game_id = $1 AND category = $2
 ORDER BY COALESCE(committed_at, abandoned_at) DESC, id DESC
 LIMIT 1;
 
--- ── shake_up_cost_adjustments ────────────────────────────────────────────────
+-- name: OpenShakeUpRound :exec
+-- A resolved round opened another: the cost the next round starts from is where this one ended.
+UPDATE shake_up_spends SET round = round + 1, extra = $2 WHERE id = $1;
 
--- name: CreateShakeUpAdjustment :one
-INSERT INTO shake_up_cost_adjustments (spend_id, player_id, adjustment)
-VALUES ($1, $2, $3)
+-- name: SetShakeUpSpendExtra :exec
+-- The last round resolved and the window closed: the extra the spender pays is where it ended.
+UPDATE shake_up_spends SET extra = $2 WHERE id = $1;
+
+-- ── shake_up_picks ───────────────────────────────────────────────────────────
+-- A pick is sealed until its round resolves: only the picker's own request may read the
+-- contents of the open round (ListPicksForRound is for the resolution and the picker's own
+-- view; the snapshot masks everyone else's).
+
+-- name: CreateShakeUpPick :one
+INSERT INTO shake_up_picks (spend_id, round, player_id, move)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
--- name: ListAdjustmentsForSpend :many
-SELECT * FROM shake_up_cost_adjustments WHERE spend_id = $1 ORDER BY created_at;
+-- name: ListPicksForRound :many
+SELECT * FROM shake_up_picks WHERE spend_id = $1 AND round = $2 ORDER BY created_at, id;
 
--- name: SumAdjustmentsForSpend :one
-SELECT COALESCE(SUM(adjustment), 0)::SMALLINT AS total
-FROM shake_up_cost_adjustments WHERE spend_id = $1;
+-- name: ListPicksForSpend :many
+SELECT * FROM shake_up_picks WHERE spend_id = $1 ORDER BY round, created_at, id;
 
--- ── shake_up_spend_passes ────────────────────────────────────────────────────
+-- name: DeleteShakeUpPick :execrows
+DELETE FROM shake_up_picks WHERE spend_id = $1 AND round = $2 AND player_id = $3;
 
--- name: CreateShakeUpPass :one
-INSERT INTO shake_up_spend_passes (spend_id, player_id)
-VALUES ($1, $2)
-ON CONFLICT (spend_id, player_id) DO UPDATE SET spend_id = EXCLUDED.spend_id
+-- name: SetShakeUpPickSpent :exec
+UPDATE shake_up_picks SET spent = $2 WHERE id = $1;
+
+-- ── shake_up_rounds ──────────────────────────────────────────────────────────
+
+-- name: CreateShakeUpRound :one
+INSERT INTO shake_up_rounds (spend_id, round, start_extra, end_extra)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
--- name: ListPassesForSpend :many
-SELECT * FROM shake_up_spend_passes WHERE spend_id = $1 ORDER BY created_at;
-
--- name: DeletePassesForSpend :exec
-DELETE FROM shake_up_spend_passes WHERE spend_id = $1;
+-- name: ListRoundsForSpend :many
+SELECT * FROM shake_up_rounds WHERE spend_id = $1 ORDER BY round;

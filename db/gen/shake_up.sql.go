@@ -61,55 +61,73 @@ func (q *Queries) CommitShakeUpSpend(ctx context.Context, arg CommitShakeUpSpend
 	return err
 }
 
-const createShakeUpAdjustment = `-- name: CreateShakeUpAdjustment :one
+const createShakeUpPick = `-- name: CreateShakeUpPick :one
 
-INSERT INTO shake_up_cost_adjustments (spend_id, player_id, adjustment)
-VALUES ($1, $2, $3)
-RETURNING id, spend_id, player_id, adjustment, created_at
+INSERT INTO shake_up_picks (spend_id, round, player_id, move)
+VALUES ($1, $2, $3, $4)
+RETURNING id, spend_id, round, player_id, move, spent, created_at
 `
 
-type CreateShakeUpAdjustmentParams struct {
-	SpendID    int64 `db:"spend_id" json:"spend_id"`
-	PlayerID   int64 `db:"player_id" json:"player_id"`
-	Adjustment int16 `db:"adjustment" json:"adjustment"`
+type CreateShakeUpPickParams struct {
+	SpendID  int64 `db:"spend_id" json:"spend_id"`
+	Round    int16 `db:"round" json:"round"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+	Move     int16 `db:"move" json:"move"`
 }
 
-// ── shake_up_cost_adjustments ────────────────────────────────────────────────
-func (q *Queries) CreateShakeUpAdjustment(ctx context.Context, arg CreateShakeUpAdjustmentParams) (ShakeUpCostAdjustment, error) {
-	row := q.db.QueryRow(ctx, createShakeUpAdjustment, arg.SpendID, arg.PlayerID, arg.Adjustment)
-	var i ShakeUpCostAdjustment
+// ── shake_up_picks ───────────────────────────────────────────────────────────
+// A pick is sealed until its round resolves: only the picker's own request may read the
+// contents of the open round (ListPicksForRound is for the resolution and the picker's own
+// view; the snapshot masks everyone else's).
+func (q *Queries) CreateShakeUpPick(ctx context.Context, arg CreateShakeUpPickParams) (ShakeUpPick, error) {
+	row := q.db.QueryRow(ctx, createShakeUpPick,
+		arg.SpendID,
+		arg.Round,
+		arg.PlayerID,
+		arg.Move,
+	)
+	var i ShakeUpPick
 	err := row.Scan(
 		&i.ID,
 		&i.SpendID,
+		&i.Round,
 		&i.PlayerID,
-		&i.Adjustment,
+		&i.Move,
+		&i.Spent,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const createShakeUpPass = `-- name: CreateShakeUpPass :one
+const createShakeUpRound = `-- name: CreateShakeUpRound :one
 
-INSERT INTO shake_up_spend_passes (spend_id, player_id)
-VALUES ($1, $2)
-ON CONFLICT (spend_id, player_id) DO UPDATE SET spend_id = EXCLUDED.spend_id
-RETURNING id, spend_id, player_id, created_at
+INSERT INTO shake_up_rounds (spend_id, round, start_extra, end_extra)
+VALUES ($1, $2, $3, $4)
+RETURNING spend_id, round, start_extra, end_extra, resolved_at
 `
 
-type CreateShakeUpPassParams struct {
-	SpendID  int64 `db:"spend_id" json:"spend_id"`
-	PlayerID int64 `db:"player_id" json:"player_id"`
+type CreateShakeUpRoundParams struct {
+	SpendID    int64 `db:"spend_id" json:"spend_id"`
+	Round      int16 `db:"round" json:"round"`
+	StartExtra int16 `db:"start_extra" json:"start_extra"`
+	EndExtra   int16 `db:"end_extra" json:"end_extra"`
 }
 
-// ── shake_up_spend_passes ────────────────────────────────────────────────────
-func (q *Queries) CreateShakeUpPass(ctx context.Context, arg CreateShakeUpPassParams) (ShakeUpSpendPass, error) {
-	row := q.db.QueryRow(ctx, createShakeUpPass, arg.SpendID, arg.PlayerID)
-	var i ShakeUpSpendPass
+// ── shake_up_rounds ──────────────────────────────────────────────────────────
+func (q *Queries) CreateShakeUpRound(ctx context.Context, arg CreateShakeUpRoundParams) (ShakeUpRound, error) {
+	row := q.db.QueryRow(ctx, createShakeUpRound,
+		arg.SpendID,
+		arg.Round,
+		arg.StartExtra,
+		arg.EndExtra,
+	)
+	var i ShakeUpRound
 	err := row.Scan(
-		&i.ID,
 		&i.SpendID,
-		&i.PlayerID,
-		&i.CreatedAt,
+		&i.Round,
+		&i.StartExtra,
+		&i.EndExtra,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -120,7 +138,7 @@ INSERT INTO shake_up_spends (
   game_id, player_id, category, option_key, target_asset_id, target_marginalia_id, target_player_id,
   target_title_id, title_flavor, base_cost
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at
+RETURNING id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at, round, extra
 `
 
 type CreateShakeUpSpendParams struct {
@@ -168,21 +186,32 @@ func (q *Queries) CreateShakeUpSpend(ctx context.Context, arg CreateShakeUpSpend
 		&i.TargetTitleID,
 		&i.TitleFlavor,
 		&i.AbandonedAt,
+		&i.Round,
+		&i.Extra,
 	)
 	return i, err
 }
 
-const deletePassesForSpend = `-- name: DeletePassesForSpend :exec
-DELETE FROM shake_up_spend_passes WHERE spend_id = $1
+const deleteShakeUpPick = `-- name: DeleteShakeUpPick :execrows
+DELETE FROM shake_up_picks WHERE spend_id = $1 AND round = $2 AND player_id = $3
 `
 
-func (q *Queries) DeletePassesForSpend(ctx context.Context, spendID int64) error {
-	_, err := q.db.Exec(ctx, deletePassesForSpend, spendID)
-	return err
+type DeleteShakeUpPickParams struct {
+	SpendID  int64 `db:"spend_id" json:"spend_id"`
+	Round    int16 `db:"round" json:"round"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+func (q *Queries) DeleteShakeUpPick(ctx context.Context, arg DeleteShakeUpPickParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteShakeUpPick, arg.SpendID, arg.Round, arg.PlayerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getLastResolvedShakeUpSpend = `-- name: GetLastResolvedShakeUpSpend :one
-SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at FROM shake_up_spends
+SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at, round, extra FROM shake_up_spends
 WHERE game_id = $1 AND category = $2
   AND (committed_at IS NOT NULL OR abandoned_at IS NOT NULL)
 ORDER BY COALESCE(committed_at, abandoned_at) DESC, id DESC
@@ -216,12 +245,14 @@ func (q *Queries) GetLastResolvedShakeUpSpend(ctx context.Context, arg GetLastRe
 		&i.TargetTitleID,
 		&i.TitleFlavor,
 		&i.AbandonedAt,
+		&i.Round,
+		&i.Extra,
 	)
 	return i, err
 }
 
 const getOpenShakeUpSpend = `-- name: GetOpenShakeUpSpend :one
-SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at FROM shake_up_spends
+SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at, round, extra FROM shake_up_spends
 WHERE game_id = $1 AND committed_at IS NULL AND abandoned_at IS NULL
 ORDER BY created_at DESC
 LIMIT 1
@@ -247,12 +278,14 @@ func (q *Queries) GetOpenShakeUpSpend(ctx context.Context, gameID int64) (ShakeU
 		&i.TargetTitleID,
 		&i.TitleFlavor,
 		&i.AbandonedAt,
+		&i.Round,
+		&i.Extra,
 	)
 	return i, err
 }
 
 const getShakeUpSpend = `-- name: GetShakeUpSpend :one
-SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at FROM shake_up_spends WHERE id = $1
+SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at, round, extra FROM shake_up_spends WHERE id = $1
 `
 
 func (q *Queries) GetShakeUpSpend(ctx context.Context, id int64) (ShakeUpSpend, error) {
@@ -275,6 +308,8 @@ func (q *Queries) GetShakeUpSpend(ctx context.Context, id int64) (ShakeUpSpend, 
 		&i.TargetTitleID,
 		&i.TitleFlavor,
 		&i.AbandonedAt,
+		&i.Round,
+		&i.Extra,
 	)
 	return i, err
 }
@@ -290,24 +325,31 @@ func (q *Queries) GetShakeUpTokens(ctx context.Context, id int64) (int16, error)
 	return shake_up_tokens, err
 }
 
-const listAdjustmentsForSpend = `-- name: ListAdjustmentsForSpend :many
-SELECT id, spend_id, player_id, adjustment, created_at FROM shake_up_cost_adjustments WHERE spend_id = $1 ORDER BY created_at
+const listPicksForRound = `-- name: ListPicksForRound :many
+SELECT id, spend_id, round, player_id, move, spent, created_at FROM shake_up_picks WHERE spend_id = $1 AND round = $2 ORDER BY created_at, id
 `
 
-func (q *Queries) ListAdjustmentsForSpend(ctx context.Context, spendID int64) ([]ShakeUpCostAdjustment, error) {
-	rows, err := q.db.Query(ctx, listAdjustmentsForSpend, spendID)
+type ListPicksForRoundParams struct {
+	SpendID int64 `db:"spend_id" json:"spend_id"`
+	Round   int16 `db:"round" json:"round"`
+}
+
+func (q *Queries) ListPicksForRound(ctx context.Context, arg ListPicksForRoundParams) ([]ShakeUpPick, error) {
+	rows, err := q.db.Query(ctx, listPicksForRound, arg.SpendID, arg.Round)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ShakeUpCostAdjustment{}
+	items := []ShakeUpPick{}
 	for rows.Next() {
-		var i ShakeUpCostAdjustment
+		var i ShakeUpPick
 		if err := rows.Scan(
 			&i.ID,
 			&i.SpendID,
+			&i.Round,
 			&i.PlayerID,
-			&i.Adjustment,
+			&i.Move,
+			&i.Spent,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -320,24 +362,57 @@ func (q *Queries) ListAdjustmentsForSpend(ctx context.Context, spendID int64) ([
 	return items, nil
 }
 
-const listPassesForSpend = `-- name: ListPassesForSpend :many
-SELECT id, spend_id, player_id, created_at FROM shake_up_spend_passes WHERE spend_id = $1 ORDER BY created_at
+const listPicksForSpend = `-- name: ListPicksForSpend :many
+SELECT id, spend_id, round, player_id, move, spent, created_at FROM shake_up_picks WHERE spend_id = $1 ORDER BY round, created_at, id
 `
 
-func (q *Queries) ListPassesForSpend(ctx context.Context, spendID int64) ([]ShakeUpSpendPass, error) {
-	rows, err := q.db.Query(ctx, listPassesForSpend, spendID)
+func (q *Queries) ListPicksForSpend(ctx context.Context, spendID int64) ([]ShakeUpPick, error) {
+	rows, err := q.db.Query(ctx, listPicksForSpend, spendID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ShakeUpSpendPass{}
+	items := []ShakeUpPick{}
 	for rows.Next() {
-		var i ShakeUpSpendPass
+		var i ShakeUpPick
 		if err := rows.Scan(
 			&i.ID,
 			&i.SpendID,
+			&i.Round,
 			&i.PlayerID,
+			&i.Move,
+			&i.Spent,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoundsForSpend = `-- name: ListRoundsForSpend :many
+SELECT spend_id, round, start_extra, end_extra, resolved_at FROM shake_up_rounds WHERE spend_id = $1 ORDER BY round
+`
+
+func (q *Queries) ListRoundsForSpend(ctx context.Context, spendID int64) ([]ShakeUpRound, error) {
+	rows, err := q.db.Query(ctx, listRoundsForSpend, spendID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShakeUpRound{}
+	for rows.Next() {
+		var i ShakeUpRound
+		if err := rows.Scan(
+			&i.SpendID,
+			&i.Round,
+			&i.StartExtra,
+			&i.EndExtra,
+			&i.ResolvedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -379,16 +454,16 @@ func (q *Queries) ListShakeUpTokensByGame(ctx context.Context, gameID int64) ([]
 }
 
 const lockShakeUpSpend = `-- name: LockShakeUpSpend :one
-SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at FROM shake_up_spends WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, game_id, player_id, category, option_key, target_asset_id, target_player_id, base_cost, final_cost, committed_at, applied, created_at, target_marginalia_id, target_title_id, title_flavor, abandoned_at, round, extra FROM shake_up_spends WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Reads the spend under its row lock, held until the transaction ends. Adjust, pass and
-// commit each take this first and decide from the row it returns, so a late adjust and a
-// Pay (or an adjust and the last pass) run one after the other and the second sees what
+// Reads the spend under its row lock, held until the transaction ends. Pick, withdraw and
+// commit each take this first and decide from the row it returns, so a late pick and a
+// Pay (or the last two picks) run one after the other and the second sees what
 // the first committed: whether the reaction gate has closed is read here, never from a copy
 // taken before.
 //
-// FOR NO KEY UPDATE, not FOR UPDATE: the adjustment and pass inserts reference the spend and
+// FOR NO KEY UPDATE, not FOR UPDATE: the pick and round inserts reference the spend and
 // take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
 // NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
 // with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
@@ -412,8 +487,54 @@ func (q *Queries) LockShakeUpSpend(ctx context.Context, id int64) (ShakeUpSpend,
 		&i.TargetTitleID,
 		&i.TitleFlavor,
 		&i.AbandonedAt,
+		&i.Round,
+		&i.Extra,
 	)
 	return i, err
+}
+
+const openShakeUpRound = `-- name: OpenShakeUpRound :exec
+UPDATE shake_up_spends SET round = round + 1, extra = $2 WHERE id = $1
+`
+
+type OpenShakeUpRoundParams struct {
+	ID    int64 `db:"id" json:"id"`
+	Extra int16 `db:"extra" json:"extra"`
+}
+
+// A resolved round opened another: the cost the next round starts from is where this one ended.
+func (q *Queries) OpenShakeUpRound(ctx context.Context, arg OpenShakeUpRoundParams) error {
+	_, err := q.db.Exec(ctx, openShakeUpRound, arg.ID, arg.Extra)
+	return err
+}
+
+const setShakeUpPickSpent = `-- name: SetShakeUpPickSpent :exec
+UPDATE shake_up_picks SET spent = $2 WHERE id = $1
+`
+
+type SetShakeUpPickSpentParams struct {
+	ID    int64  `db:"id" json:"id"`
+	Spent *int16 `db:"spent" json:"spent"`
+}
+
+func (q *Queries) SetShakeUpPickSpent(ctx context.Context, arg SetShakeUpPickSpentParams) error {
+	_, err := q.db.Exec(ctx, setShakeUpPickSpent, arg.ID, arg.Spent)
+	return err
+}
+
+const setShakeUpSpendExtra = `-- name: SetShakeUpSpendExtra :exec
+UPDATE shake_up_spends SET extra = $2 WHERE id = $1
+`
+
+type SetShakeUpSpendExtraParams struct {
+	ID    int64 `db:"id" json:"id"`
+	Extra int16 `db:"extra" json:"extra"`
+}
+
+// The last round resolved and the window closed: the extra the spender pays is where it ended.
+func (q *Queries) SetShakeUpSpendExtra(ctx context.Context, arg SetShakeUpSpendExtraParams) error {
+	_, err := q.db.Exec(ctx, setShakeUpSpendExtra, arg.ID, arg.Extra)
+	return err
 }
 
 const setShakeUpStep = `-- name: SetShakeUpStep :exec
@@ -436,7 +557,7 @@ func (q *Queries) SetShakeUpStep(ctx context.Context, arg SetShakeUpStepParams) 
 }
 
 const subShakeUpTokens = `-- name: SubShakeUpTokens :one
-UPDATE players SET shake_up_tokens = shake_up_tokens - $2 WHERE id = $1
+UPDATE players SET shake_up_tokens = shake_up_tokens - $2 WHERE id = $1 AND shake_up_tokens >= $2
 RETURNING shake_up_tokens
 `
 
@@ -445,23 +566,14 @@ type SubShakeUpTokensParams struct {
 	ShakeUpTokens int16 `db:"shake_up_tokens" json:"shake_up_tokens"`
 }
 
+// Never takes a pool below zero: with fewer than $2 tokens held no row matches and the call
+// fails with no rows, so "tokens are never negative" is the query's guarantee, not just what its
+// callers happen to check first.
 func (q *Queries) SubShakeUpTokens(ctx context.Context, arg SubShakeUpTokensParams) (int16, error) {
 	row := q.db.QueryRow(ctx, subShakeUpTokens, arg.ID, arg.ShakeUpTokens)
 	var shake_up_tokens int16
 	err := row.Scan(&shake_up_tokens)
 	return shake_up_tokens, err
-}
-
-const sumAdjustmentsForSpend = `-- name: SumAdjustmentsForSpend :one
-SELECT COALESCE(SUM(adjustment), 0)::SMALLINT AS total
-FROM shake_up_cost_adjustments WHERE spend_id = $1
-`
-
-func (q *Queries) SumAdjustmentsForSpend(ctx context.Context, spendID int64) (int16, error) {
-	row := q.db.QueryRow(ctx, sumAdjustmentsForSpend, spendID)
-	var total int16
-	err := row.Scan(&total)
-	return total, err
 }
 
 const zeroShakeUpTokens = `-- name: ZeroShakeUpTokens :exec

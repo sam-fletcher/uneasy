@@ -124,13 +124,16 @@ const (
 	EventFestivityChallengeDeclined = "festivity.challenge_declined"
 
 	// Phase 4c: Shake-Up
-	EventShakeUpStepChanged    = "shake_up.step_changed"
-	EventShakeUpRolled         = "shake_up.rolled"
-	EventShakeUpSpendOpened    = "shake_up.spend_opened"
-	EventShakeUpAdjusted       = "shake_up.adjusted"
+	EventShakeUpStepChanged = "shake_up.step_changed"
+	EventShakeUpRolled      = "shake_up.rolled"
+	EventShakeUpSpendOpened = "shake_up.spend_opened"
+	// A reactor has picked in the open round: the event carries no contents, which stay
+	// sealed until the round resolves. A pick taken back sends EventShakeUpPickWithdrawn.
+	EventShakeUpPicked         = "shake_up.picked"
+	EventShakeUpPickWithdrawn  = "shake_up.pick_withdrawn"
+	EventShakeUpRoundResolved  = "shake_up.round_resolved"
 	EventShakeUpSpendCommitted = "shake_up.spend_committed"
 	EventShakeUpSpendAbandoned = "shake_up.spend_abandoned"
-	EventShakeUpPassed         = "shake_up.passed"
 	EventShakeUpEnded          = "shake_up.ended"
 
 	// Phase 4d: Endgame mode selection
@@ -841,12 +844,45 @@ type ShakeUpSpendOpenedPayload struct {
 	Spend any `json:"spend"` // dbgen.ShakeUpSpend
 }
 
-// ShakeUpAdjustedPayload is for EventShakeUpAdjusted.
-type ShakeUpAdjustedPayload struct {
-	SpendID      int64 `json:"spend_id"`
-	AdjustmentID int64 `json:"adjustment_id"`
-	PlayerID     int64 `json:"player_id"`
-	Adjustment   int16 `json:"adjustment"`
+// ShakeUpPickedPayload is for EventShakeUpPicked and EventShakeUpPickWithdrawn. It names who
+// has (or no longer has) a pick in the open round and nothing else: a pick is sealed until
+// its round resolves (hidden-information rule).
+type ShakeUpPickedPayload struct {
+	SpendID  int64 `json:"spend_id"`
+	Round    int16 `json:"round"`
+	PlayerID int64 `json:"player_id"`
+}
+
+// ShakeUpPickView is one pick of a resolved round, as everyone sees it. move is the stepper
+// the player set; raise and lower are what it commits to, counter what it only answers (up to
+// that many raises or lowers, counter_against says which, "" when counter is 0), and spent
+// what took effect and was burned. kept is what was offered and never spent.
+type ShakeUpPickView struct {
+	PlayerID       int64  `json:"player_id"`
+	Move           int16  `json:"move"`
+	Raise          int16  `json:"raise"`
+	Lower          int16  `json:"lower"`
+	Counter        int16  `json:"counter"`
+	CounterAgainst string `json:"counter_against"`
+	Spent          *int16 `json:"spent"`
+	Kept           int16  `json:"kept"`
+}
+
+// ShakeUpRoundView is a resolved round: where the extra cost stood when it opened and where it
+// ended, with every pick revealed. EventShakeUpRoundResolved carries one (plus next_round).
+type ShakeUpRoundView struct {
+	Round      int16             `json:"round"`
+	StartExtra int16             `json:"start_extra"`
+	EndExtra   int16             `json:"end_extra"`
+	Picks      []ShakeUpPickView `json:"picks"`
+}
+
+// ShakeUpRoundResolvedPayload is for EventShakeUpRoundResolved: the revealed round, and whether
+// another round opened (otherwise the cost is fixed and the spender pays or abandons).
+type ShakeUpRoundResolvedPayload struct {
+	SpendID   int64            `json:"spend_id"`
+	Round     ShakeUpRoundView `json:"round"`
+	NextRound bool             `json:"next_round"`
 }
 
 // ShakeUpSpendCommittedPayload is for EventShakeUpSpendCommitted.
@@ -862,12 +898,6 @@ type ShakeUpSpendAbandonedPayload struct {
 	SpendID   int64 `json:"spend_id"`
 	FinalCost int16 `json:"final_cost"`
 	Forced    bool  `json:"forced"`
-}
-
-// ShakeUpPassedPayload is for EventShakeUpPassed.
-type ShakeUpPassedPayload struct {
-	SpendID  int64 `json:"spend_id"`
-	PlayerID int64 `json:"player_id"`
 }
 
 // ShakeUpEndedPayload is for EventShakeUpEnded.
