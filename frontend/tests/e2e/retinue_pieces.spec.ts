@@ -406,6 +406,36 @@ test('renaming does not save on blur; Escape cancels the note, secret and rename
 	}
 });
 
+test('Escape in the "+ Add a marginalia" field leaves the sheet and the words; Escape outside a field closes it', async ({ browser }) => {
+	const g = await seed(['ret_eve', 'ret_fay']);
+	const eve = g.players.find((p) => p.display_name === 'ret_eve')!.id;
+	const { ctx, page } = await playerPage(browser, 'ret_eve', g.game_id);
+	try {
+		const mc = (await assetsOf(ctx.request, g.game_id)).find((a) => a.owner_id === eve && a.is_main_character)!;
+		const sheet = await openRetinue(page, 'ret_eve');
+		const card = sheet.locator('.card', { hasText: mc.name });
+		await card.locator('button.header').click();
+
+		// Open the add field and type into it.
+		await card.locator('.card-line-btn', { hasText: 'Add a marginalia' }).click();
+		const field = card.locator('textarea');
+		await field.fill('half a thought');
+
+		// Escape from inside the field cancels nothing and closes nothing: the sheet
+		// stays open and the words are still there.
+		await field.press('Escape');
+		await expect(sheet.locator('.sheet-title')).toBeVisible();
+		await expect(field).toHaveValue('half a thought');
+
+		// Escape with focus outside any field closes the sheet.
+		await sheet.locator('.sheet-title').click();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	} finally {
+		await ctx.close();
+	}
+});
+
 test('writing a secret: it appears on the card with its eye, and the shut row counts it', async ({ browser }) => {
 	const g = await seed(['ret_oz', 'ret_pat']);
 	const oz = g.players.find((p) => p.display_name === 'ret_oz')!.id;
