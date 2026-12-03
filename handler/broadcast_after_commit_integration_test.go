@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -387,4 +388,40 @@ func TestInTx_NestedReleasesOnlyWithTheOutermostCommit(t *testing.T) {
 	require.Equal(t,
 		[]string{model.EventMarginaliaTorn, model.EventAssetDestroyed},
 		eventTypes(t, frames())[mark:])
+}
+
+// An InTx on a transaction's deps is a savepoint of that transaction, not a second
+// one on the pool: it shares the outer connection, so it can take a lock the outer
+// transaction holds (a second connection would wait on it for ever), and its rows
+// roll back with the outer ones.
+func TestInTx_NestedIsASavepointOfTheOuterTransaction(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	gameID := h.tg.Game.ID
+	plan := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[0], model.PlanSeekAnswers, model.CategoryKnowledge, 3)
+	deps := &PlanDeps{Store: h.store, Manager: h.manager}
+	posts := func() int {
+		all, err := h.q.ListGamePosts(context.Background(), gameID)
+		require.NoError(t, err)
+		return len(all)
+	}
+	before := posts()
+
+	// A second connection would block on the outer lock; the deadline turns that into
+	// a failure instead of a hang.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		_, err := tx.Q.LockPlanForUpdate(ctx, plan.ID)
+		require.NoError(t, err)
+		require.NoError(t, tx.InTx(ctx, func(inner *PlanDeps) error {
+			_, err := inner.Q.LockPlanForUpdate(ctx, plan.ID)
+			require.NoError(t, err, "the nested InTx could not take the outer transaction's lock")
+			EmitSystemPost(ctx, inner.Q, inner.Manager, gameID, "test.nested", model.SeverityDefault,
+				"Written in the nested transaction.", nil, nil, nil, nil)
+			return nil
+		}))
+		return errForcedRollback
+	})
+	require.ErrorIs(t, err, errForcedRollback)
+	require.Equal(t, before, posts(), "the nested transaction's post outlived the outer rollback")
 }

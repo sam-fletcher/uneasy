@@ -31,8 +31,9 @@ package handler
 //
 // Nothing inside the closure may use the outer deps (deps.Q, or a helper that
 // takes the pool): a second connection while the plan row is held can wait on the
-// lock this transaction holds. It must not call deps.InTx either (the nested one
-// would open a separate transaction on the pool, not a savepoint).
+// lock this transaction holds. It must not call the outer deps.InTx either: that
+// begins a separate transaction on the pool. (tx.deps.InTx would be a savepoint of
+// this one.)
 
 import (
 	"context"

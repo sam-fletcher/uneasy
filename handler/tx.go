@@ -16,8 +16,10 @@ package handler
 // build when a transaction's callback does.
 //
 // Work after the commit (the route's own row-state broadcast, a focus pass) uses
-// the outer deps as before. Nesting is safe: an InTx inside another holds on the
-// outer held Manager, so its events wait for the outermost commit.
+// the outer deps as before. An InTx on tx (inside another) is a savepoint of the
+// outer transaction (db.Store.InTx): its rows commit or roll back with the outer
+// ones, it shares the outer connection and so the outer locks, and its events are
+// held on the outer held Manager until the outermost commit.
 
 import (
 	"context"
