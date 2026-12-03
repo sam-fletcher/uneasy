@@ -21,6 +21,7 @@ package handler
 
 import (
 	"context"
+	"sync/atomic"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -34,12 +35,15 @@ import (
 // knows nothing of the hub.
 func (d *PlanDeps) InTx(ctx context.Context, fn func(tx *PlanDeps) error) error {
 	held := d.Manager.Hold()
-	err := d.Store.InTx(ctx, func(q *dbgen.Queries) error {
-		if err := fn(&PlanDeps{Store: d.WithQ(q), Manager: held.Manager()}); err != nil {
+	// The callback below touches only the Store and the held Manager, never d (the
+	// guard in broadcast_after_commit_test.go holds the mechanism to its own rule).
+	store := d.Store
+	err := store.InTx(ctx, func(q *dbgen.Queries) error {
+		if err := fn(&PlanDeps{Store: store.WithQ(q), Manager: held.Manager()}); err != nil {
 			return err
 		}
-		if failTxAfterCallback != nil {
-			return failTxAfterCallback()
+		if fail := failTxAfterCallback.Load(); fail != nil {
+			return (*fail)()
 		}
 		return nil
 	})
@@ -54,8 +58,9 @@ func (d *PlanDeps) InTx(ctx context.Context, fn func(tx *PlanDeps) error) error 
 // failTxAfterCallback, when set (by a test only), runs after an InTx callback has
 // succeeded and before the commit; an error it returns rolls the transaction back,
 // as a later statement failing or the commit itself would. It lets a test drive a
-// real route into a rollback after every one of its effects has run.
-var failTxAfterCallback func() error
+// real route into a rollback after every one of its effects has run. Atomic, so a
+// test setting it never races a request still finishing on another goroutine.
+var failTxAfterCallback atomic.Pointer[func() error]
 
 // inTx is PlanDeps.InTx for a handler that holds its Store and Manager apart.
 func inTx(ctx context.Context, s *db.Store, m *hub.Manager, fn func(tx *PlanDeps) error) error {
