@@ -84,8 +84,10 @@ session only checks the ones it's told about:
   (`copyContext` and the copy's grey), so it needs no shot of its own, except
   for what a copy draws from the real viewer: their own move or settled part
   below the copy, and hidden information (secrets, stakes, votes).
-  Preparation and the Refresh row are drawn through it too now (PlanPanel's
-  `screenCopyOf`), so their copy is mechanical as well.
+  Preparation and the Refresh row are drawn through it too (PlanPanel's
+  `screenCopyOf`). Scene setup and the Shake-Up aren't yet
+  (`next/scene-setup-and-shake-up-copies.md`), so a change there needs the
+  watcher's view too.
   (owner, 2026-12-02: watcher shots were crowding out before/after.)
 - **The reading of any rule**, settled in the brief rather than left to the
   session, with the ruling cited by name.

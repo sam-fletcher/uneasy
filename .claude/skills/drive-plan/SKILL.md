@@ -60,8 +60,9 @@ the first waiting player's screen, in that player's words, "you" included,
 with their controls greyed (Round 16). It's mechanical, so look at a copy
 only for what it draws from the real viewer (their own part below the copy,
 hidden information). Preparation and the Refresh row are drawn through
-`copyContext` too, so the same holds there; scene setup and the Shake-Up are
-not yet.
+`copyContext` too, so the same holds there. Scene setup and the Shake-Up
+aren't yet (`next/scene-setup-and-shake-up-copies.md`), so look at a
+watcher's view there.
 
 `--click <text>` is for client-only UI state (opening an overlay). Anything
 the server records must be driven over the API, because every shot.mjs run
