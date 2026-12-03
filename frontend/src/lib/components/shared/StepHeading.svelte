@@ -61,7 +61,7 @@
 		font-size: var(--text-small);
 		line-height: 1.4;
 	}
-	.who-you { color: var(--color-you); }
+	.who-you { color: var(--color-you); } /* copy-keeps: own */
 	.who-faint { color: var(--color-text-faint); }
 	.sr-only {
 		position: absolute;

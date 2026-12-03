@@ -192,9 +192,9 @@
 	.checklist-row[data-tone='blocker'] .row-title {
 		color: var(--color-text-gold);
 	}
-	.checklist-row[data-tone='done'] .row-glyph { color: var(--color-success); }
-	.checklist-row[data-tone='warn'] .row-title { color: var(--color-warning); }
-	.checklist-row[data-tone='risk'] .row-title { color: var(--color-danger); }
+	.checklist-row[data-tone='done'] .row-glyph { color: var(--color-success); } /* copy-keeps: glyph */
+	.checklist-row[data-tone='warn'] .row-title { color: var(--color-warning); } /* copy-keeps: status */
+	.checklist-row[data-tone='risk'] .row-title { color: var(--color-danger); } /* copy-keeps: status */
 
 	/* ── Pieces ───────────────────────────────────────────────────────────── */
 	.row-glyph {
@@ -207,7 +207,7 @@
 		flex: none;
 	}
 	/* The circled "?" in deep gold — the explainer's mark (HelpDisclosure). */
-	.row-glyph.help { color: var(--color-accent); }
+	.row-glyph.help { color: var(--color-accent); } /* copy-keeps: glyph */
 	.row-text {
 		flex: 1;
 		min-width: 0;

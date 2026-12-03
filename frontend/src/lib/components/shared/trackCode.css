@@ -30,5 +30,5 @@
 
 /* A slot you would take: the blue that means "something to gain". */
 .track-code.take {
-	color: var(--color-highlight);
+	color: var(--color-highlight); /* copy-keeps: status */
 }

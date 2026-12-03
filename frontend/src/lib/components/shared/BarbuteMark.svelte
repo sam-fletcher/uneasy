@@ -42,5 +42,5 @@
 		display: inline-flex;
 		flex: none;
 	}
-	.barbute-mark[data-tone='war'] { color: var(--color-danger); }
+	.barbute-mark[data-tone='war'] { color: var(--color-danger); } /* copy-keeps: glyph */
 </style>

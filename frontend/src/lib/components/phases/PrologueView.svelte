@@ -1492,7 +1492,7 @@
 	}
 	.sheet-name {
 		grid-area: name;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		font-size: var(--text-heading);
 	}
 	.sheet-desc {
@@ -1573,7 +1573,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		line-height: 1.2;
 		word-break: break-word;
 	}
@@ -1626,7 +1626,7 @@
 		padding: var(--space-1) 0;
 		color: var(--color-text-secondary);
 	}
-	.detail-card-row.take .detail-card-text { color: var(--color-highlight); }
+	.detail-card-row.take .detail-card-text { color: var(--color-highlight); } /* copy-keeps: status */
 	.detail-card-row.inert { opacity: 0.5; }
 	.detail-card-text {
 		flex: 1;
@@ -1643,7 +1643,7 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.rise { color: var(--color-success); margin-left: var(--space-1); }
+	.rise { color: var(--color-success); margin-left: var(--space-1); } /* copy-keeps: status */
 	.detail-claim-btn {
 		align-self: flex-start;
 	}
@@ -1664,6 +1664,6 @@
 	.done-btn.active {
 		background: var(--color-success);
 		border-color: var(--color-success);
-		color: var(--color-bg);
+		color: var(--color-bg); /* copy-keeps: ink */
 	}
 </style>

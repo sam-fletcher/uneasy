@@ -274,11 +274,11 @@
 		flex: none;
 		font-size: var(--text-label);
 	}
-	.main-star { display: inline-flex; color: var(--color-accent); }
-	.lev-die { display: inline-flex; color: var(--color-leveraged); }
+	.main-star { display: inline-flex; color: var(--color-accent); } /* copy-keeps: glyph */
+	.lev-die { display: inline-flex; color: var(--color-leveraged); } /* copy-keeps: glyph */
 	.note-count { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; color: var(--color-text); }
 	.note-mark { display: inline-flex; width: 16px; height: 16px; }
 	.note-mark :global(svg) { width: 100%; height: 100%; }
 	/* Red at 0: nothing to tear, so one break destroys it. */
-	.no-notes { color: var(--color-danger); }
+	.no-notes { color: var(--color-danger); } /* copy-keeps: status */
 </style>

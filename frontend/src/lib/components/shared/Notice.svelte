@@ -79,8 +79,8 @@
 	}
 	.notice-text { min-width: 0; }
 
-	.notice[data-tone='warning'] { color: var(--color-warning); }
-	.notice[data-tone='danger'] { color: var(--color-danger); }
-	.notice[data-tone='success'] { color: var(--color-success); }
-	.notice[data-tone='info'] { color: var(--color-highlight); }
+	.notice[data-tone='warning'] { color: var(--color-warning); } /* copy-keeps: mark */
+	.notice[data-tone='danger'] { color: var(--color-danger); } /* copy-keeps: mark */
+	.notice[data-tone='success'] { color: var(--color-success); } /* copy-keeps: mark */
+	.notice[data-tone='info'] { color: var(--color-highlight); } /* copy-keeps: mark */
 </style>

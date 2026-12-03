@@ -861,7 +861,7 @@
 	.act.done { color: var(--color-text-faint); }
 	.act.current {
 		border-bottom: 2px solid var(--color-accent);
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 	}
 	.act-tick { flex: none; }
 
@@ -947,7 +947,7 @@
 	.su-tick {
 		display: inline-flex;
 		flex: none;
-		color: var(--color-you);
+		color: var(--color-you); /* copy-keeps: pick */
 	}
 
 	/* A text field is a control: raised surface, neutral border, the control

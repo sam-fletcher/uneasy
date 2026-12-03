@@ -327,7 +327,7 @@ describe('modalShell.css', () => {
 	it('the sheet title is a deep gold heading', () => {
 		const title = rule(shell, '.sheet-title');
 		expect(title).toContain('font-size: var(--text-heading)');
-		expect(title).toContain('color: var(--color-accent)');
+		expect(title).toContain('color: var(--color-text-gold)');
 	});
 
 	it('the close button and the title take the touch floor', () => {

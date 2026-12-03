@@ -487,7 +487,7 @@
 		gap: var(--space-2);
 		padding: var(--space-4) var(--space-4) 0;
 	}
-	h3 { color: var(--color-accent); margin: 0; font-size: var(--text-heading); font-weight: 400; }
+	h3 { color: var(--color-text-gold); margin: 0; font-size: var(--text-heading); font-weight: 400; }
 
 	.choice-desc {
 		margin: 0;
@@ -535,11 +535,11 @@
 		height: 24px;
 		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-piece);
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		font-size: var(--text-label);
 	}
-	.step.done .step-marker { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); }
-	.step-title { color: var(--color-accent); flex-shrink: 0; }
+	.step.done .step-marker { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); } /* copy-keeps: ink */
+	.step-title { color: var(--color-text-gold); flex-shrink: 0; }
 	/* The type's glyph in front of a step's title, in the title's own colour. */
 	.step-glyph { display: inline-flex; vertical-align: middle; margin-right: var(--space-1); }
 	.step-glyph :global(.type-icon) { color: inherit; }
