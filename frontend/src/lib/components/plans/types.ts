@@ -49,7 +49,8 @@ export interface PlanContext {
 	 *  inert (lib/copyGuard.ts). */
 	copy?: boolean;
 	/** The focus player: whose turn it is. While a plan is being prepared, this is the
-	 *  preparer. A read-only mirror of their form is built from this id, not the viewer's. */
+	 *  preparer. A viewer's copy of their form is drawn AS them (`currentPlayerID` is this id in
+	 *  it), so a form has no use for this id; the real viewer is `viewerOf(ctx)`. */
 	focusPlayerID: number | null;
 	isFocusPlayer: boolean;
 	rollActive: boolean;
@@ -59,9 +60,11 @@ export interface PlanContext {
 	onPlansChanged: () => void;
 	onPlanPrepared: () => void;
 	/**
-	 * True for non-focus viewers in prep mode. Panels should disable inputs
-	 * and hide the submit button when this is set, and render values from
-	 * `prepDraft` instead of local state.
+	 * True for non-focus viewers in prep mode: the form is a copy of the preparer's. Decided from
+	 * the real viewer. A prep form uses it only to render values from `prepDraft` instead of
+	 * local state, never to emit or submit, to grey the picks (`theirs`), and for what the
+	 * viewer may not read. The controls are inert through copyGuard (the whole preparation step
+	 * is a guarded copy), not through `disabled`, and every word is the preparer's.
 	 */
 	readOnly: boolean;
 	/**

@@ -159,9 +159,13 @@ describe('ResolvingCard: the open step\'s container', () => {
 describe('the preparation page and scene setup read the same flag', () => {
 	const src = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 
-	it('PlanPanel switches its preparation step on the heading\'s watching', () => {
-		// …and its controls answer to the same flag: a copy's buttons do nothing (lib/copyGuard.ts).
-		expect(src('PlanPanel.svelte')).toMatch(/<div data-watching=\{heading \? heading\.watching : !isFocusPlayer\} use:copyGuard=\{heading \? heading\.watching : !isFocusPlayer\}>/);
+	it('PlanPanel switches its preparation step on the heading\'s watching, and always for a viewer who is not the preparer', () => {
+		// The flag is the heading's, so the grey and the who-line flip together; a viewer who is not
+		// the focus player is a copy whatever the heading says, because the form's native `disabled`
+		// is gone and a copy's controls answer only to this flag (lib/copyGuard.ts).
+		const panel = src('PlanPanel.svelte');
+		expect(panel).toContain('const prepWatching = $derived(!isFocusPlayer || (heading?.watching ?? false));');
+		expect(panel).toMatch(/<div data-watching=\{prepWatching\} use:copyGuard=\{prepWatching\}>/);
 	});
 
 	it('MainEventView switches scene setup\'s heading and form on the heading\'s watching', () => {

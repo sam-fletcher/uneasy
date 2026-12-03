@@ -8,7 +8,6 @@
   can be ticked after the words are. A watcher's mirror says what is going on instead.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '$lib/api';
@@ -21,7 +20,6 @@
 	import DieMark from '$lib/components/shared/DieMark.svelte';
 	import LogMark from '../../LogMark.svelte';
 	import { rumorRank, viewAtStop } from '$lib/plans/difficulty';
-	import { playerName, assetName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import FormField from '../FormField.svelte';
@@ -36,6 +34,11 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
+	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
+	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
+	// stays: only the preparer owns the form's state and emits the live draft; everyone else
+	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
+	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as {
 		filter_owner_id?: number | null;
@@ -62,14 +65,10 @@
 
 	const intactAssets = $derived(assets.filter(a => !a.is_destroyed));
 
-	// The preparer's own intact assets — candidate holders for the secret. In
-	// prep mode the focus player drives the form, so currentPlayerID is the
-	// preparer (read-only viewers don't pick; they see a summary line instead).
+	// The preparer's own intact assets — candidate holders for the secret.
+	// `currentPlayerID` is the preparer on every screen, a copy included (PlanPanel).
 	const ownIntactAssets = $derived(
 		intactAssets.filter(a => a.owner_id === currentPlayerID)
-	);
-	const secretHolderName = $derived(
-		prepSecretAssetID == null ? '' : assetName(assets, prepSecretAssetID)
 	);
 
 	// Owner filter for the asset picker. Rumours about your own assets are
@@ -85,14 +84,13 @@
 			: intactAssets.filter(a => a.owner_id === prepFilterOwnerID)
 	);
 
-	// The rumor's preparer: the viewer on their own form, the focus player on a watcher's mirror.
-	// It matters here because any asset that is not a main character is set by THEIR esteem rank.
-	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
+	// It matters whose screen this is because any asset that is not a main character is set by
+	// THE PREPARER's esteem rank: `currentPlayerID`, on a copy as on their own form.
 	// One row per intact asset of the chosen owner, each with the difficulty it would be: a main
 	// character's is its owner's esteem from the hard end, any other asset's the preparer's own
 	// esteem rank from the easy end (the piece turns round between two of one owner's assets).
 	const assetRows = $derived(filteredIntactAssets.map(a => {
-		const source = rumorRank(a, draftPreparerID, ctx.rankings);
+		const source = rumorRank(a, currentPlayerID, ctx.rankings);
 		return { id: a.id, view: source && viewAtStop(source) };
 	}));
 
@@ -113,7 +111,8 @@
 
 
 	async function submitPrep() {
-		if (prepBusy) return;
+		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
+		if (readOnly || prepBusy) return;
 		if (prepTargetAssetID == null) { prepError = 'Pick the asset the rumor is about.'; return; }
 		// An open rumor may be left unwritten: it is stated at the pre-roll (book p.59;
 		// rulings, Spread Rumors, 2026-11-26). A secret one always has words, so the
@@ -166,7 +165,7 @@
 	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
 </script>
 
-<fieldset class="plan-form-fieldset" disabled={readOnly}>
+<fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<FormField label="Asset owner">
@@ -174,7 +173,7 @@
 				players={ownersWithAssets}
 				isActive={(p) => prepFilterOwnerID === p.id}
 				onSelect={(p) => selectRumorOwner(p.id)}
-				{readOnly}
+				theirs={readOnly}
 			/>
 		</FormField>
 
@@ -188,7 +187,7 @@
 						{players}
 						selected={prepTargetAssetID}
 						onSelect={(id) => (prepTargetAssetID = prepTargetAssetID === id ? null : id)}
-						{readOnly}
+						theirs={readOnly}
 					>
 						{#snippet title(id)}
 							{@const asset = filteredIntactAssets.find(a => a.id === id)}
@@ -216,14 +215,15 @@
 			</FormField>
 		{/if}
 		{#if readOnly}
-			<!-- A watcher is never sent the rumor's text, kept secret or not: the draft is read by
-			     the whole table, and the box can be ticked after the words are typed. An empty box
-			     would read as a rumor not yet written, so say what is going on instead. -->
+			<!-- KEPT (decided from the real viewer: hidden information, round 16 R16Hidden). A watcher is
+			     never sent the rumor's text, kept secret or not: the draft is read by the whole table,
+			     and the box can be ticked after the words are typed. An empty box would read as a rumor
+			     not yet written, so say what is going on instead, in the viewer's words. -->
 			<p class="form-hint">
 				{#if mirrorKeptSecret}
-					Kept secret for now. Only <PlayerName {players} id={ctx.focusPlayerID} /> can read it.
+					Kept secret for now. Only <PlayerName {players} id={currentPlayerID} /> can read it.
 				{:else}
-					<PlayerName {players} id={ctx.focusPlayerID} /> is preparing the rumor.
+					<PlayerName {players} id={currentPlayerID} /> is preparing the rumor.
 				{/if}
 			</p>
 		{:else}
@@ -238,34 +238,29 @@
 
 		<Checkbox
 			bind:checked={prepKeepSecret}
-			disabled={readOnly}
 			theirs={readOnly}
 			label="Keep it secret for now"
 			description="Hide the rumor under one of your own assets instead of announcing it. Others won't see the text until you spread it."
 		/>
 
 		{#if prepKeepSecret}
-			{#if readOnly}
-				<p class="plan-notes">
-					Hidden under: <AssetName name={secretHolderName || '—'} />
-				</p>
-			{:else}
-				<CardPicker
-					label="Hide the rumor under"
-					items={ownIntactAssets}
-					{players}
-					emptyMessage="You have no intact assets to hide it under."
-					selected={prepSecretAssetID}
-					onSelect={(id) => (prepSecretAssetID = id)}
-					{readOnly}
-				/>
-			{/if}
+			<!-- Which asset holds it is public (the draft carries the id), so a copy draws the same
+			     picker, with the preparer's pick marked. The text under it is not: see above. -->
+			<CardPicker
+				label="Hide the rumor under"
+				items={ownIntactAssets}
+				{players}
+				emptyMessage="You have no intact assets to hide it under."
+				selected={prepSecretAssetID}
+				onSelect={(id) => (prepSecretAssetID = id)}
+				theirs={readOnly}
+			/>
 		{/if}
 
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep}
-				disabled={readOnly || prepBusy || prepTargetAssetID == null
+				disabled={prepBusy || prepTargetAssetID == null
 					|| (prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}>
 				{prepBusy ? '…' : 'Prepare Spread Rumors'}
 			</button>

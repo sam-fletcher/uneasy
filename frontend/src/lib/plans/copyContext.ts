@@ -17,3 +17,26 @@ export function copyContext(ctx: PlanContext, copyOf: number | null): PlanContex
 	if (copyOf == null) return ctx;
 	return { ...ctx, currentPlayerID: copyOf, viewerID: ctx.viewerID !== undefined ? ctx.viewerID : ctx.currentPlayerID, copy: true };
 }
+
+/** Whose screen a plan panel draws for this viewer, or null for the viewer's own (round 16: every
+ *  player sees one screen, in every phase).
+ *   - A plan resolving: the first waiting player (`heading.copyOf`, set exactly when the heading
+ *     says the viewer is watching).
+ *   - Preparation and the Refresh row: the focus player, who alone prepares. Every viewer but them
+ *     sees their form, so no prep form needs a watcher branch of its own for "who is this about".
+ *  Scene setup is not drawn through here (SceneSetupForm, MainEventView). */
+export function screenCopyOf(o: {
+	resolving: boolean;
+	heading: { watching: boolean; copyOf: number | null } | null;
+	isFocusPlayer: boolean;
+	focusPlayerID: number | null;
+}): number | null {
+	if (o.resolving) return o.heading?.watching ? (o.heading.copyOf ?? null) : null;
+	return o.isFocusPlayer ? null : o.focusPlayerID;
+}
+
+/** "You" on the screen being drawn: the player the screen is drawn AS is the one whose step it is.
+ *  A copy of the preparer's screen says "your", as their own does (never "their"). */
+export function isScreenSubject(ctx: Pick<PlanContext, 'currentPlayerID'>, subjectID: number | null): boolean {
+	return ctx.currentPlayerID != null && ctx.currentPlayerID === subjectID;
+}

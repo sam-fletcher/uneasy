@@ -8,7 +8,6 @@
 	import { preparePlan } from '$lib/api';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { playersExcept, ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -23,6 +22,11 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
+	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
+	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
+	// stays: only the preparer owns the form's state and emits the live draft; everyone else
+	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
+	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as {
 		partner_id?: number | null;
@@ -38,15 +42,13 @@
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
-	// The player whose prep form this is. The preparer's own form is the viewer's;
-	// a watcher's read-only mirror is the focus player's, so the lists and labels
-	// name the preparer, not the watcher.
-	const draftPreparerID = $derived(readOnly ? ctx.focusPlayerID : currentPlayerID);
-	const otherPlayers = $derived(playersExcept(players, draftPreparerID));
+	// `currentPlayerID` is the preparer on every screen, a copy included (PlanPanel), so the
+	// lists are the preparer's and the words are theirs ("Your meeting peer").
+	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 
 	// The peers the preparer could bring to the meeting (intact, owned).
-	const draftPreparerPeers = $derived(
-		ownerIntactAssets(assets, draftPreparerID).filter(a => a.asset_type === 'peer'),
+	const preparerPeers = $derived(
+		ownerIntactAssets(assets, currentPlayerID).filter(a => a.asset_type === 'peer'),
 	);
 	const prepPartnerPeers = $derived(
 		ownerIntactAssets(assets, clPartnerID).filter(a => a.asset_type === 'peer'),
@@ -66,7 +68,8 @@
 	);
 
 	async function submitPrep() {
-		if (prepBusy) return;
+		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
+		if (readOnly || prepBusy) return;
 		if (clPartnerID == null) { prepError = 'Pick a partner.'; return; }
 		if (clPreparerPeerID == null) { prepError = 'Pick your meeting peer.'; return; }
 		if (clPartnerPeerID == null) { prepError = "Pick your partner's meeting peer."; return; }
@@ -112,12 +115,7 @@
 	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
 </script>
 
-<!-- Wording that names a player is a snippet, not a string: a component can't go inside one. -->
-{#snippet meetingPeerLabel()}{#if readOnly}<PlayerName {players} id={draftPreparerID} />'s meeting peer{:else}Your meeting peer{/if}{/snippet}
-{#snippet meetingPeerEmpty()}{#if readOnly}<PlayerName {players} id={draftPreparerID} /> has no peer to bring to the meeting.{:else}You have no peer to bring to the meeting.{/if}{/snippet}
-{#snippet partnerPeerEmpty()}{#if readOnly}<PlayerName {players} id={clPartnerID} /> has no peer to bring to the meeting.{:else}Your partner has no peer to bring to the meeting.{/if}{/snippet}
-
-<fieldset class="plan-form-fieldset" disabled={readOnly}>
+<fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<FormField label="Partner">
@@ -125,7 +123,7 @@
 				players={otherPlayers}
 				isActive={(p) => clPartnerID === p.id}
 				onSelect={(p) => (clPartnerID = clPartnerID === p.id ? null : p.id)}
-				{readOnly}
+				theirs={readOnly}
 			/>
 		</FormField>
 		<p class="choices-note muted">
@@ -135,12 +133,12 @@
 			Tip: discuss the choice with the other player in the chat first.
 		</p>
 		<CardPicker
-			label={meetingPeerLabel}
-			items={draftPreparerPeers}
+			label="Your meeting peer"
+			items={preparerPeers}
 			{players}
-			emptyMessage={meetingPeerEmpty}
+			emptyMessage="You have no peer to bring to the meeting."
 			selected={clPreparerPeerID}
-			{readOnly}
+			theirs={readOnly}
 			onSelect={(id) => (clPreparerPeerID = id)}
 		/>
 		{#if clPartnerID != null}
@@ -148,9 +146,9 @@
 				label="Partner's meeting peer"
 				items={prepPartnerPeers}
 				{players}
-				emptyMessage={partnerPeerEmpty}
+				emptyMessage="Your partner has no peer to bring to the meeting."
 				selected={clPartnerPeerID}
-				{readOnly}
+				theirs={readOnly}
 				onSelect={(id) => (clPartnerPeerID = id)}
 			/>
 		{:else}
@@ -168,7 +166,7 @@
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep}
-				disabled={readOnly || prepBusy || !prepSubmittable}>
+				disabled={prepBusy || !prepSubmittable}>
 				{prepBusy ? '…' : 'Prepare Clandestinely Liaise'}
 			</button>
 		</div>

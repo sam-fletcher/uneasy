@@ -34,11 +34,15 @@
 		onSelect: (id: number) => void;
 		/** A mirror of someone else's choice: the rows are inert and the pick is grey. */
 		readOnly?: boolean;
+		/** Whose the pick is: `true` greys it. Defaults to `readOnly`; a preparation form passes it
+		 *  alone (a copy is made inert by copyGuard, not by `disabled`). */
+		theirs?: boolean;
 		/** What a row is called: a player's name, an asset's glyph and name. */
 		title: Snippet<[number]>;
 	}
 
-	const { items, players, selected, onSelect, readOnly = false, title }: Props = $props();
+	const { items, players, selected, onSelect, readOnly = false, theirs, title }: Props = $props();
+	const theirPick = $derived(theirs ?? readOnly);
 </script>
 
 <div class="option-list difficulty-list">
@@ -46,7 +50,7 @@
 		{@const open = item.id === selected}
 		<button
 			type="button"
-			class={['option-card', 'difficulty-row', open && !readOnly && 'selected', open && readOnly && 'theirs']}
+			class={['option-card', 'difficulty-row', open && !theirPick && 'selected', open && theirPick && 'theirs']}
 			aria-pressed={open}
 			data-value={item.view?.value}
 			disabled={readOnly}
