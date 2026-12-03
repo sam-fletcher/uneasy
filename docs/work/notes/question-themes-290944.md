@@ -76,3 +76,10 @@ Private files, by section and the bullet's lead words.
 | take-tick-read-aloud | DECISIONS · Difficulty without "status" · "The same test for other game words" |
 | watcher-copy-host-end-event | DECISIONS · Several players acting, Round 16 · "Edges, ruled 2026-12-02" |
 | watcher-copy-warning-notice-colour | DECISIONS · Several players acting, Round 16 · "Edges, ruled 2026-12-02" |
+
+## Follow-up: `/resolve` (branch `claude/resolve-no-retry`)
+
+The owner approved the wording on 2026-12-02 and it is recorded: the private decisions line that kept
+`/resolve` "because it recovers from a defect" now says what each route does, and that neither retries a
+failed `OnResolve`. `resolve-retry-route` is deleted, with `next/step5-double-action-and-rumors-flake`
+(its last point was the stale `broadcastRowState` comment, now fixed alongside `ResolvePlan`'s).
