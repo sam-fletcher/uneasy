@@ -12,7 +12,9 @@ that are not routes, and so were not under `hfRunLocked`.
 `plan.resolving` broadcast, and moving the save ahead of that would not close the window,
 because the status flip is already committed before anything is announced (and
 `startPlanResolution` is shared by every plan). So the fix is the one the brief suggested: it
-writes only its own keys. New query `SetFestivityHostOutcome` (`db/queries/plans.sql`) is one
+writes only its own keys. (Not "it has no pool": with `Queries.InTx` below it could open a transaction when `q` is
+pool-backed. The reasons that hold are that a load-modify-save is the bug, and that a kickoff path may already be
+inside a transaction, where a nested call would be a savepoint, not a lock of its own.) New query `SetFestivityHostOutcome` (`db/queries/plans.sql`) is one
 `UPDATE` that adds the host's key to `festivity.outcomes` and sets `festivity.availability` only if
 no save has put it there yet; every other key, a guest's opt-out above all, is carried over from the
 row as it stands *when the statement gets its row lock*. Two details that matter:
@@ -86,7 +88,8 @@ connection that waits on its own locks. The festivity hand-off is the only user.
 
 ## Open questions for the owner
 
-None.
+- `questions/festivity-end-event-vs-war-join-lock-order.md`: can `end-event` and Make War's join deadlock on one
+  player's assets? I judge not (see below), but the order of `end-event`'s asset updates was not checked.
 
 ## Noticed, not fixed
 
@@ -106,6 +109,7 @@ None.
   on a duel (apply the choice, then `saveResolutionData`), `applyAutoChoiceOnRoll` (same, on the roll's
   tail), and the final-roll resolution run load-modify-save on the duel's own `resolution_data` with no plan
   lock. The setup and bout routes are locked (`pduel…InTx`); these three are not. A double-tapped
-  "take the stakes" is the case to look at. Not reproduced.
+  "take the stakes" is the case to look at. Not reproduced. Already tracked in
+  [`next/plan-state-routes-double-tap-unlocked.md`](../next/plan-state-routes-double-tap-unlocked.md).
 - `make sqlc` also re-wrapped the comment on `LockPlanForUpdate` in `db/gen/plans.sql.go`: generated
   output only, from the sqlc version, no source change.

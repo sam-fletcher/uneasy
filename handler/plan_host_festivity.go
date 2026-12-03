@@ -131,18 +131,20 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	// Pre-record the host's earned make so they're never prompted to roll.
 	//
 	// This is a write to the festivity's state outside the routes' plan lock, and it
-	// cannot take that lock: startPlanResolution builds deps with no connection pool,
-	// so deps.InTx has none to open a transaction on. It also runs after the
-	// plan.resolving broadcast, so a guest may already be acting. Loading the blob
-	// and saving it whole would put back the copy read before their opt-out. So it
-	// writes only its own two keys, in one statement (SetFestivityHostOutcome): the
-	// host's outcome, and the first availability answers if no save has made them
-	// yet. The statement waits for a route's row lock like any UPDATE and then edits
-	// the row that route committed, so the guest's edit stands whichever runs first.
+	// runs after the plan.resolving broadcast, so a guest may already be acting.
+	// Loading the blob and saving it whole would put back the copy read before their
+	// opt-out. So it writes only its own two keys, in one statement
+	// (SetFestivityHostOutcome): the host's outcome, and the first availability
+	// answers if no save has made them yet. The statement waits for a route's row
+	// lock like any UPDATE and then edits the row that route committed, so the
+	// guest's edit stands whichever runs first.
 	//
-	// Not moved ahead of the broadcast instead: the status flip is committed before
-	// anything is announced (startPlanResolution, shared by every plan), so a guest
-	// can act the instant the plan is 'resolving' however the hook is ordered.
+	// Not a transaction under the lock, as hfFestivityAfterDuel uses: startPlanResolution
+	// builds deps with no pool (deps.InTx would panic), and its callers may already be
+	// inside a transaction, where a nested one is only a savepoint. Not moved ahead
+	// of the broadcast either: the status flip is committed before anything is
+	// announced (startPlanResolution, shared by every plan), so a guest can act the
+	// instant the plan is 'resolving' however the hook is ordered.
 	roster, err := hfRoster(ctx, deps.Q, plan.GameID)
 	if err != nil {
 		return nil, fmt.Errorf("festivity roster: %w", err)
