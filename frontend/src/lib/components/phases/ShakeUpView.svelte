@@ -504,6 +504,12 @@
 {/snippet}
 
 <div class="shake-up">
+	<!-- The screen's frame is the actor's screen too, so it is grey in a copy like the open step below
+	     (R16GreyB, round 16): the act track, the rules and the token pools. It is a second switch rather
+	     than one around everything because the step below also carries the copy's inert guard, which
+	     the frame doesn't need: its disclosures and tabs only read. The chips above the page and the
+	     who-line stay the viewer's own, outside it. -->
+	<div data-watching={copy}>
 	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
 	     gold line under it; a finished one is faint and carries a tick, so "done"
 	     doesn't rest on colour; the ones to come are plain. The step is the
@@ -557,10 +563,11 @@
 			{/snippet}
 		</TableRoster>
 	</section>
+	</div>
 
 	<!-- The open step: the player's own live screen, or a grey inert copy of the first waiting
-	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The roster
-	     above and the rules disclosures are the same for everyone, so they stay outside it. -->
+	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
+	     above has its own switch, without the guard. -->
 	<div data-watching={copy} use:copyGuard={copy}>
 	{#if game.shake_up_step === 1}
 		<section class="step rolling-section">

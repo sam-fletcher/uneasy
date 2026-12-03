@@ -105,10 +105,12 @@ function draw(snapshot: ShakeUpSnapshot, viewer: number, extra: { roll?: DiceRol
 	}).body;
 }
 
-/** The open step and what follows it: from the switch's wrapper on. The roster above it has a
- *  "you" mark for the real viewer, which is the viewer's own and not part of any copy. */
+/** The open step and what follows it: from the step's switch on. That is the LAST true/false switch:
+ *  the screen's frame above it (act track, rules, token pools) has one of its own, and its roster has a
+ *  "you" mark for the real viewer, which is the viewer's own. */
 function openStep(html: string): string {
-	return html.slice(html.indexOf('<div data-watching='));
+	const at = [...html.matchAll(/<div data-watching="(?:true|false)"/g)].at(-1)!.index;
+	return html.slice(at);
 }
 
 /** What a copy may differ in, taken out of both sides: the switch itself, native `disabled` and the

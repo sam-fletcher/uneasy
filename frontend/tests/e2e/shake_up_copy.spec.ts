@@ -20,6 +20,12 @@ function recordWrites(page: Page): string[] {
   return sent;
 }
 
+/** The "Token pools" heading's colour: deep gold on a live screen, and the copy's grey on a watcher's.
+ *  It sits in the screen's frame, outside the open step, so it needs a switch of its own (it was gold
+ *  in a copy until round 16's grey reached it). */
+const poolsColour = (page: Page) =>
+  page.locator('.tokens-panel .sub-heading').evaluate((el) => getComputedStyle(el).color);
+
 async function open(browser: import('@playwright/test').Browser, step: 'spending' | 'rolling', tokens: number) {
   const seeded = await seedGame({ phase: 'shake_up', players: ['alice', 'bob', 'carol'], shake_up_tokens: tokens, shake_up_step: step });
   track(seeded.game_id);
@@ -86,6 +92,9 @@ test('the reaction window: a copy for the spender, a viewer\'s own reaction unde
   await expect(copy).toContainText('Each token of yours you spend raises or lowers it by one');
   expect((await g.state()).open_spend.pending_reactor_ids).toHaveLength(2);
 
+  // The screen's frame is part of the copy: the spender's "Token pools" is grey, the reactor's own gold.
+  expect(await poolsColour(spender), 'a copy\'s "Token pools" is not gold').not.toBe(await poolsColour(g.pages[reactA]));
+
   // Every button in the copy says it is inert, Lower included (it carries an aria-disabled of its own,
   // which copyGuard would otherwise leave as "false").
   await expect(copy.locator('button[aria-label^="Lower"]')).toHaveAttribute('aria-disabled', 'true');
@@ -137,6 +146,9 @@ test('the roll for tokens: a watcher sees the roller\'s leverage screen and roll
   const colourOf = (page: Page, root: string) =>
     page.locator(`${root} .section-label`).first().evaluate((el) => getComputedStyle(el).color);
   expect(await colourOf(watcher, '[data-watching="true"]'), 'a copy\'s labels are not gold').not.toBe(await colourOf(g.pages[roller], 'body'));
+
+  expect(await poolsColour(watcher), 'a copy\'s "Token pools" is the copy\'s grey').toBe(await colourOf(watcher, '[data-watching="true"]'));
+  expect(await poolsColour(watcher), 'the roller\'s own "Token pools" is gold').not.toBe(await poolsColour(g.pages[roller]));
 
   await copy.getByRole('button', { name: /^Roll the dice/ }).click({ force: true });
   expect(g.writes[watchers[0]], 'a watcher rolls nothing').toEqual([]);
