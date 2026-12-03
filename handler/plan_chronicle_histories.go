@@ -584,11 +584,7 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 			chLogSuccess(ctx, deps, plan)
 		}
 
-		// Fold the player's narration into the single mechanical log entry.
-		if narration := strings.TrimSpace(body.Narration); narration != "" {
-			logBody = logBody + " The chronicler's notes say: " + narration
-		}
-		chLog(ctx, deps, plan, logSeverity, logBody)
+		chLog(ctx, deps, plan, logSeverity, chronicleLogBody(logBody, body.Narration))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":      plan.ID,
@@ -950,4 +946,15 @@ func (chHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		return model.RowState{}, false
 	}
 	return model.RowState{Kind: model.RowStateAwaitChronicleChoices, ActingPlayerIDs: pending}, true
+}
+
+// chronicleLogBody folds the chronicler's narration into the single mechanical
+// log entry. The narration is the player's own free text with no marks around
+// it, so it is fenced: the chat shows it as typed (a typed **Old Keep** stays as
+// written). A blank narration adds nothing.
+func chronicleLogBody(logBody, narration string) string {
+	if n := strings.TrimSpace(narration); n != "" {
+		return logBody + " The chronicler's notes say: " + fenceOnly(n)
+	}
+	return logBody
 }

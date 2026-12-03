@@ -164,3 +164,20 @@ func TestMWPeaceProposedBody_FencesTheTermsAsTyped(t *testing.T) {
 		t.Errorf("backstop changed the peace line: %q", got)
 	}
 }
+
+func TestChronicleLogBody_FencesTheNarrationAsTyped(t *testing.T) {
+	body := chronicleLogBody("Chronicle Histories succeeded.", "  dug up **Old Keep** and @@1|y@@  ")
+	want := "Chronicle Histories succeeded. The chronicler's notes say: " + quoteOpen + "dug up **Old Keep** and @@1|y@@" + quoteClose
+	if body != want {
+		t.Errorf("chronicleLogBody = %q, want %q", body, want)
+	}
+	if got := normalizeLogBody(body); got != body {
+		t.Errorf("backstop changed the chronicle line: %q", got)
+	}
+}
+
+func TestChronicleLogBody_BlankNarrationAddsNothing(t *testing.T) {
+	if got := chronicleLogBody("Chronicle Histories succeeded.", "   "); got != "Chronicle Histories succeeded." {
+		t.Errorf("chronicleLogBody = %q, want the log body unchanged", got)
+	}
+}
