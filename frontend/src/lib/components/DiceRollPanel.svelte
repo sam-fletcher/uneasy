@@ -380,13 +380,21 @@
 		return p.intent ?? 'choosing…';
 	}
 
+	// The viewer is the last player still to ready: their own Ready is the only one
+	// missing, so pressing it is what rolls the dice. A watcher is no participant, so
+	// never the last. Held Make Demands decisions come first and leave no Ready to press.
+	const isLastToReady = $derived(
+		me != null && !myReady && heldDecisions.length === 0 &&
+		participants.every(p => p.player_id === currentPlayerID || p.is_ready)
+	);
+
 	// ── Footer tally ─────────────────────────────────────────────────────────
-	// Counts PLAYERS by side, in the same unit as "N of M ready" beside it and
-	// the roster above. It used to count dice in each pool, so the
+	// Counts PLAYERS by side. It used to count dice in each pool, so the
 	// actor's two base dice read as "2 aid" and a player who had picked
 	// interfere but not yet committed a die read as "0 interfere". The dice
 	// themselves are already shown in the pools. The actor always aids; a
-	// player who hasn't picked a side counts on neither.
+	// player who hasn't picked a side counts on neither. Who has not readied
+	// is said by the roster and the chips, so the tally does not repeat it.
 	const aidCount = $derived(
 		participants.filter(p => p.player_id === roll.actor_id || p.intent === 'aid').length
 	);
@@ -682,9 +690,12 @@
 
 					<!-- Footer summary -->
 					<p class="footer-summary">
-						{aidCount} aid · {interfereCount} interfere ·
-						{participants.filter(p => p.is_ready).length} of {participants.length} ready
+						{aidCount} aid · {interfereCount} interfere
 					</p>
+					{#if isLastToReady}
+						<!-- Owner ruling 2026-12-03 (Dice rolls): the last Ready is the one that rolls. -->
+						<p class="footer-summary">Readying now rolls the dice.</p>
+					{/if}
 				{/if}
 			{/if}
 		{/if}
