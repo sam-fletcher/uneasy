@@ -263,6 +263,63 @@ func TestMakeDemandsNarration_AReAimedDemandNarratesNext(t *testing.T) {
 	require.NotNil(t, body["roll"])
 }
 
+// The target was checked when the demand started, but the roll and its difficulty are built when the
+// demand is narrated, possibly much later. A target lost while the demand waits sends the demand to the
+// re-aim path under the narration's own lock: nothing is posted, no roll opens, and the demander is
+// asked for a new target.
+func TestMakeDemandsNarration_ATargetLostWhileWaitingSendsItToReAim(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	target, demand, demanderIdx, _, thirdIdx := demandParkedAtNarration(t, h)
+	other := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[thirdIdx],
+		model.PlanSeekAnswers, model.CategoryEsteem, *demand.RowNumber)
+	h.assertWaitees("the narration", model.RowStatePlanResolving, h.tg.Players[demanderIdx].ID)
+
+	// The target is lost while the demand waits (cancelled: see the re-aim tests for why not resolved).
+	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanCancelled}))
+
+	code, body := h.post(demanderIdx, demandNarratePath(demand.ID), map[string]any{"narration": demandNarrationText})
+	assert.Equalf(t, http.StatusConflict, code, "no narration against a lost target: %v", body)
+	assert.Zero(t, narrationPosts(t, h, demandNarrationText), "nothing is posted")
+	_, err := h.q.GetDiceRollByPlanID(ctx, &demand.ID)
+	require.Error(t, err, "and no roll opens")
+	owed, reason := h.reaimOwed(demand.ID)
+	require.True(t, owed, "the demand is paused for a re-aim")
+	assert.Contains(t, reason, "no longer waiting to resolve")
+	h.assertWaitees("re-aim owed", model.RowStateAwaitPlanReAim, h.tg.Players[demanderIdx].ID)
+	assert.False(t, mdNarrationDone(h, demand.ID), "the step is still open")
+
+	// Re-aimed, the demand narrates against the new target, as at kickoff.
+	code, body = h.post(demanderIdx, reaimPath(demand.ID), map[string]any{"target_plan_id": other.ID})
+	require.Equalf(t, http.StatusOK, code, "re-aim: %v", body)
+	code, body = h.post(demanderIdx, demandNarratePath(demand.ID), map[string]any{"narration": demandNarrationText})
+	require.Equalf(t, http.StatusOK, code, "narrate: %v", body)
+	require.NotNil(t, body["roll"])
+	assert.Equal(t, 1, narrationPosts(t, h, demandNarrationText))
+}
+
+// Nothing left to aim at: the demand closes with no effect, says why, and still posts no narration
+// and opens no roll.
+func TestMakeDemandsNarration_ATargetLostWithNothingElseClosesTheDemand(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	target, demand, demanderIdx, _, _ := demandParkedAtNarration(t, h)
+	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: target.ID, Status: model.PlanCancelled}))
+
+	code, body := h.post(demanderIdx, demandNarratePath(demand.ID), map[string]any{"narration": demandNarrationText})
+	assert.Equalf(t, http.StatusConflict, code, "%v", body)
+	assert.Zero(t, narrationPosts(t, h, demandNarrationText))
+	_, err := h.q.GetDiceRollByPlanID(ctx, &demand.ID)
+	require.Error(t, err)
+	assert.Equal(t, model.PlanResolved, mustPlan(t, h, demand.ID).Status)
+	assert.True(t, anyContains(h.logBodies("plan.make_demands"), "has nothing left to act on"))
+}
+
+func mdNarrationDone(h *planLifecycle, planID int64) bool {
+	md := loadResolutionData(mustPlan(h.t, h, planID).ResolutionData).MakeDemands
+	return md != nil && md.NarrationDone
+}
+
 // After the narration the roll and the draft run as before: the demander rolls, and a made demand
 // opens the four-pick draft with its first picker named.
 func TestMakeDemandsNarration_ThenTheRollAndTheDraftRunAsBefore(t *testing.T) {

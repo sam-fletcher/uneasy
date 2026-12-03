@@ -19,11 +19,13 @@ package handler
 // and only then opens the roll, so the target's preparer and everyone else read it
 // before deciding whether to help or interfere (design principle 1).
 //
-// Who acts: the demander, who prepared the demand. A Make Demands perform_steps
-// stand-in replaces the PREPARER one-to-one on the plan they were drafted, and no
-// demand can be drafted on another demand (ValidatePreparation refuses it), so a
-// demand plan never has a stand-in; requirePreRollOpen's strict preparer check and the
-// client's planActors(...).deciderID name the same player.
+// Who acts: the demander, who prepared the demand. This is ruled (RULINGS, perform-steps):
+// a perform_steps stand-in holds the POST-roll steps only, and everything before the roll
+// stays with the preparer, as in the duel's bouts and every other plan's pre-roll
+// (plan_preroll.go). So requirePreRollOpen's strict preparer check is the right one. The
+// client's planActors(...).deciderID names the same player here for a second, independent
+// reason: no demand can be drafted on another demand (ValidatePreparation refuses it), so
+// a demand plan never has a stand-in to begin with.
 
 import (
 	"context"
@@ -37,6 +39,11 @@ import (
 
 // mdNarrationDoneMsg is the 409 for a second narration (a double tap, or a stale tab).
 const mdNarrationDoneMsg = "the demand has already been narrated and its dice cast"
+
+// mdNarrationTargetLostMsg is the 409 when the plan demanded against was lost while the
+// demand waited on its narration: the demand is now paused for a re-aim (or closed, if
+// nothing is left to aim at) and nothing was posted.
+const mdNarrationTargetLostMsg = "the plan this demand was made against is no longer waiting to resolve; choose a new target first"
 
 // mdNarrationOpen reports whether a demand is waiting on its narration: resolving,
 // not paused for a re-aim, and not yet past it. "Past it" is read from the stored
@@ -94,6 +101,7 @@ func mdNarrateHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var roll *dbgen.DiceRoll
+		var held bool
 		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			locked, err := tx.Q.LockPlanForUpdate(ctx, plan.ID)
 			if err != nil {
@@ -102,6 +110,17 @@ func mdNarrateHandler(deps *PlanDeps) http.HandlerFunc {
 			resData := loadResolutionData(locked.ResolutionData)
 			if !mdNarrationOpen(ctx, tx.Q, &locked, &resData) {
 				return httpErr(http.StatusConflict, mdNarrationDoneMsg)
+			}
+			// The target was checked when the demand started (OnResolve), but the roll and
+			// its difficulty are built from it HERE, possibly much later. Ask again under
+			// the lock: a target lost in between sends the demand to the re-aim path
+			// (plan_reaim.go) instead of rolling against a plan that is gone. The hold's
+			// writes commit with this transaction; the narration is not posted.
+			if held, err = reaimHoldAtResolve(ctx, tx, &locked, mdHandler{}); err != nil {
+				return err
+			}
+			if held {
+				return nil
 			}
 			difficulty, err := mdHandler{}.ComputeDifficulty(ctx, tx.Q, &locked, &resData)
 			if err != nil {
@@ -125,6 +144,10 @@ func mdNarrateHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		if held {
+			respondErr(w, http.StatusConflict, mdNarrationTargetLostMsg)
+			return
+		}
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "roll": roll})
 	}
 }
