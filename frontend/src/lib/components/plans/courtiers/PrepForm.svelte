@@ -16,6 +16,7 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { EC_BUFFET_TABS } from './shared';
 
 	let { ctx }: { ctx: PlanContext } = $props();
@@ -38,6 +39,12 @@
 	let prepNotes = $state('');
 	let prepBusy = $state(false);
 	let prepError = $state('');
+	// The target peer picked, so the line under the button can say whose main character it is.
+	const targetPeer = $derived(ecTargetAssetID == null ? null : assets.find(a => a.id === ecTargetAssetID));
+	// Whose screen this is for "your": the preparer's, the focus player's. Preparation has no
+	// copyContext (PlanPanel applies it only while resolving), so a watcher's copy keeps the
+	// viewer as currentPlayerID; "your" must follow the preparer, as alice's own screen does.
+	const screenPlayerID = $derived(ctx.focusPlayerID ?? currentPlayerID);
 
 	// The player whose prep form this is. The preparer's own form is the viewer's;
 	// a watcher's read-only mirror is the focus player's, so the chips are the ones
@@ -158,6 +165,7 @@
 				disabled={readOnly || prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
 				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 			</button>
+			<MainCharacterNote asset={targetPeer} currentPlayerID={screenPlayerID} {players} />
 		</div>
 	</div>
 </fieldset>

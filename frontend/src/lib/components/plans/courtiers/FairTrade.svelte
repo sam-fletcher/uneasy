@@ -15,6 +15,7 @@
 	import { fairTrade, type Plan } from '$lib/api';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
@@ -28,12 +29,15 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
+	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onRollCreated = $derived(ctx.onRollCreated);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	let ftOfferedAssetID = $state<number | null>(null);
 	let ftOfferBusy = $state(false);
 	let ftDecideBusy = $state(false);
+	// The peer picked for the offer, so the line under its button can say whose main character it is.
+	const offeredPeer = $derived(ftOfferedAssetID == null ? null : assets.find(a => a.id === ftOfferedAssetID));
 
 	async function onFTOffer(p: Plan) {
 		if (!ftOfferedAssetID || ftOfferBusy) return;
@@ -96,6 +100,7 @@
 				disabled={!ftOfferedAssetID || ftOfferBusy}>
 				{ftOfferBusy ? '…' : 'Propose trade'}
 			</button>
+			<MainCharacterNote asset={offeredPeer} {currentPlayerID} {players} />
 		</div>
 	{:else if scene.isPreparer && scene.preparerIntactPeers.length === 0}
 		<!-- The target can't name one of the preparer's peers if there are

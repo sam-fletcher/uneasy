@@ -455,6 +455,30 @@ test('spread propaganda mar: a pick that lost its last peer is forfeited, and th
 	await expect(alice.page.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 });
 
+// The line under "Give up peer" says so before the button is pressed when the peer picked is a
+// main character (ruled 2026-12-02). Alice's only peer is her main character, so picking it says
+// it is hers, and un-picking it takes the line back.
+test('spread propaganda mar: picking your main character to give away says so, and un-picking takes it back', async ({ browser }) => {
+	const t = await setUp(browser);
+	const { alice } = t;
+	const roll = await castOverAPI(t, 'Pamphlets sold by the score.');
+	await forceRoll(alice.ctx.request, roll.id, { outcome: 'mar', result: roll.difficulty - 2 });
+	// Commit the one give-peer pick, so the give-up step (the picker) is the open one.
+	const commit = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
+		data: { result: 'mar', choices: ['give_peer'] },
+	});
+	expect(commit.ok(), `commit: ${await commit.text()}`).toBeTruthy();
+	await openTables(t);
+
+	const step = alice.page.locator('.plan-form', { hasText: 'A peer leaves your retinue' });
+	await expect(step.getByRole('checkbox').first()).toBeVisible({ timeout: 10_000 });
+	const line = "is your main character: you'll choose a new one once this plan ends.";
+	await step.getByRole('checkbox').first().click();
+	await expect(step.getByText(line)).toBeVisible();
+	await step.getByRole('checkbox').first().click();
+	await expect(step.getByText(line)).toHaveCount(0);
+});
+
 // When the dice land and a ForcedChoicer plan applies its make by itself, the
 // save is announced, so open panels move on with no reload.
 test('spread propaganda make: the artifact step appears live, with no reload', async ({ browser }) => {
