@@ -185,13 +185,13 @@ func TestMakeIntroductions_Mar_OtherRetinue_RecipientWritesAndReceives(t *testin
 	})
 	require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
 
-	// D6: the peer is still a draft — the recipient owes the marginalia. The
-	// preparer is owed too: the second peer is unresolved, so the table is
-	// waiting on both (see waiting_on_pass_integration_test.go).
+	// D6: the peer is still a draft — the recipient owes the marginalia, but only after
+	// every fate: the second peer is unresolved, so the table waits on the preparer alone
+	// (see waiting_on_pass_integration_test.go).
 	assert.Nil(t, miAssetNamed(t, h, drafts[0].Name),
 		"an other_retinue peer must not exist until the recipient describes them")
-	h.assertWaitees("other_retinue awaiting the recipient, second peer unresolved",
-		model.RowStateAwaitIntroductionsMarginalia, h.tg.Players[preparerIdx].ID, other)
+	h.assertWaitees("other_retinue, second peer unresolved: the preparer alone",
+		model.RowStatePlanResolving, h.tg.Players[preparerIdx].ID)
 
 	// Completion is blocked: the second peer is unresolved.
 	completePath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/complete"
@@ -586,4 +586,140 @@ func TestMakeIntroductions_Arrival_RequiresMarginalia(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusConflict, code, "a peer arrives once")
 	h.requireResolved(plan.ID, "make")
+}
+
+// The mar runs in order (owner, 2026-12-02): the preparer settles every newcomer's fate,
+// and only then are the recipients and authors owed their writing. A write that arrives
+// while a fate is unsettled is refused with a 409 that says why — whoever sends it, the
+// assigned recipient, the author of a "not who you thought" newcomer, or a bystander —
+// and leaves no peer behind; once the last fate lands the same write goes through.
+func TestMakeIntroductions_Mar_WritingWaitsForEveryFate(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+
+	planID, preparerIdx, drafts := miToMar(t, h, 3)
+	recipientIdx := (preparerIdx + 1) % len(h.tg.Players)
+	authorIdx := (preparerIdx + 2) % len(h.tg.Players)
+	bystanderIdx := (preparerIdx + 3) % len(h.tg.Players)
+	marPath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/introductions-mar"
+	margPath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/introductions-marginalia"
+
+	code, body := h.post(preparerIdx, marPath, map[string]any{
+		"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[recipientIdx].ID})
+	require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
+	code, body = h.post(preparerIdx, marPath, map[string]any{
+		"draft_id": drafts[1].ID, "outcome": "broken_arrival", "target_player_id": h.tg.Players[authorIdx].ID})
+	require.Equalf(t, http.StatusOK, code, "broken_arrival: %v", body)
+
+	// Two of three fates are settled and both writers are assigned: still the fates' step.
+	h.assertWaitees("one fate left: the preparer alone", model.RowStatePlanResolving, h.tg.Players[preparerIdx].ID)
+	for _, w := range []struct {
+		who   string
+		idx   int
+		draft string
+	}{
+		{"the recipient", recipientIdx, drafts[0].ID},
+		{"the author", authorIdx, drafts[1].ID},
+		{"a bystander", bystanderIdx, drafts[0].ID},
+		{"the preparer", preparerIdx, drafts[0].ID},
+	} {
+		code, body = h.post(w.idx, margPath, map[string]any{"draft_id": w.draft, "text": "too early"})
+		require.Equalf(t, http.StatusConflict, code, "%s writing before the last fate: %v", w.who, body)
+		assert.Containsf(t, body["error"], "fate", "%s: the refusal says why", w.who)
+	}
+	assert.Nil(t, miAssetNamed(t, h, drafts[0].Name), "a refused write leaves no peer behind")
+	assert.Nil(t, miAssetNamed(t, h, drafts[1].Name), "a refused write leaves no peer behind")
+	mi := loadResolutionData(planOf(t, h, planID).ResolutionData).MakeIntroductions
+	assert.Empty(t, mi.Arrivals)
+	for _, o := range mi.MarOutcomes {
+		assert.False(t, o.Done, "nothing was written")
+	}
+
+	// The last fate lands: now both writers are owed, together (one ask, two players).
+	code, body = h.post(preparerIdx, marPath, map[string]any{"draft_id": drafts[2].ID, "outcome": "delayed"})
+	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
+	h.assertWaitees("every fate settled: the writers",
+		model.RowStateAwaitIntroductionsMarginalia, h.tg.Players[recipientIdx].ID, h.tg.Players[authorIdx].ID)
+
+	code, body = h.post(recipientIdx, margPath, map[string]any{"draft_id": drafts[0].ID, "text": "a useful ally"})
+	require.Equalf(t, http.StatusOK, code, "recipient writes: %v", body)
+	code, body = h.post(authorIdx, margPath, map[string]any{"draft_id": drafts[1].ID, "text": "a cruel rumour"})
+	require.Equalf(t, http.StatusOK, code, "author writes: %v", body)
+	h.requireResolved(planID, "mar")
+}
+
+// A game parked mid-mar by the code before this rule can already hold a marginalia written
+// while fates were still open. That writing stays, and only the writing still owed waits for
+// the fates. The old shape is built by editing the stored data (the handlers can no longer
+// produce it): a written peer, one fate unsettled and another author still to write.
+func TestMakeIntroductions_Mar_ParkedWithEarlyWriting_KeepsItAndGatesTheRest(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+
+	planID, preparerIdx, drafts := miToMar(t, h, 3)
+	recipientIdx := (preparerIdx + 1) % len(h.tg.Players)
+	authorIdx := (preparerIdx + 2) % len(h.tg.Players)
+	marPath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/introductions-mar"
+	margPath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/introductions-marginalia"
+
+	for i, req := range []map[string]any{
+		{"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[recipientIdx].ID},
+		{"draft_id": drafts[1].ID, "outcome": "broken_arrival", "target_player_id": h.tg.Players[authorIdx].ID},
+	} {
+		code, body := h.post(preparerIdx, marPath, req)
+		require.Equalf(t, http.StatusOK, code, "fate %d: %v", i, body)
+	}
+	// Park it as the old code could have: the recipient's writing already saved.
+	ctx := context.Background()
+	assetID := h.seedPeer(recipientIdx, drafts[0].Name)
+	plan := planOf(t, h, planID)
+	rd := loadResolutionData(plan.ResolutionData)
+	mi := rd.MakeIntroductions
+	mi.MarOutcomeFor(drafts[0].ID).Done = true
+	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: drafts[0].ID, AssetID: assetID})
+	require.NoError(t, saveResolutionData(ctx, h.q, planID, rd))
+
+	// Waiting On names the preparer alone, and the other author's early write is refused.
+	h.assertWaitees("parked: one fate left", model.RowStatePlanResolving, h.tg.Players[preparerIdx].ID)
+	code, body := h.post(authorIdx, margPath, map[string]any{"draft_id": drafts[1].ID, "text": "too early"})
+	require.Equalf(t, http.StatusConflict, code, "the second writer waits for the fates: %v", body)
+
+	// The writing already saved stands, and the rest follows once the fates are done.
+	code, body = h.post(preparerIdx, marPath, map[string]any{"draft_id": drafts[2].ID, "outcome": "delayed"})
+	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
+	h.assertWaitees("parked: only the unwritten author is owed",
+		model.RowStateAwaitIntroductionsMarginalia, h.tg.Players[authorIdx].ID)
+	mi = loadResolutionData(planOf(t, h, planID).ResolutionData).MakeIntroductions
+	assert.True(t, mi.MarOutcomeFor(drafts[0].ID).Done, "the early writing stays")
+	code, body = h.post(authorIdx, margPath, map[string]any{"draft_id": drafts[1].ID, "text": "a cruel rumour"})
+	require.Equalf(t, http.StatusOK, code, "author writes: %v", body)
+	h.requireResolved(planID, "mar")
+}
+
+// The fates gate belongs to the mar. On a make there are no fates, so a call to the writing
+// route keeps its old answer, not "wait until every newcomer's fate is settled (0 of N)".
+func TestMakeIntroductions_Make_MarginaliaRouteKeepsItsOldRefusal(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+
+	preparerIdx := h.focusPlayerIdx()
+	notes := "introductions"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanMakeIntroductions, PeerCount: 1, PreparationNotes: &notes})
+	require.NotNil(t, plan.RowNumber)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
+	code, body := h.post(preparerIdx, base+"/create-peer", map[string]any{"name": "Newcomer 0"})
+	require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
+	code, body = h.post(preparerIdx, base+"/finalize-peers", nil)
+	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
+	rollMap, _ := body["roll"].(map[string]any)
+	require.NotNil(t, rollMap)
+	h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
+	h.requireAutoApplied(plan.ID, "make", "peers_arrive")
+
+	drafts := miDraftsOf(t, h, plan.ID)
+	require.Len(t, drafts, 1)
+	other := (preparerIdx + 1) % len(h.tg.Players)
+	code, body = h.post(other, base+"/introductions-marginalia", map[string]any{"draft_id": drafts[0].ID, "text": "nope"})
+	require.Equalf(t, http.StatusConflict, code, "marginalia on a make: %v", body)
+	assert.Contains(t, body["error"], "no newcomer awaits a marginalia")
+	assert.NotContains(t, body["error"], "fate")
 }

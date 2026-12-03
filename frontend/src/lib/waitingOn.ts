@@ -219,8 +219,8 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 			// Marred Make Introductions — a newcomer's marginalia is somebody
 			// else's to write, and until they do the peer is still a draft with no
 			// asset behind them.
-			// Named together with the actor while they still owe fates of their own, so the
-			// plan says which asks are open ("the newcomers" when both).
+			// Only after the actor has settled every fate (the server names the writers alone
+			// then), so there is one ask; the plan's label says it.
 			return {
 				waitees: actingWaitees(),
 				stepLabel: planStepLabel(rowState, plans, activeRoll) ?? 'describe a newcomer',
