@@ -495,10 +495,12 @@ func isNoRows(err error) bool {
 // click was just gating a foregone conclusion. The plan is now driven
 // straight from pending → resolving without operator action.
 //
-// If the kickoff itself errors out, the plan stays pending; the row state
-// remains plan_pending and surfaces as a recovery state (clients can retry
-// via the /resolve endpoint). The error is logged but not returned —
-// broadcast helpers must not interrupt the mutation that triggered them.
+// If the kickoff fails before it marks the plan resolving, the plan stays
+// pending, and the next row-state broadcast or a call to /resolve kicks it off
+// again. If OnResolve fails after that, the plan is already resolving and
+// nothing retries it: /resolve only starts a pending plan (see ResolvePlan).
+// Either way the error is logged but not returned — broadcast helpers must not
+// interrupt the mutation that triggered them.
 //
 // Errors from ComputeRowState or the broadcast are swallowed silently — a
 // missed broadcast self-heals on the next legitimate transition or on the
