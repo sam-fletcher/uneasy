@@ -390,9 +390,9 @@ func broadcastTreaty(ctx context.Context, deps *PlanDeps, gameID, proposalID int
 	}
 }
 
-// mwPeaceProposedBody is the action-log line for a peace proposal. The terms
-// are the proposer's own free text with no marks around them, so they are
-// fenced: the chat shows them as typed.
+// mwPeaceProposedBody is the action-log line for a peace proposal. The terms are
+// the proposer's own words, so they are quoted in curly marks and fenced: the
+// chat shows them as typed.
 func mwPeaceProposedBody(proposer, terms string) string {
-	return fmt.Sprintf("%s proposed peace terms: %s", proposer, fenceOnly(terms))
+	return fmt.Sprintf("%s proposed peace terms: %s", proposer, curlyQuote(terms))
 }

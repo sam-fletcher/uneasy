@@ -80,24 +80,27 @@ func TestNormalizeLogBody_KeepsRealQuotesAndDropsEveryOtherFence(t *testing.T) {
 	}
 }
 
-func TestFenceOnly_WrapsWithoutCurlyMarks(t *testing.T) {
-	if got, want := fenceOnly("the crown is ours"), quoteOpen+"the crown is ours"+quoteClose; got != want {
-		t.Errorf("fenceOnly = %q, want %q", got, want)
+func TestCurlyQuote_TrimsOneNewlineAtTheEnd(t *testing.T) {
+	// A typed newline at the very end would put a stray line before the closing
+	// mark. Only one is trimmed; a break inside the words is kept.
+	if got, want := curlyQuote("the crown is ours\n"), quoteOpen+"“the crown is ours”"+quoteClose; got != want {
+		t.Errorf("curlyQuote = %q, want %q", got, want)
 	}
-}
-
-func TestFenceOnly_KeepsTypedMarkupAndDropsTypedFences(t *testing.T) {
-	// A typed **x** and @@1|y@@ stay as typed inside the fences; a typed fence
-	// character is dropped, as curlyQuote drops it.
-	got := fenceOnly("a" + quoteClose + "**x** @@1|y@@" + quoteOpen + "b")
-	want := quoteOpen + "a**x** @@1|y@@b" + quoteClose
-	if got != want {
-		t.Errorf("fenceOnly = %q, want %q", got, want)
+	if got, want := curlyQuote("the crown is ours\r\n"), quoteOpen+"“the crown is ours”"+quoteClose; got != want {
+		t.Errorf("curlyQuote (CRLF) = %q, want %q", got, want)
+	}
+	if got, want := curlyQuote("first\n\n"), quoteOpen+"“first\n”"+quoteClose; got != want {
+		t.Errorf("curlyQuote (two newlines) = %q, want %q", got, want)
+	}
+	if got, want := curlyQuote("\nfirst"), quoteOpen+"“\nfirst”"+quoteClose; got != want {
+		t.Errorf("curlyQuote (leading newline) = %q, want %q", got, want)
 	}
 }
 
 func TestNormalizeLogBody_KeepsAMarksLessSpan(t *testing.T) {
-	span := fenceOnly("**x** and @@1|y@@")
+	// A span written before the marks were added (fenceOnly, now gone): old
+	// posts keep their fences, and the backstop keeps them too.
+	span := quoteOpen + "**x** and @@1|y@@" + quoteClose
 	body := "bob prepared Seek Answers: " + span
 	if got := normalizeLogBody(body); got != body {
 		t.Errorf("normalizeLogBody = %q, want %q", got, body)
@@ -131,11 +134,12 @@ func TestNormalizeLogBody_NestedFenceInsideASpanStrippedButInnerSpanKept(t *test
 	}
 }
 
-// Per-line tests: a line that carries a player's free text with no marks shows
-// a typed **x** and @@1|y@@ inside the fences, and the backstop keeps the span.
-func TestPreparedLogBody_FencesTheNotesAsTyped(t *testing.T) {
+// Per-line tests: a line that carries a player's own words quotes them in curly
+// marks, fenced, so a typed **x** and @@1|y@@ show as typed and the backstop keeps
+// the span.
+func TestPreparedLogBody_QuotesTheNotesAsTyped(t *testing.T) {
 	body := preparedLogBody("alice", "Seek Answers", "ask **x** of @@1|y@@")
-	want := "alice prepared Seek Answers: " + quoteOpen + "ask **x** of @@1|y@@" + quoteClose
+	want := "alice prepared Seek Answers: " + quoteOpen + "“ask **x** of @@1|y@@”" + quoteClose
 	if body != want {
 		t.Errorf("preparedLogBody = %q, want %q", body, want)
 	}
@@ -144,19 +148,27 @@ func TestPreparedLogBody_FencesTheNotesAsTyped(t *testing.T) {
 	}
 }
 
-func TestPreparedLogBody_EmptyNotesAddNoVisibleText(t *testing.T) {
+func TestPreparedLogBody_KeepsTheNotesLineBreaks(t *testing.T) {
+	body := preparedLogBody("alice", "Seek Answers", "first line\nsecond line")
+	want := "alice prepared Seek Answers: " + quoteOpen + "“first line\nsecond line”" + quoteClose
+	if body != want {
+		t.Errorf("preparedLogBody = %q, want %q", body, want)
+	}
+}
+
+func TestPreparedLogBody_EmptyNotesAddNoMarksOrVisibleText(t *testing.T) {
 	if got, want := preparedLogBody(
 		"alice",
 		"Seek Answers",
 		"",
-	), "alice prepared Seek Answers: "+quoteOpen+quoteClose; got != want {
+	), "alice prepared Seek Answers: "; got != want {
 		t.Errorf("preparedLogBody = %q, want %q", got, want)
 	}
 }
 
-func TestMWPeaceProposedBody_FencesTheTermsAsTyped(t *testing.T) {
+func TestMWPeaceProposedBody_QuotesTheTermsAsTyped(t *testing.T) {
 	body := mwPeaceProposedBody("@@2|bob@@", "hand over **Old Keep** to @@1|y@@")
-	want := "@@2|bob@@ proposed peace terms: " + quoteOpen + "hand over **Old Keep** to @@1|y@@" + quoteClose
+	want := "@@2|bob@@ proposed peace terms: " + quoteOpen + "“hand over **Old Keep** to @@1|y@@”" + quoteClose
 	if body != want {
 		t.Errorf("mwPeaceProposedBody = %q, want %q", body, want)
 	}
@@ -165,9 +177,9 @@ func TestMWPeaceProposedBody_FencesTheTermsAsTyped(t *testing.T) {
 	}
 }
 
-func TestChronicleLogBody_FencesTheNarrationAsTyped(t *testing.T) {
+func TestChronicleLogBody_QuotesTheNarrationAsTyped(t *testing.T) {
 	body := chronicleLogBody("Chronicle Histories succeeded.", "  dug up **Old Keep** and @@1|y@@  ")
-	want := "Chronicle Histories succeeded. The chronicler's notes say: " + quoteOpen + "dug up **Old Keep** and @@1|y@@" + quoteClose
+	want := "Chronicle Histories succeeded. The chronicler's notes say: " + quoteOpen + "“dug up **Old Keep** and @@1|y@@”" + quoteClose
 	if body != want {
 		t.Errorf("chronicleLogBody = %q, want %q", body, want)
 	}
