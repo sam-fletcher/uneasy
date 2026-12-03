@@ -177,11 +177,26 @@ func saveFestivity(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, d Re
 // effect. This clears the pending duel, recomputes the answers, saves the
 // festivity, and tells the table. A duel no festivity spawned matches nothing and
 // does nothing.
+//
+// The festivity is written under its plan lock, like every festivity route
+// (hfRunLocked): a route that read the state in the instant after the duel's
+// status flipped clears the pending duel itself and saves, and this must not put
+// back the copy read before that route's edit. announcePlanResolved hands over
+// only a *Queries (the duel's resolution is reached from the roll, make-choice and
+// auto-complete paths, none of which carries a Store), so the transaction is
+// opened from it (Queries.InTx) rather than from deps. Same shape as hfRunLocked:
+// the plan row first (LockPlanForUpdate), every read and write through the
+// transaction's queries, the announcements after the commit. Nothing is broadcast
+// inside it, so there is nothing to hold back. Every caller's q is pool-backed; a
+// q already inside a transaction would make this a savepoint and the broadcasts
+// below would precede the outer commit (see Queries.InTx).
 func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, duel dbgen.Plan) error {
 	plans, err := q.ListPlansByGame(ctx, duel.GameID)
 	if err != nil {
 		return err
 	}
+	// This list only finds the candidates. Whether a festivity still waits on the
+	// duel is decided again on the locked row below: a route may have cleared it.
 	for i := range plans {
 		parent := plans[i]
 		if parent.PlanType != model.PlanHostFestivity || parent.Status != model.PlanResolving {
@@ -191,10 +206,12 @@ func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		if pending == nil || *pending != duel.ID {
 			continue
 		}
-		resData := loadResolutionData(parent.ResolutionData)
-		resData.EnsureFestivity().PendingDuelPlanID = nil
-		if err := saveFestivity(ctx, q, &parent, resData); err != nil {
+		cleared, err := hfClearPendingDuel(ctx, q, parent.ID, duel.ID)
+		if err != nil {
 			return err
+		}
+		if !cleared {
+			continue
 		}
 		broadcastEvent(manager, duel.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
 			PlanID: parent.ID,
@@ -202,6 +219,36 @@ func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		broadcastRowState(ctx, q, manager, duel.GameID)
 	}
 	return nil
+}
+
+// hfClearPendingDuel is hfFestivityAfterDuel's one transaction: lock the festivity
+// plan's row, and if its state still names the duel, clear it and save the state
+// with its answers recomputed from the board as this transaction sees it. Reports
+// whether it saved. A festivity that has ended, or whose pending duel a route
+// already cleared, is left alone: that route saved the state with fresh answers.
+func hfClearPendingDuel(ctx context.Context, q *dbgen.Queries, parentID, duelID int64) (bool, error) {
+	cleared := false
+	err := q.InTx(ctx, func(tq *dbgen.Queries) error {
+		locked, err := tq.LockPlanForUpdate(ctx, parentID)
+		if err != nil {
+			return fmt.Errorf("lock plan: %w", err)
+		}
+		if locked.Status != model.PlanResolving {
+			return nil
+		}
+		resData := loadResolutionData(locked.ResolutionData)
+		state := resData.EnsureFestivity()
+		if state.PendingDuelPlanID == nil || *state.PendingDuelPlanID != duelID {
+			return nil
+		}
+		state.PendingDuelPlanID = nil
+		if err := saveFestivity(ctx, tq, &locked, resData); err != nil {
+			return err
+		}
+		cleared = true
+		return nil
+	})
+	return cleared, err
 }
 
 // hfReasonErr is the 409 carrying reason when the rule refuses the action, and nil
