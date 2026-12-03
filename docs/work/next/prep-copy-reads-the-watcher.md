@@ -1,5 +1,5 @@
 ---
-title: "Preparation copies: \"you\" and the viewer's own marks follow the watcher, not the preparer"
+title: "Preparation copies: draw them through copyContext, so a watcher's view is mechanical"
 order: 70
 ---
 
@@ -17,13 +17,24 @@ A third, unfixed instance, seen in #246's evidence: the preparation page's Explo
 alice's copy of bob's preparation it says "This will be *their* one Explosive Finale plan", where bob's own
 screen says "your" (`PlanPanel.svelte`, `finale-warning-head`).
 
-**The task:** find every other place a prep form or the refresh picker reads `ctx.currentPlayerID` (or
-`isFocusPlayer`-free "you" words) for what the screen shows, and make it follow the screen's player:
-the focus player in a non-focus mirror. Prefer one fix in `PlanPanel`'s mirror path (the screen-player
-context #247 adds) over per-form patches, and fold #241's patch into it. Don't change what
-`ctx.currentPlayerID` means: other code reads it as the real viewer (their own payload, their secrets).
+**The task (widened, owner 2026-12-02):** a watcher's view should be a mechanical guarantee, as it already is
+during resolution, not a per-plan hand-built mirror. Draw preparation and the Refresh row's watcher copy
+through `copyContext` too, with the focus player as the copied player, so every prep form draws its copy
+by construction. Then remove each prep form's own watcher branching where it only re-creates what the copy
+gives (the `readOnly` / `isFocusPlayer` checks in `plans/*/PrepForm.svelte`; `prepMirror.test.ts` covers
+today's mirror), and fold in #241's per-form patch and #247's `screenPlayerOf`, which become the plain
+`ctx.currentPlayerID`. Keep `viewerID` the real viewer, as `copyContext` already does, for anything the
+viewer may not see.
 
-Grep first and list each hit in the PR: `git grep -n "currentPlayerID" frontend/src/lib/components/plans/*/PrepForm.svelte frontend/src/lib/components/plans/*Prep*`, plus the refresh picker in `MainEventView`. Viewpoints at 375px: the preparer, and a watcher whose own cards or peers appear in the form (the case that shows the bug), for at least two plans.
+Grep first and list each branch in the PR. A branch that decides something from the real viewer (hidden
+information, the viewer's own part) stays, and says so in a comment. Also check the main event's
+non-plan screens (the scene panel, the main-character choice, the shake-up) for the same split, and list
+what you find rather than changing it.
+
+Proof is a test, not screenshots: for each prep form, a watcher's copy renders the same markup as the
+preparer's own screen, apart from the greyed controls (the resolution panels already assert identical
+HTML). Screenshots: before and after of one prep form as the preparer and as a watcher whose own cards or
+peers appear in it.
 
 **Start after** PRs #241 and #247 merge: both touch this path.
 
