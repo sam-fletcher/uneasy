@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,41 +18,6 @@ import (
 // The row advance at the tail of a pass is made from a row read BEFORE the pass's
 // transaction committed. It must advance that row, not whatever row the database
 // holds by the time the tail runs.
-
-// settleWatcher waits until the watcher is registered with the hub. The socket
-// dial returns once the upgrade is accepted, a moment before the hub's run loop
-// adds the client, so a single marker sent straight after connecting can be lost
-// (and typesUntilMarker then times out). Markers are re-sent until one arrives,
-// then the extras are drained so a later read does not stop at a stale one.
-func settleWatcher(t *testing.T, h *planLifecycle, c *wsClient) {
-	t.Helper()
-	sent, got := 0, 0
-	deadline := time.After(10 * time.Second)
-	for got == 0 {
-		sendMarker(h)
-		sent++
-		select {
-		case m, ok := <-c.frames:
-			require.True(t, ok, "the socket closed before the watcher registered")
-			if m.Type == markerEvent {
-				got++
-			}
-		case <-time.After(100 * time.Millisecond):
-		case <-deadline:
-			t.Fatal("the watcher never registered with the hub")
-		}
-	}
-	for got < sent {
-		select {
-		case m := <-c.frames:
-			if m.Type == markerEvent {
-				got++
-			}
-		case <-time.After(300 * time.Millisecond):
-			return
-		}
-	}
-}
 
 // A pass whose tail runs after the row has already moved must not advance it a
 // second time. finishFocusPass is handed a game read at the old row (what a pass
@@ -80,7 +44,6 @@ func TestFinishFocusPass_RowMovedSinceTheReadIsNotAdvancedAgain(t *testing.T) {
 	require.NoError(t, err)
 
 	watcher := connectTableWS(t, h, 2)
-	settleWatcher(t, h, watcher)
 
 	req := httptest.NewRequest("POST", "/", nil)
 	require.NoError(t, finishFocusPass(req, h.store, h.manager, &stale, &next, nil))
