@@ -315,11 +315,22 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 
 	// Second peer: the outcome already handed out is greyed, with a reason on tap.
 	await expect(alice.getByText('(1 remaining):')).toBeVisible({ timeout: 10_000 });
-	// Alice still has a fate to settle while bob writes the first peer's marginalia, and the table
-	// waits on both for different things: the heading names what they share, to alice and bob alike.
-	await expectHeading(alice, /^Your move(?: · also .+)?\. The newcomers$/);
-	await expectHeading(bob, /^Your move(?: · also .+)?\. The newcomers$/);
-	await expectHeading(carol, 'Waiting on alice and bob. The newcomers');
+	// One step at a time (owner, 2026-12-02): alice still has a fate to settle, so the table waits
+	// on her alone, even though bob is already named to write the first peer. Bob has no form yet.
+	await expectHeading(alice, /^Your move\. Settle each newcomer$/);
+	await expectHeading(bob, 'Waiting on alice. Settle each newcomer');
+	await expectHeading(carol, 'Waiting on alice. Settle each newcomer');
+	await expect(bob.getByPlaceholder('Who has arrived at court?')).toHaveCount(0);
+	// The server holds him to it: the writing is refused until every fate is settled.
+	{
+		const { plans: parked } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
+		const first = JSON.parse(parked.find((p: { id: number }) => p.id === f.planID).resolution_data)
+			.make_introductions.mar_outcomes[0];
+		const early = await f.ctx.bob.post(`/api/plans/${f.planID}/introductions-marginalia`, {
+			data: { draft_id: first.draft_id, text: 'Too early.' },
+		});
+		expect(early.status()).toBe(409);
+	}
 	const taken = alice.getByRole('button', { name: 'Another retinue', exact: true });
 	await expect(taken).toHaveAttribute('aria-disabled', 'true');
 	await taken.click({ force: true }); // aria-disabled reads as not actionable to Playwright
@@ -467,9 +478,8 @@ test('mar: a named marginalia author sees their form live, without a reload', as
 	await expect(pages.bob.getByPlaceholder('Who has arrived at court?')).toBeVisible({ timeout: 10_000 });
 });
 
-// The arrival, mar and marginalia step routes save plan state, so a
-// bystander's recap of the fates updates mid-flow.
-test('mar: a bystander sees each fate recorded live, without a reload', async ({ browser }) => {
+// The mar's last fate hands the table from the fates to the writing; a bystander's copy follows it live.
+test('mar: a bystander sees the fates hand over to the writing live, without a reload', async ({ browser }) => {
 	const f = await setup(1);
 	const pages = await openPages(browser, f);
 	await nameAndRoll(pages.alice, ['Lady Ashby']);
@@ -477,6 +487,5 @@ test('mar: a bystander sees each fate recorded live, without a reload', async ({
 	await pages.alice.getByRole('button', { name: 'Another retinue', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'bob', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'Resolve peer' }).click();
-	await expect(pages.carol.getByText('Lady Ashby — Another retinue (awaiting marginalia)'))
-		.toBeVisible({ timeout: 10_000 });
+	await expect(pages.carol.getByText('Waiting on bob. Describe a newcomer')).toBeVisible({ timeout: 10_000 });
 });

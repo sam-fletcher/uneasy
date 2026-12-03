@@ -2,12 +2,12 @@
 // an arrival form per peer and a mar owes an outcome per peer. The plan's last step
 // ends it by itself, so "nothing owed" has no label.
 //
-// A newcomer's marginalia that someone ELSE owes is the server's
-// `await_introductions_marginalia`, and the actor can still be owed their own fates at
-// the same time (the server names both). So a mar has three states: only the actor
-// owes ("settle each newcomer"), only authors owe ("describe a newcomer"), and both
-// at once, which is named for what they share so that a heading never tells an
-// author to settle fates, or the actor to write someone else's marginalia.
+// The mar runs in order (owner, 2026-12-02): the actor settles every newcomer's fate, and
+// only then does anyone write a marginalia that someone ELSE owes (the server's
+// `await_introductions_marginalia`; it refuses the writing until every fate is settled).
+// So a mar has two states, each with one ask: fates still to settle ("settle each
+// newcomer", the actor's), then marginalia still owed ("describe a newcomer", the
+// writers'), and the heading never has to say both.
 
 import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
 import { miPendingArrivals, parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
@@ -22,13 +22,10 @@ export const makeIntroductionsStepLabel: StepLabelFn = ({ plan, roll }) => {
 	if (mi.make_pending) return owesArrival ? 'describe each arrival' : null;
 	if (mi.mar_pending) {
 		const outcomes = mi.mar_outcomes ?? [];
-		const actorOwes = outcomes.length < (mi.peer_count ?? 0);
+		if (outcomes.length < (mi.peer_count ?? 0)) return 'settle each newcomer';
 		// Mirrors PendingArrivalAuthors: a fate that hands a peer's marginalia to another
 		// player, not yet written.
-		const authorsOwe = outcomes.some(o => !o.done && o.author_player_id != null);
-		if (actorOwes && authorsOwe) return 'the newcomers';
-		if (actorOwes) return 'settle each newcomer';
-		return authorsOwe ? 'describe a newcomer' : null;
+		return outcomes.some(o => !o.done && o.author_player_id != null) ? 'describe a newcomer' : null;
 	}
 
 	// Before the dice: the preparer names every peer, and finalizing casts the roll.

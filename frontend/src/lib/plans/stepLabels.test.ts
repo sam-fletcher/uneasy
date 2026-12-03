@@ -287,9 +287,10 @@ const CASES: Array<[string, Case[]]> = [
 			label: 'describe a newcomer',
 		},
 		{
-			// The actor can settle the next fate while a recipient is still writing the last, and
-			// the server names both: neither "settle" nor "describe" is everyone's step.
-			step: 'a mar: fates still to settle and a marginalia still owed: two asks at once',
+			// The fates come first (owner, 2026-12-02): the server refuses the writing until every
+			// fate is settled and names the actor alone, so the one ask is the actor's. A plan
+			// parked mid-mar by older code can already hold a written marginalia; it reads the same.
+			step: 'a mar: a fate still to settle, an assigned marginalia not yet written',
 			plan: plan('make_introductions', {
 				choice_auto_applied: true,
 				make_introductions: {
@@ -297,7 +298,7 @@ const CASES: Array<[string, Case[]]> = [
 					mar_outcomes: [{ draft_id: 'a', outcome: 'other_retinue', author_player_id: TARGET, done: false }],
 				},
 			}),
-			label: 'the newcomers',
+			label: 'settle each newcomer',
 		},
 		{
 			step: 'every fate settled',

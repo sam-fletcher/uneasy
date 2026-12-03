@@ -44,12 +44,6 @@ export const MI_BUFFET_TABS: BuffetTab[] = [
 	},
 ];
 
-/** How a resolved peer's fate reads back in the recap list. */
-export function marOutcomeLabel(o: { outcome: string; done: boolean }): string {
-	const label = MI_MAR_OPTIONS.find(x => x.key === o.outcome)?.label ?? o.outcome;
-	return o.done ? label : `${label} (awaiting marginalia)`;
-}
-
 export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	const { currentPlayerID, plans, rollActive, rollOutcome } = ctx;
 
@@ -96,9 +90,6 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	const marOutcomes = miData.mar_outcomes ?? [];
 	const outcomeFor = (draftID: string) => marOutcomes.find(o => o.draft_id === draftID) ?? null;
 	const unresolvedDrafts = drafts.filter(d => !outcomeFor(d.id));
-	// The peers that already have a fate, for the recap above the next one's form.
-	const settledDrafts = drafts.filter(d => outcomeFor(d.id));
-	const allPeersDone = drafts.length > 0 && drafts.every(d => outcomeFor(d.id)?.done);
 	// Peers whose marginalia this player owes — both the broken_arrival author
 	// and the other_retinue recipient, since D6 hands the note to the new owner.
 	const myAuthorDrafts = drafts.filter(d => {
@@ -117,7 +108,7 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 		isPreparer, isActor, choicesDone,
 		miPeerCountTarget, drafts, isDelayedArrival, needsPeerNaming,
 		arrivingDraft, arrivalsOwed,
-		marPending, outcomeFor, unresolvedDrafts, settledDrafts, allPeersDone, myAuthorDrafts,
+		marPending, outcomeFor, unresolvedDrafts, myAuthorDrafts,
 		usedOutcomes, outcomesAwaitingWriting,
 	};
 }

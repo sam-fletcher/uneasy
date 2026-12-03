@@ -164,24 +164,6 @@ describe('Make Introductions chips', () => {
 		expect(pressed(byLabel(body, 'Not who you thought'))).toBe(true);
 		expect(pressed(taken)).toBe(false);
 	});
-
-	it('the settled peers are one tight list above the next form', () => {
-		const body = clean(marAs(PREPARER, [
-			{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: OTHER, done: false },
-			{ draft_id: 'd2', outcome: 'delayed', done: true },
-		]));
-		const recap = body.match(/<div class="recap[^"]*">(.*?)<\/div>/)?.[1] ?? '';
-		expect(recap.match(/class="choices-applied"/g)).toHaveLength(2);
-		expect(text(recap)).toBe('Lady Vane — Another retinue (awaiting marginalia)Sir Pell — Delayed');
-		// And with nothing settled there is no empty block to add a gap of its own.
-		expect(clean(marAs(PREPARER, []))).not.toContain('class="recap');
-	});
-
-	it('the recap of a settled peer carries no typed check mark', () => {
-		const body = marAs(PREPARER, [{ draft_id: 'd1', outcome: 'delayed', done: true }]);
-		expect(text(body)).toContain('Lady Vane — Delayed');
-		expect(body).not.toContain('✓');
-	});
 });
 
 // ── Propose Decree ───────────────────────────────────────────────────────

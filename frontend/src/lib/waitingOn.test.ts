@@ -508,7 +508,7 @@ describe('a plan\'s own step', () => {
 			.toBe('answer the question');
 	});
 
-	it('a Make Introductions mar names the newcomers when the actor and an author are both owed', () => {
+	it('a Make Introductions mar asks one thing at a time: the fates, then the writing', () => {
 		const mi = (outcomes: unknown[]) => ({
 			id: 9, plan_type: 'make_introductions', status: 'resolving', preparer_id: 3,
 			resolution_data: JSON.stringify({
@@ -516,12 +516,16 @@ describe('a plan\'s own step', () => {
 				make_introductions: { peer_count: 2, mar_pending: true, mar_outcomes: outcomes },
 			}),
 		}) as Plan;
-		const rs = rowState('await_introductions_marginalia', { plan_id: 9, acting_player_ids: [3, 4] });
 		const author = { draft_id: 'a', outcome: 'other_retinue', author_player_id: 4, done: false };
-		expect(mainEventWaitingOn(input({ rowState: rs, plans: [mi([author])] })).stepLabel).toBe('the newcomers');
-		expect(mainEventWaitingOn(input({ rowState: rs, plans: [mi([author, { ...author, draft_id: 'b' }])] })).stepLabel)
+		// A fate still to settle: the server names the actor alone (plan_resolving), even
+		// with a recipient already assigned.
+		const fates = rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] });
+		expect(mainEventWaitingOn(input({ rowState: fates, plans: [mi([author])] })).stepLabel).toBe('settle each newcomer');
+		// Every fate settled: the writers alone.
+		const writing = rowState('await_introductions_marginalia', { plan_id: 9, acting_player_ids: [4, 5] });
+		expect(mainEventWaitingOn(input({ rowState: writing, plans: [mi([author, { ...author, draft_id: 'b', author_player_id: 5 }])] })).stepLabel)
 			.toBe('describe a newcomer');
-		expect(mainEventWaitingOn(input({ rowState: rs })).stepLabel).toBe('describe a newcomer');
+		expect(mainEventWaitingOn(input({ rowState: writing })).stepLabel).toBe('describe a newcomer');
 	});
 
 	it('leaves every kind that is not a plan\'s own umbrella to its own label', () => {

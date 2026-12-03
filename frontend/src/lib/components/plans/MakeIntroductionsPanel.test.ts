@@ -143,15 +143,30 @@ describe('MakeIntroductionsPanel commit marker', () => {
 			expect(body).not.toContain('Dice roll in progress');
 		});
 
-		it('mar, the author of a peer: the marginalia form', () => {
+		it('mar, the author of a peer, once every fate is settled: the marginalia form', () => {
+			const body = marAs(WINNER, {
+				mi: {
+					...MAR_PENDING,
+					mar_outcomes: [
+						{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: WINNER, done: false },
+						{ draft_id: 'd2', outcome: 'delayed', done: true },
+					],
+				},
+			});
+			expect(body).toContain('Write marginalia');
+			expect(body).toContain('joining your retinue');
+		});
+
+		it('mar, the author of a peer, while a fate is still to settle: no form (the fates come first)', () => {
 			const body = marAs(WINNER, {
 				mi: {
 					...MAR_PENDING,
 					mar_outcomes: [{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: WINNER, done: false }],
 				},
 			});
-			expect(body).toContain('Write marginalia');
-			expect(body).toContain('joining your retinue');
+			expect(body).not.toContain('Write marginalia');
+			expect(body).not.toContain('joining your retinue');
+			expect(body).not.toContain('Resolve peer');
 		});
 
 		it('make, actor: the arrival form, no dice wait', () => {
@@ -278,5 +293,72 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 			] },
 		};
 		expect(renderFor(WINNER, done, PREPARER)).not.toContain('Resolve peer');
+	});
+});
+
+// ── The mar in order: the fates, then the writing (owner, 2026-12-02) ───────────────────
+//
+// One step is open at a time, so a seat sees one ask: the fate form while a fate is
+// unsettled, the marginalia form once every fate is, and no summary of the fates in
+// between (each is logged as it's settled).
+describe('Make Introductions: the mar in order', () => {
+	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) =>
+		({ draft_id: draft, outcome, done: outcome === 'delayed' || outcome === 'broken_journey', ...over });
+	const DRAFTS = [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Ser Oak' }, { id: 'd3', name: 'Dame Orr' }];
+	const mar = (outcomes: unknown[]): Branch => ({
+		rollOutcome: 'mar', noWinner: true, marker: { choice_auto_applied: true },
+		mi: { peer_count: 3, mar_pending: true, drafts: DRAFTS, mar_outcomes: outcomes },
+	});
+	const AUTHOR = WINNER;
+
+	// During the fates: two assigned, one unsettled.
+	const fatesStep = mar([
+		FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+		FATE('d2', 'delayed'),
+	]);
+	// During the writing: every fate settled, a recipient still to write.
+	const writingStep = mar([
+		FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+		FATE('d2', 'delayed'),
+		FATE('d3', 'broken_journey'),
+	]);
+
+	it('the fates step: the settler has the fate form, and no recap of the fates already given', () => {
+		const t = textOf(renderFor(PREPARER, fatesStep));
+		expect(t).toContain('Resolve Dame Orr (1 remaining):');
+		expect(t).not.toContain('Lady Vane');
+		expect(t).not.toContain('awaiting marginalia');
+		expect(renderFor(PREPARER, fatesStep)).not.toContain('choices-applied');
+	});
+
+	it('the fates step: the assigned recipient has no writing form of their own yet', () => {
+		const own = renderFor(AUTHOR, fatesStep);
+		expect(own).not.toContain('Write marginalia');
+		expect(own).not.toContain('Resolve peer');
+	});
+
+	it("the fates step: a watcher's copy is the settler's screen, markup for markup", () => {
+		expect(renderFor(AUTHOR, fatesStep, PREPARER)).toBe(renderFor(PREPARER, fatesStep));
+	});
+
+	it('the writing step: the recipient has the marginalia form, the settler has none', () => {
+		expect(renderFor(AUTHOR, writingStep)).toContain('Write marginalia');
+		const settler = renderFor(PREPARER, writingStep);
+		expect(settler).not.toContain('Resolve peer');
+		expect(settler).not.toContain('Write marginalia');
+		// The line that spoke for the settler once the last fate was in is gone with it.
+		expect(textOf(settler)).not.toContain('Every newcomer is settled');
+	});
+
+	it("the writing step: a watcher's copy is the first writer's screen", () => {
+		expect(renderFor(PREPARER, writingStep, AUTHOR)).toBe(renderFor(AUTHOR, writingStep));
+	});
+
+	it('the writing step: the author of a "not who you thought" newcomer is asked who they really are', () => {
+		const body = renderFor(AUTHOR, mar([
+			FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+			FATE('d2', 'delayed'), FATE('d3', 'broken_journey'),
+		]));
+		expect(textOf(body)).toContain('Write the marginalia that says who they really are.');
 	});
 });
