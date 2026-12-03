@@ -10,10 +10,12 @@
 //	go run ./cmd/plandriver force 301 mar
 //	go run ./cmd/plandriver cleanup 301
 //
-// Eleven of the twelve plans open a pre-roll step before any dice exist, so
-// `setup -force` has nothing to act on for them — drive the pre-roll through
-// the UI (that step is usually the thing worth looking at), then run `force`
-// once a roll is live. setup says which kind of plan you got.
+// Every plan opens a pre-roll step before any dice exist. Make Demands' is its
+// narration (ruled 2026-12-03), and `setup make_demands -force` completes it with a
+// stock line so it still reaches a forced roll in one command. For the other eleven
+// `setup -force` has nothing to act on — drive the pre-roll through the UI (that
+// step is usually the thing worth looking at), then run `force` once a roll is live.
+// Without -force, Make Demands is left at its narration. setup says which you got.
 //
 // Dev-only: needs UNEASY_DEV=1 on the target server, which docker-compose
 // already sets for :8080. See docs/DEVELOPMENT.md.
@@ -154,28 +156,31 @@ func cmdSetup(args []string) error {
 	}
 	fmt.Fprintf(os.Stdout, "  record        advanced to row %d; plan is resolving\n", *p.RowNumber)
 
-	if err := reportOutcome(planType, gameID, preparer, *force, *result); err != nil {
+	if err := reportOutcome(planType, gameID, p.ID, preparer, *force, *result); err != nil {
 		return err
 	}
 	finish(*base, gameID, warnings)
 	return nil
 }
 
-// reportOutcome either names the plan's resolution shape, or forces the roll
-// when the caller asked for an outcome and the plan has dice to force.
-func reportOutcome(planType string, gameID int64, preparer *client, force string, result int) error {
+// reportOutcome names the plan's resolution shape, or forces the roll when the caller
+// asked for an outcome. Every plan parks in a pre-roll step first, so a plan driver
+// can complete (stockPreRoll) is taken through it, with a stock line, and then forced;
+// for the others there are no dice to force yet and the caller is told how to go on.
+func reportOutcome(planType string, gameID int64, planID int64, preparer *client, force string, result int) error {
+	step, canStep := stockPreRoll[planType]
 	switch {
 	case force == "":
-		shape := "pre-roll step first"
-		if rollsImmediately[planType] {
-			shape = "rolls immediately"
-		}
-		fmt.Fprintf(os.Stdout, "  shape         %s\n", shape)
-	case !rollsImmediately[planType]:
+		fmt.Fprintf(os.Stdout, "  shape         pre-roll step first\n")
+	case !canStep:
 		fmt.Fprintf(os.Stdout, "\n  ⚠ %s opens a PRE-ROLL step — no dice exist yet, so -force has\n"+
 			"    nothing to act on. Drive the pre-roll first, then:\n"+
 			"      go run ./cmd/plandriver force %d %s\n", planType, gameID, force)
 	default:
+		if err := preparer.post(fmt.Sprintf("/api/plans/%d/%s", planID, step.route), step.body, nil); err != nil {
+			return fmt.Errorf("complete the pre-roll (%s): %w", step.route, err)
+		}
+		fmt.Fprintf(os.Stdout, "  pre-roll      done with a stock line (%s)\n", step.route)
 		roll, err := forceActiveRoll(preparer, gameID, force, result)
 		if err != nil {
 			return err

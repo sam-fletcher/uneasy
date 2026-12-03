@@ -10,11 +10,20 @@ var allPlans = []string{
 	"spread_propaganda", "spread_rumors", "propose_duel", "host_festivity",
 }
 
-// rollsImmediately holds the plans that create their dice roll the moment
-// resolution opens. The other eleven park in a pre-roll step first and have no
-// roll to force yet — their pre-roll has to be driven through the UI.
-var rollsImmediately = map[string]bool{
-	"make_demands": true,
+// stockPreRoll holds the plans whose pre-roll plan driver can complete itself, so
+// `setup -force` still reaches a forced roll in one command: the route that closes the
+// step and opens the roll, and a stock body for it. Every plan parks in a pre-roll step
+// before any dice exist (Make Demands' is its narration, ruled 2026-12-03); the rest
+// have to be driven through the UI or their own routes. Without -force the plan is left
+// at the step, which is usually the thing worth looking at.
+var stockPreRoll = map[string]struct {
+	route string
+	body  map[string]any
+}{
+	"make_demands": {
+		route: "demand-narrate",
+		body:  map[string]any{"narration": "These inquiries were always meant to be mine, and I am taking them back."},
+	},
 }
 
 // prepNotes gives each plan a plausible preparation note, so a tester is
