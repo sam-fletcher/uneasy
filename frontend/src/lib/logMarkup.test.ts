@@ -195,3 +195,42 @@ describe('stripLogMarkup — a quote is never parsed', () => {
 		);
 	});
 });
+
+// A fenced span with no curly marks around it (handler/log_quotes.go fenceOnly):
+// the text is a player's free text that a line carries without quote marks, and
+// the chat shows it as typed all the same.
+const fenced = (text: string) => `${OPEN}${text}${CLOSE}`;
+
+describe('renderLogBody — a fenced span with no marks is never parsed', () => {
+	it('leaves **x** and @@1|name@@ inside it as typed', () => {
+		const html = renderLogBody(`@@7|alice@@ prepared Seek Answers: ${fenced('ask **x** of @@8|bob@@')}`, PLAYERS);
+		expect(html).toBe(
+			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> prepared Seek Answers: ask **x** of @@8|bob@@'
+		);
+	});
+
+	it('adds no visible text: the sentinels are removed and nothing else changes', () => {
+		expect(renderLogBody(`wrote ${fenced('hi & bye')}`, PLAYERS)).toBe('wrote hi &amp; bye');
+	});
+
+	it('shows an empty span as nothing', () => {
+		expect(renderLogBody(`prepared X: ${fenced('')}`, PLAYERS)).toBe('prepared X: ');
+	});
+
+	it('still parses marks outside a marks-less span', () => {
+		const html = renderLogBody(`@@7|alice@@ noted ${fenced('**x**')} on **Old Keep**`, PLAYERS);
+		expect(html).toContain('**x**');
+		expect(html).toContain('<em class="asset-name">Old Keep</em>');
+		expect(html.match(/class="player-name/g)).toHaveLength(1);
+	});
+
+	it('keeps the curly-mark case exactly as it renders', () => {
+		expect(renderLogBody(`wrote ${quoted('**x**')}`, PLAYERS)).toBe('wrote “**x**”');
+	});
+
+	it('strips a marks-less span to its words, keeping the markup as typed', () => {
+		expect(stripLogMarkup(`@@7|alice@@ wrote ${fenced('**x**')} on **Old Keep**`)).toBe(
+			'alice wrote **x** on Old Keep'
+		);
+	});
+});

@@ -27,16 +27,17 @@
 // A third, invisible pair of marks fences a player's own words:
 //
 //   QUOTE_OPEN “text” QUOTE_CLOSE   → the span is shown exactly as typed
+//   QUOTE_OPEN text QUOTE_CLOSE     → likewise, with no curly marks (fenceOnly)
 //
 // The style guide's "Inline text" rule says a quote is never parsed for names
-// or assets, so a typed **x** or @@1|bob@@ between the fences stays as typed.
-// Skipping the text between the curly marks themselves would not work: a
-// player can type “ or ” (a phone keyboard turns a typed " into one), and a
-// line can hold two quotes with a real mark between them. The fences are
-// two characters the server strips from the player's text before it writes
-// them (handler/log_quotes.go), so nothing typed can end a span early or late.
-// They are default-ignorable characters, so an old tab that doesn't know them
-// shows nothing extra.
+// or assets, so a typed **x** or @@1|bob@@ between the fences stays as typed,
+// with or without curly marks around it. Skipping the text between the curly
+// marks themselves would not work: a player can type “ or ” (a phone keyboard
+// turns a typed " into one), and a line can hold two quotes with a real mark
+// between them. The fences are two characters the server strips from the
+// player's text before it writes them (handler/log_quotes.go), so nothing typed
+// can end a span early or late. They are default-ignorable characters, so an
+// old tab that doesn't know them shows nothing extra.
 //
 // Old posts stored before a mark existed simply render plain; nothing
 // rewrites history. That includes posts from before the fences: their quotes
@@ -65,10 +66,10 @@ const QUOTE_OPEN = '\u2063';
 const QUOTE_CLOSE = '\u2064';
 
 /**
- * A fenced span, shown verbatim: opener, curly marks around text with no fence in it, closer.
+ * A fenced span, shown verbatim: opener, text with no fence in it (curly marks inside or not), closer.
  * Only that exact shape counts, so a stray fence (one a name carried in) can't pair with a real one.
  */
-const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}(“[^${QUOTE_OPEN}${QUOTE_CLOSE}]*”)${QUOTE_CLOSE}`, 'g');
+const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}([^${QUOTE_OPEN}${QUOTE_CLOSE}]*)${QUOTE_CLOSE}`, 'g');
 
 /** Any fence left over, e.g. an unmatched one: removed, never shown. */
 const STRAY_FENCE = new RegExp(`[${QUOTE_OPEN}${QUOTE_CLOSE}]`, 'g');

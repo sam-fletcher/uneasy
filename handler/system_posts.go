@@ -146,6 +146,13 @@ func logRow(game dbgen.Game) *int16 {
 	return &row
 }
 
+// preparedLogBody is the default plan.prepared line. The notes are the
+// preparer's own free text with no marks around them, so they are fenced: the
+// chat shows them as typed (a typed **x** or @@1|name@@ stays as written).
+func preparedLogBody(preparer, label, notes string) string {
+	return fmt.Sprintf("%s prepared %s: %s", preparer, label, fenceOnly(notes))
+}
+
 // EmitPlanPrepared writes the boundary post for plan.prepared. The Public
 // Record sidebar's plan-tap gesture jumps to this post.
 func EmitPlanPrepared(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
@@ -159,7 +166,7 @@ func EmitPlanPrepared(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 	if plan.PreparationNotes != nil {
 		notes = strings.TrimSpace(*plan.PreparationNotes)
 	}
-	body := fmt.Sprintf("%s prepared %s: %s", preparer, planLabel(plan.PlanType), notes)
+	body := preparedLogBody(preparer, planLabel(plan.PlanType), notes)
 	// A handler may supply a custom descriptor (e.g. Spread Rumors names the
 	// target asset and hides a kept-secret rumor's text).
 	if h, ok := GetHandler(plan.PlanType); ok {

@@ -116,8 +116,8 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			WarID: war.ID, ProposalID: prop.ID,
 			ProposerID: player.ID, Terms: body.Terms,
 		})
-		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-			"%s proposed peace terms: %s", playerMark(player.ID, player.DisplayName), body.Terms))
+		mwLog(ctx, deps, plan, game, model.SeverityDefault,
+			mwPeaceProposedBody(playerMark(player.ID, player.DisplayName), body.Terms))
 		// An open proposal swaps who the cost-of-battle gate waits on — from the
 		// payers to the voters (mwBattleCostWaitees) — so the bar must be
 		// recomputed now, not at the next unrelated transition.
@@ -388,4 +388,11 @@ func broadcastTreaty(ctx context.Context, deps *PlanDeps, gameID, proposalID int
 			return
 		}
 	}
+}
+
+// mwPeaceProposedBody is the action-log line for a peace proposal. The terms
+// are the proposer's own free text with no marks around them, so they are
+// fenced: the chat shows them as typed.
+func mwPeaceProposedBody(proposer, terms string) string {
+	return fmt.Sprintf("%s proposed peace terms: %s", proposer, fenceOnly(terms))
 }
