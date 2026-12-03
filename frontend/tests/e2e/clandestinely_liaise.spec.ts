@@ -404,7 +404,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	expect((await asset(g, artifact.id, 'carol')).owner_id, 'the gift changed hands').toBe(g.ids.bob);
 	expect((await asset(g, g.peers.alice, 'carol')).is_destroyed, "alice's own Confidant is untouched").toBe(false);
 	await expectLogged(g, 'from their partner as a gift.', 'carol');
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. When will I see you again\?$/);
+	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. The parting$/);
 
 	// Both reveal 0: no follow-up, and the plan resolves as a make by itself.
 	for (const page of [alice, bob]) {
@@ -427,8 +427,8 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	expect(log.some(b => b.includes('Clandestinely Liaise succeeded')), 'the custom line replaces the tautology').toBe(false);
 
 	// Nobody is left owing the liaison anything; the heading no longer names its last phase.
-	await expect(stepHeading(carol)).not.toContainText('When will I see you again');
-	await expect(stepHeading(alice)).not.toContainText('When will I see you again');
+	await expect(stepHeading(carol)).not.toContainText('The parting');
+	await expect(stepHeading(alice)).not.toContainText('The parting');
 });
 
 test('outcomes: update rewrites the meeting peer, and a parting delay schedules the next meeting', async ({ browser }) => {
@@ -547,7 +547,7 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 	track(g.gameID);
 	const { carol } = await openAll(g);
 	await expect(section(carol, 'When will I see you again?')).toHaveCount(0); // a bystander is shown no reveal
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. When will I see you again\?$/, { timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. The parting$/, { timeout: 10_000 });
 
 	await post(g, 'alice', `/api/plans/${g.planID}/redelay-reveal`, { face: 3 }, 200);
 	expect((await fetchPlan(g, 'carol')).status, 'one face in: still open').toBe('resolving');
