@@ -143,7 +143,7 @@
 
 	// An insisted mar the host (or their stand-in) hasn't chosen pauses the event:
 	// guests can't roll, opt out, insist or challenge until it is chosen (RULINGS,
-	// Host Festivity; the server's hfBlockWhileMarOwed). A guest finishing a roll they
+	// Host Festivity; the server's hfRefuseMarOwed). A guest finishing a roll they
 	// began before the insist is exempt, as on the server.
 	const hostMarOwedBy = $derived(
 		plan != null && fest.unchosenHostMars.length > 0 ? resolutionActorID(plan, plans) : null,
