@@ -1,13 +1,15 @@
 <!-- Introductions/AuthorMarginalia.svelte
   Mar: the marginalia this player owes for a peer — the broken_arrival author and the
   other_retinue recipient (the note goes to the new owner). One form per peer owed; the
-  text box is shared, as there is only one open at a time in practice.
+  form's marginalia is shared, as there is only one open at a time in practice. The
+  newcomer is a creation, so the shared AssetCreationForm draws them with their name fixed
+  (as the arrival does, plans/introductions/Arrival.svelte).
 -->
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import { introductionsMarginalia, type Plan } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
@@ -20,6 +22,7 @@
 		error?: string;
 	} = $props();
 
+	const gameID = $derived(ctx.gameID);
 	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
@@ -55,12 +58,20 @@
 				thought they were. Write the marginalia that says who they really are.
 			{/if}
 		</p>
-		<textarea rows={2} class="form-textarea" bind:value={authorText} maxlength={TEXT_LIMITS.MARGINALIA}
-			placeholder="Who has arrived at court?"></textarea>
-		<button class="action-btn primary" onclick={() => submitAuthor(d.id)}
-			disabled={authorBusy || !authorText.trim()}>
-			{authorBusy ? '…' : 'Write marginalia'}
-		</button>
+		<AssetCreationForm
+			{gameID}
+			assetType="peer"
+			name={d.name}
+			bind:marginalia={authorText}
+			fixedName={d.name}
+			disabled={authorBusy}
+		/>
+		<div class="form-actions">
+			<button class="action-btn primary" onclick={() => submitAuthor(d.id)}
+				disabled={authorBusy || !authorText.trim()}>
+				{authorBusy ? '…' : 'Write marginalia'}
+			</button>
+		</div>
 		<EndsNote show={authorEndsPlan}
 			text="You are the last one the plan is waiting on: Make Introductions resolves when you submit." />
 	</div>

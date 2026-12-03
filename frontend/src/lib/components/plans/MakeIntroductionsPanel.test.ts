@@ -362,3 +362,62 @@ describe('Make Introductions: the mar in order', () => {
 		expect(textOf(body)).toContain('Write the marginalia that says who they really are.');
 	});
 });
+
+// ── Writing a newcomer: the shared creation form, not a bare text box (owner, 2026-12-02) ──
+//
+// The newcomer's name is already decided (the pre-roll's draft), so each writing screen
+// draws AssetCreationForm with that name fixed, as the arrival does; the marginalia field is
+// the form's own, with its default placeholder. A bare `form-textarea` is the old look.
+describe('Make Introductions: writing a newcomer with the creation form', () => {
+	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) =>
+		({ draft_id: draft, outcome, done: outcome === 'delayed' || outcome === 'broken_journey', ...over });
+	const DRAFTS = [
+		{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Ser Oak' },
+		{ id: 'd3', name: 'Dame Orr' }, { id: 'd4', name: 'Sir Pell' },
+	];
+	const mar = (outcomes: unknown[]): Branch => ({
+		rollOutcome: 'mar', noWinner: true, marker: { choice_auto_applied: true },
+		mi: { peer_count: 4, mar_pending: true, drafts: DRAFTS, mar_outcomes: outcomes },
+	});
+	const AUTHOR = WINNER;
+	const ACF_NAME = /<p class="acf-fixed-name[^"]*">Lady Vane<\/p>/;
+
+	it('the recipient of an "another retinue" newcomer writes them through the form, name fixed', () => {
+		const body = renderFor(AUTHOR, mar([
+			FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+			FATE('d2', 'delayed'), FATE('d3', 'delayed'), FATE('d4', 'broken_journey'),
+		]));
+		expect(body).toContain('Write marginalia');
+		expect(body).toContain('New peer');
+		expect(body).toMatch(ACF_NAME);
+		expect(body).not.toContain('Who has arrived at court?');
+		expect(body).not.toContain('form-textarea');
+	});
+
+	it('the author of a "not who you thought" newcomer writes them through the form, name fixed', () => {
+		const body = renderFor(AUTHOR, mar([
+			FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+			FATE('d2', 'delayed'), FATE('d3', 'delayed'), FATE('d4', 'broken_journey'),
+		]));
+		expect(body).toContain('Write marginalia');
+		expect(body).toMatch(ACF_NAME);
+		expect(body).not.toContain('Who has arrived at court?');
+		expect(body).not.toContain('form-textarea');
+	});
+
+	it('the broken-journey form draws the creation form with the name fixed, then the torn note as a field', () => {
+		// Three fates taken (the chip falls to the first free one, broken journey), the fourth newcomer unresolved.
+		const body = renderFor(PREPARER, mar([
+			FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+			FATE('d2', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+			FATE('d3', 'delayed'),
+		]));
+		expect(textOf(body)).toContain('Resolve Sir Pell (1 remaining):');
+		expect(body).toContain('acf-fixed-name');
+		expect(body).toContain('Sir Pell');
+		expect(body).toContain('New peer');
+		expect(textOf(body)).toContain('What the journey cost them (arrives torn)');
+		expect(body).not.toContain('form-textarea');
+		expect(body).not.toContain('Who arrived');
+	});
+});

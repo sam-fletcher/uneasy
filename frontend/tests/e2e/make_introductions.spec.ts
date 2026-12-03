@@ -320,7 +320,7 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	await expectHeading(alice, /^Your move\. Settle each newcomer$/);
 	await expectHeading(bob, 'Waiting on alice. Settle each newcomer');
 	await expectHeading(carol, 'Waiting on alice. Settle each newcomer');
-	await expect(bob.getByPlaceholder('Who has arrived at court?')).toHaveCount(0);
+	await expect(bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')).toHaveCount(0);
 	// The server holds him to it: the writing is refused until every fate is settled.
 	{
 		const { plans: parked } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
@@ -363,9 +363,9 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	// alice is not owed one: she sees the first player who is, as a copy.
 	await expect(alice.locator('.ft-prompt', { hasText: 'Write the marginalia' }).first()).toBeVisible();
 
-	await bob.getByPlaceholder('Who has arrived at court?').fill('A cousin with debts.');
+	await bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('A cousin with debts.');
 	await bob.getByRole('button', { name: 'Write marginalia' }).click();
-	await carol.getByPlaceholder('Who has arrived at court?').fill('Really a tax assessor.');
+	await carol.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('Really a tax assessor.');
 	await carol.getByRole('button', { name: 'Write marginalia' }).click();
 
 	await expect.poll(() => planStatus(f), { timeout: 10_000 }).toBe('resolved');
@@ -432,7 +432,7 @@ test('mar: a broken journey arrives torn and a delayed peer is rescheduled', asy
 	await alice.getByRole('button', { name: 'Broken journey', exact: true }).click();
 	const resolve = alice.getByRole('button', { name: 'Resolve peer' });
 	await expect(resolve).toBeDisabled();
-	await alice.getByPlaceholder('A description, a function, a fun fact…').fill('A herald of the old court.');
+	await alice.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('A herald of the old court.');
 	await alice.getByPlaceholder('The mark of an arduous journey…').fill('Lamed by a fall on the road.');
 	await resolve.click();
 
@@ -475,7 +475,7 @@ test('mar: a named marginalia author sees their form live, without a reload', as
 	await pages.alice.getByRole('button', { name: 'Not who you thought', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'bob', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'Resolve peer' }).click();
-	await expect(pages.bob.getByPlaceholder('Who has arrived at court?')).toBeVisible({ timeout: 10_000 });
+	await expect(pages.bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')).toBeVisible({ timeout: 10_000 });
 });
 
 // The mar's last fate hands the table from the fates to the writing; a bystander's copy follows it live.
