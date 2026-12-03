@@ -1349,6 +1349,13 @@
 	   muted `color-mix` cast the in-character bylines wear: that muting means "a
 	   character's voice", and a log body naming a player is the player as
 	   themselves. Colour is the whole treatment of a name: no weight, no italics. */
+
+	/* A player's own words in a log body (logMarkup.ts wraps each fenced span in
+	   .log-quote). They keep the line breaks the player typed, as chat does
+	   (.msg-body). Only the quoted words: the app's own log text still wraps as it
+	   always has. Set on the span, not the row, so nothing else changes. */
+	.log-body :global(.log-quote) { white-space: pre-wrap; }
+
 	.log-time { font-size: var(--text-label); color: var(--color-text-faint); white-space: nowrap; }
 
 	/* Timestamp diet (hierarchy-plan S1): per-line times are metadata, not

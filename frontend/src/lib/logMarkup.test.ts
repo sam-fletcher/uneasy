@@ -156,7 +156,7 @@ describe('renderLogBody — a quote is never parsed', () => {
 
 	it('handles an empty quote', () => {
 		expect(renderLogBody(`wrote ${quoted('')} to **Old Keep**`, PLAYERS)).toBe(
-			'wrote “” to <em class="asset-name">Old Keep</em>'
+			'wrote <span class="log-quote">“”</span> to <em class="asset-name">Old Keep</em>'
 		);
 	});
 
@@ -167,7 +167,7 @@ describe('renderLogBody — a quote is never parsed', () => {
 	});
 
 	it('shows no sentinel in the output, and ignores a stray one', () => {
-		expect(renderLogBody(`wrote ${quoted('hi')}`, PLAYERS)).toBe('wrote “hi”');
+		expect(renderLogBody(`wrote ${quoted('hi')}`, PLAYERS)).toBe('wrote <span class="log-quote">“hi”</span>');
 		expect(renderLogBody(`odd ${OPEN}**x**`, PLAYERS)).toBe('odd <em class="asset-name">x</em>');
 	});
 
@@ -196,21 +196,21 @@ describe('stripLogMarkup — a quote is never parsed', () => {
 	});
 });
 
-// A fenced span with no curly marks around it (handler/log_quotes.go fenceOnly):
-// the text is a player's free text that a line carries without quote marks, and
-// the chat shows it as typed all the same.
+// A fenced span with no curly marks around it: posts written before every quoted
+// line carried them (handler/log_quotes.go no longer writes one). The chat shows
+// it as typed all the same.
 const fenced = (text: string) => `${OPEN}${text}${CLOSE}`;
 
 describe('renderLogBody — a fenced span with no marks is never parsed', () => {
 	it('leaves **x** and @@1|name@@ inside it as typed', () => {
 		const html = renderLogBody(`@@7|alice@@ prepared Seek Answers: ${fenced('ask **x** of @@8|bob@@')}`, PLAYERS);
 		expect(html).toBe(
-			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> prepared Seek Answers: ask **x** of @@8|bob@@'
+			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> prepared Seek Answers: <span class="log-quote">ask **x** of @@8|bob@@</span>'
 		);
 	});
 
 	it('adds no visible text: the sentinels are removed and nothing else changes', () => {
-		expect(renderLogBody(`wrote ${fenced('hi & bye')}`, PLAYERS)).toBe('wrote hi &amp; bye');
+		expect(renderLogBody(`wrote ${fenced('hi & bye')}`, PLAYERS)).toBe('wrote <span class="log-quote">hi &amp; bye</span>');
 	});
 
 	it('shows an empty span as nothing', () => {
@@ -225,12 +225,48 @@ describe('renderLogBody — a fenced span with no marks is never parsed', () => 
 	});
 
 	it('keeps the curly-mark case exactly as it renders', () => {
-		expect(renderLogBody(`wrote ${quoted('**x**')}`, PLAYERS)).toBe('wrote “**x**”');
+		expect(renderLogBody(`wrote ${quoted('**x**')}`, PLAYERS)).toBe('wrote <span class="log-quote">“**x**”</span>');
 	});
 
 	it('strips a marks-less span to its words, keeping the markup as typed', () => {
 		expect(stripLogMarkup(`@@7|alice@@ wrote ${fenced('**x**')} on **Old Keep**`)).toBe(
 			'alice wrote **x** on Old Keep'
 		);
+	});
+});
+
+// A player's words keep their line breaks (the chat's behaviour). Only a fenced
+// span is marked for it, so the app's own log text still wraps as it always did.
+describe('renderLogBody — a player\'s line breaks are kept', () => {
+	it('keeps the break inside a fenced multi-line quote', () => {
+		expect(renderLogBody(`wrote ${quoted('line one\nline two')}`, PLAYERS)).toBe(
+			'wrote <span class="log-quote">“line one\nline two”</span>'
+		);
+	});
+
+	it('keeps the break inside a marks-less fenced span too', () => {
+		expect(renderLogBody(`wrote ${fenced('line one\nline two')}`, PLAYERS)).toBe(
+			'wrote <span class="log-quote">line one\nline two</span>'
+		);
+	});
+
+	it('leaves unfenced text unmarked, so its newline is not a player\'s break', () => {
+		const html = renderLogBody('line one\nline two', PLAYERS);
+		expect(html).toBe('line one\nline two');
+		expect(html).not.toContain('log-quote');
+	});
+
+	it('leaves the app\'s own text outside the quote unmarked', () => {
+		expect(renderLogBody(`**Old Keep**\n${quoted('a\nb')}`, PLAYERS)).toBe(
+			'<em class="asset-name">Old Keep</em>\n<span class="log-quote">“a\nb”</span>'
+		);
+	});
+
+	it('still shows **x** and @@8|bob@@ inside a multi-line quote as typed', () => {
+		const html = renderLogBody(`@@7|alice@@ wrote ${quoted('**x**\n@@8|bob@@')}`, PLAYERS);
+		expect(html).toContain('“**x**\n@@8|bob@@”');
+		expect(html).not.toContain('<em');
+		// only alice, outside the quote, is a name
+		expect(html.match(/class="player-name/g)).toHaveLength(1);
 	});
 });

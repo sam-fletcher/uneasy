@@ -27,7 +27,12 @@
 // A third, invisible pair of marks fences a player's own words:
 //
 //   QUOTE_OPEN “text” QUOTE_CLOSE   → the span is shown exactly as typed
-//   QUOTE_OPEN text QUOTE_CLOSE     → likewise, with no curly marks (fenceOnly)
+//   QUOTE_OPEN text QUOTE_CLOSE     → likewise, with no curly marks (posts written
+//                                     before every quoted line carried them)
+//
+// The span's words are wrapped in .log-quote, which keeps their line breaks
+// (white-space: pre-wrap, set in ChatPanel); the rest of the body still wraps as
+// before.
 //
 // The style guide's "Inline text" rule says a quote is never parsed for names
 // or assets, so a typed **x** or @@1|bob@@ between the fences stays as typed,
@@ -116,18 +121,28 @@ export function renderLogBody(body: string, players: ColorPlayer[]): string {
 				const style = HEX_COLOR.test(color) ? ` style="--player-name-color: ${color}"` : '';
 				return `<span class="player-name"${style}>${name}</span>`;
 			});
-	return mapOutsideQuotes(escapeHtml(body), expand);
+	return mapOutsideQuotes(escapeHtml(body), expand, quotedWords);
+}
+
+/** A player's words in a log body: kept as typed, line breaks and all. */
+function quotedWords(inside: string): string {
+	return inside === '' ? '' : `<span class="log-quote">${inside}</span>`;
 }
 
 /**
  * Applies `fn` to the text outside the fenced quote spans and leaves the spans'
- * contents as typed (the fences themselves are dropped).
+ * contents as typed (the fences themselves are dropped). `wrap` shapes each
+ * span's contents; the default leaves them bare.
  */
-function mapOutsideQuotes(text: string, fn: (outside: string) => string): string {
+function mapOutsideQuotes(
+	text: string,
+	fn: (outside: string) => string,
+	wrap: (inside: string) => string = (inside) => inside
+): string {
 	let out = '';
 	let last = 0;
 	for (const m of text.matchAll(QUOTE_SPAN)) {
-		out += fn(text.slice(last, m.index)) + m[1];
+		out += fn(text.slice(last, m.index)) + wrap(m[1]);
 		last = m.index + m[0].length;
 	}
 	return out + fn(text.slice(last));
