@@ -104,7 +104,9 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    `drive-plan` skill). A watcher's copy is mechanical, so it needs a look
    only where it draws from the real viewer (their own part below the copy,
    hidden information). That holds in preparation and the Refresh row too (PlanPanel's
-   `screenCopyOf`); scene setup and the Shake-Up aren't drawn through it yet.
+   `screenCopyOf`). Scene setup and the Shake-Up aren't drawn through it yet
+   (`next/scene-setup-and-shake-up-copies.md`), so a change there needs the
+   watcher's view too.
 5. **e2e:** run any spec covering what you touched against your own server.
 
 ## 5. Record

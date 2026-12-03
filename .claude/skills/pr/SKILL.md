@@ -100,8 +100,10 @@ Show **before and after**.
   (`copyContext` and the copy's grey), so it needs no shot of its own, except
   for what a copy draws from the real viewer: their own move or settled part
   below the copy, and hidden information (secrets, stakes, votes).
-  Preparation and the Refresh row are drawn through it too now (PlanPanel's
-  `screenCopyOf`), so their copy is mechanical as well.
+  Preparation and the Refresh row are drawn through it too (PlanPanel's
+  `screenCopyOf`). Scene setup and the Shake-Up aren't yet
+  (`next/scene-setup-and-shake-up-copies.md`), so a change there needs the
+  watcher's view too.
   Reference them in the body as
   `![Make War, defender's view, after](./after-defender.png)` and attach
   each with `--attach` (step 3); gh uploads them and rewrites the
