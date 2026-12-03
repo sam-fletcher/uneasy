@@ -33,9 +33,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -139,6 +142,12 @@ func isEngrailedLine(oldRow, newRow int16) bool {
 // game into the Shake-Up if past row 13. Returns the new row number, or 0 if the
 // game ended.
 //
+// This is the UNCONDITIONAL advance: it adds one to whatever row the database
+// holds now. Only a deliberate push wants that (the dev fast-forward). A caller
+// that decided to advance from a row it read must use advanceRowFromRead, or a
+// row that moved in between is advanced a second time, past a row whose plans
+// never resolved.
+//
 // It takes a ctx rather than the *http.Request it only ever pulled a context
 // out of, because not every caller has a request: the Explosive Finale's row 13
 // has no turns, so the row that ends it is ended by broadcastRowState
@@ -154,17 +163,58 @@ func advanceRowInner(
 	h *hub.Hub,
 	game *dbgen.Game,
 ) (int16, bool, error) {
-	oldRow := game.CurrentRow
-
 	newRow, err := q.AdvanceRow(ctx, game.ID)
 	if err != nil {
 		return 0, false, err
 	}
+	return finishRowAdvance(ctx, q, manager, h, game.ID, game.CurrentRow, newRow)
+}
 
+// advanceRowFromRead is advanceRowInner for a caller that decided to advance
+// from game.CurrentRow as it read it: the update only lands if the database
+// still holds that row. advanced is false when it does not — someone else
+// advanced the row first, so this call changes nothing, posts nothing and
+// broadcasts nothing, and the caller must do nothing further either.
+//
+// Conditional on the row, not a lock on the games row (FOR UPDATE on games is
+// banned here: it blocks the foreign-key inserts every other write makes).
+// Two passes finishing together both read the same row and both pass their
+// checks; the update lets exactly one through, so the row advances once and
+// its "Row N begins" line is posted once.
+func advanceRowFromRead(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	h *hub.Hub,
+	game *dbgen.Game,
+) (newRow int16, ended, advanced bool, err error) {
+	newRow, err = q.AdvanceRowFrom(ctx, dbgen.AdvanceRowFromParams{ID: game.ID, CurrentRow: game.CurrentRow})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, false, nil
+	}
+	if err != nil {
+		return 0, false, false, err
+	}
+	newRow, ended, err = finishRowAdvance(ctx, q, manager, h, game.ID, game.CurrentRow, newRow)
+	return newRow, ended, true, err
+}
+
+// finishRowAdvance is everything that follows the row update, shared by the two
+// advance entry points: the Shake-Up hand-off past row 13, the ranking update
+// across an engrailed line, the row.advanced event and the "Row N begins" post.
+func finishRowAdvance(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	h *hub.Hub,
+	gameID int64,
+	oldRow, newRow int16,
+) (int16, bool, error) {
+	var err error
 	// Past row 13 — transition into the Shake-Up. From there, players spend
 	// dice-rolled tokens across three categories before the game ends.
 	if newRow > publicRecordRowCount {
-		if err = BeginShakeUp(ctx, q, manager, game.ID); err != nil {
+		if err = BeginShakeUp(ctx, q, manager, gameID); err != nil {
 			return 0, false, err
 		}
 		return newRow, true, nil
@@ -177,12 +227,12 @@ func advanceRowInner(
 	// (and broadcast the new rankings) BEFORE the "Row N begins" boundary, so
 	// the log reads in chronological order. runRankingUpdate lives in ranking.go.
 	if crossed {
-		updatedRankings, diff, rankErr := runRankingUpdate(ctx, q, game.ID)
+		updatedRankings, diff, rankErr := runRankingUpdate(ctx, q, gameID)
 		if rankErr == nil {
 			if h != nil {
 				h.BroadcastEvent(model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updatedRankings})
 			}
-			EmitRankingUpdated(ctx, q, manager, game.ID, newRow, diff)
+			EmitRankingUpdated(ctx, q, manager, gameID, newRow, diff)
 		}
 	}
 
@@ -192,12 +242,12 @@ func advanceRowInner(
 			CrossedEngrailed: crossed,
 		})
 	}
-	EmitSystemPost(ctx, q, manager, game.ID, "row.advanced",
+	EmitSystemPost(ctx, q, manager, gameID, "row.advanced",
 		model.SeverityBoundary,
 		fmt.Sprintf("Row %d begins", newRow), &newRow, nil, nil,
 		map[string]any{"row_number": newRow, "crossed_engrailed": crossed})
 
-	broadcastRowState(ctx, q, manager, game.ID)
+	broadcastRowState(ctx, q, manager, gameID)
 	return newRow, false, nil
 }
 
@@ -531,14 +581,30 @@ func finishFocusPass(
 		return nil
 	}
 
-	newRow, ended, err := advanceRowInner(ctx, s.Q, manager, h, game)
+	newRow, ended, advanced, err := advanceRowFromRead(ctx, s.Q, manager, h, game)
 	if err != nil {
 		return fmt.Errorf("advance row: %w", err)
+	}
+	if !advanced {
+		// The row moved after the checks above read it, so those checks were about
+		// a row that no longer is the current one. Whoever moved it owns the log
+		// post and the row's events; this tail posts nothing and changes no focus.
+		// It does recompute the row state: this pass has already broadcast
+		// focus.changed, and if the mover's row-state broadcast went out before this
+		// pass's marker move committed, clients hold a state naming the old holder.
+		// A recompute changes nothing in the database, so it is safe on a lost race.
+		broadcastRowState(ctx, s.Q, manager, game.ID)
+		return nil
 	}
 	if !ended {
 		mwBroadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
 	}
 	return nil
+}
+
+// focusPassBody is the part of a pass's response every outcome carries.
+func focusPassBody(next *dbgen.Player) map[string]any {
+	return map[string]any{"focus_player_id": next.ID, "focus_player_name": next.DisplayName}
 }
 
 // passFocusOpenStates are the row states in which the focus player may end their
@@ -833,15 +899,19 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		// Focus stays with `next` (they carry it into the new row).
-		newRow, ended, err := advanceRowInner(ctx, s.Q, manager, h, game)
+		newRow, ended, advanced, err := advanceRowFromRead(ctx, s.Q, manager, h, game)
 		if err != nil {
 			// Row advance failed after focus already moved — not ideal, but
 			// focus.changed was already broadcast so respond with what we have.
-			respond(w, http.StatusOK, map[string]any{
-				"focus_player_id":   next.ID,
-				"focus_player_name": next.DisplayName,
-				"advance_error":     "could not advance the row; it will retry when the next turn ends",
-			})
+			body := focusPassBody(next)
+			body["advance_error"] = "could not advance the row; it will retry when the next turn ends"
+			respond(w, http.StatusOK, body)
+			return
+		}
+
+		if !advanced { // the row moved since the checks read it; same reasoning as finishFocusPass
+			broadcastRowState(ctx, s.Q, manager, game.ID)
+			respond(w, http.StatusOK, focusPassBody(next))
 			return
 		}
 

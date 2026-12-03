@@ -496,11 +496,15 @@ func resolveEndingVoteIfComplete(
 	// since (no turns exist during the vote, preparation is refused, and battle
 	// costs fall due at the start of a row, which is exactly what is paused).
 	h, _ := manager.Get(game.ID)
-	newRow, ended, err := advanceRowInner(ctx, s.Q, manager, h, game)
+	//
+	// Conditional on the row this call read: if it has moved, the advance this vote
+	// deferred has already been made by someone else, and making it again would skip
+	// a row.
+	newRow, ended, advanced, err := advanceRowFromRead(ctx, s.Q, manager, h, game)
 	if err != nil {
 		return err
 	}
-	if !ended {
+	if advanced && !ended {
 		mwBroadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
 	}
 	return nil

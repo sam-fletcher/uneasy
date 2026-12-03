@@ -59,6 +59,12 @@ UPDATE games SET current_row = $2 WHERE id = $1;
 -- name: AdvanceRow :one
 UPDATE games SET current_row = current_row + 1 WHERE id = $1 RETURNING current_row;
 
+-- name: AdvanceRowFrom :one
+-- Advances only if the row is still the one the caller's checks were made
+-- against. No row returned means someone else advanced it first.
+UPDATE games SET current_row = current_row + 1
+WHERE id = $1 AND current_row = $2 RETURNING current_row;
+
 -- name: CountPlayersInGame :one
 SELECT count(*) FROM players WHERE game_id = $1;
 
