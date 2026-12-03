@@ -133,8 +133,10 @@ func startPlanResolution(
 // waiting on only when nobody got there first (a 409 says someone did). It is NOT a
 // retry for a failed OnResolve, whatever it once claimed: the kickoff marks the plan
 // 'resolving' before OnResolve runs, so after a failure the plan is no longer
-// pending and this route refuses it. Whether it should be a real retry, or have no
-// recovery job at all, is open: docs/work/questions/resolve-retry-route.md.
+// pending and this route refuses it. It has no recovery job (owner, 2026-12-02): a
+// failed OnResolve is a database error that would mostly fail again, none has been
+// seen, and the auto-kickoff logs one at error level. Making the kickoff atomic so
+// this could retry was turned down: it would change every plan's OnResolve.
 //
 // Not the focus player: per the rules each plan is resolved by whoever prepared
 // it, and the focus player only sets scenes and prepares plans. requirePlanPreparer
