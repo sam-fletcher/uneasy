@@ -8,11 +8,11 @@
       open roll for whoever is up next. After the last roller resolves, the
       server advances to step 2.
     2 (spending): players take turns in reverse rank order. The active
-      spender announces an option (deducts 1 token immediately), other
-      players post ±1 adjustments or explicitly pass (1 token each to
-      adjust; passing is free), and the spender commits — once every other
-      token-holding player has reacted — to lock in the final cost and
-      trigger the mechanical effect.
+      spender announces an option (deducts 1 token immediately), the other
+      players react in sealed rounds (each token-holder picks once per round;
+      the last pick resolves it, and another round opens only if tokens were
+      spent on both sides), and the spender commits — once the window has
+      closed — to lock in the final cost and trigger the mechanical effect.
 
   Headings (Round 8, "Screens outside a plan" in the private decisions file):
   the screen draws none. The table page draws the who-line and the one heading
@@ -28,11 +28,11 @@
   words, "you" included). `screenPlayerID` is the player the screen is drawn as: the viewer
   on their own screen, the first waiting player on a copy. What stays the real viewer's:
   the roster's "you", and a viewer's own out-of-turn reaction (below), drawn under the
-  copy. While the reaction gate is open the server accepts an adjust or a pass from any
-  non-spender with a token, even one who already passed (ADR-008 §4 ruling 5: "any adjustment
-  clears all passes"), so a viewer the game isn't waiting on may still react: that is "an
+  copy. While the reaction window is open the server accepts a pick from any non-spender
+  with a token who hasn't picked this round (the sealed rounds of 2026-12-03 replaced ADR-008 §4
+  ruling 5's adjust and pass), so a viewer the game isn't waiting on may still react: that is "an
   optional move of your own" (round 16, R16OwnMove). Once the gate has closed the cost is
-  fixed (owner, 2026-12-03) and the server refuses both, so no such move is drawn: the
+  fixed (owner, 2026-12-03) and the server refuses a pick, so no such move is drawn: the
   spender's Pay or Abandon is all that is left.
 
   Looks (the redesign): nothing is framed. The acts, the token pools and each
@@ -53,11 +53,11 @@
 	import '../plans/planPanel.css';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
-		getShakeUp, shakeUpSpend, shakeUpAdjust, shakeUpCommit, shakeUpPass,
+		getShakeUp, shakeUpSpend, shakeUpPick, shakeUpCommit,
 	} from '$lib/api';
 	import type {
 		Game, Player, Asset, AssetType, Ranking, DiceRoll, DiceRollDie, RollParticipant,
-		ShakeUpOptionInfo, ShakeUpSpend, ShakeUpAdjustmentRow, ShakeUpPassRow, ShakeUpTokensRow,
+		ShakeUpOptionInfo, ShakeUpSpend, ShakeUpRoundView, ShakeUpPickView, ShakeUpTokensRow,
 		ClaimableTitle, ShakeUpSnapshot,
 	} from '$lib/api';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
@@ -106,8 +106,13 @@
 	let claimableTitles = $state<ClaimableTitle[]>([]);
 	let openSpend = $state<{
 		spend: ShakeUpSpend;
-		adjustments: ShakeUpAdjustmentRow[];
-		passes: ShakeUpPassRow[];
+		round: number;
+		round_open: boolean;
+		extra: number;
+		cant_afford: number;
+		rounds: ShakeUpRoundView[];
+		picked_ids: number[];
+		my_pick: ShakeUpPickView | null;
 		pending_reactor_ids: number[];
 		commit_ready: boolean;
 	} | null>(null);
@@ -124,12 +129,6 @@
 	// a token" would be a guess drawn from empty state.
 	let loaded = $state(false);
 
-	// Local, ephemeral: the reason shown when a tap on the (aria-disabled, not
-	// dead) reduce-cost button is blocked by the floor guard — Make Demands
-	// eligibility pattern (PlanPanel's ineligibleNotice). Cleared on refresh
-	// so a stale reason doesn't linger onto a different spend.
-	let reduceBlockedReason = $state('');
-
 	function apply(data: ShakeUpSnapshot) {
 		loaded = true;
 		tokens = data.tokens;
@@ -138,7 +137,6 @@
 		openSpend = data.open_spend ?? null;
 		currentActor = data.current_actor ?? null;
 		currentRollerID = data.current_roller_id ?? null;
-		reduceBlockedReason = '';
 	}
 	untrack(() => { if (snapshot) apply(snapshot); });
 
@@ -159,15 +157,15 @@
 	onMount(() => {
 		for (const t of [
 			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',
-			'shake_up.adjusted', 'shake_up.spend_committed', 'shake_up.spend_abandoned',
-			'shake_up.passed', 'shake_up.ended',
+			'shake_up.picked', 'shake_up.pick_withdrawn', 'shake_up.round_resolved',
+			'shake_up.spend_committed', 'shake_up.spend_abandoned', 'shake_up.ended',
 		]) window.addEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 	onDestroy(() => {
 		for (const t of [
 			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',
-			'shake_up.adjusted', 'shake_up.spend_committed', 'shake_up.spend_abandoned',
-			'shake_up.passed', 'shake_up.ended',
+			'shake_up.picked', 'shake_up.pick_withdrawn', 'shake_up.round_resolved',
+			'shake_up.spend_committed', 'shake_up.spend_abandoned', 'shake_up.ended',
 		]) window.removeEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 
@@ -377,39 +375,19 @@
 		}
 	}
 
-	async function adjust(direction: 1 | -1) {
-		if (!openSpend || busy) return;
-		busy = true; actionError = ''; reduceBlockedReason = '';
-		try {
-			await shakeUpAdjust(gameID, openSpend.spend.id, direction);
-		} catch (e) {
-			// A refusal (the gate closed while this was on screen) reads plainly, and the
-			// view catches up to the state that refused it.
-			actionError = e instanceof Error ? e.message : 'Could not adjust.';
-			refresh();
-		} finally {
-			busy = false;
-		}
-	}
-
-	// The reduce button stays clickable (aria-disabled, not native-disabled)
-	// even at the cost floor, so a tap always surfaces why — mirrors the Make
-	// Demands ineligible-card pattern rather than silently swallowing the tap.
-	function onReduceClick() {
-		if (atCostFloor) {
-			reduceBlockedReason = "The cost can't go below 1 token.";
-			return;
-		}
-		adjust(-1);
-	}
-
-	async function pass() {
+	// One sealed pick for the open round: +1 raises the extra cost, -1 lowers it (below 0 extra that is
+	// a counteract against raises), 0 lets it stand. Nothing is spent until the round resolves. The
+	// full reaction screen (a stepper, taking a pick back) is the shakeup-react-screen item; this
+	// keeps the three buttons working on the new route.
+	async function pick(move: -1 | 0 | 1) {
 		if (!openSpend || busy) return;
 		busy = true; actionError = '';
 		try {
-			await shakeUpPass(gameID, openSpend.spend.id);
+			await shakeUpPick(gameID, openSpend.spend.id, openSpend.round, move);
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not pass.';
+			// A refusal (the round resolved while this was on screen) reads plainly, and the
+			// view catches up to the state that refused it.
+			actionError = e instanceof Error ? e.message : 'Could not react.';
 			refresh();
 		} finally {
 			busy = false;
@@ -433,20 +411,15 @@
 	}
 
 	const isScreenSpend = $derived(openSpend != null && openSpend.spend.player_id === screenPlayerID);
-	const adjustmentTotal = $derived(
-		(openSpend?.adjustments ?? []).reduce((sum, a) => sum + a.adjustment, 0)
-	);
-	// The floor guard (ADR-008 §1) keeps this at ≥ 1 server-side; Math.max
-	// here just guards the brief window before a stale client catches up.
-	const runningCost = $derived(openSpend ? Math.max(openSpend.spend.base_cost + adjustmentTotal, 1) : 0);
-	const atCostFloor = $derived(runningCost <= 1);
-	// extra = final cost owed beyond the base — always ≥ 0 given the floor
-	// guard, since base_cost is always 1.
-	const extra = $derived(openSpend ? Math.max(runningCost - openSpend.spend.base_cost, 0) : 0);
+	// The extra cost the server keeps between 0 and CAN'T AFFORD (ADR-008 §1's floor), so the cost is
+	// never below the base. Once the window has closed it is what the spender pays.
+	const extra = $derived(openSpend?.extra ?? 0);
+	const runningCost = $derived(openSpend ? openSpend.spend.base_cost + extra : 0);
 	const affordable = $derived(screenTokens >= extra);
 	const commitReady = $derived(openSpend?.commit_ready ?? true);
+	// Who has picked in the open round (the picks themselves stay sealed until it resolves).
 	const passedBy = (id: number | null) =>
-		id != null && (openSpend?.passes ?? []).some(p => p.player_id === id);
+		id != null && (openSpend?.picked_ids ?? []).includes(id);
 	const screenPassed = $derived(passedBy(screenPlayerID));
 
 	// A viewer's own reaction, under the copy (round 16, R16OwnMove): while the reaction gate is
@@ -489,14 +462,13 @@
      An inert set has no handler and no busy state of the viewer's: it is somebody else's. -->
 {#snippet reactButtons(inert: boolean, passed: boolean)}
 	<div class="react-buttons">
-		<button class="action-btn secondary" disabled={!inert && busy} aria-label="Raise the cost by 1, costs you 1 token" onclick={inert ? undefined : () => adjust(1)}>Raise</button>
+		<button class="action-btn secondary" disabled={!inert && busy} aria-label="Raise the cost by 1, costs you 1 token" onclick={inert ? undefined : () => pick(1)}>Raise</button>
 		<button
 			class="action-btn secondary"
 			disabled={!inert && busy}
-			aria-disabled={inert || atCostFloor}
+			aria-disabled={inert}
 			aria-label="Lower the cost by 1, costs you 1 token"
-			title={atCostFloor ? "The cost can't go below 1 token" : undefined}
-			onclick={inert ? undefined : onReduceClick}
+			onclick={inert ? undefined : () => pick(-1)}
 		>Lower</button>
 		<!-- The label never changes, so the row keeps one height: once you have
 		     let it stand the button greys (nothing left to do) and its accessible
@@ -505,12 +477,9 @@
 			class="action-btn secondary"
 			disabled={(!inert && busy) || passed}
 			aria-label={passed ? 'You let it stand' : undefined}
-			onclick={inert ? undefined : pass}
+			onclick={inert ? undefined : () => pick(0)}
 		>Let it stand</button>
 	</div>
-	{#if !inert && reduceBlockedReason}
-		<Notice tone="warning" live>{reduceBlockedReason}</Notice>
-	{/if}
 {/snippet}
 
 <div class="shake-up">
@@ -625,13 +594,15 @@
 						Each token of yours you spend raises or lowers it by one: raise it to make <PlayerName {players} id={openSpend.spend.player_id} /> pay more, lower it to help, or let it stand.
 					{/if}
 				</p>
-				{#if openSpend.adjustments.length > 0}
+				{#if openSpend.rounds.length > 0}
 					<ul class="adjustment-history">
-						{#each openSpend.adjustments as a (a.id)}
-							<li>
-								<PlayerName {players} id={a.player_id} />
-								{a.adjustment > 0 ? 'raised' : 'lowered'} the cost by 1
-							</li>
+						{#each openSpend.rounds as rd (rd.round)}
+							{#each rd.picks as pk (pk.player_id)}
+								<li>
+									<PlayerName {players} id={pk.player_id} />
+									{pk.move > 0 ? `raised by ${pk.raise}` : pk.move < 0 ? `lowered by ${pk.lower}` : 'let it stand'}{pk.counter > 0 ? `, counteracting up to ${pk.counter}` : ''}
+								</li>
+							{/each}
 						{/each}
 					</ul>
 				{/if}
