@@ -33,17 +33,19 @@ tests its own scanner (what it flags and ignores) and that the NEVER list names 
 
 ## What the audit found that the brief did not expect
 
-1. **"Token pools" is gold because of placement, not a colour token.** Its `<section class="tokens-panel">`
-   (and the act tracker above it) sit *outside* the `<div data-watching={copy}>` in `ShakeUpView.svelte`
-   ("The roster above and the rules disclosures are the same for everyone, so they stay outside it").
-   `.sub-heading` already uses `--color-text-gold`; the switch just doesn't reach it. A computed-colour
-   check as a watcher confirms it is still `rgb(200,169,110)`. No stylesheet change can fix it, and the brief
-   keeps me out of that file's markup (the Shake-Up reaction-gate session is editing it), so I left it and
-   filed it as the second half of the question. The fix is one wrapper element around the heading.
+1. **"Token pools" was gold because of placement, not a colour token.** Its `<section class="tokens-panel">`
+   and the act tracker above it sat *outside* the `<div data-watching={copy}>` in `ShakeUpView.svelte`.
+   `.sub-heading` already used `--color-text-gold`; the switch just didn't reach it. **Fixed in a second
+   commit on the coordinator's ruling:** one more `<div data-watching={copy}>` around the screen's frame
+   (act track, the rules disclosures with the Buffet's tabs, load error, token pools), without
+   `copyGuard`, since the frame has no control that writes (disclosures and tabs are `aria-expanded` /
+   `data-reads`, which the guard lets through anyway). It adds no box (`display: contents`). Markup change
+   is the wrapper placement only. The roster inside "Token pools" still draws the real viewer's "you"
+   mark, as before; its names keep their colours and its counts go grey.
 2. **The Prologue has no watcher's copy.** No `data-watching` in `PrologueView` or its stages, and
-   Round 16's own text doesn't build one. Its gold words are converted anyway, so a copy there later is
+   nothing has built one yet (see "Noticed"). Its gold words are converted anyway, so a copy there later is
    free, but there are no Prologue copy screenshots to take.
-3. The guard can't see **markup placement** (finding 1) or colours reached through an unknown custom
+3. The guard can't see **markup placement** (finding 1: a new element drawn outside a `data-watching` wrapper) or colours reached through an unknown custom
    property (`color: var(--some-local)`); both are accepted gaps.
 
 ## How it was verified
@@ -69,15 +71,24 @@ Against this branch's own build (`make build`, server on :8177, private database
 
 ## Behaviour changes to look at before merging
 
-None visible: every converted word is the same gold outside a copy and none of them is inside one today.
+A watcher's Shake-Up copy now greys the frame too: the act track's labels (its gold underline stays, being
+a border), the disclosure and tab labels, and "Token pools" with its counts. The actor's own screen is
+unchanged (before/after shots in the PR). Every other converted word is the same gold outside a copy.
 
 ## Open questions for the owner
 
-`docs/work/questions/watcher-grey-status-words.md`: whether the `status` words go grey too, and whether
-the Shake-Up's "Token pools" heading joins the copy.
+`docs/work/questions/watcher-grey-status-words.md`: whether the `status` words go grey too.
 
 ## Noticed, not fixed
 
-- "Token pools" and the act tracker sit outside the Shake-Up copy's wrapper (above); needs a markup change
-  in `ShakeUpView.svelte` after the reaction-gate session lands.
+- **The Prologue has no watcher's copy, though two of its steps wait on one player while the rest watch.**
+  `PrologueView`'s `prologueWaitingOn` names a single waitee in *choosing* (whose turn it is to choose a
+  tile) and *place* (the top-ranked player orders the unranked ones on a track); in *declare* and *closing*
+  it names everyone still not done. The page draws the step heading's grey only for the Shake-Up
+  (`data-watching={game.phase === 'shake_up' && phaseHeading.watching}` in `table/[id]/+page.svelte`), and
+  neither `PrologueView` nor its stages wrap anything in `data-watching`. So a watcher in the Prologue sees
+  their own screen, in their own words, with a gold heading, where Round 16 says "every phase" gets the
+  grey 1:1 copy. Likely the next item; it needs `heading.copyOf` threaded through the Prologue's stages the way
+  `ShakeUpView` does (`screenPlayerID`, `copyGuard`). Several of the Prologue's gold words are already on
+  `--color-text-gold` from this PR.
 - `make vet` could not run here (golangci-lint lock held by another session).

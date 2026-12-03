@@ -24,9 +24,3 @@ resolution, preparation, scene setup) still finds, so each is left as built, mar
 or glyph (the die, the triangle) in colour? Or keep a short list coloured (at-risk and Make/Mar are the
 likeliest, because "colour is never the only signal" already pairs them with a word)? Greying all is one
 line each; a kept list is a line each in `watchingColour.test.ts`'s kinds.
-
-**Second, separate:** the Shake-Up's "Token pools" heading and act tracker (Esteem, Knowledge, Power) sit
-*outside* the copy's wrapper, so they are gold in a watcher's copy. No colour token can reach them: it is
-placement. Is the heading part of the copy, with the roster's chips staying outside (the chips and who-line
-are ruled not part of it), and does the act tracker stay gold? Moving the heading into the wrapper is one
-element in `ShakeUpView.svelte`'s markup.
