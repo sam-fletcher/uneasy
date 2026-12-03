@@ -7,7 +7,6 @@ What is left of the 2026-11-07 audit's small gaps, after the plan-by-plan pass t
 (see `notes/inspiring-matsumoto-c4b60d.md`). Each is waiting on the owner or is an item of its own.
 
 **Other**
-- About 180 "you" lines in plan panels were never reviewed for wrong-person copy. This is an audit,
-  not a fix, and is its own piece of work.
-- The scene panel still prints "Focus: <name>", which may be a leftover. The owner's call:
-  [scene-panel-focus-line](../questions/scene-panel-focus-line.md).
+- The "you" audit, narrowed (2026-12-02): a watcher's copy now keeps the actor's "you" (round 16), so what
+  is left is copy a stand-in or the keep-assets winner reads, where "you" names the wrong player. That is a
+  recurring bug shape. This is an audit, not a fix, and is its own piece of work.

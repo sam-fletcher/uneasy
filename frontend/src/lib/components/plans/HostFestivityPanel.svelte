@@ -174,8 +174,8 @@
 	// (not while a guest's roll is open): the actor's own screen keeps its wait line.
 	const ownMoves = $derived(ctx.copy ? movesFor(viewerID, true) : null);
 	const ownHasMoves = $derived(ownMoves != null && (ownMoves.makes || ownMoves.mar || ownMoves.iou));
-	// Ending the event is drawn where it always was, for the viewer, in normal colours (the owner's open
-	// question `watcher-copy-host-end-event`: not moved here).
+	// Ending the event is drawn where it always was, for the viewer, in normal colours. Ruled 2026-12-02:
+	// it moves below the copy, drawn only once endable (`next/festivity-end-event-and-notice-grey.md`).
 	const viewerIsHost = $derived(plan != null && viewerID === plan.preparer_id);
 	const viewerStepActor = $derived(plan != null && viewerID != null && viewerID === resolutionActorID(plan, plans));
 	// Whether the host may now wind the event down.

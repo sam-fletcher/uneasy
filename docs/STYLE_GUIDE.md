@@ -379,10 +379,10 @@ player colour). Do not reach for a green ring again: `--color-success` sits
 
 **At-risk is red ink** on an asset card's count and caret and on the open card's
 "Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
-the closing stage's checklist row. On the retinue's cards it is red on **your own** assets only. In the
-pickers (`AssetCardSelectable`'s `atRiskMark` defaults on) it is red on any card, as the round-17 board
-draws it; whether pickers should follow the retinue is open
-(`docs/work/questions/picker-at-risk-whose-cards.md`). On the player row it is the
+the closing stage's checklist row. On the retinue's cards it is red on **your own** assets only. The
+pickers follow it (ruled 2026-12-02): you can't add a note to someone else's card, so red there is a
+warning you can't act on. As built, `AssetCardSelectable`'s `atRiskMark` still defaults on and pickers draw
+it on any card, until `docs/work/next/asset-card-picker-modes.md` lands. On the player row it is the
 red badge (`CornerMark tone="act"`, `--color-danger`) on **your own** chip only: a
 notification is about you, and nobody else can act on it from there. The retinue is
 where the count lives, because it is where a player can act on it.
