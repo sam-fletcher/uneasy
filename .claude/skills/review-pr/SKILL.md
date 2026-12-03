@@ -112,7 +112,9 @@ shape, and what a tab left open on old code does with the new server.
 ## 4. Check the evidence
 
 Compare the Evidence section with the verification bar in `work-session`
-§4. A UI change needs 375px screenshots from each viewpoint that changed; a
+§4. A UI change needs 375px before/after screenshots of each screen that
+changed (`pr`'s Evidence says which; a watcher's copy only where it draws
+from the real viewer, or in preparation); a
 fix needs its test shown failing without it. If a claim looks doubtful,
 re-run that one cheap check yourself against the branch (`test-worktree`).
 

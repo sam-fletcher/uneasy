@@ -78,8 +78,16 @@ session only checks the ones it's told about:
 - **The deploy.** What happens to a game parked mid-step, to a tab still open
   on the old code, and to a migration while the old server still reads what
   it drops (`pr`'s Merge danger lists the one-way doors).
-- **The viewpoints.** Each seat to screenshot at 375px: the actor, the other
-  party, a bystander. Four reviews in one session flagged a missing one.
+- **The screens.** Each screen to screenshot at 375px, before and after: the
+  actor's, and any other player's own live screen the change touches (a
+  target or partner with a step of their own). A watcher's copy is drawn from the actor's screen mechanically
+  (`copyContext` and the copy's grey), so it needs no shot of its own, except
+  for what a copy draws from the real viewer: their own move or settled part
+  below the copy, and hidden information (secrets, stakes, votes).
+  Preparation and the Refresh row aren't drawn through `copyContext` yet
+  (`next/prep-copy-reads-the-watcher.md`), so a change there needs the
+  watcher's copy too.
+  (owner, 2026-12-02: watcher shots were crowding out before/after.)
 - **The reading of any rule**, settled in the brief rather than left to the
   session, with the ruling cited by name.
 

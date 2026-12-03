@@ -95,8 +95,15 @@ components, files and states the reviewer needs.
 Show **before and after**.
 
 - **Screenshots** are best when the change is visible. Take them at 375px
-  (the `drive-plan` skill), as each viewpoint that changed: the actor, the
-  other party, a bystander. Reference them in the body as
+  (the `drive-plan` skill), before and after, of each screen that changed:
+  the actor's, and any other player's own live screen. A watcher's copy is drawn from the actor's screen mechanically
+  (`copyContext` and the copy's grey), so it needs no shot of its own, except
+  for what a copy draws from the real viewer: their own move or settled part
+  below the copy, and hidden information (secrets, stakes, votes).
+  Preparation and the Refresh row aren't drawn through `copyContext` yet
+  (`next/prep-copy-reads-the-watcher.md`), so a change there needs the
+  watcher's copy too.
+  Reference them in the body as
   `![Make War, defender's view, after](./after-defender.png)` and attach
   each with `--attach` (step 3); gh uploads them and rewrites the
   references. Never commit screenshots to the branch.

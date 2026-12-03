@@ -99,8 +99,12 @@ All of these, against **your** code (the `test-worktree` skill shows how):
 1. `make check-fast`.
 2. `make test-integration` on a **private** database, never `uneasy_test`.
 3. **Prove each new test bites:** undo the fix, watch the test fail, restore.
-4. **UI changes:** look at 375px as the actor, the other party and a
-   bystander (the `drive-plan` skill).
+4. **UI changes:** look at 375px, before and after, at each screen that
+   changed: the actor's, and any other player's own live screen (the
+   `drive-plan` skill). A watcher's copy is mechanical, so it needs a look
+   only where it draws from the real viewer (their own part below the copy,
+   hidden information) or in preparation and the Refresh row, which aren't
+   drawn through `copyContext` yet.
 5. **e2e:** run any spec covering what you touched against your own server.
 
 ## 5. Record

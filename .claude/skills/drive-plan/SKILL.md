@@ -53,10 +53,14 @@ parallel and nobody becomes anybody else. **Don't switch players inside one
 browser** (the browser pane, or tabs of one Playwright context): the session
 cookie is per-origin, so logging in as bob silently turns every tab into bob.
 
-For any plan state, look as **the actor, the other party (target, partner,
-host), and a bystander**. The Waiting On bar must name everyone who has to
-act, and nobody else; non-actors should see neutral wording, not the actor's
-controls.
+For any plan state, look as **the actor, and any other party with a live
+step of their own (target, partner, host)**. The Waiting On bar must name
+everyone who has to act, and nobody else. Everyone else sees a grey copy of
+the first waiting player's screen, in that player's words, "you" included,
+with their controls greyed (Round 16). It's mechanical, so look at a copy
+only for what it draws from the real viewer (their own part below the copy,
+hidden information), or in preparation and the Refresh row, which aren't
+drawn through `copyContext` yet.
 
 `--click <text>` is for client-only UI state (opening an overlay). Anything
 the server records must be driven over the API, because every shot.mjs run
