@@ -58,7 +58,7 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 	await expect(alice.getByText('Make your entrance in chat')).toBeVisible();
 	await expect(alice.locator('.sub-heading', { hasText: 'Your move' })).toBeVisible();
 	await hostMakes(alice, '0 of 1 taken');
-	await expect(alice.getByRole('button', { name: 'End the event' })).toBeDisabled();
+	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
 	await expect(alice.getByRole('button', { name: 'Roll · difficulty' })).toBeDisabled(); // the first guest's, as a copy
 	await expect(scoreRow(alice, 'alice')).toContainText('Working the room');
@@ -235,7 +235,7 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	// The dice are done: the game now waits on bob alone, so carol sees his own choice screen as a copy
 	// (round 16) and not her own wait line.
 	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
-	await expect(alice.getByRole('button', { name: 'End the event' })).toBeDisabled();
+	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	// The host's own make is an optional move the server refuses while bob's choice is open: not drawn,
 	// no wait line under a "Your move" sub-heading (round 16).
 	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
@@ -355,7 +355,7 @@ test('the host ends the event only when everything is settled; generic complete 
 
 	// Guests haven't chosen: gated, in the UI and on the server. The generic
 	// complete route can't reach the roster, so it is refused outright.
-	await expect(end).toBeDisabled();
+	await expect(end).toHaveCount(0);
 	await expectStatus(await act(g, 'alice', planID, 'end-event'), 409);
 	await expectStatus(await act(g, 'alice', planID, 'complete'), 409);
 
@@ -367,7 +367,7 @@ test('the host ends the event only when everything is settled; generic complete 
 	// optional (owner ruling 2026-11-03): only bob's mar still holds the event
 	// open. The host takes two and will leave the third unclaimed.
 	await expect(alice.getByText('0 of 3 taken')).toBeVisible();
-	await expect(end).toBeDisabled();
+	await expect(end).toHaveCount(0);
 	await expectStatus(await act(g, 'alice', planID, 'end-event'), 409);
 	for (let i = 0; i < 2; i++) {
 		const res = await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR });
@@ -379,13 +379,13 @@ test('the host ends the event only when everything is settled; generic complete 
 	// of rules-optional choices). If it becomes waivable, this pin and the "IOU
 	// gating" half of the end gate change with it.
 	await expect(scoreRow(alice, 'alice')).toContainText('2 of 3 Makes taken');
-	await expect(end).toBeDisabled();
+	await expect(end).toHaveCount(0);
 	await expectStatus(await act(g, 'alice', planID, 'end-event'), 409);
 
 	// Bob insists; until the host has chosen and settled the mar, still gated.
 	await act(g, 'bob', planID, 'insist-host-mar').then(r => expect(r.status()).toBe(200));
 	await expect(alice.getByText('bob insists you take a Mar')).toBeVisible();
-	await expect(end).toBeDisabled();
+	await expect(end).toHaveCount(0);
 	await expectStatus(await act(g, 'alice', planID, 'end-event'), 409);
 
 	await alice.getByRole('button', { name: 'You must accept all duels' }).click();
@@ -395,7 +395,7 @@ test('the host ends the event only when everything is settled; generic complete 
 	await expect(end).toBeEnabled();
 	await expect(alice.getByText('Ending now forfeits your 1 unclaimed Make.')).toBeVisible();
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar from guests');
-	await expect(bob.getByRole('button', { name: 'End the event' })).toHaveCount(0); // only the host's own screen draws it (as on main)
+	await expect(bob.getByRole('button', { name: 'End the event' })).toHaveCount(0); // the host's own optional move: a guest never sees it
 	await expectStatus(await act(g, 'bob', planID, 'end-event'), 403);
 	await end.click();
 

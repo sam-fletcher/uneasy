@@ -184,10 +184,12 @@ describe('Host Festivity, who drives the host\'s steps', () => {
 	// The panel subscribes to window events, and only the destroy half runs on the server.
 	beforeAll(() => vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} }));
 
-	// The host has taken the one make they earned for hosting; the stand-in, not the host, winds the event down.
+	// Every guest has settled, so the event is endable and the host may wind it down (End is drawn only then).
+	// The host has earned one make, for hosting, and has not taken it: the stand-in, not the host, ends the event.
 	const event = (seat: Seat, demand: boolean = true) =>
-		panel(HostFestivityPanel, 'host_festivity', { festivity: { outcomes: { [SEAT.preparer]: 'host' } } },
-			seat, { demand });
+		panel(HostFestivityPanel, 'host_festivity', {
+			festivity: { outcomes: { [SEAT.preparer]: 'host', [SEAT.standIn]: 'make', [SEAT.keeper]: 'make', [SEAT.other]: 'make' } },
+		}, seat, { demand });
 
 	it('gives the stand-in the host\'s controls and names the host as the owner of what they forfeit', () => {
 		const t = event(SEAT.standIn);

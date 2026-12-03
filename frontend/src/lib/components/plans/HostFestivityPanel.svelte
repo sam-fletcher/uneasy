@@ -174,12 +174,17 @@
 	// (not while a guest's roll is open): the actor's own screen keeps its wait line.
 	const ownMoves = $derived(ctx.copy ? movesFor(viewerID, true) : null);
 	const ownHasMoves = $derived(ownMoves != null && (ownMoves.makes || ownMoves.mar || ownMoves.iou));
-	// Ending the event is drawn where it always was, for the viewer, in normal colours. Ruled 2026-12-02:
-	// it moves below the copy, drawn only once endable (`next/festivity-end-event-and-notice-grey.md`).
+	// Ending the event is the host's own optional move (ruled 2026-12-02, round 16). Live it sits in the
+	// step's body; inside a watcher's copy it is drawn below the copy, in normal colours. It is drawn only
+	// once the server would accept it: every guest settled (`festivityEndable`), and no duel challenge or
+	// nested duel pausing the table (the server's hfBlockWhilePaused refuses it then).
 	const viewerIsHost = $derived(plan != null && viewerID === plan.preparer_id);
 	const viewerStepActor = $derived(plan != null && viewerID != null && viewerID === resolutionActorID(plan, plans));
 	// Whether the host may now wind the event down.
 	const endable = $derived(plan != null && festivityEndable(fest));
+	const endOpen = $derived(endable && !fest.pendingChallenge && fest.pendingDuelPlanID == null);
+	// Drawn for the viewer who may end it: the host, or the Make Demands winner in their stead.
+	const showEnd = $derived(isResolving && viewerStepActor && endOpen);
 
 	// ── Active roll outcome (fallback fetch) ─────────────────────────────────
 	// If our own roll has resolved but the parent's activeRoll is gone (e.g. it
@@ -254,6 +259,22 @@
 	{/if}
 {/snippet}
 
+{#snippet endBlock()}
+	<!-- An own optional move, drawn only once endable, per the 2026-12-02 edge ruling: a primary button, then its note. -->
+	<div class="plan-form">
+		{#if endError}<ErrorText message={endError} variant="panel" />{/if}
+		<button class="action-btn primary" onclick={onEndEvent} disabled={endBusy}>
+			{endBusy ? '…' : 'End the event'}
+		</button>
+		<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
+		{#if hostMakesLeft > 0}
+			<p class="choices-note muted">
+				Ending now forfeits {viewerIsHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 
@@ -312,29 +333,9 @@
 				</div>
 			{/if}
 
-			{#if isResolving && viewerStepActor}
+			{#if showEnd && !ctx.copy}
 				<div data-watching="off">
-					<div class="complete-section">
-						{#if endError}<ErrorText message={endError} variant="panel" />{/if}
-						<button
-							class="action-btn primary"
-							onclick={onEndEvent}
-							disabled={endBusy || !endable}
-							title={endable ? '' : 'Everyone must settle first: all guests chosen and all Mars inflicted.'}
-						>
-							{endBusy ? '…' : 'End the event'}
-						</button>
-						{#if endable}
-							<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
-						{:else}
-							<p class="choices-note muted">You can end the event once every guest has settled: all guests chosen and all Mars inflicted.</p>
-						{/if}
-						{#if hostMakesLeft > 0}
-							<p class="choices-note muted">
-								Ending now forfeits {viewerIsHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
-							</p>
-						{/if}
-					</div>
+					{@render endBlock()}
 				</div>
 			{:else if !isResolving}
 				<p class="choices-applied">The festivity has wound down.</p>
@@ -343,10 +344,11 @@
 			<!-- The viewer's own optional moves, BELOW the whole copy under their own sub-heading, live and
 			     in normal colours (round 16, R16OwnMove): only inside a copy, and only what the server
 			     would accept (a waitee's own screen has them in place, above). -->
-			{#if ownMoves && ownHasMoves}
+			{#if ctx.copy && (ownHasMoves || showEnd)}
 				<div data-watching="off" class="own-moves">
 					<h3 class="sub-heading">Your move</h3>
-					{@render movesBlock(ownMoves)}
+					{#if ownMoves}{@render movesBlock(ownMoves)}{/if}
+					{#if showEnd}{@render endBlock()}{/if}
 				</div>
 			{/if}
 		</div>
