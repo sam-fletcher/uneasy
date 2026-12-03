@@ -22,7 +22,7 @@
 <FormField label="Duel of">
 	<div class="chip-row">
 		<Chip selected={duelType === 'arms'} {theirs} onclick={() => (duelType = 'arms')}>Arms</Chip>
-		<Chip selected={duelType === 'wits'} {theirs} onclick={() => (duelType = 'wits')}>Wits / Trial</Chip>
+		<Chip selected={duelType === 'wits'} {theirs} onclick={() => (duelType = 'wits')}>Wits</Chip>
 	</div>
 </FormField>
 <label class="form-label">

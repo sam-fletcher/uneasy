@@ -24,10 +24,10 @@ const PEERS = [
 	{ id: 12, owner_id: CHALLENGED, asset_type: 'peer', name: 'Dame Orr', is_main_character: true, is_destroyed: false },
 ];
 
-function renderDuel(opts: { seat: number; phase: 'setup' | 'bouts' | 'roll' | 'done'; peers?: boolean; outcome?: 'make' | 'mar' | null }): string {
+function renderDuel(opts: { seat: number; phase: 'setup' | 'bouts' | 'roll' | 'done'; peers?: boolean; outcome?: 'make' | 'mar' | null; duelType?: 'arms' | 'wits' }): string {
 	const plan = {
 		id: 9, plan_type: 'propose_duel', status: 'resolving', preparer_id: CHALLENGER, target_player_id: CHALLENGED,
-		preparation_notes: 'at dawn', resolution_data: JSON.stringify({ duel: { phase: opts.phase, duel_type: 'arms' } }),
+		preparation_notes: 'at dawn', resolution_data: JSON.stringify({ duel: { phase: opts.phase, duel_type: opts.duelType ?? 'arms' } }),
 	};
 	const ctx = {
 		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: (opts.peers ? PEERS : []) as never,
@@ -97,5 +97,18 @@ describe('Propose Duel: "What can happen"', () => {
 
 	it('is gone once the dice have landed: the claim step says what each side may take', () => {
 		for (const o of ['make', 'mar'] as const) expect(renderDuel({ seat: BYSTANDER, phase: 'roll', outcome: o })).not.toContain('What can happen');
+	});
+});
+
+describe('Propose Duel: the type in the heading', () => {
+	// One phrase for the type everywhere it is said: "a duel of wits" / "a duel of arms" (the
+	// log line and the festivity banner already say it so).
+	it.each([
+		['wits', 'a duel of wits'],
+		['arms', 'a duel of arms'],
+	] as const)('names a %s duel as "%s", never a trial', (duelType, phrase) => {
+		const t = textOf(renderDuel({ seat: BYSTANDER, phase: 'setup', duelType }));
+		expect(t).toContain(`against sol · ${phrase}`);
+		expect(t).not.toContain('trial');
 	});
 });

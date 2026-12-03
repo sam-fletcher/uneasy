@@ -186,7 +186,7 @@
 				<BoutsLine {players} preparerID={plan.preparer_id} targetID={plan.target_player_id} {bouts} />
 			{/if}
 		{/snippet}
-		{#snippet against()}against <PlayerName {players} id={plan.target_player_id} />{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits' ? 'a trial of wits' : 'a duel of arms'}{/if}{/snippet}
+		{#snippet against()}against <PlayerName {players} id={plan.target_player_id} />{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits' ? 'a duel of wits' : 'a duel of arms'}{/if}{/snippet}
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
 			ownStakeLaid={myStakes.length > 0} />
 
