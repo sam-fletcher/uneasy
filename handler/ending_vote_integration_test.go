@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -578,4 +579,59 @@ func (h *voteHarness) openVote(t *testing.T) {
 	rec := h.passFocus(t, focus)
 	require.Equalf(t, http.StatusOK, rec.Code, "pass-focus failed: %s", rec.Body.String())
 	require.True(t, h.reload(t).EndingVoteOpen, "the row-advance gate must have opened the vote")
+}
+
+// Two final votes cast together. CastEndingVote reads the game before its upsert, so
+// when the last two votes land at once each can see a complete ballot and both
+// resolve it: the vote's deferred row advance must happen once. On the unconditional
+// advance both made it and the row went 7 → 9, skipping row 8 entirely.
+//
+// The window is a few milliseconds wide, so each round is a fresh game and the
+// two votes are released together; a round that does not overlap proves nothing,
+// which is why the test runs many.
+func TestEndingVote_TwoFinalVotesAtOnceAdvanceTheRowOnce(t *testing.T) {
+	const rounds = 25
+	for round := range rounds {
+		h := newVoteHarness(t, 2, gametest.WithCurrentRow(endgameVoteRow))
+		h.openVote(t)
+
+		// Sessions are made up front: only the requests race.
+		tokens := make([]string, len(h.players))
+		for i, p := range h.players {
+			tok, err := db.NewCookieToken()
+			require.NoError(t, err)
+			_, err = h.q.CreateSession(context.Background(), dbgen.CreateSessionParams{
+				Token: tok, AccountID: p.AccountID,
+			})
+			require.NoError(t, err)
+			tokens[i] = tok
+		}
+
+		var wg sync.WaitGroup
+		codes := make([]int, len(h.players))
+		start := make(chan struct{})
+		for i := range h.players {
+			wg.Go(func() {
+				<-start
+				raw, _ := json.Marshal(map[string]any{"mode": EndingModeSmoothLanding})
+				req := httptest.NewRequest("POST", h.path("/ending-vote"), bytes.NewReader(raw))
+				req.AddCookie(&http.Cookie{Name: "player_token", Value: tokens[i]})
+				rec := httptest.NewRecorder()
+				h.router.ServeHTTP(rec, req)
+				codes[i] = rec.Code
+			})
+		}
+		close(start)
+		wg.Wait()
+		for _, c := range codes {
+			require.Equal(t, http.StatusOK, c, "round %d: a vote is accepted", round)
+		}
+
+		g := h.reload(t)
+		require.NotNil(t, g.EndingMode, "round %d: the vote resolved", round)
+		require.Equal(t, int16(endgameVoteRow+1), g.CurrentRow,
+			"round %d: the vote's deferred advance happens once", round)
+		require.Len(t, postsWithCode(t, h.q, h.game.ID, "row.advanced"), 1,
+			"round %d: 'Row 8 begins' is posted once", round)
+	}
 }

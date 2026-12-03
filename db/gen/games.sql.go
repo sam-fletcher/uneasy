@@ -22,6 +22,25 @@ func (q *Queries) AdvanceRow(ctx context.Context, id int64) (int16, error) {
 	return current_row, err
 }
 
+const advanceRowFrom = `-- name: AdvanceRowFrom :one
+UPDATE games SET current_row = current_row + 1
+WHERE id = $1 AND current_row = $2 RETURNING current_row
+`
+
+type AdvanceRowFromParams struct {
+	ID         int64 `db:"id" json:"id"`
+	CurrentRow int16 `db:"current_row" json:"current_row"`
+}
+
+// Advances only if the row is still the one the caller's checks were made
+// against. No row returned means someone else advanced it first.
+func (q *Queries) AdvanceRowFrom(ctx context.Context, arg AdvanceRowFromParams) (int16, error) {
+	row := q.db.QueryRow(ctx, advanceRowFrom, arg.ID, arg.CurrentRow)
+	var current_row int16
+	err := row.Scan(&current_row)
+	return current_row, err
+}
+
 const countPlayersInGame = `-- name: CountPlayersInGame :one
 SELECT count(*) FROM players WHERE game_id = $1
 `

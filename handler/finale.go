@@ -52,8 +52,8 @@ func finaleRowNoScenes(game *dbgen.Game) bool {
 // finaleTerminalAdvance ends row 13 under an Explosive Finale and is that mode's
 // substitute for PassFocus. Every other row ends because the focus player passed
 // after the last plan resolved; row 13 has no turn to pass, so without this the
-// table would sit on a finished row forever. Returns true when the row advanced
-// — which, from row 13, lands in BeginShakeUp.
+// table would sit on a finished row forever. Returns true when the row has advanced
+// (by this call or a concurrent one) — which, from row 13, lands in BeginShakeUp.
 //
 // Called from broadcastRowState off kind=finale_row_complete, so every gate in
 // ComputeRowState's precedence chain has already stood down: no resolving or
@@ -95,11 +95,15 @@ func finaleTerminalAdvance(
 		map[string]any{"row_number": game.CurrentRow})
 
 	h, _ := manager.Get(gameID) // nil when nobody is connected — advanceRowInner handles nil
-	if _, _, aErr := advanceRowInner(ctx, q, manager, h, &game); aErr != nil {
+	_, _, _, aErr := advanceRowFromRead(ctx, q, manager, h, &game)
+	if aErr != nil {
 		logger.ErrorContext(ctx, "finale row 13: could not advance into the Shake-Up",
 			"game_id", gameID, "err", aErr)
 		return false
 	}
+	// True also when a concurrent run advanced the row first (the advance was
+	// conditional and did nothing): the row has moved either way, so the caller
+	// must recompute its state rather than broadcast the finished-row state it read.
 	return true
 }
 
