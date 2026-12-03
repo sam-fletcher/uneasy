@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -784,4 +785,87 @@ func TestChronicleHistories_PreRollInvoke_RefusesDestroyedArtifact(t *testing.T)
 	// Nothing was saved: the phase is still open, so a live-only cast works.
 	roll := chCastRoll(t, h, plan.ID, liveID)
 	require.NotNil(t, roll)
+}
+
+// ── Dice landing: the opening lines ──────────────────────────────────────────
+
+// A marred roll announces itself the moment the dice land, as a made roll does:
+// one line that says the dice marred and that every player now chooses one option.
+// Nobody shapes the scene on a mar, so the make's "shapes the scene" is absent.
+func TestChronicleHistories_Mar_PostsItsOpeningLineWhenTheDiceLand(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	chPrepareToRoll(t, h, "mar", 1)
+
+	lines := h.logBodies("plan.chronicle_histories")
+	require.Len(t, lines, 1, "one opening line when the dice mar")
+	assert.Contains(t, lines[0], "Chronicle Histories marred")
+	assert.Contains(t, lines[0], "every player now chooses one option")
+	assert.NotContains(t, lines[0], "shapes the scene")
+}
+
+// The dice-landing path can run twice (a retry, a double tap). The second landing
+// must not post the mar's line again: the ApplyChoice guard that makes the make's
+// line once-only covers the mar too.
+func TestChronicleHistories_Mar_OpeningLineIsPostedOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, _, roll := chPrepareToRoll(t, h, "mar", 1)
+
+	ctx := context.Background()
+	resolved, err := h.q.GetDiceRollByID(ctx, roll.ID)
+	require.NoError(t, err)
+	require.NoError(t, applyAutoChoiceOnRoll(ctx, h.q, h.manager, &resolved), "the dice land again")
+
+	assert.Len(t, h.logBodies("plan.chronicle_histories"), 1, "the mar line is posted once")
+}
+
+// The make's opening line is unchanged by the mar's: it still names the success
+// and the preparer, and says nothing of a mar.
+func TestChronicleHistories_Make_OpeningLineUnchanged(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	chPrepareToRoll(t, h, "make", 1)
+
+	lines := h.logBodies("plan.chronicle_histories")
+	require.Len(t, lines, 1, "one opening line when the dice make")
+	assert.Contains(t, lines[0], "Chronicle Histories succeeded")
+	assert.Contains(t, lines[0], "shapes the scene from history")
+	assert.NotContains(t, lines[0], "marred")
+}
+
+// The dice landing, run as a request, passes the board log guard: the mar's opening
+// line is the post that accounts for the roll's change.
+func TestChronicleHistories_Mar_DiceLandingPassesBoardGuard(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+	saPinKnowledgeRank(t, h, plan.PreparerID, 3)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+	roll := chCastRoll(t, h, plan.ID)
+
+	// Land a mar the way finalizeRoll does, inside a request the guard watches.
+	landDice := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		outcome, result := "mar", roll.Difficulty-1
+		if err := h.q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
+			ID: roll.ID, Result: &result, Outcome: &outcome,
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		resolved, err := h.q.GetDiceRollByID(ctx, roll.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := applyAutoChoiceOnRoll(ctx, h.q, h.manager, &resolved); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	rec := httptest.NewRecorder()
+	serveGuarded(h.t, landDice, rec, httptest.NewRequest(http.MethodPost, "/test/land-dice", nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	assert.Len(t, h.logBodies("plan.chronicle_histories"), 1, "the mar's line is posted")
 }

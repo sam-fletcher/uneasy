@@ -155,7 +155,8 @@ func (chHandler) AutoApplyChoiceOnRoll() bool {
 	return true
 }
 
-// ApplyChoice captures the gate each outcome sets and announces a make. A make is
+// ApplyChoice captures the gate each outcome sets and announces it (a make's
+// success, a mar's opening). A make is
 // "choose options equal to your result", one make-step at a time; a mar is "all
 // players choose one", one mar-choice each. Mechanical effects go through those
 // extra routes. Idempotent: the make-step and mar-choice routes keep their own
@@ -191,6 +192,7 @@ func (chHandler) ApplyChoice(
 	}
 	ch.MarActive = true
 	ch.MarRequiredChoices = int16(count)
+	chLogMar(ctx, deps, plan)
 	return nil
 }
 
@@ -247,6 +249,14 @@ func chLogSuccess(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) {
 	chLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
 		"Chronicle Histories succeeded — %s shapes the scene from history.",
 		playerDisplayName(ctx, deps.Q, plan.PreparerID)))
+}
+
+// chLogMar announces a marred Chronicle Histories roll, from the same once-only
+// gate as chLogSuccess (ApplyChoice's MarActive check). Nobody shapes the scene on
+// a mar, so the line names no one: every player chooses one option.
+func chLogMar(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) {
+	chLog(ctx, deps, plan, model.SeverityImportant,
+		"Chronicle Histories marred — every player now chooses one option.")
 }
 
 // chLogInvoked announces the artifacts the pre-roll invoked. They set the
