@@ -121,6 +121,35 @@ test('the reaction window: a copy for the spender, a viewer\'s own reaction unde
   await g.close();
 });
 
+test('once the gate closes the cost is fixed: a watcher with tokens gets a plain copy, and a late adjust is refused', async ({ browser }) => {
+  const g = await open(browser, 'spending', 3);
+  const spenderName = g.nameOf(g.st.current_actor);
+  const [reactA, reactB] = Object.keys(g.pages).filter((n) => n !== spenderName);
+  const spender = g.pages[spenderName];
+  await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
+  await spender.getByRole('button', { name: /^Announce/ }).click();
+  await g.pages[reactA].getByRole('button', { name: 'Raise' }).click();
+  await g.pages[reactA].getByRole('button', { name: 'Let it stand' }).click();
+  await g.pages[reactB].getByRole('button', { name: 'Let it stand' }).click();
+
+  // The gate is closed: the spender chooses, and both reactors (who still hold tokens) watch a copy of it.
+  await expect(spender.getByRole('button', { name: 'Pay 1 more token' })).toBeVisible();
+  for (const n of [reactA, reactB]) {
+    const page = g.pages[n];
+    await expect(page.locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more token' })).toBeVisible();
+    await expect(page.locator('[data-watching="off"]'), 'no move of their own once the cost is fixed').toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Raise' })).toHaveCount(0);
+  }
+  // The server agrees (owner, 2026-12-03): a late adjust or pass is a 409 and changes nothing.
+  const spendID = (await g.state()).open_spend.spend.id;
+  const late = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/adjust`, { data: { spend_id: spendID, adjustment: 1 } });
+  expect(late.status()).toBe(409);
+  const latePass = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/pass`, { data: { spend_id: spendID } });
+  expect(latePass.status()).toBe(409);
+  expect((await g.state()).open_spend.adjustments).toHaveLength(1);
+  await g.close();
+});
+
 test('the roll for tokens: a watcher sees the roller\'s leverage screen and rolls nothing', async ({ browser }) => {
   const g = await open(browser, 'rolling', 0);
   const roller = g.nameOf(g.st.current_roller_id);

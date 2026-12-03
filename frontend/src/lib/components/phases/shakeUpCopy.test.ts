@@ -224,11 +224,14 @@ describe('the commit (the game waits on the spender)', () => {
 			expect(copy).not.toContain('data-watching="off"');
 		});
 
-		it('draws bob, who still holds a token, the copy of it and his own reaction below', () => {
+		// The gate has closed, so the cost is fixed (owner, 2026-12-03): bob, who still holds a
+		// token, gets the copy and nothing of his own below it. The server would refuse his raise.
+		it('draws bob, who still holds a token, a plain copy: no move of his own', () => {
 			const copy = draw(snap, BOB);
 			expect(normalise(copyPart(copy))).toBe(normalise(openStep(own)));
-			expect(words(ownMove(copy))).toContain('Your move');
-			expect(ownMove(copy)).toContain('aria-label="Lower the cost by 1, costs you 1 token"');
+			expect(ownMove(copy)).toBe('');
+			expect(copy).not.toContain('Your move');
+			expect(copy).not.toMatch(/aria-label="(Raise|Lower) the cost/);
 		});
 	});
 
@@ -246,13 +249,14 @@ describe('the commit (the game waits on the spender)', () => {
 
 	describe('an unchanged cost', () => {
 		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 1, [BOB]: 0, [CAROL]: 2, [DAVE]: 0 } });
-		it('draws the spender\'s Commit for everyone, and carol\'s own reaction below it', () => {
+		it('draws the spender\'s Commit for everyone, and no reaction of carol\'s below it (the gate is closed)', () => {
 			const own = draw(snap, ALICE);
 			expect(words(own)).toContain('Commit');
 			const copy = draw(snap, BOB);
 			expect(normalise(copyPart(copy))).toBe(normalise(openStep(own)));
 			expect(ownMove(copy)).toBe('');
-			expect(words(ownMove(draw(snap, CAROL)))).toContain('Your move');
+			expect(ownMove(draw(snap, CAROL))).toBe('');
+			expect(draw(snap, CAROL)).not.toMatch(/aria-label="(Raise|Lower) the cost/);
 		});
 	});
 });
