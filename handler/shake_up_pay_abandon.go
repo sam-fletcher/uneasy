@@ -1,8 +1,9 @@
 package handler
 
 // handler/shake_up_pay_abandon.go — Shake-Up step-2 spending: the
-// announce/adjust/pass/commit flow and the ADR-008 "pay or abandon" rulings
-// for a spend whose cost got raised. See shake_up.go for the phase's full
+// announce/commit flow and the ADR-008 "pay or abandon" rulings
+// for a spend whose cost got raised. The reactions in between are sealed rounds
+// (shake_up_rounds.go). See shake_up.go for the phase's full
 // lifecycle.
 
 import (
@@ -11,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +23,7 @@ import (
 	"uneasy/model"
 )
 
-// ── Step 2: announce / adjust / commit ───────────────────────────────────────
+// ── Step 2: announce / commit (reacting is shake_up_rounds.go) ───────────────────────────────────────
 
 // shakeUpAnnounceBody is the request body for ShakeUpAnnounce.
 type shakeUpAnnounceBody struct {
@@ -77,9 +77,9 @@ func validateShakeUpAnnounceTarget(
 // ShakeUpAnnounce handles POST /api/tables/{id}/shake-up/spend.
 //
 // Body: {"option_key", "target_asset_id"?, "target_player_id"?}. Creates an
-// open spend, deducts 1 token from the spender. No effect is applied yet —
-// other players may submit adjustments until the spender commits. The decision and the
-// writes are one transaction (shakeUpAnnounceInTx), and a unique index allows one open spend
+// open spend, deducts 1 token from the spender. No effect is applied yet: the other players
+// react in sealed rounds (ShakeUpPick) until the window closes, and then the spender commits.
+// The decision and the writes are one transaction (shakeUpAnnounceInTx), and a unique index allows one open spend
 // per game, so two announces together leave one 200 and one 409 that burned nothing.
 func ShakeUpAnnounce(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -242,14 +242,14 @@ func shakeUpAnnounceClause(ctx context.Context, q *dbgen.Queries, spend dbgen.Sh
 	return clause
 }
 
-// shakeUpGateClosedMsg is what adjust and pass answer (409) once the reaction gate has
-// closed. Owner ruling 2026-12-03 (RULINGS, Shake-Up): once every other token-holder has
-// passed, the cost is fixed; only the spender's pay-or-abandon is left.
+// shakeUpGateClosedMsg is what a pick or a withdraw answers (409) once the reaction window has
+// closed. Owner ruling 2026-12-03 (RULINGS, Shake-Up): once the last round has resolved without
+// opening another, the cost is fixed; only the spender's pay-or-abandon is left.
 const shakeUpGateClosedMsg = "the reaction window has closed: the cost is fixed now"
 
 // lockOpenShakeUpSpend takes the spend's row lock (held until the transaction ends) and
-// returns the spend as it now stands, refusing one that is not open in this game. Adjust,
-// pass and commit all start here, so each decides from the row under the lock and a pair of
+// returns the spend as it now stands, refusing one that is not open in this game. Pick,
+// withdraw and commit all start here, so each decides from the row under the lock and a pair of
 // them landing together run one after the other. q must be on the transaction.
 func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID int64) (dbgen.ShakeUpSpend, error) {
 	spend, err := q.LockShakeUpSpend(ctx, spendID)
@@ -265,209 +265,20 @@ func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID
 	return spend, nil
 }
 
-// ShakeUpAdjust handles POST /api/tables/{id}/shake-up/adjust.
-//
-// Body: {"spend_id", "adjustment": ±1}. Anyone with tokens may bid while the reaction gate
-// is open; each adjustment costs the bidder 1 token, deducted at insert. Once the gate has
-// closed (every other token-holder has passed) the cost is fixed and this is a 409. The
-// whole decision is one transaction under the spend's row lock, the same lock the commit
-// takes, so a late adjust and a Pay can't both succeed.
-func ShakeUpAdjust(s *db.Store, manager *hub.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		var body struct {
-			SpendID    int64 `json:"spend_id"`
-			Adjustment int16 `json:"adjustment"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		if body.Adjustment != 1 && body.Adjustment != -1 {
-			respondErr(w, http.StatusBadRequest, "adjustment must be +1 or -1")
-			return
-		}
-		ctx := r.Context()
-		var adj dbgen.ShakeUpCostAdjustment
-		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			var inErr error
-			adj, inErr = shakeUpAdjustInTx(ctx, tx, gameID, player.ID, body.SpendID, body.Adjustment)
-			return inErr
-		})
-		if err != nil {
-			respondHTTPErr(w, r, err)
-			return
-		}
-		respond(w, http.StatusOK, map[string]any{"adjustment": adj})
-	}
-}
-
-// shakeUpAdjustInTx is adjust's transaction (tx is on it): lock the spend, check on the row
-// as it now stands that the gate is still open, then burn the token, record the adjustment
-// and clear every pass. A refusal comes back as an *httpError, which rolls back; the events
-// wait for the commit.
-func shakeUpAdjustInTx(
-	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64, adjustment int16,
-) (dbgen.ShakeUpCostAdjustment, error) {
-	q := tx.Q
-	none := dbgen.ShakeUpCostAdjustment{}
-	spend, err := lockOpenShakeUpSpend(ctx, q, gameID, spendID)
-	if err != nil {
-		return none, err
-	}
-	if spend.PlayerID == playerID {
-		return none, httpErr(http.StatusForbidden, "the spender cannot adjust their own spend")
-	}
-	// The pool as it stands under the lock, not the copy parseGamePlayer read: two
-	// adjusts by one player at once each see what the other left.
-	tokens, err := q.GetShakeUpTokens(ctx, playerID)
-	if err != nil {
-		return none, fmt.Errorf("load tokens: %w", err)
-	}
-	if tokens < 1 {
-		return none, httpErr(http.StatusConflict, "you have no tokens to adjust with")
-	}
-	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
-	if err != nil {
-		return none, fmt.Errorf("check reactors: %w", err)
-	}
-	if shakeUpGateClosed(pending) {
-		return none, httpErr(http.StatusConflict, shakeUpGateClosedMsg)
-	}
-	// ADR-008 §1: the running cost has a hard floor of 1 — a −1 adjustment
-	// while the cost already sits at 1 would drop it below that floor, so
-	// it's rejected server-side (the UI mirrors this by disabling the
-	// reduce button at that point, aria-disabled with the reason shown).
-	if adjustment == -1 {
-		adjTotal, sErr := q.SumAdjustmentsForSpend(ctx, spend.ID)
-		if sErr != nil {
-			return none, fmt.Errorf("total adjustments: %w", sErr)
-		}
-		if spend.BaseCost+adjTotal <= 1 {
-			return none, httpErr(http.StatusConflict, "the cost can't go below 1 token")
-		}
-	}
-	if _, err = q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
-		ID: playerID, ShakeUpTokens: 1,
-	}); err != nil {
-		return none, fmt.Errorf("deduct token: %w", err)
-	}
-	adj, err := q.CreateShakeUpAdjustment(ctx, dbgen.CreateShakeUpAdjustmentParams{
-		SpendID: spend.ID, PlayerID: playerID, Adjustment: adjustment,
-	})
-	if err != nil {
-		return none, fmt.Errorf("record adjustment: %w", err)
-	}
-	// A cost change reopens the reaction window for everyone (ruling 5) —
-	// clear every existing pass so the commit gate re-checks from scratch.
-	if err = q.DeletePassesForSpend(ctx, spend.ID); err != nil {
-		return none, fmt.Errorf("reset passes: %w", err)
-	}
-	broadcastEvent(tx.Manager, gameID, model.EventShakeUpAdjusted, model.ShakeUpAdjustedPayload{
-		SpendID: spend.ID, PlayerID: playerID, Adjustment: adjustment, AdjustmentID: adj.ID,
-	})
-	EmitShakeUpAdjusted(ctx, q, tx.Manager, gameID, spend, playerID, adjustment)
-	return adj, nil
-}
-
-// ShakeUpPass handles POST /api/tables/{id}/shake-up/pass.
-//
-// Body: {"spend_id"}. Records that the caller has reviewed the open spend and
-// declines to adjust it further ("lets it stand") — one of the two ways
-// (adjust or pass) a reactor can clear themselves from the commit gate
-// (ruling 5). Passing again while the gate is open is a no-op success. Once the
-// gate has closed the cost is fixed and every pass, a repeat included, is a 409.
-// One transaction under the spend's row lock, as adjust.
-func ShakeUpPass(s *db.Store, manager *hub.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		var body struct {
-			SpendID int64 `json:"spend_id"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		ctx := r.Context()
-		var pass dbgen.ShakeUpSpendPass
-		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			var inErr error
-			pass, inErr = shakeUpPassInTx(ctx, tx, gameID, player.ID, body.SpendID)
-			return inErr
-		})
-		if err != nil {
-			respondHTTPErr(w, r, err)
-			return
-		}
-		respond(w, http.StatusOK, map[string]any{"pass": pass})
-	}
-}
-
-// shakeUpPassInTx is pass's transaction (tx is on it): lock the spend, check the gate is
-// still open on the row as it now stands, record the pass. The announcements wait for the
-// commit.
-func shakeUpPassInTx(
-	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64,
-) (dbgen.ShakeUpSpendPass, error) {
-	q := tx.Q
-	none := dbgen.ShakeUpSpendPass{}
-	spend, err := lockOpenShakeUpSpend(ctx, q, gameID, spendID)
-	if err != nil {
-		return none, err
-	}
-	if spend.PlayerID == playerID {
-		return none, httpErr(http.StatusForbidden, "the spender cannot pass on their own spend")
-	}
-	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
-	if err != nil {
-		return none, fmt.Errorf("check reactors: %w", err)
-	}
-	if shakeUpGateClosed(pending) {
-		return none, httpErr(http.StatusConflict, shakeUpGateClosedMsg)
-	}
-
-	existing, err := q.ListPassesForSpend(ctx, spend.ID)
-	if err != nil {
-		return none, fmt.Errorf("check existing passes: %w", err)
-	}
-	alreadyPassed := slices.ContainsFunc(existing, func(p dbgen.ShakeUpSpendPass) bool {
-		return p.PlayerID == playerID
-	})
-	pass, err := q.CreateShakeUpPass(ctx, dbgen.CreateShakeUpPassParams{
-		SpendID: spend.ID, PlayerID: playerID,
-	})
-	if err != nil {
-		return none, fmt.Errorf("record pass: %w", err)
-	}
-	if !alreadyPassed {
-		broadcastEvent(tx.Manager, gameID, model.EventShakeUpPassed, model.ShakeUpPassedPayload{
-			SpendID: spend.ID, PlayerID: playerID,
-		})
-		EmitShakeUpPassed(ctx, q, tx.Manager, gameID, spend, playerID)
-	}
-	return pass, nil
-}
-
 // ShakeUpCommit handles POST /api/tables/{id}/shake-up/commit.
 //
 // Body: {"spend_id", "intent"?}. Caller must be the spender. ADR-008 "pay or
-// abandon": if the running cost was never raised (extra == 0), the spend
+// abandon": if the cost was never raised (extra == 0), the spend
 // auto-resolves exactly as before and `intent` is ignored. If it was raised,
 // the spender must name an intent — "pay" (charge the extra tokens, apply
 // the effect) or "abandon" (no further charge, no effect, terminal abandoned
 // state) — and the server, not the client, is authoritative on affordability:
 // a "pay" that the spender can't actually afford is rejected (409), never
-// capped. Every committed or adjuster token stays burned either way (no
+// capped. Every token a reactor's pick spent stays burned either way (no
 // refunds). Advances the category if everyone is now at zero tokens.
 //
-// One transaction under the spend's row lock, the lock adjust and pass take: the gate check
-// and the payment are read and written under it, so a late adjust can't land between them.
+// One transaction under the spend's row lock, the lock pick and withdraw take: the gate check
+// and the payment are read and written under it, so a late pick can't land between them.
 func ShakeUpCommit(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -524,7 +335,7 @@ func shakeUpCommitInTx(
 	}
 
 	// The spender cannot rush the commit (ruling 5): every other player who
-	// still holds a token must react — adjust or explicitly pass — first.
+	// still holds a token must have picked in the round first, and no round may still be open.
 	pending, err := shakeUpPendingReactors(ctx, q, gameID, spend)
 	if err != nil {
 		return none, fmt.Errorf("check reactors: %w", err)
@@ -539,14 +350,10 @@ func shakeUpCommitInTx(
 			fmt.Sprintf("waiting on %s to react", strings.Join(names, ", ")))
 	}
 
-	adjTotal, err := q.SumAdjustmentsForSpend(ctx, spend.ID)
-	if err != nil {
-		return none, fmt.Errorf("total adjustments: %w", err)
-	}
-	// The adjust-time floor guard (§1) keeps base_cost + adjTotal ≥ 1
-	// always, and base_cost is always 1, so extra == adjTotal is always
-	// ≥ 0 here — never a refund.
-	extra := adjTotal
+	// The rounds' resolution keeps the extra between 0 and CAN'T AFFORD (§1's floor: the cost
+	// is never below the base, so never a refund), and the lock above means no round is still
+	// resolving: spend.Extra is where the cost stands.
+	extra := spend.Extra
 	finalCost := spend.BaseCost + extra
 	res := shakeUpCommitResult{spendID: spend.ID, finalCost: finalCost, outcome: "committed"}
 	// The pool as it stands under the lock.
@@ -681,16 +488,17 @@ func currentShakeUpActor(ctx context.Context, q *dbgen.Queries, gameID int64, ca
 	return gamepkg.NextShakeUpActor(order, hasTokens, lastActor), nil
 }
 
-// shakeUpGateClosed is the one answer to "has the reaction gate closed?": every other
-// token-holder has passed, so nobody is pending. The commit refuses while it is false;
-// adjust and pass refuse once it is true (owner, 2026-12-03). The waitees and the snapshot's
-// commit_ready read it too, so none of them can disagree.
+// shakeUpGateClosed is the one answer to "has the reaction window closed?": nobody is
+// pending, so the last round resolved without opening another. The commit refuses while it is
+// false; a pick and a withdraw refuse once it is true (owner, 2026-12-03). The waitees and
+// the snapshot's commit_ready read it too, so none of them can disagree.
 func shakeUpGateClosed(pending []int64) bool { return len(pending) == 0 }
 
-// shakeUpPendingReactors returns the ids of every player other than the
-// spender who still holds ≥1 token and has not yet passed on this spend
-// (ruling 5: the reaction gate). Players at 0 tokens are exempt — they
-// cannot adjust anyway — so they never block a commit. Returns an empty
+// shakeUpPendingReactors returns the ids of every player other than the spender who still
+// holds ≥1 token and has no pick in the spend's current round (ruling 5: the reaction gate).
+// Players at 0 tokens are exempt — they cannot react anyway — so they never block a commit. A
+// round resolves in the transaction of its last pick, so nobody is pending between rounds: it is
+// empty exactly when the last round has resolved and the window has closed. Returns an empty
 // (non-nil) slice, never nil, so callers can serialize it directly.
 func shakeUpPendingReactors(
 	ctx context.Context,
@@ -702,17 +510,17 @@ func shakeUpPendingReactors(
 	if err != nil {
 		return nil, fmt.Errorf("load tokens: %w", err)
 	}
-	passes, err := q.ListPassesForSpend(ctx, spend.ID)
+	picks, err := q.ListPicksForRound(ctx, dbgen.ListPicksForRoundParams{SpendID: spend.ID, Round: spend.Round})
 	if err != nil {
-		return nil, fmt.Errorf("load passes: %w", err)
+		return nil, fmt.Errorf("load picks: %w", err)
 	}
-	passed := make(map[int64]bool, len(passes))
-	for _, p := range passes {
-		passed[p.PlayerID] = true
+	picked := make(map[int64]bool, len(picks))
+	for _, p := range picks {
+		picked[p.PlayerID] = true
 	}
 	pending := []int64{}
 	for _, t := range tokens {
-		if t.ID == spend.PlayerID || t.ShakeUpTokens < 1 || passed[t.ID] {
+		if t.ID == spend.PlayerID || t.ShakeUpTokens < 1 || picked[t.ID] {
 			continue
 		}
 		pending = append(pending, t.ID)

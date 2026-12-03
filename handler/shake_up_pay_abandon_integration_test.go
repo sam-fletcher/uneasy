@@ -3,8 +3,8 @@
 // handler/shake_up_pay_abandon_integration_test.go — ADR-008 ("pay or
 // abandon"): integration tests for the resolution branch at commit time
 // (extra == 0 auto-commit, extra > 0 affordable pay/abandon, extra >
-// remaining pool forced abandon) and the adjust-time cost floor, driven
-// through the real HTTP announce/adjust/pass/commit endpoints.
+// remaining pool forced abandon) and the cost floor (a lower at extra 0 is a counteract, never
+// refused), driven through the real HTTP announce/pick/commit endpoints.
 package handler
 
 import (
@@ -90,13 +90,12 @@ func targetPeerAsset(t *testing.T, q *dbgen.Queries, playerID int64) dbgen.Asset
 	return dbgen.Asset{}
 }
 
-// ── Adjust-time cost floor (ADR-008 §1) ─────────────────────────────────────
+// ── The cost floor (ADR-008 §1, amended 2026-12-03) ─────────────────────────
 
-// TestShakeUpAdjust_CostFloorRejectsBelowOne pins that a -1 adjustment while
-// the running cost already sits at 1 (the base, untouched) is rejected
-// server-side, and — critically — rejected BEFORE the adjuster is charged,
-// so a bounced adjustment costs nothing.
-func TestShakeUpAdjust_CostFloorRejectsBelowOne(t *testing.T) {
+// TestShakeUpPick_LowerAtTheFloorIsACounteract pins that pressing − with the extra at 0 is no
+// longer refused (it was a 409 before the sealed rounds): the whole move is a counteract
+// against raises. Nothing answers it, so it spends nothing, and the cost stays at the base.
+func TestShakeUpPick_LowerAtTheFloorIsACounteract(t *testing.T) {
 	h := newShakeUpSpendHarness(t, 2,
 		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
 	ctx := context.Background()
@@ -107,16 +106,20 @@ func TestShakeUpAdjust_CostFloorRejectsBelowOne(t *testing.T) {
 
 	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 
-	status, body := h.adjust(t, otherIdx, spendID, -1)
-	assert.Equal(t, http.StatusConflict, status, body)
-	assert.Contains(t, fmt.Sprint(body["error"]), "cost can't go below 1")
+	status, body := h.adjust(t, otherIdx, spendID, -2)
+	require.Equal(t, http.StatusOK, status, body)
+	pick := asMap(t, body, "pick")
+	assert.EqualValues(t, 0, asInt64(t, pick["lower"]), "nothing to lower at extra 0")
+	assert.EqualValues(t, 2, asInt64(t, pick["counter"]))
+	assert.Equal(t, "raises", pick["counter_against"])
 
 	fresh, err := h.q.GetPlayerByID(ctx, otherID)
 	require.NoError(t, err)
-	assert.EqualValues(t, 5, fresh.ShakeUpTokens, "a rejected adjustment must not charge the bidder")
+	assert.EqualValues(t, 5, fresh.ShakeUpTokens, "an unneeded counteract costs nothing")
 
 	open := h.openSpendPayload(t, spenderIdx)
-	assert.Empty(t, open["adjustments"], "no adjustment row should have been recorded")
+	assert.EqualValues(t, 0, asInt64(t, open["extra"]), "the cost stays at the base")
+	assert.Equal(t, true, open["commit_ready"], "the only reactor has picked and the round closed")
 }
 
 // ── extra == 0: auto-commit, intent ignored (no back-out) ──────────────────
@@ -176,7 +179,6 @@ func TestShakeUpCommit_AffordablePay(t *testing.T) {
 	status, resp := h.adjust(t, otherIdxs[1], spendID, 1)
 	require.Equal(t, http.StatusOK, status, resp)
 	h.pass(t, targetIdx, spendID)
-	h.pass(t, otherIdxs[1], spendID)
 
 	spenderID := h.seeded.Players[spenderIdx].ID
 	before, err := h.q.GetPlayerByID(ctx, spenderID)
@@ -227,7 +229,6 @@ func TestShakeUpCommit_AffordableAbandon(t *testing.T) {
 	status, resp := h.adjust(t, otherIdxs[1], spendID, 1)
 	require.Equal(t, http.StatusOK, status, resp)
 	h.pass(t, targetIdx, spendID)
-	h.pass(t, otherIdxs[1], spendID)
 
 	spenderID := h.seeded.Players[spenderIdx].ID
 	status, body := h.commitWithIntent(t, spenderIdx, spendID, "abandon")
@@ -299,11 +300,8 @@ func TestShakeUpCommit_ForcedAbandon(t *testing.T) {
 
 	// Raise the cost by 2 (running cost 1 -> 3, extra = 2), which exceeds the
 	// spender's remaining 1 token.
-	status, resp := h.adjust(t, raiserIdx, spendID, 1)
+	status, resp := h.adjust(t, raiserIdx, spendID, 2)
 	require.Equal(t, http.StatusOK, status, resp)
-	status, resp = h.adjust(t, raiserIdx, spendID, 1)
-	require.Equal(t, http.StatusOK, status, resp)
-	h.pass(t, raiserIdx, spendID)
 	h.pass(t, passerIdx, spendID)
 
 	open := h.openSpendPayload(t, spenderIdx)
@@ -364,7 +362,6 @@ func TestShakeUpCommit_AbandonAdvancesTurnAndCategory(t *testing.T) {
 	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 	status, resp := h.adjust(t, otherIdxs[0], spendID, 1)
 	require.Equal(t, http.StatusOK, status, resp)
-	h.pass(t, otherIdxs[0], spendID)
 	h.pass(t, otherIdxs[1], spendID)
 
 	status, body := h.commitWithIntent(t, spenderIdx, spendID, "abandon")

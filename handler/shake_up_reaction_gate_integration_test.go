@@ -72,8 +72,8 @@ func newShakeUpSpendHarness(t *testing.T, n int, opts ...gametest.Option) *shake
 	r.Use(appMiddleware.EnsureSession(q))
 	r.Get("/api/tables/{id}/shake-up", GetShakeUp(store))
 	r.Post("/api/tables/{id}/shake-up/spend", ShakeUpAnnounce(store, manager))
-	r.Post("/api/tables/{id}/shake-up/adjust", ShakeUpAdjust(store, manager))
-	r.Post("/api/tables/{id}/shake-up/pass", ShakeUpPass(store, manager))
+	r.Post("/api/tables/{id}/shake-up/pick", ShakeUpPick(store, manager))
+	r.Post("/api/tables/{id}/shake-up/withdraw", ShakeUpWithdraw(store, manager))
 	r.Post("/api/tables/{id}/shake-up/commit", ShakeUpCommit(store, manager))
 	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	return &shakeUpSpendHarness{seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
@@ -143,12 +143,45 @@ func (h *shakeUpSpendHarness) announce(t *testing.T, playerIdx int, body map[str
 	return asInt64(t, spend["id"])
 }
 
-// pass issues a pass as playerIdx and requires 200.
+// roundOf is the round a spend is in now (its open round, or the last one once the window has closed).
+func (h *shakeUpSpendHarness) roundOf(t *testing.T, spendID int64) int16 {
+	t.Helper()
+	spend, err := h.q.GetShakeUpSpend(context.Background(), spendID)
+	require.NoError(t, err)
+	return spend.Round
+}
+
+// pick issues a sealed pick (the stepper: +n raise, −n lower, 0 let it stand) for an explicit
+// round, returning (status, body) for the caller to assert on.
+func (h *shakeUpSpendHarness) pick(
+	t *testing.T, playerIdx int, spendID int64, round int16, move int,
+) (int, map[string]any) {
+	t.Helper()
+	return h.do(t, playerIdx, "POST", fmt.Sprintf("/api/tables/%d/shake-up/pick", h.gameID()),
+		map[string]any{"spend_id": spendID, "round": round, "move": move})
+}
+
+// adjust picks move for the spend's current round: +1 is a one-token raise, −1 a one-token lower
+// (a counteract at extra 0). Returns (status, body).
+func (h *shakeUpSpendHarness) adjust(t *testing.T, playerIdx int, spendID int64, move int) (int, map[string]any) {
+	t.Helper()
+	return h.pick(t, playerIdx, spendID, h.roundOf(t, spendID), move)
+}
+
+// pass lets the spend stand in its current round (a pick of 0) and requires 200.
 func (h *shakeUpSpendHarness) pass(t *testing.T, playerIdx int, spendID int64) {
 	t.Helper()
-	status, resp := h.do(t, playerIdx, "POST", fmt.Sprintf("/api/tables/%d/shake-up/pass", h.gameID()),
-		map[string]any{"spend_id": spendID})
+	status, resp := h.adjust(t, playerIdx, spendID, 0)
 	require.Equal(t, http.StatusOK, status, resp)
+}
+
+// withdraw takes a pick back, returning (status, body).
+func (h *shakeUpSpendHarness) withdraw(
+	t *testing.T, playerIdx int, spendID int64, round int16,
+) (int, map[string]any) {
+	t.Helper()
+	return h.do(t, playerIdx, "POST", fmt.Sprintf("/api/tables/%d/shake-up/withdraw", h.gameID()),
+		map[string]any{"spend_id": spendID, "round": round})
 }
 
 // commit issues a commit as playerIdx with no intent, returning (status,
@@ -170,15 +203,6 @@ func (h *shakeUpSpendHarness) commitWithIntent(
 	t.Helper()
 	return h.do(t, playerIdx, "POST", fmt.Sprintf("/api/tables/%d/shake-up/commit", h.gameID()),
 		map[string]any{"spend_id": spendID, "intent": intent})
-}
-
-// adjust issues a ±1 cost adjustment as playerIdx, returning (status, body)
-// for the caller to assert on (tests exercise both the 200 and 409 floor-
-// guard cases).
-func (h *shakeUpSpendHarness) adjust(t *testing.T, playerIdx int, spendID int64, delta int) (int, map[string]any) {
-	t.Helper()
-	return h.do(t, playerIdx, "POST", fmt.Sprintf("/api/tables/%d/shake-up/adjust", h.gameID()),
-		map[string]any{"spend_id": spendID, "adjustment": delta})
 }
 
 // openSpendPayload fetches GetShakeUp's open_spend object as playerIdx.
@@ -216,7 +240,7 @@ func sumShakeUpTokens(t *testing.T, q *dbgen.Queries, gameID int64) int {
 
 // TestShakeUpReactionGate_FullAuctionFlow pins ruling 5 end to end: an
 // announced spend can't be committed until every other token-holding player
-// has explicitly passed; once they have, the commit succeeds.
+// has picked; once they have, the commit succeeds.
 func TestShakeUpReactionGate_FullAuctionFlow(t *testing.T) {
 	h := newShakeUpSpendHarness(t, 3,
 		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
@@ -262,56 +286,9 @@ func TestShakeUpReactionGate_FullAuctionFlow(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status, body)
 }
 
-// TestShakeUpReactionGate_AdjustResetsPasses pins that any new cost
-// adjustment reopens the reaction window for everyone — including a reactor
-// who had already passed — so a stale pass can't smuggle a later, different
-// cost through the gate.
-func TestShakeUpReactionGate_AdjustResetsPasses(t *testing.T) {
-	h := newShakeUpSpendHarness(t, 3,
-		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
-
-	spenderIdx := h.currentActorIdx(t)
-	var otherIdxs []int
-	for i := range h.seeded.Players {
-		if i != spenderIdx {
-			otherIdxs = append(otherIdxs, i)
-		}
-	}
-	a, b := otherIdxs[0], otherIdxs[1]
-
-	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
-
-	// a has passed; b has not, so the gate is still open and b may adjust. (Once both had
-	// passed the cost would be fixed: TestShakeUpGateClosed.)
-	h.pass(t, a, spendID)
-	open := h.openSpendPayload(t, spenderIdx)
-	require.Equal(t, false, open["commit_ready"], "b has not reacted")
-
-	// b adjusts the cost — this must wipe every pass, including a's, so both
-	// must react again even though a never touched this adjustment.
-	status, resp := h.do(t, b, "POST", fmt.Sprintf("/api/tables/%d/shake-up/adjust", h.gameID()),
-		map[string]any{"spend_id": spendID, "adjustment": 1})
-	require.Equal(t, http.StatusOK, status, resp)
-
-	open = h.openSpendPayload(t, spenderIdx)
-	assert.Equal(t, false, open["commit_ready"], "adjustment must reset both passes")
-	assert.ElementsMatch(t, []int64{h.seeded.Players[a].ID, h.seeded.Players[b].ID}, pendingReactorIDs(t, open))
-
-	status, body := h.commit(t, spenderIdx, spendID)
-	assert.Equal(t, http.StatusConflict, status, body, "commit blocked again until everyone re-passes")
-
-	// Re-pass (including b, the adjuster) unlocks it again.
-	h.pass(t, a, spendID)
-	h.pass(t, b, spendID)
-	// b's +1 raised the cost, so ADR-008 requires an explicit intent; the
-	// spender can afford the extra token (4 left after the base cost).
-	status, body = h.commitWithIntent(t, spenderIdx, spendID, "pay")
-	assert.Equal(t, http.StatusOK, status, body)
-}
-
 // TestShakeUpReactionGate_ZeroTokenExemption pins that a player at 0 tokens
 // never blocks a commit — neither on the spend where they spent their last
-// token adjusting, nor on any later spend, without ever having to pass.
+// token raising, nor on any later spend, without ever having to pick.
 func TestShakeUpReactionGate_ZeroTokenExemption(t *testing.T) {
 	h := newShakeUpSpendHarness(t, 3,
 		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
@@ -326,8 +303,7 @@ func TestShakeUpReactionGate_ZeroTokenExemption(t *testing.T) {
 	}
 	drained, holds := otherIdxs[0], otherIdxs[1]
 
-	// Bring `drained` down to exactly 1 token so their next adjustment spends
-	// their last one.
+	// Bring `drained` down to exactly 1 token so their next raise spends their last one.
 	drainedID := h.seeded.Players[drained].ID
 	require.NoError(t, h.q.ZeroShakeUpTokens(ctx, h.gameID()))
 	_, err := h.q.AddShakeUpTokens(ctx, dbgen.AddShakeUpTokensParams{ID: drainedID, ShakeUpTokens: 1})
@@ -339,27 +315,30 @@ func TestShakeUpReactionGate_ZeroTokenExemption(t *testing.T) {
 
 	spendID1 := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 
-	// `drained` spends their last token adjusting.
-	status, resp := h.do(t, drained, "POST", fmt.Sprintf("/api/tables/%d/shake-up/adjust", h.gameID()),
-		map[string]any{"spend_id": spendID1, "adjustment": 1})
+	// `drained` picks a raise with their last token. Nothing is spent until the round resolves
+	// (sealed picks), and they are not pending any more.
+	status, resp := h.adjust(t, drained, spendID1, 1)
 	require.Equal(t, http.StatusOK, status, resp)
 	freshTokens, err := h.q.GetShakeUpTokens(ctx, drainedID)
 	require.NoError(t, err)
-	require.EqualValues(t, 0, freshTokens, "the adjustment spent their last token")
-
-	// `drained` is now exempt from the gate on THIS spend without ever passing.
+	require.EqualValues(t, 1, freshTokens, "a pick burns nothing until the round resolves")
 	open := h.openSpendPayload(t, spenderIdx)
-	assert.Equal(t, []int64{h.seeded.Players[holds].ID}, pendingReactorIDs(t, open),
-		"the drained player must not appear as a pending reactor")
+	assert.Equal(t, []int64{h.seeded.Players[holds].ID}, pendingReactorIDs(t, open))
 
+	// The last pick in resolves the round: the raise took effect and spent their last token.
 	h.pass(t, holds, spendID1)
+	freshTokens, err = h.q.GetShakeUpTokens(ctx, drainedID)
+	require.NoError(t, err)
+	require.EqualValues(t, 0, freshTokens, "the raise spent their last token")
+	open = h.openSpendPayload(t, spenderIdx)
+	assert.Empty(t, pendingReactorIDs(t, open))
 	// `drained`'s +1 raised the cost, so ADR-008 requires an explicit intent;
 	// the spender can afford the extra token (4 left after the base cost).
 	status, body := h.commitWithIntent(t, spenderIdx, spendID1, "pay")
 	require.Equal(t, http.StatusOK, status, body)
 
 	// A LATER spend: `drained` still holds 0 tokens and must be exempt again,
-	// with no pass row of their own on this new spend either. Turn order
+	// with no pick of their own on this new spend either. Turn order
 	// advances past the just-committed spender, so re-derive whose turn it is
 	// rather than assuming the same announcer — the exemption is what's under
 	// test, not who happens to hold the turn.
@@ -532,13 +511,9 @@ func TestShakeUpAuction_TokensStrictlyDecrease(t *testing.T) {
 		before := sumShakeUpTokens(t, h.q, h.gameID())
 		spendID := h.announce(t, actorIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 
-		// On the first round, exercise the adjust + raised-cost-pay path too
-		// (ADR-008: a +1 raise now requires the spender to explicitly pay the
-		// extra token at commit) before everyone passes — adjusting resets
-		// passes, so it must happen first or the later passes would be wiped
-		// out from under it. (A -1 here would hit the cost-floor guard: the
-		// running cost is 1 right after announce, and it can never drop
-		// below 1 — see TestShakeUpAdjust_CostFloorRejectsBelowOne.)
+		// On the first round, exercise the raise + raised-cost-pay path too
+		// (ADR-008: a +1 raise requires the spender to explicitly pay the
+		// extra token at commit): the raiser picks first, the rest let it stand.
 		raised := rounds == 0
 		if raised {
 			adjusterIdx := (actorIdx + 1) % len(h.seeded.Players)

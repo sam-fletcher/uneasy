@@ -18,18 +18,19 @@ package handler
 //       On their turn:
 //         - announce a spend (creates shake_up_spends, base_cost=1, tokens
 //           charged immediately for the spender);
-//         - other players may post ±1 adjustments via ShakeUpAdjust (each
-//           costs 1 token from the bidder's pool);
-//         - spender commits via ShakeUpCommit, which locks final_cost and
-//           applies the mechanical effect.
+//         - the other players react in sealed rounds via ShakeUpPick
+//           (shake_up_rounds.go): everyone holding tokens picks once, the last
+//           pick resolves the round, and another round opens only if tokens
+//           were spent on both sides;
+//         - once the window has closed the spender commits via ShakeUpCommit,
+//           which locks final_cost and applies the mechanical effect.
 //       The category advances once every player's pool reaches 0.
 //
 //   After (power, 2): phase=ended, final rankings recorded.
 //
 // Cost-adjustment model: synchronous, no server timer. The spender's
-// initial 1-token cost is paid at announce time. Adjusters can submit
-// nudges any time before the spender hits commit. This is the "play-by-
-// post"-friendly version of the rulebook's adjustment window — the spirit
+// initial 1-token cost is paid at announce time. The reactors' rounds stand
+// in for the rulebook's adjustment window, "play-by-post" style — the spirit
 // of the rule ("once you commit, you must spend regardless of changes")
 // is preserved because the announce step locks the spender in.
 
@@ -51,10 +52,10 @@ import (
 // GetShakeUp handles GET /api/tables/{id}/shake-up.
 //
 // Returns the current state machine, each player's token pool, and the open
-// spend (if any) with its accumulated adjustments.
+// spend (if any) with its reaction rounds (openShakeUpSnapshot).
 func GetShakeUp(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		game, _, ok := parseGamePlayerGame(w, r, s.Q)
+		game, viewer, ok := parseGamePlayerGame(w, r, s.Q)
 		if !ok {
 			return
 		}
@@ -95,19 +96,12 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 		// the next announce.
 		open, err := s.Q.GetOpenShakeUpSpend(ctx, gameID)
 		if err == nil {
-			adj, _ := s.Q.ListAdjustmentsForSpend(ctx, open.ID)
-			passes, _ := s.Q.ListPassesForSpend(ctx, open.ID)
-			pending, perr := shakeUpPendingReactors(ctx, s.Q, gameID, open)
-			if perr != nil {
-				pending = []int64{}
+			snap, sErr := openShakeUpSnapshot(ctx, s.Q, gameID, viewer.ID, open)
+			if sErr != nil {
+				respondInternalErr(w, r, "could not load the open spend", sErr)
+				return
 			}
-			out["open_spend"] = map[string]any{
-				"spend":               open,
-				"adjustments":         adj,
-				"passes":              passes,
-				"pending_reactor_ids": pending,
-				"commit_ready":        shakeUpGateClosed(pending),
-			}
+			out["open_spend"] = snap
 		} else if game.ShakeUpStep != nil && *game.ShakeUpStep == gamepkg.ShakeUpStepSpending &&
 			game.ShakeUpCategory != nil && len(waitees) == 1 {
 			out["current_actor"] = waitees[0]
@@ -126,6 +120,82 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 		}
 		respond(w, http.StatusOK, out)
 	}
+}
+
+// openShakeUpSnapshot is the open_spend object of GetShakeUp, as viewerID may see it.
+//
+// The open round's picks are sealed: everyone sees only who has picked (picked_ids), and a
+// player sees the contents of their own pick alone (my_pick). A resolved round is public in
+// full (rounds), and a window that has closed has no open round (round_open false: picked_ids
+// is empty and the last round is in rounds). extra is the extra cost the open round opened at,
+// or, once the window has closed, the extra the spender pays; cant_afford is the first extra
+// the spender can't pay.
+func openShakeUpSnapshot(
+	ctx context.Context, q *dbgen.Queries, gameID, viewerID int64, open dbgen.ShakeUpSpend,
+) (map[string]any, error) {
+	pending, err := shakeUpPendingReactors(ctx, q, gameID, open)
+	if err != nil {
+		return nil, fmt.Errorf("check reactors: %w", err)
+	}
+	cant, err := shakeUpCantAfford(ctx, q, open)
+	if err != nil {
+		return nil, err
+	}
+	picks, err := q.ListPicksForSpend(ctx, open.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load picks: %w", err)
+	}
+	roundRows, err := q.ListRoundsForSpend(ctx, open.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load rounds: %w", err)
+	}
+	rounds := make([]model.ShakeUpRoundView, 0, len(roundRows))
+	for _, rr := range roundRows {
+		view := model.ShakeUpRoundView{
+			Round: rr.Round, StartExtra: rr.StartExtra, EndExtra: rr.EndExtra, Picks: []model.ShakeUpPickView{},
+		}
+		for _, p := range picks {
+			if p.Round == rr.Round {
+				view.Picks = append(view.Picks, shakeUpPickView(p, int(rr.StartExtra), cant))
+			}
+		}
+		rounds = append(rounds, view)
+	}
+
+	closed := shakeUpGateClosed(pending)
+	pickedIDs := []int64{}
+	var myPick *model.ShakeUpPickView
+	if !closed {
+		for _, p := range picks {
+			if p.Round != open.Round {
+				continue
+			}
+			pickedIDs = append(pickedIDs, p.PlayerID)
+			if p.PlayerID == viewerID {
+				v := shakeUpPickView(p, int(open.Extra), cant)
+				myPick = &v
+			}
+		}
+	}
+	return map[string]any{
+		"spend":               open,
+		"round":               open.Round,
+		"round_open":          !closed,
+		"extra":               open.Extra,
+		"cant_afford":         cant,
+		"rounds":              rounds,
+		"picked_ids":          pickedIDs,
+		"my_pick":             myPick,
+		"pending_reactor_ids": pending,
+		"commit_ready":        closed,
+		// A tab still running the screen from before sealed rounds reads
+		// openSpend.adjustments.length and passes.length on every refresh, and throws a TypeError
+		// when they are missing. Send them empty so it shows a stale screen (its next click is a
+		// 404) instead of crashing. Drop both once no tab from before this release can be open: one
+		// release after it deploys.
+		"adjustments": []any{},
+		"passes":      []any{},
+	}, nil
 }
 
 func shakeUpOptionsForGame(game dbgen.Game) []gamepkg.ShakeUpOptionInfo {

@@ -11,8 +11,8 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	"uneasy/gametest"
 	gamepkg "uneasy/game"
+	"uneasy/gametest"
 	"uneasy/model"
 )
 
@@ -302,15 +302,15 @@ func TestComputeWaitState_ShakeUp_Spending_OpenSpend(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, model.WaitKindShakeUpSpending, ws.Kind)
 	assert.Equal(t, []int64{seeded.Players[0].ID}, ws.ActingPlayerIDs,
-		"the other token-holder hasn't reacted yet")
+		"the other token-holder hasn't picked yet")
 
-	_, err = q.CreateShakeUpPass(ctx, dbgen.CreateShakeUpPassParams{
-		SpendID: spend.ID, PlayerID: seeded.Players[0].ID,
+	_, err = q.CreateShakeUpPick(ctx, dbgen.CreateShakeUpPickParams{
+		SpendID: spend.ID, Round: spend.Round, PlayerID: seeded.Players[0].ID, Move: 0,
 	})
 	require.NoError(t, err)
 
 	ws, err = ComputeWaitState(ctx, q, seeded.Game.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []int64{spender.ID}, ws.ActingPlayerIDs,
-		"every reactor has passed → the spender must commit")
+		"every reactor has picked → the spender must commit")
 }

@@ -441,12 +441,22 @@ type Session struct {
 	LastSeen  pgtype.Timestamptz `db:"last_seen" json:"last_seen"`
 }
 
-type ShakeUpCostAdjustment struct {
-	ID         int64              `db:"id" json:"id"`
+type ShakeUpPick struct {
+	ID        int64              `db:"id" json:"id"`
+	SpendID   int64              `db:"spend_id" json:"spend_id"`
+	Round     int16              `db:"round" json:"round"`
+	PlayerID  int64              `db:"player_id" json:"player_id"`
+	Move      int16              `db:"move" json:"move"`
+	Spent     *int16             `db:"spent" json:"spent"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type ShakeUpRound struct {
 	SpendID    int64              `db:"spend_id" json:"spend_id"`
-	PlayerID   int64              `db:"player_id" json:"player_id"`
-	Adjustment int16              `db:"adjustment" json:"adjustment"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Round      int16              `db:"round" json:"round"`
+	StartExtra int16              `db:"start_extra" json:"start_extra"`
+	EndExtra   int16              `db:"end_extra" json:"end_extra"`
+	ResolvedAt pgtype.Timestamptz `db:"resolved_at" json:"resolved_at"`
 }
 
 type ShakeUpSpend struct {
@@ -466,13 +476,8 @@ type ShakeUpSpend struct {
 	TargetTitleID      *string            `db:"target_title_id" json:"target_title_id"`
 	TitleFlavor        *string            `db:"title_flavor" json:"title_flavor"`
 	AbandonedAt        pgtype.Timestamptz `db:"abandoned_at" json:"abandoned_at"`
-}
-
-type ShakeUpSpendPass struct {
-	ID        int64              `db:"id" json:"id"`
-	SpendID   int64              `db:"spend_id" json:"spend_id"`
-	PlayerID  int64              `db:"player_id" json:"player_id"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Round              int16              `db:"round" json:"round"`
+	Extra              int16              `db:"extra" json:"extra"`
 }
 
 type SimultaneousReveal struct {
