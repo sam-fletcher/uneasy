@@ -103,3 +103,69 @@ func TestHeldProxyNeverBlocksARegistration(t *testing.T) {
 		t.Fatal("Register or Unregister on a held proxy blocked")
 	}
 }
+
+// A transaction opened inside another (a savepoint) holds on the outer one's held
+// Manager. Its commit must not announce anything: its events join the outer
+// transaction's and wait for that one's commit. Its rollback drops only its own.
+func TestNestedHoldWaitsForTheOutermostRelease(t *testing.T) {
+	m := NewManager()
+	h := m.GetOrCreate(7)
+	c := testClient(h, 1)
+	h.Register(c)
+	frames(c)
+
+	send := func(mgr *Manager, name string) {
+		hh, _ := mgr.Get(7)
+		hh.BroadcastEvent(name, nil)
+	}
+	outer := m.Hold()
+	send(outer.Manager(), "outer-first")
+	committed := outer.Manager().Hold()
+	send(committed.Manager(), "inner-committed")
+	committed.Release()
+	rolledBack := outer.Manager().Hold()
+	send(rolledBack.Manager(), "inner-rolled-back")
+	rolledBack.Discard()
+	send(outer.Manager(), "outer-last")
+
+	h.Broadcast([]byte(`{"type":"marker"}`)) // anything released early arrives before it
+	var got []string
+	waitFor(t, func() bool {
+		got = append(got, frames(c)...)
+		return len(got) >= 1
+	}, "marker never arrived")
+	if len(got) != 1 || !strings.Contains(got[0], "marker") {
+		t.Fatalf("a nested Release announced before the outer one: %v", got)
+	}
+
+	outer.Release()
+	got = nil
+	waitFor(t, func() bool {
+		got = append(got, frames(c)...)
+		return len(got) >= 3
+	}, "released events did not arrive")
+	want := []string{"outer-first", "inner-committed", "outer-last"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Fatalf("event %d: got %s, want %s (all: %v)", i, got[i], w, got)
+		}
+	}
+}
+
+// A nil Manager (a test with no hubs) can still be held: its events go nowhere.
+func TestHoldOnNilManager(t *testing.T) {
+	var m *Manager
+	held := m.Hold()
+	hh, ok := held.Manager().Get(7)
+	if !ok {
+		t.Fatal("a held manager must answer for any table")
+	}
+	hh.BroadcastEvent("x", nil)
+	if held.Manager().IsAccountOnline(1) {
+		t.Fatal("nobody is online on a nil Manager")
+	}
+	held.Release()
+}
