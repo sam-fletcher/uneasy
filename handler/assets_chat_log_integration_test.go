@@ -70,6 +70,7 @@ func newAssetHarness(t *testing.T, n int) *assetHarness {
 	r.Post("/api/tables/{id}/replace-main-character", ReplaceMainCharacterWithNewPeer(store, manager))
 	r.Post("/api/dev/take-asset", DevTakeAsset(store, manager))
 	r.Post("/api/dev/tear-marginalia", DevTearMarginalia(store, manager))
+	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	r.Route("/api/assets/{assetId}", func(rr chi.Router) {
 		rr.Put("/", UpdateAsset(store, manager))
 		rr.Post("/marginalia", AddMarginalia(store, manager))

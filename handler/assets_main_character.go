@@ -32,12 +32,16 @@ func tearOldMainCharacterMarginalia(
 	decision game.MCDecision,
 ) bool {
 	target := marginaliaByPosition(oldMargs, decision.TearPosition)
-	if _, err := q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{
+	torn, err := q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{
 		ID:       target.ID,
 		TornByID: &player.ID,
-	}); err != nil {
+	})
+	if err != nil {
 		respondInternalErr(w, r, "could not tear marginalia", err)
 		return false
+	}
+	if torn == 0 {
+		return destroyIfEveryNoteTorn(w, r, q, manager, oldMC)
 	}
 	if h, ok := manager.Get(oldMC.GameID); ok {
 		h.BroadcastEvent(model.EventMarginaliaTorn, model.MarginaliaTornPayload{
@@ -67,6 +71,45 @@ func tearOldMainCharacterMarginalia(
 		respondInternalErr(w, r, "could not destroy old main character", err)
 		return false
 	}
+	announceOldMCDestroyed(ctx, q, manager, oldMC)
+	return true
+}
+
+// destroyIfEveryNoteTorn is the tear half for a request whose tear touched no
+// row: a concurrent request tore the note after this one read the old main
+// character's marginalia. That tear is not announced here, since it happened
+// elsewhere. The old MC may still need destroying, though: the note may have
+// been torn by a path that doesn't destroy (the dev tear), so the rule is checked
+// against the rows as they are now. The destruction is announced only when this
+// call makes it; DestroyIfAllMarginaliaTorn is a no-op on an asset already
+// destroyed. Returns false on error.
+func destroyIfEveryNoteTorn(
+	w http.ResponseWriter,
+	r *http.Request,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	oldMC *dbgen.Asset,
+) bool {
+	destroyed, err := q.DestroyIfAllMarginaliaTorn(r.Context(), oldMC.ID)
+	if err != nil {
+		respondInternalErr(w, r, "could not destroy old main character", err)
+		return false
+	}
+	if destroyed == 0 {
+		return true
+	}
+	announceOldMCDestroyed(r.Context(), q, manager, oldMC)
+	return true
+}
+
+// announceOldMCDestroyed broadcasts and logs the destruction of the old main
+// character, and marks it destroyed in memory. The row is already destroyed.
+func announceOldMCDestroyed(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	oldMC *dbgen.Asset,
+) {
 	if h, ok := manager.Get(oldMC.GameID); ok {
 		h.BroadcastEvent(model.EventAssetDestroyed, assetDestroyedPayload(ctx, q, oldMC.ID))
 	}
@@ -74,7 +117,6 @@ func tearOldMainCharacterMarginalia(
 		EmitAssetDestroyed(ctx, q, manager, oldMC.GameID, *oldMC, logRow(g))
 	}
 	oldMC.IsDestroyed = true
-	return true
 }
 
 // tearAndReplaceOldMainCharacter handles replacing an existing main character
@@ -296,6 +338,37 @@ func applyMainCharacterChange(
 	if err != nil {
 		respondInternalErr(w, r, "could not update main character", err)
 		return false
+	}
+	return true
+}
+
+// applyMainCharacterRequest is the main-character half of UpdateAsset: it applies
+// the change, repoints a stale scene peer at a new main character, and logs the
+// change. Returns false after writing the error response.
+func applyMainCharacterRequest(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	asset *dbgen.Asset,
+	player *dbgen.Player,
+	isMainCharacter bool,
+	tearPosition *int16,
+) bool {
+	if !applyMainCharacterChange(ctx, w, r, q, manager, asset, player, isMainCharacter, tearPosition) {
+		return false
+	}
+	asset.IsMainCharacter = isMainCharacter
+	if isMainCharacter {
+		// A stale scene_peers row from the old main character (if the
+		// player was a scene participant) would otherwise silently reject
+		// the new one as "not in the current scene" — see
+		// repointScenePeerToNewMainCharacter.
+		repointScenePeerToNewMainCharacter(ctx, q, manager, asset.GameID, player.ID, asset.ID)
+	}
+	if g, gErr := q.GetGameByID(ctx, asset.GameID); gErr == nil {
+		EmitMainCharacterChanged(ctx, q, manager, asset.GameID, *asset, isMainCharacter, player.ID, logRow(g))
 	}
 	return true
 }

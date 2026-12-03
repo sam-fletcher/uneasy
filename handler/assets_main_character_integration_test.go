@@ -9,6 +9,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 
@@ -475,4 +476,172 @@ func TestMainCharacterSwap_RepeatedRequestTearsOnce(t *testing.T) {
 	}
 	require.Equal(t, 1, torn, "the second request must not tear another note")
 	h.requireMainCharacter(spare.ID)
+}
+
+// systemPostCount counts the game's feed posts carrying the given system code.
+func (h *assetHarness) systemPostCount(code string) int {
+	h.t.Helper()
+	posts, err := h.q.ListGamePosts(context.Background(), h.tg.Game.ID)
+	require.NoError(h.t, err)
+	n := 0
+	for _, p := range posts {
+		if p.SystemCode != nil && *p.SystemCode == code {
+			n++
+		}
+	}
+	return n
+}
+
+// connectWatcher connects a table client as player idx to the harness's hub.
+func (h *assetHarness) connectWatcher(idx int) *wsClient {
+	lc := &planLifecycle{t: h.t, manager: h.manager, tg: h.tg, router: h.router, tokens: h.tokens}
+	return connectTableWS(h.t, lc, idx)
+}
+
+// sendMarker sends the marker event through the harness's hub (see markerEvent).
+func (h *assetHarness) sendMarker() {
+	h.manager.GetOrCreate(h.tg.Game.ID).BroadcastEvent(markerEvent, nil)
+}
+
+// A repeat of a swap that already happened (a retry, or a second tab) finds the
+// asset already the main character: a 200 that writes nothing and logs nothing.
+// The action log keeps the one "main character" line the first request posted.
+func TestMainCharacterSwap_RepeatOfCurrentMainCharacterLogsOnce(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	_, spare := h.mcSwapFixture("loyal, for now", "tired")
+	body := map[string]any{"is_main_character": true, "tear_position": 2}
+
+	code, resp := h.do("PUT", 0, assetPath(spare.ID, "/"), body)
+	require.Equalf(t, http.StatusOK, code, "first request: %v", resp)
+	require.Equal(t, 1, h.systemPostCount("asset.main_character"))
+
+	code, resp = h.do("PUT", 0, assetPath(spare.ID, "/"), body)
+	require.Equalf(t, http.StatusOK, code, "repeat request: %v", resp)
+	require.Equal(t, 1, h.systemPostCount("asset.main_character"),
+		"the repeat must not log the promotion again")
+	require.Equal(t, 1, h.systemPostCount("marginalia.torn"),
+		"the repeat must not tear or log another note")
+	h.requireMainCharacter(spare.ID)
+}
+
+// The repeat sends no WebSocket event either: the table already holds the state
+// the repeat would have written, so a second tab's board must not move.
+func TestMainCharacterSwap_RepeatOfCurrentMainCharacterSendsNothing(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	_, spare := h.mcSwapFixture("loyal, for now", "tired")
+	body := map[string]any{"is_main_character": true, "tear_position": 2}
+	code, resp := h.do("PUT", 0, assetPath(spare.ID, "/"), body)
+	require.Equalf(t, http.StatusOK, code, "first request: %v", resp)
+
+	watcher := h.connectWatcher(1)
+	h.sendMarker()
+	watcher.typesUntilMarker(t)
+
+	code, resp = h.do("PUT", 0, assetPath(spare.ID, "/"), body)
+	require.Equalf(t, http.StatusOK, code, "repeat request: %v", resp)
+	h.sendMarker()
+	require.Empty(t, watcher.typesUntilMarker(t), "a repeat announces nothing to the table")
+}
+
+// The ownership check still comes first: a player who does not own the asset
+// cannot re-assert it as their main character, and the log stays as it was.
+func TestMainCharacterSwap_RepeatOfCurrentMainCharacterByNonOwnerRefused(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	mc, _ := h.mcSwapFixture("loyal")
+
+	code, body := h.do("PUT", 1, assetPath(mc.ID, "/"), map[string]any{"is_main_character": true})
+	require.Equalf(t, http.StatusForbidden, code, "%v", body)
+	require.Equal(t, "you do not own this asset", body["error"])
+	require.Equal(t, 0, h.systemPostCount("asset.main_character"))
+	h.requireMainCharacter(mc.ID)
+}
+
+// The lost race for a tear: a concurrent request tore the note this one chose
+// after this one had read the old main character's marginalia, and (for the last
+// intact note) destroyed the asset. Nothing is torn here, so the helper must
+// broadcast and post no tear and no destruction for it.
+func TestTearOldMainCharacterMarginalia_LostRaceAnnouncesNothing(t *testing.T) {
+	cases := []struct {
+		name     string
+		notes    []string
+		pos      int16
+		destroys bool
+	}{
+		{"a note with others left", []string{"loyal", "tired"}, 2, false},
+		{"the last intact note", []string{"last word"}, 1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newAssetHarness(t, 2)
+			ctx := context.Background()
+			mc, _ := h.mcSwapFixture(tc.notes...)
+			owner := h.tg.Players[0]
+			oldMargs, err := h.q.ListMarginaliaByAsset(ctx, mc.ID)
+			require.NoError(t, err)
+
+			// The concurrent request's writes, made after this one read oldMargs.
+			winner := marginaliaByPosition(oldMargs, tc.pos)
+			_, err = h.q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{ID: winner.ID, TornByID: &owner.ID})
+			require.NoError(t, err)
+			if tc.destroys {
+				require.NoError(t, h.q.DestroyAsset(ctx, mc.ID))
+			}
+
+			watcher := h.connectWatcher(1)
+			h.sendMarker()
+			watcher.typesUntilMarker(t)
+
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodPut, assetPath(mc.ID, "/"), nil)
+			decision := gamepkg.MCDecision{NeedsTear: true, TearPosition: tc.pos, DestroysOldMC: tc.destroys}
+			require.True(t, tearOldMainCharacterMarginalia(ctx, w, r, h.q, h.manager, &mc, oldMargs, &owner, decision),
+				"helper failed: %s", w.Body.String())
+
+			h.sendMarker()
+			require.Empty(t, watcher.typesUntilMarker(t), "a tear that did not happen announces nothing")
+			require.Equal(t, 0, h.systemPostCount("marginalia.torn"), "no tear post for a tear that did not happen")
+			require.Equal(t, 0, h.systemPostCount("asset.destroyed"), "no destruction post for a destroy that did not happen")
+		})
+	}
+}
+
+// A note torn by a path that doesn't destroy (the dev tear, say) leaves the old
+// main character with every note torn and not destroyed. A swap that then tears
+// nothing still has to destroy it, and announce that destruction exactly once.
+func TestTearOldMainCharacterMarginalia_TornElsewhereStillDestroysOnce(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	ctx := context.Background()
+	mc, _ := h.mcSwapFixture("last word")
+	owner := h.tg.Players[0]
+	oldMargs, err := h.q.ListMarginaliaByAsset(ctx, mc.ID)
+	require.NoError(t, err)
+
+	// The tear that doesn't destroy: no DestroyAsset, no destruction post.
+	_, err = h.q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{ID: oldMargs[0].ID, TornByID: &owner.ID})
+	require.NoError(t, err)
+
+	watcher := h.connectWatcher(1)
+	h.sendMarker()
+	watcher.typesUntilMarker(t)
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPut, assetPath(mc.ID, "/"), nil)
+	decision := gamepkg.MCDecision{NeedsTear: true, TearPosition: 1, DestroysOldMC: true}
+	require.True(t, tearOldMainCharacterMarginalia(ctx, w, r, h.q, h.manager, &mc, oldMargs, &owner, decision),
+		"helper failed: %s", w.Body.String())
+
+	got, err := h.q.GetAssetByID(ctx, mc.ID)
+	require.NoError(t, err)
+	require.True(t, got.IsDestroyed, "every note is torn, so the old main character must be destroyed")
+	require.Equal(t, 1, h.systemPostCount("asset.destroyed"), "the destruction is announced once")
+	require.Equal(t, 0, h.systemPostCount("marginalia.torn"), "no tear is announced for a tear that happened elsewhere")
+
+	h.sendMarker()
+	destroyedFrames := 0
+	for _, typ := range watcher.typesUntilMarker(t) {
+		if typ == model.EventAssetDestroyed {
+			destroyedFrames++
+		}
+	}
+	require.Equal(t, 1, destroyedFrames, "the destruction is broadcast once")
 }

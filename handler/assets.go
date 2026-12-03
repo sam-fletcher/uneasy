@@ -247,31 +247,17 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 		}
 
-		if body.IsMainCharacter != nil {
-			if !applyMainCharacterChange(ctx, w, r, s.Q, manager, asset, player,
+		// Re-asserting the main character the asset already is is a no-op: no tear,
+		// no flag writes, no log post, no broadcast, so a retry or a second tab doesn't
+		// repeat them. It comes after the ownership check above, so a request for
+		// someone else's asset is still refused. A name in the same request was applied
+		// above and is still broadcast below.
+		repeatMC := body.IsMainCharacter != nil && *body.IsMainCharacter &&
+			asset.IsMainCharacter && !asset.IsDestroyed
+		if body.IsMainCharacter != nil && !repeatMC &&
+			!applyMainCharacterRequest(ctx, w, r, s.Q, manager, asset, player,
 				*body.IsMainCharacter, body.TearPosition) {
-				return
-			}
-			asset.IsMainCharacter = *body.IsMainCharacter
-			if *body.IsMainCharacter {
-				// A stale scene_peers row from the old main character (if the
-				// player was a scene participant) would otherwise silently reject
-				// the new one as "not in the current scene" — see
-				// repointScenePeerToNewMainCharacter.
-				repointScenePeerToNewMainCharacter(ctx, s.Q, manager, asset.GameID, player.ID, asset.ID)
-			}
-			if g, gErr := s.Q.GetGameByID(ctx, asset.GameID); gErr == nil {
-				EmitMainCharacterChanged(
-					ctx,
-					s.Q,
-					manager,
-					asset.GameID,
-					*asset,
-					*body.IsMainCharacter,
-					player.ID,
-					logRow(g),
-				)
-			}
+			return
 		}
 
 		enriched, err := loadAssetEnriched(r, s.Q, asset.ID)
@@ -280,14 +266,14 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		if h, ok := manager.Get(asset.GameID); ok {
+		if h, ok := manager.Get(asset.GameID); ok && (body.Name != nil || !repeatMC) {
 			h.BroadcastEvent(model.EventAssetUpdated, model.AssetPayload{Asset: enriched})
 		}
 
 		// A main-character change can satisfy a pending replacement-choice gate
 		// (the player who lost their MC just promoted a peer). Recompute so the
 		// gate clears for the whole table.
-		if body.IsMainCharacter != nil {
+		if body.IsMainCharacter != nil && !repeatMC {
 			broadcastRowState(r.Context(), s.Q, manager, asset.GameID)
 		}
 
