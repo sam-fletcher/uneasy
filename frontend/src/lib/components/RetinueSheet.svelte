@@ -43,6 +43,7 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { dismissOnBack } from '$lib/dismissOnBack.svelte';
+	import { sheetClosesOnEscape } from '$lib/sheetEscape';
 	import { useSheetHost } from '$lib/sheetHost';
 	import { swipeToDismiss } from '$lib/sheetSwipe';
 	import { tableLayout } from '$lib/tableLayout.svelte';
@@ -57,8 +58,11 @@
 		children: Snippet;
 	} = $props();
 
+	// Escape closes the sheet, except from a text field in it (the words typed
+	// there stay) or when something has already handled the key. The decision
+	// is in $lib/sheetEscape, with its cases in sheetEscape.test.ts.
 	function onKeyDown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') onClose();
+		if (open && e.key === 'Escape' && sheetClosesOnEscape(e)) onClose();
 	}
 
 	// Back is the phone spelling of the Escape above, and every sheet in the
