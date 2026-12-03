@@ -9,6 +9,8 @@
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import { introductionsMar, type Plan } from '$lib/api';
 	import { TEXT_LIMITS } from '$lib/textLimits';
+	import AssetCreationForm from '../../AssetCreationForm.svelte';
+	import SuggestionPicker from '../../SuggestionPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import NewcomerMarHint from '../NewcomerMarHint.svelte';
 	import FormField from '../FormField.svelte';
@@ -25,6 +27,7 @@
 		error?: string;
 	} = $props();
 
+	const gameID = $derived(ctx.gameID);
 	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
@@ -122,16 +125,27 @@
 			and they never arrive at all.
 		</p>
 	{:else if marOutcome === 'broken_journey'}
-		<label class="form-label">
-			Who arrived
-			<textarea rows={2} class="form-textarea" bind:value={marText} maxlength={TEXT_LIMITS.MARGINALIA}
-				placeholder="A description, a function, a fun fact…"></textarea>
-		</label>
-		<label class="form-label">
-			What the journey cost them (arrives torn)
-			<textarea rows={2} class="form-textarea" bind:value={marJourneyText} maxlength={TEXT_LIMITS.MARGINALIA}
-				placeholder="The mark of an arduous journey…"></textarea>
-		</label>
+		<!-- The newcomer is a creation, so the shared form draws them with their name fixed
+		     (as Arrival does). The torn note isn't part of the form: it is one more field
+		     under it, in the same field style. -->
+		<AssetCreationForm
+			{gameID}
+			assetType="peer"
+			name={d.name}
+			bind:marginalia={marText}
+			fixedName={d.name}
+			disabled={marBusy}
+		/>
+		<FormField label="What the journey cost them (arrives torn)">
+			<SuggestionPicker
+				suggestions={[]}
+				bind:value={marJourneyText}
+				placeholder="The mark of an arduous journey…"
+				maxlength={TEXT_LIMITS.MARGINALIA}
+				multiline
+				disabled={marBusy}
+			/>
+		</FormField>
 	{/if}
 	<button class="action-btn primary" onclick={() => submitMar(d.id)}
 		disabled={marBusy || !marReady}>
