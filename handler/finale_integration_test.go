@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -531,6 +532,52 @@ func TestFinaleRow13_PlansResolveBackToBackIntoTheShakeUp(t *testing.T) {
 	bodies := gamePostBodies(t, h)
 	require.True(t, anyContains(bodies, "finale.row_complete"), "%v", bodies)
 	require.True(t, anyContains(bodies, "no turns and no scenes"), "%v", bodies)
+}
+
+// TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce: two
+// broadcastRowState calls on a finished row 13 both pass finaleTerminalAdvance's
+// checks. The advance is conditional on the row read, so one wins it; the log
+// line must be made by that one only, and still read before the Shake-Up's own
+// boundary post and anchored to row 13. Fresh game each round: the race is a
+// window, so it needs many tries to be hit, and one game cannot be advanced twice.
+func TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce(t *testing.T) {
+	ctx := context.Background()
+	const rounds, runs = 20, 4
+	for round := range rounds {
+		h := newPlanLifecycle(t, 3)
+		h.jumpToRow(publicRecordRowCount)
+		setEndingMode(t, h, EndingModeExplosiveFinale)
+		gameID := h.tg.Game.ID
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for range runs {
+			wg.Go(func() {
+				<-start
+				finaleTerminalAdvance(ctx, h.q, h.manager, gameID)
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		complete := postsWithCode(t, h.q, gameID, "finale.row_complete")
+		require.Lenf(t, complete, 1, "round %d: the row-complete line is posted once", round)
+		require.NotNilf(t, complete[0].RowNumber, "round %d: and stays anchored to row 13", round)
+		require.EqualValues(t, publicRecordRowCount, *complete[0].RowNumber)
+
+		began := postsWithCode(t, h.q, gameID, "shake_up.began")
+		require.Lenf(t, began, 1, "round %d: the Shake-Up starts once", round)
+		require.Lessf(t, complete[0].ID, began[0].ID,
+			"round %d: the line reads before the Shake-Up's own posts", round)
+		for _, p := range postsWithCode(t, h.q, gameID, "shake_up.category") {
+			require.Lessf(t, complete[0].ID, p.ID, "round %d: nor after the Shake-Up's boundary", round)
+		}
+
+		game, err := h.q.GetGameByID(ctx, gameID)
+		require.NoError(t, err)
+		require.Equal(t, model.PhaseShakeUp, game.Phase)
+		require.Equal(t, int16(publicRecordRowCount+1), game.CurrentRow, "the row advanced once")
+	}
 }
 
 // TestFinaleRow13_SceneIsRefused: the API-level half of "no scenes on row 13".
