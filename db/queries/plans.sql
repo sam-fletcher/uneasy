@@ -72,6 +72,38 @@ SELECT * FROM plans WHERE game_id = $1 AND status = 'resolving' LIMIT 1;
 -- name: SetPlanResolutionData :exec
 UPDATE plans SET resolution_data = $2 WHERE id = $1;
 
+-- name: SetFestivityHostOutcome :exec
+-- Records the host's own outcome in a Host Festivity's state and, only when no
+-- festivity save has put them there yet, the first availability answers (a
+-- JSON object). It changes two keys inside the stored text and nothing else, in
+-- ONE statement: every other part of the blob, a guest's opt-out above all, is
+-- carried over from the row as it stands when the statement gets its row lock, not
+-- from any copy the caller read earlier. That is why OnResolve (which runs with no
+-- connection pool, so it cannot open a transaction) can use it where a load, edit
+-- and save of the whole blob would put back an older copy.
+-- The row is read through the target's own column, inside this statement. A join
+-- to a second read of plans would not see a concurrent writer's newer version.
+-- A missing, empty or null stored state, festivity key or outcomes key is read as
+-- empty. resolution_data is TEXT, so the JSON is cast both ways.
+UPDATE plans SET resolution_data = (
+    SELECT jsonb_set(
+        b.rd, '{festivity}',
+        f.fest || jsonb_build_object(
+            'outcomes', o.outcomes || jsonb_build_object(sqlc.arg(player_key)::text, sqlc.arg(outcome)::text),
+            'availability', CASE WHEN jsonb_typeof(f.fest -> 'availability') = 'object'
+                                 THEN f.fest -> 'availability' ELSE sqlc.arg(availability)::jsonb END
+        )
+    )::text
+    FROM (SELECT CASE WHEN jsonb_typeof(COALESCE(NULLIF(plans.resolution_data, ''), '{}')::jsonb) = 'object'
+                      THEN COALESCE(NULLIF(plans.resolution_data, ''), '{}')::jsonb
+                      ELSE '{}'::jsonb END AS rd) b,
+    LATERAL (SELECT CASE WHEN jsonb_typeof(b.rd -> 'festivity') = 'object'
+                         THEN b.rd -> 'festivity' ELSE '{}'::jsonb END AS fest) f,
+    LATERAL (SELECT CASE WHEN jsonb_typeof(f.fest -> 'outcomes') = 'object'
+                         THEN f.fest -> 'outcomes' ELSE '{}'::jsonb END AS outcomes) o
+)
+WHERE id = sqlc.arg(id);
+
 -- name: SetPlanPreparationNotes :exec
 -- Overwrites a plan's preparation_notes. Used by Spread Rumors to clear the
 -- rumor text off the public plan row once it's been stored as a hidden Secret.

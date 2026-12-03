@@ -524,9 +524,9 @@ SELECT id, game_id, plan_type, category, preparer_id, target_player_id, target_a
 // plan run one after the other and the second sees what the first committed.
 //
 // FOR NO KEY UPDATE, not FOR UPDATE: every insert referencing the plan (a duel bout or
-// stake, a roll, a child plan) takes a KEY SHARE lock on this
-// row, and FOR UPDATE would block those inserts and can deadlock against them. FOR NO
-// KEY UPDATE conflicts with itself and with UPDATE plans (every resolution_data save),
+// stake, a roll, a child plan) takes a KEY SHARE lock on this row,
+// and FOR UPDATE would block those inserts and can deadlock against them. FOR NO KEY
+// UPDATE conflicts with itself and with UPDATE plans (every resolution_data save),
 // not with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
 func (q *Queries) LockPlanForUpdate(ctx context.Context, id int64) (Plan, error) {
 	row := q.db.QueryRow(ctx, lockPlanForUpdate, id)
@@ -567,6 +567,56 @@ type SetDemandOptionWinnersParams struct {
 // draft completes. Read by the target plan's resolution path.
 func (q *Queries) SetDemandOptionWinners(ctx context.Context, arg SetDemandOptionWinnersParams) error {
 	_, err := q.db.Exec(ctx, setDemandOptionWinners, arg.ID, arg.DemandOptionWinners)
+	return err
+}
+
+const setFestivityHostOutcome = `-- name: SetFestivityHostOutcome :exec
+UPDATE plans SET resolution_data = (
+    SELECT jsonb_set(
+        b.rd, '{festivity}',
+        f.fest || jsonb_build_object(
+            'outcomes', o.outcomes || jsonb_build_object($1::text, $2::text),
+            'availability', CASE WHEN jsonb_typeof(f.fest -> 'availability') = 'object'
+                                 THEN f.fest -> 'availability' ELSE $3::jsonb END
+        )
+    )::text
+    FROM (SELECT CASE WHEN jsonb_typeof(COALESCE(NULLIF(plans.resolution_data, ''), '{}')::jsonb) = 'object'
+                      THEN COALESCE(NULLIF(plans.resolution_data, ''), '{}')::jsonb
+                      ELSE '{}'::jsonb END AS rd) b,
+    LATERAL (SELECT CASE WHEN jsonb_typeof(b.rd -> 'festivity') = 'object'
+                         THEN b.rd -> 'festivity' ELSE '{}'::jsonb END AS fest) f,
+    LATERAL (SELECT CASE WHEN jsonb_typeof(f.fest -> 'outcomes') = 'object'
+                         THEN f.fest -> 'outcomes' ELSE '{}'::jsonb END AS outcomes) o
+)
+WHERE id = $4
+`
+
+type SetFestivityHostOutcomeParams struct {
+	PlayerKey    string `db:"player_key" json:"player_key"`
+	Outcome      string `db:"outcome" json:"outcome"`
+	Availability []byte `db:"availability" json:"availability"`
+	ID           int64  `db:"id" json:"id"`
+}
+
+// Records the host's own outcome in a Host Festivity's state and, only when no
+// festivity save has put them there yet, the first availability answers (a
+// JSON object). It changes two keys inside the stored text and nothing else, in
+// ONE statement: every other part of the blob, a guest's opt-out above all, is
+// carried over from the row as it stands when the statement gets its row lock, not
+// from any copy the caller read earlier. That is why OnResolve (which runs with no
+// connection pool, so it cannot open a transaction) can use it where a load, edit
+// and save of the whole blob would put back an older copy.
+// The row is read through the target's own column, inside this statement. A join
+// to a second read of plans would not see a concurrent writer's newer version.
+// A missing, empty or null stored state, festivity key or outcomes key is read as
+// empty. resolution_data is TEXT, so the JSON is cast both ways.
+func (q *Queries) SetFestivityHostOutcome(ctx context.Context, arg SetFestivityHostOutcomeParams) error {
+	_, err := q.db.Exec(ctx, setFestivityHostOutcome,
+		arg.PlayerKey,
+		arg.Outcome,
+		arg.Availability,
+		arg.ID,
+	)
 	return err
 }
 

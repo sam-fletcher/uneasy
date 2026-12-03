@@ -126,16 +126,41 @@ func (hfHandler) PlanSceneParticipants(ctx context.Context, q *dbgen.Queries, pl
 // than the guaranteed make) and surfaces the earned make to the host from the
 // start.
 func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) (*dbgen.DiceRoll, error) {
-	resData := loadResolutionData(plan.ResolutionData)
-	state := resData.EnsureFestivity()
 	// No guest list is stored — every player at the table attends as a guest
 	// (the roster is fixed once a game starts), so it's derived where needed.
 	// Pre-record the host's earned make so they're never prompted to roll.
-	if state.Outcomes == nil {
-		state.Outcomes = map[string]string{}
+	//
+	// This is a write to the festivity's state outside the routes' plan lock, and it
+	// cannot take that lock: startPlanResolution builds deps with no connection pool,
+	// so deps.InTx has none to open a transaction on. It also runs after the
+	// plan.resolving broadcast, so a guest may already be acting. Loading the blob
+	// and saving it whole would put back the copy read before their opt-out. So it
+	// writes only its own two keys, in one statement (SetFestivityHostOutcome): the
+	// host's outcome, and the first availability answers if no save has made them
+	// yet. The statement waits for a route's row lock like any UPDATE and then edits
+	// the row that route committed, so the guest's edit stands whichever runs first.
+	//
+	// Not moved ahead of the broadcast instead: the status flip is committed before
+	// anything is announced (startPlanResolution, shared by every plan), so a guest
+	// can act the instant the plan is 'resolving' however the hook is ordered.
+	roster, err := hfRoster(ctx, deps.Q, plan.GameID)
+	if err != nil {
+		return nil, fmt.Errorf("festivity roster: %w", err)
 	}
-	state.Outcomes[strconv.FormatInt(plan.PreparerID, 10)] = gamepkg.FestivityOutcomeHost
-	if err := saveFestivity(ctx, deps.Q, plan, resData); err != nil {
+	av, err := hfComputeAvailability(ctx, deps.Q, plan.GameID, roster)
+	if err != nil {
+		return nil, fmt.Errorf("festivity availability: %w", err)
+	}
+	avJSON, err := json.Marshal(av)
+	if err != nil {
+		return nil, fmt.Errorf("festivity availability: %w", err)
+	}
+	if err := deps.Q.SetFestivityHostOutcome(ctx, dbgen.SetFestivityHostOutcomeParams{
+		ID:           plan.ID,
+		PlayerKey:    strconv.FormatInt(plan.PreparerID, 10),
+		Outcome:      gamepkg.FestivityOutcomeHost,
+		Availability: avJSON,
+	}); err != nil {
 		return nil, fmt.Errorf("save festivity setup: %w", err)
 	}
 	// kickoffPlanResolution broadcasts plan.resolving *before* OnResolve runs,
