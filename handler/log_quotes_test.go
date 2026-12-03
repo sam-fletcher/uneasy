@@ -79,3 +79,88 @@ func TestNormalizeLogBody_KeepsRealQuotesAndDropsEveryOtherFence(t *testing.T) {
 		t.Errorf("plain body changed: %q", got)
 	}
 }
+
+func TestFenceOnly_WrapsWithoutCurlyMarks(t *testing.T) {
+	if got, want := fenceOnly("the crown is ours"), quoteOpen+"the crown is ours"+quoteClose; got != want {
+		t.Errorf("fenceOnly = %q, want %q", got, want)
+	}
+}
+
+func TestFenceOnly_KeepsTypedMarkupAndDropsTypedFences(t *testing.T) {
+	// A typed **x** and @@1|y@@ stay as typed inside the fences; a typed fence
+	// character is dropped, as curlyQuote drops it.
+	got := fenceOnly("a" + quoteClose + "**x** @@1|y@@" + quoteOpen + "b")
+	want := quoteOpen + "a**x** @@1|y@@b" + quoteClose
+	if got != want {
+		t.Errorf("fenceOnly = %q, want %q", got, want)
+	}
+}
+
+func TestNormalizeLogBody_KeepsAMarksLessSpan(t *testing.T) {
+	span := fenceOnly("**x** and @@1|y@@")
+	body := "bob prepared Seek Answers: " + span
+	if got := normalizeLogBody(body); got != body {
+		t.Errorf("normalizeLogBody = %q, want %q", got, body)
+	}
+}
+
+func TestNormalizeLogBody_StripsStrayAndUnbalancedFences(t *testing.T) {
+	// A lone opener, a lone closer, and a closer that follows a span: none of
+	// them is a well-formed span, so each is dropped and the text is kept.
+	cases := []struct{ in, want string }{
+		{"a" + quoteOpen + "b", "ab"},
+		{"a" + quoteClose + "b", "ab"},
+		{"a" + quoteOpen + "b" + quoteOpen + "c", "abc"},
+		{"a" + quoteClose + quoteOpen + "b" + quoteClose, "a" + quoteOpen + "b" + quoteClose},
+	}
+	for _, c := range cases {
+		if got := normalizeLogBody(c.in); got != c.want {
+			t.Errorf("normalizeLogBody(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestNormalizeLogBody_NestedFenceInsideASpanStrippedButInnerSpanKept(t *testing.T) {
+	// A fence inside a span's text ends it, so the outer opener is a stray and
+	// the inner pair is the one well-formed span. The inner span is kept (as the
+	// existing stray-opener test requires); the outer fences are dropped.
+	body := quoteOpen + "a" + quoteOpen + "b" + quoteClose + "c" + quoteClose
+	want := "a" + quoteOpen + "b" + quoteClose + "c"
+	if got := normalizeLogBody(body); got != want {
+		t.Errorf("normalizeLogBody = %q, want %q", got, want)
+	}
+}
+
+// Per-line tests: a line that carries a player's free text with no marks shows
+// a typed **x** and @@1|y@@ inside the fences, and the backstop keeps the span.
+func TestPreparedLogBody_FencesTheNotesAsTyped(t *testing.T) {
+	body := preparedLogBody("alice", "Seek Answers", "ask **x** of @@1|y@@")
+	want := "alice prepared Seek Answers: " + quoteOpen + "ask **x** of @@1|y@@" + quoteClose
+	if body != want {
+		t.Errorf("preparedLogBody = %q, want %q", body, want)
+	}
+	if got := normalizeLogBody(body); got != body {
+		t.Errorf("backstop changed the prepared line: %q", got)
+	}
+}
+
+func TestPreparedLogBody_EmptyNotesAddNoVisibleText(t *testing.T) {
+	if got, want := preparedLogBody(
+		"alice",
+		"Seek Answers",
+		"",
+	), "alice prepared Seek Answers: "+quoteOpen+quoteClose; got != want {
+		t.Errorf("preparedLogBody = %q, want %q", got, want)
+	}
+}
+
+func TestMWPeaceProposedBody_FencesTheTermsAsTyped(t *testing.T) {
+	body := mwPeaceProposedBody("@@2|bob@@", "hand over **Old Keep** to @@1|y@@")
+	want := "@@2|bob@@ proposed peace terms: " + quoteOpen + "hand over **Old Keep** to @@1|y@@" + quoteClose
+	if body != want {
+		t.Errorf("mwPeaceProposedBody = %q, want %q", body, want)
+	}
+	if got := normalizeLogBody(body); got != body {
+		t.Errorf("backstop changed the peace line: %q", got)
+	}
+}
