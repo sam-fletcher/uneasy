@@ -38,9 +38,38 @@ jobs:
           --health-retries 10
 
     steps:
+      # Depth 2: on a pull request the checkout is GitHub's merge commit, and its
+      # first parent is the base branch, so HEAD^1..HEAD is exactly the PR's change.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A pull request that changes only Markdown under docs/ (tracker items,
+      # owner questions, hand-over notes, the guides) skips the Go build, the
+      # linter and the integration suite, which can't be affected by it and take
+      # most of the run. The job still runs and reports, because branch
+      # protection requires `check` to pass: a workflow skipped by `paths-ignore`
+      # never reports, and the PR would wait on it forever.
+      #
+      # Not everything is skipped: the tracker check reads docs/work, and some
+      # frontend unit tests read docs/ too (the style guide, and the tracker items
+      # e2e specs name), so the fast path runs both. Anything outside docs/, or any
+      # non-Markdown file inside it (tracker.py), takes the full run, and so does
+      # every push to main. --no-renames lists both sides of a move, so a file
+      # moved out of the code into docs/ can't pass as docs-only.
+      - name: Docs-only change?
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          printf '%s\n' "$changed"
+          if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^docs/.*\.md$'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Only Markdown under docs/ changed: running the docs checks only."
+          fi
 
       - uses: actions/setup-go@v5
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           go-version-file: go.mod
 
@@ -50,21 +79,30 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Docs checks (the tracker, and the unit tests that read docs/)
+        if: steps.scope.outputs.docs_only == 'true'
+        run: make tracker-check test-frontend-unit
+
       # Pinned linter, from the project's own release binaries (see Makefile).
       - run: make lint-install
+        if: steps.scope.outputs.docs_only != 'true'
 
       # Builds the frontend into cmd/server/frontend_dist, which the
       # cmd/server tests embed.
       - run: make frontend
+        if: steps.scope.outputs.docs_only != 'true'
 
       - run: make check-fast
+        if: steps.scope.outputs.docs_only != 'true'
 
       # `make vet` runs `go fix` and `golangci-lint --fix`, which rewrite
       # files in place. Locally that's a convenience; here it means someone
       # pushed code that wasn't fixed, so fail and show the diff.
       - name: No unfixed lint or go fix changes
+        if: steps.scope.outputs.docs_only != 'true'
         run: git diff --exit-code
 
       - run: make test-integration
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
