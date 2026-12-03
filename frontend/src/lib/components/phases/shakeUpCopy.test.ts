@@ -29,7 +29,9 @@ const DAVE = 4;
 const player = (id: number, name: string) =>
 	({ id, game_id: 1, display_name: name, seat_order: id, token_color: null, is_facilitator: id === 1 }) as unknown as Player;
 const PLAYERS = [player(ALICE, 'alice'), player(BOB, 'bob'), player(CAROL, 'carol'), player(DAVE, 'dave')];
-const RANKINGS = PLAYERS.map((p, i) => ({ id: i + 1, game_id: 1, player_id: p.id, category: 'knowledge', rank: i + 1 })) as Ranking[];
+// The game's category is esteem, so these rankings give the token pools their turn order (an empty roster
+// would leave the frame out of every comparison below).
+const RANKINGS = PLAYERS.map((p, i) => ({ id: i + 1, game_id: 1, player_id: p.id, category: 'esteem', rank: i + 1 })) as Ranking[];
 
 const note = (id: number) => ({ id, text: 'a note', is_torn: false });
 const peer = (id: number, owner_id: number, name: string, notes: number): Asset =>
@@ -105,8 +107,9 @@ function draw(snapshot: ShakeUpSnapshot, viewer: number, extra: { roll?: DiceRol
 	}).body;
 }
 
-/** The open step and what follows it: from the switch's wrapper on. The roster above it has a
- *  "you" mark for the real viewer, which is the viewer's own and not part of any copy. */
+/** The whole screen from the frame's switch on: the act track, the rules and the token pools (whose roster
+ *  is drawn as the screen player, "You" included), then the open step. A copy and the screen player's own
+ *  must match from here to the end; only what the viewer may not see, or their own move below, may differ. */
 function openStep(html: string): string {
 	return html.slice(html.indexOf('<div data-watching='));
 }
@@ -116,7 +119,7 @@ function openStep(html: string): string {
 function normalise(html: string): string {
 	return html
 		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<div data-watching="(true|false)">/, '<div data-watching="x">')
+		.replace(/<div data-watching="(true|false)">/g, '<div data-watching="x">')
 		.replace(/ aria-disabled="[^"]*"/g, '')
 		.replace(/ tabindex="-?\d+"/g, '')
 		.replace(/ data-copy-inert/g, '')

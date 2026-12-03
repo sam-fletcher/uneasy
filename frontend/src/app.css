@@ -271,6 +271,9 @@
    pointed at --color-text-secondary while that is pointed at --color-text-faint on
    the same element. `color` is set again so text that names no colour inherits grey.
 
+   A word reaches this switch only if it is drawn through a text token. A test holds every
+   stylesheet to that (lib/watchingColour.test.ts): `color: var(--color-accent)` on a word fails it.
+
    `display: contents` (any value) makes the container add no box, so wrapping an open
    step in it moves nothing; `data-watching='false'` is a live step's, with no re-pointing.
    `data-watching='off'` puts the real shades back, for a viewer's own

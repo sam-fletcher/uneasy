@@ -67,7 +67,7 @@
 
 /* ErrorText's panel variant. */
 .res-error {
-	color: var(--color-danger);
+	color: var(--color-danger); /* copy-keeps: own */
 	font-size: var(--text-small);
 	margin: 0;
 }
@@ -156,8 +156,8 @@
 	gap: var(--space-1);
 }
 
-.outcome-make { color: var(--color-success); }
-.outcome-mar  { color: var(--color-danger); }
+.outcome-make { color: var(--color-success); } /* copy-keeps: status */
+.outcome-mar  { color: var(--color-danger); } /* copy-keeps: status */
 
 .choices-note {
 	font-size: var(--text-small);

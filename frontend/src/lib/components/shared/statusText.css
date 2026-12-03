@@ -21,7 +21,7 @@
 }
 
 .error-text {
-	color: var(--color-danger);
+	color: var(--color-danger); /* copy-keeps: own */
 	font-size: var(--text-small);
 	margin: 0;
 }
@@ -49,6 +49,6 @@
 	color: var(--color-text-secondary);
 	white-space: nowrap;
 }
-.status-word.success { color: var(--color-success); }
-.status-word.danger { color: var(--color-danger); }
-.status-word.warning { color: var(--color-warning); }
+.status-word.success { color: var(--color-success); } /* copy-keeps: status */
+.status-word.danger { color: var(--color-danger); } /* copy-keeps: status */
+.status-word.warning { color: var(--color-warning); } /* copy-keeps: status */

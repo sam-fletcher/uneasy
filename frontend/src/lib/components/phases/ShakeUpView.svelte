@@ -195,7 +195,8 @@
 	// Whose screen this is. The game waits on one step at a time (computedWaitingOn, below):
 	// a viewer it waits on sees their own live screen; any other viewer sees a copy of the first
 	// waiting player's, drawn AS them (round 16). `currentPlayerID` is only the real viewer from
-	// here on: the "you" in the roster, a viewer's own reaction, and the roll panel's belt.
+	// here on: a viewer's own reaction, and the roll panel's belt. The roster's "You" is the screen
+	// player's, like everything else on the screen.
 	const heading = $derived(stepHeading(computedWaitingOn, currentPlayerID, players));
 	const copyOf = $derived(heading?.watching ? heading.copyOf : null);
 	const copy = $derived(copyOf != null);
@@ -513,6 +514,12 @@
 {/snippet}
 
 <div class="shake-up">
+	<!-- The screen's frame is the actor's screen too, so it is grey in a copy like the open step below
+	     (R16GreyB, round 16): the act track, the rules and the token pools, the last drawn as the screen
+	     player ("You" is them). It is a second switch rather than one around everything because the step
+	     below also carries the copy's inert guard, which the frame doesn't need: its disclosures and tabs
+	     only read. The chips above the page and the who-line stay the viewer's own, outside it. -->
+	<div data-watching={copy}>
 	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
 	     gold line under it; a finished one is faint and carries a tick, so "done"
 	     doesn't rest on colour; the ones to come are plain. The step is the
@@ -560,16 +567,17 @@
 		<h3 class="sub-heading">Token pools</h3>
 		<!-- Turn order is reverse rank — lowest-ranked first. The clock is on whoever
 		     the game is waiting on (bright gold on you). -->
-		<TableRoster players={turnPlayers} {currentPlayerID} {waitingPlayerIDs}>
+		<TableRoster players={turnPlayers} currentPlayerID={screenPlayerID} {waitingPlayerIDs}>
 			{#snippet trailing(p)}
 				<span class="pool-count">{tokensOf(p.id)}<span class="sr-only"> tokens</span></span>
 			{/snippet}
 		</TableRoster>
 	</section>
+	</div>
 
 	<!-- The open step: the player's own live screen, or a grey inert copy of the first waiting
-	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The roster
-	     above and the rules disclosures are the same for everyone, so they stay outside it. -->
+	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
+	     above has its own switch, without the guard. -->
 	<div data-watching={copy} use:copyGuard={copy}>
 	{#if game.shake_up_step === 1}
 		<section class="step rolling-section">
@@ -872,7 +880,7 @@
 	.act.done { color: var(--color-text-faint); }
 	.act.current {
 		border-bottom: 2px solid var(--color-accent);
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 	}
 	.act-tick { flex: none; }
 
@@ -958,7 +966,7 @@
 	.su-tick {
 		display: inline-flex;
 		flex: none;
-		color: var(--color-you);
+		color: var(--color-you); /* copy-keeps: pick */
 	}
 
 	/* A text field is a control: raised surface, neutral border, the control

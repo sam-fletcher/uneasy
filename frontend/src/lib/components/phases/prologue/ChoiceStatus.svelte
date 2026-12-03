@@ -148,7 +148,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		color: var(--color-success);
+		color: var(--color-success); /* copy-keeps: status */
 	}
 	.confirm-text {
 		min-width: 0;

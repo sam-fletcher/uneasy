@@ -962,7 +962,7 @@
 	/* Leveraged: orange, beside the die and its words, from 1. At 0 the line
 	   stays in plain secondary text with a grey die (the status-word default). */
 	.status-word { display: inline-flex; align-items: center; gap: var(--space-1); }
-	.lev-word { color: var(--color-leveraged); }
+	.lev-word { color: var(--color-leveraged); } /* copy-keeps: own */
 
 	/* Prose placeholders ("No assets yet."), upright and faint. Named -note, not .empty:
 	   a bare state-class name collides with state classes elsewhere (it once

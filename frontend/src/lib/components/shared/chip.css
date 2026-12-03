@@ -56,7 +56,7 @@
 .chip.selected {
 	border-color: var(--color-you);
 	box-shadow: inset 0 0 0 1px var(--color-you);
-	color: var(--color-you);
+	color: var(--color-you); /* copy-keeps: pick */
 }
 
 .chip:focus-visible {
@@ -88,5 +88,5 @@
 .chip.theirs[aria-disabled='true'] {
 	border-color: var(--color-theirs);
 	box-shadow: inset 0 0 0 1px var(--color-theirs);
-	color: var(--color-theirs);
+	color: var(--color-theirs); /* copy-keeps: pick */
 }

@@ -31,7 +31,7 @@
 	align-self: flex-start;
 }
 
-.action-btn.primary { background: var(--color-accent); color: var(--color-bg); font-weight: 600; }
+.action-btn.primary { background: var(--color-accent); color: var(--color-bg); font-weight: 600; } /* copy-keeps: ink */
 .action-btn.primary:hover:not(:disabled):not([aria-disabled='true']) { background: var(--color-accent-hover); }
 
 .action-btn.secondary {

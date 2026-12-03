@@ -165,7 +165,7 @@
 	   names one part of the body; the sentences under it stay at reading size. */
 	h4 {
 		margin: var(--space-1) 0 0;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		font-size: var(--text-label);
 		font-weight: 400;
 		text-transform: uppercase;
@@ -173,7 +173,7 @@
 	}
 	/* Matches the take slots on the tiles below — blue, because a take is an
 	   opportunity for the reader, not a warning to them. */
-	.steal-color { color: var(--color-highlight); }
+	.steal-color { color: var(--color-highlight); } /* copy-keeps: status */
 
 	/* Genuinely tabular (one row per asset type, two independent readings per
 	   row), so a real table — the column headers are what make the second

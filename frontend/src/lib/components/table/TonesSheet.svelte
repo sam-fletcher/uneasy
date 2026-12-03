@@ -299,7 +299,7 @@
 		   white wash; no token is a translucent edge, and the nearest is this one. */
 		border: 1px solid var(--color-border-control);
 		background: var(--color-neutral);
-		color: var(--white);
+		color: var(--white); /* copy-keeps: ink */
 		font-size: var(--text-small);
 		font-weight: 500;
 		text-align: center;

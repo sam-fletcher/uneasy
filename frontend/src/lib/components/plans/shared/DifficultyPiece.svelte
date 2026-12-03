@@ -200,7 +200,7 @@
 	.num.is-value {
 		font-size: var(--text-title);
 		font-weight: 600;
-		color: var(--color-leveraged);
+		color: var(--color-leveraged); /* copy-keeps: status */
 	}
 	/* Where the plan's own base stops, when something moves it: a ring on its number. When the
 	   changes cancel it is also the large orange number, and keeps its size and colour. */
@@ -218,7 +218,7 @@
 	.num.is-base.is-value {
 		font-size: var(--text-title);
 		font-weight: 600;
-		color: var(--color-leveraged);
+		color: var(--color-leveraged); /* copy-keeps: status */
 	}
 
 	/* The bracket hangs from the top; the words flow under it, so a second line (two pushes, as a
@@ -252,7 +252,7 @@
 		display: block;
 		width: fit-content;
 		font-size: var(--text-label);
-		color: var(--color-leveraged);
+		color: var(--color-leveraged); /* copy-keeps: status */
 	}
 	/* Left of the bracket's start, or (far right) ending at the bracket's end. */
 	.words { margin-left: var(--words-from, auto); }

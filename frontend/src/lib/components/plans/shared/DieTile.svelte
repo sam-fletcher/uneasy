@@ -97,8 +97,8 @@
 		border-color: var(--color-text);
 	}
 	.die-tile.compact .face { color: inherit; }
-	.die-tile.compact[data-status='won'] { color: var(--color-success); border-color: var(--color-success); }
-	.die-tile.compact[data-status='lost'] { color: var(--color-danger); border-color: var(--color-danger); }
+	.die-tile.compact[data-status='won'] { color: var(--color-success); border-color: var(--color-success); } /* copy-keeps: status */
+	.die-tile.compact[data-status='lost'] { color: var(--color-danger); border-color: var(--color-danger); } /* copy-keeps: status */
 	.die-tile.compact[data-status='tied'] { color: var(--color-text-faint); border-color: var(--color-text-faint); }
 
 	.die-tile.cancelled { border-style: dashed; }

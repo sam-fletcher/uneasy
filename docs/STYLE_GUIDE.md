@@ -139,6 +139,13 @@ in app.css): the words take the copy's main text, and the notice's mark keeps it
 - **Gold text uses `--color-text-gold`, not `--color-accent`.** Same gold; its own name, so the
   switch can grey a heading without greying a gold border or a main button's fill, which share
   `--color-accent`. A new deep-gold *word* in a step takes it.
+- **A test holds the rule for every stylesheet** (`lib/watchingColour.test.ts`): a `color`, `fill`,
+  `-webkit-text-fill-color` or `caret-color` may not take its value from a palette token
+  (`--color-accent`, `--color-you`, `--color-danger`, a primitive step…) unless the line says what
+  should survive a copy: `/* copy-keeps: glyph | name | pick | ink | mark | status | own */`. A word
+  takes a text token; a glyph, a player's or war's name, a pick, ink on a fill and a notice's mark keep
+  their colour; `status` is a word whose colour is its meaning (Make/Mar, won/lost, at-risk, leveraged),
+  left as built until the owner rules. Screens no copy draws are listed in the test with the reason.
 - **A viewer's own optional move inside a copy** (the host's earned makes while guests owe, and ending
   a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`, which puts
   the real shades back.

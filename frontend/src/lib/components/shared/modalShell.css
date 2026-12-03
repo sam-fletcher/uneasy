@@ -113,7 +113,7 @@
 .sheet-title {
 	font-size: var(--text-heading);
 	letter-spacing: 0.01em;
-	color: var(--color-accent);
+	color: var(--color-text-gold);
 	margin: 0 0 var(--space-2);
 	min-height: var(--size-tap);
 	display: flex;

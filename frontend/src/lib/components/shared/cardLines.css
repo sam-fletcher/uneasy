@@ -59,7 +59,7 @@
 .card-line.add { color: var(--color-text-secondary); font-size: var(--text-small); }
 .card-line.add .card-line-btn { color: var(--color-text-secondary); }
 /* The red one: "one break could destroy it". The words say it too. */
-.card-line.add.at-risk .card-line-btn { color: var(--color-danger); }
+.card-line.add.at-risk .card-line-btn { color: var(--color-danger); } /* copy-keeps: status */
 
 /* The glyph at the head of a line (a plus, an eye): a fixed box so the words
    start in one column however wide the glyph is. */
@@ -71,7 +71,7 @@
 	width: 16px;
 	color: var(--color-text-secondary);
 }
-.card-line-glyph.accent { color: var(--color-accent); }
+.card-line-glyph.accent { color: var(--color-accent); } /* copy-keeps: glyph */
 
 /* The foot of an open card: what you can do to the whole asset, as lines. */
 .card-foot {

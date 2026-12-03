@@ -524,7 +524,7 @@
 	   names one part of the screen. */
 	.sub-heading {
 		margin: 0;
-		color: var(--color-accent);
+		color: var(--color-text-gold);
 		font-size: var(--text-label);
 		text-transform: uppercase;
 		letter-spacing: 0.1em;
@@ -632,7 +632,7 @@
 	.title-chip.active {
 		border-color: var(--color-you);
 		box-shadow: inset 0 0 0 1px var(--color-you);
-		color: var(--color-you);
+		color: var(--color-you); /* copy-keeps: pick */
 	}
 	.title-chip:focus-visible {
 		outline: 2px solid var(--color-you);

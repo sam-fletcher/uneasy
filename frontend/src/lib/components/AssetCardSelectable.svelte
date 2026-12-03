@@ -697,7 +697,7 @@
 	/* A picked line is bright gold, the one place a pick reaches the text. */
 	.marginalia li.picked,
 	.marginalia li.picked .m-text {
-		color: var(--color-you);
+		color: var(--color-you); /* copy-keeps: pick */
 	}
 
 	/* The checkbox's look (size, fill, border, corner, ticked, locked, focus) is
@@ -757,14 +757,14 @@
 
 	.main-badge {
 		display: inline-flex;
-		color: var(--color-accent);
+		color: var(--color-accent); /* copy-keeps: glyph */
 		flex-shrink: 0;
 	}
 
 	/* The die: orange, the game's own leverage mark. */
 	.lev-die {
 		display: inline-flex;
-		color: var(--color-leveraged);
+		color: var(--color-leveraged); /* copy-keeps: glyph */
 		flex-shrink: 0;
 	}
 
@@ -809,8 +809,8 @@
 	   lost"; the title on .count carries the meaning for non-colour users, and the
 	   retinue says it in words. RowMark sets its own colour, so the override
 	   reaches in with :global. */
-	.count.at-risk { color: var(--color-danger); font-weight: 600; }
-	.caret-slot.at-risk :global(.row-mark) { color: var(--color-danger); }
+	.count.at-risk { color: var(--color-danger); font-weight: 600; } /* copy-keeps: status */
+	.caret-slot.at-risk :global(.row-mark) { color: var(--color-danger); } /* copy-keeps: glyph */
 
 	/* Narrow columns (small phones; any record-phase column): claw back a few
 	   px from the meta cluster's gaps so more of the name survives before it
@@ -860,13 +860,13 @@
 		width: 14px;
 		height: 14px;
 		align-self: center;
-		color: var(--color-danger);
+		color: var(--color-danger); /* copy-keeps: glyph */
 	}
 
 	/* Blank-asset pick row: picking it destroys the asset, so the line reads in
 	   the danger colour rather than as ordinary marginalia text. Upright: italic
 	   means an asset and nothing else. */
-	.m-text.destroys { color: var(--color-danger); }
+	.m-text.destroys { color: var(--color-danger); } /* copy-keeps: status */
 
 	/* Named -note, not .empty: a bare state-class name collides with the
 	   marginalia tile's .empty slot (see RetinueView's .empty-note). */
