@@ -11,6 +11,7 @@
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
@@ -26,7 +27,9 @@
 		error?: string;
 	} = $props();
 
+	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
+	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const amChoiceActor = $derived(scene.amChoiceActor);
@@ -35,6 +38,8 @@
 	let givePeerID = $state<number | null>(null);
 	let giveToPlayerID = $state<number | null>(null);
 	let giveBusy = $state(false);
+	// The peer picked, so the line under the button can say whose main character it is.
+	const chosenPeer = $derived(givePeerID == null ? null : assets.find(a => a.id === givePeerID));
 	async function submitGivePeer(p: Plan) {
 		if (giveBusy || givePeerID == null || giveToPlayerID == null) return;
 		giveBusy = true; error = '';
@@ -88,6 +93,7 @@
 				disabled={giveBusy || givePeerID == null || giveToPlayerID == null}>
 				{giveBusy ? '…' : 'Give up peer'}
 			</button>
+			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
 			<EndsNote show={scene.stepsOwed === 1} text={LAST_STEP_TEXT} />
 		{/if}
 	{/if}
