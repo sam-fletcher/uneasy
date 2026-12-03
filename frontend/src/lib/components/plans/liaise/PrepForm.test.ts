@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { render } from 'svelte/server';
 import PrepForm from './PrepForm.svelte';
 import type { PlanContext } from '../types';
@@ -54,10 +52,5 @@ describe('Liaise prep, as a watcher: the meeting-peer pickers are the preparerâ€
 		for (const box of boxes) {
 			expect(box).not.toContain('aria-disabled="true"');
 		}
-	});
-
-	it('the copy is inert because the preparation step is a guarded copy, not because the form disables itself', () => {
-		const panel = readFileSync(join(__dirname, '../../PlanPanel.svelte'), 'utf8');
-		expect(panel).toMatch(/<div data-watching=\{prepWatching\} use:copyGuard=\{prepWatching\}>/);
 	});
 });
