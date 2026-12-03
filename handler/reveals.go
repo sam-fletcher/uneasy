@@ -13,6 +13,12 @@ package handler
 // broadcasts reveal.complete with all faces, and triggers any downstream
 // effects (e.g. updating the linked plan's row_number for liaise_delay).
 //
+// Every submission is one transaction under the reveal's plan's row lock, so the
+// "all submitted" count is taken after any face submitted together with it and only
+// the last face in closes the reveal: the delay reveals here (submitDelayFace), the
+// liaison's redelay reveal in plan_clandestinely_liaise_helpers.go (clSubmitRedelay).
+// What a closed delay reveal does to its plan, and the focus pass, follow the commit.
+
 // Routes (mounted in main.go):
 //   POST /api/reveals/:revealId/submit   Submit a die face.
 //   GET  /api/reveals/:revealId          Read reveal state (faces hidden until complete).
@@ -20,6 +26,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -121,8 +128,6 @@ func GetReveal(s *db.Store) http.HandlerFunc {
 // faces are broadcast, and any linked plan effects are applied.
 //
 // Request body: {"face": N}
-//
-
 func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		reveal, player, ok := requireRevealAccess(w, r, s.Q)
@@ -155,89 +160,182 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
+		// Every simultaneous reveal is created for a plan, in that plan's own preparation
+		// or resolution, and is submitted under that plan's row lock (below). One with no
+		// plan has nothing to lock and nothing to finish.
+		if reveal.PlanID == nil {
+			respondErr(w, http.StatusConflict, "reveal is not attached to a plan")
+			return
+		}
+		deps := &PlanDeps{Store: s, Manager: manager}
+
 		// The redelay reveal is keyed by liaison SEAT, not by the caller: seats are
 		// held by whoever clSeatsFor says (a Make Demands perform_steps winner holds the
 		// preparer's seat without being a registered participant, and the preparer they
 		// replaced is registered but locked out), and the second face in finishes the
 		// liaison, which must happen once. It has its own transaction under the plan's
 		// row lock, shared with the plan's redelay-reveal route (clSubmitRedelay).
-		if reveal.RevealType == revealTypeLiaiseRedelay && reveal.PlanID != nil {
+		if reveal.RevealType == revealTypeLiaiseRedelay {
 			submitLiaiseRedelay(w, r, s, manager, reveal, player.ID, body.Face)
 			return
 		}
-		entryPlayerID := player.ID
 
-		// Verify this player is a registered participant.
-		entry, err := s.Q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{
-			RevealID: reveal.ID,
-			PlayerID: entryPlayerID,
-		})
+		res, err := submitDelayFace(ctx, deps, reveal.ID, *reveal.PlanID, player.ID, body.Face)
 		if err != nil {
-			respondErr(w, http.StatusForbidden, "you are not a participant in this reveal")
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if entry.RevealedAt.Valid {
-			respondErr(w, http.StatusConflict, "you have already submitted your reveal")
-			return
-		}
-
-		// Record the face.
-		face := body.Face
-		err = s.Q.SetRevealEntryFace(ctx, dbgen.SetRevealEntryFaceParams{
-			RevealID: reveal.ID,
-			PlayerID: entryPlayerID,
-			Face:     &face,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not record your reveal", err)
-			return
-		}
-
-		// Broadcast that this player submitted (face still hidden).
-		broadcastEvent(manager, reveal.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
-			RevealID: reveal.ID,
-			PlayerID: entryPlayerID,
-		})
-
-		// Check if all participants have now submitted.
-		submitted, err := s.Q.CountRevealEntriesSubmitted(ctx, reveal.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not check reveal status", err)
-			return
-		}
-		total, err := s.Q.CountRevealEntries(ctx, reveal.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not count reveal entries", err)
-			return
-		}
-
-		if submitted < total {
-			// Not everyone has submitted yet. This submitter drops out of
-			// await_delay_reveal's pending-submitters acting set (a no-op
-			// broadcast for reveal types that don't gate row state, e.g.
-			// liaise_redelay — harmless).
+		res.after.run(ctx, deps)
+		if !res.finalized {
+			// This submitter drops out of await_delay_reveal's pending-submitters acting
+			// set.
 			broadcastRowState(ctx, s.Q, manager, reveal.GameID)
 			respond(w, http.StatusOK, map[string]any{
 				"reveal_id":       reveal.ID,
-				"submitted_count": submitted,
-				"total_count":     total,
+				"submitted_count": res.submitted,
+				"total_count":     res.total,
 				"is_complete":     false,
 			})
 			return
 		}
 
-		// All submitted — complete the reveal and fire its downstream effects.
-		resultDelay, entryResults, ok := finalizeReveal(ctx, w, r, s, manager, reveal)
-		if !ok {
-			return
+		// The second face in has closed the reveal in its own commit; what the result
+		// does to the plan happens once, here, after it. Each either sets the plan's
+		// row_number (clearing a delay-reveal gate) or lets it fall through, so row
+		// state always changes afterwards.
+		switch reveal.RevealType {
+		case revealTypeLiaiseDelay:
+			applyLiaiseDelayResult(ctx, s.Q, manager, *reveal.PlanID, res.resultDelay)
+			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
+		case revealTypeMakeWarDelay:
+			applyMakeWarDelayResult(ctx, s.Q, manager, *reveal.PlanID, res.resultDelay)
+			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
 		}
+		broadcastRowState(ctx, s.Q, manager, reveal.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"reveal_id":    reveal.ID,
-			"result_delay": resultDelay,
-			"entries":      entryResults,
+			"result_delay": res.resultDelay,
+			"entries":      res.entryResults,
 			"is_complete":  true,
 		})
 	}
+}
+
+// delayFaceResult is what a committed delay-reveal face leaves for the response and
+// the announcements.
+type delayFaceResult struct {
+	submitted int64
+	total     int64
+	// finalized is true when this face was the last one in, so the same transaction
+	// closed the reveal; resultDelay and entryResults are then set.
+	finalized    bool
+	resultDelay  int16
+	entryResults []model.RevealEntryResult
+	after        afterCommit
+}
+
+// submitDelayFace is one seat's face in a delay reveal (Clandestinely Liaise or Make
+// War) as one transaction under the plan's row lock, the shape the liaison's redelay
+// reveal has (clSubmitRedelay). The face write, both counts and SetRevealComplete are
+// inside it, and the counts are taken under the lock, so of two faces submitted
+// together the second always sees the first and is the one that closes the reveal:
+// once, never neither and never both. A refusal rolls the whole request back.
+//
+// The delay result (placing the plan, or letting it fall through) and the focus pass
+// are the caller's, after the commit, and only for the request that finalized.
+func submitDelayFace(
+	ctx context.Context, deps *PlanDeps, revealID, planID, callerID int64, face int16,
+) (delayFaceResult, error) {
+	var res delayFaceResult
+	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		var inErr error
+		res, inErr = submitDelayFaceInTx(ctx, q, revealID, planID, callerID, face)
+		return inErr
+	})
+	return res, err
+}
+
+func submitDelayFaceInTx(
+	ctx context.Context, q *dbgen.Queries, revealID, planID, callerID int64, face int16,
+) (delayFaceResult, error) {
+	// The lock first: everything below decides from what is read after it, never from
+	// the reveal the route loaded before the transaction began.
+	if _, err := q.LockPlanForUpdate(ctx, planID); err != nil {
+		return delayFaceResult{}, fmt.Errorf("lock plan: %w", err)
+	}
+	reveal, err := q.GetSimultaneousReveal(ctx, revealID)
+	if err != nil {
+		return delayFaceResult{}, fmt.Errorf("load reveal: %w", err)
+	}
+	if reveal.IsComplete {
+		return delayFaceResult{}, httpErr(http.StatusConflict, "reveal is already complete")
+	}
+
+	// Verify this player is a registered participant who has not yet submitted.
+	entry, err := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: callerID})
+	if err != nil {
+		return delayFaceResult{}, httpErr(http.StatusForbidden, "you are not a participant in this reveal")
+	}
+	if entry.RevealedAt.Valid {
+		return delayFaceResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
+	}
+	if err = q.SetRevealEntryFace(ctx, dbgen.SetRevealEntryFaceParams{
+		RevealID: revealID,
+		PlayerID: callerID,
+		Face:     &face,
+	}); err != nil {
+		return delayFaceResult{}, fmt.Errorf("could not record your reveal: %w", err)
+	}
+
+	var res delayFaceResult
+	res.after.add(func(_ context.Context, deps *PlanDeps) {
+		// The face stays hidden until the reveal completes.
+		broadcastEvent(deps.Manager, reveal.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
+			RevealID: revealID,
+			PlayerID: callerID,
+		})
+	})
+	if res.submitted, err = q.CountRevealEntriesSubmitted(ctx, revealID); err != nil {
+		return delayFaceResult{}, fmt.Errorf("could not check reveal status: %w", err)
+	}
+	if res.total, err = q.CountRevealEntries(ctx, revealID); err != nil {
+		return delayFaceResult{}, fmt.Errorf("could not count reveal entries: %w", err)
+	}
+	if res.submitted < res.total {
+		return res, nil
+	}
+
+	// All submitted: the delay reveals use the ceil-average of the faces. (The liaison's
+	// redelay reveal, where a 0 cancels, has its own finish: see clFinishRedelayInTx.)
+	entries, err := q.ListRevealEntries(ctx, revealID)
+	if err != nil {
+		return delayFaceResult{}, fmt.Errorf("could not load reveal entries: %w", err)
+	}
+	res.resultDelay = revealCeilAverage(entries)
+	if err = q.SetRevealComplete(ctx, dbgen.SetRevealCompleteParams{
+		ID:          revealID,
+		ResultDelay: &res.resultDelay,
+	}); err != nil {
+		return delayFaceResult{}, fmt.Errorf("could not complete reveal: %w", err)
+	}
+	res.finalized = true
+	res.entryResults = make([]model.RevealEntryResult, 0, len(entries))
+	for _, e := range entries {
+		var f int16
+		if e.Face != nil {
+			f = *e.Face
+		}
+		res.entryResults = append(res.entryResults, model.RevealEntryResult{PlayerID: e.PlayerID, Face: f})
+	}
+	results, resultDelay := res.entryResults, res.resultDelay
+	res.after.add(func(_ context.Context, deps *PlanDeps) {
+		broadcastEvent(deps.Manager, reveal.GameID, model.EventRevealComplete, model.RevealCompletePayload{
+			RevealID:    revealID,
+			Entries:     results,
+			ResultDelay: resultDelay,
+		})
+	})
+	return res, nil
 }
 
 // submitLiaiseRedelay takes a face for the liaison's "When will I see you again?"
@@ -278,73 +376,6 @@ func submitLiaiseRedelay(
 		"entries":      res.entryResults,
 		"is_complete":  true,
 	})
-}
-
-// finalizeReveal runs the "all participants submitted" branch of a simultaneous
-// reveal: it computes the result delay (honouring a liaise_redelay cancel),
-// marks the reveal complete, broadcasts the faces, dispatches the reveal type's
-// downstream effect, and recomputes row state. Returns the result delay and the
-// per-player faces for the HTTP response, or ok=false after writing an error.
-func finalizeReveal(
-	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
-	s *db.Store,
-	manager *hub.Manager,
-	reveal *dbgen.SimultaneousReveal,
-) (resultDelay int16, entryResults []model.RevealEntryResult, ok bool) {
-	entries, err := s.Q.ListRevealEntries(ctx, reveal.ID)
-	if err != nil {
-		respondInternalErr(w, r, "could not load reveal entries", err)
-		return 0, nil, false
-	}
-
-	// The delay reveals use the ceil-average of the submitted faces. (The liaison's
-	// redelay reveal, where a 0 cancels, never comes through here: see
-	// submitLiaiseRedelay.)
-	resultDelay = revealCeilAverage(entries)
-	if err := s.Q.SetRevealComplete(ctx, dbgen.SetRevealCompleteParams{
-		ID:          reveal.ID,
-		ResultDelay: &resultDelay,
-	}); err != nil {
-		respondInternalErr(w, r, "could not complete reveal", err)
-		return 0, nil, false
-	}
-
-	// Build payload with all faces.
-	entryResults = make([]model.RevealEntryResult, 0, len(entries))
-	for _, e := range entries {
-		var f int16
-		if e.Face != nil {
-			f = *e.Face
-		}
-		entryResults = append(entryResults, model.RevealEntryResult{
-			PlayerID: e.PlayerID,
-			Face:     f,
-		})
-	}
-	broadcastEvent(manager, reveal.GameID, model.EventRevealComplete, model.RevealCompletePayload{
-		RevealID:    reveal.ID,
-		Entries:     entryResults,
-		ResultDelay: resultDelay,
-	})
-
-	// Dispatch the reveal type's downstream effect. Each either sets a plan's
-	// row_number (clearing a delay-reveal gate), lets the plan fall through, or
-	// finalizes a liaison — so row state always changes afterwards.
-	if reveal.PlanID != nil {
-		switch reveal.RevealType {
-		case revealTypeLiaiseDelay:
-			applyLiaiseDelayResult(ctx, s.Q, manager, *reveal.PlanID, resultDelay)
-			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
-		case revealTypeMakeWarDelay:
-			applyMakeWarDelayResult(ctx, s.Q, manager, *reveal.PlanID, resultDelay)
-			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
-		}
-	}
-	broadcastRowState(ctx, s.Q, manager, reveal.GameID)
-
-	return resultDelay, entryResults, true
 }
 
 // passFocusAfterDelayReveal completes the focus pass that PreparePlan deferred
