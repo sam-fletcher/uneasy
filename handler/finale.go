@@ -25,6 +25,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
@@ -145,8 +146,12 @@ func finaleCollapseSpendsSlot(
 // delayRevealOverflow decides what happens to a Make War / Clandestinely Liaise
 // plan whose chosen delay lands past row 13, and carries out the half that is
 // the same at both call sites. Returns true when the plan collapses onto row 13
-// (the caller places it there), false when it falls through (the caller has
-// already been given the fall-through by planFellThrough).
+// (the caller places it there), false when it falls through (the caller then
+// gives it the fall-through with planFellThrough).
+//
+// It runs inside the delay face's transaction, so a failed read or write is an
+// error that rolls the face back, not a guess: reading an unreadable slot as
+// "spent" used to fall the plan through for good on a transient database error.
 //
 // The collapse SPENDS the preparer's Explosive Finale slot, and this is the one
 // place in the game a slot is spent without an explicit choice — so it is stated
@@ -158,24 +163,17 @@ func delayRevealOverflow(
 	manager *hub.Manager,
 	game *dbgen.Game,
 	plan *dbgen.Plan,
-) bool {
+) (bool, error) {
 	collapse, err := finaleCollapseSpendsSlot(ctx, q, game, plan.PreparerID)
 	if err != nil {
-		// Conservative: a slot we could not read is treated as spent, so the
-		// plan falls through rather than silently handing out a second bonus.
-		loggerFromContext(ctx).WarnContext(ctx,
-			"delay reveal overflow: could not read the Explosive Finale slot; falling through",
-			"plan_id", plan.ID, "err", err)
-		collapse = false
+		return false, fmt.Errorf("read the Explosive Finale slot: %w", err)
 	}
 	if !collapse {
-		return false
+		return false, nil
 	}
 
 	if err := setPlanFinaleBonus(ctx, q, plan.ID); err != nil {
-		loggerFromContext(ctx).WarnContext(ctx,
-			"delay reveal overflow: could not spend the Explosive Finale slot",
-			"plan_id", plan.ID, "err", err)
+		return false, fmt.Errorf("spend the Explosive Finale slot: %w", err)
 	}
 	plan.IsFinaleBonus = true
 
@@ -187,7 +185,7 @@ func delayRevealOverflow(
 			playerDisplayName(ctx, q, plan.PreparerID)+"'s one Explosive Finale plan.",
 		logRow(*game), &planID, nil,
 		map[string]any{"plan_id": plan.ID, "preparer_id": plan.PreparerID})
-	return true
+	return true, nil
 }
 
 // planFellThrough is the shared "the plan never came together" path: mark it
@@ -204,19 +202,18 @@ func planFellThrough(
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	plan dbgen.Plan,
-) {
+) error {
 	if err := setPlanStatus(ctx, q, dbgen.SetPlanStatusParams{
 		ID:     plan.ID,
 		Status: model.PlanCancelled,
 	}); err != nil {
-		loggerFromContext(ctx).WarnContext(ctx,
-			"fall-through: could not set the plan status", "plan_id", plan.ID, "err", err)
+		return fmt.Errorf("fall-through: set the plan status: %w", err)
 	}
 	if err := q.DeletePlanTokenByPlan(ctx, plan.ID); err != nil {
-		loggerFromContext(ctx).WarnContext(ctx,
-			"fall-through: could not clear the plan token", "plan_id", plan.ID, "err", err)
+		return fmt.Errorf("fall-through: clear the plan token: %w", err)
 	}
 	announcePlanResolved(ctx, q, manager, plan, "cancelled")
+	return nil
 }
 
 // planPrepOverflow is what the ending mode says about a preparation whose row

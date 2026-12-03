@@ -185,13 +185,12 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		// The face is committed. Everything from here on owes the table what the commit
-		// did, whether or not this client is still connected: a phone that backgrounds
-		// just after the last face cancels the request's context, and a placement that
-		// then failed its first read would leave a completed reveal, a plan with no row
-		// and nobody left to submit. So it runs on a context that outlives the request
-		// (as plan_announce.go does for its flush), and on a request carrying it, for the
-		// focus pass.
+		// The face is committed, placement included. Everything from here on owes the
+		// table what the commit did, whether or not this client is still connected: a
+		// phone that backgrounds just after the last face cancels the request's context,
+		// and the focus pass would then fail its first read. So it runs on a context that
+		// outlives the request (as plan_announce.go does for its flush), and on a request
+		// carrying it.
 		if afterDelayFaceCommitHook != nil {
 			afterDelayFaceCommitHook()
 		}
@@ -210,16 +209,13 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// The second face in has closed the reveal in its own commit; what the result
-		// does to the plan happens once, here, after it. Each either sets the plan's
-		// row_number (clearing a delay-reveal gate) or lets it fall through, so row
-		// state always changes afterwards.
+		// The second face in closed the reveal AND placed the plan (or let it fall
+		// through) in its own transaction, so the table never has a completed reveal
+		// with nowhere for the plan to go. Only the focus pass is left for after the
+		// commit; it depends on the placement, and a failed one is retried by
+		// /pass-focus (see passFocusAfterDelayReveal).
 		switch reveal.RevealType {
-		case revealTypeLiaiseDelay:
-			applyLiaiseDelayResult(ctx, s.Q, manager, *reveal.PlanID, res.resultDelay)
-			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
-		case revealTypeMakeWarDelay:
-			applyMakeWarDelayResult(ctx, s.Q, manager, *reveal.PlanID, res.resultDelay)
+		case revealTypeLiaiseDelay, revealTypeMakeWarDelay:
 			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
 		}
 		broadcastRowState(ctx, s.Q, manager, reveal.GameID)
@@ -244,6 +240,7 @@ type delayFaceResult struct {
 	// finalized is true when this face was the last one in, so the same transaction
 	// closed the reveal; resultDelay and entryResults are then set.
 	finalized    bool
+	revealType   string
 	resultDelay  int16
 	entryResults []model.RevealEntryResult
 	after        afterWrites
@@ -256,8 +253,13 @@ type delayFaceResult struct {
 // together the second always sees the first and is the one that closes the reveal:
 // once, never neither and never both. A refusal rolls the whole request back.
 //
-// The delay result (placing the plan, or letting it fall through) and the focus pass
-// are the caller's, after the commit, and only for the request that finalized.
+// The last face in also places the plan (or lets it fall through) in the same
+// transaction, through the delay result for the reveal's type, on the transaction's own
+// queries and held Manager. A failed placement is an error that rolls the face back
+// with it: the player sees the error and submits again, and the reveal never completes
+// without a placed plan. Before, the placement ran after the commit, so a crash or a
+// database error in that gap left a completed reveal, a plan with no row and nobody
+// left to submit. The focus pass stays the caller's, after the commit.
 func submitDelayFace(
 	ctx context.Context, deps *PlanDeps, revealID, planID, callerID int64, face int16,
 ) (delayFaceResult, error) {
@@ -269,6 +271,17 @@ func submitDelayFace(
 			return inErr
 		}
 		res.after.run(ctx, tx)
+		if !res.finalized {
+			return nil
+		}
+		// After the reveal's own announcements, so the events keep the order they had
+		// when the placement ran after the commit.
+		switch res.revealType {
+		case revealTypeLiaiseDelay:
+			return applyLiaiseDelayResult(ctx, tx, planID, res.resultDelay)
+		case revealTypeMakeWarDelay:
+			return applyMakeWarDelayResult(ctx, tx, planID, res.resultDelay)
+		}
 		return nil
 	})
 	return res, err
@@ -338,6 +351,7 @@ func submitDelayFaceInTx(
 		return delayFaceResult{}, fmt.Errorf("could not complete reveal: %w", err)
 	}
 	res.finalized = true
+	res.revealType = reveal.RevealType
 	res.entryResults = make([]model.RevealEntryResult, 0, len(entries))
 	for _, e := range entries {
 		var f int16
@@ -451,51 +465,76 @@ func passFocusAfterDelayReveal(
 // Finale with the preparer's bonus slot still free collapses it onto row 13
 // (spending that slot); otherwise the plan falls through — status 'cancelled',
 // which means it never came together, not that anyone cancelled it.
+//
+// It runs inside the transaction that closed the reveal (submitDelayFace), on that
+// transaction's tx: its queries, and a Manager that holds every event until the
+// commit. An error is returned, never swallowed, so a failed placement rolls the
+// last face back with it: the reveal is never complete without a placed plan.
 func applyLiaiseDelayResult(
 	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
+	tx *PlanDeps,
 	planID int64,
 	resultDelay int16,
-) {
+) error {
+	q := tx.Q
 	plan, err := q.GetPlanByID(ctx, planID)
 	if err != nil {
-		return
+		return fmt.Errorf("load plan: %w", err)
 	}
 	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		return
+		return fmt.Errorf("load game: %w", err)
 	}
 
 	targetRow := game.CurrentRow + resultDelay
 
 	if targetRow > publicRecordRowCount {
-		if !delayRevealOverflow(ctx, q, manager, &game, &plan) {
-			planFellThrough(ctx, q, manager, plan)
-			return
+		collapses, oErr := delayRevealOverflow(ctx, q, tx.Manager, &game, &plan)
+		if oErr != nil {
+			return oErr
+		}
+		if !collapses {
+			return planFellThrough(ctx, q, tx.Manager, plan)
 		}
 		targetRow = publicRecordRowCount
 	}
 
+	_, err = placePlanOnRow(ctx, tx, plan, targetRow)
+	return err
+}
+
+// placePlanOnRow sets a delay plan's row and its order on that row, then announces
+// it as prepared, and returns the plan as placed. Shared by the two delay results. Inside the delay face's
+// transaction (tx), so the events wait for the commit.
+func placePlanOnRow(ctx context.Context, tx *PlanDeps, plan dbgen.Plan, targetRow int16) (dbgen.Plan, error) {
+	q := tx.Q
 	// Compute row_order at placement time — without this the plan keeps its
 	// creation-time placeholder of 0 and would land before any plans already
 	// on the target row.
-	rowOrder, _ := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
+	rowOrder, err := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
 		GameID:    plan.GameID,
 		RowNumber: new(targetRow),
 	})
-	_ = setPlanRowAndOrder(ctx, q, dbgen.SetPlanRowAndOrderParams{
-		ID:        planID,
+	if err != nil {
+		return dbgen.Plan{}, fmt.Errorf("count plans on row %d: %w", targetRow, err)
+	}
+	if err = setPlanRowAndOrder(ctx, q, dbgen.SetPlanRowAndOrderParams{
+		ID:        plan.ID,
 		RowNumber: new(targetRow),
 		RowOrder:  int16(rowOrder),
-	})
-
-	// Refresh plan to get the updated row_number for the boundary anchor.
-	if refreshed, err := q.GetPlanByID(ctx, planID); err == nil {
-		plan = refreshed
+	}); err != nil {
+		return dbgen.Plan{}, fmt.Errorf("place plan on row %d: %w", targetRow, err)
 	}
-	broadcastEvent(manager, plan.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
-	EmitPlanPrepared(ctx, q, manager, plan)
+
+	// Refresh the plan to get the updated row_number for the boundary anchor, and
+	// for consumers of EventPlanPrepared that need the real row.
+	placed, err := q.GetPlanByID(ctx, plan.ID)
+	if err != nil {
+		return dbgen.Plan{}, fmt.Errorf("reload placed plan: %w", err)
+	}
+	broadcastEvent(tx.Manager, placed.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: placed})
+	EmitPlanPrepared(ctx, q, tx.Manager, placed)
+	return placed, nil
 }
 
 // ── requireRevealAccess ───────────────────────────────────────────────────────

@@ -366,27 +366,30 @@ func mwAnnounceDelayReveal(
 		map[string]any{"plan_id": plan.ID, "result_delay": resultDelay})
 }
 
-// applyMakeWarDelayResult is invoked by reveals.go when the make_war_delay
+// applyMakeWarDelayResult is invoked by submitDelayFace when the make_war_delay
 // simultaneous reveal completes. It sets the plan's row_number to
 // current_row + resultDelay. If the target exceeds row 13, an Explosive Finale
 // with the declarer's bonus slot still free collapses it onto row 13 (spending
 // that slot); otherwise the plan falls through — status 'cancelled', which means
 // the declaration never came together, not that anyone cancelled it — and the
 // nascent war ends with it. Broadcasts war.declared either way.
+//
+// Like applyLiaiseDelayResult it runs inside the transaction that closed the reveal,
+// on its tx, and returns its errors so a failed placement rolls the last face back.
 func applyMakeWarDelayResult(
 	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
+	tx *PlanDeps,
 	planID int64,
 	resultDelay int16,
-) {
+) error {
+	q, manager := tx.Q, tx.Manager
 	plan, err := q.GetPlanByID(ctx, planID)
 	if err != nil {
-		return
+		return fmt.Errorf("load plan: %w", err)
 	}
 	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		return
+		return fmt.Errorf("load game: %w", err)
 	}
 
 	targetRow := game.CurrentRow + resultDelay
@@ -399,73 +402,63 @@ func applyMakeWarDelayResult(
 	mwAnnounceDelayReveal(ctx, q, manager, plan, game, mw, resultDelay, targetRow)
 
 	if targetRow > publicRecordRowCount {
-		if !delayRevealOverflow(ctx, q, manager, &game, &plan) {
+		collapses, oErr := delayRevealOverflow(ctx, q, manager, &game, &plan)
+		if oErr != nil {
+			return oErr
+		}
+		if !collapses {
 			// The war never breaks out: no row exists for the declaration to
 			// land on, so the plan and the nascent war end together.
 			if mw.WarID != nil {
-				_ = q.EndWar(ctx, dbgen.EndWarParams{
+				if err = q.EndWar(ctx, dbgen.EndWarParams{
 					ID:         *mw.WarID,
 					EndReason:  new(gamepkg.WarEndPeace),
 					EndedAtRow: &game.CurrentRow,
-				})
+				}); err != nil {
+					return fmt.Errorf("end the nascent war: %w", err)
+				}
 			}
-			planFellThrough(ctx, q, manager, plan)
-			return
+			return planFellThrough(ctx, q, manager, plan)
 		}
 		targetRow = publicRecordRowCount
 	}
 
-	// Compute row_order at placement time — without this the plan keeps its
-	// creation-time placeholder of 0 and would land before any plans already
-	// on the target row.
-	rowOrder, _ := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
-		GameID:    plan.GameID,
-		RowNumber: new(targetRow),
-	})
-	_ = setPlanRowAndOrder(ctx, q, dbgen.SetPlanRowAndOrderParams{
-		ID:        planID,
-		RowNumber: new(targetRow),
-		RowOrder:  int16(rowOrder),
-	})
-
-	// Refresh the plan to capture the just-set row_number before broadcasting.
-	// Mirrors reveals.go's post-SetPlanRowAndOrder path so consumers of
-	// EventPlanPrepared see the real row.
-	if refreshed, gErr := q.GetPlanByID(ctx, planID); gErr == nil {
-		plan = refreshed
+	// The war's own post below is anchored on the row the plan landed on.
+	if plan, err = placePlanOnRow(ctx, tx, plan, targetRow); err != nil {
+		return err
 	}
-	broadcastEvent(manager, plan.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
-	EmitPlanPrepared(ctx, q, manager, plan)
 
 	if mw.WarID == nil {
-		return
+		return nil
 	}
 
 	parts, err := q.ListWarParticipants(ctx, *mw.WarID)
-	if err == nil {
-		infos := make([]model.WarParticipantInfo, 0, len(parts))
-		var declarers, enemies []string
-		for _, p := range parts {
-			infos = append(infos, model.WarParticipantInfo{PlayerID: p.PlayerID, Side: p.Side})
-			name := playerDisplayName(ctx, q, p.PlayerID)
-			if p.Side == gamepkg.WarSideDeclarer {
-				declarers = append(declarers, name)
-			} else {
-				enemies = append(enemies, name)
-			}
-		}
-		broadcastEvent(manager, plan.GameID, model.EventWarDeclared, model.WarDeclaredPayload{
-			PlanID:       planID,
-			WarID:        *mw.WarID,
-			Participants: infos,
-			TargetRow:    targetRow,
-		})
-		mwPlanID := planID
-		EmitSystemPost(ctx, q, manager, plan.GameID, "plan.make_war",
-			model.SeverityImportant,
-			fmt.Sprintf("War breaks out: %s vs %s. The cost of battle falls each row until peace.",
-				strings.Join(declarers, " & "), strings.Join(enemies, " & ")),
-			plan.RowNumber, &mwPlanID, nil,
-			map[string]any{"plan_id": planID, "war_id": *mw.WarID})
+	if err != nil {
+		return fmt.Errorf("list war participants: %w", err)
 	}
+	infos := make([]model.WarParticipantInfo, 0, len(parts))
+	var declarers, enemies []string
+	for _, p := range parts {
+		infos = append(infos, model.WarParticipantInfo{PlayerID: p.PlayerID, Side: p.Side})
+		name := playerDisplayName(ctx, q, p.PlayerID)
+		if p.Side == gamepkg.WarSideDeclarer {
+			declarers = append(declarers, name)
+		} else {
+			enemies = append(enemies, name)
+		}
+	}
+	broadcastEvent(manager, plan.GameID, model.EventWarDeclared, model.WarDeclaredPayload{
+		PlanID:       planID,
+		WarID:        *mw.WarID,
+		Participants: infos,
+		TargetRow:    targetRow,
+	})
+	mwPlanID := planID
+	EmitSystemPost(ctx, q, manager, plan.GameID, "plan.make_war",
+		model.SeverityImportant,
+		fmt.Sprintf("War breaks out: %s vs %s. The cost of battle falls each row until peace.",
+			strings.Join(declarers, " & "), strings.Join(enemies, " & ")),
+		plan.RowNumber, &mwPlanID, nil,
+		map[string]any{"plan_id": planID, "war_id": *mw.WarID})
+	return nil
 }

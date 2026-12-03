@@ -319,6 +319,87 @@ func TestDelayReveal_CompleteFailing_RollsBackTheFace(t *testing.T) {
 	}
 }
 
+// The last face closes the reveal and places the plan in one transaction. If the
+// placement fails (the write that gives the plan its row is injected to), the whole last
+// face goes with it: the face is not recorded, the reveal is open, the plan is off the
+// record, nothing is logged and no event is sent. The seat can submit again, and that
+// places the plan once. Before, the reveal had already committed as complete when the
+// placement ran, so a failure there left it complete with nobody left to submit.
+func TestDelayReveal_PlacementFailing_RollsBackTheLastFace(t *testing.T) {
+	for _, c := range delayCases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			s := newDelayScene(t, h, c)
+			code, body := h.post(s.prepIdx, revealSubmitPath(s.revealID), map[string]any{"face": 2})
+			require.Equalf(t, http.StatusOK, code, "first face: %v", body)
+			logsBefore := len(allLogBodies(t, h))
+			frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[0])
+			mark := len(eventTypes(t, frames()))
+
+			restore := failStatements(t, h, "plans", "UPDATE")
+			code, body = postConcurrently(h, s.otherIdx, revealSubmitPath(s.revealID), map[string]any{"face": 2})
+			require.Equalf(t, http.StatusInternalServerError, code, "placing fails: %v", body)
+			restore()
+
+			assertRevealOpenAndPlanOff(t, h, s, logsBefore)
+			assert.Empty(t, eventTypes(t, frames())[mark:], "a rolled-back last face announced nothing")
+
+			code, body = postConcurrently(h, s.otherIdx, revealSubmitPath(s.revealID), map[string]any{"face": 2})
+			require.Equalf(t, http.StatusOK, code, "the seat can submit again: %v", body)
+			assertLandedOnce(t, h, 0, s, 2)
+		})
+	}
+}
+
+// The same when the delay overshoots row 13 and the plan falls through: the fall-through
+// is part of the last face's transaction, not something left to do after it.
+func TestDelayReveal_FallThroughFailing_RollsBackTheLastFace(t *testing.T) {
+	for _, c := range delayCases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			s := newDelayScene(t, h, c)
+			code, body := h.post(s.prepIdx, revealSubmitPath(s.revealID), map[string]any{"face": 6})
+			require.Equalf(t, http.StatusOK, code, "first face: %v", body)
+			_, err := h.pool.Exec(context.Background(),
+				"UPDATE games SET current_row = $1 WHERE id = $2", publicRecordRowCount, h.tg.Game.ID)
+			require.NoError(t, err)
+			logsBefore := len(allLogBodies(t, h))
+
+			restore := failStatements(t, h, "plans", "UPDATE")
+			code, body = postConcurrently(h, s.otherIdx, revealSubmitPath(s.revealID), map[string]any{"face": 6})
+			require.Equalf(t, http.StatusInternalServerError, code, "falling through fails: %v", body)
+			restore()
+
+			assertRevealOpenAndPlanOff(t, h, s, logsBefore)
+			assert.Equal(t, model.PlanPending, planOf(t, h, s.plan.ID).Status, "not cancelled")
+
+			code, body = postConcurrently(h, s.otherIdx, revealSubmitPath(s.revealID), map[string]any{"face": 6})
+			require.Equalf(t, http.StatusOK, code, "the seat can submit again: %v", body)
+			plan := planOf(t, h, s.plan.ID)
+			assert.Equal(t, model.PlanCancelled, plan.Status, "fell through, once")
+			assert.Nil(t, plan.RowNumber)
+			reveal, err := h.q.GetSimultaneousReveal(context.Background(), s.revealID)
+			require.NoError(t, err)
+			assert.True(t, reveal.IsComplete)
+		})
+	}
+}
+
+// assertRevealOpenAndPlanOff checks that a delay reveal is exactly as it was after the
+// first face: one face in, not complete, the plan on no row, and nothing new logged.
+func assertRevealOpenAndPlanOff(t *testing.T, h *planLifecycle, s delayScene, logsBefore int) {
+	t.Helper()
+	n, err := h.q.CountRevealEntriesSubmitted(context.Background(), s.revealID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n, "the failed face rolled back; the first stands")
+	reveal, err := h.q.GetSimultaneousReveal(context.Background(), s.revealID)
+	require.NoError(t, err)
+	assert.False(t, reveal.IsComplete, "the reveal is still open")
+	assert.Nil(t, reveal.ResultDelay)
+	assert.Nil(t, planOf(t, h, s.plan.ID).RowNumber, "the plan is on no row")
+	assert.Len(t, allLogBodies(t, h), logsBefore, "nothing announced")
+}
+
 // ── The deploy ────────────────────────────────────────────────────────────────
 
 // A reveal half-submitted on the old code (one seat's face written, nothing else: the
