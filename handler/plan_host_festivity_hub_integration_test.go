@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +26,8 @@ import (
 
 // wsClient is a connected table client: a real WebSocket to the harness's router.
 // Frames arrive on a channel; the heartbeat and presence frames the hub adds on
-// its own are dropped.
+// its own are dropped. connectTableWS returns only once the hub has registered
+// the client, so a broadcast sent afterwards cannot miss it.
 type wsClient struct {
 	frames <-chan model.WSMessage
 }
@@ -40,15 +42,23 @@ func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
 	})
 	require.NoError(t, err)
 	out := make(chan model.WSMessage, 256)
+	registered := make(chan struct{})
 	go func() {
 		defer close(out)
+		var once sync.Once
 		for {
 			_, b, err := conn.Read(ctx)
 			if err != nil {
 				return
 			}
 			var m model.WSMessage
-			if json.Unmarshal(b, &m) != nil || m.Type == model.EventHeartbeat || strings.HasPrefix(m.Type, "presence") {
+			if json.Unmarshal(b, &m) != nil {
+				continue
+			}
+			if m.Type == model.EventPresenceSnapshot {
+				once.Do(func() { close(registered) })
+			}
+			if m.Type == model.EventHeartbeat || strings.HasPrefix(m.Type, "presence") {
 				continue
 			}
 			out <- m
@@ -59,6 +69,16 @@ func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
 		_ = conn.CloseNow()
 		srv.Close()
 	})
+	// Dial returns once the handshake is answered, which is before the server
+	// has registered this client with the hub. A marker broadcast in that gap
+	// goes to nobody, and the test then waits for it until its timeout (CI run
+	// 47047282774). The hub pushes a presence snapshot the moment it registers
+	// the client, so that frame is the signal that broadcasts now reach us.
+	select {
+	case <-registered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the hub never registered the client (no presence snapshot)")
+	}
 	return &wsClient{frames: out}
 }
 

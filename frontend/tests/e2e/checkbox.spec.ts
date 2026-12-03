@@ -70,7 +70,7 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await expect(reason).toHaveCount(0);
 });
 
-test('keep it secret: the preparer ticks it by its words; a watcher\'s mirror shows it ticked and does not respond', async ({ browser }) => {
+test('keep it secret: the preparer ticks it by its words; a watcher\'s copy shows it ticked and does not respond', async ({ browser }) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await runScene(g);
@@ -86,11 +86,14 @@ test('keep it secret: the preparer ticks it by its words; a watcher\'s mirror sh
 	await expect(aliceBox).toBeChecked();
 	await expect(alice.getByText('Hide the rumor under', { exact: true })).toBeVisible();
 
-	// The watcher's copy follows the draft, but nothing on it can be pressed.
+	// The watcher's copy follows the draft, but nothing on it can be pressed. It is the
+	// preparer's own screen drawn inert, so it says what alice's says; the old watcher-only
+	// "Hidden under:" line went when the copy did (#254).
 	const bobBox = bob.getByRole('checkbox', { name: 'Keep it secret for now' });
 	await expect(bobBox).toBeChecked({ timeout: 10_000 });
 	await expect(bobBox).toBeDisabled();
 	await bob.getByText('Keep it secret for now').click({ force: true });
 	await expect(bobBox).toBeChecked();
-	await expect(bob.getByText('Hidden under:')).toBeVisible();
+	await expect(bob.getByText('Hide the rumor under', { exact: true })).toBeVisible();
+	await expect(bob.getByText('Hidden under:')).toHaveCount(0);
 });

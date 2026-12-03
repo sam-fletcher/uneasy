@@ -36,7 +36,13 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 	track(g.gameID);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
+	// A draft is relayed live and kept nowhere (DECISIONS, "Saving live drafts for late
+	// watchers"), so the watcher must already be on the table when the preparer picks: a page
+	// that loads after her debounced draft went out shows no copy at all.
+	const bob = await g.ctx.bob.newPage();
 	await alice.goto(`/table/${g.gameID}`);
+	await bob.goto(`/table/${g.gameID}`);
+	await bob.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 	const bobMC = await mainCharacterName(g, g.ids.bob);
 	await pickCard(alice, bobMC);
@@ -44,8 +50,6 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 
 	// Bob is the target. During preparation his copy of alice's form is drawn with bob as the
 	// viewer, so "your" must follow the preparer (alice). The peer is bob's, so the words are "bob's".
-	const bob = await g.ctx.bob.newPage();
-	await bob.goto(`/table/${g.gameID}`);
 	await expect(bob.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({ timeout: 10_000 });
 	await expect(bob.getByText('is your main character')).toHaveCount(0);
 });
@@ -56,6 +60,9 @@ test('preparation: a main character picked as the target says whose it is, a cou
 	await runScene(g);
 	const { alice, carol } = { alice: await g.ctx.alice.newPage(), carol: await g.ctx.carol.newPage() };
 	await alice.goto(`/table/${g.gameID}`);
+	// Carol is on the table before alice picks: drafts are live-only (see the first test).
+	await carol.goto(`/table/${g.gameID}`);
+	await carol.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 
 	const bobMC = await mainCharacterName(g, g.ids.bob);
@@ -68,7 +75,6 @@ test('preparation: a main character picked as the target says whose it is, a cou
 
 	// Back to the main character; carol's copy of alice's form carries the same words.
 	await pickCard(alice, bobMC);
-	await carol.goto(`/table/${g.gameID}`);
 	await expect(carol.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({ timeout: 10_000 });
 });
 
