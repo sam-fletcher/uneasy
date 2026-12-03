@@ -201,10 +201,14 @@
 
 	// Scene setup, as a copy: the viewer isn't among the waitees the heading's who-line
 	// names (stepHeading.watching), so they see the focus player's form grey (app.css,
-	// [data-watching]). Only while setting a scene: other states' headings stay as they are.
+	// [data-watching]) and inert (copyGuard). Only while setting a scene: other states' headings stay as they are.
 	const sceneCopy = $derived(
 		rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer),
 	);
+	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
+	// alone sets the scene, on their own screen and on every copy of it. The form decides what the
+	// real viewer alone may do (read the draft, emit one, submit) from `readOnly`.
+	const sceneScreenPlayer = $derived(sceneCopy ? (heading?.copyOf ?? game.focus_player_id) : currentPlayerID);
 
 	// A lost main character, as a copy: the first player who owes a replacement choice has their own
 	// screen (their words, their peers, the button) and everyone else sees it grey and still. The
@@ -566,7 +570,7 @@
 						gameID={game.id}
 						{assets}
 						{players}
-						focusPlayerID={game.focus_player_id}
+						currentPlayerID={sceneScreenPlayer}
 						prompt={followOnPromptForRow(plans, game.current_row)}
 						onSceneStarted={onSceneRefresh}
 						readOnly={!isFocusPlayer}

@@ -57,7 +57,7 @@ function draw(over: Record<string, unknown> = {}): string {
 			gameID: 1,
 			assets,
 			players,
-			focusPlayerID: 1,
+			currentPlayerID: 1,
 			prompt: 'Set a scene.',
 			onSceneStarted: () => {},
 			...over,

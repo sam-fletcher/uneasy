@@ -45,7 +45,7 @@ function draw(over: Record<string, unknown> = {}): string {
 			gameID: 1,
 			assets,
 			players,
-			focusPlayerID: 1,
+			currentPlayerID: 1,
 			prompt: 'Set a scene of your character learning something new.',
 			onSceneStarted: () => {},
 			...over,
@@ -148,18 +148,28 @@ describe('as a watcher', () => {
 		expect(html).toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
 	});
 
-	it('has every control disabled, the fields and the chips and the cards alike', () => {
+	// Round 16: a copy is the focus player's own screen, drawn AS them. Its look and its
+	// inertness are MainEventView's switch and copyGuard, so no control is natively
+	// disabled for the watcher (the always-present card is locked on the focus player's
+	// own screen too).
+	it('has no control natively disabled: the fields, the chips and the cards are drawn as the focus player\'s own', () => {
 		const html = draw({ readOnly: true });
-		const inputs = tags(html, 'input');
-		expect(inputs).toHaveLength(2);
-		for (const input of inputs) expect(input).toContain('disabled');
+		for (const input of tags(html, 'input')) expect(input).not.toContain('disabled');
 		const chips = chipsIn(html);
 		expect(chips).toHaveLength(6);
-		for (const chip of chips) expect(chip).toContain('disabled');
-		// Every card's checkbox says it is not pressable.
+		for (const chip of chips) expect(chip).not.toContain('disabled');
 		const boxes = tags(html, 'span').filter((s) => s.includes('role="checkbox"'));
 		expect(boxes.length).toBeGreaterThan(0);
-		for (const box of boxes) expect(box).toContain('aria-disabled="true"');
+		// Only the always-present main character's box says it can't be pressed, as on the focus player's own screen.
+		expect(boxes.filter((b) => b.includes('aria-disabled="true"'))).toHaveLength(1);
+	});
+
+	it('reads its button from the draft it shows, as the focus player\'s own does from their picks', () => {
+		const ready = draft({ holding_id: 1, time_elapsed: 'days' });
+		const copy = draw({ readOnly: true, draft: ready });
+		expect(copy).toMatch(/<button[^>]*class="action-btn primary"[^>]*>\s*Begin Scene/);
+		expect(copy).not.toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
+		expect(draw({ readOnly: true, draft: draft({ holding_id: 1 }) })).toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
 	});
 
 	it('sees the focus player\'s draft: the chip, the holding and the peer they picked', () => {
@@ -220,7 +230,7 @@ describe('the stylesheet', () => {
 	});
 
 	it('does not fade or restyle the form for a watcher', () => {
-		// A watcher's controls are disabled, and each draws its own disabled look.
+		// A watcher's copy is grey and inert through MainEventView's wrapper, not this file's styles.
 		expect(css).not.toContain('.readonly');
 		expect(css).not.toContain('opacity');
 		expect(SOURCE).not.toContain('class:readonly');

@@ -22,6 +22,17 @@
   order is the decision's: the act track, then the two explainers (both shut),
   then the token pools, then the step and its main button.
 
+  One screen for everyone (round 16, "Several players acting" in the private decisions
+  file): the player the game waits on sees their own live screen; every other player sees a
+  grey, inert copy of the FIRST waiting player's screen, drawn AS that player (their tokens, their
+  words, "you" included). `screenPlayerID` is the player the screen is drawn as: the viewer
+  on their own screen, the first waiting player on a copy. What stays the real viewer's:
+  the roster's "you", and a viewer's own out-of-turn reaction (below), drawn under the
+  copy. The server accepts an adjust or a pass from any non-spender with a token while a
+  spend is open, even one who already passed and even once the commit is ready (ADR-008
+  §4 ruling 5: "any adjustment clears all passes"), so a viewer the game isn't waiting on
+  may still react: that is "an optional move of your own" (round 16, R16OwnMove).
+
   Looks (the redesign): nothing is framed. The acts, the token pools and each
   step are set apart by small labels and gaps, and only what a player can press has
   an outline. The options and the titles are choices, so they are chips (the
@@ -38,14 +49,14 @@
 	import '$lib/components/shared/subHeading.css';
 	import '$lib/components/shared/marginaliaTile.css';
 	import '../plans/planPanel.css';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
 		getShakeUp, shakeUpSpend, shakeUpAdjust, shakeUpCommit, shakeUpPass,
 	} from '$lib/api';
 	import type {
 		Game, Player, Asset, AssetType, Ranking, DiceRoll, DiceRollDie, RollParticipant,
 		ShakeUpOptionInfo, ShakeUpSpend, ShakeUpAdjustmentRow, ShakeUpPassRow, ShakeUpTokensRow,
-		ClaimableTitle,
+		ClaimableTitle, ShakeUpSnapshot,
 	} from '$lib/api';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import CrownGlyph from '../CrownGlyph.svelte';
@@ -56,6 +67,8 @@
 	import { isBlankAsset } from '$lib/assetRisk';
 	import { playerColor, playerColorByID } from '$lib/playerColor';
 	import { shakeUpWaitingOn, type WaitingOnState } from '$lib/waitingOn';
+	import { stepHeading } from '$lib/stepHeading';
+	import { copyGuard } from '$lib/copyGuard';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
@@ -75,11 +88,15 @@
 		activeRollDice: DiceRollDie[];
 		activeRollParticipants: RollParticipant[];
 		waitingOn: WaitingOnState;
+		/** A snapshot to draw from at once, as if refresh() had already returned it. The table never
+		 *  passes one (it fetches on mount); it lets a test render each step on the server, where
+		 *  onMount doesn't run. */
+		snapshot?: ShakeUpSnapshot;
 	}
 	let {
 		gameID, game, players, assets, rankings, currentPlayerID,
 		activeRoll = $bindable(), activeRollDice = $bindable(), activeRollParticipants = $bindable(),
-		waitingOn = $bindable(),
+		waitingOn = $bindable(), snapshot,
 	}: Props = $props();
 
 	let tokens = $state<ShakeUpTokensRow[]>([]);
@@ -101,6 +118,9 @@
 	let loadError = $state('');
 	let actionError = $state('');
 	let busy = $state(false);
+	// False until the first snapshot arrives (fetched or passed in): before that, "nobody has
+	// a token" would be a guess drawn from empty state.
+	let loaded = $state(false);
 
 	// Local, ephemeral: the reason shown when a tap on the (aria-disabled, not
 	// dead) reduce-cost button is blocked by the floor guard — Make Demands
@@ -108,16 +128,21 @@
 	// so a stale reason doesn't linger onto a different spend.
 	let reduceBlockedReason = $state('');
 
+	function apply(data: ShakeUpSnapshot) {
+		loaded = true;
+		tokens = data.tokens;
+		options = data.options ?? [];
+		claimableTitles = data.claimable_titles ?? [];
+		openSpend = data.open_spend ?? null;
+		currentActor = data.current_actor ?? null;
+		currentRollerID = data.current_roller_id ?? null;
+		reduceBlockedReason = '';
+	}
+	untrack(() => { if (snapshot) apply(snapshot); });
+
 	async function refresh() {
 		try {
-			const data = await getShakeUp(gameID);
-			tokens = data.tokens;
-			options = data.options ?? [];
-			claimableTitles = data.claimable_titles ?? [];
-			openSpend = data.open_spend ?? null;
-			currentActor = data.current_actor ?? null;
-			currentRollerID = data.current_roller_id ?? null;
-			reduceBlockedReason = '';
+			apply(await getShakeUp(gameID));
 			// Cleared on success, not on entry, so a failed refresh leaves the
 			// last message up rather than blanking it mid-flight.
 			loadError = '';
@@ -144,11 +169,41 @@
 		]) window.removeEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 
-	const myTokens = $derived(
-		tokens.find(t => t.id === currentPlayerID)?.shake_up_tokens ?? 0
+	// ── Waiting-on derivation ────────────────────────────────────────────────
+	// Both steps are strictly sequential turn order, so the pure function
+	// (lib/waitingOn.ts) always names exactly one party (or, mid-reaction-
+	// window, the set of pending reactors) — see its vitest coverage.
+	const computedWaitingOn = $derived(shakeUpWaitingOn({
+		step: game.shake_up_step,
+		currentRollerID,
+		openSpend: openSpend ? {
+			spend: { player_id: openSpend.spend.player_id },
+			pendingReactorIDs: openSpend.pending_reactor_ids,
+			commitReady: openSpend.commit_ready,
+		} : null,
+		currentActor,
+	}));
+	$effect(() => { waitingOn = computedWaitingOn; });
+	// The clock in the token pools marks whoever the game is waiting on, from the
+	// same derivation as the player row's clocks, so the two can't disagree.
+	const waitingPlayerIDs = $derived(
+		new Set(computedWaitingOn.waitees.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])))
 	);
-	// Whose turn it is to announce a spend (reverse-rank order, server-driven).
-	const isMyTurn = $derived(currentActor != null && currentActor === currentPlayerID);
+
+	// Whose screen this is. The game waits on one step at a time (computedWaitingOn, below):
+	// a viewer it waits on sees their own live screen; any other viewer sees a copy of the first
+	// waiting player's, drawn AS them (round 16). `currentPlayerID` is only the real viewer from
+	// here on: the "you" in the roster, a viewer's own reaction, and the roll panel's belt.
+	const heading = $derived(stepHeading(computedWaitingOn, currentPlayerID, players));
+	const copyOf = $derived(heading?.watching ? heading.copyOf : null);
+	const copy = $derived(copyOf != null);
+	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
+
+	// The screen player's tokens: a copy shows THEIR count and what they could do with it. A
+	// viewer's own tokens appear only in their own reaction under the copy.
+	const screenTokens = $derived(tokens.find(t => t.id === screenPlayerID)?.shake_up_tokens ?? 0);
+	// Whose turn it is to announce a spend (reverse-rank order, server-driven): the screen player's?
+	const isScreenTurn = $derived(currentActor != null && currentActor === screenPlayerID);
 
 	// ── Act tracker ──────────────────────────────────────────────────────────
 	const CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
@@ -248,7 +303,7 @@
 			: assets.filter(a =>
 				a.asset_type === targetAssetType &&
 				!a.is_destroyed &&
-				(!isTakeOption || a.owner_id !== currentPlayerID))
+				(!isTakeOption || a.owner_id !== screenPlayerID))
 	);
 	function selectTargetAsset(id: number | null) {
 		pickedAssetID = id ?? '';
@@ -258,7 +313,7 @@
 	// My own peers with a free marginalia slot (positions 1–4; torn marginalia
 	// still occupy their slot) — the only valid recipients of a new title.
 	const titleablePeers = $derived(
-		assets.filter(a => a.owner_id === currentPlayerID && a.asset_type === 'peer'
+		assets.filter(a => a.owner_id === screenPlayerID && a.asset_type === 'peer'
 			&& !a.is_destroyed && a.marginalia.length < 4)
 	);
 	// Intact (un-torn) marginalia on the chosen asset — the breakable choices.
@@ -284,7 +339,8 @@
 	);
 
 	async function announce() {
-		if (!announceReady || busy) return;
+		// A copy announces nothing, whatever it shows (the belt over copyGuard).
+		if (copy || !announceReady || busy) return;
 		busy = true; actionError = '';
 		try {
 			const body: {
@@ -357,7 +413,8 @@
 	// (extra > 0); the plain no-intent form is only valid when extra === 0,
 	// where the spend auto-commits regardless of what's passed.
 	async function commit(intent?: 'pay' | 'abandon') {
-		if (!openSpend || busy) return;
+		// Only the spender commits; a copy of their screen never does (the belt over copyGuard).
+		if (copy || !openSpend || busy) return;
 		busy = true; actionError = '';
 		try {
 			await shakeUpCommit(gameID, openSpend.spend.id, intent);
@@ -368,7 +425,7 @@
 		}
 	}
 
-	const isMySpend = $derived(openSpend?.spend.player_id === currentPlayerID);
+	const isScreenSpend = $derived(openSpend != null && openSpend.spend.player_id === screenPlayerID);
 	const adjustmentTotal = $derived(
 		(openSpend?.adjustments ?? []).reduce((sum, a) => sum + a.adjustment, 0)
 	);
@@ -379,10 +436,20 @@
 	// extra = final cost owed beyond the base — always ≥ 0 given the floor
 	// guard, since base_cost is always 1.
 	const extra = $derived(openSpend ? Math.max(runningCost - openSpend.spend.base_cost, 0) : 0);
-	const affordable = $derived(myTokens >= extra);
+	const affordable = $derived(screenTokens >= extra);
 	const commitReady = $derived(openSpend?.commit_ready ?? true);
-	const myPassed = $derived(
-		currentPlayerID != null && (openSpend?.passes ?? []).some(p => p.player_id === currentPlayerID)
+	const passedBy = (id: number | null) =>
+		id != null && (openSpend?.passes ?? []).some(p => p.player_id === id);
+	const screenPassed = $derived(passedBy(screenPlayerID));
+
+	// A viewer's own reaction, under the copy (round 16, R16OwnMove): the server accepts an
+	// adjust or a pass from any non-spender holding a token while the spend is open, whether
+	// or not the game waits on them (ADR-008 §4, ruling 5). Drawn only inside a copy, and only
+	// while the server would accept it; a waitee's own screen has the reactions in place.
+	const viewerTokens = $derived(currentPlayerID == null ? 0 : tokensOf(currentPlayerID));
+	const viewerReacts = $derived(
+		copy && openSpend != null && currentPlayerID != null
+		&& openSpend.spend.player_id !== currentPlayerID && viewerTokens > 0
 	);
 	const spendOptionInfo = $derived.by(() => {
 		const spend = openSpend;
@@ -399,28 +466,42 @@
 		if (!spend || spend.spend.target_asset_id == null) return undefined;
 		return assets.find(a => a.id === spend.spend.target_asset_id);
 	});
-
-	// ── Waiting-on derivation ────────────────────────────────────────────────
-	// Both steps are strictly sequential turn order, so the pure function
-	// (lib/waitingOn.ts) always names exactly one party (or, mid-reaction-
-	// window, the set of pending reactors) — see its vitest coverage.
-	const computedWaitingOn = $derived(shakeUpWaitingOn({
-		step: game.shake_up_step,
-		currentRollerID,
-		openSpend: openSpend ? {
-			spend: { player_id: openSpend.spend.player_id },
-			pendingReactorIDs: openSpend.pending_reactor_ids,
-			commitReady: openSpend.commit_ready,
-		} : null,
-		currentActor,
-	}));
-	$effect(() => { waitingOn = computedWaitingOn; });
-	// The clock in the token pools marks whoever the game is waiting on, from the
-	// same derivation as the player row's clocks, so the two can't disagree.
-	const waitingPlayerIDs = $derived(
-		new Set(computedWaitingOn.waitees.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])))
-	);
 </script>
+
+<!-- The three ways to react. Each one acts the moment it is pressed, so they are buttons, not a
+     choice that waits for a second tap, and none is the main one. They are worded as the board
+     draws them (Raise, Lower, Let it stand); what a reaction costs the reactor is said once, in
+     the line above the spend, and again in each button's accessible name. The cost-floor button
+     greys out through aria-disabled (and stays pressable, to say why).
+
+     Drawn twice with the same markup: on the screen (live for the player the game waits on, and
+     as a copy of theirs for everyone else, `inert`) and as a viewer's own reaction under a copy.
+     An inert set has no handler and no busy state of the viewer's: it is somebody else's. -->
+{#snippet reactButtons(inert: boolean, passed: boolean)}
+	<div class="react-buttons">
+		<button class="action-btn secondary" disabled={!inert && busy} aria-label="Raise the cost by 1, costs you 1 token" onclick={inert ? undefined : () => adjust(1)}>Raise</button>
+		<button
+			class="action-btn secondary"
+			disabled={!inert && busy}
+			aria-disabled={inert || atCostFloor}
+			aria-label="Lower the cost by 1, costs you 1 token"
+			title={atCostFloor ? "The cost can't go below 1 token" : undefined}
+			onclick={inert ? undefined : onReduceClick}
+		>Lower</button>
+		<!-- The label never changes, so the row keeps one height: once you have
+		     let it stand the button greys (nothing left to do) and its accessible
+		     name says so. A longer label ("You let it stand") wraps at 109px. -->
+		<button
+			class="action-btn secondary"
+			disabled={(!inert && busy) || passed}
+			aria-label={passed ? 'You let it stand' : undefined}
+			onclick={inert ? undefined : pass}
+		>Let it stand</button>
+	</div>
+	{#if !inert && reduceBlockedReason}
+		<Notice tone="warning" live>{reduceBlockedReason}</Notice>
+	{/if}
+{/snippet}
 
 <div class="shake-up">
 	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
@@ -477,6 +558,10 @@
 		</TableRoster>
 	</section>
 
+	<!-- The open step: the player's own live screen, or a grey inert copy of the first waiting
+	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The roster
+	     above and the rules disclosures are the same for everyone, so they stay outside it. -->
+	<div data-watching={copy} use:copyGuard={copy}>
 	{#if game.shake_up_step === 1}
 		<section class="step rolling-section">
 			<p class="muted-text">Each distinct die face earns one token.</p>
@@ -488,7 +573,8 @@
 					bind:participants={activeRollParticipants}
 					bankedDice={[]}
 					{assets}
-					{currentPlayerID}
+					currentPlayerID={screenPlayerID}
+					{copy}
 					{players}
 				/>
 			{:else}
@@ -508,9 +594,9 @@
 					<AssetCardSelectable
 						asset={spendTargetAsset}
 						ownerColor={playerColor(players.find(pl => pl.id === spendTargetAsset.owner_id))}
-						viewerID={currentPlayerID}
-						ownerLabel={spendTargetAsset.owner_id === currentPlayerID ? 'Your own' : undefined}
-						ownerNote={spendTargetAsset.owner_id === currentPlayerID ? undefined : ownedBy}
+						viewerID={screenPlayerID}
+						ownerLabel={spendTargetAsset.owner_id === screenPlayerID ? 'Your own' : undefined}
+						ownerNote={spendTargetAsset.owner_id === screenPlayerID ? undefined : ownedBy}
 					/>
 				{/if}
 				<p class="muted-text">
@@ -518,7 +604,7 @@
 					<!-- Each token a reactor spends moves the cost by one, and costs them that
 					     token (ADR-008 §1, the book's Shake-Up step 2): what a reaction costs bears
 					     on whether to make one, so it is said here, above the buttons. -->
-					{#if !isMySpend && myTokens > 0}
+					{#if !isScreenSpend && screenTokens > 0}
 						Each token of yours you spend raises or lowers it by one: raise it to make <PlayerName {players} id={openSpend.spend.player_id} /> pay more, lower it to help, or let it stand.
 					{/if}
 				</p>
@@ -533,7 +619,7 @@
 					</ul>
 				{/if}
 
-				{#if isMySpend}
+				{#if isScreenSpend}
 					{#if !commitReady}
 						<!-- Nothing to say: who the table is waiting on is the who-line's. -->
 					{:else if extra === 0}
@@ -564,7 +650,7 @@
 						     with no say in it, so the loss (danger) tone. -->
 						<Notice tone="danger">
 							The cost was raised to {runningCost}, {extra} more than you committed to — you only
-							have {myTokens} token{myTokens === 1 ? '' : 's'} left, so you can't afford it. The
+							have {screenTokens} token{screenTokens === 1 ? '' : 's'} left, so you can't afford it. The
 							spend must be abandoned; the tokens already spent are gone either way.
 						</Notice>
 						<div class="adjust-buttons">
@@ -573,42 +659,13 @@
 							</button>
 						</div>
 					{/if}
-				{:else if myTokens > 0}
-					<!-- Three ways to react. Each one acts the moment it is pressed, so
-					     they are buttons, not a choice that waits for a second tap, and
-					     none is the main one. They are worded as the board draws them
-					     (Raise, Lower, Let it stand); what a reaction costs the reactor is
-					     said once, in the line above, and again in each button's accessible
-					     name. The cost-floor button greys out through aria-disabled (and
-					     stays pressable, to say why). -->
-					<div class="react-buttons">
-						<button class="action-btn secondary" disabled={busy} aria-label="Raise the cost by 1, costs you 1 token" onclick={() => adjust(1)}>Raise</button>
-						<button
-							class="action-btn secondary"
-							disabled={busy}
-							aria-disabled={atCostFloor}
-							aria-label="Lower the cost by 1, costs you 1 token"
-							title={atCostFloor ? "The cost can't go below 1 token" : undefined}
-							onclick={onReduceClick}
-						>Lower</button>
-						<!-- The label never changes, so the row keeps one height: once you have
-						     let it stand the button greys (nothing left to do) and its accessible
-						     name says so. A longer label ("You let it stand") wraps at 109px. -->
-						<button
-							class="action-btn secondary"
-							disabled={busy || myPassed}
-							aria-label={myPassed ? 'You let it stand' : undefined}
-							onclick={pass}
-						>Let it stand</button>
-					</div>
-					{#if reduceBlockedReason}
-						<Notice tone="warning" live>{reduceBlockedReason}</Notice>
-					{/if}
+				{:else if screenTokens > 0}
+					{@render reactButtons(copy, screenPassed)}
 				{:else}
 					<p class="muted-text">You have no tokens left to react with.</p>
 				{/if}
 			</section>
-		{:else if isMyTurn}
+		{:else if isScreenTurn}
 			<section class="step">
 				<div class="announce-form">
 					<p class="muted-text">
@@ -632,11 +689,11 @@
 					</div>
 					{#if pickedOptionInfo?.NeedsAsset}
 						<CardPicker
-							viewerID={currentPlayerID}
+							viewerID={screenPlayerID}
 							label="Target asset"
 							items={targetableAssets}
 							{players}
-							ownerLabel={(a) => a.owner_id === currentPlayerID ? 'Your own' : undefined}
+							ownerLabel={(a) => a.owner_id === screenPlayerID ? 'Your own' : undefined}
 							showOwner
 							selected={pickedAssetID === '' ? null : pickedAssetID}
 							onSelect={selectTargetAsset}
@@ -697,7 +754,7 @@
 											<AssetCardSelectable
 												asset={a}
 												ownerColor={playerColor(players.find(pl => pl.id === a.owner_id))}
-												viewerID={currentPlayerID}
+												viewerID={screenPlayerID}
 												selectable
 												selected={pickedAssetID === a.id}
 												onToggle={() => (pickedAssetID = pickedAssetID === a.id ? '' : a.id)}
@@ -722,19 +779,37 @@
 					</button>
 				</div>
 			</section>
-		{:else if myTokens > 0}
-			<!-- Whose turn it is is the who-line's; the rule behind the order is not. -->
-			<p class="muted-text">Players take turns in reverse rank, lowest-ranked first.</p>
 		{:else}
-			<p class="muted-text">You have no tokens. The category advances when everyone is at zero.</p>
+			<!-- Nobody holds a token to announce with, so there is no one's screen to copy: the
+			     step is between acts and the server is moving the table on. -->
+			{#if loaded && tokens.every(t => t.shake_up_tokens === 0)}
+				<p class="muted-text">Nobody has a token left. The category advances once everyone is at zero.</p>
+			{:else}
+				<p class="muted-text">Waiting for the next move…</p>
+			{/if}
 		{/if}
-
-		<!-- Below whichever spend branch is showing, so announce / adjust /
-		     pass / commit all report next to the control that failed. -->
-		{#if actionError}<ErrorText message={actionError} />{/if}
 	{:else}
 		<p class="muted-text">Shake-Up state unavailable.</p>
 	{/if}
+	</div>
+
+	<!-- A viewer's own reaction, BELOW the copy under its own sub-heading, live and in normal colours
+	     (round 16, R16OwnMove; data-watching='off', as Host Festivity's earned makes). Only inside a
+	     copy, and only while the server would accept it (`viewerReacts`). It is the viewer's own: their
+	     tokens, their buttons, not the copied player's. -->
+	{#if viewerReacts}
+		<div data-watching="off" class="own-moves">
+			<h3 class="sub-heading">Your move</h3>
+			<!-- ADR-008 §1, the book's Shake-Up step 2: a reaction burns one of YOUR tokens and moves
+			     the cost by one. -->
+			<p class="muted-text">Each token of yours you spend raises or lowers the cost by one. Letting it stand costs nothing.</p>
+			{@render reactButtons(false, passedBy(currentPlayerID))}
+		</div>
+	{/if}
+
+	<!-- Below whichever spend branch is showing, so announce / adjust / pass / commit all report
+	     next to the control that failed. The viewer's own, so outside the copy. -->
+	{#if actionError}<ErrorText message={actionError} />{/if}
 </div>
 
 <style>
@@ -909,6 +984,12 @@
 	/* Raise, Lower and Let it stand share the line, so the three read as the
 	   choice they are. */
 	.react-buttons { display: flex; gap: var(--space-2); }
+	/* A viewer's own reaction under the copy: a step's own spacing, as the open step above it. */
+	.own-moves {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
 	/* .action-btn aligns itself to the start, which would let a button that wraps
 	   (a narrow phone) differ in height from its neighbours; here they stretch. */
 	.react-buttons .action-btn {

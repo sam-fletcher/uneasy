@@ -59,10 +59,8 @@ everyone who has to act, and nobody else. Everyone else sees a grey copy of
 the first waiting player's screen, in that player's words, "you" included,
 with their controls greyed (Round 16). It's mechanical, so look at a copy
 only for what it draws from the real viewer (their own part below the copy,
-hidden information). Preparation and the Refresh row are drawn through
-`copyContext` too, so the same holds there. Scene setup and the Shake-Up
-aren't yet (`next/scene-setup-and-shake-up-copies.md`), so look at a
-watcher's view there.
+hidden information). Every phase's copy is mechanical: plan resolution,
+preparation, the Refresh row, scene setup and the Shake-Up.
 
 `--click <text>` is for client-only UI state (opening an overlay). Anything
 the server records must be driven over the API, because every shot.mjs run

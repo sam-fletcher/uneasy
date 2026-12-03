@@ -66,7 +66,8 @@ export interface ShakeUpPassRow {
 	created_at: string;
 }
 
-export function getShakeUp(gameID: string | number): Promise<{
+/** What GET /tables/{id}/shake-up returns. */
+export type ShakeUpSnapshot = {
 	phase: string;
 	shake_up_category: ShakeUpCategory | null;
 	shake_up_step: number | null;
@@ -94,7 +95,9 @@ export function getShakeUp(gameID: string | number): Promise<{
 	// The open shake-up roll's id, if any — full roll state (dice,
 	// participants) comes from getActiveRollForGame / getRoll.
 	open_roll_id?: number;
-}> {
+};
+
+export function getShakeUp(gameID: string | number): Promise<ShakeUpSnapshot> {
 	return apiFetch(`/tables/${gameID}/shake-up`);
 }
 

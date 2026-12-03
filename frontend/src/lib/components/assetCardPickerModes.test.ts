@@ -122,7 +122,7 @@ describe('the scene setup\'s Where picker', () => {
 				gameID: 1,
 				assets,
 				players,
-				focusPlayerID: 1,
+				currentPlayerID: 1,
 				prompt: 'Set a scene.',
 				onSceneStarted: () => {},
 			} as never,

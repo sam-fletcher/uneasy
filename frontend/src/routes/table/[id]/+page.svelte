@@ -1205,7 +1205,9 @@
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
 					{#if game.phase !== 'main_event' && phaseHeading}
-						<div class="phase-heading"><StepHeading heading={phaseHeading} /></div>
+						<!-- The Shake-Up's heading is part of its copy: grey with it for a viewer the game
+						     isn't waiting on (ShakeUpView draws the copy; it publishes the same waitingOn). -->
+						<div class="phase-heading"><div data-watching={game.phase === 'shake_up' && phaseHeading.watching}><StepHeading heading={phaseHeading} /></div></div>
 					{/if}
 				{/if}
 

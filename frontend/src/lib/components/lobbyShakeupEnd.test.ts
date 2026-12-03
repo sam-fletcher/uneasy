@@ -244,7 +244,7 @@ describe('ShakeUpView', () => {
 			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
 			return i;
 		};
-		for (const [out, step] of [[mid, 'You have no tokens'], [first, 'Each distinct die face']] as const) {
+		for (const [out, step] of [[mid, 'Waiting for the next move'], [first, 'Each distinct die face']] as const) {
 			const order = [
 				out.indexOf('class="act-tracker'),
 				out.indexOf('About the Shake-Up'),

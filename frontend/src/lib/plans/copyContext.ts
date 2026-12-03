@@ -24,7 +24,9 @@ export function copyContext(ctx: PlanContext, copyOf: number | null): PlanContex
  *     says the viewer is watching).
  *   - Preparation and the Refresh row: the focus player, who alone prepares. Every viewer but them
  *     sees their form, so no prep form needs a watcher branch of its own for "who is this about".
- *  Scene setup is not drawn through here (SceneSetupForm, MainEventView). */
+ *  Scene setup and the Shake-Up have no PlanContext, so they apply the same rule by hand: scene setup
+ *  draws its form AS the focus player (MainEventView's `sceneScreenPlayer`), and the Shake-Up draws
+ *  AS the first waiting player (ShakeUpView's `screenPlayerID`). */
 export function screenCopyOf(o: {
 	resolving: boolean;
 	heading: { watching: boolean; copyOf: number | null } | null;

@@ -89,9 +89,12 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
 
   await expect(tableTitle(spender)).toContainText('Shake-Up');
   await expectHeading(spender, 'Your move. Spend a token');
-  // A reactor with tokens is told the turn order in rank words: lowest-ranked first (the server
-  // walks rank 5 down to rank 1, ShakeUpTurnOrder).
-  await expect(reactA.getByText('Players take turns in reverse rank, lowest-ranked first.')).toBeVisible();
+  // A reactor sees the spender's own screen, grey (round 16: one screen for everyone): the same
+  // form, in the spender's words, with its options and its Announce button greyed out and inert.
+  const copyOfAnnounce = reactA.locator('[data-watching="true"] .announce-form');
+  await expect(copyOfAnnounce.getByText('Pick one option. It costs one token.')).toBeVisible();
+  await expect(copyOfAnnounce.getByRole('button', { name: /^Take a peer asset/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(copyOfAnnounce.getByRole('button', { name: /^Announce/ })).toBeDisabled();
   // What a reaction costs is said above the choice, and each token moves the cost by one (not a cap of one).
   await expect(spender.getByText(
     'Pick one option. It costs one token. Others may spend tokens of their own before you commit, each raising or lowering the cost by one.',
@@ -163,7 +166,9 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
   await expect(spender.locator('.adjustment-history')).toContainText('raised the cost by 1');
   // The row keeps one height, with three equal buttons, before and after a reactor lets it stand
   // ("You let it stand" used to wrap and grow the row).
-  const reactRow = reactB.locator('.react-buttons');
+  // (After B lets it stand the game still waits on A, so B's screen is a copy of A's with B's own
+  // reaction under it: the last row is B's own both before and after.)
+  const reactRow = reactB.locator('.react-buttons').last();
   const heights = async () => reactRow.getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   const before = await heights();
   expect(new Set(before).size, 'three buttons of one height').toBe(1);
