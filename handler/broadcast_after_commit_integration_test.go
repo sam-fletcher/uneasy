@@ -1,0 +1,390 @@
+//go:build integration
+
+package handler
+
+// broadcast_after_commit_integration_test.go — a transaction's events go out after its
+// commit (tx.go). Each route below runs its effects (a tear, a destruction, a secret
+// grant, a transfer, a new asset, a log post) inside one transaction. Forced to fail
+// after every effect has run, it must announce nothing and leave the board as it was;
+// run for real, it must announce each event exactly once, in the order it always did.
+//
+// The orders in `want` were recorded from main before the change (BROADCAST_BASELINE=1
+// prints them instead of checking), so a reordering is a failure here, not a surprise
+// in a client.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	dbgen "uneasy/db/gen"
+	"uneasy/game"
+	"uneasy/model"
+)
+
+var errForcedRollback = errors.New("forced rollback after the route's effects")
+
+// eventTypes is the event type of each frame, minus the hub's own heartbeat and
+// presence frames.
+func eventTypes(t *testing.T, frames []string) []string {
+	t.Helper()
+	var out []string
+	for _, f := range frames {
+		var msg struct {
+			Type string `json:"type"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventHeartbeat || strings.HasPrefix(msg.Type, "presence") {
+			continue
+		}
+		out = append(out, msg.Type)
+	}
+	return out
+}
+
+// heldRoute is one request whose transaction runs effects, and how to tell that a
+// rolled-back attempt left the board alone.
+type heldRoute struct {
+	idx       int
+	path      string
+	body      any
+	okCode    int
+	unchanged func(t *testing.T)
+}
+
+type heldRouteCase struct {
+	name    string
+	players int
+	setup   func(t *testing.T, h *planLifecycle) heldRoute
+	want    []string
+}
+
+func runHeldRouteCase(t *testing.T, c heldRouteCase) {
+	h := newPlanLifecycle(t, c.players)
+	r := c.setup(t, h)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[0])
+	since := func(mark int) []string { return eventTypes(t, frames())[mark:] }
+
+	baseline := os.Getenv("BROADCAST_BASELINE") != ""
+	if !baseline {
+		mark := len(eventTypes(t, frames()))
+		var hits atomic.Int32
+		fail := func() error { hits.Add(1); return errForcedRollback }
+		failTxAfterCallback.Store(&fail)
+		code, body := h.post(r.idx, r.path, r.body)
+		failTxAfterCallback.Store(nil)
+		require.NotEqualf(t, r.okCode, code, "the forced rollback must fail the request: %v", body)
+		require.Equal(t, int32(1), hits.Load(),
+			"the request must fail at the forced rollback, after its one transaction's effects, and nowhere else")
+		require.Empty(t, since(mark), "a rolled-back request announced its effects")
+		r.unchanged(t)
+	}
+
+	mark := len(eventTypes(t, frames()))
+	code, body := h.post(r.idx, r.path, r.body)
+	require.Equalf(t, r.okCode, code, "the real request: %v", body)
+	got := since(mark)
+	if baseline {
+		t.Logf("BASELINE %s: %q", c.name, got)
+		return
+	}
+	require.Equal(t, c.want, got, "each event once, in the order it was always sent")
+}
+
+func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
+	ctx := context.Background()
+	marginaliaTorn := func(t *testing.T, h *planLifecycle, id int64) bool {
+		m, err := h.q.GetMarginaliaByID(ctx, id)
+		require.NoError(t, err)
+		return m.IsTorn
+	}
+	cases := []heldRouteCase{
+		{
+			// The Make War join: a break that destroys the joiner's only note on an asset
+			// whose secret the tear reveals, so the tear, the grant and the destruction
+			// are all inside the transaction.
+			name: "make_war join-war", players: 5,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+				outIdx := (prepIdx + 2) % len(h.tg.Players)
+				asset, marg := h.seedPeerWithMarginalia(outIdx, "Keeper of secrets")
+				h.seedSecret(asset, enemyIdx, "The vault is empty.")
+				h.jumpToRow(warRow + 1)
+				war, err := h.q.GetWarByOriginPlan(ctx, planID)
+				require.NoError(t, err)
+				return heldRoute{
+					idx: outIdx, path: warRoute(planID, "join-war"), okCode: http.StatusOK,
+					body: joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)),
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, marg), "the rolled-back tear stands")
+						_, err := h.q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{
+							WarID: war.ID, PlayerID: h.tg.Players[outIdx].ID,
+						})
+						require.Error(t, err, "the rolled-back joiner is in the war")
+					},
+				}
+			},
+		},
+		{
+			name: "make_war pay-battle-cost", players: 5,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+				_, marg := h.seedPeerWithMarginalia(prepIdx, "Frontline asset")
+				h.jumpToRow(warRow + 1)
+				return heldRoute{
+					idx: prepIdx, path: warRoute(planID, "pay-battle-cost"), okCode: http.StatusOK,
+					body: map[string]any{
+						"opponent_id": h.tg.Players[enemyIdx].ID, "choice": "break_asset", "marginalia_id": marg,
+					},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, marg), "the rolled-back payment's tear stands")
+					},
+				}
+			},
+		},
+		{
+			// The second Things We Share pick applies both: a break that destroys the
+			// partner's meeting peer, and a gift taken from the preparer.
+			name: "clandestinely_liaise share-choice", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				m := clDriveToThingsWeShare(t, h)
+				gift, err := h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
+					GameID: h.tg.Game.ID, OwnerID: h.tg.Players[0].ID,
+					CreatorID: h.tg.Players[0].ID, AssetType: model.AssetArtifact, Name: "preparer's trinket",
+				})
+				require.NoError(t, err)
+				path := clPath(m.plan.ID, "share-choice")
+				code, body := h.post(0, path, map[string]any{
+					"choice": "break_peer", "target_asset_id": m.partnerPeerID, "target_marginalia_id": m.partnerMargID,
+				})
+				require.Equalf(t, http.StatusOK, code, "first pick: %v", body)
+				return heldRoute{
+					idx: 1, path: path, okCode: http.StatusOK,
+					body: map[string]any{"choice": "take_gift", "target_asset_id": gift.ID},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, m.partnerMargID), "the rolled-back break stands")
+						g, err := h.q.GetAssetByID(ctx, gift.ID)
+						require.NoError(t, err)
+						require.Equal(t, h.tg.Players[0].ID, g.OwnerID, "the rolled-back gift moved")
+					},
+				}
+			},
+		},
+		{
+			// The second face finishes the liaison: the reveal completes, a follow-up
+			// meeting is scheduled, the plan resolves.
+			name: "clandestinely_liaise redelay-reveal", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				m, _ := clDriveToRedelay(t, h)
+				path := clPath(m.plan.ID, "redelay-reveal")
+				code, body := h.post(0, path, map[string]any{"face": 2})
+				require.Equalf(t, http.StatusOK, code, "first face: %v", body)
+				return heldRoute{
+					idx: 1, path: path, okCode: http.StatusOK, body: map[string]any{"face": 1},
+					unchanged: func(t *testing.T) {
+						p, err := h.q.GetPlanByID(ctx, m.plan.ID)
+						require.NoError(t, err)
+						require.Equal(t, model.PlanResolving, p.Status, "the rolled-back liaison resolved")
+					},
+				}
+			},
+		},
+		{
+			// The last face of a delay reveal (the generic reveal route): the reveal
+			// closes in the transaction, and the plan is placed after it.
+			name: "reveals submit (delay face)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				preparerPeer, _ := h.seedPeerWithMarginalia(0, "preparer's confidant")
+				partnerPeer, _ := h.seedPeerWithMarginalia(1, "partner's confidant")
+				partnerID := h.tg.Players[1].ID
+				notes := "a meeting under the bridge"
+				plan := h.prepare(PreparePlanRequest{
+					PlanType: model.PlanClandestinelyLiaise, TargetPlayerID: &partnerID,
+					PreparerPeerID: &preparerPeer, PartnerPeerID: &partnerPeer, PreparationNotes: &notes,
+				})
+				rd := loadResolutionData(plan.ResolutionData)
+				ld := rd.EnsureLiaise()
+				require.NotNil(t, ld.DelayRevealID)
+				revealID := *ld.DelayRevealID
+				clSubmitReveal(t, h, revealID, 0, 2)
+				return heldRoute{
+					idx: 1, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
+					okCode: http.StatusOK, body: map[string]any{"face": 2},
+					unchanged: func(t *testing.T) {
+						rev, err := h.q.GetSimultaneousReveal(ctx, revealID)
+						require.NoError(t, err)
+						require.False(t, rev.IsComplete, "the rolled-back reveal closed")
+					},
+				}
+			},
+		},
+		{
+			// broken_journey brings the peer in (asset.created and its post) and tears
+			// the journey's mark, all in the transaction.
+			name: "make_introductions introductions-mar broken_journey", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, preparerIdx, drafts := miToMar(t, h, 1)
+				return heldRoute{
+					idx: preparerIdx, path: clPath(planID, "introductions-mar"), okCode: http.StatusOK,
+					body: map[string]any{
+						"draft_id": drafts[0].ID, "outcome": "broken_journey",
+						"text": "a weary traveller", "journey_text": "limped in, half-starved",
+					},
+					unchanged: func(t *testing.T) {
+						require.Nil(t, miAssetNamed(t, h, drafts[0].Name), "the rolled-back peer arrived")
+					},
+				}
+			},
+		},
+		{
+			name: "make_introductions introductions-arrival", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				preparerIdx := h.focusPlayerIdx()
+				notes := "introductions"
+				plan := h.prepare(PreparePlanRequest{
+					PlanType: model.PlanMakeIntroductions, PeerCount: 1, PreparationNotes: &notes,
+				})
+				require.NotNil(t, plan.RowNumber)
+				h.jumpToRow(*plan.RowNumber)
+				require.Nil(t, h.resolve(plan.ID))
+				code, body := h.post(preparerIdx, clPath(plan.ID, "create-peer"), map[string]any{"name": "Nameless Hopeful"})
+				require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
+				code, body = h.post(preparerIdx, clPath(plan.ID, "finalize-peers"), nil)
+				require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
+				rollMap, _ := body["roll"].(map[string]any)
+				require.NotNil(t, rollMap)
+				h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
+				drafts := miDraftsOf(t, h, plan.ID)
+				return heldRoute{
+					idx: preparerIdx, path: clPath(plan.ID, "introductions-arrival"), okCode: http.StatusCreated,
+					body: map[string]any{"draft_id": drafts[0].ID, "name": drafts[0].Name, "marginalia": "at last, described"},
+					unchanged: func(t *testing.T) {
+						require.Nil(t, miAssetNamed(t, h, "Nameless Hopeful"), "the rolled-back peer arrived")
+					},
+				}
+			},
+		},
+		{
+			name: "make_introductions introductions-marginalia", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, preparerIdx, drafts := miToMar(t, h, 1)
+				otherIdx := (preparerIdx + 1) % len(h.tg.Players)
+				code, body := h.post(preparerIdx, clPath(planID, "introductions-mar"), map[string]any{
+					"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[otherIdx].ID,
+				})
+				require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
+				return heldRoute{
+					idx: otherIdx, path: clPath(planID, "introductions-marginalia"), okCode: http.StatusOK,
+					body: map[string]any{"draft_id": drafts[0].ID, "text": "a useful ally"},
+					unchanged: func(t *testing.T) {
+						require.Nil(t, miAssetNamed(t, h, drafts[0].Name), "the rolled-back peer arrived")
+					},
+				}
+			},
+		},
+	}
+	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
+	const (
+		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
+		post, rowState         = model.EventScenePostCreated, model.EventRowStateChanged
+	)
+	want := map[string][]string{
+		"make_war join-war": {torn, grant, destroyed, post, post, model.EventWarPlayerJoined, post, rowState},
+		"make_war pay-battle-cost": {torn, grant, destroyed, post, post, post,
+			model.EventWarBattleCostPaid, rowState},
+		"clandestinely_liaise share-choice": {torn, grant, destroyed, post, post, model.EventAssetTaken, grant, post,
+			model.EventLiaiseChoicesRevealed, model.EventLiaisePhaseChanged, rowState},
+		"clandestinely_liaise redelay-reveal": {model.EventRevealSubmitted, model.EventRevealComplete,
+			model.EventPlanPrepared, post, post, model.EventLiaisePhaseChanged, model.EventPlanResolved, post, post,
+			model.EventSceneEnded, rowState},
+		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
+			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
+		"make_introductions introductions-mar broken_journey": {model.EventAssetCreated, post, torn, grant, post,
+			model.EventPlanResolved, post, rowState, rowState},
+		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
+			rowState, rowState},
+		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
+			post, rowState, rowState},
+	}
+	for _, c := range cases {
+		c.want = want[c.name]
+		t.Run(c.name, func(t *testing.T) { runHeldRouteCase(t, c) })
+	}
+}
+
+// The mechanism on its own: effects that write and announce (a log post, an event),
+// then a later statement in the same transaction fails. Nothing reaches the table and
+// the post rolls back with the rest. Committed, the same effects arrive once, in order.
+func TestInTx_ALaterFailingStatementAnnouncesNothing(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	ctx := context.Background()
+	gameID := h.tg.Game.ID
+	frames := captureFrames(t, h.manager, gameID, h.tg.Players[0])
+	deps := &PlanDeps{Store: h.store, Manager: h.manager}
+	posts := func() int {
+		all, err := h.q.ListGamePosts(ctx, gameID)
+		require.NoError(t, err)
+		return len(all)
+	}
+	before := posts()
+	mark := len(eventTypes(t, frames()))
+
+	effects := func(tx *PlanDeps) {
+		EmitSystemPost(ctx, tx.Q, tx.Manager, gameID, "test.effect", model.SeverityDefault,
+			"Something happened.", nil, nil, nil, nil)
+		broadcastEvent(tx.Manager, gameID, model.EventAssetDestroyed, model.AssetIDPayload{AssetID: 1})
+	}
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		effects(tx)
+		// A later statement fails in Postgres: the transaction is aborted.
+		_, err := tx.Q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
+			GameID: gameID, Body: "anchored to a row that does not exist", RowNumber: new(int16(99)),
+		})
+		require.Error(t, err)
+		return err
+	})
+	require.Error(t, err)
+	require.Empty(t, eventTypes(t, frames())[mark:], "a rolled-back transaction announced its effects")
+	require.Equal(t, before, posts(), "the rolled-back post stands")
+
+	require.NoError(t, deps.InTx(ctx, func(tx *PlanDeps) error {
+		effects(tx)
+		return nil
+	}))
+	require.Equal(t,
+		[]string{model.EventScenePostCreated, model.EventAssetDestroyed},
+		eventTypes(t, frames())[mark:])
+	require.Equal(t, before+1, posts())
+}
+
+// An InTx opened inside another holds on the outer one's Manager: its own success
+// announces nothing until the outermost transaction commits.
+func TestInTx_NestedReleasesOnlyWithTheOutermostCommit(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	ctx := context.Background()
+	gameID := h.tg.Game.ID
+	frames := captureFrames(t, h.manager, gameID, h.tg.Players[0])
+	deps := &PlanDeps{Store: h.store, Manager: h.manager}
+	mark := len(eventTypes(t, frames()))
+
+	require.NoError(t, deps.InTx(ctx, func(tx *PlanDeps) error {
+		broadcastEvent(tx.Manager, gameID, model.EventMarginaliaTorn, nil)
+		require.NoError(t, tx.InTx(ctx, func(inner *PlanDeps) error {
+			broadcastEvent(inner.Manager, gameID, model.EventAssetDestroyed, nil)
+			return nil
+		}))
+		require.Empty(t, eventTypes(t, frames())[mark:], "the inner commit announced before the outer one")
+		return nil
+	}))
+	require.Equal(t,
+		[]string{model.EventMarginaliaTorn, model.EventAssetDestroyed},
+		eventTypes(t, frames())[mark:])
+}
