@@ -212,9 +212,9 @@
 		{ name: 'The Salt Road', asset_type: 'resource' },
 		[NOTES[0], { text: 'A third of it is owed already.', torn: true }, NOTES[2]],
 	);
-	const cardAtRisk = sampleAsset(5, { name: 'Wren’s Tower', asset_type: 'holding' }, [NOTES[0]]);
+	const cardAtRisk = sampleAsset(5, { name: 'Wren’s Tower', asset_type: 'holding', owner_id: 1 }, [NOTES[0]]);
 	const cardMarginalia = sampleAsset(6, { name: 'Lady Merrow' }, NOTES);
-	const cardOwn = sampleAsset(7, { name: 'Sister Agathe', secret_count: 2 }, [NOTES[0]]);
+	const cardOwn = sampleAsset(7, { name: 'Sister Agathe', secret_count: 2, owner_id: 1 }, [NOTES[0]]);
 	const cardDestroyed = sampleAsset(8, { name: 'Odo Vane', is_destroyed: true, is_leveraged: true }, [{ text: 'Gone to ground.', torn: true }]);
 	let cardPicked = $state(false);
 	let notePicked = $state<number | null>(null);
@@ -1104,11 +1104,12 @@
 					/>
 				</div>
 			</Cell>
-			<Cell label="Asset card · one note left and a slot free: the count and caret are red">
+			<Cell label="Asset card · yours, one note left and a slot free: the count and caret are red">
 				<div class="piece-col">
 					<AssetCardSelectable
 						asset={cardAtRisk}
 						ownerColor={playerColor({ token_color: null, seat_order: 1 })}
+						viewerID={cardAtRisk.owner_id}
 						defaultExpanded
 					/>
 				</div>
@@ -1140,6 +1141,7 @@
 					<AssetCardSelectable
 						asset={cardOwn}
 						ownerColor={playerColor({ token_color: null, seat_order: 1 })}
+						viewerID={cardOwn.owner_id}
 						showOwner={false}
 						knownSecretCount={1}
 						defaultExpanded
@@ -1151,13 +1153,13 @@
 					/>
 				</div>
 			</Cell>
-			<Cell label="Asset card · someone else's in the retinue: the red is off (atRiskMark), nothing to edit">
+			<Cell label="Asset card · someone else's, one note left: no red, since only its owner can act on the warning">
 				<div class="piece-col">
 					<AssetCardSelectable
 						asset={cardAtRisk}
 						ownerColor={playerColor({ token_color: null, seat_order: 2 })}
 						showOwner={false}
-						atRiskMark={false}
+						viewerID={2}
 						sectioned
 					/>
 				</div>
