@@ -68,6 +68,10 @@
 		/** The open step's heading ("Your move" over "Aid or interfere"). Null where
 		 *  the surrounding screen already says it (Shake-Up). */
 		heading?: StepHeadingData | null;
+		/** A watcher's copy of the roller's screen (the Shake-Up's roll, round 16): the panel is drawn AS
+		 *  `currentPlayerID`, the roller, and the caller's wrapper makes it grey and inert (copyGuard). This
+		 *  is the belt over that: a copy never sends a request. */
+		copy?: boolean;
 	}
 
 	let {
@@ -82,6 +86,7 @@
 		actorLeverageBlocked = false,
 		heldDecisions = [],
 		heading = null,
+		copy = false,
 	}: Props = $props();
 
 	// Per-viewer known-secret counts (undefined outside a provider → no eyes).
@@ -253,7 +258,7 @@
 		error = e instanceof Error ? e.message : 'Action failed.';
 	};
 	async function run(fn: () => Promise<unknown>) {
-		if (busy) return;
+		if (busy || copy) return;
 		busy = true; error = '';
 		try { await fn(); } catch (e) { setErr(e); } finally { busy = false; }
 	}
@@ -514,8 +519,9 @@
 		<!-- ── Stage: leverage ─────────────────────────────────────────────────── -->
 		{#if stage === 'leverage'}
 			{#if isShakeUp && !isActor}
-				<!-- Shake-up rolls are actor-only; a non-roller has nothing to do but
-				     watch the dice fill in. -->
+				<!-- Shake-up rolls are actor-only. A non-roller is drawn the roller's own screen
+				     (a copy, `copy`), so this line is only for a viewer the game isn't waiting on
+				     and has no roller to copy. -->
 				<p class="muted-text"><PlayerName {players} id={roll.actor_id} /> is rolling for {shakeUpCategoryLabel}…</p>
 			{:else}
 				{#if !isShakeUp && !myReady && heldDecisions.length === 0}
@@ -744,7 +750,9 @@
 		font-size: var(--text-label);
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: var(--color-accent);
+		/* Gold WORDS take the text token, so a watcher's copy greys them (app.css [data-watching]);
+		   --color-accent is for fills and borders and stays gold in a copy. */
+		color: var(--color-text-gold);
 	}
 	.section-note {
 		font-size: var(--text-small);
