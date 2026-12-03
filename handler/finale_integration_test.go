@@ -542,7 +542,7 @@ func TestFinaleRow13_PlansResolveBackToBackIntoTheShakeUp(t *testing.T) {
 // window, so it needs many tries to be hit, and one game cannot be advanced twice.
 func TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce(t *testing.T) {
 	ctx := context.Background()
-	const rounds, runs = 20, 4
+	const rounds, runs = 40, 6
 	for round := range rounds {
 		h := newPlanLifecycle(t, 3)
 		h.jumpToRow(publicRecordRowCount)
@@ -560,6 +560,13 @@ func TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce(t *testi
 		close(start)
 		wg.Wait()
 
+		// First, because it is the cause: a run that read the game after the winner's
+		// claim (row 14, phase still main_event) must not advance it again to 15.
+		game, err := h.q.GetGameByID(ctx, gameID)
+		require.NoError(t, err)
+		require.Equalf(t, int16(publicRecordRowCount+1), game.CurrentRow, "round %d: the row advanced once", round)
+		require.Equalf(t, model.PhaseShakeUp, game.Phase, "round %d", round)
+
 		complete := postsWithCode(t, h.q, gameID, "finale.row_complete")
 		require.Lenf(t, complete, 1, "round %d: the row-complete line is posted once", round)
 		require.NotNilf(t, complete[0].RowNumber, "round %d: and stays anchored to row 13", round)
@@ -573,10 +580,6 @@ func TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce(t *testi
 			require.Lessf(t, complete[0].ID, p.ID, "round %d: nor after the Shake-Up's boundary", round)
 		}
 
-		game, err := h.q.GetGameByID(ctx, gameID)
-		require.NoError(t, err)
-		require.Equal(t, model.PhaseShakeUp, game.Phase)
-		require.Equal(t, int16(publicRecordRowCount+1), game.CurrentRow, "the row advanced once")
 	}
 }
 

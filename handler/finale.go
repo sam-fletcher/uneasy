@@ -85,6 +85,17 @@ func finaleTerminalAdvance(
 			"game_id", gameID, "err", err)
 		return false
 	}
+	// Only row 13 of a finale game, still in the main event, is this function's to
+	// end. broadcastRowState decided "row complete" from a state it read earlier;
+	// by now a concurrent run may have claimed the advance (row 14) without yet
+	// flipping the phase to the Shake-Up (BeginShakeUp follows the claim). Read at
+	// that moment the game passes every check below, and its conditional advance
+	// 14 -> 15 would land: a second post (anchored to nothing), a row past the
+	// track, and the Shake-Up begun from row 15. True, not false: the row has
+	// moved, so the caller recomputes its state.
+	if !finaleRowNoScenes(&game) || game.Phase != model.PhaseMainEvent {
+		return true
+	}
 	if reason := rowAdvanceBlockReason(ctx, q, manager, &game); reason != "" {
 		return false
 	}
