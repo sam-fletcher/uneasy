@@ -2,7 +2,8 @@
   Make: the draft. The demander and the target plan's preparer alternate picking one of
   the four options, the higher power rank first. The player whose turn it is picks from
   option cards; everyone else sees that same screen as a copy (the panel is drawn as the
-  player the game waits on, so there is no board of its own for a watcher). Once all four
+  player the game waits on, so there is no board of its own for a watcher). All four cards
+  stay in place: a taken one is greyed, disabled, and says who holds it. Once all four
   are taken, who holds which.
 -->
 <script lang="ts">
@@ -24,6 +25,7 @@
 	} = $props();
 
 	const players = $derived(ctx.players);
+	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	let pickedOption = $state<DemandOption | null>(null);
@@ -46,7 +48,8 @@
 	<p class="choices-header">The draft</p>
 	<p class="choices-note">{scene.draftChoices.length} of 4 picked.</p>
 	<!-- No line per pick: finished steps sit above the open step's heading, never under it
-	     (owner ruling, 2026-11-30), and the cards below already say what is taken. -->
+	     (owner ruling, 2026-11-30). The four cards stay in place: a taken one is greyed and says
+	     who holds it, so the count above is a quick read beside them, not the only word on what is taken. -->
 
 	{#if !scene.draftComplete}
 		{#if scene.amNextPicker}
@@ -54,18 +57,32 @@
 				<p class="choices-note">None of what's left does anything against this plan — pick whichever.</p>
 			{/if}
 			<div class="option-list">
-				{#each scene.optionViews as v (v.option)}
+				{#each scene.draftCards as v (v.option)}
 					{@const opt = v.option}
 					{@const parts = optionParts(opt)}
 					{@const line = scene.optionLine(opt)}
 					{#snippet effect()}<SlotText text={line} {players} ids={scene.slotIDs} />{/snippet}
-					<OptionCard
-						title={parts.title}
-						description={line ? effect : undefined}
-						selected={pickedOption === opt}
-						aria-disabled={v.disabled}
-						onclick={() => { pickedOption = pickAfterTap(pickedOption, v); }}
-					/>
+					{#if v.takenBy != null}
+						<!-- Taken: someone else's pick, greyed (theirs) and not tappable. "you" is the
+						     screen's own player, so a watcher's copy reads as the picker's screen does. -->
+						{#snippet takenBy()}Taken by {#if v.takenBy === currentPlayerID}you{:else}<PlayerName {players} id={v.takenBy} label />{/if}{/snippet}
+						<OptionCard
+							title={parts.title}
+							description={line ? effect : undefined}
+							reason={takenBy}
+							selected
+							theirs
+							disabled
+						/>
+					{:else}
+						<OptionCard
+							title={parts.title}
+							description={line ? effect : undefined}
+							selected={pickedOption === opt}
+							aria-disabled={v.disabled}
+							onclick={() => { pickedOption = pickAfterTap(pickedOption, v); }}
+						/>
+					{/if}
 				{/each}
 			</div>
 			<button class="action-btn primary" onclick={submitDraftPick}

@@ -36,6 +36,11 @@ H.cleanupAfterEach();
 const card = (page: Page, label: string) => page.getByRole('button', { name: new RegExp(`^${label}`) });
 /** Any of the draft's four option cards (a player who is not picking sees them greyed out). */
 const draftCards = (page: Page) => page.getByRole('button', { name: /^(Control leverage|Keep or change target|Keep assets|Perform steps)/ });
+/** A draft option's card title, by option id. */
+const OPTION_LABEL = {
+	control_leverage: 'Control leverage', keep_or_change_target: 'Keep or change target',
+	keep_assets: 'Keep assets', perform_steps: 'Perform steps',
+} as const;
 
 test('attaching: bob picks alices pending plan, gives a motivation, and the demand lands right before it', async ({ browser }) => {
 	const f = await H.seedMD();
@@ -149,10 +154,12 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	await submit.click();
 
 	await expect.poll(async () => draftOf(f)).toEqual([[first, 'control_leverage']]);
-	// A watcher sees the next picker's own screen as a copy: the taken card is gone from it, as from
-	// the picker's own list (it is a finished step above the cards now).
-	await expect(draftCards(pages.carol)).toHaveCount(3);
-	await expect(pages.carol.getByText('Control leverage', { exact: false })).toHaveCount(0);
+	// The draft keeps all four cards (ruled 2026-12-02): the taken one stays where it is, greyed and
+	// disabled, saying who took it. The watcher's copy of the next picker's screen says the same, and
+	// the picker's own pick reads "Taken by you" on their screen.
+	await expect(draftCards(pages.carol)).toHaveCount(4);
+	await expect(card(pages.carol, 'Control leverage')).toBeDisabled();
+	await expect(card(pages.carol, 'Control leverage')).toContainText(`Taken by ${first}`);
 
 	// The second picker takes the other live option; now only duds remain.
 	await expectHeading(other, /^Your move(?: · also .+)?\. Draft pick$/);
@@ -648,8 +655,18 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 		await expect(draft(page).locator('.done-step')).toHaveCount(0);
 		await expect(draft(page)).not.toContainText(/ picked (Control leverage|Perform steps)/);
 	}
-	// A watcher sees the next picker's own screen: the options still on offer, the taken ones gone.
-	await expect(draft(pages.carol)).not.toContainText('Taken by');
+	// Every page keeps the four cards, the taken ones greyed and disabled, saying who took them (ruled
+	// 2026-12-02). The next picker is first, so each page is first's screen or a copy of it: first's pick
+	// reads "Taken by you" everywhere, and second's reads "Taken by <second>".
+	const mine = OPTION_LABEL[wants[first][0]];
+	const theirs = OPTION_LABEL[wants[second][0]];
+	for (const page of [pages[first], pages[second], pages.carol]) {
+		await expect(draftCards(page)).toHaveCount(4);
+		await expect(card(page, mine)).toBeDisabled();
+		await expect(card(page, mine)).toContainText('Taken by you');
+		await expect(card(page, theirs)).toBeDisabled();
+		await expect(card(page, theirs)).toContainText(`Taken by ${second}`);
+	}
 
 	// The same two drafters pick again, each their second option: four picks, the draft is complete
 	// (and the step moves on, so what is left to see is that no pick ever became a line).
