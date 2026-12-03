@@ -197,7 +197,6 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		r = r.WithContext(context.WithoutCancel(ctx))
 		ctx = r.Context()
-		res.after.run(ctx, deps)
 		if !res.finalized {
 			// This submitter drops out of await_delay_reveal's pending-submitters acting
 			// set.
@@ -247,7 +246,7 @@ type delayFaceResult struct {
 	finalized    bool
 	resultDelay  int16
 	entryResults []model.RevealEntryResult
-	after        afterCommit
+	after        afterWrites
 }
 
 // submitDelayFace is one seat's face in a delay reveal (Clandestinely Liaise or Make
@@ -263,10 +262,14 @@ func submitDelayFace(
 	ctx context.Context, deps *PlanDeps, revealID, planID, callerID int64, face int16,
 ) (delayFaceResult, error) {
 	var res delayFaceResult
-	err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
 		var inErr error
-		res, inErr = submitDelayFaceInTx(ctx, q, revealID, planID, callerID, face)
-		return inErr
+		res, inErr = submitDelayFaceInTx(ctx, tx.Q, revealID, planID, callerID, face)
+		if inErr != nil {
+			return inErr
+		}
+		res.after.run(ctx, tx)
+		return nil
 	})
 	return res, err
 }
@@ -373,7 +376,6 @@ func submitLiaiseRedelay(
 		respondHTTPErr(w, r, err)
 		return
 	}
-	res.after.run(ctx, deps)
 	// A submission drops the submitter from the acting set, and the final one
 	// finalizes the liaison; both change row state.
 	broadcastRowState(ctx, s.Q, manager, reveal.GameID)

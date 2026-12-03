@@ -466,9 +466,9 @@ func pdCreateLawAsset(
 
 	var asset dbgen.Asset
 	var marginalia []dbgen.Marginalium
-	err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+	err = deps.InTx(ctx, func(tx *PlanDeps) error {
 		var caErr error
-		asset, marginalia, caErr = createAssetWithFirstMarginalia(ctx, q, dbgen.CreateAssetParams{
+		asset, marginalia, caErr = createAssetWithFirstMarginalia(ctx, tx.Q, dbgen.CreateAssetParams{
 			GameID:    plan.GameID,
 			OwnerID:   ownerID,
 			CreatorID: plan.PreparerID,

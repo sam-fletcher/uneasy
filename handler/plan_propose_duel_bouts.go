@@ -55,9 +55,9 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 		// at once both passed the "no bout in progress" check. Everything the checks read
 		// is read under the lock.
 		var declared pduelDeclared
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			declared, inErr = pduelDeclareInTx(ctx, q, plan.ID, seat, body.StakeID, body.Declaration)
+			declared, inErr = pduelDeclareInTx(ctx, tx.Q, plan.ID, seat, body.StakeID, body.Declaration)
 			return inErr
 		})
 		if err != nil {
@@ -195,9 +195,9 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var res pduelResponded
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = pduelRespondInTx(ctx, q, plan.ID, seat, body.StakeID)
+			res, inErr = pduelRespondInTx(ctx, tx.Q, plan.ID, seat, body.StakeID)
 			return inErr
 		})
 		if err != nil {

@@ -269,19 +269,19 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		err := s.InTx(ctx, func(q *dbgen.Queries) error {
-			if sErr := q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			if sErr := tx.Q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
 				GameID: gameID, PlayerID: player.ID, Track: body.Track, Done: body.Done,
 			}); sErr != nil {
 				return errors.New("could not save done")
 			}
 			if body.Done {
-				allDone, adErr := allPlayersDoneForTrack(ctx, q, gameID, body.Track)
+				allDone, adErr := allPlayersDoneForTrack(ctx, tx.Q, gameID, body.Track)
 				if adErr != nil {
 					return adErr
 				}
 				if allDone {
-					if rErr := resolveTrack(ctx, q, manager, game, body.Track); rErr != nil {
+					if rErr := resolveTrack(ctx, tx.Q, tx.Manager, game, body.Track); rErr != nil {
 						return rErr
 					}
 				}

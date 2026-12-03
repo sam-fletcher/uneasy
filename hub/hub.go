@@ -81,6 +81,9 @@ func NewManager() *Manager {
 // connection to any table. "Online" therefore means "has a table open right
 // now" — a user reading their profile page (no WS) counts as offline.
 func (m *Manager) IsAccountOnline(accountID int64) bool {
+	if m == nil {
+		return false
+	}
 	if m.hold != nil {
 		return m.hold.real.IsAccountOnline(accountID)
 	}

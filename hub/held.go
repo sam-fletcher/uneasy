@@ -28,6 +28,13 @@ type heldEvent struct {
 }
 
 // Hold returns a Held that delivers to m's hubs when released.
+//
+// Holds nest: Hold on a held Manager returns a Held whose Release hands its
+// events to the outer one, so they still wait for the outer Release. That is
+// what keeps a transaction opened inside another (a savepoint, or a callback
+// that opens its own) from announcing before the outermost one has committed.
+// A nil Manager (a test that wants no hub) holds events and releases them to
+// nobody.
 func (m *Manager) Hold() *Held {
 	h := &Held{real: m}
 	h.mgr = &Manager{hold: h}
@@ -51,6 +58,9 @@ func (h *Held) Release() {
 	h.events = nil
 	h.done = true
 	h.mu.Unlock()
+	if h.real == nil {
+		return
+	}
 	for _, e := range events {
 		if hub, ok := h.real.Get(e.tableID); ok {
 			hub.Broadcast(e.msg)

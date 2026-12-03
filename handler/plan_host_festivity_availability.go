@@ -188,8 +188,9 @@ func saveFestivity(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, d Re
 // the plan row first (LockPlanForUpdate), every read and write through the
 // transaction's queries, the announcements after the commit. Nothing is broadcast
 // inside it, so there is nothing to hold back. Every caller's q is pool-backed; a
-// q already inside a transaction would make this a savepoint and the broadcasts
-// below would precede the outer commit (see Queries.InTx).
+// q already inside a transaction would make this a savepoint, and the broadcasts
+// below would precede the outer commit unless manager is that transaction's held
+// one (deps.InTx's tx.Manager: tx.go).
 func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, duel dbgen.Plan) error {
 	plans, err := q.ListPlansByGame(ctx, duel.GameID)
 	if err != nil {

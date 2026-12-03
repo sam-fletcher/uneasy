@@ -157,9 +157,9 @@ func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
 		// who finishes the cost between a check and the write can't leave the join
 		// recorded against a stale row, and two taps of the button can't charge twice.
 		var payments []mwJoinPayment
-		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err = deps.InTx(ctx, func(tx *PlanDeps) error {
 			var err error
-			payments, game, err = mwJoinInTx(ctx, w, r, &PlanDeps{Store: deps.WithQ(q), Manager: deps.Manager},
+			payments, game, err = mwJoinInTx(ctx, w, r, tx,
 				plan, player, war, body.Side, body.Payments)
 			return err
 		})
@@ -195,7 +195,8 @@ func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
 // mwJoinInTx is the join's transaction: everything the window and the payments
 // depend on is read here, after the war is locked, and the join and its payments are
 // written. A refusal comes back as an mwJoinRefusalError; the caller's transaction rolls
-// back and answers it. `deps` is on the transaction's queries. It returns the payments in
+// back and answers it. `deps` is the transaction's (InTx's tx): on its queries, its
+// broadcasts (the tears, the destructions, a secret grant) held until the commit. It returns the payments in
 // the order made and the game row they were made against.
 //
 

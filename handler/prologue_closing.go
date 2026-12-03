@@ -79,14 +79,14 @@ func ClosingReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 		}
 
-		err := s.InTx(ctx, func(q *dbgen.Queries) error {
-			if sErr := q.SetClosingReady(ctx, dbgen.SetClosingReadyParams{
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			if sErr := tx.Q.SetClosingReady(ctx, dbgen.SetClosingReadyParams{
 				GameID: gameID, PlayerID: player.ID, Ready: body.Ready,
 			}); sErr != nil {
 				return errors.New("could not save readiness")
 			}
 			if body.Ready {
-				return maybeAdvanceFromClosing(ctx, q, manager, gameID)
+				return maybeAdvanceFromClosing(ctx, tx.Q, tx.Manager, gameID)
 			}
 			return nil
 		})

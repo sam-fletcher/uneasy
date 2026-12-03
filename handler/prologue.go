@@ -534,9 +534,9 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// committed, silently consuming the player's turn and shifting the
 		// turn marker to the next player.
 		var claim prologueClaimResult
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
 			var txErr error
-			claim, txErr = recordPrologueChoice(ctx, q, manager, gameID, player.ID, body, choice)
+			claim, txErr = recordPrologueChoice(ctx, tx.Q, tx.Manager, gameID, player.ID, body, choice)
 			return txErr
 		})
 		if err != nil {
@@ -794,7 +794,7 @@ func enterPrologueRanking(ctx context.Context, s *db.Store, manager *hub.Manager
 	// after it) holds no decision for anybody. Resolved in its own
 	// transaction, after the step-change broadcast above, so clients see the
 	// arrival at declare_power before any resolution that follows it.
-	return s.InTx(ctx, func(q *dbgen.Queries) error {
-		return autoResolveIfNobodyCanDeclare(ctx, q, manager, gameID)
+	return inTx(ctx, s, manager, func(tx *PlanDeps) error {
+		return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
 	})
 }

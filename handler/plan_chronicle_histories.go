@@ -669,9 +669,9 @@ func chMarChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		// see the other's recorded choice and effect, and neither save can erase the
 		// other. The announcements and the log line wait for the commit.
 		var res chMarChoiceResult
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = chMarChoiceInTx(ctx, q, plan.ID, player.ID, marEffectInput{
+			res, inErr = chMarChoiceInTx(ctx, tx.Q, plan.ID, player.ID, marEffectInput{
 				choice: body.Choice, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
 			})
 			return inErr

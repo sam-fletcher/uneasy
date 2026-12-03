@@ -40,9 +40,9 @@ func pduelElectChampionHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var unchanged bool
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			unchanged, inErr = pduelElectChampionInTx(ctx, q, plan.ID, player.ID, body.AssetID)
+			unchanged, inErr = pduelElectChampionInTx(ctx, tx.Q, plan.ID, player.ID, body.AssetID)
 			return inErr
 		})
 		if err != nil {
@@ -193,9 +193,9 @@ func pduelSelectStakesHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var res pduelStaked
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = pduelSelectStakesInTx(ctx, q, plan.ID, player.ID, body.AssetIDs)
+			res, inErr = pduelSelectStakesInTx(ctx, tx.Q, plan.ID, player.ID, body.AssetIDs)
 			return inErr
 		})
 		if err != nil {

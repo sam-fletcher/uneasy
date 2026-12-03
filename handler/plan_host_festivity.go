@@ -140,8 +140,8 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	// guest's edit stands whichever runs first.
 	//
 	// Not a transaction under the lock, as hfFestivityAfterDuel uses: startPlanResolution
-	// builds deps with no pool (deps.InTx would panic), and its callers may already be
-	// inside a transaction, where a nested one is only a savepoint. Not moved ahead
+	// builds deps from a bare *Queries, and its callers may already be inside a
+	// transaction, where deps.InTx is only a savepoint of theirs. Not moved ahead
 	// of the broadcast either: the status flip is committed before anything is
 	// announced (startPlanResolution, shared by every plan), so a guest can act the
 	// instant the plan is 'resolving' however the hook is ordered.

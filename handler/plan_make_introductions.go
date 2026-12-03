@@ -503,11 +503,11 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 		arriving.Marginalia = margText
 
 		var asset dbgen.Asset
-		err = deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err = deps.InTx(ctx, func(tx *PlanDeps) error {
 			a, _, mErr := materializeDraftPeer(
 				ctx,
-				q,
-				deps.Manager,
+				tx.Q,
+				tx.Manager,
 				plan.GameID,
 				arriving,
 				recipient,
@@ -520,7 +520,7 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 			draft.Name = arriving.Name
 			draft.Marginalia = margText
 			mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: a.ID})
-			return saveResolutionData(ctx, q, plan.ID, resData)
+			return saveResolutionData(ctx, tx.Q, plan.ID, resData)
 		})
 		if err != nil {
 			respondInternalErr(w, r, "could not bring the newcomer to court", err)
@@ -567,7 +567,7 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 // in the meantime. That is the whole point of D4.
 //
 // It runs in the caller's transaction (q is on it) and sends nothing: the
-// plan.delayed_arrival event is queued on post for after the commit. It appends the
+// plan.delayed_arrival event is queued on post, which the transaction runs last. It appends the
 // synthetic plan ID to parentResData.MakeIntroductions.DelayedPeerPlanIDs but does NOT
 // persist parentResData; the caller saves it (so a caller updating other resData
 // fields writes once). Returns the delay, target row, the synthetic plan ID
@@ -578,7 +578,7 @@ func scheduleDelayedArrival(
 	plan *dbgen.Plan,
 	parentResData *ResolutionData,
 	draft DraftPeer,
-	post *afterCommit,
+	post *afterWrites,
 ) (delay, targetRow int16, syntheticPlanID int64, lost bool, err error) {
 	g, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
@@ -692,22 +692,25 @@ func introductionsMarHandler(deps *PlanDeps) http.HandlerFunc {
 		// takes: neither save can drop the other's Done flag or arrival.
 		ctx := r.Context()
 		var res miMarOutcomeResult
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = miMarOutcomeInTx(ctx, q, deps.Manager, plan.ID, miPeerOutcomeRequest{
+			res, inErr = miMarOutcomeInTx(ctx, tx.Q, tx.Manager, plan.ID, miPeerOutcomeRequest{
 				kind:         body.Outcome,
 				targetPlayer: body.TargetPlayer,
 				text:         text,
 				journeyText:  journeyText,
 				actorID:      player.ID,
 			}, body.DraftID)
-			return inErr
+			if inErr != nil {
+				return inErr
+			}
+			res.after.run(ctx, tx)
+			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		res.after.run(ctx, deps)
 
 		// Every peer resolved, and no one owing a marginalia, ends the plan here.
 		// The outcome has committed by now; if completing fails it stands and the
@@ -731,7 +734,7 @@ func introductionsMarHandler(deps *PlanDeps) http.HandlerFunc {
 // and the response.
 type miMarOutcomeResult struct {
 	resolved, peerCount int
-	after               afterCommit
+	after               afterWrites
 }
 
 // miMarOutcomeInTx is introductions-mar's transaction (q is on it): lock the plan,
@@ -798,7 +801,8 @@ type miPeerOutcomeRequest struct {
 // applyMIPeerOutcome applies one introduced peer's mar outcome in the caller's
 // transaction (q is on it) and returns the recorded outcome. A caller error comes back
 // as an *httpError; an internal failure as any other error. Every event and log line is
-// queued on post, for after the commit. The caller persists resData (the outcome is
+// queued on post, which the transaction runs last; manager is the transaction's held
+// one. The caller persists resData (the outcome is
 // appended to MarOutcomes there).
 //
 // Only broken_journey materializes its draft here. other_retinue and
@@ -812,7 +816,7 @@ func applyMIPeerOutcome(
 	resData *ResolutionData,
 	req miPeerOutcomeRequest,
 	manager *hub.Manager,
-	post *afterCommit,
+	post *afterWrites,
 ) (MIMarOutcome, error) {
 	draft := req.draft
 	outcome := MIMarOutcome{DraftID: draft.ID, Outcome: req.kind}
@@ -907,8 +911,9 @@ func applyMIPeerOutcome(
 // adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md). It fills in outcome's owner and
 // Done, and records the arrival on resData. It writes through q (the caller's
 // transaction); the tear's announcement and the log line go on post. (The peer's own
-// asset.created event and its generic "created" post come from materializeDraftPeer,
-// which sends them as it runs, ahead of the commit.)
+// asset.created event and its generic "created" post come from materializeDraftPeer
+// as it runs, through the transaction's held manager, so they too wait for the
+// commit.)
 func applyMIBrokenJourney(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -917,7 +922,7 @@ func applyMIBrokenJourney(
 	req miPeerOutcomeRequest,
 	outcome *MIMarOutcome,
 	manager *hub.Manager,
-	post *afterCommit,
+	post *afterWrites,
 ) error {
 	recipient, err := AssetRecipientForPlan(ctx, q, plan)
 	if err != nil {
@@ -1010,9 +1015,9 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 		// locked row, and one author's save cannot erase another's.
 		ctx := r.Context()
 		var res miMarginaliaResult
-		err := deps.InTx(ctx, func(q *dbgen.Queries) error {
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = miMarginaliaInTx(ctx, q, deps.Manager, plan.ID, player.ID, body.DraftID, text)
+			res, inErr = miMarginaliaInTx(ctx, tx.Q, tx.Manager, plan.ID, player.ID, body.DraftID, text)
 			return inErr
 		})
 		if err != nil {
@@ -1056,9 +1061,9 @@ type miMarginaliaResult struct {
 // plan, check on the row as it now stands that the outcome still awaits this author,
 // then materialise the peer and record the arrival and the Done flag. A refusal comes
 // back as an *httpError, which rolls everything back, so a refused or losing request
-// leaves no peer behind. (materializeDraftPeer's asset.created broadcast and its
-// generic "created" post go out as it runs, ahead of the commit; the post rides the
-// transaction.)
+// leaves no peer behind. (materializeDraftPeer's generic "created" post rides the
+// transaction, and its asset.created broadcast is held with it: manager is the
+// transaction's held one.)
 func miMarginaliaInTx(
 	ctx context.Context,
 	q *dbgen.Queries,
