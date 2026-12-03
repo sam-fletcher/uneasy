@@ -670,10 +670,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.ShakeUpStepChanged:
 		case EventTypes.ShakeUpRolled:
 		case EventTypes.ShakeUpSpendOpened:
-		case EventTypes.ShakeUpAdjusted:
+		case EventTypes.ShakeUpPicked:
+		case EventTypes.ShakeUpPickWithdrawn:
+		case EventTypes.ShakeUpRoundResolved:
 		case EventTypes.ShakeUpSpendCommitted:
 		case EventTypes.ShakeUpSpendAbandoned:
-		case EventTypes.ShakeUpPassed:
 		case EventTypes.ShakeUpEnded: {
 			if (msg.type === EventTypes.ShakeUpStepChanged && ctx.game) {
 				const p = msg.payload as { category: string; step: number };

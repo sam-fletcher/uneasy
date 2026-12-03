@@ -107,7 +107,8 @@ export async function playShakeUpToEnd(
     } else if (st.open_spend) {
       const sp = st.open_spend;
       for (const pid of sp.pending_reactor_ids as number[]) {
-        await post(name(pid), `/tables/${gameID}/shake-up/pass`, { spend_id: sp.spend.id });
+        // A sealed round: every token-holder picks "let it stand" (move 0), and the last pick closes the window.
+        await post(name(pid), `/tables/${gameID}/shake-up/pick`, { spend_id: sp.spend.id, round: sp.round, move: 0 });
       }
       await post(name(sp.spend.player_id), `/tables/${gameID}/shake-up/commit`, { spend_id: sp.spend.id });
     } else if (st.current_actor != null) {

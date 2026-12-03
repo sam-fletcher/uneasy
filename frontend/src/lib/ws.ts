@@ -138,10 +138,13 @@ export const EventTypes = {
 	ShakeUpStepChanged: 'shake_up.step_changed',
 	ShakeUpRolled: 'shake_up.rolled',
 	ShakeUpSpendOpened: 'shake_up.spend_opened',
-	ShakeUpAdjusted: 'shake_up.adjusted',
+	// Someone has picked in the open round (the event never carries the pick), took it back, or the
+	// last pick resolved the round (the event carries every pick, revealed).
+	ShakeUpPicked: 'shake_up.picked',
+	ShakeUpPickWithdrawn: 'shake_up.pick_withdrawn',
+	ShakeUpRoundResolved: 'shake_up.round_resolved',
 	ShakeUpSpendCommitted: 'shake_up.spend_committed',
 	ShakeUpSpendAbandoned: 'shake_up.spend_abandoned',
-	ShakeUpPassed: 'shake_up.passed',
 	ShakeUpEnded: 'shake_up.ended',
 
 	// Endgame mode selection (Phase 4d)

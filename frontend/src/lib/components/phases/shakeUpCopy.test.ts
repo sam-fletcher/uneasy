@@ -74,8 +74,19 @@ function spendStep(o: {
 		phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(o.t), options: OPTIONS as never,
 		open_spend: {
 			spend: spendBy(o.spender),
-			adjustments: (o.raised ?? []).map((pid, i) => ({ id: i + 1, spend_id: 50, player_id: pid, adjustment: 1, created_at: '' })),
-			passes: (o.passed ?? []).map((pid, i) => ({ id: i + 1, spend_id: 50, player_id: pid, created_at: '' })),
+			round: 1,
+			round_open: pending.length > 0,
+			extra: (o.raised ?? []).length,
+			cant_afford: 5,
+			// A raise is a resolved round's pick: the old screen listed each one.
+			rounds: (o.raised ?? []).length === 0 ? [] : [{
+				round: 1, start_extra: 0, end_extra: (o.raised ?? []).length,
+				picks: (o.raised ?? []).map((pid) => ({
+					player_id: pid, move: 1, raise: 1, lower: 0, counter: 0, counter_against: '' as const, spent: 1, kept: 0,
+				})),
+			}],
+			picked_ids: o.passed ?? [],
+			my_pick: null,
 			pending_reactor_ids: pending,
 			commit_ready: pending.length === 0,
 		},
