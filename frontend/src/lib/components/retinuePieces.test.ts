@@ -121,8 +121,11 @@ describe('AssetCardSelectable', () => {
 
 	it('goes red for the owner only when one break could destroy it, and not at all when told not to', () => {
 		const risky = asset(7, {}, ['one']);
-		expect(card({ asset: risky })).toMatch(/class="count[^"]*\bat-risk\b/);
-		expect(card({ asset: risky, atRiskMark: false })).not.toMatch(/\bat-risk\b/);
+		// The owner is player 2 (the fixture's default): red for the screen player who is 2.
+		expect(card({ asset: risky, viewerID: 2 })).toMatch(/class="count[^"]*\bat-risk\b/);
+		expect(card({ asset: risky, viewerID: 1 })).not.toMatch(/\bat-risk\b/);
+		expect(card({ asset: risky })).not.toMatch(/\bat-risk\b/);
+		expect(card({ asset: risky, viewerID: 2, atRiskMark: false })).not.toMatch(/\bat-risk\b/);
 	});
 
 	it('draws no die on a destroyed card: it is spent no more', () => {

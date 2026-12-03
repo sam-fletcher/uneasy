@@ -8,6 +8,7 @@
 	import { REGISTRY } from './registry';
 	import ReAimPanel from './ReAimPanel.svelte';
 	import { parseResolutionData } from './shared';
+	import { provideScreenPlayer, screenPlayerOf } from '$lib/screenPlayerContext';
 
 	interface Props {
 		planType: PlanType;
@@ -16,6 +17,12 @@
 		mode: PlanMode;
 	}
 	let { planType, ctx, plan, mode }: Props = $props();
+
+	// Takeovers and the war drawer mount plan panels from here, outside PlanPanel, so they
+	// publish the screen player too. A preparation panel (mode prep) is a mirror of the focus
+	// player, so it must answer the focus player: a provider here that answered the viewer
+	// would override PlanPanel's correct one for every card inside a prep form.
+	provideScreenPlayer(() => screenPlayerOf(mode !== 'prep', ctx));
 
 	let Comp = $state<Component<PlanPanelProps> | null>(null);
 	let failed = $state(false);

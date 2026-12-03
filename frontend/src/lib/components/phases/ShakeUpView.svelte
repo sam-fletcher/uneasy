@@ -508,6 +508,7 @@
 					<AssetCardSelectable
 						asset={spendTargetAsset}
 						ownerColor={playerColor(players.find(pl => pl.id === spendTargetAsset.owner_id))}
+						viewerID={currentPlayerID}
 						ownerLabel={spendTargetAsset.owner_id === currentPlayerID ? 'Your own' : undefined}
 						ownerNote={spendTargetAsset.owner_id === currentPlayerID ? undefined : ownedBy}
 					/>
@@ -631,6 +632,7 @@
 					</div>
 					{#if pickedOptionInfo?.NeedsAsset}
 						<CardPicker
+							viewerID={currentPlayerID}
 							label="Target asset"
 							items={targetableAssets}
 							{players}
@@ -695,6 +697,7 @@
 											<AssetCardSelectable
 												asset={a}
 												ownerColor={playerColor(players.find(pl => pl.id === a.owner_id))}
+												viewerID={currentPlayerID}
 												selectable
 												selected={pickedAssetID === a.id}
 												onToggle={() => (pickedAssetID = pickedAssetID === a.id ? '' : a.id)}

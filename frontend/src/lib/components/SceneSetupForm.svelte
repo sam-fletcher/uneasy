@@ -39,6 +39,7 @@
 	import { onDestroy } from 'svelte';
 	import { createScene, type Asset, type Player, type TimeElapsed, type SceneSetupDraft } from '$lib/api';
 	import { playerColor } from '$lib/playerColor';
+	import { useSecretCounts } from '$lib/secretCountsContext';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
@@ -98,6 +99,8 @@
 	}: Props = $props();
 
 	// ── Where ──────────────────────────────────────────────────────────────────
+	const secretCounts = useSecretCounts();
+
 	const holdings = $derived(
 		assets.filter(a => a.asset_type === 'holding' && !a.is_destroyed)
 	);
@@ -328,6 +331,8 @@
 					<AssetCardSelectable
 						asset={h}
 						ownerColor={colorFor(h.owner_id)}
+						viewerID={focusPlayerID}
+						knownSecretCount={secretCounts?.known(h.id)}
 						selectable
 						selected={displayHoldingID === h.id}
 						theirs={readOnly}
@@ -399,6 +404,8 @@
 				<AssetCardSelectable
 					asset={focusMainCharacter}
 					ownerColor={colorFor(focusMainCharacter.owner_id)}
+					viewerID={focusPlayerID}
+					knownSecretCount={secretCounts?.known(focusMainCharacter.id)}
 					ownerLabel="Always present"
 					selectable
 					selected={true}
@@ -415,6 +422,8 @@
 					<AssetCardSelectable
 						asset={peer}
 						ownerColor={colorFor(peer.owner_id)}
+						viewerID={focusPlayerID}
+						knownSecretCount={secretCounts?.known(peer.id)}
 						selectable
 						selected={displayPeerIDs.has(peer.id)}
 						theirs={readOnly}

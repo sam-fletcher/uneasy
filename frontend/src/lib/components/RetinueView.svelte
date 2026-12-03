@@ -859,7 +859,7 @@
 							bind:open={() => openState[asset.id] ?? false, (v) => (openState[asset.id] = v)}
 							holdOpen={editedHere || writingSecretFor === asset.id}
 							knownSecretCount={known.length}
-							atRiskMark={canEdit}
+							viewerID={viewerPlayerId}
 							sectioned={!isSwapCard}
 							actSlot={false}
 							marginaliaSelectable={isSwapCard}

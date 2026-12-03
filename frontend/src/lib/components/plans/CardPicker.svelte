@@ -55,6 +55,7 @@
 	import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
 	import { playerColorByID } from '$lib/playerColor';
 	import { useSecretCounts } from '$lib/secretCountsContext';
+	import { useScreenPlayer } from '$lib/screenPlayerContext';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import FormField from './FormField.svelte';
 
@@ -99,6 +100,10 @@
 		/** When true, render selection state but block all interaction
 		 *  (used by non-focus prep viewers mirroring the focus player). */
 		readOnly?: boolean;
+		/** The screen's player, whose own cards are drawn red when at risk. Omit it
+		 *  inside a plan panel: the plan root's screen player is used. Pass it where
+		 *  the picker sits outside one (the main-event and shake-up pages). */
+		viewerID?: number | null;
 	}
 
 	let {
@@ -121,7 +126,13 @@
 		selectedAssetID,
 		onSelectMarginalia,
 		readOnly = false,
+		viewerID,
 	}: Props = $props();
+
+	// Whose own cards these are: the explicit viewer, else the plan root's screen
+	// player (a watcher's copy draws the copied player's own cards).
+	const screenPlayer = useScreenPlayer();
+	const screenViewer = $derived(viewerID !== undefined ? viewerID : (screenPlayer?.() ?? null));
 
 	function resolveOwnerLabel(a: Asset): string | undefined {
 		return typeof ownerLabel === 'function' ? ownerLabel(a) : ownerLabel;
@@ -200,6 +211,7 @@
 						ownerLabel={ownerWords}
 						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
 						knownSecretCount={secretCounts?.known(a.id)}
+						viewerID={screenViewer}
 						marginaliaSelectable
 						selectedMarginaliaID={selectedMarginaliaID ?? null}
 						selectedAssetID={selectedAssetID ?? null}
@@ -214,6 +226,7 @@
 						ownerLabel={ownerWords}
 						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
 						knownSecretCount={secretCounts?.known(a.id)}
+						viewerID={screenViewer}
 						selectable
 						selected={multi ? isPickedMulti(a) : isPickedSingle(a)}
 						theirs={readOnly}
