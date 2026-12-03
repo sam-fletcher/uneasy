@@ -99,9 +99,9 @@ describe('Make Demands: "What can happen"', () => {
 //
 // Round 16: a player the game isn't waiting on sees the first waiting player's own screen. For
 // the draft that is the next picker's four cards and Pick button; for a mar, the counter-demand
-// choice. (The old watcher board, every card greyed with "Taken by …" on the ones already
-// handed out, and the counter-demand copy that was only a heading, are gone: neither is on the
-// actor's own screen.) With ada the demander at power rank 4 and bea the target's preparer at
+// choice. (The old watcher board, and the counter-demand copy that was only a heading, are gone:
+// neither is on the actor's own screen. The draft's four cards stay, the taken ones greyed with
+// "Taken by …", ruled 2026-12-02.) With ada the demander at power rank 4 and bea the target's preparer at
 // rank 1, bea picks first, then ada, alternating.
 
 describe('Make Demands: the draft, as a watcher sees it', () => {
@@ -123,11 +123,11 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 		expect(t).toContain('0 of 4 picked.');
 	});
 
-	it('is the picker\'s next pick once one is taken, with the taken one gone from the board', () => {
+	it('keeps the taken option on the board, greyed, saying who took it (ruled 2026-12-02)', () => {
 		const t = textOf(renderMD({ seat: CYR, ...make({ draft: AFTER_ONE, copyOf: ADA }) }));
 		expect(t).toContain('1 of 4 picked.');
-		expect(t).not.toContain('Perform steps');
-		expect(t).not.toContain('Taken by');
+		expect(t).toContain('Perform steps');
+		expect(t).toContain('Taken by bea');
 	});
 
 	it('keeps the actor\'s own words: "pick whichever", not a neutral twin', () => {

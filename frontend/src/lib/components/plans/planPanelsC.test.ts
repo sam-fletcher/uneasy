@@ -846,8 +846,10 @@ describe('the Make Demands draft', () => {
 		expect(body).toMatch(/option-desc/);
 		expect(plain(body)).toContain('Pick the make or mar options for alice once alice has rolled.');
 		expect(body).not.toContain('Submit the target plan');
-		// Control leverage is already taken, so it is not offered again.
-		expect(body).not.toMatch(/option-title[^>]*>Control leverage</);
+		// Control leverage is taken by alice: it stays on the board, greyed and not tappable, saying who took it.
+		expect(body).toMatch(/option-title[^>]*>Control leverage</);
+		expect(card(body, 'Control leverage')).toMatch(/<button[^>]*\sdisabled[\s>=]/);
+		expect(plain(card(body, 'Control leverage'))).toContain('Taken by alice');
 	});
 
 	it('says what each live card does for the plan the demand is aimed at, whichever it is', () => {
@@ -882,8 +884,8 @@ describe('the Make Demands draft', () => {
 		expect(copy).not.toContain('Waiting for bob to pick');
 		expect(copy).not.toContain('Your turn to pick');
 		expect(copy).toMatch(/<button[^>]*>Pick option/);
-		// Control leverage is already taken, so it is not on the picker's board.
-		expect(plain(copy)).not.toContain('Taken by');
+		// Control leverage is taken by alice: the copy keeps it on the board, saying who took it.
+		expect(plain(copy)).toContain('Taken by alice');
 	});
 });
 

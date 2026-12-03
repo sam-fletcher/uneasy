@@ -11,7 +11,7 @@
 import type { Plan } from '$lib/api';
 import {
 	parseResolutionData, demandedPlanIDs,
-	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, draftOptionViews, type DemandOption,
+	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, draftOptionViews, type DemandOption, type DraftOptionView,
 } from '../shared';
 import { TARGET_SLOT, demandOptionLine } from '$lib/plans/buffets';
 import type { PlanContext } from '../types';
@@ -22,6 +22,11 @@ export function optionParts(opt: DemandOption): { title: string; effect: string 
 	const [title, ...rest] = DEMAND_OPTION_LABELS[opt].split(' — ');
 	const effect = rest.join(' — ');
 	return { title, effect: effect.charAt(0).toUpperCase() + effect.slice(1) };
+}
+
+/** One card of the draft: an option's view, and who holds it once it is taken. */
+export interface DraftCard extends DraftOptionView {
+	takenBy: number | null;
 }
 
 export function demandScene(ctx: PlanContext, plan: Plan) {
@@ -69,6 +74,15 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 		}
 	}
 
+	// All four options in the draft's fixed order, so a taken one keeps its place: greyed and
+	// disabled, with who holds it. An untaken one is the view `optionViews` gives it.
+	const draftCards: DraftCard[] = DEMAND_OPTIONS.map(option => {
+		const holder = winners[option];
+		if (holder != null) return { option, reason: null, disabled: true, takenBy: holder };
+		const view = optionViews.find(v => v.option === option);
+		return { option, reason: view?.reason ?? null, disabled: view?.disabled ?? false, takenBy: null };
+	});
+
 	// What an option does against THIS target, or that it does nothing and why: the same line as the
 	// "What can happen" before the dice. The generic effect is only the fallback for a target plan that
 	// is not on this client. The picker and a watcher's mirror both say it with this. The target's
@@ -113,7 +127,7 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 
 	return {
 		draftChoices, counterPlaced, draftComplete, targetPlan, amNextPicker,
-		optionViews, allRemainingInert, winners, optionLine, slotIDs,
+		optionViews, draftCards, allRemainingInert, winners, optionLine, slotIDs,
 		counterTargetablePlans, amCounterTarget, canComplete,
 	};
 }
