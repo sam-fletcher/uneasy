@@ -25,12 +25,20 @@
 	Submit posts to /scenes; on success the parent is responsible for
 	loading the active scene state (the WS event will also push it).
 
-	A watcher sees the same form, mirrored from the focus player's draft. It is
-	not faded: every control draws its own disabled look, and a pick the watcher
+	A watcher sees a copy of this form (round 16: every player sees one screen).
+	It is drawn AS the focus player: `currentPlayerID` is the focus player's, as
+	`copyContext` does for a plan's panels, so "whose main character is always
+	present" and "whose cards are at risk" follow the screen and not the viewer.
+	The selections are mirrored from the focus player's draft. A pick the watcher
 	didn't make is THEIRS (the same frame, in grey, never the bright gold that
 	means "you"). A typed place or time is a pick too: it wears the selected
-	border once it holds text, and the watcher's copy wears the grey one. The
-	help disclosure is not disabled with them.
+	border once it holds text, and the watcher's copy wears the grey one.
+
+	The look and the inertness are not this file's: MainEventView wraps the form
+	in `data-watching` (grey) and `use:copyGuard` (every control does nothing),
+	so no control here is natively disabled for a watcher. What this file keeps
+	from the real viewer is `readOnly`: read the draft instead of local state,
+	emit no draft, submit nothing.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
@@ -50,7 +58,11 @@
 		gameID: string | number;
 		assets: Asset[];
 		players: Player[];
-		focusPlayerID: number;
+		/**
+		 * The player this screen is drawn AS: the focus player, on their own screen and
+		 * on every watcher's copy of it (lib/plans/copyContext.ts). Never the watcher.
+		 */
+		currentPlayerID: number | null;
 		/**
 		 * Pre-computed prompt to show above the form. Comes from the
 		 * follow-on prompt of the most recently resolved plan on this row,
@@ -61,11 +73,11 @@
 		/** Called once the scene is created. The parent triggers a refetch. */
 		onSceneStarted: () => void;
 		/**
-		 * When true, render the form structure for non-focus players to
-		 * see, but disable all inputs and hide the submit button. Selections
-		 * displayed come from `draft` (the focus player's in-flight
-		 * snapshot, broadcast over the WS). The step heading above the form
-		 * already names the focus player.
+		 * True when the viewer is not the focus player: this is a copy. The form reads
+		 * its selections from `draft` (the focus player's in-flight snapshot, broadcast
+		 * over the WS), emits none of its own and submits nothing. It is decided from
+		 * the real viewer, as a plan's `ctx.readOnly` is. Whether the controls LOOK and
+		 * ACT inert is the wrapper's (copyGuard), not this flag's.
 		 */
 		readOnly?: boolean;
 		/**
@@ -90,7 +102,7 @@
 		gameID,
 		assets,
 		players,
-		focusPlayerID,
+		currentPlayerID,
 		prompt,
 		onSceneStarted,
 		readOnly = false,
@@ -149,14 +161,14 @@
 			a.asset_type === 'peer' &&
 			!a.is_destroyed &&
 			a.is_main_character &&
-			a.owner_id === focusPlayerID
+			a.owner_id === currentPlayerID
 		) ?? null
 	);
 	const presentablePeers = $derived(
 		assets.filter(a =>
 			a.asset_type === 'peer' &&
 			!a.is_destroyed &&
-			!(a.is_main_character && a.owner_id === focusPlayerID)
+			!(a.is_main_character && a.owner_id === currentPlayerID)
 		)
 	);
 	let selectedPeerIDs = $state<Set<number>>(new Set());
@@ -173,7 +185,7 @@
 	}
 
 	// ── Display values ────────────────────────────────────────────────────────
-	// Focus player renders from local state; read-only viewers render from the
+	// Kept from the real viewer (`readOnly`): the focus player alone owns the picks. Focus player renders from local state; read-only viewers render from the
 	// draft broadcast by the focus player. Draft fields default to "empty"
 	// (null / "") so the form starts blank for late joiners until the first
 	// keystroke arrives.
@@ -218,6 +230,7 @@
 		window.dispatchEvent(new CustomEvent('uneasy:scene_setup_draft', { detail: payload }));
 	}
 	$effect(() => {
+		// Kept from the real viewer: only the focus player emits a draft, so a copy sends nothing.
 		if (readOnly) return;
 		// Touch every field so $effect re-runs on any change.
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
@@ -233,21 +246,21 @@
 	});
 
 	// ── Submit ────────────────────────────────────────────────────────────────
-	const hasLocation = $derived(
-		selectedHoldingID != null || customLocation.trim() !== ''
-	);
 	// A chip or a note, never both (selectTime / onTimeNoteInput clear each
 	// other). With the chips hidden on the opening scene this is what makes
-	// the note required there.
-	const hasTime = $derived(
-		timeElapsed != null || timeNote.trim() !== ''
-	);
+	// the note required there. Read from the DISPLAYED picks, so a copy's button
+	// reads as the focus player's own does (for them the two are the same); whether
+	// it can DO anything is `submit`'s readOnly guard and copyGuard, never this.
+	const hasLocation = $derived(displayHoldingID != null || displayHasLocationText);
+	const hasTime = $derived(displayTimeElapsed != null || displayHasTimeText);
 	const canSubmit = $derived(hasLocation && hasTime);
 	let submitting = $state(false);
 	let error = $state('');
 
 	async function submit() {
-		if (!canSubmit || submitting) return;
+		// Decided from the real viewer: a copy submits nothing, whatever the picks it shows
+		// (the belt over copyGuard).
+		if (readOnly || !canSubmit || submitting) return;
 		submitting = true;
 		error = '';
 		try {
@@ -299,10 +312,10 @@
 	     turn; neither prologue one does. The "Need ideas?" prompts do read as
 	     next-time advice for a watcher, which is the whole cost.
 
-	     A watcher's form is a mirror of the focus player's draft, with each
-	     control in its own disabled look. This disclosure is not one of those
-	     controls: it is the one thing on this screen a watcher can actually
-	     operate, so it is drawn as it is for the focus player. -->
+	     A watcher's form is a mirror of the focus player's draft, grey and inert
+	     (MainEventView's switch and copyGuard). This disclosure is the one thing
+	     on it that only reads, so copyGuard lets it open, as it does for the
+	     focus player. -->
 	<HelpDisclosure title="How to set a good scene" id="scene-setup-help-body">
 		<p class="help-lede">
 			You're choosing the moment the table plays out next. Everyone acts it
@@ -331,13 +344,12 @@
 					<AssetCardSelectable
 						asset={h}
 						ownerColor={colorFor(h.owner_id)}
-						viewerID={focusPlayerID}
+						viewerID={currentPlayerID}
 						knownSecretCount={secretCounts?.known(h.id)}
 						selectable
 						selected={displayHoldingID === h.id}
 						theirs={readOnly}
 						onToggle={selectHolding}
-						disabled={readOnly}
 					/>
 				{/each}
 			</div>
@@ -356,7 +368,6 @@
 			maxlength={TEXT_LIMITS.NAME}
 			class:selected={displayHasLocationText && !readOnly}
 			class:theirs={displayHasLocationText && readOnly}
-			disabled={readOnly}
 		/>
 	</div>
 
@@ -377,7 +388,6 @@
 						selected={displayTimeElapsed === opt.value}
 						theirs={readOnly}
 						onclick={() => selectTime(opt.value)}
-						disabled={readOnly}
 					>
 						{opt.label}
 					</Chip>
@@ -393,7 +403,6 @@
 			maxlength={TEXT_LIMITS.SCENE_TIME_NOTE}
 			class:selected={displayHasTimeText && !readOnly}
 			class:theirs={displayHasTimeText && readOnly}
-			disabled={readOnly}
 		/>
 	</div>
 
@@ -404,7 +413,7 @@
 				<AssetCardSelectable
 					asset={focusMainCharacter}
 					ownerColor={colorFor(focusMainCharacter.owner_id)}
-					viewerID={focusPlayerID}
+					viewerID={currentPlayerID}
 					knownSecretCount={secretCounts?.known(focusMainCharacter.id)}
 					ownerLabel="Always present"
 					selectable
@@ -422,13 +431,12 @@
 					<AssetCardSelectable
 						asset={peer}
 						ownerColor={colorFor(peer.owner_id)}
-						viewerID={focusPlayerID}
+						viewerID={currentPlayerID}
 						knownSecretCount={secretCounts?.known(peer.id)}
 						selectable
 						selected={displayPeerIDs.has(peer.id)}
 						theirs={readOnly}
 						onToggle={togglePeer}
-						disabled={readOnly}
 					/>
 				{/each}
 			{/if}
@@ -444,7 +452,7 @@
 		type="button"
 		class="action-btn primary"
 		onclick={submit}
-		disabled={readOnly || !canSubmit || submitting}
+		disabled={!canSubmit || submitting}
 	>
 		{submitting ? '…' : 'Begin Scene'}
 	</button>
@@ -534,8 +542,7 @@
 
 	/* A text field standing on the page: the raised surface and the neutral
 	   control border, 16px type so iOS doesn't zoom the page when it takes
-	   focus, and 44px tall. Disabled is the mirror a watcher sees: faint
-	   words and the quiet border. */
+	   focus, and 44px tall. */
 	input[type='text'] {
 		box-sizing: border-box;
 		width: 100%;
@@ -553,16 +560,9 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	input[type='text']:disabled {
-		border-color: var(--color-border);
-		color: var(--color-text-faint);
-		cursor: not-allowed;
-	}
-
 	/* A typed answer is a pick: the 2px selected frame (bright gold, the second
 	   pixel an inset shadow so nothing moves) once the field holds text. A
-	   watcher's copy of it is THEIRS, in grey. Both come after the disabled rule,
-	   which a watcher's field always is. */
+	   watcher's copy of it is THEIRS, in grey. */
 	input[type='text'].selected {
 		border-color: var(--color-you);
 		box-shadow: inset 0 0 0 1px var(--color-you);
