@@ -79,15 +79,28 @@ const FORMS: Array<[string, Component<{ ctx: PlanContext }>]> = [
 
 /** The preparer's own screen, or a watcher's copy of it, with the screen player published the way
  *  PlanPanel does (a getter of `ctx.currentPlayerID`: its at-risk red follows it). */
-function draw(Form: Component<{ ctx: PlanContext }>, viewer: number): string {
-	const ctx = prepCtx({
+function draw(Form: Component<{ ctx: PlanContext }>, viewer: number, wrap: (c: PlanContext) => PlanContext = c => c): string {
+	const ctx = wrap(prepCtx({
 		viewer, focus: ALICE, players: PLAYERS, assets: ASSETS, plans: PLANS,
 		prepDraft: { notes: 'x' },
-	});
+	}));
 	return render(Form, {
 		props: { ctx },
 		context: new Map([[SCREEN_PLAYER_KEY, () => ctx.currentPlayerID]]),
 	}).body;
+}
+
+/** The same context, but reading who the viewer is by identity throws: a form that branches on
+ *  `isFocusPlayer`, `viewerID` or `focusPlayerID` while it renders fails loudly. (That is how the
+ *  at-risk red, the main-character line and the finale notice came out wrong in a copy.) */
+function withoutIdentity(ctx: PlanContext): PlanContext {
+	const banned = new Set<PropertyKey>(['isFocusPlayer', 'viewerID', 'focusPlayerID']);
+	return new Proxy(ctx, {
+		get(target, key, receiver) {
+			if (banned.has(key)) throw new Error(`a prep form read ctx.${String(key)}: a copy is drawn from currentPlayerID and readOnly alone`);
+			return Reflect.get(target, key, receiver);
+		},
+	});
 }
 
 /** What a copy may differ in, taken out of both sides: native disabled and the markers copyGuard
@@ -150,6 +163,25 @@ describe('Spread Rumors: what a copy may not show', () => {
 	});
 });
 
+describe('a copy is drawn from the screen player and readOnly alone', () => {
+	it.each(FORMS)('%s: no read of isFocusPlayer, viewerID or focusPlayerID while it renders', (_, Form) => {
+		for (const viewer of [ALICE, BOB, CAROL]) expect(() => draw(Form, viewer, withoutIdentity)).not.toThrow();
+	});
+
+	it('the probe bites: a form that read one of them would throw', () => {
+		// Guards the test itself: the proxy must refuse a read, or the test above passes for nothing.
+		expect(() => withoutIdentity(prepCtx({ viewer: BOB, focus: ALICE, players: PLAYERS })).isFocusPlayer).toThrow(/isFocusPlayer/);
+	});
+
+	it.each(FORMS)('%s: nothing a viewer types into is natively disabled in a copy', (_, Form) => {
+		// The copy is still through copyGuard, not `disabled` (which would grey a pick's own look and
+		// make a text box unfocusable for selecting). A submit button is natively disabled in a server
+		// render whatever the viewer (no local state yet), so only the fields are checked here.
+		const copy = draw(Form, CAROL);
+		expect(copy).not.toMatch(/<(fieldset|textarea|input|select)\b[^>]*\bdisabled\b/);
+	});
+});
+
 describe('the bugs one-off patches fixed, by construction', () => {
 	it('the at-risk red follows the preparer in a copy (#247)', () => {
 		// alice's one-note peer is at risk on her own screen; in carol's copy it is alice's screen, so
@@ -183,6 +215,7 @@ describe('the bugs one-off patches fixed, by construction', () => {
 	});
 
 	it('Exchange Courtiers hands the note its screen player: ctx.currentPlayerID, not a prep-only id', () => {
+		// Pin: the target peer is set by an effect from the draft, so a render never draws the note.
 		const src = readFileSync(join(__dirname, 'courtiers/PrepForm.svelte'), 'utf8');
 		expect(src).toContain('<MainCharacterNote asset={targetPeer} {currentPlayerID} {players} />');
 		expect(src).not.toMatch(/focusPlayerID/);
@@ -192,7 +225,8 @@ describe('the bugs one-off patches fixed, by construction', () => {
 		const copy = prepCtx({ viewer: CAROL, focus: ALICE, players: PLAYERS });
 		expect(isScreenSubject(copy, ALICE)).toBe(true);
 		expect(isScreenSubject(prepCtx({ viewer: ALICE, focus: ALICE, players: PLAYERS }), ALICE)).toBe(true);
-		// The words and the reasons beside it read this, never `isFocusPlayer`.
+		// Pin: the finale notice and the ineligible reasons sit behind PlanPanel's client-loaded
+		// eligibility, which a server render never draws. They read `isScreenSubject`, never `isFocusPlayer`.
 		const panel = readFileSync(join(__dirname, '..', 'PlanPanel.svelte'), 'utf8');
 		expect(panel).toContain("This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.");
 		expect(panel).toContain('isYou: screenIsSubject');
@@ -221,7 +255,12 @@ describe('a copy is drawn as the preparer, with the real viewer kept', () => {
 	});
 });
 
-describe('a watcher never emits a draft or submits (source pins: svelte/server runs no effects)', () => {
+// SOURCE PINS. A server render runs no `$effect`, no event handler and no `onMount`, so what a
+// form does with the draft, when it emits and when it submits cannot be observed here, and a
+// preparer's own form cannot be given local state. The browser half is e2e prep_copy.spec.ts, for
+// Exchange Courtiers only (one form, not twelve). These pins stay for the other eleven, and only
+// for those three behaviours; everything a render can see is tested above.
+describe('a watcher never emits a draft or submits (source pins: effects and handlers do not run in svelte/server)', () => {
 	const forms = readdirSync(__dirname, { withFileTypes: true })
 		.filter(d => d.isDirectory() && readdirSync(join(__dirname, d.name)).includes('PrepForm.svelte'))
 		.map(d => d.name);
@@ -233,18 +272,23 @@ describe('a watcher never emits a draft or submits (source pins: svelte/server r
 
 	it.each(forms)('%s: submit, the draft relay and the controls are guarded from the real viewer', (dir) => {
 		const s = src(dir);
-		// A copy's button is inert (copyGuard), and submit refuses too: the belt over it.
+		// Pin: the submit handler is not run in a render. A copy's button is inert (copyGuard); this
+		// is the belt over it.
 		expect(s).toContain('if (readOnly || prepBusy) return;');
-		// Only the preparer emits: the draft effect returns before it sets its timer.
+		// Pin: effects are not run in a render. Only the preparer emits: the draft effect returns
+		// before it sets its timer.
 		expect(s).toMatch(/\$effect\(\(\) => \{\s*if \(readOnly\) return;[\s\S]*?ctx\.emitPrepDraft\(/);
-		// A watcher's form reads the broadcast draft.
+		// Pin: same. A watcher's form reads the broadcast draft.
 		expect(s).toMatch(/\$effect\([^]*?if \(!?readOnly\)[^]*?prepDraft\??\./);
-		// No watcher branching by identity, and no native disabled standing in for the copy's guard.
+		// Pin: a handler or effect reading identity is invisible to the render probe above (which
+		// catches every read the markup makes). No native disabled on the submit button stands in
+		// for the guard either: it is disabled in a server render whatever the viewer.
 		expect(s).not.toMatch(/isFocusPlayer|focusPlayerID|viewerID/);
 		expect(s).not.toMatch(/disabled=\{readOnly/);
 	});
 
 	it('PlanPanel’s emit is the second guard: it refuses unless the viewer is the focus player', () => {
+		// Pin: a function a render never calls.
 		const panel = readFileSync(join(__dirname, '..', 'PlanPanel.svelte'), 'utf8');
 		expect(panel).toMatch(/function emitPrepDraft\(prep[^)]*\) \{[\s\S]*?if \(!isFocusPlayer \|\| !selectedPlanType\) return;/);
 	});

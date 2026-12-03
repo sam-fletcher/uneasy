@@ -29,16 +29,34 @@ export function blockedInCopy(target: EventTarget | null, root: HTMLElement): bo
 }
 
 const MARK = 'data-copy-inert';
+const RO_MARK = 'data-copy-readonly';
+const TEXT_TYPES = ['text', 'search', 'number', 'email', 'url', 'tel', 'password'];
+
+/** A control you type into: a textarea, or an input of a text-like type (not a checkbox, radio or button). */
+function isTextEntry(el: Element): boolean {
+	if (el.matches('textarea')) return true;
+	if (!el.matches('input')) return false;
+	return TEXT_TYPES.includes((el.getAttribute('type') ?? 'text').toLowerCase());
+}
 
 /** Say it too, to assistive tech and to anything that reads `aria-disabled`: every control the guard
- *  blocks is marked, and unmarked when the copy goes. Only what the guard added is removed. */
+ *  blocks is marked, and unmarked when the copy goes. Only what the guard added is removed. A blocked
+ *  text box is also made `readonly`, so a tap on a phone does not open the keyboard for typing the
+ *  guard would swallow; selecting and copying its text still work. A box that was readonly already
+ *  keeps it when the copy goes (we only remove what we added). */
 function markInert(root: HTMLElement, on: boolean): void {
 	for (const el of Array.from(root.querySelectorAll<HTMLElement>(CONTROL))) {
+		const blocked = on && blockedInCopy(el, root);
+		if (el.hasAttribute(RO_MARK) && !blocked) { el.removeAttribute(RO_MARK); el.removeAttribute('readonly'); }
+		if (blocked && isTextEntry(el) && !el.hasAttribute('readonly')) {
+			el.setAttribute('readonly', '');
+			el.setAttribute(RO_MARK, '');
+		}
 		if (!on) {
 			if (el.hasAttribute(MARK)) { el.removeAttribute(MARK); el.removeAttribute('aria-disabled'); }
 			continue;
 		}
-		if (!blockedInCopy(el, root) || el.hasAttribute('aria-disabled')) continue;
+		if (!blocked || el.hasAttribute('aria-disabled')) continue;
 		el.setAttribute('aria-disabled', 'true');
 		el.setAttribute(MARK, '');
 	}

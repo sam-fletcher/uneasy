@@ -14,11 +14,7 @@
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
 	// Prep-draft mirroring (Layer 2).
-	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
-	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
-	// stays: only the preparer owns the form's state and emits the live draft; everyone else
-	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
-	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
+	// A watcher draws the broadcast draft and owns no state: see `readOnly` in types.ts.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as { notes?: string } | null);
 

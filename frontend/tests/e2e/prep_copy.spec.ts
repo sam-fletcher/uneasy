@@ -44,6 +44,20 @@ test('a watcher\'s copy of a preparation form mirrors the preparer and never emi
 	// bob's chips are the preparer's: everyone but alice.
 	await expect(bob.locator('.difficulty-row')).toHaveText([/bob/, /carol/]);
 
+	// What makes it a copy, not a form that happens to be quiet: the step is switched on (copyGuard
+	// is on it), the text box is readonly so a tap raises no keyboard, and the button is drawn
+	// natively enabled like the preparer's own (the grey and the stillness are the guard's).
+	const watching = (loc: typeof aliceNotes) => loc.evaluate(e => e.closest('[data-watching]')?.getAttribute('data-watching'));
+	const isReadOnly = (loc: typeof aliceNotes) => loc.evaluate(e => (e as HTMLTextAreaElement).readOnly);
+	expect(await watching(aliceNotes), 'the preparer\'s own step is live').toBe('false');
+	expect(await watching(bobNotes), 'the watcher\'s step is a guarded copy').toBe('true');
+	expect(await isReadOnly(aliceNotes), 'the preparer\'s own box is editable').toBe(false);
+	expect(await isReadOnly(bobNotes), 'the copy\'s box is readonly').toBe(true);
+	await expect(bobNotes).toHaveAttribute('aria-disabled', 'true');
+	const isDisabled = (p: typeof alice) => p.getByRole('button', { name: 'Prepare Exchange Courtiers' }).evaluate(e => (e as HTMLButtonElement).disabled);
+	expect(await isDisabled(alice), 'the preparer\'s button is enabled by a full form').toBe(false);
+	expect(await isDisabled(bob), 'a copy is not natively disabled').toBe(false);
+
 	// bob pokes every control in the copy. Nothing changes, nothing is sent, nothing is submitted.
 	await bob.locator('.difficulty-row', { hasText: 'carol' }).click({ force: true });
 	await bobNotes.click({ force: true });

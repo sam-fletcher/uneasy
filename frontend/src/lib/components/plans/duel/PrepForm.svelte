@@ -20,11 +20,7 @@
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
-	// The viewer is not the preparer (a copy of the preparer's form, drawn AS them: PlanPanel's
-	// copyOfID, so `ctx.currentPlayerID` is the preparer). Decided from the real viewer, so it
-	// stays: only the preparer owns the form's state and emits the live draft; everyone else
-	// reads the broadcast draft, and its picks are drawn grey (`theirs`). It does not make the
-	// controls inert (copyGuard does, on the whole preparation step) or change a word on the screen.
+	// A watcher draws the broadcast draft and owns no state: see `readOnly` in types.ts.
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as {
 		target_player_id?: number | null;
@@ -38,7 +34,6 @@
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
-	// `currentPlayerID` is the preparer on every screen, a copy included (PlanPanel).
 	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 	// One row per player the preparer can challenge, each with the difficulty it would be:
 	// the challenged player's esteem from the hard end (the piece opens on the chosen one).

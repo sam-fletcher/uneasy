@@ -136,12 +136,15 @@ describe('the providers and the viewer passes are wired (source pins)', () => {
 		});
 	}
 
-	it('PlanPanel publishes ctx.currentPlayerID as the screen player, in every phase', () => {
-		expect(src('PlanPanel.svelte')).toContain('provideScreenPlayer(() => ctx.currentPlayerID)');
+	it('PlanPanel asks screenCopyOf with the resolving flag, the heading, and the focus player', () => {
+		// Pin: its preparation block and Refresh row sit behind client-loaded eligibility, which a server
+		// render never draws (the resolving branch is tested above: publishing ctx.currentPlayerID as the
+		// screen player is observed there, so that line is no longer pinned).
 		expect(src('PlanPanel.svelte')).toContain('screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID })');
 	});
 
 	it('LazyPlanPanel publishes it too (takeovers and the war drawer mount panels outside PlanPanel)', () => {
+		// Pin: it lazy-loads its panel (async import), which a server render never reaches.
 		expect(src('plans/LazyPlanPanel.svelte')).toContain('provideScreenPlayer(() => ctx.currentPlayerID)');
 	});
 });

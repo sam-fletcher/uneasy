@@ -163,9 +163,11 @@ describe('the preparation page and scene setup read the same flag', () => {
 		// The flag is the heading's, so the grey and the who-line flip together; a viewer who is not
 		// the focus player is a copy whatever the heading says, because the form's native `disabled`
 		// is gone and a copy's controls answer only to this flag (lib/copyGuard.ts).
+		// Pin: the case where the heading says live for a viewer who is not the preparer has no state a
+		// server render or e2e game reaches. The step's wrapper itself (data-watching, guard, readonly box)
+		// is tested in the browser, e2e prep_copy.spec.ts.
 		const panel = src('PlanPanel.svelte');
 		expect(panel).toContain('const prepWatching = $derived(!isFocusPlayer || (heading?.watching ?? false));');
-		expect(panel).toMatch(/<div data-watching=\{prepWatching\} use:copyGuard=\{prepWatching\}>/);
 	});
 
 	it('MainEventView switches scene setup\'s heading and form on the heading\'s watching', () => {
