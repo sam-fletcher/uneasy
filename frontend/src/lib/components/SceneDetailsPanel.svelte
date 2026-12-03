@@ -197,6 +197,7 @@
 				asset={locationAsset}
 				ownerColor={colorFor(locationAsset.owner_id)}
 				knownSecretCount={secretCounts?.known(locationAsset.id)}
+				viewerID={currentPlayerID}
 			/>
 		</div>
 	{/if}
@@ -212,6 +213,7 @@
 						ownerColor={colorFor(focusMainCharacter.owner_id)}
 						ownerNote={focusNote}
 						knownSecretCount={secretCounts?.known(focusMainCharacter.id)}
+						viewerID={currentPlayerID}
 					/>
 				</div>
 			{/if}
@@ -231,6 +233,7 @@
 								ownerLabel={claimable ? UNCLAIMED : undefined}
 								ownerNote={claimable ? undefined : controllerNote}
 								knownSecretCount={secretCounts?.known(asset.id)}
+								viewerID={currentPlayerID}
 							/>
 							{#if claimable && !isFocusPlayer && currentPlayerID != null}
 								<button

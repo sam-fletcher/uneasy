@@ -581,6 +581,7 @@
 								{asset}
 								ownerColor={myColor}
 								knownSecretCount={secretCounts?.known(asset.id)}
+								viewerID={currentPlayerID}
 								leverageMode
 								leverageDrafted={draftAssetIds.has(asset.id)}
 								leverageDisabled={myReady || (isActor && actorLeverageBlocked)}

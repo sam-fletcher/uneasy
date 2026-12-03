@@ -42,6 +42,7 @@
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '$lib/plans/resolutionData/host_festivity';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
+	import { provideScreenPlayer, screenPlayerOf } from '$lib/screenPlayerContext';
 	import PlanRow from './plans/PlanRow.svelte';
 	import PrepareHelp from './plans/PrepareHelp.svelte';
 	import RankMark from './plans/RankMark.svelte';
@@ -392,6 +393,10 @@
 		prepDraft: prepDraftForSelection,
 		emitPrepDraft,
 	}, copyOfID));
+
+	// The screen's player (see screenPlayerContext.ts): the copied player while a plan
+	// resolves, the focus player in preparation and the Refresh row.
+	provideScreenPlayer(() => screenPlayerOf(resolvingPlan != null, ctx));
 
 	// ── Card-selection draft emission (focus player only) ────────────────────
 	// Broadcast which card is currently selected so non-focus viewers can

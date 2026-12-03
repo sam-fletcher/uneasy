@@ -106,6 +106,7 @@
 
 		{#if myPeers.length > 0}
 			<CardPicker
+				viewerID={currentPlayerID}
 				label="Choose a peer from your retinue to become your new main character"
 				items={myPeers}
 				{players}

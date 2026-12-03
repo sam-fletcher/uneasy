@@ -30,7 +30,10 @@
 	the die alone, labelled for screen readers: a recorded departure (owner, round
 	17, 2026-12-01) from "status reads as words", because the die is the game's own
 	leverage mark. "Destroyed" stays a word under the name: it has no mark. The
-	count and caret go red when one break could destroy the asset (`atRiskMark`).
+	count and caret go red when one break could destroy the asset, and only on the
+	screen player's own card (`viewerID` is the owner; `atRiskMark` turns it off).
+	In the dice roll's leverage mode the locked chip says "leveraged" in the left
+	slot, so the die is dropped from the right-hand cluster there.
 
 	THE OPEN CARD in the pickers is the marginalia list. In the retinue the same
 	card is handed snippets (`lead`, `noteEditor`, `afterNotes`, `secrets`, `foot`,
@@ -155,9 +158,18 @@
 		 */
 		open?: boolean;
 		/**
+		 * The screen's player: the one whose screen this card is drawn on (a watcher's
+		 * copy passes the copied player). The red warning shows only on the card whose
+		 * owner is this player, because only its owner can add a note and so act on it.
+		 * Absent or null, no card is red: that is the safe answer when the screen player is
+		 * unknown. The direct callers pass it. CardPicker passes the plan root's screen
+		 * player, and null when it is drawn outside a plan root with no viewerID of its own.
+		 */
+		viewerID?: number | null;
+		/**
 		 * Red count and caret when one break could destroy the asset. On by
-		 * default; the retinue turns it off on someone else's cards, because the
-		 * warning appears only where the viewer can act on it.
+		 * default, but it draws only on the viewer's own cards (`viewerID`): a red
+		 * warning on someone else's card is one the viewer can't act on.
 		 */
 		atRiskMark?: boolean;
 		/**
@@ -218,6 +230,7 @@
 		leverageDisabled = false,
 		onToggleLeverage,
 		open = $bindable(untrack(() => defaultExpanded)),
+		viewerID = null,
 		atRiskMark = true,
 		holdOpen = false,
 		sectioned = false,
@@ -297,7 +310,11 @@
 
 	// One tear from destruction but a slot is still fillable — tint the count
 	// and caret red so the fragility reads at a glance. See isNeedlesslyAtRisk.
-	const atRisk = $derived(atRiskMark && isNeedlesslyAtRisk(asset));
+	// Only on the screen player's own card: a warning about someone else's asset is
+	// one the viewer can't act on (they can't add a note to it).
+	const atRisk = $derived(
+		atRiskMark && viewerID != null && asset.owner_id === viewerID && isNeedlesslyAtRisk(asset),
+	);
 
 	// The owner's shape. Null for a colour that isn't one of the five seat
 	// colours, in which case no mark is drawn rather than a wrong one.
@@ -426,9 +443,11 @@
 			{#if asset.is_main_character}
 				<span class="main-badge" title="Main character"><StarMark size={14} label="Main character" /></span>
 			{/if}
-			{#if asset.is_leveraged && !dead}
+			{#if asset.is_leveraged && !dead && !leverageMode}
 				<!-- Leveraged: the die alone, orange. A word would say it twice and
-				     cost a row; the label says it for a screen reader. -->
+				     cost a row; the label says it for a screen reader. In leverage
+				     mode (the dice roll) the locked chip in the left slot already says
+				     it, so the die is dropped there rather than said twice. -->
 				<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed">
 					<DieMark size={16} />
 				</span>
