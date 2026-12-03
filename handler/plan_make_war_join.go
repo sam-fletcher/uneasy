@@ -147,7 +147,7 @@ func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
 		if mw.DelayRevealID != nil {
 			reveal, err := deps.Q.GetSimultaneousReveal(ctx, *mw.DelayRevealID)
 			if err == nil && !reveal.IsComplete {
-				mwJoinDuringDelayVote(ctx, w, r, deps, plan, player, war, game, mw, body.Side)
+				mwJoinDuringDelayVote(ctx, w, r, deps, plan, player, war, *mw.DelayRevealID, body.Side)
 				return
 			}
 		}
@@ -330,7 +330,17 @@ func mwJoinWindowOpen(
 	return rs.Kind == model.RowStateAwaitBattleCost, nil
 }
 
-// mwJoinDuringDelayVote adds a free joiner to the delay vote.
+// mwJoinDuringDelayVote adds a free joiner to the delay vote, in one transaction
+// under the plan's row lock: the lock submitDelayFace takes before it counts
+// "submitted" against "total". Without it a join landing as the last face is counted
+// could add its entry after that count, and the reveal would close without the
+// joiner's face (or leave the joiner's entry pending on a completed reveal). With it
+// the two run one after the other: the join lands first and the reveal waits for the
+// joiner's face, or the face lands first and the join is refused.
+//
+// Everything is read after the lock, through the transaction's queries, and every
+// announcement goes through the transaction's held Manager, so a refused or failed
+// join leaves no participant, no entry and no event.
 func mwJoinDuringDelayVote(
 	ctx context.Context,
 	w http.ResponseWriter,
@@ -339,29 +349,66 @@ func mwJoinDuringDelayVote(
 	plan *dbgen.Plan,
 	player *dbgen.Player,
 	war dbgen.War,
-	game dbgen.Game,
-	mw *MakeWarResolutionData,
+	revealID int64,
 	side int16,
 ) {
-	if err := deps.Q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
-		WarID: war.ID, PlayerID: player.ID, Side: side, JoinedAtRow: game.CurrentRow,
-	}); err != nil {
-		respondInternalErr(w, r, "could not join war", err)
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		q := tx.Q
+		if _, err := q.LockPlanForUpdate(ctx, plan.ID); err != nil {
+			return fmt.Errorf("lock plan: %w", err)
+		}
+		// The reveal, the war and the game as they stand now, not as the route read them
+		// before it waited for the lock.
+		reveal, err := q.GetSimultaneousReveal(ctx, revealID)
+		if err != nil {
+			return fmt.Errorf("load reveal: %w", err)
+		}
+		if reveal.IsComplete {
+			return httpErr(
+				http.StatusConflict,
+				"the delay vote has just closed: a war under way can only be joined in the cost of battle at the start of a row",
+			)
+		}
+		current, err := q.GetWarByOriginPlan(ctx, plan.ID)
+		if err != nil {
+			return fmt.Errorf("load war: %w", err)
+		}
+		if current.Status != warStatusActive {
+			return httpErr(http.StatusConflict, "war is no longer active")
+		}
+		game, err := q.GetGameByID(ctx, plan.GameID)
+		if err != nil {
+			return fmt.Errorf("load game: %w", err)
+		}
+		rows, err := q.JoinWarParticipant(ctx, dbgen.JoinWarParticipantParams{
+			WarID: war.ID, PlayerID: player.ID, Side: side, JoinedAtRow: game.CurrentRow,
+		})
+		if err != nil {
+			return fmt.Errorf("add participant: %w", err)
+		}
+		if rows == 0 {
+			return httpErr(http.StatusConflict, "you are already a participant in this war")
+		}
+		if err := q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
+			RevealID: revealID, PlayerID: player.ID,
+		}); err != nil {
+			return fmt.Errorf("add reveal entry: %w", err)
+		}
+		// A joiner is a vote participant, and the war panel's sides change. The
+		// participants are not in resolution_data, so note the change by hand.
+		notePlanChanged(ctx, plan.ID)
+		broadcastEvent(tx.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
+			WarID: war.ID, PlayerID: player.ID, Side: side,
+		})
+		mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(
+			"%s joined the war on %s' side.",
+			playerMark(player.ID, player.DisplayName), mwSideLabel(side)))
+		return nil
+	})
+	if err != nil {
+		respondHTTPErr(w, r, err)
 		return
 	}
-	_ = deps.Q.CreateRevealEntry(ctx, dbgen.CreateRevealEntryParams{
-		RevealID: *mw.DelayRevealID,
-		PlayerID: player.ID,
-	})
-	// A joiner is a vote participant, and the war panel's sides change. The
-	// participants are not in resolution_data, so note the change by hand.
-	notePlanChanged(ctx, plan.ID)
-	broadcastEvent(deps.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
-		WarID: war.ID, PlayerID: player.ID, Side: side,
-	})
-	mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-		"%s joined the war on %s' side.",
-		playerMark(player.ID, player.DisplayName), mwSideLabel(side)))
 	respond(w, http.StatusOK, map[string]any{
 		"war_id": war.ID, "player_id": player.ID, "side": side,
 	})
