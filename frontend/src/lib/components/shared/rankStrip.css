@@ -1,10 +1,10 @@
-/* Shared Power/Knowledge/Esteem rank-strip look: a 3-column grid of
-   rank/status pairs. Import this file as a side effect wherever a component
-   needs .rank-strip.
+/* Shared track-rank strip look: a 3-column row of RankChips (one per track).
+   Import this file as a side effect wherever a component needs .rank-strip.
 
    It is a line above and a line below, not a box: a box marks a thing you can
    touch, and the strip is only read (owner, round 18, 2026-12-01). The retinue
-   and Help's example both draw it from this rule, so they cannot drift. */
+   and Help's example both draw it from this rule, so they cannot drift. The chip
+   itself is RankChip.svelte; the strip only places it. */
 
 .rank-strip {
 	display: grid;
@@ -14,35 +14,31 @@
 	border-bottom: 1px solid var(--color-border);
 	padding: var(--space-3);
 }
-.rank-cell {
+.rank-strip > * {
+	justify-self: center;
+}
+
+/* The labelled strip (the Retinue): the podium and RANK first, on the same line, then the
+   three chips. Help's example does not use it, so it keeps the three-column grid above. */
+.rank-strip.rank-strip-labelled {
+	grid-template-columns: auto repeat(3, minmax(0, 1fr));
+	align-items: center;
+}
+.rank-head {
 	display: flex;
-	flex-direction: column;
 	align-items: center;
 	gap: var(--space-1);
 }
+.rank-glyph {
+	display: block;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--color-text-secondary);
+}
 .rank-label {
 	font-size: var(--text-label);
-	color: var(--color-text-secondary);
+	letter-spacing: 0.1em;
 	text-transform: uppercase;
-	letter-spacing: 0.05em;
-}
-.rank-pair {
-	display: flex;
-	gap: var(--space-3);
-}
-.rank-stat {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-}
-.rank-num {
-	font-size: var(--text-heading);
-	font-weight: 600;
-	color: var(--color-text);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.1;
-}
-.rank-sublabel {
-	font-size: var(--text-label);
 	color: var(--color-text-faint);
 }

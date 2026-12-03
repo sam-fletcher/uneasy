@@ -35,6 +35,7 @@
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/rankStrip.css';
 	import '$lib/components/shared/statusText.css';
+	import RankChip from '$lib/components/shared/RankChip.svelte';
 	import '$lib/components/shared/modalShell.css';
 	import '$lib/components/shared/subHeading.css';
 	import '$lib/components/shared/cardLines.css';
@@ -108,19 +109,13 @@
 		knowledge: rankFor('knowledge'),
 		esteem: rankFor('esteem'),
 	});
-	// Status is the inverse of rank (status = 6 − rank); it's the difficulty
-	// others face when targeting this player, where rank is their own difficulty
-	// when acting. The rules use both, so we surface both.
-	function statusFromRank(rank: number | null): number | null {
-		return rank == null ? null : 6 - rank;
-	}
-	const playerStatuses = $derived({
-		power: statusFromRank(playerRanks.power),
-		knowledge: statusFromRank(playerRanks.knowledge),
-		esteem: statusFromRank(playerRanks.esteem),
-	});
-	const hasRanks = $derived(
-		playerRanks.power != null || playerRanks.knowledge != null || playerRanks.esteem != null
+	// The tracks this sheet shows, each as a rank chip (RankChip) for the sheet's
+	// player. A rank is drawn only as the chip: no second number beside it.
+	const rankChips = $derived(
+		(['power', 'knowledge', 'esteem'] as const).flatMap(category => {
+			const rank = playerRanks[category];
+			return rank == null ? [] : [{ category, rank }];
+		})
 	);
 
 	const player = $derived(players.find(p => p.id === playerId) ?? null);
@@ -565,26 +560,16 @@
 			{/if}
 		</header>
 
-		{#if hasRanks}
-			<section class="rank-strip" aria-label="Track rankings">
-				{#each [
-					{ label: 'Power', rank: playerRanks.power, status: playerStatuses.power },
-					{ label: 'Knowledge', rank: playerRanks.knowledge, status: playerStatuses.knowledge },
-					{ label: 'Esteem', rank: playerRanks.esteem, status: playerStatuses.esteem },
-				] as track (track.label)}
-					<div class="rank-cell">
-						<span class="rank-label">{track.label}</span>
-						<div class="rank-pair">
-							<span class="rank-stat">
-								<span class="rank-num">{track.rank ?? '—'}</span>
-								<span class="rank-sublabel">Rank</span>
-							</span>
-							<span class="rank-stat">
-								<span class="rank-num">{track.status ?? '—'}</span>
-								<span class="rank-sublabel">Status</span>
-							</span>
-						</div>
-					</div>
+		{#if rankChips.length > 0}
+			<!-- One chip per track, in the sheet's player's colour (not the viewer's), so
+			     whose ranks these are reads the same on every sheet. -->
+			<section class="rank-strip rank-strip-labelled" aria-label="Track rankings">
+				<span class="rank-head">
+					<span class="rank-glyph" aria-hidden="true"><LogMark family="ranking" /></span>
+					<span class="rank-label">Rank</span>
+				</span>
+				{#each rankChips as chip (chip.category)}
+					<RankChip {players} playerID={playerId} category={chip.category} rank={chip.rank} />
 				{/each}
 			</section>
 		{/if}

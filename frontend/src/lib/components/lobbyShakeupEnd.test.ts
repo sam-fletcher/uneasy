@@ -232,6 +232,12 @@ describe('ShakeUpView', () => {
 		}
 	});
 
+	it('says nothing of status in the Shake-Up screens: the turn order is in rank words', () => {
+		for (const out of [mid, first]) {
+			expect(text(out)).not.toMatch(/status/i);
+		}
+	});
+
 	it('is ordered by its decision: the track, the explainers, the pools, then the step', () => {
 		const at = (out: string, needle: string) => {
 			const i = text(out).indexOf(needle);

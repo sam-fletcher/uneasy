@@ -2,7 +2,7 @@
   Phase 4c — Shake-Up endgame UI.
 
   Two sub-modes driven by game.shake_up_step, both reverse-rank turn order
-  (lowest status first):
+  (lowest-ranked first):
     1 (rolling): each player rolls in turn through the real dice-roll stage
       machine (DiceRollPanel, in its shake-up mode) — the server creates the
       open roll for whoever is up next. After the last roller resolves, the
@@ -198,7 +198,7 @@
 	];
 
 	// ── Turn order & token pools (shared by both steps) ─────────────────────
-	// Reverse rank (lowest status first), mirroring gamepkg.ShakeUpTurnOrder.
+	// Reverse rank (lowest-ranked first: rank 5 down to rank 1), mirroring gamepkg.ShakeUpTurnOrder.
 	// Dummy slots (player_id null) don't take turns, so they're skipped.
 	const turnOrder = $derived.by<number[]>(() => {
 		const cat = game.shake_up_category;
@@ -468,7 +468,7 @@
 
 	<section class="tokens-panel">
 		<h3 class="sub-heading">Token pools</h3>
-		<!-- Turn order is reverse rank — lowest status first. The clock is on whoever
+		<!-- Turn order is reverse rank — lowest-ranked first. The clock is on whoever
 		     the game is waiting on (bright gold on you). -->
 		<TableRoster players={turnPlayers} {currentPlayerID} {waitingPlayerIDs}>
 			{#snippet trailing(p)}
@@ -721,7 +721,7 @@
 			</section>
 		{:else if myTokens > 0}
 			<!-- Whose turn it is is the who-line's; the rule behind the order is not. -->
-			<p class="muted-text">Players take turns in reverse rank, lowest status first.</p>
+			<p class="muted-text">Players take turns in reverse rank, lowest-ranked first.</p>
 		{:else}
 			<p class="muted-text">You have no tokens. The category advances when everyone is at zero.</p>
 		{/if}

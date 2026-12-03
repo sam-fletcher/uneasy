@@ -393,7 +393,8 @@ describe('the duel\'s setup: who duels', () => {
 		props: {
 			plan: duelPlan, duelRes, players, assets: assetList as never, currentPlayerID: viewer,
 			amParticipant: viewer !== CAROL, amPreparer: viewer === ALICE, amTarget: viewer === BOB,
-			myMaxStakes: 2, myStakes: [], onPlansChanged: () => {}, onRefresh: () => {},
+			myEsteemRank: 5, // rank 5 → status 1 → a cap of 2
+			myStakes: [], onPlansChanged: () => {}, onRefresh: () => {},
 		},
 	}).body);
 

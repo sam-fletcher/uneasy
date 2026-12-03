@@ -16,8 +16,9 @@
 	import CardPicker from '../CardPicker.svelte';
 	import { duelerOf, mainCharacterOf, type DuelRes } from './shared';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import RankChip from '$lib/components/shared/RankChip.svelte';
 
-	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, amPreparer, amTarget, myMaxStakes, myStakes, onPlansChanged, onRefresh }: {
+	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, amPreparer, amTarget, myEsteemRank, myStakes, onPlansChanged, onRefresh }: {
 		plan: Plan;
 		duelRes: DuelRes;
 		players: Player[];
@@ -26,7 +27,9 @@
 		amParticipant: boolean;
 		amPreparer: boolean;
 		amTarget: boolean;
-		myMaxStakes: number;
+		/** The duellist's esteem rank, or null until it has loaded. The stake cap is
+		 *  1 + their esteem status (6 − rank), and no cap is shown without it. */
+		myEsteemRank: number | null;
 		myStakes: DuelStake[];
 		onPlansChanged: () => void;
 		onRefresh: () => Promise<void> | void;
@@ -110,7 +113,12 @@
 			? []
 			: assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed),
 	);
-	const effectiveMaxStakes = $derived(Math.min(myMaxStakes, myStakeableAssets.length));
+	// The server's cap (game.MaxStakes): 1 + esteem status, where status is 6 − rank.
+	const myMaxStakes = $derived(myEsteemRank == null ? null : 1 + Math.max(6 - myEsteemRank, 0));
+	// Null while the rank is unknown: nothing is capped, shown or picked until it is.
+	const effectiveMaxStakes = $derived(
+		myMaxStakes == null ? 0 : Math.min(myMaxStakes, myStakeableAssets.length),
+	);
 	function stakeableLabel(a: Asset): string | undefined {
 		return a.is_leveraged ? 'already leveraged' : undefined;
 	}
@@ -197,13 +205,23 @@
 				<p class="choices-note">
 					You've staked {myStakes.length} asset{myStakes.length === 1 ? '' : 's'}.
 				</p>
+			{:else if myEsteemRank == null || myMaxStakes == null}
+				<!-- The rank has not loaded: the stake line and the picker wait for it, so no cap
+				     the server would refuse is ever drawn. -->
 			{:else if effectiveMaxStakes < 1}
 				<Notice tone="warning">
 					You have no assets available to stake, so you cannot answer this duel.
 				</Notice>
 			{:else}
+				<!-- The stake line is the duellist's own words (round 20, 2026-12-02: the chip is the one
+				     way to show a rank; the cap is the esteem rule in game.MaxStakes). A watcher's
+				     copy draws the same ones: a copy is 1:1, so the chip is the duellist's. -->
+				<p class="stake-line">
+					Your <RankChip {players} playerID={currentPlayerID} category="esteem" rank={myEsteemRank} />
+					lets you stake up to {myMaxStakes} {myMaxStakes === 1 ? 'asset' : 'assets'}.
+				</p>
 				<CardPicker
-					label="Pick 1–{effectiveMaxStakes} of your assets{effectiveMaxStakes < myMaxStakes ? ` (all you own; esteem allows ${myMaxStakes})` : ''}"
+					label="Pick 1–{effectiveMaxStakes} of your assets{effectiveMaxStakes < myMaxStakes ? ' (all you own)' : ''}"
 					items={myStakeableAssets}
 					{players}
 					ownerLabel={stakeableLabel}
@@ -225,3 +243,17 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	/* The stake line: a sentence with the rank chip inline. Flex, so the chip keeps its
+	   own height and the sentence wraps round it at 375px. */
+	.stake-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1);
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-body);
+		line-height: 1.5;
+	}
+</style>
