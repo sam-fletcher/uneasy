@@ -184,9 +184,15 @@
 		{:else if scene.time_note}
 			<p class="time">{scene.time_note}</p>
 		{/if}
+		<!-- Whose scene it is, in the viewer's words: "you" is the copied player in a watcher's
+		     copy (currentPlayerID), as it is in "Played by" below. A turn scene's focus player
+		     set it; a plan's scene's focus player is the preparer the server stamped. -->
 		<p class="focus-line">
-			Focus:
-			<PlayerName player={focusPlayer ?? null} name={focusPlayer?.display_name ?? 'Unknown'} label />
+			{#if scene.kind === 'plan'}
+				{#if scene.focus_player_id === currentPlayerID}your plan{:else}<PlayerName player={focusPlayer ?? null} name={focusPlayer?.display_name ?? 'Unknown'} label />'s plan{/if}
+			{:else if scene.focus_player_id === currentPlayerID}Set by you
+			{:else}Set by <PlayerName player={focusPlayer ?? null} name={focusPlayer?.display_name ?? 'Unknown'} label />
+			{/if}
 		</p>
 	</header>
 

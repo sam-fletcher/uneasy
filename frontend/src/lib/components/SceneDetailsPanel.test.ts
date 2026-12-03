@@ -39,7 +39,7 @@ function draw(over: Record<string, unknown> = {}): string {
 	return render(SceneDetailsPanel, {
 		props: {
 			gameID: 1,
-			scene: { id: 1, focus_player_id: 2, location_holding_id: null, time_elapsed: 'hours' } as never,
+			scene: { id: 1, focus_player_id: 2, location_holding_id: null, time_elapsed: 'hours', kind: 'turn' } as never,
 			peers: [],
 			assets: [],
 			players,
@@ -144,13 +144,58 @@ describe('where, when and whose', () => {
 		expect(html).not.toContain('class="time');
 	});
 
-	it('shows the focus player as their shape and their name in their colour', () => {
+	it('shows the setter as their shape and their name in their colour', () => {
 		const html = draw();
 		const line = html.match(/<p class="focus-line[^"]*">([\s\S]*?)<\/p>/)![1];
-		expect(line).toContain('Focus:');
+		expect(line).toContain('Set by');
 		expect(line).toContain('data-shape="triangle"'); // seat 2, the second shape
 		expect(line).toMatch(/class="player-name labelled"[^>]*style="--player-name-color: #8AD00B;?"/i);
 		expect(line.replace(/<!--[\s\S]*?-->/g, '')).toMatch(/>\s*sol\s*</i);
+	});
+});
+
+describe('the focus line', () => {
+	// The line's words, with the tags and comments gone.
+	const focusLine = (html: string) => html.match(/<p class="focus-line[^"]*">([\s\S]*?)<\/p>/)![1];
+	const words = (html: string) =>
+		focusLine(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+	const turnScene = { id: 1, focus_player_id: 2, location_holding_id: null, time_elapsed: 'hours', kind: 'turn' };
+	const planScene = { id: 2, focus_player_id: 2, location_holding_id: null, time_elapsed: null, kind: 'plan', plan_id: 9 };
+
+	it('says "Set by <name>" on a turn scene a player set on their turn, never "Focus"', () => {
+		const html = draw({ scene: turnScene as never, currentPlayerID: 1 });
+		expect(words(html)).toBe('Set by sol');
+		expect(html).not.toContain('Focus');
+	});
+
+	it('says "<name>\'s plan" on a plan\'s scene, where the preparer is the focus player', () => {
+		const html = draw({ scene: planScene as never, currentPlayerID: 1 });
+		expect(words(html)).toBe("sol's plan");
+		expect(html).not.toContain('Focus');
+	});
+
+	it('keeps the player\'s shape and colour on the name in both kinds', () => {
+		for (const scene of [turnScene, planScene]) {
+			const line = focusLine(draw({ scene: scene as never, currentPlayerID: 1 }));
+			expect(line).toContain('data-shape="triangle"');
+			expect(line).toMatch(/class="player-name labelled"[^>]*style="--player-name-color: #8AD00B;?"/i);
+		}
+	});
+
+	it('says "Set by you" to the player who set the turn scene, the copied player in a watcher\'s copy', () => {
+		const html = draw({ scene: turnScene as never, currentPlayerID: 2 });
+		expect(words(html)).toBe('Set by you');
+		expect(focusLine(html)).not.toContain('data-shape');
+	});
+
+	it('says "your plan" to the player whose plan it is', () => {
+		const html = draw({ scene: planScene as never, currentPlayerID: 2 });
+		expect(words(html)).toBe('your plan');
+		expect(focusLine(html)).not.toContain('data-shape');
+	});
+
+	it('says "Set by <name>" to a bystander on a turn scene, the setter named', () => {
+		expect(words(draw({ scene: turnScene as never, currentPlayerID: 3 }))).toBe('Set by sol');
 	});
 });
 

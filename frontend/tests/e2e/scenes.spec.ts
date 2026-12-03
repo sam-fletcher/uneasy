@@ -220,10 +220,11 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	await expect(aliceScene).toBeVisible();
 	await expect(aliceScene.locator('.place')).toContainText('The Orangery');
 	await expect(aliceScene.locator('.time')).toHaveText('Days later');
-	await expect(aliceScene.locator('.focus-line')).toContainText('alice');
-	// The place wears the house mark and the focus player a shape, not an emoji.
+	// Her own scene: "Set by you", in plain words with no shape (the viewer is never named).
+	await expect(aliceScene.locator('.focus-line')).toHaveText('Set by you');
+	// The place wears the house mark, not an emoji.
 	await expect(aliceScene.locator('.place-mark svg')).toHaveCount(1);
-	await expect(aliceScene.locator('.focus-line svg')).toHaveCount(1);
+	await expect(aliceScene.locator('.focus-line svg')).toHaveCount(0);
 	await expect(alice.page.locator('body')).not.toContainText('📍');
 	// No box of its own: the only boxes are the cards and the button.
 	expect(await boxless(alice.page, '.scene-details')).toEqual(NO_BOX);
@@ -242,6 +243,9 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	for (const s of [bob, carol]) {
 		await expect(stepHeading(s.page)).toContainText('Waiting on alice');
 		await expect(details(s.page).locator('.place')).toContainText('The Orangery');
+		// Alice's scene, named for them: "Set by alice", with her shape.
+		await expect(details(s.page).locator('.focus-line')).toHaveText('Set by alice');
+		await expect(details(s.page).locator('.focus-line svg')).toHaveCount(1);
 		await expect(details(s.page).getByRole('button', { name: 'End Scene' })).toHaveCount(0);
 		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(0);
 		// "Take over" is offered for the one peer nobody holds, and only that one.
