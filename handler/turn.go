@@ -188,12 +188,35 @@ func advanceRowFromRead(
 	h *hub.Hub,
 	game *dbgen.Game,
 ) (newRow int16, ended, advanced bool, err error) {
+	return advanceRowFromReadThen(ctx, q, manager, h, game, nil)
+}
+
+// advanceRowFromReadThen is advanceRowFromRead with a hook for a post that
+// belongs to the row being LEFT and must be made once. afterClaim runs only when
+// this call's conditional update landed, before the Shake-Up hand-off and the
+// "Row N begins" post, so the line reads ahead of them; a call that lost the race
+// never runs it. The post cannot be made before the claim (two runs would both
+// make it) nor after the advance (the Shake-Up's own boundary post would read
+// first). The hook must anchor its post to the row it read, game.CurrentRow, not
+// to a fresh read: by the time it runs the database already holds the next row,
+// and logRow drops the anchor at 14. A nil hook is advanceRowFromRead.
+func advanceRowFromReadThen(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	h *hub.Hub,
+	game *dbgen.Game,
+	afterClaim func(),
+) (newRow int16, ended, advanced bool, err error) {
 	newRow, err = q.AdvanceRowFrom(ctx, dbgen.AdvanceRowFromParams{ID: game.ID, CurrentRow: game.CurrentRow})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, false, nil
 	}
 	if err != nil {
 		return 0, false, false, err
+	}
+	if afterClaim != nil {
+		afterClaim()
 	}
 	newRow, ended, err = finishRowAdvance(ctx, q, manager, h, game.ID, game.CurrentRow, newRow)
 	return newRow, ended, true, err

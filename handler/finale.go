@@ -62,8 +62,10 @@ func finaleRowNoScenes(game *dbgen.Game) bool {
 // costs, open surrender claims), conservatively, exactly as both PassFocus paths
 // treat it.
 //
-// The post is emitted BEFORE the advance so it reads before the Shake-Up's own
-// boundary post and can still anchor to row 13 (logRow drops the anchor at 14).
+// The post is emitted inside the advance, after its conditional update claims
+// the row and before the Shake-Up hand-off, so it reads before the Shake-Up's own
+// boundary post, can still anchor to row 13 (logRow drops the anchor at 14), and
+// is made only by the run that won the advance.
 //
 // One benign wrinkle: an advance INTO row 13 that finds nothing queued runs this
 // from inside advanceRowInner's own closing broadcast, so that call returns
@@ -83,19 +85,36 @@ func finaleTerminalAdvance(
 			"game_id", gameID, "err", err)
 		return false
 	}
+	// Only row 13 of a finale game, still in the main event, is this function's to
+	// end. broadcastRowState decided "row complete" from a state it read earlier;
+	// by now a concurrent run may have claimed the advance (row 14) without yet
+	// flipping the phase to the Shake-Up (BeginShakeUp follows the claim). Read at
+	// that moment the game passes every check below, and its conditional advance
+	// 14 -> 15 would land: a second post (anchored to nothing), a row past the
+	// track, and the Shake-Up begun from row 15. True, not false: the row has
+	// moved, so the caller recomputes its state.
+	if !finaleRowNoScenes(&game) || game.Phase != model.PhaseMainEvent {
+		return true
+	}
 	if reason := rowAdvanceBlockReason(ctx, q, manager, &game); reason != "" {
 		return false
 	}
 
-	EmitSystemPost(ctx, q, manager, gameID, "finale.row_complete",
-		model.SeverityBoundary,
-		"Every plan on row 13 has resolved. An Explosive Finale gives row 13 no turns and no "+
-			"scenes, so the row ends here and the Shake-Up begins.",
-		logRow(game), nil, nil,
-		map[string]any{"row_number": game.CurrentRow})
-
 	h, _ := manager.Get(gameID) // nil when nobody is connected — advanceRowInner handles nil
-	_, _, _, aErr := advanceRowFromRead(ctx, q, manager, h, &game)
+	// The post runs only for the run whose conditional advance landed, so two runs
+	// that both passed the checks above post it once. It is made after the claim
+	// but ahead of the Shake-Up hand-off, so it still reads before the Shake-Up's
+	// boundary post; and it anchors to row 13 through `game`, the row as read
+	// (logRow(game) is 13 here, though the database already holds 14).
+	postRowComplete := func() {
+		EmitSystemPost(ctx, q, manager, gameID, "finale.row_complete",
+			model.SeverityBoundary,
+			"Every plan on row 13 has resolved. An Explosive Finale gives row 13 no turns and no "+
+				"scenes, so the row ends here and the Shake-Up begins.",
+			logRow(game), nil, nil,
+			map[string]any{"row_number": game.CurrentRow})
+	}
+	_, _, _, aErr := advanceRowFromReadThen(ctx, q, manager, h, &game, postRowComplete)
 	if aErr != nil {
 		logger.ErrorContext(ctx, "finale row 13: could not advance into the Shake-Up",
 			"game_id", gameID, "err", aErr)
