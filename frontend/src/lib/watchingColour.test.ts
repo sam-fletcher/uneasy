@@ -23,13 +23,16 @@ import { join, relative, sep } from 'node:path';
  *     color: var(--color-leveraged); /* copy-keeps: glyph *\/
  *
  *   glyph   a drawn mark (a star, a die, a crown, a tick, a clock): a shape, not a word
- *   name    a player, a war or a dummy, by its own colour (R16GreyB: names keep theirs)
+ *   name    a player, a war (its name, band and sheet title: red) or a dummy, by its own colour
+ *           (R16GreyB: names keep theirs)
  *   pick    a pick's frame, tick or chip (R16GreyB: picks keep border and tick)
  *   ink     the ink on a coloured fill (dark text on a gold button, a badge)
  *   mark    a notice's mark (Edges, 2026-12-02): the words are re-pointed in app.css
- *   status  a word whose COLOUR is its meaning (Make/Mar, won/lost, at-risk, leveraged,
- *           a war's red). Left as built until the owner rules; see the question file
- *           docs/work/questions/watcher-grey-status-words.md
+ *   status  a word whose COLOUR is its meaning (Make/Mar, won/lost, at-risk, leveraged).
+ *           PENDING THE OWNER'S RULING (docs/work/questions/watcher-grey-status-words.md):
+ *           this kind is a holding pen, left as built. Once they rule it should go, becoming
+ *           either grey (a text token) or a fixed selector allow-list in this file, so a new
+ *           coloured word can't claim "status" by writing a comment.
  *   own     the viewer's own, never the copy's: the who-line, an error after their own
  *           request, their own retinue
  *
@@ -47,7 +50,15 @@ const KINDS = ['glyph', 'name', 'pick', 'ink', 'mark', 'status', 'own'] as const
 
 // Whole files and folders (relative to src/, with forward slashes) a copy never draws.
 const NEVER: [string, string][] = [
-	['routes/', 'pages outside the table: login, profile, reset, the style guide'],
+	// Not the whole of routes/: table/[id]/+page.svelte hosts the Shake-Up heading's own switch, so it is held to the rule.
+	['routes/+layout.svelte', 'the app shell: its title bar and links, outside any step'],
+	['routes/+page.svelte', 'the landing page'],
+	['routes/login/', 'the sign-in page'],
+	['routes/signup/', 'the sign-up page'],
+	['routes/reset-password/', 'the reset page'],
+	['routes/locked-out/', 'the locked-out page'],
+	['routes/profile/', 'the profile page'],
+	['routes/dev/', 'the style guide: a developer page'],
 	['lib/components/ChatPanel.svelte', 'chat is its own column, never a step'],
 	['lib/components/chat/', 'chat is its own column, never a step'],
 	['lib/components/HelpContent.svelte', 'the help sheet, written once for every viewer'],

@@ -60,7 +60,7 @@
 
 	.war-band-name {
 		min-width: 0;
-		color: var(--color-danger); /* copy-keeps: status */
+		color: var(--color-danger); /* copy-keeps: name */
 		overflow-wrap: anywhere;
 	}
 	/* The status takes the spare width, so the arrow stays at the far end. */
