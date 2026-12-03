@@ -9,17 +9,21 @@ principle 5 (hidden from players: Secret text, and a choice that hasn't taken ef
 
 - **Sealed rounds** replace the one-token reaction. Everyone picks once per round, picks are
   revealed together, and another round opens only if tokens were spent on both sides.
-- **Counteracts only at the ends.** − past the floor becomes a counteract, and + past the ceiling
-  (the spender's pool + 1) becomes a reserve. An unneeded one costs nothing.
-- **Who pays:** the richest are charged first, then by rank in the act. Raises past the ceiling go
-  back, and the log says so only when it happens.
+- **Counteracts only at the ends.** − past 0 extra becomes a counteract against raises, and + past
+  CAN'T AFFORD (the spender's pool + 1) becomes a counteract against lowers. An unneeded one costs
+  nothing.
+- **Resolving a round** is order-free: add up raises and lowers, then counteracts answer what's
+  left (never each other), then stop at 0 and CAN'T AFFORD.
+- **Who pays:** only the tokens that took effect are spent, split evenly across a side. Any
+  remainder goes to whoever committed most, then has the most pips, then ranks highest in the act.
 - **The screens:** see `next/shakeup-react-screen.md`.
 
 ## Items
 
 - Added `next/shakeup-sealed-rounds.md` (server) and `next/shakeup-react-screen.md` (screens).
   They merge together.
-- Added `questions/shakeup-sealed-round-edges.md`, which blocks two cases of the server item.
+- The owner answered the two edge cases found while writing the server item (lowers past 0, and
+  a counteract meeting a counteract), so no question file is added.
 - No tracker question was answered by this board, so none is deleted. The brief came from the
   coordinator, not from a question file.
 

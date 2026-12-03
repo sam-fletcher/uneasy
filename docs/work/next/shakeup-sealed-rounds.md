@@ -16,15 +16,25 @@ round trip and a defender can't commit early (lowering is refused at the cost fl
   again, from where the cost now stands. Otherwise the window closes, the cost is fixed, and the
   spender pays the extra or abandons, as today.
 - **Counteracts only at the ends.** − below 0 extra turns the rest of the pick into a counteract
-  (tokens held against raises). + past the **ceiling** (the spender's remaining pool + 1 extra,
-  fixed for the spend) turns the rest into a reserve (held against lowers). An unneeded
-  counteract or reserve costs nothing.
-- **Charging.** Lowers are matched against raises first. When a side spends fewer tokens than it
-  offered, they come from whoever has the most tokens, then whoever ranks highest in the act.
-  Raises that together pass the ceiling go back, starting with the raisers charged last.
-
-**Blocked on** [questions/shakeup-sealed-round-edges.md](../questions/shakeup-sealed-round-edges.md)
-for two edge cases: lowers past the floor, and whether a reserve answers a counteract.
+  against raises. + past CAN'T AFFORD (the first extra the spender can't pay: their remaining pool
+  + 1, fixed for the spend) turns the rest into a counteract against lowers. A player's pick can't
+  reach further than their own remaining tokens.
+- **Resolving a round**, in three steps that don't depend on order:
+  1. Add up every raise and lower that was made. A raise and a lower cancel, and both are spent.
+  2. Counteracts answer what's left: counteracts against raises if the total went up, counteracts
+     against lowers if it went down. Only one side's can fire, so a counteract never answers a
+     counteract.
+  3. Stop at the ends: the extra can't go below 0 or past CAN'T AFFORD. Anything beyond took no
+     effect.
+- **Who pays.** Nothing is spent until the reveal. When a side's picks offered more tokens than took
+  effect, only the N that took effect are spent:
+  - Evenly across that side, nobody paying more than they committed (a share above someone's
+    commitment is spread over the others).
+  - Any remainder, at most 1 more each, to: whoever committed the most; on a tie, whoever has the
+    most pips remaining; on a tie, whoever ranks highest in the act.
+  - "Committed" counts only the kind that was over-offered (raises past CAN'T AFFORD, lowers past
+    0, or counteracts beyond need). Only one kind can be partly unspent on a side.
+  - The rest were never spent. The log says so only when it happens.
 
 ## Files
 
@@ -34,7 +44,7 @@ for two edge cases: lowers past the floor, and whether a reserve answers a count
   Keep `shake_up_cost_adjustments` as the record of what each round actually burned, or replace it.
 - `db/queries/shake_up.sql`, then `make sqlc`.
 - `game/shake_up.go`: the round's resolution as one pure function, table-tested in
-  `game/shake_up_test.go`. In: the extra at the round's start, the ceiling, each pick, each
+  `game/shake_up_test.go`. In: the extra at the round's start, CAN'T AFFORD, each pick, each
   picker's pool and rank in the act. Out: each player's tokens spent and returned, the new extra,
   and whether another round opens.
 - `handler/shake_up_pay_abandon.go`: `ShakeUpAdjust` and `ShakeUpPass` give way to one pick route
@@ -64,10 +74,13 @@ the screen's PR based on this branch), since this removes the routes the current
 
 ## Done when
 
-- The resolution's table test covers: no conflict, closed at once; raise met by a counteract, so
-  a second round opens; an unneeded counteract costs nothing; two sealed raises past the ceiling,
-  one returned from the poorer raiser; several counteracting defenders, charged richest first and
-  then by rank; a reserve answering a certain lower; and the blocked edge cases as ruled.
+- The resolution's table test covers: no conflict, closed at once; a raise met by a counteract,
+  so a second round opens; an unneeded counteract costs nothing; a counteract against lowers
+  answering a lower; a counteract never answering a counteract (bob raises 3 and counteracts 1
+  lower, alice counteracts 2 raises: +1, bob's counteract unspent); two defenders' lowers past 0;
+  the even split capped by a small commitment (N = 4, commitments 3 and 1: pays 3 and 1); and all
+  three tie-breaks firing (CAN'T AFFORD at +4; raises of 3, 3 and 2 from players with 4, 4 and 2
+  pips: 1, 2, 1, the 2 from the higher-ranked of the tied pair).
 - Integration tests in `handler/shake_up_reaction_gate_integration_test.go` and the log tests
   drive a two-round spend end to end. Another player's open pick never reaches a non-picker in
   `GetShakeUp` or on the socket. Two picks racing for the last slot resolve the round once.

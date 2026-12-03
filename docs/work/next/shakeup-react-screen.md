@@ -20,7 +20,7 @@ spend", and the canvas page `r21` has the boards: rows 13–15, `R21-130` to `R2
   far as your tokens do. The numbers underneath count the extra, negative to the left. The
   spender's pips sit over each stop she'd pay, and the first stop she can't pay is an empty pip
   under "CAN'T AFFORD" on two lines. Your move is drawn on the line: solid for a raise or lower,
-  dashed for a counteract or reserve, each with an arrowhead. The old stop is ringed and the new
+  dashed for a counteract (either direction), each with an arrowhead. The old stop is ringed and the new
   one is the large orange figure, as in `DifficultyPiece.svelte`.
 - **Finished rounds** are drawn only once a second round opens, under grey ROUND N sub-headings.
   Each is centred on where its round started and as wide as its arrows, with raises just above the
@@ -51,7 +51,7 @@ Lands with `shakeup-sealed-rounds` (see there). An open spend shows round 1 with
 
 ## Done when
 
-- The reaction screen matches `R21-150` (round 1), `R21-151` (round 2) and `R21-152` (reserve),
+- The reaction screen matches `R21-150` (round 1), `R21-151` (round 2) and `R21-152` (a counteract against lowers),
   and the pay screen matches `R21-153`. Shown at 375px with before-and-after screenshots, for a
   reactor, a watcher and the spender.
 - Every button label fits one line in a 343px body.
