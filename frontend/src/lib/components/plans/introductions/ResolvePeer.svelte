@@ -1,6 +1,6 @@
 <!-- Introductions/ResolvePeer.svelte
   Mar: the actor settles the next peer's fate — one of four outcomes, each handed out to
-  one peer only (rulebook p.52), so the ones already used are struck through. Depending
+  one peer only (rulebook p.52), so the ones already used are greyed, each with the peer it went to. Depending
   on the fate: who joins whose retinue, who writes who they really are, or (broken
   journey) the two descriptions. Mounted for the actor while any peer is unresolved.
 -->
@@ -101,10 +101,14 @@
 	<div class="chip-row">
 		{#each MI_MAR_OPTIONS as opt (opt.key)}
 			{@const used = usedOutcomes.has(opt.key)}
+			{@const receiver = usedOutcomes.get(opt.key)}
+			<!-- Owner ruling 2026-12-03 (Make Introductions): a fate already given is greyed,
+			     with its reason naming the peer who received it. Not struck through: that
+			     means destroyed or cancelled in this app. -->
 			<Chip selected={marOutcome === opt.key}
 				aria-disabled={used ? true : undefined}
 				onclick={() => pickOutcome(opt.key)}
-			><span class:fate-used={used}>{opt.label}</span></Chip>
+			>{used && receiver ? `${opt.label} · ${receiver}` : opt.label}</Chip>
 		{/each}
 	</div>
 	{#if usedNotice}

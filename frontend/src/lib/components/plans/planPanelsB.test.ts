@@ -151,12 +151,12 @@ describe('Make Introductions chips', () => {
 		}).body;
 	}
 
-	it('an outcome already handed out is a greyed, struck-through chip; the others stay live', () => {
+	it('an outcome already handed out is a greyed chip that names the peer it went to; the others stay live', () => {
 		const body = marAs(PREPARER, [{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: OTHER, done: false }]);
-		const taken = byLabel(body, 'Another retinue');
+		const taken = byLabel(body, 'Another retinue · Lady Vane');
 		expect(hasClass(taken, 'chip')).toBe(true);
 		expect(ariaDisabled(taken)).toBe(true);
-		expect(body).toMatch(/aria-disabled="true"><span class="[^"]*\bfate-used\b[^"]*">Another retinue</);
+		expect(body).not.toContain('line-through');
 		for (const free of ['Not who you thought', 'Delayed', 'Broken journey']) {
 			expect(ariaDisabled(byLabel(body, free)), free).toBe(false);
 		}
