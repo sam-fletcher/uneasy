@@ -80,6 +80,16 @@ UPDATE games SET ending_mode = $2 WHERE id = $1;
 -- ambient state hanging over row 7.
 UPDATE games SET ending_vote_open = $2 WHERE id = $1;
 
+-- name: SettleEndingVote :one
+-- Closes the endgame vote and records the mode it settled on, in one statement,
+-- but only while the vote is still open. No row returned means another resolution
+-- closed it first: the caller must then do nothing further, so the table's
+-- settled-mode line, its event and the deferred row advance happen once however
+-- many final votes arrive together. The mode and the close are one write so a
+-- failure cannot leave a closed vote with no mode.
+UPDATE games SET ending_mode = $2, ending_vote_open = false
+WHERE id = $1 AND ending_vote_open RETURNING id;
+
 -- name: EstablishThrone :exec
 -- Trips the throne_established gate the first time a monarch title is claimed
 -- (ADR-007). Idempotent and one-way: it never flips back to false, so a later

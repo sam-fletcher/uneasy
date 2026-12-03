@@ -31,8 +31,11 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
+
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -466,14 +469,17 @@ func resolveEndingVoteIfComplete(
 		return nil
 	}
 
-	if err := s.Q.SetEndingMode(ctx, dbgen.SetEndingModeParams{
+	// Close the vote conditionally: only the call whose UPDATE finds it still open
+	// settles the mode, posts the line, sends the event and makes the deferred
+	// advance. Two final votes cast together can both see a complete ballot; the
+	// loser finds it closed and does nothing further, and its caller's
+	// broadcastRowState recomputes (no state change).
+	if _, err := s.Q.SettleEndingVote(ctx, dbgen.SettleEndingVoteParams{
 		ID: game.ID, EndingMode: &mode,
 	}); err != nil {
-		return err
-	}
-	if err := s.Q.SetEndingVoteOpen(ctx, dbgen.SetEndingVoteOpenParams{
-		ID: game.ID, EndingVoteOpen: false,
-	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
 		return err
 	}
 	game.EndingMode = &mode
