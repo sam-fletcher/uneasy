@@ -13,6 +13,10 @@ Two reviews caught it on 2026-12-02, and each PR patched its own piece:
 - PR #247 (asset cards): the at-risk red, through its new screen-player context.
 - PR #241 (main-character line): Exchange Courtiers' prep form passes the focus player.
 
+A third, unfixed instance, seen in #246's evidence: the preparation page's Explosive Finale notice. In
+alice's copy of bob's preparation it says "This will be *their* one Explosive Finale plan", where bob's own
+screen says "your" (`PlanPanel.svelte`, `finale-warning-head`).
+
 **The task:** find every other place a prep form or the refresh picker reads `ctx.currentPlayerID` (or
 `isFocusPlayer`-free "you" words) for what the screen shows, and make it follow the screen's player:
 the focus player in a non-focus mirror. Prefer one fix in `PlanPanel`'s mirror path (the screen-player
