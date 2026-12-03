@@ -110,7 +110,9 @@ What the switch leaves alone is everything that is not a text token: **player na
 (their own colour), **a pick's frame, tick and chip words** (`--color-theirs`, secondary, so a
 copy's picks aren't washed out with the rest), **marks that aren't words** (the difficulty piece's
 rank fill), borders and fills, and asset names (still italic). A typed answer is a word like any other,
-so it is grey. A locked chip stays faint.
+so it is grey. A locked chip stays faint. A **notice's words** (`shared/Notice.svelte`) are drawn in their
+tone, not a text token, so the switch greys them by a rule of their own (`[data-watching='true'] .notice-text`
+in app.css): the words take the copy's main text, and the notice's mark keeps its tone.
 
 - **Who it is for.** `heading.watching` (`lib/stepHeading.ts`), derived from the same waitees as
   the who-line, so the grey and "Waiting on ◆ lyn" can never disagree and flip in the same render:
@@ -137,8 +139,9 @@ so it is grey. A locked chip stays faint.
 - **Gold text uses `--color-text-gold`, not `--color-accent`.** Same gold; its own name, so the
   switch can grey a heading without greying a gold border or a main button's fill, which share
   `--color-accent`. A new deep-gold *word* in a step takes it.
-- **A viewer's own optional move inside a copy** (the host's earned makes while guests owe) is
-  not part of the copy: wrap it in `<div data-watching="off">`, which puts the real shades back.
+- **A viewer's own optional move inside a copy** (the host's earned makes while guests owe, and ending
+  a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`, which puts
+  the real shades back.
 - **The actor's buttons are drawn, greyed out, and do nothing**, with the disabled look the main
   button already has (`disabled`), never dropped. Anything that only reads (a disclosure, an asset
   card's sheet) still opens.
