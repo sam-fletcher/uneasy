@@ -78,7 +78,9 @@ func validateShakeUpAnnounceTarget(
 //
 // Body: {"option_key", "target_asset_id"?, "target_player_id"?}. Creates an
 // open spend, deducts 1 token from the spender. No effect is applied yet —
-// other players may submit adjustments until the spender commits.
+// other players may submit adjustments until the spender commits. The decision and the
+// writes are one transaction (shakeUpAnnounceInTx), and a unique index allows one open spend
+// per game, so two announces together leave one 200 and one 409 that burned nothing.
 func ShakeUpAnnounce(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		game, player, ok := parseGamePlayerGame(w, r, s.Q)
@@ -116,60 +118,94 @@ func ShakeUpAnnounce(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// Refuse a second open spend.
-		if open, err := s.Q.GetOpenShakeUpSpend(ctx, gameID); err == nil {
-			respondErr(w, http.StatusConflict, fmt.Sprintf("an open spend exists (#%d) — commit it first", open.ID))
-			return
-		}
-
-		// Enforce reverse-rank turn order (lowest status first, looping past
-		// players who are out of tokens). Per SHAKEUP_RULES.md.
-		actor, err := currentShakeUpActor(ctx, s.Q, gameID, *game.ShakeUpCategory)
-		if err != nil {
-			respondInternalErr(w, r, "could not determine turn", err)
-			return
-		}
-		if actor != player.ID {
-			respondErr(w, http.StatusConflict, "it is not your turn to spend")
-			return
-		}
-
-		// Spender pays the 1-token base cost immediately.
-		if player.ShakeUpTokens < 1 {
-			respondErr(w, http.StatusConflict, "you have no tokens to spend")
-			return
-		}
-		_, err = s.Q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
-			ID: player.ID, ShakeUpTokens: 1,
+		var spend dbgen.ShakeUpSpend
+		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var inErr error
+			spend, inErr = shakeUpAnnounceInTx(ctx, tx, gameID, player.ID, *game.ShakeUpCategory, info, body)
+			return inErr
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not deduct token", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		spend, err := s.Q.CreateShakeUpSpend(ctx, dbgen.CreateShakeUpSpendParams{
-			GameID:             gameID,
-			PlayerID:           player.ID,
-			Category:           info.Category,
-			OptionKey:          info.Key,
-			TargetAssetID:      body.TargetAssetID,
-			TargetMarginaliaID: body.TargetMarginaliaID,
-			TargetPlayerID:     body.TargetPlayerID,
-			TargetTitleID:      body.TargetTitleID,
-			TitleFlavor:        body.TitleFlavor,
-			BaseCost:           1,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not create spend", err)
-			return
-		}
-		broadcastEvent(manager, gameID, model.EventShakeUpSpendOpened, model.ShakeUpSpendOpenedPayload{
-			Spend: spend,
-		})
-		EmitShakeUpAnnounced(ctx, s.Q, manager, gameID, spend,
-			shakeUpOptionPhrase(info.Description), shakeUpAnnounceClause(ctx, s.Q, spend))
 		respond(w, http.StatusOK, map[string]any{"spend": spend})
 	}
+}
+
+// openShakeUpSpendConstraint is the partial unique index (migration 065) that lets a
+// game hold one open spend at a time, even when two announces land together.
+const openShakeUpSpendConstraint = "uq_one_open_shake_up_spend_per_game"
+
+// shakeUpAnnounceInTx is announce's transaction (tx is on it): the open-spend check, the
+// turn, the base-token deduction and the insert all read and write through the one
+// transaction, so a refusal at any point (or the index refusing a second open spend) rolls
+// the token back, and the announcements wait for the commit, so only the winner posts.
+// There is no row to lock before the spend exists: the unique index is what makes two
+// announces together run one after the other, the second waiting on the first's insert and
+// then failing it. A refusal comes back as an *httpError.
+func shakeUpAnnounceInTx(
+	ctx context.Context, tx *PlanDeps, gameID, playerID int64, category string,
+	info gamepkg.ShakeUpOptionInfo, body shakeUpAnnounceBody,
+) (dbgen.ShakeUpSpend, error) {
+	q := tx.Q
+	none := dbgen.ShakeUpSpend{}
+
+	// Refuse a second open spend.
+	if open, err := q.GetOpenShakeUpSpend(ctx, gameID); err == nil {
+		return none, httpErr(http.StatusConflict, fmt.Sprintf("an open spend exists (#%d) — commit it first", open.ID))
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return none, fmt.Errorf("check open spend: %w", err)
+	}
+
+	// Enforce reverse-rank turn order (lowest status first, looping past
+	// players who are out of tokens). Per SHAKEUP_RULES.md.
+	actor, err := currentShakeUpActor(ctx, q, gameID, category)
+	if err != nil {
+		return none, fmt.Errorf("could not determine turn: %w", err)
+	}
+	if actor != playerID {
+		return none, httpErr(http.StatusConflict, "it is not your turn to spend")
+	}
+
+	// Spender pays the 1-token base cost immediately: from the pool as it stands in the
+	// transaction, not the copy the request read first.
+	tokens, err := q.GetShakeUpTokens(ctx, playerID)
+	if err != nil {
+		return none, fmt.Errorf("load tokens: %w", err)
+	}
+	if tokens < 1 {
+		return none, httpErr(http.StatusConflict, "you have no tokens to spend")
+	}
+	if _, err = q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{
+		ID: playerID, ShakeUpTokens: 1,
+	}); err != nil {
+		return none, fmt.Errorf("could not deduct token: %w", err)
+	}
+
+	spend, err := q.CreateShakeUpSpend(ctx, dbgen.CreateShakeUpSpendParams{
+		GameID:             gameID,
+		PlayerID:           playerID,
+		Category:           info.Category,
+		OptionKey:          info.Key,
+		TargetAssetID:      body.TargetAssetID,
+		TargetMarginaliaID: body.TargetMarginaliaID,
+		TargetPlayerID:     body.TargetPlayerID,
+		TargetTitleID:      body.TargetTitleID,
+		TitleFlavor:        body.TitleFlavor,
+		BaseCost:           1,
+	})
+	if isUniqueViolation(err, openShakeUpSpendConstraint) {
+		return none, httpErr(http.StatusConflict, "a spend was just announced: it's open above")
+	}
+	if err != nil {
+		return none, fmt.Errorf("could not create spend: %w", err)
+	}
+	broadcastEvent(tx.Manager, gameID, model.EventShakeUpSpendOpened, model.ShakeUpSpendOpenedPayload{
+		Spend: spend,
+	})
+	EmitShakeUpAnnounced(ctx, q, tx.Manager, gameID, spend,
+		shakeUpOptionPhrase(info.Description), shakeUpAnnounceClause(ctx, q, spend))
+	return spend, nil
 }
 
 // shakeUpAnnounceClause words what an announced spend is aimed at, for the
