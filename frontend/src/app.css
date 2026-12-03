@@ -294,6 +294,14 @@
 	color: var(--color-text);
 }
 
+/* A notice's WORDS (shared/Notice.svelte) are drawn in their tone, not in a text token, so the
+   switch can't re-point them with the rest: the one exception to "nothing inside restyles itself".
+   They take the copy's main text, grey like the rest of the step. The MARK is drawn in the tone
+   (currentColor) and keeps it. A viewer's own move inside a copy ('off', above) takes the tone back:
+   'off' comes second, so it wins where the two meet. */
+[data-watching='true'] .notice-text { color: var(--color-text); }
+[data-watching='off'] .notice-text { color: inherit; }
+
 /* ──────────────────────────────────────────────────────────────────────────
    Base rules, set once.
 
