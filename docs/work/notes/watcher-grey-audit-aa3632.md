@@ -13,15 +13,15 @@ the colour-to-grey conversion guaranteed mechanically.
   `.sub-heading`; `TrackBoard` `.col-label`; `ClaimChoiceModal` `h3`, `.step-marker`, `.step-title`;
   `PrologueHelp` `h4`), `modalShell.css` `.sheet-title`, and the Shake-Up's `.act.current`. All now
   `--color-text-gold`, the same gold outside a copy (`pieces.test.ts` asserted the old token; updated).
-- **Never inside a copy (9 entries, listed in the guard with reasons):** routes, chat, Help,
+- **Never inside a copy (16 entries, listed in the guard with reasons):** routes (not the table page), chat, Help,
   Public Record, pane tabs, title bar, the profile page, the lobby. Chat's and the record's gold is fine.
 - **Keep, annotated `/* copy-keeps: … */` (67 rules):** `glyph` (stars, dice, crowns, ticks, clocks, the
-  barbute), `name` (a dummy's rank), `pick` (R16GreyB: a pick's frame/tick/chip words, `--color-you` and
+  barbute), `name` (a dummy's rank; a war's name, band and sheet title, red per Colour), `pick` (R16GreyB: a pick's frame/tick/chip words, `--color-you` and
   `--color-theirs`), `ink` (dark text on a gold fill), `mark` (Notice, per the Edges ruling; its words are
   greyed by `.notice-text` in app.css), `own` (the who-line, errors after one's own request, the viewer's
   own retinue and character counter), and `status` (below).
 - **`status` (unclear, left as built):** words whose colour is their meaning: at-risk red, the orange
-  difficulty figure, Make/Mar, a die's won/lost, a war's red, "No notes", a card line's at-risk button,
+  difficulty figure, Make/Mar, a die's won/lost, "No notes", a card line's at-risk button,
   the Prologue's checklist/rise/take words. Filed as one question.
 
 **The guard** (`lib/watchingColour.test.ts`, in the unit suite): scans every `.svelte` `<style>` and `.css`
@@ -40,8 +40,12 @@ tests its own scanner (what it flags and ignores) and that the NEVER list names 
    (act track, the rules disclosures with the Buffet's tabs, load error, token pools), without
    `copyGuard`, since the frame has no control that writes (disclosures and tabs are `aria-expanded` /
    `data-reads`, which the guard lets through anyway). It adds no box (`display: contents`). Markup change
-   is the wrapper placement only. The roster inside "Token pools" still draws the real viewer's "you"
-   mark, as before; its names keep their colours and its counts go grey.
+   is the wrapper placement only. **Reviewed, then:** the token pools' roster is drawn as the screen
+   player (`currentPlayerID={screenPlayerID}`), so the copied player's row says "You" and the order is the
+   turn order, as on their own screen; the waiting clock still comes from the same waitees, so it is the
+   same on every screen. `shakeUpCopy.test.ts`'s 1:1 comparison now starts at the frame (its rankings
+   fixture was in the wrong category, so the roster was empty and the frame would have been compared
+   empty); put the old prop back and 12 of its tests fail.
 2. **The Prologue has no watcher's copy.** No `data-watching` in `PrologueView` or its stages, and
    nothing has built one yet (see "Noticed"). Its gold words are converted anyway, so a copy there later is
    free, but there are no Prologue copy screenshots to take.
@@ -72,7 +76,7 @@ Against this branch's own build (`make build`, server on :8177, private database
 ## Behaviour changes to look at before merging
 
 A watcher's Shake-Up copy now greys the frame too: the act track's labels (its gold underline stays, being
-a border), the disclosure and tab labels, and "Token pools" with its counts. The actor's own screen is
+a border), the disclosure and tab labels, and "Token pools" with its counts, drawn as the copied player. The actor's own screen is
 unchanged (before/after shots in the PR). Every other converted word is the same gold outside a copy.
 
 ## Open questions for the owner
