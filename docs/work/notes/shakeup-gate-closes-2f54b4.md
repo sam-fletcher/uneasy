@@ -61,8 +61,8 @@ and the last holder's pass now closes the gate, so it passes only for the player
 
 ## Behaviour changes to look at before merging
 
-- A **repeat pass** after the gate has closed is a 409 too, as is a pass by a player at 0 tokens. Before, both were no-op
-  successes. The ruling says passing is closed, so I did not exempt a retry: a double-tap on the *last* Let it stand
+- A **repeat pass** after the gate has closed is a 409 too, as is a pass by a player at 0 tokens once the gate has closed (while it is open such a pass still
+  succeeds). Before, both were no-op successes. The ruling says passing is closed, so I did not exempt a retry: a double-tap on the *last* Let it stand
   shows the refusal message beside a pass that did land. The buttons disable while a request is in flight (`busy`), so a
   double-tap should not happen; a retry after a network failure could.
 - **Deploy.** A game parked with the gate closed and the spender choosing behaves as before for the spender and everyone
@@ -82,6 +82,6 @@ auto-completes" would need the server to commit an unchanged spend when the last
 ## Noticed, not fixed
 
 - `ShakeUpAnnounce` still checks for an open spend and inserts outside a transaction, and `shake_up_spends_open_idx` is not unique,
-  so two announces at once may both succeed. I did not test it.
+  so two announces at once may both succeed. I did not test it. Filed as `next/shake-up-double-announce.md`.
 - A red dot on the viewer's own chip in the roster shows in the after shots for a watcher with nothing to do. It is there
   before this change too; I did not look into what raises it.
