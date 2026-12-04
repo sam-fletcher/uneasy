@@ -21,3 +21,4 @@ export * from './plans';
 export * from './laws';
 export * from './support';
 export * from './push';
+export * from './passkeys';

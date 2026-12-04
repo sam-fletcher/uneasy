@@ -13,9 +13,20 @@ export interface Account {
 	email: string | null;
 	/** Web-push reminder cadence in hours (1/3/8/24/72), or null = off. */
 	notify_cadence_hours: number | null;
+	/** False for an account made with a passkey and no password. */
+	has_password: boolean;
 	/** Base64url VAPID public key for pushManager.subscribe; empty string if
 	 *  the server has no VAPID keys configured (unset in dev by default). */
 	vapid_public_key: string;
+}
+
+/** One of the account's passkeys, as Profile lists it. A site can't learn
+ *  the device's name, so a passkey is known by its dates. */
+export interface Passkey {
+	id: number;
+	created_at: string;
+	/** Null until the passkey first logs in after being made. */
+	last_used_at: string | null;
 }
 
 /** One roster entry on a profile-page table card. */

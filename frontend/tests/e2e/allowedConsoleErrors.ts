@@ -76,6 +76,11 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		reason: 'The style guide is opened logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
 	},
 	{
+		spec: 'passkeys.spec.ts',
+		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
+		reason: 'Each test opens the entry screen logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
+	},
+	{
 		// The guard's own canary (tests/e2e/fixtures.spec.ts): an allow-listed line must not fail a test.
 		spec: 'fixtures.spec.ts',
 		test: 'a console.error the allow-list names',
