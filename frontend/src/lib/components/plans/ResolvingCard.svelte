@@ -102,7 +102,7 @@
 		{#if notes}
 			<FinishedStep>
 				{#snippet mark()}<LogMark family="written" />{/snippet}
-				<PlayerName {players} id={plan.preparer_id} />: <Quote text={notes} />
+				<PlayerName {players} id={plan.preparer_id} />: <span class="prep-notes"><Quote text={notes} /></span>
 			</FinishedStep>
 		{/if}
 
@@ -138,3 +138,14 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	/* A player's preparation notes keep their own line breaks once the line is opened,
+	   as the log's quoted lines do (ChatPanel's .log-quote). The shut line is one line
+	   and runs them together. The rule sits on the line's text, not on the notes inside
+	   it: the cut measure (lineFit.ts) forces nowrap on that text while it measures, and
+	   a child's own pre-wrap would win and read the line as no longer cut. */
+	:global(.done-step:has(.prep-notes) .done-line.expanded .done-text) {
+		white-space: pre-wrap;
+	}
+</style>

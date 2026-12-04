@@ -213,6 +213,18 @@ describe('ResolvingCard', () => {
 		expect(plain(html)).toContain('alice: “Who holds the holdfast?”');
 	});
 
+	it('keeps the notes\' line breaks only on an opened line: the shut line carries no pre-wrap, and the rule is keyed on the open line', () => {
+		const notes = 'First line.\nSecond line.\n\nThird.';
+		const html = card({ plan: plan({ preparation_notes: notes }) });
+		// Shut (a server render never opens a line): the notes are wrapped in their own marker
+		// and carry no white-space of their own, so the one-line form runs them together.
+		expect(html).toMatch(/class="prep-notes[\s"]/);
+		expect(html).not.toContain('pre-wrap');
+		// The only pre-wrap in the card is the rule for an opened line, and nothing else keeps it.
+		const rules = declarations(styleOf(read('ResolvingCard.svelte'))).filter((d) => d.prop === 'white-space');
+		expect(rules).toEqual([{ selector: ':global(.done-step:has(.prep-notes) .done-line.expanded .done-text)', prop: 'white-space', value: 'pre-wrap' }]);
+	});
+
 	it('draws a long note as one plain line too: whether it opens is measured on the device, not guessed from its length', () => {
 		const long = 'Who really holds the western holdfast, and for how long, and on whose word?';
 		for (const notes of [long, 'Short.']) {
