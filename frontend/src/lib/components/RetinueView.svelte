@@ -11,7 +11,8 @@
 
   THE TOP OF THE SHEET, in order (round 18): the title row (the owner's shape
   and the title, with the presence beside it on someone else's sheet); the
-  reminders line (someone else's, while the game waits on them); one status line
+  reminders (on your own sheet, a row that opens Profile when your reminders
+  can't reach you; on someone else's, a line while the game waits on them); one status line
   ("X/Y leveraged assets", and "Sets next scene" while it is true); the at-risk
   notice (your own sheet only); the rank strip between two lines.
 
@@ -39,6 +40,7 @@
 	import '$lib/components/shared/modalShell.css';
 	import '$lib/components/shared/subHeading.css';
 	import '$lib/components/shared/cardLines.css';
+	import '$lib/components/shared/tapRow.css';
 	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '$lib/api';
 	import type {
 		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking, RowState,
@@ -57,7 +59,9 @@
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import StarMark from '$lib/components/shared/StarMark.svelte';
+	import ToneMark from '$lib/components/shared/ToneMark.svelte';
 
 	let {
 		playerId,
@@ -134,9 +138,16 @@
 			now
 		)
 	);
-	// Suppressed on your own retinue: you know perfectly well whether you are
-	// here, and "reminders off" reads as a scold when it's aimed at yourself —
-	// the Profile page is where you'd change it, and it says so there.
+	// Someone else's reminders show only while the table waits on them: a
+	// permanent "reminders on" label on every seat is noise. Your own are a
+	// warning only when they cannot reach you (off, or no device), and then
+	// whether or not the game waits on you, because Profile is where you fix
+	// it. A warning appears only where the viewer can act on it, and on your
+	// own sheet you can. "Exhausted" is left out: the give-up is nobody's
+	// setting, so Profile can't fix it.
+	const ownRemindersCantReach = $derived(
+		isSelf && activity != null && (activity.reminder === 'off' || activity.reminder === 'no_device')
+	);
 	const reminder = $derived(
 		isWaitedOn && !isSelf && activity
 			? reminderLine(
@@ -526,6 +537,20 @@
 					</p>
 				{/if}
 			</div>
+			{#if ownRemindersCantReach}
+				<!-- Your own reminders can't reach you: the warning row, which opens
+				     Profile at its Notifications section, where you turn them on. It
+				     is a tappable row (tapRow.css) with the arrow, since it opens
+				     something elsewhere. The words are the warning orange, with the
+				     warning mark first, on one line. -->
+				<a class="tap-row reminder-row" href="/profile#notifications">
+					<span class="reminder-words">
+						<ToneMark tone="warning" size={16} />
+						<span class="reminder-text">Reminders are off. Enable in your Profile</span>
+					</span>
+					<RowMark kind="arrow" />
+				</a>
+			{/if}
 			{#if reminder}
 				{#if reminder.unreachable}
 					<Notice tone="warning">{reminder.text}</Notice>
@@ -944,6 +969,20 @@
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
+	}
+
+	/* Your own warning row (see the template): a tapRow that opens Profile. The
+	   words and the warning mark are the warning orange, the mark first; the arrow
+	   at the end is RowMark's, so the row reads as pressable. The row keeps the
+	   44px floor from tapRow.css. */
+	.reminder-words {
+		display: flex;
+		align-items: center;
+		flex: 1;
+		min-width: 0;
+		gap: var(--space-2);
+		color: var(--color-warning); /* copy-keeps: own */
+		font-size: var(--text-small);
 	}
 
 	/* The one status line: the leveraged count on the left, "Sets next scene" at

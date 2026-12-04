@@ -10,7 +10,7 @@ import StarMark from './shared/StarMark.svelte';
 import ToneMark from './shared/ToneMark.svelte';
 import { seatForColor } from '$lib/playerColor';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
-import type { Asset, Marginalium, Player, Ranking } from '$lib/api';
+import type { Asset, Marginalium, Player, PlayerActivity, Ranking } from '$lib/api';
 import { mcSwapStale } from '$lib/mainCharacterSwap';
 
 /*
@@ -554,3 +554,58 @@ describe('RetinueView: the rank strip is the rank chip, in the sheet\'s player\'
 	});
 });
 
+describe('RetinueView: your own reminders, when they cannot reach you, are a row that opens Profile', () => {
+	// Viewer 2 is the sheet's owner on these; viewer 1 is someone else looking.
+	const activity = (reminder: PlayerActivity['reminder'], player_id = 2) =>
+		[{ player_id, last_active_at: null, reminder, reminder_due_at: null }] as PlayerActivity[];
+	const own = (reminder: PlayerActivity['reminder'], over: Record<string, unknown> = {}) =>
+		retinue([asset(1)], { viewerPlayerId: 2, playerActivity: activity(reminder), ...over });
+	const warningRow = (body: string) => body.match(/<a class="tap-row reminder-row[^"]*"[\s\S]*?<\/a>/)?.[0] ?? '';
+	const WORDS = 'Reminders are off. Enable in your Profile';
+
+	it('shows a tappable row to Profile at Notifications when your reminders are off', () => {
+		const body = own('off');
+		expect(warningRow(body)).not.toBe('');
+		expect(warningRow(body)).toContain('href="/profile#notifications"');
+		expect(text(warningRow(body))).toBe(WORDS);
+	});
+
+	it('shows the same row when you have no device set up for reminders', () => {
+		const row = warningRow(own('no_device'));
+		expect(text(row)).toBe(WORDS);
+		expect(row).toContain('href="/profile#notifications"');
+	});
+
+	it('shows it whether or not the game is waiting on you', () => {
+		expect(warningRow(own('off', { isWaitedOn: false }))).not.toBe('');
+		expect(warningRow(own('off', { isWaitedOn: true }))).not.toBe('');
+	});
+
+	it('the row is drawn with the warning mark first, the words in the warning token, and the arrow at the end', () => {
+		const row = warningRow(own('off'));
+		// The mark comes before the words, and the arrow after them.
+		expect(row.indexOf('<svg')).toBeLessThan(row.indexOf('Reminders are off'));
+		expect(row.indexOf('data-kind="arrow"')).toBeGreaterThan(row.indexOf('Enable in your Profile'));
+		const css = declarations(styleOf(read('RetinueView.svelte')));
+		expect(css.find((d) => d.selector === '.reminder-words' && d.prop === 'color')?.value).toBe('var(--color-warning)');
+	});
+
+	it('is absent for exhausted, ready and scheduled reminders, which Profile cannot change', () => {
+		for (const reminder of ['exhausted', 'ready', 'scheduled'] as const) {
+			const body = own(reminder);
+			expect(body, reminder).not.toContain('reminder-row');
+			expect(body, reminder).not.toContain(WORDS);
+		}
+	});
+
+	it("another player's retinue keeps the old rule: the line shows only while the table waits on them, and no row", () => {
+		const waited = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: activity('off'), isWaitedOn: true });
+		expect(waited).not.toContain('reminder-row');
+		expect(waited).not.toContain('href="/profile');
+		expect(text(waited)).toContain('Reminders off — reach them another way');
+
+		const notWaited = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: activity('off'), isWaitedOn: false });
+		expect(notWaited).not.toContain('Reminders off');
+		expect(notWaited).not.toContain('reminder-row');
+	});
+});
