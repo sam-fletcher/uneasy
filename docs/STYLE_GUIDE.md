@@ -31,7 +31,7 @@ means editing `app.css` and nothing else.
 
 Two tiers, both defined in [frontend/src/app.css](../frontend/src/app.css):
 
-1. **Primitives** — `--<family>-<step>` ramps (`--gold-400`, `--red-950`).
+1. **Primitives** — `--<family>-<step>` ramps (`--gold-400`, `--red-500`).
    Families: `neutral`, `parchment`, `gold`, `orange`, `red`, `green` and
    `blue`. Steps run 50 (lightest) → 950 (darkest), with in-between steps such
    as `neutral-875` where the palette needed one. Only the steps something
@@ -763,7 +763,7 @@ Reuse before writing new CSS — these live in
 | `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue claim). Carries its own reduced-motion guard |
 | `marginaliaTile.css` | **the** marginalia tile (`.m-tile`): a game piece, with the warm border, the piece corner and the raised surface. Torn is a line through faint words with a red line; an empty slot is a dashed outline |
 | `modalShell.css` | the sheet's scrim, close button and title, and the full-screen sheet variant; see Recipes |
-| `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue, and Help's example of it: a line above and a line below, no box (a box marks a thing you can touch) |
+| `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue: a line above and a line below, no box (a box marks a thing you can touch) |
 | `cardLines.css` | the lines inside an open asset card (a note, "+ Add a marginalia", a secret, the foot row): text, never boxes, 44px when pressed. Shared because the retinue hands the card some of its lines as snippets |
 | `statusText.css` | caption and error text (`.muted-text`, `.error-text`) and **the** status word (`.status-word`: small capitals in a colour, never a chip) |
 | `trackCode.css` | the prologue ranking track as three letters (`POW`/`KNO`/`EST`, and `ANY`), as plain small capitals with no box; `.take` is the take blue. **The** way a track reaches the screen in a tight slot. Read the letters from `choosing.ts`'s `trackCode()`, never a literal |
@@ -1211,8 +1211,9 @@ rule here applies the recipes above to a screen that has no game in it.
   `ErrorText` draws. A success that the user has just caused, such as a request
   sent or a password changed, is a success notice with `live` set.
 - **One main button per screen.** The sign-in and reset pages each have one. A
-  sheet with no step in it, such as Help, has none: its footer action is
-  secondary.
+  sheet with no step in it has none. Help is the one exception, ruled by the owner
+  (2026-12-04): its "Send feedback" is the main button, because it is the one thing
+  in Help you can act on, and it scrolls with each tab rather than being pinned.
 - **Help's topics are chips** (`Chip` with `compact`), and its figures take no box.
   Each figure's space and caption set it apart.
 - **Diagrams are drawn at their real size.** An SVG's font size counts in the
