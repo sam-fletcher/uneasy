@@ -1,7 +1,7 @@
 <!--
   TonesSheet.svelte — the table's Tones, as a sheet.
 
-  It opens from the "Tones · N set" chip in the chat header and rises over the
+  It opens from the Tones row in the chat header and rises over the
   Chat column. It has two shapes, because it has two jobs:
 
     - BEFORE the Main Event, tones are set here: the whole grid of topics, one

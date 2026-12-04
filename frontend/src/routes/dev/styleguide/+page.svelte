@@ -858,7 +858,7 @@
 		<p class="note">
 			There are no plain browser checkboxes in the app, and a test fails on one. The asset cards
 			in Game pieces draw the same box, from the same stylesheet. A setting that acts the moment
-			it is flipped (the chat's "Hide bookkeeping") is a switch, and a choice among a few words
+			it is flipped (the chat's "Hide edits") is a switch, and a choice among a few words
 			is a chip. Hover raises the row; focus draws the bright gold ring on the box, so tab to
 			one to see it.
 		</p>

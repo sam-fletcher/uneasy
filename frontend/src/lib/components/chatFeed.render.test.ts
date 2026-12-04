@@ -309,11 +309,14 @@ describe('the composer', () => {
 });
 
 describe('the header', () => {
-	it('holds the Tones chip and the Hide bookkeeping switch, with no heading on a phone', () => {
+	it('holds the Hide edits switch and the Tones row, with no heading on a phone', () => {
 		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
-		expect(body).toMatch(/class="chip compact"[^>]*>(<!---->)?Tones · 0 set/);
+		// The row is a › tap-row wearing the bare count: no "set", no chip.
+		expect(body).toMatch(/class="tap-row tones-row[^"]*"[\s\S]*?tones-word[^"]*">Tones<[\s\S]*?tones-count[^"]*">0</);
+		expect(body).not.toContain('Tones · ');
 		expect(body).toContain('role="switch"');
-		expect(body).toContain('Hide bookkeeping');
+		expect(body).toContain('Hide edits');
+		expect(body).not.toContain('Hide bookkeeping');
 		expect(body).not.toContain('pane-name');
 	});
 

@@ -43,7 +43,7 @@ const SHARED = 'lib/components/shared/Checkbox.svelte';
 const SWITCHES: Record<string, { count: number; why: string }> = {
 	'lib/components/ChatPanel.svelte': {
 		count: 1,
-		why: '"Hide bookkeeping" filters the feed the moment it is flipped, with no Submit: a switch (role="switch"), not a form field.',
+		why: '"Hide edits" filters the feed the moment it is flipped, with no Submit: a switch (role="switch"), not a form field.',
 	},
 };
 
