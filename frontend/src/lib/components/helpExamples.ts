@@ -12,7 +12,7 @@
 // can't know.
 
 import type { Asset, Marginalium, Player } from '$lib/api';
-import type { DifficultyView } from '$lib/plans/difficulty';
+import { viewAtStop, type DifficultyView } from '$lib/plans/difficulty';
 import { playerColor } from '$lib/playerColor';
 
 function player(id: number, name: string): Player {
@@ -32,13 +32,11 @@ export const EXAMPLE_PLAYERS: Player[] = [YOU, ALICE, BOB];
 /** You hold rank 2 in Power and attempt a Power plan: the difficulty is the rank, counted
  *  from the easy end, so 2. Rank 2 and not 3, because at 3 attempting and defending both
  *  give 3 and the example would hide that they count from opposite ends. Nothing moves
- *  it off the rank's stop, so there is no bracket. */
-export const EXAMPLE_DIFFICULTY: DifficultyView = {
-	value: 2,
-	base: 2,
-	rank: { playerID: YOU.id, category: 'power', rank: 2, from: 'easy' },
-	pushes: [],
-};
+ *  it off the rank's stop, so there is no bracket. Built with viewAtStop, the function the plans
+ *  themselves use, so the difficulty is the real computation and not a number typed beside it. */
+export const EXAMPLE_DIFFICULTY: DifficultyView = viewAtStop({
+	playerID: YOU.id, category: 'power', rank: 2, from: 'easy',
+});
 
 // ── Assets: one shut card ──────────────────────────────────────────────────
 
