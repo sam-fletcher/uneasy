@@ -155,6 +155,12 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   const main = (p: Page) => p.locator('.react-controls .main .action-btn');
   await expect(main(reactA)).toHaveText('Let it stand');
   expect((await main(reactA).boundingBox())!.height, 'one line').toBe(44);
+  // Every control is a 44px target at phone width: the main button and both ends of the stepper.
+  for (const b of [main(reactA), less(reactA), more(reactA)]) {
+    const box = (await b.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  }
 
   // The stepper: − from 0 is a counteract (dashed), + is a raise (solid); the button names what it does.
   await less(reactA).click();
@@ -251,6 +257,40 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   for (const page of [spender, reactA, reactB]) {
     await expect(page.locator('.spend-panel')).toHaveCount(0);
   }
+  await g.close();
+});
+
+test('a tab still on round 1 taps its pick after round 2 opened: refused, and it lands on the round-2 screen', async ({ browser }) => {
+  const g = await openShakeUp(browser, 3);
+  const spender = g.pages[g.spenderName];
+  const [nameA, nameB] = g.reactorNames;
+  const a = g.pages[nameA];
+  await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
+  await spender.getByRole('button', { name: /^Announce/ }).click();
+  await expect(a.locator('.react-controls')).toBeVisible();
+  await expect(a.locator('.round-label')).toHaveCount(0);
+
+  // Freeze A's tab on round 1: every refresh it makes is answered with the round-1 snapshot.
+  const snapshot = `/api/tables/${g.id}/shake-up`;
+  const stale = await (await g.ctxs[nameA].request.get(snapshot)).text();
+  await a.route('**/api/tables/*/shake-up', (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: stale }) : r.continue());
+
+  // Round 1 resolves without it: B raises 1, A (over the API) counteracts 1. Both sides spent, tokens left: round 2.
+  const sp = JSON.parse(stale).open_spend;
+  const pick = (name: string, move: number) =>
+    g.ctxs[name].request.post(`/api/tables/${g.id}/shake-up/pick`, { data: { spend_id: sp.spend.id, round: 1, move } });
+  expect((await pick(nameB, 1)).status()).toBe(200);
+  expect((await pick(nameA, -1)).status()).toBe(200);
+  expect((await (await g.ctxs[nameA].request.get(snapshot)).json()).open_spend.round).toBe(2);
+  await expect(a.locator('.round-label')).toHaveCount(0); // the tab has not heard
+
+  // It taps Let it stand for round 1. The server refuses it, and the screen shows the server's round 2.
+  await a.unroute('**/api/tables/*/shake-up');
+  await a.locator('.react-controls .main .action-btn').click();
+  await expect(a.getByText(/already resolved/)).toBeVisible();
+  await expect(a.locator('.round-label')).toHaveText(['Round 1', 'Round 2']);
+  await expect(a.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
   await g.close();
 });
 
