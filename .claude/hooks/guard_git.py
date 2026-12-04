@@ -8,6 +8,13 @@ push or a delete, and pushes that send every branch (`--all`, a matching `:`
 or wildcard refspec) — and a commit made while on `main`. Force pushes to
 other branches are fine: sessions tidy their own branch history.
 
+It also keeps the main checkout on `main`: no `git checkout`, `git switch` or
+`gh pr checkout` there to any other branch or commit. The dev containers mount
+the main checkout, so a branch left checked out there is what they serve. A
+reviewer subagent once detached its HEAD, and a session once left it on a
+PR's branch. Restoring files (`git checkout -- <path>`) and switching back to
+`main` are fine, and worktrees may check out anything.
+
 Some git options run a command of their own (`rebase --exec`,
 `fetch --upload-pack`, `push --receive-pack`). Those commands are checked
 too, because the commit-to-PR commands are allowlisted and run unprompted.
@@ -54,12 +61,21 @@ OPERATORS = set(";&|()\n")
 SHELLS = ("bash", "sh", "zsh")
 
 
+MERGE_ADVICE = ("The owner merges, and main changes only through a reviewed PR. "
+                "Push your own branch and open a PR (the `pr` skill).")
+CHECKOUT_ADVICE = ("The dev containers serve whatever the main checkout has checked out. "
+                   "Read another branch with `git show origin/<branch>:<path>` or "
+                   "`git diff origin/main...origin/<branch>`, or work in a worktree.")
+
+
 class Blocked(Exception):
-    pass
+    def __init__(self, reason, advice=MERGE_ADVICE):
+        super().__init__(reason)
+        self.advice = advice
 
 
-def block(reason):
-    raise Blocked(reason)
+def block(reason, advice=MERGE_ADVICE):
+    raise Blocked(reason, advice)
 
 
 def current_branch(cwd):
@@ -71,6 +87,39 @@ def current_branch(cwd):
         return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def is_main_checkout(cwd):
+    """True in the repository's main checkout, false in a linked worktree (or
+    outside git, so the hook fails open)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--absolute-git-dir", "--git-common-dir"],
+            capture_output=True, text=True, timeout=5,
+        )
+        lines = out.stdout.split("\n")
+        if out.returncode != 0 or len(lines) < 2:
+            return False
+        git_dir = os.path.realpath(lines[0])
+        common = os.path.realpath(os.path.join(cwd, lines[1]))
+        return git_dir == common
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def check_checkout(sub, rest, cwd):
+    """`git checkout`/`git switch` in the main checkout may only go to main.
+    rest: everything after the subcommand."""
+    if not is_main_checkout(cwd):
+        return
+    if sub == "checkout" and "--" in rest:
+        return  # restoring paths, not moving HEAD
+    positional = [t for t in rest if not t.startswith("-")]
+    moving_flags = [t for t in rest if t in ("-b", "-B", "-c", "-C", "--detach", "-d", "--orphan")]
+    if positional == [PROTECTED] and not moving_flags:
+        return
+    block(f"`git {' '.join([sub, *rest])}` would move the main checkout off `main`.",
+          CHECKOUT_ADVICE)
 
 
 def strip_heredocs(command):
@@ -179,6 +228,8 @@ def check_tokens(tokens, cwd):
     if tokens[0] == "gh":
         if tokens[1:3] == ["pr", "merge"]:
             block("`gh pr merge` is the owner's call.")
+        if tokens[1:3] == ["pr", "checkout"] and is_main_checkout(cwd):
+            block("`gh pr checkout` would move the main checkout off `main`.", CHECKOUT_ADVICE)
         if tokens[1:2] == ["api"] and any(re.search(r"/pulls/\d+/merge\b", t) for t in tokens):
             if any(t.upper() in ("PUT", "-XPUT", "--METHOD=PUT") for t in tokens):
                 block("merging a PR through `gh api` is the owner's call.")
@@ -202,6 +253,8 @@ def check_tokens(tokens, cwd):
         check_command(embedded, git_cwd)
     if sub == "push":
         check_push(rest, git_cwd)
+    if sub in ("checkout", "switch"):
+        check_checkout(sub, rest, git_cwd)
     if sub == "commit" and current_branch(git_cwd) == PROTECTED:
         block("this commit would land on `main` (you are on main). Work on a branch.")
     return cwd
@@ -222,12 +275,8 @@ def main():
             return
         check_command(command, cwd)
     except Blocked as reason:
-        print(
-            f"Blocked by .claude/hooks/guard_git.py: {reason} "
-            "The owner merges, and main changes only through a reviewed PR. "
-            "Push your own branch and open a PR (the `pr` skill).",
-            file=sys.stderr,
-        )
+        print(f"Blocked by .claude/hooks/guard_git.py: {reason} {reason.advice}",
+              file=sys.stderr)
         sys.exit(2)
     except Exception:  # noqa: BLE001 — fail open; branch protection still applies
         return
