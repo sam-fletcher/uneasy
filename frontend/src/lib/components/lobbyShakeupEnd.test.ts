@@ -198,8 +198,14 @@ describe('ShakeUpView', () => {
 		{ id: 1, game_id: 1, player_id: 1, category: 'knowledge', rank: 1 },
 		{ id: 2, game_id: 1, player_id: 2, category: 'knowledge', rank: 2 },
 	] as Ranking[];
+	// The snapshot the table would have fetched: the choice screen's TOKENS FOR rows wait for one.
+	const snapshot = (g: Game) => ({
+		phase: 'shake_up', shake_up_category: g.shake_up_category, shake_up_step: g.shake_up_step,
+		tokens: [{ id: 1, shake_up_tokens: 0, act_tokens: 0 }, { id: 2, shake_up_tokens: 1, act_tokens: 1 }],
+		options: [],
+	}) as never;
 	const props = (g: Game) => ({
-		gameID: '1', game: g, players: [alice, bob], assets: [], rankings, currentPlayerID: 1,
+		gameID: '1', game: g, players: [alice, bob], assets: [], rankings, currentPlayerID: 1, snapshot: snapshot(g),
 		activeRoll: null, activeRollDice: [], activeRollParticipants: [],
 		waitingOn: { waitees: [] },
 	});
@@ -239,22 +245,22 @@ describe('ShakeUpView', () => {
 	});
 
 	// Round 21 (2026-12-03): About the Shake-Up (shut), the act track, What can happen? (shut), then the step.
-	it('is ordered by its decision: About, the track, What can happen?, the pools, then the step', () => {
+	it('is ordered by its decision: About, the track, What can happen?, the tokens, then the step', () => {
 		const at = (out: string, needle: string) => {
 			const i = text(out).indexOf(needle);
 			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
 			return i;
 		};
-		for (const [out, step] of [[mid, 'Waiting for the next move'], [first, 'Each distinct die face']] as const) {
+		for (const [out, step, tokens] of [[mid, 'Waiting for the next move', 'Tokens for'], [first, 'Each distinct die face', 'Token pools']] as const) {
 			const order = [
 				out.indexOf('About the Shake-Up'),
 				out.indexOf('class="act-tracker'),
 				out.indexOf('What can happen?'),
-				out.indexOf('Token pools'),
+				out.indexOf(tokens),
 			];
 			expect(order.every((i) => i > -1), 'all drawn').toBe(true);
 			expect([...order].sort((x, y) => x - y)).toEqual(order);
-			expect(at(out, 'Token pools')).toBeLessThan(at(out, step));
+			expect(at(out, tokens)).toBeLessThan(at(out, step));
 		}
 	});
 
@@ -267,10 +273,16 @@ describe('ShakeUpView', () => {
 		}
 	});
 
-	it('draws the token pools as the shared roster, in turn order, with no chips', () => {
-		expect(mid).toContain('class="table-roster');
-		expect(mid).not.toContain('roller-chip');
-		expect(text(mid)).toContain('Token pools');
+	it('draws the rolling step\'s token pools as the shared roster, in turn order, with no chips', () => {
+		expect(first).toContain('class="table-roster');
+		expect(first).not.toContain('roller-chip');
+		expect(text(first)).toContain('Token pools');
+	});
+
+	it('draws the spending step\'s tokens as pips for the act, not a roster of counts', () => {
+		expect(mid).not.toContain('class="table-roster');
+		expect(text(mid)).toContain('Tokens for');
+		expect(mid).toContain('class="pip-rows');
 	});
 });
 

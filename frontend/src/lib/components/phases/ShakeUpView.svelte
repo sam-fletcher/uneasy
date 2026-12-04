@@ -88,7 +88,7 @@
 	import TokenPips, { type PipRow } from '$lib/components/shared/TokenPips.svelte';
 	import ReactControls from './shakeup/ReactControls.svelte';
 	import {
-		lineSentence, ownPips, partsOfPick, pastLine, payLine, roundLine, sealedPips, settledPips,
+		announcePips, lineSentence, ownPips, partsOfPick, pastLine, payLine, roundLine, sealedPips, settledPips,
 		spentIn, splitMove,
 	} from '$lib/shakeUpReact';
 
@@ -514,6 +514,23 @@
 			return [{ player, kinds, waiting: waitingPlayerIDs.has(id) }];
 		});
 	});
+	const actLabel = $derived(CATEGORY_LABELS[(game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number]]);
+	// The choice screen's rows: everyone's tokens for the act, the chooser first (it is their move), the
+	// clock on whoever's turn it is. Once the chooser has picked an option their own row shows the one
+	// token that announcing spends, as going. A copy draws no draft selection: the viewer's `pickedOption`
+	// is theirs, never the chooser's, so a watcher's rows stay as the table holds them.
+	const announceRows = $derived.by<PipRow[]>(() => {
+		if (openSpend || game.shake_up_step !== 2) return [];
+		const chooser = currentActor;
+		const order = chooser != null ? [chooser, ...turnOrder.filter((id) => id !== chooser)] : turnOrder;
+		return order.flatMap((id) => {
+			const player = players.find((p) => p.id === id);
+			if (!player) return [];
+			const pool = tokensOf(id);
+			const staged = id === chooser && !copy && isScreenTurn && pickedOption !== '';
+			return [{ player, kinds: announcePips(pool, Math.max(0, actTokensOf(id) - pool), staged), waiting: waitingPlayerIDs.has(id) }];
+		});
+	});
 	const reactLine = $derived(roundLine({
 		start: extra, cantAfford: openSpend?.cant_afford ?? 0, reach: screenTokens, parts, playerID: null,
 	}));
@@ -614,10 +631,18 @@
 	     further down, under the spend controls. -->
 	{#if loadError}<ErrorText message={loadError} />{/if}
 
-	<!-- The roll and the announcement still list the table's tokens as counts. A spend that is open
-	     draws them as pips in its own section instead (TOKENS FOR <the act>), next to the line that
-	     spends them. -->
-	{#if !openSpend}
+	<!-- The roll still lists the table's tokens as counts. Choosing a spend and reacting to one draw
+	     them as TOKENS FOR <the act> pips, the same rows the open spend carries (round 21 and the
+	     owner's ruling of 2026-12-03: the 1-token cost must be plain when choosing). -->
+	{#if !openSpend && game.shake_up_step === 2}
+		<!-- Not before the first snapshot: with no tokens loaded every row would read "none". -->
+		{#if loaded}
+			<section class="tokens-panel">
+				<h3 class="sub-heading">Tokens for {actLabel}</h3>
+				<TokenPips rows={announceRows} {screenPlayerID} />
+			</section>
+		{/if}
+	{:else if !openSpend}
 		<section class="tokens-panel">
 			<h3 class="sub-heading">Token pools</h3>
 			<!-- Turn order is reverse rank — lowest-ranked first. The clock is on whoever
@@ -679,7 +704,7 @@
 
 				<!-- TOKENS FOR <the act>: every player's tokens as pips, right above the line that spends them. -->
 				<div class="part tokens">
-					<h3 class="sub-heading">Tokens for {CATEGORY_LABELS[(game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number]]}</h3>
+					<h3 class="sub-heading">Tokens for {actLabel}</h3>
 					<TokenPips rows={pipRows} screenPlayerID={screenPlayerID} />
 				</div>
 
@@ -873,7 +898,7 @@
 						{/if}
 					{/if}
 					<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
-						{busy ? '…' : 'Announce'}
+						{busy ? '…' : 'Announce: spend 1 token'}
 					</button>
 				</div>
 			</section>

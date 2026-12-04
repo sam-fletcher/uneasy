@@ -117,6 +117,18 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   const take = spender.getByRole('button', { name: 'Take a peer asset' });
   const bump = spender.getByRole('button', { name: /^Bump up a rank/ });
   await expect(take).toHaveAttribute('aria-pressed', 'false');
+  // The choice screen draws TOKENS FOR <act> as pips, the chooser first. Nothing is going until an option
+  // is picked; then the chooser's own row shows the one token announcing spends. A watcher's copy never does.
+  const going = (p: Page) => p.locator('.pip-row[data-kinds*="going"]');
+  await expect(spender.getByRole('heading', { name: /^Tokens for Esteem$/i })).toBeVisible();
+  await expect(spender.locator('.pip-row').first()).toHaveAttribute('data-kinds', 'full,full,full');
+  await expect(going(spender)).toHaveCount(0);
+  await take.click();
+  await expect(going(spender)).toHaveCount(1);
+  await expect(spender.locator('.pip-row').first()).toHaveAttribute('data-kinds', 'full,full,going');
+  await expect(going(reactA), 'a copy draws no draft selection').toHaveCount(0);
+  await take.click(); // taken back
+  await expect(going(spender)).toHaveCount(0);
   await take.click();
   await expect(take).toHaveAttribute('aria-pressed', 'true');
   const picked = await paint(take);
@@ -131,6 +143,9 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   await spender.getByRole('checkbox').first().click();
   const announce = spender.getByRole('button', { name: /^Announce/ });
   await expect(announce).toBeEnabled();
+  // The button names the cost, on one line at phone width.
+  await expect(announce).toHaveText('Announce: spend 1 token');
+  expect((await announce.boundingBox())!.height, 'one line').toBe(44);
   await announce.click();
 
   // Everyone sees the open spend, announced, under THE CHOICE.

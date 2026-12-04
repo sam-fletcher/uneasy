@@ -65,8 +65,8 @@ type Tokens = Record<number, number>;
 /** `act` is what each player rolled for the act; left out, it is what they hold now (nothing spent yet). */
 const tokensRows = (t: Tokens, act: Tokens = t) => PLAYERS.map((p) => ({ id: p.id, shake_up_tokens: t[p.id] ?? 0, act_tokens: Math.max(act[p.id] ?? 0, t[p.id] ?? 0) }));
 
-function announceStep(actor: number, t: Tokens): ShakeUpSnapshot {
-	return { phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(t), options: OPTIONS as never, current_actor: actor };
+function announceStep(actor: number, t: Tokens, act?: Tokens): ShakeUpSnapshot {
+	return { phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(t, act), options: OPTIONS as never, current_actor: actor };
 }
 const pickOf = (player_id: number, move: number, start = 0, spent: number | null = null, cant = 3): ShakeUpPickView => {
 	const raise = move > 0 ? Math.min(move, cant - start) : 0;
@@ -176,6 +176,30 @@ describe('a spender about to announce (the game waits on the player whose turn i
 		expect(t).toContain('Pick one option. It costs one token.');
 		expect(t).toContain('Take a peer asset');
 		expect(t).toContain('Announce');
+	});
+
+	it('names the cost on the announce button, for the chooser and on a copy of their screen', () => {
+		for (const viewer of [ALICE, BOB, CAROL]) {
+			expect(words(openStep(draw(snap, viewer)))).toContain('Announce: spend 1 token');
+		}
+	});
+
+	it('draws TOKENS FOR <act> as pips in place of the roster: the chooser first, every token of the act, the clock on their turn', () => {
+		// alice rolled 3 and has 2 left; dave rolled 3 and has 1; carol rolled 2 and has none.
+		const html = draw(announceStep(ALICE, { [ALICE]: 2, [BOB]: 3, [CAROL]: 0, [DAVE]: 1 }, { [ALICE]: 3, [BOB]: 3, [CAROL]: 2, [DAVE]: 3 }), BOB);
+		const t = words(openStep(html));
+		expect(t).toContain('Tokens for Esteem');
+		expect(t).not.toContain('Token pools');
+		expect(html).not.toContain('class="table-roster');
+		const rows = pipRowsIn(html);
+		expect(rows.map((r) => r.player)[0]).toBe(ALICE);
+		const byPlayer = Object.fromEntries(rows.map((r) => [r.player, r.kinds]));
+		expect(byPlayer[ALICE]).toEqual(['full', 'full', 'spent']);
+		expect(byPlayer[CAROL]).toEqual(['spent', 'spent']);
+		expect(byPlayer[DAVE]).toEqual(['full', 'spent', 'spent']);
+		// nobody has a pip going before an option is picked, and the clock is on alice alone
+		expect(rows.flatMap((r) => r.kinds)).not.toContain('going');
+		expect(html.match(/class="clock-mark/g)?.length).toBe(1);
 	});
 
 	it('says nothing of the viewer\'s own tokens or turn, and offers no reaction of their own (nothing to react to)', () => {
@@ -417,5 +441,19 @@ describe('a step with no one to act', () => {
 		const snap = { ...none(), tokens: tokensRows({ [CAROL]: 1 }) };
 		expect(words(draw(snap, BOB))).not.toContain('Nobody has a token left');
 		expect(words(draw(snap, BOB))).toContain('Waiting for the next move');
+	});
+});
+
+describe('before the first snapshot', () => {
+	it('draws no TOKENS FOR rows on the choice screen: with nothing loaded every row would read "none"', () => {
+		const html = render(ShakeUpView, {
+			props: {
+				gameID: '1', game: { ...GAME, shake_up_step: 2 }, players: PLAYERS, assets: ASSETS, rankings: RANKINGS,
+				currentPlayerID: BOB, activeRoll: null, activeRollDice: [], activeRollParticipants: [],
+				waitingOn: { waitees: [] },
+			},
+		}).body;
+		expect(words(html)).not.toContain('Tokens for');
+		expect(words(html)).not.toMatch(/\bnone\b/);
 	});
 });

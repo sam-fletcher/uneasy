@@ -105,6 +105,12 @@ export function settledPips(pool: number, spentBefore: number, going = 0): PipKi
 	];
 }
 
+/** A row on the choice screen, before anything is announced: everything they hold is full, the spent
+ *  faint, and for the chooser who has picked an option the one token announcing spends is going. */
+export function announcePips(pool: number, spentBefore: number, staged: boolean): PipKind[] {
+	return settledPips(pool, spentBefore, staged ? 1 : 0);
+}
+
 /** Tokens a player spent across the finished rounds of this spend. */
 export function spentIn(rounds: ShakeUpRoundView[], playerID: number): number {
 	let n = 0;

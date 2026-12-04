@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShakeUpRoundView } from '$lib/api';
 import {
-	landing, lineSentence, mainLabel, movePhrase, moveArrows, ownPips, pastLine, payLine, roundLine,
+	announcePips, landing, lineSentence, mainLabel, movePhrase, moveArrows, ownPips, pastLine, payLine, roundLine,
 	sealedPips, settledPips, spentIn, splitMove,
 } from './shakeUpReact';
 
@@ -197,5 +197,16 @@ describe('the line\'s sentence for a screen reader', () => {
 		expect(lineSentence({ extra: 0, spender: 'carol', spenderPool: 2, start: 0, parts: splitMove(0, 0, 3) }))
 			.toBe('Cost 0 extra. carol can pay up to 2.');
 		expect(lineSentence({ extra: 0, spender: 'carol', spenderPool: 2 })).toBe('Cost 0 extra. carol can pay up to 2.');
+	});
+});
+
+describe('a row on the choice screen, before anything is announced', () => {
+	it('is every token full and the spent ones faint, nothing going until an option is picked', () => {
+		expect(announcePips(2, 1, false)).toEqual(['full', 'full', 'spent']);
+		expect(announcePips(0, 2, false)).toEqual(['spent', 'spent']);
+	});
+	it('shows the one token announcing spends as going, the same kind a reactor\'s staged spend uses', () => {
+		expect(announcePips(2, 1, true)).toEqual(['full', 'going', 'spent']);
+		expect(announcePips(1, 0, true)).toEqual(['going']);
 	});
 });
