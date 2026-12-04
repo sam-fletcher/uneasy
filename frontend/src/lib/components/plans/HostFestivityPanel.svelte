@@ -34,7 +34,7 @@
 	import { parseResolutionData, resolutionActorID } from './shared';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import { whileYouWaitHeading } from '$lib/stepHeading';
-	import { hostFestivityStepLabel } from '$lib/plans/stepLabels/host_festivity';
+	import { FESTIVITY_LABEL } from '$lib/plans/stepLabels/host_festivity';
 
 	import PrepForm from './festivity/PrepForm.svelte';
 	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
@@ -190,7 +190,7 @@
 	const showEnd = $derived(isResolving && drawnStepActor && endOpen);
 	// The heading over the viewer's own moves below a copy: the festivity, as it would read if the game
 	// waited on them (the step's own label, lib/plans/stepLabels/host_festivity.ts).
-	const ownHeading = $derived(whileYouWaitHeading(plan ? hostFestivityStepLabel({ plan, plans, roll: null, acting: [] }) ?? 'the festivity' : 'the festivity'));
+	const ownHeading = whileYouWaitHeading(FESTIVITY_LABEL);
 
 	// ── Active roll outcome (fallback fetch) ─────────────────────────────────
 	// If our own roll has resolved but the parent's activeRoll is gone (e.g. it
@@ -237,7 +237,9 @@
 	let endBusy = $state(false);
 	let endError = $state('');
 	async function onEndEvent() {
-		if (!plan || endBusy) return;
+		// A copy's controls are the drawn-as player's, not the viewer's: copyGuard blocks them, and this is the
+		// panel's own guard behind it (copyGuard.ts header). End is the first commit button in a copy.
+		if (!plan || endBusy || ctx.copy) return;
 		endBusy = true; endError = '';
 		try { await endFestivity(plan.id); onPlansChanged(); }
 		catch (e) { endError = e instanceof Error ? e.message : 'Could not end the event.'; }

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '$lib/plans/copyContext';
@@ -157,5 +159,12 @@ describe('"While you wait": a viewer\'s own optional moves below a copy', () => 
 		const html = draw({ viewer: BOB, copyOf: HOST, ...IOU, guestIOUs: [CAROL] });
 		expect(ownMoves(html)).toBeNull();
 		expect(html).not.toContain('While you wait');
+	});
+});
+
+describe("End the event's own click guard", () => {
+	it('does nothing inside a copy, behind copyGuard (every panel keeps its own guard too)', () => {
+		const src = readFileSync(join(__dirname, 'HostFestivityPanel.svelte'), 'utf8');
+		expect(src).toMatch(/async function onEndEvent\(\) \{[^}]*ctx\.copy\) return;/s);
 	});
 });

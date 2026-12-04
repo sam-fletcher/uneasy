@@ -13,6 +13,7 @@ import type { DiceRoll, Plan, RowState } from '$lib/api';
 import { REGISTRY } from '$lib/components/plans/registry';
 import { ownRoll, UNKNOWN_STEP } from '$lib/plans/stepLabel';
 import { duelBoutLabel } from '$lib/plans/stepLabels/propose_duel';
+import { FESTIVITY_LABEL } from '$lib/plans/stepLabels/host_festivity';
 import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '$lib/plans/stepLabels/make_war';
 
 /** A single party the game is waiting on. */
@@ -169,7 +170,7 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 			// refused while it is paused, so nobody else has a move to be waited on.
 			return { waitees: actingWaitees(), stepLabel: 'choose a new target' };
 		case 'await_festivity_guest_turn':
-			return { waitees: actingWaitees(), stepLabel: 'the festivity' };
+			return { waitees: actingWaitees(), stepLabel: FESTIVITY_LABEL };
 		case 'await_festivity_challenge_response':
 			return { waitees: actingWaitees(), stepLabel: 'answer the challenge' };
 		case 'await_duel_staking':
