@@ -591,7 +591,7 @@
 		</section>
 
 		<div class="footer-actions">
-			<button class="action-btn secondary" onclick={() => feedbackOpen = true}>Send feedback</button>
+			<button class="action-btn primary" onclick={() => feedbackOpen = true}>Send feedback</button>
 			<button class="action-btn secondary" onclick={doLogout}>Log out</button>
 		</div>
 	</div>

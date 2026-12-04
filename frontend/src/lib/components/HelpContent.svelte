@@ -17,6 +17,7 @@
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/chip.css';
+	import '$lib/components/shared/statusText.css';
 	import { PLAN_SHORT, TRACK_ORDER } from './plans/shared';
 	import Chip from './shared/Chip.svelte';
 	import LogMark from './LogMark.svelte';
@@ -224,7 +225,7 @@
 			     from the easy end (the book's difficulty rule; lib/plans/difficulty.ts). -->
 			<figure class="diagram">
 				<DifficultyPiece view={EXAMPLE_DIFFICULTY} players={EXAMPLE_PLAYERS} screenPlayerID={YOU.id} />
-				<figcaption>Your Power rank is 2, so a Power plan you attempt has difficulty 2.</figcaption>
+				<figcaption>Your Knowledge rank is 2, so a Knowledge plan you attempt has difficulty 2.</figcaption>
 			</figure>
 		{/if}
 
@@ -253,7 +254,7 @@
 				<div class="roll-line">
 					<FinishedStep>
 						{#snippet mark()}<DieMark size={16} />{/snippet}
-						Rolled <span class="roll-word">{EXAMPLE_ROLL.outcome}</span>
+						Rolled <span class="status-word danger">{EXAMPLE_ROLL.outcome}</span>
 						· {EXAMPLE_ROLL.distinct} distinct faces, difficulty {EXAMPLE_ROLL.difficulty}
 					</FinishedStep>
 				</div>
@@ -267,7 +268,7 @@
 				{#each assetTypes as t}
 					<li class="type-row">
 						<AssetTypeIcon type={t.id} size={20} />
-						<span class="type-name">{t.label}</span>
+						<span class="status-word">{t.label}</span>
 						<span class="type-desc">{t.desc}</span>
 					</li>
 				{/each}
@@ -348,22 +349,14 @@
 		flex-direction: column;
 		font-family: var(--font-serif);
 		font-size: var(--text-body);
-		/* Own query container for the tab row below. It has to be THIS element
-		   rather than the phase column's named `column`: the help mounts both
-		   inline in the lobby (inside that column) and in the "?" sheet (a
-		   fixed-position dialog outside it), and only its own width is a fact
-		   in both places. */
-		container-type: inline-size;
 	}
 
-	/* Tabs never scroll. The old horizontal scroller hid its overflow behind a
-	   suppressed scrollbar, and at 360 — the floor of the design band
-	   (STYLE_GUIDE "Layout widths") — five tabs already overran the panel by
-	   ~10px with nothing on screen to say so.
-
-	   Mobile-first default: three equal columns, so six tabs split 3 + 3.
-	   Plain `flex-wrap` was the obvious alternative and it's wrong — it fills
-	   the first row greedily and strands a lone sixth tab on the second.
+	/* Tabs never scroll, and they are always two rows of three equal buttons, at every
+	   width (owner, 2026-12-04). The old layout put all six on one row once the column was
+	   400px or wider, but at the widest they still didn't fit one line, and a scrollbar's
+	   width flipped the panel back to two rows: the row count jumped for no reason the
+	   reader could see. A fixed grid ends that. Plain `flex-wrap` is still wrong: it fills
+	   the first row greedily and strands a lone sixth tab on the second (Dice, at 408px).
 
 	   24px (--space-5) between the buttons and the first line of text (owner,
 	   2026-12-04): the first line used to sit hard under the chips. */
@@ -373,22 +366,6 @@
 		gap: var(--space-1);
 		margin-bottom: var(--space-5);
 	}
-
-	/* One row once the column can hold all six at their natural widths (~388px
-	   total). Queried against .help rather than the viewport because the "?"
-	   sheet's width follows its host column, not the window: a viewport query
-	   would orphan "Dice" where the sheet is narrower than the window
-	   suggests. The 400 threshold is the documented container literal nearest
-	   that 388, and clears it. */
-	@container (min-width: 400px) {
-		.tabs {
-			display: flex;
-			flex-wrap: wrap;
-			justify-content: center;
-		}
-	}
-	/* Each topic is a chip (chip.css); in the row, none may shrink below its label. */
-	.tabs > :global(.chip) { flex-shrink: 0; }
 
 	.body { color: var(--color-text); line-height: 1.55; }
 
@@ -482,15 +459,6 @@
 	.dice-label { font-size: var(--text-label); color: var(--color-text-faint); }
 	.dice-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 	.roll-line { margin-top: var(--space-3); }
-	/* The Make / Mar word as the roll writes it: small capitals, the result's colour
-	   beside the word, never instead of it. A Mar is something lost, so it is the danger red. */
-	.roll-word {
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		white-space: nowrap;
-		color: var(--color-danger);
-	}
 
 	/* ── Pace pair (Goal tab) ────────────────────────────────────────────── */
 	/* Two columns rather than a sentence each: the whole point is that the two
@@ -579,13 +547,6 @@
 		align-items: center;
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
-	}
-	.type-name {
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		white-space: nowrap;
-		color: var(--color-text-secondary);
 	}
 	.type-desc {
 		font-size: var(--text-small);

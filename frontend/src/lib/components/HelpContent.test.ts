@@ -26,9 +26,8 @@ const text = (body: string) =>
 const SOURCE = readFileSync(join(__dirname, 'HelpContent.svelte'), 'utf8');
 
 describe('Help: the whole panel', () => {
-	it('never says "status", in a sentence or anywhere in the file', () => {
+	it('never says "status" in any tab\'s rendered text (the source may use the word: .status-word)', () => {
 		for (const tab of TABS) expect(text(help(tab)).toLowerCase(), tab).not.toContain('status');
-		expect(SOURCE.toLowerCase()).not.toContain('status');
 	});
 
 	it('ends every tab with the feedback row inside the scrolling body, its button the main one', () => {
@@ -42,6 +41,23 @@ describe('Help: the whole panel', () => {
 			// Nothing is pinned any more.
 			expect(body, tab).not.toContain('help-footer');
 		}
+	});
+
+	it('lays the six topics out as two rows of three at every width: no container query turns .tabs into a flex row', () => {
+		const css = declarations(styleOf(SOURCE));
+		// The tab row is a 3-column grid, and nothing re-lays it out by container width.
+		expect(css.find((d) => d.selector === '.tabs' && d.prop === 'display')?.value).toBe('grid');
+		expect(css.find((d) => d.selector === '.tabs' && d.prop === 'grid-template-columns')?.value)
+			.toBe('repeat(3, 1fr)');
+		expect(styleOf(SOURCE)).not.toContain('@container');
+		expect(css.some((d) => d.selector === '.tabs' && d.prop === 'flex-wrap')).toBe(false);
+	});
+
+	it('draws the Mar word and the asset types with the shared .status-word, not local copies', () => {
+		expect(SOURCE).toContain("import '$lib/components/shared/statusText.css';");
+		expect(SOURCE).not.toMatch(/\.roll-word|\.type-name/);
+		expect(help('dice')).toMatch(/class="status-word danger"[^>]*>Mar</);
+		expect(help('assets').match(/class="status-word"[^>]*>(Holding|Peer|Artifact|Resource)</g)).toHaveLength(4);
 	});
 
 	it('keeps the height rule, and gives 24px between the tabs and the first line', () => {
@@ -97,13 +113,15 @@ describe('Help: Rankings', () => {
 		expect(body).not.toContain('ex-chip');
 		expect(body).not.toContain('rank-strip');
 	});
-	it("draws the app's own difficulty piece: You, Power rank 2, difficulty 2 from the easy end", () => {
+	it("draws the app's own difficulty piece: You, Knowledge rank 2, difficulty 2 from the easy end", () => {
 		expect(pieceIn(body)).toMatchObject({
-			value: 2, base: 2, from: 'easy', stop: 2, track: 'power', rank: 2, pushes: [],
+			value: 2, base: 2, from: 'easy', stop: 2, track: 'knowledge', rank: 2, pushes: [],
 		});
-		expect(t(body)).toContain('Your Power rank is 2, so a Power plan you attempt has difficulty 2.');
+		expect(t(body)).toContain('Your Knowledge rank is 2, so a Knowledge plan you attempt has difficulty 2.');
+		expect(t(body)).not.toContain('Your Power');
 		// Not rank 3, where attempting and defending would both give 3.
 		expect(EXAMPLE_DIFFICULTY.rank?.rank).not.toBe(3);
+		expect(EXAMPLE_DIFFICULTY.rank?.category).toBe('knowledge');
 	});
 	it('is the worked example the game gives: a rank-2 attempt counts from the easy end', () => {
 		expect(rankStop({ rank: 2, from: 'easy' })).toBe(2);

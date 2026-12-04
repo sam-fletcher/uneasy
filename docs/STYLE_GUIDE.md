@@ -1210,10 +1210,12 @@ rule here applies the recipes above to a screen that has no game in it.
 - **Errors are a danger notice:** the danger mark beside the words, which is what
   `ErrorText` draws. A success that the user has just caused, such as a request
   sent or a password changed, is a success notice with `live` set.
-- **One main button per screen.** The sign-in and reset pages each have one. A
-  sheet with no step in it has none. Help is the one exception, ruled by the owner
-  (2026-12-04): its "Send feedback" is the main button, because it is the one thing
-  in Help you can act on, and it scrolls with each tab rather than being pinned.
+- **A main button marks where we want the eye to go.** A screen may have more than
+  one when more than one thing on it deserves the eye, each chosen for that reason
+  (owner, 2026-12-04): Profile's Join and Send feedback; Help's Send feedback. The
+  sign-in and reset pages each have one. A play step still has its one main button,
+  the move it commits: this rule is about screens with separate jobs, not a second
+  commit in a step.
 - **Help's topics are chips** (`Chip` with `compact`), and its figures take no box.
   Each figure's space and caption set it apart.
 - **Diagrams are drawn at their real size.** An SVG's font size counts in the
