@@ -771,6 +771,10 @@ Reuse before writing new CSS — these live in
 | `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count, per-row `trailing` content and the lobby's invite chair |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
+| `PieceNumber.svelte` | one number on a game piece's numbered line: faint, the large figure that matters (orange, or white for a cost nobody is moving), or ringed. The difficulty piece and the Shake-Up's cost line both draw their figures with it |
+| `CostLine.svelte` | the Shake-Up's cost line (a live round, a finished round, the spender's pay line): a 1px track, numbered stops, solid/dashed arrows, the spender's pips over each stop she'd pay and CAN'T AFFORD. All HTML positioned by `calc()`, so it follows the column. Its `data-*` attributes state what is drawn, and tests read them (`lineTestKit.ts`) |
+| `TokenPips.svelte` | a row of token pips per player: full, held (gold ring), going (hollow), spent (faint), unknown (dotted: another player's unspent token while a round is sealed). The order never mixes; "You" on the screen player's own row |
+| `doneButton.css` | the green "Ready ✓" button (`.action-btn.done-btn.active`) the Prologue's closing stage and the Shake-Up's picked reactor share, including its `:hover`, which the primary button's hover rule would otherwise turn gold |
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down; drawn at the very top of the screen by `+layout.svelte`, not inside the page), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
@@ -1228,12 +1232,12 @@ they hold almost no recipes of their own. What they decide:
 - **One heading per screen, and the page draws it.** The who-line and the step
   heading above the play area come from the `waitingOn` state: "Gather the table"
   under "Waiting on 1 more player", then "Start the Prologue"; "Roll for tokens",
-  "Spend a token", "React to the spend", "Commit the spend"; "How will the game
+  "Spend a token", "React to the choice", "Pay or abandon the choice"; "How will the game
   end?" (the Main Event's own heading, above the vote); and "Final standings" with
   **no** who-line, because the game waits on nobody (`stepHeading` returns a heading
   with `alone` set when there is a step label and no one owed). Nothing inside draws
   a deep-gold 18px line of its own: the lobby's "The table" and "While you wait" and
-  the Shake-Up's "Token pools" are 12px sub-headings. A test fails an 18px heading in
+  the Shake-Up's "Token pools", THE CHOICE, CHANGE THE COST and THE EXTRA COST are 12px sub-headings. A test fails an 18px heading in
   any of the four files.
 - **Say it once.** Cover the title bar and the heading: the vote has no "Still
   waiting on" line, the Shake-Up no "Your tokens: N" (the pools show it) and the act
@@ -1243,9 +1247,10 @@ they hold almost no recipes of their own. What they decide:
   each of those views pads its content 16px, with 24px above the first block. The Main
   Event draws its own heading inside its own 8px padding, so the ending vote, which
   sits in it, has no side padding of its own and shares that heading's edge.
-- **A screen is ordered by its decision.** The Shake-Up runs the act track, then "About
-  the Shake-Up" and "What can happen?" (both shut, even in the first act), then the token
-  pools, then the step and its main button. The lobby's one sentence and the host's button
+- **A screen is ordered by its decision.** The Shake-Up runs "About the Shake-Up" (shut), the
+  act track, "What can happen?" (shut, even in the first act), then the step with its main button.
+  The step's token rows: the roll lists the pools as counts; choosing and reacting draw TOKENS FOR
+  <act> as pips, so the 1-token cost shows as a going pip on the chooser's row. The lobby's one sentence and the host's button
   come before the table and the optional things.
 - **Steps are set out by their gaps.** The open spend, the announce form, the ending
   vote and the standings have no outline and no fill. Sections sit 24px apart and a
