@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  The link-preview card: the picture a chat app shows when someone pastes the
+  site's URL. render.mjs screenshots this at 1200×630 into static/og-image.png,
+  which app.html names in its og:image tag.
+
+  Colours and the display face come from app.css (render.mjs serves it, and the
+  fonts, from this checkout), so the card follows the tokens like any screen.
+  Sizes are plain pixels: this is a fixed-size image, not a responsive page.
+
+  Why it looks like this (the owner's picks, 2026-12-03):
+  - The hero's title, not the book cover.
+  - Everything sits in the middle 630px, because WhatsApp and Slack crop the
+    image to a square thumbnail. A layout with the pitch beside the title lost
+    half of it there, and was unreadable at chat size anyway.
+  - Two lines under the title, all one size, in parchment rather than gold so
+    the title stays the thing that's gold. "In your pocket" beat "on your
+    phone": it says where you play without sounding like a phone game, and
+    having someone in your pocket is what a courtier is after.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<link rel="stylesheet" href="/app.css" />
+	<style>
+		html, body { margin: 0; background: var(--color-bg); }
+		.card {
+			position: relative;
+			width: 1200px;
+			height: 630px;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			text-align: center;
+			font-family: var(--font-display);
+			text-transform: uppercase;
+			color: var(--color-accent);
+			background: var(--color-bg);
+		}
+		/* A thin gilt frame, so the card has an edge on a dark chat theme. */
+		.card::after {
+			content: '';
+			position: absolute;
+			inset: 22px;
+			border: 1.5px solid var(--color-accent-dim);
+		}
+		.kicker {
+			margin: 0 -0.28em 0 0; /* trailing letter-spacing pushes centred text right */
+			font-size: 24px;
+			letter-spacing: 0.28em;
+		}
+		h1 {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			margin: 8px 0 0;
+			font-size: 100px;
+			font-weight: normal;
+			line-height: 0.95;
+			letter-spacing: 0.01em;
+		}
+		h1 .the {
+			font-size: 0.5em;
+			letter-spacing: 0.12em;
+		}
+		.pitch {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			margin: 26px 0 0;
+			font-size: 44px;
+			letter-spacing: 0.01em;
+			color: var(--color-text);
+		}
+	</style>
+</head>
+<body>
+	<div class="card" id="card">
+		<p class="kicker">Adam Bell's</p>
+		<h1><span>Uneasy</span><span>Lies <span class="the">the</span></span><span>Head</span></h1>
+		<p class="pitch"><span>Royal Court Intrigue</span><span>In your Pocket</span></p>
+	</div>
+</body>
+</html>
