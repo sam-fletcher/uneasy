@@ -159,7 +159,7 @@ func TestPasswordReset_ExpiredTokenRejected(t *testing.T) {
 
 	acct, err := h.q.GetAccountByID(context.Background(), acctID)
 	require.NoError(t, err)
-	assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(acct.PasswordHash), []byte("dev")),
+	assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(*acct.PasswordHash), []byte("dev")),
 		"password must be unchanged after a rejected reset")
 }
 
@@ -279,6 +279,6 @@ func TestPasswordReset_SimultaneousRedemptionsOnlyOneWins(t *testing.T) {
 
 	acct, err := h.q.GetAccountByID(context.Background(), acctID)
 	require.NoError(t, err)
-	assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(acct.PasswordHash), []byte(winners[0])),
+	assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(*acct.PasswordHash), []byte(winners[0])),
 		"the account must hold the winning redemption's password, not a loser's")
 }

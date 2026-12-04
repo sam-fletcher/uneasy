@@ -12,19 +12,22 @@ import (
 const createAccount = `-- name: CreateAccount :one
 
 INSERT INTO accounts (username, password_hash, email)
-VALUES ($1, $2, $3)
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours
+VALUES ($1, $3::text, $2)
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
 `
 
 type CreateAccountParams struct {
 	Username     string  `db:"username" json:"username"`
-	PasswordHash string  `db:"password_hash" json:"password_hash"`
 	Email        *string `db:"email" json:"email"`
+	PasswordHash string  `db:"password_hash" json:"password_hash"`
 }
 
 // sqlc query file for accounts.
+// A password account. The cast keeps the parameter a plain string: the column
+// is nullable since migration 067 (passkey-only accounts), but this query
+// always writes a hash. CreatePasskeyAccount makes the other kind.
 func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (Account, error) {
-	row := q.db.QueryRow(ctx, createAccount, arg.Username, arg.PasswordHash, arg.Email)
+	row := q.db.QueryRow(ctx, createAccount, arg.Username, arg.Email, arg.PasswordHash)
 	var i Account
 	err := row.Scan(
 		&i.ID,
@@ -34,13 +37,43 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
+	)
+	return i, err
+}
+
+const createPasskeyAccount = `-- name: CreatePasskeyAccount :one
+INSERT INTO accounts (username, webauthn_user_handle)
+VALUES ($1, $2)
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+`
+
+type CreatePasskeyAccountParams struct {
+	Username           string `db:"username" json:"username"`
+	WebauthnUserHandle []byte `db:"webauthn_user_handle" json:"webauthn_user_handle"`
+}
+
+// An account made with a passkey and no password: password_hash stays NULL, and
+// the user handle the new passkey was made with is stored up front.
+func (q *Queries) CreatePasskeyAccount(ctx context.Context, arg CreatePasskeyAccountParams) (Account, error) {
+	row := q.db.QueryRow(ctx, createPasskeyAccount, arg.Username, arg.WebauthnUserHandle)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }
 
 const ensureAccount = `-- name: EnsureAccount :exec
 INSERT INTO accounts (username, password_hash)
-VALUES ($1, $2)
+VALUES ($1, $2::text)
 ON CONFLICT (LOWER(username)) DO NOTHING
 `
 
@@ -58,8 +91,30 @@ func (q *Queries) EnsureAccount(ctx context.Context, arg EnsureAccountParams) er
 	return err
 }
 
+const ensureWebAuthnUserHandle = `-- name: EnsureWebAuthnUserHandle :one
+UPDATE accounts SET webauthn_user_handle = COALESCE(webauthn_user_handle, $2::bytea)
+WHERE id = $1
+RETURNING webauthn_user_handle
+`
+
+type EnsureWebAuthnUserHandleParams struct {
+	ID     int64  `db:"id" json:"id"`
+	Handle []byte `db:"handle" json:"handle"`
+}
+
+// Gives the account its user handle the first time it makes a passkey, and
+// returns whichever handle it holds afterwards. COALESCE keeps the first one:
+// every passkey an account owns must carry the same handle, or the ones made
+// under a different handle could never log in.
+func (q *Queries) EnsureWebAuthnUserHandle(ctx context.Context, arg EnsureWebAuthnUserHandleParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, ensureWebAuthnUserHandle, arg.ID, arg.Handle)
+	var webauthn_user_handle []byte
+	err := row.Scan(&webauthn_user_handle)
+	return webauthn_user_handle, err
+}
+
 const getAccountByID = `-- name: GetAccountByID :one
-SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours FROM accounts WHERE id = $1
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE id = $1
 `
 
 func (q *Queries) GetAccountByID(ctx context.Context, id int64) (Account, error) {
@@ -73,12 +128,13 @@ func (q *Queries) GetAccountByID(ctx context.Context, id int64) (Account, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }
 
 const getAccountByUsername = `-- name: GetAccountByUsername :one
-SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours FROM accounts WHERE LOWER(username) = LOWER($1)
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE LOWER(username) = LOWER($1)
 `
 
 func (q *Queries) GetAccountByUsername(ctx context.Context, lower string) (Account, error) {
@@ -92,14 +148,54 @@ func (q *Queries) GetAccountByUsername(ctx context.Context, lower string) (Accou
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
+}
+
+const getAccountByWebAuthnHandle = `-- name: GetAccountByWebAuthnHandle :one
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE webauthn_user_handle = $1
+`
+
+// A passkey login names its account only by the user handle the passkey was
+// made with.
+func (q *Queries) GetAccountByWebAuthnHandle(ctx context.Context, webauthnUserHandle []byte) (Account, error) {
+	row := q.db.QueryRow(ctx, getAccountByWebAuthnHandle, webauthnUserHandle)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
+	)
+	return i, err
+}
+
+const lockAccountForPasskeyRemoval = `-- name: LockAccountForPasskeyRemoval :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM accounts WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+// Serialises passkey removals on one account, so two at once can't both see a
+// second passkey and leave a password-less account with none. NO KEY UPDATE,
+// not UPDATE: plain FOR UPDATE also blocks every insert whose foreign key
+// points at this row (sessions, players), which this lock has no reason to.
+func (q *Queries) LockAccountForPasskeyRemoval(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, lockAccountForPasskeyRemoval, id)
+	var has_password bool
+	err := row.Scan(&has_password)
+	return has_password, err
 }
 
 const updateAccountEmail = `-- name: UpdateAccountEmail :one
 UPDATE accounts SET email = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
 `
 
 type UpdateAccountEmailParams struct {
@@ -118,6 +214,7 @@ func (q *Queries) UpdateAccountEmail(ctx context.Context, arg UpdateAccountEmail
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }
@@ -125,7 +222,7 @@ func (q *Queries) UpdateAccountEmail(ctx context.Context, arg UpdateAccountEmail
 const updateAccountNotifyCadence = `-- name: UpdateAccountNotifyCadence :one
 UPDATE accounts SET notify_cadence_hours = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
 `
 
 type UpdateAccountNotifyCadenceParams struct {
@@ -146,14 +243,15 @@ func (q *Queries) UpdateAccountNotifyCadence(ctx context.Context, arg UpdateAcco
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }
 
 const updateAccountPassword = `-- name: UpdateAccountPassword :one
-UPDATE accounts SET password_hash = $2, updated_at = now()
+UPDATE accounts SET password_hash = $2::text, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
 `
 
 type UpdateAccountPasswordParams struct {
@@ -172,6 +270,7 @@ func (q *Queries) UpdateAccountPassword(ctx context.Context, arg UpdateAccountPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }
@@ -179,7 +278,7 @@ func (q *Queries) UpdateAccountPassword(ctx context.Context, arg UpdateAccountPa
 const updateAccountUsername = `-- name: UpdateAccountUsername :one
 UPDATE accounts SET username = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
 `
 
 type UpdateAccountUsernameParams struct {
@@ -198,6 +297,7 @@ func (q *Queries) UpdateAccountUsername(ctx context.Context, arg UpdateAccountUs
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
+		&i.WebauthnUserHandle,
 	)
 	return i, err
 }

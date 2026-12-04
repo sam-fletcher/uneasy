@@ -1,8 +1,18 @@
 -- sqlc query file for accounts.
 
 -- name: CreateAccount :one
+-- A password account. The cast keeps the parameter a plain string: the column
+-- is nullable since migration 067 (passkey-only accounts), but this query
+-- always writes a hash. CreatePasskeyAccount makes the other kind.
 INSERT INTO accounts (username, password_hash, email)
-VALUES ($1, $2, $3)
+VALUES ($1, sqlc.arg(password_hash)::text, $2)
+RETURNING *;
+
+-- name: CreatePasskeyAccount :one
+-- An account made with a passkey and no password: password_hash stays NULL, and
+-- the user handle the new passkey was made with is stored up front.
+INSERT INTO accounts (username, webauthn_user_handle)
+VALUES ($1, $2)
 RETURNING *;
 
 -- name: EnsureAccount :exec
@@ -11,7 +21,7 @@ RETURNING *;
 -- insert waits for the winner's commit, then does nothing; the caller reads
 -- the row back with GetAccountByUsername.
 INSERT INTO accounts (username, password_hash)
-VALUES ($1, $2)
+VALUES ($1, sqlc.arg(password_hash)::text)
 ON CONFLICT (LOWER(username)) DO NOTHING;
 
 -- name: GetAccountByID :one
@@ -31,7 +41,7 @@ WHERE id = $1
 RETURNING *;
 
 -- name: UpdateAccountPassword :one
-UPDATE accounts SET password_hash = $2, updated_at = now()
+UPDATE accounts SET password_hash = sqlc.arg(password_hash)::text, updated_at = now()
 WHERE id = $1
 RETURNING *;
 
@@ -41,3 +51,26 @@ RETURNING *;
 UPDATE accounts SET notify_cadence_hours = $2, updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: GetAccountByWebAuthnHandle :one
+-- A passkey login names its account only by the user handle the passkey was
+-- made with.
+SELECT * FROM accounts WHERE webauthn_user_handle = $1;
+
+-- name: EnsureWebAuthnUserHandle :one
+-- Gives the account its user handle the first time it makes a passkey, and
+-- returns whichever handle it holds afterwards. COALESCE keeps the first one:
+-- every passkey an account owns must carry the same handle, or the ones made
+-- under a different handle could never log in.
+UPDATE accounts SET webauthn_user_handle = COALESCE(webauthn_user_handle, sqlc.arg(handle)::bytea)
+WHERE id = $1
+RETURNING webauthn_user_handle;
+
+-- name: LockAccountForPasskeyRemoval :one
+-- Serialises passkey removals on one account, so two at once can't both see a
+-- second passkey and leave a password-less account with none. NO KEY UPDATE,
+-- not UPDATE: plain FOR UPDATE also blocks every insert whose foreign key
+-- points at this row (sessions, players), which this lock has no reason to.
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM accounts WHERE id = $1
+FOR NO KEY UPDATE;
