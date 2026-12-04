@@ -76,7 +76,8 @@ everyone); desktop widths beyond what `table_shell` exercises.
 
 ## Noticed, not fixed
 
-- `watchingColour.test.ts` and `inlineText.test.ts` carry Help-specific entries; nothing to change, but the
-  `<em>` carve-out is still for "Uneasy Lies the Head" only.
-- `shared/rankStrip.css` and `.rank-strip` are no longer used by Help (`retinuePieces.test.ts` still reads
-  Help's stylesheet for a rule that now has nothing to find; the check passes vacuously).
+- `DifficultyPiece`'s screen-reader summary reads "You's Power rank is 2": `screenPlayerID` (passed) only
+  changes the gap words ("you"), not the summary, so the made-up player's name is spliced in like any name.
+  Left as is; a real piece says the player's own name.
+- `rankStrip.css` / `.rank-strip-labelled` are used only by the retinue now; `.m-tile` only by the Shake-Up.
+  Their comments, the style guide and `retinuePieces.test.ts` no longer name Help.

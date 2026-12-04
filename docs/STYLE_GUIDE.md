@@ -890,7 +890,7 @@ more; `/dev/styleguide` shows every state.
   the neutral hairline and faint text; nothing fades with opacity, which would take words under the
   contrast floor. The **at-risk** count and caret go red on your own cards only, in the retinue and in every picker
   (see the Colour section), and the retinue says it in words as a danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer
-  draws them (Help's replica still does). See the "Game pieces" section of `/dev/styleguide`.
+  draws them (the Shake-Up's note tile does). See the "Game pieces" section of `/dev/styleguide`.
 - **Notices** (`Notice.svelte`). A mark and coloured text, like a log line. A
   notice inside the game sits inside a step, so it is a group and gets no box or
   tint. Pass a house mark of the noun as `mark` when one fits better than the
@@ -1218,7 +1218,7 @@ rule here applies the recipes above to a screen that has no game in it.
   Each figure's space and caption set it apart.
 - **Diagrams are drawn at their real size.** An SVG's font size counts in the
   drawing's own units, so a diagram scaled down from a larger drawing can't use
-  the text tokens. The Public Record diagram in Help is drawn 1:1 for that reason.
+  the text tokens. Help's Public Record figure is drawn at its real size for that reason.
 - **The landing title is the one `--text-display` user.** Its small word is half
   that size, written as `calc(var(--text-display) * 0.5)`, which the guard accepts.
 - **The two strips about the app stand on the raised grey.** The connection
@@ -1571,6 +1571,6 @@ mark picked for its silhouette is a new mark, and that needs owner sign-off.
 dividers (`.engrailed-rank`, 16px), so the Public Record and the chat card share one
 component and can't drift. Consequently `★` now means **only Main Character**
 (the `AssetCardSelectable` badge) and `✶` **only the Shake-Up**, app-wide —
-neither doubles as the ranking marker any longer. The Help "record" schematic
-is the deliberate exception: its engrailed rows stay a heavier accent line,
-no podium, because the 4-bar shape doesn't read at that scale.
+neither doubles as the ranking marker any longer. Help's Public Record
+figure draws the same podium on the same engrailed line (owner, 2026-12-04; it once
+left the podium out as unreadable at that scale).
