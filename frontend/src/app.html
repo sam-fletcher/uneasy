@@ -14,6 +14,29 @@
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="Uneasy" />
+		<!-- Link preview: what iMessage, WhatsApp, Discord and the rest show
+		     when someone pastes the URL. They read this file as served and
+		     never run the app's JavaScript (ssr is off), so the title and
+		     description must be written here, not set from a Svelte page.
+		     - Title: iMessage shows only the image, this title and the domain.
+		       It drops a trailing " - Site" or " | Site", so no separators.
+		     - Description: WhatsApp cuts it at about 80 characters; this is 80.
+		     - Image and URL must be absolute. They name production on purpose:
+		       crawlers only ever see production. Every page serves this same
+		       file, so a shared table link shows the same card.
+		     - The image is drawn by scripts/og-image (npm run og-image). -->
+		<title>Uneasy Lies the Head</title>
+		<meta name="description" content="A roleplaying game with friends at your own pace. No book, no GM, no scheduling." />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content="https://uneasy.up.railway.app/" />
+		<meta property="og:title" content="Uneasy Lies the Head" />
+		<meta property="og:description" content="A roleplaying game with friends at your own pace. No book, no GM, no scheduling." />
+		<meta property="og:image" content="https://uneasy.up.railway.app/og-image.png" />
+		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Adam Bell's Uneasy Lies the Head: royal court intrigue in your pocket." />
+		<meta name="twitter:card" content="summary_large_image" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
