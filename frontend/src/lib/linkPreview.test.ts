@@ -7,6 +7,9 @@ import { join } from 'node:path';
  * pastes the site's URL. Nothing else would notice it breaking, because chat
  * apps are the only readers of these tags and they fail silently (a bare URL
  * instead of a card).
+ *
+ * It lives in src/lib/ only because Vitest's include covers src/lib and
+ * src/routes; what it reads is src/app.html and static/.
  */
 
 const FRONTEND = join(__dirname, '../..');
