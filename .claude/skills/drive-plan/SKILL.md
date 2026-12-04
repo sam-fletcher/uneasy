@@ -27,8 +27,12 @@ go run ./cmd/plandriver setup <plan_type> [-players alice,bob,carol] [-force mak
 tool prints the game id and table URL, and says which kind of resolution you
 got:
 
-- **Make Demands** opens its roll the moment resolution starts, so `-force`
-  works in the same command.
+- **Make Demands** opens a *narration* first (the demander says why they want
+  control; ruled 2026-12-03; the "pre-roll" name in that plan's code means the
+  leverage and keep-or-change windows on the *target* plan, a different
+  thing). `-force` completes it with a stock line (`demand-narrate`) and forces
+  in the same command; without `-force` the plan is left at the narration, which
+  is the screen worth looking at.
 - **The other eleven open a pre-roll step first** and have no dice yet. Drive
   that step (through the UI, or the plan's own extra route — `sp-cast-roll`,
   `sr-cast-roll`, `seek-cast-roll`, …), then force:

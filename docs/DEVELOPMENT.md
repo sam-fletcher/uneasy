@@ -577,9 +577,12 @@ It seeds a three-player main-event game, logs everyone in, prepares the plan
 with the fields that plan actually validates, fast-forwards the record to its
 row, and prints the table URL.
 
-Only Make Demands creates its roll the moment resolution opens, so `-force`
-works directly. The other eleven open a pre-roll step first and have no dice
-yet: drive that step — through the UI, or over the plan's own extra routes
+Make Demands opens a narration first (the demander says why they want control;
+its code's "pre-roll" means the leverage and keep-or-change windows on the target
+plan), and `setup -force` completes it with a stock line (`demand-narrate`), so
+`-force` still reaches a forced roll in one command; without `-force` it is left at
+the narration. The other eleven open a pre-roll step first and have no dice yet:
+drive that step — through the UI, or over the plan's own extra routes
 (`sp-cast-roll`, `sr-cast-roll`, `seek-cast-roll`, …) — then run `force`. Make War and
 Clandestinely Liaise have no row at all until their simultaneous delay reveal
 is answered. The tool says which kind you got.

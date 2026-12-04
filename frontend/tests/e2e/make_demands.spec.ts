@@ -7,6 +7,10 @@ import * as H from './helpers/make_demands';
 //
 //  - attaching: a demand picks a pending plan of someone else's, lands on its
 //    row right before it, and needs a motivation;
+//  - the demand's own narration, before its roll (ruled 2026-12-03): the demander says
+//    why their character wants control, the others watch a copy, and only then does the
+//    roll open. (Not "pre-roll": in this plan's code that means the leverage and
+//    keep-or-change windows on the TARGET plan's roll.);
 //  - the demand's own roll: the actor can call or skip the difficulty vote,
 //    everyone else just waits;
 //  - the draft of the four options: alternating picks, higher power rank first;
@@ -79,10 +83,69 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	expect(demand.row_order).toBeLessThan(target.row_order);
 });
 
+test('the narration comes before the roll: bob says why, alice and carol watch his screen, then the roll opens', async ({ browser }) => {
+	const f = await H.seedMD();
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	const pages = await H.openPages(browser, f);
+
+	// No roll yet, and the table waits on the demander alone.
+	expect((await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`)).roll).toBeNull();
+	await expectHeading(pages.bob, /^Your move\. State the demand$/);
+	await expectHeading(pages.alice, 'Waiting on bob. State the demand');
+	await expectHeading(pages.carol, 'Waiting on bob. State the demand');
+	for (const n of H.PLAYERS) await expectWaitingOn(pages[n], ['bob'], n);
+
+	// The demander's own form; everyone else's is a copy of it, greyed and doing nothing.
+	const post = (page: Page) => page.getByRole('button', { name: 'Post & open the roll' });
+	await expect(pages.bob.getByText('Explain why your character wants this')).toBeVisible();
+	await expect(post(pages.bob)).toBeDisabled(); // until there are words
+	for (const n of ['alice', 'carol'] as const) {
+		await expect(pages[n].getByText('Explain why your character wants this')).toBeVisible();
+		await expect(post(pages[n])).toBeDisabled();
+	}
+	// The difficulty stands over a real step now, for every viewer.
+	for (const n of H.PLAYERS) await expect(pages[n].getByText('What can happen')).toBeVisible();
+
+	// Only the demander may post it, and nothing about it can be done early.
+	const early = await f.api.alice.post(`/api/plans/${f.demandID}/demand-narrate`, { data: { narration: 'Mine.' } });
+	expect(early.status()).toBe(403);
+	for (const [route, body] of [
+		['make-choice', { result: 'make', choices: [] }], ['draft-choice', { option: 'keep_assets' }],
+		['counter-demand', { defer: true }], ['complete', {}],
+	] as const) {
+		const res = await f.api.bob.post(`/api/plans/${f.demandID}/${route}`, { data: body });
+		expect(res.status(), `${route} before the narration`).toBeLessThan(500);
+		expect(res.ok(), `${route} before the narration is refused`).toBe(false);
+	}
+
+	const words = 'The ledgers were always mine; I am taking the inquiry back.';
+	await pages.bob.getByRole('textbox').fill(words);
+	await expect(post(pages.bob)).toBeEnabled();
+	await post(pages.bob).click();
+
+	// The roll opens for everyone, with the narration on the record before it.
+	for (const n of H.PLAYERS) await expect(pages[n].getByRole('button', { name: 'Skip vote' })).toBeVisible();
+	await expect.poll(() => H.postsText(f)).toContain(words);
+	expect(((await H.postsText(f)).match(/taking the inquiry back/g) ?? []).length).toBe(1);
+	expect((await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`)).roll).not.toBeNull();
+});
+
+test('a double tap on the narration posts it once and opens one roll', async () => {
+	const f = await H.seedMD();
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	const send = () => f.api.bob.post(`/api/plans/${f.demandID}/demand-narrate`, { data: { narration: 'Twice-tapped words.' } });
+	const codes = (await Promise.all([send(), send(), send()])).map(r => r.status()).sort();
+	expect(codes).toEqual([200, 409, 409]);
+	expect(((await H.postsText(f)).match(/Twice-tapped words/g) ?? []).length).toBe(1);
+});
+
 test('the demands roll: the actor may skip the vote, everyone else waits on them', async ({ browser }) => {
 	const f = await H.seedMD();
 	await H.prepareDemand(f);
 	await H.reachRow(f);
+	await H.narrateDemand(f);
 	const pages = await H.openPages(browser, f);
 
 	// bob is the actor on the demand's own roll and the table waits on him.

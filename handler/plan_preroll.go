@@ -69,8 +69,15 @@ func openPreRollRoll(
 // postPlanNarration publishes a player's narration for a plan step as their own
 // scene post, anchored to the plan's row. It is the "posted (and logged)" half of
 // a narration step: the words stay the player's, in the unified chat feed, where
-// the table reads them. A failed post is not worth failing the step over (the text
-// is also kept in resolution_data), so errors are swallowed as Seek Answers does.
+// the table reads them.
+//
+// Errors are swallowed, so the step goes ahead without its words on the record. Whether
+// anything else keeps the text depends on the plan: Spread Propaganda and Spread Rumors
+// store it in resolution_data, Seek Answers and Make Demands keep only a done flag. For
+// those a failed post is a lost narration, which is a gap for a caller outside a
+// transaction. Inside one (Make Demands' demand-narrate) a failed insert aborts the
+// transaction, so the next statement fails and the whole step rolls back: the words and
+// the roll go together or not at all.
 func postPlanNarration(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, authorID int64, body string) {
 	post, err := deps.Q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
 		GameID:    plan.GameID,

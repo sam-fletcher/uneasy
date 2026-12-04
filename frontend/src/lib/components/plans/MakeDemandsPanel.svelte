@@ -5,7 +5,8 @@
   - Prep: pick a target plan from the public record. The demand lands on
     the target's row, slotted in immediately before it (so it resolves
     first within the row); the picker shows that to the preparer.
-  - Resolve: dice roll → make→draft picker (alternating between demander and
+  - Resolve: the demander's narration (why they want control, how they are taking it)
+    → dice roll → make→draft picker (alternating between demander and
     target-plan preparer, higher power-rank picks first); mar→counter-demand
     picker visible to the target.
 
@@ -14,7 +15,7 @@
   handles the demand plan's own resolution UI.
 
   This panel is the frame. Each step's UI lives in `demand/` beside the overlay: PrepForm,
-  DraftPicker, CounterDemand and CompleteDemand. The frame picks the open step and works out
+  Narrate, DraftPicker, CounterDemand and CompleteDemand. The frame picks the open step and works out
   the facts several steps read (`demandScene`, handed to each); it keeps the error line
   ResolvingCard draws.
 -->
@@ -30,10 +31,13 @@
 	import { DEMANDER_SLOT, TARGET_SLOT, demandBuffet } from '$lib/plans/buffets';
 
 	import PrepForm from './demand/PrepForm.svelte';
+	import Narrate from './demand/Narrate.svelte';
 	import DraftPicker from './demand/DraftPicker.svelte';
 	import CounterDemand from './demand/CounterDemand.svelte';
 	import CompleteDemand from './demand/CompleteDemand.svelte';
 	import { demandScene } from './demand/shared';
+	import { demandNarrationOpen } from '$lib/plans/resolutionData/make_demands';
+	import { ownRoll } from '$lib/plans/stepLabel';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -74,9 +78,15 @@
 			{/if}
 		{/if}
 
+		<!-- The demander's narration comes first, before any roll. Read from the stored state
+		     (a demand parked on a roll before the step existed is never pulled back into it),
+		     and from the plan's OWN roll: the table can hold another plan's. -->
+		{#if demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll))}
+			<Narrate {ctx} {plan} bind:error={resError} />
+
 		<!-- While the dice are out the roll is the open step and carries its own heading,
 		     so there is nothing to say until it lands. -->
-		{#if rollOutcome === 'make'}
+		{:else if rollOutcome === 'make'}
 			<DraftPicker {ctx} {plan} {scene} bind:error={resError} />
 
 		{:else if rollOutcome === 'mar'}

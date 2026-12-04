@@ -269,6 +269,21 @@ export function castSeekAnswersRoll(
 }
 
 /**
+ * Make Demands — the demand's own narration, before its roll: why the demander's
+ * character wants control of the plan and what they are doing to take it. The server
+ * posts it as the demander's scene post and only then opens the roll.
+ */
+export function narrateDemand(
+	planID: number,
+	narration: string,
+): Promise<{ plan_id: number; roll?: DiceRoll }> {
+	return apiFetch(`/plans/${planID}/demand-narrate`, {
+		method: 'POST',
+		body: JSON.stringify({ narration }),
+	});
+}
+
+/**
  * Spread Propaganda — the top interferer declines to answer with propaganda of
  * their own. Logged; the counter-propaganda plan closes without a roll.
  */

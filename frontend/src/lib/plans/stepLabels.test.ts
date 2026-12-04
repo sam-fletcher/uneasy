@@ -444,6 +444,24 @@ const CASES: Array<[string, Case[]]> = [
 		{ step: 'the event', plan: plan('host_festivity', {}), label: 'the festivity' },
 	]],
 	['make_demands', [
+		{ step: 'the narration, before the roll', plan: plan('make_demands', {}), label: 'state the demand' },
+		{
+			step: 'the narration, said (the roll is open)',
+			plan: plan('make_demands', { make_demands: { narration_done: true } }), over: { roll: roll({ stage: 'leverage' }) }, label: null,
+		},
+		{
+			// A demand parked on old code: no flag, its roll resolved and gone from the table.
+			step: 'parked past the roll on old code (outcome only)',
+			plan: plan('make_demands', { make_demands: { outcome: 'make' } }), label: null,
+		},
+		{
+			step: 'parked mid-draft on old code (picks only)',
+			plan: plan('make_demands', { make_demands: { draft_choices: [{ player_id: 1, option: 'a' }] } }), label: null,
+		},
+		{
+			step: 'paused for a re-aim (the narration waits behind it)',
+			plan: plan('make_demands', { reaim: { owed: true } }), label: null,
+		},
 		{ step: 'the draft, mid-way', plan: plan('make_demands', { make_demands: { draft_choices: [{ player_id: 1, option: 'a' }] } }), over: { roll: made(2) }, label: null },
 		{
 			step: 'every option drafted',

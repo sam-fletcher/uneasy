@@ -291,7 +291,7 @@ func (h *planLifecycle) resolve(planID int64) *dbgen.DiceRoll {
 }
 
 // resolveAndCast is resolve plus the pre-roll step for the plans that gate their
-// roll behind one (Spread Propaganda, Spread Rumors): it resolves, and when that
+// roll behind one (Spread Propaganda, Spread Rumors, Make Demands' narration): it resolves, and when that
 // parks the plan with no roll it casts (castPreRoll), returning the roll. Tests of
 // the pre-roll step itself drive resolve and the cast route directly.
 func (h *planLifecycle) resolveAndCast(planID int64) *dbgen.DiceRoll {
@@ -302,8 +302,8 @@ func (h *planLifecycle) resolveAndCast(planID int64) *dbgen.DiceRoll {
 	return h.castPreRoll(planID)
 }
 
-// castPreRoll drives a parked Spread Propaganda / Spread Rumors plan through its
-// cast-roll route as the preparer with a stock narration and returns the roll. It
+// castPreRoll drives a parked Spread Propaganda / Spread Rumors / Make Demands plan
+// through its cast-roll (for a demand, narrate) route as the preparer with a stock narration and returns the roll. It
 // returns nil for any other plan type, so it is safe to call on a plan that may or
 // may not have a pre-roll.
 func (h *planLifecycle) castPreRoll(planID int64) *dbgen.DiceRoll {
@@ -312,13 +312,22 @@ func (h *planLifecycle) castPreRoll(planID int64) *dbgen.DiceRoll {
 	require.NoError(h.t, err)
 	var route string
 	var body map[string]any
-	switch plan.PlanType { //nolint:exhaustive // only the two pre-roll plans park without a roll here
+	switch plan.PlanType { //nolint:exhaustive // only the pre-roll plans park without a roll here
 	case model.PlanSpreadPropaganda:
 		route = "sp-cast-roll"
 		body = map[string]any{"narration": "A message for the whole realm, carried on every tongue."}
 	case model.PlanSpreadRumors:
 		route = "sr-cast-roll"
 		body = map[string]any{"rumor": "The rumor, as stated.", "how": "Whispered in every tavern."}
+	case model.PlanMakeDemands:
+		// A demand paused for a re-aim, or closed because it had nothing to demand against, has no
+		// narration to say (and no roll to return).
+		rd := loadResolutionData(plan.ResolutionData)
+		if !mdNarrationOpen(context.Background(), h.q, &plan, &rd) {
+			return nil
+		}
+		route = "demand-narrate"
+		body = map[string]any{"narration": "They have no right to hold the plan alone; I am taking it."}
 	default:
 		return nil
 	}

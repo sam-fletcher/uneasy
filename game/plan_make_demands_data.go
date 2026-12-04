@@ -5,6 +5,17 @@ package game
 // MakeDemandsResolutionData holds Make Demands plan state stored inside the
 // plans.resolution_data JSON column, nested under the "make_demands" key.
 type MakeDemandsResolutionData struct {
+	// NarrationDone closes the demand's own narration step: the demander has said why
+	// their character wants control and what they are doing to take it, and the roll has
+	// opened (RULINGS, Make Demands, 2026-12-03). OnResolve parks the plan in 'resolving'
+	// with no roll and NarrationDone=false until then.
+	//
+	// "Narration", not "pre-roll", on purpose: Make Demands' code already says "pre-roll"
+	// for the control-leverage and keep-or-change windows, which are decisions on the
+	// TARGET plan's roll and a different thing. This step belongs to the demand plan's own
+	// roll. A demand that rolled before the step existed carries no flag; the roll's
+	// existence is the authority for "past the narration", never this field alone.
+	NarrationDone bool `json:"narration_done,omitempty"`
 	// Outcome is the demand roll's result ("make"/"mar"), recorded by
 	// ApplyChoice the moment the dice land (mdHandler opts into
 	// AutoApplyChoiceOnRoll). It exists because CanComplete is a PURE
