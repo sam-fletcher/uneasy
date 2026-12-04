@@ -121,8 +121,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.ToneUpdated: {
-			const { topic_id, topic, status } = msg.payload as {
-				topic_id: number; topic: string; status: string;
+			const { topic_id, topic, status, rev } = msg.payload as {
+				topic_id: number; topic: string; status: string; rev?: number;
 			};
 			// Applying our own echoes made a rapidly-cycled tile replay the
 			// cycle one step per round trip. A topic with no write in flight
@@ -132,12 +132,16 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			const idx = ctx.toneTopics.findIndex(t => t.id === topic_id);
 			if (idx >= 0) {
 				ctx.toneTopics = ctx.toneTopics.map(t =>
-					t.id === topic_id ? { ...t, status: status as ToneTopic['status'] } : t
+					// rev moves forward only: a slow echo of an older write must not
+					// walk it back (and so must not relight a dot already cleared).
+					t.id === topic_id
+						? { ...t, status: status as ToneTopic['status'], rev: Math.max(t.rev ?? 0, rev ?? 0) }
+						: t
 				);
 			} else {
 				ctx.toneTopics = [...ctx.toneTopics, {
 					id: topic_id, game_id: Number(ctx.gameID), topic,
-					status: status as ToneTopic['status']
+					status: status as ToneTopic['status'], rev: rev ?? 0
 				}];
 			}
 			break;

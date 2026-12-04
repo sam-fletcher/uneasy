@@ -312,7 +312,7 @@ describe('the header', () => {
 	it('holds the Hide edits switch and the Tones row, with no heading on a phone', () => {
 		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
 		// The row is a › tap-row wearing the bare count: no "set", no chip.
-		expect(body).toMatch(/class="tap-row tones-row[^"]*"[\s\S]*?tones-word[^"]*">Tones<[\s\S]*?tones-count[^"]*">0</);
+		expect(body).toMatch(/class="tap-row tones-row[^"]*"[\s\S]*?tones-word[^"]*"><span class="tones-label[^"]*">Tones<[\s\S]*?tones-count[^"]*">0</);
 		expect(body).not.toContain('Tones · ');
 		expect(body).toContain('role="switch"');
 		expect(body).toContain('Hide edits');
@@ -321,6 +321,20 @@ describe('the header', () => {
 		expect(body.indexOf('hide-edits-toggle')).toBeGreaterThan(-1);
 		expect(body.indexOf('hide-edits-toggle')).toBeLessThan(body.indexOf('tap-row tones-row'));
 		expect(body).not.toContain('pane-name');
+	});
+
+	// The Tones row wears the blue dot when a tone changed since the player had the
+	// sheet open (ruled 2026-12-04). It sits on the label and says "changed", never
+	// who or what.
+	it('puts the new dot on the Tones label only while a tone is unseen', () => {
+		const props = (tonesNew: boolean) => ({
+			gameID: 1, feed: feedOf([post({ author_id: 2, body: 'hi' })]), players, currentPlayerID: 1,
+			typingLabel: '', tonesNew,
+		});
+		const lit = render(ChatPanel, { props: props(true) }).body;
+		expect(lit).toMatch(/tones-label[^"]*">Tones(?:<!--[^>]*-->)*<span class="corner-mark[^"]*" data-tone="new" role="img" aria-label="Tones changed"><\/span>(?:<!--[^>]*-->)*<\/span>/);
+		const dark = render(ChatPanel, { props: props(false) }).body;
+		expect(dark).not.toContain('corner-mark');
 	});
 
 	it('starts with the column name in columns', () => {

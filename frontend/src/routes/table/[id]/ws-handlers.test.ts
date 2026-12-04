@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '$lib/ws';
+import type { ToneTopic } from '$lib/api';
 import { breakableAssets } from '$lib/components/plans/shared';
 import { atRiskCountByPlayer } from '$lib/tableHeader';
 import { createLatestWins } from '$lib/projectedRankings';
@@ -985,5 +986,32 @@ describe('the projected rankings board', () => {
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 2 }) } });
 		await settle();
 		expect(ctx.projectedRankings).toEqual(board(4, 5));
+	});
+});
+
+describe('tone.updated', () => {
+	const topic = (id: number, rev: number): ToneTopic => ({
+		id, game_id: 1, topic: `t${id}`, status: 'default', rev,
+	});
+	const update = (id: number, status: string, rev: number) => ({
+		type: EventTypes.ToneUpdated, payload: { topic_id: id, topic: `t${id}`, status, rev },
+	});
+
+	it('carries the topic\'s rev, so another player\'s change can light the Tones dot', () => {
+		const ctx = makeCtx({ toneTopics: [topic(1, 0)] });
+		handleWSMessage(ctx, update(1, 'never', 12));
+		expect(ctx.toneTopics).toEqual([{ ...topic(1, 12), status: 'never' }]);
+	});
+
+	it('gives a freshly added topic its rev', () => {
+		const ctx = makeCtx({ toneTopics: [] });
+		handleWSMessage(ctx, update(5, 'default', 13));
+		expect(ctx.toneTopics.map(t => t.rev)).toEqual([13]);
+	});
+
+	it('never lowers a rev: a slow echo of an older write cannot relight a cleared dot', () => {
+		const ctx = makeCtx({ toneTopics: [topic(1, 20)] });
+		handleWSMessage(ctx, update(1, 'include', 12));
+		expect(ctx.toneTopics[0].rev).toBe(20);
 	});
 });

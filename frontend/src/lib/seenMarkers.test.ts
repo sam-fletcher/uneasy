@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-	advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+	advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
 	chatOnScreenForDivider,
 } from './seenMarkers';
 
@@ -152,5 +152,38 @@ describe('the rank-update marker', () => {
 		const dark = { lawsNew: false, rumorsNew: false, unreadChat: false, laws: 1, rumors: 1 };
 		expect(rereadCouldClearADot({ ...dark, rankingsNew: true })).toBe(true);
 		expect(rereadCouldClearADot({ ...dark, rankingsNew: false })).toBe(false);
+	});
+});
+
+// The Tones row's marker (migration 068) folds in like the others: forward only,
+// and an older server that doesn't send it changes nothing.
+
+describe('tones marker', () => {
+	it('advanceTonesMarker fills an unloaded marker, moves forward only, and ignores an absent value', () => {
+		expect(advanceTonesMarker(null, 6)).toBe(6);
+		expect(advanceTonesMarker(4, 9)).toBe(9);
+		expect(advanceTonesMarker(9, 4)).toBe(9);
+		expect(advanceTonesMarker(9, undefined)).toBe(9);
+		expect(advanceTonesMarker(null, undefined)).toBeNull();
+	});
+
+	it('mergeSeenMarkers takes a tones marker another device moved, never moves it back', () => {
+		const current = { laws: 4, rumors: 2, chat: 90, tones: 5 };
+		const moved = mergeSeenMarkers(current, { laws: 4, rumors: 2, last_read_post_id: 90, tones: 8 });
+		expect(moved.tones).toBe(8);
+		const older = mergeSeenMarkers(current, { laws: 4, rumors: 2, last_read_post_id: 90, tones: 1 });
+		expect(older).toBe(current);
+	});
+
+	it('mergeSeenMarkers leaves the tones marker alone for a reply without one', () => {
+		const current = { laws: 4, rumors: 2, chat: 90, tones: 5 };
+		expect(mergeSeenMarkers(current, { laws: 4, rumors: 2, last_read_post_id: 90 })).toBe(current);
+	});
+
+	it('a lit Tones dot, or an unloaded marker, makes a re-read worth asking for; a quiet one does not', () => {
+		const quiet = { lawsNew: false, rumorsNew: false, unreadChat: false, laws: 4, rumors: 2, tones: 3 };
+		expect(rereadCouldClearADot(quiet)).toBe(false);
+		expect(rereadCouldClearADot({ ...quiet, tonesNew: true })).toBe(true);
+		expect(rereadCouldClearADot({ ...quiet, tones: null })).toBe(true);
 	});
 });

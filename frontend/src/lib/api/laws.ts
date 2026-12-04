@@ -58,6 +58,17 @@ export function markRankingsSeen(gameID: string | number, seenUpdate: number): P
 	});
 }
 
+/** Records that the player has had the Tones sheet open with tone revision
+ *  `seenRev` on it, the highest the client knows of. Monotonic and private like
+ *  the others; returns the stored value, which may be higher than asked if
+ *  another device went further, or lower if `seenRev` is past the newest tone. */
+export function markTonesSeen(gameID: string | number, seenRev: number): Promise<{ seen_rev: number }> {
+	return apiFetch(`/tables/${gameID}/seen/tones`, {
+		method: 'PUT',
+		body: JSON.stringify({ seen_rev: seenRev }),
+	});
+}
+
 /** The reply of getSeenMarkers: the Laws, Rumors and Rankings markers as
  *  `GET /state` carries them, and chat's as `GET /posts` does. */
 export type SeenMarkersReply = LawsRumorsSeen & { last_read_post_id: number };

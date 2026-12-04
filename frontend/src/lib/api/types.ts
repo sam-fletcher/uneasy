@@ -169,6 +169,12 @@ export interface ToneTopic {
 	game_id: number;
 	topic: string;
 	status: ToneTopicStatus;
+	/** The topic's revision (migration 068): drawn when it is added and again
+	 *  whenever its status really changes. A bare counter that carries nothing
+	 *  about who changed it: tones are anonymous. Above the viewer's
+	 *  `LawsRumorsSeen.tones` marker means "changed since you looked". Absent
+	 *  from a server that predates it: read that as 0. */
+	rev?: number;
 }
 
 export interface Ranking {
@@ -299,6 +305,9 @@ export interface LawsRumorsSeen {
 	 *  from a server that predates the podium's dot: read that as "no dot", never
 	 *  as null (see $lib/rankingsSheet). */
 	rankings?: number | null;
+	/** The highest tone revision the viewer has seen (migration 068), the Tones
+	 *  row's dot. Absent from a server that predates it: read that as "no dot". */
+	tones?: number;
 }
 
 export interface Secret {
