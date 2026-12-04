@@ -13,6 +13,7 @@ import type { DiceRoll, Plan, RowState } from '$lib/api';
 import { REGISTRY } from '$lib/components/plans/registry';
 import { ownRoll, UNKNOWN_STEP } from '$lib/plans/stepLabel';
 import { duelBoutLabel } from '$lib/plans/stepLabels/propose_duel';
+import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '$lib/plans/stepLabels/make_war';
 
 /** A single party the game is waiting on. */
 export type Waitee =
@@ -238,10 +239,10 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 		case 'await_delay_reveal': {
 			// Both plans (Make War, Clandestinely Liaise) reveal the same way, and the
 			// title bar names the plan, so one phrase does.
-			return { waitees: actingWaitees(), stepLabel: 'the delay reveal' };
+			return { waitees: actingWaitees(), stepLabel: DELAY_REVEAL_LABEL };
 		}
 		case 'await_battle_cost':
-			return { waitees: actingWaitees(), stepLabel: 'pay the cost of battle' };
+			return { waitees: actingWaitees(), stepLabel: BATTLE_COST_LABEL };
 		case 'await_surrender_claim':
 			return { waitees: actingWaitees(), stepLabel: 'take the spoils of war' };
 		case 'await_endgame_vote':

@@ -24,7 +24,6 @@
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
-	import '$lib/components/shared/subHeading.css';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import { WAR_EVENTS } from '$lib/ws';
 	import {
@@ -48,6 +47,9 @@
 
 	import type { PlanPanelProps } from './types';
 	import { warViewerView } from '$lib/warViewer';
+	import StepHeading from '$lib/components/shared/StepHeading.svelte';
+	import { whileYouWaitHeading } from '$lib/stepHeading';
+	import { warJoinStepLabel } from '$lib/plans/stepLabels/make_war';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -279,13 +281,15 @@
 			/>
 		{/if}
 
-		<!-- The viewer's own optional move, BELOW the whole copy under its own sub-heading, live and in normal
+		<!-- The viewer's own optional move, BELOW the whole copy under its own "While you wait" heading, live and in normal
 		     colours (round 16, "an optional move of your own"): the way into the war, only while the server
 		     would take it. The copy above is the first waiting player's screen, drawn as a participant, so it
 		     has no way in of its own. -->
 		{#if viewerMayJoin && war && plan}
 			<div data-watching="off" class="own-moves">
-				<h3 class="sub-heading">Your move</h3>
+				<!-- "While you wait", then the join's own step as the game would word it were it waiting on the
+				     viewer (owner, 2026-12-03). "Your move" read as the game waiting on them. -->
+				<StepHeading heading={whileYouWaitHeading(warJoinStepLabel(plan.row_number != null))} />
 				<WarJoin {war} {plan} {players} {assets} currentPlayerID={viewerID} begun={plan.row_number != null}
 					onChanged={refreshWar} setError={setActionError} />
 			</div>

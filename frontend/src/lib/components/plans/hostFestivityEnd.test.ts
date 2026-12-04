@@ -4,10 +4,13 @@ import HostFestivityPanel from './HostFestivityPanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '$lib/plans/copyContext';
 
-// Ending the event is the host's own optional move (ruled 2026-12-02, round 16). Live, for the host
-// or their stand-in, it sits in the step's body. Inside a watcher's copy it is drawn BELOW the copy,
-// under the "Your move" sub-heading, and only while the server would accept it: every guest chosen,
-// no mar IOU, no Mar owed, and no duel challenge or nested duel pausing the table. A guest never sees it.
+// Ending the event is the host's own STEP, not an optional move (owner, 2026-12-03, amending the 2026-12-02
+// edge ruling). The server accepts End only once every guest has settled, and from then on the game waits on
+// the host alone. So it is the step's main button, drawn in the BODY for the player the screen is drawn as:
+// live on the host's own screen, and in a guest's copy of it (grey and inert there, by copyGuard). It is
+// drawn only while the server would accept it: every guest chosen, no mar IOU, no Mar owed, and no duel
+// challenge or nested duel pausing the table. It never sits under "While you wait", the heading of a
+// viewer's own optional moves below a copy; and with no such move that block is not drawn at all.
 
 const HOST = 1;
 const BOB = 2;
@@ -61,7 +64,7 @@ function draw({ viewer, copyOf, outcomes = SETTLED, guestRollIDs = {}, guestIOUs
 const endButton = (html: string) => html.match(/<button[^>]*>\s*End the event\s*<\/button>/)?.[0] ?? null;
 // The viewer's own optional moves, drawn below a copy: everything from their sub-heading on.
 const ownMoves = (html: string) => {
-	const at = html.indexOf('class="own-moves"');
+	const at = html.indexOf('class="own-moves');
 	return at < 0 ? null : html.slice(at);
 };
 
@@ -90,33 +93,69 @@ describe('End the event, for the host, once it is endable', () => {
 		expect(draw({ viewer: HOST, pendingDuelPlanID: 77 })).not.toContain('End the event');
 	});
 
-	it('is never drawn to a guest, live or in a copy', () => {
+	it('is never drawn on a guest\'s own live screen', () => {
 		expect(draw({ viewer: BOB })).not.toContain('End the event');
-		expect(draw({ viewer: BOB, copyOf: HOST })).not.toContain('End the event');
 	});
 });
 
-describe("End the event is the host's own move, drawn below a watcher's copy", () => {
-	it('is not in the body of a copy: it sits under the "Your move" sub-heading after the copy', () => {
-		// Live for the host, the copy of nobody: the body draws it, and there is no own-moves block.
-		expect(ownMoves(draw({ viewer: HOST }))).toBeNull();
-		// A viewer inside a copy (the host, while the game waits on someone else) gets it below the copy.
+describe("End the event is the step's main button, in the body of the host's screen and of a copy of it", () => {
+	it('is in the body for the host live, with no own-moves block', () => {
+		const html = draw({ viewer: HOST });
+		expect(endButton(html)).not.toBeNull();
+		expect(ownMoves(html)).toBeNull();
+	});
+
+	it("a guest watching the host's copy sees End in the copy's body, never under \"While you wait\"", () => {
+		// Every guest has settled and the game waits on the host alone: the guest's screen is a copy of the host's.
+		const html = draw({ viewer: BOB, copyOf: HOST });
+		expect(endButton(html)).not.toBeNull();
+		expect(ownMoves(html)).toBeNull();
+		expect(html).not.toContain('While you wait');
+	});
+
+	it("the copy's End is the host's own screen to the letter: the same button, the note and the unclaimed-makes line", () => {
+		const live = draw({ viewer: HOST, outcomes: { ...SETTLED, [CAROL]: 'make' } });
+		const copy = draw({ viewer: CAROL, copyOf: HOST, outcomes: { ...SETTLED, [CAROL]: 'make' } });
+		for (const html of [live, copy]) {
+			expect(html).toContain('This is the last step: Host Festivity resolves when you end the event.');
+			expect(html).toMatch(/Ending now forfeits your \d+ unclaimed Makes?\./);
+		}
+	});
+
+	it('is not drawn under "While you wait" for a viewer who is not the one the screen is drawn as', () => {
+		// The host, in a copy of bob's screen (a state the server never reaches: End needs the game waiting on the host).
 		const html = draw({ viewer: HOST, copyOf: BOB });
+		// His earned makes are his own optional moves, so "While you wait" is there; End is not under it.
+		expect(ownMoves(html)).toContain('While you wait');
+		expect(ownMoves(html)).not.toContain('End the event');
+		expect(html).not.toContain('End the event');
+	});
+});
+
+describe('"While you wait": a viewer\'s own optional moves below a copy', () => {
+	// carol took a Mar and holds an IOU over the host: she may call it in while the game waits on someone else.
+	const IOU = { outcomes: { [HOST]: 'host', [BOB]: 'opt_out', [CAROL]: 'mar' }, guestIOUs: [CAROL] };
+
+	it('opens with "While you wait" over the step as the game would word it, not "Your move"', () => {
+		const html = draw({ viewer: CAROL, copyOf: BOB, ...IOU });
 		const below = ownMoves(html);
 		expect(below).not.toBeNull();
-		expect(below).toContain('<h3 class="sub-heading">Your move</h3>');
-		expect(below).toContain('End the event');
-		expect(html.slice(0, html.indexOf('class="own-moves"'))).not.toContain('End the event');
+		expect(below).toMatch(/<span class="who-you[^"]*">While you wait<\/span>/);
+		expect(below).toContain('The festivity');
+		expect(below).toContain('Your hold over the host');
+		expect(below).not.toContain('Your move');
+		expect(below).not.toContain('sub-heading');
+		expect(below).not.toContain('End the event');
 	});
 
 	it('is drawn in normal colours, not greyed with the copy', () => {
-		expect(draw({ viewer: HOST, copyOf: BOB })).toContain('<div data-watching="off" class="own-moves">');
+		expect(draw({ viewer: CAROL, copyOf: BOB, ...IOU })).toMatch(/<div data-watching="off" class="own-moves[^"]*">/);
 	});
 
-	it('a guest watching the host\'s copy sees the copy and no End button', () => {
-		// The host has a make to take; the event is endable. The guest is not the host, so no End.
-		const html = draw({ viewer: BOB, copyOf: HOST });
-		expect(html).not.toContain('End the event');
+	it('is not drawn at all when the viewer has no move: no empty "While you wait"', () => {
+		// bob watches the host's copy with nothing of his own: no block, no heading.
+		const html = draw({ viewer: BOB, copyOf: HOST, ...IOU, guestIOUs: [CAROL] });
 		expect(ownMoves(html)).toBeNull();
+		expect(html).not.toContain('While you wait');
 	});
 });

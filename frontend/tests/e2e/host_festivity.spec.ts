@@ -54,9 +54,9 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 
 	// Host: introduces the event, holds the free make earned for hosting, and
 	// can't wind it down yet. No roll controls at all.
-	// (The host sees the first guest's screen as a copy, then her own moves under their sub-heading.)
+	// (The host sees the first guest's screen as a copy, then her own moves under "While you wait".)
 	await expect(alice.getByText('Make your entrance in chat')).toBeVisible();
-	await expect(alice.locator('.sub-heading', { hasText: 'Your move' })).toBeVisible();
+	await expect(alice.locator('.step-heading', { hasText: 'While you wait' })).toBeVisible();
 	await hostMakes(alice, '0 of 1 taken');
 	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
@@ -237,9 +237,9 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	// The host's own make is an optional move the server refuses while bob's choice is open: not drawn,
-	// no wait line under a "Your move" sub-heading (round 16).
+	// no wait line and no "While you wait" heading over nothing (round 16).
 	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
-	await expect(alice.locator('.sub-heading', { hasText: 'Your move' })).toHaveCount(0);
+	await expect(alice.locator('.step-heading', { hasText: 'While you wait' })).toHaveCount(0);
 
 	// Bob concludes; the table is free again, and the host's picker is back.
 	await choose(g, 'bob', planID, { choice: 'spread_rumor', rumor_text: RUMOR });
@@ -395,7 +395,10 @@ test('the host ends the event only when everything is settled; generic complete 
 	await expect(end).toBeEnabled();
 	await expect(alice.getByText('Ending now forfeits your 1 unclaimed Make.')).toBeVisible();
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar from guests');
-	await expect(bob.getByRole('button', { name: 'End the event' })).toHaveCount(0); // the host's own optional move: a guest never sees it
+	// The game now waits on the host alone, so End is the step's main button and a guest sees the host's screen as a
+	// copy: End is drawn in its body, greyed and inert, and never under "While you wait" (owner, 2026-12-03).
+	await expect(bob.getByRole('button', { name: 'End the event' })).toBeDisabled();
+	await expect(bob.locator('.step-heading', { hasText: 'While you wait' })).toHaveCount(0);
 	await expectStatus(await act(g, 'bob', planID, 'end-event'), 403);
 	await end.click();
 

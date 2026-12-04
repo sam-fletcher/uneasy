@@ -7,6 +7,9 @@ import CostOfBattle from './war/CostOfBattle.svelte';
 import WarStatus from './war/WarStatus.svelte';
 import type { Plan, SimultaneousReveal, WarStateResponse } from '$lib/api';
 import { warViewerView } from '$lib/warViewer';
+import StepHeading from '$lib/components/shared/StepHeading.svelte';
+import { whileYouWaitHeading } from '$lib/stepHeading';
+import { warJoinStepLabel } from '$lib/plans/stepLabels/make_war';
 
 // Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
 // waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own
@@ -204,9 +207,19 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		expect(warViewerView({ currentPlayerID: V, copy: false }, war(), delayPlan).mayJoin).toBe(false); // a live screen has WarStatus's own
 	});
 
-	it('the panel draws that block below the copy, under a sub-heading, live, for the viewer', () => {
+	it('the panel draws that block below the copy, under "While you wait", live, for the viewer', () => {
 		const src = readFileSync(join(__dirname, 'MakeWarPanel.svelte'), 'utf8');
 		expect(src).toContain('warViewerView(ctx, war, plan)');
-		expect(src).toMatch(/<div data-watching="off" class="own-moves">\s*<h3 class="sub-heading">Your move<\/h3>\s*<WarJoin [^>]*currentPlayerID=\{viewerID\}/);
+		// Owner, 2026-12-03: "Your move" read as the game waiting on the viewer. The heading is "While you wait"
+		// over the join's own step, worded as the game would if it waited on the joiner.
+		expect(src).toMatch(/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(warJoinStepLabel\(plan\.row_number != null\)\)\} \/>\s*<WarJoin [^>]*currentPlayerID=\{viewerID\}/);
+		expect(src).not.toContain('Your move</h3>');
+	});
+
+	it("the join's step is the delay vote before the war has a row, the cost of battle after", () => {
+		expect(warJoinStepLabel(false)).toBe('the delay reveal');
+		expect(warJoinStepLabel(true)).toBe('pay the cost of battle');
+		const heading = textOf(render(StepHeading, { props: { heading: whileYouWaitHeading(warJoinStepLabel(true)) } }).body);
+		expect(heading).toBe('While you wait . Pay the cost of battle');
 	});
 });

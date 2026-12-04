@@ -16,6 +16,10 @@
   and bob. The delay reveal". The wording comes from lib/stepHeading.ts, which is
   fed by the same derivation as the clocks, so they can't disagree.
 
+  Below a watcher's copy a viewer's own optional move opens with the same two lines, the who-line
+  reading "While you wait" (`whileYouWait`, lib/stepHeading.ts): nobody waits on that move, so the
+  line must not say "Your move".
+
   A state that waits on no one but names its step (the end's "Final standings")
   has no who-line: the heading is drawn alone.
 
@@ -39,7 +43,7 @@
 	<h2 class="step-heading" data-yours={heading.yours}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
 		     element, and "alice, bob and others" has to keep every one of them. -->
-		{#if !heading.alone}<span class="who-line">{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span class="who-faint" aria-hidden="true">·</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">Waiting on</span>{/if}{#each heading.who as part, i (i)}{#if i > 0}{#if i === last && !heading.more}{' '}<span class="who-faint">and</span>{:else}<span class="who-faint">,</span>{/if}{/if}{' '}{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">{part.text}</span>{/if}{/each}{#if heading.more}{' '}<span class="who-faint">and others</span>{/if}</span>{/if}{#if heading.label}{#if !heading.alone}<span class="sr-only">{'. '}</span>{/if}<span class="step-label">{heading.label}</span>{/if}
+		{#if heading.whileYouWait}<span class="who-line"><span class="who-you">While you wait</span></span>{:else if !heading.alone}<span class="who-line">{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span class="who-faint" aria-hidden="true">·</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">Waiting on</span>{/if}{#each heading.who as part, i (i)}{#if i > 0}{#if i === last && !heading.more}{' '}<span class="who-faint">and</span>{:else}<span class="who-faint">,</span>{/if}{/if}{' '}{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">{part.text}</span>{/if}{/each}{#if heading.more}{' '}<span class="who-faint">and others</span>{/if}</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">{'. '}</span>{/if}<span class="step-label">{heading.label}</span>{/if}
 	</h2>
 {/if}
 
