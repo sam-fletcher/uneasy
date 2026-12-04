@@ -290,6 +290,7 @@ type PlayerLawsRumorsSeen struct {
 	LawsSeenRev        int64  `db:"laws_seen_rev" json:"laws_seen_rev"`
 	RumorsSeenRev      int64  `db:"rumors_seen_rev" json:"rumors_seen_rev"`
 	RankingsSeenUpdate *int16 `db:"rankings_seen_update" json:"rankings_seen_update"`
+	TonesSeenRev       int64  `db:"tones_seen_rev" json:"tones_seen_rev"`
 }
 
 type PrologueChoice struct {
@@ -515,6 +516,7 @@ type ToneTopic struct {
 	GameID int64                 `db:"game_id" json:"game_id"`
 	Topic  string                `db:"topic" json:"topic"`
 	Status model.ToneTopicStatus `db:"status" json:"status"`
+	Rev    int64                 `db:"rev" json:"rev"`
 }
 
 type War struct {

@@ -122,13 +122,13 @@ func TestGetSeenMarkers_OnlyEverTheCallersOwn(t *testing.T) {
 	require.Equal(t, seenReply{}, h.markers(0))
 	require.Equal(t, seenReply{}, h.markers(2))
 
-	// And the body is exactly the four markers: no player id, no roster, no
+	// And the body is exactly the five markers: no player id, no roster, no
 	// other seat's row riding along.
 	_, raw := h.do(http.MethodGet, 2, h.table("/seen"), nil)
 	var keys map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(raw, &keys))
-	require.Len(t, keys, 4, string(raw))
-	for _, k := range []string{"laws", "rumors", "last_read_post_id", "rankings"} {
+	require.Len(t, keys, 5, string(raw))
+	for _, k := range []string{"laws", "rumors", "last_read_post_id", "rankings", "tones"} {
 		require.Contains(t, keys, k)
 	}
 }

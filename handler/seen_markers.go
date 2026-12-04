@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -10,8 +11,9 @@ import (
 
 // GetSeenMarkers handles GET /api/tables/{id}/seen.
 //
-// Returns the caller's four "new to me" markers and nothing else:
-// {"laws": N, "rumors": N, "last_read_post_id": N, "rankings": N|null}. The Laws,
+// Returns the caller's five "new to me" markers and nothing else:
+// {"laws": N, "rumors": N, "last_read_post_id": N, "rankings": N|null,
+// "tones": N}. "tones" is the highest tone revision seen (migration 068). The Laws,
 // Rumors and Rankings markers are the ones GET /state carries as
 // laws_rumors_seen, and the chat marker is the one GET /posts carries; this is
 // the same data without the board or the feed around it. "rankings" is the last
@@ -45,6 +47,7 @@ func GetSeenMarkers(s *db.Store) http.HandlerFunc {
 			"rumors":            seen.RumorsSeenRev,
 			"last_read_post_id": player.LastReadPostID,
 			"rankings":          seen.RankingsSeenUpdate,
+			"tones":             seen.TonesSeenRev,
 		})
 	}
 }
@@ -93,4 +96,22 @@ func MarkRankingsSeen(s *db.Store) http.HandlerFunc {
 		}
 		respond(w, http.StatusOK, map[string]any{"seen_update": stored})
 	}
+}
+
+// MarkTonesSeen handles PUT /api/tables/{id}/seen/tones.
+// Body: {"seen_rev": N}, the highest tone revision the client has shown the
+// player. Returns {"seen_rev": stored}. Monotonic and clamped to the game's
+// newest tone revision (MarkTonesSeen's query), private to the caller, and with
+// no WebSocket broadcast, like MarkRumorsSeen it mirrors. The Tones sheet's
+// being open is what calls it (migration 068).
+//
+// Tones are anonymous by design (see tone.go): this writes only the caller's own
+// marker and no tone, so it cannot name anyone. It does not move on the caller's
+// own tone writes: a catch-up there would also swallow other players' earlier
+// changes the caller has not seen. The sheet reports instead, since a player
+// only changes a tone inside it.
+func MarkTonesSeen(s *db.Store) http.HandlerFunc {
+	return markSeen(s, func(ctx context.Context, q *dbgen.Queries, gameID, playerID, rev int64) (int64, error) {
+		return q.MarkTonesSeen(ctx, dbgen.MarkTonesSeenParams{PlayerID: playerID, RequestedRev: rev, GameID: gameID})
+	})
 }

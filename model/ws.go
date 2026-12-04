@@ -261,10 +261,15 @@ type ScenePeerClaimedPayload struct {
 }
 
 // ToneUpdatedPayload is the payload for EventToneUpdated.
+//
+// Rev is the topic's revision after the write (migration 068): a bare counter
+// that lets a client tell a change it has not seen from one it has. Tones are
+// anonymous by design, so the payload carries no player and never will.
 type ToneUpdatedPayload struct {
 	TopicID int64           `json:"topic_id"`
 	Topic   string          `json:"topic"`
 	Status  ToneTopicStatus `json:"status"`
+	Rev     int64           `json:"rev"`
 }
 
 // ScenePostCreatedPayload is the payload for EventScenePostCreated.

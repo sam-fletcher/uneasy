@@ -130,7 +130,7 @@ func TestMarkRankingsSeen_OnePlayersMarkerNeverMovesAnothers(t *testing.T) {
 	_, raw := h.do(http.MethodGet, 2, h.table("/seen"), nil)
 	var keys map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(raw, &keys))
-	require.Len(t, keys, 4, string(raw))
+	require.Len(t, keys, 5, string(raw))
 	require.Contains(t, keys, "rankings")
 }
 
