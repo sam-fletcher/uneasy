@@ -258,11 +258,12 @@ func TestListMyTablesUnreadCount(t *testing.T) {
 	post(&viewer.ID, 0, "")
 	require.EqualValues(t, 1, unreadFor(viewer))
 
-	// Bookkeeping-tier system posts are below the "hide bookkeeping" bar and
-	// are excluded — the bug the shared rule exists to prevent is a badge
-	// inflated by posts the feed won't even show.
-	post(nil, model.SeverityTrace, "asset.refreshed")
+	// Trace-tier system posts are below the "Hide edits" bar and are excluded:
+	// the bug the shared rule exists to prevent is a badge inflated by posts the
+	// feed won't even show. The 25 is a row stored under the Minor tier, which no
+	// longer exists: it must still sit below the bar.
 	post(nil, model.SeverityTrace, "marginalia.edited")
+	post(nil, 25, "roll.skip_leverage")
 	require.EqualValues(t, 1, unreadFor(viewer))
 
 	// Default-and-up system posts do count.

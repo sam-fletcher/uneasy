@@ -244,8 +244,8 @@ test('hide edits switch: hides a Trace rename post, keeps a Default take post vi
   await devLogin(aliceCtx.request, 'alice');
   await devLogin(bobCtx.request, 'bob');
 
-  // Alice creates a peer, then renames it — asset.renamed is Trace-tier
-  // an edit, hidden by default.
+  // Alice creates a peer, then renames it — asset.renamed is Trace-tier (an
+  // edit), hidden by default.
   const createAssetRes = await aliceCtx.request.post(`/api/dev/tables/${tableId}/assets`, {
     data: { asset_type: 'peer', name: 'Original Name', is_main_character: false, marginalia: ['a trusted contact'] },
   });

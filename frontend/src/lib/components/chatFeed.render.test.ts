@@ -317,6 +317,9 @@ describe('the header', () => {
 		expect(body).toContain('role="switch"');
 		expect(body).toContain('Hide edits');
 		expect(body).not.toContain('Hide bookkeeping');
+		// The switch is the left half, Tones the right.
+		expect(body.indexOf('hide-edits-toggle')).toBeGreaterThan(-1);
+		expect(body.indexOf('hide-edits-toggle')).toBeLessThan(body.indexOf('tap-row tones-row'));
 		expect(body).not.toContain('pane-name');
 	});
 
