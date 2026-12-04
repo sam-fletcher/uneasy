@@ -6,8 +6,7 @@ import type { DiceRollDie, RollIntent, RollParticipant } from '$lib/api';
 import { aHeading } from '$lib/stepHeadingTestKit';
 import type { StepHeading } from '$lib/stepHeading';
 
-// The footer tally counts players by side, in the same unit as the
-// "N of M ready" beside it. It once counted dice in each pool, so the
+// The footer tally counts players by side. It once counted dice in each pool, so the
 // actor's two base dice read as "2 aid" and a player who had picked
 // interfere but not yet committed a die read as "0 interfere".
 
@@ -59,7 +58,7 @@ describe('DiceRollPanel footer tally', () => {
 			[participant(1, 'interfere'), participant(ACTOR, 'aid'), participant(3, 'aid'), participant(4, 'aid')],
 			baseDice(),
 		);
-		expect(text).toBe('3 aid · 1 interfere · 0 of 4 ready');
+		expect(text).toBe('3 aid · 1 interfere');
 	});
 
 	it('counts players, not dice, once dice are committed', () => {
@@ -73,7 +72,7 @@ describe('DiceRollPanel footer tally', () => {
 				die(1, { is_interference: true, leveraged_asset_id: 62 }),
 			],
 		);
-		expect(text).toBe('2 aid · 1 interfere · 1 of 3 ready');
+		expect(text).toBe('2 aid · 1 interfere');
 	});
 
 	it('counts the actor as aid and an undecided player on neither side', () => {
@@ -81,7 +80,63 @@ describe('DiceRollPanel footer tally', () => {
 			[participant(1, null), participant(ACTOR, null), participant(3, null, true)],
 			baseDice(),
 		);
-		expect(text).toBe('1 aid · 0 interfere · 1 of 3 ready');
+		expect(text).toBe('1 aid · 0 interfere');
+	});
+});
+
+// The Ready footer's last sentence: the one player still to ready is told that
+// pressing Ready rolls the dice. Everyone else, and every watcher, reads nothing new.
+describe('DiceRollPanel: "Readying now rolls the dice."', () => {
+	const SENTENCE = 'Readying now rolls the dice.';
+
+	it('says it to the last player still to ready', () => {
+		const html = plain(panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+		}));
+		expect(html).toContain(SENTENCE);
+	});
+
+	it('says nothing to a player who is not the last to ready', () => {
+		// Pia has not readied either, so otto is not the last.
+		const html = plain(panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, null, false)],
+		}));
+		expect(html).not.toContain(SENTENCE);
+	});
+
+	it('says nothing to a watcher, even when everyone else has readied', () => {
+		const html = plain(panel({
+			currentPlayerID: 4,
+			participants: [participant(ACTOR, 'aid', true), participant(1, null, true), participant(3, 'aid', true)],
+		}));
+		expect(html).not.toContain(SENTENCE);
+	});
+
+	it('says nothing once the viewer has readied: the way back is Unready', () => {
+		const html = plain(panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, 'aid', true), participant(1, 'aid', true), participant(3, 'aid', true)],
+		}));
+		expect(html).not.toContain(SENTENCE);
+	});
+
+	it('says nothing while the viewer owes a Make Demands decision, as there is no Ready to press', () => {
+		const html = plain(panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+			heldDecisions: ['how many of {p2}’s assets go onto the roll'],
+		}));
+		expect(html).not.toContain(SENTENCE);
+	});
+
+	it('keeps the Opposing leverages line under the Ready button', () => {
+		const html = plain(panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+		}));
+		expect(html).toContain('Opposing leverages will unready you.');
 	});
 });
 

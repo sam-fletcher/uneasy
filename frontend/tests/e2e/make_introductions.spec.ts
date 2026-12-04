@@ -331,8 +331,11 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 		});
 		expect(early.status()).toBe(409);
 	}
-	const taken = alice.getByRole('button', { name: 'Another retinue', exact: true });
+	// A fate already given is greyed and names the peer it went to: "Another retinue · <name>".
+	const taken = alice.getByRole('button', { name: /^Another retinue · / });
 	await expect(taken).toHaveAttribute('aria-disabled', 'true');
+	await expect(taken).toHaveText(/^Another retinue · \S/);
+	await expect(taken).not.toHaveCSS('text-decoration-line', 'line-through');
 	await taken.click({ force: true }); // aria-disabled reads as not actionable to Playwright
 	await expect(alice.getByText('Another retinue is already taken by another peer — each new peer gets a different outcome.')).toBeVisible();
 	// The server refuses a repeat, too.

@@ -97,8 +97,10 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 		return o != null && !o.done && o.author_player_id === currentPlayerID;
 	});
 	// Each peer gets a different outcome (rulebook p.52), so the ones already
-	// handed out are greyed.
-	const usedOutcomes = new Set<string>(marOutcomes.map(o => o.outcome));
+	// handed out are greyed. Each maps to the peer it went to, so the chip can say who.
+	const usedOutcomes = new Map<string, string>(
+		marOutcomes.map(o => [o.outcome, drafts.find(d => d.id === o.draft_id)?.name ?? ''])
+	);
 	// Outcomes still waiting on someone's marginalia. The plan resolves the moment
 	// every peer has an outcome and none of these remain, so the submit that takes
 	// both to zero is the ending one (and the line under it says so).

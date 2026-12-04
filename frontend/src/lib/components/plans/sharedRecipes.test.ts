@@ -49,7 +49,6 @@ const SHARED_ONLY: Record<string, string[]> = {
 	'step-groups': ['lib/components/plans/planPanel.css'],
 	// The three rules that were copied into two step components each (the panel splits' copies).
 	'demand-form': ['lib/components/plans/planPanel.css'],
-	'fate-used': ['lib/components/plans/planPanel.css'],
 };
 /** Names that must not come back at all: each was replaced by the piece named beside it. */
 const GONE: Record<string, string> = {

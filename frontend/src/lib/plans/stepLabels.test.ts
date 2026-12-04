@@ -469,7 +469,7 @@ const CASES: Array<[string, Case[]]> = [
 		{
 			step: 'when will I see you again',
 			plan: plan('clandestinely_liaise', { liaise: { phase: 'when_will_i_see_you_again' } }),
-			label: 'when will I see you again?',
+			label: 'the parting',
 		},
 		{ step: 'done', plan: plan('clandestinely_liaise', { liaise: { phase: 'done' } }), label: null },
 		{ step: 'before it has a phase', plan: plan('clandestinely_liaise', {}), label: null },
@@ -492,17 +492,16 @@ describe('each plan names its open step', () => {
 
 describe('a label reads as the end of a heading', () => {
 	const all = CASES.flatMap(([, cases]) => cases.flatMap(c => (c.label == null ? [] : [c.label])));
-	// The book's own name for a Liaise phase is a question put to the other party;
-	// it is a title here, not an address to the reader.
-	const BOOK_TITLES = new Set(['when will I see you again?']);
-
 	it.each([...new Set(all)])('"%s" is a lower-case phrase', (text) => {
 		expect(text).toMatch(/^[a-z]/);
 	});
 
 	it.each([...new Set(all)])('"%s" does not speak to the reader', (text) => {
-		if (BOOK_TITLES.has(text)) return;
 		expect(text).not.toMatch(/\byou(r|rs|rself)?\b/i);
+	});
+
+	it.each([...new Set(all)])('"%s" is not a question', (text) => {
+		expect(text).not.toMatch(/\?$/);
 	});
 
 	it.each([...new Set(all)])('"%s" does not name its plan', (text) => {

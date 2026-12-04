@@ -80,12 +80,6 @@
 }
 .ft-prompt.muted { font-size: var(--text-small); }
 
-/* An outcome already handed out is struck through as well as faint, so it reads as taken
-   without colour (the chip's own aria-disabled look makes it faint). Make Introductions'
-   resolve and fates steps. Global, so the name is plan-specific: a bare `struck` class
-   would take this line-through wherever it appears (the BellGlyph `struck` is a prop). */
-.fate-used { text-decoration: line-through; }
-
 /* The footnote of the finale warning: its first line is the point. */
 .finale-warning-head { display: block; }
 

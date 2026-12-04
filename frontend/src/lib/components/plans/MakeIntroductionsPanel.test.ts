@@ -271,7 +271,9 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 		expect(t).toContain('Ser Oak');
 		expect(t).toContain('1 remaining');
 		expect(own).toContain('Resolve peer');
-		expect(own).toMatch(/<span class="[^"]*\bfate-used\b[^"]*">Delayed/);
+		// The fate already given is greyed and names the peer it went to, with no strike-through.
+		expect(own).toMatch(/aria-disabled="true"[^>]*>(?:<!--[^>]*-->)*Delayed · Lady Vane/);
+		expect(own).not.toContain('line-through');
 	});
 
 	it('draws no fates board of its own: nothing is picked, and a viewer who is not settling gets the form', () => {
@@ -326,7 +328,10 @@ describe('Make Introductions: the mar in order', () => {
 	it('the fates step: the settler has the fate form, and no recap of the fates already given', () => {
 		const t = textOf(renderFor(PREPARER, fatesStep));
 		expect(t).toContain('Resolve Dame Orr (1 remaining):');
-		expect(t).not.toContain('Lady Vane');
+		// Lady Vane is named once, in the greyed fate chip that says where her fate went, and
+		// nowhere else: no list of the fates given.
+		expect(t.match(/Lady Vane/g)).toHaveLength(1);
+		expect(t).toContain('Another retinue · Lady Vane');
 		expect(t).not.toContain('awaiting marginalia');
 		expect(renderFor(PREPARER, fatesStep)).not.toContain('choices-applied');
 	});
