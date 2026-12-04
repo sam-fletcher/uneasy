@@ -949,12 +949,12 @@ func (chHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 }
 
 // chronicleLogBody folds the chronicler's narration into the single mechanical
-// log entry. The narration is the player's own free text with no marks around
-// it, so it is fenced: the chat shows it as typed (a typed **Old Keep** stays as
+// log entry. The narration is the player's own words, so it is quoted in curly
+// marks and fenced: the chat shows it as typed (a typed **Old Keep** stays as
 // written). A blank narration adds nothing.
 func chronicleLogBody(logBody, narration string) string {
 	if n := strings.TrimSpace(narration); n != "" {
-		return logBody + " The chronicler's notes say: " + fenceOnly(n)
+		return logBody + " The chronicler's notes say: " + curlyQuote(n)
 	}
 	return logBody
 }

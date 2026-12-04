@@ -147,10 +147,15 @@ func logRow(game dbgen.Game) *int16 {
 }
 
 // preparedLogBody is the default plan.prepared line. The notes are the
-// preparer's own free text with no marks around them, so they are fenced: the
-// chat shows them as typed (a typed **x** or @@1|name@@ stays as written).
+// preparer's own words, so they are quoted in curly marks and fenced: the chat
+// shows them as typed (a typed **x** or @@1|name@@ stays as written). Blank
+// notes add no quote.
 func preparedLogBody(preparer, label, notes string) string {
-	return fmt.Sprintf("%s prepared %s: %s", preparer, label, fenceOnly(notes))
+	words := ""
+	if notes != "" {
+		words = curlyQuote(notes)
+	}
+	return fmt.Sprintf("%s prepared %s: %s", preparer, label, words)
 }
 
 // EmitPlanPrepared writes the boundary post for plan.prepared. The Public

@@ -585,6 +585,9 @@ between the fences exactly as typed. `curlyQuote` in `handler/log_quotes.go` wri
 the fences together, and strips both fence characters from the player's text, so nothing typed can end
 the span early (skipping text between the curly marks would not do: a phone keyboard types “ and ”).
 Any new log line that quotes a player's words uses `curlyQuote`, never a hand-made pair of marks.
+The words keep the line breaks the player typed, as chat does: `renderLogBody` wraps them in `.log-quote`,
+which is `white-space: pre-wrap`, and only them, so the app's own log text still wraps as before. One
+newline at the very end is trimmed, so no stray line falls before the closing mark.
 
 **Your own words.** In-character chat keeps its muted mask-cast (see "Player colours"). Quoted text
 keeps its curly marks and is never italic.
