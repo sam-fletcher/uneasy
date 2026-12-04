@@ -84,7 +84,7 @@ type GetSessionWithAccountRow struct {
 	LastSeen           pgtype.Timestamptz `db:"last_seen" json:"last_seen"`
 	AID                int64              `db:"a_id" json:"a_id"`
 	Username           string             `db:"username" json:"username"`
-	PasswordHash       string             `db:"password_hash" json:"password_hash"`
+	PasswordHash       *string            `db:"password_hash" json:"password_hash"`
 	Email              *string            `db:"email" json:"email"`
 	NotifyCadenceHours *int16             `db:"notify_cadence_hours" json:"notify_cadence_hours"`
 	ACreatedAt         pgtype.Timestamptz `db:"a_created_at" json:"a_created_at"`

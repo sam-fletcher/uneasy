@@ -14,11 +14,12 @@ import (
 type Account struct {
 	ID                 int64              `db:"id" json:"id"`
 	Username           string             `db:"username" json:"username"`
-	PasswordHash       string             `db:"password_hash" json:"password_hash"`
+	PasswordHash       *string            `db:"password_hash" json:"password_hash"`
 	Email              *string            `db:"email" json:"email"`
 	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	NotifyCadenceHours *int16             `db:"notify_cadence_hours" json:"notify_cadence_hours"`
+	WebauthnUserHandle []byte             `db:"webauthn_user_handle" json:"webauthn_user_handle"`
 }
 
 type Asset struct {
@@ -191,6 +192,18 @@ type Marginalium struct {
 type OpsBackupStatus struct {
 	ID            bool               `db:"id" json:"id"`
 	LastSuccessAt pgtype.Timestamptz `db:"last_success_at" json:"last_success_at"`
+}
+
+type Passkey struct {
+	ID           int64              `db:"id" json:"id"`
+	AccountID    int64              `db:"account_id" json:"account_id"`
+	CredentialID []byte             `db:"credential_id" json:"credential_id"`
+	PublicKey    []byte             `db:"public_key" json:"public_key"`
+	SignCount    int64              `db:"sign_count" json:"sign_count"`
+	Flags        int16              `db:"flags" json:"flags"`
+	Transports   []string           `db:"transports" json:"transports"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	LastUsedAt   pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
 }
 
 type PasswordResetToken struct {

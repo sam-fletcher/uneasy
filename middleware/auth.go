@@ -24,6 +24,10 @@ type Account struct {
 	// NotifyCadenceHours is the account's web-push reminder cadence
 	// (adr/NOTIFICATIONS_PLAN.md); nil means notifications are off.
 	NotifyCadenceHours *int16
+	// HasPassword is false for an account made with a passkey and no password
+	// (migration 067). Profile shows "Not set", and the last passkey of such an
+	// account can't be removed.
+	HasPassword bool
 }
 
 // sessionTouchInterval is how stale last_seen may get before EnsureSession
@@ -74,6 +78,7 @@ func EnsureSession(q *dbgen.Queries) func(http.Handler) http.Handler {
 					Username:           row.Username,
 					Email:              row.Email,
 					NotifyCadenceHours: row.NotifyCadenceHours,
+					HasPassword:        row.PasswordHash != nil,
 				})
 			}
 

@@ -35,7 +35,15 @@ func CreateSession(s *db.Store) http.HandlerFunc {
 			respondErr(w, http.StatusUnauthorized, "incorrect username or password")
 			return
 		}
-		if bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(body.Password)) != nil {
+		// An account made with a passkey has no password to check. Saying so
+		// beats "incorrect", which would send the player hunting for a
+		// password they never had; it reveals no more than signup's
+		// "username taken" already does.
+		if account.PasswordHash == nil {
+			respondErr(w, http.StatusUnauthorized, "this account has no password: log in with your passkey")
+			return
+		}
+		if bcrypt.CompareHashAndPassword([]byte(*account.PasswordHash), []byte(body.Password)) != nil {
 			respondErr(w, http.StatusUnauthorized, "incorrect username or password")
 			return
 		}

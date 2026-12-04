@@ -120,6 +120,7 @@ func GetMe() http.HandlerFunc {
 			"username":             acct.Username,
 			"email":                acct.Email,
 			"notify_cadence_hours": acct.NotifyCadenceHours,
+			"has_password":         acct.HasPassword,
 			"vapid_public_key":     vapidPublicKey,
 		})
 	}
@@ -473,6 +474,8 @@ func accountResponse(a *dbgen.Account) map[string]any {
 		"username":             a.Username,
 		"email":                a.Email,
 		"notify_cadence_hours": a.NotifyCadenceHours,
+		// False for an account made with a passkey and no password.
+		"has_password": a.PasswordHash != nil,
 	}
 }
 

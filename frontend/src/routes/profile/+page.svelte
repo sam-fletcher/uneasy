@@ -8,8 +8,10 @@
 	import {
 		getMe, listMyTables, updateMe, logout,
 		createTable, joinTable, setReminderMute,
-		type Account, type MyTable,
+		listPasskeys, deletePasskey,
+		type Account, type MyTable, type Passkey,
 	} from '$lib/api';
+	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine } from '$lib/passkey';
 	import { groupTables } from '$lib/tableGroups';
 	import TableRow from '$lib/components/profile/TableRow.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
@@ -32,6 +34,20 @@
 	let emailDraft = $state('');
 	let editingPassword = $state(false);
 	let passwordDraft = $state('');
+
+	// ── Passkeys ─────────────────────────────────────────────────────────────
+	// Null until the list arrives (it loads beside the tables, not before them);
+	// stays null if that request fails, and the row says so.
+	let passkeys = $state<Passkey[] | null>(null);
+	let passkeysFailed = $state(false);
+	let passkeyBusy = $state(false);
+	let passkeyError = $state('');
+	let canMakePasskeys = $state(false);
+	// The last way in can't be removed (DECISIONS "Profile lists passkeys; the
+	// last way in can't be removed"); the server refuses it too.
+	// has_password is read as "=== false" throughout: a profile snapshot cached
+	// before passkeys existed has no such field, and that account has a password.
+	const lastWayIn = $derived(me?.has_password === false && passkeys !== null && passkeys.length === 1);
 
 	let joinCode = $state('');
 	let busy = $state(false);
@@ -134,6 +150,9 @@
 			// null, so the redirect below still fires; its rejection is caught
 			// here and discarded, because the getMe result is what decides.
 			const tablesPromise = withTimeout(listMyTables()).catch(() => null);
+			// Beside the tables, not before them: the passkey row sits at the
+			// foot of the page and nothing above it waits on this.
+			void loadPasskeys();
 			const acct = await withTimeout(getMe());
 			if (!acct) { goto('/'); return; }
 			applyAccount(acct);
@@ -150,6 +169,45 @@
 	}
 
 	onMount(load);
+
+	async function loadPasskeys() {
+		canMakePasskeys = passkeysSupported();
+		try {
+			passkeys = (await withTimeout(listPasskeys())).passkeys;
+			passkeysFailed = false;
+		} catch {
+			passkeysFailed = passkeys === null;
+		}
+	}
+
+	async function doAddPasskey() {
+		passkeyBusy = true;
+		passkeyError = ''; notice = '';
+		try {
+			const added = await addPasskey();
+			passkeys = [...(passkeys ?? []), added];
+			notice = 'Passkey added.';
+		} catch (e) {
+			passkeyError = passkeyErrorMessage(e, 'add');
+		} finally {
+			passkeyBusy = false;
+		}
+	}
+
+	async function doRemovePasskey(p: Passkey) {
+		if (lastWayIn) return;
+		passkeyBusy = true;
+		passkeyError = ''; notice = '';
+		try {
+			await deletePasskey(p.id);
+			passkeys = (passkeys ?? []).filter((k) => k.id !== p.id);
+			notice = 'Passkey removed.';
+		} catch (e) {
+			passkeyError = e instanceof Error ? e.message : 'Could not remove the passkey.';
+		} finally {
+			passkeyBusy = false;
+		}
+	}
 
 	// ── Preload the table route ──────────────────────────────────────────────
 	// Nearly every player here has exactly one active table and is about to
@@ -277,10 +335,11 @@
 		if (!passwordDraft) return;
 		error = ''; notice = '';
 		try {
-			await updateMe({ password: passwordDraft });
+			const hadPassword = me?.has_password !== false;
+			me = { ...me, ...await updateMe({ password: passwordDraft }) } as Account;
 			passwordDraft = '';
 			editingPassword = false;
-			notice = 'Password updated.';
+			notice = hadPassword ? 'Password updated.' : 'Password added.';
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update password.';
 		}
@@ -471,13 +530,53 @@
 			<div class="row">
 				<span class="label">Password</span>
 				{#if editingPassword}
-					<input type="password" aria-label="New password" bind:value={passwordDraft} placeholder="Enter a new password" />
+					<input type="password" autocomplete="new-password" aria-label="New password" bind:value={passwordDraft} placeholder={me.has_password === false ? 'Choose a password' : 'Enter a new password'} />
 					<button class="action-btn primary" onclick={savePassword} disabled={!passwordDraft}>Save</button>
 					<button class="action-btn secondary" onclick={() => { editingPassword = false; passwordDraft = ''; }}>Cancel</button>
+				{:else if me.has_password === false}
+					<!-- An account made with a passkey (DECISIONS "Sign up can skip the password"). -->
+					<span class="not-set">Not set</span>
+					<button class="action-btn secondary" aria-label="Add a password" onclick={() => { editingPassword = true; }}>Add</button>
 				{:else}
 					<span class="masked">••••••••</span>
 					<button class="action-btn secondary" aria-label="Edit password" onclick={() => { editingPassword = true; }}>Edit</button>
 				{/if}
+			</div>
+			<div class="row passkey-row">
+				<span class="label">Passkeys</span>
+				{#if passkeys === null}
+					<span class="muted-text small">{passkeysFailed ? 'Could not load your passkeys.' : 'Loading…'}</span>
+				{:else}
+					{#if passkeys.length > 0}
+						<ul class="passkey-list">
+							{#each passkeys as p (p.id)}
+								<li>
+									<span>{passkeyLine(p, new Date())}</span>
+									<button
+										class="action-btn secondary"
+										aria-label="Remove passkey"
+										aria-disabled={lastWayIn || passkeyBusy}
+										aria-describedby={lastWayIn ? 'last-way-in' : undefined}
+										onclick={() => { if (!lastWayIn && !passkeyBusy) doRemovePasskey(p); }}
+									>Remove</button>
+								</li>
+							{/each}
+						</ul>
+						{#if lastWayIn}
+							<p class="hint" id="last-way-in">This is your only way to log in. Add a password before removing it.</p>
+						{/if}
+					{:else}
+						<span class="not-set">None yet</span>
+					{/if}
+					{#if canMakePasskeys}
+						<button class="action-btn secondary" onclick={doAddPasskey} disabled={passkeyBusy}>
+							{passkeyBusy ? '…' : 'Add a passkey'}
+						</button>
+					{:else}
+						<span class="muted-text small">This browser can't make passkeys.</span>
+					{/if}
+				{/if}
+				{#if passkeyError}<div class="passkey-error"><ErrorText message={passkeyError} /></div>{/if}
 			</div>
 		</section>
 
@@ -602,6 +701,23 @@
 		font-size: var(--text-small);
 	}
 	.masked { letter-spacing: 0.15em; color: var(--color-text-secondary); }
+	.not-set { color: var(--color-text-secondary); }
+	/* One line per passkey: its dates, then Remove. The list takes the row's
+	   full width, so Add a passkey sits on a line of its own beneath it. */
+	.passkey-list {
+		list-style: none;
+		flex: 1 1 100%;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.passkey-list li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.passkey-list li span { flex: 1; min-width: 0; }
+	.passkey-row .hint, .passkey-error { flex: 1 1 100%; }
 	.row input, .row select { flex: 1; min-width: 0; }
 	.row span:not(.label) { flex: 1; min-width: 0; }
 	.push-row { border-bottom: none; }

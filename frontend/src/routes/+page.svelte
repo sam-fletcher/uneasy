@@ -12,6 +12,10 @@
 	import CharCounter from '$lib/components/CharCounter.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import {
+		passkeysSupported, devicePasskeyAvailable, signUpWithPasskey, logInWithPasskey,
+		passkeyErrorMessage,
+	} from '$lib/passkey';
 
 	type Mode = 'login' | 'signup';
 
@@ -24,15 +28,34 @@
 	let password = $state('');
 	let email = $state('');
 	let error = $state('');
+	// Which button the error belongs to, so it renders beside the control that
+	// failed: on Log in the passkey button and the password form are apart.
+	let errorFrom = $state<'passkey' | 'password'>('password');
 	let loading = $state(false);
+	// Which button is working, so only that one says "Logging in…".
+	let busyWith = $state<'passkey' | 'password'>('password');
+
+	// Passkeys first where they work (DECISIONS "Both entry tabs are
+	// passkey-first"). Log in offers one whenever the browser speaks WebAuthn,
+	// since a phone's passkey can sign in a laptop; Sign up leads with one only
+	// when this device can keep it (lib/passkey.ts devicePasskeyAvailable).
+	let passkeyLogin = $state(false);
+	let passkeySignup = $state(false);
+	// "Use a password instead": Sign up's way back to the password form.
+	let signupWithPassword = $state(false);
+	const passkeyFirstSignup = $derived(mode === 'signup' && passkeySignup && !signupWithPassword);
 
 	const dest = () => page.url.searchParams.get('next') ?? '/profile';
 
 	onMount(async () => {
-		const me = await getMe();
+		// Detected alongside the session check, so the form appears once, in its
+		// final shape, rather than gaining a button a moment later.
+		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
 			goto(dest());
 		} else {
+			passkeyLogin = passkeysSupported();
+			passkeySignup = deviceKeeps;
 			formReady = true;
 		}
 	});
@@ -43,12 +66,59 @@
 		error = '';
 	}
 
+	function setSignupWithPassword(on: boolean) {
+		signupWithPassword = on;
+		error = '';
+	}
+
+	async function passkeySignUp() {
+		if (!username.trim()) {
+			errorFrom = 'passkey';
+			error = 'Choose a player name first.';
+			return;
+		}
+		loading = true;
+		busyWith = 'passkey';
+		error = '';
+		try {
+			await signUpWithPasskey(username.trim());
+			goto(dest());
+		} catch (e) {
+			errorFrom = 'passkey';
+			error = passkeyErrorMessage(e, 'signup');
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function passkeyLogIn() {
+		loading = true;
+		busyWith = 'passkey';
+		error = '';
+		try {
+			await logInWithPasskey();
+			goto(dest());
+		} catch (e) {
+			errorFrom = 'passkey';
+			error = passkeyErrorMessage(e, 'login');
+		} finally {
+			loading = false;
+		}
+	}
+
 	async function submit() {
+		// Enter in the name field on a passkey-first Sign up makes the passkey.
+		if (passkeyFirstSignup) {
+			await passkeySignUp();
+			return;
+		}
+		errorFrom = 'password';
 		if (!username.trim() || !password) {
 			error = 'Player name and password are required.';
 			return;
 		}
 		loading = true;
+		busyWith = 'password';
 		error = '';
 		try {
 			if (mode === 'login') {
@@ -125,6 +195,16 @@
 				>Sign up</button>
 			</div>
 
+			{#if mode === 'login' && passkeyLogin}
+				<!-- The one filled button on Log in. The password form below
+				     still submits on Enter. -->
+				<button class="action-btn primary" type="button" onclick={passkeyLogIn} disabled={loading}>
+					{loading && busyWith === 'passkey' ? 'Logging in…' : 'Log in with a passkey'}
+				</button>
+				{#if error && errorFrom === 'passkey'}<ErrorText message={error} />{/if}
+				<p class="or-rule"><span>or</span></p>
+			{/if}
+
 			<div class="field">
 				<input id="u" autocomplete="username" placeholder=" " bind:value={username} maxlength={TEXT_LIMITS.USERNAME} disabled={loading} />
 				<label for="u">Player name</label>
@@ -135,10 +215,12 @@
 				{/if}
 			</div>
 
-			<div class="field">
-				<input id="c" type="password" autocomplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder=" " bind:value={password} disabled={loading} />
-				<label for="c">Password</label>
-			</div>
+			{#if !passkeyFirstSignup}
+				<div class="field">
+					<input id="c" type="password" autocomplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder=" " bind:value={password} disabled={loading} />
+					<label for="c">Password</label>
+				</div>
+			{/if}
 
 			<!-- {#if mode === 'signup'}
 				<div class="field" transition:slide={{ duration: 180 }}>
@@ -147,19 +229,41 @@
 				</div>
 			{/if} -->
 
-			{#if error}<ErrorText message={error} />{/if}
-
-			<button class="action-btn primary" type="submit" disabled={loading}>
-				{#if loading}
-					{mode === 'login' ? 'Logging in…' : 'Creating…'}
-				{:else}
-					{mode === 'login' ? 'Log in' : 'Sign up'}
+			{#if passkeyFirstSignup}
+				{#if error}<ErrorText message={error} />{/if}
+				<button class="action-btn primary" type="submit" disabled={loading}>
+					{loading ? 'Creating…' : 'Sign up with a passkey'}
+				</button>
+				<button class="switch-link" type="button" onclick={() => setSignupWithPassword(true)} disabled={loading}>
+					Use a password instead
+				</button>
+			{:else}
+				{#if error && errorFrom === 'password'}<ErrorText message={error} />{/if}
+				<!-- Plain beside a passkey button on Log in, so a screen keeps one
+				     filled button; filled everywhere else, as before. -->
+				<button
+					class="action-btn"
+					class:primary={!(mode === 'login' && passkeyLogin)}
+					class:secondary={mode === 'login' && passkeyLogin}
+					type="submit"
+					disabled={loading}
+				>
+					{#if loading && busyWith === 'password'}
+						{mode === 'login' ? 'Logging in…' : 'Creating…'}
+					{:else}
+						{mode === 'login' ? 'Log in' : 'Sign up'}
+					{/if}
+				</button>
+				{#if mode === 'signup' && passkeySignup}
+					<button class="switch-link" type="button" onclick={() => setSignupWithPassword(false)} disabled={loading}>
+						Use a passkey instead
+					</button>
 				{/if}
-			</button>
+			{/if}
 
 			{#if mode === 'login'}
-				<p class="forgot-password">
-					Forgot your password? <a href="/locked-out">Request a reset</a>.
+				<p class="reset-line">
+					Can't log in? <a href="/locked-out">Request a reset</a>.
 				</p>
 			{/if}
 		</form>
@@ -317,14 +421,49 @@
 		.field label { transition: none; }
 	}
 
-	.primary { margin-top: var(--space-1); align-self: center; }
+	.entry > .action-btn { margin-top: var(--space-1); align-self: center; }
 
-	.forgot-password {
+	/* "or" between the passkey button and the password form: a hairline each
+	   side of a small word. */
+	.or-rule {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		color: var(--color-text-faint);
+		font-size: var(--text-small);
+	}
+	.or-rule::before,
+	.or-rule::after {
+		content: '';
+		flex: 1;
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* "Use a password instead" / "Use a passkey instead": the quiet way to the
+	   other form, set as a link in the accent colour (like "Request a reset")
+	   but a button, since it changes the form rather than the page. Still a
+	   44px target. */
+	.switch-link {
+		align-self: center;
+		min-height: var(--size-tap);
+		padding: 0 var(--space-3);
+		background: none;
+		border: none;
+		color: var(--color-accent);
+		font-size: var(--text-small);
+		text-decoration: underline;
+		cursor: pointer;
+		border-radius: var(--radius-control);
+	}
+	.switch-link:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
+	.switch-link:disabled { color: var(--color-text-faint); cursor: not-allowed; }
+
+	.reset-line {
 		text-align: center;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.forgot-password a { color: var(--color-accent); }
+	.reset-line a { color: var(--color-accent); }
 
 	.credits {
 		position: absolute;
