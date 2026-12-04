@@ -1,42 +1,54 @@
 <!-- HelpContent.svelte
-  Shared "how to play" reference, rendered in the header ? panel
-  (HelpButton). The lobby's "Skim the basic rules" row opens that panel.
+  The "how to play" reference, rendered in the header ? panel (HelpButton). The
+  lobby's "Skim the basic rules" row opens that panel.
 
-  Prose-first with a few small theme-aware SVG diagrams for the genuinely
-  spatial concepts (the Public Record timeline, the rankings ladder). No
-  screenshots — they rot on every UI change and read poorly on mobile.
+  TWO RULES (owner, 2026-12-03/04; the private DECISIONS "The Help panel"):
+    - Help explains the game, not the app. No sentence says what a button or a mark
+      on screen does: the marks explain themselves, and the one legend (the asset card's)
+      is the game's own words for what the mark stands for.
+    - Help's examples are the app's own components fed made-up data, never drawings of
+      them: DifficultyPiece, the asset card, DieTile, LogMark. The data is in
+      helpExamples.ts, shaped as each real caller shapes it. A made-up player is
+      "Alice" or "Bob", beside "You".
 
-  Tabs follow the game's own structure rather than the app's screens, since
-  that's how players think about it. The feedback link sits in a footer
-  visible from every tab.
+  Tabs follow the game's own structure rather than the app's screens, since that's how
+  players think about it. The feedback row ends every tab, inside the scrolling body.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/rankStrip.css';
 	import '$lib/components/shared/chip.css';
-	import '$lib/components/shared/cornerBadge.css';
-	import '$lib/components/shared/marginaliaTile.css';
 	import { PLAN_SHORT, TRACK_ORDER } from './plans/shared';
 	import Chip from './shared/Chip.svelte';
 	import LogMark from './LogMark.svelte';
 	import CrownGlyph from './CrownGlyph.svelte';
-	import ClockMark from './shared/ClockMark.svelte';
-	import PlayerShape from './shared/PlayerShape.svelte';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
-	import type { Asset, Player, RankingCategory } from '$lib/api';
-	import RankChip from './shared/RankChip.svelte';
+	import AssetCardSelectable from './AssetCardSelectable.svelte';
+	import DieTile from './plans/shared/DieTile.svelte';
+	import DifficultyPiece from './plans/shared/DifficultyPiece.svelte';
+	import FinishedStep from './plans/shared/FinishedStep.svelte';
+	import DieMark from './shared/DieMark.svelte';
+	import PlayerName from './shared/PlayerName.svelte';
+	import StarMark from './shared/StarMark.svelte';
+	import type { Asset } from '$lib/api';
+	import { playerColor } from '$lib/playerColor';
+	import {
+		ALICE, BOB, EXAMPLE_AGAINST, EXAMPLE_ASSET, EXAMPLE_ASSET_COLOR, EXAMPLE_ASSET_KNOWN_SECRETS,
+		EXAMPLE_DIFFICULTY, EXAMPLE_FOR, EXAMPLE_PLAYERS, EXAMPLE_ROLL, YOU,
+		type ExampleDie,
+	} from './helpExamples';
 
-	// It only ever lives in the ? sheet: the help fills the sheet to a fixed
-	// height and the body scrolls internally, so the footer is pinned and blank
-	// space is never scrollable.
-	// onFeedback: called when the footer's "Send feedback" trigger is tapped —
-	// every caller supplies this (per the no-sheet-nesting ruling, opening
-	// Feedback means the CALLER closes whatever sheet it owns and opens its
-	// own separate Feedback sheet; this component has no opinion on that).
-	let { onFeedback }: { onFeedback: () => void } = $props();
-
+	// It only ever lives in the ? sheet. On a phone the help is a fixed height and the
+	// body is the one scroll region, with the feedback row at the end of each tab's
+	// content: Help never fills more of its column than that (the height rule below).
+	// onFeedback: called when the feedback row's button is tapped — every caller
+	// supplies this (per the no-sheet-nesting ruling, opening Feedback means the CALLER
+	// closes whatever sheet it owns and opens its own separate Feedback sheet; this
+	// component has no opinion on that).
+	// tab: the tab it opens on. Callers leave it (Goal, below); the unit tests and the
+	// screenshot specs use it to render each tab without a browser to tap through.
 	type TabId = 'goal' | 'record' | 'plans' | 'rankings' | 'dice' | 'assets';
+	let { onFeedback, tab: initialTab = 'goal' }: { onFeedback: () => void; tab?: TabId } = $props();
+
 	const tabs: { id: TabId; label: string }[] = [
 		{ id: 'goal', label: 'Goal' },
 		{ id: 'record', label: 'Public Record' },
@@ -49,89 +61,30 @@
 	// Opens on Goal: it's the orientation tab, and a player who taps "?" without
 	// knowing what the game IS gets that answer before the Public Record's
 	// mechanics. Anyone past that point is one tap from where they were.
-	let active = $state<TabId>('goal');
+	// svelte-ignore state_referenced_locally
+	let active = $state<TabId>(initialTab);
 
-	// The Public Record diagram is drawn at its real size, so its labels can use
-	// the same text sizes as the rest of the screen. An SVG's font size counts in
-	// the drawing's own units, so a drawing scaled down from a larger design would
-	// need literal pixel sizes for its labels. Drawing it 1:1 here avoids that.
-	// The rows were laid out on an 80-unit-wide design, shown at RECORD_WIDTH.
-	const RECORD_WIDTH = 150;
-	const RECORD_SCALE = RECORD_WIDTH / 80;
-	const RECORD_HEIGHT = 168 * RECORD_SCALE;
-	const recX = (u: number) => (u - 4) * RECORD_SCALE;
-	const recY = (u: number) => u * RECORD_SCALE;
-
-	// y-coordinate of the Shake-Up pseudo-row in the record diagram, one row
-	// pitch (11 units) below row 13's line (y = 7 + 12 * 11 = 139).
-	const SHAKEUP_ROW_Y = 7 + 13 * 11;
-	// The Shake-Up's house mark, drawn at the size the diagram gives a row mark.
-	const SHAKEUP_MARK = 16;
-
-	// Worked Mar example for the Dice tab. The pool is 2 starting dice + 1 help
-	// die; a single interference die cancels the matching 4. The survivors (a 1
-	// and a 6) make two distinct faces — short of a difficulty of 3.
-	// Only ACTOR dice are ever cancelled (handler/rolls_dice.go
-	// cancelInterference writes the cancelling die's id onto the actor's die and
-	// nothing onto the interference die) — so the 4 that interferes is drawn
-	// intact, and only the matching 4 in the pool is struck.
-	const marDifficulty = 3;
-	type MarDie = { face: number; group: 'start' | 'help' | 'interfere'; canceled: boolean };
-	const marDice: MarDie[] = [
-		{ face: 4, group: 'start',     canceled: true },
-		{ face: 1, group: 'start',     canceled: false },
-		{ face: 6, group: 'help',      canceled: false },
-		{ face: 4, group: 'interfere', canceled: false },
-	];
-	// Result = distinct faces among the surviving pool dice (interference excluded).
-	const marResult = new Set(
-		marDice.filter((d) => d.group !== 'interfere' && !d.canceled).map((d) => d.face),
-	).size;
-
-	// One border for every die (owner ruling): a die is a die, and the group's
-	// label above it — white / green / red — is what says whose it is. The
-	// help and interference dice carry the family's chip fill as a second,
-	// quieter cue, matching DiceRollPanel's own red-tinted `.die.int`.
-	function dieFill(group: MarDie['group']): string {
-		if (group === 'help') return 'var(--color-chip-green-bg)';
-		if (group === 'interfere') return 'var(--color-chip-red-bg)';
-		return 'var(--color-surface-2)';
+	// The body is the scroll region on a phone, and it would keep its place across a tab
+	// change: a reader at the end of Assets who taps Dice would land halfway down it, past
+	// its first paragraph. Each tab starts at its top.
+	let bodyEl = $state<HTMLElement | null>(null);
+	function pick(id: TabId) {
+		active = id;
+		if (bodyEl) bodyEl.scrollTop = 0;
 	}
 
-	// Pip centres for a die face, expressed in a 0–1 unit square.
-	function pips(face: number): [number, number][] {
-		const a = 0.28, b = 0.5, c = 0.72;
-		const layout: Record<number, [number, number][]> = {
-			1: [[b, b]],
-			2: [[a, a], [c, c]],
-			3: [[a, a], [b, b], [c, c]],
-			4: [[a, a], [c, a], [a, c], [c, c]],
-			5: [[a, a], [c, a], [b, b], [a, c], [c, c]],
-			6: [[a, a], [c, a], [a, b], [c, b], [a, c], [c, c]],
-		};
-		return layout[face] ?? [];
-	}
+	// The Public Record's rows: the engrailed line with the podium stands after rows 4, 8
+	// and 12, where the rankings update (the same marks PublicRecord.svelte draws; its
+	// ENGRAILED_AFTER). The Shake-Up follows row 13.
+	const RECORD_ROWS = Array.from({ length: 13 }, (_, i) => i + 1);
+	const RANKING_AFTER = new Set([4, 8, 12]);
 
-	// The example player's ranks for the Rankings-tab replica: the real rank chip, in the
-	// colour of seat 1 (the "You" of the example row above).
-	const exPlayers: Player[] = [{
-		id: 1, game_id: 0, account_id: 0, display_name: 'You', joined_at: '',
-		is_facilitator: false, token_color: null, seat_order: 1,
-	}];
-	const exRankStrip: { category: RankingCategory; rank: number }[] = [
-		{ category: 'power', rank: 2 },
-		{ category: 'knowledge', rank: 1 },
-		{ category: 'esteem', rank: 4 },
-	];
-
-	// The four asset types for the Assets-tab reference grid. The glyph comes
-	// from the real AssetTypeIcon so the help can never teach an icon the app
-	// no longer draws; the label is the status word the Retinue uses for a type,
-	// so the two read alike.
+	// The four asset types for the Assets tab. The glyph comes from the real
+	// AssetTypeIcon, so the help can never teach an icon the app no longer draws.
 	const assetTypes: { id: Asset['asset_type']; label: string; desc: string }[] = [
 		{ id: 'holding', label: 'Holding', desc: 'Land and buildings.' },
 		{ id: 'peer', label: 'Peer', desc: 'The people of the court.' },
-		{ id: 'artifact', label: 'Artifact', desc: 'Trinkets, relics, and other objects.' },
+		{ id: 'artifact', label: 'Artifact', desc: 'Trinkets, relics, other objects.' },
 		{ id: 'resource', label: 'Resource', desc: 'Materials, traditions, logistics.' },
 	];
 
@@ -151,19 +104,31 @@
 	}));
 </script>
 
+{#snippet diceGroup(label: string, dice: ExampleDie[])}
+	<div class="dice-group">
+		<span class="dice-label">{label}</span>
+		<div class="dice-row">
+			{#each dice as d}
+				<DieTile face={d.face} color={playerColor(d.owner)} label={d.label} cancelled={d.cancelled} />
+			{/each}
+		</div>
+	</div>
+{/snippet}
+
 <div class="help">
 	<nav class="tabs" aria-label="Help topics">
 		{#each tabs as tab}
-			<Chip compact selected={active === tab.id} onclick={() => (active = tab.id)}>{tab.label}</Chip>
+			<Chip compact selected={active === tab.id} onclick={() => pick(tab.id)}>{tab.label}</Chip>
 		{/each}
 	</nav>
 
-	<div class="body">
+	<div class="body" bind:this={bodyEl}>
 		{#if active === 'goal'}
 			<p><em>Uneasy Lies the Head</em> is a story game for 2-5 players in a royal court.
 				You each play a noble and the retinue around them, scheming for Power, Knowledge, and Esteem.</p>
 			<p>There's no winner, but the game works best if everyone embraces the competitive, political nature of the game.</p>
 
+			<p>Play at any pace:</p>
 			<div class="pace-pair">
 				<div class="pace-item">
 					<h5 class="pace-head">In real time</h5>
@@ -174,48 +139,47 @@
 					<span class="pace-text">Take your turn, close the tab, come back tomorrow.</span>
 				</div>
 			</div>
-
-			<p>Either pace works — the game will always wait for you.</p>
-			<p>The chat serves both styles: table conversation and a running log of everything the court has done,
-				so it's the quickest way to catch up.</p>
-			<p>Profile → Notifications sets how often the game reminds you it's your move.</p>
 		{/if}
 
 		{#if active === 'record'}
 			<div class="record-intro">
-				<figure class="diagram diagram-record">
-					<svg viewBox="0 0 {RECORD_WIDTH} {RECORD_HEIGHT}" role="img" aria-label="The 13-row Public Record timeline, played top to bottom, with the Shake-Up marked after the last row.">
-						{#each Array(13) as _, i}
-							{@const y = recY(7 + i * 11)}
-							{@const engrailed = i === 3 || i === 7 || i === 11}
-							<text x={recX(16)} y={y + recY(3)} text-anchor="end" class="d-num">{i + 1}</text>
-							<!-- The engrailed rows (4/8/12, where rankings update) read as a
-							     heavier accent line, NOT the podium the Public Record and
-							     chat carry: at this diagram's scale the 4-bar podium didn't
-							     read (owner ruling), and the thicker gold line already says
-							     "something happens here". -->
-							<line x1={recX(24)} y1={y} x2={recX(79)} y2={y}
-								stroke={engrailed ? 'var(--color-accent)' : 'var(--color-border-quiet)'}
-								stroke-width={engrailed ? 3.75 : 1.875} />
-						{/each}
-						<!-- The Shake-Up pseudo-row: the house burst mark, drawn by LogMark
-						     so Help shows the same mark as the log and the Public Record,
-						     and a dashed tie-line (PublicRecord.svelte's row-14 treatment). -->
-						<foreignObject x={recX(17) - SHAKEUP_MARK} y={recY(SHAKEUP_ROW_Y) - SHAKEUP_MARK / 2}
-							width={SHAKEUP_MARK} height={SHAKEUP_MARK}>
-							<div class="shakeup-mark"><LogMark family="shake_up" /></div>
-						</foreignObject>
-						<line x1={recX(24)} y1={recY(SHAKEUP_ROW_Y)} x2={recX(79)} y2={recY(SHAKEUP_ROW_Y)}
-							stroke="var(--color-accent)" stroke-width="2.8" stroke-dasharray="3.75 3.75" />
-						<text x={recX(79)} y={recY(SHAKEUP_ROW_Y + 14)} text-anchor="end" class="d-cap">The Shake-Up</text>
+				<!-- The record's own marks (PublicRecord.svelte): a hairline per row, and at
+				     rows 4|5, 8|9 and 12|13 the engrailed line with the podium. The
+				     Shake-Up's house burst stands under row 13. The pattern is drawn once
+				     and not display:none: some browsers won't paint a pattern whose svg
+				     isn't rendered. -->
+				<figure class="diagram-record" aria-label="The 13 rows of the Public Record, played top to bottom, with a ranking mark after rows 4, 8 and 12 and the Shake-Up after the last row.">
+					<svg class="rec-defs" width="0" height="0" aria-hidden="true" focusable="false">
+						<defs>
+							<pattern id="help-engrailed" width="10" height="6" patternUnits="userSpaceOnUse">
+								<path d="M0 0.5A5 5 0 0 0 10 0.5" fill="none" stroke-width="1"
+									style="stroke: var(--color-border-warm-antique)" />
+							</pattern>
+						</defs>
 					</svg>
+					<ol class="rec" aria-hidden="true">
+						{#each RECORD_ROWS as n}
+							<li class="rec-row"><span class="rec-num">{n}</span><span class="rec-line"></span></li>
+							{#if RANKING_AFTER.has(n)}
+								<li class="rec-rank">
+									<svg class="engrailed-line" height="6"><rect width="100%" height="6" fill="url(#help-engrailed)" /></svg>
+									<span class="rec-podium"><LogMark family="ranking" /></span>
+									<svg class="engrailed-line" height="6"><rect width="100%" height="6" fill="url(#help-engrailed)" /></svg>
+								</li>
+							{/if}
+						{/each}
+						<li class="rec-row rec-shake">
+							<span class="rec-num rec-burst"><LogMark family="shake_up" /></span><span class="rec-line"></span>
+						</li>
+					</ol>
+					<figcaption class="rec-cap">The Shake-Up</figcaption>
 				</figure>
 				<div class="record-text">
-					<p>This timeline guides the game after the Prologue. It's the Public Record: its Events list is the timeline, and
-						beside it are the laws and rumors the court has made.</p>
-					<p>We'll step down it row by row — setting a scene on each, and preparing plans that land on later rows.</p>
-					<p>Rankings will only change at 3 points: after rows 4, 8, and 12.</p>
-					<p>The finale (the Shake-Up) occurs after row 13.</p>
+					<p>This is the Public Record, the game's timeline after the Prologue. It will fill up with events as
+						you play, and your laws and rumors will be added alongside it.</p>
+					<p>We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.</p>
+					<p>Rankings change at each <span class="podium-inline"><LogMark family="ranking" /></span> and in the
+						Shake-Up, the game's last act.</p>
 				</div>
 			</div>
 			<!-- Deliberately no endgame-mode section here (owner ruling,
@@ -228,9 +192,13 @@
 		{/if}
 
 		{#if active === 'plans'}
-			<p>Twelve plans, split across three categories. Each blends roleplaying with a dice roll, and takes a few turns to resolve after you prepare it.</p>
-			<p>The higher your rank in the category, the easier it is to both attempt and defend against plans in that category.</p>
-			<p>Preparing a plan listed higher in a category will help you rank up when ranks are updated.</p>
+			<p>Twelve plans, in three categories. Each blends roleplaying with a dice roll, and resolves a few rows after you prepare it.</p>
+			<p>The higher your rank in a category, the easier its plans are to attempt, and to defend against.</p>
+			<!-- The owner's words (2026-12-04), the same claim as PrepareHelp.svelte's "Rank
+			     changes" paragraph (ruled 2026-12-01): ranks update after rows 4, 8 and 12, and
+			     the server blocks players ranked below the preparer from a prepared plan
+			     (eligibility.go). -->
+			<p>Each plan you prepare gains you a rank in its category when the ranks update, but a player who prepares a plan listed higher can still climb past you.</p>
 
 			<!-- One grid rather than three stacked columns: the cells are placed
 			     into shared rows so tier N of Power sits level with tier N of
@@ -248,120 +216,62 @@
 
 		{#if active === 'rankings'}
 			<p>After the prologue, everyone is ranked against each other in Power, Knowledge, and Esteem.</p>
-			<p>The relevant rank feeds into the dice rolls for plans (both when attempting them and when defending against them).</p>
-			<p>The ranks will change after rows 4, 8, and 12 based on each player's plans in the category.</p>
+			<p>The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending against them).</p>
 
+			<!-- The real piece, fed a made-up view (helpExamples.ts). Rank 2 and not 3: at 3,
+			     attempting and defending both give 3, which would hide that they count from
+			     opposite ends. Rank 1 is the top, and an attempt's difficulty is the rank counted
+			     from the easy end (the book's difficulty rule; lib/plans/difficulty.ts). -->
 			<figure class="diagram">
-				<!-- The real chip, shape and marks (not a drawing of them), so this can't
-				     teach something the player row no longer shows. -->
-				<div class="ex-chip-row" aria-hidden="true">
-					<span class="chip compact ex-chip">
-						<PlayerShape seat={1} />
-						<span>You</span>
-						<ClockMark tone="you" />
-					</span>
-					<span class="chip compact ex-chip">
-						<PlayerShape seat={2} />
-						<span>Alric</span>
-						<ClockMark tone="other" />
-						<svg class="ex-risk" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L21.5 20H2.5zM12 10v4.5M12 17.5v0.01" /></svg>
-					</span>
-				</div>
-				<figcaption>
-					The row under the title lists everyone at the table, each with their own colour and shape. Tap a name
-					to open that player's Retinue. A clock means the game is waiting on that player, and it is gold when
-					the player is you. A red warning triangle means one of their assets is one tear from destruction
-					but still has an empty marginalia slot.
-				</figcaption>
-			</figure>
-
-			<figure class="diagram">
-				<div class="rank-strip ex-rankstrip" aria-hidden="true">
-					{#each exRankStrip as t (t.category)}
-						<RankChip players={exPlayers} playerID={1} category={t.category} rank={t.rank} />
-					{/each}
-				</div>
-				<figcaption>At the top of each Retinue, every track shows a rank as a chip: the track's code, then the
-					rank, in the player's colour. Rank 1 is the top.</figcaption>
+				<DifficultyPiece view={EXAMPLE_DIFFICULTY} players={EXAMPLE_PLAYERS} screenPlayerID={YOU.id} />
+				<figcaption>Your Power rank is 2, so a Power plan you attempt has difficulty 2.</figcaption>
 			</figure>
 		{/if}
 
 		{#if active === 'dice'}
-			<p>Sometimes your plans will require rolling dice — two to start, plus one for each asset you leverage.</p>
-			<p>Other players can leverage their own assets to
-				<span class="w-aid">help</span> or <span class="w-int">interfere</span>.</p>
-			<p>The game will tell you how many unique dice faces you need to succeed (called a Make). Less means failure (a Mar).</p>
+			<p>Some plans will require rolling dice — two to start, plus one for each asset you leverage. Other players can leverage their own assets to aid or interfere.</p>
+			<p>The difficulty is how many distinct faces you need to succeed (a Make). Fewer is a failure (a Mar).</p>
 
-			{#snippet dieFace(d: MarDie)}
-				<svg class="die" class:canceled={d.canceled} viewBox="0 0 36 36" aria-hidden="true">
-					<rect x="2" y="2" width="32" height="32" rx="7"
-						fill={dieFill(d.group)} stroke="var(--color-border-control)"
-						stroke-width="1.5" />
-					{#each pips(d.face) as [px, py]}
-						<circle cx={2 + px * 32} cy={2 + py * 32} r="3.2" fill="var(--color-text)" />
-					{/each}
-					{#if d.canceled}
-						<!-- Struck through the middle, not diagonally: on a 4 either
-						     diagonal runs straight over two of the pips, and the face
-						     stops being countable. A horizontal rule also matches
-						     DiceRollPanel's line-through on a cancelled die. -->
-						<line x1="6" y1="18" x2="30" y2="18" stroke="var(--color-danger)" stroke-width="2.5" />
-					{/if}
-				</svg>
-			{/snippet}
-
-			<figure class="diagram diagram-dice">
+			<!-- Checked against the game: the dice that count are the For pool's, less any an
+			     opposing die with the same face cancels; here a 1 and a 6 survive, two
+			     distinct faces against difficulty 3, a Mar. Only an actor's die is ever
+			     cancelled (handler/rolls_dice.go cancelInterference), so Bob's 4 stays plain
+			     and your 4 is struck. -->
+			<figure class="diagram">
 				<h5 class="fig-head">Example</h5>
-				<div class="dice-board" aria-hidden="true">
-					<div class="dice-group">
-						<span class="dice-label">Start</span>
-						<div class="dice-set">
-							{#each marDice.filter((d) => d.group === 'start') as d}{@render dieFace(d)}{/each}
-						</div>
-					</div>
-					<div class="dice-group">
-						<span class="dice-label aid">Help</span>
-						<div class="dice-set">
-							{#each marDice.filter((d) => d.group === 'help') as d}{@render dieFace(d)}{/each}
-						</div>
-					</div>
-					<div class="dice-sep"></div>
-					<div class="dice-group">
-						<span class="dice-label int">Interfere</span>
-						<div class="dice-set">
-							{#each marDice.filter((d) => d.group === 'interfere') as d}{@render dieFace(d)}{/each}
-						</div>
-					</div>
+				<p class="dice-story">
+					<PlayerName player={ALICE} /> aided <PlayerName player={YOU} name="You" /> with one die.
+					<PlayerName player={BOB} /> interfered with two: <PlayerName player={BOB} />'s 4 cancels your 4,
+					and <PlayerName player={BOB} />'s 5 matches nothing. That leaves a 1 and a 6: two distinct faces,
+					one short of difficulty 3.
+				</p>
+				<div class="dice-groups">
+					{@render diceGroup('For', EXAMPLE_FOR)}
+					{@render diceGroup('Against', EXAMPLE_AGAINST)}
 				</div>
-				<div class="dice-result">
-					<span class="dice-count">{marResult}</span> distinct faces ·
-					<span class="dice-count">{marDifficulty}</span> needed
+				<!-- The finished roll's line, worded as DiceRollPanel words it. -->
+				<div class="roll-line">
+					<FinishedStep>
+						{#snippet mark()}<DieMark size={16} />{/snippet}
+						Rolled <span class="roll-word">{EXAMPLE_ROLL.outcome}</span>
+						· {EXAMPLE_ROLL.distinct} distinct faces, difficulty {EXAMPLE_ROLL.difficulty}
+					</FinishedStep>
 				</div>
-				<div class="dice-mar-wrap"><span class="status-word danger dice-mar">MAR</span></div>
-				<figcaption>You leveraged no assets, so you rolled your two starting dice. One player
-					<span class="w-aid">helped</span>, another <span class="w-int">interfered</span> — their 4
-					cancels your 4, leaving a 1 and a 6. Two distinct faces, one short of the difficulty.</figcaption>
 			</figure>
 		{/if}
 
 		{#if active === 'assets'}
 			<p>Everything your character controls is an asset. There are four types:</p>
 
-			<div class="type-grid">
+			<ul class="type-list">
 				{#each assetTypes as t}
-					<div class="type-item">
-						<span class="type-head">
-							<AssetTypeIcon type={t.id} size={20} />
-							<span class="status-word">{t.label}</span>
-						</span>
+					<li class="type-row">
+						<AssetTypeIcon type={t.id} size={20} />
+						<span class="type-name">{t.label}</span>
 						<span class="type-desc">{t.desc}</span>
-					</div>
+					</li>
 				{/each}
-			</div>
-			<!-- <p class="type-note">
-				You'll meet the glyph on its own wherever space is tight — picker rows, prologue
-				cards — and the badge on the asset's card in a Retinue.
-			</p> -->
+			</ul>
 
 			<p>
 				Each asset has up to four marginalia — descriptive words or phrases that flesh out the asset.
@@ -374,69 +284,68 @@
 			</p>
 
 			<figure class="diagram">
-				<div class="ex-asset main" aria-hidden="true">
-					<div class="ex-asset-head">
-						<span class="ex-asset-name">Lady Mirabel</span>
-						<!-- Status glyphs + type word in one right-aligned cluster, mirroring
-						     the real asset card's .tile-head-meta. -->
-						<span class="ex-meta">
-							<span class="ex-star" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="none"><path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z" /></svg></span>
-							<span class="ex-lev" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" /><circle cx="16" cy="8" r="1.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="8" cy="16" r="1.2" fill="currentColor" stroke="none" /><circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none" /></svg></span>
-							<span class="ex-eye known" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg><span class="corner-badge known">1</span></span>
-							<span class="ex-eye hidden" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg><span class="corner-badge hidden">2</span></span>
-							<span class="status-word">Peer</span>
-						</span>
-					</div>
-					<div class="ex-mgrid">
-						<span class="m-tile ex-mtile">Silver-tongued</span>
-						<span class="m-tile ex-mtile titled">Second heir<CrownGlyph mark={{ role: 'successor', ordinal: 2 }} size={14} /></span>
-						<span class="m-tile ex-mtile torn">Old war wound</span>
-						<span class="m-tile ex-mtile empty">+</span>
-					</div>
+				<h5 class="fig-head">Example</h5>
+				<!-- The app's own card, shut, as the retinue draws it (no owner shape: every card
+				     there has the same owner). Inert: it is a picture, so a tap must not open it
+				     and change the page under the reader's thumb. -->
+				<div class="ex-card" inert>
+					<AssetCardSelectable
+						asset={EXAMPLE_ASSET}
+						ownerColor={EXAMPLE_ASSET_COLOR}
+						showOwner={false}
+						knownSecretCount={EXAMPLE_ASSET_KNOWN_SECRETS}
+						viewerID={YOU.id}
+					/>
 				</div>
-				<figcaption>
-					<div class="ex-legend">
-						<span class="ex-leg-row">
-							<span class="ex-star" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="none"><path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z" /></svg></span>
-							<span class="ex-leg-text">Your main character — a peer you play.</span>
-						</span>
-						<span class="ex-leg-row">
-							<span class="ex-lev sm"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" /><circle cx="16" cy="8" r="1.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="8" cy="16" r="1.2" fill="currentColor" stroke="none" /><circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none" /></svg></span>
-							<span class="ex-leg-text">A die after the name means it's leveraged for a roll, until you refresh it.</span>
-						</span>
-						<span class="ex-leg-row">
-							<span class="ex-eye sm known"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></span>
-							<span class="ex-leg-text">Secrets held by the asset that are known to you.</span>
-						</span>
-						<span class="ex-leg-row">
-							<span class="ex-eye sm hidden"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg></span>
-							<span class="ex-leg-text">Secrets hidden from you. To learn them, you must take or break the asset.</span>
-						</span>
-						<span class="ex-leg-row">
-							<CrownGlyph mark={{ role: 'successor', ordinal: 2 }} size={14} />
-							<span class="ex-leg-text">A crown on a peer's marginalia means they are in the line of succession for the throne.</span>
-						</span>
-						<span class="ex-leg-row">
-							<span class="ex-strike">torn</span>
-							<span class="ex-leg-text">A torn marginalia, caused by breaking the asset. Tear them all and the asset is destroyed.</span>
-						</span>
-					</div>
-				</figcaption>
+				<!-- The card's marks in the card's own order (the star, the die, the eyes, the
+				     count), then the two that sit inside an open card. The eye is drawn here as
+				     the card draws it: the card holds the drawing inline, with no component. -->
+				<ul class="legend">
+					<li class="leg-row">
+						<span class="leg-mark leg-star"><StarMark size={14} /></span>
+						<span class="leg-text">Your main character — a peer you play.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark leg-die"><DieMark size={16} /></span>
+						<span class="leg-text">Leveraged for a roll, until you refresh it.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark leg-eye"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></span>
+						<span class="leg-text">Secrets held by the asset that are known to you.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark leg-eye"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg></span>
+						<span class="leg-text">Secrets hidden from you. To learn them, you must take or break the asset.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark leg-count"><span class="leg-note"><LogMark family="marginalia" /></span>3</span>
+						<span class="leg-text">How many marginalia the asset still has.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark"><CrownGlyph mark={{ role: 'successor', ordinal: 2 }} size={14} /></span>
+						<span class="leg-text">A crown on a peer's marginalia means they are in the line of succession for the throne.</span>
+					</li>
+					<li class="leg-row">
+						<span class="leg-mark leg-tear">torn</span>
+						<span class="leg-text">A torn marginalia, caused by breaking the asset. Tear them all and the asset is destroyed.</span>
+					</li>
+				</ul>
 			</figure>
 		{/if}
-	</div>
 
-	<footer class="help-footer">
-		<span>Something confusing or broken?</span>
-		<button type="button" class="action-btn secondary" onclick={onFeedback}>Send feedback</button>
-	</footer>
+		<!-- Feedback closes every tab, inside the scrolling body: it is something to find at
+		     the end of what you were reading, not a bar that holds the screen. -->
+		<div class="feedback">
+			<span class="feedback-text">Something confusing or broken?</span>
+			<button type="button" class="action-btn primary" onclick={onFeedback}>Send feedback</button>
+		</div>
+	</div>
 </div>
 
 <style>
 	.help {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
 		font-family: var(--font-serif);
 		font-size: var(--text-body);
 		/* Own query container for the tab row below. It has to be THIS element
@@ -454,12 +363,15 @@
 
 	   Mobile-first default: three equal columns, so six tabs split 3 + 3.
 	   Plain `flex-wrap` was the obvious alternative and it's wrong — it fills
-	   the first row greedily and strands a lone sixth tab on the second. */
+	   the first row greedily and strands a lone sixth tab on the second.
+
+	   24px (--space-5) between the buttons and the first line of text (owner,
+	   2026-12-04): the first line used to sit hard under the chips. */
 	.tabs {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
 		gap: var(--space-1);
-		padding-bottom: var(--space-1);
+		margin-bottom: var(--space-5);
 	}
 
 	/* One row once the column can hold all six at their natural widths (~388px
@@ -480,19 +392,18 @@
 
 	.body { color: var(--color-text); line-height: 1.55; }
 
-	/* The ? sheet on a phone: the help is a fixed height that fills
-	   the sheet, and the BODY is the only scroll region. Short tabs leave
-	   non-scrollable blank above the pinned footer; the tallest tab scrolls real
-	   content only. The 130px allowance covers the sheet header, its padding,
-	   and the "How to play" title above this component. */
+	/* The ? sheet on a phone: the help is a fixed height that fills the sheet, and
+	   the BODY is the only scroll region. The feedback row is the last thing in it,
+	   so a short tab ends with blank space under the row and the tallest scrolls to
+	   it. The 130px allowance covers the sheet header, its padding, and the "How to
+	   play" title above this component. */
 	@media (max-width: 743px) {
 		.help { height: calc(85dvh - 130px); }
 		.help .tabs { flex-shrink: 0; }
 		.help .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-		.help .help-footer { flex-shrink: 0; }
 	}
-	/* No list rules here on purpose: every tab now teaches with a grid or a
-	   diagram rather than a bulleted list. Add them back alongside the markup
+	/* No list rules here on purpose: every tab teaches with a grid or a
+	   figure rather than a bulleted list. Add them back alongside the markup
 	   if a list ever returns. */
 	.body :global(p) { margin: 0 0 var(--space-2); }
 
@@ -501,16 +412,6 @@
 	.diagram {
 		margin: var(--space-3) 0 var(--space-2);
 	}
-	.diagram svg { display: block; width: 100%; height: auto; }
-
-	/* Record tab: the timeline sits to the LEFT of the prose, mirroring where the
-	   Public Record rail lives during play, and closing the dead space that a
-	   stacked short-and-wide timeline left underneath it. */
-	.record-intro { display: flex; gap: var(--space-4); align-items: flex-start; }
-	.record-intro .diagram-record { flex: 0 0 auto; width: 150px; margin: 0; }
-	.diagram-record svg { max-width: 100%; }
-	.record-text { flex: 1 1 auto; min-width: 0; }
-	.record-text :global(p):first-child { margin-top: 0; }
 	/* Figure heading — the same uppercase deep-gold label as .pace-head and
 	   .plan-cat, so a worked example announces itself before the reader has to
 	   infer it from the caption underneath. */
@@ -527,45 +428,69 @@
 		color: var(--color-text-secondary);
 		line-height: 1.45;
 	}
-	.d-num { font-family: var(--font-serif); font-size: var(--text-label); fill: var(--color-text-secondary); }
-	.d-cap { font-family: var(--font-serif); font-size: var(--text-small); fill: var(--color-accent); }
-	/* The burst fills its foreignObject box and takes the deep gold, the colour the
-	   game's own marks use in the Public Record. */
-	.shakeup-mark { width: 100%; height: 100%; color: var(--color-accent); }
+
+	/* ── Public Record (Record tab) ──────────────────────────────────────── */
+	/* The timeline sits to the LEFT of the prose, mirroring where the Public Record
+	   rail lives during play. It is drawn from the record's own marks at their real
+	   size (100px wide, owner 2026-12-04), so its numbers share the screen's text sizes. */
+	.record-intro { display: flex; gap: var(--space-4); align-items: flex-start; }
+	.diagram-record { flex: 0 0 auto; width: 100px; margin: 0; }
+	.rec-defs { position: absolute; }
+	.rec { list-style: none; margin: 0; padding: 0; }
+	.rec-row { display: flex; align-items: center; gap: var(--space-2); height: 18px; }
+	.rec-num {
+		flex: none;
+		width: 1.25rem;
+		text-align: right;
+		font-size: var(--text-label);
+		line-height: 1;
+		color: var(--color-text-secondary);
+	}
+	.rec-line { flex: 1; min-width: 0; border-top: 1px solid var(--color-border-quiet); }
+	/* The ranking divider, as PublicRecord draws it: scallops, the podium, scallops. */
+	.rec-rank { display: flex; align-items: center; gap: var(--space-1); height: 20px; }
+	.engrailed-line { flex: 1; min-width: 0; }
+	.rec-podium { display: flex; flex: none; width: 16px; height: 16px; color: var(--color-accent); }
+	/* The Shake-Up's burst takes the number's place on a dashed deep-gold line. */
+	.rec-shake { margin-top: var(--space-1); }
+	.rec-burst { display: flex; justify-content: flex-end; height: 16px; color: var(--color-accent); }
+	.rec-burst :global(svg) { width: 16px; height: 16px; }
+	.rec-shake .rec-line { border-top: 2px dashed var(--color-accent); }
+	.rec-cap {
+		margin-top: var(--space-1);
+		text-align: right;
+		font-size: var(--text-small);
+		color: var(--color-accent);
+	}
+	.record-text { flex: 1 1 auto; min-width: 0; }
+	.record-text :global(p):first-child { margin-top: 0; }
+	/* The podium inside a sentence, on the text's baseline. */
+	.podium-inline {
+		display: inline-flex;
+		width: 16px;
+		height: 16px;
+		vertical-align: -0.2em;
+		color: var(--color-accent);
+	}
+	.podium-inline :global(svg) { width: 100%; height: 100%; }
 
 	/* ── Dice example (Dice tab) ─────────────────────────────────────────── */
-	/* Labels and the result line are HTML so they share the prose size; only
-	   the dice are graphical. */
-	/* Group gap comfortably wider than the gap between dice inside a set —
-	   at a single step the second Start die and the Help die read as one row of three. */
-	.dice-board { display: flex; justify-content: center; align-items: flex-end; gap: var(--space-4); }
-	.dice-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-	/* Full-contrast labels, not muted: they're the figure's legend, and the two
-	   coloured ones are the same green/red the prose above marks "help" and
-	   "interfere" with. A grey "Start" beside them read as the odd one out. */
-	.dice-label { font-size: var(--text-small); color: var(--color-text); }
-	.dice-label.aid { color: var(--color-success); }
-	.dice-label.int { color: var(--color-danger); }
-	.dice-set { display: flex; gap: var(--space-1); }
-	.diagram .die { width: 30px; height: 30px; flex-shrink: 0; }
-	/* Faded, but its face must stay countable — the caption says "their 4
-	   cancels your 4", and at a lighter fade the pips were too dim to check that. */
-	.die.canceled { opacity: 0.62; }
-	.dice-sep { align-self: stretch; width: 0; border-left: 1px dashed var(--color-border); margin: 0 var(--space-1); }
-	.dice-result { margin: var(--space-3) 0 var(--space-2); text-align: center; font-size: var(--text-small); color: var(--color-text-secondary); }
-	/* Standalone numeric counters — the one place bold is allowed. */
-	.dice-count { font-weight: 700; color: var(--color-text); }
-	.dice-mar-wrap { text-align: center; }
-	/* A Mar is a result, so it is the danger word in capitals, beside no box
-	   (the status-word recipe), a size up from its usual label. */
-	.dice-mar.status-word { font-size: var(--text-body); letter-spacing: 0.12em; }
-
-	/* The two mechanics, marked in prose and caption with the same green/red the
-	   figure's labels and the live roll panel (aid vs interference) use. Colour
-	   here identifies WHICH mechanic, a different job from the italics (italic
-	   means an asset, and in Help only the book's title) — it isn't emphasis. */
-	.w-aid { color: var(--color-success); }
-	.w-int { color: var(--color-danger); }
+	.dice-story { margin: 0 0 var(--space-3); }
+	/* Two labelled groups side by side, as the roll draws its For and Against. */
+	.dice-groups { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+	.dice-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+	.dice-label { font-size: var(--text-label); color: var(--color-text-faint); }
+	.dice-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+	.roll-line { margin-top: var(--space-3); }
+	/* The Make / Mar word as the roll writes it: small capitals, the result's colour
+	   beside the word, never instead of it. A Mar is something lost, so it is the danger red. */
+	.roll-word {
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--color-danger);
+	}
 
 	/* ── Pace pair (Goal tab) ────────────────────────────────────────────── */
 	/* Two columns rather than a sentence each: the whole point is that the two
@@ -600,13 +525,13 @@
 	/* ── Plans reference grid ────────────────────────────────────────────── */
 	/* Always three columns (one per category). Type stays the same size at
 	   every width rather than dropping columns — cramped is acceptable, hidden is
-	   not. `repeat(4, 1fr)` on the plan rows gives every row the height of the
-	   tallest cell, so a two-line name never knocks its neighbours out of
-	   line; the header row stays auto. */
+	   not. Rows are as tall as their words (owner, 2026-12-04: no 48px floor, no
+	   equal-height rows); cells in one row still share that row's height, so a
+	   two-line name never knocks its neighbours out of line. */
 	.plan-grid {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		grid-template-rows: auto repeat(4, 1fr);
+		grid-template-rows: auto;
 		gap: var(--space-2);
 		margin-top: var(--space-2);
 	}
@@ -626,7 +551,6 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		min-height: 48px;
 		padding: var(--space-2) var(--space-1);
 		text-align: center;
 		text-wrap: balance;
@@ -636,37 +560,33 @@
 		color: var(--color-text);
 	}
 
-	/* ── Player-row replica (Rankings tab) ───────────────────────────────── */
-	/* The chips are the real ones (chip.css, PlayerShape, ClockMark), so only
-	   their layout lives here. They are pictures, not controls. */
-	.ex-chip-row {
-		display: flex; flex-wrap: wrap; justify-content: center;
-		gap: var(--space-2);
-	}
-	.ex-chip { pointer-events: none; cursor: default; color: var(--color-text); }
-	.ex-risk { flex: none; color: var(--color-danger); }
-	.ex-rankstrip { width: 100%; max-width: 340px; margin: 0 auto; }
-
-	/* ── Asset-type reference grid (Assets tab) ──────────────────────────── */
-	/* Two columns at every width, same call as .plan-grid: type stays the same
-	   size rather than columns collapsing, so the four types always read as one set. */
-	.type-grid {
+	/* ── Asset types (Assets tab) ────────────────────────────────────────── */
+	/* One line each: the glyph, the type in small capitals, then its description. The
+	   rows are one grid, so the descriptions line up. The glyph keeps AssetTypeIcon's own
+	   ink — that is how it renders in the picker rows this is teaching. */
+	.type-list {
 		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: var(--space-2);
-		margin: var(--space-1) 0 var(--space-2);
+		grid-template-columns: auto auto 1fr;
+		column-gap: var(--space-2);
+		list-style: none;
+		margin: var(--space-1) 0 var(--space-3);
+		padding: 0;
 	}
-	.type-item {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
+	.type-row {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: center;
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
 	}
-	/* Glyph and type word sit side by side so the two forms are learned as one
-	   pair. The glyph keeps AssetTypeIcon's own --color-text ink — that is how
-	   it renders in the picker rows this is teaching. */
-	.type-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+	.type-name {
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--color-text-secondary);
+	}
 	.type-desc {
 		font-size: var(--text-small);
 		line-height: 1.3;
@@ -674,59 +594,52 @@
 	}
 
 	/* ── Example asset card (Assets tab) ─────────────────────────────────── */
-	/* An asset is a game piece: the warm piece border, the piece corner and the
-	   raised surface. The main character's card takes the deep gold. */
-	.ex-asset {
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-		padding: var(--space-2) var(--space-3);
-		display: flex; flex-direction: column; gap: var(--space-2);
-		width: 100%; max-width: 340px; margin: 0 auto;
+	.ex-card { max-width: 340px; margin: 0 auto; }
+	/* The legend under it: the card's marks in the card's order, then the crown and the
+	   tear, which sit inside an open card. Each mark takes the colour the card gives it. */
+	.legend {
+		list-style: none;
+		margin: var(--space-3) 0 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		font-size: var(--text-small);
+		line-height: 1.45;
+		color: var(--color-text-secondary);
 	}
-	.ex-asset.main { border-color: var(--color-accent); }
-	/* Name on the left; status glyphs + type word in one right-aligned cluster. */
-	.ex-asset-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-	.ex-asset-name { font-size: var(--text-body); color: var(--color-text); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-	.ex-meta { display: inline-flex; align-items: center; gap: var(--space-3); flex-shrink: 0; padding-left: var(--space-3); }
-	.ex-star { color: var(--color-accent); display: inline-flex; align-items: center; }
-	.ex-eye { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-	.ex-eye.known { color: var(--color-accent); }
-	.ex-eye.hidden { color: var(--color-text-secondary); }
-	.ex-mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
-	/* Base look (background/border/color/torn/titled/empty) comes from
-	   shared/marginaliaTile.css via the .m-tile class alongside .ex-mtile;
-	   this is just the static replica's own sizing and "+" glyph. */
-	.ex-mtile { min-height: 38px; }
-	.ex-mtile.empty { justify-content: center; color: var(--color-text-faint); font-size: var(--text-heading); }
-
-	/* Legend under the example card */
-	.ex-legend { display: flex; flex-direction: column; gap: var(--space-2); }
-	.ex-leg-row { display: flex; align-items: flex-start; gap: var(--space-2); }
-	.ex-leg-row > :first-child { flex-shrink: 0; }
-	.ex-eye.sm { flex-shrink: 0; }
+	.leg-row { display: flex; align-items: flex-start; gap: var(--space-2); }
+	.leg-mark { flex: none; display: inline-flex; align-items: center; min-width: 20px; justify-content: center; }
+	.leg-star { color: var(--color-accent); }
+	.leg-die { color: var(--color-leveraged); }
+	.leg-eye { color: var(--color-text-secondary); }
+	.leg-count { gap: var(--space-1); font-size: var(--text-label); color: var(--color-text); }
+	.leg-note { display: inline-flex; width: 16px; height: 16px; }
+	.leg-note :global(svg) { width: 100%; height: 100%; }
 	/* A torn marginalia, drawn as the piece draws it: faint words with a red line
-	   through them. The words go faint rather than the whole entry fading. */
-	.ex-strike {
-		flex-shrink: 0;
+	   through them. */
+	.leg-tear {
 		text-decoration: line-through;
 		text-decoration-color: var(--color-danger-muted);
 		color: var(--color-text-faint);
 		font-size: var(--text-label);
 	}
-	/* Leveraged die — inline after the name in the example card, and in the legend. */
-	.ex-lev { color: var(--color-leveraged); display: inline-flex; align-items: center; }
-	.ex-lev svg { vertical-align: -0.18em; }
-	.ex-lev.sm { flex-shrink: 0; }
 
-	.help-footer {
+	/* ── Feedback row ────────────────────────────────────────────────────── */
+	/* At the end of each tab's content: a rule, then the question at the left (it wraps
+	   onto two lines) and the main button at the right. The button is the main one: it
+	   is the one thing in Help you can act on. */
+	.feedback {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2);
+		justify-content: space-between;
+		gap: var(--space-3);
+		margin-top: var(--space-5);
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--color-border);
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
+	.feedback-text { flex: 1 1 auto; min-width: 0; }
+	.feedback .action-btn { flex: none; align-self: center; }
 </style>

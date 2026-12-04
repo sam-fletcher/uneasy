@@ -2,8 +2,7 @@
    Import this file as a side effect wherever a component needs .rank-strip.
 
    It is a line above and a line below, not a box: a box marks a thing you can
-   touch, and the strip is only read (owner, round 18, 2026-12-01). The retinue
-   and Help's example both draw it from this rule, so they cannot drift. The chip
+   touch, and the strip is only read (owner, round 18, 2026-12-01). The chip
    itself is RankChip.svelte; the strip only places it. */
 
 .rank-strip {
@@ -19,7 +18,7 @@
 }
 
 /* The labelled strip (the Retinue): the podium and RANK first, on the same line, then the
-   three chips. Help's example does not use it, so it keeps the three-column grid above. */
+   three chips. */
 .rank-strip.rank-strip-labelled {
 	grid-template-columns: auto repeat(3, minmax(0, 1fr));
 	align-items: center;

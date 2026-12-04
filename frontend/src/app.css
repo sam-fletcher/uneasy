@@ -89,12 +89,10 @@
 	/* red — danger (≡ at-risk) and war */
 	--red-300: #e07070;
 	--red-500: #b35454;
-	--red-950: #2a0a0a;
 
 	/* green — success / tones */
 	--green-300: #6dbf7a;
 	--green-500: #4f8a5c;
-	--green-950: #0a2a0a;
 
 	/* blue — attention & opportunity: activity highlight, calm info, and the
 	   prologue steal marking. Both steps sit on one hue (Lab 235°), ΔE 17.8 from
@@ -179,12 +177,6 @@
 	--color-tone-avoid: var(--gold-450);     /* tone-setting "avoid detail" swatch/tile fill */
 	--color-warning: var(--orange-400);         /* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/STYLE_GUIDE.md */
 	--color-warning-border: var(--orange-600);  /* warning badge/panel border, on DARK grounds */
-
-	/* ── Two tinted fills, left over ────────────────────────────────────────
-	   Help's dice example fills its help and interference dice green and red.
-	   Nothing else is tinted; see docs/work/next/help-dice-fills.md. */
-	--color-chip-red-bg: var(--red-950);
-	--color-chip-green-bg: var(--green-950);
 
 	/* ── Hover recipes, and the antique rule ───────────────────────────────── */
 	--color-surface-hover: color-mix(in srgb, var(--color-surface) 92%, white); /* standard fill-hover recipe (the old warm hover was DARKER than its base — invisible) */

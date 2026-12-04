@@ -517,9 +517,6 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(value(strip, '.rank-strip', 'border')).toBeUndefined();
 		expect(value(strip, '.rank-strip', 'border-radius')).toBeUndefined();
 		expect(value(strip, '.rank-strip', 'background')).toBeUndefined();
-		// Help draws the strip too, from the same rule: it must not fork it.
-		const help = declarations(styleOf(read('HelpContent.svelte')));
-		expect(help.filter((d) => d.selector === '.rank-strip' || d.selector === '.ex-rankstrip' && d.prop.startsWith('border'))).toEqual([]);
 	});
 });
 

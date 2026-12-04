@@ -1,9 +1,7 @@
 /* The marginalia tile: one note on an asset, drawn as a small game piece.
-   It is the m-tile in RetinueView's 2×2 grid and HelpContent's static replica
-   of it. Import as a side effect wherever
+   It is the m-tile the Shake-Up draws for a note. Import as a side effect wherever
    .m-tile is used; component-local <style> blocks layer on top for anything
-   that diverges (tap-target sizing, the interactive and add-slot states),
-   since those don't apply to the static replica.
+   that diverges (tap-target sizing, the interactive and add-slot states).
 
    A piece, so it takes a piece's look: the warm border, the piece corner
    (--radius-piece) and the raised surface. The border is what marks it as a
