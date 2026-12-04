@@ -33,6 +33,8 @@ The owner's rulings are recorded in the private DECISIONS under "The Help panel"
   (moving feedback into the title row, or Help filling its column) was taken.
 - `HelpContent.svelte`'s comment on the record diagram cites an older ruling that the podium didn't read
   at that scale. The owner has now asked for the podium, and the redraw item says so.
+- The coordinator's brief gave this note's path as `notes/claude/board-help-b8ba15.md`. It was first
+  committed there, then moved to the work-session skill's form (the branch name's last part).
 - The canvas hit its 512-file cap during this board. Deleting this round's earlier Help boards freed
   31 files, and it now holds 481.
 

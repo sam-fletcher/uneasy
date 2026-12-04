@@ -19,10 +19,8 @@ comment calls it a scold). That stays as it is for others (a warning notice, rul
   - A tappable row (`tapRow.css`, `RowMark kind="arrow"`) that opens `/profile`, scrolled to its
     Notifications section. Give that `<h2>` an `id` and link to it.
   - The warning mark, then the words in the warning orange, then the › mark.
-  - The words, for both states: "Reminders are off. Enable in your Profile". They fit one line at 375px
-    in the board.
-  - If they wrap on a narrower screen, the owner's fallback is "Reminders are off" as the title with
-    "Enable them in your Profile" as its subtitle (`ChecklistRow` has the title-and-subtitle shape).
+  - The words, for both states, on one line: "Reminders are off. Enable in your Profile". They fit
+    at 375px in the board. The owner chose this over a title-and-subtitle form.
 - Rewrite the comment that says the line is suppressed on your own retinue: the rule now is "a warning
   appears only where the viewer can act on it", and on your own you can.
 
