@@ -170,6 +170,16 @@
 
 	onMount(load);
 
+	// SvelteKit scrolls to a #hash only when its element is already on the page,
+	// and this page draws its sections only once `loading` clears, so a link
+	// such as the retinue's "Enable in your Profile" (#notifications) would land
+	// at the top. Scroll to the named section once the sections are in.
+	$effect(() => {
+		if (loading) return;
+		const id = window.location.hash.slice(1);
+		if (id) document.getElementById(id)?.scrollIntoView();
+	});
+
 	async function loadPasskeys() {
 		canMakePasskeys = passkeysSupported();
 		try {
@@ -459,7 +469,7 @@
 		</section>
 
 		<section class="section">
-			<h2>Notifications</h2>
+			<h2 id="notifications">Notifications</h2>
 			<p class="hint">
 				If a table is waiting on you longer than your chosen time, we'll send a reminder.
 			</p>
