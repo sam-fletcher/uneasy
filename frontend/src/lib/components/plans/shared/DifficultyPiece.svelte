@@ -29,6 +29,7 @@
 	import type { Player } from '$lib/api';
 	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import RankChip from '$lib/components/shared/RankChip.svelte';
+	import PieceNumber from '$lib/components/shared/PieceNumber.svelte';
 	import { MAX_DIFFICULTY, pushWords, rankStop, type DifficultyView } from '$lib/plans/difficulty';
 	import { plainSlots } from '$lib/slotText';
 	import { playerColor } from '$lib/playerColor';
@@ -109,10 +110,7 @@
 	<span class="lab diff-lab">Difficulty</span>
 	<span class="scale diff-row">
 		{#each numbers as n (n)}
-			<span
-				class={['num', n === view.value && 'is-value', ringed && n === view.base && 'is-base']}
-				style:left={pct(n)}
-			>{n}</span>
+			<PieceNumber left={pct(n)} value={n === view.value} ringed={ringed && n === view.base}>{n}</PieceNumber>
 		{/each}
 	</span>
 
@@ -186,39 +184,6 @@
 		position: absolute;
 		top: 50%;
 		transform: translate(-50%, -50%);
-	}
-
-	.num {
-		position: absolute;
-		top: 50%;
-		transform: translate(-50%, -50%);
-		font-size: var(--text-body);
-		line-height: 1;
-		color: var(--color-text-faint);
-	}
-	/* The one figure that matters: large and orange. */
-	.num.is-value {
-		font-size: var(--text-title);
-		font-weight: 600;
-		color: var(--color-leveraged); /* copy-keeps: status */
-	}
-	/* Where the plan's own base stops, when something moves it: a ring on its number. When the
-	   changes cancel it is also the large orange number, and keeps its size and colour. */
-	.num.is-base {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
-		height: 28px;
-		box-sizing: border-box;
-		border: 1px solid var(--color-text-secondary);
-		border-radius: var(--radius-dot);
-		color: var(--color-text);
-	}
-	.num.is-base.is-value {
-		font-size: var(--text-title);
-		font-weight: 600;
-		color: var(--color-leveraged); /* copy-keeps: status */
 	}
 
 	/* The bracket hangs from the top; the words flow under it, so a second line (two pushes, as a

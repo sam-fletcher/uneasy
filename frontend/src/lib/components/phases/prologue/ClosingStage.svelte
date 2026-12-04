@@ -27,6 +27,7 @@
 <script lang="ts">
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import '$lib/components/shared/actionButton.css';
+	import '$lib/components/shared/doneButton.css';
 	import '$lib/components/shared/statusText.css';
 	import { createExtraPeer, updateAsset, setClosingReady } from '$lib/api';
 	import type {
@@ -582,7 +583,6 @@
 	.ready .muted-text {
 		line-height: 1.5;
 	}
-	.done-btn.active { background: var(--color-success); }
 
 	.stage-set {
 		display: flex;

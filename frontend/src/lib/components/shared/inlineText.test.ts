@@ -84,6 +84,9 @@ describe('player colour on a name is written by <PlayerName>, never by hand', ()
 		// The rank chip's border and rank number take the chip's player's colour: a mark of
 		// whose rank it is (the shape beside it is the other half), with no name in it.
 		'lib/components/shared/RankChip.svelte',
+		// A row of pips and an arrow on the cost line are a player's marks in their colour, like the
+		// rank chip: no name inside them (the name beside a pip row is <PlayerName>).
+		'lib/components/shared/TokenPips.svelte',
 		// Chat colours bylines and the persona picker its own way: an in-character
 		// speaker wears the muted mask-cast of the player's colour, which no
 		// component here draws (the style guide's "Player colours").
