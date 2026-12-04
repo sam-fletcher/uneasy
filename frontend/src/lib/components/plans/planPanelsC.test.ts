@@ -445,6 +445,12 @@ const fest = (o: Record<string, unknown> = {}) => ({
 	acceptDuels: [], pendingDuelPlanID: null, pendingChallenge: null, centeredAssetIDs: [], centeredDrafts: [], ...o,
 });
 const festPlan = { id: 5, game_id: 1, plan_type: 'host_festivity', preparer_id: ALICE } as never;
+// The difficulty piece reads the host's esteem rank (4, so difficulty 2) from the screen's context.
+const festCtx = () => ({
+	gameID: 1, currentRow: 14, endingMode: null, plans: [], assets: [], players,
+	rankings: [{ category: 'esteem', player_id: ALICE, rank: 4 }], currentPlayerID: BOB,
+	rollOutcome: null, activeRoll: null,
+} as never);
 
 describe('the festivity guest list', () => {
 	const html = (f: unknown, viewer = BOB) => strip(render(GuestList, {
@@ -484,7 +490,7 @@ describe('a guest\'s turn at the festivity', () => {
 	const turn = (o: { myRollID: number | null; outcome: 'make' | 'mar' | null; blocked?: boolean; marOwedBy?: number }) => strip(render(SocializingTurn, {
 		props: {
 			plan: festPlan, fest: fest() as never, players, assets: [], currentPlayerID: BOB,
-			myRollID: o.myRollID, myEffectiveOutcome: o.outcome, difficulty: 2,
+			myRollID: o.myRollID, myEffectiveOutcome: o.outcome, ctx: festCtx(),
 			blockedByOtherRoll: o.blocked ?? false, activeRollerID: null, hostMarOwedBy: o.marOwedBy ?? null,
 			onPlansChanged: () => {},
 		},
@@ -492,9 +498,19 @@ describe('a guest\'s turn at the festivity', () => {
 
 	it('offers Roll as the main button and Opt out as a secondary one beside it', () => {
 		const body = turn({ myRollID: null, outcome: null });
-		expect(body).toMatch(/class="action-btn primary[^"]*"[^>]*>Roll · difficulty 2</);
+		expect(body).toMatch(/class="action-btn primary[^"]*"[^>]*>Roll</);
 		// Not a bare .action-btn, which draws as the browser's own white button.
 		expect(body).toMatch(/class="action-btn secondary[^"]*"[^>]*>Opt out</);
+	});
+
+	// The number is on the piece above the button (RULINGS, Host Festivity), not on the button. The
+	// piece shows until the guest's own dice land, which is when the roll stage replaces this turn.
+	it('draws the difficulty piece above Roll before the guest rolls, and not after', () => {
+		const body = turn({ myRollID: null, outcome: null });
+		const piece = body.indexOf('aria-label="Difficulty 2.');
+		expect(piece).toBeGreaterThan(-1);
+		expect(piece).toBeLessThan(body.indexOf('>Roll<'));
+		expect(turn({ myRollID: 3, outcome: 'make' })).not.toContain('aria-label="Difficulty');
 	});
 
 	// An insisted mar pauses the event until the host chooses it (RULINGS, Host Festivity),
@@ -503,7 +519,7 @@ describe('a guest\'s turn at the festivity', () => {
 	it('shuts Roll and Opt out while an insisted mar waits on the host, and says why', () => {
 		const body = turn({ myRollID: null, outcome: null, marOwedBy: ALICE });
 		expect(body).toMatch(/insisted on a mar/);
-		expect(body).toMatch(/<button[^>]*disabled[^>]*>Roll · difficulty 2</);
+		expect(body).toMatch(/<button[^>]*disabled[^>]*>Roll</);
 		expect(body).toMatch(/<button[^>]*disabled[^>]*>Opt out</);
 	});
 

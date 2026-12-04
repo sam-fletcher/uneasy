@@ -60,14 +60,16 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 	await hostMakes(alice, '0 of 1 taken');
 	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
-	await expect(alice.getByRole('button', { name: 'Roll · difficulty' })).toBeDisabled(); // the first guest's, as a copy
+	await expect(alice.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled(); // the first guest's, as a copy
 	await expect(scoreRow(alice, 'alice')).toContainText('Working the room');
 	await expect(scoreRow(alice, 'alice')).toContainText('0 of 1 Make taken');
 
 	// Guests: roll at the host's standing, or opt out. Neither sees the host's controls.
 	for (const guest of [bob, carol]) {
 		await expect(guest.getByText('Make your entrance in chat')).toBeVisible();
-		await expect(guest.getByRole('button', { name: 'Roll · difficulty 2' })).toBeEnabled();
+		// The figure sits on the piece above the button: the host's esteem rank 4 gives difficulty 2.
+		await expect(guest.getByRole('img', { name: /^Difficulty 2\./ })).toBeVisible();
+		await expect(guest.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 		await expect(guest.getByRole('button', { name: 'Opt out' })).toBeEnabled();
 		await expect(guest.getByText('Your extra Makes')).toHaveCount(0);
 		await expect(guest.getByRole('button', { name: 'End the event' })).toHaveCount(0);
@@ -88,9 +90,11 @@ test('a guest rolls a make through the UI: the choice lands, they hold an IOU, t
 	const { g, planID } = await newFestivity(browser);
 	const { alice, bob, carol } = await openPages(g, ['alice', 'bob', 'carol']);
 
-	await bob.getByRole('button', { name: 'Roll · difficulty 2' }).click();
+	await bob.getByRole('button', { name: 'Roll', exact: true }).click();
 	await expect.poll(async () => Object.keys((await festivity(g, planID)).guest_roll_ids ?? {})).toEqual([String(g.ids.bob)]);
 	await expectRollOpen(bob);
+	// Once bob has rolled, his difficulty piece is gone: the roll stage replaces the turn.
+	await expect(bob.getByRole('img', { name: /^Difficulty/ })).toHaveCount(0);
 
 	// The dice land on a make; bob is offered the make list.
 	const rollID = (await festivity(g, planID)).guest_roll_ids![String(g.ids.bob)];
@@ -117,7 +121,7 @@ test('a guest rolls a make through the UI: the choice lands, they hold an IOU, t
 	await expect(carol.getByRole('button', { name: 'Insist the host take a Mar' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Insist the host take a Mar' })).toHaveCount(0);
 	// Once chosen, a guest has had their turn.
-	await expect(bob.getByRole('button', { name: 'Roll · difficulty 2' })).toHaveCount(0);
+	await expect(bob.getByRole('button', { name: 'Roll', exact: true })).toHaveCount(0);
 	await expectStatus(await act(g, 'bob', planID, 'guest-roll', { action: 'opt_out' }), 409);
 
 	// The server agrees the make earned the host nothing: she has exactly the one
@@ -213,7 +217,7 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 
 	// A bystander is told who they are waiting on and can't roll or opt out.
 	await expect(carol.getByText('Waiting for bob to finish their roll…')).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Roll · difficulty 2' })).toBeDisabled();
+	await expect(carol.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled();
 	await expect(carol.getByRole('button', { name: 'Opt out' })).toBeDisabled();
 
 	// The host has her hosting make but the server would refuse it now, so she is
@@ -246,7 +250,7 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
 	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
 	await expect(alice.getByText('Take a Make — pick one')).toBeVisible();
-	await expect(carol.getByRole('button', { name: 'Roll · difficulty 2' })).toBeEnabled();
+	await expect(carol.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 	await optOut(g, 'carol', planID);
 	const res = await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR });
 	expect(res.status(), await res.text()).toBe(200);
@@ -324,7 +328,7 @@ test('an insisted mar pauses the event: nobody else rolls, opts out, insists or 
 	// dave sees alice's own screen as a copy (her pending mar), and his own Roll and Opt out are moves
 	// the server refuses while the mar is owed, so they are not drawn at all.
 	await expect(dave.getByText('bob insists you take a Mar')).toBeVisible();
-	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toHaveCount(0);
+	await expect(dave.getByRole('button', { name: 'Roll', exact: true })).toHaveCount(0);
 	await expect(dave.getByRole('button', { name: 'Opt out' })).toHaveCount(0);
 	// Carol holds an IOU of her own, but can't insist while bob's mar is owed.
 	await expect(carol.getByRole('button', { name: 'Insist the host take a Mar' })).toHaveCount(0);
@@ -343,7 +347,7 @@ test('an insisted mar pauses the event: nobody else rolls, opts out, insists or 
 	// The host chooses; the table is open again and waits on the guests who owe.
 	const settle = await act(g, 'alice', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' });
 	expect(settle.status(), await settle.text()).toBe(200);
-	await expect(dave.getByRole('button', { name: /^Roll · difficulty/ })).toBeEnabled();
+	await expect(dave.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 	await expect(stepHeading(bob)).toHaveText(/^Waiting on (carol and dave|dave and carol)\. The festivity$/, { timeout: 10_000 });
 	expect((await act(g, 'dave', planID, 'guest-roll', { action: 'opt_out' })).status()).toBe(200);
 });
