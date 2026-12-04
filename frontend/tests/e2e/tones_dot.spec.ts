@@ -144,3 +144,38 @@ test('Alice\'s own change lights nobody but the other player, and her own dot st
 	await expect(tonesRow(alice)).toBeVisible();
 	await expect(tonesDot(alice)).toHaveCount(0);
 });
+
+test("Alice adds a topic and closes the sheet before the answer comes back: her own add's broadcast does not light her dot", async ({ browser }) => {
+	const { alice, bob } = await setup(browser);
+	await openPane(alice, 'Chat');
+	await openTones(alice);
+
+	// The server takes the add and broadcasts it at once; the answer to Alice's own
+	// POST is held back, as a slow connection would. So the broadcast reaches her
+	// page first, while the sheet is already shut. That is the order that used to
+	// leave her own dot lit.
+	await alice.route(/\/tables\/\d+\/tone$/, async (route) => {
+		if (route.request().method() !== 'POST') return route.fallback();
+		const res = await route.fetch();
+		await new Promise((r) => setTimeout(r, 600));
+		await route.fulfill({ response: res });
+	});
+
+	await sheet(alice).getByLabel('Add a custom topic').fill('Ferries');
+	const posted = alice.waitForResponse((r) => r.request().method() === 'POST' && /\/tone$/.test(r.url()));
+	await sheet(alice).getByRole('button', { name: 'Add' }).click();
+	// Escape, not the ×: the add row sits at the foot of a scrolled sheet, where the
+	// sticky legend lies over the ×.
+	await alice.keyboard.press('Escape');
+	await expect(sheet(alice)).toHaveCount(0);
+	await posted;
+
+	await expect(tonesDot(bob)).toBeVisible(); // Bob is told something changed
+	await alice.waitForTimeout(500);
+	await expect(tonesDot(alice)).toHaveCount(0);
+	await alice.reload();
+	await expect(tableTitle(alice)).toBeVisible();
+	await openPane(alice, 'Chat');
+	await expect(tonesRow(alice)).toBeVisible();
+	await expect(tonesDot(alice)).toHaveCount(0);
+});

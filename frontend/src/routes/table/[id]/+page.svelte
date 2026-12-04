@@ -85,7 +85,7 @@
 		advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
 	} from '$lib/seenMarkers';
 	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
-	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev } from '$lib/tonesSeen';
+	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '$lib/tonesSeen';
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -438,7 +438,7 @@
 	 *  reason: the sheet reports. */
 	function noteOwnToneWrite(topicID: number, rev: number | undefined) {
 		if (rev === undefined) return;
-		const dotBefore = tonesNew;
+		const dotBefore = dotBeforeOwnWrite(toneTopics, topicID, tonesSeenRev);
 		toneTopics = withToneRev(toneTopics, topicID, rev);
 		if (ownWriteMovesMarker(tonesOpen, dotBefore)) reportTonesSeen(rev);
 	}

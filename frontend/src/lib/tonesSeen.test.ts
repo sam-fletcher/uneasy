@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-	topToneRev, tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev,
+	topToneRev, tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite,
 } from './tonesSeen';
 
 // The Tones row's blue dot: a tone changed since the player last had the sheet
@@ -83,5 +83,20 @@ describe('withToneRev', () => {
 		const topics = [t(1, 2)];
 		expect(withToneRev(topics, 7, 9)).toBe(topics);
 		expect(withToneRev(topics, 1, undefined)).toBe(topics);
+	});
+});
+
+describe('dotBeforeOwnWrite', () => {
+	it('ignores the topic being written: its own broadcast may land before the PUT answers', () => {
+		// The player's add drew rev 9; its echo is already in the list, above the marker 4.
+		expect(dotBeforeOwnWrite([t(1, 0), t(2, 9)], 2, 4)).toBe(false);
+	});
+
+	it('still counts other topics: those are other players\' unseen changes', () => {
+		expect(dotBeforeOwnWrite([t(1, 7), t(2, 9)], 2, 4)).toBe(true);
+	});
+
+	it('is dark while the marker is unknown', () => {
+		expect(dotBeforeOwnWrite([t(1, 7)], 2, null)).toBe(false);
 	});
 });

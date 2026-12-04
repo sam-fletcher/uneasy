@@ -26,7 +26,7 @@ SELECT * FROM tone_topics WHERE game_id = $1 ORDER BY id;
 -- changes: a write that sets the status a topic already has leaves rev alone, so
 -- a no-op cannot light the Tones dot. The new rev rides back to the caller (the
 -- writer's own client reports it seen) and into the tone.updated broadcast; it
--- is a bare counter and names no one. It is NULL when nothing was updated.
+-- is a bare counter and names no one. It is 0 when nothing was updated.
 --
 -- The UPDATE runs exactly once regardless of whether the outer query reads it
 -- (Postgres executes data-modifying CTEs to completion), and matches no rows

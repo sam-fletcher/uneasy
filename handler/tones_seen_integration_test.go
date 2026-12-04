@@ -230,8 +230,8 @@ func TestTonesSeen_ASeatsOwnWriteDoesNotMoveItsMarker(t *testing.T) {
 	require.Zero(t, h.tonesMarker(2))
 }
 
-// Tones are anonymous by design: the topic rows and the tone.updated payload carry
-// a bare counter and nothing that names a player.
+// Tones are anonymous by design: the topic rows (in /state) and the tone.updated
+// payload carry a bare counter and nothing that names a player.
 func TestTonesSeen_NoAuthorAnywhereInTheTopicList(t *testing.T) {
 	h := newTonesHarness(t)
 	h.setTone(1, h.topics()[0].ID, "include")
@@ -250,11 +250,35 @@ func TestTonesSeen_NoAuthorAnywhereInTheTopicList(t *testing.T) {
 		}
 		require.ElementsMatch(t, []string{"id", "game_id", "topic", "status", "rev"}, keys)
 	}
+
+	// The broadcast the handlers send: the payload's JSON keys, exactly.
+	payload, err := json.Marshal(model.ToneUpdatedPayload{TopicID: 1, Topic: "x", Status: model.ToneNever, Rev: 5})
+	require.NoError(t, err)
+	var wire map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(payload, &wire))
+	wireKeys := make([]string, 0, len(wire))
+	for k := range wire {
+		wireKeys = append(wireKeys, k)
+	}
+	require.ElementsMatch(t, []string{"topic_id", "topic", "status", "rev"}, wireKeys)
 }
 
 func TestMarkTonesSeen_RefusesANonMemberAndASignedOutCaller(t *testing.T) {
 	h := newTonesHarness(t)
-	h.tokens = append(h.tokens, "not-a-session")
+
+	outsider := newTestGame(t, h.q, 2)
+	tok, err := db.NewCookieToken()
+	require.NoError(t, err)
+	_, err = h.q.CreateSession(context.Background(), dbgen.CreateSessionParams{
+		Token: tok, AccountID: outsider.Players[0].AccountID,
+	})
+	require.NoError(t, err)
+
+	h.tokens = append(h.tokens, tok)
 	code, _ := h.do(http.MethodPut, len(h.tokens)-1, h.table("/seen/tones"), map[string]any{"seen_rev": 1})
-	require.Equal(t, http.StatusUnauthorized, code)
+	require.Equal(t, http.StatusForbidden, code, "someone with no seat at this table")
+
+	h.tokens = append(h.tokens, "not-a-session")
+	code, _ = h.do(http.MethodPut, len(h.tokens)-1, h.table("/seen/tones"), map[string]any{"seen_rev": 1})
+	require.Equal(t, http.StatusUnauthorized, code, "no session")
 }

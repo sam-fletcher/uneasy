@@ -62,6 +62,20 @@ export function ownWriteMovesMarker(sheetOpen: boolean, dotBefore: boolean): boo
 	return sheetOpen || !dotBefore;
 }
 
+/** Whether a dot was lit just before the player's own write to `topicID` landed,
+ *  not counting that topic. Its own broadcast can reach the page before the PUT's
+ *  response does, which puts the player's own write above their marker and would
+ *  read as "something unseen", so the write would leave their own dot lit. Other
+ *  topics still count: those are other players' changes. The server names no
+ *  sender and none is needed: the page knows which topic it just wrote. */
+export function dotBeforeOwnWrite<T extends RevisionedTopic & { id: number }>(
+	topics: readonly T[],
+	topicID: number,
+	seen: number | null | undefined,
+): boolean {
+	return tonesDot(topics.filter((t) => t.id !== topicID), seen);
+}
+
 /** The topic list with one topic's revision raised to `rev` (never lowered: a
  *  slow echo of an older write must not walk it back). Returns `topics` itself
  *  when nothing moved. */

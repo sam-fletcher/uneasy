@@ -77,10 +77,23 @@ a real phone, a real deploy of the migration against a populated database.
 ## Open questions for the owner
 None filed. The seat-joining case above is the one I'd look at.
 
+## Review follow-ups (after #294 merged; rebased onto main)
+- **Own add and its broadcast.** The first version said fixing this needed the broadcast to name
+  its sender. That was wrong: the page already knows the topic it just wrote. `dotBeforeOwnWrite`
+  ignores that topic when deciding whether a dot was lit before the write, so the add's own
+  echo (which can land before the POST answers) no longer keeps the dot lit. Pure test in
+  `tonesSeen.test.ts`, and a Playwright case that holds the POST's answer back and closes the
+  sheet first. Nothing on the wire changed; tones still name no one.
+- **The seen effect is gated on `tonesOpen` only, not on the Chat pane being shown.** Deliberate:
+  the sheet is a modal portalled to `<body>` (`RetinueSheet`), so whenever `tonesOpen` it is what
+  is on screen, whichever pane sits under it. It also opens from the lobby/prologue row while
+  Chat is hidden on a phone (`table_shell` "a sheet opens even when the pane it belongs to is
+  another tab"), where a Chat-pane gate would leave the dot lit after the player had looked.
+  Laws/Rumors gate on their pane because their lists live inside it.
+- Comment on `UpdateToneTopicStatusScoped` said rev was NULL when nothing was updated; it is 0.
+- Tests: the route's refusal test now covers a non-member as well as a signed-out caller, and the
+  anonymity test checks the `tone.updated` payload's keys.
+
 ## Noticed, not fixed
-- Own-echo edge: a player who adds a topic and closes the sheet inside the broadcast's latency can
-  see their own add's echo arrive with the sheet shut and light their dot. Cycling a tile is
-  safe (its echo is dropped while the PUT is in flight). Fixing it would need the add's
-  broadcast to name its sender, which tones deliberately don't.
 - `handler/plan_make_war_integration_test.go` and `handler/push_notifications_integration_test.go`
   are listed by `gofmt -l` on `main`.
