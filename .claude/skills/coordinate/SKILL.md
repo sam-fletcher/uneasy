@@ -45,7 +45,7 @@ design PR.
   |---|---|---|
   | Design board, coordination, analysis | Opus 5.5 | high (board); medium–extra-high by task |
   | PR reviewer | Opus 5.5 | medium (`review-pr` says how many) |
-  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet 5.5 | high or extra-high |
+  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet 5.5 | high or extra-high (below) |
   | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku 5.5 | high only |
 
   To tell settled from open, ask: *would two careful developers given this
@@ -54,6 +54,21 @@ design PR.
   brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
   gets an Opus review. The reason is the 5-hour usage limit, which has
   stalled this project repeatedly.
+- **High or extra-high, for open work.** Count the brief's hard parts:
+  1. both the server and the client change;
+  2. a one-way door: a migration, a removed route, or a changed API or
+     WebSocket shape;
+  3. hidden information or concurrency (a sealed pick, a secret, a lock, two
+     taps at once);
+  4. more than three screens or viewpoints to draw;
+  5. a ruling being built for the first time.
+
+  **Two or more → extra-high.** Otherwise high. The reason: the Shake-Up's
+  sealed rounds (#278, #281, together about 6,000 lines) ran at high, and the
+  screen half's first review sent back six must-fixes, several of them parts of
+  the brief it had read and not carried through. The server half had parts
+  2, 3 and 5, and the screens had 3, 4 and 5, so both would have run at
+  extra-high.
 - **Design boards:** one session per board, a topic made of related tracker
   questions, run as the private folder's design README describes. Each ends
   in a PR that deletes the answered questions and adds build items. You

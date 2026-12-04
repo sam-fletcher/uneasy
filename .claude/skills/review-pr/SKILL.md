@@ -73,6 +73,20 @@ reviewer per axis once used 270–455K tokens a PR), so:
   that states game rules: Brief plus Rules and design on Opus (medium, or
   high for heavy rules work); House rules plus Correctness on Sonnet at
   high effort.
+- **One reviewer per axis, only when the owner asks for it.** Never choose
+  it yourself.
+  - Brief on Opus at medium;
+  - Rules and design on Opus at high;
+  - House rules on Sonnet at high;
+  - Correctness on Sonnet at high, or Opus when it covers concurrency. When
+    both the server and the client change a lot, give Correctness one
+    reviewer per half.
+
+  The reason it isn't automatic: its one run, five reviewers on #281's third
+  round, cost about 780K tokens. It found one must-fix, which the split's
+  rules reviewer would have caught too, and about fifteen small items. The
+  extra depth gave reassurance, but changed little. The two-reviewer first
+  round had found six must-fixes.
 
 Give each reviewer the diff command, the commit list and the axes' briefs
 below, plus what to look hardest at for this PR. Ask for under 600 words,
