@@ -63,7 +63,6 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
-	const rankings = $derived(ctx.rankings);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
@@ -114,20 +113,9 @@
 	const myOutcome = $derived(meKey ? fest.outcomes[meKey] ?? null : null);
 	const myRollID = $derived(meKey ? fest.guestRollIDs[meKey] ?? null : null);
 
-	function esteemRank(playerID: number | null): number {
-		if (playerID == null) return 999;
-		const r = rankings.find(x => x.category === 'esteem' && x.player_id === playerID);
-		return r?.rank ?? 999;
-	}
-
 	const mustAccept = $derived(
 		currentPlayerID != null && fest.acceptDuels.includes(currentPlayerID),
 	);
-
-	// Roll difficulty = 6 minus the host's esteem rank (min 1), the same for
-	// every guest. Mirrors gamepkg.HostFestivityDifficulty so the button can show
-	// it without a server round-trip.
-	const difficulty = $derived(Math.max(6 - esteemRank(plan?.preparer_id ?? null), 1));
 
 	// A guest who has rolled but not yet recorded an outcome holds a
 	// roll-and-choice in progress; it must conclude before anyone else may act.
@@ -321,9 +309,9 @@
 			     of it: data-watching='off' puts the normal colours back (app.css). -->
 			{#if isResolving && iAmGuest && !amHost && !fest.pendingChallenge && myOutcome == null}
 				<SocializingTurn
-					{plan} {fest} {players} {assets} {currentPlayerID}
+					{plan} {fest} {players} {assets} {currentPlayerID} {ctx}
 					{myRollID} {myEffectiveOutcome}
-					{difficulty} {blockedByOtherRoll} {activeRollerID} {hostMarOwedBy} {onPlansChanged}
+					{blockedByOtherRoll} {activeRollerID} {hostMarOwedBy} {onPlansChanged}
 				/>
 			{/if}
 

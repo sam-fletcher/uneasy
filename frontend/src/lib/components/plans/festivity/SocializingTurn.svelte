@@ -11,6 +11,8 @@
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import Notice from '$lib/components/shared/Notice.svelte';
 	import { guestRoll, guestChoice, challengeDuel, type Asset, type Plan, type Player } from '$lib/api';
+	import PlanDifficulty from '../shared/PlanDifficulty.svelte';
+	import type { PlanContext } from '../types';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
@@ -26,7 +28,7 @@
 
 	let {
 		plan, fest, players, assets, currentPlayerID, myRollID,
-		myEffectiveOutcome, difficulty, blockedByOtherRoll, activeRollerID, hostMarOwedBy, onPlansChanged,
+		myEffectiveOutcome, ctx, blockedByOtherRoll, activeRollerID, hostMarOwedBy, onPlansChanged,
 	}: {
 		plan: Plan;
 		fest: FestRes;
@@ -35,8 +37,8 @@
 		currentPlayerID: number | null;
 		myRollID: number | null;
 		myEffectiveOutcome: 'make' | 'mar' | null;
-		/** Roll difficulty (6 minus the host's esteem rank), shown on the Roll button. */
-		difficulty: number;
+		/** The screen's context: the difficulty piece above the Roll button reads the host's esteem rank from it. */
+		ctx: PlanContext;
 		/** True while another guest's roll-and-choice is in progress — blocks acting. */
 		blockedByOtherRoll: boolean;
 		/** The guest whose roll-and-choice is in progress, for the "waiting on" note. */
@@ -239,6 +241,9 @@
 
 <div class="choices-section">
 	{#if myRollID == null}
+		<!-- How hard the roll is, for each guest, before their dice land. Every guest rolls against the host's
+		     esteem rank (RULINGS, Host Festivity: the piece sits in each guest's roll step, above the Roll button). -->
+		<PlanDifficulty {plan} {ctx} />
 		{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
 		{#if blockedByOtherRoll}
 			<p class="choices-note muted">
@@ -257,7 +262,7 @@
 				onclick={onRoll}
 				disabled={actionBusy || held}
 			>
-				{actionBusy ? '…' : `Roll · difficulty ${difficulty}`}
+				{actionBusy ? '…' : 'Roll'}
 			</button>
 			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || held}>
 				Opt out

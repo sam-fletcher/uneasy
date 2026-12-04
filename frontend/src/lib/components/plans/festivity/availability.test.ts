@@ -11,6 +11,9 @@ import { refusalOf, type FestRes } from './options';
 const ALICE = 1; // the guest at the picker
 const BOB = 2; // a guest who owns nothing
 
+// No host esteem rank on this screen, so the difficulty piece draws nothing.
+const NO_PIECE = { plans: [], assets: [], players: [], rankings: [], currentPlayerID: ALICE, rollOutcome: null, activeRoll: null } as never;
+
 const emptyFest = (availability?: FestRes['availability']): FestRes => ({
 	guests: [ALICE, BOB],
 	outcomes: {},
@@ -69,7 +72,7 @@ describe('a guest with no main character sees break yourself greyed, with the re
 			currentPlayerID: ALICE,
 			myRollID: 9,
 			myEffectiveOutcome: 'mar',
-			difficulty: 3,
+			ctx: NO_PIECE,
 			blockedByOtherRoll: false,
 			activeRollerID: null,
 			hostMarOwedBy: null,
@@ -106,7 +109,7 @@ describe('a challenger with nothing to stake sees the duel option greyed, with t
 			currentPlayerID: ALICE,
 			myRollID: 9,
 			myEffectiveOutcome: 'make',
-			difficulty: 3,
+			ctx: NO_PIECE,
 			blockedByOtherRoll: false,
 			activeRollerID: null,
 			hostMarOwedBy: null,
