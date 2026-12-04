@@ -4,9 +4,10 @@ import { playerContext, seedGame } from './helpers/endgame';
 
 // Round 16: every player sees one screen in the Shake-Up. The player the game waits on has their own
 // live screen; everyone else sees a grey, inert copy of the FIRST waiting player's, drawn as them
-// (ShakeUpView's screenPlayerID). A copy must send nothing however it is poked, and a viewer's own
-// out-of-turn reaction under it must still work. (Each step's markup is compared in
-// phases/shakeUpCopy.test.ts; this is the browser half.)
+// (ShakeUpView's screenPlayerID). A copy must send nothing however it is poked. Round 21 (sealed
+// rounds): a reactor who has picked keeps THEIR OWN screen (green "Ready", −/+ shut) and never gets a
+// copy of the next one; a copy never draws another player's open pick. (Each step's markup is compared
+// in phases/shakeUpCopy.test.ts; this is the browser half.)
 
 const track = cleanupGameAfterEach();
 
@@ -22,7 +23,7 @@ function recordWrites(page: Page): string[] {
 
 /** The "Token pools" heading's colour: deep gold on a live screen, and the copy's grey on a watcher's.
  *  It sits in the screen's frame, outside the open step, so it needs a switch of its own (it was gold
- *  in a copy until round 16's grey reached it). */
+ *  in a copy until round 16's grey reached it). It is drawn only while no spend is open. */
 const poolsColour = (page: Page) =>
   page.locator('.tokens-panel .sub-heading').evaluate((el) => getComputedStyle(el).color);
 
@@ -74,7 +75,7 @@ test('a watcher\'s copy of the announce step is the spender\'s form and announce
   await g.close();
 });
 
-test('the reaction window: a copy for the spender, a viewer\'s own reaction under the copy, and nothing sent by a copy', async ({ browser }) => {
+test('the reaction window: a copy for the spender, a picked reactor keeps their own screen, and nothing sent by a copy', async ({ browser }) => {
   const g = await open(browser, 'spending', 2);
   const spenderName = g.nameOf(g.st.current_actor);
   const [reactA, reactB] = Object.keys(g.pages).filter((n) => n !== spenderName);
@@ -88,74 +89,90 @@ test('the reaction window: a copy for the spender, a viewer\'s own reaction unde
   await expect(g.pages[reactA].locator('[data-watching="true"]')).toHaveCount(0);
   const copy = spender.locator('[data-watching="true"] .spend-panel');
   await expect(copy).toBeVisible();
-  // In the reactor's words, not the spender's own ("You have no tokens left" / a Commit button).
-  await expect(copy).toContainText('Each token of yours you spend raises or lowers it by one');
+  // In the reactor's words and drawn as the reactor: their controls, not the spender's own screen.
+  await expect(copy.getByRole('button', { name: 'Let it stand' })).toBeVisible();
+  await expect(copy.locator('.react-controls')).toBeVisible();
   expect((await g.state()).open_spend.pending_reactor_ids).toHaveLength(2);
 
-  // The screen's frame is part of the copy: the spender's "Token pools" is grey, the reactor's own gold.
-  expect(await poolsColour(spender), 'a copy\'s "Token pools" is not gold').not.toBe(await poolsColour(g.pages[reactA]));
+  // Every control in the copy says it is inert (−/+ carry an aria-disabled of their own, which copyGuard
+  // would otherwise leave as "false").
+  await expect(copy.getByRole('button', { name: 'Increase the move by 1' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(copy.getByRole('button', { name: 'Decrease the move by 1' })).toHaveAttribute('aria-disabled', 'true');
 
-  // Every button in the copy says it is inert, Lower included (it carries an aria-disabled of its own,
-  // which copyGuard would otherwise leave as "false").
-  await expect(copy.locator('button[aria-label^="Lower"]')).toHaveAttribute('aria-disabled', 'true');
-
-  // The spender pokes the copy's reaction buttons: nothing is adjusted, nothing is sent after the announce.
+  // The spender pokes the copy's buttons: nothing is picked, nothing is sent after the announce.
   const sentBefore = g.writes[spenderName].length;
-  for (const name of ['Raise', 'Lower', 'Let it stand']) await copy.getByRole('button', { name }).click({ force: true });
-  expect((await g.state()).open_spend.adjustments, 'a copy raises nothing').toHaveLength(0);
-  expect((await g.state()).open_spend.passes, 'a copy lets nothing stand').toHaveLength(0);
+  for (const name of ['Increase the move by 1', 'Decrease the move by 1', /^Let it stand|^Raise|^Counteract/]) {
+    await copy.getByRole('button', { name }).first().click({ force: true });
+  }
+  expect((await g.state()).open_spend.pending_reactor_ids, 'a copy picks nothing').toHaveLength(2);
   expect(g.writes[spenderName].length, 'a copy sends nothing').toBe(sentBefore);
-  await expect(spender.locator('[data-watching="off"]'), 'the spender has no reaction of their own to make').toHaveCount(0);
 
-  // reactA lets it stand. The game still waits on reactB, so reactA now sees a copy of reactB's screen, and,
-  // under it, their own reaction, which the server still accepts.
-  await g.pages[reactA].getByRole('button', { name: 'Let it stand' }).click();
+  // reactA picks. The game still waits on reactB, but reactA KEEPS THEIR OWN screen (R21-155): the green
+  // "Ready ✓ (tap to undo)", −/+ shut, not a grey copy of reactB's.
   const a = g.pages[reactA];
-  await expect(a.locator('[data-watching="true"] .spend-panel')).toBeVisible();
-  const own = a.locator('[data-watching="off"]');
-  await expect(own.getByRole('heading', { name: 'Your move' })).toBeVisible();
-  await expect(own.getByRole('button', { name: 'You let it stand' })).toBeDisabled();
+  await a.getByRole('button', { name: 'Let it stand' }).click();
+  await expect(a.getByRole('button', { name: 'Ready ✓ (tap to undo)' })).toBeVisible();
+  await expect(a.locator('.shake-up [data-watching="true"]')).toHaveCount(0); // the table's heading is a watcher's, outside the screen
+  await expect(a.getByRole('button', { name: 'Increase the move by 1' })).toBeDisabled();
+  // The spender's copy moves on to reactB's screen: reactA's pick is on none of it.
+  await expect(spender.locator('[data-watching="true"] .react-controls')).toBeVisible();
+  await expect(spender.getByText('Ready ✓')).toHaveCount(0);
+  await expect(spender.getByText('You picked')).toHaveCount(0);
+  const sp0 = (await (await g.ctxs[spenderName].request.get(`/api/tables/${g.id}/shake-up`)).json()).open_spend;
+  expect(sp0.my_pick, 'the spender holds no pick').toBeNull();
+  expect(JSON.stringify(sp0.rounds ?? []), 'no revealed round yet').toBe('[]');
+  expect(sp0.picked_ids).toHaveLength(1);
 
-  // reactA pokes the COPY of reactB's screen: nothing is sent. The copy's own buttons are reactB's.
+  // reactB watches nothing of reactA's pick either: their own screen is live and shows no "Ready".
+  await expect(g.pages[reactB].getByText('Ready ✓')).toHaveCount(0);
+  await expect(g.pages[reactB].locator('.shake-up [data-watching="true"]')).toHaveCount(0);
+
+  // reactA's tab pokes nothing it shouldn't: the green button is its own, and undoing is a real write.
   const writesA = g.writes[reactA].length;
-  await a.locator('[data-watching="true"]').getByRole('button', { name: 'Raise' }).click({ force: true });
-  expect(g.writes[reactA].length, 'the copy sends nothing').toBe(writesA);
-  expect((await g.state()).open_spend.adjustments).toHaveLength(0);
-
-  // …but their own reaction is live: raising the cost from under the copy adjusts it, as reactA.
-  await own.getByRole('button', { name: 'Raise' }).click();
-  await expect.poll(async () => (await g.state()).open_spend.adjustments.length).toBe(1);
-  const adj = (await g.state()).open_spend.adjustments[0];
-  expect(g.nameOf(adj.player_id), 'the reaction is the viewer\'s own').toBe(reactA);
+  await a.getByRole('button', { name: 'Ready ✓ (tap to undo)' }).click();
+  await expect(a.getByRole('button', { name: 'Let it stand' })).toBeVisible();
+  expect(g.writes[reactA].length, 'undo is one write').toBe(writesA + 1);
+  expect((await g.state()).open_spend.picked_ids).toHaveLength(0);
   await g.close();
 });
 
-test('once the gate closes the cost is fixed: a watcher with tokens gets a plain copy, and a late adjust is refused', async ({ browser }) => {
+test('once the window closes the cost is fixed: a watcher with tokens gets a plain copy of the pay screen, and a late pick is refused', async ({ browser }) => {
   const g = await open(browser, 'spending', 3);
   const spenderName = g.nameOf(g.st.current_actor);
   const [reactA, reactB] = Object.keys(g.pages).filter((n) => n !== spenderName);
   const spender = g.pages[spenderName];
   await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
   await spender.getByRole('button', { name: /^Announce/ }).click();
-  await g.pages[reactA].getByRole('button', { name: 'Raise' }).click();
-  await g.pages[reactA].getByRole('button', { name: 'Let it stand' }).click();
+  const a = g.pages[reactA];
+  await a.getByRole('button', { name: 'Increase the move by 1' }).click();
+  await a.getByRole('button', { name: 'Raise by 1' }).click();
   await g.pages[reactB].getByRole('button', { name: 'Let it stand' }).click();
+  // Round 1 raised the cost and spent only one side's tokens, so no second round opens: the window closes.
 
-  // The gate is closed: the spender chooses, and both reactors (who still hold tokens) watch a copy of it.
-  await expect(spender.getByRole('button', { name: 'Pay 1 more token' })).toBeVisible();
+  // The spender chooses, and both reactors (who still hold tokens) watch a copy of it.
+  await expect(spender.getByRole('button', { name: 'Pay 1 more' })).toBeVisible();
   for (const n of [reactA, reactB]) {
     const page = g.pages[n];
-    await expect(page.locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more token' })).toBeVisible();
-    await expect(page.locator('[data-watching="off"]'), 'no move of their own once the cost is fixed').toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Raise' })).toHaveCount(0);
+    await expect(page.locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more' })).toBeVisible();
+    await expect(page.locator('.react-controls'), 'no move of their own once the cost is fixed').toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Increase the move by 1' })).toHaveCount(0);
   }
-  // The server agrees (owner, 2026-12-03): a late adjust or pass is a 409 and changes nothing.
-  const spendID = (await g.state()).open_spend.spend.id;
-  const late = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/adjust`, { data: { spend_id: spendID, adjustment: 1 } });
+  // The copy is inert: poking it sends nothing.
+  const writesB = g.writes[reactB].length;
+  await g.pages[reactB].locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more' }).click({ force: true });
+  expect(g.writes[reactB].length, 'the pay copy sends nothing').toBe(writesB);
+  expect((await g.state()).open_spend.spend.id).toBeGreaterThan(0);
+
+  // The server agrees: a late pick or withdraw is a 409 and changes nothing; the removed adjust/pass
+  // routes (round 21) are gone for a tab still on old code.
+  const sp = (await g.state()).open_spend;
+  const late = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/pick`, { data: { spend_id: sp.spend.id, round: sp.round, move: 1 } });
   expect(late.status()).toBe(409);
-  const latePass = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/pass`, { data: { spend_id: spendID } });
-  expect(latePass.status()).toBe(409);
-  expect((await g.state()).open_spend.adjustments).toHaveLength(1);
+  const lateWithdraw = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/withdraw`, { data: { spend_id: sp.spend.id, round: sp.round } });
+  expect(lateWithdraw.status()).toBe(409);
+  const oldRoute = await g.ctxs[reactB].request.post(`/api/tables/${g.id}/shake-up/adjust`, { data: { spend_id: sp.spend.id, adjustment: 1 } });
+  expect(oldRoute.status(), 'a tab on old code gets a 404 and needs a reload').toBe(404);
+  expect((await g.state()).open_spend.extra).toBe(sp.extra);
   await g.close();
 });
 

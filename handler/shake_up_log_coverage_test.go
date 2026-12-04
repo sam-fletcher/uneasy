@@ -16,7 +16,7 @@ import (
 // (log_coverage_test.go). That guard watches the asset primitives; the Shake-Up's
 // board changes are not asset primitives — they are state-machine writes (the
 // phase, the step, the focus marker, a spend's life-cycle, a pass) that
-// BeginShakeUp, ShakeUpPass and PassFocus performed and broadcast with no post,
+// BeginShakeUp, the old ShakeUpPass and PassFocus performed and broadcast with no post,
 // because nothing in the shape of the code made the omission visible.
 //
 // This test fails when a function in the Shake-Up or turn files calls one of those
@@ -26,16 +26,21 @@ import (
 
 // shakeUpStateWrites are the queries that move Shake-Up or focus state.
 var shakeUpStateWrites = map[string]bool{
-	"SetFocusPlayer":          true,
-	"MoveFocusPlayer":         true,
-	"SetShakeUpStep":          true,
-	"SetGamePhase":            true,
-	"RefreshAllAssets":        true,
-	"CreateShakeUpSpend":      true,
-	"CreateShakeUpAdjustment": true,
-	"CreateShakeUpPass":       true,
-	"CommitShakeUpSpend":      true,
-	"AbandonShakeUpSpend":     true,
+	"SetFocusPlayer":     true,
+	"MoveFocusPlayer":    true,
+	"SetShakeUpStep":     true,
+	"SetGamePhase":       true,
+	"RefreshAllAssets":   true,
+	"CreateShakeUpSpend": true,
+	"CreateShakeUpRound": true, // a resolved reaction round
+	// CreateShakeUpPick and DeleteShakeUpPick (a reactor's pick and its withdrawal) are
+	// deliberately NOT listed: an open round's picks are sealed, so they post nothing, only a
+	// contentless "picked" event. The reveal posts them all at once (EmitShakeUpRound), and that
+	// is what CreateShakeUpRound above guards. Listing them would force a post that leaks a
+	// hidden pick.
+	"OpenShakeUpRound":    true, // the next round opening
+	"CommitShakeUpSpend":  true,
+	"AbandonShakeUpSpend": true,
 }
 
 // shakeUpLogAllowed lists the functions that may make such a write without

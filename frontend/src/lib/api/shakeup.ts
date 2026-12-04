@@ -44,26 +44,37 @@ export interface ClaimableTitle {
 	in_succession: boolean;
 }
 
-export interface ShakeUpAdjustmentRow {
-	id: number;
-	spend_id: number;
-	player_id: number;
-	adjustment: number;
-	created_at: string;
-}
-
 export interface ShakeUpTokensRow {
 	id: number; // player id
 	shake_up_tokens: number;
+	/** What they rolled for this act (never below the pool): the reaction screen draws every one of them, the spent ones faint. */
+	act_tokens: number;
 }
 
-// A reactor's explicit "let it stand" on an open spend (ruling 5's reaction
-// gate — see shakeUpPass).
-export interface ShakeUpPassRow {
-	id: number;
-	spend_id: number;
+// One pick of a resolved round, as everyone sees it (an open round's picks are sealed: see
+// ShakeUpSnapshot.open_spend.picked_ids and my_pick). `move` is the stepper the player set: +n raised
+// the extra cost by n, -n lowered it by n, 0 let it stand. `raise` and `lower` are what it committed
+// to; `counter` is what it only answered, up to that many raises or lowers (`counter_against` says
+// which, '' when counter is 0). `spent` is what took effect and was burned (null until the round
+// resolves); `kept` is what was offered and never spent.
+export interface ShakeUpPickView {
 	player_id: number;
-	created_at: string;
+	move: number;
+	raise: number;
+	lower: number;
+	counter: number;
+	counter_against: 'raises' | 'lowers' | '';
+	spent: number | null;
+	kept: number;
+}
+
+// A resolved reaction round: where the extra cost stood when it opened and where it ended, every
+// pick revealed. The `shake_up.round_resolved` event carries one (as `round`, with `next_round`).
+export interface ShakeUpRoundView {
+	round: number;
+	start_extra: number;
+	end_extra: number;
+	picks: ShakeUpPickView[];
 }
 
 /** What GET /tables/{id}/shake-up returns. */
@@ -77,11 +88,24 @@ export type ShakeUpSnapshot = {
 	claimable_titles?: ClaimableTitle[];
 	open_spend?: {
 		spend: ShakeUpSpend;
-		adjustments: ShakeUpAdjustmentRow[];
-		// Every other token-holding player's explicit pass on this spend.
-		passes: ShakeUpPassRow[];
-		// Other players who still hold ≥1 token and haven't yet reacted
-		// (adjusted or passed) — the spender can't commit while this is non-empty.
+		// The reaction round the spend is in (1-based). While the window is open it is the round
+		// being picked; once it has closed it is the last round, which is in `rounds`.
+		round: number;
+		// true while the round is being picked; false once the window has closed.
+		round_open: boolean;
+		// The extra cost (above the base) the open round opened at; once the window has closed, the
+		// extra the spender pays. The cost is spend.base_cost + extra.
+		extra: number;
+		// The first extra the spender can't pay: their remaining tokens + 1, fixed for the spend.
+		cant_afford: number;
+		// Every resolved round, oldest first, with all picks revealed.
+		rounds: ShakeUpRoundView[];
+		// Who has picked in the open round. Only the ids: a pick stays sealed until it resolves.
+		picked_ids: number[];
+		// The viewer's own pick in the open round, or null. Nobody else's is ever sent.
+		my_pick: ShakeUpPickView | null;
+		// Other players who still hold >=1 token and have no pick in the open round. The spender
+		// can't commit while this is non-empty.
 		pending_reactor_ids: number[];
 		commit_ready: boolean;
 	};
@@ -118,14 +142,40 @@ export function shakeUpSpend(
 	});
 }
 
-export function shakeUpAdjust(
+// A reactor's one sealed pick for the open round: `move` is the stepper, +n raises the extra cost by
+// n, -n lowers it by n, 0 lets it stand. The part of a move that runs past an end of the line (below
+// 0 extra, or past `cant_afford`) is a counteract, worked out by the server. A move can't reach
+// further than the picker's own tokens. Nothing is spent until the round resolves. `round` is the
+// round the client is looking at; a stale one is a 409. The last pick in resolves the round, and the
+// response then carries `round` (revealed) and `next_round`. A second pick in a round is a 409: take
+// the first back with shakeUpWithdraw.
+export function shakeUpPick(
 	gameID: string | number,
 	spendID: number,
-	adjustment: 1 | -1
-): Promise<{ adjustment: ShakeUpAdjustmentRow }> {
-	return apiFetch(`/tables/${gameID}/shake-up/adjust`, {
+	round: number,
+	move: number
+): Promise<{
+	pick: ShakeUpPickView;
+	resolved: boolean;
+	round?: ShakeUpRoundView;
+	next_round?: boolean;
+}> {
+	return apiFetch(`/tables/${gameID}/shake-up/pick`, {
 		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID, adjustment })
+		body: JSON.stringify({ spend_id: spendID, round, move })
+	});
+}
+
+// Takes the caller's own pick back until the round resolves. The last pick in resolves the round, so
+// after that (or once the window has closed) this is a 409.
+export function shakeUpWithdraw(
+	gameID: string | number,
+	spendID: number,
+	round: number
+): Promise<{ withdrawn: boolean }> {
+	return apiFetch(`/tables/${gameID}/shake-up/withdraw`, {
+		method: 'POST',
+		body: JSON.stringify({ spend_id: spendID, round })
 	});
 }
 
@@ -143,20 +193,5 @@ export function shakeUpCommit(
 	return apiFetch(`/tables/${gameID}/shake-up/commit`, {
 		method: 'POST',
 		body: JSON.stringify({ spend_id: spendID, intent })
-	});
-}
-
-// Records that the caller reviewed the open spend and declines to adjust it
-// further ("lets it stand") — one of the two ways (adjust or pass) a reactor
-// clears themselves from the commit gate. Passing again while the gate is open
-// is a no-op success. The spender may not call this on their own spend (403),
-// and once the gate has closed the cost is fixed: adjust and pass are a 409.
-export function shakeUpPass(
-	gameID: string | number,
-	spendID: number
-): Promise<{ pass: ShakeUpPassRow }> {
-	return apiFetch(`/tables/${gameID}/shake-up/pass`, {
-		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID })
 	});
 }

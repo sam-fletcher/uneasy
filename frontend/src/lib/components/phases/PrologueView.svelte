@@ -26,6 +26,7 @@
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import '$lib/components/shared/actionButton.css';
+	import '$lib/components/shared/doneButton.css';
 	import '$lib/components/shared/statusText.css';
 	import '$lib/components/shared/trackCode.css';
 	import '$lib/components/shared/choicePip.css';
@@ -1656,14 +1657,5 @@
 		align-items: flex-start;
 		gap: var(--space-3);
 		min-width: 0;
-	}
-
-	/* Done reached (or asserted): green wins over both the primary fill and the
-	   secondary's warm border, and the ink has to follow the fill it now sits
-	   on. */
-	.done-btn.active {
-		background: var(--color-success);
-		border-color: var(--color-success);
-		color: var(--color-bg); /* copy-keeps: ink */
 	}
 </style>

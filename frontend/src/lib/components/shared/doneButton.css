@@ -1,0 +1,13 @@
+/* The "Ready ✓" button: the Prologue's closing stage, its step buttons and the Shake-Up's reaction
+   screen share it. Put .done-btn on an .action-btn and add .active once the thing is done (or
+   asserted): green wins over both the primary fill and the secondary's neutral border, and the ink
+   follows the fill it now sits on. Three classes, so it beats .action-btn.primary whichever
+   stylesheet loads first; the :hover line is there because actionButton.css's hover rules carry
+   five selectors' weight, so without it the button went gold under a finger or a pointer that had
+   just tapped it (found by the Shake-Up e2e, whose click leaves the pointer on the button). */
+.action-btn.done-btn.active,
+.action-btn.done-btn.active:hover:not(:disabled):not([aria-disabled='true']) {
+	background: var(--color-success);
+	border-color: var(--color-success);
+	color: var(--color-bg); /* copy-keeps: ink */
+}

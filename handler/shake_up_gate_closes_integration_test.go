@@ -1,10 +1,10 @@
 //go:build integration
 
-// handler/shake_up_gate_closes_integration_test.go — the Shake-Up reaction gate
-// closes the cost (owner, 2026-12-03, RULINGS "Shake-Up"): once every other
-// token-holder has passed, adjusting and passing are refused with a 409, and
-// only the spender's pay-or-abandon is left. The race tests fire the requests at
-// once, each round on a fresh game, and check what the table is left with.
+// handler/shake_up_gate_closes_integration_test.go — the Shake-Up reaction window closes the cost
+// (owner, 2026-12-03, RULINGS "Shake-Up"): once the last round has resolved without opening
+// another, picking and withdrawing are refused with a 409, and only the spender's pay-or-abandon
+// is left. The race tests fire the requests at once, each round on a fresh game, and check what
+// the table is left with: the round resolves once, with one log line and one charge.
 package handler
 
 import (
@@ -14,10 +14,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -50,19 +48,20 @@ func newGateRound(t *testing.T) *gateRound {
 	return &gateRound{h: h, s: s, a: others[0], b: others[1], spendID: spendID}
 }
 
-func (g *gateRound) adjustOK(t *testing.T, idx, delta int) {
+// pickOK makes a pick in the spend's current round and requires 200.
+func (g *gateRound) pickOK(t *testing.T, idx, move int) map[string]any {
 	t.Helper()
-	status, resp := g.h.adjust(t, idx, g.spendID, delta)
+	status, resp := g.h.adjust(t, idx, g.spendID, move)
 	require.Equal(t, http.StatusOK, status, resp)
+	return resp
 }
 
-// close raises the cost by one (a's raise) and then has both reactors pass: the gate is
-// closed on a cost of 2, with the spender to pay or abandon.
+// closeOnRaisedCost has a raise by one (a's) and b let it stand: only the raising side spent,
+// so the window closes on a cost of 2 with the spender to pay or abandon.
 func (g *gateRound) closeOnRaisedCost(t *testing.T) {
 	t.Helper()
-	g.adjustOK(t, g.a, 1)
-	g.h.pass(t, g.a, g.spendID)
-	g.h.pass(t, g.b, g.spendID)
+	g.pickOK(t, g.a, 1)
+	g.pickOK(t, g.b, 0)
 	require.Equal(t, true, g.h.openSpendPayload(t, g.s)["commit_ready"])
 }
 
@@ -73,16 +72,19 @@ func (g *gateRound) tokens(t *testing.T, idx int) int16 {
 	return n
 }
 
-func (g *gateRound) adjustments(t *testing.T) []dbgen.ShakeUpCostAdjustment {
+// picks lists every stored pick of the spend, in the order they were made.
+func (g *gateRound) picks(t *testing.T) []dbgen.ShakeUpPick {
 	t.Helper()
-	rows, err := g.h.q.ListAdjustmentsForSpend(context.Background(), g.spendID)
+	rows, err := g.h.q.ListPicksForSpend(context.Background(), g.spendID)
 	require.NoError(t, err)
 	return rows
 }
 
-func (g *gateRound) passedIDs(t *testing.T) []int64 {
+func (g *gateRound) pickedIDs(t *testing.T, round int16) []int64 {
 	t.Helper()
-	rows, err := g.h.q.ListPassesForSpend(context.Background(), g.spendID)
+	rows, err := g.h.q.ListPicksForRound(context.Background(), dbgen.ListPicksForRoundParams{
+		SpendID: g.spendID, Round: round,
+	})
 	require.NoError(t, err)
 	out := make([]int64, len(rows))
 	for i, p := range rows {
@@ -91,18 +93,24 @@ func (g *gateRound) passedIDs(t *testing.T) []int64 {
 	return out
 }
 
+func (g *gateRound) spend(t *testing.T) dbgen.ShakeUpSpend {
+	t.Helper()
+	sp, err := g.h.q.GetShakeUpSpend(context.Background(), g.spendID)
+	require.NoError(t, err)
+	return sp
+}
+
+func (g *gateRound) resolvedRounds(t *testing.T) []dbgen.ShakeUpRound {
+	t.Helper()
+	rows, err := g.h.q.ListRoundsForSpend(context.Background(), g.spendID)
+	require.NoError(t, err)
+	return rows
+}
+
 // postsWith counts the log posts of one system code in the game.
 func (g *gateRound) postsWith(t *testing.T, code string) int {
 	t.Helper()
-	posts, err := g.h.q.ListGamePosts(context.Background(), g.h.gameID())
-	require.NoError(t, err)
-	n := 0
-	for _, p := range posts {
-		if p.SystemCode != nil && *p.SystemCode == code {
-			n++
-		}
-	}
-	return n
+	return len(postsWithCode(t, g.h.q, g.h.gameID(), code))
 }
 
 func (g *gateRound) waitees(t *testing.T) []int64 {
@@ -119,7 +127,7 @@ func (g *gateRound) id(idx int) int64 { return g.h.seeded.Players[idx].ID }
 
 // postShakeUp is h.do without the board guard (see postConcurrently: the guard blames a
 // request for another request's writes). What a refused request must not do is checked by
-// the tests instead: tokens, adjustments, passes and log posts are unchanged.
+// the tests instead: tokens, picks, rounds and log posts are unchanged.
 func (g *gateRound) postShakeUp(idx int, path string, body any) func() (int, map[string]any) {
 	return func() (int, map[string]any) {
 		buf, err := json.Marshal(body)
@@ -139,43 +147,45 @@ func (g *gateRound) postShakeUp(idx int, path string, body any) func() (int, map
 	}
 }
 
-func (g *gateRound) adjustCall(idx, delta int) func() (int, map[string]any) {
-	return g.postShakeUp(idx, "adjust", map[string]any{"spend_id": g.spendID, "adjustment": delta})
+func (g *gateRound) pickCall(idx int, round int16, move int) func() (int, map[string]any) {
+	return g.postShakeUp(idx, "pick", map[string]any{"spend_id": g.spendID, "round": round, "move": move})
 }
 
-func (g *gateRound) passCall(idx int) func() (int, map[string]any) {
-	return g.postShakeUp(idx, "pass", map[string]any{"spend_id": g.spendID})
+func (g *gateRound) withdrawCall(idx int, round int16) func() (int, map[string]any) {
+	return g.postShakeUp(idx, "withdraw", map[string]any{"spend_id": g.spendID, "round": round})
 }
 
 func (g *gateRound) commitCall(idx int, intent string) func() (int, map[string]any) {
 	return g.postShakeUp(idx, "commit", map[string]any{"spend_id": g.spendID, "intent": intent})
 }
 
-// ── Sequential: the gate closes the cost ─────────────────────────────────────
+// ── Sequential: the closed window fixes the cost ─────────────────────────────
 
-// Once both reactors have passed, an adjust (up or down) and a pass (a repeat of one
-// already made included) are each a 409 that changes nothing; the table then waits on the
-// spender alone, who pays the cost as it was fixed.
-func TestShakeUpGateClosed_AdjustAndPassAreRefused(t *testing.T) {
+// Once the last round has resolved and opened no other, a pick and a withdraw (of a pick that
+// resolved with the round included) are each a 409 that changes nothing; the table then waits
+// on the spender alone, who pays the cost as it was fixed.
+func TestShakeUpGateClosed_PickAndWithdrawAreRefused(t *testing.T) {
 	g := newGateRound(t)
 	h := g.h
-	require.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.waitees(t), "gate open: the reactors")
+	require.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.waitees(t), "window open: the reactors")
 
 	g.closeOnRaisedCost(t)
-	require.Equal(t, []int64{g.id(g.s)}, g.waitees(t), "gate closed: only the spender is left")
+	require.Equal(t, []int64{g.id(g.s)}, g.waitees(t), "window closed: only the spender is left")
 
 	tokensBefore := [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}
-	adjBefore, passedBefore := len(g.adjustments(t)), g.passedIDs(t)
-	postsBefore := g.postsWith(t, "shake_up.adjusted") + g.postsWith(t, "shake_up.passed")
+	picksBefore, roundsBefore := len(g.picks(t)), len(g.resolvedRounds(t))
+	postsBefore := g.postsWith(t, "shake_up.round")
+	round := g.spend(t).Round
 
 	for _, c := range []struct {
 		name string
 		do   func() (int, map[string]any)
 	}{
-		{"raise by a token-holder", func() (int, map[string]any) { return h.adjust(t, g.b, g.spendID, 1) }},
-		{"lower by the one who raised", func() (int, map[string]any) { return h.adjust(t, g.a, g.spendID, -1) }},
-		{"repeat pass", g.passCall(g.a)},
-		{"first-time pass by a token-holder who never reacted", g.passCall(g.b)},
+		{"raise by a token-holder who picked", g.pickCall(g.a, round, 1)},
+		{"lower by one who has not", g.pickCall(g.b, round, -1)},
+		{"let it stand, a repeat", g.pickCall(g.b, round, 0)},
+		{"withdraw the pick the round resolved with", g.withdrawCall(g.a, round)},
+		{"withdraw by another who picked", g.withdrawCall(g.b, round)},
 	} {
 		status, body := c.do()
 		assert.Equal(t, http.StatusConflict, status, "%s: %v", c.name, body)
@@ -183,22 +193,21 @@ func TestShakeUpGateClosed_AdjustAndPassAreRefused(t *testing.T) {
 	}
 
 	assert.Equal(t, tokensBefore, [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}, "a refusal burns nothing")
-	assert.Len(t, g.adjustments(t), adjBefore)
-	assert.ElementsMatch(t, passedBefore, g.passedIDs(t))
-	assert.Equal(t, postsBefore, g.postsWith(t, "shake_up.adjusted")+g.postsWith(t, "shake_up.passed"),
-		"a refusal posts nothing")
+	assert.Len(t, g.picks(t), picksBefore)
+	assert.Len(t, g.resolvedRounds(t), roundsBefore)
+	assert.Equal(t, postsBefore, g.postsWith(t, "shake_up.round"), "a refusal posts nothing")
 
 	status, body := h.commitWithIntent(t, g.s, g.spendID, "pay")
 	require.Equal(t, http.StatusOK, status, body)
-	assert.EqualValues(t, 2, asInt64(t, body["final_cost"]), "the cost stayed where the gate closed it")
+	assert.EqualValues(t, 2, asInt64(t, body["final_cost"]), "the cost stayed where the window closed it")
 }
 
 // An unraised spend closes the same way: the spender's auto-completing commit is the only
 // move left.
 func TestShakeUpGateClosed_UnraisedCostIsFixedToo(t *testing.T) {
 	g := newGateRound(t)
-	g.h.pass(t, g.a, g.spendID)
-	g.h.pass(t, g.b, g.spendID)
+	g.pickOK(t, g.a, 0)
+	g.pickOK(t, g.b, 0)
 
 	status, body := g.h.adjust(t, g.a, g.spendID, 1)
 	assert.Equal(t, http.StatusConflict, status, body)
@@ -207,195 +216,160 @@ func TestShakeUpGateClosed_UnraisedCostIsFixedToo(t *testing.T) {
 	assert.EqualValues(t, 1, asInt64(t, body["final_cost"]))
 }
 
-// While the gate is open, a reactor who has passed may still change their mind: the
-// adjustment reopens everyone's window (ruling 5), and the gate stays open until the last
-// of them passes again.
-func TestShakeUpGateOpen_APasserMayStillAdjust(t *testing.T) {
+// A round that opens another leaves the window open: the next round asks everyone again, and
+// the old round's pick is no longer one a client can withdraw or repeat (it is a 409 saying the
+// round has resolved, and creates no pick in the new round).
+func TestShakeUpGateOpen_AfterASecondRoundOpensTheOldRoundIsGone(t *testing.T) {
 	g := newGateRound(t)
-	g.h.pass(t, g.a, g.spendID)
-	g.adjustOK(t, g.a, 1)
-	assert.Empty(t, g.passedIDs(t))
-	g.h.pass(t, g.a, g.spendID)
-	g.adjustOK(t, g.b, 1) // b has not passed, so the gate is still open
-	assert.Len(t, g.adjustments(t), 2)
+	g.pickOK(t, g.a, 2)
+	resp := g.pickOK(t, g.b, -2) // a raise met by a counteract: both spent
+	require.Equal(t, true, resp["next_round"])
+	require.EqualValues(t, 2, g.spend(t).Round)
+	require.Equal(t, false, g.h.openSpendPayload(t, g.s)["commit_ready"], "a second round is open")
+	require.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.waitees(t), "everyone is asked again")
+
+	picksBefore := len(g.picks(t))
+	// A stale tab's double tap of round 1's pick, and its undo.
+	for name, do := range map[string]func() (int, map[string]any){
+		"a repeat of round 1's pick": g.pickCall(g.a, 1, 2),
+		"a withdraw of round 1's":    g.withdrawCall(g.a, 1),
+	} {
+		status, body := do()
+		assert.Equal(t, http.StatusConflict, status, "%s: %v", name, body)
+		assert.Contains(t, fmt.Sprint(body["error"]), "already resolved", name)
+	}
+	assert.Len(t, g.picks(t), picksBefore, "nothing was taken for round 2")
 }
 
 // ── At once ──────────────────────────────────────────────────────────────────
 
-// a (who has passed) adjusts while b makes the last pass. Either order is allowed, but the
-// table must end in the state that order gives: b's pass first closes the gate, so the
-// adjust is a 409 and nothing changed; the adjust first reopens it, so b's pass lands on an
-// open gate and a's pass stays cleared. A pass that lands first with the adjust still
-// accepted afterwards would leave no pass at all and a cost that moved after the gate
-// closed.
-func TestShakeUpGateClosed_AdjustAndLastPassTogether(t *testing.T) {
+// Two picks racing for the last slot: a raise and a counteract that answers it, both made as
+// the other reactor's. Whichever is last resolves the round, and the round resolves once, with
+// one log line, one charge each, and the second round open. Without the lock on the spend each
+// transaction reads the other's pick as missing, and nobody resolves the round: both picks sit
+// there, nobody is pending, and the window is neither open nor resolved.
+func TestShakeUpRound_TwoPicksForTheLastSlotResolveItOnce(t *testing.T) {
 	for round := range raceRounds {
 		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
 			g := newGateRound(t)
-			g.h.pass(t, g.a, g.spendID)
+			watcher := connectGameWS(t, g.h.router, g.h.gameID(), g.h.tokens[g.s])
+			sendShakeUpMarker(g.h)
+			watcher.typesUntilMarker(t)
 
-			res := fireTogether(g.adjustCall(g.a, 1), g.passCall(g.b))
-			adj, pass := res[0], res[1]
-			require.Equal(t, http.StatusOK, pass.code, "b's pass is accepted in either order: %v", pass.body)
+			res := fireTogether(g.pickCall(g.a, 1, 1), g.pickCall(g.b, 1, -1))
+			sendShakeUpMarker(g.h)
+			require.Equal(t, http.StatusOK, res[0].code, res[0].body)
+			require.Equal(t, http.StatusOK, res[1].code, res[1].body)
 
-			switch adj.code {
-			case http.StatusConflict:
-				assert.Contains(t, fmt.Sprint(adj.body["error"]), "cost is fixed")
-				assert.Empty(t, g.adjustments(t), "the refused adjust changed nothing")
-				assert.EqualValues(t, 5, g.tokens(t, g.a), "and burned nothing")
-				assert.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.passedIDs(t))
-				assert.Equal(t, []int64{g.id(g.s)}, g.waitees(t), "the gate is closed")
-				assert.Zero(t, g.postsWith(t, "shake_up.adjusted"))
-			case http.StatusOK:
-				assert.Len(t, g.adjustments(t), 1)
-				assert.EqualValues(t, 4, g.tokens(t, g.a))
-				assert.Equal(t, []int64{g.id(g.b)}, g.passedIDs(t),
-					"the adjust landed on an open gate, so it cleared a's pass and b's came after")
-				assert.Equal(t, []int64{g.id(g.a)}, g.waitees(t), "the gate is open on a")
-			default:
-				require.Failf(t, "adjust", "unexpected status %d: %v", adj.code, adj.body)
+			resolvedBy := 0
+			for _, r := range res {
+				if r.body["resolved"] == true {
+					resolvedBy++
+				}
 			}
+			assert.Equal(t, 1, resolvedBy, "exactly one of the two picks was the last in: %v", res)
+			assert.Equal(t, 1, g.postsWith(t, "shake_up.round"), "one log line")
+			assert.Len(t, g.resolvedRounds(t), 1)
+			assert.EqualValues(t, 4, g.tokens(t, g.a), "one charge: the raise")
+			assert.EqualValues(t, 4, g.tokens(t, g.b), "one charge: the counteract that answered it")
+			assert.EqualValues(t, 2, g.spend(t).Round, "tokens were spent on both sides: a second round is open")
+			assert.EqualValues(t, 0, g.spend(t).Extra)
+			assert.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.waitees(t))
+
+			types := watcher.typesUntilMarker(t)
+			assert.Equal(t, 1, countOf(types, model.EventShakeUpRoundResolved), "one round_resolved event: %v", types)
 		})
 	}
 }
 
-// A late adjust and the spender's Pay land together on a closed gate. The spender wins
-// every time: the cost was fixed before either request. The adjust is a 409 that changed
-// nothing and told the table nothing.
-func TestShakeUpGateClosed_LateAdjustAndPayTogether(t *testing.T) {
+// A withdraw racing the last pick. a has picked; b's pick would be the last. If the withdraw
+// goes first, the pick is not the last and nothing resolves; if the pick goes first the round
+// resolves and the withdraw is a 409. Either way the table ends in one consistent state, never
+// a round resolved with a pick that was then taken back.
+func TestShakeUpRound_WithdrawAndLastPickTogether(t *testing.T) {
+	sawWithdrawFirst, sawPickFirst := false, false
+	for round := range raceRounds {
+		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
+			g := newGateRound(t)
+			g.pickOK(t, g.a, 1)
+
+			res := fireTogether(g.withdrawCall(g.a, 1), g.pickCall(g.b, 1, 0))
+			withdraw, pick := res[0], res[1]
+			require.Equal(t, http.StatusOK, pick.code, "b's pick is accepted either way: %v", pick.body)
+
+			switch withdraw.code {
+			case http.StatusOK:
+				sawWithdrawFirst = true
+				assert.Equal(t, []int64{g.id(g.b)}, g.pickedIDs(t, 1), "only b's pick is left")
+				assert.Empty(t, g.resolvedRounds(t), "b was not the last pick in")
+				assert.Zero(t, g.postsWith(t, "shake_up.round"))
+				assert.EqualValues(t, 5, g.tokens(t, g.a), "a's withdrawn raise burned nothing")
+				assert.Equal(t, []int64{g.id(g.a)}, g.waitees(t), "a is back in the who-line")
+				assert.Equal(t, false, pick.body["resolved"])
+			case http.StatusConflict:
+				sawPickFirst = true
+				assert.Contains(t, fmt.Sprint(withdraw.body["error"]), "cost is fixed",
+					"b's pick resolved the round and closed the window first")
+				assert.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, g.pickedIDs(t, 1), "a's pick stands")
+				assert.Len(t, g.resolvedRounds(t), 1)
+				assert.Equal(t, 1, g.postsWith(t, "shake_up.round"))
+				assert.EqualValues(t, 4, g.tokens(t, g.a), "a's raise took effect and was charged once")
+				assert.Equal(t, []int64{g.id(g.s)}, g.waitees(t))
+				assert.Equal(t, true, pick.body["resolved"])
+			default:
+				require.Failf(t, "withdraw", "unexpected status %d: %v", withdraw.code, withdraw.body)
+			}
+		})
+	}
+	t.Logf("withdraw first in some rounds: %v; the pick first in some: %v", sawWithdrawFirst, sawPickFirst)
+}
+
+// A late pick and the spender's Pay land together on a closed window. The spender wins every
+// time: the cost was fixed before either request. The pick is a 409 that changed nothing and
+// told the table nothing.
+func TestShakeUpGateClosed_LatePickAndPayTogether(t *testing.T) {
 	for round := range raceRounds {
 		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
 			g := newGateRound(t)
 			g.closeOnRaisedCost(t)
-			watcher := connectShakeUpWS(t, g.h, g.b)
+			watcher := connectGameWS(t, g.h.router, g.h.gameID(), g.h.tokens[g.b])
 			sendShakeUpMarker(g.h)
 			watcher.typesUntilMarker(t)
-			adjustedPosts := g.postsWith(t, "shake_up.adjusted")
+			roundPosts := g.postsWith(t, "shake_up.round")
+			rnd := g.spend(t).Round
 
-			res := fireTogether(g.adjustCall(g.b, 1), g.commitCall(g.s, "pay"))
-			adj, pay := res[0], res[1]
+			res := fireTogether(g.pickCall(g.b, rnd, 1), g.commitCall(g.s, "pay"))
+			late, pay := res[0], res[1]
 			sendShakeUpMarker(g.h)
 
-			assert.Equal(t, http.StatusConflict, adj.code, "the late adjust: %v", adj.body)
+			assert.Equal(t, http.StatusConflict, late.code, "the late pick: %v", late.body)
 			require.Equal(t, http.StatusOK, pay.code, "the spender's pay: %v", pay.body)
 			assert.EqualValues(t, 2, asInt64(t, pay.body["final_cost"]))
-			assert.Len(t, g.adjustments(t), 1, "the late adjust recorded nothing")
-			assert.EqualValues(t, 5, g.tokens(t, g.b), "and burned nothing")
+			assert.EqualValues(t, 5, g.tokens(t, g.b), "the late pick burned nothing")
 			assert.EqualValues(t, 3, g.tokens(t, g.s), "the spender paid the cost as fixed: 5 − base − 1 extra")
-			assert.Equal(t, adjustedPosts, g.postsWith(t, "shake_up.adjusted"), "and posted nothing")
-			assert.NotContains(t, watcher.typesUntilMarker(t), model.EventShakeUpAdjusted,
-				"and announced nothing to the table")
+			assert.Equal(t, roundPosts, g.postsWith(t, "shake_up.round"), "and posted nothing")
+			types := watcher.typesUntilMarker(t)
+			assert.NotContains(t, types, model.EventShakeUpPicked, "and announced nothing to the table")
+			assert.NotContains(t, types, model.EventShakeUpRoundResolved)
 		})
 	}
 }
 
-// Two raises at once on an open gate both land: each burns its own token and clears the
-// passes, and neither is lost.
-func TestShakeUpGateOpen_TwoRaisesTogether(t *testing.T) {
+// One reactor picks twice at once: one lands, the other is a 409, and one pick is stored.
+func TestShakeUpRound_OnePlayerPicksTwiceTogether(t *testing.T) {
 	for round := range raceRounds {
 		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
 			g := newGateRound(t)
-			res := fireTogether(g.adjustCall(g.a, 1), g.adjustCall(g.b, 1))
-			require.Equal(t, http.StatusOK, res[0].code, res[0].body)
-			require.Equal(t, http.StatusOK, res[1].code, res[1].body)
-			assert.Len(t, g.adjustments(t), 2)
-			assert.EqualValues(t, 4, g.tokens(t, g.a))
-			assert.EqualValues(t, 4, g.tokens(t, g.b))
-			assert.Empty(t, g.passedIDs(t))
-		})
-	}
-}
-
-// Two lowers at once with the cost at 2: only one fits above the floor of 1. Both used to
-// read the cost as 2, and the cost fell to 0.
-func TestShakeUpGateOpen_TwoLowersTogetherRespectTheFloor(t *testing.T) {
-	for round := range raceRounds {
-		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
-			g := newGateRound(t)
-			g.adjustOK(t, g.a, 1) // cost 2
-			res := fireTogether(g.adjustCall(g.a, -1), g.adjustCall(g.b, -1))
-
-			ok := 0
-			for _, r := range res {
-				switch r.code {
-				case http.StatusOK:
-					ok++
-				case http.StatusConflict:
-					assert.Contains(t, fmt.Sprint(r.body["error"]), "below 1")
-				default:
-					require.Failf(t, "lower", "unexpected status %d: %v", r.code, r.body)
-				}
-			}
-			assert.Equal(t, 1, ok, "exactly one lower fits: %v", res)
-			total := 0
-			for _, a := range g.adjustments(t) {
-				total += int(a.Adjustment)
-			}
-			assert.Equal(t, 0, total, "the net adjustment is 0, so the cost sits at the floor of 1, not below")
-			burned := 10 - int(g.tokens(t, g.a)) - int(g.tokens(t, g.b))
-			assert.Equal(t, 2, burned, "the raise and the one lower that landed; the refused one burned nothing")
-		})
-	}
-}
-
-// One reactor with a single token adjusts twice at once: one lands, the other is a 409,
-// and the pool ends at 0, never below.
-func TestShakeUpGateOpen_OneTokenAdjustedTwiceTogether(t *testing.T) {
-	for round := range raceRounds {
-		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) {
-			g := newGateRound(t)
-			ctx := context.Background()
-			require.NoError(t, g.h.q.ZeroShakeUpTokens(ctx, g.h.gameID()))
-			for _, idx := range []int{g.s, g.b} {
-				_, err := g.h.q.AddShakeUpTokens(ctx, dbgen.AddShakeUpTokensParams{ID: g.id(idx), ShakeUpTokens: 5})
-				require.NoError(t, err)
-			}
-			_, err := g.h.q.AddShakeUpTokens(ctx, dbgen.AddShakeUpTokensParams{ID: g.id(g.a), ShakeUpTokens: 1})
-			require.NoError(t, err)
-
-			res := fireTogether(g.adjustCall(g.a, 1), g.adjustCall(g.a, 1))
+			res := fireTogether(g.pickCall(g.a, 1, 1), g.pickCall(g.a, 1, 2))
 			codes := []int{res[0].code, res[1].code}
 			assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, codes, "%v", res)
-			assert.EqualValues(t, 0, g.tokens(t, g.a))
-			assert.Len(t, g.adjustments(t), 1)
+			assert.Equal(t, []int64{g.id(g.a)}, g.pickedIDs(t, 1), "one pick stored")
+			assert.EqualValues(t, 5, g.tokens(t, g.a), "nothing is spent until the round resolves")
 		})
 	}
 }
 
 // ── A watcher's socket ───────────────────────────────────────────────────────
-
-// connectShakeUpWS is connectTableWS for the shake-up harness.
-func connectShakeUpWS(t *testing.T, h *shakeUpSpendHarness, playerIdx int) *wsClient {
-	t.Helper()
-	srv := httptest.NewServer(h.router)
-	ctx, cancel := context.WithCancel(context.Background())
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+
-		fmt.Sprintf("/api/tables/%d/ws", h.gameID()), &websocket.DialOptions{
-		HTTPHeader: http.Header{"Cookie": []string{"player_token=" + h.tokens[playerIdx]}},
-	})
-	require.NoError(t, err)
-	out := make(chan model.WSMessage, 256)
-	go func() {
-		defer close(out)
-		for {
-			_, b, err := conn.Read(ctx)
-			if err != nil {
-				return
-			}
-			var m model.WSMessage
-			if json.Unmarshal(b, &m) != nil || m.Type == model.EventHeartbeat || strings.HasPrefix(m.Type, "presence") {
-				continue
-			}
-			out <- m
-		}
-	}()
-	t.Cleanup(func() {
-		cancel()
-		_ = conn.CloseNow()
-		srv.Close()
-	})
-	return &wsClient{frames: out}
-}
 
 func sendShakeUpMarker(h *shakeUpSpendHarness) {
 	h.manager.GetOrCreate(h.gameID()).BroadcastEvent(markerEvent, nil)

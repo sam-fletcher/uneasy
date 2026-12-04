@@ -1133,28 +1133,6 @@ func EmitShakeUpAnnounced(
 		map[string]any{"spend_id": spend.ID, "player_id": spend.PlayerID, "option_key": spend.OptionKey})
 }
 
-// EmitShakeUpPassed writes the Minor post for a reactor letting an open spend
-// stand (ruling 5: adjust or pass clears the commit gate). Minor, like the
-// plan specified: a pass changes no cost and no board, but it is the table's
-// answer to "why did the spender get to commit?", and the log should show who
-// had weighed in.
-func EmitShakeUpPassed(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	gameID int64,
-	spend dbgen.ShakeUpSpend,
-	passerID int64,
-) {
-	passer := playerDisplayName(ctx, q, passerID)
-	spender := playerDisplayName(ctx, q, spend.PlayerID)
-	EmitSystemPost(ctx, q, manager, gameID, "shake_up.passed",
-		model.SeverityMinor,
-		fmt.Sprintf("%s lets %s's spend stand", passer, spender),
-		nil, nil, nil,
-		map[string]any{"spend_id": spend.ID, "player_id": passerID})
-}
-
 // EmitShakeUpBegan writes the Default post for the Shake-Up's opening act:
 // before the first roll every player refreshes whatever they leveraged over the
 // thirteen rows (SHAKEUP_RULES.md). refreshed is the set of assets that were
@@ -1229,33 +1207,116 @@ func EmitFocusPassed(
 		logRow(game), nil, nil, data)
 }
 
-// EmitShakeUpAdjusted writes the Default post for a cost-adjustment bid against
-// an open spend.
+// shakeUpPickPhrase words one revealed pick for the round's log line: "raises by 2",
+// "lowers by 1 and counteracts up to 1 raise", "lets it stand".
+func shakeUpPickPhrase(p model.ShakeUpPickView) string {
+	var parts []string
+	if p.Raise > 0 {
+		parts = append(parts, fmt.Sprintf("raises by %d", p.Raise))
+	}
+	if p.Lower > 0 {
+		parts = append(parts, fmt.Sprintf("lowers by %d", p.Lower))
+	}
+	if p.Counter > 0 {
+		against := "raise"
+		if p.CounterAgainst == "lowers" {
+			against = "lower"
+		}
+		if p.Counter > 1 {
+			against += "s"
+		}
+		parts = append(parts, fmt.Sprintf("counteracts up to %d %s", p.Counter, against))
+	}
+	if len(parts) == 0 {
+		return "lets it stand"
+	}
+	return strings.Join(parts, " and ")
+}
+
+// EmitShakeUpRound writes the Default post for a resolved reaction round: every pick, revealed
+// together, and where the cost now stands. One line per round (owner, 2026-12-03, DECISIONS
+// "Reacting to a Shake-Up spend"). "Round N:" appears only once a second round opens, so the
+// word is absent from a spend that closes after one (nextRound false and round 1). A token
+// that took no effect is explained only when that happens ("never spent", not a refund: the
+// pick spent only what took effect), so a round where every offer was spent says nothing about
+// it.
 //
-// Default, not the Minor tier it launched with (adr/CHAT_OVERHAUL_PLAN.md
-// Phase 6): under ADR-008's pay-or-abandon ruling an adjustment is the *cause*
-// of the outcome, so hiding it behind "hide bookkeeping" leaves the log reading
-// "alice announces X for 1 token" → "alice abandons X" with the reason
-// invisible. Same criterion that promoted roll.commit — one player doing an
-// adversarial thing to another is narrative, not churn. Volume stays bounded by
-// the rules: ±1 only, the adjuster spends a real token per bid, the spender
-// cannot adjust their own spend, and the running cost has a hard floor of 1.
-func EmitShakeUpAdjusted(
+// Default, not Minor: the round is the cause of the outcome ("alice abandons X" after a raise
+// would read with the reason invisible), and each round has burned tokens on both sides before
+// another opens, so the volume is bounded by the rules. The row anchor is nil, as for every
+// Shake-Up post.
+func EmitShakeUpRound(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID int64,
 	spend dbgen.ShakeUpSpend,
-	adjusterID int64,
-	adjustment int16,
+	round model.ShakeUpRoundView,
+	nextRound bool,
 ) {
-	adjuster := playerDisplayName(ctx, q, adjusterID)
 	spender := playerDisplayName(ctx, q, spend.PlayerID)
-	EmitSystemPost(ctx, q, manager, gameID, "shake_up.adjusted",
-		model.SeverityDefault,
-		fmt.Sprintf("%s adjusts %s's cost %+d", adjuster, spender, adjustment),
+	picks := make([]string, 0, len(round.Picks))
+	var unspent []string
+	data := make([]map[string]any, 0, len(round.Picks))
+	for _, p := range round.Picks {
+		name := playerDisplayName(ctx, q, p.PlayerID)
+		picks = append(picks, name+" "+shakeUpPickPhrase(p))
+		if p.Spent != nil && p.Kept > 0 {
+			offered := *p.Spent + p.Kept
+			if *p.Spent == 0 {
+				unspent = append(
+					unspent,
+					fmt.Sprintf("%s offered %d; none took effect, so %s", name, offered, neverSpent(name, p.Kept)),
+				)
+			} else {
+				// The share that took effect is split evenly across the offers, so which of
+				// the tokens counted is not something to name: say the share and what was left.
+				unspent = append(
+					unspent,
+					fmt.Sprintf(
+						"%s offered %d; what took effect was shared evenly, so %s",
+						name,
+						offered,
+						neverSpent(name, p.Kept),
+					),
+				)
+			}
+		}
+		spent := int16(0)
+		if p.Spent != nil {
+			spent = *p.Spent
+		}
+		data = append(data, map[string]any{"player_id": p.PlayerID, "move": p.Move, "spent": spent})
+	}
+	// A round resolves only when its last pick is in, so it always has at least one pick.
+	body := "Reactions to " + spender + "'s spend are revealed: " + strings.Join(picks, "; ") + "."
+	if round.Round > 1 || nextRound {
+		body = fmt.Sprintf("Round %d: ", round.Round) + body
+	}
+	cost := int(spend.BaseCost) + int(round.EndExtra)
+	tokens := "tokens"
+	if cost == 1 {
+		tokens = "token"
+	}
+	if round.EndExtra == round.StartExtra {
+		body += fmt.Sprintf(" The cost stays at %d %s.", cost, tokens)
+	} else {
+		body += fmt.Sprintf(" The cost is now %d %s.", cost, tokens)
+	}
+	if len(unspent) > 0 {
+		body += " " + strings.Join(unspent, "; ") + "."
+	}
+	if nextRound {
+		body += " Tokens were spent on both sides, so another round begins."
+	}
+	EmitSystemPost(ctx, q, manager, gameID, "shake_up.round",
+		model.SeverityDefault, body,
 		nil, nil, nil,
-		map[string]any{"spend_id": spend.ID, "adjuster_id": adjusterID, "adjustment": adjustment})
+		map[string]any{
+			"spend_id": spend.ID, "round": round.Round,
+			"start_extra": round.StartExtra, "end_extra": round.EndExtra,
+			"next_round": nextRound, "picks": data,
+		})
 }
 
 // EmitShakeUpCommitted writes the Important outcome post for a committed spend.
@@ -1321,4 +1382,13 @@ func EmitShakeUpAbandoned(
 			"final_cost": finalCost,
 			"forced":     forced,
 		})
+}
+
+// neverSpent words the tokens a Shake-Up pick offered that took no effect, named by whose they
+// were: "1 of bob's was never spent".
+func neverSpent(name string, n int16) string {
+	if n == 1 {
+		return fmt.Sprintf("1 of %s's was never spent", name)
+	}
+	return fmt.Sprintf("%d of %s's were never spent", n, name)
 }

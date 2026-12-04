@@ -36,6 +36,12 @@ export interface AllowedConsoleError {
 
 export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
+		spec: 'shake_up.spec.ts',
+		test: 'a tab still on round 1',
+		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/shake-up\/pick$/,
+		reason: 'The spec freezes a tab on round 1 and taps its pick after round 2 opened, to check the server refuses it and the screen moves on.',
+	},
+	{
 		spec: 'chat.spec.ts',
 		test: 'a failed send restores the text',
 		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/posts$/,

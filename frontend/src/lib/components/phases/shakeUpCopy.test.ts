@@ -2,8 +2,9 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import ShakeUpView from './ShakeUpView.svelte';
 import type {
-	Asset, DiceRoll, Game, Player, Ranking, RollParticipant, ShakeUpSnapshot, ShakeUpSpend,
+	Asset, DiceRoll, Game, Player, Ranking, RollParticipant, ShakeUpPickView, ShakeUpRoundView, ShakeUpSnapshot, ShakeUpSpend,
 } from '$lib/api';
+import { linesIn, pipRowsIn } from '$lib/components/shared/lineTestKit';
 
 // Round 16: every player sees one screen. In the Shake-Up the player the game waits on sees their
 // own live screen, and everyone else sees a copy of the FIRST waiting player's, drawn AS them (their
@@ -61,21 +62,41 @@ const spendBy = (player_id: number, target: number | null = 12): ShakeUpSpend =>
 	}) as ShakeUpSpend;
 
 type Tokens = Record<number, number>;
-const tokensRows = (t: Tokens) => PLAYERS.map((p) => ({ id: p.id, shake_up_tokens: t[p.id] ?? 0 }));
+/** `act` is what each player rolled for the act; left out, it is what they hold now (nothing spent yet). */
+const tokensRows = (t: Tokens, act: Tokens = t) => PLAYERS.map((p) => ({ id: p.id, shake_up_tokens: t[p.id] ?? 0, act_tokens: Math.max(act[p.id] ?? 0, t[p.id] ?? 0) }));
 
-function announceStep(actor: number, t: Tokens): ShakeUpSnapshot {
-	return { phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(t), options: OPTIONS as never, current_actor: actor };
+function announceStep(actor: number, t: Tokens, act?: Tokens): ShakeUpSnapshot {
+	return { phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(t, act), options: OPTIONS as never, current_actor: actor };
 }
+const pickOf = (player_id: number, move: number, start = 0, spent: number | null = null, cant = 3): ShakeUpPickView => {
+	const raise = move > 0 ? Math.min(move, cant - start) : 0;
+	const lower = move < 0 ? Math.min(-move, start) : 0;
+	const counter = Math.abs(move) - raise - lower;
+	return {
+		player_id, move, raise, lower, counter,
+		counter_against: counter === 0 ? '' : move > 0 ? 'lowers' : 'raises', spent, kept: 0,
+	};
+};
+
+/** A spend with the reaction window open (anyone in `pending`) or closed (nobody). `rounds` are the
+ *  finished ones; `passed` have picked in the open round (ids only, as the server sends them);
+ *  `myPick` is the viewer's own, which only they are ever sent. */
 function spendStep(o: {
-	spender: number; t: Tokens; pending?: number[]; raised?: number[]; passed?: number[];
+	spender: number; t: Tokens; pending?: number[]; passed?: number[]; extra?: number; round?: number;
+	rounds?: ShakeUpRoundView[]; myPick?: ShakeUpPickView | null; cant?: number; act?: Tokens;
 }): ShakeUpSnapshot {
 	const pending = o.pending ?? [];
 	return {
-		phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(o.t), options: OPTIONS as never,
+		phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 2, tokens: tokensRows(o.t, o.act), options: OPTIONS as never,
 		open_spend: {
 			spend: spendBy(o.spender),
-			adjustments: (o.raised ?? []).map((pid, i) => ({ id: i + 1, spend_id: 50, player_id: pid, adjustment: 1, created_at: '' })),
-			passes: (o.passed ?? []).map((pid, i) => ({ id: i + 1, spend_id: 50, player_id: pid, created_at: '' })),
+			round: o.round ?? 1,
+			round_open: pending.length > 0,
+			extra: o.extra ?? 0,
+			cant_afford: o.cant ?? (o.t[o.spender] ?? 0) + 1,
+			rounds: o.rounds ?? [],
+			picked_ids: o.passed ?? [],
+			my_pick: o.myPick ?? null,
 			pending_reactor_ids: pending,
 			commit_ready: pending.length === 0,
 		},
@@ -114,15 +135,19 @@ function openStep(html: string): string {
 	return html.slice(html.indexOf('<div data-watching='));
 }
 
-/** What a copy may differ in, taken out of both sides: the switch itself, native `disabled` and the
- *  markers copyGuard sets, the ids Svelte numbers per render, and comments. */
+/** What a copy may differ in, taken out of both sides: the switch itself, the cost line's `grey` and its
+ *  spender's pips' colour (grey with the screen), the pip rows (the screen player's own row is dotted on a copy,
+ *  pinned by its own tests), native `disabled` and the markers copyGuard sets, the ids Svelte numbers per render, and comments. */
 function normalise(html: string): string {
 	return html
 		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<ul class="pip-rows[^"]*">[\s\S]*?<\/ul>/g, '')
+		.replace(/--pip: ?[^;"]*/g, '--pip:x')
 		.replace(/<div data-watching="(true|false)">/g, '<div data-watching="x">')
 		.replace(/ aria-disabled="[^"]*"/g, '')
 		.replace(/ tabindex="-?\d+"/g, '')
 		.replace(/ data-copy-inert/g, '')
+		.replace(/class="([^"]*?) grey"/g, 'class="$1"') // the cost line's own copy switch
 		.replace(/\b(id|for|aria-describedby|aria-labelledby)="[^"]*"/g, '$1=""')
 		.replace(/class="([^"]*?) *"/g, 'class="$1"')
 		.replace(/\s+/g, ' ')
@@ -153,6 +178,30 @@ describe('a spender about to announce (the game waits on the player whose turn i
 		expect(t).toContain('Announce');
 	});
 
+	it('names the cost on the announce button, for the chooser and on a copy of their screen', () => {
+		for (const viewer of [ALICE, BOB, CAROL]) {
+			expect(words(openStep(draw(snap, viewer)))).toContain('Announce: spend 1 token');
+		}
+	});
+
+	it('draws TOKENS FOR <act> as pips in place of the roster: the chooser first, every token of the act, the clock on their turn', () => {
+		// alice rolled 3 and has 2 left; dave rolled 3 and has 1; carol rolled 2 and has none.
+		const html = draw(announceStep(ALICE, { [ALICE]: 2, [BOB]: 3, [CAROL]: 0, [DAVE]: 1 }, { [ALICE]: 3, [BOB]: 3, [CAROL]: 2, [DAVE]: 3 }), BOB);
+		const t = words(openStep(html));
+		expect(t).toContain('Tokens for Esteem');
+		expect(t).not.toContain('Token pools');
+		expect(html).not.toContain('class="table-roster');
+		const rows = pipRowsIn(html);
+		expect(rows.map((r) => r.player)[0]).toBe(ALICE);
+		const byPlayer = Object.fromEntries(rows.map((r) => [r.player, r.kinds]));
+		expect(byPlayer[ALICE]).toEqual(['full', 'full', 'spent']);
+		expect(byPlayer[CAROL]).toEqual(['spent', 'spent']);
+		expect(byPlayer[DAVE]).toEqual(['full', 'spent', 'spent']);
+		// nobody has a pip going before an option is picked, and the clock is on alice alone
+		expect(rows.flatMap((r) => r.kinds)).not.toContain('going');
+		expect(html.match(/class="clock-mark/g)?.length).toBe(1);
+	});
+
 	it('says nothing of the viewer\'s own tokens or turn, and offers no reaction of their own (nothing to react to)', () => {
 		for (const viewer of [BOB, CAROL, DAVE]) {
 			const copy = draw(snap, viewer);
@@ -162,41 +211,105 @@ describe('a spender about to announce (the game waits on the player whose turn i
 	});
 });
 
-describe('the reaction window (the game waits on the reactors still to react)', () => {
-	// alice announced; bob has tokens and hasn't reacted; carol holds none; dave reacted already.
-	const snap = spendStep({ spender: ALICE, t: { [ALICE]: 1, [BOB]: 2, [CAROL]: 0, [DAVE]: 4 }, pending: [BOB], passed: [DAVE] });
+describe('the reaction window (sealed rounds: the game waits on the reactors who have not picked)', () => {
+	// alice announced (one token left after it); bob has 2 and hasn't picked; carol holds none; dave picked already.
+	const T = { [ALICE]: 1, [BOB]: 2, [CAROL]: 0, [DAVE]: 4 };
+	const snap = spendStep({ spender: ALICE, t: T, pending: [BOB], passed: [DAVE] });
 	const own = draw(snap, BOB);
 
-	it('draws the reactor\'s screen live for the reactor', () => {
+	it('draws the pending reactor\'s own screen, live, in the decided order and sections', () => {
 		expect(switchOf(own)).toBe('false');
 		const t = words(own);
+		expect(t).toContain('The choice');
 		expect(t).toContain('alice announced: Take a peer asset');
-		expect(t).toContain('Each token of yours you spend raises or lowers it by one');
-		expect(own).toContain('aria-label="Raise the cost by 1, costs you 1 token"');
+		expect(t).toContain('Tokens for Esteem');
+		expect(t).toContain('Change the cost');
+		expect(t).not.toMatch(/Token pools|The extra cost|Round|Ready/);
+		expect(t.indexOf('The choice')).toBeLessThan(t.indexOf('Tokens for Esteem'));
+		expect(t.indexOf('Tokens for Esteem')).toBeLessThan(t.indexOf('Change the cost'));
+		expect(own).toContain('data-screen="react"');
+		expect(own).toContain('Let it stand');
 		expect(own).not.toContain('data-watching="off"');
+	});
+
+	it('draws bob\'s line centred on 0, reaching his two tokens, with alice\'s pips over what she\'d pay', () => {
+		const [line] = linesIn(own);
+		expect(line).toMatchObject({ kind: 'round', centre: 0, reach: 2, lo: -2, hi: 2, land: 0, moves: [], pips: [1], cantAfford: 2 });
+		// alice holds 1 after announcing: she can pay 1, and CAN'T AFFORD is 2 (cant_afford defaults to pool + 1).
+		expect(line.label).toBe('Cost 0 extra. alice can pay up to 1.');
+	});
+
+	it('draws pips: the spender\'s in full, the viewer\'s own full, and every other reactor\'s dotted', () => {
+		const rows = Object.fromEntries(pipRowsIn(own).map((r) => [r.player, r.kinds]));
+		expect(rows[ALICE]).toEqual(['full', 'spent']);
+		expect(rows[BOB]).toEqual(['full', 'full']);
+		expect(rows[DAVE]).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
+		expect(rows[CAROL]).toEqual([]);
+		// the spender first (her choice), then the table's turn order
+		expect(pipRowsIn(own)[0].player).toBe(ALICE);
 	});
 
 	it.each([['alice, the spender', ALICE], ['carol, with no tokens', CAROL]])('draws %s a copy of the reactor\'s screen, in the reactor\'s words', (_n, viewer) => {
 		const copy = draw(snap, viewer);
 		expect(switchOf(copy)).toBe('true');
 		expect(normalise(openStep(copy))).toBe(normalise(openStep(own)));
-		// The reactor's words, not "You have no tokens left to react with" (carol's own) or a spender's Commit.
-		expect(words(openStep(copy))).toContain('Each token of yours you spend raises or lowers it by one');
-		expect(words(openStep(copy))).not.toMatch(/no tokens left to react with|Commit/);
+		expect(words(openStep(copy))).not.toMatch(/Commit|Pay |Ready/);
 		expect(copy).not.toContain('data-watching="off"');
 	});
 
-	it('draws a viewer who already reacted the copy, and their own reaction below it', () => {
-		const copy = draw(snap, DAVE);
-		expect(switchOf(copy)).toBe('true');
-		// The copy part is the reactor\'s screen as it is, with the reactor's own state (bob has not passed).
-		expect(normalise(copyPart(copy))).toBe(normalise(openStep(own)));
-		// Below it, dave's own: his sub-heading, live (its own switch, 'off'), and HIS state: he let it stand.
-		const mine = ownMove(copy);
-		expect(mine).toContain('<div data-watching="off"');
-		expect(words(mine)).toContain('Your move');
-		expect(mine).toContain('aria-label="You let it stand"');
-		expect(mine).toContain('aria-label="Raise the cost by 1, costs you 1 token"');
+	it('draws a reactor who has picked their own live screen, with the green undo button, −/+ shut and their move on the line', () => {
+		const mine = spendStep({ spender: ALICE, t: T, pending: [BOB], passed: [DAVE], myPick: pickOf(DAVE, -2) });
+		const html = draw(mine, DAVE);
+		// not a copy: nothing greys it and no guard goes over it
+		expect(switchOf(html)).toBe('false');
+		const t = words(openStep(html));
+		expect(t).toContain('Ready ✓ (tap to undo)');
+		expect(t).toContain('You picked: counteract up to 2 raises.');
+		expect(html).toMatch(/class="[^"]*\bdone-btn\b[^"]*\bactive\b/);
+		expect(html.match(/aria-label="(Decrease|Increase) the move by 1"[^>]*disabled/g)).toHaveLength(2);
+		const [line] = linesIn(openStep(html));
+		expect(line.moves).toEqual(['dashed:0..-2']);
+		// his own row: two held for the counteract, the rest still full; and he is no longer waited on
+		expect(Object.fromEntries(pipRowsIn(html).map((r) => [r.player, r.kinds]))[DAVE]).toEqual(['full', 'full', 'hold', 'hold']);
+		expect(html).not.toContain('the game is waiting on you');
+	});
+
+	it.each([['alice, the spender', ALICE], ['carol, with no tokens', CAROL]])('draws the copied reactor\'s own row dotted on %s\'s copy, like every other reactor\'s', (_n, viewer) => {
+		// bob's own screen shows his tokens as his (full, moving as he sets a move); a copy of it is drawn as
+		// bob but may not say what his tokens will do, so his row is as sealed as dave's.
+		const rows = Object.fromEntries(pipRowsIn(draw(snap, viewer)).map((r) => [r.player, r.kinds]));
+		expect(rows[BOB]).toEqual(['unknown', 'unknown']);
+		expect(rows[DAVE]).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
+		expect(rows[ALICE]).toEqual(['full', 'spent']);
+	});
+
+	it('keeps every token they rolled for the act: spent ones stay as faint pips, and a player who has run out still shows them', () => {
+		// alice rolled 3 (spent 1 on this choice and 1 on an earlier one), bob 4 (2 earlier), carol 2 (both gone), dave 4.
+		const act = { [ALICE]: 3, [BOB]: 4, [CAROL]: 2, [DAVE]: 4 };
+		const rows = Object.fromEntries(pipRowsIn(draw(spendStep({ spender: ALICE, t: T, pending: [BOB], passed: [DAVE], act }), BOB)).map((r) => [r.player, r.kinds]));
+		expect(rows[ALICE]).toEqual(['full', 'spent', 'spent']);
+		expect(rows[BOB]).toEqual(['full', 'full', 'spent', 'spent']);
+		expect(rows[CAROL]).toEqual(['spent', 'spent']);
+		expect(rows[DAVE]).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
+	});
+
+	it('says "Counteract any lowers" on the right when the round opens at CAN\'T AFFORD, where + can only counteract', () => {
+		const html = draw(spendStep({ spender: ALICE, t: T, pending: [BOB], extra: 2, cant: 2 }), BOB);
+		expect(words(openStep(html))).toContain('Counteract any lowers');
+		expect(words(openStep(draw(snap, BOB)))).not.toContain('Counteract any lowers');
+	});
+
+	it('never draws one reactor\'s open pick on anybody else\'s screen, whatever the snapshot carries', () => {
+		// dave's pick as it would sit in HIS snapshot. Everybody else's snapshot has my_pick null; but even a
+		// snapshot that leaked it must not reach a copy, which is drawn as bob and ignores `my_pick`.
+		const leaked = spendStep({ spender: ALICE, t: T, pending: [BOB], passed: [DAVE], myPick: pickOf(DAVE, -2) });
+		for (const viewer of [ALICE, CAROL]) {
+			const copy = draw(leaked, viewer);
+			expect(switchOf(copy)).toBe('true');
+			expect(normalise(openStep(copy)), `as viewer ${viewer}`).toBe(normalise(openStep(own)));
+			expect(linesIn(copy)[0].moves).toEqual([]);
+			expect(words(copy)).not.toMatch(/Ready ✓|You picked/);
+		}
 	});
 
 	it('draws the reactor\'s screen as the first pending reactor when several are pending', () => {
@@ -207,118 +320,113 @@ describe('the reaction window (the game waits on the reactors still to react)', 
 		expect(switchOf(draw(two, CAROL))).toBe('false');
 		expect(normalise(openStep(draw(two, ALICE)))).toBe(normalise(openStep(draw(two, CAROL))));
 	});
+
+	it('draws a stepper that goes as far as the reactor\'s own tokens, shut at the ends', () => {
+		const html = openStep(own);
+		expect(html).toContain('data-move="0"');
+		// bob holds 2: the line reaches 2 either side, and the counteract word reads "any raises" while the extra is 0
+		expect(words(html)).toContain('Counteract any raises');
+		expect(words(html)).toContain('Raise');
+	});
 });
 
-describe('the commit (the game waits on the spender)', () => {
+describe('a second round', () => {
+	// round 1 started at 0: bob raised 2 (spent 2), alice, the spender, was not part of it; dave countered 1 (spent 1).
+	const r1: ShakeUpRoundView = {
+		round: 1, start_extra: 0, end_extra: 1,
+		picks: [pickOf(BOB, 2, 0, 2), pickOf(DAVE, -1, 0, 1)],
+	};
+	const snap = spendStep({
+		spender: ALICE, t: { [ALICE]: 2, [BOB]: 1, [CAROL]: 0, [DAVE]: 3 }, pending: [BOB, DAVE], rounds: [r1], extra: 1, round: 2,
+	});
+
+	it('draws round 1 finished, then round 2 live, each under its own ROUND heading', () => {
+		const html = draw(snap, BOB);
+		const t = words(openStep(html));
+		expect(t).toContain('Round 1');
+		expect(t).toContain('Round 2');
+		expect(t.indexOf('Round 1')).toBeLessThan(t.indexOf('Round 2'));
+		const [past, live] = linesIn(html);
+		expect(past).toMatchObject({ kind: 'past', centre: 0, reach: 2, land: 1, ring: 0 });
+		expect(live).toMatchObject({ kind: 'round', centre: 1, reach: 1, lo: 0, hi: 2, land: 1, pips: [1, 2], cantAfford: undefined });
+	});
+
+	it('names no round anywhere while there is only one', () => {
+		const first = spendStep({ spender: ALICE, t: { [ALICE]: 2, [BOB]: 2 }, pending: [BOB] });
+		expect(words(draw(first, BOB))).not.toMatch(/\bround\b/i);
+	});
+
+	it('shows what each player spent in round 1 as faint pips, and everyone else\'s unspent ones dotted', () => {
+		const rows = Object.fromEntries(pipRowsIn(draw(snap, BOB)).map((r) => [r.player, r.kinds]));
+		expect(rows[BOB]).toEqual(['full', 'spent', 'spent']);
+		expect(rows[DAVE]).toEqual(['unknown', 'unknown', 'unknown', 'spent']);
+	});
+});
+
+describe('the pay screen (the game waits on the spender once the window has closed)', () => {
 	describe('a raised cost the spender can pay', () => {
-		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 2, [BOB]: 1, [CAROL]: 0, [DAVE]: 0 }, raised: [BOB] });
+		// round 1 ended at +1; alice holds 2 after announcing.
+		const r1: ShakeUpRoundView = { round: 1, start_extra: 0, end_extra: 1, picks: [pickOf(BOB, 1, 0, 1)] };
+		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 2, [BOB]: 1, [CAROL]: 0, [DAVE]: 0 }, rounds: [r1], extra: 1 });
 		const own = draw(snap, ALICE);
 
-		it('is the spender\'s own: pay or abandon', () => {
+		it('is the spender\'s own: THE EXTRA COST from 0 to what she holds, her pip over the 1, Pay 1 more and Abandon', () => {
 			expect(switchOf(own)).toBe('false');
-			expect(words(own)).toContain('Pay 1 more token');
-			expect(words(own)).toContain('Abandon');
+			expect(own).toContain('data-screen="pay"');
+			const t = words(own);
+			expect(t).toContain('The extra cost');
+			expect(t).toContain('Pay 1 more');
+			expect(t).toContain('Abandon');
+			// the orange "raised cost" notice is gone, and no finished round is drawn on her screen
+			expect(t).not.toMatch(/The cost was raised|Round 1|Change the cost/);
+			expect(linesIn(own)).toHaveLength(1);
+			expect(linesIn(own)[0]).toMatchObject({ kind: 'pay', lo: 0, hi: 2, land: 1, pips: [1], cantAfford: undefined });
+			expect(own.match(/action-btn primary/g)).toHaveLength(1);
 		});
 
-		it.each([['carol, with no tokens', CAROL], ['dave, with none', DAVE]])('draws %s a copy of it, buttons and all', (_n, viewer) => {
+		it('draws her pips: the one about to be paid hollow, the base cost spent', () => {
+			const rows = Object.fromEntries(pipRowsIn(own).map((r) => [r.player, r.kinds]));
+			expect(rows[ALICE]).toEqual(['full', 'going', 'spent']);
+			// nobody is deciding any more, so another player's unspent pips are no longer dotted
+			expect(rows[BOB]).toEqual(['full', 'spent']);
+		});
+
+		it.each([['carol, with no tokens', CAROL], ['dave, with none', DAVE], ['bob, who still holds a token', BOB]])('draws %s a copy of it, buttons and all', (_n, viewer) => {
 			const copy = draw(snap, viewer);
 			expect(switchOf(copy)).toBe('true');
 			expect(normalise(openStep(copy))).toBe(normalise(openStep(own)));
 			expect(copy).not.toContain('data-watching="off"');
-		});
-
-		// The gate has closed, so the cost is fixed (owner, 2026-12-03): bob, who still holds a
-		// token, gets the copy and nothing of his own below it. The server would refuse his raise.
-		it('draws bob, who still holds a token, a plain copy: no move of his own', () => {
-			const copy = draw(snap, BOB);
-			expect(normalise(copyPart(copy))).toBe(normalise(openStep(own)));
-			expect(ownMove(copy)).toBe('');
+			// the cost is fixed (owner, 2026-12-03): nobody has a move of their own to draw under it
 			expect(copy).not.toContain('Your move');
-			expect(copy).not.toMatch(/aria-label="(Raise|Lower) the cost/);
+			expect(copy).not.toContain('react-controls');
 		});
 	});
 
 	describe('a raised cost the spender can\'t afford', () => {
-		// alice has no token left; bob has five. The copy is alice's screen: HER pool, not the viewer's.
-		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 0, [BOB]: 5, [CAROL]: 3, [DAVE]: 0 }, raised: [BOB] });
-		it('says what the spender has, to every viewer', () => {
+		// alice has no token left; the cost stands at CAN'T AFFORD (1). The copy is alice's screen: HER pool.
+		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 0, [BOB]: 5, [CAROL]: 3, [DAVE]: 0 }, extra: 1 });
+		it('says what the spender has, to every viewer, and offers no Pay', () => {
 			for (const viewer of [ALICE, BOB, CAROL]) {
 				const t = words(copyPart(draw(snap, viewer)));
 				expect(t, `as viewer ${viewer}`).toContain('you only have 0 tokens left');
 				expect(t, `as viewer ${viewer}`).not.toContain('Pay ');
 			}
 		});
+		it('runs her line on to CAN\'T AFFORD, which is the large figure', () => {
+			expect(linesIn(draw(snap, ALICE))[0]).toMatchObject({ kind: 'pay', lo: 0, hi: 1, land: 1, pips: [], cantAfford: 1 });
+		});
 	});
 
 	describe('an unchanged cost', () => {
 		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 1, [BOB]: 0, [CAROL]: 2, [DAVE]: 0 } });
-		it('draws the spender\'s Commit for everyone, and no reaction of carol\'s below it (the gate is closed)', () => {
+		it('draws the spender\'s Commit for everyone, and no reaction of carol\'s under it (the window is closed)', () => {
 			const own = draw(snap, ALICE);
 			expect(words(own)).toContain('Commit');
 			const copy = draw(snap, BOB);
 			expect(normalise(copyPart(copy))).toBe(normalise(openStep(own)));
-			expect(ownMove(copy)).toBe('');
-			expect(ownMove(draw(snap, CAROL))).toBe('');
-			expect(draw(snap, CAROL)).not.toMatch(/aria-label="(Raise|Lower) the cost/);
+			expect(copy).not.toContain('Your move');
+			expect(draw(snap, CAROL)).not.toContain('react-controls');
 		});
-	});
-});
-
-describe('the roll for tokens', () => {
-	const { snapshot, roll } = rollStep();
-	const own = draw(snapshot, ALICE, { roll });
-
-	it('draws the roller\'s own leverage screen for a watcher, drawn as the roller', () => {
-		for (const viewer of [BOB, CAROL]) {
-			const copy = draw(snapshot, viewer, { roll });
-			expect(switchOf(copy)).toBe('true');
-			expect(normalise(openStep(copy))).toBe(normalise(openStep(own)));
-		}
-		const t = words(openStep(own));
-		expect(t).toContain('Leverage from your retinue');
-		expect(t).toContain('Roll the dice');
-		expect(words(openStep(draw(snapshot, BOB, { roll })))).not.toContain('is rolling for');
-	});
-
-	it('draws the red on the roller\'s own at-risk card, in the copy as on their own screen', () => {
-		const marks = (html: string) => (html.match(/\bat-risk\b/g) ?? []).length;
-		expect(marks(openStep(own))).toBeGreaterThan(0);
-		expect(marks(openStep(draw(snapshot, BOB, { roll })))).toBe(marks(openStep(own)));
-	});
-});
-
-describe('the cards a copy draws are the screen player\'s', () => {
-	it('puts the at-risk red on the reactor\'s own asset when it is the target, in a copy as on their own screen', () => {
-		// alice spends on bob's Tibor, which is at risk (one note). It is bob's own screen that draws the
-		// red (only your own); dave's copy of it draws bob's, and carol's too, not their own (none at risk).
-		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 1, [BOB]: 1, [CAROL]: 0, [DAVE]: 1 }, pending: [BOB] });
-		snap.open_spend!.spend = spendBy(ALICE, 11);
-		const marks = (html: string) => (html.match(/\bat-risk\b/g) ?? []).length;
-		expect(marks(openStep(draw(snap, BOB)))).toBeGreaterThan(0);
-		for (const viewer of [ALICE, CAROL, DAVE]) expect(marks(copyPart(draw(snap, viewer)))).toBe(marks(openStep(draw(snap, BOB))));
-	});
-});
-
-// copyGuard marks a control inert only if it carries no `aria-disabled` of its own, and the cost-floor
-// Lower button always renders one. A copy's Lower must say "true" itself, or assistive tech announces
-// a button that does nothing as available. (`normalise` strips the attribute, so the comparisons above
-// can't see it.)
-describe('the Lower button in a copy', () => {
-	const lower = (html: string) => html.match(/<button[^>]*aria-label="Lower the cost by 1[^>]*>/g) ?? [];
-	// carol raised the cost to 2, so the floor is not what disables Lower here.
-	const snap = spendStep({ spender: ALICE, t: { [ALICE]: 1, [BOB]: 2, [CAROL]: 0, [DAVE]: 4 }, pending: [BOB], raised: [CAROL], passed: [DAVE] });
-
-	it('says it is disabled in a copy, though the cost is above the floor', () => {
-		const buttons = lower(openStep(draw(snap, ALICE)));
-		expect(buttons).toHaveLength(1);
-		expect(buttons[0]).toContain('aria-disabled="true"');
-	});
-
-	it('says it is available on the reactor\'s own screen, and in a viewer\'s own move under a copy', () => {
-		expect(lower(openStep(draw(snap, BOB)))[0]).toContain('aria-disabled="false"');
-		const mine = lower(ownMove(draw(snap, DAVE)));
-		expect(mine).toHaveLength(1);
-		expect(mine[0]).toContain('aria-disabled="false"');
 	});
 });
 
@@ -333,5 +441,19 @@ describe('a step with no one to act', () => {
 		const snap = { ...none(), tokens: tokensRows({ [CAROL]: 1 }) };
 		expect(words(draw(snap, BOB))).not.toContain('Nobody has a token left');
 		expect(words(draw(snap, BOB))).toContain('Waiting for the next move');
+	});
+});
+
+describe('before the first snapshot', () => {
+	it('draws no TOKENS FOR rows on the choice screen: with nothing loaded every row would read "none"', () => {
+		const html = render(ShakeUpView, {
+			props: {
+				gameID: '1', game: { ...GAME, shake_up_step: 2 }, players: PLAYERS, assets: ASSETS, rankings: RANKINGS,
+				currentPlayerID: BOB, activeRoll: null, activeRollDice: [], activeRollParticipants: [],
+				waitingOn: { waitees: [] },
+			},
+		}).body;
+		expect(words(html)).not.toContain('Tokens for');
+		expect(words(html)).not.toMatch(/\bnone\b/);
 	});
 });

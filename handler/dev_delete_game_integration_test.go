@@ -139,8 +139,12 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 		Category: "power", OptionKey: "take_holding",
 	})
 	require.NoError(t, err)
-	_, err = q.CreateShakeUpAdjustment(ctx, dbgen.CreateShakeUpAdjustmentParams{
-		SpendID: spend.ID, PlayerID: target.Players[1].ID, Adjustment: 1,
+	_, err = q.CreateShakeUpPick(ctx, dbgen.CreateShakeUpPickParams{
+		SpendID: spend.ID, Round: 1, PlayerID: target.Players[1].ID, Move: 1,
+	})
+	require.NoError(t, err)
+	_, err = q.CreateShakeUpRound(ctx, dbgen.CreateShakeUpRoundParams{
+		SpendID: spend.ID, Round: 1, StartExtra: 0, EndExtra: 1,
 	})
 	require.NoError(t, err)
 
@@ -152,7 +156,8 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 	require.Positive(t, countByID(t, pool, "duel_staked_assets", "plan_id", []int64{duelPlan.ID}))
 	require.Positive(t, countByID(t, pool, "duel_bouts", "plan_id", []int64{duelPlan.ID}))
 	require.Positive(t, countByID(t, pool, "liaise_choices", "plan_id", []int64{liaisePlan.ID}))
-	require.Positive(t, countByID(t, pool, "shake_up_cost_adjustments", "spend_id", []int64{spend.ID}))
+	require.Positive(t, countByID(t, pool, "shake_up_picks", "spend_id", []int64{spend.ID}))
+	require.Positive(t, countByID(t, pool, "shake_up_rounds", "spend_id", []int64{spend.ID}))
 
 	rows, err := q.DeleteGame(ctx, target.Game.ID)
 	require.NoError(t, err)
@@ -177,7 +182,8 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 	assert.Zero(t, countByID(t, pool, "duel_staked_assets", "plan_id", []int64{duelPlan.ID}))
 	assert.Zero(t, countByID(t, pool, "duel_bouts", "plan_id", []int64{duelPlan.ID}))
 	assert.Zero(t, countByID(t, pool, "liaise_choices", "plan_id", []int64{liaisePlan.ID}))
-	assert.Zero(t, countByID(t, pool, "shake_up_cost_adjustments", "spend_id", []int64{spend.ID}))
+	assert.Zero(t, countByID(t, pool, "shake_up_picks", "spend_id", []int64{spend.ID}))
+	assert.Zero(t, countByID(t, pool, "shake_up_rounds", "spend_id", []int64{spend.ID}))
 
 	// The control game is untouched.
 	_, err = q.GetGameByID(ctx, control.Game.ID)

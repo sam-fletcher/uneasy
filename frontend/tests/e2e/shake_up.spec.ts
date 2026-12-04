@@ -9,13 +9,14 @@ import { paint, playShakeUpToEnd, playerContext, resolveToken, seedGame } from '
 // of the three seats and checks the table's error boundary shows no fallback.
 //
 // The next two specs play one spend through the real screens, as the three
-// players would: announce, react, pay or abandon. They check the behaviour (the
-// reaction gate, the cost floor, pay-or-abandon) and, with it, what the
-// redesign ruled for the screen: an option is a chip and the pick is the bright
-// gold border with no fill, a raised cost is a notice (a mark and coloured
-// words) and not a tinted strip, the reaction buttons are plain buttons with no
-// main one, and nothing is framed. The last plays a whole Shake-Up out to reach
-// the ended screen, which the seed endpoint has no way to produce.
+// players would: announce, react in sealed rounds (round 21, 2026-12-03), pay or
+// abandon. The first plays a TWO-round spend: a pick sealed and taken back, a
+// double tap that sends one pick, a second round, then the pay screen. They check
+// the behaviour and, with it, what the redesign ruled for the screen: an option
+// is a chip and the pick is the bright gold border with no fill, the cost is a
+// line with a stepper and one main button, and nothing is framed. The last plays
+// a whole Shake-Up out to reach the ended screen, which the seed endpoint has no
+// way to produce.
 
 const track = cleanupGameAfterEach();
 
@@ -79,11 +80,17 @@ async function openShakeUp(browser: import('@playwright/test').Browser, tokens: 
     await pages[n].goto(`/table/${seeded.game_id}`);
   }
   const close = () => Promise.all(Object.values(ctxs).map((c) => c.close()));
-  return { id: seeded.game_id, pages, spenderName, reactorNames, close };
+  return { id: seeded.game_id, pages, ctxs, spenderName, reactorNames, close };
 }
 
-test('a spend: announce, react, and pay the raised cost', async ({ browser }) => {
-  const g = await openShakeUp(browser, 2);
+/** The stepper's buttons on a reactor's screen. */
+const more = (p: Page) => p.getByRole('button', { name: 'Increase the move by 1' });
+const less = (p: Page) => p.getByRole('button', { name: 'Decrease the move by 1' });
+/** The cost line a reactor sees for the live round (a finished round's is `past`). */
+const liveLine = (p: Page) => p.locator('.cost-line[data-kind="round"]');
+
+test('a two-round spend: announce, sealed picks, a pick taken back, a second round, then pay', async ({ browser }) => {
+  const g = await openShakeUp(browser, 3);
   const spender = g.pages[g.spenderName];
   const [reactA, reactB] = g.reactorNames.map((n) => g.pages[n]);
 
@@ -95,15 +102,14 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
   await expect(copyOfAnnounce.getByText('Pick one option. It costs one token.')).toBeVisible();
   await expect(copyOfAnnounce.getByRole('button', { name: /^Take a peer asset/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(copyOfAnnounce.getByRole('button', { name: /^Announce/ })).toBeDisabled();
-  // What a reaction costs is said above the choice, and each token moves the cost by one (not a cap of one).
-  await expect(spender.getByText(
-    'Pick one option. It costs one token. Others may spend tokens of their own before you commit, each raising or lowering the cost by one.',
-  )).toBeVisible();
   await expect(spender.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
-  // One heading and the decision's order: the track, both explainers (shut), the pools, then the choice.
+  // One heading, and the decision's order (round 21): About (shut), the act track, What can happen? (shut).
   await expect(spender.locator('.shake-up h2, .shake-up h3.step')).toHaveCount(0);
   await expect(spender.getByRole('button', { name: 'About the Shake-Up' })).toHaveAttribute('aria-expanded', 'false');
   await expect(spender.getByRole('button', { name: 'What can happen?' })).toHaveAttribute('aria-expanded', 'false');
+  const y = (l: import('@playwright/test').Locator) => l.evaluate((el) => el.getBoundingClientRect().top);
+  expect(await y(spender.getByRole('button', { name: 'About the Shake-Up' }))).toBeLessThan(await y(spender.locator('.act-tracker')));
+  expect(await y(spender.locator('.act-tracker'))).toBeLessThan(await y(spender.getByRole('button', { name: 'What can happen?' })));
 
   // The options are chips. Picking one gives it the bright gold border and its
   // words, in the same fill as the chips beside it: a pick is never a fill.
@@ -111,6 +117,18 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
   const take = spender.getByRole('button', { name: 'Take a peer asset' });
   const bump = spender.getByRole('button', { name: /^Bump up a rank/ });
   await expect(take).toHaveAttribute('aria-pressed', 'false');
+  // The choice screen draws TOKENS FOR <act> as pips, the chooser first. Nothing is going until an option
+  // is picked; then the chooser's own row shows the one token announcing spends. A watcher's copy never does.
+  const going = (p: Page) => p.locator('.pip-row[data-kinds*="going"]');
+  await expect(spender.getByRole('heading', { name: /^Tokens for Esteem$/i })).toBeVisible();
+  await expect(spender.locator('.pip-row').first()).toHaveAttribute('data-kinds', 'full,full,full');
+  await expect(going(spender)).toHaveCount(0);
+  await take.click();
+  await expect(going(spender)).toHaveCount(1);
+  await expect(spender.locator('.pip-row').first()).toHaveAttribute('data-kinds', 'full,full,going');
+  await expect(going(reactA), 'a copy draws no draft selection').toHaveCount(0);
+  await take.click(); // taken back
+  await expect(going(spender)).toHaveCount(0);
   await take.click();
   await expect(take).toHaveAttribute('aria-pressed', 'true');
   const picked = await paint(take);
@@ -125,79 +143,169 @@ test('a spend: announce, react, and pay the raised cost', async ({ browser }) =>
   await spender.getByRole('checkbox').first().click();
   const announce = spender.getByRole('button', { name: /^Announce/ });
   await expect(announce).toBeEnabled();
+  // The button names the cost, on one line at phone width.
+  await expect(announce).toHaveText('Announce: spend 1 token');
+  expect((await announce.boundingBox())!.height, 'one line').toBe(44);
   await announce.click();
 
-  // Everyone sees the open spend, announced, with the cost so far.
+  // Everyone sees the open spend, announced, under THE CHOICE.
   for (const page of [spender, reactA, reactB]) {
     await expect(page.locator('.spend-panel')).toBeVisible();
     await expect(page.locator('.spend-phrase')).toContainText('announced: Take a peer asset');
   }
-  // The spender waits on the reactors, and the who-line says so once.
-  await expect(stepHeading(spender)).toHaveText(/^Waiting on .*\. React to the spend$/);
-  await expectHeading(reactA, /^Your move.*\. React to the spend$/);
+  await expect(stepHeading(spender)).toHaveText(/^Waiting on .*\. React to the choice$/);
+  await expectHeading(reactA, /^Your move.*\. React to the choice$/);
 
-  // The line above the buttons says what a reaction costs the reactor and what it does.
-  await expect(reactA.locator('.spend-panel')).toContainText(
-    'Each token of yours you spend raises or lowers it by one',
-  );
+  // The reactor's sections, in the decided order, and no "round" until a second one opens.
+  const subs = await reactA.locator('.spend-panel .sub-heading').allTextContents();
+  expect(subs.map((t) => t.trim().toLowerCase())).toEqual(['the choice', 'tokens for esteem', 'change the cost']);
+  await expect(reactA.locator('.spend-panel')).not.toContainText(/\bround\b/i);
+  // Round 1: the line is centred on 0 and reaches the reactor's three tokens; the spender (two left
+  // after announcing) has a pip over 1 and 2 and CAN'T AFFORD over 3.
+  await expect(liveLine(reactA)).toHaveAttribute('data-centre', '0');
+  await expect(liveLine(reactA)).toHaveAttribute('data-reach', '3');
+  await expect(liveLine(reactA)).toHaveAttribute('data-pips', '1,2');
+  await expect(liveLine(reactA)).toHaveAttribute('data-cant-afford', '3');
+  // The main button is one line, whatever it says: at 343px in the body.
+  const main = (p: Page) => p.locator('.react-controls .main .action-btn');
+  await expect(main(reactA)).toHaveText('Let it stand');
+  expect((await main(reactA).boundingBox())!.height, 'one line').toBe(44);
+  // Every control is a 44px target at phone width: the main button and both ends of the stepper.
+  for (const b of [main(reactA), less(reactA), more(reactA)]) {
+    const box = (await b.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  }
 
-  // The reactors get three plain buttons and no main one (each acts on the
-  // spot, so none of them is "the" next step). The panel itself has no outline.
-  await expect(reactA.getByRole('button', { name: 'Raise' })).toBeEnabled();
-  await expect(reactA.getByRole('button', { name: 'Let it stand' })).toBeEnabled();
-  await expect(reactA.locator('.spend-panel .action-btn.primary')).toHaveCount(0);
-  const panel = await paint(reactA.locator('.spend-panel'));
-  expect(panel.borderWidth, 'the step has no outline').toBe('0px');
-  expect(panel.background).toBe('rgba(0, 0, 0, 0)');
+  // The stepper: − from 0 is a counteract (dashed), + is a raise (solid); the button names what it does.
+  await less(reactA).click();
+  await expect(main(reactA)).toHaveText('Counteract up to 1 raise');
+  await expect(liveLine(reactA)).toHaveAttribute('data-moves', 'dashed:0..-1');
+  await more(reactA).click();
+  await more(reactA).click();
+  await expect(main(reactA)).toHaveText('Raise by 1');
+  await more(reactA).click();
+  await expect(main(reactA)).toHaveText('Raise by 2');
+  await expect(liveLine(reactA)).toHaveAttribute('data-moves', 'solid:0..2');
+  await expect(liveLine(reactA)).toHaveAttribute('data-ring', '0');
+  await expect(liveLine(reactA)).toHaveAttribute('data-land', '2');
+  // The spender's copy of A's screen draws nothing of the move being set: it is A's, unsent.
+  await expect(spender.locator('.cost-line[data-kind="round"]')).not.toHaveAttribute('data-moves', /.+/);
 
-  // The cost can't go below 1. The −1 button is greyed through aria-disabled
-  // (never opacity), still presses, and says why in a notice.
-  const lower = reactA.getByRole('button', { name: 'Lower' });
-  await expect(lower).toHaveAttribute('aria-disabled', 'true');
-  expect(await lower.evaluate((el) => getComputedStyle(el).opacity), 'greyed, not faded').toBe('1');
-  await lower.click({ force: true });
-  const floorNotice = reactA.locator('.notice', { hasText: "The cost can't go below 1 token." });
-  await expect(floorNotice).toBeVisible();
-  await expect(floorNotice).toHaveAttribute('data-tone', 'warning');
+  // A double tap on the main button sends ONE pick.
+  const picks: string[] = [];
+  reactA.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/shake-up/pick')) picks.push(r.postData() ?? ''); });
+  await main(reactA).dblclick();
+  await expect(main(reactA)).toHaveText('Ready ✓ (tap to undo)');
+  expect(picks, 'a double tap sends one pick').toHaveLength(1);
+  // The reactor keeps THEIR OWN live screen (not a copy), −/+ shut, their move still on the line, and the game now
+  // waits on the other reactor only.
+  await expect(reactA.locator('.shake-up [data-watching="true"]')).toHaveCount(0);
+  await expect(less(reactA)).toBeDisabled();
+  await expect(more(reactA)).toBeDisabled();
+  await expect(reactA.locator('.react-controls .picked')).toHaveText('You picked: raise by 2.');
+  await expect(liveLine(reactA)).toHaveAttribute('data-moves', 'solid:0..2');
+  await expect(stepHeading(reactA)).toHaveText(/^Waiting on .*\. React to the choice$/);
+  // (polled: the button's colour transitions in)
+  const green = await resolveToken(reactA, '--color-success');
+  await expect.poll(() => paint(main(reactA).first()).then((p) => p.background), { message: 'the Prologue\'s green' }).toBe(green);
+  // Sealed: the others see only that A has picked (the server never sends the pick).
+  const st = (await g.ctxs[g.spenderName].request.get(`/api/tables/${g.id}/shake-up`).then((r) => r.json())).open_spend;
+  expect(st.my_pick, 'the spender holds no pick').toBeNull();
+  expect(st.picked_ids).toHaveLength(1);
+  expect(st.rounds).toEqual([]);
+  // The spender's copy has moved on to the next waiting reactor (B), and shows nothing of A's pick.
+  await expect(spender.locator('[data-watching="true"] .react-controls')).toBeVisible();
+  await expect(spender.locator('.cost-line[data-kind="round"]')).not.toHaveAttribute('data-moves', /.+/);
+  await expect(spender.getByText('Ready ✓')).toHaveCount(0);
 
-  // One reactor raises the cost. Raising clears every pass, so both have to
-  // let it stand before the spender can go on.
-  await reactA.getByRole('button', { name: 'Raise' }).click();
-  await expect(spender.locator('.adjustment-history')).toContainText('raised the cost by 1');
-  // The row keeps one height, with three equal buttons, before and after a reactor lets it stand
-  // ("You let it stand" used to wrap and grow the row).
-  // (After B lets it stand the game still waits on A, so B's screen is a copy of A's with B's own
-  // reaction under it: the last row is B's own both before and after.)
-  const reactRow = reactB.locator('.react-buttons').last();
-  const heights = async () => reactRow.getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-  const before = await heights();
-  expect(new Set(before).size, 'three buttons of one height').toBe(1);
-  const rowBefore = (await reactRow.boundingBox())!.height;
-  await reactB.getByRole('button', { name: 'Let it stand' }).click();
-  await expect(reactB.getByRole('button', { name: 'You let it stand' })).toBeDisabled();
-  expect((await reactRow.boundingBox())!.height, 'the row did not grow').toBe(rowBefore);
-  expect(await heights(), 'the buttons are still equal').toEqual(before);
-  await expect(stepHeading(spender)).toContainText('React to the spend');
-  await reactA.getByRole('button', { name: 'Let it stand' }).click();
+  // Tapping the green button takes the pick back and reopens the controls, keeping what was set.
+  await main(reactA).click();
+  await expect(main(reactA)).toHaveText('Raise by 2');
+  await expect(more(reactA)).toBeEnabled();
+  expect((await g.ctxs[g.spenderName].request.get(`/api/tables/${g.id}/shake-up`).then((r) => r.json())).open_spend.picked_ids).toHaveLength(0);
+  await main(reactA).click();
+  await expect(main(reactA)).toHaveText('Ready ✓ (tap to undo)');
 
-  // The raised cost is a notice (a mark and words in the warning colour), and
-  // the spender chooses: pay the extra, or abandon.
-  const raised = spender.locator('.notice', { hasText: 'The cost was raised to 2' });
-  await expect(raised).toBeVisible();
-  await expect(raised).toHaveAttribute('data-tone', 'warning');
-  expect((await paint(raised)).background, 'a notice has no tint').toBe('rgba(0, 0, 0, 0)');
-  const pay = spender.getByRole('button', { name: 'Pay 1 more token' });
+  // B counteracts 1 of that raise: the last pick resolves the round, both sides spent, a second round opens.
+  await less(reactB).click();
+  await main(reactB).click();
+  await expect.poll(async () => (await g.ctxs[g.spenderName].request.get(`/api/tables/${g.id}/shake-up`).then((r) => r.json())).open_spend.round).toBe(2);
+  for (const page of [reactA, reactB]) {
+    // Now "round" is said: a grey ROUND 1 over the finished line, ROUND 2 over the live one.
+    await expect(page.locator('.round-label')).toHaveText(['Round 1', 'Round 2']);
+    await expect(page.locator('.cost-line[data-kind="past"]')).toHaveAttribute('data-land', '1');
+    await expect(liveLine(page)).toHaveAttribute('data-centre', '1');
+    await expect(main(page)).toHaveText('Let it stand');
+    await expect(page.locator('.react-controls .word.left')).toHaveText('Lower');
+  }
+  // A spent 2 of 3 and B spent 1: A's reach is the one token left.
+  await expect(liveLine(reactA)).toHaveAttribute('data-reach', '1');
+  await expect(liveLine(reactB)).toHaveAttribute('data-reach', '2');
+
+  // Round 2: both let it stand. The window closes and the cost stands at 1 extra.
+  await main(reactA).click();
+  await main(reactB).click();
+
+  // The spender chooses: pay the extra, or abandon. THE EXTRA COST runs 0 to what she holds (2), her
+  // pip over the 1; the finished rounds are not on her screen.
+  const pay = spender.getByRole('button', { name: 'Pay 1 more' });
   await expect(pay).toBeVisible();
   await expect(spender.getByRole('button', { name: 'Abandon' })).toBeVisible();
+  await expect(stepHeading(spender)).toHaveText(/^Your move\. Pay or abandon the choice$/);
+  const payLine = spender.locator('.cost-line[data-kind="pay"]');
+  await expect(payLine).toHaveAttribute('data-lo', '0');
+  await expect(payLine).toHaveAttribute('data-hi', '2');
+  await expect(payLine).toHaveAttribute('data-pips', '1');
+  await expect(payLine).toHaveAttribute('data-land', '1');
+  await expect(spender.locator('.cost-line[data-kind="past"]')).toHaveCount(0);
+  await expect(spender.locator('.notice')).toHaveCount(0); // the orange "raised cost" notice is gone
   // One main button in the step: Pay is it, Abandon is a plain one.
   await expect(spender.locator('.spend-panel .action-btn.primary')).toHaveCount(1);
+  // Everyone else watches a copy of it.
+  for (const page of [reactA, reactB]) {
+    await expect(page.locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more' })).toBeVisible();
+    await expect(page.locator('.react-controls')).toHaveCount(0);
+  }
 
   await pay.click();
   for (const page of [spender, reactA, reactB]) {
     await expect(page.locator('.spend-panel')).toHaveCount(0);
   }
-  // The spender's pool reads 0 (the token pools say it; "Your tokens: N" is gone).
-  await expect(spender.getByText('Your tokens:')).toHaveCount(0);
+  await g.close();
+});
+
+test('a tab still on round 1 taps its pick after round 2 opened: refused, and it lands on the round-2 screen', async ({ browser }) => {
+  const g = await openShakeUp(browser, 3);
+  const spender = g.pages[g.spenderName];
+  const [nameA, nameB] = g.reactorNames;
+  const a = g.pages[nameA];
+  await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
+  await spender.getByRole('button', { name: /^Announce/ }).click();
+  await expect(a.locator('.react-controls')).toBeVisible();
+  await expect(a.locator('.round-label')).toHaveCount(0);
+
+  // Freeze A's tab on round 1: every refresh it makes is answered with the round-1 snapshot.
+  const snapshot = `/api/tables/${g.id}/shake-up`;
+  const stale = await (await g.ctxs[nameA].request.get(snapshot)).text();
+  await a.route('**/api/tables/*/shake-up', (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: stale }) : r.continue());
+
+  // Round 1 resolves without it: B raises 1, A (over the API) counteracts 1. Both sides spent, tokens left: round 2.
+  const sp = JSON.parse(stale).open_spend;
+  const pick = (name: string, move: number) =>
+    g.ctxs[name].request.post(`/api/tables/${g.id}/shake-up/pick`, { data: { spend_id: sp.spend.id, round: 1, move } });
+  expect((await pick(nameB, 1)).status()).toBe(200);
+  expect((await pick(nameA, -1)).status()).toBe(200);
+  expect((await (await g.ctxs[nameA].request.get(snapshot)).json()).open_spend.round).toBe(2);
+  await expect(a.locator('.round-label')).toHaveCount(0); // the tab has not heard
+
+  // It taps Let it stand for round 1. The server refuses it, and the screen shows the server's round 2.
+  await a.unroute('**/api/tables/*/shake-up');
+  await a.locator('.react-controls .main .action-btn').click();
+  await expect(a.getByText(/already resolved/)).toBeVisible();
+  await expect(a.locator('.round-label')).toHaveText(['Round 1', 'Round 2']);
+  await expect(a.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
   await g.close();
 });
 
@@ -212,13 +320,18 @@ test('a spend the spender cannot afford is abandoned, and says so', async ({ bro
   await spender.getByRole('button', { name: /^Announce/ }).click();
   await expect(reactA.locator('.spend-panel')).toBeVisible();
 
-  await reactA.getByRole('button', { name: 'Raise' }).click();
-  await reactB.getByRole('button', { name: 'Let it stand' }).click();
+  // CAN'T AFFORD is already at 1: she holds nothing, so any raise reaches it.
+  await expect(liveLine(reactA)).toHaveAttribute('data-cant-afford', '1');
+  await more(reactA).click();
+  await reactA.locator('.react-controls .main .action-btn').click();
+  await reactB.locator('.react-controls .main .action-btn').click();
 
-  // The loss is a notice in the danger colour, and Abandon is the only way on.
+  // The loss is a notice in the danger colour, and Abandon is the only way on; her line runs on to
+  // CAN'T AFFORD, which is the large figure.
   const forced = spender.locator('.notice', { hasText: 'The spend must be abandoned' });
   await expect(forced).toBeVisible();
   await expect(forced).toHaveAttribute('data-tone', 'danger');
+  await expect(spender.locator('.cost-line[data-kind="pay"]')).toHaveAttribute('data-cant-afford', '1');
   await expect(spender.getByRole('button', { name: /^Pay/ })).toHaveCount(0);
   await spender.getByRole('button', { name: 'Abandon' }).click();
   await expect(spender.locator('.spend-panel')).toHaveCount(0);

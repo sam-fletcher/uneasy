@@ -34,11 +34,19 @@ type wsClient struct {
 
 func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
 	t.Helper()
-	srv := httptest.NewServer(h.router)
+	return connectGameWS(t, h.router, h.tg.Game.ID, h.tokens[playerIdx])
+}
+
+// connectGameWS is connectTableWS for any harness: a router that serves /api/tables/{id}/ws, the
+// game, and one player's session token. The Shake-Up harness uses it as well, so none of them
+// carries a copy of the registration wait below.
+func connectGameWS(t *testing.T, router http.Handler, gameID int64, token string) *wsClient {
+	t.Helper()
+	srv := httptest.NewServer(router)
 	ctx, cancel := context.WithCancel(context.Background())
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+
-		"/api/tables/"+itoa(h.tg.Game.ID)+"/ws", &websocket.DialOptions{
-		HTTPHeader: http.Header{"Cookie": []string{"player_token=" + h.tokens[playerIdx]}},
+		"/api/tables/"+itoa(gameID)+"/ws", &websocket.DialOptions{
+		HTTPHeader: http.Header{"Cookie": []string{"player_token=" + token}},
 	})
 	require.NoError(t, err)
 	out := make(chan model.WSMessage, 256)
@@ -90,6 +98,16 @@ const markerEvent = "test.marker"
 func (c *wsClient) typesUntilMarker(t *testing.T) []string {
 	t.Helper()
 	var got []string
+	for _, m := range c.framesUntilMarker(t) {
+		got = append(got, m.Type)
+	}
+	return got
+}
+
+// framesUntilMarker reads frames until the marker and returns them, payloads included.
+func (c *wsClient) framesUntilMarker(t *testing.T) []model.WSMessage {
+	t.Helper()
+	var got []model.WSMessage
 	timeout := time.After(10 * time.Second)
 	for {
 		select {
@@ -98,9 +116,9 @@ func (c *wsClient) typesUntilMarker(t *testing.T) []string {
 			if m.Type == markerEvent {
 				return got
 			}
-			got = append(got, m.Type)
+			got = append(got, m)
 		case <-timeout:
-			t.Fatalf("no marker after %v", got)
+			t.Fatalf("no marker after %d frames", len(got))
 		}
 	}
 }

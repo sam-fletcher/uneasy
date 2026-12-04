@@ -12,7 +12,7 @@
 //   - BeginShakeUp refreshed every leveraged asset and flipped the phase with no
 //     post at all (and the Esteem boundary never existed — only knowledge and
 //     power got one);
-//   - ShakeUpPass broadcast shake_up.passed but wrote nothing, although the
+//   - (before the sealed rounds) a pass broadcast shake_up.passed but wrote nothing, although the
 //     overhaul plan specified a Minor "lets it stand" line;
 //   - ShakeUpAnnounce named only the asset: not whose it was, which marginalia a
 //     break would tear, or which title a claim would stamp — the very things the
@@ -97,27 +97,64 @@ func TestShakeUpLog_Begin_NothingLeveraged(t *testing.T) {
 	assert.Contains(t, began[0].Body, "no asset was leveraged")
 }
 
-func TestShakeUpLog_Pass_PostsLetsItStand(t *testing.T) {
+// A picked reaction is sealed: until the round resolves, nothing about it is in the log. The
+// round then posts one line with every pick, and says "round" only if a second one opens.
+func TestShakeUpLog_Round_OneLineWhenItResolves(t *testing.T) {
 	h := newShakeUpSpendHarness(t, 3,
 		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
 	ctx := context.Background()
 
 	spenderIdx := h.currentActorIdx(t)
-	passerIdx := (spenderIdx + 1) % 3
+	a, b := (spenderIdx+1)%3, (spenderIdx+2)%3
 	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
 
-	h.pass(t, passerIdx, spendID)
+	h.pass(t, a, spendID)
+	assert.Empty(t, postsWithCode(t, h.q, h.gameID(), "shake_up.round"), "an open round posts nothing")
 
-	passes := postsWithCode(t, h.q, h.gameID(), "shake_up.passed")
-	require.Len(t, passes, 1)
-	assert.Equal(t, fmt.Sprintf("%s lets %s's spend stand",
-		playerDisplayName(ctx, h.q, h.seeded.Players[passerIdx].ID),
-		playerDisplayName(ctx, h.q, h.seeded.Players[spenderIdx].ID)), passes[0].Body)
-	assert.Equal(t, model.SeverityMinor, passes[0].Severity)
+	status, body := h.adjust(t, b, spendID, 2)
+	require.Equal(t, http.StatusOK, status, body)
+	rounds := postsWithCode(t, h.q, h.gameID(), "shake_up.round")
+	require.Len(t, rounds, 1, "one line for the round")
+	name := func(idx int) string { return playerDisplayName(ctx, h.q, h.seeded.Players[idx].ID) }
+	assert.Equal(t, fmt.Sprintf("Reactions to %s's spend are revealed: %s lets it stand; %s raises by 2. "+
+		"The cost is now 3 tokens.", name(spenderIdx), name(a), name(b)), rounds[0].Body)
+	assert.NotContains(t, rounds[0].Body, "ound", "the word \"round\" waits for a second round")
+	assert.Equal(t, model.SeverityDefault, rounds[0].Severity)
+	assert.Nil(t, rounds[0].RowNumber, "Shake-Up posts take no row anchor")
+	assert.Empty(t, postsWithCode(t, h.q, h.gameID(), "shake_up.passed"))
+	assert.Empty(t, postsWithCode(t, h.q, h.gameID(), "shake_up.adjusted"))
+}
 
-	// Passing again is an idempotent no-op — it must not repeat the line.
-	h.pass(t, passerIdx, spendID)
-	assert.Len(t, postsWithCode(t, h.q, h.gameID(), "shake_up.passed"), 1)
+// A raise met by a counteract opens a second round: both lines name their round, and a token that
+// took no effect is explained exactly when that happens.
+func TestShakeUpLog_Round_SecondRoundAndUnspentTokens(t *testing.T) {
+	h := newShakeUpSpendHarness(t, 3,
+		gametest.WithShakeUpStep(gamepkg.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
+	ctx := context.Background()
+
+	spenderIdx := h.currentActorIdx(t)
+	a, b := (spenderIdx+1)%3, (spenderIdx+2)%3
+	spendID := h.announce(t, spenderIdx, map[string]any{"option_key": gamepkg.ShakeUpOptBumpKnowledge})
+
+	// Round 1: a raises 1, b counteracts up to 3. Only 1 of b's 3 was needed.
+	h.adjust(t, a, spendID, 1)
+	status, body := h.adjust(t, b, spendID, -3)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, true, body["next_round"])
+	// Round 2: both let it stand.
+	h.pass(t, a, spendID)
+	h.pass(t, b, spendID)
+
+	name := func(idx int) string { return playerDisplayName(ctx, h.q, h.seeded.Players[idx].ID) }
+	rounds := postsWithCode(t, h.q, h.gameID(), "shake_up.round")
+	require.Len(t, rounds, 2)
+	assert.Equal(t, fmt.Sprintf("Round 1: Reactions to %s's spend are revealed: %s raises by 1; "+
+		"%s counteracts up to 3 raises. The cost stays at 1 token. "+
+		"%s offered 3; what took effect was shared evenly, so 2 of %s's were never spent. "+
+		"Tokens were spent on both sides, so another round begins.",
+		name(spenderIdx), name(a), name(b), name(b), name(b)), rounds[0].Body)
+	assert.Equal(t, fmt.Sprintf("Round 2: Reactions to %s's spend are revealed: %s lets it stand; %s lets it stand. "+
+		"The cost stays at 1 token.", name(spenderIdx), name(a), name(b)), rounds[1].Body)
 }
 
 func TestShakeUpLog_Announce_NamesOwnerAndMarginalia(t *testing.T) {
