@@ -88,7 +88,9 @@ const (
 const poolMaxConnIdleTime = 2 * time.Minute
 
 // credentialRateLimit and credentialRateWindow bound POST /api/sessions
-// (login) and POST /api/accounts (signup), sharing one bucket per IP.
+// (login), POST /api/accounts (signup), the password-reset routes and the
+// three passkey begins, sharing one bucket per IP
+// (TestCredentialRoutesAreRateLimited lists them).
 // Generous enough that no honest player ever sees it; it exists to end
 // offline-speed bcrypt guessing and drive-by account spam.
 const (
@@ -117,6 +119,17 @@ func main() {
 	publicOrigin := env("PUBLIC_ORIGIN", "")
 	secureMode := strings.HasPrefix(publicOrigin, "https://")
 	publicHost := parsePublicHost(publicOrigin)
+	// Passkeys are bound to this origin's host (handler/passkeys.go). A bad
+	// PUBLIC_ORIGIN stops the server here rather than at the first passkey.
+	if err := handler.SetWebAuthnOrigin(publicOrigin); err != nil {
+		logger.Error("PUBLIC_ORIGIN can't be used for passkeys", "error", err)
+		os.Exit(1)
+	}
+	if publicOrigin == "" && !devMode && !devRoutesEnabled() {
+		// Unset, passkeys accept only pages served from localhost: a
+		// production server would refuse every passkey, quietly.
+		logger.Warn("PUBLIC_ORIGIN is unset: passkeys work only from localhost")
+	}
 	discordWebhookURL := env("DISCORD_WEBHOOK_URL", "")
 	vapidPublicKey := env("VAPID_PUBLIC_KEY", "")
 	vapidPrivateKey := env("VAPID_PRIVATE_KEY", "")
@@ -296,7 +309,7 @@ func setupRouter(
 	r.Use(appMiddleware.SecurityHeaders(appMiddleware.HeadersConfig{DevMode: devMode, SecureMode: secureMode}))
 
 	// Shared by the credential endpoints below: one bucket per client IP
-	// across signup, login, and both password-reset routes. The IP is the one
+	// across signup, login, both password-reset routes and the passkey begins. The IP is the one
 	// clientIPResolver established above — see credentialIPKey.
 	credentialLimiter := httprate.LimitBy(credentialRateLimit, credentialRateWindow,
 		credentialIPKey,
@@ -357,6 +370,19 @@ func setupRouter(
 			r.Get("/accounts/me/tables", handler.ListMyTables(store, manager))
 			r.With(credentialLimiter).Post("/sessions", handler.CreateSession(store))
 			r.Delete("/sessions", handler.DeleteSession(store))
+
+			// Passkeys (handler/passkeys.go). The three begins share the
+			// credential limiter: each holds a challenge in memory, and each
+			// finish needs a begin. Register's is signed in, but anyone can
+			// sign up, so it is limited like the others.
+			r.With(credentialLimiter).Post("/passkeys/signup/begin", handler.BeginPasskeySignup(store))
+			r.Post("/passkeys/signup/finish", handler.FinishPasskeySignup(store))
+			r.With(credentialLimiter).Post("/passkeys/login/begin", handler.BeginPasskeyLogin())
+			r.Post("/passkeys/login/finish", handler.FinishPasskeyLogin(store))
+			r.With(credentialLimiter).Post("/passkeys/register/begin", handler.BeginPasskeyRegistration(store))
+			r.Post("/passkeys/register/finish", handler.FinishPasskeyRegistration(store))
+			r.Get("/passkeys", handler.ListPasskeys(store))
+			r.Delete("/passkeys/{id}", handler.DeletePasskey(store))
 
 			// Web push (adr/NOTIFICATIONS_PLAN.md Session 3)
 			r.Post("/push-subscriptions", handler.CreatePushSubscription(store))
