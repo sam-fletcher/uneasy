@@ -40,7 +40,7 @@ const PAGE_LIMIT = 50;
 // Shared by the badge and the divider (adr/CHAT_OVERHAUL_PLAN.md Phase 2a):
 // a post counts as unread if it's newer than the marker, wasn't authored by
 // the viewer, and is either a player message or a system post that cleared
-// the "hide bookkeeping" bar. This is also mirrored server-side once
+// the "Hide edits" bar. This is also mirrored server-side once
 // profile-page badges land (Phase 6).
 
 export function isUnreadPost(

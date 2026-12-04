@@ -73,7 +73,7 @@ SELECT EXISTS (
 -- This is the server-side mirror of isUnreadPost() in
 -- frontend/src/lib/chatFeed.ts and MUST stay in step with it — newer than that
 -- player's read marker, not authored by them, and either a player message
--- (author_id IS NOT NULL) or a system post at or above the "hide bookkeeping"
+-- (author_id IS NOT NULL) or a system post at or above the "Hide edits"
 -- bar. Those are the only two statements of the rule, here and in the
 -- frontend; any change to one belongs in both. min_severity is passed in
 -- rather than hardcoded so model.SeverityDefault stays the single source of

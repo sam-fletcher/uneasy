@@ -261,7 +261,7 @@ func TestListMyTablesUnreadCount(t *testing.T) {
 	// Bookkeeping-tier system posts are below the "hide bookkeeping" bar and
 	// are excluded — the bug the shared rule exists to prevent is a badge
 	// inflated by posts the feed won't even show.
-	post(nil, model.SeverityMinor, "asset.refreshed")
+	post(nil, model.SeverityTrace, "asset.refreshed")
 	post(nil, model.SeverityTrace, "marginalia.edited")
 	require.EqualValues(t, 1, unreadFor(viewer))
 

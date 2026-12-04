@@ -85,9 +85,9 @@ describe('isUnreadPost / countUnread', () => {
 		expect(isUnreadPost(makePost({ id: 3, author_id: 2 }), 4, 1)).toBe(false);
 	});
 
-	it('hides bookkeeping-tier system posts (below Default) from the unread rule', () => {
-		const minor = makePost({ id: 5, author_id: null, severity: SEVERITY.MINOR });
-		expect(isUnreadPost(minor, 4, 1)).toBe(false);
+	it('hides Trace-tier system posts (below Default) from the unread rule', () => {
+		const trace = makePost({ id: 5, author_id: null, severity: SEVERITY.TRACE });
+		expect(isUnreadPost(trace, 4, 1)).toBe(false);
 	});
 
 	it('counts Default-and-up system posts as unread', () => {
@@ -99,7 +99,7 @@ describe('isUnreadPost / countUnread', () => {
 		const posts = [
 			makePost({ id: 5, author_id: 2 }),
 			makePost({ id: 6, author_id: 1 }), // own post — excluded
-			makePost({ id: 7, author_id: null, severity: SEVERITY.MINOR }), // bookkeeping — excluded
+			makePost({ id: 7, author_id: null, severity: SEVERITY.TRACE }), // trace — excluded
 			makePost({ id: 8, author_id: null, severity: SEVERITY.IMPORTANT }),
 		];
 		expect(countUnread(posts, 4, 1)).toBe(2);
@@ -489,7 +489,7 @@ describe('buildFeedItems — plan-resolution spans (hierarchy-plan S3)', () => {
 		// mid-resolution — same category of content a scene already absorbs.
 		const posts = [
 			planResolving({ id: 10 }),
-			makePost({ id: 11, author_id: null, system_code: 'asset.updated', severity: SEVERITY.MINOR }),
+			makePost({ id: 11, author_id: null, system_code: 'asset.renamed', severity: SEVERITY.TRACE }),
 			makePost({ id: 12, author_id: 5, body: 'nice roll' }),
 			planResolved({ id: 13, system_code: 'plan.resolved.mar', body: 'Seek Answers marred.' }),
 		];

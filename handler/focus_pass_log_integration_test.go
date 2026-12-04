@@ -63,7 +63,7 @@ func assertFocusPassPosted(t *testing.T, q *dbgen.Queries, tg testGame) {
 	require.Len(t, posts, 1)
 	assert.Equal(t, fmt.Sprintf("%s passes the focus to %s.",
 		playerDisplayName(ctx, q, tg.Players[0].ID), playerDisplayName(ctx, q, tg.Players[1].ID)), posts[0].Body)
-	assert.Equal(t, model.SeverityMinor, posts[0].Severity)
+	assert.Equal(t, model.SeverityTrace, posts[0].Severity)
 }
 
 func TestFocusPassLog_PassFocus_Posts(t *testing.T) {
