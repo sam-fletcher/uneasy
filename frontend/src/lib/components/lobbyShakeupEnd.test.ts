@@ -244,8 +244,9 @@ describe('ShakeUpView', () => {
 		}
 	});
 
-	// Round 21 (2026-12-03): About the Shake-Up (shut), the act track, What can happen? (shut), then the step.
-	it('is ordered by its decision: About, the track, What can happen?, the tokens, then the step', () => {
+	// Round 21 (2026-12-03), and one explainer since 2026-12-04: the act track, then About the Shake-Up
+	// (shut, its What can happen? tabs inside it), then the tokens, then the step.
+	it('is ordered by its decision: the track, About, the tokens, then the step', () => {
 		const at = (out: string, needle: string) => {
 			const i = text(out).indexOf(needle);
 			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
@@ -253,9 +254,8 @@ describe('ShakeUpView', () => {
 		};
 		for (const [out, step, tokens] of [[mid, 'Waiting for the next move', 'Tokens for'], [first, 'Each distinct die face', 'Token pools']] as const) {
 			const order = [
-				out.indexOf('About the Shake-Up'),
 				out.indexOf('class="act-tracker'),
-				out.indexOf('What can happen?'),
+				out.indexOf('About the Shake-Up'),
 				out.indexOf(tokens),
 			];
 			expect(order.every((i) => i > -1), 'all drawn').toBe(true);
@@ -264,11 +264,11 @@ describe('ShakeUpView', () => {
 		}
 	});
 
-	it('opens both explainers shut, even in the first act', () => {
+	it('opens its one explainer shut, even in the first act', () => {
 		for (const out of [mid, first]) {
 			expect(out).toContain('About the Shake-Up');
 			expect(out).not.toContain('This is the finale.');
-			expect(out.match(/aria-expanded="false"/g)).toHaveLength(2);
+			expect(out.match(/aria-expanded="false"/g)).toHaveLength(1);
 			expect(out).not.toContain('aria-expanded="true"');
 		}
 	});
@@ -371,7 +371,7 @@ describe('LobbyView', () => {
 
 const FILES = {
 	'phases/LobbyView.svelte': ['.verdict', '.lobby-table', '.while-you-wait', '.phase-view'],
-	'phases/ShakeUpView.svelte': ['.shake-up', '.step', '.tokens-panel', '.announce-form', '.act-tracker', '.explainers'],
+	'phases/ShakeUpView.svelte': ['.shake-up', '.step', '.tokens-panel', '.announce-form', '.act-tracker'],
 	'phases/EndedView.svelte': ['.phase-view'],
 	'EndgameVotePanel.svelte': ['.endgame-vote', '.modes', '.mode', '.standing'],
 };

@@ -182,6 +182,28 @@ test('375px: the preparation line is cut, opens to the whole of it, and shuts ag
 	expect((await describeLine(prep)).lines, 'shut, it is one line again').toBe(1);
 });
 
+test('375px: a preparation note keeps its own line breaks once its line is opened, and runs them together shut', async ({ browser }) => {
+	// Owner ruling 2026-12-03: a player's words keep their line breaks wherever their whole text is shown.
+	// The shut line is one line (nowrap), so the breaks show only once it is opened.
+	const notes = 'Hand it over, or else.\nBe quick about it, my lord.\nI shall not ask a second time.';
+	const { pages } = await demandAfterRoll(browser, notes);
+	const note = pages.alice.locator('.done-step', { hasText: 'Be quick about it' });
+	await expect(note).toBeVisible({ timeout: 10_000 });
+	const button = note.getByRole('button');
+	await expect(button, 'the note is cut at 375px, so it presses').toBeVisible();
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	const words = note.locator('.prep-notes');
+	expect(await words.evaluate((el) => getComputedStyle(el).whiteSpace), 'shut, the notes run together').toBe('nowrap');
+	expect((await describeLine(note)).lines, 'shut, it is one line').toBe(1);
+
+	await button.click();
+	await expect(button).toHaveAttribute('aria-expanded', 'true');
+	expect(await words.evaluate((el) => getComputedStyle(el).whiteSpace), 'opened, the breaks are kept').toBe('pre-wrap');
+	// Three written lines are drawn as at least three lines, not one run.
+	expect((await describeLine(note)).lines).toBeGreaterThanOrEqual(3);
+	await expect(note.locator('.prep-notes')).toContainText('I shall not ask a second time.');
+});
+
 test('a line that is cut on a phone is plain on a wide screen, and follows the window as it is resized', async ({ browser }) => {
 	// The play column stops growing at about 424px, so the preparation line is cut there too;
 	// bob's note is measured (noteInTheBand) to run past a phone's column and fit a desktop one.
