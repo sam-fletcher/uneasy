@@ -27,6 +27,16 @@ SELECT shake_up_tokens FROM players WHERE id = $1;
 -- name: ListShakeUpTokensByGame :many
 SELECT id, shake_up_tokens FROM players WHERE game_id = $1 ORDER BY id;
 
+-- name: ListShakeUpActTokensByGame :many
+-- What each player rolled for this act: the token gain of their resolved step-1 roll in the given
+-- category (the pool only ever shrinks afterwards). The reaction screen draws a row of pips from
+-- it, so a player who has run out still shows their spent pips. A player with no resolved roll
+-- (a dev seed that grants tokens directly) has no row here.
+SELECT actor_id, COALESCE(SUM(result), 0)::int AS act_tokens
+FROM dice_rolls
+WHERE game_id = $1 AND is_shake_up = TRUE AND shake_up_category = $2 AND resolved_at IS NOT NULL
+GROUP BY actor_id;
+
 -- ── shake_up_spends ──────────────────────────────────────────────────────────
 
 -- name: CreateShakeUpSpend :one

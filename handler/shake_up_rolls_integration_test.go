@@ -198,6 +198,27 @@ func TestShakeUpRoll_RealEndpoints_TwoPlayersBackToBack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, *resolved1.Result, p1.ShakeUpTokens, "tokens gained == distinct faces")
 
+	// The snapshot carries what each player rolled for the act next to what they hold now, so the
+	// reaction screen can keep a spent token's pip: spending lowers the pool, never the act total.
+	actTokensOf := func(playerID int64) (act, pool float64) {
+		for _, row := range h.shakeUp(t, 0)["tokens"].([]any) {
+			m := row.(map[string]any)
+			if asInt64(t, m["id"]) == playerID {
+				return m["act_tokens"].(float64), m["shake_up_tokens"].(float64)
+			}
+		}
+		t.Fatalf("no token row for player %d", playerID)
+		return 0, 0
+	}
+	act, pool := actTokensOf(actor1)
+	assert.Equal(t, float64(*resolved1.Result), act, "act_tokens is the roll's gain")
+	assert.Equal(t, act, pool)
+	_, err = h.q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{ID: actor1, ShakeUpTokens: 1})
+	require.NoError(t, err)
+	act2, pool2 := actTokensOf(actor1)
+	assert.Equal(t, act, act2, "spending leaves the act total alone")
+	assert.Equal(t, pool-1, pool2)
+
 	// P0's roll should now be open automatically.
 	active = h.activeRoll(t, 0)
 	roll = asMap(t, active, "roll")

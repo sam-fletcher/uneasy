@@ -67,11 +67,17 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 			return
 		}
 
+		rows, err := shakeUpTokenRows(ctx, s.Q, gameID, game.ShakeUpCategory, tokens)
+		if err != nil {
+			respondInternalErr(w, r, "could not load act tokens", err)
+			return
+		}
+
 		out := map[string]any{
 			"phase":             game.Phase,
 			"shake_up_category": game.ShakeUpCategory,
 			"shake_up_step":     game.ShakeUpStep,
-			"tokens":            tokens,
+			"tokens":            rows,
 			"options":           shakeUpOptionsForGame(game),
 		}
 
@@ -120,6 +126,47 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 		}
 		respond(w, http.StatusOK, out)
 	}
+}
+
+// shakeUpTokenRow is one player's line of the snapshot's token list: the pool they hold now and
+// what they rolled for the act (ActTokens, never below the pool), so the reaction screen can draw
+// every token of the act, the spent ones faint.
+type shakeUpTokenRow struct {
+	ID            int64 `json:"id"`
+	ShakeUpTokens int16 `json:"shake_up_tokens"`
+	ActTokens     int32 `json:"act_tokens"`
+}
+
+// shakeUpTokenRows adds each player's act total to their pool. The total is the token gain of
+// their resolved step-1 roll in the current category; a player with no such roll (a dev seed that
+// grants tokens directly) falls back to the pool, which is all there is to show.
+func shakeUpTokenRows(
+	ctx context.Context, q *dbgen.Queries, gameID int64, category *string, pools []dbgen.ListShakeUpTokensByGameRow,
+) ([]shakeUpTokenRow, error) {
+	rolled := map[int64]int32{}
+	if category != nil {
+		acts, err := q.ListShakeUpActTokensByGame(ctx, dbgen.ListShakeUpActTokensByGameParams{
+			GameID: gameID, ShakeUpCategory: category,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list act tokens: %w", err)
+		}
+		for _, a := range acts {
+			rolled[a.ActorID] = a.ActTokens
+		}
+	}
+	out := make([]shakeUpTokenRow, 0, len(pools))
+	for _, p := range pools {
+		out = append(
+			out,
+			shakeUpTokenRow{
+				ID:            p.ID,
+				ShakeUpTokens: p.ShakeUpTokens,
+				ActTokens:     max(rolled[p.ID], int32(p.ShakeUpTokens)),
+			},
+		)
+	}
+	return out, nil
 }
 
 // openShakeUpSnapshot is the open_spend object of GetShakeUp, as viewerID may see it.
