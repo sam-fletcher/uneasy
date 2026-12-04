@@ -54,6 +54,10 @@ export interface ToneWriteContext {
 	readonly gameID: string | number;
 	/** Paints one topic's status locally (optimistic update). */
 	setStatus: (topicID: number, status: ToneTopicStatus) => void;
+	/** Tells the page the revision a write came back with (migration 068), so it
+	 *  can decide whether the player's own change moves their Tones marker (see
+	 *  ownWriteMovesMarker). Reports no one: a revision is a bare counter. */
+	noteWritten?: (topicID: number, rev: number | undefined) => void;
 	/** Replaces the local topic list wholesale (resync). */
 	replaceTopics: (topics: ToneTopic[]) => void;
 	/** Surfaces a failure inside the Tones sheet. */
@@ -126,7 +130,8 @@ export async function cycleToneStatus(
 	try {
 		for (;;) {
 			try {
-				await updateToneTopic(ctx.gameID, topicID, write.sent);
+				const res = await updateToneTopic(ctx.gameID, topicID, write.sent);
+				ctx.noteWritten?.(topicID, res.rev);
 			} catch (e) {
 				ctx.setError(e instanceof Error ? e.message : 'Could not update topic.');
 				// Resync rather than roll back. A rollback would be guesswork

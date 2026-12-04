@@ -13,9 +13,9 @@ import (
 
 const createToneTopic = `-- name: CreateToneTopic :one
 
-INSERT INTO tone_topics (game_id, topic, status)
-VALUES ($1, $2, $3)
-RETURNING id, game_id, topic, status
+INSERT INTO tone_topics (game_id, topic, status, rev)
+VALUES ($1, $2, $3, nextval('tone_rev_seq'))
+RETURNING id, game_id, topic, status, rev
 `
 
 type CreateToneTopicParams struct {
@@ -25,6 +25,8 @@ type CreateToneTopicParams struct {
 }
 
 // sqlc query file for tone-setting topics.
+// rev (migration 068) is drawn here, so a topic added after the game began
+// counts as a change for the Tones dot; SeedToneTopics leaves it at 0.
 func (q *Queries) CreateToneTopic(ctx context.Context, arg CreateToneTopicParams) (ToneTopic, error) {
 	row := q.db.QueryRow(ctx, createToneTopic, arg.GameID, arg.Topic, arg.Status)
 	var i ToneTopic
@@ -33,12 +35,13 @@ func (q *Queries) CreateToneTopic(ctx context.Context, arg CreateToneTopicParams
 		&i.GameID,
 		&i.Topic,
 		&i.Status,
+		&i.Rev,
 	)
 	return i, err
 }
 
 const listToneTopics = `-- name: ListToneTopics :many
-SELECT id, game_id, topic, status FROM tone_topics WHERE game_id = $1 ORDER BY id
+SELECT id, game_id, topic, status, rev FROM tone_topics WHERE game_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListToneTopics(ctx context.Context, gameID int64) ([]ToneTopic, error) {
@@ -55,6 +58,7 @@ func (q *Queries) ListToneTopics(ctx context.Context, gameID int64) ([]ToneTopic
 			&i.GameID,
 			&i.Topic,
 			&i.Status,
+			&i.Rev,
 		); err != nil {
 			return nil, err
 		}
@@ -64,6 +68,37 @@ func (q *Queries) ListToneTopics(ctx context.Context, gameID int64) ([]ToneTopic
 		return nil, err
 	}
 	return items, nil
+}
+
+const markTonesSeen = `-- name: MarkTonesSeen :one
+INSERT INTO player_laws_rumors_seen (player_id, tones_seen_rev)
+VALUES (
+  $1,
+  LEAST(
+    $2::BIGINT,
+    COALESCE((SELECT max(rev) FROM tone_topics WHERE game_id = $3), 0)
+  )
+)
+ON CONFLICT (player_id) DO UPDATE
+  SET tones_seen_rev = GREATEST(player_laws_rumors_seen.tones_seen_rev, EXCLUDED.tones_seen_rev)
+RETURNING tones_seen_rev
+`
+
+type MarkTonesSeenParams struct {
+	PlayerID     int64 `db:"player_id" json:"player_id"`
+	RequestedRev int64 `db:"requested_rev" json:"requested_rev"`
+	GameID       int64 `db:"game_id" json:"game_id"`
+}
+
+// Moves the viewer's tones marker forward to requested_rev and returns the
+// stored value (migration 068). Monotonic (GREATEST: a late or replayed request
+// can't move it back) and clamped to the game's newest tone rev (LEAST: a client
+// can't mark changes that haven't happened yet). The mirror of MarkRumorsSeen.
+func (q *Queries) MarkTonesSeen(ctx context.Context, arg MarkTonesSeenParams) (int64, error) {
+	row := q.db.QueryRow(ctx, markTonesSeen, arg.PlayerID, arg.RequestedRev, arg.GameID)
+	var tones_seen_rev int64
+	err := row.Scan(&tones_seen_rev)
+	return tones_seen_rev, err
 }
 
 const seedToneTopics = `-- name: SeedToneTopics :exec
@@ -92,7 +127,10 @@ WITH target AS (
     FROM tone_topics t
     WHERE t.id = $1
 ), updated AS (
-    UPDATE tone_topics SET status = $3
+    UPDATE tone_topics
+    SET status = $3,
+        rev = CASE WHEN tone_topics.status IS DISTINCT FROM $3
+                   THEN nextval('tone_rev_seq') ELSE tone_topics.rev END
     WHERE tone_topics.id = $1
       AND tone_topics.game_id = $2
       AND EXISTS (
@@ -100,12 +138,13 @@ WITH target AS (
           WHERE games.id = tone_topics.game_id
             AND games.phase::text = ANY($4::text[])
       )
-    RETURNING tone_topics.id
+    RETURNING tone_topics.id, tone_topics.rev
 )
 SELECT
     target.game_id,
     target.topic,
-    EXISTS (SELECT 1 FROM updated) AS did_update
+    EXISTS (SELECT 1 FROM updated) AS did_update,
+    COALESCE((SELECT rev FROM updated), 0)::BIGINT AS rev
 FROM target
 `
 
@@ -120,6 +159,7 @@ type UpdateToneTopicStatusScopedRow struct {
 	GameID    int64  `db:"game_id" json:"game_id"`
 	Topic     string `db:"topic" json:"topic"`
 	DidUpdate bool   `db:"did_update" json:"did_update"`
+	Rev       int64  `db:"rev" json:"rev"`
 }
 
 // Ownership check, phase gate, and write in one round trip — the tone tiles
@@ -132,6 +172,12 @@ type UpdateToneTopicStatusScopedRow struct {
 // allowed_phases is the set of phases in which tone edits are allowed. It is
 // passed in rather than hardcoded here so handler/tone.go's tonesLocked stays
 // the one definition of the rule.
+//
+// rev (migration 068) is drawn from tone_rev_seq only when the status really
+// changes: a write that sets the status a topic already has leaves rev alone, so
+// a no-op cannot light the Tones dot. The new rev rides back to the caller (the
+// writer's own client reports it seen) and into the tone.updated broadcast; it
+// is a bare counter and names no one. It is 0 when nothing was updated.
 //
 // The UPDATE runs exactly once regardless of whether the outer query reads it
 // (Postgres executes data-modifying CTEs to completion), and matches no rows
@@ -148,6 +194,11 @@ func (q *Queries) UpdateToneTopicStatusScoped(ctx context.Context, arg UpdateTon
 		arg.AllowedPhases,
 	)
 	var i UpdateToneTopicStatusScopedRow
-	err := row.Scan(&i.GameID, &i.Topic, &i.DidUpdate)
+	err := row.Scan(
+		&i.GameID,
+		&i.Topic,
+		&i.DidUpdate,
+		&i.Rev,
+	)
 	return i, err
 }

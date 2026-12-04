@@ -405,7 +405,19 @@ if only acting clears it, it's the red badge.
 | mark | colour | means | where |
 |---|---|---|---|
 | **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk |
-| **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, a law or rumor you haven't seen, a profile row with unread chat |
+| **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat |
+
+**The Tones row's dot is the one dot that does not roll up** (owner, 2026-12-04). It
+lights on the header row's label when someone changes a tone (a tile cycled, or a
+topic added) and clears when the player opens the Tones sheet; a change made while
+the sheet is open leaves nothing behind, and a player's own change never lights their
+own dot. Laws and Rumors roll their dots up to the Public Record tab, but this one stays
+on its row: the Chat tab's and column name's dot mean new messages only, so on a phone
+it is visible only while the Chat pane is open. Only the header row wears it, not the
+lobby's "Adjust the tone of the game" row or the closing stage's "Tones: last chance"
+row, and the lock at the Main Event is not an event that lights it. It says "something
+changed", never who or what: tones are anonymous (migration 068's marker is a bare
+counter in the private marker table).
 
 On a door's **label** (a tab, a column name, a sub-tab, a chip, a shut chat span) both
 are the same drawing on the label's top-right corner: a 10px dot ringed in the page

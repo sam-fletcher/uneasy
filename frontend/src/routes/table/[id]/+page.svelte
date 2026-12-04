@@ -20,7 +20,7 @@
 		getActiveRollForGame, listBankedDice,
 		listPlans, listPlanTokens,
 		getVisibleSecrets,
-		markLawsSeen, markRumorsSeen, markRankingsSeen, listLaws, listRumors, getSeenMarkers,
+		markLawsSeen, markRumorsSeen, markRankingsSeen, markTonesSeen, listLaws, listRumors, getSeenMarkers,
 		getActiveScene,
 		type Scene,
 		type ScenePeerView,
@@ -82,9 +82,10 @@
 	import { provideSheetHost } from '$lib/sheetHost';
 	import { hasNewEntries, seenThrough, type Revisioned } from '$lib/lawsRumorsSeen';
 	import {
-		advanceRankingsMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
+		advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
 	} from '$lib/seenMarkers';
 	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
+	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '$lib/tonesSeen';
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -400,6 +401,48 @@
 			.catch(() => { /* best effort */ });
 	}
 
+	// The Tones row's dot (migration 068): a tone changed since the player last had
+	// the sheet open. The marker is the highest tone rev seen; null = not loaded
+	// yet (no dot), undefined = a server that doesn't send it (no dot). Only the
+	// header row wears the dot, and it is deliberately not rolled up into
+	// paneMarks: the Chat tab's and column name's dots stay for messages
+	// (ruled 2026-12-04). It never says who or what changed: tones are anonymous.
+	let tonesSeenRev = $state<number | null | undefined>(null);
+	const tonesNew = $derived(tonesDot(toneTopics, tonesSeenRev));
+
+	// The sheet reports what it is showing, as it opens and again whenever a tone
+	// lands while it is open (so a change made inside the sheet, by this player or
+	// another, never leaves a dot behind). Optimistic and best effort, like Laws:
+	// the dot clears at once, the server keeps the higher of two devices' reports,
+	// and a miss only leaves the dot up on another device. Highest asked is kept so
+	// a reply that lands lower (the server clamps) can't set off a loop of requests.
+	let reportedTones = 0;
+	function reportTonesSeen(rev: number) {
+		if (tonesSeenRev == null || rev <= tonesSeenRev || rev <= reportedTones) return;
+		reportedTones = rev;
+		tonesSeenRev = rev;
+		markTonesSeen(gameID, rev)
+			.then((r) => { tonesSeenRev = advanceTonesMarker(tonesSeenRev, r.seen_rev); })
+			.catch(() => { reportedTones = 0; /* best effort: the next change tries again */ });
+	}
+	$effect(() => {
+		if (!tonesOpen) return;
+		const top = tonesSeenThrough(toneTopics, tonesSeenRev);
+		if (top != null) reportTonesSeen(top);
+	});
+
+	/** The player's own tone write came back with revision `rev`. The author's own
+	 *  change must not light their dot, but moving the marker to it must not
+	 *  swallow other players' earlier unseen changes either (see
+	 *  ownWriteMovesMarker). The server does not catch the writer up for the same
+	 *  reason: the sheet reports. */
+	function noteOwnToneWrite(topicID: number, rev: number | undefined) {
+		if (rev === undefined) return;
+		const dotBefore = dotBeforeOwnWrite(toneTopics, topicID, tonesSeenRev);
+		toneTopics = withToneRev(toneTopics, topicID, rev);
+		if (ownWriteMovesMarker(tonesOpen, dotBefore)) reportTonesSeen(rev);
+	}
+
 	// Opening a list (with the Public Record on screen) is what marks it seen.
 	// The highest rev already reported per list is kept so a reply that lands
 	// lower than asked (the server clamps) can't set off a loop of requests.
@@ -479,6 +522,7 @@
 			|| (hidden && countUnread(chatFeedPosts, chatReadWhenHidden, currentPlayerID) > 0);
 		if (!rereadCouldClearADot({
 			lawsNew, rumorsNew, unreadChat: chatUnread, rankingsNew,
+			tonesNew, tones: tonesSeenRev,
 			laws: lawsSeenRev, rumors: rumorsSeenRev,
 		})) return;
 		try {
@@ -487,6 +531,7 @@
 			const current = {
 				laws: lawsSeenRev, rumors: rumorsSeenRev, chat: chatLastReadPostID,
 				rankings: rankingsSeenUpdate,
+				tones: tonesSeenRev,
 			};
 			const next = mergeSeenMarkers(current, fresh);
 			// Chat's "4 new" divider has its own rule (dividerMarkerAfterReread):
@@ -508,6 +553,7 @@
 			rumorsSeenRev = next.rumors;
 			chatLastReadPostID = next.chat;
 			rankingsSeenUpdate = next.rankings;
+			tonesSeenRev = next.tones;
 		} catch {
 			/* best effort */
 		}
@@ -781,6 +827,8 @@
 				// reported a newer update here. An older server omits the field,
 				// which leaves it unknown and the dot dark.
 				rankingsSeenUpdate = advanceRankingsMarker(rankingsSeenUpdate, data.laws_rumors_seen.rankings);
+				// Same, for the Tones row's dot (migration 068).
+				tonesSeenRev = advanceTonesMarker(tonesSeenRev, data.laws_rumors_seen.tones);
 			}
 			members = data.players.map(p => ({
 				id: p.id,
@@ -1079,6 +1127,7 @@
 		setStatus: (topicID, status) => {
 			toneTopics = toneTopics.map(t => (t.id === topicID ? { ...t, status } : t));
 		},
+		noteWritten: noteOwnToneWrite,
 		replaceTopics: (topics) => { toneTopics = topics; },
 		setError: (message) => { toneError = message; },
 		inFlight: toneWrites,
@@ -1096,7 +1145,8 @@
 	async function addTopic(text: string): Promise<boolean> {
 		toneError = '';
 		try {
-			await addToneTopic(gameID, text);
+			const { topic } = await addToneTopic(gameID, text);
+			noteOwnToneWrite(topic.id, topic.rev);
 			return true;
 		} catch (e) {
 			toneError = e instanceof Error ? e.message : 'Could not add topic.';
@@ -1364,6 +1414,7 @@
 					visible={paneShown.chat}
 					showName={layoutMode !== 'phone'}
 					{tonesSetCount}
+					{tonesNew}
 					onOpenTones={openTones}
 				/>
 			{/if}

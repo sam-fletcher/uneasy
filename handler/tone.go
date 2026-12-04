@@ -126,10 +126,14 @@ func UpdateToneTopic(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				TopicID: topicID,
 				Topic:   res.Topic,
 				Status:  status,
+				Rev:     res.Rev,
 			})
 		}
 
-		respond(w, http.StatusOK, map[string]any{"topic_id": topicID, "status": status})
+		// rev is the topic's revision after this write, unchanged when the write
+		// set the status the topic already had (migration 068). The writer's own
+		// client reports it seen; it names no one.
+		respond(w, http.StatusOK, map[string]any{"topic_id": topicID, "status": status, "rev": res.Rev})
 	}
 }
 
@@ -185,6 +189,7 @@ func AddToneTopic(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				TopicID: topic.ID,
 				Topic:   topic.Topic,
 				Status:  topic.Status,
+				Rev:     topic.Rev,
 			})
 		}
 

@@ -74,6 +74,7 @@
 	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import NewDot from '$lib/components/shared/NewDot.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import ToneMark from '$lib/components/shared/ToneMark.svelte';
 	import PaneName from '$lib/components/table/PaneName.svelte';
@@ -134,6 +135,11 @@
 		showName?: boolean;
 		/** The Tones row in the header (it wears the count) opens the Tones sheet, which the page owns. */
 		tonesSetCount?: number;
+		/** A tone changed since the player had the Tones sheet open: the blue dot on
+		 *  the row's label (ruled 2026-12-04). Only this row wears it; the Chat
+		 *  tab's and column name's dots stay for messages. It says "something
+		 *  changed", never who or what: tones are anonymous. */
+		tonesNew?: boolean;
 		onOpenTones?: () => void;
 	}
 
@@ -151,6 +157,7 @@
 		visible = true,
 		showName = false,
 		tonesSetCount = 0,
+		tonesNew = false,
 		onOpenTones = () => {},
 	}: Props = $props();
 
@@ -703,7 +710,7 @@
 		</label>
 		<button type="button" class="tap-row tones-row" aria-haspopup="dialog" onclick={onOpenTones}>
 			<span class="tones-mark" aria-hidden="true"><FlagGlyph size={18} /></span>
-			<span class="tones-word">Tones</span>
+			<span class="tones-word"><span class="tones-label">Tones{#if tonesNew}<NewDot corner label="Tones changed" />{/if}</span></span>
 			<span class="tones-count">{tonesSetCount}</span>
 			<RowMark kind="arrow" />
 		</button>
@@ -1180,6 +1187,11 @@
 		min-width: 0;
 		font-size: var(--text-body);
 		color: var(--color-text);
+	}
+	/* The dot pins to the word, not to the stretched cell around it. */
+	.tones-label {
+		position: relative;
+		display: inline-block;
 	}
 	.tones-count {
 		font-size: var(--text-body);

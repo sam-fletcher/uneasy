@@ -445,6 +445,7 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 				"laws":     reads.seen.LawsSeenRev,
 				"rumors":   reads.seen.RumorsSeenRev,
 				"rankings": reads.seen.RankingsSeenUpdate,
+				"tones":    reads.seen.TonesSeenRev,
 			}
 		}
 		if reads.rankingsOK {

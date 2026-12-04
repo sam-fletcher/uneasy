@@ -196,7 +196,8 @@ const getLawsRumorsSeen = `-- name: GetLawsRumorsSeen :one
 
 SELECT COALESCE(s.laws_seen_rev, 0)::BIGINT   AS laws_seen_rev,
        COALESCE(s.rumors_seen_rev, 0)::BIGINT AS rumors_seen_rev,
-       s.rankings_seen_update                 AS rankings_seen_update
+       s.rankings_seen_update                 AS rankings_seen_update,
+       COALESCE(s.tones_seen_rev, 0)::BIGINT  AS tones_seen_rev
 FROM players p
 LEFT JOIN player_laws_rumors_seen s ON s.player_id = p.id
 WHERE p.id = $1
@@ -206,6 +207,7 @@ type GetLawsRumorsSeenRow struct {
 	LawsSeenRev        int64  `db:"laws_seen_rev" json:"laws_seen_rev"`
 	RumorsSeenRev      int64  `db:"rumors_seen_rev" json:"rumors_seen_rev"`
 	RankingsSeenUpdate *int16 `db:"rankings_seen_update" json:"rankings_seen_update"`
+	TonesSeenRev       int64  `db:"tones_seen_rev" json:"tones_seen_rev"`
 }
 
 // ── "New" markers (migration 058) ────────────────────────────────────
@@ -214,11 +216,17 @@ type GetLawsRumorsSeenRow struct {
 // selecting from the markers table: it always returns a row for a real player.
 // rankings_seen_update (migration 064) rides along so /state needs no extra
 // read; it stays NULL for a player who has seen no rank update, and means
-// nothing to the two lists.
+// nothing to the two lists. tones_seen_rev (migration 068) rides along the same
+// way; 0 for a player with no row, which is right: topics start at rev 0.
 func (q *Queries) GetLawsRumorsSeen(ctx context.Context, id int64) (GetLawsRumorsSeenRow, error) {
 	row := q.db.QueryRow(ctx, getLawsRumorsSeen, id)
 	var i GetLawsRumorsSeenRow
-	err := row.Scan(&i.LawsSeenRev, &i.RumorsSeenRev, &i.RankingsSeenUpdate)
+	err := row.Scan(
+		&i.LawsSeenRev,
+		&i.RumorsSeenRev,
+		&i.RankingsSeenUpdate,
+		&i.TonesSeenRev,
+	)
 	return i, err
 }
 

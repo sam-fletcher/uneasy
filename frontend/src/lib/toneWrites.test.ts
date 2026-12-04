@@ -251,3 +251,25 @@ describe('cycleToneStatus — failure', () => {
 		expect(ctx.inFlight.size).toBe(0);
 	});
 });
+
+// The Tones dot (migration 068): a write's revision comes back to the page, so
+// the author's own change can be reported seen rather than light their own dot.
+describe('cycleToneStatus reports the revision a write came back with', () => {
+	it('calls noteWritten with the topic and the rev, once per PUT that reached the server', async () => {
+		mockUpdate.mockResolvedValueOnce({ topic_id: 1, status: 'include', rev: 41 });
+		const { ctx } = makeCtx();
+		const noted: Array<[number, number | undefined]> = [];
+		ctx.noteWritten = (id, rev) => { noted.push([id, rev]); };
+		await cycleToneStatus(ctx, 1, 'default');
+		expect(noted).toEqual([[1, 41]]);
+	});
+
+	it('does not report a write the server refused', async () => {
+		mockUpdate.mockRejectedValueOnce(new Error('tones are locked once the main event begins'));
+		const { ctx } = makeCtx();
+		let noted = 0;
+		ctx.noteWritten = () => { noted++; };
+		await cycleToneStatus(ctx, 1, 'default');
+		expect(noted).toBe(0);
+	});
+});

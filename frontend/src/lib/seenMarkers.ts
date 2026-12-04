@@ -1,13 +1,14 @@
 // seenMarkers.ts — keeping a player's "new to me" markers in step across devices.
 //
-// The server keeps four per-player markers that drive the blue dots: the
+// The server keeps five per-player markers that drive the blue dots: the
 // highest law rev seen, the highest rumor rev seen, the newest chat post
-// read, and the last rank update seen (the podium's dot). Each device holds its
+// read, the last rank update seen (the podium's dot), and the highest tone rev
+// seen (the Tones row's dot). Each device holds its
 // own copy, set when the table loads and moved when the player reads something
 // there. Reading on another device moves the server's copy, and nothing pushes
 // that here (it is private to the player, so it is not a table-wide event), so a
 // tab that stays open keeps a dot the player already cleared elsewhere. The page
-// re-reads the four markers when the player comes back to it (see
+// re-reads the markers when the player comes back to it (see
 // ConnectionOptions.onForeground in ws.ts) and folds the reply in with this.
 //
 // Pure: no Svelte, no fetches.
@@ -23,6 +24,20 @@ export interface SeenMarkers {
 	/** The last rank update seen: null = none, undefined = not known (not loaded,
 	 *  or a server that doesn't send it). See advanceRankingsMarker. */
 	rankings?: number | null;
+	/** The highest tone revision seen (the Tones row's dot): null until the first
+	 *  load has said, undefined from a server that doesn't send it. */
+	tones?: number | null;
+}
+
+/** Folds a tones marker the server reported into the page's copy, forward only
+ *  like the others. An unknown incoming value (a server that predates the marker)
+ *  changes nothing; a marker nobody has loaded takes the server's. */
+export function advanceTonesMarker(
+	current: number | null | undefined,
+	incoming: number | undefined,
+): number | null | undefined {
+	if (incoming === undefined) return current;
+	return current == null ? incoming : Math.max(current, incoming);
 }
 
 /** Folds a rank-update marker the server reported into the page's copy, forward
@@ -47,11 +62,13 @@ export function mergeSeenMarkers(current: SeenMarkers, fresh: SeenMarkersReply):
 	const rumors = Math.max(current.rumors ?? 0, fresh.rumors);
 	const chat = Math.max(current.chat, fresh.last_read_post_id);
 	const rankings = advanceRankingsMarker(current.rankings, fresh.rankings);
+	const tones = advanceTonesMarker(current.tones, fresh.tones);
 	const unmoved =
 		laws === current.laws && rumors === current.rumors &&
-		chat === current.chat && rankings === current.rankings;
+		chat === current.chat && rankings === current.rankings &&
+		tones === current.tones;
 	if (unmoved) return current;
-	return { laws, rumors, chat, rankings };
+	return { laws, rumors, chat, rankings, tones };
 }
 
 /** What the page knows about its own dots and markers, for deciding whether a
@@ -62,6 +79,11 @@ export interface DotState {
 	unreadChat: boolean;
 	/** The podium's dot. */
 	rankingsNew?: boolean;
+	/** The Tones row's dot. */
+	tonesNew?: boolean;
+	/** The page's Tones marker; null until the first load has said (undefined: an
+	 *  older server, which has none to fill). */
+	tones?: number | null;
 	/** The page's Laws and Rumors markers; null until the first load has said. */
 	laws: number | null;
 	rumors: number | null;
@@ -75,8 +97,8 @@ export interface DotState {
  *  hasn't loaded yet (null), which only a read can fill. */
 export function rereadCouldClearADot(s: DotState): boolean {
 	return (
-		s.lawsNew || s.rumorsNew || s.unreadChat || !!s.rankingsNew ||
-		s.laws === null || s.rumors === null
+		s.lawsNew || s.rumorsNew || s.unreadChat || !!s.rankingsNew || !!s.tonesNew ||
+		s.laws === null || s.rumors === null || s.tones === null
 	);
 }
 

@@ -142,7 +142,7 @@ export function updateToneTopic(
 	gameID: string | number,
 	topicID: number,
 	status: ToneTopicStatus
-): Promise<{ topic_id: number; status: ToneTopicStatus }> {
+): Promise<{ topic_id: number; status: ToneTopicStatus; rev?: number }> {
 	return apiFetch(`/tables/${gameID}/tone/${topicID}`, {
 		method: 'PUT',
 		body: JSON.stringify({ status })
