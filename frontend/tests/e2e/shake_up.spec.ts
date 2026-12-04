@@ -99,7 +99,8 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   // A reactor sees the spender's own screen, grey (round 16: one screen for everyone): the same
   // form, in the spender's words, with its options and its Announce button greyed out and inert.
   const copyOfAnnounce = reactA.locator('[data-watching="true"] .announce-form');
-  await expect(copyOfAnnounce.getByText('Pick one option. It costs one token.')).toBeVisible();
+  await expect(copyOfAnnounce.getByText('Pick one option. It costs one token.')).toHaveCount(0); // the deleted line (2026-12-03)
+  await expect(copyOfAnnounce.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
   await expect(copyOfAnnounce.getByRole('button', { name: /^Take a peer asset/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(copyOfAnnounce.getByRole('button', { name: /^Announce/ })).toBeDisabled();
   await expect(spender.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();

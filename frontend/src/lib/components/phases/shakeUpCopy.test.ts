@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render } from 'svelte/server';
 import ShakeUpView from './ShakeUpView.svelte';
 import type {
@@ -160,6 +162,22 @@ const switchOf = (html: string) => html.match(/<div data-watching="(true|false)"
 const copyPart = (html: string) => openStep(html).split('<div data-watching="off"')[0];
 const ownMove = (html: string) => (html.includes('<div data-watching="off"') ? html.slice(html.indexOf('<div data-watching="off"')) : '');
 
+// The rules' words are drawn only once a disclosure is opened, which a server render never does, so
+// their wording is pinned in the source: the option list's last sentence (owner ruling 2026-12-03),
+// and the sealed-round paragraph that About the Shake-Up used to carry (deleted with the announce line).
+describe('the rules\' words (What can happen?, About the Shake-Up)', () => {
+	const SRC = readFileSync(join(__dirname, 'ShakeUpView.svelte'), 'utf8');
+
+	it('ends the option list with the reworded sentence, not the book\'s turn-order line', () => {
+		expect(SRC).toContain('Players take turns making a choice until everyone is out.');
+		expect(SRC).not.toContain('Turn order loops until everyone is out.');
+	});
+
+	it('keeps the sealed-round paragraph out of About the Shake-Up', () => {
+		expect(SRC).not.toContain('After a choice is announced');
+	});
+});
+
 describe('a spender about to announce (the game waits on the player whose turn it is)', () => {
 	const snap = announceStep(ALICE, { [ALICE]: 2, [BOB]: 3, [CAROL]: 0, [DAVE]: 1 });
 	const own = draw(snap, ALICE);
@@ -173,7 +191,7 @@ describe('a spender about to announce (the game waits on the player whose turn i
 
 	it('draws a real form, so the comparison covers something', () => {
 		const t = words(openStep(own));
-		expect(t).toContain('Pick one option. It costs one token.');
+		expect(t).not.toContain('Pick one option. It costs one token.');
 		expect(t).toContain('Take a peer asset');
 		expect(t).toContain('Announce');
 	});

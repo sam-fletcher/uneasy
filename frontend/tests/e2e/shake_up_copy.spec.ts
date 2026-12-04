@@ -57,7 +57,8 @@ test('a watcher\'s copy of the announce step is the spender\'s form and announce
 
   const copy = watcher.locator('[data-watching="true"]');
   const form = copy.locator('.announce-form');
-  await expect(form.getByText('Pick one option. It costs one token.')).toBeVisible();
+  await expect(form.getByText('Pick one option. It costs one token.')).toHaveCount(0); // the deleted line (2026-12-03)
+  await expect(form.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
   await expect(g.pages[spender].locator('[data-watching="true"]')).toHaveCount(0); // the spender's own is live
 
   // Poke every control in the copy, with force: nothing is picked, nothing is sent.

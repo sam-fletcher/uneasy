@@ -242,9 +242,10 @@
 	// player to be able to read them before deciding.
 
 	// Read-only reference of every option across all three acts (Buffet).
-	// Wording follows SHAKEUP_RULES.md's "List of Options" verbatim.
+	// Follows SHAKEUP_RULES.md's "List of Options", with its last sentence reworded by
+	// owner ruling 2026-12-03: the turns are for choices, and cost rounds are sealed.
 	const BUFFET_ALWAYS =
-		'Each option costs 1 token. Others may spend their own tokens to raise or lower the cost by 1 per token. Turn order loops until everyone is out.';
+		'Each option costs 1 token. Others may spend their own tokens to raise or lower the cost by 1 per token. Players take turns making a choice until everyone is out.';
 	const buffetTabs: BuffetTab[] = [
 		{
 			key: 'esteem', label: 'Esteem', always: BUFFET_ALWAYS,
@@ -579,22 +580,6 @@
 				happened over the last thirteen rows of the public record, and
 				embrace this last moment: once Power is settled, the game ends.
 			</p>
-			<!-- How a reaction works, in our own words (the sealed-round rulings, 2026-12-03: the private
-			     rulings file's "Shake-Up", and ADR-008's amendment). DRAFT wording for the owner to approve at
-			     merge. "What can happen?" keeps the book's one-line rule beside it. -->
-			<p class="intro-text">
-				After a choice is announced, every other player with tokens for the act
-				picks once, unseen: raise the cost, lower it, or let it stand. A pick can be
-				taken back until the last one is in, and then all the picks are revealed
-				together. The extra can't go below 0, or past the first amount the chooser
-				can't pay; the part of a pick that runs past either end becomes a counteract,
-				which cancels up to that many of the other side's moves, and only if they are
-				needed. Tokens that would carry the extra past an end, and counteracts that
-				aren't needed, are never spent. If both sides spent and someone still holds
-				a token, another round starts from the new cost. Otherwise the chooser pays
-				the extra or abandons the choice, and an extra they can't pay forces them to
-				abandon it.
-			</p>
 		</HelpDisclosure>
 	</div>
 
@@ -790,12 +775,6 @@
 		{:else if isScreenTurn}
 			<section class="step">
 				<div class="announce-form">
-					<p class="muted-text">
-						<!-- Book, Shake-Up step 2: each option costs one token; others may spend tokens of their own
-						     to change the cost by one each. The sealed rounds (2026-12-03) are how they do it:
-						     one unseen pick each, revealed together (About the Shake-Up says the rest). -->
-						Pick one option. It costs one token. Then everyone else with tokens picks once, unseen: raise the cost, lower it or let it stand.
-					</p>
 					<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
 						{#each options as opt}
 							<Chip
