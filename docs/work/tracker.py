@@ -168,6 +168,16 @@ def main():
             "TRACKER.md is back: the tracker is one file per item now "
             "(see docs/work/README.md). Move its entries into next/ or questions/."
         )
+    # Notes are flat: notes/<branch name without "claude/">.md. A brief once
+    # filled in the whole branch name and a note landed in notes/claude/.
+    notes = WORK / "notes"
+    if notes.is_dir():
+        for sub in sorted(p for p in notes.iterdir() if p.is_dir()):
+            problems.append(
+                f"notes/{sub.name}/ is a folder: hand-over notes sit directly in notes/, "
+                f"named for the branch without its 'claude/' prefix "
+                f"(notes/{sub.name}/x.md belongs at notes/x.md)."
+            )
 
     if "--check" in sys.argv:
         for p in problems:

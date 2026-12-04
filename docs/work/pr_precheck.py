@@ -364,7 +364,9 @@ def render(data):
 
     lines.append("== 1. CI ==")
     if not data["checks"]:
-        lines.append("  no checks reported")
+        lines.append("  none: no CI run on this head commit. GitHub sometimes drops a push "
+                     "event; if it's still none a few minutes after the push, the session "
+                     "pushes again (an empty commit works). Don't mark it ready without a run.")
     else:
         state = ci_state(data["checks"])
         passed = sum(c.get("bucket") == "pass" for c in data["checks"])

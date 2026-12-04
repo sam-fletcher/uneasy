@@ -18,7 +18,8 @@ and feel.
   item it came from). It's the spec this PR is judged against. If there is none — the
   owner asked you to review a PR from elsewhere — skip the Brief axis and
   say so in the review.
-- The hand-over note in the diff (`docs/work/notes/<branch-name>.md`).
+- The hand-over note in the diff (`docs/work/notes/<branch>.md`, the branch
+  name without `claude/`; the tracker check fails a note in a subfolder).
 
 ## 2. Pre-checks
 
@@ -28,6 +29,9 @@ coverage (the specs that mention each changed component). Read every
 section:
 
 - **CI:** pending is not a failure; rerun later rather than sending it back.
+  `none` means no run on the head commit at all: if it's still none a few
+  minutes after the push, have the session push again before marking it
+  ready.
 - **Up to date:** any `origin/main` commits missing from the head branch
   send it back: the session rebases and re-runs its checks first.
 - **Public repo:** a personal-path hit exits non-zero and is a must-fix. Read
@@ -89,7 +93,11 @@ reviewer per axis once used 270–455K tokens a PR), so:
   round had found six must-fixes.
 
 Give each reviewer the diff command, the commit list and the axes' briefs
-below, plus what to look hardest at for this PR. Ask for under 600 words,
+below, plus what to look hardest at for this PR. Tell it it is read-only:
+it reads the branch with `git show origin/<branch>:<path>` and `git diff
+origin/main...origin/<branch>`, and never checks a branch out in the main
+checkout (the git guard refuses it; the dev containers serve that
+checkout, and a reviewer once detached its HEAD). Ask for under 600 words,
 per axis, sorting findings into **must fix** and **judgement call**.
 
 **Brief.** Pass it the brief. "What the brief asked for that is missing or

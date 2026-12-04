@@ -61,6 +61,16 @@ it's a new call>
 Word each question so **"yes" accepts your recommendation.** The owner can
 answer the whole round at once ("yes to all but Q2: …").
 
+**Before you send a round, trace each option's outcome.** Walk one worked
+example through the code or the rules (who acts, what changes, in what
+order) and describe what you traced, not what you expect. Name things by
+the words on screen ("the Help panel's topic buttons"), never by a tracker
+slug or an internal label ("shell, dots and help"). The reason: in one
+coordinating session an option was described wrongly three times ("cap
+first", the order of the replacement main-character screen, a flow called
+"recorded" that the owner never meant), and the owner answered a question
+that wasn't the real one.
+
 Each answer moves the frontier: settled decisions unblock the ones that
 depended on them. Recompute it and ask the next round. A question whose
 answer depends on another question in the same round belongs to a later

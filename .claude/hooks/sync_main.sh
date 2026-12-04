@@ -15,7 +15,9 @@
 # 2. Tells this session which PRs merged since it last looked. Each session
 #    remembers the last origin/main it saw, so it hears about a merge even
 #    when another session's run did the fast-forward.
-# 3. In a worktree whose branch has no commits of its own yet, fast-forwards
+# 3. In the main checkout (the coordinator's), says when a PR marked ready
+#    has failed CI, or has had no CI run on its latest commit for ten minutes.
+# 4. In a worktree whose branch has no commits of its own yet, fast-forwards
 #    the branch too, so new work never starts from a stale main; a branch
 #    with its own work is told to rebase.
 #
@@ -118,6 +120,48 @@ if [ -n "$session_id" ]; then
   echo "$origin_main" >"$seen_file"
   # Forget sessions untouched for two weeks.
   find "$state/seen" -type f -mtime +14 -delete 2>/dev/null
+fi
+
+# ── CI on PRs marked ready (the main checkout only) ───────────────────────────
+# The coordinator, in the main checkout, marks PRs ready while their CI is
+# often still running. Twice the run then failed and the owner found it first;
+# twice GitHub never started a run on a PR's latest commit. So: at most every
+# two minutes, list the open non-draft PRs and say, once per commit, when one's
+# CI has failed, or when its latest commit still has no run after ten minutes.
+if [ "$here" = "$main_checkout" ] && command -v gh >/dev/null 2>&1; then
+  ci="$state/ci"
+  mkdir -p "$ci"
+  stamp="$ci/.checked"
+  if [ -z "$(find "$stamp" -mmin -2 2>/dev/null)" ]; then
+    touch "$stamp"
+    out="$ci/.list"
+    # gh can hang on a bad network; give it five seconds, inside the hook's 15.
+    ( cd "$main_checkout" && gh pr list --state open --json number,isDraft,headRefOid,statusCheckRollup \
+        --jq '.[] | select(.isDraft | not) | [(.number|tostring), .headRefOid[0:7],
+          (if (.statusCheckRollup | length) == 0 then "none"
+           elif any(.statusCheckRollup[]; ((.conclusion // .state) | tostring)
+                    | test("FAILURE|CANCELLED|TIMED_OUT|ERROR")) then "fail"
+           else "other" end)] | join(" ")' >"$out" 2>/dev/null ) &
+    pid=$!
+    for _ in $(seq 1 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    kill "$pid" 2>/dev/null
+    now=$(date +%s)
+    while read -r pr sha status; do
+      [ -n "$pr" ] || continue
+      rec="$ci/$pr"
+      old_sha=""
+      [ -f "$rec" ] && read -r old_sha old_status first told <"$rec"
+      [ "$old_sha" = "$sha" ] && [ "$old_status" = "$status" ] || { first=$now; told=no; }
+      if [ "$status" = fail ] && [ "$told" != yes ]; then
+        say "CI failed on ready PR #$pr at $sha. Read it (gh pr checks $pr), tell the owner, and send it back or mark it draft."
+        told=yes
+      elif [ "$status" = none ] && [ "$told" != yes ] && [ $((now - first)) -ge 600 ]; then
+        say "ready PR #$pr has no CI run on its latest commit ($sha) after ten minutes. GitHub may have dropped the push event: ask its session to push again (an empty commit works) before the owner merges."
+        told=yes
+      fi
+      echo "$sha $status $first $told" >"$rec"
+    done <"$out"
+  fi
 fi
 
 # ── This session's worktree ───────────────────────────────────────────────────

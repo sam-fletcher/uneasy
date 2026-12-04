@@ -15,6 +15,13 @@ product code. Its own setup PRs (skills, tracker items, tooling) are fine.
 Run this after every session report, `sync_main` merge notice and review,
 and at the start of the session:
 
+0. **Read every report first.** List the linked sessions
+   (`list_sessions {"linked": true}`). Handle each idle one whose last
+   report you haven't acted on: review its draft PR, answer its question or
+   pass it to the owner. A session's message queues while you're busy and
+   can arrive as a note you skim past. The owner had to point one out three
+   times in one session (a board's message about its PR, a review request,
+   three sessions left idle).
 1. **Act on merge notices.** A merged design PR makes its build items
    startable. A merged work PR finishes its piece.
 2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
@@ -69,6 +76,11 @@ design PR.
   the brief it had read and not carried through. The server half had parts
   2, 3 and 5, and the screens had 3, 4 and 5, so both would have run at
   extra-high.
+- **On a turn a session's note or an event started, starting is refused.**
+  The app only starts a session on the owner's own words. Don't call
+  `start_session` with `user_asked` there: propose each piece as a card
+  (`own_initiative`) in one call, and tell the owner it's one click. Four
+  calls were refused across two such turns before this was written down.
 - **Design boards:** one session per board, a topic made of related tracker
   questions, run as the private folder's design README describes. Each ends
   in a PR that deletes the answered questions and adds build items. You
@@ -80,6 +92,14 @@ A brief is everything a fresh session knows. Beyond the task, the files and
 what done looks like, cover the cases reviews kept catching, because a
 session only checks the ones it's told about:
 
+- **Facts about the code, checked.** Every claim about how the code
+  behaves now (a button's name, what a field starts with, where a flag
+  lives, which component handles a case, a note's path) cites a
+  `file:line` you read for this brief, or says "check this". Game text you
+  write into a brief is checked against the rules before it goes out. In
+  one session six briefs carried a wrong claim. One was a sentence about
+  which tokens are spent that a reviewer caught, and one a note path that
+  put the note in the wrong folder.
 - **Who acts, by role.** Name every role that acts in the step, never a
   stand-in for one. "As a watcher of the focus player" led a build to grey
   every non-focus player's picks, including four kinds of actor's own picks.
@@ -113,6 +133,12 @@ session only checks the ones it's told about:
   this head", never "passes" unless it did). The owner reads it on the PR and
   can mark it ready and merge it themselves. Tell them the URL in the same
   turn.
+- **A red run after "ready" is yours to catch.** In the main checkout,
+  `sync_main` says when a PR marked ready has failed CI, or has had no run
+  on its latest commit for ten minutes. Act on that line in the same turn:
+  tell the owner, and send the PR back or mark it draft
+  (`gh pr ready <n> --undo`). Twice the owner found a failed ready PR first,
+  and twice GitHub never started a run on a PR's new commit.
 - **Note which model built the PR.** If Haiku builds keep drawing must-fixes,
   work out why (a brief that wasn't really settled, or a kind of change Haiku
   handles badly) and send that kind to Sonnet until the findings settle.
