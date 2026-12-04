@@ -47,6 +47,8 @@ export interface ClaimableTitle {
 export interface ShakeUpTokensRow {
 	id: number; // player id
 	shake_up_tokens: number;
+	/** What they rolled for this act (never below the pool): the reaction screen draws every one of them, the spent ones faint. */
+	act_tokens: number;
 }
 
 // One pick of a resolved round, as everyone sees it (an open round's picks are sealed: see

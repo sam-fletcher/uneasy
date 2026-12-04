@@ -392,7 +392,7 @@ describe('shakeUpWaitingOn', () => {
 			}),
 		);
 		expect(playerIDs(got.waitees)).toEqual([3]);
-		expect(got.stepLabel).toBe('commit the spend');
+		expect(got.stepLabel).toBe('pay or abandon the choice');
 	});
 
 	it('step 2 with an open spend and pending reactors names them, not the spender', () => {
@@ -404,7 +404,7 @@ describe('shakeUpWaitingOn', () => {
 			}),
 		);
 		expect(playerIDs(got.waitees)).toEqual([1, 2]);
-		expect(got.stepLabel).toBe('react to the spend');
+		expect(got.stepLabel).toBe('react to the choice');
 	});
 
 	it('step 2 with no open spend names the current actor', () => {

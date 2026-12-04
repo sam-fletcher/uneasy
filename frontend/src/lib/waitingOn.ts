@@ -315,9 +315,9 @@ export function shakeUpWaitingOn(input: ShakeUpWaitingOnInput): WaitingOnState {
 	if (step === 2) {
 		if (openSpend) {
 			if (!openSpend.commitReady) {
-				return { waitees: openSpend.pendingReactorIDs.map(player), stepLabel: 'react to the spend' };
+				return { waitees: openSpend.pendingReactorIDs.map(player), stepLabel: 'react to the choice' };
 			}
-			return { waitees: [player(openSpend.spend.player_id)], stepLabel: 'commit the spend' };
+			return { waitees: [player(openSpend.spend.player_id)], stepLabel: 'pay or abandon the choice' };
 		}
 		if (currentActor != null) {
 			return { waitees: [player(currentActor)], stepLabel: 'spend a token' };

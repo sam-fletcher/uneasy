@@ -211,7 +211,7 @@ describe('ShakeUpView', () => {
 	});
 
 	it('marks the act in play, and only that one; a finished act carries a tick', () => {
-		const acts = mid.split('<li').slice(1).map((li) => li.split('</li>')[0]);
+		const acts = mid.slice(mid.indexOf('class="act-tracker')).split('<li').slice(1, 4).map((li) => li.split('</li>')[0]);
 		const current = acts.filter((a) => a.includes('aria-current="step"'));
 		expect(current).toHaveLength(1);
 		expect(current[0]).toContain('Knowledge');
@@ -238,7 +238,8 @@ describe('ShakeUpView', () => {
 		}
 	});
 
-	it('is ordered by its decision: the track, the explainers, the pools, then the step', () => {
+	// Round 21 (2026-12-03): About the Shake-Up (shut), the act track, What can happen? (shut), then the step.
+	it('is ordered by its decision: About, the track, What can happen?, the pools, then the step', () => {
 		const at = (out: string, needle: string) => {
 			const i = text(out).indexOf(needle);
 			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
@@ -246,8 +247,8 @@ describe('ShakeUpView', () => {
 		};
 		for (const [out, step] of [[mid, 'Waiting for the next move'], [first, 'Each distinct die face']] as const) {
 			const order = [
-				out.indexOf('class="act-tracker'),
 				out.indexOf('About the Shake-Up'),
+				out.indexOf('class="act-tracker'),
 				out.indexOf('What can happen?'),
 				out.indexOf('Token pools'),
 			];
