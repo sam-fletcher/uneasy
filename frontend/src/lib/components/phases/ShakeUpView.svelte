@@ -19,8 +19,9 @@
   above it ("Roll for tokens", "Spend a token", "React to the choice", "Pay or
   abandon the choice"), so the step's own headings, "Shake-Up" and "Your tokens: N"
   are gone: each said what the title bar, the heading or the token rows already say.
-  The order is the decision's (round 21, 2026-12-03): About the Shake-Up (shut), the
-  act track, What can happen? (shut), then the step and its main button. A spend
+  The order is the decision's (round 21, 2026-12-03, and one explainer since 2026-12-04):
+  the act track, then the one explainer, About the Shake-Up (shut), whose sub-heading
+  What can happen? holds the token line and the act tabs; then the step and its main button. A spend
   that is open draws its own sections under gold sub-headings: THE CHOICE, TOKENS
   FOR <the act>, then CHANGE THE COST for a reactor or THE EXTRA COST for the
   spender ("Reacting to a Shake-Up spend" in the decisions file; boards R21-150 to
@@ -70,7 +71,7 @@
 	import DiceRollPanel from '../DiceRollPanel.svelte';
 	import CardPicker from '../plans/CardPicker.svelte';
 	import FormField from '../plans/FormField.svelte';
-	import Buffet, { type BuffetTab } from '../plans/shared/Buffet.svelte';
+	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
 	import { isBlankAsset } from '$lib/assetRisk';
 	import { playerColor, playerColorByID } from '$lib/playerColor';
 	import { shakeUpWaitingOn, type WaitingOnState } from '$lib/waitingOn';
@@ -236,19 +237,20 @@
 	const currentCategoryIndex = $derived(
 		CATEGORIES.indexOf((game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number])
 	);
-	// Both explainers ("About the Shake-Up" and "What can happen?") start shut in
-	// every act, the first included: a shut disclosure costs one row, so the rules
-	// are offered above the choice without pushing it down, and the owner wants a
-	// player to be able to read them before deciding.
+	// The one explainer, "About the Shake-Up", starts shut in every act, the first
+	// included: a shut disclosure costs one row, so the rules are offered above the
+	// choice without pushing it down, and the owner wants a player to be able to read
+	// them before deciding. One explainer, not two (owner, 2026-12-04).
 
-	// Read-only reference of every option across all three acts (Buffet).
+	// Read-only reference of every option across all three acts (BuffetTabs). The tabs hold
+	// only the lists; the one token line above them is BUFFET_ALWAYS, drawn once (owner, 2026-12-04).
 	// Follows SHAKEUP_RULES.md's "List of Options", with its last sentence reworded by
 	// owner ruling 2026-12-03: the turns are for choices, and cost rounds are sealed.
 	const BUFFET_ALWAYS =
 		'Each option costs 1 token. Others may spend their own tokens to raise or lower the cost by 1 per token. Players take turns making a choice until everyone is out.';
 	const buffetTabs: BuffetTab[] = [
 		{
-			key: 'esteem', label: 'Esteem', always: BUFFET_ALWAYS,
+			key: 'esteem', label: 'Esteem',
 			opts: [
 				{ key: 'take_peer', label: 'Take a peer asset' },
 				{ key: 'take_artifact', label: 'Take an artifact asset' },
@@ -257,7 +259,7 @@
 			],
 		},
 		{
-			key: 'knowledge', label: 'Knowledge', always: BUFFET_ALWAYS,
+			key: 'knowledge', label: 'Knowledge',
 			opts: [
 				{ key: 'take_resource', label: 'Take a resource asset' },
 				{ key: 'break_holding', label: 'Break a holding asset' },
@@ -266,7 +268,7 @@
 			],
 		},
 		{
-			key: 'power', label: 'Power', always: BUFFET_ALWAYS,
+			key: 'power', label: 'Power',
 			opts: [
 				{ key: 'take_holding', label: 'Take a holding asset' },
 				{ key: 'break_artifact', label: 'Break an artifact asset' },
@@ -567,22 +569,10 @@
 	     below also carries the copy's inert guard, which the frame doesn't need: its disclosures and tabs
 	     only read. The chips above the page and the who-line stay the viewer's own, outside it. -->
 	<div data-watching={copy}>
-	<!-- The rules, above what they bear on, both shut: About the Shake-Up, the act track, then What can
-	     happen? (round 21, 2026-12-03). They are one list of rows for the disclosures, so the line
-	     between them is the rows' own; the track between them says which act the rules are for. -->
+	<!-- The rules: the act track, then the one explainer under it, shut (owner, 2026-12-04).
+	     Its sub-heading What can happen? holds the one token line and the act tabs, so the
+	     whole group is one list of rows, 4px apart. -->
 	<div class="rules">
-	<div class="explainers">
-		<HelpDisclosure title="About the Shake-Up" id="shake-up-intro">
-			<p class="intro-text">
-				This is the finale. Over three acts — Esteem, then Knowledge, then
-				Power — each player rolls to earn tokens, then spends them in turn
-				to take, break, rise, and claim. Take stock of everything that's
-				happened over the last thirteen rows of the public record, and
-				embrace this last moment: once Power is settled, the game ends.
-			</p>
-		</HelpDisclosure>
-	</div>
-
 	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
 	     gold line under it; a finished one is faint and carries a tick, so "done"
 	     doesn't rest on colour; the ones to come are plain. The step is the
@@ -607,9 +597,23 @@
 		{/each}
 	</ol>
 
-	<div class="explainers">
-		<Buffet tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
-	</div>
+	<HelpDisclosure title="About the Shake-Up" id="shake-up-intro">
+		<div class="explainer-body">
+			<p class="intro-text">
+				This is the finale. Over three acts — Esteem, then Knowledge, then
+				Power — each player rolls to earn tokens, then spends them in turn
+				to take, break, rise, and claim. Take stock of everything that's
+				happened over the last thirteen rows of the public record, and
+				embrace this last moment: once Power is settled, the game ends.
+			</p>
+			<div class="explainer-rule">
+				<h3 class="sub-heading">What can happen?</h3>
+				<p class="choices-note rule-always">{BUFFET_ALWAYS}</p>
+				<BuffetTabs tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
+			</div>
+		</div>
+	</HelpDisclosure>
+
 	</div>
 
 	<!-- Load errors explain the state below being stale. The action slot is
@@ -947,10 +951,21 @@
 	}
 	.act-tick { flex: none; }
 
-	/* The two explainers are one list of rows: each row's line is its own. */
-	.explainers {
+	/* The one explainer (About the Shake-Up): the finale, then What can happen? as a sub-heading
+	   over the one token line and the act tabs. 12px between the finale and that part, 8 inside it. */
+	.explainer-body {
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.explainer-rule {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	/* The token line, drawn once above the tabs: the body colour, as the list's own line was. */
+	.rule-always {
+		color: var(--color-text);
 	}
 
 	.intro-text {
@@ -1073,6 +1088,6 @@
 	}
 	/* Pay and Abandon, centred under the line. */
 	.pay-buttons { display: flex; justify-content: center; gap: var(--space-2); flex-wrap: wrap; }
-	/* The three rule rows (About, the act track, What can happen?) are one group, 4px apart. */
+	/* The act track and the one explainer under it (About the Shake-Up) are one group, 4px apart. */
 	.rules { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>

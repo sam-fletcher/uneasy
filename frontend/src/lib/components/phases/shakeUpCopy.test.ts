@@ -176,6 +176,19 @@ describe('the rules\' words (What can happen?, About the Shake-Up)', () => {
 	it('keeps the sealed-round paragraph out of About the Shake-Up', () => {
 		expect(SRC).not.toContain('After a choice is announced');
 	});
+
+	it('draws the token line once, above the tabs, and the tabs hold only the option lists (owner, 2026-12-04)', () => {
+		expect(SRC.match(/\{BUFFET_ALWAYS\}/g)).toHaveLength(1);
+		expect(SRC).not.toMatch(/\balways:/);
+		expect(SRC).toContain('<BuffetTabs tabs={buffetTabs}');
+	});
+
+	it('is one explainer, under the act track: About the Shake-Up, with What can happen? as its sub-heading', () => {
+		expect(SRC.match(/<HelpDisclosure\b/g)).toHaveLength(1);
+		expect(SRC.indexOf('class="act-tracker')).toBeLessThan(SRC.indexOf('title="About the Shake-Up"'));
+		expect(SRC).toContain('<h3 class="sub-heading">What can happen?</h3>');
+		expect(SRC).not.toContain('class="explainers"');
+	});
 });
 
 describe('a spender about to announce (the game waits on the player whose turn it is)', () => {

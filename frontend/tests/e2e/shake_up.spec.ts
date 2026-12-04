@@ -104,13 +104,24 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   await expect(copyOfAnnounce.getByRole('button', { name: /^Take a peer asset/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(copyOfAnnounce.getByRole('button', { name: /^Announce/ })).toBeDisabled();
   await expect(spender.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
-  // One heading, and the decision's order (round 21): About (shut), the act track, What can happen? (shut).
+  // One heading, and the decision's order (round 21, one explainer since 2026-12-04): the act track,
+  // then About the Shake-Up (shut), which holds What can happen? as its sub-heading.
   await expect(spender.locator('.shake-up h2, .shake-up h3.step')).toHaveCount(0);
   await expect(spender.getByRole('button', { name: 'About the Shake-Up' })).toHaveAttribute('aria-expanded', 'false');
-  await expect(spender.getByRole('button', { name: 'What can happen?' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(spender.getByRole('button', { name: 'What can happen?' })).toHaveCount(0);
   const y = (l: import('@playwright/test').Locator) => l.evaluate((el) => el.getBoundingClientRect().top);
-  expect(await y(spender.getByRole('button', { name: 'About the Shake-Up' }))).toBeLessThan(await y(spender.locator('.act-tracker')));
-  expect(await y(spender.locator('.act-tracker'))).toBeLessThan(await y(spender.getByRole('button', { name: 'What can happen?' })));
+  expect(await y(spender.locator('.act-tracker'))).toBeLessThan(await y(spender.getByRole('button', { name: 'About the Shake-Up' })));
+
+  // Opened: the token line is drawn once, above the tabs; each tab draws its own list only.
+  const about = spender.getByRole('button', { name: 'About the Shake-Up' });
+  await about.click();
+  await expect(spender.getByRole('heading', { name: 'What can happen?' })).toBeVisible();
+  await expect(spender.getByText('Each option costs 1 token.')).toHaveCount(1);
+  await expect(spender.getByText('Claim a new title')).toHaveCount(0); // the Power list, not the Esteem tab
+  await spender.locator('.shake-up').getByRole('tab', { name: 'Power' }).click();
+  await expect(spender.getByText('Claim a new title')).toBeVisible();
+  await expect(spender.getByText('Each option costs 1 token.')).toHaveCount(1);
+  await about.click();
 
   // The options are chips. Picking one gives it the bright gold border and its
   // words, in the same fill as the chips beside it: a pick is never a fill.
