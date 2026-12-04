@@ -184,8 +184,9 @@ test('Join is grey until a code is typed, and creating a table is the secondary 
 
   await expect(join).toHaveClass(/primary/);
   await expect(page.getByRole('button', { name: 'Create a new table' })).toHaveClass(/secondary/);
-  // Join is the only filled button on the page.
-  await expect(page.locator('button.action-btn.primary')).toHaveCount(1);
+  // Join and Send feedback are the page's two main buttons: each is where the eye should go
+  // (STYLE_GUIDE, "A main button marks where we want the eye to go").
+  await expect(page.locator('button.action-btn.primary')).toHaveText(['Join', 'Send feedback']);
 });
 
 test('the page never scrolls sideways, at the narrowest phone', async ({ page }) => {
