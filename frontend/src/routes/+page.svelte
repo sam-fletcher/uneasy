@@ -262,8 +262,8 @@
 			{/if}
 
 			{#if mode === 'login'}
-				<p class="forgot-password">
-					Forgot your password? <a href="/locked-out">Request a reset</a>.
+				<p class="reset-line">
+					Can't log in? <a href="/locked-out">Request a reset</a>.
 				</p>
 			{/if}
 		</form>
@@ -458,12 +458,12 @@
 	.switch-link:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
 	.switch-link:disabled { color: var(--color-text-faint); cursor: not-allowed; }
 
-	.forgot-password {
+	.reset-line {
 		text-align: center;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.forgot-password a { color: var(--color-accent); }
+	.reset-line a { color: var(--color-accent); }
 
 	.credits {
 		position: absolute;
