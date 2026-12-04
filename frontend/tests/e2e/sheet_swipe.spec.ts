@@ -210,6 +210,9 @@ test("Help's own scrolling tab panel is protected like the sheet body", async ({
   await page.getByRole('button', { name: /How to play/ }).click();
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(300);
+  // Goal is short enough to fit without scrolling; Assets (the long tab, which scrolls by
+  // design) is the one with something to scroll.
+  await dialog.getByRole('button', { name: 'Assets', exact: true }).click();
   // Help is always the sheet's own content now (17e75680 removed the inline
   // "panel" mode), so its root is just .help; the phone rule gives it a fixed
   // height and .body is the scroller.
