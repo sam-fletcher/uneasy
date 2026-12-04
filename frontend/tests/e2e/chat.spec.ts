@@ -12,7 +12,7 @@ import { playTurnScene } from './helpers/turn_scene';
 // the UI for those flows is exercised separately. This spec exists to pin
 // the chat + WebSocket loop specifically. The Chat Overhaul Phase 2 tests
 // below (catch-up, scroll-up pagination, no-yank, jump-to-history) extend
-// it, and the Phase 3 test (hide-bookkeeping toggle) extends it further —
+// it, and the Phase 3 test (hide-edits switch) extends it further —
 // see adr/CHAT_OVERHAUL_PLAN.md.
 
 async function devLogin(api: APIRequestContext, username: string) {
@@ -224,7 +224,7 @@ test('scrolled away from the bottom is not yanked back when a new message arrive
   await bobCtx.close();
 });
 
-test('hide bookkeeping toggle: hides a Trace rename post, keeps a Default take post visible', async ({ browser }) => {
+test('hide edits switch: hides a Trace rename post, keeps a Default take post visible', async ({ browser }) => {
   // A fresh lobby-phase table has no public-record row yet, and
   // EmitSystemPost silently drops any post whose rowNumber doesn't match an
   // existing row (see handler/posts.go) — so asset.renamed/asset.taken would
@@ -244,8 +244,8 @@ test('hide bookkeeping toggle: hides a Trace rename post, keeps a Default take p
   await devLogin(aliceCtx.request, 'alice');
   await devLogin(bobCtx.request, 'bob');
 
-  // Alice creates a peer, then renames it — asset.renamed is Trace-tier
-  // bookkeeping, hidden by default.
+  // Alice creates a peer, then renames it — asset.renamed is Trace-tier (an
+  // edit), hidden by default.
   const createAssetRes = await aliceCtx.request.post(`/api/dev/tables/${tableId}/assets`, {
     data: { asset_type: 'peer', name: 'Original Name', is_main_character: false, marginalia: ['a trusted contact'] },
   });
@@ -270,14 +270,14 @@ test('hide bookkeeping toggle: hides a Trace rename post, keeps a Default take p
   await expect(aliceChat).toBeVisible();
   const feed = aliceChat.locator('.feed');
 
-  // Default state: bookkeeping hidden — the rename post is gone, the take
+  // Default state: edits hidden — the rename post is gone, the take
   // post shows regardless. Display names default to the (lowercase)
   // dev-login username — see handler/tables.go's DisplayName: acct.Username.
   await expect(feed.getByText('bob took Renamed Peer', { exact: false })).toBeVisible();
   await expect(feed.getByText('renamed Original Name', { exact: false })).toHaveCount(0);
 
-  // Unchecking "Hide bookkeeping" reveals the rename post too.
-  await aliceChat.getByRole('switch', { name: 'Hide bookkeeping' }).uncheck();
+  // Unchecking "Hide edits" reveals the rename post too.
+  await aliceChat.getByRole('switch', { name: 'Hide edits' }).uncheck();
   await expect(feed.getByText('renamed Original Name', { exact: false })).toBeVisible();
 
   await aliceCtx.close();

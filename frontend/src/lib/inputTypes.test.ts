@@ -13,7 +13,7 @@ import { join } from 'node:path';
  * So a global rule that sizes inputs must name only the text-like types. Its
  * selector excludes checkbox and radio, and those keep their native size. A
  * component that wants a different box says so locally (Spread Rumors' toggle
- * sets its own width; the chat's Hide bookkeeping is drawn as a switch).
+ * sets its own width; the chat's Hide edits is drawn as a switch).
  *
  * If this test fails you added a sizing rule that also reaches checkboxes or
  * radios. Scope it with :not([type='checkbox']):not([type='radio']), or give

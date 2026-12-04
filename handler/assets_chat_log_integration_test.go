@@ -498,7 +498,7 @@ func TestChatLog_MarginaliaTornInShakeUp(t *testing.T) {
 }
 
 // TestChatLog_AssetRenamedInPrologue: renames are Trace, so they are hidden by
-// the chat's default "hide bookkeeping" filter — but they must still be written,
+// the chat's default "Hide edits" filter — but they must still be written,
 // or unticking the filter reveals nothing.
 func TestChatLog_AssetRenamedInPrologue(t *testing.T) {
 	h := newAssetHarness(t, 2)

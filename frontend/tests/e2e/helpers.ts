@@ -92,7 +92,7 @@ export async function openRecordTab(page: Page, tab: RecordTab): Promise<void> {
     .click();
 }
 
-/** Opens the Tones sheet from the chat header's "Tones · N set" chip. */
+/** Opens the Tones sheet from the chat header's Tones row. */
 export async function openTones(page: Page): Promise<void> {
   await openPane(page, 'Chat');
   await page.getByRole('button', { name: /^Tones/ }).click();

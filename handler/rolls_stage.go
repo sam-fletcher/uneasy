@@ -279,7 +279,7 @@ func advanceToLeverage(
 	broadcastRowState(ctx, q, manager, roll.GameID)
 
 	// Skip-leverage short-circuit: if nobody has anything to commit, force
-	// everyone ready, emit a Minor chat log, and resolve immediately.
+	// everyone ready, emit a Trace chat log, and resolve immediately.
 	participants, err := q.ListParticipantsByRoll(ctx, roll.ID)
 	if err != nil {
 		return err
@@ -337,7 +337,7 @@ func postCommitSweeps(
 // commitDie is the shared tail of LeverageRoll and UseBankedDie. The source
 // has already been validated and its mark-as-used side effects applied; this
 // helper creates the die row, broadcasts roll.leverage_added, writes the
-// Minor chat log, and runs the post-commit sweeps (including auto-resolve).
+// chat log, and runs the post-commit sweeps (including auto-resolve).
 //
 // leveragedAssetID is nil for banked-die spends; assetNameForLog is nil for
 // banked-die spends (the chat log substitutes "banked die" in that case).

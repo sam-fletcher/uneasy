@@ -628,7 +628,7 @@ func EmitRollResolved(
 		})
 }
 
-// EmitRollSkipLeverage writes the Minor chat entry that fires when the
+// EmitRollSkipLeverage writes the Trace chat entry (a no-op notice) that fires when the
 // leverage stage is short-circuited because no participant can add a die.
 func EmitRollSkipLeverage(
 	ctx context.Context,
@@ -637,7 +637,7 @@ func EmitRollSkipLeverage(
 	roll *dbgen.DiceRoll,
 ) {
 	EmitSystemPost(ctx, q, manager, roll.GameID, "roll.skip_leverage",
-		model.SeverityMinor,
+		model.SeverityTrace,
 		"No dice can be added — rolling immediately.",
 		roll.RowNumber, roll.PlanID, nil,
 		map[string]any{"roll_id": roll.ID})
@@ -645,7 +645,7 @@ func EmitRollSkipLeverage(
 
 // EmitAssetsRefreshedBatch writes one combined Default post for the focus
 // player's step-5 batch refresh ("Sam refreshed A, B, and C.") in place of a
-// per-asset Minor burst — a turn action deserves one visible line, not up to
+// per-asset burst — a turn action deserves one visible line, not up to
 // 13 bare "refreshed." lines (Chat Overhaul Phase 1f). It is the only
 // per-turn refresh line; the Shake-Up's opening refresh is written by
 // EmitShakeUpBegan instead.
@@ -1045,8 +1045,8 @@ func EmitPrologueClosingEntered(ctx context.Context, q *dbgen.Queries, manager *
 // The Shake-Up runs three category passes (esteem → knowledge → power), each a
 // rolling step then a spending step. None of it was logged before; these
 // emitters give the climax a full reconstructable trail. Structural events are
-// Boundary anchors; a player's roll is Minor (routine gather); announcing/
-// adjusting a spend is the bidding chatter (Default / Minor); the committed
+// Boundary anchors; a player's roll is Default (routine gather); announcing/
+// adjusting a spend is the bidding chatter (Default); the committed
 // spend is the Important outcome and carries the concrete effect in its body
 // and structured system_data (rather than re-firing the generic asset.* posts,
 // which would drop the shake-up framing and the token cost).
@@ -1173,8 +1173,8 @@ func EmitShakeUpBegan(
 		map[string]any{"refreshed_asset_ids": ids})
 }
 
-// EmitFocusPassed writes the Minor post for the focus marker moving to the next
-// player (PassFocus and the automatic pass after a turn's action). Minor: the
+// EmitFocusPassed writes the Trace post for the focus marker moving to the next
+// player (PassFocus and the automatic pass after a turn's action). Trace: the
 // marker's position is always on screen, but the move itself — who passed it,
 // to whom — is part of the record a reader reconstructing the turn order needs.
 // skipped names the players the rotation passed over for having no peers, so a
@@ -1203,7 +1203,7 @@ func EmitFocusPassed(
 		data["skipped_player_ids"] = skipped
 	}
 	EmitSystemPost(ctx, q, manager, game.ID, "scene.focus_passed",
-		model.SeverityMinor, body,
+		model.SeverityTrace, body,
 		logRow(game), nil, nil, data)
 }
 
@@ -1241,7 +1241,7 @@ func shakeUpPickPhrase(p model.ShakeUpPickView) string {
 // pick spent only what took effect), so a round where every offer was spent says nothing about
 // it.
 //
-// Default, not Minor: the round is the cause of the outcome ("alice abandons X" after a raise
+// Default, not Trace: the round is the cause of the outcome ("alice abandons X" after a raise
 // would read with the reason invisible), and each round has burned tokens on both sides before
 // another opens, so the volume is bounded by the rules. The row anchor is nil, as for every
 // Shake-Up post.

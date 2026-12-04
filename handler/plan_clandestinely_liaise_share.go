@@ -94,7 +94,7 @@ func applyUpdatePeer(
 	planCopy := *plan
 	noop := func() {
 		post.add(func(ctx context.Context, deps *PlanDeps) {
-			clLog(ctx, deps, &planCopy, model.SeverityMinor, fmt.Sprintf(
+			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not update their partner's meeting peer — it no longer exists.",
 				playerDisplayName(ctx, deps.Q, choice.PlayerID)))
 		})
@@ -173,7 +173,7 @@ func applyBreakPeer(
 		// The meeting peer was destroyed before resolution (e.g. broken in
 		// another plan). Nothing left to tear — log a no-op.
 		post.add(func(ctx context.Context, deps *PlanDeps) {
-			clLog(ctx, deps, &planCopy, model.SeverityMinor, fmt.Sprintf(
+			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not break their partner's meeting peer — it was already destroyed.",
 				playerDisplayName(ctx, deps.Q, choice.PlayerID)))
 		})
@@ -273,7 +273,7 @@ func applyTakeGift(
 		// transaction that refusal would roll the whole reveal back on every retry and
 		// strand the liaison. Nothing to take: log a no-op, as break and update do.
 		post.add(func(ctx context.Context, deps *PlanDeps) {
-			clLog(ctx, deps, &planCopy, model.SeverityMinor, fmt.Sprintf(
+			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not take %s from their partner — it was already destroyed.",
 				playerDisplayName(ctx, deps.Q, choice.PlayerID), assetMark(asset.Name)))
 		})

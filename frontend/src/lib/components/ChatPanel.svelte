@@ -14,7 +14,7 @@
 	  The Public Record sidebar's jump gestures key off system_code, not
 	  severity — e.g. row.advanced is SEVERITY.BOUNDARY (100), while
 	  scene.started and plan.prepared are SEVERITY.IMPORTANT (75).
-	  Severity only drives the "hide bookkeeping" filter threshold.
+	  Severity only drives the "Hide edits" filter threshold.
 
 	The parent owns the feed window (via `feed`, a $lib/chatFeed.ChatFeedContext
 	— see adr/CHAT_OVERHAUL_PLAN.md Phase 2) and keeps it in sync over WS; this
@@ -24,6 +24,7 @@
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/statusText.css';
+	import '$lib/components/shared/tapRow.css';
 	import '$lib/components/shared/jumpPulse.css';
 	import '$lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -70,6 +71,7 @@
 	import SpanHeader from '$lib/components/chat/SpanHeader.svelte';
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
+	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
@@ -130,7 +132,7 @@
 		/** Start the header with the pane's name (from three columns up, where no
 		 *  tab names it). */
 		showName?: boolean;
-		/** "Tones · N set" in the header opens the Tones sheet, which the page owns. */
+		/** The Tones row in the header (it wears the count) opens the Tones sheet, which the page owns. */
 		tonesSetCount?: number;
 		onOpenTones?: () => void;
 	}
@@ -286,23 +288,26 @@
 	// ── Unread state (server-side marker; adr/CHAT_OVERHAUL_PLAN.md Phase 1c/2a) ─
 	const unreadCount = $derived(countUnread(posts, feed.lastReadPostID, currentPlayerID));
 
-	// ── "Hide bookkeeping" toggle (Phase 3) ────────────────────────────────────
-	// Player messages (author_id != null) are always shown; the toggle only
-	// affects system posts, hiding everything below SEVERITY.DEFAULT. Persisted
-	// account-wide (not per-game) in localStorage; defaults to hidden.
-	const HIDE_BOOKKEEPING_KEY = 'uneasy.chat.hideBookkeeping';
-	function loadHideBookkeeping(): boolean {
+	// ── "Hide edits" switch (Phase 3) ──────────────────────────────────────────
+	// Player messages (author_id != null) are always shown; the switch only
+	// affects system posts, hiding everything below SEVERITY.DEFAULT: the Trace
+	// tier, which is edits to existing text and no-op notices (model/severity.go).
+	// Persisted account-wide (not per-game) in localStorage; defaults to hidden.
+	// The key still says "bookkeeping", from when the switch did: renaming it
+	// would turn every player's choice back to the default.
+	const HIDE_EDITS_KEY = 'uneasy.chat.hideBookkeeping';
+	function loadHideEdits(): boolean {
 		if (typeof localStorage === 'undefined') return true;
-		return localStorage.getItem(HIDE_BOOKKEEPING_KEY) !== 'false';
+		return localStorage.getItem(HIDE_EDITS_KEY) !== 'false';
 	}
-	let hideBookkeeping = $state(loadHideBookkeeping());
-	function toggleHideBookkeeping() {
-		hideBookkeeping = !hideBookkeeping;
+	let hideEdits = $state(loadHideEdits());
+	function toggleHideEdits() {
+		hideEdits = !hideEdits;
 		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(HIDE_BOOKKEEPING_KEY, String(hideBookkeeping));
+			localStorage.setItem(HIDE_EDITS_KEY, String(hideEdits));
 		}
 	}
-	const severityThreshold = $derived(hideBookkeeping ? SEVERITY.DEFAULT : SEVERITY.TRACE);
+	const severityThreshold = $derived(hideEdits ? SEVERITY.DEFAULT : SEVERITY.TRACE);
 
 	const visiblePosts = $derived(
 		posts.filter(p => p.author_id != null || p.severity >= severityThreshold)
@@ -680,21 +685,28 @@
 		{#if showName}
 			<PaneName pane="chat" marked={unreadCount > 0} />
 		{/if}
-		<!-- Two controls and, from three columns up, the column's name before them.
-		     On a phone there is no heading: the tab already says "Chat". Tones are
-		     reference for what is said, so they sit where it is said. The chip
-		     reads "Tones · 0 set" when none are: the owner's ruled wording
-		     (2026-11-26). -->
-		<Chip compact aria-haspopup="dialog" onclick={onOpenTones}>Tones · {tonesSetCount} set</Chip>
-		<label class="bookkeeping-toggle" title="Hide low-severity system events">
-			<span>Hide bookkeeping</span>
+		<!-- Two halves and, from three columns up, the column's name before them.
+		     On a phone there is no heading: the tab already says "Chat". The switch
+		     is on the left, where a thumb rests; Tones are reference for what is
+		     said, so they sit where it is said, as the same half-width › row that
+		     Laws and Rumors are in the closing recap. The count is bare ("Tones 0"
+		     when none are set): the row said "Tones · 0 set" until the owner
+		     ruled the word out (2026-12-04, after 2026-11-26's wording). -->
+		<label class="hide-edits-toggle" title="Hide edits and no-op notices">
 			<input
 				type="checkbox"
 				role="switch"
-				checked={hideBookkeeping}
-				onchange={toggleHideBookkeeping}
+				checked={hideEdits}
+				onchange={toggleHideEdits}
 			/>
+			<span>Hide edits</span>
 		</label>
+		<button type="button" class="tap-row tones-row" aria-haspopup="dialog" onclick={onOpenTones}>
+			<span class="tones-mark" aria-hidden="true"><FlagGlyph size={18} /></span>
+			<span class="tones-word">Tones</span>
+			<span class="tones-count">{tonesSetCount}</span>
+			<RowMark kind="arrow" />
+		</button>
 	</header>
 
 	<!--
@@ -915,7 +927,7 @@
 				<div
 					class="log"
 					class:important={post.severity >= SEVERITY.IMPORTANT}
-					class:minor={post.severity < SEVERITY.DEFAULT}
+					class:trace={post.severity < SEVERITY.DEFAULT}
 					class:continues-run={item.continuesRun}
 					class:show-time={revealedTimeID === post.id}
 					data-post-id={post.id}
@@ -1120,9 +1132,9 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* One line: the column's name (from three columns up), the Tones chip,
-	   and the switch pushed to the far end. 52px tall like the other two
-	   columns' name bars, so the three line up. */
+	/* One line: the column's name (from three columns up), then two halves: the
+	   switch on the left and the Tones row on the right. 52px tall like the other
+	   two columns' name bars, so the three line up. */
 	.panel-header {
 		display: flex;
 		align-items: center;
@@ -1133,22 +1145,48 @@
 		flex-shrink: 0;
 	}
 
-	/* "Hide bookkeeping" is a switch, not a checkbox: it is on or off, and it acts
-	   at once. The whole label is the 44px tap target. The input is the switch
-	   itself (appearance: none) so there is one control, one focus ring, and a
-	   screen reader hears "Hide bookkeeping, switch, on". */
-	.bookkeeping-toggle {
+	/* "Hide edits" is a switch, not a checkbox: it is on or off, and it acts at
+	   once. The whole label is the 44px tap target. The input is the switch itself
+	   (appearance: none) so there is one control, one focus ring, and a screen
+	   reader hears "Hide edits, switch, on". */
+	.hide-edits-toggle {
 		display: flex;
+		flex: 1;
+		min-width: 0;
 		align-items: center;
 		gap: var(--space-2);
 		min-height: var(--size-tap);
-		margin-left: auto;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 		cursor: pointer;
 	}
 
-	.bookkeeping-toggle input {
+	/* Tones is the closing recap's Laws/Rumors row (StandingsRecap): a mark, the
+	   word, the count, then the › that says it opens a sheet. Half the line. The
+	   header already draws the rule under both halves, so the row's own hairline
+	   goes. */
+	.tones-row {
+		flex: 1;
+		min-width: 0;
+		border-bottom: 0;
+	}
+	.tones-mark {
+		display: flex;
+		flex: none;
+		color: var(--color-text-secondary);
+	}
+	.tones-word {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--text-body);
+		color: var(--color-text);
+	}
+	.tones-count {
+		font-size: var(--text-body);
+		color: var(--color-text-secondary);
+	}
+
+	.hide-edits-toggle input {
 		appearance: none;
 		position: relative;
 		flex: none;
@@ -1161,7 +1199,7 @@
 		background: var(--color-surface);
 		cursor: pointer;
 	}
-	.bookkeeping-toggle input::before {
+	.hide-edits-toggle input::before {
 		content: '';
 		position: absolute;
 		top: 3px;
@@ -1174,20 +1212,20 @@
 	}
 	/* On is a pick, so it wears the pick's mark: the bright gold border (the second
 	   pixel an inset shadow, so the switch never changes size) and a gold knob. */
-	.bookkeeping-toggle input:checked {
+	.hide-edits-toggle input:checked {
 		border-color: var(--color-you);
 		box-shadow: inset 0 0 0 1px var(--color-you);
 	}
-	.bookkeeping-toggle input:checked::before {
+	.hide-edits-toggle input:checked::before {
 		transform: translateX(16px);
 		background: var(--color-you);
 	}
-	.bookkeeping-toggle input:focus-visible {
+	.hide-edits-toggle input:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.bookkeeping-toggle input::before { transition: none; }
+		.hide-edits-toggle input::before { transition: none; }
 	}
 
 	/* ── Feed ─────────────────────────────────────────────────────────────── */
@@ -1307,16 +1345,16 @@
 	/* Important system posts (hierarchy-plan S2): the game's own colour, deep
 	   gold. Weight and colour are importance (one job per channel), so there is no
 	   rule beside it: a line down the side would collide with a span's own rule.
-	   Same `auto 1fr auto` grid as plain rows, so toggling "hide bookkeeping"
+	   Same `auto 1fr auto` grid as plain rows, so toggling "Hide edits"
 	   never reflows a row's shape, only its colour. The chat tab itself carries no
 	   gold for an important event, only the blue dot (Screen anatomy). */
 	.log.important {
 		color: var(--color-accent);
 	}
-	/* Minor/Trace tier (hierarchy-plan S2): visible only with "hide
-	   bookkeeping" off. Faint, so the ledger keeps three legible registers
-	   (important, plain, minor) without a fourth size. */
-	.log.minor {
+	/* Trace tier (hierarchy-plan S2): visible only with "Hide edits" off. Faint,
+	   so the ledger keeps three legible registers (important, plain, trace)
+	   without a fourth size. */
+	.log.trace {
 		color: var(--color-text-faint);
 	}
 

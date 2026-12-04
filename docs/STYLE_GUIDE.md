@@ -856,7 +856,7 @@ more; `/dev/styleguide` shows every state.
   - a **checkbox** for a yes-or-no that is sent with the rest of a form (nothing happens until
     the step's button is pressed): "Surrender after this payment", "Keep it secret for now";
   - a **switch** for a setting that acts the moment it is flipped, with no button after it: the
-    chat's "Hide bookkeeping" (`role="switch"`, the one input the guard lists as an exception);
+    chat's "Hide edits" (`role="switch"`, the one input the guard lists as an exception);
   - a **chip** for choosing among a few words (Aid or Interfere), where choosing one means not
     choosing the others.
 - **The step's button row** (`.step-actions`, in `actionButton.css`). A step's main button
@@ -1474,9 +1474,13 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   the span is folded, so a shut span still says what comes next. A folded span with
   something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
   header is disabled, says "Live" and has no caret.
-- **Header and composer.** The header is the Tones chip and the Hide bookkeeping
-  switch, one line, with no heading on a phone (the tab names the pane) and the
-  column's name first in columns. The composer is the box, the house main button
+- **Header and composer.** The header is one line: the Hide edits switch
+  on the left (it hides the Trace tier, which is edits to existing text and
+  no-op notices) and Tones on the right, each half the width. Tones is a
+  mark, the word, the bare count of set tones and a › (the same row as Laws
+  and Rumors in the closing recap), because it opens a sheet. There is no heading
+  on a phone (the tab names the pane) and the column's name comes first in
+  columns. The composer is the box, the house main button
   (greyed out until there is text, so it never spends the deep gold on nothing) and,
   above them, "Speaking as" **only when there is a voice to choose**. The keyboard
   opens only when the box is tapped: nothing here ever calls `focus()` on arrival.

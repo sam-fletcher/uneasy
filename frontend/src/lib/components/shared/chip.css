@@ -1,5 +1,5 @@
 /* The house chip: a fully rounded control for choosing between a few things
-   (Aid / Interfere, a player, Events / Laws / Rumors, "Tones · 3 set").
+   (Aid / Interfere, a player, Events / Laws / Rumors).
    Import as a side effect wherever a component needs .chip; <Chip> does so
    for you and is the way to use it in new markup.
 

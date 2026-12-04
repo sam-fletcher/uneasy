@@ -6,7 +6,7 @@
   that is SUBMITTED with the rest of a form ("Surrender after this payment",
   "Keep it secret for now"): nothing happens until the player presses the
   step's button. A setting that acts the moment it is flipped is a switch (the
-  chat's "Hide bookkeeping"), and a choice among a few words is a <Chip>. The
+  chat's "Hide edits"), and a choice among a few words is a <Chip>. The
   look is `checkbox.css` (read its header for the rules: the asset card's box,
   ticked = the gold border and a tick, locked = a hairline and faint words);
   docs/STYLE_GUIDE.md has the recipe.

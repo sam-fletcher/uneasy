@@ -24,7 +24,7 @@ package handler
 //     /intent. Any player commits dice via /leverage (asset) or
 //     /use-banked-die. Each commit auto-unreadies opponents who can
 //     still commit, auto-readies the committer if they have nothing
-//     left, and writes a Minor chat log entry. Players toggle /ready;
+//     left, and writes a chat log entry. Players toggle /ready;
 //     when the last unready participant readies, the server rolls and
 //     resolves automatically.
 //
