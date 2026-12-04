@@ -23,7 +23,6 @@
 	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
-	import '$lib/components/shared/subHeading.css';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import {
 		endFestivity,
@@ -33,6 +32,9 @@
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { parseResolutionData, resolutionActorID } from './shared';
+	import StepHeading from '$lib/components/shared/StepHeading.svelte';
+	import { whileYouWaitHeading } from '$lib/stepHeading';
+	import { FESTIVITY_LABEL } from '$lib/plans/stepLabels/host_festivity';
 
 	import PrepForm from './festivity/PrepForm.svelte';
 	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
@@ -157,7 +159,7 @@
 	// The moves of one player (an earned make, a pending mar, a hold over the host, ending the
 	// event): which of them the server would accept for `id` now. The body draws them for the player
 	// the screen is drawn AS (a copy of the first waiting guest has none of the host's); a viewer
-	// inside a copy gets their OWN below it, live, under a sub-heading (round 16, R16OwnMove).
+	// inside a copy gets their OWN below it, live, under "While you wait" (round 16, R16OwnMove).
 	function movesFor(id: number | null, own = false) {
 		const stepActor = plan != null && id != null && id === resolutionActorID(plan, plans);
 		const blocked = activeRollerID != null && activeRollerID !== id;
@@ -174,17 +176,21 @@
 	// (not while a guest's roll is open): the actor's own screen keeps its wait line.
 	const ownMoves = $derived(ctx.copy ? movesFor(viewerID, true) : null);
 	const ownHasMoves = $derived(ownMoves != null && (ownMoves.makes || ownMoves.mar || ownMoves.iou));
-	// Ending the event is the host's own optional move (ruled 2026-12-02, round 16). Live it sits in the
-	// step's body; inside a watcher's copy it is drawn below the copy, in normal colours. It is drawn only
-	// once the server would accept it: every guest settled (`festivityEndable`), and no duel challenge or
-	// nested duel pausing the table (the server's hfBlockWhilePaused refuses it then).
-	const viewerIsHost = $derived(plan != null && viewerID === plan.preparer_id);
-	const viewerStepActor = $derived(plan != null && viewerID != null && viewerID === resolutionActorID(plan, plans));
+	// Ending the event is NOT an optional move (owner, 2026-12-03, amending the 2026-12-02 edge ruling). The
+	// server accepts it only once every guest has settled (`festivityEndable`) and no duel challenge or
+	// nested duel pauses the table (hfRefusePaused), and from then on the game waits on the host alone
+	// (or the Make Demands winner in their stead). So it is the step's main button, in the body, drawn for
+	// the player the screen is drawn AS: live on their own screen, and grey and inert in a watcher's copy
+	// of it, like every actor button there. It never sits under "While you wait".
+	const drawnStepActor = $derived(plan != null && currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans));
 	// Whether the host may now wind the event down.
 	const endable = $derived(plan != null && festivityEndable(fest));
 	const endOpen = $derived(endable && !fest.pendingChallenge && fest.pendingDuelPlanID == null);
-	// Drawn for the viewer who may end it: the host, or the Make Demands winner in their stead.
-	const showEnd = $derived(isResolving && viewerStepActor && endOpen);
+	// Drawn for whoever may end it: the host, or the Make Demands winner in their stead.
+	const showEnd = $derived(isResolving && drawnStepActor && endOpen);
+	// The heading over the viewer's own moves below a copy: the festivity, as it would read if the game
+	// waited on them (the step's own label, lib/plans/stepLabels/host_festivity.ts).
+	const ownHeading = whileYouWaitHeading(FESTIVITY_LABEL);
 
 	// ── Active roll outcome (fallback fetch) ─────────────────────────────────
 	// If our own roll has resolved but the parent's activeRoll is gone (e.g. it
@@ -231,7 +237,9 @@
 	let endBusy = $state(false);
 	let endError = $state('');
 	async function onEndEvent() {
-		if (!plan || endBusy) return;
+		// A copy's controls are the drawn-as player's, not the viewer's: copyGuard blocks them, and this is the
+		// panel's own guard behind it (copyGuard.ts header). End is the first commit button in a copy.
+		if (!plan || endBusy || ctx.copy) return;
 		endBusy = true; endError = '';
 		try { await endFestivity(plan.id); onPlansChanged(); }
 		catch (e) { endError = e instanceof Error ? e.message : 'Could not end the event.'; }
@@ -260,7 +268,8 @@
 {/snippet}
 
 {#snippet endBlock()}
-	<!-- An own optional move, drawn only once endable, per the 2026-12-02 edge ruling: a primary button, then its note. -->
+	<!-- The step's main button, drawn only once the server would accept it (a step of the host's, not an optional
+	     move: 2026-12-03 amendment): a primary button, then its note. -->
 	<div class="plan-form">
 		{#if endError}<ErrorText message={endError} variant="panel" />{/if}
 		<button class="action-btn primary" onclick={onEndEvent} disabled={endBusy}>
@@ -269,7 +278,7 @@
 		<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
 		{#if hostMakesLeft > 0}
 			<p class="choices-note muted">
-				Ending now forfeits {viewerIsHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
+				Ending now forfeits {amHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
 			</p>
 		{/if}
 	</div>
@@ -333,25 +342,32 @@
 				</div>
 			{/if}
 
-			{#if showEnd && !ctx.copy}
-				<div data-watching="off">
-					{@render endBlock()}
-				</div>
+			{#if showEnd}
+				{@render endBlock()}
 			{:else if !isResolving}
 				<p class="choices-applied">The festivity has wound down.</p>
 			{/if}
 
-			<!-- The viewer's own optional moves, BELOW the whole copy under their own sub-heading, live and
-			     in normal colours (round 16, R16OwnMove): only inside a copy, and only what the server
-			     would accept (a waitee's own screen has them in place, above). -->
-			{#if ctx.copy && (ownHasMoves || showEnd)}
+			<!-- The viewer's own optional moves, BELOW the whole copy under "While you wait", live and in
+			     normal colours (round 16, R16OwnMove): only inside a copy, and only what the server would
+			     accept (a waitee's own screen has them in place, above). No move, no block: never an empty
+			     "While you wait". -->
+			{#if ctx.copy && ownHasMoves}
 				<div data-watching="off" class="own-moves">
-					<h3 class="sub-heading">Your move</h3>
+					<StepHeading heading={ownHeading} />
 					{#if ownMoves}{@render movesBlock(ownMoves)}{/if}
-					{#if showEnd}{@render endBlock()}{/if}
 				</div>
 			{/if}
 		</div>
 
 	</ResolvingCard>
 {/if}
+
+<style>
+	/* The viewer's own moves below a copy: the heading, then the move, with a step's own gap. */
+	.own-moves {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+</style>

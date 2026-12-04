@@ -52,6 +52,21 @@ export interface StepHeading {
 	/** The state waits on no one and names its step anyway (the end's "Final
 	 *  standings"): the heading stands alone, with no who-line above it. */
 	alone?: boolean;
+	/** The heading of a viewer's own optional move, drawn below a copy: the who-line reads "While you
+	 *  wait" (bright gold, the who-line's own style) in place of "Your move" / "Waiting on", and the
+	 *  label is the move's own step heading as it would read if the game waited on the viewer. Owner
+	 *  ruling, 2026-12-03 (decisions: "Several players acting", "The optional move's heading"). */
+	whileYouWait?: boolean;
+}
+
+/** The heading over a viewer's own optional move below a watcher's copy: "While you wait", then the
+ *  move's own step label at full heading size. `label` is the step label as the game would word it
+ *  were it waiting on the viewer ("the festivity", "pay the cost of battle"). */
+export function whileYouWaitHeading(label: string): StepHeading {
+	return {
+		label: capitalise(label), yours: true, watching: false, copyOf: null, who: [], more: false,
+		whileYouWait: true,
+	};
 }
 
 /** At most this many PLAYERS are named; the rest become "and others". */

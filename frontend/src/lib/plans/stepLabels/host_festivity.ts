@@ -6,5 +6,8 @@
 
 import type { StepLabelFn } from '../stepLabel';
 
+/** The step every festivity wait names; the heading over a viewer's own move below a copy uses it too. */
+export const FESTIVITY_LABEL = 'the festivity';
+
 export const hostFestivityStepLabel: StepLabelFn = ({ plan }) =>
-	plan.status === 'resolving' ? 'the festivity' : null;
+	plan.status === 'resolving' ? FESTIVITY_LABEL : null;
