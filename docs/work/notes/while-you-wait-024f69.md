@@ -40,7 +40,7 @@ Not run: nothing outside the above; no desktop width.
 
 ## Open questions for the owner
 
-- The war join has no step heading of its own in the code. I used the phase's label ("The delay reveal" / "Pay the cost of battle"). If you want a heading that names the join itself ("Join a side"), it is one string in `lib/plans/stepLabels/make_war.ts`.
+- The war join has no step heading of its own in the code. I used the phase's label ("The delay reveal" / "Pay the cost of battle"); "The delay reveal" over a join control reads as if the move is the vote. Filed as `docs/work/questions/war-join-heading-under-while-you-wait.md`; "Join a side" is one string in `lib/plans/stepLabels/make_war.ts`.
 
 ## Noticed, not fixed
 
