@@ -247,11 +247,12 @@ Sapphire, Turquoise**.
 Spend them sparingly: in chat a message colours its **byline only** (never
 byline + rule), a **system-log body colours the player names inside it** (the
 log reports what a player did, not what a character said; see the
-`player-name` convention under Typography), and **in-character speech wears the muted
-mask-cast**, `color-mix(in srgb, <player> 55%, var(--color-text-secondary))`,
-because a character's words aren't the player's own voice. **A peer's colour is
-always its owning retinue's**, never the player currently roleplaying it; the
-byline's faint `(name)` tag identifies a borrower. Grey (`--player-unknown`)
+`player-name` convention under Typography), and **a peer's name in a scene is
+italic in its owner's full colour**, the way a peer's name reads everywhere else.
+Inside a scene the story is the point, so peers are loud; table-talk is the aside and
+is quieter (see Typography and "Messages"). **A peer's colour is always its owning
+retinue's**, never the player currently roleplaying it; the byline's faint `(name)`
+tag identifies a borrower. Grey (`--player-unknown`)
 means "a player you can't see or can't find": a hidden source, or an id that
 matches nobody. It is upright, with no shape, and is never used for table-talk
 or to mean "a quieter player".
@@ -457,17 +458,18 @@ in chat a message colours its **byline only** (never byline + rule), a
 **system-log body colours the player names inside it** (vivid — the log
 reports what a player did, not what a character said; see the `@@id|name@@` mark
 convention under Typography), and
-**in-character speech wears the muted mask-cast** —
-`color-mix(in srgb, <player> 55%, var(--color-text-secondary))` — because
-a character's words aren't the player's own voice. Vivid = the player as
-themselves; muted = the mask. **A peer's colour is always its owning
+**a peer's name in a scene is italic in its owner's full colour** — the way a
+peer's name reads on a card or a log line, since a peer is loud in the story.
+Table-talk is the aside: inside a scene its name is a faint tint of the speaker's
+colour (`color-mix`, 35%, into `--color-text-faint`), so the colour still says who
+without competing with the peers. **A peer's colour is always its owning
 retinue's**, never the player currently roleplaying it (scene present
 lists, IC bylines, the persona picker); the byline's faint `(name)` tag is
 what identifies a borrower. Grey (`--player-unknown`) means "a player you
 can't see or can't find" (a hidden source, or an id that matches nobody),
-drawn upright with no shape — it is never used for OOC/table-talk speech,
-which keeps the speaking player's own colour, and never means "a quieter
-player." Where a name is drawn, `<PlayerName>` does it: see "Inline text".
+drawn upright with no shape — it is never used for table-talk speech, which
+keeps the speaker's own colour, and never means "a quieter player." Where a
+name is drawn, `<PlayerName>` does it: see "Inline text".
 
 ## The Public Record's lists
 
@@ -619,8 +621,8 @@ The words keep the line breaks the player typed, as chat does: `renderLogBody` w
 which is `white-space: pre-wrap`, and only them, so the app's own log text still wraps as before. One
 newline at the very end is trimmed, so no stray line falls before the closing mark.
 
-**Your own words.** In-character chat keeps its muted mask-cast (see "Player colours"). Quoted text
-keeps its curly marks and is never italic.
+**Your own words.** A peer's name in in-character chat is italic in its owner's full colour (see
+"Player colours"). Quoted text keeps its curly marks and is never italic.
 
 **Round 6 builds on this.** The step heading's who-line colours names, the set piece's peers take
 their deep gold and a quote's label sits over centred text: see "Play steps".
@@ -1507,10 +1509,12 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   boundaries; nothing a player said is ever centred.
 - **A message** is a byline over a full-width body. The byline is the one place it
   spends player colour, with that player's shape (12px, the floor) beside the name.
-  A character wears its owning retinue's colour and shape. In a scene, in-character
-  speech is told by small capitals in the mask colour (`color-mix`, 55%), and
-  table-talk reads as any other message. Neither has a ground behind it: a ground
-  would be a box around something nobody touches.
+  A character wears its owning retinue's colour and shape. In a scene the story is
+  the point, so a peer's name is italic in its owner's full colour, and table-talk
+  is the aside: a 12px name in a 35% tint of the speaker's colour, and words at 14px
+  in secondary text. Outside a scene table-talk is the conversation again, in full
+  colour and size. Neither has a ground behind it: a ground would be a box around
+  something nobody touches.
 - **A log line** is 14px secondary text behind a 16px family mark (`LogMark`),
   centred on the row. Important lines are deep gold, with no rule beside them (a
   rule would collide with a span's own); minor ones are faint. **War's lines wear
@@ -1534,10 +1538,14 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   mark, the word, the bare count of set tones and a › (the same row as Laws
   and Rumors in the closing recap), because it opens a sheet. There is no heading
   on a phone (the tab names the pane) and the column's name comes first in
-  columns. The composer is the box, the house main button
-  (greyed out until there is text, so it never spends the deep gold on nothing) and,
-  above them, "Speaking as" **only when there is a voice to choose**. The keyboard
-  opens only when the box is tapped: nothing here ever calls `focus()` on arrival.
+  columns. The composer is one line, 44px, the height of Send: a box that grows with
+  its text to five lines and then scrolls, with an @ inside its right edge (a 44px tap
+  area, secondary text). Beside it is Send, a 44px square with a paper-plane mark, the
+  house main button (deep gold, greyed out until there is text, so it never spends
+  the deep gold on nothing). Above them is the speaker's name, with no label, only
+  **when there is a voice to choose**: its accessible name still says "Speaking as".
+  The keyboard opens only when the box is tapped: nothing here ever calls `focus()`
+  on arrival.
 - **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The

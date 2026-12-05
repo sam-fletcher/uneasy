@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import type { ChatPost, Plan, Player } from '$lib/api';
+import type { Asset, ChatPost, Plan, Player, Scene, ScenePeerView } from '$lib/api';
 import type { ChatFeedContext } from '$lib/chatFeed';
 import ChatPanel from './ChatPanel.svelte';
 import FeedDivider from './chat/FeedDivider.svelte';
@@ -305,6 +305,128 @@ describe('the composer', () => {
 
 	it('has no "Speaking as" control when there is only yourself to speak as', () => {
 		expect(renderChat([post({ author_id: 2, body: 'hi' })])).not.toContain('Speaking as');
+	});
+
+	it('is one line tall, with the @ inside its box and Send named for screen readers', () => {
+		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
+		expect(body).toMatch(/<textarea[^>]*rows="1"/);
+		expect(body).toContain('aria-label="Mention someone"');
+		expect(body).toMatch(/<button[^>]*aria-label="Send"/);
+		// Not busy until a send is in flight: the plane dims, the "…" is gone.
+		expect(body).toMatch(/aria-label="Send"[^>]*aria-busy="false"/);
+		expect(body).not.toMatch(/>…</);
+	});
+
+	it('never disables the box, so a send cannot close the keyboard', () => {
+		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
+		expect(body).not.toMatch(/<textarea[^>]*\bdisabled\b/);
+	});
+});
+
+describe('speaking in a scene', () => {
+	// A live scene that alice (player 1) is the focus of. Her main character speaks
+	// in it, Lady Wren (owned by bob) speaks in it, and one line is table-talk.
+	const liveScene = {
+		id: 7,
+		game_id: 1,
+		row_number: 1,
+		focus_player_id: 1,
+		location_holding_id: null,
+		location_custom: 'The Mill',
+		time_elapsed: 'days',
+		time_note: null,
+		prompt: '',
+		resolved_plan_id: null,
+		started_at: iso(30),
+		ended_at: null,
+		kind: 'turn',
+		plan_id: null,
+	} as Scene;
+	const mainCharacter = {
+		id: 10,
+		game_id: 1,
+		owner_id: 1,
+		creator_id: 1,
+		asset_type: 'peer',
+		name: "alice's main character",
+		is_main_character: true,
+		is_destroyed: false,
+	} as Asset;
+	const wren = {
+		id: 11,
+		game_id: 1,
+		owner_id: 2,
+		creator_id: 2,
+		asset_type: 'peer',
+		name: 'Lady Wren',
+		is_main_character: false,
+		is_destroyed: false,
+	} as Asset;
+	const sceneFeed = (): ChatPost[] => [
+		post({ scene_id: 7, system_code: 'scene.started', severity: 75, body: "Scene: alice's main character at The Mill" }),
+		post({ scene_id: 7, author_id: 1, speaking_as_asset_id: 10, body: 'The wind picks up.' }),
+		post({ scene_id: 7, author_id: 2, speaking_as_asset_id: 11, body: 'Mind the step.' }),
+		post({ scene_id: 7, author_id: 2, body: 'nice weather huh' }),
+	];
+	function renderScene(posts: ChatPost[], peers: ScenePeerView[] = []) {
+		return render(ChatPanel, {
+			props: {
+				gameID: 1,
+				feed: feedOf(posts),
+				players,
+				currentPlayerID: 1,
+				typingLabel: '',
+				plans: [],
+				activeScene: liveScene,
+				activeScenePeers: peers,
+				assets: [mainCharacter, wren],
+			},
+		}).body;
+	}
+
+	// The stylesheet is read, not the DOM: server render has no computed style.
+	const css = styleOf(readFileSync(join(__dirname, 'ChatPanel.svelte'), 'utf8'));
+	const decl = (selector: string, prop: string) =>
+		declarations(css).find((d) => d.selector === selector && d.prop === prop)?.value;
+
+	it("a peer's byline is its name in <AssetName> (italic), in the owner's full colour, with no muted cast", () => {
+		const body = renderScene(sceneFeed());
+		expect(body).toMatch(/class="message[^"]*\bin-character\b/);
+		expect(body).toMatch(/<em class="asset-name"[^>]*>Lady Wren<\/em>/);
+		expect(decl('.message.in-character .msg-author', 'color')).toBe('var(--player-color, var(--color-accent))');
+		expect(decl('.message.in-character .msg-author', 'font-style')).toBeUndefined();
+		expect(decl('.message.in-character .msg-author', 'font-variant')).toBeUndefined();
+		expect(decl('.message.in-character .msg-author', 'letter-spacing')).toBeUndefined();
+	});
+
+	it('quiets table-talk inside a scene: a smaller tinted name, and words in secondary text', () => {
+		const body = renderScene(sceneFeed());
+		expect(body).toMatch(/class="message[^"]*\btable-talk\b/);
+		expect(decl('.message.table-talk .msg-author', 'font-size')).toBe('var(--text-label)');
+		expect(decl('.message.table-talk .msg-author', 'color')).toBe(
+			'color-mix(in srgb, var(--player-color, var(--color-accent)) 35%, var(--color-text-faint))',
+		);
+		expect(decl('.message.table-talk .msg-body', 'font-size')).toBe('var(--text-small)');
+		expect(decl('.message.table-talk .msg-body', 'color')).toBe('var(--color-text-secondary)');
+	});
+
+	it('leaves table-talk alone outside a scene: full colour and full size', () => {
+		const body = renderChat([post({ author_id: 2, body: 'nice weather huh' })]);
+		expect(body).not.toMatch(/class="[^"]*\btable-talk\b/);
+		expect(body).not.toMatch(/class="[^"]*\bin-character\b/);
+	});
+
+	it('labels the picker "Speaking as" for its name, with no visible label', () => {
+		const body = renderScene(sceneFeed(), [{ peer_asset_id: 11, controller_player_id: 1 }]);
+		// Yourself is the default: "Speaking as" lives in the accessible name only.
+		expect(body).toContain('aria-label="Speaking as Ash"');
+		expect(body).not.toContain('persona-label');
+		expect(body).not.toMatch(/>Speaking as</);
+	});
+
+	it('leaves the italics to <AssetName>, and the 55% cast is gone from the picker and the bylines', () => {
+		expect(declarations(css).some((d) => d.prop === 'font-style')).toBe(false);
+		expect(css).not.toContain('55%');
 	});
 });
 

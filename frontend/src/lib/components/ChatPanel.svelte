@@ -72,8 +72,11 @@
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
+	import AtGlyph from '$lib/components/AtGlyph.svelte';
+	import SendGlyph from '$lib/components/SendGlyph.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import AssetName from '$lib/components/shared/AssetName.svelte';
 	import NewDot from '$lib/components/shared/NewDot.svelte';
 	import RowMark from '$lib/components/shared/RowMark.svelte';
 	import ToneMark from '$lib/components/shared/ToneMark.svelte';
@@ -609,6 +612,10 @@
 	});
 
 	// ── Compose box ───────────────────────────────────────────────────────────
+	// The box is one line tall and grows with what is typed, up to this many lines,
+	// then scrolls inside. CSS can't size a textarea to its content, so fitBox does it.
+	const COMPOSE_MAX_LINES = 5;
+	let composeEl = $state<HTMLTextAreaElement | null>(null);
 	let newBody = $state('');
 	let sending = $state(false);
 	let error = $state('');
@@ -662,6 +669,44 @@
 			e.preventDefault();
 			send();
 		}
+	}
+
+	// Size the box to its text: one line at least (min-height in the CSS), growing
+	// to COMPOSE_MAX_LINES, then scrolling. Measured fresh each time: the height is
+	// set to auto first so a shrinking text shrinks the box too. The border is
+	// counted from the difference between offset and client height, which is the
+	// border alone.
+	function fitBox(el: HTMLTextAreaElement) {
+		const style = getComputedStyle(el);
+		const borders = el.offsetHeight - el.clientHeight;
+		const maxHeight =
+			parseFloat(style.lineHeight) * COMPOSE_MAX_LINES +
+			parseFloat(style.paddingTop) +
+			parseFloat(style.paddingBottom) +
+			borders;
+		el.style.height = 'auto';
+		const wanted = el.scrollHeight + borders;
+		el.style.height = `${Math.min(wanted, maxHeight)}px`;
+		el.style.overflowY = wanted > maxHeight ? 'auto' : 'hidden';
+	}
+
+	// Every change to the text refits the box: typing, a send clearing it, and a
+	// failed send putting it back. Reading newBody is the whole dependency.
+	$effect(() => {
+		void newBody;
+		if (composeEl) fitBox(composeEl);
+	});
+
+	// The @ button, for now: an "@" at the caret, then the box has the focus back.
+	// The mention list will replace this with the names of the people you can ping.
+	function insertAt() {
+		const el = composeEl;
+		if (!el || newBody.length >= TEXT_LIMITS.LONG_TEXT) return;
+		const start = el.selectionStart ?? newBody.length;
+		const end = el.selectionEnd ?? start;
+		newBody = newBody.slice(0, start) + '@' + newBody.slice(end);
+		el.focus();
+		tick().then(() => el.setSelectionRange(start + 1, start + 1));
 	}
 
 	function fmtTime(iso: string) {
@@ -981,7 +1026,7 @@
 				>
 					<span class="msg-byline">
 						{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-						<span class="msg-author">{personaName}</span>
+						<span class="msg-author">{#if inScene && inCharacter}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
 						{#if borrowed}
 							<span class="msg-player-tag">({playerName(post.author_id)})</span>
 						{/if}
@@ -1030,19 +1075,20 @@
 	        blurs it, and on mobile that blur closes the soft keyboard, which
 	        a later programmatic .focus() can't reopen (it's past the user
 	        gesture). Double-submit is already guarded inside send().
-	     2. The Send button swallows mousedown's default, so clicking it never
-	        moves focus off the textarea — otherwise the button ends up focused,
-	        then goes disabled as the box empties, and focus falls to <body>.
+	     2. The Send and @ buttons swallow mousedown's default, so clicking them
+	        never moves focus off the textarea — otherwise the button ends up
+	        focused, then goes disabled as the box empties, and focus falls to <body>.
 	     The keyboard still opens only when the box is tapped, never on arrival
 	     (docs/STYLE_GUIDE.md; the chat design ruling): nothing here focuses the box. -->
 	<div class="compose">
 		{#if currentPlayerID != null && personae.length > 1}
 			{@const selfPlayer = playerByID(currentPlayerID)}
 			{@const selfColor = playerColorByID(currentPlayerID, players)}
-			<!-- A character persona shows its owning retinue's colour (muted, the
-			     mask register), which for a borrowed peer is NOT the speaker's
-			     own; "self" keeps the speaker's vivid colour. Shown only when there
-			     is a choice to make: outside a scene you simply speak as yourself. -->
+			<!-- Shown only when there is a choice to make: outside a scene you simply
+			     speak as yourself. The name wears the speaker's full colour (the
+			     owner's, for a peer), with no muting: a peer's name is in italics,
+			     the way it reads everywhere else; yourself is upright. The visible
+			     label is gone, so the button names itself "Speaking as …". -->
 			{@const personaOwner = selectedPersona?.kind === 'asset'
 				? playerByID(selectedPersona.ownerID)
 				: selfPlayer}
@@ -1054,15 +1100,14 @@
 					type="button"
 					class="persona-btn"
 					bind:this={personaBtn}
-					class:character={selectedPersona?.kind === 'asset'}
 					style:--player-color={personaColor}
 					onclick={() => { pickerOpen = !pickerOpen; }}
 					aria-haspopup="listbox"
 					aria-expanded={pickerOpen}
+					aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
 				>
-					<span class="persona-label">Speaking as</span>
 					{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
-					<span class="persona-value">{selectedPersona?.label ?? selfName}</span>
+					<span class="persona-value">{#if selectedPersona?.kind === 'asset'}<AssetName name={selectedPersona.label} />{:else}{selectedPersona?.label ?? selfName}{/if}</span>
 					<RowMark kind="caret" open={pickerOpen} />
 				</button>
 				{#if pickerOpen}
@@ -1077,7 +1122,6 @@
 									type="button"
 									class="persona-option"
 									class:selected={isSelected}
-									class:character={p.kind === 'asset'}
 									style:--player-color={p.kind === 'asset'
 										? playerColorByID(p.ownerID, players)
 										: selfColor}
@@ -1089,7 +1133,7 @@
 									aria-selected={isSelected}
 								>
 									{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
-									<span class="persona-option-name">{p.label}</span>
+									<span class="persona-option-name">{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}</span>
 									{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
 								</button>
 							</li>
@@ -1100,26 +1144,46 @@
 		{/if}
 
 		<div class="compose-row">
-			<textarea
-				placeholder="Write a message…"
-				aria-label="Message"
-				bind:value={newBody}
-				oninput={onInput}
-				onkeydown={onKeydown}
-				rows={2}
-				maxlength={TEXT_LIMITS.LONG_TEXT}
-			></textarea>
+			<!-- One line, the height of Send, growing with its text (fitBox). The @
+			     sits inside its right edge, so the field is what it is placed in. -->
+			<div class="compose-field">
+				<textarea
+					placeholder="Write a message…"
+					aria-label="Message"
+					bind:value={newBody}
+					bind:this={composeEl}
+					oninput={onInput}
+					onkeydown={onKeydown}
+					rows={1}
+					maxlength={TEXT_LIMITS.LONG_TEXT}
+				></textarea>
+				<!-- Tapping @ puts an "@" at the caret, for now. The mention list comes
+				     with the mention work. It swallows mousedown like Send, so the
+				     box keeps its focus and the keyboard stays up. -->
+				<button
+					type="button"
+					class="at-btn"
+					aria-label="Mention someone"
+					onmousedown={(e) => e.preventDefault()}
+					onclick={insertAt}
+				>
+					<AtGlyph size={20} />
+				</button>
+			</div>
 			<!-- Greyed out (the house button's disabled look) until there is something
 			     to send: it says "nothing to do yet" without spending the main
-			     button's deep gold. -->
+			     button's deep gold. While a send is in flight the plane dims in place
+			     of a "…", and the button is busy. -->
 			<button
 				type="button"
 				class="action-btn primary send"
+				aria-label="Send"
+				aria-busy={sending ? 'true' : 'false'}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={send}
 				disabled={sending || !newBody.trim()}
 			>
-				{sending ? '…' : 'Send'}
+				<span class="send-glyph"><SendGlyph size={20} /></span>
 			</button>
 		</div>
 	</div>
@@ -1327,21 +1391,27 @@
 		display: none;
 	}
 
-	/* In-character vs table-talk (Phase 4d) — only meaningful inside a scene
-	   container; outside a scene every player post is the plain `.message`.
-	   In-character is told by typography alone now (small capitals, in the mask's
-	   colour): a ground behind it would be a box around something nobody touches.
-	   Table-talk keeps the player's own colour on the name, the same as outside a
-	   scene; grey OOC styling is retired for player content everywhere. */
-	/* The mask, not the player: a character's words aren't the player's own
-	   voice (or interests), so the in-character byline wears a muted cast of
-	   the player's colour — hue survives for attribution, but the vivid
-	   jewel tone is reserved for the player speaking as themselves. Recipe,
-	   not a hand-picked hex (docs/STYLE_GUIDE.md). */
+	/* Inside a scene (Phase 4d) — only meaningful inside a scene container; outside
+	   a scene every player post is the plain `.message`, in full colour and size.
+	   The story is the point in a scene, so a peer is loud: its name is <AssetName>,
+	   italic the way a peer's name reads everywhere else (cards, log lines), in its
+	   owner's full colour, which is the byline's own colour. A peer's words are
+	   the story, so they are not muted. */
 	.message.in-character .msg-author {
-		font-variant: small-caps;
-		letter-spacing: 0.04em;
-		color: color-mix(in srgb, var(--player-color, var(--color-accent)) 55%, var(--color-text-secondary));
+		color: var(--player-color, var(--color-accent));
+	}
+
+	/* Inside a scene, table-talk is the aside, so it is quieter: a smaller name in
+	   a 35% tint of the player's colour into faint (5.4–6.8:1 on the page for every
+	   seat colour), and words in secondary text at the small size. The tint is a
+	   recipe, not a hex (docs/STYLE_GUIDE.md). */
+	.message.table-talk .msg-author {
+		font-size: var(--text-label);
+		color: color-mix(in srgb, var(--player-color, var(--color-accent)) 35%, var(--color-text-faint));
+	}
+	.message.table-talk .msg-body {
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 	}
 
 	/* ── Log lines ────────────────────────────────────────────────────────── */
@@ -1395,10 +1465,9 @@
 	   names an asset sets it in italics. Both come out of renderLogBody as the
 	   same classes <PlayerName> and <AssetName> use, and their look is the one
 	   shared sheet (shared/inlineText.css, imported above), so there is nothing
-	   to style here: this is the log's half of "one definition". Vivid, not the
-	   muted `color-mix` cast the in-character bylines wear: that muting means "a
-	   character's voice", and a log body naming a player is the player as
-	   themselves. Colour is the whole treatment of a name: no weight, no italics. */
+	   to style here: this is the log's half of "one definition". Vivid: a log body
+	   names a player as themselves, in the full colour. Colour is the whole treatment
+	   of a player's name: no weight, no italics. */
 
 	/* A player's own words in a log body (logMarkup.ts wraps each fenced span in
 	   .log-quote). They keep the line breaks the player typed, as chat does
@@ -1568,18 +1637,31 @@
 		flex-shrink: 0;
 	}
 
+	/* The row aligns to the bottom, so Send stays at the foot of a box that has
+	   grown to five lines. */
 	.compose-row {
 		display: flex;
 		gap: var(--space-2);
 		align-items: flex-end;
 	}
 
-	textarea {
+	/* The field is the box's positioning context: the @ sits in its bottom right. */
+	.compose-field {
+		position: relative;
 		flex: 1;
 		min-width: 0;
-		min-height: 52px;
+	}
+
+	/* One line, the height of Send (44px, the touch minimum). A line is 1.5 × 16px,
+	   so the padding is one step either side; min-height holds the single line at
+	   44px. Growing past one line is fitBox's job, in the script. The right padding
+	   keeps the text clear of the @ button. */
+	textarea {
+		display: block;
+		width: 100%;
+		min-height: var(--size-tap);
 		box-sizing: border-box;
-		padding: var(--space-3);
+		padding: var(--space-2) calc(var(--size-tap) + var(--space-2)) var(--space-2) var(--space-3);
 		border-radius: var(--radius-control);
 		border: 1px solid var(--color-border-control);
 		background: var(--color-surface);
@@ -1587,8 +1669,9 @@
 		font-family: inherit;
 		/* 16px, like every input: iPhone Safari zooms the page for anything less. */
 		font-size: var(--text-body);
-		line-height: 1.4;
+		line-height: 1.5;
 		resize: none;
+		overflow-y: hidden;
 	}
 	textarea::placeholder { color: var(--color-text-faint); }
 	textarea:focus-visible {
@@ -1596,14 +1679,46 @@
 		outline-offset: 2px;
 	}
 
-	/* The house main button, as tall as the box beside it. It greys out by itself
-	   while disabled (actionButton.css), which is how Send reads "nothing to send". */
+	/* @ inside the box at its right edge: a 44px tap area, its glyph in secondary
+	   text. Its own focus ring sits inside the box, the textarea's is outside it. */
+	.at-btn {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--size-tap);
+		height: var(--size-tap);
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-control);
+		background: none;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+	}
+	.at-btn:hover { color: var(--color-text); }
+	.at-btn:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: -2px;
+	}
+
+	/* The house main button, a 44px square with the plane in it. It greys out by
+	   itself while disabled (actionButton.css), which is how Send reads "nothing to
+	   send". While a send is in flight the plane dims in place of a "…". */
 	.send {
 		flex: none;
 		align-self: flex-end;
-		min-height: 52px;
-		min-width: 64px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--size-tap);
+		height: var(--size-tap);
+		min-width: var(--size-tap);
+		padding: 0;
 	}
+	.send-glyph { display: flex; }
+	.send[aria-busy='true'] .send-glyph { opacity: 0.5; }
 
 	/* ── Player tag in messages ──────────────────────────────────────────── */
 	.msg-player-tag {
@@ -1620,8 +1735,8 @@
 	}
 
 	/* A control: neutral border, raised fill, the button corner. Its value takes
-	   the colour you speak in, vivid as yourself and the muted mask-cast while a
-	   character is selected (the same 55% recipe as .in-character bylines). */
+	   the speaker's full colour, the owner's for a peer, with no muting: a peer's
+	   name is in italics, the way it reads everywhere else, and yourself is upright. */
 	.persona-btn {
 		--persona-color: var(--player-color, var(--color-accent));
 		display: flex;
@@ -1638,16 +1753,11 @@
 		font-size: var(--text-small);
 		cursor: pointer;
 	}
-	.persona-btn.character {
-		--persona-color: color-mix(in srgb, var(--player-color, var(--color-accent)) 55%, var(--color-text-secondary));
-	}
 	.persona-btn:hover { border-color: var(--color-border-control-hover); }
 	.persona-btn:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-
-	.persona-label { color: var(--color-text-faint); }
 
 	.persona-value {
 		min-width: 0;
@@ -1690,9 +1800,6 @@
 		font-size: var(--text-small);
 		text-align: left;
 		cursor: pointer;
-	}
-	.persona-option.character {
-		--persona-color: color-mix(in srgb, var(--player-color, var(--color-accent)) 55%, var(--color-text-secondary));
 	}
 	.persona-option:hover { background: var(--color-surface-2); }
 	.persona-option:focus-visible {
