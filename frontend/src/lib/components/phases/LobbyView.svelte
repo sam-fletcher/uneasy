@@ -251,7 +251,7 @@
 				{#if canStart}
 					Once the Prologue starts no one else can join, so make sure everyone is here.
 				{:else}
-					You can start the Prologue once one more player has joined.
+					You can start the Prologue once at least one more player has joined.
 				{/if}
 			</p>
 			<!-- Filled is the step's next move (DECISIONS "The square buttons"): a
