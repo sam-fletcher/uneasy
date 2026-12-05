@@ -11,10 +11,78 @@
 -- scene_entries (the public-record one-line summaries) are unchanged here.
 
 -- name: CreatePlayerMessage :one
+-- voice is 'says' | 'does' for a post written as a peer that chose one, NULL
+-- otherwise (migration 070); mentioned_player_ids is the deduplicated list of players the
+-- body pings, resolved by the handler. A nil slice is stored as '{}', so the
+-- other callers (plan posts) need not know this column exists.
 INSERT INTO scene_posts (
-  game_id, author_id, body, row_number, plan_id, scene_id, severity, speaking_as_asset_id
-) VALUES ($1, $2, $3, $4, $5, $6, 0, $7)
+  game_id, author_id, body, row_number, plan_id, scene_id, severity,
+  speaking_as_asset_id, voice, mentioned_player_ids
+) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'))
 RETURNING *;
+
+-- name: EditPlayerMessage :one
+-- Edits a player's latest message, and only that, in ONE statement so a new post
+-- or a second edit racing it cannot slip through a check-then-write gap (owner
+-- ruling 2026-12-05: "You can edit only your latest message"). The caller has
+-- already loaded the post to validate voice against its persona and to choose
+-- 404 vs 409; zero rows here therefore means a later message by the same author
+-- now exists. An edit that omits voice keeps the stored one (never nulls it). The persona (speaking_as_asset_id) is deliberately not settable.
+--
+-- "A message" is a line typed in the chat box: author set, no system_code, and
+-- no plan or row anchor. (scene_posts.kind was dropped by migration 029.) A
+-- plan's narration step also posts as its author, anchored to the plan, but its
+-- words are also kept in the plan's resolution_data, so editing the post would
+-- leave the two disagreeing; it is not a chat message here, and does not count
+-- as a "later message" that locks an earlier chat line either.
+UPDATE scene_posts sp
+SET body = sqlc.arg(body)::TEXT,
+    voice = COALESCE(sqlc.narg(voice)::TEXT, sp.voice),
+    mentioned_player_ids = COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'),
+    edited_at = now()
+WHERE sp.id = sqlc.arg(post_id)::BIGINT
+  AND sp.game_id = sqlc.arg(game_id)::BIGINT
+  AND sp.author_id = sqlc.arg(author_id)::BIGINT
+  AND sp.system_code IS NULL
+  AND sp.plan_id IS NULL
+  AND sp.row_number IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM scene_posts later
+    WHERE later.game_id = sp.game_id
+      AND later.author_id = sp.author_id
+      AND later.system_code IS NULL
+      AND later.plan_id IS NULL
+      AND later.row_number IS NULL
+      AND later.id > sp.id
+  )
+RETURNING *;
+
+-- name: InsertPostMentions :exec
+-- Arms the once-only ping reminder for each recipient of a post. Used by create
+-- (everyone is unread by definition) and by edit. The read filter is what makes
+-- "a ping added by an edit counts only if its target hasn't read past the
+-- message" hold: a recipient whose marker is already at or past the post gets
+-- no row. ON CONFLICT leaves an existing row alone, so an edit that keeps a
+-- recipient never re-arms a ping that has already been announced.
+INSERT INTO post_mentions (post_id, player_id)
+SELECT sqlc.arg(post_id)::BIGINT, p.id
+FROM players p
+WHERE p.id = ANY(sqlc.arg(player_ids)::BIGINT[])
+  AND p.last_read_post_id < sqlc.arg(post_id)::BIGINT
+ON CONFLICT (post_id, player_id) DO NOTHING;
+
+-- name: DeleteUnannouncedPostMentionsExcept :exec
+-- An edit that drops a ping withdraws it, unless it has already been announced
+-- (then it was sent and there is nothing to take back). The COALESCE matters:
+-- when the edit leaves nobody pinged the slice is nil, and != ALL(NULL) is NULL
+-- for every row, which would withdraw nothing.
+DELETE FROM post_mentions
+WHERE post_id = sqlc.arg(post_id)::BIGINT
+  AND announced_at IS NULL
+  AND player_id != ALL(COALESCE(sqlc.arg(player_ids)::BIGINT[], '{}'));
+
+-- name: ListPostMentions :many
+SELECT * FROM post_mentions WHERE post_id = $1 ORDER BY player_id;
 
 -- name: CreateSystemPost :one
 INSERT INTO scene_posts (

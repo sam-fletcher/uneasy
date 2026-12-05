@@ -34,7 +34,9 @@ func broadcastEvent(manager *hub.Manager, gameID int64, eventType string, payloa
 //   - typing.update events as others type
 //
 // The client can send:
-//   - {"type": "typing.start"} — throttle to once per 2–3 seconds
+//   - {"type": "typing.start"} — throttle to once per 2–3 seconds. Optional
+//     "payload": {"speaking_as_asset_id": N} names the peer being written as;
+//     typing.update relays it back unchecked (display-only).
 //   - {"type": "typing.stop"}
 //
 // originPatterns restricts which Origin headers may complete the WebSocket
