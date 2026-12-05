@@ -21,14 +21,17 @@
 		     - Title: iMessage shows only the image, this title and the domain.
 		       It drops a trailing " - Site" or " | Site", so no separators.
 		     - Description: WhatsApp cuts it at about 80 characters; this is 80.
-		     - Image and URL must be absolute. They name production on purpose:
+		     - The image must be absolute. It names production on purpose:
 		       crawlers only ever see production. Every page serves this same
-		       file, so a shared table link shows the same card.
+		       file, so a table's invite link (/join/<code>) shows the same card.
+		     - No og:url. It would have to name one address for every page, and
+		       Facebook and Messenger treat it as the page's real address, so a
+		       tap on an invite could open the homepage and lose the code.
+		       Without it, every app keeps the link exactly as it was pasted.
 		     - The image is drawn by scripts/og-image (npm run og-image). -->
 		<title>Uneasy Lies the Head</title>
 		<meta name="description" content="A roleplaying game with friends at your own pace. No book, no GM, no scheduling." />
 		<meta property="og:type" content="website" />
-		<meta property="og:url" content="https://uneasy.up.railway.app/" />
 		<meta property="og:title" content="Uneasy Lies the Head" />
 		<meta property="og:description" content="A roleplaying game with friends at your own pace. No book, no GM, no scheduling." />
 		<meta property="og:image" content="https://uneasy.up.railway.app/og-image.png" />
