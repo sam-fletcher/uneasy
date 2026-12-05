@@ -298,7 +298,7 @@ describe('LobbyView', () => {
 	it('gives the host a Start Prologue button that waits for a second player', () => {
 		const alone = html(LobbyView, props([alice], 1, true));
 		expect(alone).toMatch(/<button[^>]*class="[^"]*action-btn primary[^"]*"[^>]*disabled/);
-		expect(text(alone)).toContain('You can start the Prologue once one more player has joined.');
+		expect(text(alone)).toContain('You can start the Prologue once at least one more player has joined.');
 
 		const two = html(LobbyView, props([alice, bob], 1, true));
 		expect(two).not.toMatch(/action-btn primary[^>]*disabled/);

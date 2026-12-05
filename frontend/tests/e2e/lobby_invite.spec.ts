@@ -27,7 +27,7 @@ test('the lobby: a verdict with no frame, and an Invite button that is filled un
   // Alone, the host can only invite: Invite is the filled button, first, and
   // Start waits greyed beside it with the sentence saying why.
   await expectHeading(alice, 'Waiting on 1 more player. Gather the table');
-  await expect(alice.getByText('You can start the Prologue once one more player has joined.')).toBeVisible();
+  await expect(alice.getByText('You can start the Prologue once at least one more player has joined.')).toBeVisible();
   const invite = alice.getByRole('button', { name: 'Invite friends' });
   await expect(invite).toHaveClass(/\bprimary\b/);
   await expect(alice.getByRole('button', { name: 'Start Prologue' })).toBeDisabled();
