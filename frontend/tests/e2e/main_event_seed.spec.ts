@@ -58,7 +58,7 @@ test('seeded main_event game renders the main-event view for both players', asyn
 
   // Lobby-only affordances are absent — guards against a regression
   // where leftover lobby UI bleeds into seeded games.
-  await expect(alicePage.locator('.code-badge')).toHaveCount(0);
+  await expect(alicePage.getByRole('button', { name: 'Invite friends' })).toHaveCount(0);
   await expect(bobPage.getByRole('button', { name: 'Start Prologue' })).toHaveCount(0);
 
   // Sanity that the game is functional, not just statically rendered:

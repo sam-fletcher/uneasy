@@ -63,7 +63,7 @@ test('bob joining is reflected on alice\'s open table page', async ({ browser })
   const startButton = alicePage.getByRole('button', { name: 'Start Prologue' });
   await expect(startButton).toBeDisabled();
   await expect(
-    alicePage.getByText('Share the join code. You can start the Prologue once one more player has joined.'),
+    alicePage.getByText('You can start the Prologue once one more player has joined.'),
   ).toBeVisible();
   await expectHeading(alicePage, 'Waiting on 1 more player. Gather the table');
 

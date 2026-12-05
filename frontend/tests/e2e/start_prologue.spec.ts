@@ -52,10 +52,12 @@ test('facilitator starts prologue; non-facilitator sees the phase change live', 
   await expect(tableTitle(alicePage)).toHaveText(/^Prologue/);
   await expect(tableTitle(bobPage)).toHaveText(/^Prologue/);
 
-  // Lobby-only affordances should be gone: the join-code badge only
-  // renders while phase === 'lobby'.
-  await expect(alicePage.locator('.code-badge')).toHaveCount(0);
-  await expect(bobPage.locator('.code-badge')).toHaveCount(0);
+  // Lobby-only affordances should be gone: Invite and the code line only
+  // render while phase === 'lobby'.
+  for (const page of [alicePage, bobPage]) {
+    await expect(page.getByRole('button', { name: 'Invite friends' })).toHaveCount(0);
+    await expect(page.locator('.invite-code')).toHaveCount(0);
+  }
 
   await aliceCtx.close();
   await bobCtx.close();
