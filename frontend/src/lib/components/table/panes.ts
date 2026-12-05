@@ -7,7 +7,9 @@
 //
 //     Public Record   the blue "new" dot, whenever Laws or Rumors has something new
 //     Play            the red badge, only while it is YOUR move
-//     Chat            the blue "new" dot, while there are messages you haven't seen
+//     Chat            the blue "new" dot, while there are messages you haven't seen;
+//                     the RED badge instead while one of them pings you (owner,
+//                     2026-12-05: red as a badge means "something needs you")
 //
 // Both sit on the corner of the label (shared/CornerMark.svelte).
 
@@ -23,8 +25,18 @@ export const PANE_LABEL: Record<PaneId, string> = {
 	chat: 'Chat',
 };
 
-/** Which panes want a mark right now. For `play` it means "your move". */
-export type PaneMarkState = Record<PaneId, boolean>;
+/** Which panes are on screen right now. */
+export type PaneShownState = Record<PaneId, boolean>;
+
+/**
+ * A pane's mark: none, the pane's usual one (true), or `'mention'`, which only
+ * Chat ever has: the usual blue dot becomes the red badge while an unread
+ * message pings you.
+ */
+export type PaneMark = boolean | 'mention';
+
+/** Which panes want a mark right now, and which. For `play` it means "your move". */
+export type PaneMarkState = Record<PaneId, PaneMark>;
 
 /** What the Public Record pane shows. Chosen with the chips at its foot. */
 export type RecordTab = 'events' | 'laws' | 'rumors';
@@ -47,7 +59,7 @@ export function leftPaneOf(active: PaneId): 'record' | 'play' {
  * show everything. A pane that isn't shown stays laid out but hidden, so it
  * keeps its scroll position and state.
  */
-export function panesShown(mode: LayoutMode, active: PaneId): PaneMarkState {
+export function panesShown(mode: LayoutMode, active: PaneId): PaneShownState {
 	if (mode === 'three') return { record: true, play: true, chat: true };
 	if (mode === 'two') {
 		const left = leftPaneOf(active);
@@ -71,17 +83,22 @@ export function tabBarFor(mode: LayoutMode, active: PaneId): { panes: readonly P
  * The marks to draw, one per pane. Public Record carries the "new" dot while
  * Laws or Rumors holds something new; Play carries the clock only when it is the
  * viewer's move; Chat carries the dot while there are messages the viewer hasn't
- * seen. Each is true or false: no counts reach the chrome.
+ * seen, or the red badge while one of them pings you. Each is a picture: no
+ * counts reach the chrome.
  */
 export function paneMarksFor(state: {
 	lawsNew: boolean;
 	rumorsNew: boolean;
 	yourMove: boolean;
 	unreadChat: boolean;
+	/** An unread message pings you (lib/chatFeed `hasUnreadMention`). */
+	unreadMention?: boolean;
 }): PaneMarkState {
 	return {
 		record: state.lawsNew || state.rumorsNew,
 		play: state.yourMove,
-		chat: state.unreadChat,
+		// A ping is always unread chat, but say so even if a caller forgets to: the
+		// red badge must never show without there being something to read.
+		chat: state.unreadMention ? 'mention' : state.unreadChat,
 	};
 }

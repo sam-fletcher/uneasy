@@ -4,6 +4,7 @@ import { SEVERITY } from '$lib/severity';
 import {
 	isUnreadPost,
 	countUnread,
+	hasUnreadMention,
 	buildFeedItems,
 	systemCodeFamily,
 	markForCode,
@@ -103,6 +104,36 @@ describe('isUnreadPost / countUnread', () => {
 			makePost({ id: 8, author_id: null, severity: SEVERITY.IMPORTANT }),
 		];
 		expect(countUnread(posts, 4, 1)).toBe(2);
+	});
+});
+
+describe('hasUnreadMention', () => {
+	const pinged = (id: number, ids: number[], over: Partial<ChatPost> = {}) =>
+		makePost({ id, author_id: 2, mentioned_player_ids: ids, ...over });
+
+	it('is true while an unread post pings the viewer', () => {
+		expect(hasUnreadMention([pinged(5, [1])], 4, 1)).toBe(true);
+	});
+
+	it('is false once the marker passes the post: reading clears the red dot', () => {
+		expect(hasUnreadMention([pinged(5, [1])], 5, 1)).toBe(false);
+	});
+
+	it('is false for a post that pings someone else, or nobody', () => {
+		expect(hasUnreadMention([pinged(5, [3])], 4, 1)).toBe(false);
+		expect(hasUnreadMention([pinged(5, [])], 4, 1)).toBe(false);
+		expect(hasUnreadMention([makePost({ id: 5, author_id: 2 })], 4, 1)).toBe(false);
+	});
+
+	it("is false for the viewer's own post, and with no viewer", () => {
+		expect(hasUnreadMention([pinged(5, [1], { author_id: 1 })], 4, 1)).toBe(false);
+		expect(hasUnreadMention([pinged(5, [1])], 4, null)).toBe(false);
+	});
+
+	it('finds one ping among many unread posts', () => {
+		const posts = [pinged(5, []), pinged(6, [1]), pinged(7, [])];
+		expect(hasUnreadMention(posts, 4, 1)).toBe(true);
+		expect(hasUnreadMention(posts, 6, 1)).toBe(false);
 	});
 });
 

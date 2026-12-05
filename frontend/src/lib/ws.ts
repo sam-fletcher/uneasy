@@ -406,8 +406,16 @@ export function createConnection(
 
 	// Listen for typing events dispatched by the page component.
 	function onTyping(e: Event) {
-		const { typing } = (e as CustomEvent<{ typing: boolean }>).detail;
-		send({ type: typing ? 'typing.start' : 'typing.stop' });
+		const { typing, speakingAsAssetID } = (e as CustomEvent<{
+			typing: boolean;
+			speakingAsAssetID?: number | null;
+		}>).detail;
+		// While you speak as a peer the start names it, so the others read "Lord
+		// Bram is writing…" (owner, 2026-12-05). Optional: a bare typing.start works.
+		send({
+			type: typing ? 'typing.start' : 'typing.stop',
+			...(typing && speakingAsAssetID ? { payload: { speaking_as_asset_id: speakingAsAssetID } } : {}),
+		});
 	}
 	window.addEventListener('uneasy:typing', onTyping);
 

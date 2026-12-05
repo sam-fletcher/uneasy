@@ -12,6 +12,7 @@ import type {
 	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload, ProjectedRankings,
 } from '$lib/api';
 import { appendLivePost, type ChatFeedContext } from '$lib/chatFeed';
+import type { TypingWho } from '$lib/tableHeader';
 import { acceptToneEcho, type ToneWrite } from '$lib/toneWrites';
 import { adoptProjected, type LatestWins } from '$lib/projectedRankings';
 
@@ -59,8 +60,10 @@ export interface WSContext {
 	plans: Plan[];
 	planTokens: PlanToken[];
 	prologueActivePlayerID: number | null;
-	typingNames: string[];
-	readonly typingMap: Map<number, string>;
+	/** Who is typing now, in the order they started: the player and, while they speak
+	 *  as a peer, the asset (the page names the peer when it is in the scene). */
+	typingWho: TypingWho[];
+	readonly typingMap: Map<number, TypingWho>;
 	readonly typingTimeouts: Map<number, ReturnType<typeof setTimeout>>;
 }
 
@@ -102,22 +105,23 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.TypingUpdate: {
-			const { player_id, display_name, typing } = msg.payload as {
+			const { player_id, display_name, typing, speaking_as_asset_id } = msg.payload as {
 				player_id: number; display_name: string; typing: boolean;
+				speaking_as_asset_id?: number | null;
 			};
 			const t = ctx.typingTimeouts.get(player_id);
 			if (t) clearTimeout(t);
 			if (typing) {
-				ctx.typingMap.set(player_id, display_name);
+				ctx.typingMap.set(player_id, { name: display_name, assetID: speaking_as_asset_id ?? null });
 				ctx.typingTimeouts.set(player_id, setTimeout(() => {
 					ctx.typingMap.delete(player_id);
-					ctx.typingNames = [...ctx.typingMap.values()];
+					ctx.typingWho = [...ctx.typingMap.values()];
 				}, 4000));
 			} else {
 				ctx.typingMap.delete(player_id);
 				ctx.typingTimeouts.delete(player_id);
 			}
-			ctx.typingNames = [...ctx.typingMap.values()];
+			ctx.typingWho = [...ctx.typingMap.values()];
 			break;
 		}
 		case EventTypes.ToneUpdated: {
