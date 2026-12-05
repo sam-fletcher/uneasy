@@ -12,6 +12,8 @@
 	import CharCounter from '$lib/components/CharCounter.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { safeNext } from '$lib/safeNext';
+	import { isJoinPath } from '$lib/joinLink';
 	import {
 		passkeysSupported, devicePasskeyAvailable, signUpWithPasskey, logInWithPasskey,
 		passkeyErrorMessage,
@@ -45,14 +47,21 @@
 	let signupWithPassword = $state(false);
 	const passkeyFirstSignup = $derived(mode === 'signup' && passkeySignup && !signupWithPassword);
 
-	const dest = () => page.url.searchParams.get('next') ?? '/profile';
+	// Where to go once signed in. Every redirect there replaces this screen in
+	// history: Back from the destination shouldn't land on a sign-in form that
+	// would only bounce the player forward again (with a join link, through the
+	// join page and back to the table).
+	const dest = () => safeNext(page.url.searchParams.get('next'));
+	// Arrived from a table's invite link (routes/join/[code]): say why we're
+	// asking for an account, since the friend came for a game, not a form.
+	const invited = isJoinPath(page.url.searchParams.get('next'));
 
 	onMount(async () => {
 		// Detected alongside the session check, so the form appears once, in its
 		// final shape, rather than gaining a button a moment later.
 		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
-			goto(dest());
+			goto(dest(), { replaceState: true });
 		} else {
 			passkeyLogin = passkeysSupported();
 			passkeySignup = deviceKeeps;
@@ -82,7 +91,7 @@
 		error = '';
 		try {
 			await signUpWithPasskey(username.trim());
-			goto(dest());
+			goto(dest(), { replaceState: true });
 		} catch (e) {
 			errorFrom = 'passkey';
 			error = passkeyErrorMessage(e, 'signup');
@@ -97,7 +106,7 @@
 		error = '';
 		try {
 			await logInWithPasskey();
-			goto(dest());
+			goto(dest(), { replaceState: true });
 		} catch (e) {
 			errorFrom = 'passkey';
 			error = passkeyErrorMessage(e, 'login');
@@ -130,7 +139,7 @@
 					email: email.trim() || null,
 				});
 			}
-			goto(dest());
+			goto(dest(), { replaceState: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : `${mode === 'login' ? 'Login' : 'Sign up'} failed.`;
 		} finally {
@@ -174,6 +183,9 @@
 
 	{#if formReady}
 		<form class="entry" onsubmit={(e) => { e.preventDefault(); submit(); }}>
+			{#if invited}
+				<p class="invited">Sign up or log in to take your seat at the table.</p>
+			{/if}
 			<div class="toggle" role="tablist" aria-label="Log in or sign up">
 				<button
 					type="button"
@@ -361,6 +373,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+	/* Above the tabs when the player came from an invite link: plain text, the
+	   reason for the form rather than part of it. */
+	.invited {
+		text-align: center;
+		font-size: var(--text-body);
+		color: var(--color-text);
 	}
 
 	/* Log in and Sign up, as two chips: the one you're on wears the selected

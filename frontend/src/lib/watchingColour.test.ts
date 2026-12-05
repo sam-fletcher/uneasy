@@ -57,6 +57,7 @@ const NEVER: [string, string][] = [
 	['routes/signup/', 'the sign-up page'],
 	['routes/reset-password/', 'the reset page'],
 	['routes/locked-out/', 'the locked-out page'],
+	['routes/join/', 'the invite link\'s page: it seats you and moves on, outside any table'],
 	['routes/profile/', 'the profile page'],
 	['routes/dev/', 'the style guide: a developer page'],
 	['lib/components/ChatPanel.svelte', 'chat is its own column, never a step'],

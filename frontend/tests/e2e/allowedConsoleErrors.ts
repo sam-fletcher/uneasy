@@ -81,6 +81,12 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		reason: 'Each test opens the entry screen logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
 	},
 	{
+		// One entry for the spec's two expected lines, so the list stays within its cap.
+		spec: 'join_link.spec.ts',
+		match: /status of 401 .* @ \S+\/api\/accounts\/me$|status of (409|404) .* @ \S+\/api\/tables\/join$/,
+		reason: 'A friend opens the invite link logged out (the 401 is how /accounts/me says so), and links to a started table (409) and to no table (404) check the page says why.',
+	},
+	{
 		// The guard's own canary (tests/e2e/fixtures.spec.ts): an allow-listed line must not fail a test.
 		spec: 'fixtures.spec.ts',
 		test: 'a console.error the allow-list names',
