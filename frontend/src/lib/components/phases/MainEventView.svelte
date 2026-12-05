@@ -42,6 +42,7 @@
 	import EndgameVotePanel from '$lib/components/EndgameVotePanel.svelte';
 	import { followOnPromptForRow } from '$lib/scenePrompts';
 	import { mainEventWaitingOn, type WaitingOnState } from '$lib/waitingOn';
+	import { rollCopyOf } from '$lib/rollFooter';
 	import { untrack } from 'svelte';
 	import { stepHeading } from '$lib/stepHeading';
 	import { copyGuard } from '$lib/copyGuard';
@@ -332,6 +333,14 @@
 	);
 	const planHeading = $derived(headingHere ? null : heading);
 
+	// The roll, as a copy for a participant who is readied with no dice left: whose screen, and why,
+	// is lib/rollFooter.ts's `rollCopyOf`. (DECISIONS, Screen anatomy, "Done, but you can still change it".)
+	const rollCopyOfID = $derived(rollCopyOf({
+		roll: activeRoll, rowKind: rowState?.kind, heading: planHeading,
+		participants: activeRollParticipants, viewerID: currentPlayerID, assets, bankedDice,
+	}));
+	const rollCopy = $derived(rollCopyOfID != null);
+
 	// The roll is one of the plan's steps, so while a plan is on screen its card
 	// draws it, between the finished steps and the open one. A plan's card says so
 	// through `rollClaimed`; with no card (a scene's roll) it is drawn below.
@@ -355,18 +364,22 @@
 	// A Make Demands winner holding this roll owes a decision before it can resolve
 	// (the server refuses their Ready until then). Said in words for the roll panel,
 	// which swaps its Ready button for the reminder [RULINGS, Make Demands].
-	const heldDecisions = $derived.by((): string[] => {
+	// Worked out for the player the screen is drawn as: a copy of a Make Demands winner's screen shows their
+	// reminder in place of Ready, as their own screen does, so it must be read for THEM, not the viewer. The
+	// plans and demand winners are public, so there is nothing to leak.
+	const heldDecisionsFor = (playerID: number | null): string[] => {
 		const planID = activeRoll?.plan_id;
 		if (planID == null || activeRoll?.outcome != null) return [];
 		const targetPlan = plans.find(p => p.id === planID);
 		if (!targetPlan) return [];
 		// Slot text: the roll panel draws the name in the player's colour (lib/slotText.ts).
 		const preparer = playerSlot(targetPlan.preparer_id);
-		return heldRollDecisions(targetPlan, plans, currentPlayerID).map(option =>
+		return heldRollDecisions(targetPlan, plans, playerID).map(option =>
 			option === 'control_leverage'
 				? `how many of ${preparer}’s assets go onto the roll`
 				: 'keep or change who the plan is aimed at');
-	});
+	};
+	const heldDecisions = $derived(heldDecisionsFor(rollCopyOfID ?? currentPlayerID));
 
 	/**
 	 * The make/mar outcome of a plan-linked roll, once resolved.
@@ -442,19 +455,23 @@
 <!-- The roll, as a step. One definition, drawn in one of two places (see below). -->
 {#snippet rollStep()}
 	{#if activeRoll}
-		<DiceRollPanel
-			bind:roll={activeRoll}
-			bind:dice={activeRollDice}
-			bind:votes={activeRollVotes}
-			bind:participants={activeRollParticipants}
-			bind:bankedDice
-			{assets}
-			{currentPlayerID}
-			{players}
-			{actorLeverageBlocked}
-			{heldDecisions}
-			heading={planHeading}
-		/>
+		<!-- A grey, inert copy while the viewer is done with nothing to add (rollCopyOfID); adds no box. -->
+		<div data-watching={rollCopy} use:copyGuard={rollCopy}>
+			<DiceRollPanel
+				bind:roll={activeRoll}
+				bind:dice={activeRollDice}
+				bind:votes={activeRollVotes}
+				bind:participants={activeRollParticipants}
+				bind:bankedDice
+				{assets}
+				currentPlayerID={rollCopyOfID ?? currentPlayerID}
+				copy={rollCopy}
+				{players}
+				{actorLeverageBlocked}
+				{heldDecisions}
+				heading={planHeading}
+			/>
+		</div>
 	{/if}
 {/snippet}
 

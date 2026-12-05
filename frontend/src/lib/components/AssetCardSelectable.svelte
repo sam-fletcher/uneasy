@@ -402,7 +402,7 @@
 				title={leverageCommitted
 					? 'Committed to this roll'
 					: leverageDisabled
-						? 'Unready yourself to change your dice'
+						? 'Tap Ready ✓ to add dice'
 						: leverageDrafted
 							? 'Selected — commits when you press Ready'
 							: 'Select to leverage (+1 die)'}
