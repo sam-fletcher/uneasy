@@ -162,7 +162,7 @@ describe('Help: Assets', () => {
 		expect(card).toContain('aria-label="1 secrets you can read"');
 		expect(card).toContain('aria-label="2 secrets hidden from you"');
 		expect(text(card)).toContain(`${EXAMPLE_ASSET.name}`);
-		expect(card).toMatch(/note-mark[\s\S]*?<\/span>3\s*<\/span>/);
+		expect(card).toMatch(/note-mark[\s\S]*?<\/span>3\s*(?:<!--[^>]*-->\s*)*<\/span>/);
 		// It is a picture: a tap must not open it under the reader's thumb.
 		expect(card).toMatch(/class="ex-card [^>]*\sinert/);
 		// The second example asset is gone.

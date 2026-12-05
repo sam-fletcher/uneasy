@@ -29,9 +29,16 @@
 
   The owner's shape sits beside the title, once, since every card on this
   sheet has the same owner.
+
+  THE BLUE "NEW" DOT ($lib/assetNews; owner, 2026-12-05). A shut card wears it
+  on the mark that changed. Opening the card clears those (onCardSeen) and, on
+  that opening only, lights each new line at its end: a note added or torn, a
+  secret newly the viewer's to read. Shut the card and they're gone. A change
+  that lands while the card is open joins the lit lines and is cleared at once,
+  since it is on screen. The retinue is the only place these dots are drawn.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
 	import '$lib/components/shared/actionButton.css';
 	import '$lib/components/shared/rankStrip.css';
@@ -53,6 +60,11 @@
 	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
+	import NewDot from '$lib/components/shared/NewDot.svelte';
+	import {
+		cardMarks, lineMarks, mergeLines, newsForAsset, NO_LINES,
+		type AssetNewsItem, type LineMarks,
+	} from '$lib/assetNews';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import LogMark from './LogMark.svelte';
 	import DieMark from '$lib/components/shared/DieMark.svelte';
@@ -76,6 +88,8 @@
 		isWaitedOn = false,
 		rowState = null,
 		onSecretsChanged,
+		assetNews = [],
+		onCardSeen,
 	}: {
 		playerId: number;
 		players: Player[];
@@ -102,6 +116,11 @@
 		rowState?: RowState | null;
 		/** Called after the viewer writes a secret so the parent can refetch. */
 		onSecretsChanged?: () => void;
+		/** The viewer's unseen asset changes ($lib/assetNews). Empty draws no dots. */
+		assetNews?: AssetNewsItem[];
+		/** A card with news on it is open: clear its news, and return what was
+		 *  cleared so its lines can wear the dot on this opening. */
+		onCardSeen?: (assetID: number) => AssetNewsItem[];
 	} = $props();
 
 	function rankFor(category: 'power' | 'knowledge' | 'esteem'): number | null {
@@ -189,6 +208,36 @@
 	// Which cards are open. A card the user never touched is shut; the swap opens
 	// the main character's card and shuts the peer's.
 	let openState = $state<Record<number, boolean>>({});
+
+	// ── The blue "new" dot ($lib/assetNews) ─────────────────────────────────
+	// The lines lit on each card's current opening. A card that shuts loses its
+	// lines; one that opens again starts with none (its news was cleared the
+	// first time). Watching openState, not the card's own toggle, so the swap's
+	// opening of the main character's card counts as an opening too.
+	let openedLines = $state<Record<number, LineMarks>>({});
+	let wasOpen = new Set<number>();
+	$effect(() => {
+		const nowOpen = new Set(
+			Object.entries(openState).filter(([, v]) => v).map(([k]) => Number(k)),
+		);
+		const news = assetNews;
+		untrack(() => {
+			let next = openedLines;
+			const set = (id: number, lines: LineMarks | undefined) => {
+				if (next === openedLines) next = { ...openedLines };
+				if (lines) next[id] = lines; else delete next[id];
+			};
+			for (const id of wasOpen) if (!nowOpen.has(id) && id in next) set(id, undefined);
+			for (const id of nowOpen) {
+				if (!wasOpen.has(id) && id in next) set(id, undefined);
+				if (newsForAsset(news, id).length === 0) continue;
+				const cleared = onCardSeen?.(id) ?? [];
+				set(id, mergeLines(next[id] ?? NO_LINES, lineMarks(cleared)));
+			}
+			wasOpen = nowOpen;
+			if (next !== openedLines) openedLines = next;
+		});
+	});
 
 	// "them" for a person, "it" for a thing: the same words the at-risk notice and
 	// the swap's last-note warning use.
@@ -615,6 +664,7 @@
 					{@const known = secretsForAsset(asset.id)}
 					{@const hiddenSecrets = hiddenSecretsFor(asset)}
 					{@const canAdd = canEdit && asset.marginalia.length < 4}
+					{@const lines = openedLines[asset.id] ?? NO_LINES}
 
 					<!-- The note being edited, in place of its line. -->
 					{#snippet noteEditor(m: Marginalium)}
@@ -750,6 +800,10 @@
 										</span>
 										<span class="secret-text">{s.text}</span>
 										{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
+										{#if lines.secrets.has(s.id)}
+											<!-- At the end of the line, on its first line. -->
+											<span class="line-new"><NewDot label="newly yours to read" /></span>
+										{/if}
 									</li>
 								{/each}
 								{#if hiddenSecrets > 0}
@@ -888,6 +942,8 @@
 							secrets={isSwapCard ? undefined : secretsSection}
 							foot={isSwapCard || (canEdit && !renaming) ? foot : undefined}
 							nameEditor={renaming ? nameEditor : undefined}
+							newMarks={cardMarks(newsForAsset(assetNews, asset.id))}
+							newNoteIDs={lines.notes}
 						/>
 					</li>
 				{/each}
@@ -1092,6 +1148,15 @@
 	.card-line.hidden-secrets .card-line-glyph { color: var(--color-text-faint); }
 	.card-line.secret { color: var(--color-text); font-size: var(--text-body); }
 	.secret-text { flex: 1; min-width: 0; }
+	/* A newly learned secret's dot, at the line's end on its first line (as the
+	   card's own note lines draw theirs). */
+	.line-new {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		flex: none;
+		height: 1.4em;
+	}
 
 	/* ── The swap ────────────────────────────────────────────────────────── */
 

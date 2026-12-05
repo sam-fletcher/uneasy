@@ -24,20 +24,29 @@
   Pass `label` when nothing beside it says the same in words (a tab); leave it off
   when the door's own label does (a chip's aria-label), and it is hidden from a
   screen reader.
+
+  `small` is the 8px dot a MARK wears rather than a door (a shut asset card's type
+  glyph, open eye or note count, when that is what changed: the owner's ruling of
+  2026-12-05, "The blue dot on changed assets"). A mark is smaller than a label,
+  so its dot is too. Its ring is the colour of whatever it stands on: the parent
+  sets `--corner-ring` (a card's surface), defaulting to the page colour.
 -->
 <script lang="ts">
 	interface Props {
 		tone: 'act' | 'new';
 		/** What a screen reader says. Omit when words on the door already say it. */
 		label?: string;
+		/** The 8px dot on a mark rather than a door (see above). */
+		small?: boolean;
 	}
 
-	const { tone, label }: Props = $props();
+	const { tone, label, small = false }: Props = $props();
 </script>
 
 <span
 	class="corner-mark"
 	data-tone={tone}
+	class:small
 	role={label ? 'img' : undefined}
 	aria-label={label}
 	aria-hidden={label ? undefined : 'true'}
@@ -55,8 +64,15 @@
 		width: 10px;
 		height: 10px;
 		border-radius: var(--radius-dot);
-		box-shadow: 0 0 0 2px var(--color-bg);
+		box-shadow: 0 0 0 2px var(--corner-ring, var(--color-bg));
 		pointer-events: none;
+	}
+	/* On a mark: 8px, its centre a little out from the mark's corner. */
+	.corner-mark.small {
+		top: var(--corner-top, -3px);
+		right: var(--corner-right, -5px);
+		width: 8px;
+		height: 8px;
 	}
 	.corner-mark[data-tone='act'] { background: var(--color-danger); }
 	.corner-mark[data-tone='new'] { background: var(--color-highlight); }

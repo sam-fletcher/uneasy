@@ -12,7 +12,7 @@
 	import '$lib/components/shared/statusText.css';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { onMount, onDestroy, tick } from 'svelte';
+	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		getGameState, getMe, touchActivity,
 		addToneTopic,
@@ -86,6 +86,8 @@
 	} from '$lib/seenMarkers';
 	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
 	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '$lib/tonesSeen';
+	import { chipDots } from '$lib/assetNews';
+	import { AssetNewsState, ASSET_NEWS_EVENTS } from '$lib/assetNewsState.svelte';
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -233,6 +235,25 @@
 
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
+
+	// ── The blue dot on changed assets ($lib/assetNews) ───────────────────────
+	// The viewer's unseen asset changes, read from the server on every
+	// (re)connect, on return to the window, and shortly after any event that
+	// changes an asset. They light a retinue's chip (here), and its shut cards'
+	// marks and the open card's lines (RetinueView), never a picker's card.
+	const assetNews = new AssetNewsState(() => gameID);
+	const newByPlayer = $derived(chipDots(assetNews.visible, assets, assetNews.retinueSeen));
+	// An open retinue clears its chip, and keeps it clear as changes land while
+	// it is open (the sheet is over the chip, and its cards show them).
+	$effect(() => {
+		const owner = retinueOpenForPlayer;
+		if (owner == null) return;
+		void assetNews.visible;
+		const held = assets;
+		// It writes the chip markers it reads, so only the news, the board and the
+		// open sheet re-run it.
+		untrack(() => assetNews.markRetinue(owner, held));
+	});
 	let tonesOpen = $state(false);
 	let prologueActivePlayerID = $state<number | null>(null);
 
@@ -698,6 +719,7 @@
 
 	function handleWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);
+		if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
 	}
 
 	// ── Data loading ──────────────────────────────────────────────────────────
@@ -796,6 +818,8 @@
 				getGameState(gameID),
 				listAssets(gameID),
 				getVisibleSecrets(gameID).catch(() => null),
+				// Best effort and never rejects: the asset dots ($lib/assetNewsState).
+				assetNews.refresh(),
 				// Chat is available in every phase, so it resyncs unconditionally.
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
 				// both the very first load (empty window → full initial fetch) and
@@ -1010,7 +1034,10 @@
 			mePromise = getMe();
 			const conn = createConnection(gameID, handleWSMessage, loadGameState, {
 				onStatus: (status) => setConnectionDown(status === 'down'),
-				onForeground: rereadSeenMarkers,
+				onForeground: () => {
+					void rereadSeenMarkers();
+					void assetNews.refresh();
+				},
 			});
 			disconnect = conn.disconnect;
 			publishConnection(() => void conn.retryNow());
@@ -1077,6 +1104,7 @@
 		disconnect?.();
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
+		assetNews.destroy();
 	});
 
 	// ── Plan helpers ─────────────────────────────────────────────────────────
@@ -1178,6 +1206,7 @@
 		{currentPlayerID}
 		{waitingPlayerIDs}
 		{atRiskByPlayer}
+		{newByPlayer}
 		onSelect={(playerID) => (retinueOpenForPlayer = playerID)}
 	/>
 
@@ -1445,6 +1474,8 @@
 				focusPlayerId={blockingPlayerID}
 				isWaitedOn={waitingPlayerIDs.has(retinueOpenForPlayer)}
 				{rowState}
+				assetNews={assetNews.visible}
+				onCardSeen={(assetID) => assetNews.markCard(assetID)}
 				onSecretsChanged={() => getVisibleSecrets(gameID).then(d => { secrets = d.secrets; }).catch(() => {})}
 			/>
 		{/if}
