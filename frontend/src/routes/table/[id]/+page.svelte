@@ -39,7 +39,7 @@
 		handleWSMessage as runWSMessage, syncActiveRoll, refreshProjectedRankings, type WSContext,
 	} from './ws-handlers';
 	import {
-		reconnectResync, resolveAnchor, enterHistoryMode, countUnread, type ChatFeedContext,
+		reconnectResync, resolveAnchor, enterHistoryMode, countUnread, hasUnreadMention, type ChatFeedContext,
 	} from '$lib/chatFeed';
 	import {
 		cycleToneStatus, type ToneWrite, type ToneWriteContext,
@@ -91,7 +91,8 @@
 	import { provideSecretCounts } from '$lib/secretCountsContext';
 	import { provideSuccession } from '$lib/successionContext';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { atRiskForPhase, typingIndicatorLabel } from '$lib/tableHeader';
+	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '$lib/tableHeader';
+	import { scenePeerAssets } from '$lib/chatMentions';
 
 	const gameID = $derived(page.params.id as string);
 
@@ -141,11 +142,10 @@
 	);
 
 	// ── Typing indicators ─────────────────────────────────────────────────────
-	let typingNames = $state<string[]>([]);
-	let typingMap = new Map<number, string>();
+	let typingWho = $state<TypingWho[]>([]);
+	let typingMap = new Map<number, TypingWho>();
 	let typingTimeouts = new Map<number, ReturnType<typeof setTimeout>>();
 
-	const typingLabel = $derived(typingIndicatorLabel(typingNames));
 
 	// ── Public record + unified chat feed ─────────────────────────────────────
 	let recordRows = $state<RecordRow[]>([]);
@@ -197,6 +197,14 @@
 	// null between scenes. Loaded on mount and kept in sync via WS events.
 	let activeScene = $state<Scene | null>(null);
 	let activeScenePeers = $state<ScenePeerView[]>([]);
+
+	// A writer speaking as a peer that is in the active scene is named by the peer.
+	const scenePeersNamed = $derived(scenePeerAssets(activeScene, activeScenePeers, assets));
+	const typingLabel = $derived(
+		typingIndicatorLabel(
+			typingNames(typingWho, (id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null),
+		),
+	);
 
 	// Ephemeral mirror of the focus player's in-flight scene-setup
 	// selections, fanned out so non-focus players can watch the form fill
@@ -381,6 +389,8 @@
 	// last had that pane on screen. Neither carries a count.
 	const isMyMove = $derived(currentPlayerID != null && waitingPlayerIDs.has(currentPlayerID));
 	const hasUnreadChat = $derived(countUnread(chatFeedPosts, chatLastReadPostID, currentPlayerID) > 0);
+	// An unread message that pings me turns the Chat dot red (hasUnreadMention).
+	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeedPosts, chatLastReadPostID, currentPlayerID));
 
 	// ── Laws and Rumors: what is new to me ────────────────────────────────────
 	// The server keeps the highest `rev` of each list this player has seen
@@ -396,7 +406,7 @@
 	const lawsNew = $derived(lawsSeenRev != null && hasNewEntries(lawsTabEntries, lawsSeenRev));
 	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumors, rumorsSeenRev));
 	const paneMarks = $derived<PaneMarkState>(
-		paneMarksFor({ lawsNew, rumorsNew, yourMove: isMyMove, unreadChat: hasUnreadChat })
+		paneMarksFor({ lawsNew, rumorsNew, yourMove: isMyMove, unreadChat: hasUnreadChat, unreadMention: hasUnreadChatMention })
 	);
 
 	// The podium's dot (migration 064): the last rank update this player has
@@ -714,7 +724,7 @@
 		get plans() { return plans; }, set plans(v) { plans = v; },
 		get planTokens() { return planTokens; }, set planTokens(v) { planTokens = v; },
 		get prologueActivePlayerID() { return prologueActivePlayerID; }, set prologueActivePlayerID(v) { prologueActivePlayerID = v; },
-		get typingNames() { return typingNames; }, set typingNames(v) { typingNames = v; },
+		get typingWho() { return typingWho; }, set typingWho(v) { typingWho = v; },
 	};
 
 	function handleWSMessage(msg: WSMessage) {

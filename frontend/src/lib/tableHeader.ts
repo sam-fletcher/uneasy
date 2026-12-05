@@ -78,6 +78,26 @@ export function atRiskForPhase(phase: GamePhase | undefined, assets: Asset[]): M
 		: atRiskCountByPlayer(assets);
 }
 
+/** Someone typing: the player, and the peer they speak as while they do. */
+export interface TypingWho {
+	name: string;
+	assetID: number | null;
+}
+
+/**
+ * The names the typing line shows. The line names the PEER while its writer
+ * speaks as one that is in the active scene ("Lord Bram is writing…", not "bob
+ * is writing…": owner, 2026-12-05), and the player otherwise. `peerName` answers
+ * for an asset id with its name, or null when it isn't a peer in the scene (the
+ * scene ended, or the id is unknown), which falls back to the player's own name.
+ */
+export function typingNames(
+	who: TypingWho[],
+	peerName: (assetID: number) => string | null,
+): string[] {
+	return who.map((w) => (w.assetID != null ? peerName(w.assetID) : null) ?? w.name);
+}
+
 /** Header label for the live "… is writing" typing indicator. */
 export function typingIndicatorLabel(names: string[]): string {
 	if (names.length === 0) return '';

@@ -26,11 +26,13 @@ export function listGamePosts(
 export function createPlayerPost(
 	gameID: string | number,
 	body: string,
-	opts?: { speakingAsAssetID?: number | null }
+	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null }
 ): Promise<{ post: ChatPost }> {
 	const payload: Record<string, unknown> = { body };
 	if (opts?.speakingAsAssetID) {
 		payload.speaking_as_asset_id = opts.speakingAsAssetID;
+		// A voice goes only with a peer: the server refuses one on table-talk.
+		if (opts.voice) payload.voice = opts.voice;
 	}
 	return apiFetch(`/tables/${gameID}/posts`, {
 		method: 'POST',

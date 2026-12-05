@@ -82,3 +82,21 @@ describe('the marks on a tab or a column name', () => {
 		for (const pane of PANES as readonly PaneId[]) expect(typeof marks[pane]).toBe('boolean');
 	});
 });
+
+describe('paneMarksFor: which dot Chat wears', () => {
+	const none = { lawsNew: false, rumorsNew: false, yourMove: false, unreadChat: false };
+	it('is the blue dot (true) for unread chat, as before', () => {
+		expect(paneMarksFor({ ...none, unreadChat: true }).chat).toBe(true);
+	});
+	it("is the red one ('mention') while an unread message pings you", () => {
+		expect(paneMarksFor({ ...none, unreadChat: true, unreadMention: true }).chat).toBe('mention');
+	});
+	it('is nothing when nothing is unread', () => {
+		expect(paneMarksFor({ ...none, unreadMention: false }).chat).toBe(false);
+	});
+	it("a mention changes no other pane's mark", () => {
+		const marks = paneMarksFor({ ...none, unreadChat: true, unreadMention: true });
+		expect(marks.record).toBe(false);
+		expect(marks.play).toBe(false);
+	});
+});

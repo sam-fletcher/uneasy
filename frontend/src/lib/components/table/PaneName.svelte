@@ -10,11 +10,11 @@
 -->
 <script lang="ts">
 	import PaneMarks from './PaneMarks.svelte';
-	import { PANE_LABEL, type PaneId } from './panes';
+	import { PANE_LABEL, type PaneId, type PaneMark } from './panes';
 
 	interface Props {
 		pane: PaneId;
-		marked: boolean;
+		marked: PaneMark;
 	}
 
 	const { pane, marked }: Props = $props();

@@ -65,6 +65,27 @@ export function countUnread(
 	return n;
 }
 
+/**
+ * Whether any UNREAD post pings this player (the post's own `mentioned_player_ids`,
+ * the server's answer). It turns the Chat tab's blue "new" dot red: red as a
+ * badge says "something needs you" (owner, 2026-12-05, "Pings"). It goes out with
+ * the unread state itself, so reading the post clears it; the mark on the post
+ * stays. Nothing else follows from being pinged (the header's waiting marks are
+ * the game's, and a ping isn't the game waiting).
+ */
+export function hasUnreadMention(
+	posts: ChatPost[],
+	lastReadPostID: number,
+	currentPlayerID: number | null
+): boolean {
+	if (currentPlayerID == null) return false;
+	return posts.some(
+		(post) =>
+			isUnreadPost(post, lastReadPostID, currentPlayerID) &&
+			!!post.mentioned_player_ids?.includes(currentPlayerID)
+	);
+}
+
 // ── Pure: system_code family (drives Phase 3's per-family log glyph and the
 // ranking-burst grouping below). "plan.prepared" → "plan", "demand.resolved"
 // → "demand" (Make Demands' sub-events are plan chatter), etc. Null for
