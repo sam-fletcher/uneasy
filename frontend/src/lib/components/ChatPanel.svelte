@@ -224,8 +224,10 @@
 				});
 			}
 			for (const peer of myControlledPeers) {
-				// Avoid duplicating the main character if it's also in the peer list.
-				if (peer.id === ownMainCharacter?.id) continue;
+				// Don't list a character twice. Only the focus player's own MC is
+				// pushed above, so a non-focus player whose MC the focus player
+				// added to the scene reaches it here and must keep it.
+				if (list.some(p => p.kind === 'asset' && p.assetID === peer.id)) continue;
 				list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
 			}
 		}

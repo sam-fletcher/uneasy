@@ -821,6 +821,58 @@ test('the "Speaking as" list closes on Escape and on a tap outside', async ({ br
   await aliceCtx.close();
 });
 
+// Anyone who controls a peer in the scene may speak as it (the server allows it),
+// so the picker is not the focus player's alone. Here bob is not the focus player:
+// alice put his main character in the scene, which hands it to him.
+test('a non-focus player who controls a peer in the scene gets the "Speaking as" picker', async ({ browser }) => {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', {
+    data: { phase: 'main_event', players: ['alice', 'bob', 'carol'] },
+  });
+  const { game_id: tableId } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+
+  const aliceCtx = await browser.newContext({ baseURL: E2E });
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(aliceCtx.request, 'alice');
+  await devLogin(bobCtx.request, 'bob');
+
+  const assetsRes = await bobCtx.request.get(`/api/tables/${tableId}/assets`);
+  const { assets } = (await assetsRes.json()) as { assets: { id: number; name: string; is_main_character: boolean }[] };
+  const bobsMC = assets.find((a) => a.is_main_character && a.name.startsWith('bob'));
+  expect(bobsMC, 'bob has a main character').toBeTruthy();
+
+  const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
+    data: { location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [bobsMC!.id] },
+  });
+  expect(sceneRes.ok(), `create scene failed: ${await sceneRes.text()}`).toBeTruthy();
+
+  const bobPage = await bobCtx.newPage();
+  await bobPage.setViewportSize({ width: 375, height: 812 });
+  await bobPage.goto(`/table/${tableId}`);
+  await openPane(bobPage, 'Chat');
+  const chat = bobPage.locator('[aria-label="Chat"]');
+  const picker = chat.getByRole('button', { name: /Speaking as/ });
+  await expect(picker).toBeVisible();
+  await picker.click();
+  const options = chat.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveCount(2); // his character, and himself
+
+  // Speaking in character posts as it.
+  await options.filter({ hasText: bobsMC!.name }).click();
+  await chat.getByPlaceholder('Write a message…').fill('A word, if I may.');
+  await chat.getByRole('button', { name: 'Send' }).click();
+  await expect(chat.getByText('A word, if I may.')).toBeVisible();
+  const posts = (await (await bobCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+    posts: { body: string; speaking_as_asset_id: number | null }[];
+  };
+  expect(posts.posts.find((p) => p.body === 'A word, if I may.')?.speaking_as_asset_id).toBe(bobsMC!.id);
+
+  await aliceCtx.close();
+  await bobCtx.close();
+});
+
 // The composer. Send is greyed out until there is something to send, and the
 // keyboard opens only when the box is tapped, never because the chat arrived.
 test('Send is greyed out until there is text, and the keyboard never opens on its own', async ({ browser }) => {
