@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAddDice, rollCopyOf, rollRosterStatus } from './rollFooter';
+import { aidCommitWouldUnready, canAddDice, rollCopyOf, rollRosterStatus } from './rollFooter';
 import { stepHeading } from './stepHeading';
 import type { Asset, BankedDie, DiceRoll, RollParticipant } from '$lib/api';
 
@@ -115,5 +115,19 @@ describe('rollRosterStatus', () => {
 		const mine = [banked()];
 		expect(rollRosterStatus(part(QUIN, true, 'aid'), ACTOR, [], mine, QUIN)).toBe('aid');
 		expect(rollRosterStatus(part(OTTO, true, 'aid'), ACTOR, [], mine, QUIN)).toBe('aid · no dice left');
+	});
+});
+
+describe('aidCommitWouldUnready', () => {
+	const room = (...ps: RollParticipant[]) => ps;
+	it('is true for a readied interferer who could still commit', () => {
+		expect(aidCommitWouldUnready(room(part(ACTOR, false), part(OTTO, true, 'interfere')), ACTOR, [asset(1, OTTO)])).toBe(true);
+	});
+	it('is false for one who has nothing left, who has not readied, or who aids', () => {
+		const spent = [asset(1, OTTO, { is_leveraged: true })];
+		expect(aidCommitWouldUnready(room(part(OTTO, true, 'interfere')), ACTOR, spent)).toBe(false);
+		expect(aidCommitWouldUnready(room(part(OTTO, false, 'interfere')), ACTOR, [asset(1, OTTO)])).toBe(false);
+		expect(aidCommitWouldUnready(room(part(OTTO, true, 'aid')), ACTOR, [asset(1, OTTO)])).toBe(false);
+		expect(aidCommitWouldUnready(room(part(OTTO, true)), ACTOR, [asset(1, OTTO)])).toBe(false);
 	});
 });

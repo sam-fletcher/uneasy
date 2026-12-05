@@ -44,7 +44,7 @@
 	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import { assetSlot, playerSlot } from '$lib/slotText';
 	import { playerName } from './plans/shared';
-	import { rollRosterStatus } from '$lib/rollFooter';
+	import { aidCommitWouldUnready, rollRosterStatus } from '$lib/rollFooter';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
@@ -373,11 +373,13 @@
 		if (isShakeUp) return hasDraft ? `Commit ${draftCount} and roll` : 'Roll the dice';
 		// The roller's button says what it will do (DECISIONS, Screen anatomy, "Done, but you can still
 		// change it"): "Roll" only when theirs is the last Ready, which rolls at once; while others
-		// still owe it only readies, and says so.
+		// still owe it only readies, and says so. A commit is an aid die, which flips a readied
+		// interferer who could still commit back to unready, so then it does not roll: "Commit and
+		// ready" (owner, 2026-12-04, after the build; no extra line). Nothing committed rolls as before.
 		if (isActor) {
-			return isLastToReady
-				? (hasDraft ? 'Commit and roll' : 'Roll')
-				: (hasDraft ? 'Commit and ready' : 'Ready');
+			if (!hasDraft) return isLastToReady ? 'Roll' : 'Ready';
+			return isLastToReady && !aidCommitWouldUnready(participants, roll.actor_id, assets)
+				? 'Commit and roll' : 'Commit and ready';
 		}
 		if (!hasDraft) return 'Pass';
 		return effectiveIntent === 'interfere' ? 'Commit interference'

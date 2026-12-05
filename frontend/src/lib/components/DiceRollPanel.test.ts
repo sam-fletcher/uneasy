@@ -429,6 +429,43 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 		} finally { rollDraft.clearPicks(); }
 	});
 
+	// The roller's commit is an aid die, which flips a readied interferer who could still commit back to
+	// unready (the server's runAutoUnreadySweep), so it would not roll: "Commit and ready", with no line.
+	it('says Commit and ready, not roll, when its commit would unready an interferer who can still commit', () => {
+		draft();
+		try {
+			const readied = [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true)];
+			const html = panel({
+				currentPlayerID: ACTOR, participants: readied,
+				assets: [mine(71, ACTOR), mine(72, 1)], // otto holds an asset he could still add
+			});
+			expect(label(html)).toBe('Commit and ready');
+			expect(plain(html)).not.toContain('Readying now');
+		} finally { rollDraft.clearPicks(); }
+	});
+
+	it('still says Commit and roll when no readied interferer could commit, or the readied ones are aiders', () => {
+		draft();
+		try {
+			const readied = [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true)];
+			// otto is readied but has spent everything: nothing to flip.
+			expect(label(panel({ currentPlayerID: ACTOR, participants: readied,
+				assets: [mine(71, ACTOR), mine(72, 1, { is_leveraged: true }), mine(73, 3)] }))).toBe('Commit and roll');
+			// an aider with dice is not opposed to an aid commit
+			expect(label(panel({ currentPlayerID: ACTOR, participants: [participant(ACTOR, null), participant(3, 'aid', true)],
+				assets: [mine(71, ACTOR), mine(73, 3)] }))).toBe('Commit and roll');
+		} finally { rollDraft.clearPicks(); }
+	});
+
+	it('leaves a bare Roll as it is: nothing committed unreadies no one', () => {
+		const html = panel({
+			currentPlayerID: ACTOR,
+			participants: [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true)],
+			assets: [mine(71, ACTOR), mine(72, 1)],
+		});
+		expect(label(html)).toBe('Roll');
+	});
+
 	it('flips live when another player readies or reopens: same viewer, new participants', () => {
 		const owing = [participant(ACTOR, null), participant(1, 'aid', true), participant(3, null)];
 		const done = [participant(ACTOR, null), participant(1, 'aid', true), participant(3, null, true)];

@@ -88,3 +88,17 @@ export function rollCopyOf(args: {
 	const me = participants.find(p => p.player_id === viewerID);
 	return isDoneWithNoWayBack(me, assets, bankedDice) ? copyOf : null;
 }
+
+/** Whether an aid commit would flip a readied player back to unready: someone readied on the other side
+ *  (an interferer) who could still commit. The server does exactly this after every commit
+ *  (`runAutoUnreadySweep` in handler/rolls_stage.go: readied, opposing side, `playerCanCommit`), so the
+ *  roller's commit then does not roll even when everyone else was readied. Banked dice are private, so an
+ *  interferer whose only die is banked is missed (accepted: owner, 2026-12-04). The roller always aids. */
+export function aidCommitWouldUnready(
+	participants: RollParticipant[],
+	actorID: number,
+	assets: Asset[],
+): boolean {
+	return participants.some(p =>
+		p.player_id !== actorID && p.is_ready && p.intent === 'interfere' && canAddDice(p.player_id, assets, null));
+}
