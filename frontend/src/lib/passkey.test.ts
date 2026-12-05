@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	fromBase64url, toBase64url, creationOptions, requestOptions, credentialJSON,
 	passkeyErrorMessage, passkeyLine, devicePasskeyAvailable, DEVICE_CHECK_MS,
+	waitForBrowser, cancelledByPlayer,
 } from './passkey';
 import { ApiError } from './api';
 
@@ -107,6 +108,102 @@ describe('passkeyErrorMessage', () => {
 
 	it("never shows the browser's developer wording", () => {
 		expect(passkeyErrorMessage(dom('UnknownError'), 'add')).not.toContain('browser words');
+	});
+
+	it('words a prompt that never answered like any ceremony that ended with no passkey', () => {
+		expect(passkeyErrorMessage(dom('TimeoutError'), 'login')).toBe(passkeyErrorMessage(dom('NotAllowedError'), 'login'));
+		expect(passkeyErrorMessage(dom('TimeoutError'), 'signup')).toBe(passkeyErrorMessage(dom('NotAllowedError'), 'signup'));
+	});
+});
+
+describe('cancelledByPlayer', () => {
+	const aborted = () => { const c = new AbortController(); c.abort(); return c.signal; };
+	const abortError = new DOMException('The player cancelled.', 'AbortError');
+
+	it('is true for the AbortError of a wait the player cancelled', () => {
+		expect(cancelledByPlayer(abortError, aborted())).toBe(true);
+	});
+
+	it("keeps the server's error when Cancel came while the sign-in was finishing", () => {
+		expect(cancelledByPlayer(new ApiError('passkey not recognised', 401), aborted())).toBe(false);
+	});
+
+	it('is false when the player never pressed Cancel', () => {
+		expect(cancelledByPlayer(abortError, new AbortController().signal)).toBe(false);
+	});
+});
+
+describe('waitForBrowser', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	// A passkey prompt that never answers, as a password manager's can. It
+	// records the signal it was handed, as the browser's own call would take it.
+	function stalledPrompt() {
+		const seen: { signal?: AbortSignal } = {};
+		const ask = (signal: AbortSignal) => {
+			seen.signal = signal;
+			return new Promise<string>(() => {});
+		};
+		return { ask, seen };
+	}
+
+	it("passes the browser's answer through", async () => {
+		expect(await waitForBrowser(() => Promise.resolve('passkey'), 1000)).toBe('passkey');
+	});
+
+	it('stops waiting when the player cancels, and tells the browser to drop its request', async () => {
+		const { ask, seen } = stalledPrompt();
+		const cancel = new AbortController();
+		const answer = waitForBrowser(ask, 60_000, cancel.signal);
+		cancel.abort();
+		await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
+		expect(seen.signal?.aborted).toBe(true);
+	});
+
+	it('stops waiting at the time limit, with an error the page words as no passkey', async () => {
+		vi.useFakeTimers();
+		const { ask, seen } = stalledPrompt();
+		const answer = waitForBrowser(ask, 5000);
+		const settled = expect(answer).rejects.toMatchObject({ name: 'TimeoutError' });
+		await vi.advanceTimersByTimeAsync(5000);
+		await settled;
+		expect(seen.signal?.aborted).toBe(true);
+	});
+
+	it('never opens the prompt when the player cancelled before it was ready', async () => {
+		const ask = vi.fn(() => new Promise<string>(() => {}));
+		const cancel = new AbortController();
+		cancel.abort();
+		await expect(waitForBrowser(ask, 60_000, cancel.signal)).rejects.toMatchObject({ name: 'AbortError' });
+		expect(ask).not.toHaveBeenCalled();
+	});
+
+	it('keeps its own reason where the browser keeps none (iOS before 15.4)', async () => {
+		// An AbortController from before abort(reason): it ignores the reason,
+		// and its signal has no `reason`.
+		class OldAbortController {
+			signal = Object.assign(new EventTarget(), { aborted: false }) as unknown as AbortSignal;
+			abort() {
+				(this.signal as unknown as { aborted: boolean }).aborted = true;
+				this.signal.dispatchEvent(new Event('abort'));
+			}
+		}
+		vi.stubGlobal('AbortController', OldAbortController);
+		vi.useFakeTimers();
+		const { ask } = stalledPrompt();
+		const answer = waitForBrowser(ask, 5000);
+		const settled = expect(answer).rejects.toMatchObject({ name: 'TimeoutError' });
+		await vi.advanceTimersByTimeAsync(5000);
+		await settled;
+	});
+
+	it('leaves no timer behind once the browser answers', async () => {
+		vi.useFakeTimers();
+		await waitForBrowser(() => Promise.resolve('passkey'), 5000);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });
 
