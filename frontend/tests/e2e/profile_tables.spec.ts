@@ -179,7 +179,7 @@ test('Join is grey until a code is typed, and creating a table is the secondary 
 
   const join = page.getByRole('button', { name: 'Join', exact: true });
   await expect(join).toBeDisabled();
-  await page.getByLabel('Join code').fill('abc123');
+  await page.getByLabel('Join code or link').fill('abc123');
   await expect(join).toBeEnabled();
 
   await expect(join).toHaveClass(/primary/);

@@ -13,6 +13,7 @@
 	} from '$lib/api';
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine } from '$lib/passkey';
 	import { groupTables } from '$lib/tableGroups';
+	import { joinCodeFrom } from '$lib/joinLink';
 	import TableRow from '$lib/components/profile/TableRow.svelte';
 	import { TEXT_LIMITS } from '$lib/textLimits';
 	import CharCounter from '$lib/components/CharCounter.svelte';
@@ -413,10 +414,11 @@
 		}
 	}
 	async function doJoin() {
-		if (!joinCode.trim()) return;
+		const code = joinCodeFrom(joinCode);
+		if (!code) return;
 		busy = true; error = '';
 		try {
-			const { game } = await joinTable(joinCode.trim().toUpperCase());
+			const { game } = await joinTable(code);
 			goto(`/table/${game.id}`);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not join table.';
@@ -457,9 +459,19 @@
 
 		<section class="section">
 			<h2>Join a table</h2>
-			<p class="hint">Have a code from your host? Enter it to take a seat.</p>
+			<p class="hint">Have a code or an invite link? Enter it to take a seat.</p>
 			<div class="join">
-				<input class="code-input" aria-label="Join code" placeholder="Join code" bind:value={joinCode} maxlength={6} />
+				<!-- Takes a pasted invite link as well as a code, and shows the code it
+				     found, so a paste reads as what will be joined. It used to stop at
+				     six characters, which cut the old copied invite to "https:". -->
+				<input
+					class="code-input"
+					aria-label="Join code or link"
+					placeholder="Join code or link"
+					bind:value={joinCode}
+					oninput={() => { if (joinCode.includes('/join/')) joinCode = joinCodeFrom(joinCode); }}
+					maxlength={200}
+				/>
 				<button class="action-btn primary" onclick={doJoin} disabled={busy || !joinCode.trim()}>Join</button>
 			</div>
 			<div class="create-row">

@@ -33,9 +33,14 @@ describe('link preview tags in app.html', () => {
 		expect(png.readUInt32BE(20)).toBe(Number(meta('property', 'og:image:height')));
 	});
 
-	it('uses absolute https URLs, which crawlers require', () => {
-		expect(meta('property', 'og:url')).toMatch(/^https:\/\//);
+	it('names the image by an absolute https URL, which crawlers require', () => {
 		expect(meta('property', 'og:image')).toMatch(/^https:\/\//);
+	});
+
+	it('has no og:url, so an invite link opens as pasted, not as the homepage', () => {
+		// Facebook and Messenger treat og:url as the page's real address. One
+		// static file can only name one, which for /join/<code> is the wrong one.
+		expect(html).not.toMatch(/<meta property="og:url"/);
 	});
 
 	it('keeps the title free of separators iMessage would cut at', () => {

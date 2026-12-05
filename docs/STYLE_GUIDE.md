@@ -780,7 +780,7 @@ Reuse before writing new CSS — these live in
 | `statusText.css` | caption and error text (`.muted-text`, `.error-text`) and **the** status word (`.status-word`: small capitals in a colour, never a chip) |
 | `trackCode.css` | the prologue ranking track as three letters (`POW`/`KNO`/`EST`, and `ANY`), as plain small capitals with no box; `.take` is the take blue. **The** way a track reaches the screen in a tight slot. Read the letters from `choosing.ts`'s `trackCode()`, never a literal |
 | `ChecklistRow.svelte` | **the** checklist/disclosure row: glyph · title+subtitle · state word · caret-or-arrow, with an optional body. A `tapRow.css` row, so no box. Used by the lobby's *While you wait* and the prologue's closing stage; `action` picks the affordance (see the caret rule above) |
-| `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count, per-row `trailing` content and the lobby's invite chair |
+| `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count and per-row `trailing` content |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
 | `PieceNumber.svelte` | one number on a game piece's numbered line: faint, the large figure that matters (orange, or white for a cost nobody is moving), or ringed. The difficulty piece and the Shake-Up's cost line both draw their figures with it |
@@ -1284,12 +1284,12 @@ they hold almost no recipes of their own. What they decide:
 - **A screen is ordered by its decision.** The Shake-Up runs "About the Shake-Up" (shut), the
   act track, "What can happen?" (shut, even in the first act), then the step with its main button.
   The step's token rows: the roll lists the pools as counts; choosing and reacting draw TOKENS FOR
-  <act> as pips, so the 1-token cost shows as a going pip on the chooser's row. The lobby's one sentence and the host's button
+  <act> as pips, so the 1-token cost shows as a going pip on the chooser's row. The lobby's one sentence and its buttons
   come before the table and the optional things.
 - **Steps are set out by their gaps.** The open spend, the announce form, the ending
   vote and the standings have no outline and no fill. Sections sit 24px apart and a
   section's own parts 8–12px. An outline appears only on what can be pressed
-  (buttons, chips, the invite chair, an input) and on game pieces (asset cards, a
+  (buttons, chips, an input) and on game pieces (asset cards, a
   note to tear).
 - **A vote is chips.** The ending's two endings and the Shake-Up's options and
   titles are `<Chip>`s; the one picked is the bright gold border and nothing
@@ -1322,10 +1322,15 @@ they hold almost no recipes of their own. What they decide:
   line; the one in play is deep gold with a 2px gold line under it, a finished act is
   faint with a tick after it (so "done" doesn't rest on colour), and the ones to come
   are plain. The track names no step: the heading says it.
-- **The invite chair is a control in a list of plain lines.** A dashed 44px box
-  (neutral control border, control corner) holding the label, the code as plain
-  mono text and "copy", which turns to "Copied!" in the success colour. The dash
-  is the house "not filled in yet" line; a seat shape would be a lie.
+- **Inviting is a button by the lobby's sentence, filled while it's the host's
+  next move.** A host alone gets a filled "Invite friends" with Start Prologue
+  greyed beside it; once someone joins, Start is filled and Invite is the
+  secondary; a guest gets the secondary. It shares the table's join link (the
+  share sheet on a phone, a copy elsewhere, "Link copied." in the success
+  colour). Under it, "Or tell them the code ABC234." in small secondary text,
+  the code in mono, for reading aloud. It replaced the roster's dashed "invite
+  chair" (2026-12-04), a control drawn like no other and quieter than the greyed
+  Start above it.
 - **The end is the Prologue's recap.** `EndedView` is one line of thanks and
   `shared/StandingsRecap` with the final board: every player at their real place, the
   dummies' ranks empty, nothing sorted by total and nothing renumbered. The at-risk

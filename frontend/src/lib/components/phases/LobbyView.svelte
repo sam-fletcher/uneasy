@@ -21,8 +21,14 @@
 
   Nothing here is framed. Each section is set apart by its small label and the gap
   around it, the seats are plain lines and the checklist rows are the house
-  tappable row. Only what can be pressed has an outline: the main button, and the
-  invite chair, a button that copies the join code.
+  tappable row. Only what can be pressed has an outline: the buttons by the
+  sentence.
+
+  Inviting is a button there, not the dashed "empty chair" that sat under the
+  seats until 2026-12-04: a host alone saw a greyed Start Prologue as the
+  loudest thing on screen and the invite as a quiet row far below it. It shares
+  the table's join link (routes/join/[code]); the code stays as a line under it,
+  for reading aloud.
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
@@ -38,6 +44,7 @@
 	import BellGlyph from '../BellGlyph.svelte';
 	import { onMount } from 'svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { joinLink } from '$lib/joinLink';
 
 	let {
 		gameID,
@@ -80,18 +87,41 @@
 			: `${players.length} seated · room for ${seatsLeft} more`
 	);
 
-	// ── Join-code copy feedback ───────────────────────────────────────────────
-	let joinCodeCopied = $state(false);
-	let joinCodeCopyTimer: ReturnType<typeof setTimeout> | null = null;
-	async function copyJoinCode() {
+	// ── Inviting ──────────────────────────────────────────────────────────────
+	// What's shared is the bare join link (lib/joinLink.ts), with no sentence:
+	// the link preview makes the pitch and the sender's own words persuade
+	// (owner, 2026-12-04, private DECISIONS "Sharing"). A phone opens its own
+	// share sheet, which is what inviting means there. Anywhere else the link is
+	// copied: desktop browsers have navigator.share too, but a laptop user
+	// expects a copy, so a coarse pointer is the test.
+	// The note under the buttons: "Link copied." (done), or the link itself
+	// when the clipboard refused, which is nothing to celebrate.
+	let inviteNote = $state<{ text: string; copied: boolean } | null>(null);
+	let inviteNoteTimer: ReturnType<typeof setTimeout> | null = null;
+	function showInviteNote(text: string, copied: boolean, ms: number) {
+		inviteNote = { text, copied };
+		if (inviteNoteTimer) clearTimeout(inviteNoteTimer);
+		inviteNoteTimer = setTimeout(() => (inviteNote = null), ms);
+	}
+	async function invite() {
+		const url = joinLink(window.location.origin, game.join_code);
+		if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
+			try {
+				await navigator.share({ title: 'Uneasy Lies the Head', url });
+				return;
+			} catch (e) {
+				// Closing the sheet is a choice, not a failure. Anything else
+				// (a browser that refuses) falls through to copying.
+				if (e instanceof DOMException && e.name === 'AbortError') return;
+			}
+		}
 		try {
-			await navigator.clipboard.writeText(`https://uneasy.up.railway.app/ Table code: ${game.join_code}`);
-			joinCodeCopied = true;
-			if (joinCodeCopyTimer) clearTimeout(joinCodeCopyTimer);
-			joinCodeCopyTimer = setTimeout(() => (joinCodeCopied = false), 1500);
+			await navigator.clipboard.writeText(url);
+			showInviteNote('Link copied.', true, 2000);
 		} catch {
-			// Clipboard can reject (permissions / insecure context); leave the
-			// label unchanged so the user can still read & copy manually.
+			// Clipboard refused (permissions, an insecure context): show the
+			// link so it can be copied by hand.
+			showInviteNote(url, false, 15000);
 		}
 	}
 
@@ -193,6 +223,12 @@
 {#snippet bellGlyph()}
 	<BellGlyph size={16} />
 {/snippet}
+<!-- Main while it's the host's next move, the gold outline otherwise. -->
+{#snippet inviteButton(main: boolean)}
+	<button type="button" class="action-btn" class:primary={main} class:secondary={!main} onclick={invite}>
+		Invite friends
+	</button>
+{/snippet}
 <!-- The flag is a component, not a path drawn here, because the prologue's
      closing stage offers the same item and the two must not drift. -->
 {#snippet flagGlyph()}
@@ -215,17 +251,34 @@
 				{#if canStart}
 					Once the Prologue starts no one else can join, so make sure everyone is here.
 				{:else}
-					Share the join code. You can start the Prologue once one more player has joined.
+					You can start the Prologue once one more player has joined.
 				{/if}
 			</p>
-			<!-- Disabled-with-a-reason rather than hidden, mirroring the closing
-			     stage's Ready button: a control that vanishes teaches nothing. The
-			     reason is the sentence above it. -->
-			<button class="action-btn primary" onclick={advancePhase} disabled={!canStart || advancing}>
-				{advancing ? '…' : 'Start Prologue'}
-			</button>
+			<!-- Filled is the step's next move (DECISIONS "The square buttons"): a
+			     host alone can only invite, so Invite is filled and Start waits,
+			     greyed rather than hidden, beside it. Once someone has joined,
+			     Start is the move and Invite steps down to the outline. -->
+			<div class="verdict-actions">
+				{#if !canStart && seatsLeft > 0}{@render inviteButton(true)}{/if}
+				<button class="action-btn primary" onclick={advancePhase} disabled={!canStart || advancing}>
+					{advancing ? '…' : 'Start Prologue'}
+				</button>
+				{#if canStart && seatsLeft > 0}{@render inviteButton(false)}{/if}
+			</div>
 		{:else}
 			<p class="verdict-text">No one can join once it starts, so chase up anyone missing.</p>
+			{#if seatsLeft > 0}
+				<div class="verdict-actions">{@render inviteButton(false)}</div>
+			{/if}
+		{/if}
+		<!-- The code, for reading out loud; the link carries it too. Gone with
+		     the invite once the table is full. The live region announces "Link
+		     copied." (the code line inside it never changes, so it stays quiet). -->
+		{#if seatsLeft > 0}
+			<div class="invite-lines" aria-live="polite">
+				<p class="invite-code">Or tell them the code <span class="code">{game.join_code}</span>.</p>
+				{#if inviteNote}<p class="invite-note" class:copied={inviteNote.copied}>{inviteNote.text}</p>{/if}
+			</div>
 		{/if}
 	</section>
 
@@ -235,31 +288,7 @@
 			<h3 class="sub-heading">The table</h3>
 			<span class="capacity">{capacityLine}</span>
 		</div>
-		<TableRoster {players} {members} {currentPlayerID} {waitingPlayerIDs}>
-			{#snippet inviteSeat()}
-				<!-- The join code is an empty chair, not a heading: it is addressed
-				     to whoever ISN'T here yet. Gone once the table is full.
-				     The whole chair is the copy control, so the label and the code
-				     are one object rather than a stray word beside a button. It is
-				     a control, so it is the one thing in the list with an outline,
-				     and the dashed edge is the house "not filled in yet" line. -->
-				{#if seatsLeft > 0}
-					<button
-						type="button"
-						class="invite-chair"
-						class:copied={joinCodeCopied}
-						onclick={copyJoinCode}
-						aria-label={`Invite a friend — copy the join code, ${game.join_code.split('').join(' ')}`}
-					>
-						<span class="invite-text">Invite a friend</span>
-						<span class="code-badge">
-							{game.join_code}
-							<span class="copy-hint" aria-live="polite">{joinCodeCopied ? 'Copied!' : 'copy'}</span>
-						</span>
-					</button>
-				{/if}
-			{/snippet}
-		</TableRoster>
+		<TableRoster {players} {members} {currentPlayerID} {waitingPlayerIDs} />
 	</section>
 
 	<!-- ── While you wait ──────────────────────────────────────────────────── -->
@@ -355,10 +384,9 @@
 	}
 
 	/* ── Verdict ──────────────────────────────────────────────────────────── */
-	/* The step's words and, for the facilitator, its one main button, standing
-	   on the page where a framed card used to hold them. The facilitator's copy
-	   is the one thing here someone has to act on, and what says so is that it
-	   comes first and carries the only filled button on the screen. */
+	/* The step's words and its buttons, standing on the page where a framed
+	   card used to hold them. They come first because they are what someone
+	   here can act on; the one filled button is the host's next move. */
 	.verdict {
 		display: flex;
 		flex-direction: column;
@@ -389,59 +417,38 @@
 		font-size: var(--text-small);
 	}
 
-	/* ── Invite chair ─────────────────────────────────────────────────────── */
-	/* A dashed seat: unmistakably empty, and a button, so it is a control (the
-	   neutral control border and the control corner) and stays 44px. The dash is
-	   the house "not filled in yet" mark (StandingStrip's dummy slots,
-	   the old difficulty meter's next segment). Set a gap below the last seat's rule so
-	   the box doesn't hug it. */
-	.invite-chair {
+	/* ── Inviting ─────────────────────────────────────────────────────────── */
+	.verdict-actions {
 		display: flex;
-		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-2);
-		width: 100%;
-		min-height: var(--size-tap);
-		margin-top: var(--space-2);
-		padding: var(--space-1) var(--space-3);
-		background: none;
-		border: 1px dashed var(--color-border-control);
-		border-radius: var(--radius-control);
-		color: inherit;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
 	}
-	.invite-chair:hover { border-color: var(--color-border-control-hover); }
-	.invite-chair:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
+	.invite-lines {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
 	}
-	.invite-text {
-		color: var(--color-text-secondary);
+	.invite-code,
+	.invite-note {
+		margin: 0;
 		font-size: var(--text-small);
 	}
-	/* Pushed to the trailing edge, where an occupied seat's `trailing` content
-	   would sit. The code is plain text: a fill behind it would be a badge on
-	   something that can't be pressed on its own, and the whole chair is the
-	   thing that is pressed. */
-	.code-badge {
-		margin-left: auto;
-		display: inline-flex;
-		gap: var(--space-2);
-		align-items: center;
+	.invite-code { color: var(--color-text-secondary); }
+	/* Six letters picked to be read aloud (no 0/O or 1/I/L), so they're spaced
+	   and in the main text colour: the one part of the line to read out. */
+	.invite-code .code {
 		font-family: var(--font-mono);
-		font-size: var(--text-body);
 		letter-spacing: 0.1em;
 		color: var(--color-text);
 	}
-	.copy-hint {
-		font-family: var(--font-serif);
-		font-size: var(--text-label);
-		letter-spacing: normal;
-		color: var(--color-text-faint);
+	/* "Link copied." is the result of pressing Invite, so it takes the success
+	   colour. A link shown because the clipboard refused is plain text to copy
+	   by hand, and can run long, so it may break. */
+	.invite-note {
+		color: var(--color-text);
+		overflow-wrap: anywhere;
 	}
-	/* The result of pressing it, so it takes the success colour, beside its word. */
-	.invite-chair.copied .copy-hint { color: var(--color-success); }
+	.invite-note.copied { color: var(--color-success); }
 
 	/* ── Row bodies ───────────────────────────────────────────────────────── */
 	.row-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

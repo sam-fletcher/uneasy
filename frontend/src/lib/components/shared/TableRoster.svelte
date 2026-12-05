@@ -43,7 +43,9 @@
   waiting on already wears the clock, which says the useful half.
 
   The caller owns the heading and the count ("3 seated · room for 2 more" vs
-  "1 of 3 ready"), the per-row trailing content, and the lobby's invite chair.
+  "1 of 3 ready") and the per-row trailing content. (The lobby's dashed invite
+  chair used to sit under the seats; since 2026-12-04 the invite is a button by
+  the lobby's sentence, so the roster is only the people seated.)
 -->
 <script lang="ts">
 	import '$lib/components/shared/tapRow.css';
@@ -72,8 +74,6 @@
 		 * so they can't be dropped by accident.
 		 */
 		rowLabel?: (player: Player, stateWords: string) => string;
-		/** Lobby only: the dashed invite chair below the seated rows. */
-		inviteSeat?: Snippet;
 	}
 
 	const {
@@ -84,7 +84,6 @@
 		trailing,
 		onSelect,
 		rowLabel,
-		inviteSeat,
 	}: Props = $props();
 
 	const onlineIDs = $derived(
@@ -149,9 +148,6 @@
 			{/if}
 		</li>
 	{/each}
-	{#if inviteSeat}
-		<li class="invite">{@render inviteSeat()}</li>
-	{/if}
 </ul>
 
 <style>
@@ -207,5 +203,4 @@
 		gap: var(--space-2);
 		min-width: 0;
 	}
-	.invite { display: flex; }
 </style>

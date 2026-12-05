@@ -298,9 +298,7 @@ describe('LobbyView', () => {
 	it('gives the host a Start Prologue button that waits for a second player', () => {
 		const alone = html(LobbyView, props([alice], 1, true));
 		expect(alone).toMatch(/<button[^>]*class="[^"]*action-btn primary[^"]*"[^>]*disabled/);
-		expect(text(alone)).toContain(
-			'Share the join code. You can start the Prologue once one more player has joined.',
-		);
+		expect(text(alone)).toContain('You can start the Prologue once one more player has joined.');
 
 		const two = html(LobbyView, props([alice, bob], 1, true));
 		expect(two).not.toMatch(/action-btn primary[^>]*disabled/);
@@ -348,16 +346,46 @@ describe('LobbyView', () => {
 		expect(text(out)).toContain('Also under the ? at the top right.');
 	});
 
-	it('offers the join code on an invite chair while a seat is free, and not once the table is full', () => {
+	// The invite button's class, cut from the rendered button that says "Invite friends".
+	const inviteClass = (out: string) => {
+		const at = out.indexOf('Invite friends');
+		if (at < 0) return null;
+		const tag = out.slice(out.lastIndexOf('<button', at), at);
+		return tag.match(/class="([^"]*)"/)?.[1] ?? '';
+	};
+
+	it('fills Invite while it is the host\'s next move, and outlines it once Start is', () => {
+		// Alone: Invite is filled and comes first; Start is greyed beside it.
+		const alone = html(LobbyView, props([alice], 1, true));
+		expect(inviteClass(alone)).toMatch(/\bprimary\b/);
+		expect(alone.indexOf('Invite friends')).toBeLessThan(alone.indexOf('Start Prologue'));
+
+		// Someone has joined: Start is the filled one, Invite the gold outline after it.
+		const two = html(LobbyView, props([alice, bob], 1, true));
+		expect(inviteClass(two)).toMatch(/\bsecondary\b/);
+		expect(inviteClass(two)).not.toMatch(/\bprimary\b/);
+		expect(two.indexOf('Start Prologue')).toBeLessThan(two.indexOf('Invite friends'));
+
+		// A guest may invite too, but it's never their move, so it's the outline.
+		const guest = html(LobbyView, props([alice, bob], 2, false));
+		expect(inviteClass(guest)).toMatch(/\bsecondary\b/);
+		expect(guest).not.toMatch(/action-btn primary/);
+	});
+
+	it('gives the code as a line for reading aloud while a seat is free, and drops both once the table is full', () => {
 		const open = html(LobbyView, props([alice, bob], 1, true));
-		expect(open).toContain('class="invite-chair');
-		expect(open).toContain('ABC123');
+		expect(text(open)).toContain('Or tell them the code ABC123');
 		expect(text(open)).toContain('2 seated · room for 3 more');
+		// The roster is the people seated, nothing else: the dashed chair is gone.
+		expect(open).not.toContain('invite-chair');
 
 		const five = [alice, bob, carol, player(4, 'dave'), player(5, 'erin')];
-		const full = html(LobbyView, props(five, 1, true));
-		expect(full).not.toContain('invite-chair');
-		expect(text(full)).toContain('5 seated · table full');
+		for (const [me, host] of [[1, true], [2, false]] as const) {
+			const full = html(LobbyView, props(five, me, host));
+			expect(full).not.toContain('Invite friends');
+			expect(full).not.toContain('ABC123');
+			expect(text(full)).toContain('5 seated · table full');
+		}
 	});
 
 	it('lists the three optional things to do while waiting', () => {
@@ -405,15 +433,6 @@ describe('the four screens, as styled', () => {
 			}
 		});
 	}
-
-	it('the invite chair is a control: dashed, neutral border, the control corner', () => {
-		const decls = declarations(styleOf(read('phases/LobbyView.svelte')));
-		const chair = (prop: string) => decls.find((d) => d.selector === '.invite-chair' && d.prop === prop)?.value;
-		expect(chair('border')).toContain('dashed');
-		expect(chair('border')).toContain('--color-border-control');
-		expect(chair('border-radius')).toBe('var(--radius-control)');
-		expect(chair('min-height')).toBe('var(--size-tap)');
-	});
 
 	it('a picked marginalia to tear is a bright gold border and a tick, with no fill', () => {
 		const decls = declarations(styleOf(read('phases/ShakeUpView.svelte')));
