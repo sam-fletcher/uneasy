@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
+	import '$lib/components/shared/doneButton.css';
 	import '$lib/components/shared/statusText.css';
 	import type {
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, RollIntent,
@@ -43,6 +44,7 @@
 	import SlotText from '$lib/components/shared/SlotText.svelte';
 	import { assetSlot, playerSlot } from '$lib/slotText';
 	import { playerName } from './plans/shared';
+	import { rollRosterStatus } from '$lib/rollFooter';
 	import StepHeading from '$lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
@@ -68,10 +70,12 @@
 		/** The open step's heading ("Your move" over "Aid or interfere"). Null where
 		 *  the surrounding screen already says it (Shake-Up). */
 		heading?: StepHeadingData | null;
-		/** A watcher's copy of the roller's screen (the Shake-Up's roll, round 16): the panel is drawn AS
-		 *  `currentPlayerID`, the roller, and the caller's wrapper makes it grey and inert (copyGuard). This
-		 *  is the belt over that: a copy never sends a request. */
-		copy?: boolean;
+		/** A watcher's copy of the first waitee's screen (round 16: the Shake-Up's roll, and a plan roll
+	 *  for a player who is readied with no dice left): the panel is drawn AS `currentPlayerID`, that
+	 *  waitee, and the caller's wrapper makes it grey and inert (copyGuard). This is the belt over
+	 *  that: a copy never sends a request. It draws only what the viewer is sent about that player,
+	 *  the committed dice and the server's side and ready, never the viewer's own draft or banked dice. */
+	copy?: boolean;
 	}
 
 	let {
@@ -121,7 +125,9 @@
 		assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed)
 	);
 	const myUnleveragedAssets = $derived(myAssets.filter(a => !a.is_leveraged));
-	const myUnspentBanked = $derived(bankedDice.filter(b => b.used_at == null));
+	// `bankedDice` is the VIEWER's own (the server lists nobody else's), so a copy, drawn as another
+	// player, has none to show: it would be the viewer's dice under that player's name.
+	const myUnspentBanked = $derived(copy ? [] : bankedDice.filter(b => b.used_at == null));
 	const canCommit = $derived(myUnleveragedAssets.length > 0 || myUnspentBanked.length > 0);
 	const myColor = $derived(playerColorByID(currentPlayerID, players));
 
@@ -142,9 +148,12 @@
 		const id = roll.id;
 		untrack(() => draft.begin(id));
 	});
-	const draftIntent = $derived(draft.intent);
-	const draftAssetIds = $derived(draft.assetIds);
-	const draftBankedIds = $derived(draft.bankedIds);
+	// The draft is the viewer's own and never sent, so a copy, drawn as another player, shows none
+	// of it: that player's draft is theirs alone, and the viewer's must not appear as theirs.
+	const NO_IDS: Set<number> = new Set();
+	const draftIntent = $derived(copy ? null : draft.intent);
+	const draftAssetIds = $derived(copy ? NO_IDS : draft.assetIds);
+	const draftBankedIds = $derived(copy ? NO_IDS : draft.bankedIds);
 
 	// The actor always aids; non-actors fall back to any server intent (set on
 	// a prior submit) so a forced-unready keeps showing the right side.
@@ -229,6 +238,15 @@
 			? roll.shake_up_category[0].toUpperCase() + roll.shake_up_category.slice(1)
 			: 'their category'
 	);
+	// Leverage lasts the whole Shake-Up: an asset leveraged for one act stays leveraged for the
+	// acts after it, and a player needs that to decide how many to leverage (owner, 2026-12-04:
+	// DECISIONS, Screen anatomy, "Done, but you can still change it"). The last act has no later one.
+	const leverageLasts = $derived(
+		!isShakeUp ? ''
+			: roll.shake_up_category === 'esteem' ? 'A leveraged asset stays leveraged for Knowledge and Power.'
+			: roll.shake_up_category === 'knowledge' ? 'A leveraged asset stays leveraged for Power.'
+			: ''
+	);
 	// Slot text, drawn by <SlotText> so the actor's name takes their colour.
 	const actorSlot = $derived(playerSlot(roll.actor_id));
 
@@ -277,17 +295,17 @@
 	// Intent and asset/banked picks only mutate local draft state. The Ready
 	// button submits the whole draft, then readies.
 	function setDraftIntent(intent: RollIntent) {
-		if (intentLocked || busy) return;
+		if (intentLocked || busy || copy) return;
 		draft.intent = intent;
 	}
 	function toggleDraftAsset(asset: Asset) {
-		if (myReady || busy) return;
+		if (myReady || busy || copy) return;
 		const next = new Set(draftAssetIds);
 		next.has(asset.id) ? next.delete(asset.id) : next.add(asset.id);
 		draft.assetIds = next;
 	}
 	function toggleDraftBanked(b: BankedDie) {
-		if (myReady || busy) return;
+		if (myReady || busy || copy) return;
 		const next = new Set(draftBankedIds);
 		next.has(b.id) ? next.delete(b.id) : next.add(b.id);
 		draft.bankedIds = next;
@@ -353,7 +371,14 @@
 	// step; with nothing drafted it is the pass (or, for the roller, the roll).
 	const mainLabel = $derived.by(() => {
 		if (isShakeUp) return hasDraft ? `Commit ${draftCount} and roll` : 'Roll the dice';
-		if (isActor) return hasDraft ? 'Commit and roll' : 'Roll';
+		// The roller's button says what it will do (DECISIONS, Screen anatomy, "Done, but you can still
+		// change it"): "Roll" only when theirs is the last Ready, which rolls at once; while others
+		// still owe it only readies, and says so.
+		if (isActor) {
+			return isLastToReady
+				? (hasDraft ? 'Commit and roll' : 'Roll')
+				: (hasDraft ? 'Commit and ready' : 'Ready');
+		}
 		if (!hasDraft) return 'Pass';
 		return effectiveIntent === 'interfere' ? 'Commit interference'
 			: effectiveIntent === 'aid' ? 'Commit aid' : 'Commit';
@@ -373,12 +398,10 @@
 	// whether they have dice to add. Whether they have pressed Ready is not said here, because
 	// the who-line and the chips already name who the roll waits on (DECISIONS, Screen anatomy,
 	// "Several players acting"; the Prologue's closing ruled out a roster the same way).
-	// A participant who is ready with no side has no dice to add.
-	function rosterStatus(p: RollParticipant): string {
-		if (p.player_id === roll.actor_id) return 'actor';
-		if (p.is_ready && p.intent == null) return 'no dice';
-		return p.intent ?? 'choosing…';
-	}
+	// A participant who is ready with nothing to add says "no dice left" (lib/rollFooter.ts). The
+	// viewer's own banked dice are known, so only their row counts them; a copy has none.
+	const rosterStatus = (p: RollParticipant): string =>
+		rollRosterStatus(p, roll.actor_id, assets, copy ? null : bankedDice, copy ? null : currentPlayerID);
 
 	// The viewer is the last player still to ready: their own Ready is the only one
 	// missing, so pressing it is what rolls the dice. A watcher is no participant, so
@@ -590,6 +613,7 @@
 				{#if (isActor || effectiveIntent != null) && visibleAssets.length > 0}
 					<div class="leverage-group">
 						<span class="section-label">Leverage from your retinue</span>
+						{#if leverageLasts}<span class="section-note">{leverageLasts}</span>{/if}
 						{#each visibleAssets as asset (asset.id)}
 							<AssetCardSelectable
 								{asset}
@@ -617,20 +641,32 @@
 				{/if}
 
 				<!-- The step's one main button names what it commits; the pass sits
-				     beside it. Already ready: just the way back. -->
+				     beside it. Already ready with dice left: the green "Ready ✓", and what a tap does is
+				     in its brackets: it only reopens the dice, since a commitment is one-way (DECISIONS,
+				     Screen anatomy, "Done, but you can still change it"). Ready with NO dice left never
+				     reaches here: that player watches a copy (MainEventView's `rollCopyOf`), and a copy is
+				     of a player the game waits on, who is never ready, so the green is never on a copy. -->
 				{#if myReady}
 					<div class="step-actions">
-						<button
-							class="action-btn secondary"
-							onclick={onUnready}
-							disabled={busy || !canCommit}
-						>
-							{canCommit ? 'Unready' : (isShakeUp ? 'Rolled' : 'Ready (nothing left to add)')}
-						</button>
+						{#if isShakeUp}
+							<!-- The roller is the roll's only participant, so their Ready rolls at once and this
+							     is only the moment before the finished line: the busy "…" every button shows
+							     (2026-12-04: "Rolled" goes). -->
+							<button class="action-btn primary" disabled>…</button>
+						{:else if canCommit}
+							<button
+								class="action-btn primary done-btn active"
+								onclick={onUnready}
+								disabled={busy}
+							>
+								{busy ? '…' : 'Ready ✓ (tap to add dice)'}
+							</button>
+						{:else}
+							<!-- Nothing left to add and no copy to watch (the caller found no waitee to copy): the
+							     server readied them and will not undo it, so there is nothing to press. -->
+							<button class="action-btn secondary" disabled>Ready (no dice left)</button>
+						{/if}
 					</div>
-					{#if !canCommit}
-						<p class="muted-text">You have no dice left to add, so you are ready automatically.</p>
-					{/if}
 				{:else if heldDecisions.length > 0}
 					<!-- The demand's decision comes first: the roll waits on it, and the server
 					     refuses their Ready until it is made, so there is no button to press. -->
@@ -644,7 +680,7 @@
 							onclick={onReadySubmit}
 							disabled={busy || needsIntent}
 						>
-							{mainLabel}
+							{busy ? '…' : mainLabel}
 						</button>
 						{#if hasDraft && !isActor && !isShakeUp}
 							<button class="action-btn secondary" onclick={onPass} disabled={busy}>
@@ -652,6 +688,12 @@
 							</button>
 						{/if}
 					</div>
+					{#if isLastToReady && !isActor && !isShakeUp}
+						<!-- Owner ruling 2026-12-03 (Dice rolls): the last Ready is the one that rolls. It is said
+						     right under the button that does it (2026-12-04, principle 3). The roller's own button
+						     says "Roll" instead, so they need no line. -->
+						<p class="muted-text">Readying now rolls the dice.</p>
+					{/if}
 					{#if needsIntent}
 						<p class="muted-text">Pick aid or interfere first.</p>
 					{/if}
@@ -692,10 +734,6 @@
 					<p class="footer-summary">
 						{aidCount} aid · {interfereCount} interfere
 					</p>
-					{#if isLastToReady}
-						<!-- Owner ruling 2026-12-03 (Dice rolls): the last Ready is the one that rolls. -->
-						<p class="footer-summary">Readying now rolls the dice.</p>
-					{/if}
 				{/if}
 			{/if}
 		{/if}
