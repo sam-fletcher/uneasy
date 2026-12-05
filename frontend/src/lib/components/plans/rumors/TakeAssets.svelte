@@ -78,7 +78,7 @@
 			disabled={picks.busy || picks.takeSelected.length !== k}>
 			{picks.busy ? '…' : 'Request consent'}
 		</button>
-		<button class="action-btn" onclick={() => { picks.takeStep = 'options'; }}>
+		<button class="action-btn secondary" onclick={() => { picks.takeStep = 'options'; }}>
 			Back
 		</button>
 	</div>

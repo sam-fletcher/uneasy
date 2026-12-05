@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { stripComments } from './cssTestKit';
+
+/*
+ * Every square button is one of five looks (docs/STYLE_GUIDE.md "Buttons"): main
+ * (`.primary`), secondary (`.secondary`), greyed out (`:disabled`, or the
+ * `.submitted` lock), and done (`.done-btn.active`, always on top of one of the
+ * first two). `.action-btn` on its own draws NOTHING of the five: the browser
+ * paints its own light-grey button. Spread Rumors' take step "Back" shipped that
+ * way, and nobody noticed because it still worked.
+ *
+ * This fails when a .svelte file has an element with the `.action-btn` class and
+ * no way to become a variant. A variant can arrive as:
+ *   - a word in the class attribute (`class="action-btn secondary"`);
+ *   - a class directive (`class:primary={…}`, `class:secondary={…}`), which is
+ *     how the landing page's submit and the Prologue's "I'm done" choose theirs;
+ *   - a word inside a class expression (`class="action-btn {x ? 'secondary' : 'primary'}"`).
+ * All three put the word in the tag's text, so the test looks for it there. It
+ * reads markup, so a class built in a script (`class={klass}`) can't be seen;
+ * no button in the app does that today.
+ */
+
+const SRC = join(__dirname, '..', '..', '..'); // frontend/src
+const rel = (f: string) => f.slice(SRC.length + 1).split('\\').join('/');
+
+function walk(dir: string, out: string[] = []): string[] {
+	for (const name of readdirSync(dir)) {
+		const full = join(dir, name);
+		if (statSync(full).isDirectory()) walk(full, out);
+		else if (name.endsWith('.svelte')) out.push(full);
+	}
+	return out;
+}
+
+/** The markup of a .svelte file: no script, no style, no comments. */
+function markupOf(source: string): string {
+	return stripComments(source)
+		.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+}
+
+const TAG = /<[a-zA-Z][\w-]*\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>"'{])*>/g;
+const HAS_HOUSE_CLASS = /(?:\bclass\s*=\s*(?:"[^"]*"|'[^']*'|\{[^}]*\}))/;
+const IS_ACTION_BTN = /(?<![\w-])action-btn(?![\w-])/;
+const VARIANT = /(?<![\w-])(?:primary|secondary|submitted)(?![\w-])/;
+
+/** Every element in some markup with the `.action-btn` class and no variant, as its tag text. */
+export function bareActionButtons(markup: string): string[] {
+	return (markup.match(TAG) ?? []).filter((tag) => {
+		const classAttr = tag.match(HAS_HOUSE_CLASS)?.[0] ?? '';
+		// `class="…"` carries the base word; a `class:action-btn` directive is not how anything is built here.
+		if (!IS_ACTION_BTN.test(classAttr)) return false;
+		return !VARIANT.test(tag);
+	});
+}
+
+const FILES = walk(SRC);
+
+describe('every .action-btn is one of the looks', () => {
+	it('no .svelte file draws a bare .action-btn', () => {
+		const offenders: string[] = [];
+		for (const file of FILES) {
+			const markup = markupOf(readFileSync(file, 'utf8'));
+			for (const tag of bareActionButtons(markup)) offenders.push(`${rel(file)}: ${tag.replace(/\s+/g, ' ')}`);
+		}
+		expect(
+			offenders,
+			'a bare .action-btn draws as the browser\'s own button: add .primary (the step\'s next move) or .secondary (anything else you can press)'
+		).toEqual([]);
+	});
+
+	// The guard has to bite, and has to leave alone the ways the app chooses a variant.
+	describe('the matcher', () => {
+		it('finds the Back button as Spread Rumors drew it, over several lines and an inline handler', () => {
+			const back = `<button class="action-btn" onclick={() => { picks.takeStep = 'options'; }}>
+				Back
+			</button>`;
+			expect(bareActionButtons(back)).toHaveLength(1);
+		});
+
+		it('finds a bare one among buttons that have a variant', () => {
+			const html = `<button class="action-btn primary" disabled={a}>Go</button>
+				<button class="action-btn">Back</button>`;
+			expect(bareActionButtons(html)).toHaveLength(1);
+		});
+
+		it('lets a variant arrive as a word, a class directive or a class expression', () => {
+			expect(bareActionButtons('<button class="action-btn secondary lr-edit">Edit</button>')).toEqual([]);
+			expect(bareActionButtons('<button class="action-btn submitted" disabled>Submitted</button>')).toEqual([]);
+			// the landing page's submit, and the Prologue's "I'm done"
+			expect(
+				bareActionButtons(`<button
+					class="action-btn"
+					class:primary={!(mode === 'login' && passkeyLogin)}
+					class:secondary={mode === 'login' && passkeyLogin}
+					type="submit"
+				>`)
+			).toEqual([]);
+			expect(
+				bareActionButtons(`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>`)
+			).toEqual([]);
+		});
+
+		it('ignores another class that only contains the word, and elements without the class', () => {
+			expect(bareActionButtons('<div class="my-action-btn">x</div><button class="chip">y</button>')).toEqual([]);
+		});
+	});
+
+	it('sees the buttons it is meant to guard', () => {
+		let variants = 0;
+		for (const file of FILES) {
+			variants += (markupOf(readFileSync(file, 'utf8')).match(/class="action-btn\b/g) ?? []).length;
+		}
+		// A regression in the file walk or the markup strip would pass the offenders test with nothing to look at.
+		expect(variants).toBeGreaterThan(40);
+	});
+});
