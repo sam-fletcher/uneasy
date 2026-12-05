@@ -31,8 +31,8 @@ half in #307 (its PR body is the API). Editing your latest message is the next i
   its own line above), always, read or not. While an **unread** post pings you, the Chat
   tab and the Chat column name wear the **red** badge in the blue dot's place.
   `paneMarksFor` now returns `chat: false | true | 'mention'` (new `PaneMark`; `PaneShownState`
-  for `panesShown`); `PaneMarks`, `PaneName`, `PaneTabs` and the page's two call sites
-  follow. `rereadCouldClearADot` still takes the boolean: a ping is always unread chat.
+  for `panesShown`); `PaneMarks`, `PaneName` and the page's two call sites
+  follow (`PaneTabs` is unchanged: it passes the wider type through). `rereadCouldClearADot` still takes the boolean: a ping is always unread chat.
   Being pinged adds nothing to the header's waiting marks.
 - **Says / Does.** A two-way radiogroup right of the persona picker, only while you speak
   as a peer; starts on Says, stays as chosen. The client always sends `voice` for a peer
@@ -103,8 +103,26 @@ optional so the deploy order can't break peer speech): the client always sends i
      ping), and a short name can be longer than its token (`@Al` is 3 characters, `<@p:1>` is 6):
      a body within a few characters of the 5,000 limit can be refused by the server at send.
 
+## Changes after review
+
+- The @ list's Escape now lasts only while that "@" is the one being typed at: a send, the
+  "@" going away, or the caret moving to another one forgets it (`dismissalFor`). Before, it
+  stayed shut at that index for good. e2e spec added; it failed before the fix.
+- `applyPickedMentions` runs inside the send's `try`, so an engine without regex lookbehind
+  fails the send instead of leaving Send stuck.
+- The active row is clamped, and reset when the list's length changes, so Enter/Tab can't
+  hit a row that has gone.
+- A tap anywhere on the @ list (heading, padding) and on Says / Does keeps the box's focus.
+  The @ list says "Nobody here to name" when it has no rows (the comment had promised it).
+- The style guide's red-badge row names Chat's ping as the one that clears on reading.
+
 ## Noticed, not fixed
 
+- The server broadcasts `typing.update` to the typist too, so you see your own "… is writing"
+  line; more noticeable now that it names your peer. Pre-existing.
+- Left from the review's minor list: a name like "Al Smith" can reopen the list after "Al" is
+  picked; the list's keys ignore IME composition; ArrowDown doesn't scroll the active row into
+  view past about five rows; repeated picks of same-named entities can swap their tokens.
 - `GET /posts?after=` returns no edits (from the server note), relevant to `chat-editing-client`.
 - The "Speaking as" button's initial persona is yourself even for a focus player who has a
   main character; unchanged, but a Says/Does user must pick the peer first.
