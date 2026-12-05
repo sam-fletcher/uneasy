@@ -11,7 +11,7 @@
 		listPasskeys, deletePasskey,
 		type Account, type MyTable, type Passkey,
 	} from '$lib/api';
-	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine } from '$lib/passkey';
+	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '$lib/passkey';
 	import { groupTables } from '$lib/tableGroups';
 	import { joinCodeFrom } from '$lib/joinLink';
 	import TableRow from '$lib/components/profile/TableRow.svelte';
@@ -42,6 +42,10 @@
 	let passkeys = $state<Passkey[] | null>(null);
 	let passkeysFailed = $state(false);
 	let passkeyBusy = $state(false);
+	// The passkey prompt Add is waiting on, so Cancel can stop the wait when a
+	// password manager takes the prompt over and never answers (lib/passkey.ts
+	// waitForBrowser). Null whenever Add isn't waiting.
+	let passkeyWait = $state<AbortController | null>(null);
 	let passkeyError = $state('');
 	let canMakePasskeys = $state(false);
 	// The last way in can't be removed (DECISIONS "Profile lists passkeys; the
@@ -194,13 +198,17 @@
 	async function doAddPasskey() {
 		passkeyBusy = true;
 		passkeyError = ''; notice = '';
+		const wait = new AbortController();
+		passkeyWait = wait;
 		try {
-			const added = await addPasskey();
+			const added = await addPasskey(wait.signal);
 			passkeys = [...(passkeys ?? []), added];
 			notice = 'Passkey added.';
 		} catch (e) {
-			passkeyError = passkeyErrorMessage(e, 'add');
+			// A cancelled wait ends quietly: the player chose to stop.
+			if (!cancelledByPlayer(e, wait.signal)) passkeyError = passkeyErrorMessage(e, 'add');
 		} finally {
+			passkeyWait = null;
 			passkeyBusy = false;
 		}
 	}
@@ -594,6 +602,9 @@
 						<button class="action-btn secondary" onclick={doAddPasskey} disabled={passkeyBusy}>
 							{passkeyBusy ? '…' : 'Add a passkey'}
 						</button>
+						{#if passkeyWait}
+							<button class="action-btn secondary" onclick={() => passkeyWait?.abort()}>Cancel</button>
+						{/if}
 					{:else}
 						<span class="muted-text small">This browser can't make passkeys.</span>
 					{/if}

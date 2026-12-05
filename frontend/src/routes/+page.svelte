@@ -16,7 +16,7 @@
 	import { isJoinPath } from '$lib/joinLink';
 	import {
 		passkeysSupported, devicePasskeyAvailable, signUpWithPasskey, logInWithPasskey,
-		passkeyErrorMessage,
+		passkeyErrorMessage, cancelledByPlayer,
 	} from '$lib/passkey';
 
 	type Mode = 'login' | 'signup';
@@ -80,39 +80,49 @@
 		error = '';
 	}
 
+	// The passkey prompt being waited on, so Cancel can stop the wait. A
+	// password manager can take the prompt over and never answer (lib/passkey.ts
+	// waitForBrowser), and the whole form is disabled meanwhile, so the page
+	// offers its own way out rather than relying on the prompt's.
+	let passkeyWait: AbortController | null = null;
+
+	function cancelPasskey() {
+		passkeyWait?.abort();
+	}
+
+	/** Runs one passkey ceremony with the form busy. A wait the player
+	 *  cancelled ends quietly (lib/passkey.ts cancelledByPlayer). */
+	async function withPasskey(action: 'signup' | 'login', ceremony: (cancel: AbortSignal) => Promise<unknown>) {
+		loading = true;
+		busyWith = 'passkey';
+		error = '';
+		const wait = new AbortController();
+		passkeyWait = wait;
+		try {
+			await ceremony(wait.signal);
+			goto(dest(), { replaceState: true });
+		} catch (e) {
+			if (!cancelledByPlayer(e, wait.signal)) {
+				errorFrom = 'passkey';
+				error = passkeyErrorMessage(e, action);
+			}
+		} finally {
+			passkeyWait = null;
+			loading = false;
+		}
+	}
+
 	async function passkeySignUp() {
 		if (!username.trim()) {
 			errorFrom = 'passkey';
 			error = 'Choose a player name first.';
 			return;
 		}
-		loading = true;
-		busyWith = 'passkey';
-		error = '';
-		try {
-			await signUpWithPasskey(username.trim());
-			goto(dest(), { replaceState: true });
-		} catch (e) {
-			errorFrom = 'passkey';
-			error = passkeyErrorMessage(e, 'signup');
-		} finally {
-			loading = false;
-		}
+		await withPasskey('signup', (cancel) => signUpWithPasskey(username.trim(), cancel));
 	}
 
 	async function passkeyLogIn() {
-		loading = true;
-		busyWith = 'passkey';
-		error = '';
-		try {
-			await logInWithPasskey();
-			goto(dest(), { replaceState: true });
-		} catch (e) {
-			errorFrom = 'passkey';
-			error = passkeyErrorMessage(e, 'login');
-		} finally {
-			loading = false;
-		}
+		await withPasskey('login', (cancel) => logInWithPasskey(cancel));
 	}
 
 	async function submit() {
@@ -147,6 +157,15 @@
 		}
 	}
 </script>
+
+<!-- Beside a busy passkey button: the way out of a prompt that never answers.
+     A secondary, as the style guide has Cancel; beside rather than under, so
+     the form below doesn't jump while the page waits. -->
+{#snippet cancelWait()}
+	{#if loading && busyWith === 'passkey'}
+		<button class="action-btn secondary" type="button" onclick={cancelPasskey}>Cancel</button>
+	{/if}
+{/snippet}
 
 <div class="screen">
 	<div class="top-actions">
@@ -210,9 +229,12 @@
 			{#if mode === 'login' && passkeyLogin}
 				<!-- The one filled button on Log in. The password form below
 				     still submits on Enter. -->
-				<button class="action-btn primary" type="button" onclick={passkeyLogIn} disabled={loading}>
-					{loading && busyWith === 'passkey' ? 'Logging in…' : 'Log in with a passkey'}
-				</button>
+				<div class="passkey-actions">
+					<button class="action-btn primary" type="button" onclick={passkeyLogIn} disabled={loading}>
+						{loading && busyWith === 'passkey' ? 'Logging in…' : 'Log in with a passkey'}
+					</button>
+					{@render cancelWait()}
+				</div>
 				{#if error && errorFrom === 'passkey'}<ErrorText message={error} />{/if}
 				<p class="or-rule"><span>or</span></p>
 			{/if}
@@ -243,9 +265,12 @@
 
 			{#if passkeyFirstSignup}
 				{#if error}<ErrorText message={error} />{/if}
-				<button class="action-btn primary" type="submit" disabled={loading}>
-					{loading ? 'Creating…' : 'Sign up with a passkey'}
-				</button>
+				<div class="passkey-actions">
+					<button class="action-btn primary" type="submit" disabled={loading}>
+						{loading ? 'Creating…' : 'Sign up with a passkey'}
+					</button>
+					{@render cancelWait()}
+				</div>
 				<button class="switch-link" type="button" onclick={() => setSignupWithPassword(true)} disabled={loading}>
 					Use a password instead
 				</button>
@@ -441,6 +466,14 @@
 	}
 
 	.entry > .action-btn { margin-top: var(--space-1); align-self: center; }
+	/* A passkey button, and its Cancel while it waits, on one centred line. */
+	.passkey-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--space-2);
+		margin-top: var(--space-1);
+	}
 
 	/* "or" between the passkey button and the password form: a hairline each
 	   side of a small word. */

@@ -160,33 +160,120 @@ export async function devicePasskeyAvailable(): Promise<boolean> {
  *  entry screen without its form. */
 export const DEVICE_CHECK_MS = 1000;
 
-// ── Ceremonies ──────────────────────────────────────────────────────────────
+// ── Waiting for the browser ─────────────────────────────────────────────────
 
-async function create(options: PasskeyOptionsJSON): Promise<PasskeyCredentialJSON> {
-	const cred = await navigator.credentials.create({ publicKey: creationOptions(options) });
+/** How long to wait for the browser when the server's options name no time.
+ *  The server forgets a begun ceremony after five minutes (handler/passkeys.go
+ *  ceremonyTTL), so an answer after that couldn't sign anyone in. */
+const CEREMONY_FALLBACK_MS = 5 * 60 * 1000;
+
+const cancelled = () => new DOMException('The player cancelled.', 'AbortError');
+
+/**
+ * The browser's answer to `ask`, or a rejection once the player cancels
+ * (`cancel`: an AbortError) or `limitMs` has passed (a TimeoutError, which
+ * passkeyErrorMessage words as a ceremony that ended with no passkey).
+ *
+ * A browser settles a ceremony itself: the player picks a passkey or cancels,
+ * or its own timer runs out. But a password manager's extension can take the
+ * ceremony over and never settle it. 1Password did, on a site where it held
+ * no passkey, after asking to be unlocked, and left the page on "Logging in…"
+ * with every control disabled. So the page doesn't rely on an answer coming.
+ * `ask` gets a signal to hand the browser, which drops its own request when
+ * the wait ends; for an extension that ignores the signal, the wait ends here
+ * all the same, and a late answer is ignored.
+ */
+export async function waitForBrowser<T>(
+	ask: (signal: AbortSignal) => Promise<T>,
+	limitMs: number,
+	cancel?: AbortSignal,
+): Promise<T> {
+	// Cancelled while the server's options were on their way: never open the
+	// prompt, since an extension that ignores the signal would still show it.
+	if (cancel?.aborted) throw cancelled();
+
+	const stop = new AbortController();
+	// Why the wait ended, kept here rather than read back from the signal:
+	// AbortSignal.reason is iOS 15.4 and later, and an older iPhone would
+	// reject with undefined, which no message is written for.
+	let why: DOMException | undefined;
+	const end = (reason: DOMException) => {
+		if (why) return;
+		why = reason;
+		stop.abort(reason);
+	};
+	// Listening before anything can abort, so no abort is missed.
+	const stopped = new Promise<never>((_, reject) => {
+		stop.signal.addEventListener('abort', () => reject(why), { once: true });
+	});
+	const onCancel = () => end(cancelled());
+	const timer = setTimeout(
+		() => end(new DOMException('No answer from the passkey prompt.', 'TimeoutError')),
+		limitMs,
+	);
+	cancel?.addEventListener('abort', onCancel, { once: true });
+	try {
+		return await Promise.race([ask(stop.signal), stopped]);
+	} finally {
+		clearTimeout(timer);
+		cancel?.removeEventListener('abort', onCancel);
+	}
+}
+
+/**
+ * True when a ceremony ended because the player pressed Cancel. The page then
+ * says nothing: they chose to stop. A Cancel pressed while the server was
+ * finishing a sign-in doesn't hide that request's own error, which isn't an
+ * AbortError.
+ */
+export function cancelledByPlayer(e: unknown, cancel: AbortSignal): boolean {
+	return cancel.aborted && e instanceof DOMException && e.name === 'AbortError';
+}
+
+/** The ceremony's time limit, as the server set it in the options. */
+function limitOf(options: PasskeyOptionsJSON): number {
+	const t = (options.publicKey as { timeout?: unknown }).timeout;
+	return typeof t === 'number' && t > 0 ? t : CEREMONY_FALLBACK_MS;
+}
+
+// ── Ceremonies ──────────────────────────────────────────────────────────────
+//
+// Each takes an optional `cancel` signal: the page's Cancel, shown while it
+// waits for the passkey prompt.
+
+async function create(options: PasskeyOptionsJSON, cancel?: AbortSignal): Promise<PasskeyCredentialJSON> {
+	const cred = await waitForBrowser(
+		(signal) => navigator.credentials.create({ publicKey: creationOptions(options), signal }),
+		limitOf(options),
+		cancel,
+	);
 	if (!cred) throw new DOMException('No passkey was made.', 'NotAllowedError');
 	return credentialJSON(cred as unknown as CredentialLike);
 }
 
-async function get(options: PasskeyOptionsJSON): Promise<PasskeyCredentialJSON> {
-	const cred = await navigator.credentials.get({ publicKey: requestOptions(options) });
+async function get(options: PasskeyOptionsJSON, cancel?: AbortSignal): Promise<PasskeyCredentialJSON> {
+	const cred = await waitForBrowser(
+		(signal) => navigator.credentials.get({ publicKey: requestOptions(options), signal }),
+		limitOf(options),
+		cancel,
+	);
 	if (!cred) throw new DOMException('No passkey was used.', 'NotAllowedError');
 	return credentialJSON(cred as unknown as CredentialLike);
 }
 
 /** Sign up: a name and a new passkey make an account with no password. */
-export async function signUpWithPasskey(username: string): Promise<Account> {
-	return finishPasskeySignup(await create(await beginPasskeySignup(username)));
+export async function signUpWithPasskey(username: string, cancel?: AbortSignal): Promise<Account> {
+	return finishPasskeySignup(await create(await beginPasskeySignup(username), cancel));
 }
 
 /** Log in with whichever Uneasy passkey the device offers. */
-export async function logInWithPasskey(): Promise<Account> {
-	return finishPasskeyLogin(await get(await beginPasskeyLogin()));
+export async function logInWithPasskey(cancel?: AbortSignal): Promise<Account> {
+	return finishPasskeyLogin(await get(await beginPasskeyLogin(), cancel));
 }
 
 /** Add a passkey to the signed-in account. */
-export async function addPasskey(): Promise<Passkey> {
-	return finishPasskeyRegistration(await create(await beginPasskeyRegistration()));
+export async function addPasskey(cancel?: AbortSignal): Promise<Passkey> {
+	return finishPasskeyRegistration(await create(await beginPasskeyRegistration(), cancel));
 }
 
 // ── Words ───────────────────────────────────────────────────────────────────
@@ -200,9 +287,11 @@ export function passkeyErrorMessage(e: unknown, action: PasskeyAction): string {
 	const name = e instanceof DOMException || e instanceof Error ? e.name : '';
 	switch (name) {
 		// Cancelled, timed out, or (on login) no passkey for this site: the
-		// browser deliberately reports all three the same way.
+		// browser deliberately reports all three the same way. TimeoutError is
+		// waitForBrowser giving up on a prompt that never answered.
 		case 'NotAllowedError':
 		case 'AbortError':
+		case 'TimeoutError':
 			return action === 'login'
 				? 'No passkey was used. Try again, or log in with your password.'
 				: action === 'signup'
