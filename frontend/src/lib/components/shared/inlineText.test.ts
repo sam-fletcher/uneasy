@@ -91,6 +91,11 @@ describe('player colour on a name is written by <PlayerName>, never by hand', ()
 		// speaker wears the muted mask-cast of the player's colour, which no
 		// component here draws (the style guide's "Player colours").
 		'lib/components/ChatPanel.svelte',
+		// The chat's own parts, for the same reason: the @ list's rows (the persona
+		// menu's cousin) and an @mention in a message, a peer's name in its OWNER's
+		// colour as the byline above it is (owner, 2026-12-05, "Pings").
+		'lib/components/chat/MentionMenu.svelte',
+		'lib/components/chat/MentionedText.svelte',
 	]);
 	it('has no inline style:color from playerColor outside the components and PlayerChips', () => {
 		const offenders: string[] = [];

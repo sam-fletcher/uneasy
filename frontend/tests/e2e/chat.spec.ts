@@ -1024,3 +1024,221 @@ test('a failed send restores the text, but never clobbers a draft typed while in
 
   await aliceCtx.close();
 });
+
+// ── Pings, and a peer's Says / Does (owner, 2026-12-05) ─────────────────────
+
+/** Picks who the box speaks as, from the "Speaking as" list (a new box speaks as yourself). */
+async function speakAs(chat: import('@playwright/test').Locator, name: string) {
+  await chat.getByRole('button', { name: /Speaking as/ }).click();
+  await chat.locator('.persona-menu').getByRole('option', { name }).click();
+}
+
+/** Seeds alice/bob/carol with a turn scene: alice (focus) speaks for her own main
+ *  character, bob and carol for theirs, and "Lady Wren" is alice's own non-main
+ *  peer, which a scene leaves unclaimed. */
+async function seedPeerScene(browser: import('@playwright/test').Browser) {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', {
+    data: { phase: 'main_event', players: ['alice', 'bob', 'carol'] },
+  });
+  const { game_id: tableId } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+  const aliceCtx = await browser.newContext({ baseURL: E2E });
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(aliceCtx.request, 'alice');
+  await devLogin(bobCtx.request, 'bob');
+  const wren = await aliceCtx.request.post(`/api/dev/tables/${tableId}/assets`, {
+    data: { asset_type: 'peer', name: 'Lady Wren', is_main_character: false, marginalia: ['a quiet watcher'] },
+  });
+  expect(wren.ok(), `asset: ${await wren.text()}`).toBeTruthy();
+  const wrenID = (await wren.json()).asset.id as number;
+  const { assets } = (await (await aliceCtx.request.get(`/api/tables/${tableId}/assets`)).json()) as {
+    assets: { id: number; name: string; is_main_character: boolean }[];
+  };
+  const mc = (who: string) => assets.find((a) => a.is_main_character && a.name.startsWith(who))!;
+  const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
+    data: {
+      location_custom: 'The Mill',
+      time_elapsed: 'days',
+      present_peer_ids: [mc('bob').id, mc('carol').id, wrenID],
+    },
+  });
+  expect(sceneRes.ok(), `scene: ${await sceneRes.text()}`).toBeTruthy();
+  return { tableId, aliceCtx, bobCtx, bobMC: mc('bob'), aliceMC: mc('alice') };
+}
+
+test('alice pings bob from the @ list: bob gets the red dot and the marked post', async ({ browser }) => {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', {
+    data: { phase: 'main_event', players: ['alice', 'bob'] },
+  });
+  const { game_id: tableId } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+  const aliceCtx = await browser.newContext({ baseURL: E2E });
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(aliceCtx.request, 'alice');
+  await devLogin(bobCtx.request, 'bob');
+
+  const bobPage = await bobCtx.newPage();
+  await bobPage.setViewportSize({ width: 375, height: 812 });
+  await bobPage.goto(`/table/${tableId}`); // opens on Play: the Chat tab is what carries the dot
+  const chatTab = bobPage.locator('.pane-tab[data-pane="chat"]');
+  await expect(chatTab).toBeVisible();
+
+  const alicePage = await aliceCtx.newPage();
+  await alicePage.setViewportSize({ width: 375, height: 812 });
+  await alicePage.goto(`/table/${tableId}`);
+  await openPane(alicePage, 'Chat');
+  const chat = alicePage.locator('[aria-label="Chat"]');
+  const box = chat.getByPlaceholder('Write a message…');
+  const menu = chat.locator('.mention-menu');
+
+  // Typing "@" opens the list for the players at the table: bob, not alice.
+  await box.click();
+  await box.pressSequentially('Over to you, @bo');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Players at this table');
+  await expect(menu.getByRole('option')).toHaveCount(1);
+  await expect(menu.getByRole('option').first()).toContainText('bob');
+  // The keyboard picks: Enter inserts the plain name, and does not send.
+  await box.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(box).toHaveValue('Over to you, @bob ');
+  await box.pressSequentially('what next?');
+  await box.press('Enter');
+  await expect(chat.getByText('what next?')).toBeVisible();
+
+  // The server stored the token, and says it pings bob.
+  const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+    posts: { body: string; mentioned_player_ids: number[] }[];
+  };
+  const sent = posts.posts.find((p) => p.body.includes('what next?'))!;
+  expect(sent.body).toMatch(/^Over to you, <@p:\d+> what next\?$/);
+  expect(sent.mentioned_player_ids).toHaveLength(1);
+
+  // Bob: the Chat tab wears the RED badge (not the blue dot), and Play's clock is untouched.
+  await expect(chatTab.locator('.corner-mark[data-tone="act"]')).toBeVisible();
+  await expect(chatTab.locator('.corner-mark[data-tone="new"]')).toHaveCount(0);
+  await openPane(bobPage, 'Chat');
+  const bobChat = bobPage.locator('[aria-label="Chat"]');
+  const marked = bobChat.locator('.message.mentions-me', { hasText: 'what next?' });
+  await expect(marked).toBeVisible();
+  await expect(marked).toContainText('mentions you');
+  // The token reads as bob's own name, in his colour, never as raw text.
+  await expect(marked).toContainText('@bob');
+  await expect(marked).not.toContainText('<@p:');
+  // Alice's own post is not marked for her.
+  await expect(alicePage.locator('.message.mentions-me')).toHaveCount(0);
+
+  // Reading clears the dot; the post keeps its mark.
+  await expect(chatTab.locator('.corner-mark')).toHaveCount(0, { timeout: 10_000 });
+  await expect(marked).toBeVisible();
+
+  await aliceCtx.close();
+  await bobCtx.close();
+});
+
+test("a peer's Says and Does posts render as drawn, and the typing line names the peer", async ({ browser }) => {
+  const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
+  const bobPage = await bobCtx.newPage();
+  await bobPage.setViewportSize({ width: 375, height: 812 });
+  await bobPage.goto(`/table/${tableId}`);
+  await openPane(bobPage, 'Chat');
+  const bobChat = bobPage.locator('[aria-label="Chat"]');
+
+  const alicePage = await aliceCtx.newPage();
+  await alicePage.setViewportSize({ width: 375, height: 812 });
+  await alicePage.goto(`/table/${tableId}`);
+  await openPane(alicePage, 'Chat');
+  const chat = alicePage.locator('[aria-label="Chat"]');
+  const box = chat.getByPlaceholder('Write a message…');
+  const toggle = chat.getByRole('radiogroup', { name: 'How the peer speaks' });
+
+  // As herself there is no toggle; as her peer there is.
+  await expect(toggle).toHaveCount(0);
+  await speakAs(chat, aliceMC.name);
+  // The toggle shows while she speaks as her peer, on Says, with the grey “…” in the box.
+  await expect(toggle).toBeVisible();
+  await expect(toggle.getByRole('radio', { name: 'Says' })).toHaveAttribute('aria-checked', 'true');
+  await expect(chat.locator('.ghost')).toContainText('“…”');
+
+  // Typing: the others read the peer's name, not alice's.
+  await box.click();
+  await box.pressSequentially('Well met');
+  await expect(chat.locator('.ghost-affix').first()).toHaveText('“');
+  await expect(bobChat.locator('.typing')).toContainText(`${aliceMC.name} is writing…`);
+  await box.press('Enter');
+  const says = bobChat.locator('.message', { hasText: 'Well met' });
+  await expect(says).toContainText('“Well met”');
+  await expect(says.locator('.msg-byline em.asset-name')).toHaveText(aliceMC.name);
+
+  // Does: the peer's name in grey, then her words; the feed runs them into one paragraph.
+  await toggle.getByRole('radio', { name: 'Does' }).click();
+  await expect(chat.locator('.ghost')).toContainText(`${aliceMC.name} …`);
+  await box.click();
+  await box.pressSequentially('bows low.');
+  await box.press('Enter');
+  const does = bobChat.locator('.message .msg-does', { hasText: 'bows low.' });
+  await expect(does).toBeVisible();
+  await expect(does.locator('em.asset-name')).toHaveText(aliceMC.name);
+  await expect(does).not.toContainText('“');
+  await expect(bobChat.locator('.message', { hasText: 'bows low.' }).locator('.msg-byline')).toHaveCount(0);
+
+  // The server has both voices; the toggle stayed where it was put.
+  const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+    posts: { body: string; voice: string | null }[];
+  };
+  expect(posts.posts.find((p) => p.body === 'Well met')?.voice).toBe('says');
+  expect(posts.posts.find((p) => p.body === 'bows low.')?.voice).toBe('does');
+  await expect(toggle.getByRole('radio', { name: 'Does' })).toHaveAttribute('aria-checked', 'true');
+
+  await aliceCtx.close();
+  await bobCtx.close();
+});
+
+test('the @ list as a peer names the scene\'s other peers and greys out one nobody speaks for', async ({ browser }) => {
+  const { tableId, aliceCtx, bobCtx, bobMC, aliceMC } = await seedPeerScene(browser);
+  const alicePage = await aliceCtx.newPage();
+  await alicePage.setViewportSize({ width: 375, height: 812 });
+  await alicePage.goto(`/table/${tableId}`);
+  await openPane(alicePage, 'Chat');
+  const chat = alicePage.locator('[aria-label="Chat"]');
+  const box = chat.getByPlaceholder('Write a message…');
+  const menu = chat.locator('.mention-menu');
+
+  await speakAs(chat, aliceMC.name);
+  // The @ button opens it too.
+  await chat.getByRole('button', { name: 'Mention someone' }).click();
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Peers in this scene');
+  // Everyone else's peer; never the one she speaks as.
+  const options = menu.getByRole('option');
+  await expect(options).toHaveCount(3);
+  const wren = options.filter({ hasText: 'Lady Wren' });
+  await expect(wren).toHaveAttribute('aria-disabled', 'true');
+  await expect(wren).toContainText('unclaimed: nobody speaks for it');
+  await expect(options.filter({ hasText: bobMC.name })).not.toHaveAttribute('aria-disabled', 'true');
+
+  // A greyed-out row can't be picked; a tap on a real one inserts the plain name.
+  await wren.click({ force: true });
+  await expect(box).toHaveValue('@');
+  await options.filter({ hasText: bobMC.name }).click();
+  await expect(box).toHaveValue(`@${bobMC.name} `);
+  await expect(menu).toHaveCount(0);
+
+  // Sent, it pings bob, who controls that peer: its token resolves to bob.
+  await box.pressSequentially('a word?');
+  await box.press('Enter');
+  await expect(chat.getByText('a word?')).toBeVisible();
+  const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+    posts: { body: string; mentioned_player_ids: number[] }[];
+  };
+  const sent = posts.posts.find((p) => p.body.endsWith('a word?'))!;
+  expect(sent.body).toMatch(/^<@a:\d+> a word\?$/);
+  expect(sent.mentioned_player_ids).toHaveLength(1);
+
+  await aliceCtx.close();
+  await bobCtx.close();
+});

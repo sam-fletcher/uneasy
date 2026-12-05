@@ -52,6 +52,7 @@
 		type PlanOutcome,
 		buildFeedItems,
 		countUnread,
+		hasUnreadMention,
 		isNearBottom,
 		fetchOlderPage,
 		markForCode,
@@ -66,8 +67,26 @@
 		unreadDividerAria,
 		unreadDividerLabel,
 	} from '$lib/chatView';
+	import {
+		applyPickedMentions,
+		asVoice,
+		composeAffix,
+		filterMentionOptions,
+		findMentionTrigger,
+		insertPick,
+		mentionList,
+		mentionOptionID,
+		mentionsPlayer,
+		pickedMention,
+		saysFrame,
+		type MentionOption,
+		type PickedMention,
+		type Voice,
+	} from '$lib/chatMentions';
 	import LogMark from '$lib/components/LogMark.svelte';
 	import FeedDivider from '$lib/components/chat/FeedDivider.svelte';
+	import MentionedText from '$lib/components/chat/MentionedText.svelte';
+	import MentionMenu from '$lib/components/chat/MentionMenu.svelte';
 	import SpanHeader from '$lib/components/chat/SpanHeader.svelte';
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
@@ -257,6 +276,24 @@
 		) ?? personae[personae.length - 1]
 	);
 
+	// Who the box speaks as, as an asset id: null as yourself. A peer's post says or
+	// does (owner, 2026-12-05): the toggle shows only while you speak as a peer,
+	// starts on Says, and stays as chosen until changed.
+	const speakingAsAssetID = $derived(
+		selectedPersona && selectedPersona.kind === 'asset' ? selectedPersona.assetID : null
+	);
+	let voice = $state<Voice>('says');
+
+	const voiceBtns: Partial<Record<Voice, HTMLButtonElement>> = {};
+	// Arrow keys move between the two radios, as a radiogroup's do, and the focus
+	// follows the choice.
+	function onVoiceKey(e: KeyboardEvent) {
+		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+		e.preventDefault();
+		voice = voice === 'says' ? 'does' : 'says';
+		void tick().then(() => voiceBtns[voice]?.focus());
+	}
+
 	let pickerOpen = $state(false);
 	let personaBtn = $state<HTMLButtonElement | null>(null);
 
@@ -299,6 +336,9 @@
 
 	// ── Unread state (server-side marker; adr/CHAT_OVERHAUL_PLAN.md Phase 1c/2a) ─
 	const unreadCount = $derived(countUnread(posts, feed.lastReadPostID, currentPlayerID));
+	// An unread post that pings me: the column name's dot is red, as the tab's is
+	// (the page computes the tab's the same way).
+	const unreadMention = $derived(hasUnreadMention(posts, feed.lastReadPostID, currentPlayerID));
 
 	// ── "Hide edits" switch (Phase 3) ──────────────────────────────────────────
 	// Player messages (author_id != null) are always shown; the switch only
@@ -619,15 +659,28 @@
 	const COMPOSE_MAX_LINES = 5;
 	let composeEl = $state<HTMLTextAreaElement | null>(null);
 	let newBody = $state('');
+	// What the app adds around the words, in grey (null as yourself).
+	const affix = $derived(
+		composeAffix(
+			speakingAsAssetID != null ? voice : null,
+			selectedPersona?.kind === 'asset' ? selectedPersona.label : null,
+			newBody
+		)
+	);
 	let sending = $state(false);
 	let error = $state('');
 	let lastTypingSent = 0;
 	let typingStopTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	function onInput() {
+		syncCaret();
+		// A picked name the player has since edited is just text again.
+		picks = picks.filter((p) => newBody.includes(p.text));
 		const now = Date.now();
 		if (now - lastTypingSent > 2500) {
-			window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: true } }));
+			window.dispatchEvent(
+				new CustomEvent('uneasy:typing', { detail: { typing: true, speakingAsAssetID } })
+			);
 			lastTypingSent = now;
 		}
 		if (typingStopTimeout) clearTimeout(typingStopTimeout);
@@ -641,37 +694,156 @@
 		if (!body || sending) return;
 		sending = true;
 		error = '';
+		// What is sent is what is in the box, with each name picked from the @ list
+		// that is still there, word for word, turned into its id token. A name the
+		// player has edited since stays plain text and pings nobody.
+		const sentPicks = picks;
+		const wire = applyPickedMentions(body, sentPicks);
+		const sentVoice = speakingAsAssetID != null ? voice : null;
 		// Clear the box up front rather than after the await. The compose
 		// textarea is deliberately never `disabled` (see the markup below), so
 		// the user can keep typing while the POST is in flight; clearing on
 		// success would eat whatever they'd typed in the meantime. On failure
 		// we put the text back, but only if they haven't started a new message.
 		newBody = '';
+		picks = [];
 		try {
-			const speakingAsAssetID =
-				selectedPersona && selectedPersona.kind === 'asset'
-					? selectedPersona.assetID
-					: null;
-			await createPlayerPost(gameID, body, { speakingAsAssetID });
+			// The client always sends a voice with a peer post; the server accepts a
+			// peer post without one only so the deploy can't break peer speech.
+			await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice });
 			// The WS broadcast will append the post to the feed; no optimistic
 			// insert needed. Sending your own message should always land you
 			// back at the tail, even if you'd scrolled up to read history.
 			scrollToBottomNow();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
-			if (!newBody) newBody = body;
-			else error += ' Unsent message: ' + body;
+			if (!newBody) {
+				newBody = body;
+				picks = sentPicks;
+			} else error += ' Unsent message: ' + body;
 		} finally {
 			sending = false;
 		}
 	}
 
+	// ── The @ list ────────────────────────────────────────────────────────────
+	// Typing "@" at the start or after a space opens the list of who you can ping,
+	// and what follows the "@" filters it. As a peer it is the scene's other peers;
+	// as yourself, the other players (lib/chatMentions `mentionList`). A pick puts
+	// the plain name in the box; each picked name still there on send becomes the
+	// server's id token. The list is a layer over the feed, a listbox the message
+	// box points at (aria-activedescendant), so the box keeps the focus and the
+	// phone's keyboard stays up.
+	const MENTION_MENU_ID = 'mention-menu';
+	let caret = $state(0);
+	let composeFocused = $state(false);
+	let mentionActive = $state(0);
+	// Escape closes the list for the "@" it was open on; typing another reopens it.
+	let mentionDismissedAt = $state<number | null>(null);
+	let picks = $state<PickedMention[]>([]);
+
+	const mentionTrigger = $derived(findMentionTrigger(newBody, caret));
+	const mentionAll = $derived(
+		mentionList({
+			speakingAsAssetID,
+			currentPlayerID,
+			players,
+			assets,
+			scene: activeScene,
+			scenePeers: activeScenePeers,
+		})
+	);
+	const mentionShown = $derived(
+		mentionTrigger ? filterMentionOptions(mentionAll.options, mentionTrigger.query) : []
+	);
+	// Open on an "@" being typed: with matches, or, for a bare "@", with a note
+	// saying there is no one to name (the @ button must never seem dead).
+	const mentionOpen = $derived(
+		composeFocused &&
+			mentionTrigger != null &&
+			mentionDismissedAt !== mentionTrigger.start &&
+			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0))
+	);
+	$effect(() => {
+		void mentionTrigger?.query;
+		mentionActive = 0;
+	});
+
+	function syncCaret() {
+		caret = composeEl?.selectionStart ?? newBody.length;
+	}
+
+	function pickMention(option: MentionOption) {
+		const el = composeEl;
+		const trig = mentionTrigger;
+		if (!el || !trig || option.disabled) return;
+		const pick = pickedMention(option);
+		const next = insertPick(newBody, trig, caret, pick, TEXT_LIMITS.LONG_TEXT);
+		if (!next) return;
+		newBody = next.text;
+		picks = [...picks.filter((p) => p.text !== pick.text || p.token !== pick.token), pick];
+		el.focus();
+		void tick().then(() => {
+			el.setSelectionRange(next.caret, next.caret);
+			caret = next.caret;
+		});
+	}
+
+	// While the list is open it takes the arrows, Enter, Tab and Escape; otherwise
+	// Enter sends, as before. Enter on a greyed-out row does nothing (and does not
+	// send: the list is still open, and the "@…" would go out as typed).
 	function onKeydown(e: KeyboardEvent) {
+		if (mentionOpen) {
+			const n = mentionShown.length;
+			if (e.key === 'ArrowDown' && n > 0) {
+				e.preventDefault();
+				mentionActive = (mentionActive + 1) % n;
+				return;
+			}
+			if (e.key === 'ArrowUp' && n > 0) {
+				e.preventDefault();
+				mentionActive = (mentionActive - 1 + n) % n;
+				return;
+			}
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				mentionDismissedAt = mentionTrigger?.start ?? null;
+				return;
+			}
+			if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+				if (n > 0) {
+					e.preventDefault();
+					pickMention(mentionShown[mentionActive]);
+					return;
+				}
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					return;
+				}
+			}
+		}
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();
 			send();
 		}
 	}
+
+	// ── The grey frame around a peer's words ──────────────────────────────────
+	// What the app adds is grey, what you type is yours (ruling, page p3). The box
+	// is a transparent textarea over a "ghost" with the same font, padding and
+	// wrapping, which holds the grey words and, in transparent ink, your own, so a
+	// closing quote lands right after your last word however it wraps. The first
+	// line starts after the opening mark by the textarea's text-indent, measured
+	// from the ghost's own prefix. The ghost follows the textarea's scroll.
+	let prefixEl = $state<HTMLElement | null>(null);
+	let prefixWidth = $state(0);
+	let ghostScroll = $state(0);
+	let scrollbarWidth = $state(0);
+	$effect(() => {
+		void affix?.prefix;
+		void speakingAsAssetID;
+		prefixWidth = prefixEl ? prefixEl.getBoundingClientRect().width : 0;
+	});
 
 	// Size the box to its text: one line at least (min-height in the CSS), growing
 	// to COMPOSE_MAX_LINES, then scrolling. Measured fresh each time: the height is
@@ -690,25 +862,43 @@
 		const wanted = el.scrollHeight + borders;
 		el.style.height = `${Math.min(wanted, maxHeight)}px`;
 		el.style.overflowY = wanted > maxHeight ? 'auto' : 'hidden';
+		// A classic scrollbar narrows the text; the ghost must wrap at the same width.
+		scrollbarWidth = Math.max(0, el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth));
+		ghostScroll = el.scrollTop;
 	}
 
-	// Every change to the text refits the box: typing, a send clearing it, and a
-	// failed send putting it back. Reading newBody is the whole dependency.
+	// Every change to the text refits the box: typing, a send clearing it, a failed
+	// send putting it back, and the frame around it changing (the indent moves the
+	// first line's wrapping).
 	$effect(() => {
 		void newBody;
+		void prefixWidth;
+		void affix?.prefix;
 		if (composeEl) fitBox(composeEl);
 	});
 
-	// The @ button, for now: an "@" at the caret, then the box has the focus back.
-	// The mention list will replace this with the names of the people you can ping.
+	// The @ button: the "@" goes in at the caret (after a space, if the caret
+	// follows a word, so it opens the list) and the list opens. The box has the
+	// focus back.
 	function insertAt() {
 		const el = composeEl;
-		if (!el || newBody.length >= TEXT_LIMITS.LONG_TEXT) return;
+		if (!el) return;
 		const start = el.selectionStart ?? newBody.length;
 		const end = el.selectionEnd ?? start;
-		newBody = newBody.slice(0, start) + '@' + newBody.slice(end);
+		const before = newBody.slice(0, start);
+		const lead = before !== '' && !/\s$/.test(before) ? ' ' : '';
+		const inserted = `${lead}@`;
+		if (newBody.length - (end - start) + inserted.length > TEXT_LIMITS.LONG_TEXT) return;
+		// Focus first: the focus handler reads the caret from the box, whose text isn't
+		// updated until the tick below, and would otherwise move it back.
 		el.focus();
-		tick().then(() => el.setSelectionRange(start + 1, start + 1));
+		newBody = before + inserted + newBody.slice(end);
+		const at = start + inserted.length;
+		mentionDismissedAt = null;
+		void tick().then(() => {
+			el.setSelectionRange(at, at);
+			caret = at;
+		});
 	}
 
 	function fmtTime(iso: string) {
@@ -737,7 +927,7 @@
 <div class="panel">
 	<header class="panel-header">
 		{#if showName}
-			<PaneName pane="chat" marked={unreadCount > 0} />
+			<PaneName pane="chat" marked={unreadMention ? 'mention' : unreadCount > 0} />
 		{/if}
 		<!-- Two halves and, from three columns up, the column's name before them.
 		     On a phone there is no heading: the tab already says "Chat". The switch
@@ -1007,6 +1197,12 @@
 					: playerName(post.author_id)}
 				{@const borrowed = speakingAsset != null && speakingAsset.owner_id !== post.author_id}
 				{@const shapeOf = playerByID(speakingAsset ? speakingAsset.owner_id : post.author_id)}
+				<!-- A peer's post either Says (its words quoted, the name above) or Does
+				     (one paragraph that begins with its name). A post with no voice, old
+				     or sent without one, reads as it always did (owner, 2026-12-05). -->
+				{@const voice = inCharacter ? asVoice(post.voice) : null}
+				{@const frame = saysFrame(post.body)}
+				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
 				<!-- A character always wears its OWNING retinue's colour, no
 				     matter who is roleplaying it right now (owner ruling,
 				     2026-07-19); only the byline tag names the puppeteer, and
@@ -1021,20 +1217,34 @@
 					class:own={post.author_id === currentPlayerID}
 					class:in-character={inScene && inCharacter}
 					class:table-talk={inScene && !inCharacter}
+					class:mentions-me={mentionsMe}
 					class:show-time={revealedTimeID === post.id}
 					style:--player-color={color}
 					title={fmtFullTime(post.created_at)}
 					onclick={() => toggleTimeReveal(post.id)}
 				>
-					<span class="msg-byline">
-						{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-						<span class="msg-author">{#if inScene && inCharacter}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
-						{#if borrowed}
-							<span class="msg-player-tag">({playerName(post.author_id)})</span>
+					{#if voice === 'does'}
+						<!-- Does: the shape and the peer's name in italics run into the words as
+						     one paragraph. The "mentions you" mark has no byline to sit in, so it
+						     takes its own line above. -->
+						{#if mentionsMe}
+							<span class="msg-byline"><span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span></span>
 						{/if}
-						<span class="msg-time">{fmtTime(post.created_at)}</span>
-					</span>
-					<span class="msg-body">{post.body}</span>
+						<span class="msg-body msg-does">{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author"><AssetName name={personaName} /></span>{#if borrowed}{' '}<span class="msg-player-tag">({playerName(post.author_id)})</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} /><span class="msg-time">{fmtTime(post.created_at)}</span></span>
+					{:else}
+						<span class="msg-byline">
+							{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
+							<span class="msg-author">{#if voice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
+							{#if borrowed}
+								<span class="msg-player-tag">({playerName(post.author_id)})</span>
+							{/if}
+							{#if mentionsMe}
+								<span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span>
+							{/if}
+							<span class="msg-time">{fmtTime(post.created_at)}</span>
+						</span>
+						<span class="msg-body">{#if voice === 'says'}{frame.open}{/if}<MentionedText body={post.body} {players} {assets} />{#if voice === 'says'}{frame.close}{/if}</span>
+					{/if}
 				</div>
 			{/if}
 		{/if}
@@ -1097,50 +1307,72 @@
 			{@const personaColor = selectedPersona?.kind === 'asset'
 				? playerColorByID(selectedPersona.ownerID, players)
 				: selfColor}
-			<div class="persona-bar">
-				<button
-					type="button"
-					class="persona-btn"
-					bind:this={personaBtn}
-					style:--player-color={personaColor}
-					onclick={() => { pickerOpen = !pickerOpen; }}
-					aria-haspopup="listbox"
-					aria-expanded={pickerOpen}
-					aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
-				>
-					{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
-					<span class="persona-value">{#if selectedPersona?.kind === 'asset'}<AssetName name={selectedPersona.label} />{:else}{selectedPersona?.label ?? selfName}{/if}</span>
-					<RowMark kind="caret" open={pickerOpen} />
-				</button>
-				{#if pickerOpen}
-					<ul class="persona-menu" role="listbox">
-						{#each personae as p (p.kind === 'self' ? 'self' : p.assetID)}
-							{@const isSelected =
-								(p.kind === 'self' && selectedPersonaID === 'self') ||
-								(p.kind === 'asset' && selectedPersonaID === p.assetID)}
-							{@const optionOwner = p.kind === 'asset' ? playerByID(p.ownerID) : selfPlayer}
-							<li>
-								<button
-									type="button"
-									class="persona-option"
-									class:selected={isSelected}
-									style:--player-color={p.kind === 'asset'
-										? playerColorByID(p.ownerID, players)
-										: selfColor}
-									onclick={() => {
-										selectedPersonaID = p.kind === 'self' ? 'self' : p.assetID;
-										pickerOpen = false;
-									}}
-									role="option"
-									aria-selected={isSelected}
-								>
-									{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
-									<span class="persona-option-name">{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}</span>
-									{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
-								</button>
-							</li>
+			<div class="persona-row">
+				<div class="persona-bar">
+					<button
+						type="button"
+						class="persona-btn"
+						bind:this={personaBtn}
+						style:--player-color={personaColor}
+						onclick={() => { pickerOpen = !pickerOpen; }}
+						aria-haspopup="listbox"
+						aria-expanded={pickerOpen}
+						aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
+					>
+						{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
+						<span class="persona-value">{#if selectedPersona?.kind === 'asset'}<AssetName name={selectedPersona.label} />{:else}{selectedPersona?.label ?? selfName}{/if}</span>
+						<RowMark kind="caret" open={pickerOpen} />
+					</button>
+					{#if pickerOpen}
+						<ul class="persona-menu" role="listbox">
+							{#each personae as p (p.kind === 'self' ? 'self' : p.assetID)}
+								{@const isSelected =
+									(p.kind === 'self' && selectedPersonaID === 'self') ||
+									(p.kind === 'asset' && selectedPersonaID === p.assetID)}
+								{@const optionOwner = p.kind === 'asset' ? playerByID(p.ownerID) : selfPlayer}
+								<li>
+									<button
+										type="button"
+										class="persona-option"
+										class:selected={isSelected}
+										style:--player-color={p.kind === 'asset'
+											? playerColorByID(p.ownerID, players)
+											: selfColor}
+										onclick={() => {
+											selectedPersonaID = p.kind === 'self' ? 'self' : p.assetID;
+											pickerOpen = false;
+										}}
+										role="option"
+										aria-selected={isSelected}
+									>
+										{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
+										<span class="persona-option-name">{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}</span>
+										{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+
+				{#if speakingAsAssetID != null}
+					<!-- Says | Does: how the peer's words read (owner, 2026-12-05). Only while you
+					     speak as a peer; it starts on Says and stays as chosen. A radiogroup of
+					     two, so arrows move between them and one is in the tab order. -->
+					<div class="voice-toggle" role="radiogroup" aria-label="How the peer speaks">
+						{#each ['says', 'does'] as const as v (v)}
+							<button
+								type="button"
+								class="voice-opt"
+								role="radio"
+								aria-checked={voice === v}
+								tabindex={voice === v ? 0 : -1}
+								onclick={() => { voice = v; }}
+								bind:this={voiceBtns[v]}
+								onkeydown={onVoiceKey}
+							>{v === 'says' ? 'Says' : 'Does'}</button>
 						{/each}
-					</ul>
+					</div>
 				{/if}
 			</div>
 		{/if}
@@ -1149,19 +1381,51 @@
 			<!-- One line, the height of Send, growing with its text (fitBox). The @
 			     sits inside its right edge, so the field is what it is placed in. -->
 			<div class="compose-field">
+				{#if mentionOpen}
+					<MentionMenu
+						id={MENTION_MENU_ID}
+						heading={mentionAll.heading}
+						options={mentionShown}
+						activeIndex={mentionActive}
+						{players}
+						onPick={pickMention}
+					/>
+				{/if}
+				{#if affix}
+					<!-- The grey frame (see "The grey frame around a peer's words" in the script):
+					     same font, padding and wrapping as the box, behind it. Hidden from a
+					     screen reader, which reads the box. The markup is on one line because the
+					     ghost keeps its white space, as the box does. -->
+					<div class="ghost" aria-hidden="true" style:--ghost-scrollbar={`${scrollbarWidth}px`}>
+						<div class="ghost-inner" style:transform={`translateY(${-ghostScroll}px)`}><span class="ghost-affix ghost-prefix" bind:this={prefixEl}>{affix.prefix}</span>{#if newBody === ''}<span class="ghost-affix">{affix.empty}{affix.suffix}</span>{:else}<span class="ghost-words">{newBody}</span><span class="ghost-affix">{affix.suffix}</span>{/if}</div>
+					</div>
+				{/if}
 				<textarea
 					placeholder="Write a message…"
 					aria-label="Message"
+					aria-controls={mentionOpen ? MENTION_MENU_ID : undefined}
+					aria-autocomplete="list"
+					aria-activedescendant={mentionOpen && mentionShown.length > 0
+						? mentionOptionID(MENTION_MENU_ID, mentionActive)
+						: undefined}
 					bind:value={newBody}
 					bind:this={composeEl}
 					oninput={onInput}
 					onkeydown={onKeydown}
+					onkeyup={syncCaret}
+					onclick={syncCaret}
+					onselect={syncCaret}
+					onfocus={() => { composeFocused = true; syncCaret(); }}
+					onblur={() => { composeFocused = false; }}
+					onscroll={() => { ghostScroll = composeEl?.scrollTop ?? 0; }}
+					style:text-indent={affix && prefixWidth > 0 ? `${prefixWidth}px` : undefined}
+					class:framed={affix != null}
 					rows={1}
 					maxlength={TEXT_LIMITS.LONG_TEXT}
 				></textarea>
-				<!-- Tapping @ puts an "@" at the caret, for now. The mention list comes
-				     with the mention work. It swallows mousedown like Send, so the
-				     box keeps its focus and the keyboard stays up. -->
+				<!-- Tapping @ puts an "@" at the caret and opens the list of who you can
+				     ping. It swallows mousedown like Send, so the box keeps its focus and
+				     the keyboard stays up. -->
 				<button
 					type="button"
 					class="at-btn"
@@ -1647,11 +1911,15 @@
 		align-items: flex-end;
 	}
 
-	/* The field is the box's positioning context: the @ sits in its bottom right. */
+	/* The field is the box's positioning context: the @ sits in its bottom right,
+	   and the @ list opens over its top edge. It holds the box's own fill, so the
+	   grey frame behind a peer's words (see .ghost) shows through the textarea. */
 	.compose-field {
 		position: relative;
 		flex: 1;
 		min-width: 0;
+		background: var(--color-surface);
+		border-radius: var(--radius-control);
 	}
 
 	/* One line, the height of Send (44px, the touch minimum). A line is 1.5 × 16px,
@@ -1676,6 +1944,42 @@
 		overflow-y: hidden;
 	}
 	textarea::placeholder { color: var(--color-text-faint); }
+	/* Over the grey frame: no fill of its own, and above it. The placeholder stays in
+	   the markup (it names the box) but is not drawn: the frame says "“…”" or "Name …"
+	   in its place. */
+	textarea.framed {
+		position: relative;
+		z-index: 1;
+		background: transparent;
+	}
+	textarea.framed::placeholder { color: transparent; }
+
+	/* The grey frame (Says' quotes, Does' name): a layer behind the box with the
+	   box's own font, padding, border and wrapping, so what the app adds sits where
+	   your words will. Its copy of your words is transparent: the textarea draws
+	   those, and this only makes room for the closing mark right after them. It is
+	   cut off at the box and follows its scroll (ghostScroll). */
+	.ghost {
+		position: absolute;
+		inset: 0;
+		box-sizing: border-box;
+		border: 1px solid transparent;
+		border-radius: var(--radius-control);
+		overflow: hidden;
+		pointer-events: none;
+		padding: var(--space-2) calc(var(--size-tap) + var(--space-2) + var(--ghost-scrollbar, 0px)) var(--space-2) var(--space-3);
+		font-family: inherit;
+		font-size: var(--text-body);
+		line-height: 1.5;
+		white-space: pre-wrap;
+		overflow-wrap: break-word;
+		word-break: normal;
+	}
+	.ghost-affix { color: var(--color-text-faint); }
+	/* The opening mark never wraps (the textarea's indent is its width); its trailing
+	   space, in Does, is kept. */
+	.ghost-prefix { white-space: pre; }
+	.ghost-words { color: transparent; }
 	textarea:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -1685,6 +1989,8 @@
 	   text. Its own focus ring sits inside the box, the textarea's is outside it. */
 	.at-btn {
 		position: absolute;
+		/* Above the box, which sits over the grey frame while a peer speaks. */
+		z-index: 2;
 		right: 0;
 		bottom: 0;
 		display: flex;
@@ -1728,7 +2034,84 @@
 		font-size: var(--text-label);
 	}
 
+	/* ── Says | Does, and what a ping looks like ───────────────────────────── */
+
+	/* A peer's post as a Does: one paragraph. Its name is the peer's, in italics in
+	   the owner's colour, running into the words. */
+	.msg-does .msg-author { font-size: inherit; }
+	/* The shape is a block everywhere else (it must not add height to a row); inside
+	   the paragraph it is a word-sized mark that runs on with the name. */
+	.msg-does :global(.player-shape) { display: inline-block; vertical-align: -1px; }
+	.msg-does .msg-time { margin-left: var(--space-2); }
+
+	/* A post that pings you, marked for you alone and always (owner, 2026-12-05):
+	   on a raised ground, with a small red dot and "mentions you" at the byline's
+	   right. Red as a badge says "something needs you". The ground bleeds a little
+	   past the column so the words keep their left edge. */
+	.message.mentions-me {
+		margin-inline: calc(-1 * var(--space-2));
+		padding: var(--space-2);
+		background: var(--color-surface);
+		border-radius: var(--radius-control);
+	}
+	.msg-mention {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-left: auto;
+		font-size: var(--text-label);
+		color: var(--color-text-secondary);
+		white-space: nowrap;
+	}
+	.mention-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: var(--radius-dot);
+		background: var(--color-danger);
+	}
+	.msg-mention + .msg-time { margin-left: 0; }
+
 	/* ── "Speaking as" ───────────────────────────────────────────────────── */
+
+	/* The picker, and the Says | Does toggle to its right while you speak as a peer. */
+	.persona-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	.persona-row .persona-bar { flex: 0 1 auto; min-width: 0; }
+
+	/* Two radios in one control's frame. The chosen one wears the pick's mark: the
+	   bright gold border (the second pixel an inset shadow) and gold text. */
+	.voice-toggle {
+		display: flex;
+		flex: none;
+	}
+	.voice-opt {
+		min-width: var(--size-tap);
+		min-height: var(--size-tap);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-border-control);
+		background: var(--color-surface);
+		color: var(--color-text-secondary);
+		font: inherit;
+		font-size: var(--text-small);
+		cursor: pointer;
+	}
+	.voice-opt:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+	/* One shared hairline between the two: the second leaves its left edge to the first. */
+	.voice-opt:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; border-left-width: 0; }
+	.voice-opt[aria-checked='true'] {
+		position: relative;
+		border-color: var(--color-you);
+		box-shadow: inset 0 0 0 1px var(--color-you);
+		color: var(--color-you);
+	}
+	.voice-opt:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
 
 	.persona-bar {
 		position: relative;

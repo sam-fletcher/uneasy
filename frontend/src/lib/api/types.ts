@@ -345,6 +345,20 @@ export interface ChatPost {
 	system_data: unknown;
 	/** Asset the author is speaking as for this message; null = OOC / system. */
 	speaking_as_asset_id: number | null;
+	/**
+	 * How a peer's post reads (owner, 2026-12-05): "says" is quoted, "does" is an
+	 * action that begins with the peer's name. Null for table-talk, every post
+	 * from before, and a peer post sent without one (rendered as a plain
+	 * in-character post). Optional here because a fixture or an old cache need not
+	 * carry it.
+	 */
+	voice?: 'says' | 'does' | null;
+	/** Set by an edit. */
+	edited_at?: string | null;
+	/** The players this post pings, as the server resolved its tokens: always an
+	 *  array on a live post. A body carries `<@p:ID>` (a player) and `<@a:ID>` (a
+	 *  peer) tokens; see $lib/chatMentions. */
+	mentioned_player_ids?: number[];
 }
 
 /** @deprecated use ChatPost — retained briefly for incremental migration. */

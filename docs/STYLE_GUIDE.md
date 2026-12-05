@@ -405,7 +405,7 @@ if only acting clears it, it's the red badge.
 
 | mark | colour | means | where |
 |---|---|---|---|
-| **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk |
+| **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk; Chat's tab and column name, in the blue dot's place, while an unread message pings you (owner, 2026-12-05; `panes.ts` `paneMarksFor`, `chatFeed.ts` `hasUnreadMention`). The ping itself is marked on the message, always, and adds nothing to the header's waiting marks |
 | **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat, a player chip whose retinue changed, the mark that changed on a shut asset card in a retinue, a new line in an open one |
 
 **The Tones row's dot is the one dot that does not roll up** (owner, 2026-12-04). It
@@ -1546,6 +1546,14 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   **when there is a voice to choose**: its accessible name still says "Speaking as".
   The keyboard opens only when the box is tapped: nothing here ever calls `focus()`
   on arrival.
+- **A peer's words in the box are framed in grey, and a ping is a name in the box.**
+  Says draws a grey “ before your words and a grey ” right after the last one (a grey
+  “…” while empty, none once you type your own); Does opens with the peer's name in
+  grey. The frame is a transparent textarea over a copy of the same text in a layer
+  with the same font, padding and wrapping (`.ghost`), and the textarea's `text-indent`
+  is the opening mark's measured width. A picked @name is plain text in the box and
+  becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
+  current name (`MentionedText`), never as HTML.
 - **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The
