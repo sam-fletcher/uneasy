@@ -234,14 +234,6 @@
 		display: flex;
 		justify-content: center;
 	}
-	/* The locked submit is the shared greyed-out button (a disabled .action-btn),
-	   with its tick beside the word: it only needs to line the two up. */
-	.action-btn.submitted {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		cursor: default;
-	}
 	/* A face is a chip with a die in it: the pips already carry the meaning, so
 	   the chip trims its padding to the die. Locked faces: the chosen one keeps its
 	   gold border (the chip recipe's chosen-and-locked look); the rest are

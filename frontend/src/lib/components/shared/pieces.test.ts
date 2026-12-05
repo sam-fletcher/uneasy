@@ -280,15 +280,46 @@ describe('actionButton.css', () => {
 		expect(base).toContain('border-radius: var(--radius-control)');
 	});
 
-	it('hover lightens through the shared token, not a copy of the recipe', () => {
+	it('the secondary is an outline: no fill, a deep-gold border, deep-gold words a copy can grey', () => {
+		const sec = rule(btn, '.action-btn.secondary');
+		expect(sec).toContain('background: transparent');
+		expect(sec).toContain('border-color: var(--color-accent)');
+		// The text token, never --color-accent: only a text token goes grey on a watcher's copy.
+		expect(sec).toContain('color: var(--color-text-gold)');
+		// A field and an option card own the raised fill and the grey border; the secondary must not borrow either.
+		expect(sec).not.toMatch(/--color-surface|--color-border-control|--color-text\b(?!-)/);
+	});
+
+	it('hover lightens the secondary through the shared token, not a copy of the recipe', () => {
 		expect(btn).not.toContain('color-mix');
 		expect(rule(btn, ".action-btn.secondary:hover:not(:disabled):not([aria-disabled='true'])")).toContain(
-			'var(--color-border-control-hover)'
+			'var(--color-accent-hover)'
 		);
+	});
+
+	it('a watcher\'s copy greys a secondary: its border goes, its fill is the greyed-out one', () => {
+		const copy = btn.match(/\[data-watching='true'\] \.action-btn:not[\s\S]*?\{([^}]*)\}/)![1];
+		expect(copy).toContain('background: var(--color-surface-2)');
+		expect(copy).toContain('border-color: transparent');
+		expect(copy).toContain('color: var(--color-text-faint)');
 	});
 
 	it('never draws the focus ring in the deep gold', () => {
 		expect(rule(btn, '.action-btn:focus-visible')).toContain('var(--color-you)');
+	});
+});
+
+describe('doneButton.css', () => {
+	const done = css('doneButton.css');
+
+	it('done is a green outline: no fill, a green border, green words, regular weight, hover pinned', () => {
+		const look = done.match(/\{([^}]*)\}/)![1]; // the one block: the rule and its :hover share it
+		expect(look).toContain('background: transparent');
+		expect(look).toContain('border-color: var(--color-success)');
+		expect(look).toContain('color: var(--color-success)');
+		// A .primary underneath brings a bold label; the outline's words are regular, like the secondary's.
+		expect(look).toContain('font-weight: 400');
+		expect(done).toContain(".action-btn.done-btn.active:hover:not(:disabled):not([aria-disabled='true'])");
 	});
 });
 

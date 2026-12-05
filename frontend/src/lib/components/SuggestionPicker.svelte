@@ -14,15 +14,17 @@
   unused pool in one response, so reroll walks it locally and only spends a
   request on the wrap-around — a tap never blocks on the network.
 
-  Looks: the field is an input and the example and reroll are controls, so all
-  three take the control corner and a neutral border, on the raised-twice fill
-  (they stand on a raised panel or sheet). The example is DASHED, the one
-  place a dashed control survives: it is an offer, not something chosen, and
-  the outline says "there is nothing here yet". The reroll is a plain secondary
-  button with an icon.
+  Looks: the field is an input and the example is a control like it, so both
+  take the control corner and a neutral border, on the raised-twice fill (they
+  stand on a raised panel or sheet). The example is DASHED, the one place a
+  dashed control survives: it is an offer, not something chosen, and the
+  outline says "there is nothing here yet". The reroll is a BUTTON, so it is
+  the house secondary (deep-gold outline, no fill; shared/actionButton.css)
+  with an icon, and not a third grey box beside the field and the example.
 -->
 <script lang="ts">
 	import { TEXT_LIMITS } from '$lib/textLimits';
+	import '$lib/components/shared/actionButton.css';
 
 	interface Props {
 		/** Example strings to offer, one at a time. Empty hides the example row. */
@@ -167,7 +169,7 @@
 			{#if onReroll}
 				<button
 					type="button"
-					class="sp-reroll"
+					class="action-btn secondary sp-reroll"
 					title="Another suggestion"
 					aria-label="Another suggestion"
 					disabled={disabled || loading || rerolling}
@@ -272,10 +274,12 @@
 		font-size: var(--text-small);
 	}
 
-	/* The reroll is a secondary button (neutral border, raised-twice fill, main
-	   text), square at the touch minimum, so it reads as an action and not a
-	   choice. */
-	.sp-reroll {
+	/* The reroll is the house secondary (shared/actionButton.css gives it the
+	   outline, the words, the hover, the focus ring and the greyed-out look,
+	   including a watcher's copy), made square at the touch minimum around its
+	   icon. Two classes, to beat .action-btn's own padding and alignment
+	   whichever sheet loads last. */
+	.action-btn.sp-reroll {
 		flex: none;
 		width: var(--size-tap);
 		height: var(--size-tap);
@@ -283,30 +287,14 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		background: var(--color-surface-2);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-control);
-		color: var(--color-text);
-		cursor: pointer;
+		align-self: auto;
 		transition: border-color 120ms ease;
-	}
-	@media (hover: hover) {
-		.sp-reroll:hover:not(:disabled) { border-color: var(--color-border-control-hover); }
-	}
-	.sp-reroll:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
-	}
-	.sp-reroll:disabled {
-		color: var(--color-text-faint);
-		border-color: transparent;
-		cursor: not-allowed;
 	}
 
 	/* Reduced motion removes the travel, not the feedback: the colours still
 	   change, they just don't fade. */
 	@media (prefers-reduced-motion: reduce) {
 		.sp-example,
-		.sp-reroll { transition: none; }
+		.action-btn.sp-reroll { transition: none; }
 	}
 </style>

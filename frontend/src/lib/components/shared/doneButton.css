@@ -1,13 +1,22 @@
-/* The "Ready ✓" button: the Prologue's closing stage, its step buttons and the Shake-Up's reaction
-   screen share it. Put .done-btn on an .action-btn and add .active once the thing is done (or
-   asserted): green wins over both the primary fill and the secondary's neutral border, and the ink
-   follows the fill it now sits on. Three classes, so it beats .action-btn.primary whichever
-   stylesheet loads first; the :hover line is there because actionButton.css's hover rules carry
-   five selectors' weight, so without it the button went gold under a finger or a pointer that had
-   just tapped it (found by the Shake-Up e2e, whose click leaves the pointer on the button). */
+/* The "Ready ✓" button: the Prologue's closing stage and track buttons, the Shake-Up's reaction
+   screen and the dice roll share it. Put .done-btn on an .action-btn and add .active once the thing
+   is done (or asserted). It is an OUTLINE (owner, 2026-12-04, "The square buttons"): no fill, a 1px
+   success-green border, the words and the ✓ in the same green. Filled is the step's next move, and a
+   state you can still change is not that; the green outline sits beside the secondary's gold one
+   (gold: a way out; green: change what you've done).
+
+   It wins over both the primary fill and the secondary's gold: three classes, so it beats
+   .action-btn.primary whichever stylesheet loads first. The fill, the border and the weight are set
+   because a .primary underneath brings a gold fill and a bold label; the :hover line is there because
+   actionButton.css's hover rules carry five selectors' weight, so without it the button went gold
+   under a finger or a pointer that had just tapped it (found by the Shake-Up e2e, whose click leaves
+   the pointer on the button). A watcher's copy greys it like every button (the [data-watching] rule
+   in actionButton.css is heavier), though a copy is of a player the game still waits on, so it is
+   never ready and never draws it. */
 .action-btn.done-btn.active,
 .action-btn.done-btn.active:hover:not(:disabled):not([aria-disabled='true']) {
-	background: var(--color-success);
+	background: transparent;
 	border-color: var(--color-success);
-	color: var(--color-bg); /* copy-keeps: ink */
+	color: var(--color-success); /* copy-keeps: own */
+	font-weight: 400;
 }
