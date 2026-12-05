@@ -769,10 +769,7 @@
 											<div class="editor">
 												<textarea
 													class="editor-input"
-													placeholder="Write a secret on this asset. Secrets can be anything, as long as:
-	1. It doesn't contradict anything already established
-	2. Your character has the ability to know or make true
-	3. It doesn't take away agency from another player's character."
+													placeholder="What is this asset helping you hide?"
 													bind:value={newSecretText}
 													disabled={secretSaving}
 													rows={4}
@@ -784,6 +781,13 @@
 													use:focusOnMount
 												></textarea>
 												{#if secretError}<ErrorText message={secretError} />{/if}
+												<!-- The book's three conditions for a secret, as one sentence: they sit
+												     here, not in the placeholder, because a placeholder vanishes as the
+												     player types (owner ruling 2026-12-05, DECISIONS "Writing a secret").
+												     The second line says who can read it: the owner, then whoever takes or
+												     breaks the asset. -->
+												<p class="secret-hint">Anything your character could know or make true, as long as it fits the story so far and decides nothing for another player’s character.</p>
+												<p class="secret-hint faint">Only you can read it. Whoever takes or breaks this asset learns it.</p>
 												<div class="editor-actions">
 													<button type="button" class="action-btn secondary" onclick={cancelSecret} disabled={secretSaving}>Cancel</button>
 													<button type="button" class="action-btn primary" onclick={() => saveSecret(asset)} disabled={secretSaving || !newSecretText.trim()}>
@@ -1031,6 +1035,12 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
+	.secret-hint {
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
+		margin: 0;
+	}
+	.secret-hint.faint { color: var(--color-text-faint); }
 	.editor-actions {
 		display: flex;
 		justify-content: flex-end;

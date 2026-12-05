@@ -398,6 +398,11 @@ test('renaming does not save on blur; Escape cancels the note, secret and rename
 
 		// A secret.
 		await card.getByRole('button', { name: 'Write a secret' }).click();
+		// The rules sit under the field, not in the placeholder, so they stay while the player types.
+		await expect(card.locator('textarea')).toHaveAttribute('placeholder', 'What is this asset helping you hide?');
+		await card.locator('textarea').fill('typed');
+		await expect(card.getByText('decides nothing for another player’s character')).toBeVisible();
+		await expect(card.getByText('Only you can read it.')).toBeVisible();
 		await card.locator('textarea').press('Escape');
 		await expect(card.locator('textarea')).toHaveCount(0);
 		await expect(sheet.locator('.sheet-title')).toBeVisible();
