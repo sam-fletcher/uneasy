@@ -662,9 +662,11 @@
 								{busy ? '…' : 'Ready ✓ (tap to add dice)'}
 							</button>
 						{:else}
-							<!-- Nothing left to add and no copy to watch (the caller found no waitee to copy): the
-							     server readied them and will not undo it, so there is nothing to press. -->
-							<button class="action-btn secondary" disabled>Ready (no dice left)</button>
+							<!-- Nothing left to add and no copy yet: the roll's ready update reached this tab a moment
+							     before the row state that names the waitee to copy. The busy "…" holds the moment, so
+							     the old disabled "Ready (nothing left to add)" never comes back (DECISIONS, Screen anatomy,
+							     "Done, but you can still change it"). The server readied them and will not undo it. -->
+							<button class="action-btn primary" disabled>…</button>
 						{/if}
 					</div>
 				{:else if heldDecisions.length > 0}

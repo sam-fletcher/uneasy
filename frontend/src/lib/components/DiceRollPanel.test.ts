@@ -586,3 +586,17 @@ describe('DiceRollPanel: the Shake-Up roll', () => {
 		expect(html).toMatch(/action-btn primary" disabled[^>]*>…</);
 	});
 });
+
+describe('DiceRollPanel: readied with nothing left and no copy yet', () => {
+	// The roll's ready update can reach a tab a moment before the row state that names the waitee to copy.
+	// That moment draws the busy dots, never the disabled "Ready (nothing left to add)" the board replaced.
+	it('draws a disabled "…", and no sentence or state word', () => {
+		const html = panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, null), participant(1, 'aid', true), participant(3, null)],
+			assets: [mine(70, 1, { is_leveraged: true })],
+		});
+		expect(html).toMatch(/action-btn primary" disabled[^>]*>…</);
+		expect(html).not.toMatch(/nothing left to add|no dice left\)|ready automatically|Ready ✓/);
+	});
+});

@@ -36,13 +36,14 @@ const roll = { id: 9, game_id: 1, plan_id: null, row_number: 5, is_shake_up: fal
 const part = (player_id: number, is_ready: boolean, intent: RollParticipant['intent'] = null) =>
 	({ roll_id: 9, player_id, is_ready, intent }) as RollParticipant;
 
-function draw(viewer: number, acting: number[], participants: RollParticipant[], bankedDice: BankedDie[] = []): string {
+function draw(viewer: number, acting: number[], participants: RollParticipant[], bankedDice: BankedDie[] = [], over: Record<string, unknown> = {}): string {
 	const rowState = { kind: 'await_dice_roll', acting_player_ids: acting } as RowState;
 	return render(MainEventView, {
 		props: {
 			game, players, rankings: [], laws: [], rumors: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
 			activeRoll: roll, activeRollDice: [], activeRollVotes: [], activeRollParticipants: participants, bankedDice,
 			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft: null,
+			...over,
 		},
 	}).body;
 }
@@ -135,5 +136,42 @@ describe('a plan roll, for everyone else', () => {
 	it('a bystander who is no participant is drawn as before: their own, no copy', () => {
 		const html = draw(DAN, [BOB], room);
 		expect(switchOf(html)).toBe('false');
+	});
+});
+
+// The copy is of the copied player's screen as they would see it, so a Make Demands winner who still owes a
+// decision on this roll shows their reminder in place of Ready, not a greyed main button. The plans and the
+// winners are public, so the reminder is worked out for the player drawn, never the viewer.
+describe('a copy of a Make Demands winner who still owes a decision', () => {
+	const target = { id: 50, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: ALICE, resolution_data: '{}' };
+	const demand = {
+		id: 51, plan_type: 'make_demands', status: 'resolved', result: 'make', preparer_id: DAN, targeted_plan_id: 50,
+		resolution_data: JSON.stringify({ make_demands: { draft_choices: [{ option: 'control_leverage', player_id: BOB }] } }),
+	};
+	const withDemand = { plans: [target, demand] };
+	const planRoll = { ...roll, plan_id: 50 } as DiceRoll;
+	const REMINDER = 'The roll waits for your Make Demands choice';
+	// carol is readied with nothing left; bob, the winner, is the first waitee and has not decided.
+	const room2 = [part(ALICE, true), part(BOB, false), part(CAROL, true, 'interfere')];
+
+	it('carol\'s copy shows bob\'s reminder, and no main button or "Readying now" line', () => {
+		const html = draw(CAROL, [BOB], room2, [], { ...withDemand, activeRoll: planRoll });
+		expect(switchOf(html)).toBe('true');
+		const t = words(step(html));
+		expect(t).toContain(REMINDER);
+		expect(t).toMatch(/how many of alice\s*’s assets go onto the roll/);
+		expect(t).not.toContain('Readying now rolls the dice.');
+		expect(step(html)).not.toMatch(/action-btn primary/);
+	});
+
+	it('is the words bob reads on his own screen', () => {
+		const own = words(step(draw(BOB, [BOB], room2, [], { ...withDemand, activeRoll: planRoll })));
+		expect(own).toContain(REMINDER);
+		expect(own).toMatch(/how many of alice\s*’s assets go onto the roll/);
+	});
+
+	it('shows the reminder to no one who holds nothing: alice\'s own screen has none', () => {
+		const alice = words(step(draw(ALICE, [BOB], room2, [], { ...withDemand, activeRoll: planRoll })));
+		expect(alice).not.toContain(REMINDER);
 	});
 });
