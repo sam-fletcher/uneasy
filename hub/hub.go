@@ -453,10 +453,21 @@ func (c *Client) handleCommand(data []byte) {
 
 	switch cmd.Type {
 	case model.CmdTypingStart:
+		// The payload is optional ({"type":"typing.start"} still works): it
+		// only names the peer being written as. Relayed unchecked — it is
+		// display-only, and the client shows the name only for a real peer in
+		// the active scene. A payload that doesn't parse is treated as absent.
+		var msg struct {
+			Payload struct {
+				SpeakingAsAssetID int64 `json:"speaking_as_asset_id"`
+			} `json:"payload"`
+		}
+		_ = json.Unmarshal(data, &msg)
 		c.hub.BroadcastEvent(model.EventTypingUpdate, model.TypingUpdatePayload{
-			PlayerID:    c.player.ID,
-			DisplayName: c.player.DisplayName,
-			Typing:      true,
+			PlayerID:          c.player.ID,
+			DisplayName:       c.player.DisplayName,
+			Typing:            true,
+			SpeakingAsAssetID: msg.Payload.SpeakingAsAssetID,
 		})
 	case model.CmdTypingStop:
 		c.hub.BroadcastEvent(model.EventTypingUpdate, model.TypingUpdatePayload{

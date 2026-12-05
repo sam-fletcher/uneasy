@@ -7,6 +7,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -359,6 +363,11 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var body struct {
 			Body              string `json:"body"`
 			SpeakingAsAssetID int64  `json:"speaking_as_asset_id"`
+			// Voice is "says" or "does", only on a post spoken as a peer
+			// (owner, 2026-12-05); a peer post may omit it for now (NULL: a
+			// plain in-character post). Quotes are added at render time, so
+			// Body is stored exactly as typed.
+			Voice string `json:"voice"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -386,6 +395,21 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
+		voice, msg := parseVoice(body.Voice, body.SpeakingAsAssetID != 0)
+		if msg != "" {
+			respondErr(w, http.StatusBadRequest, msg)
+			return
+		}
+		recipients, status, msg, err := resolveMentions(ctx, s.Q, gameID, player.ID, scene, body.Body)
+		if err != nil {
+			respondInternalErr(w, r, "could not resolve mentions", err)
+			return
+		}
+		if status != 0 {
+			respondErr(w, status, msg)
+			return
+		}
+
 		var speakingAs *int64
 		if body.SpeakingAsAssetID != 0 {
 			id := body.SpeakingAsAssetID
@@ -397,14 +421,27 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			sceneID = &id
 		}
 
-		post, err := s.Q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
-			GameID:            gameID,
-			AuthorID:          &player.ID,
-			Body:              body.Body,
-			RowNumber:         nil,
-			PlanID:            nil,
-			SceneID:           sceneID,
-			SpeakingAsAssetID: speakingAs,
+		// The post and its ping bookkeeping land together or not at all.
+		var post dbgen.ScenePost
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			var err error
+			post, err = q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
+				GameID:             gameID,
+				AuthorID:           &player.ID,
+				Body:               body.Body,
+				RowNumber:          nil,
+				PlanID:             nil,
+				SceneID:            sceneID,
+				SpeakingAsAssetID:  speakingAs,
+				Voice:              voice,
+				MentionedPlayerIds: recipients,
+			})
+			if err != nil {
+				return err
+			}
+			return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+				PostID: post.ID, PlayerIds: recipients,
+			})
 		})
 		if err != nil {
 			respondInternalErr(w, r, "could not save post", err)
@@ -415,6 +452,192 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 		}
 		respond(w, http.StatusCreated, map[string]any{"post": post})
+	}
+}
+
+// postScene is the scene a post was written in, nil for a post written outside
+// any scene. Peer tokens in an edit resolve against it, not against the scene
+// that is active now: create resolved them against the active scene and stamped
+// it on the post, so an edit that reads the same scene reaches the same people.
+// Reading "the active scene" instead made a typo fix after the scene ended
+// resolve every peer token to nobody and quietly withdraw the ping; only the
+// author changing the tokens should change who is pinged. A post written
+// outside any scene has no peers to resolve, as at create.
+func postScene(ctx context.Context, q *dbgen.Queries, post dbgen.ScenePost) (*dbgen.Scene, error) {
+	if post.SceneID == nil {
+		return nil, nil
+	}
+	sc, err := q.GetSceneByID(ctx, *post.SceneID)
+	if err != nil {
+		return nil, err
+	}
+	return &sc, nil
+}
+
+// EditPlayerPost handles PATCH /api/tables/{id}/posts/{postID}.
+//
+// Body: {"body": "...", "voice": "says"|"does"}. Owner rulings 2026-12-05
+// ("Editing a chat message"): you may edit only your own latest message, the
+// persona never changes, and there is no delete. So:
+//
+//   - 404 when the post isn't a message of yours in this game.
+//   - 409 "you can only edit your latest message" when a later message by you
+//     exists. The check is the WHERE clause of the one UPDATE
+//     (EditPlayerMessage), so a new post or a second edit racing this one cannot
+//     slip between a check and the write.
+//   - speaking_as_asset_id is not accepted: the persona is part of what happened.
+//   - voice follows the create rule (only on a peer's post, "says" or "does")
+//     and may change: it is how the words read, not who spoke. Omitting it
+//     keeps the stored value.
+//   - mentions are recomputed in the same transaction. A ping added by the
+//     edit is armed only for a target who hasn't read past this message
+//     (InsertPostMentions); one the edit drops is withdrawn if not yet announced.
+//
+// Broadcasts scene_post.edited with the whole post. An edit is a player's chat,
+// not a board change, so the board-log guard needs no allow-list entry: its
+// snapshot holds board tables only, and scene_posts is the log it counts.
+func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		gameID, player, ok := parseGamePlayer(w, r, s.Q)
+		if !ok {
+			return
+		}
+		postID, err := strconv.ParseInt(chi.URLParam(r, "postID"), 10, 64)
+		if err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid post id")
+			return
+		}
+		var body struct {
+			Body  string `json:"body"`
+			Voice string `json:"voice"`
+		}
+		dec := json.NewDecoder(r.Body)
+		// Refuse a persona change loudly rather than ignore it.
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&body); err != nil {
+			if strings.HasPrefix(err.Error(), "json: unknown field") {
+				respondErr(w, http.StatusBadRequest, "only body and voice can be edited")
+				return
+			}
+			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		text, ok := textField(w, "body", body.Body, maxLongTextLen)
+		if !ok {
+			return
+		}
+		if text == "" {
+			respondErr(w, http.StatusBadRequest, "body is required")
+			return
+		}
+
+		ctx := r.Context()
+		existing, err := s.Q.GetScenePostByID(ctx, postID)
+		if err != nil || existing.GameID != gameID || existing.SystemCode != nil ||
+			existing.PlanID != nil || existing.RowNumber != nil ||
+			existing.AuthorID == nil || *existing.AuthorID != player.ID {
+			respondErr(w, http.StatusNotFound, "no such message of yours")
+			return
+		}
+		voice, msg := parseVoice(body.Voice, existing.SpeakingAsAssetID != nil)
+		if msg != "" {
+			respondErr(w, http.StatusBadRequest, msg)
+			return
+		}
+		scene, err := postScene(ctx, s.Q, existing)
+		if err != nil {
+			respondInternalErr(w, r, "could not load the post's scene", err)
+			return
+		}
+		recipients, status, msg, err := resolveMentions(ctx, s.Q, gameID, player.ID, scene, text)
+		if err != nil {
+			respondInternalErr(w, r, "could not resolve mentions", err)
+			return
+		}
+		if status != 0 {
+			respondErr(w, status, msg)
+			return
+		}
+
+		var post dbgen.ScenePost
+		conflict := false
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			var err error
+			post, err = q.EditPlayerMessage(ctx, dbgen.EditPlayerMessageParams{
+				PostID: postID, GameID: gameID, AuthorID: player.ID,
+				Body: text, Voice: voice, MentionedPlayerIds: recipients,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				conflict = true
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if err := q.DeleteUnannouncedPostMentionsExcept(ctx, dbgen.DeleteUnannouncedPostMentionsExceptParams{
+				PostID: postID, PlayerIds: recipients,
+			}); err != nil {
+				return err
+			}
+			return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+				PostID: postID, PlayerIds: recipients,
+			})
+		})
+		if err != nil {
+			respondInternalErr(w, r, "could not edit post", err)
+			return
+		}
+		if conflict {
+			respondErr(w, http.StatusConflict, "you can only edit your latest message")
+			return
+		}
+
+		if h, ok := manager.Get(gameID); ok {
+			h.BroadcastEvent(model.EventScenePostEdited, model.ScenePostEditedPayload{Post: post})
+		}
+		respond(w, http.StatusOK, map[string]any{"post": post})
+	}
+}
+
+// RewindReadMarker handles POST /api/tables/{id}/read-marker/rewind.
+//
+// Body: {"post_id": N}. "Unread from here" (owner, 2026-12-05): moves the
+// caller's read marker back to N-1, so post N and everything after it counts as
+// unread again. PUT /read-marker stays monotonic; this is the only way back. It
+// only ever lowers the marker, and only for a post in this game: a post that
+// isn't, or a 404, otherwise 200 {"last_read_post_id": <marker now>}, which is
+// the unchanged marker when it was already at or before N-1.
+func RewindReadMarker(s *db.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		gameID, player, ok := parseGamePlayer(w, r, s.Q)
+		if !ok {
+			return
+		}
+		var body struct {
+			PostID int64 `json:"post_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.PostID <= 0 {
+			respondErr(w, http.StatusBadRequest, "post_id is required")
+			return
+		}
+		ctx := r.Context()
+		post, err := s.Q.GetScenePostByID(ctx, body.PostID)
+		if err != nil || post.GameID != gameID {
+			respondErr(w, http.StatusNotFound, "no such post in this game")
+			return
+		}
+		marker, err := s.Q.RewindReadMarker(ctx, dbgen.RewindReadMarkerParams{
+			PostID: body.PostID, PlayerID: player.ID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Already at or before N-1: nothing to lower.
+			marker, err = player.LastReadPostID, nil
+		}
+		if err != nil {
+			respondInternalErr(w, r, "could not rewind read marker", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"last_read_post_id": marker})
 	}
 }
 

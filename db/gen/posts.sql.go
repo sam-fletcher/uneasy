@@ -77,19 +77,22 @@ func (q *Queries) CountUnreadPostsByAccount(ctx context.Context, arg CountUnread
 const createPlayerMessage = `-- name: CreatePlayerMessage :one
 
 INSERT INTO scene_posts (
-  game_id, author_id, body, row_number, plan_id, scene_id, severity, speaking_as_asset_id
-) VALUES ($1, $2, $3, $4, $5, $6, 0, $7)
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id
+  game_id, author_id, body, row_number, plan_id, scene_id, severity,
+  speaking_as_asset_id, voice, mentioned_player_ids
+) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE($9::BIGINT[], '{}'))
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
 `
 
 type CreatePlayerMessageParams struct {
-	GameID            int64  `db:"game_id" json:"game_id"`
-	AuthorID          *int64 `db:"author_id" json:"author_id"`
-	Body              string `db:"body" json:"body"`
-	RowNumber         *int16 `db:"row_number" json:"row_number"`
-	PlanID            *int64 `db:"plan_id" json:"plan_id"`
-	SceneID           *int64 `db:"scene_id" json:"scene_id"`
-	SpeakingAsAssetID *int64 `db:"speaking_as_asset_id" json:"speaking_as_asset_id"`
+	GameID             int64   `db:"game_id" json:"game_id"`
+	AuthorID           *int64  `db:"author_id" json:"author_id"`
+	Body               string  `db:"body" json:"body"`
+	RowNumber          *int16  `db:"row_number" json:"row_number"`
+	PlanID             *int64  `db:"plan_id" json:"plan_id"`
+	SceneID            *int64  `db:"scene_id" json:"scene_id"`
+	SpeakingAsAssetID  *int64  `db:"speaking_as_asset_id" json:"speaking_as_asset_id"`
+	Voice              *string `db:"voice" json:"voice"`
+	MentionedPlayerIds []int64 `db:"mentioned_player_ids" json:"mentioned_player_ids"`
 }
 
 // sqlc query file for the unified chat feed.
@@ -103,6 +106,10 @@ type CreatePlayerMessageParams struct {
 // the "jump to" UI in the Public Record sidebar.
 //
 // scene_entries (the public-record one-line summaries) are unchanged here.
+// voice is 'says' | 'does' for a post written as a peer that chose one, NULL
+// otherwise (migration 070); mentioned_player_ids is the deduplicated list of players the
+// body pings, resolved by the handler. A nil slice is stored as '{}', so the
+// other callers (plan posts) need not know this column exists.
 func (q *Queries) CreatePlayerMessage(ctx context.Context, arg CreatePlayerMessageParams) (ScenePost, error) {
 	row := q.db.QueryRow(ctx, createPlayerMessage,
 		arg.GameID,
@@ -112,6 +119,8 @@ func (q *Queries) CreatePlayerMessage(ctx context.Context, arg CreatePlayerMessa
 		arg.PlanID,
 		arg.SceneID,
 		arg.SpeakingAsAssetID,
+		arg.Voice,
+		arg.MentionedPlayerIds,
 	)
 	var i ScenePost
 	err := row.Scan(
@@ -127,6 +136,9 @@ func (q *Queries) CreatePlayerMessage(ctx context.Context, arg CreatePlayerMessa
 		&i.SpeakingAsAssetID,
 		&i.Severity,
 		&i.SceneID,
+		&i.Voice,
+		&i.EditedAt,
+		&i.MentionedPlayerIds,
 	)
 	return i, err
 }
@@ -167,7 +179,7 @@ const createSystemPost = `-- name: CreateSystemPost :one
 INSERT INTO scene_posts (
   game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
 `
 
 type CreateSystemPostParams struct {
@@ -206,6 +218,106 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 		&i.SpeakingAsAssetID,
 		&i.Severity,
 		&i.SceneID,
+		&i.Voice,
+		&i.EditedAt,
+		&i.MentionedPlayerIds,
+	)
+	return i, err
+}
+
+const deleteUnannouncedPostMentionsExcept = `-- name: DeleteUnannouncedPostMentionsExcept :exec
+DELETE FROM post_mentions
+WHERE post_id = $1::BIGINT
+  AND announced_at IS NULL
+  AND player_id != ALL(COALESCE($2::BIGINT[], '{}'))
+`
+
+type DeleteUnannouncedPostMentionsExceptParams struct {
+	PostID    int64   `db:"post_id" json:"post_id"`
+	PlayerIds []int64 `db:"player_ids" json:"player_ids"`
+}
+
+// An edit that drops a ping withdraws it, unless it has already been announced
+// (then it was sent and there is nothing to take back). The COALESCE matters:
+// when the edit leaves nobody pinged the slice is nil, and != ALL(NULL) is NULL
+// for every row, which would withdraw nothing.
+func (q *Queries) DeleteUnannouncedPostMentionsExcept(ctx context.Context, arg DeleteUnannouncedPostMentionsExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteUnannouncedPostMentionsExcept, arg.PostID, arg.PlayerIds)
+	return err
+}
+
+const editPlayerMessage = `-- name: EditPlayerMessage :one
+UPDATE scene_posts sp
+SET body = $1::TEXT,
+    voice = COALESCE($2::TEXT, sp.voice),
+    mentioned_player_ids = COALESCE($3::BIGINT[], '{}'),
+    edited_at = now()
+WHERE sp.id = $4::BIGINT
+  AND sp.game_id = $5::BIGINT
+  AND sp.author_id = $6::BIGINT
+  AND sp.system_code IS NULL
+  AND sp.plan_id IS NULL
+  AND sp.row_number IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM scene_posts later
+    WHERE later.game_id = sp.game_id
+      AND later.author_id = sp.author_id
+      AND later.system_code IS NULL
+      AND later.plan_id IS NULL
+      AND later.row_number IS NULL
+      AND later.id > sp.id
+  )
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+`
+
+type EditPlayerMessageParams struct {
+	Body               string  `db:"body" json:"body"`
+	Voice              *string `db:"voice" json:"voice"`
+	MentionedPlayerIds []int64 `db:"mentioned_player_ids" json:"mentioned_player_ids"`
+	PostID             int64   `db:"post_id" json:"post_id"`
+	GameID             int64   `db:"game_id" json:"game_id"`
+	AuthorID           int64   `db:"author_id" json:"author_id"`
+}
+
+// Edits a player's latest message, and only that, in ONE statement so a new post
+// or a second edit racing it cannot slip through a check-then-write gap (owner
+// ruling 2026-12-05: "You can edit only your latest message"). The caller has
+// already loaded the post to validate voice against its persona and to choose
+// 404 vs 409; zero rows here therefore means a later message by the same author
+// now exists. An edit that omits voice keeps the stored one (never nulls it). The persona (speaking_as_asset_id) is deliberately not settable.
+//
+// "A message" is a line typed in the chat box: author set, no system_code, and
+// no plan or row anchor. (scene_posts.kind was dropped by migration 029.) A
+// plan's narration step also posts as its author, anchored to the plan, but its
+// words are also kept in the plan's resolution_data, so editing the post would
+// leave the two disagreeing; it is not a chat message here, and does not count
+// as a "later message" that locks an earlier chat line either.
+func (q *Queries) EditPlayerMessage(ctx context.Context, arg EditPlayerMessageParams) (ScenePost, error) {
+	row := q.db.QueryRow(ctx, editPlayerMessage,
+		arg.Body,
+		arg.Voice,
+		arg.MentionedPlayerIds,
+		arg.PostID,
+		arg.GameID,
+		arg.AuthorID,
+	)
+	var i ScenePost
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.RowNumber,
+		&i.PlanID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.SystemCode,
+		&i.SystemData,
+		&i.SpeakingAsAssetID,
+		&i.Severity,
+		&i.SceneID,
+		&i.Voice,
+		&i.EditedAt,
+		&i.MentionedPlayerIds,
 	)
 	return i, err
 }
@@ -304,7 +416,7 @@ func (q *Queries) GamePostExistsBefore(ctx context.Context, arg GamePostExistsBe
 }
 
 const getScenePostByID = `-- name: GetScenePostByID :one
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id FROM scene_posts WHERE id = $1
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts WHERE id = $1
 `
 
 func (q *Queries) GetScenePostByID(ctx context.Context, id int64) (ScenePost, error) {
@@ -323,12 +435,40 @@ func (q *Queries) GetScenePostByID(ctx context.Context, id int64) (ScenePost, er
 		&i.SpeakingAsAssetID,
 		&i.Severity,
 		&i.SceneID,
+		&i.Voice,
+		&i.EditedAt,
+		&i.MentionedPlayerIds,
 	)
 	return i, err
 }
 
+const insertPostMentions = `-- name: InsertPostMentions :exec
+INSERT INTO post_mentions (post_id, player_id)
+SELECT $1::BIGINT, p.id
+FROM players p
+WHERE p.id = ANY($2::BIGINT[])
+  AND p.last_read_post_id < $1::BIGINT
+ON CONFLICT (post_id, player_id) DO NOTHING
+`
+
+type InsertPostMentionsParams struct {
+	PostID    int64   `db:"post_id" json:"post_id"`
+	PlayerIds []int64 `db:"player_ids" json:"player_ids"`
+}
+
+// Arms the once-only ping reminder for each recipient of a post. Used by create
+// (everyone is unread by definition) and by edit. The read filter is what makes
+// "a ping added by an edit counts only if its target hasn't read past the
+// message" hold: a recipient whose marker is already at or past the post gets
+// no row. ON CONFLICT leaves an existing row alone, so an edit that keeps a
+// recipient never re-arms a ping that has already been announced.
+func (q *Queries) InsertPostMentions(ctx context.Context, arg InsertPostMentionsParams) error {
+	_, err := q.db.Exec(ctx, insertPostMentions, arg.PostID, arg.PlayerIds)
+	return err
+}
+
 const listGamePosts = `-- name: ListGamePosts :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
 WHERE game_id = $1
 ORDER BY id ASC
 `
@@ -355,6 +495,9 @@ func (q *Queries) ListGamePosts(ctx context.Context, gameID int64) ([]ScenePost,
 			&i.SpeakingAsAssetID,
 			&i.Severity,
 			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
 		); err != nil {
 			return nil, err
 		}
@@ -367,7 +510,7 @@ func (q *Queries) ListGamePosts(ctx context.Context, gameID int64) ([]ScenePost,
 }
 
 const listGamePostsAfterLimited = `-- name: ListGamePostsAfterLimited :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
 WHERE game_id = $1 AND id > $2
 ORDER BY id ASC
 LIMIT $3
@@ -403,6 +546,9 @@ func (q *Queries) ListGamePostsAfterLimited(ctx context.Context, arg ListGamePos
 			&i.SpeakingAsAssetID,
 			&i.Severity,
 			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
 		); err != nil {
 			return nil, err
 		}
@@ -415,7 +561,7 @@ func (q *Queries) ListGamePostsAfterLimited(ctx context.Context, arg ListGamePos
 }
 
 const listGamePostsBefore = `-- name: ListGamePostsBefore :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
 WHERE game_id = $1 AND id < $2
 ORDER BY id DESC
 LIMIT $3
@@ -451,6 +597,9 @@ func (q *Queries) ListGamePostsBefore(ctx context.Context, arg ListGamePostsBefo
 			&i.SpeakingAsAssetID,
 			&i.Severity,
 			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
 		); err != nil {
 			return nil, err
 		}
@@ -463,7 +612,7 @@ func (q *Queries) ListGamePostsBefore(ctx context.Context, arg ListGamePostsBefo
 }
 
 const listGamePostsNewest = `-- name: ListGamePostsNewest :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
 WHERE game_id = $1
 ORDER BY id DESC
 LIMIT $2
@@ -498,6 +647,38 @@ func (q *Queries) ListGamePostsNewest(ctx context.Context, arg ListGamePostsNewe
 			&i.SpeakingAsAssetID,
 			&i.Severity,
 			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostMentions = `-- name: ListPostMentions :many
+SELECT post_id, player_id, created_at, announced_at FROM post_mentions WHERE post_id = $1 ORDER BY player_id
+`
+
+func (q *Queries) ListPostMentions(ctx context.Context, postID int64) ([]PostMention, error) {
+	rows, err := q.db.Query(ctx, listPostMentions, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostMention{}
+	for rows.Next() {
+		var i PostMention
+		if err := rows.Scan(
+			&i.PostID,
+			&i.PlayerID,
+			&i.CreatedAt,
+			&i.AnnouncedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -86,31 +86,69 @@ func validateSpeakingAs(
 		return http.StatusBadRequest, "you can only speak as a character during a scene"
 	}
 
-	// A peer present in the scene must be controlled by the caller.
+	speaker := sceneSpeakerOf(ctx, q, scene, asset)
+	switch {
+	case !speaker.present:
+		return http.StatusBadRequest, "that character is not in the current scene"
+	case speaker.playerID != playerID && speaker.viaPeerRow:
+		return http.StatusForbidden, "that character is not yours to speak as"
+	case speaker.playerID != playerID:
+		// The focus player's implicit main character, asked for by someone else.
+		return http.StatusBadRequest, "that character is not in the current scene"
+	}
+	return 0, ""
+}
+
+// sceneSpeaker is who the server lets speak as one asset in one scene.
+type sceneSpeaker struct {
+	// present: the asset is in the scene at all (a scene_peers row, or the
+	// turn-scene focus player's implicit main character).
+	present bool
+	// playerID: the one player allowed to speak as it, or 0 when present but
+	// unclaimed (a peer with no controller): nobody can speak for it, its owner
+	// included.
+	playerID int64
+	// viaPeerRow: the answer came from a scene_peers row rather than the
+	// implicit-main-character shortcut.
+	viaPeerRow bool
+}
+
+// sceneSpeakerOf is the single statement of "who may speak as this asset right
+// now", read by both validateSpeakingAs (may THIS player?) and the chat pings
+// (who does a peer's @mention reach?). They must never disagree: a ping that
+// reaches someone the server would not let speak for that peer, or skips
+// someone it would, is a bug (owner ruling 2026-12-05, "A character's ping
+// goes to whoever can speak for that character"). The caller has already
+// checked that the asset belongs to the game and is not destroyed.
+func sceneSpeakerOf(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, asset dbgen.Asset) sceneSpeaker {
+	if scene == nil {
+		return sceneSpeaker{}
+	}
+	// A peer present in the scene is spoken for by its controller.
 	peer, err := q.GetScenePeer(ctx, dbgen.GetScenePeerParams{
 		SceneID:     scene.ID,
-		PeerAssetID: assetID,
+		PeerAssetID: asset.ID,
 	})
 	if err == nil {
-		if peer.ControllerPlayerID == nil || *peer.ControllerPlayerID != playerID {
-			return http.StatusForbidden, "that character is not yours to speak as"
+		sp := sceneSpeaker{present: true, viaPeerRow: true}
+		if peer.ControllerPlayerID != nil {
+			sp.playerID = *peer.ControllerPlayerID
 		}
-		return 0, ""
+		return sp
 	}
 
 	// The turn-scene focus player's main character is implicitly present and
-	// never recorded as a scene_peer, so allow it explicitly. Turn-scene only:
-	// a plan-scene records the preparer's main character as an explicit peer
-	// row like everyone else's (see PlanSceneStager), so this shortcut would
-	// be redundant there — and if a plan-scene's peer row were ever missing
-	// (e.g. the preparer had no main character when the scene opened), this
-	// clause must NOT paper over that by granting speech anyway.
+	// never recorded as a scene_peer. Turn-scene only: a plan-scene records the
+	// preparer's main character as an explicit peer row like everyone else's
+	// (see PlanSceneStager), so this shortcut would be redundant there — and if
+	// a plan-scene's peer row were ever missing (e.g. the preparer had no main
+	// character when the scene opened), this clause must NOT paper over that by
+	// granting speech anyway.
 	if scene.Kind == model.SceneKindTurn &&
-		asset.IsMainCharacter && asset.OwnerID == playerID && scene.FocusPlayerID == playerID {
-		return 0, ""
+		asset.IsMainCharacter && asset.OwnerID == scene.FocusPlayerID {
+		return sceneSpeaker{present: true, playerID: asset.OwnerID}
 	}
-
-	return http.StatusBadRequest, "that character is not in the current scene"
+	return sceneSpeaker{}
 }
 
 // peerWithController pairs a peer asset ID with its assigned controller

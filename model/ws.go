@@ -42,7 +42,11 @@ const (
 	EventToneUpdated = "tone.updated"
 
 	// Phase 2: Scene posts (replaces Phase 1 post.created)
-	EventScenePostCreated  = "scene_post.created"
+	EventScenePostCreated = "scene_post.created"
+	// EventScenePostEdited carries the whole post after its author edits it
+	// (their latest message only; owner ruling 2026-12-05). Same payload shape
+	// as EventScenePostCreated.
+	EventScenePostEdited   = "scene_post.edited"
 	EventSceneEntryCreated = "scene_entry.created"
 
 	// Phase 2: Assets
@@ -221,6 +225,11 @@ type TypingUpdatePayload struct {
 	PlayerID    int64  `json:"player_id"`
 	DisplayName string `json:"display_name"`
 	Typing      bool   `json:"typing"`
+	// SpeakingAsAssetID is the peer the player is writing as, relayed from
+	// typing.start so the typing line can name the peer ("Lord Bram is
+	// writing…", owner 2026-12-05). Display-only: the hub does not check it, and
+	// the client names the peer only if that asset is a peer in the active scene.
+	SpeakingAsAssetID int64 `json:"speaking_as_asset_id,omitempty"`
 }
 
 // PhaseChangedPayload is the payload for EventPhaseChanged.
@@ -275,6 +284,11 @@ type ToneUpdatedPayload struct {
 // ScenePostCreatedPayload is the payload for EventScenePostCreated.
 type ScenePostCreatedPayload struct {
 	Post any `json:"post"` // dbgen.ScenePost
+}
+
+// ScenePostEditedPayload is the payload for EventScenePostEdited.
+type ScenePostEditedPayload struct {
+	Post any `json:"post"` // dbgen.ScenePost, with edited_at set
 }
 
 // SceneEntryCreatedPayload is the payload for EventSceneEntryCreated.

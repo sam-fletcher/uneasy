@@ -113,55 +113,106 @@ type reminderSeat struct {
 // With no tablemates (a solo roster, or a failed roster read that passed nil)
 // it keeps the plain copy the reminder had before it named anyone.
 func reminderBody(recipientID int64, table []reminderSeat) string {
+	others := tablemateNames(recipientID, table)
+	if len(others) == 0 {
+		return "The game is waiting on you!"
+	}
+	return "The game is waiting on you at the table with " + joinNames(others)
+}
+
+// tablemateNames lists the display names of everyone at table but recipientID.
+func tablemateNames(recipientID int64, table []reminderSeat) []string {
 	var others []string
 	for _, s := range table {
 		if s.id != recipientID {
 			others = append(others, s.name)
 		}
 	}
+	return others
+}
+
+// joinNames words a list of names the way every push does: two at most, the
+// rest counted ("wren", "otto and wren", "otto, wren and 2 others").
+func joinNames(names []string) string {
 	switch {
-	case len(others) == 0:
-		return "The game is waiting on you!"
-	case len(others) <= 2:
-		return "The game is waiting on you at the table with " + strings.Join(others, " and ")
+	case len(names) == 0:
+		return ""
+	case len(names) <= 2:
+		return strings.Join(names, " and ")
 	default:
-		rest := len(others) - 2
+		rest := len(names) - 2
 		noun := "others"
 		if rest == 1 {
 			noun = "other"
 		}
-		return fmt.Sprintf("The game is waiting on you at the table with %s, %s and %d %s",
-			others[0], others[1], rest, noun)
+		return fmt.Sprintf("%s, %s and %d %s", names[0], names[1], rest, noun)
 	}
+}
+
+// mentionTitle is the title of a push that is only about pings. A ping never
+// quotes the message (owner, 2026-12-05).
+const mentionTitle = "Uneasy — you were mentioned"
+
+// mentionBody words the ping push for recipientID: who pinged them (the
+// authors, never a peer's name), then the same tablemate wording as the wait
+// reminder so a player in several games can tell which one is calling:
+//
+//	"otto mentioned you at the table with wren"
+//
+// With no tablemates it is just "otto mentioned you".
+func mentionBody(recipientID int64, table []reminderSeat, authors []string) string {
+	body := joinNames(authors) + " mentioned you"
+	if others := tablemateNames(recipientID, table); len(others) > 0 {
+		body += " at the table with " + joinNames(others)
+	}
+	return body
+}
+
+// mentionSuffix is what a wait reminder gains when a ping is due in the same
+// tick for the same player and game: one push, not two.
+func mentionSuffix(authors []string) string {
+	return " · " + joinNames(authors) + " mentioned you"
 }
 
 // buildPushPayload encodes one reminder for gameID with the given body. Split
 // out from sendGroup so tests can assert on the encoding without a network
 // round trip (mirrors formatDiscordMessage in notify.go).
 func buildPushPayload(gameID int64, body string) ([]byte, error) {
+	return buildTitledPushPayload(gameID, pushTitle, body)
+}
+
+// buildTitledPushPayload is buildPushPayload with a chosen title. A ping and a
+// wait reminder share one tag per game ("game-<id>"), so the device replaces
+// the earlier notification rather than stacking two.
+func buildTitledPushPayload(gameID int64, title, body string) ([]byte, error) {
 	return json.Marshal(pushPayload{
-		Title: pushTitle,
+		Title: title,
 		Body:  body,
 		Tag:   fmt.Sprintf("game-%d", gameID),
 		URL:   fmt.Sprintf("/table/%d", gameID),
 	})
 }
 
-// reminderBodyFor loads gameID's roster and words the reminder for playerID. A
-// failed roster read is logged and the plain copy goes out instead: the names
-// are decoration on the ping, and a reminder is not worth dropping over them.
-func reminderBodyFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, playerID, gameID int64) string {
+// tableFor loads gameID's roster for the push wording. A failed roster read is
+// logged and nil comes back, which words the plain copy: the names are
+// decoration on the ping, and a reminder is not worth dropping over them.
+func tableFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, gameID int64) []reminderSeat {
 	roster, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
 		logger.WarnContext(ctx, "push notify: load roster for reminder wording failed",
 			"err", err, "game_id", gameID)
-		return reminderBody(playerID, nil)
+		return nil
 	}
 	table := make([]reminderSeat, 0, len(roster))
 	for _, p := range roster {
 		table = append(table, reminderSeat{id: p.ID, name: p.DisplayName})
 	}
-	return reminderBody(playerID, table)
+	return table
+}
+
+// reminderBodyFor words the reminder for playerID in gameID.
+func reminderBodyFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, playerID, gameID int64) string {
+	return reminderBody(playerID, tableFor(ctx, q, logger, gameID))
 }
 
 // RunNotificationTick is one full reconcile+send pass across every game that
@@ -280,29 +331,127 @@ func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Log
 		logger.ErrorContext(ctx, "notification tick: list due failed", "err", err)
 		return
 	}
+	// Pings are claimed (and marked announced) after the wait list is read and
+	// before anything is sent. They live apart from the wait timer: a ping reminds
+	// once and ignores the bell's mute, so nothing below touches the mute.
+	pings := claimDuePings(ctx, store, logger)
 	for _, g := range groupDueNotifications(rows) {
-		sendGroup(ctx, store, logger, g)
+		var authors []string
+		if p, ok := pings[g.playerID]; ok {
+			authors = p.authors
+			delete(pings, g.playerID) // one push for the player, not two
+		}
+		sendGroup(ctx, store, logger, g, authors)
+	}
+	for _, p := range pings {
+		sendPing(ctx, store, logger, p)
 	}
 }
 
-func sendGroup(ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup) {
+// pingGroup is every ping claimed this tick for one player (seat), grouped so
+// they get one push however many posts mentioned them.
+type pingGroup struct {
+	playerID  int64
+	gameID    int64
+	accountID int64
+	// authors are the pinging players' display names, never a peer's, in order
+	// of first mention.
+	authors []string
+}
+
+// claimDuePings claims every due ping (ClaimDueMentions stamps announced_at as
+// it selects) and groups them by player. A failed claim is logged and sends
+// nothing: nothing was marked, so the next tick finds them again.
+func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger) map[int64]*pingGroup {
+	rows, err := store.Q.ClaimDueMentions(ctx)
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: claim due mentions failed", "err", err)
+		return nil
+	}
+	out := make(map[int64]*pingGroup)
+	seenAuthor := make(map[[2]int64]bool)
+	for _, r := range rows {
+		g, ok := out[r.PlayerID]
+		if !ok {
+			g = &pingGroup{playerID: r.PlayerID, gameID: r.GameID, accountID: r.AccountID}
+			out[r.PlayerID] = g
+		}
+		var aid int64
+		if r.AuthorID != nil {
+			aid = *r.AuthorID
+		}
+		if k := [2]int64{r.PlayerID, aid}; !seenAuthor[k] {
+			seenAuthor[k] = true
+			g.authors = append(g.authors, r.AuthorName)
+		}
+	}
+	return out
+}
+
+// sendPing delivers a ping-only push: no wait for this player is due this tick
+// (or it is muted, which a ping deliberately ignores).
+func sendPing(ctx context.Context, store *db.Store, logger *slog.Logger, p *pingGroup) {
+	subs, err := store.Q.ListPushSubscriptionsByAccount(ctx, p.accountID)
+	if err != nil {
+		logger.WarnContext(ctx, "push notify: list subscriptions for ping failed", "err", err, "player_id", p.playerID)
+		return
+	}
+	dsubs := make([]dueSub, 0, len(subs))
+	for _, sub := range subs {
+		dsubs = append(dsubs, dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth})
+	}
+	if vapidPublicKey == "" || vapidPrivateKey == "" {
+		logger.InfoContext(ctx, "push notification: ping (VAPID keys unset)",
+			"player_id", p.playerID, "game_id", p.gameID, "subscriptions", len(dsubs), "authors", len(p.authors))
+		return
+	}
+	body := mentionBody(p.playerID, tableFor(ctx, store.Q, logger, p.gameID), p.authors)
+	payload, err := buildTitledPushPayload(p.gameID, mentionTitle, body)
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: encode ping payload failed", "err", err, "player_id", p.playerID)
+		return
+	}
+	deliverPush(ctx, store, logger, dsubs, payload)
+}
+
+// sendPushFunc is sendPush behind a variable so tests can capture exactly what
+// would go out (title, body, tag) without decrypting a real push message.
+var sendPushFunc = sendPush
+
+// deliverPush sends payload to every subscription, pruning the dead ones.
+func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs []dueSub, payload []byte) {
+	for _, sub := range subs {
+		prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
+		if sendErr != nil {
+			logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
+			continue
+		}
+		if prune {
+			if err := store.Q.DeletePushSubscriptionByID(ctx, sub.id); err != nil {
+				logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
+			}
+		}
+	}
+}
+
+// sendGroup sends one wait reminder and re-bumps its timer. pingAuthors are the
+// players whose pings fall due in the same tick for the same player and game; if
+// there are any the one push carries the wait's title and body plus a
+// " · <names> mentioned you" suffix (the ping rows are already marked announced).
+func sendGroup(ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, pingAuthors []string) {
 	if vapidPublicKey == "" || vapidPrivateKey == "" {
 		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
-			"player_id", g.playerID, "game_id", g.gameID, "subscriptions", len(g.subs))
-	} else if payload, err := buildPushPayload(g.gameID, reminderBodyFor(ctx, store.Q, logger, g.playerID, g.gameID)); err != nil {
-		logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "player_id", g.playerID)
+			"player_id", g.playerID, "game_id", g.gameID, "subscriptions", len(g.subs),
+			"with_pings", len(pingAuthors) > 0)
 	} else {
-		for _, sub := range g.subs {
-			prune, sendErr := sendPush(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
-			if sendErr != nil {
-				logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
-				continue
-			}
-			if prune {
-				if err := store.Q.DeletePushSubscriptionByID(ctx, sub.id); err != nil {
-					logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
-				}
-			}
+		body := reminderBodyFor(ctx, store.Q, logger, g.playerID, g.gameID)
+		if len(pingAuthors) > 0 {
+			body += mentionSuffix(pingAuthors)
+		}
+		if payload, err := buildPushPayload(g.gameID, body); err != nil {
+			logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "player_id", g.playerID)
+		} else {
+			deliverPush(ctx, store, logger, g.subs, payload)
 		}
 	}
 	rebumpOrClear(ctx, store, logger, g.playerID, g.cadenceHours)

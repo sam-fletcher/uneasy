@@ -317,6 +317,13 @@ type PlayerRetinueSeen struct {
 	SeenNewsID int64 `db:"seen_news_id" json:"seen_news_id"`
 }
 
+type PostMention struct {
+	PostID      int64              `db:"post_id" json:"post_id"`
+	PlayerID    int64              `db:"player_id" json:"player_id"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	AnnouncedAt pgtype.Timestamptz `db:"announced_at" json:"announced_at"`
+}
+
 type PrologueChoice struct {
 	ID         int64              `db:"id" json:"id"`
 	GameID     int64              `db:"game_id" json:"game_id"`
@@ -442,18 +449,21 @@ type ScenePeer struct {
 }
 
 type ScenePost struct {
-	ID                int64              `db:"id" json:"id"`
-	GameID            int64              `db:"game_id" json:"game_id"`
-	RowNumber         *int16             `db:"row_number" json:"row_number"`
-	PlanID            *int64             `db:"plan_id" json:"plan_id"`
-	AuthorID          *int64             `db:"author_id" json:"author_id"`
-	Body              string             `db:"body" json:"body"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	SystemCode        *string            `db:"system_code" json:"system_code"`
-	SystemData        json.RawMessage    `db:"system_data" json:"system_data"`
-	SpeakingAsAssetID *int64             `db:"speaking_as_asset_id" json:"speaking_as_asset_id"`
-	Severity          int32              `db:"severity" json:"severity"`
-	SceneID           *int64             `db:"scene_id" json:"scene_id"`
+	ID                 int64              `db:"id" json:"id"`
+	GameID             int64              `db:"game_id" json:"game_id"`
+	RowNumber          *int16             `db:"row_number" json:"row_number"`
+	PlanID             *int64             `db:"plan_id" json:"plan_id"`
+	AuthorID           *int64             `db:"author_id" json:"author_id"`
+	Body               string             `db:"body" json:"body"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	SystemCode         *string            `db:"system_code" json:"system_code"`
+	SystemData         json.RawMessage    `db:"system_data" json:"system_data"`
+	SpeakingAsAssetID  *int64             `db:"speaking_as_asset_id" json:"speaking_as_asset_id"`
+	Severity           int32              `db:"severity" json:"severity"`
+	SceneID            *int64             `db:"scene_id" json:"scene_id"`
+	Voice              *string            `db:"voice" json:"voice"`
+	EditedAt           pgtype.Timestamptz `db:"edited_at" json:"edited_at"`
+	MentionedPlayerIds []int64            `db:"mentioned_player_ids" json:"mentioned_player_ids"`
 }
 
 type Secret struct {

@@ -444,6 +444,36 @@ func (q *Queries) ListPlayersByGames(ctx context.Context, gameIds []int64) ([]Pl
 	return items, nil
 }
 
+const rewindReadMarker = `-- name: RewindReadMarker :one
+UPDATE players AS p
+SET last_read_post_id = $1::BIGINT - 1
+WHERE p.id = $2::BIGINT
+  AND p.last_read_post_id > $1::BIGINT - 1
+  AND EXISTS (
+    SELECT 1 FROM scene_posts sp
+    WHERE sp.id = $1::BIGINT AND sp.game_id = p.game_id
+  )
+RETURNING p.last_read_post_id
+`
+
+type RewindReadMarkerParams struct {
+	PostID   int64 `db:"post_id" json:"post_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+// "Unread from here" (owner, 2026-12-05): moves the marker BACK to just before a
+// post, which UpdateReadMarker above never does. Only ever lowers it, and only
+// when the post is in this game; the caller treats no row as "nothing to do"
+// (the marker was already at or before that point). Post ids are global, so
+// post_id - 1 may belong to another game: harmless, since the marker is only
+// ever compared as "id > marker".
+func (q *Queries) RewindReadMarker(ctx context.Context, arg RewindReadMarkerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rewindReadMarker, arg.PostID, arg.PlayerID)
+	var last_read_post_id int64
+	err := row.Scan(&last_read_post_id)
+	return last_read_post_id, err
+}
+
 const setPlayerSeatOrder = `-- name: SetPlayerSeatOrder :exec
 UPDATE players SET seat_order = $2 WHERE id = $1
 `

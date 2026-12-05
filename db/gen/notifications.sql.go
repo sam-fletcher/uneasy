@@ -9,6 +9,96 @@ import (
 	"context"
 )
 
+const claimDueMentions = `-- name: ClaimDueMentions :many
+WITH due AS (
+  SELECT pm.post_id, pm.player_id
+  FROM post_mentions pm
+  JOIN scene_posts sp ON sp.id = pm.post_id
+  JOIN players p ON p.id = pm.player_id
+  JOIN accounts a ON a.id = p.account_id
+  JOIN games g ON g.id = p.game_id
+  WHERE pm.announced_at IS NULL
+    AND sp.id > p.last_read_post_id
+    AND g.phase <> 'ended'
+    AND a.notify_cadence_hours IS NOT NULL
+    AND pm.created_at + make_interval(hours => a.notify_cadence_hours::int) <= now()
+  ORDER BY pm.post_id, pm.player_id
+  FOR UPDATE OF pm SKIP LOCKED
+),
+claimed AS (
+  UPDATE post_mentions pm
+  SET announced_at = now()
+  FROM due
+  WHERE pm.post_id = due.post_id AND pm.player_id = due.player_id
+    AND pm.announced_at IS NULL -- re-checked if another tick stamped it while we waited
+  RETURNING pm.post_id, pm.player_id
+)
+SELECT
+  c.post_id,
+  c.player_id,
+  p.game_id,
+  p.account_id,
+  sp.author_id,
+  au.display_name AS author_name
+FROM claimed c
+JOIN scene_posts sp ON sp.id = c.post_id
+JOIN players p ON p.id = c.player_id
+JOIN players au ON au.id = sp.author_id
+ORDER BY c.player_id, c.post_id
+`
+
+type ClaimDueMentionsRow struct {
+	PostID     int64  `db:"post_id" json:"post_id"`
+	PlayerID   int64  `db:"player_id" json:"player_id"`
+	GameID     int64  `db:"game_id" json:"game_id"`
+	AccountID  int64  `db:"account_id" json:"account_id"`
+	AuthorID   *int64 `db:"author_id" json:"author_id"`
+	AuthorName string `db:"author_name" json:"author_name"`
+}
+
+// The ping reminder's one query (owner, 2026-12-05: a ping reminds ONCE, at the
+// target's own cadence, and gets through a muted wait). Finds every post_mentions
+// row that is unannounced, still unread, and due (written at least the account's
+// cadence ago, for an account whose cadence is on), stamps announced_at on all of
+// them, and returns them for the caller to group and send.
+//
+// Claim-then-send is deliberate: the row is marked before the push goes out, so
+// a failed send is not retried (sent once or never, like a wait's re-bump after
+// a failed send), and FOR UPDATE SKIP LOCKED means two overlapping ticks cannot
+// both claim a row. The give-up horizon does not apply, and neither does the
+// wait's `muted` flag: this table never reads pending_notifications. An ended
+// game sends nothing, as the wait path never reaches one either.
+//
+// A row read before it is due is simply not selected, and is never re-armed:
+// once `post_id <= last_read_post_id` it stays out for good unless "Unread from
+// here" moves the marker back, which re-arms it on purpose.
+func (q *Queries) ClaimDueMentions(ctx context.Context) ([]ClaimDueMentionsRow, error) {
+	rows, err := q.db.Query(ctx, claimDueMentions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimDueMentionsRow{}
+	for rows.Next() {
+		var i ClaimDueMentionsRow
+		if err := rows.Scan(
+			&i.PostID,
+			&i.PlayerID,
+			&i.GameID,
+			&i.AccountID,
+			&i.AuthorID,
+			&i.AuthorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteDepartedPendingNotifications = `-- name: DeleteDepartedPendingNotifications :exec
 DELETE FROM pending_notifications
 WHERE game_id = $1::BIGINT

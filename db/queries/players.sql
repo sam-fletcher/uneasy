@@ -67,6 +67,23 @@ SET last_read_post_id = GREATEST(
 WHERE p.id = sqlc.arg(player_id)
 RETURNING p.last_read_post_id;
 
+-- name: RewindReadMarker :one
+-- "Unread from here" (owner, 2026-12-05): moves the marker BACK to just before a
+-- post, which UpdateReadMarker above never does. Only ever lowers it, and only
+-- when the post is in this game; the caller treats no row as "nothing to do"
+-- (the marker was already at or before that point). Post ids are global, so
+-- post_id - 1 may belong to another game: harmless, since the marker is only
+-- ever compared as "id > marker".
+UPDATE players AS p
+SET last_read_post_id = sqlc.arg(post_id)::BIGINT - 1
+WHERE p.id = sqlc.arg(player_id)::BIGINT
+  AND p.last_read_post_id > sqlc.arg(post_id)::BIGINT - 1
+  AND EXISTS (
+    SELECT 1 FROM scene_posts sp
+    WHERE sp.id = sqlc.arg(post_id)::BIGINT AND sp.game_id = p.game_id
+  )
+RETURNING p.last_read_post_id;
+
 -- name: TouchPlayerActivity :exec
 -- Records that this player just had the table on screen (migration 055).
 --

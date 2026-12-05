@@ -65,6 +65,9 @@ func newPostsHarness(t *testing.T, n int) *postsHarness {
 	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
 	r.Get("/api/tables/{id}/posts/anchor", GetPostAnchor(store))
 	r.Put("/api/tables/{id}/read-marker", UpdateReadMarker(store))
+	r.Post("/api/tables/{id}/read-marker/rewind", RewindReadMarker(store))
+	r.Patch("/api/tables/{id}/posts/{postID}", EditPlayerPost(store, manager))
+	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	r.Post("/api/tables/{id}/scenes", CreateScene(store, manager))
 	r.Post("/api/tables/{id}/end-scene", EndScene(store, manager))
 
