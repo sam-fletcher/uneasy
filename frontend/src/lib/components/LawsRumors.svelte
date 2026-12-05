@@ -248,8 +248,8 @@
 								{@render editForm(true, saveLaw)}
 							{:else}
 								<div class="lr-body">
-									{#if isNew(`law:${law.id}`, law)}<span class="lr-dot"><NewDot /></span>{/if}
 									<p class="lr-text">{law.text}</p>
+									{#if isNew(`law:${law.id}`, law)}<span class="lr-dot"><NewDot /></span>{/if}
 								</div>
 								{#if law.addendum}<p class="lr-addendum">…{law.addendum}</p>{/if}
 								<div class="lr-bylines">
@@ -279,8 +279,8 @@
 						{@const warPlan = warPlanOf(treaty)}
 						<li class="lr-item">
 							<div class="lr-body">
-								{#if dotsFrom != null && isNewEntry(treaty, dotsFrom)}<span class="lr-dot"><NewDot /></span>{/if}
 								<p class="lr-text">{treaty.terms}</p>
+								{#if dotsFrom != null && isNewEntry(treaty, dotsFrom)}<span class="lr-dot"><NewDot /></span>{/if}
 							</div>
 							<div class="lr-bylines">
 								{#if warPlan}
@@ -327,8 +327,8 @@
 									</div>
 								{/if}
 								<div class="lr-body">
-									{#if isNew(`rumor:${rumor.id}`, rumor)}<span class="lr-dot"><NewDot /></span>{/if}
 									<p class="lr-text">{rumor.text}</p>
+									{#if isNew(`rumor:${rumor.id}`, rumor)}<span class="lr-dot"><NewDot /></span>{/if}
 								</div>
 								<div class="lr-bylines">
 									{@render byline(
@@ -392,7 +392,9 @@
 	}
 	.lr-about-name { color: var(--color-text-secondary); }
 
-	/* The dot sits level with the first line of the text, not the paragraph. */
+	/* A new entry's dot sits at the END of its text, at the right of the first
+	   line, never before it (owner, 2026-12-05, board SX3-02): covered up, no
+	   entry's text has moved, and every entry's words start in one column. */
 	.lr-body {
 		display: flex;
 		align-items: flex-start;
@@ -407,6 +409,7 @@
 		height: 1lh;
 	}
 	.lr-text {
+		flex: 1;
 		margin: 0;
 		min-width: 0;
 		white-space: pre-wrap;

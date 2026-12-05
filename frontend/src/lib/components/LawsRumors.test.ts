@@ -122,6 +122,21 @@ describe('the "new" dot', () => {
 		expect(count(html2, 'new-dot')).toBe(1);
 	});
 
+	// Owner, 2026-12-05 (board SX3-02): an inline new dot sits at the END of what
+	// is new, never the start, so no entry's text moves when it lights.
+	it('comes after the entry text, for a law, a rumor and a treaty', () => {
+		const after = (html: string, text: string) => {
+			const t = html.indexOf(text);
+			const d = html.indexOf('new-dot');
+			expect(t).toBeGreaterThan(-1);
+			expect(d).toBeGreaterThan(t);
+		};
+		after(draw({ laws: [law(1, 7)], seenLaws: 0 }), 'Law number 1');
+		after(draw({ kind: 'rumors', rumors: [rumor(1, 5)], seenRumors: 0 }), 'Rumor number 1');
+		const treaty = { id: 1, war_id: 1, terms: 'Peace on the river', rev: 4 } as unknown as Treaty;
+		after(draw({ treaties: [treaty], seenLaws: 0 }), 'Peace on the river');
+	});
+
 	it('is the shared blue dot, which says "new" to a screen reader', () => {
 		const html = draw({ laws: [law(1, 7)], seenLaws: 0 });
 		expect(html).toContain('role="img" aria-label="new"');
