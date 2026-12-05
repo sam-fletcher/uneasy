@@ -218,9 +218,13 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
   await expect(reactA.locator('.react-controls .picked')).toHaveText('You picked: raise by 2.');
   await expect(liveLine(reactA)).toHaveAttribute('data-moves', 'solid:0..2');
   await expect(stepHeading(reactA)).toHaveText(/^Waiting on .*\. React to the choice$/);
+  // The done button is a green OUTLINE (owner, 2026-12-04): no fill, a green border, green words.
   // (polled: the button's colour transitions in)
   const green = await resolveToken(reactA, '--color-success');
-  await expect.poll(() => paint(main(reactA).first()).then((p) => p.background), { message: 'the Prologue\'s green' }).toBe(green);
+  await expect.poll(() => paint(main(reactA).first()).then((p) => p.borderColor), { message: 'the green border' }).toBe(green);
+  const done = await paint(main(reactA).first());
+  expect(done.color, 'the words are green too').toBe(green);
+  expect(done.background, 'and nothing is filled').toBe('rgba(0, 0, 0, 0)');
   // Sealed: the others see only that A has picked (the server never sends the pick).
   const st = (await g.ctxs[g.spenderName].request.get(`/api/tables/${g.id}/shake-up`).then((r) => r.json())).open_spend;
   expect(st.my_pick, 'the spender holds no pick').toBeNull();

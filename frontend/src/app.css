@@ -180,7 +180,7 @@
 
 	/* ── Hover recipes, and the antique rule ───────────────────────────────── */
 	--color-surface-hover: color-mix(in srgb, var(--color-surface) 92%, white); /* standard fill-hover recipe (the old warm hover was DARKER than its base — invisible) */
-	--color-border-control-hover: color-mix(in srgb, var(--color-border-control) 75%, white); /* a control's border on hover (recipe): chips, secondary buttons */
+	--color-border-control-hover: color-mix(in srgb, var(--color-border-control) 75%, white); /* a control's border on hover (recipe): chips, option cards, the persona picker. Not buttons: a secondary is a gold outline and lightens to --color-accent-hover */
 	--color-border-warm-antique: var(--gold-700);  /* muted antique-gold border/rule — duel die tray, engrailed divider */
 
 	/* ── Typography ──────────────────────────────────────────────────────── */

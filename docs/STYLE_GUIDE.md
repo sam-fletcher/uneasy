@@ -754,7 +754,7 @@ Reuse before writing new CSS — these live in
 
 | file | what it is |
 |---|---|
-| `actionButton.css` | **the** button: main (deep gold), secondary, greyed out; and the step's button row (`.step-actions`); see Recipes |
+| `actionButton.css` | **the** button: main (a deep-gold fill), secondary (a deep-gold outline), greyed out; and the step's button row (`.step-actions`); see Recipes. `buttonVariantGuard.test.ts` fails any `.action-btn` with no variant |
 | `chip.css` + `Chip.svelte` | **the** chip: a fully rounded control for choosing among a few things. Selected = 2px bright gold border and bright gold text, no fill |
 | `optionCard.css` + `OptionCard.svelte` | **the** option card: one choice as a full-width row with a title, a sentence and optionally a level. A control, so the neutral control border. Selected = 2px bright gold border, no fill, and a tick. Locked = a hairline and faint words, with the reason under the sentence |
 | `checkbox.css` + `Checkbox.svelte` | **the** checkbox: the asset card's drawn box (24px, control border, a gold border and tick when ticked) with the words beside it and an optional explanation under them, in a tap row. There are no plain browser checkboxes; a test fails on one |
@@ -786,7 +786,7 @@ Reuse before writing new CSS — these live in
 | `PieceNumber.svelte` | one number on a game piece's numbered line: faint, the large figure that matters (orange, or white for a cost nobody is moving), or ringed. The difficulty piece and the Shake-Up's cost line both draw their figures with it |
 | `CostLine.svelte` | the Shake-Up's cost line (a live round, a finished round, the spender's pay line): a 1px track, numbered stops, solid/dashed arrows, the spender's pips over each stop she'd pay and CAN'T AFFORD. All HTML positioned by `calc()`, so it follows the column. Its `data-*` attributes state what is drawn, and tests read them (`lineTestKit.ts`) |
 | `TokenPips.svelte` | a row of token pips per player: full, held (gold ring), going (hollow), spent (faint), unknown (dotted: another player's unspent token while a round is sealed). The order never mixes; "You" on the screen player's own row |
-| `doneButton.css` | the green "Ready ✓" button (`.action-btn.done-btn.active`) the Prologue's closing stage and the Shake-Up's picked reactor share, including its `:hover`, which the primary button's hover rule would otherwise turn gold |
+| `doneButton.css` | the done button (`.action-btn.done-btn.active`): a green outline with green words and ✓, no fill. The Prologue's closing stage and track, the Shake-Up's picked reactor and the dice roll share it, including its `:hover`, which the primary button's hover rule would otherwise turn gold |
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down; drawn at the very top of the screen by `+layout.svelte`, not inside the page), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
@@ -806,14 +806,33 @@ fails the same way) for plan flows and
 The shared pieces above, as one list of rules. The files' header comments say
 more; `/dev/styleguide` shows every state.
 
-- **Buttons** (`actionButton.css`). One **main** button per step, in deep gold
-  with dark ink; everything else is **secondary** (raised surface, neutral
-  control border, main text). A button that can't be pressed yet is **greyed
-  out**: raised-twice surface, faint text, no border, never opacity. That is how
-  Send reads before there is text, and Join before there is a code. Use
-  `aria-disabled="true"` where a tap should say why. 44px tall at least; the
-  corner is `--radius-control`. There is no smaller button: the touch floor has
-  no exceptions.
+- **Buttons** (`actionButton.css`, `doneButton.css`). Five looks, and every square
+  button is one of them. **Filled is the step's next move; an outline is anything
+  else you can press** (owner, 2026-12-04).
+  1. **Main**: a deep-gold fill with dark ink. One per step, the only filled button.
+  2. **Secondary**: no fill, a 1px deep-gold border (`--color-accent`), deep-gold
+     words (`--color-text-gold`, so a watcher's copy greys them). Pass, Skip vote,
+     Cancel, Edit. Hover lightens the border to `--color-accent-hover`. It is
+     deliberately not a field's box: a text field and an option card keep the
+     raised fill and the neutral control border, so a gold outline reads as a
+     button and nothing else. Your own picks keep their 2px bright-gold frame,
+     brighter and thicker.
+  3. **Greyed out**: a button that can't be pressed yet. Raised-twice surface,
+     faint text, no border, never opacity. That is how Send reads before there is
+     text, and Join before there is a code, and how every button reads on a
+     watcher's copy. Use `aria-disabled="true"` where a tap should say why.
+  4. **Done**: done, but you can still change it. `.done-btn.active` on an
+     `.action-btn`: no fill, a 1px `--color-success` border, the words and the ✓
+     in the same green, written "Ready ✓ (tap to undo)" (or what a tap does).
+     Quieter than a filled button on purpose, so it reads as a state you can
+     change, not the next move. Gold outline is a way out; green outline is
+     changing what you've done.
+  5. **Submitted** (`.action-btn.submitted`): greyed out with a green tick. Done
+     for good, nothing to change.
+
+  A button with no variant is a bug: the browser draws its own light-grey one.
+  44px tall at least; the corner is `--radius-control`. There is no smaller
+  button: the touch floor has no exceptions.
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
   must not be drawn in that shape. **Selected is a 2px bright gold border and
@@ -1101,7 +1120,7 @@ greyed out (a disabled chip), Stay out stays live, and one line names the row it
 In the delay vote joining is free and has no payment.
 
 **Controls on the sheet take the raised-twice fill**, since the sheet is itself a raised
-surface (`WarSheet` sets this for the chips and secondary buttons inside it).
+surface (`WarSheet` sets this for the chips inside it; a secondary button has no fill to move).
 
 **While a cost or a claim holds up the row** the war still takes over the play area, with
 the band above. A sheet opened then does not repeat the payment form or the vote: it shows

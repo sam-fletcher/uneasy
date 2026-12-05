@@ -92,10 +92,10 @@
 	}
 
 	/* The sheet is a raised surface, so a control standing on it takes the
-	   raised-twice fill (the recipe in RetinueSheet's header). The chips and the
-	   secondary buttons the panel draws are the controls on it. */
-	.war-sheet :global(.chip),
-	.war-sheet :global(.action-btn.secondary) {
+	   raised-twice fill (the recipe in RetinueSheet's header). The chips the panel
+	   draws are the controls on it. A secondary button has no fill to move (it is
+	   an outline), so it needs no rule. */
+	.war-sheet :global(.chip) {
 		background: var(--color-surface-2);
 	}
 </style>

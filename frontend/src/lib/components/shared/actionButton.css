@@ -2,20 +2,35 @@
    app. Import this file as a side effect wherever a component needs
    .action-btn (directly, or transitively via planPanel.css).
 
-   THREE LOOKS, ONE JOB EACH.
+   FIVE LOOKS, ONE JOB EACH. FILLED IS THE STEP'S NEXT MOVE; AN OUTLINE IS
+   ANYTHING ELSE YOU CAN PRESS (owner, 2026-12-04, "The square buttons").
      .primary    the MAIN button: deep gold fill, dark ink. The only filled
                  thing in a step, so a step has one. It is deep gold, not
                  bright, because bright gold marks only your picks, your focus
                  and the waiting clock, and the button would otherwise sit
                  beside the very choice it commits.
-     .secondary  everything else you can press: raised surface, neutral
-                 control border, main text.
+     .secondary  everything else you can press (Pass, Skip vote, Cancel, Edit):
+                 no fill, a 1px deep-gold border, deep-gold words. The main
+                 button's quieter partner, and nothing else on the screen: a
+                 text field and an option card wear the raised fill and grey
+                 border, so the secondary must not. Its words are
+                 --color-text-gold, so a watcher's copy greys them.
+     .done-btn.active   done, but you can still change it (shared/doneButton.css):
+                 the same outline in the success green. Stacked on a .primary or
+                 a .secondary, so the variant still says what it is when
+                 it is not yet done.
      disabled    greyed out (the raised-twice surface and faint text, no
                  border): "there is nothing to do here yet". It reads as
                  unavailable without spending the main button's gold, which is
                  why Send is grey until you type and Join is grey until you
                  enter a code. Both `:disabled` and `aria-disabled="true"` look
                  like this; prefer aria-disabled where a tap should explain why.
+     .submitted  greyed out with a green tick: done for good, nothing to
+                 change (SimultaneousRevealInput). It is a disabled button, so
+                 it is the greyed-out look with a tick in front.
+
+   A BARE .action-btn IS A BUG: with no variant the browser draws its own
+   light-grey button. shared/buttonVariantGuard.test.ts fails one.
 
    Always 44px tall at least (the touch minimum). The corner is a button's:
    --radius-control. The label of the main button is weight 600, the one place
@@ -35,12 +50,12 @@
 .action-btn.primary:hover:not(:disabled):not([aria-disabled='true']) { background: var(--color-accent-hover); }
 
 .action-btn.secondary {
-	background: var(--color-surface);
-	color: var(--color-text);
-	border-color: var(--color-border-control);
+	background: transparent;
+	color: var(--color-text-gold);
+	border-color: var(--color-accent);
 }
 .action-btn.secondary:hover:not(:disabled):not([aria-disabled='true']) {
-	border-color: var(--color-border-control-hover);
+	border-color: var(--color-accent-hover);
 }
 
 /* The focus ring is bright gold: it is yours, the keyboard user's. */
@@ -57,6 +72,15 @@
 	border-color: transparent;
 	color: var(--color-text-faint);
 	cursor: not-allowed;
+}
+
+/* Submitted: the greyed-out look (it is a disabled button) with a tick in front of the word, set
+   level with it. Done for good, so the pointer is a plain arrow, not the not-allowed sign. */
+.action-btn.submitted {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	cursor: default;
 }
 
 /* THE STEP'S BUTTON ROW: the main button, with the way out beside it.

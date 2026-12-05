@@ -19,6 +19,7 @@
 -->
 <script lang="ts">
 	import '$lib/components/shared/actionButton.css';
+	import '$lib/components/shared/doneButton.css';
 	import '$lib/components/shared/statusText.css';
 	import '$lib/components/shared/marginaliaTile.css';
 	import '$lib/components/shared/cardLines.css';
@@ -668,17 +669,32 @@
 	<Section
 		id="buttons"
 		title="Buttons"
-		blurb="One main button per step, in deep gold. Everything else is secondary. A button that can't be pressed yet is greyed out, which reads as unavailable without spending the main button's gold. Always at least 44px tall."
+		blurb="Five looks, and every square button is one of them. Filled is the step's next move; an outline is anything else you can press. Main is the one deep-gold fill. Secondary is a deep-gold outline. Done (but you can still change it) is a green outline. Greyed out can't be pressed yet. Submitted is done for good. Always at least 44px tall."
 	>
 		<div class="specimens compact">
-			<Cell label="main · .action-btn.primary">
+			<Cell label="1 · main · .action-btn.primary: the step's one filled button">
 				<button class="action-btn primary">Commit</button>
 			</Cell>
-			<Cell label="secondary · .action-btn.secondary">
+			<Cell label="2 · secondary · .action-btn.secondary: a 1px deep-gold outline and deep-gold words, no fill">
 				<button class="action-btn secondary">Pass</button>
 			</Cell>
-			<Cell label="greyed out · primary, disabled">
+			<Cell label="3 · greyed out · can't be pressed yet, and every button on a watcher's copy">
 				<button class="action-btn primary" disabled>Send</button>
+			</Cell>
+			<Cell label="4 · done · .action-btn.done-btn.active: a 1px green outline, green words and tick, no fill">
+				<button class="action-btn primary done-btn active">Ready ✓ (tap to undo)</button>
+			</Cell>
+			<Cell label="5 · submitted · .action-btn.submitted: greyed out with a green tick, done for good">
+				<button class="action-btn submitted" disabled aria-disabled="true">
+					<ToneMark tone="success" /> Submitted
+				</button>
+			</Cell>
+			<Cell label="the secondary beside a field and an option card: they keep the raised fill and grey border, so only the button is gold">
+				<div class="sg-col sg-beside">
+					<input placeholder="Name your peer" aria-label="Name your peer" />
+					<OptionCard title="An option card" description="A choice with a sentence under it." />
+					<button class="action-btn secondary">Skip vote</button>
+				</div>
 			</Cell>
 			<Cell label="greyed out · secondary, disabled">
 				<button class="action-btn secondary" disabled>Pass</button>
@@ -701,7 +717,8 @@
 		</div>
 		<p class="note">
 			Hover lifts the main button's gold and lightens the secondary's border. Focus draws a 2px
-			bright gold ring, offset from the edge. Tab to any button to see it.
+			bright gold ring, offset from the edge. Tab to any button to see it. A button with no
+			variant at all is a bug (the browser draws its own), and a test fails it.
 		</p>
 	</Section>
 
@@ -1703,6 +1720,7 @@
 	}
 	/* A specimen that is itself a column (the option list, the group gap): the width of a play column. */
 	.sg-col { width: min(100%, var(--layout-column-min)); }
+	.sg-beside { display: flex; flex-direction: column; gap: var(--space-2); }
 	/* One state of the who-line, with its name above it in the page's own faint label. */
 	.who-state { display: flex; flex-direction: column; gap: var(--space-1); }
 	.who-state-name {

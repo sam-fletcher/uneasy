@@ -203,8 +203,9 @@
 	/* A running head, deliberately NOT a badge. It used to borrow a badge's
 	   chip shape (warm fill + radius), and a playtester tried to tap it: a
 	   filled rounded rect sitting in a row of controls is button anatomy — it
-	   read as .action-btn.secondary, which is the same fill-plus-gold-label
-	   recipe. The title is the one *inert* item in the bar, so it stays pure
+	   read as a button (then a raised fill with gold words; the secondary is
+	   now a gold outline, which is a box with gold words all the same). The
+	   title is the one *inert* item in the bar, so it stays pure
 	   type — gold for the brand, but no container to press. The wide tracking carries the label register the
 	   chip used to supply. */
 	.page-title {
