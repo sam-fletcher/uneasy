@@ -71,6 +71,7 @@
 		applyPickedMentions,
 		asVoice,
 		composeAffix,
+		dismissalFor,
 		filterMentionOptions,
 		findMentionTrigger,
 		insertPick,
@@ -698,16 +699,22 @@
 		// that is still there, word for word, turned into its id token. A name the
 		// player has edited since stays plain text and pings nobody.
 		const sentPicks = picks;
-		const wire = applyPickedMentions(body, sentPicks);
 		const sentVoice = speakingAsAssetID != null ? voice : null;
 		// Clear the box up front rather than after the await. The compose
 		// textarea is deliberately never `disabled` (see the markup below), so
 		// the user can keep typing while the POST is in flight; clearing on
 		// success would eat whatever they'd typed in the meantime. On failure
 		// we put the text back, but only if they haven't started a new message.
-		newBody = '';
-		picks = [];
 		try {
+			// Built inside the try: an engine without regex lookbehind throws here, and
+			// the send must fail like any other (the text stays) rather than leave Send
+			// stuck on "sending".
+			const wire = applyPickedMentions(body, sentPicks);
+			newBody = '';
+			picks = [];
+			// A send starts the next message over: an Escape on the last one's "@" must
+			// not keep the list shut for this one's.
+			mentionDismissedAt = null;
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
 			await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice });
@@ -738,7 +745,10 @@
 	let caret = $state(0);
 	let composeFocused = $state(false);
 	let mentionActive = $state(0);
-	// Escape closes the list for the "@" it was open on; typing another reopens it.
+	// Escape closes the list for the "@" it was open on. It lasts only while that "@"
+	// is the one being typed at: a send, the "@" going away or the caret moving to
+	// another one forgets it (dismissalFor), so the next "@" opens the list again,
+	// even at the same index.
 	let mentionDismissedAt = $state<number | null>(null);
 	let picks = $state<PickedMention[]>([]);
 
@@ -765,7 +775,14 @@
 			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0))
 	);
 	$effect(() => {
+		const kept = dismissalFor(mentionDismissedAt, mentionTrigger);
+		if (kept !== mentionDismissedAt) mentionDismissedAt = kept;
+	});
+	// Back to the first row when the filter changes or the list itself shrinks or
+	// grows (a peer leaving the scene over the socket): the active row must exist.
+	$effect(() => {
 		void mentionTrigger?.query;
+		void mentionShown.length;
 		mentionActive = 0;
 	});
 
@@ -776,7 +793,7 @@
 	function pickMention(option: MentionOption) {
 		const el = composeEl;
 		const trig = mentionTrigger;
-		if (!el || !trig || option.disabled) return;
+		if (!el || !trig || !option || option.disabled) return;
 		const pick = pickedMention(option);
 		const next = insertPick(newBody, trig, caret, pick, TEXT_LIMITS.LONG_TEXT);
 		if (!next) return;
@@ -813,7 +830,7 @@
 			if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
 				if (n > 0) {
 					e.preventDefault();
-					pickMention(mentionShown[mentionActive]);
+					pickMention(mentionShown[Math.min(mentionActive, n - 1)]);
 					return;
 				}
 				if (e.key === 'Enter') {
@@ -1359,7 +1376,14 @@
 					<!-- Says | Does: how the peer's words read (owner, 2026-12-05). Only while you
 					     speak as a peer; it starts on Says and stays as chosen. A radiogroup of
 					     two, so arrows move between them and one is in the tab order. -->
-					<div class="voice-toggle" role="radiogroup" aria-label="How the peer speaks">
+					<!-- Says / Does is used mid-sentence, so a tap on it keeps the box's focus too. -->
+					<!-- svelte-ignore a11y_no_static_element_interactions, a11y_interactive_supports_focus -->
+					<div
+						class="voice-toggle"
+						role="radiogroup"
+						aria-label="How the peer speaks"
+						onmousedown={(e) => e.preventDefault()}
+					>
 						{#each ['says', 'does'] as const as v (v)}
 							<button
 								type="button"

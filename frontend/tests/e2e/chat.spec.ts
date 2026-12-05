@@ -1242,3 +1242,49 @@ test('the @ list as a peer names the scene\'s other peers and greys out one nobo
   await aliceCtx.close();
   await bobCtx.close();
 });
+
+test('Escape closes the @ list only for that "@": a send, or the "@" going away, lets the next one open', async ({ browser }) => {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', {
+    data: { phase: 'main_event', players: ['alice', 'bob'] },
+  });
+  const { game_id: tableId } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+  const aliceCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(aliceCtx.request, 'alice');
+  const page = await aliceCtx.newPage();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/table/${tableId}`);
+  await openPane(page, 'Chat');
+  const chat = page.locator('[aria-label="Chat"]');
+  const box = chat.getByPlaceholder('Write a message…');
+  const menu = chat.locator('.mention-menu');
+
+  // Escape shuts the list for this "@", and typing on keeps it shut.
+  await box.click();
+  await box.pressSequentially('@');
+  await expect(menu).toBeVisible();
+  await box.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await box.pressSequentially('bo');
+  await expect(menu).toHaveCount(0);
+
+  // A send starts over: the next message's "@" opens the list again, at the same index.
+  await box.press('Enter');
+  await expect(chat.getByText('@bo')).toBeVisible();
+  await box.pressSequentially('@');
+  await expect(menu).toBeVisible();
+
+  // A tap on the list's heading keeps the box's focus: the list stays and so does the keyboard.
+  await menu.locator('.mention-heading').click();
+  await expect(menu).toBeVisible();
+  await expect(box).toBeFocused();
+
+  // So does deleting the "@" and typing it again.
+  await box.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await box.press('Backspace');
+  await box.pressSequentially('@');
+  await expect(menu).toBeVisible();
+});

@@ -186,3 +186,13 @@ describe('the @ list rows', () => {
 		expect(html).toContain('unclaimed: nobody speaks for it');
 	});
 });
+
+describe('the @ list with nobody to name', () => {
+	it('says so, rather than showing a bare heading', () => {
+		const html = bare(render(MentionMenu, {
+			props: { id: 'm', heading: 'Peers in this scene', options: [], activeIndex: 0, players, onPick: () => {} },
+		}).body);
+		expect(html).toContain('Nobody here to name');
+		expect(html).not.toContain('role="option"');
+	});
+});

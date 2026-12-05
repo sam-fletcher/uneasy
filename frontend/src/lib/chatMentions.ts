@@ -218,6 +218,17 @@ export function findMentionTrigger(text: string, caret: number): MentionTrigger 
 	return { start, query };
 }
 
+/**
+ * What remains of an Escape on the "@" that started at `dismissedAt`: the same
+ * index while that "@" is still the one being typed at, otherwise nothing. The
+ * "@" going away (a send clears the box, the text is deleted) or the caret
+ * moving to another "@" forgets the dismissal, so a later "@" at the same index
+ * opens the list again.
+ */
+export function dismissalFor(dismissedAt: number | null, trigger: MentionTrigger | null): number | null {
+	return trigger != null && trigger.start === dismissedAt ? dismissedAt : null;
+}
+
 // ── Picked names → tokens ────────────────────────────────────────────────────
 
 /** A name the player picked from the list: what went into the box, and the token

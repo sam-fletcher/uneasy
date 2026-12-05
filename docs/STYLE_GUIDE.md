@@ -405,7 +405,7 @@ if only acting clears it, it's the red badge.
 
 | mark | colour | means | where |
 |---|---|---|---|
-| **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk; Chat's tab and column name, in the blue dot's place, while an unread message pings you (owner, 2026-12-05; `panes.ts` `paneMarksFor`, `chatFeed.ts` `hasUnreadMention`). The ping itself is marked on the message, always, and adds nothing to the header's waiting marks |
+| **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk; Chat's tab and column name, in the blue dot's place, while an unread message pings you (owner, 2026-12-05; `panes.ts` `paneMarksFor`, `chatFeed.ts` `hasUnreadMention`). Chat's is the one that clears on reading rather than on acting: you can't act on a ping, only read it. The ping itself is marked on the message, always, and adds nothing to the header's waiting marks |
 | **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat, a player chip whose retinue changed, the mark that changed on a shut asset card in a retinue, a new line in an open one |
 
 **The Tones row's dot is the one dot that does not roll up** (owner, 2026-12-04). It

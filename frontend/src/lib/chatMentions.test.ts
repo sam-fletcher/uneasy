@@ -4,6 +4,7 @@ import {
 	applyPickedMentions,
 	asVoice,
 	composeAffix,
+	dismissalFor,
 	filterMentionOptions,
 	findMentionTrigger,
 	hasOwnQuotes,
@@ -287,5 +288,25 @@ describe('asVoice', () => {
 		expect(asVoice(null)).toBeNull();
 		expect(asVoice(undefined)).toBeNull();
 		expect(asVoice('shouts')).toBeNull();
+	});
+});
+
+describe('dismissalFor', () => {
+	it('keeps an Escape while the same "@" is still being typed at', () => {
+		expect(dismissalFor(0, { start: 0, query: '' })).toBe(0);
+		expect(dismissalFor(0, { start: 0, query: 'bo' })).toBe(0);
+	});
+
+	it('forgets it when the "@" is gone (a send clears the box)', () => {
+		expect(dismissalFor(0, null)).toBeNull();
+	});
+
+	it('forgets it when the caret is at a different "@"', () => {
+		expect(dismissalFor(0, { start: 9, query: '' })).toBeNull();
+	});
+
+	it('has nothing to forget when nothing was dismissed', () => {
+		expect(dismissalFor(null, { start: 0, query: '' })).toBeNull();
+		expect(dismissalFor(null, null)).toBeNull();
 	});
 });

@@ -32,7 +32,10 @@
 	const { id, heading, options, activeIndex, players, onPick }: Props = $props();
 </script>
 
-<div class="mention-menu">
+<!-- A tap anywhere on the layer (the heading, the padding, a row) keeps the message
+     box's focus: a blur would close the list and, on a phone, drop the keyboard. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="mention-menu" onmousedown={(e) => e.preventDefault()}>
 	<p class="mention-heading" id={`${id}-heading`}>{heading}</p>
 	<ul class="mention-list" role="listbox" {id} aria-labelledby={`${id}-heading`}>
 		{#each options as o, i (`${o.kind}-${o.id}`)}
@@ -61,6 +64,9 @@
 			</li>
 		{/each}
 	</ul>
+	{#if options.length === 0}
+		<p class="mention-empty">Nobody here to name</p>
+	{/if}
 </div>
 
 <style>
@@ -90,6 +96,13 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--color-text-secondary);
+	}
+
+	.mention-empty {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-small);
+		color: var(--color-text-faint);
 	}
 
 	.mention-list {
