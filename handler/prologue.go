@@ -623,7 +623,8 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	}
 
 	assetType := gamepkg.AssetTypeForSheet(body.SheetType)
-	choiceAsset, choiceMarginalia, err := createAssetWithFirstMarginalia(ctx, q, dbgen.CreateAssetParams{
+	// No news record: the Prologue lights no "new" dot (createAssetRows).
+	choiceAsset, choiceMarginalia, err := createAssetRows(ctx, q, dbgen.CreateAssetParams{
 		GameID:    gameID,
 		OwnerID:   playerID,
 		CreatorID: playerID,

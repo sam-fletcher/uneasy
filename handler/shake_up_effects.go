@@ -528,6 +528,10 @@ func shakeUpClaimTitle(
 	if err != nil {
 		return fmt.Errorf("create title marginalia: %w", err)
 	}
+	// A title stamped on a peer is a note added: news to all but the spender.
+	if err = recordAssetNews(ctx, q, asset.ID, newsNoteAdded, &m.ID, &spend.PlayerID); err != nil {
+		return fmt.Errorf("record the title's note: %w", err)
+	}
 
 	// Claiming the monarch title trips the one-way throne gate the succession
 	// hinges on — exactly as the Prologue claim does.

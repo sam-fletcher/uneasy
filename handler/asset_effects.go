@@ -154,14 +154,29 @@ func breakAssetWrites(
 		if err = q.DestroyAsset(ctx, asset.ID); err != nil {
 			return false, err
 		}
+		// The break that destroys a blank asset is a tear with no note to name
+		// (the blue dot goes on the card's note count).
+		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, nil, &tornBy); err != nil {
+			return false, err
+		}
 		return true, nil
 	}
 
-	if _, err = q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{
+	torn, err := q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{
 		ID:       m.ID,
 		TornByID: &tornBy,
-	}); err != nil {
+	})
+	if err != nil {
 		return false, err
+	}
+	// The tear is news to everyone but its breaker, the asset's owner above all
+	// (asset_news.go). Recorded before the grant below, so a breaker's learned
+	// secret sorts after the tear that taught it; and only when this call tore the
+	// note, so a second, racing tear of the same note records nothing.
+	if torn > 0 {
+		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, &m.ID, &tornBy); err != nil {
+			return false, err
+		}
 	}
 
 	// Tearing reveals the asset's current secrets to the tearing player
@@ -346,25 +361,14 @@ func materializeDraftPeer(
 	return asset, marginalia, nil
 }
 
-// grantSecretsOnTake gives newOwnerID visibility on every secret of an asset and
-// broadcasts the secret-visibility grant, per the rules: "if you take or break
-// an asset, you can look on its underside to learn any secrets it might be
-// holding" (SECRETS_RULES.md). The DB grant is idempotent (a no-op if already
-// visible). Use this whenever an asset changes hands; takeAssetEffect wraps it
-// for the common transfer+broadcast case, while sites that emit a non-standard
-// transfer event (e.g. Make War's war.seized) call this directly after their own
-// transfer. Skipping it is the bug class that left new owners unable to read the
-// secrets of assets they had just taken.
-func grantSecretsOnTake(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID, assetID, newOwnerID int64,
-) {
-	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
-	announceSecretGrant(manager, gameID, assetID, newOwnerID)
-}
-
-// grantSecretsOnTakeWrites is grantSecretsOnTake's database half, for a route that
-// takes an asset inside a transaction and announces separately (through the
-// transaction's held manager, so after the commit).
+// grantSecretsOnTakeWrites gives newOwnerID visibility on every secret of an
+// asset, per the rules: "if you take or break an asset, you can look on its
+// underside to learn any secrets it might be holding" (SECRETS_RULES.md). The
+// grant is idempotent (a no-op if already visible). Every change of hands calls
+// it with announceSecretGrant: takeAssetEffect wraps both for the common case,
+// and a site with its own transfer event (Make War's war.seized) calls both
+// itself inside its transaction. Skipping it is the bug class that left new
+// owners unable to read the secrets of assets they had just taken.
 func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,
@@ -388,7 +392,7 @@ func announceSecretGrant(manager *hub.Manager, gameID, assetID, playerID int64) 
 // post-transfer fields. This is the single source of truth for an asset changing
 // hands through the standard asset.taken event; callers add their own
 // context-specific chat-log line. Sites with a bespoke transfer event use
-// grantSecretsOnTake instead.
+// grantSecretsOnTakeWrites and announceSecretGrant instead.
 func takeAssetEffect(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, assetID, oldOwnerID, newOwnerID int64,
@@ -416,6 +420,11 @@ func takeAssetWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID 
 		ID:      assetID,
 		OwnerID: newOwnerID,
 	}); err != nil {
+		return dbgen.Asset{}, err
+	}
+	// Newly in the new owner's retinue: news to everyone, the new owner included
+	// even when their own Ready resolved the take (asset_news.go, WHOSE CHANGE).
+	if err := recordAssetNews(ctx, q, assetID, newsArrived, nil, nil); err != nil {
 		return dbgen.Asset{}, err
 	}
 	updated, _ := q.GetAssetByID(ctx, assetID)

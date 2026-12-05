@@ -941,6 +941,11 @@ func applyMIBrokenJourney(
 	if cErr != nil {
 		return cErr
 	}
+	// The journey's note (asset_news.go). The peer is new to the retinue as well,
+	// so the client draws the arrival, not this, while the arrival is unseen.
+	if nErr := recordAssetNews(ctx, q, a.ID, newsNoteAdded, &m.ID, &req.actorID); nErr != nil {
+		return nErr
+	}
 	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, req.actorID)
 	if bErr != nil {
 		return bErr

@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -78,6 +79,12 @@ func AddMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if err != nil {
 			respondInternalErr(w, r, "could not add marginalia", err)
 			return
+		}
+		// News to everyone but its writer (asset_news.go). Best effort: the note is
+		// already stored, and a missing dot is the whole cost of a failure here.
+		if nErr := recordAssetNews(ctx, s.Q, asset.ID, newsNoteAdded, &m.ID, &player.ID); nErr != nil {
+			slog.Default().WarnContext(ctx, "could not record the new note as asset news",
+				"asset_id", asset.ID, "marginalia_id", m.ID, "err", nErr)
 		}
 
 		if h, ok := manager.Get(asset.GameID); ok {
