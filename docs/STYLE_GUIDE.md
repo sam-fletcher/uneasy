@@ -405,7 +405,7 @@ if only acting clears it, it's the red badge.
 | mark | colour | means | where |
 |---|---|---|---|
 | **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk |
-| **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat |
+| **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat, a player chip whose retinue changed, the mark that changed on a shut asset card in a retinue, a new line in an open one |
 
 **The Tones row's dot is the one dot that does not roll up** (owner, 2026-12-04). It
 lights on the header row's label when someone changes a tone (a tile cycled, or a
@@ -419,12 +419,30 @@ row, and the lock at the Main Event is not an event that lights it. It says "som
 changed", never who or what: tones are anonymous (migration 068's marker is a bare
 counter in the private marker table).
 
+**The changed-asset dot has three layers** (owner, 2026-12-05; `$lib/assetNews`). It lights
+for a note added, a note torn (the tear that destroys the asset included), a secret the
+viewer can newly read, and an asset newly in a retinue; not for edits, and never for the
+viewer's own change. (1) The **chip** of whichever retinue now holds the asset, in the
+corner where the red badge sits on your own; opening the retinue clears it. (2) On the
+**shut card**, the small dot on the mark that changed: the type glyph for an asset new to
+the retinue (its notes then carry none of their own), the open eye for a learned secret,
+the note count for a note added or torn; opening the card clears them. (3) On **that
+opening only**, each new line wears the inline dot at its end. Retinues only: a card in a
+picker never wears it (`AssetCardSelectable`'s `newMarks` and `newNoteIDs` are opt-in, and
+only `RetinueView` passes them). Changes before the Main Event light nothing.
+
 On a door's **label** (a tab, a column name, a sub-tab, a chip, a shut chat span) both
 are the same drawing on the label's top-right corner: a 10px dot ringed in the page
 colour, from one component (`CornerMark`, which `NewDot corner` wraps), so the
 placement can't drift between the chip, the tabs and the sub-tabs. It adds no width.
 **Beside words, or on an entry that is itself new**, the blue dot stays inline (8px,
-`NewDot`). The two never fall on the same door. The gold clock stays on chips,
+`NewDot`), **at the end of what is new, at the right of its first line, never before it**
+(owner, 2026-12-05). **The test:** cover the dots; no text has moved. The profile's
+"● 4 unread" is the exception: there the dot leads the words that say it. Where the new
+thing has a **mark** of its own, the dot goes on the mark instead, as a smaller corner dot
+(8px, `NewDot corner small`, ringed in `--corner-ring`, the surface under it): a shut asset
+card's type glyph, open eye or note count. The two never fall on the same door: on your
+own chip, where both can apply, the red badge shows. The gold clock stays on chips,
 rosters and the profile, where it answers "who is the game waiting on?"; it leaves
 the Play tab, whose badge answers "where do I go?". The status dots are new (blue),
 needs you (the red badge) and online (green). Two players are blue (Sapphire,
@@ -491,7 +509,7 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
   by", "Signed by", "Spread by"). A hidden source reads "Unknown" in the unknown-player grey, upright, with **no**
   shape (see "Inline text"). A rumor's "About" line, above its text, names the asset, in italics
   as every asset name is, with the shape of whoever owns it now.
-- **The "new" dot** (`NewDot`, blue, inline here) starts an entry above the viewer's marker. It is drawn against the
+- **The "new" dot** (`NewDot`, blue, inline here) ends the first line of an entry above the viewer's marker. It is drawn against the
   marker **as it was when the list opened**: the table page reports a list as seen the moment it
   is on screen, and the dot must outlive that. Switching list, or leaving and returning, opens
   it again against the newer marker. An edit made through the entry's own Edit button isn't new to

@@ -486,6 +486,11 @@ func setupRouter(
 			r.Put("/tables/{id}/seen/rumors", handler.MarkRumorsSeen(store))
 			r.Put("/tables/{id}/seen/rankings", handler.MarkRankingsSeen(store))
 			r.Put("/tables/{id}/seen/tones", handler.MarkTonesSeen(store))
+			// The blue dot on changed assets (migration 069): the caller's own
+			// unseen changes, and the card and chip markers that clear them.
+			r.Get("/tables/{id}/seen/assets", handler.GetAssetNews(store))
+			r.Put("/tables/{id}/seen/assets/{assetId}", handler.MarkAssetSeen(store))
+			r.Put("/tables/{id}/seen/retinues/{playerId}", handler.MarkRetinueSeen(store))
 			r.Patch("/rumors/{rumorId}", handler.UpdateRumor(store, manager))
 
 			// Public record + scene threading

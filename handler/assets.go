@@ -114,10 +114,29 @@ func requireOneMarginalia(raw []string) (string, error) {
 }
 
 // createAssetWithFirstMarginalia creates an asset and its first marginalia
-// (position 1) atomically. Takes q so callers choose their own transaction —
-// plan routes have deps.InTx (tx.go); use it where the route isn't already
-// inside one.
+// (position 1) atomically, and records the arrival as news. Takes q so callers
+// choose their own transaction — plan routes have deps.InTx (tx.go); use it
+// where the route isn't already inside one.
 func createAssetWithFirstMarginalia(
+	ctx context.Context, q *dbgen.Queries, params dbgen.CreateAssetParams, margText string,
+) (dbgen.Asset, []dbgen.Marginalium, error) {
+	asset, marginalia, err := createAssetRows(ctx, q, params, margText)
+	if err != nil {
+		return dbgen.Asset{}, nil, err
+	}
+	// A new asset is news as a whole (its first note is part of it, not news of
+	// its own): to all but its creator, whoever's Ready made it (asset_news.go).
+	if err := recordAssetNews(ctx, q, asset.ID, newsArrived, nil, &params.CreatorID); err != nil {
+		return dbgen.Asset{}, nil, fmt.Errorf("could not record the new asset: %w", err)
+	}
+	return asset, marginalia, nil
+}
+
+// createAssetRows is createAssetWithFirstMarginalia without the news record,
+// for the Prologue alone: nothing before the Main Event is news (asset_news.go),
+// and the claim's statement budget (prologue_query_budget_integration_test.go)
+// has no room for a record that could never insert.
+func createAssetRows(
 	ctx context.Context, q *dbgen.Queries, params dbgen.CreateAssetParams, margText string,
 ) (dbgen.Asset, []dbgen.Marginalium, error) {
 	asset, err := q.CreateAsset(ctx, params)
@@ -433,6 +452,11 @@ func createConscriptedMainCharacter(
 				return errors.New("could not create marginalia")
 			}
 			marginalia = append(marginalia, m)
+		}
+		// The new main character is news to everyone but its creator, the owner
+		// (asset_news.go).
+		if nErr := recordAssetNews(ctx, q, asset.ID, newsArrived, nil, &ownerID); nErr != nil {
+			return errors.New("could not create main character")
 		}
 		if lErr := q.LeverageAllPlayerAssets(ctx, dbgen.LeverageAllPlayerAssetsParams{
 			OwnerID: ownerID, GameID: gameID,

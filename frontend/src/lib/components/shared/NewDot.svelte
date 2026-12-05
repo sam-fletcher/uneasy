@@ -12,7 +12,12 @@
                It lays itself on the label's top-right corner (CornerMark), so
                the label's parent must be `position: relative`.
       inline   beside words, or on an entry that is itself new: a law or rumor
-               you haven't seen, a profile row's "4 unread". An 8px dot.
+               you haven't seen, a profile row's "4 unread", a new line in an
+               open asset card. An 8px dot. It goes at the END of what is new,
+               at the right of its first line, never before it (owner,
+               2026-12-05): covered up, no text has moved.
+      corner + small   on a MARK that changed (a shut asset card's type glyph,
+               open eye or note count): 8px, ringed in `--corner-ring`.
 
   It is a status dot, so it is the one thing allowed to be a circle, and it always
   has words available to a screen reader. Blue is also the colour of two players;
@@ -29,13 +34,15 @@
 		label?: string;
 		/** Lay it on the top-right corner of the (relatively positioned) parent. */
 		corner?: boolean;
+		/** With `corner`: the 8px dot a mark wears (CornerMark's `small`). */
+		small?: boolean;
 	}
 
-	const { label = 'new', corner = false }: Props = $props();
+	const { label = 'new', corner = false, small = false }: Props = $props();
 </script>
 
 {#if corner}
-	<CornerMark tone="new" {label} />
+	<CornerMark tone="new" {label} {small} />
 {:else}
 	<span class="new-dot" role="img" aria-label={label}></span>
 {/if}

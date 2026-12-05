@@ -38,6 +38,18 @@ type Asset struct {
 	LinkedCardValue *string            `db:"linked_card_value" json:"linked_card_value"`
 }
 
+type AssetNews struct {
+	ID           int64              `db:"id" json:"id"`
+	GameID       int64              `db:"game_id" json:"game_id"`
+	AssetID      int64              `db:"asset_id" json:"asset_id"`
+	Kind         string             `db:"kind" json:"kind"`
+	MarginaliaID *int64             `db:"marginalia_id" json:"marginalia_id"`
+	SecretID     *int64             `db:"secret_id" json:"secret_id"`
+	ActorID      *int64             `db:"actor_id" json:"actor_id"`
+	ForPlayerID  *int64             `db:"for_player_id" json:"for_player_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type BankedDice struct {
 	ID         int64              `db:"id" json:"id"`
 	GameID     int64              `db:"game_id" json:"game_id"`
@@ -277,6 +289,12 @@ type Player struct {
 	LastActiveAt   pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
 }
 
+type PlayerAssetSeen struct {
+	PlayerID   int64 `db:"player_id" json:"player_id"`
+	AssetID    int64 `db:"asset_id" json:"asset_id"`
+	SeenNewsID int64 `db:"seen_news_id" json:"seen_news_id"`
+}
+
 type PlayerCard struct {
 	ID        int64  `db:"id" json:"id"`
 	GameID    int64  `db:"game_id" json:"game_id"`
@@ -291,6 +309,12 @@ type PlayerLawsRumorsSeen struct {
 	RumorsSeenRev      int64  `db:"rumors_seen_rev" json:"rumors_seen_rev"`
 	RankingsSeenUpdate *int16 `db:"rankings_seen_update" json:"rankings_seen_update"`
 	TonesSeenRev       int64  `db:"tones_seen_rev" json:"tones_seen_rev"`
+}
+
+type PlayerRetinueSeen struct {
+	PlayerID   int64 `db:"player_id" json:"player_id"`
+	OwnerID    int64 `db:"owner_id" json:"owner_id"`
+	SeenNewsID int64 `db:"seen_news_id" json:"seen_news_id"`
 }
 
 type PrologueChoice struct {

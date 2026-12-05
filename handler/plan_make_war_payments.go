@@ -535,27 +535,39 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		if err := deps.Q.TransferAsset(ctx, dbgen.TransferAssetParams{
-			ID: asset.ID, OwnerID: player.ID,
+		// The move, its news record, the secrets it teaches and the claim's
+		// fulfilment commit together: a failure part-way would leave the asset moved
+		// and the claim open, and a retry refused ("does not belong to the
+		// surrendered player").
+		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
+			if err := tx.Q.TransferAsset(ctx, dbgen.TransferAssetParams{
+				ID: asset.ID, OwnerID: player.ID,
+			}); err != nil {
+				return err
+			}
+			// Newly in the claimant's retinue: news to them too (asset_news.go).
+			if err := recordAssetNews(ctx, tx.Q, asset.ID, newsArrived, nil, nil); err != nil {
+				return err
+			}
+			// Seizing the asset lets the claimant learn its secrets (the war.seized
+			// event below is bespoke, so grant + broadcast the visibility directly
+			// rather than through takeAssetEffect's asset.taken path).
+			grantSecretsOnTakeWrites(ctx, tx.Q, asset.ID, player.ID)
+			announceSecretGrant(tx.Manager, plan.GameID, asset.ID, player.ID)
+			if err := tx.Q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
+				ID: claim.ID, AssetID: &asset.ID,
+			}); err != nil {
+				return err
+			}
+			broadcastEvent(tx.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
+				WarID: war.ID, SurrenderedID: body.SurrenderedID,
+				ClaimantID: player.ID, AssetID: asset.ID,
+			})
+			return nil
 		}); err != nil {
-			respondInternalErr(w, r, "could not transfer asset", err)
+			respondInternalErr(w, r, "could not seize the asset", err)
 			return
 		}
-		// Seizing the asset lets the claimant learn its secrets (the war.seized
-		// event below is bespoke, so grant + broadcast the visibility directly
-		// rather than through takeAssetEffect's asset.taken path).
-		grantSecretsOnTake(ctx, deps.Q, deps.Manager, plan.GameID, asset.ID, player.ID)
-		if err := deps.Q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
-			ID: claim.ID, AssetID: &asset.ID,
-		}); err != nil {
-			respondInternalErr(w, r, "could not fulfill claim", err)
-			return
-		}
-
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
-			WarID: war.ID, SurrenderedID: body.SurrenderedID,
-			ClaimantID: player.ID, AssetID: asset.ID,
-		})
 		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
 			"%s seized %s from %s after their surrender.%s",
 			playerMark(player.ID, player.DisplayName), assetMark(asset.Name),

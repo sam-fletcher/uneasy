@@ -313,15 +313,44 @@ WHERE a.game_id = $1 AND (s.author_id = $2 OR sv.player_id IS NOT NULL)
 ORDER BY s.created_at ASC;
 
 -- name: AddSecretVisibility :exec
-INSERT INTO secret_visibility (secret_id, player_id)
-VALUES ($1, $2)
-ON CONFLICT DO NOTHING;
+-- Lets a player read one secret. A grant that lets them read it for the first
+-- time is also news to them (the blue dot, migration 069): the CTE records one
+-- asset_news row per visibility row it really inserted, never for a secret they
+-- wrote (they could always read it), and only from the Main Event on.
+WITH granted AS (
+  INSERT INTO secret_visibility (secret_id, player_id)
+  VALUES (sqlc.arg(secret_id)::BIGINT, sqlc.arg(player_id)::BIGINT)
+  ON CONFLICT DO NOTHING
+  RETURNING secret_id, player_id
+)
+INSERT INTO asset_news (game_id, asset_id, kind, secret_id, for_player_id)
+SELECT a.game_id, s.asset_id, 'secret_learned', s.id, gr.player_id
+FROM granted gr
+JOIN secrets s ON s.id = gr.secret_id
+JOIN assets a ON a.id = s.asset_id
+JOIN games g ON g.id = a.game_id
+WHERE s.author_id <> gr.player_id
+  AND g.phase IN ('main_event', 'shake_up');
 
 -- name: GrantSecretVisibilityForAsset :exec
 -- Give a player visibility on ALL secrets of an asset (used when taking/breaking).
-INSERT INTO secret_visibility (secret_id, player_id)
-SELECT id, $2 FROM secrets WHERE asset_id = $1
-ON CONFLICT DO NOTHING;
+-- Each secret they can read for the first time is news to them, as in
+-- AddSecretVisibility (whose CTE this repeats: a grant from any route lights the
+-- dot, so no route can forget to).
+WITH granted AS (
+  INSERT INTO secret_visibility (secret_id, player_id)
+  SELECT sec.id, sqlc.arg(player_id)::BIGINT FROM secrets sec WHERE sec.asset_id = sqlc.arg(asset_id)::BIGINT
+  ON CONFLICT DO NOTHING
+  RETURNING secret_id, player_id
+)
+INSERT INTO asset_news (game_id, asset_id, kind, secret_id, for_player_id)
+SELECT a.game_id, s.asset_id, 'secret_learned', s.id, gr.player_id
+FROM granted gr
+JOIN secrets s ON s.id = gr.secret_id
+JOIN assets a ON a.id = s.asset_id
+JOIN games g ON g.id = a.game_id
+WHERE s.author_id <> gr.player_id
+  AND g.phase IN ('main_event', 'shake_up');
 
 -- name: CountSecretsByAsset :one
 -- Total secrets on an asset (existence). Public to all players — only the

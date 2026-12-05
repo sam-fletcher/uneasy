@@ -15,6 +15,14 @@
                     about it from here. No number: the count is in the retinue.
                     The page passes none once the game has ended: nothing can be
                     broken after that, so the badge would point at nothing.
+      a blue dot    on ANY chip, in the same corner: an asset in that retinue
+                    changed since you last opened it (a note added or torn, a
+                    secret you can newly read, an asset new to it). Opening the
+                    retinue clears it; the cards inside keep their own dots
+                    ($lib/assetNews; owner, 2026-12-05). The two marks never sit
+                    on one door (Marks), so on your own chip the red badge wins:
+                    it is what you must act on, and the retinue it opens shows
+                    the blue on the cards that changed.
 
   The row spans the full width and never wraps: it scrolls sideways, with no
   scrollbar and a fade on whichever edge has more. At two and three columns
@@ -40,10 +48,13 @@
 		/** Player id → how many of their assets are needlessly at risk. Only
 		 *  whether it is above zero is drawn. */
 		atRiskByPlayer: Map<number, number>;
+		/** The players whose retinue holds an asset changed since the viewer last
+		 *  opened it ($lib/assetNews chipDots). */
+		newByPlayer?: ReadonlySet<number>;
 		onSelect: (playerID: number) => void;
 	}
 
-	const { players, currentPlayerID, waitingPlayerIDs, atRiskByPlayer, onSelect }: Props = $props();
+	const { players, currentPlayerID, waitingPlayerIDs, atRiskByPlayer, newByPlayer = new Set(), onSelect }: Props = $props();
 
 	// ── Sideways scroll, with a fade on the edge that is clipped ───────────
 	// A few px of tolerance absorbs sub-pixel rounding between scrollWidth and
@@ -89,12 +100,13 @@
 			{@const isMe = player.id === currentPlayerID}
 			{@const waiting = waitingPlayerIDs.has(player.id)}
 			{@const atRisk = isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0}
+			{@const isNew = !atRisk && newByPlayer.has(player.id)}
 			<button
 				type="button"
 				class="chip compact row-chip"
 				data-player-id={player.id}
 				title={player.display_name}
-				aria-label={`View ${player.display_name}'s retinue${isMe ? ' (you)' : ''}${waiting ? (isMe ? ' — your move' : ' — their move') : ''}${atRisk ? ' — some assets need marginalia' : ''}`}
+				aria-label={`View ${player.display_name}'s retinue${isMe ? ' (you)' : ''}${waiting ? (isMe ? ' — your move' : ' — their move') : ''}${atRisk ? ' — some assets need marginalia' : ''}${isNew ? ' — something new' : ''}`}
 				onclick={() => onSelect(player.id)}
 			>
 				<PlayerName {player} name={isMe ? 'You' : player.display_name} label fixed />
@@ -104,6 +116,8 @@
 				{#if atRisk}
 					<!-- The chip's aria-label says it in words. -->
 					<CornerMark tone="act" />
+				{:else if isNew}
+					<CornerMark tone="new" />
 				{/if}
 			</button>
 		{/each}

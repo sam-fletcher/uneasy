@@ -12,9 +12,20 @@ import (
 )
 
 const addSecretVisibility = `-- name: AddSecretVisibility :exec
-INSERT INTO secret_visibility (secret_id, player_id)
-VALUES ($1, $2)
-ON CONFLICT DO NOTHING
+WITH granted AS (
+  INSERT INTO secret_visibility (secret_id, player_id)
+  VALUES ($1::BIGINT, $2::BIGINT)
+  ON CONFLICT DO NOTHING
+  RETURNING secret_id, player_id
+)
+INSERT INTO asset_news (game_id, asset_id, kind, secret_id, for_player_id)
+SELECT a.game_id, s.asset_id, 'secret_learned', s.id, gr.player_id
+FROM granted gr
+JOIN secrets s ON s.id = gr.secret_id
+JOIN assets a ON a.id = s.asset_id
+JOIN games g ON g.id = a.game_id
+WHERE s.author_id <> gr.player_id
+  AND g.phase IN ('main_event', 'shake_up')
 `
 
 type AddSecretVisibilityParams struct {
@@ -22,6 +33,10 @@ type AddSecretVisibilityParams struct {
 	PlayerID int64 `db:"player_id" json:"player_id"`
 }
 
+// Lets a player read one secret. A grant that lets them read it for the first
+// time is also news to them (the blue dot, migration 069): the CTE records one
+// asset_news row per visibility row it really inserted, never for a secret they
+// wrote (they could always read it), and only from the Main Event on.
 func (q *Queries) AddSecretVisibility(ctx context.Context, arg AddSecretVisibilityParams) error {
 	_, err := q.db.Exec(ctx, addSecretVisibility, arg.SecretID, arg.PlayerID)
 	return err
@@ -419,19 +434,33 @@ func (q *Queries) GetMarginaliaByID(ctx context.Context, id int64) (Marginalium,
 }
 
 const grantSecretVisibilityForAsset = `-- name: GrantSecretVisibilityForAsset :exec
-INSERT INTO secret_visibility (secret_id, player_id)
-SELECT id, $2 FROM secrets WHERE asset_id = $1
-ON CONFLICT DO NOTHING
+WITH granted AS (
+  INSERT INTO secret_visibility (secret_id, player_id)
+  SELECT sec.id, $1::BIGINT FROM secrets sec WHERE sec.asset_id = $2::BIGINT
+  ON CONFLICT DO NOTHING
+  RETURNING secret_id, player_id
+)
+INSERT INTO asset_news (game_id, asset_id, kind, secret_id, for_player_id)
+SELECT a.game_id, s.asset_id, 'secret_learned', s.id, gr.player_id
+FROM granted gr
+JOIN secrets s ON s.id = gr.secret_id
+JOIN assets a ON a.id = s.asset_id
+JOIN games g ON g.id = a.game_id
+WHERE s.author_id <> gr.player_id
+  AND g.phase IN ('main_event', 'shake_up')
 `
 
 type GrantSecretVisibilityForAssetParams struct {
-	AssetID  int64 `db:"asset_id" json:"asset_id"`
 	PlayerID int64 `db:"player_id" json:"player_id"`
+	AssetID  int64 `db:"asset_id" json:"asset_id"`
 }
 
 // Give a player visibility on ALL secrets of an asset (used when taking/breaking).
+// Each secret they can read for the first time is news to them, as in
+// AddSecretVisibility (whose CTE this repeats: a grant from any route lights the
+// dot, so no route can forget to).
 func (q *Queries) GrantSecretVisibilityForAsset(ctx context.Context, arg GrantSecretVisibilityForAssetParams) error {
-	_, err := q.db.Exec(ctx, grantSecretVisibilityForAsset, arg.AssetID, arg.PlayerID)
+	_, err := q.db.Exec(ctx, grantSecretVisibilityForAsset, arg.PlayerID, arg.AssetID)
 	return err
 }
 

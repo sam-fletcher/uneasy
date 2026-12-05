@@ -35,6 +35,15 @@
 	In the dice roll's leverage mode the locked chip says "leveraged" in the left
 	slot, so the die is dropped from the right-hand cluster there.
 
+	THE BLUE "NEW" DOT (owner, 2026-12-05; $lib/assetNews), opt-in and passed by
+	the retinue only: a card in a picker (scene setup, a roll, a plan's pick) never
+	wears it, since pickers are for choosing and dots there would light Play up
+	constantly. On the shut row it sits on the mark that changed, as a small corner
+	dot (`newMarks`): the type glyph for an asset new to the retinue, the open eye
+	for a secret newly the viewer's to read, the note count for a note added or
+	torn. In the open card each new note line wears the inline dot at its END, at
+	the right of its first line (`newNoteIDs`), as every inline new dot does.
+
 	THE OPEN CARD in the pickers is the marginalia list. In the retinue the same
 	card is handed snippets (`lead`, `noteEditor`, `afterNotes`, `secrets`, `foot`,
 	`nameEditor`) so a player's own asset can be edited in place, with its notes,
@@ -59,6 +68,8 @@
 	import './shared/cardLines.css';
 	import { untrack, type Snippet } from 'svelte';
 	import type { Asset, Marginalium } from '$lib/api';
+	import type { CardMarks } from '$lib/assetNews';
+	import NewDot from './shared/NewDot.svelte';
 	import { isBlankAsset, isNeedlesslyAtRisk } from '$lib/assetRisk';
 	import { seatForColor } from '$lib/playerColor';
 	import { hiddenCount } from '$lib/secretCounts';
@@ -206,6 +217,13 @@
 		 * card is held open with its counters gone.
 		 */
 		nameEditor?: Snippet;
+		/**
+		 * The marks on the shut row that wear the blue "new" dot ($lib/assetNews
+		 * cardMarks). The retinue only: leave it off in every picker.
+		 */
+		newMarks?: CardMarks | null;
+		/** The note lines that wear the dot at their end, on this opening only. */
+		newNoteIDs?: ReadonlySet<number>;
 	}
 
 	let {
@@ -243,6 +261,8 @@
 		secrets,
 		foot,
 		nameEditor,
+		newMarks = null,
+		newNoteIDs,
 	}: Props = $props();
 
 	// Committed dice are locked; drafted/committed both render filled.
@@ -328,11 +348,21 @@
 <!-- The owner's shape and the type glyph, in front of the name. The shape says
      whose it is (decoration to a screen reader: the name or the "Owned by" line
      is nearby); the glyph says what it is, and is labelled, since no word does. -->
+<!-- A new line's dot, at its end: the right of its FIRST line, however the words
+     wrap. It is the last item in the line's own row, which is as tall as the
+     words, so sitting at that row's top puts it on the first line. -->
+{#snippet lineNew(m: Marginalium)}
+	<span class="line-new"><NewDot label={m.is_torn ? 'newly torn' : 'new note'} /></span>
+{/snippet}
+
 {#snippet leadMarks()}
 	{#if ownerSeat != null}
 		<span class="lead-mark"><PlayerShape seat={ownerSeat} color={ownerColor} /></span>
 	{/if}
-	<span class="lead-mark type-glyph"><AssetTypeIcon type={asset.asset_type} /></span>
+	<span class="lead-mark type-glyph">
+		<AssetTypeIcon type={asset.asset_type} />
+		{#if newMarks?.type}<NewDot corner small label="new to this retinue" />{/if}
+	</span>
 {/snippet}
 
 <div
@@ -459,6 +489,7 @@
 						<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
 						<circle cx="12" cy="12" r="3" />
 					</svg><span class="sec-num">{knownSecrets}</span>
+					{#if newMarks?.secrets}<NewDot corner small label="a secret newly yours to read" />{/if}
 				</span>
 			{/if}
 			{#if showSecrets && hiddenSecrets > 0}
@@ -479,6 +510,7 @@
 				title={atRisk ? 'Too few notes — one break could destroy this asset' : `${liveMarginalia.length} intact ${liveMarginalia.length === 1 ? 'note' : 'notes'}`}
 			>
 				<span class="note-mark"><LogMark family="marginalia" /></span>{liveMarginalia.length}
+				{#if newMarks?.notes}<NewDot corner small label="a note added or torn" />{/if}
 			</span>
 			{#if !marginaliaSelectable}
 				<!-- A caret: tapping the header expands the card in place. -->
@@ -570,6 +602,7 @@
 											{@const crown = succession?.crown(m.id)}
 											{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
 										{/if}
+										{#if newNoteIDs?.has(m.id)}{@render lineNew(m)}{/if}
 									</button>
 								{:else}
 									<!-- Text + crown share a centred line so the glyph sits on the
@@ -582,6 +615,7 @@
 												<CrownGlyph mark={crown} size={14} />
 											{/if}
 										{/if}
+										{#if newNoteIDs?.has(m.id)}{@render lineNew(m)}{/if}
 									</span>
 								{/if}
 							</li>
@@ -736,6 +770,25 @@
 		height: 1.3em;
 	}
 	.type-glyph { color: var(--color-text-secondary); }
+
+	/* The blue "new" dot on a mark (newMarks): a small corner dot ringed in the
+	   card's own surface, so it reads as pinned to the mark. The marks it can sit
+	   on hold it in place. */
+	.card { --corner-ring: var(--color-surface); }
+	.type-glyph,
+	.sec-badge.known,
+	.count { position: relative; }
+
+	/* A new line's dot (lineNew): pushed to the line's right end, on its first
+	   line. The box is one line of the words tall, and the dot sits in its middle. */
+	.line-new {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		flex: none;
+		height: 1.4em;
+		margin-left: auto;
+	}
 
 	.name-text {
 		min-width: 0;

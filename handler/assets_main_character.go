@@ -43,6 +43,11 @@ func tearOldMainCharacterMarginalia(
 	if torn == 0 {
 		return destroyIfEveryNoteTorn(w, r, q, manager, oldMC)
 	}
+	// The swap's tear is news to everyone but the player who swapped (asset_news.go).
+	if err := recordAssetNews(ctx, q, oldMC.ID, newsNoteTorn, &target.ID, &player.ID); err != nil {
+		respondInternalErr(w, r, "could not tear marginalia", err)
+		return false
+	}
 	if h, ok := manager.Get(oldMC.GameID); ok {
 		h.BroadcastEvent(model.EventMarginaliaTorn, model.MarginaliaTornPayload{
 			AssetID:  oldMC.ID,
