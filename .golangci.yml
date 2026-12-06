@@ -237,7 +237,7 @@ linters:
       # Default: [ switch ]
       check:
         - switch
-        - map
+        - mapliteral
 
     exhaustruct:
       # List of regular expressions to match type names that should be excluded from processing.
@@ -357,12 +357,6 @@ linters:
       # Default: []
       disable:
         - fieldalignment # too strict
-      # Settings per analyzer.
-      settings:
-        # shadow:
-        #   # Whether to be strict about shadowing; can be noisy.
-        #   # Default: false
-        #   strict: true
 
     inamedparam:
       # Skips check for interface methods with only a single parameter.
@@ -425,7 +419,6 @@ linters:
     revive:
       # Disable specific rules that are too noisy.
       # Default: []
-      disable-all-rules: false
       rules:
         - name: exported
           disabled: true  # Disable exported comment requirements

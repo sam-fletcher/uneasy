@@ -24,7 +24,7 @@ COPY --from=frontend-builder /app/frontend/build ./cmd/server/frontend_dist
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -trimpath -o server ./cmd/server
 
 # ── Stage 3: Minimal runtime image ───────────────────────────────────────────
-FROM alpine:3.19
+FROM alpine:3.24
 RUN apk --no-cache add ca-certificates tzdata
 WORKDIR /app
 COPY --from=go-builder /app/server ./server

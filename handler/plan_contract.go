@@ -357,7 +357,7 @@ type ValidationContext struct {
 
 // registry maps plan types to their handlers.
 // Populated by init() functions in each plan_*.go file.
-var registry = map[model.PlanType]PlanHandler{}
+var registry = make(map[model.PlanType]PlanHandler)
 
 // RegisterPlan adds a handler to the registry. Called from init() in each
 // plan_*.go file.

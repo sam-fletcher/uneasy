@@ -20,7 +20,7 @@ make lint-install
 
 # Install Air (Go hot-reload). Only needed to run the server outside
 # Docker — `docker compose up` installs Air inside the container.
-go install github.com/air-verse/air@latest
+go install github.com/air-verse/air@v1.67.4
 
 # Download Go dependencies
 go mod download
@@ -291,7 +291,7 @@ The `db/queries/*.sql` files define queries that `sqlc` compiles to typed Go.
 
 ```bash
 # Install sqlc
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 make sqlc      # regenerates db/gen/ from queries + migrations
 ```

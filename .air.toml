@@ -1,6 +1,6 @@
 # Air — Go hot-reload for development.
 # Docs: https://github.com/air-verse/air
-# Install: go install github.com/air-verse/air@latest
+# Install: go install github.com/air-verse/air@v1.67.4
 
 root = "."
 tmp_dir = ".air_tmp"

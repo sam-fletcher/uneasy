@@ -85,7 +85,7 @@ func WithCurrentRow(row int16) Option {
 func WithRankings(cat model.RankingCategory, orderByIdx []int) Option {
 	return func(c *seedConfig) {
 		if c.rankings == nil {
-			c.rankings = map[model.RankingCategory][]int{}
+			c.rankings = make(map[model.RankingCategory][]int)
 		}
 		c.rankings[cat] = orderByIdx
 	}
