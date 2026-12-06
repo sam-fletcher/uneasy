@@ -25,16 +25,20 @@ import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
+  // as and label start empty rather than null so they type as plain strings;
+  // both are checked with `!`, which treats '' the same.
+  /** @type {{ base: string, width: number, height: number, out: string, wait: number, label: string, game: string | null, as: string, textOnly: boolean, path: string | null, clicks: string[] }} */
   const out = {
     base: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     width: 375,
     height: 812,
     out: 'shots',
     wait: 1200,
-    label: null,
+    label: '',
     game: null,
-    as: null,
+    as: '',
     textOnly: false,
     path: null,
     clicks: [],
@@ -76,7 +80,9 @@ const context = await browser.newContext({
   hasTouch: opts.width < 768,
 });
 
+/** @type {string[]} */
 const consoleErrors = [];
+/** @type {string[]} */
 const pageErrors = [];
 
 try {

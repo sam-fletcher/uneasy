@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// $app/environment is SvelteKit runtime, stubbed here so the build id is known.
+// $app/env is SvelteKit runtime, stubbed here so the build id is known.
 // The vitest env is `node`, so there is no window: `location` is stubbed per test.
-vi.mock('$app/environment', () => ({ version: 'build-42' }));
+vi.mock('$app/env', () => ({ version: 'build-42' }));
 
 import { RENDER_CRASH_LIMITS, reportRenderCrash } from './renderCrash';
 

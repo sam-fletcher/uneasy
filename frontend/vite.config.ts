@@ -1,8 +1,22 @@
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [
+		sveltekit({
+			// adapter-static outputs a directory of HTML/JS/CSS that the Go binary
+			// can serve as static files (or embed). The fallback index.html enables
+			// SPA-style client-side routing — all unknown paths return index.html
+			// and the client-side router takes over.
+			adapter: adapter({
+				fallback: 'index.html'
+			}),
+			// Kit 3 dropped the built-in $lib alias. Kept here so no import has to
+			// change in this PR; next/deps-lib-subpath-imports.md replaces it.
+			alias: { $lib: 'src/lib' }
+		})
+	],
 	test: {
 		// Pure-TS unit tests co-located under src/ ($lib plus route folders).
 		// The Playwright suite lives under tests/e2e/ (outside src/) and is

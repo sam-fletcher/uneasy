@@ -1,7 +1,7 @@
 // renderCrash.ts — files a render crash that a <svelte:boundary> caught with the
 // server (POST /api/render-crashes, handler/render_crash.go), so the owner can
 // read it. boundaryError.ts only logs locally; the boundary's onerror calls
-// both. This module imports $app/environment for the build id, which the
+// both. This module imports $app/env for the build id, which the
 // Playwright suite can't load, so it can't sit in boundaryError.ts.
 //
 // Only a throw during rendering reaches here: that is all a boundary catches.
@@ -9,7 +9,7 @@
 // A failure of this report is swallowed, never logged and never re-reported,
 // so a crash in the reporter can't turn into another crash.
 
-import { version } from '$app/environment';
+import { version } from '$app/env';
 import { submitRenderCrash } from './api/support';
 
 // Field caps. These mirror handler/render_crash.go. The server refuses an
