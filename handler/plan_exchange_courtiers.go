@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -430,7 +429,7 @@ func applyExchangeCourtiersMar(
 // to be surrendered), so with one note or none the line says it can only be
 // surrendered, rather than offering what the server will refuse. And a Make
 // Demands perform-steps winner decides in the preparer's place, so the line names
-// them, in the form the break and surrender lines already use.
+// them, in the shared "at bob's demand" wording (demand_log.go).
 func ecRiposteChoiceLine(
 	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, ec *gamepkg.ExchangeCourtiersResolutionData,
 ) string {
@@ -451,9 +450,9 @@ func ecRiposteChoiceLine(
 			target, peer)
 	}
 	if winner := performStepsWinner(ctx, deps.Q, plan); winner != 0 && winner != plan.PreparerID {
-		return fmt.Sprintf("%s chose a riposte — %s, the Make Demands winner, may break %s's %s before %s takes it.",
-			target, playerDisplayName(ctx, deps.Q, winner), playerDisplayName(ctx, deps.Q, plan.PreparerID),
-			strings.TrimPrefix(peer, "the "), target)
+		return fmt.Sprintf("%s chose a riposte — %s%s may break %s before %s takes it.",
+			target, demandClause(ctx, deps.Q, winner), playerDisplayName(ctx, deps.Q, plan.PreparerID),
+			peer, target)
 	}
 	return fmt.Sprintf("%s chose a riposte — %s may break %s before %s takes it.",
 		target, playerDisplayName(ctx, deps.Q, plan.PreparerID), peer, target)
@@ -877,7 +876,7 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// Skip: the preparer surrenders the requested peer intact.
 		if body.Action == "skip" {
-			ecRiposteSurrender(ctx, w, r, deps, plan, &resData, player.ID, requestedID)
+			ecRiposteSurrender(ctx, w, r, deps, plan, &resData, requestedID)
 			return
 		}
 
@@ -931,7 +930,7 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			deps,
 			plan,
 			breakSeverity(asset.OwnerID, player.ID),
-			ecRiposteBreakLine(ctx, deps, plan, player.ID, asset.Name)+
+			ecRiposteBreakLine(ctx, deps, plan, asset.Name)+
 				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed),
 		)
 		if err := ecGivePeerToTarget(ctx, deps, plan, requestedID); err != nil {
@@ -960,26 +959,18 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
-// ecRiposteBreakLine words a riposte break: the preparer damaging their own peer,
-// or the Make Demands winner doing it to the preparer's peer in their place.
-func ecRiposteBreakLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, actorID int64, assetName string) string {
-	if actorID == plan.PreparerID {
-		return fmt.Sprintf("%s damaged their own %s before surrendering it.",
-			playerDisplayName(ctx, deps.Q, actorID), assetMark(assetName))
-	}
-	return fmt.Sprintf("%s, the Make Demands winner, damaged %s's %s before it was surrendered.",
-		playerDisplayName(ctx, deps.Q, actorID), playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(assetName))
+// ecRiposteBreakLine words a riposte break: the preparer's character damaging their
+// own peer, behind "At bob's demand, " when a Make Demands winner did it in their place.
+func ecRiposteBreakLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, assetName string) string {
+	return fmt.Sprintf("%s damaged their own %s before surrendering it.",
+		demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(assetName))
 }
 
-// ecRiposteSurrenderLine words a riposte surrender: who decided to hand the peer
-// over intact, the preparer or the Make Demands winner standing in for them.
-func ecRiposteSurrenderLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, actorID, assetID int64) string {
-	name := assetDisplayName(ctx, deps.Q, assetID)
-	if actorID == plan.PreparerID {
-		return fmt.Sprintf("%s surrendered their %s intact.", playerDisplayName(ctx, deps.Q, actorID), name)
-	}
-	return fmt.Sprintf("%s, the Make Demands winner, surrendered %s's %s intact.",
-		playerDisplayName(ctx, deps.Q, actorID), playerDisplayName(ctx, deps.Q, plan.PreparerID), name)
+// ecRiposteSurrenderLine words a riposte surrender: the preparer's character handing
+// the peer over intact, behind "At bob's demand, " when a Make Demands winner decided it.
+func ecRiposteSurrenderLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, assetID int64) string {
+	return fmt.Sprintf("%s surrendered their %s intact.",
+		demandActor(ctx, deps.Q, plan, plan.PreparerID), assetDisplayName(ctx, deps.Q, assetID))
 }
 
 // ecRiposteSurrender handles the riposte "skip" sub-action: the preparer
@@ -987,13 +978,13 @@ func ecRiposteSurrenderLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Pla
 // lands the plan on ECPhaseDone, so it auto-completes.
 func ecRiposteSurrender(
 	ctx context.Context, w http.ResponseWriter, r *http.Request,
-	deps *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, actorID, requestedID int64,
+	deps *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, requestedID int64,
 ) {
 	if err := ecGivePeerToTarget(ctx, deps, plan, requestedID); err != nil {
 		respondInternalErr(w, r, "could not surrender peer", err)
 		return
 	}
-	ecLog(ctx, deps, plan, model.SeverityDefault, ecRiposteSurrenderLine(ctx, deps, plan, actorID, requestedID))
+	ecLog(ctx, deps, plan, model.SeverityDefault, ecRiposteSurrenderLine(ctx, deps, plan, requestedID))
 	ec := resData.EnsureExchangeCourtiers()
 	ec.RiposteBreakResolved = true
 	ec.Phase = gamepkg.ECPhaseDone

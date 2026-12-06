@@ -115,7 +115,7 @@ func hfSettleHostMar(
 	state.HostMarInsists = append(state.HostMarInsists, marOption)
 	hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 		"%s chose %s in answer to %s's insistence.",
-		playerDisplayName(ctx, deps.Q, plan.PreparerID), hfChosenMarPhrase(marOption),
+		demandActor(ctx, deps.Q, plan, plan.PreparerID), hfChosenMarPhrase(marOption),
 		playerDisplayName(ctx, deps.Q, insisterID)))
 }
 
@@ -508,7 +508,7 @@ func hfOpenChallengeInTx(
 	}
 	hfLog(ctx, tx.deps, tx.plan, model.SeverityImportant, fmt.Sprintf(
 		"%s threw down a challenge across the hall, calling out %s to a duel.",
-		playerDisplayName(ctx, tx.deps.Q, challengerID),
+		demandActor(ctx, tx.deps.Q, tx.plan, challengerID),
 		playerDisplayName(ctx, tx.deps.Q, targetID)))
 	return &hfChallengeOpened{
 		challengerID: challengerID, targetID: targetID, mustAccept: state.HasAcceptDuels(targetID),

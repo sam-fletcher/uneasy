@@ -511,7 +511,7 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 				plan.GameID,
 				arriving,
 				recipient,
-				arriving.CreatorID,
+				miCreditedBreaker(ctx, tx.Q, plan, arriving.CreatorID, player.ID),
 			)
 			if mErr != nil {
 				return mErr
@@ -931,7 +931,15 @@ func applyMIBrokenJourney(
 	arriving := req.draft
 	arriving.Marginalia = req.text
 
-	a, written, mErr := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, recipient, arriving.CreatorID)
+	a, written, mErr := materializeDraftPeer(
+		ctx,
+		q,
+		manager,
+		plan.GameID,
+		arriving,
+		recipient,
+		miCreditedBreaker(ctx, q, plan, arriving.CreatorID, req.actorID),
+	)
 	if mErr != nil {
 		return mErr
 	}
@@ -946,7 +954,11 @@ func applyMIBrokenJourney(
 	if nErr := recordAssetNews(ctx, q, a.ID, newsNoteAdded, &m.ID, &req.actorID); nErr != nil {
 		return nErr
 	}
-	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, ownBreak(req.actorID))
+	// The journey's tear is the preparer's character's when a perform-steps winner brought
+	// the peer in for them (the "created" line above says so too): torn_by is the
+	// preparer, and the winner is who chose it.
+	by := breakerFor(ctx, q, plan, req.actorID)
+	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, by)
 	if bErr != nil {
 		return bErr
 	}
@@ -957,7 +969,7 @@ func applyMIBrokenJourney(
 	outcome.Done = true
 	planCopy := *plan
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceBreak(ctx, deps.Q, deps.Manager, &a, &m, ownBreak(req.actorID), destroyed)
+		announceBreak(ctx, deps.Q, deps.Manager, &a, &m, by, destroyed)
 		// The newcomer lands in the recipient's retinue, and the actor may be a Make
 		// Demands winner rather than the owner, so the severity follows who owns it.
 		miLog(ctx, deps, &planCopy, breakSeverity(recipient, req.actorID),
@@ -1119,7 +1131,7 @@ func miMarginaliaInTx(
 
 	arriving := *draft
 	arriving.Marginalia = text
-	asset, _, err := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, owner, authorID)
+	asset, _, err := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, owner, ownBreak(authorID))
 	if err != nil {
 		return miMarginaliaResult{}, fmt.Errorf("could not write marginalia: %w", err)
 	}
@@ -1130,4 +1142,17 @@ func miMarginaliaInTx(
 		return miMarginaliaResult{}, fmt.Errorf("could not save the arrival: %w", err)
 	}
 	return miMarginaliaResult{asset: asset, owner: owner, draft: *draft}, nil
+}
+
+// miCreditedBreaker is who an arriving peer's "created" line credits and who made
+// them arrive. The credit stays with the draft's creator, but when that is the
+// preparer and a Make Demands winner performed the arrival in their place, the line
+// reads "At bob's demand, alice created …" (demand_log.go). A peer another player
+// writes into being is that player's own act, so no prefix.
+func miCreditedBreaker(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, creatorID, actorID int64) breaker {
+	if creatorID == plan.PreparerID {
+		by := breakerFor(ctx, q, plan, actorID)
+		return breaker{Player: creatorID, ChosenBy: by.ChosenBy}
+	}
+	return ownBreak(creatorID)
 }

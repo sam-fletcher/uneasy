@@ -296,9 +296,10 @@ func TestLog_ExchangeCourtiers_RiposteChoiceIsAnnounced(t *testing.T) {
 		notes(t, h, requested, 2)
 		code, body := ecMakeChoice(t, h, targetIdx, plan.ID, []string{"riposte"})
 		require.Equalf(t, http.StatusOK, code, "riposte: %v", body)
-		line := logWith(t, h, h.mark(targetIdx), "chose a riposte", h.mark(winnerIdx),
-			"the Make Demands winner, may break", h.mark(preparerIdx)+"'s requested peer")
-		assert.NotContains(t, line, h.mark(preparerIdx)+" may break", "the preparer is locked out of it")
+		line := logWith(t, h, h.mark(targetIdx), "chose a riposte",
+			"at "+h.mark(winnerIdx)+"'s demand, "+h.mark(preparerIdx)+" may break the requested peer")
+		assert.NotContains(t, line, "— "+h.mark(preparerIdx)+" may break",
+			"the preparer is locked out of it: their character breaks it only at the demander's demand")
 	})
 
 	t.Run("a stand-in is told nothing to break either, when the peer can't take it", func(t *testing.T) {

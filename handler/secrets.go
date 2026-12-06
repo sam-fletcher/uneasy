@@ -24,6 +24,14 @@ import (
 type secretNotice struct {
 	Row    *int16 // logRow(game), or the plan's row
 	PlanID *int64 // anchors the line to a plan when one caused the secret
+	// By words the log line when a Make Demands winner wrote the secret for the
+	// preparer: By.Player is the character who "wrote" it, By.ChosenBy the typist
+	// ("At bob's demand, alice wrote a secret on X"; demand_log.go). The zero value
+	// means the author wrote it as themselves. It words the line only: the secret
+	// row, the event's author_id and the system data all carry the typist, which is
+	// the stored author (a stand-in's secret is theirs, and the preparer is granted
+	// it: owner, 2026-12-06).
+	By breaker
 }
 
 // createSecret stores a secret and nothing else. It exists for callers that
@@ -43,7 +51,8 @@ func createSecret(
 }
 
 // announceSecret broadcasts secret.created (asset and author ids, no text) and
-// posts the log line.
+// posts the log line. authorID is the secret's stored author, never the seat or the
+// character it was written for: the event says what the secret row says.
 func announceSecret(
 	ctx context.Context,
 	q *dbgen.Queries,

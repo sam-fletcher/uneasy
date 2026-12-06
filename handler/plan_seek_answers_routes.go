@@ -212,7 +212,8 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// Break = tear one marginalia (auto-destroy if it was the last), or
 		// destroy a blank resource outright — the canonical effect, shared with
 		// every other plan.
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, breakerFor(ctx, deps.Q, plan, player.ID))
+		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break resource", err)
 			return
@@ -230,8 +231,8 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		saLog(ctx, deps, plan, breakSeverity(asset.OwnerID, player.ID), fmt.Sprintf("%s %s %s.%s",
-			playerDisplayName(ctx, deps.Q, player.ID), breakVerb(destroyed), assetMark(asset.Name),
+		saLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy), fmt.Sprintf("%s %s %s.%s",
+			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
 
 		// marginalia_id echoes 0 for a blank resource — nothing was torn.
@@ -314,7 +315,8 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		learner := breakerFor(ctx, deps.Q, plan, player.ID).Player
+		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		learner := by.Player
 		if err := deps.Q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 			AssetID:  body.AssetID,
 			PlayerID: learner,
@@ -334,7 +336,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		// every other make-list step logs, and this one previously didn't. The
 		// existence of an asset's secrets is public; only their text stays gated.
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s learned the secrets of %s.",
-			playerDisplayName(ctx, deps.Q, player.ID), assetMark(asset.Name)))
+			breakerActor(ctx, deps.Q, by), assetMark(asset.Name)))
 
 		broadcastEvent(deps.Manager, plan.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 			AssetID:  body.AssetID,
@@ -369,7 +371,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"step": "break_resource" | "reveal_secret" | "mar_penalty"}
 func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
+		plan, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -440,7 +442,7 @@ func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s had no eligible %s — %d %s forfeited.",
-			playerDisplayName(ctx, deps.Q, player.ID), noun, remaining, picks))
+			demandActor(ctx, deps.Q, plan, plan.PreparerID), noun, remaining, picks))
 
 		// The forfeit advances the preparer's sub-flow (a done-counter jumps), which
 		// lives in resolution_data. Nudge non-actors to refetch the plan, since
@@ -531,7 +533,7 @@ func saEligibleRevealTargetCount(ctx context.Context, deps *PlanDeps, plan *dbge
 // Request body: {"text": "..."}
 func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
+		plan, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -560,7 +562,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		saLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s declared a truth: %s", playerDisplayName(ctx, deps.Q, player.ID), curlyQuote(text)))
+			fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(text)))
 
 		sa.DeclareTruthDone++
 		sa.DeclaredTruths = append(sa.DeclaredTruths, text)
@@ -583,7 +585,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"target_id": N, "question": "..."}
 func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, _, ok := saRequireActorResolving(w, r, deps.Q)
+		plan, ok := saRequireActorResolving(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -763,7 +765,7 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
-			playerDisplayName(ctx, deps.Q, plan.PreparerID), playerDisplayName(ctx, deps.Q, player.ID),
+			demandActor(ctx, deps.Q, plan, plan.PreparerID), playerDisplayName(ctx, deps.Q, player.ID),
 			curlyQuote(q.Question), curlyQuote(answer)))
 
 		sa.AnsweredQuestions = append(sa.AnsweredQuestions, gamepkg.SeekAnswersAnsweredQuestion{
@@ -834,15 +836,15 @@ func saRequirePreparerResolving(
 // via saRequirePreparerResolving.
 func saRequireActorResolving(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
-) (*dbgen.Plan, *dbgen.Player, bool) {
+) (*dbgen.Plan, bool) {
 	plan, player, ok := saRequireResolving(w, r, q)
 	if !ok {
-		return nil, nil, false
+		return nil, false
 	}
 	if !requireResolutionActor(w, r.Context(), q, plan, player.ID) {
-		return nil, nil, false
+		return nil, false
 	}
-	return plan, player, true
+	return plan, true
 }
 
 // saRefuseWhileQuestionOut answers 409 and reports true while a question is out.
@@ -872,13 +874,13 @@ func saRequireActorIdleOrRefuse(
 // for the make-list routes that must wait while a question is out.
 func saRequireActorIdle(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
-) (*dbgen.Plan, *dbgen.Player, bool) {
-	plan, player, ok := saRequireActorResolving(w, r, q)
+) (*dbgen.Plan, bool) {
+	plan, ok := saRequireActorResolving(w, r, q)
 	if !ok {
-		return nil, nil, false
+		return nil, false
 	}
 	if saRefuseWhileQuestionOut(w, plan) {
-		return nil, nil, false
+		return nil, false
 	}
-	return plan, player, true
+	return plan, true
 }

@@ -555,7 +555,7 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// same helper as the mar path.
 		// The make path is the preparer's own steps, so a perform-steps winner who
 		// drives them breaks as the preparer's character (breakerFor).
-		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, player.ID, breakerFor(ctx, deps.Q, plan, player.ID),
+		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, breakerFor(ctx, deps.Q, plan, player.ID),
 			marEffectInput{choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -737,7 +737,7 @@ func chMarChoiceInTx(
 	// Apply the mechanical effect (break_artifact / invoke_another mutate
 	// state and DB; echo_present / total_control are narrative).
 	// A mar choice is made in each player's own role, never as a stand-in.
-	effect, err := chApplyMarEffect(ctx, q, &plan, ch, playerID, ownBreak(playerID), in)
+	effect, err := chApplyMarEffect(ctx, q, &plan, ch, ownBreak(playerID), in)
 	if err != nil {
 		return chMarChoiceResult{}, err
 	}
@@ -789,7 +789,6 @@ type marEffectInput struct {
 // the action-log line, which run once the writes have committed.
 type marEffect struct {
 	choice     string
-	playerID   int64 // who chose it: the log line names them
 	by         breaker
 	artifact   dbgen.Asset        // break_artifact / invoke_another: the artifact
 	marginalia *dbgen.Marginalium // break_artifact: the one torn
@@ -805,11 +804,10 @@ func chApplyMarEffect(
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	ch *ChronicleHistoriesResolutionData,
-	playerID int64,
 	by breaker,
 	in marEffectInput,
 ) (marEffect, error) {
-	eff := marEffect{choice: in.choice, playerID: playerID, by: by}
+	eff := marEffect{choice: in.choice, by: by}
 	switch in.choice {
 	case chChoiceBreakArtifact:
 		if in.assetID == nil || in.marginaliaID == nil {
@@ -869,12 +867,15 @@ func (e marEffect) announce(ctx context.Context, deps *PlanDeps) {
 // logLine is the action-log body and severity for the effect. Call it after the
 // writes have committed: it reads the board as the effect left it.
 func (e marEffect) logLine(ctx context.Context, q *dbgen.Queries) (string, int32) {
-	who := playerDisplayName(ctx, q, e.playerID)
+	// A make step a Make Demands winner drives reads "At bob's demand, alice …": the
+	// preparer's character acts. A mar pick is every player's own (ownBreak), so it
+	// never carries the prefix.
+	who := breakerActor(ctx, q, e.by)
 	switch e.choice {
 	case chChoiceBreakArtifact:
 		return fmt.Sprintf("%s %s %s. %s", who, breakVerb(e.destroyed), assetMark(e.artifact.Name),
 				brokenAssetDetail(ctx, q, e.artifact.OwnerID, e.marginalia, e.destroyed)),
-			breakSeverity(e.artifact.OwnerID, e.playerID)
+			breakSeverity(e.artifact.OwnerID, e.by.ChosenBy)
 	case chChoiceInvokeAnother:
 		return fmt.Sprintf("%s invoked %s.", who, assetMark(e.artifact.Name)), model.SeverityDefault
 	default:

@@ -487,10 +487,18 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 
 		broadcastEvent(deps.Manager, plan.GameID, model.EventAssetCreated,
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia}})
-		postPlanNarration(ctx, deps, plan, player.ID, "The changes society undergoes: "+narration)
+		// What the preparer says stays their post. A perform-steps winner's words are the
+		// preparer's character's at the demander's demand, so they are a log line, with the
+		// text in curly quotes exactly as typed (a player post would carry the winner's byline).
+		if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+			spLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s described the changes society undergoes: %s",
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(narration)))
+		} else {
+			postPlanNarration(ctx, deps, plan, player.ID, "The changes society undergoes: "+narration)
+		}
 		spLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(asset.Name), curlyQuote(margText)))
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.Name), curlyQuote(margText)))
 		// make-choice's panel watches for the artifact to appear; nudge non-actors.
 		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
@@ -777,7 +785,7 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 
 		spLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s lost the peer %s to %s.",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(asset.Name),
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.Name),
 				playerDisplayName(ctx, deps.Q, body.ToPlayerID)))
 
 		respond(w, http.StatusOK, map[string]any{
@@ -874,7 +882,8 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, breakerFor(ctx, deps.Q, plan, player.ID))
+		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break asset", err)
 			return
@@ -886,9 +895,9 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		spLog(ctx, deps, plan, breakSeverity(asset.OwnerID, player.ID),
+		spLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy),
 			fmt.Sprintf("%s broke their own %s amid the backlash.%s",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID), assetMark(asset.Name),
+				breakerActor(ctx, deps.Q, by), assetMark(asset.Name),
 				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
 
 		var tornMargID *int64
@@ -991,7 +1000,7 @@ func spForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// trips goconst package-wide.
 		spLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s had no eligible %s — %d forfeited.",
-			playerDisplayName(ctx, deps.Q, plan.PreparerID), noun, remaining))
+			demandActor(ctx, deps.Q, plan, plan.PreparerID), noun, remaining))
 
 		// The forfeit advances a done-counter inside resolution_data; nudge
 		// non-actors to refetch the plan, since broadcastRowState alone won't

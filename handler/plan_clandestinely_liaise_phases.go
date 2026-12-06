@@ -64,9 +64,8 @@ func clAdvanceLiaiseHandler(deps *PlanDeps) http.HandlerFunc {
 		// doing it for them is worth a line, so the table can see who moved the meeting on.
 		if standIn := clStandInAdvancer(ctx, deps.Q, plan); standIn != 0 {
 			clLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s, the Make Demands winner, moved %s's liaison on to %s.",
-				playerDisplayName(ctx, deps.Q, standIn), playerDisplayName(ctx, deps.Q, plan.PreparerID),
-				liaisePhaseLabel(nextPhase)))
+				"%s moved the liaison on to %s.",
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), liaisePhaseLabel(nextPhase)))
 		}
 
 		// The new phase changes who the table is waiting on (e.g.
@@ -284,11 +283,17 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// The secret's text is in no announcement: asset and author ids only. The
-		// announcement names the SEAT, not the stand-in who typed it: how the log
-		// words a stand-in's act is the "At whose demand" item's, not this one's.
-		announceSecret(ctx, deps.Q, deps.Manager, res.asset, res.seat,
-			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
+		// The secret's text is in no announcement: asset and author ids only. The event
+		// carries the stored author, who typed it. The log line names the character
+		// whose seat it is: "At bob's demand, alice wrote a secret on X" when a Make
+		// Demands winner wrote the preparer's seat, and just the typist for any other
+		// seat (the demander can also be the partner, writing their own).
+		by := ownBreak(player.ID)
+		if res.seat == plan.PreparerID {
+			by = breakerFor(ctx, deps.Q, plan, player.ID)
+		}
+		announceSecret(ctx, deps.Q, deps.Manager, res.asset, player.ID,
+			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})
 		if res.grantedTo != 0 {
 			announceSecretGrant(deps.Manager, plan.GameID, res.asset.ID, res.grantedTo)
 		}
