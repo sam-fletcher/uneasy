@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render } from 'svelte/server';
 import PaneTabs from './PaneTabs.svelte';
 import PlayerRow from './PlayerRow.svelte';
@@ -203,30 +203,38 @@ describe('ShellColumn', () => {
 });
 
 describe('tableLayout', () => {
+	// Vitest loads `svelte` through Node, which always takes svelte's server
+	// entry for `svelte/reactivity`. That MediaQuery never reads window.matchMedia
+	// and always answers its fallback, so these tests would see "phone" at every
+	// width. Point the import at the browser entry instead: the same class the
+	// page gets in a real browser. The path is held in a variable so TypeScript
+	// doesn't try to type a JavaScript file that ships no declarations.
+	const BROWSER_REACTIVITY = '../../../../node_modules/svelte/src/reactivity/index-client.js';
+	beforeEach(() => {
+		vi.doMock('svelte/reactivity', () => import(BROWSER_REACTIVITY));
+	});
+
 	afterEach(() => {
+		vi.doUnmock('svelte/reactivity');
 		vi.unstubAllGlobals();
 		vi.resetModules();
 	});
 
 	// matchMedia stub: a query matches when the stubbed width satisfies it.
-	function stubWindow(width: number) {
-		const listeners = new Set<() => void>();
+	// Returns a setter for the width, so a test can resize mid-way.
+	function stubViewport(width: number) {
+		let current = width;
 		const matchMedia = (query: string) => {
 			const min = Number(query.match(/min-width:\s*(\d+)px/)?.[1] ?? 0);
 			return {
 				get matches() {
-					return width >= min;
+					return current >= min;
 				},
-				addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-				removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
 			};
 		};
 		vi.stubGlobal('window', { matchMedia });
-		return {
-			resize(next: number) {
-				width = next;
-				listeners.forEach((fn) => fn());
-			},
+		return (next: number) => {
+			current = next;
 		};
 	}
 
@@ -239,23 +247,19 @@ describe('tableLayout', () => {
 			[1112, 'three'],
 		] as const) {
 			vi.resetModules();
-			stubWindow(width);
+			stubViewport(width);
 			const { tableLayout } = await import('#lib/tableLayout.svelte.js');
 			expect(tableLayout.mode, `${width}px`).toBe(mode);
 		}
 	});
 
-	it('follows the viewport while watched and lets go on cleanup', async () => {
-		const win = stubWindow(375);
-		const { tableLayout, watchTableLayout } = await import('#lib/tableLayout.svelte.js');
-		const stop = watchTableLayout();
+	it('follows the viewport as it changes', async () => {
+		const resize = stubViewport(375);
+		const { tableLayout } = await import('#lib/tableLayout.svelte.js');
 		expect(tableLayout.mode).toBe('phone');
-		win.resize(1200);
+		resize(1200);
 		expect(tableLayout.mode).toBe('three');
-		win.resize(800);
-		expect(tableLayout.mode).toBe('two');
-		stop();
-		win.resize(375);
+		resize(800);
 		expect(tableLayout.mode).toBe('two');
 	});
 });
