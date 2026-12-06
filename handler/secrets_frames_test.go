@@ -78,7 +78,7 @@ func captureFrames(t *testing.T, m *hub.Manager, gameID int64, player dbgen.Play
 			at, ok := markedAt[seq]
 			n = at
 			return ok
-		}, frameWait, time.Millisecond, "the hub never delivered the marker: the captured client is no longer registered")
+		}, frameWait, time.Millisecond, "the marker never arrived (the client was unregistered, or the hub dropped the broadcast)")
 		mu.Lock()
 		defer mu.Unlock()
 		return append([]string(nil), got[:n]...)
