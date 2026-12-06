@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, stepHeading } from './helpers';
 import {
 	NOTES,
 	SECRET_MARKER,
@@ -35,6 +35,8 @@ const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 
 const PHONE = { width: 375, height: 812 };
+// A live draft goes out this long after the last change (the form's emitTimer, 150ms), and a little over.
+const DRAFT_DEBOUNCE_MS = 200;
 
 test('the meeting is written, not defaulted: both boxes start empty, the preparer sees her note above hers, and the words reach no one else', async ({
 	browser,
@@ -46,7 +48,10 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	// broadcast is caught as well as one in a response — including the live drafts a
 	// typing player would feed.
 	const frames: Record<Who, string[]> = { alice: [], bob: [], carol: [] };
-	const pages = await openAll(g, (who, page) => {
+	const pages = await openAll(g, async (who, page) => {
+		// The writers' pages run on the fake clock: a draft would go out on a 150ms debounce,
+		// and the specs move that clock instead of sleeping past it.
+		if (who !== 'carol') await page.clock.install();
 		page.on('websocket', (ws) => ws.on('framereceived', (f) => frames[who].push(String(f.payload))));
 	});
 	const { alice, bob, carol } = pages;
@@ -87,12 +92,23 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	await bob.screenshot({ path: test.info().outputPath('bob-before-writing.png') });
 	await carol.screenshot({ path: test.info().outputPath('carol-bystander.png') });
 
-	// Alice writes the meeting. Wait past the 150ms a draft would be sent after the last
-	// change, then look at what the other two sockets were sent while she typed.
+	// Alice writes the meeting. Run her clock past the 150ms a draft would be sent after the
+	// last change, so that any draft the box feeds has gone out, then look at what the other
+	// two sockets were sent while she typed. A socket delivers in order: once the pick below
+	// has reached them, so has anything sent before it.
 	await meetingBox(aliceSec).fill(ALICE_SECRET);
 	await expect(keep(aliceSec)).toBeEnabled();
-	await alice.waitForTimeout(800);
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS);
+
+	await keep(aliceSec).click();
+	// Alice is no longer owed, so she watches bob's own screen (a copy: greyed, buttons doing nothing).
+	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
 	for (const who of ['bob', 'carol'] as const) {
+		await expect
+			.poll(() => frames[who].some((f) => f.includes('liaise.keep_secret_submitted')), {
+				message: `${who} heard of the pick live`,
+			})
+			.toBe(true);
 		expect(frames[who].join('\n'), `${who}'s socket, while alice types`).not.toContain(SECRET_MARKER);
 		expect(
 			frames[who].some((f) => f.includes('"prepare_plan.draft"')),
@@ -100,23 +116,14 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 		).toBe(false);
 	}
 
-	await keep(aliceSec).click();
-	// Alice is no longer owed, so she watches bob's own screen (a copy: greyed, buttons doing nothing).
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
-	await expect
-		.poll(() => frames.carol.some((f) => f.includes('liaise.keep_secret_submitted')), {
-			message: 'carol heard of the pick live',
-		})
-		.toBe(true);
-
 	// Bob writes, and the phase moves on.
 	await meetingBox(bobSec).fill(BOB_SECRET);
-	await bob.waitForTimeout(800);
+	await bob.clock.runFor(DRAFT_DEBOUNCE_MS);
+	await keep(bobSec).click();
+	await expect(section(alice, 'Things we share')).toBeVisible({ timeout: 10_000 });
 	for (const who of ['alice', 'carol'] as const) {
 		expect(frames[who].join('\n'), `${who}'s socket, while bob types`).not.toContain(SECRET_MARKER);
 	}
-	await keep(bobSec).click();
-	await expect(section(alice, 'Things we share')).toBeVisible({ timeout: 10_000 });
 
 	// Each secret is what its author wrote behind the line naming who they met; only its
 	// author reads it.
@@ -184,7 +191,9 @@ test('a refetch of the plan while a player is typing never wipes the box', async
 	);
 	await post(g, 'bob', `/api/plans/${g.planID}/keep-secret`, { asset_id: g.peers.bob, text: BOB_SECRET }, 200);
 	await refetched;
-	await alice.waitForTimeout(500); // the new plan reaches the panel
+	// Nothing on her screen changes when bob keeps his (she has not kept hers), so there is
+	// nothing to wait for but the page acting on the answer it was just handed.
+	await afterTwoFrames(alice);
 
 	// Her words and her tick survive it, and the note reminder is still there.
 	await expect(meetingBox(aliceSec)).toHaveValue(halfWritten);

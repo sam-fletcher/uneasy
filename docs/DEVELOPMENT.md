@@ -268,6 +268,30 @@ in `helpers/`; it re-exports the rest of Playwright, so one import line does
 for everything). The unit suite (`src/lib/e2eFixtures.test.ts`, part of
 `make check-fast`) fails a file that imports `test` from Playwright directly.
 
+**Waiting in a spec: no `page.waitForTimeout`.** A fixed sleep is slow when it
+is long and flaky when it is short, so ask what the spec is really waiting for:
+
+- *A timer in the page* (a debounce, a long-press hold, the reconnect back-off,
+  the 6s "Connection lost" notice, the two-second gap `ws.ts` puts between
+  foreground reads): install Playwright's fake clock **before** `goto`
+  (`await page.clock.install()`) and move it with `page.clock.runFor(ms)` or
+  `fastForward(ms)`. Install it only in the specs that move time, and never
+  `pauseAt`: left running, time also flows by itself, so loading and reconnecting
+  behave as in life. It fakes the *page's* time only. The server and a refused
+  socket are real, so after a `runFor`, wait on something visible (a socket
+  closed, a title changed), never on a sleep. Each browser context has its own
+  clock.
+- *Something that should appear:* a web-first assertion
+  (`expect(...).toBeVisible()`), or `animationsDone(page)` for a CSS
+  animation or transition.
+- *Something that should NOT happen:* prefer a signal over a time. A socket
+  delivers in order, so `serverHasCaughtUp(frames, author, gameID)`
+  (`helpers.ts`; the frames come from `watchFrames(page)` before the first
+  `goto`) has the server say something later and waits for it: whatever it
+  pushed earlier has arrived. `afterTwoFrames(page)` covers the page acting on
+  an answer it was just handed. Where neither fits, a short real wait is fine,
+  with a comment saying what it proves.
+
 **Preflight.** Before any spec runs, `frontend/tests/e2e/globalSetup.ts`
 fetches the base URL once. A healthy app passes silently. If the app is
 unreachable, hangs for 15s, or returns a non-2xx status, the whole run stops

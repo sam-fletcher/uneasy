@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { animationsDone, cleanupGameAfterEach, serverHasCaughtUp, tableTitle, watchFrames } from './helpers';
 import { E2E } from './baseUrl';
 import { closeContextsAfterEach } from './helpers/make_war';
 
@@ -54,13 +54,7 @@ test('row 3: the podium opens Now, After row 4 adds the warning under a board th
 
 	const board = sheet.locator('.board-grid');
 	// The sheet slides up; measure once it has stopped.
-	await expect
-		.poll(async () => {
-			const a = (await board.boundingBox())!.y;
-			await page.waitForTimeout(150);
-			return a === (await board.boundingBox())!.y;
-		})
-		.toBe(true);
+	await animationsDone(page);
 	const nowBox = (await board.boundingBox())!;
 	await sheet.getByRole('button', { name: 'After row 4' }).click();
 	await expect(sheet.getByText('This can change if anyone prepares another plan before row 5.')).toBeVisible();
@@ -144,9 +138,10 @@ async function deviceFor(browser: Browser, tableId: number, as: string) {
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	expect((await ctx.request.post(`/api/dev/login?username=${as}`)).ok()).toBeTruthy();
 	const page = await ctx.newPage();
+	const frames = watchFrames(page);
 	await page.goto(`/table/${tableId}`);
 	await expect(tableTitle(page)).toHaveText(/\S/);
-	return { ctx, page };
+	return { ctx, page, frames };
 }
 
 /** The browser's own signal for a tab brought back to the front (see
@@ -229,8 +224,9 @@ test('a second device of the same player loses the dot on coming back', async ({
 
 	await litPodium(laptop).click();
 	await expect(laptop.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
-	// Nothing is pushed to the other device...
-	await phone.page.waitForTimeout(1500);
+	// Nothing is pushed to the other device... (the server has said all it will
+	// once a later message has reached it)
+	await serverHasCaughtUp(phone.frames, ctx.request, tableId);
 	await expect(litPodium(phone.page)).toBeVisible();
 	// ...it asks when the player comes back to it.
 	await comeBack(phone.page);
@@ -295,9 +291,13 @@ test('a marker that loads after the sheet is open never leaves the dot lit when 
 	await page.locator('a.home').click();
 	const card = page.locator(`a.table-link[href="/table/${tableId}"]`);
 	await expect(card).toBeVisible();
-	const held = new Promise<void>((release) => {
+	// /state is held until the sheet is open: the slow production round trip,
+	// without guessing how long the sheet takes to open.
+	let letStateThrough!: () => void;
+	const stateHeld = new Promise<void>((go) => (letStateThrough = go));
+	const stateLanded = new Promise<void>((release) => {
 		void page.route(new RegExp(`/api/tables/${tableId}/state(\\?|$)`), async (route) => {
-			await page.waitForTimeout(1500); // the slow production round trip
+			await stateHeld;
 			await route.continue();
 			release();
 		});
@@ -309,10 +309,15 @@ test('a marker that loads after the sheet is open never leaves the dot lit when 
 	await darkPodium(page).click();
 	await expect(page.getByRole('dialog').getByRole('heading', { name: 'Rankings' })).toBeVisible();
 
-	await held;
-	// /state has landed: the marker says nothing has been seen, so the dot would
-	// be lit, but the sheet is open and the player is looking at the ranks.
-	await page.waitForTimeout(600);
+	// Let /state land: the marker says nothing has been seen, so the dot would be
+	// lit, but the sheet is open and the player is looking at the ranks. It must
+	// be reported at once, so wait for the report itself.
+	const reported = page.waitForResponse(
+		(r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/tables/${tableId}/seen/rankings`),
+	);
+	letStateThrough();
+	await stateLanded;
+	await reported;
 	await page.keyboard.press('Escape');
 	await expect(darkPodium(page)).toBeVisible();
 	// The server agrees: it was reported, not just hidden locally.

@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, openTones, tableTitle } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, openTones, tableTitle, watchFrames } from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue dot on the Tones row of the chat header (migration 068). When one
@@ -51,10 +51,11 @@ async function setup(browser: Browser) {
 	expect(join.ok(), 'bob joins by code').toBeTruthy();
 
 	const alice = await aliceCtx.newPage();
+	const aliceFrames = watchFrames(alice);
 	const bob = await bobCtx.newPage();
 	await Promise.all([alice.goto(`/table/${game.id}`), bob.goto(`/table/${game.id}`)]);
 	await Promise.all([expect(tableTitle(alice)).toBeVisible(), expect(tableTitle(bob)).toBeVisible()]);
-	return { gameID: game.id as number, alice, bob };
+	return { gameID: game.id as number, alice, aliceFrames, bob };
 }
 
 test("another player's tone change lights the Tones row, not the Chat tab, and opening the sheet clears it for good", async ({
@@ -151,7 +152,7 @@ test("Alice's own change lights nobody but the other player, and her own dot sta
 test("Alice adds a topic and closes the sheet before the answer comes back: her own add's broadcast does not light her dot", async ({
 	browser,
 }) => {
-	const { alice, bob } = await setup(browser);
+	const { alice, aliceFrames, bob } = await setup(browser);
 	await openPane(alice, 'Chat');
 	await openTones(alice);
 
@@ -166,6 +167,8 @@ test("Alice adds a topic and closes the sheet before the answer comes back: her 
 		await route.fulfill({ response: res });
 	});
 
+	const toneEvents = () => aliceFrames.filter((f) => f.includes('"tone.updated"')).length;
+	const toneEventsBefore = toneEvents();
 	await sheet(alice).getByLabel('Add a custom topic').fill('Ferries');
 	const posted = alice.waitForResponse((r) => r.request().method() === 'POST' && /\/tone$/.test(r.url()));
 	await sheet(alice).getByRole('button', { name: 'Add' }).click();
@@ -176,7 +179,10 @@ test("Alice adds a topic and closes the sheet before the answer comes back: her 
 	await posted;
 
 	await expect(tonesDot(bob)).toBeVisible(); // Bob is told something changed
-	await alice.waitForTimeout(500);
+	// Alice was told too: her own copy of the broadcast has reached her page (and, with her
+	// answer held back, it came first). What is left is her page acting on both.
+	await expect.poll(toneEvents, { message: "alice's copy of the tone event" }).toBeGreaterThan(toneEventsBefore);
+	await afterTwoFrames(alice);
 	await expect(tonesDot(alice)).toHaveCount(0);
 	await alice.reload();
 	await expect(tableTitle(alice)).toBeVisible();

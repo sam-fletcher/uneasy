@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, openTones } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openTones, watchFrames } from './helpers';
 import { E2E } from './baseUrl';
 
 // Regression cover for the tone-tile write path (#lib/toneWrites.ts).
@@ -46,6 +46,8 @@ test('rapid tone taps coalesce and never replay the cycle', async ({ browser }) 
 	track(game.id);
 
 	const page = await ctx.newPage();
+	const frames = watchFrames(page);
+	const echoes = () => frames.filter((f) => f.includes('"tone.updated"')).length;
 	const puts: string[] = [];
 	page.on('request', (req) => {
 		if (req.method() === 'PUT' && /\/tone\/\d+$/.test(req.url())) {
@@ -82,8 +84,11 @@ test('rapid tone taps coalesce and never replay the cycle', async ({ browser }) 
 	await expect(tile).toHaveAttribute('data-status', 'never');
 
 	// Let every delayed response and its echo arrive. This is the window in
-	// which the old code replayed the cycle.
-	await page.waitForTimeout(2000);
+	// which the old code replayed the cycle. Two writes are expected, and the
+	// server broadcasts each one, so the window is over when both echoes have
+	// reached the page (and the page has handled the last).
+	await expect.poll(echoes, { message: 'the echo of each of the two writes', timeout: 10_000 }).toBe(2);
+	await afterTwoFrames(page);
 	await expect(tile).toHaveAttribute('data-status', 'never');
 
 	// The tile only ever moved forwards through the cycle it was tapped
