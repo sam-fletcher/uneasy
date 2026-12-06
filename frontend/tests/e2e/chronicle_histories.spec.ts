@@ -435,7 +435,13 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 	const aliceArt = await artifactOf(g, 'alice');
 	await chooseOption(carol, OPT.invoke);
 	await pickArtifact(carol, "alice's artifact");
-	await carol.getByRole('button', { name: 'Submit choice' }).click();
+	// Wait for the server's answer before reading the plan: until it lands, carol's
+	// screen still says "Your move", so the heading alone can't tell us it's done.
+	const [submit] = await Promise.all([
+		carol.waitForResponse(r => r.request().method() === 'POST' && r.url().includes(`/api/plans/${planID}/mar-choice`)),
+		carol.getByRole('button', { name: 'Submit choice' }).click(),
+	]);
+	expect(submit.status(), await submit.text()).toBe(200);
 	await expectHeading(carol, /^(Waiting on |Your move)/);
 	const d = await chronicleData(g, planID);
 	expect(d.invoked_artifact_ids).toContain(aliceArt.id);
