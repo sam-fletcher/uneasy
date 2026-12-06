@@ -45,11 +45,13 @@ Total 224 before any fix, 0 now.
 
 ### Timing
 
-`npm run lint` is about 34–39 s wall locally; about 10 s of that is the non-type-aware rules, so the three
-type-aware rules add about 24 s. `make check-fast` takes 76 s end to end. That is under the 60 s the brief set for
-the addition, so the lint stays inside `check-fast` and `ci.yml` is untouched. A CI runner is slower than this
-laptop: if the first CI run shows the lint step much past a minute, split it into its own step in `ci.yml` (the
-`make check-frontend` line would then lose `npm run lint`, and a new `make lint-frontend` would run it).
+Local: `npm run lint` is about 34–39 s wall. About 10 s of that is the non-type-aware rules, so the three
+type-aware rules add about 24 s. `make check-fast` takes 76 s end to end.
+
+CI: the `make check-fast` step took 81 s on this PR's first run, and 87 s on the latest `main` run before it
+(step timestamps from the Actions API). The lint's cost sits inside that run-to-run noise, so I kept it in
+`check-fast` and left `ci.yml` alone. If a later run shows the step clearly longer, split the lint into its own
+CI step (a `make lint-frontend` target, and drop `npm run lint` from `check-frontend`).
 
 ## How it was verified
 
@@ -102,13 +104,16 @@ failure (`loadNames`, `run`, `saveEdit`, `reload`, `refreshWars`, `submit`, `Eli
 `goto` nothing follows, or reports through a chain that settles on its own (`ws.ts` `onResync`). They became
 `void`, with a reason; no `await` was added. Two decisions worth a look:
 
-- `profile/+page.svelte`: `getPushState().then(...)` can reject and has no catch. Left as it was (now `void`):
-  the e2e fixtures fail a test on an unhandled rejection, so a silent catch would hide the fault.
-- `service-worker/index.ts`: `sw.skipWaiting()` is dropped, not given to `event.waitUntil`, to keep install
-  timing identical.
+- `profile/+page.svelte`: `getPushState().then(...)` can reject and has no catch (the file's other two calls do).
+  Left as it was (now `void`), since a silent catch would hide the fault from the e2e fixtures, which fail on an
+  unhandled rejection. Filed as `next/profile-push-state-unhandled-rejection.md`.
+- `service-worker/index.ts`: `sw.skipWaiting()` is dropped, not given to `event.waitUntil`. That is the usual form
+  (MDN's example does the same), so a code comment says so and nothing is filed.
 
 **Types changed to accept a promise** (`no-misused-promises`): `WSContext.loadGameState`, the Laws/Rumors `editForm`
-snippet's `save`. `dismissOnBack`'s `pushState` promise is dropped on purpose. `make_war.spec.ts` lost a no-op
+snippet's `save`. `RollPhase.test.ts` lost its `bouts` option: `RollPhase` never read that prop (it was destructured and
+unused), so the option was always inert. Dropped, with the constants it fed and one case that only differed by
+that option; the first case now carries its extra assertion and a clearer name. `dismissOnBack`'s `pushState` promise is dropped on purpose. `make_war.spec.ts` lost a no-op
 `await` on Playwright's synchronous `viewportSize()`.
 
 **Navigation:** every link and `goto` goes through `resolve()`; this app has no base path, so the URL is
@@ -127,12 +132,12 @@ None.
 
 ## Noticed, not fixed
 
-- `pushState` from `$app/navigation` is deprecated in kit 3 ("use `goto(url, { state, shallow: true })`"). It is
-  used in `dismissOnBack.svelte.ts`. The kit-3 cleanup (#325) left it on purpose; ESLint does not flag it.
-- `RollPhase.test.ts` still passes a `bouts` option to its render helper; the component no longer takes it, so the
-  option is inert (the test passes, but its tied-bout case now proves less than its name says).
-- `profile/+page.svelte` keeps `editingEmail` and `saveEmail` parked behind a commented-out email row and a TODO;
-  they carry a disable comment rather than being deleted.
+- `pushState` from `$app/navigation` is deprecated in kit 3 but stays in `dismissOnBack.svelte.ts`: keeping it
+  while SvelteKit supports it is an existing ruling, because the replacement can race the overlay history code.
+  ESLint does not flag it, and nothing is filed.
+- `profile/+page.svelte` keeps `editingEmail` and `saveEmail` parked behind a commented-out email row and a TODO ("Hook up backend email
+  handling"); they carry a disable comment rather than being deleted. Whether email is wanted is the owner's call,
+  so no tracker item.
 - `eslint-config-prettier`, which `next/lint-prettier.md` adds last in the flat config, goes after the
   `ts.config(...)` list in `eslint.config.js`; the Svelte plugin's prettier preset is already in `svelte.configs`.
 - When TypeScript 7 lands (`next/deps-typescript-7.md`), the type-aware block of `eslint.config.js` is the part

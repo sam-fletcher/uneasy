@@ -12,6 +12,7 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 export default ts.config(
+	// Generated or vendored output: none of it is ours to lint.
 	{
 		ignores: ['build/', '.svelte-kit/', 'test-results/', 'playwright-report/', 'node_modules/']
 	},
@@ -90,6 +91,8 @@ export default ts.config(
 		plugins: { '@eslint-community/eslint-comments': comments },
 		rules: {
 			'@eslint-community/eslint-comments/require-description': 'error',
+			// Off because reportUnusedDisableDirectives below already reports a stale
+			// disable, and with the better message.
 			'@eslint-community/eslint-comments/no-unused-disable': 'off'
 		},
 		linterOptions: { reportUnusedDisableDirectives: 'error' }

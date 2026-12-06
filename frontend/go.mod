@@ -4,4 +4,4 @@
 // `flatted` ships a Go package, which golangci-lint then lints as ours.
 module uneasy.invalid/frontend
 
-go 1.24
+go 1.27.4
