@@ -155,7 +155,8 @@ describe("End the event is the step's main button, in the body of the host's scr
 		const copy = draw({ viewer: CAROL, copyOf: HOST, outcomes: { ...SETTLED, [CAROL]: 'make' } });
 		for (const html of [live, copy]) {
 			expect(html).toContain('This is the last step: Host Festivity resolves when you end the event.');
-			expect(html).toMatch(/Ending now forfeits your \d+ unclaimed Makes?\./);
+			// Prettier wraps the line, which HTML renders as one space.
+			expect(html.replace(/\s+/g, ' ')).toMatch(/Ending now forfeits your \d+ unclaimed Makes?\./);
 		}
 	});
 

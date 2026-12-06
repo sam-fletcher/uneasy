@@ -352,7 +352,7 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		// Owner, 2026-12-03: "Your move" read as the game waiting on the viewer. The heading is "While you wait"
 		// over the join's own step, worded as the game would if it waited on the joiner.
 		expect(src).toMatch(
-			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(warJoinStepLabel\(plan\.row_number != null\)\)\} \/>\s*<WarJoin [^>]*currentPlayerID=\{viewerID\}/,
+			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(warJoinStepLabel\(plan\.row_number != null\)\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
 		);
 		expect(src).not.toContain('Your move</h3>');
 	});

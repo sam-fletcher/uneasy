@@ -243,7 +243,7 @@ describe("the step's components are fresh when the viewer joins or leaves the wa
 	// Anything that only reads must stay live inside a copy (lib/copyGuard.ts), and the buffet's tabs
 	// are a switch between two readings, not a pick.
 	it("the buffet's tabs are marked as only reading", () => {
-		expect(src('plans/shared/BuffetTabs.svelte')).toMatch(/role="tab" data-reads/);
+		expect(src('plans/shared/BuffetTabs.svelte')).toMatch(/role="tab"\s+data-reads/);
 	});
 });
 

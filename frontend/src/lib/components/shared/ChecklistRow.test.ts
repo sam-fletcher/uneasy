@@ -198,6 +198,6 @@ describe('ChecklistRow — house rules that are easy to lose', () => {
 			props: { title: 'x', tone: 'warn', state: { text: 'last chance', tone: 'warn' } },
 		}).body;
 		expect(body).toMatch(/class="row-state status-word warning/);
-		expect(source).toMatch(/\.checklist-row\[data-tone='warn'\] \.row-title \{ color: var\(--color-warning\); \}/);
+		expect(source).toMatch(/\.checklist-row\[data-tone='warn'\] \.row-title \{\s*color: var\(--color-warning\);\s*\}/);
 	});
 });

@@ -347,6 +347,11 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	expect(again.status()).toBe(409);
 });
 
+// The mar penalty's line. \s+, not a space: getByText(regex) reads the raw text, line breaks included, and
+// Prettier wraps this sentence wherever it likes.
+const MAR_OWED_LINE =
+	/You\s+must\s+also\s+describe\s+a\s+flaw\s+in\s+\(break\)\s+\d+\s+of\s+your\s+own\s+resource\s+assets/;
+
 test('seek answers mar: Stepper picks, the bystander sees the committed state, and no secret reaches them', async ({
 	browser,
 }) => {
@@ -380,9 +385,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 
 	await expect(alice.page.getByText('choose exactly 2')).toBeVisible({ timeout: 10_000 });
 	// The line gives the number owed: the shortfall, capped by the resources she can still flaw.
-	await expect(
-		alice.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/),
-	).toBeVisible();
+	await expect(alice.page.getByText(MAR_OWED_LINE)).toBeVisible();
 	// Bystanders see her own screen as a copy: the same options, and a press on one does nothing.
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Choose the options', { timeout: 10_000 });
@@ -393,9 +396,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 		await declareMore.click({ force: true });
 		await expect(declareCount).toHaveText(declareBefore!); // a press on a copy counts nothing
 		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
-		await expect(
-			p.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/),
-		).toBeVisible();
+		await expect(p.page.getByText(MAR_OWED_LINE)).toBeVisible();
 	}
 
 	// ── The shared Stepper: capped per option, exact total, 44px targets ──

@@ -197,7 +197,8 @@ describe('EndgameVotePanel', () => {
 
 	it('states the tally and the tie-break up front, in plain words', () => {
 		expect(text(body)).toContain('0 of 3 votes in.');
-		expect(body.replace(/<!--[\s\S]*?-->/g, '')).toMatch(
+		// Prettier wraps the sentence across lines in the source, which HTML renders as one space.
+		expect(body.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ')).toMatch(
 			/If the vote ties, <span class="player-name"[^>]*>alice<\/span>'s side wins/,
 		);
 		// The facilitator is a <PlayerName> span, which `text` sets off with spaces: close the gap before 's.

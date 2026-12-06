@@ -160,7 +160,7 @@ describe("a finished player's own settled part, beside the copy", () => {
 	// wiring is pinned in the source: the line reads the viewer's stakes, from the viewer's own payload.
 	it("the duel's own blind stake is drawn from the viewer's stakes in a copy", () => {
 		const src = readFileSync(join(__dirname, 'ProposeDuelPanel.svelte'), 'utf8');
-		expect(src).toContain('ctx.copy ? stakes.filter(s => s.player_id === viewerOf(ctx)) : []');
+		expect(src).toContain('ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []');
 		expect(src).toContain("<OwnSettled>You've staked");
 	});
 });

@@ -16,7 +16,7 @@ const FRONTEND = join(__dirname, '../..');
 const html = readFileSync(join(__dirname, '../app.html'), 'utf8');
 
 function meta(attr: 'property' | 'name', key: string): string {
-	const m = html.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`));
+	const m = html.match(new RegExp(`<meta\\s+${attr}="${key}"\\s+content="([^"]*)"`));
 	if (!m) throw new Error(`app.html has no <meta ${attr}="${key}">`);
 	return m[1];
 }

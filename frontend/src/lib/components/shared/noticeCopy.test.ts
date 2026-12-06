@@ -48,7 +48,7 @@ describe("a notice's words in a watcher's copy", () => {
 
 describe('a notice live', () => {
 	it('keeps its tone on its words: a warning is orange, and the words take no colour of their own', () => {
-		expect(notice).toMatch(/\.notice\[data-tone='warning'\] \{ color: var\(--color-warning\); \}/);
+		expect(notice).toMatch(/\.notice\[data-tone='warning'\] \{\s*color: var\(--color-warning\);\s*\}/);
 		expect(notice).not.toMatch(/\.notice-text\s*\{[^}]*color\s*:/);
 	});
 

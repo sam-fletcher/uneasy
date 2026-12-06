@@ -113,7 +113,9 @@ describe('TokenPips', () => {
 		]);
 		expect(html).toContain('You');
 		// words for a screen reader: the tokens still held, and that the game waits on them
-		expect(html).toContain('3 tokens, the game is waiting on you');
-		expect(html).toContain('2 tokens');
+		// (Prettier puts the words on separate lines; the browser reads them as one run.)
+		const said = html.replace(/\s+/g, ' ');
+		expect(said).toContain('3 tokens, the game is waiting on you');
+		expect(said).toContain('2 tokens');
 	});
 });

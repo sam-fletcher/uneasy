@@ -97,6 +97,8 @@ export interface Finding {
 /**
  * Every declaration in a file's stylesheet that takes a word's colour from a palette token,
  * with whether it said why. `source` is the raw file, so the comments are still there.
+ * The marker may sit on the declaration's line, the line above it, the line that opens its rule, or the
+ * line that closes it: Prettier moves the trailing comment of a one-line rule to after its `}`.
  */
 export function paletteColours(source: string, isSvelte: boolean): Finding[] {
 	const lines = source.split('\n');
@@ -127,7 +129,10 @@ export function paletteColours(source: string, isSvelte: boolean): Finding[] {
 		if (code.includes('{')) ruleOpen = i;
 		for (const m of code.matchAll(PROP)) {
 			if (!PALETTE.test(m[2])) continue;
-			const near = [raw, lines[i - 1] ?? '', lines[ruleOpen] ?? ''].map((l) => l.match(MARKER)?.[1]);
+			const ruleClose = lines.findIndex((l, j) => j >= i && l.includes('}'));
+			const near = [raw, lines[i - 1] ?? '', lines[ruleOpen] ?? '', lines[ruleClose] ?? ''].map(
+				(l) => l.match(MARKER)?.[1],
+			);
 			out.push({ line: i + 1, prop: m[1], value: m[2].trim(), why: near.find(Boolean) ?? '' });
 		}
 	});

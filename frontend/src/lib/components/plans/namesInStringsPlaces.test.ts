@@ -27,7 +27,9 @@ import type { PlanContext } from './types';
 // player's colour; `.asset-name`, italic), with the words around it unchanged. The shapes
 // themselves are in namesInStrings.test.ts; this is the callers.
 
-const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
+// Whitespace collapses to one space, as the browser draws it: Prettier wraps a long line of markup text
+// wherever it likes, so a pattern must not depend on where.
+const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
 const words = (html: string) =>
 	clean(html)
 		.replace(/<[^>]+>/g, '')
