@@ -1,4 +1,4 @@
-// ESLint, tuned for the bugs agents make (see docs/STYLE_GUIDE.md "Linting"):
+// ESLint, tuned for the bugs agents make (docs/DEVELOPMENT.md, "Linting the frontend"):
 // catch what breaks silently, keep false positives rare. svelte-check does the
 // type checking; this adds the rules it has no opinion on.
 //
