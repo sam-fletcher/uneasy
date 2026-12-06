@@ -176,9 +176,13 @@
 			<p class="choices-note muted">
 				“{keepHeader} —” goes in front of what you write, so you needn't say who it was with.
 			</p>
+			<!-- A stand-in writes the preparer's secret as their own choice, so the stand-in and
+			     the preparer can both read it (owner, 2026-12-06, principle 9 "What the
+			     demander knows"; the server stores the stand-in as author and grants the
+			     preparer: clKeepSecretInTx). -->
 			<p class="choices-note muted">
-				{#if seats.actingForPreparerSeat}Only <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only you
-					can read it{/if}, unless someone looks at, takes or breaks this asset. The table sees which asset holds a
+				{#if seats.actingForPreparerSeat}Only you and <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only
+					you can read it{/if}, unless someone looks at, takes or breaks this asset. The table sees which asset holds a
 				secret, never what it says.
 			</p>
 			<button class="action-btn primary" onclick={() => onKeepSecret(plan)} disabled={keepBusy || !keepSubmittable}>

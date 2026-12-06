@@ -553,9 +553,10 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// Apply the mechanical effect (break_artifact / invoke_another mutate
 		// state and DB; echo_present / total_control are narrative). Reuses the
 		// same helper as the mar path.
-		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, player.ID, marEffectInput{
-			choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
-		})
+		// The make path is the preparer's own steps, so a perform-steps winner who
+		// drives them breaks as the preparer's character (breakerFor).
+		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, player.ID, breakerFor(ctx, deps.Q, plan, player.ID),
+			marEffectInput{choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
@@ -735,7 +736,8 @@ func chMarChoiceInTx(
 
 	// Apply the mechanical effect (break_artifact / invoke_another mutate
 	// state and DB; echo_present / total_control are narrative).
-	effect, err := chApplyMarEffect(ctx, q, &plan, ch, playerID, in)
+	// A mar choice is made in each player's own role, never as a stand-in.
+	effect, err := chApplyMarEffect(ctx, q, &plan, ch, playerID, ownBreak(playerID), in)
 	if err != nil {
 		return chMarChoiceResult{}, err
 	}
@@ -787,7 +789,8 @@ type marEffectInput struct {
 // the action-log line, which run once the writes have committed.
 type marEffect struct {
 	choice     string
-	playerID   int64
+	playerID   int64 // who chose it: the log line names them
+	by         breaker
 	artifact   dbgen.Asset        // break_artifact / invoke_another: the artifact
 	marginalia *dbgen.Marginalium // break_artifact: the one torn
 	destroyed  bool               // break_artifact: the tear destroyed the artifact
@@ -803,9 +806,10 @@ func chApplyMarEffect(
 	plan *dbgen.Plan,
 	ch *ChronicleHistoriesResolutionData,
 	playerID int64,
+	by breaker,
 	in marEffectInput,
 ) (marEffect, error) {
-	eff := marEffect{choice: in.choice, playerID: playerID}
+	eff := marEffect{choice: in.choice, playerID: playerID, by: by}
 	switch in.choice {
 	case chChoiceBreakArtifact:
 		if in.assetID == nil || in.marginaliaID == nil {
@@ -828,7 +832,7 @@ func chApplyMarEffect(
 		if m.IsTorn {
 			return eff, httpErr(http.StatusConflict, "marginalia is already torn")
 		}
-		destroyed, err := breakAssetWrites(ctx, q, &artifact, &m, playerID)
+		destroyed, err := breakAssetWrites(ctx, q, &artifact, &m, by)
 		if err != nil {
 			return eff, fmt.Errorf("could not break artifact: %w", err)
 		}
@@ -858,7 +862,7 @@ func chApplyMarEffect(
 // destruction and its post). Call it after the writes have committed.
 func (e marEffect) announce(ctx context.Context, deps *PlanDeps) {
 	if e.choice == chChoiceBreakArtifact {
-		announceBreak(ctx, deps.Q, deps.Manager, &e.artifact, e.marginalia, e.playerID, e.destroyed)
+		announceBreak(ctx, deps.Q, deps.Manager, &e.artifact, e.marginalia, e.by, e.destroyed)
 	}
 }
 

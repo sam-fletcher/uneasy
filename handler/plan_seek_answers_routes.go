@@ -212,7 +212,7 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// Break = tear one marginalia (auto-destroy if it was the last), or
 		// destroy a blank resource outright — the canonical effect, shared with
 		// every other plan.
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, player.ID)
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, breakerFor(ctx, deps.Q, plan, player.ID))
 		if err != nil {
 			respondInternalErr(w, r, "could not break resource", err)
 			return
@@ -271,8 +271,10 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		// Revealing an asset's underside is the preparer's make resolution step, so a
 		// Make Demands perform_steps winner may drive it in their stead. The
-		// visibility is granted to the caller (player.ID) — the demander performing
-		// the step is the one who learns the secret.
+		// visibility is granted to the preparer's character, not to the winner who
+		// directed the step: what a step uncovers goes to the preparer (owner,
+		// 2026-12-06, principle 9 "What the demander knows"). breakerFor makes that
+		// the preparer for a stand-in and the caller for anyone else.
 		if !saRequireActorIdleOrRefuse(w, r.Context(), deps.Q, plan, player.ID) {
 			return
 		}
@@ -312,9 +314,10 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		learner := breakerFor(ctx, deps.Q, plan, player.ID).Player
 		if err := deps.Q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 			AssetID:  body.AssetID,
-			PlayerID: player.ID,
+			PlayerID: learner,
 		}); err != nil {
 			respondInternalErr(w, r, "could not grant secret visibility", err)
 			return
@@ -335,7 +338,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 
 		broadcastEvent(deps.Manager, plan.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 			AssetID:  body.AssetID,
-			PlayerID: player.ID,
+			PlayerID: learner,
 		})
 
 		respond(w, http.StatusOK, map[string]any{

@@ -186,12 +186,12 @@ func applyBreakPeer(
 	if m.IsTorn {
 		return nil // Already torn (e.g. both players targeted the same one).
 	}
-	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, choice.PlayerID)
+	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, ownBreak(choice.PlayerID))
 	if err != nil {
 		return fmt.Errorf("could not break partner's peer: %w", err)
 	}
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, choice.PlayerID, destroyed)
+		announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, ownBreak(choice.PlayerID), destroyed)
 		clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s %s their partner's peer %s.%s",
 			playerDisplayName(ctx, deps.Q, choice.PlayerID), breakVerb(destroyed), assetMark(asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed)))

@@ -115,7 +115,7 @@ func DevTearMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "marginalia is already torn")
 			return
 		}
-		destroyed, err := breakMarginalia(ctx, s.Q, manager, &asset, m, player.ID)
+		destroyed, err := breakMarginalia(ctx, s.Q, manager, &asset, m, ownBreak(player.ID))
 		if err != nil {
 			respondInternalErr(w, r, "could not tear marginalia", err)
 			return

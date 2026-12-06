@@ -757,14 +757,19 @@ func TestSeekAnswers_PerformStepsWinnerDrivesMakeList(t *testing.T) {
 	code, body = h.post(demanderIdx, mcPath, picks)
 	require.Equalf(t, http.StatusOK, code, "winner drives make-choice: %v", body)
 
-	// reveal-secret: preparer locked out; the winner drives it and, as the actor,
-	// learns the secret.
+	// reveal-secret: preparer locked out; the winner drives it, but the secret goes to
+	// the preparer's character, not to the winner who directed the step (principle 9).
 	revealPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/reveal-secret"
 	code, body = h.post(preparerIdx, revealPath, map[string]any{"asset_id": holder})
 	require.Equalf(t, http.StatusForbidden, code, "preparer locked out of reveal-secret: %v", body)
 	code, body = h.post(demanderIdx, revealPath, map[string]any{"asset_id": holder})
 	require.Equalf(t, http.StatusOK, code, "winner drives reveal-secret: %v", body)
-	h.assertSecretVisible("winner learns the revealed secret", holder, secretID, demanderIdx)
+	h.assertSecretVisible("the preparer learns the revealed secret", holder, secretID, preparerIdx)
+	visible, err := h.q.ListVisibleSecrets(t.Context(), dbgen.ListVisibleSecretsParams{
+		AssetID: holder, PlayerID: h.tg.Players[demanderIdx].ID,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, visible, "the winner directed the step and learns nothing")
 
 	// ask-question: preparer locked out; the winner asks the target.
 	askPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/ask-question"

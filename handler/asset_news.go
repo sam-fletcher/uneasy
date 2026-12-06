@@ -34,7 +34,10 @@ package handler
 //     to you, so a peer a Make Demands winner writes for the preparer is news to
 //     the preparer, and one the preparer wrote is not.
 //   - a note added: its writer. A Shake-Up title: the spender.
-//   - a tear: its breaker (torn_by).
+//   - a tear: its breaker (torn_by). A Make Demands winner's tear is the exception:
+//     torn_by names the preparer, in whose story the break happens, and the news
+//     skips the winner who chose it (breaker.ChosenBy, asset_effects.go). The tear
+//     is news to the preparer, who didn't choose it.
 //   - an asset arriving by a take (any plan's take, a war seizure, a trade, a
 //     gift): no actor. It is news to everyone, the receiver included even when
 //     their own click resolved it: a take is not something you write, and the

@@ -790,7 +790,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 		// breakMarginalia tears + (if it was the last) destroys, emitting the
 		// asset.destroyed event — but not the actor line, which is the plan's to
 		// write (it was missing, leaving a lone, actorless "X destroyed.").
-		destroyed, err := breakMarginalia(ctx, q, manager, &asset, &m, player.ID)
+		destroyed, err := breakMarginalia(ctx, q, manager, &asset, &m, ownBreak(player.ID))
 		if err != nil {
 			respondInternalErr(w, r, "could not break asset", err)
 			return
@@ -914,7 +914,14 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, player.ID)
+		destroyed, err := breakMarginalia(
+			ctx,
+			deps.Q,
+			deps.Manager,
+			&asset,
+			&m,
+			breakerFor(ctx, deps.Q, plan, player.ID),
+		)
 		if err != nil {
 			respondInternalErr(w, r, "could not break peer", err)
 			return
