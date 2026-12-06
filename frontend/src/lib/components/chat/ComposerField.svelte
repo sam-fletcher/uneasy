@@ -84,6 +84,9 @@
 		if (toEnd) {
 			t.setSelectionRange(t.value.length, t.value.length);
 			caret = t.value.length;
+			// A message that ends in an @name is not asking for the list: starting an
+			// edit there must not open it.
+			mentionDismissedAt = findMentionTrigger(t.value, caret)?.start ?? null;
 		}
 	}
 

@@ -488,10 +488,21 @@
 		bottomBaselineID == null ? 0 : visiblePosts.filter(p => p.id > bottomBaselineID!).length
 	);
 
+	// Every scroll the APP makes goes through here: following the tail as a post
+	// arrives, landing on the divider, restoring the place after older posts load, a
+	// send. It moves the read hold's reference point by what it scrolled (see
+	// holdReadReports), so only a scroll the READER makes can carry them past it.
+	function setFeedScrollTop(top: number) {
+		if (!feedEl) return;
+		const before = feedEl.scrollTop;
+		feedEl.scrollTop = top;
+		holdScrollTop += feedEl.scrollTop - before;
+	}
+
 	function scrollToBottomNow() {
 		stickToBottom = true;
 		bottomBaselineID = null;
-		void tick().then(() => { if (feedEl) feedEl.scrollTop = feedEl.scrollHeight; });
+		void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
 	}
 
 	async function handleReturnToNow() {
@@ -505,7 +516,7 @@
 		const oldScrollTop = feedEl.scrollTop;
 		await fetchOlderPage(feed);
 		await tick();
-		if (feedEl) feedEl.scrollTop = oldScrollTop + (feedEl.scrollHeight - oldScrollHeight);
+		if (feedEl) setFeedScrollTop(oldScrollTop + (feedEl.scrollHeight - oldScrollHeight));
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -531,18 +542,18 @@
 				if (!feedEl) return;
 				const divider = feedEl.querySelector('[data-feed-unread-divider]') as HTMLElement | null;
 				if (divider) {
-					feedEl.scrollTop = Math.max(0, divider.offsetTop - feedEl.clientHeight * 0.25);
+					setFeedScrollTop(Math.max(0, divider.offsetTop - feedEl.clientHeight * 0.25));
 					stickToBottom = false;
 					bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
 				} else {
-					feedEl.scrollTop = feedEl.scrollHeight;
+					setFeedScrollTop(feedEl.scrollHeight);
 					stickToBottom = true;
 				}
 			});
 			return;
 		}
 		if (stickToBottom) {
-			void tick().then(() => { if (feedEl) feedEl.scrollTop = feedEl.scrollHeight; });
+			void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
 		}
 	});
 
@@ -584,11 +595,16 @@
 	//
 	// A rewind ("Unread from here") puts the marker back on purpose, and this would
 	// otherwise move it straight forward again, the message being on screen at the
-	// bottom. So a rewind HOLDS reports: none is scheduled until the reader scrolls
-	// more than HOLD_RELEASE_PX from where they were (onScroll) or leaves the pane
-	// (the visibility effect above). Not a timer: how long they take to look doesn't
-	// matter. Hold, not forever: scrolling on to the bottom is new reading, and marks
-	// it read as any reading does.
+	// bottom. So a rewind HOLDS reports: none is scheduled until new reading happens.
+	// Three signals count, and only these:
+	//   - the READER scrolls more than HOLD_RELEASE_PX from where they were (onScroll);
+	//     a scroll the app makes itself (the feed following a new post, a send, loading
+	//     older posts) moves that reference point by the same amount, so it never counts;
+	//   - the reader jumps to a post from the Public Record (the jump effect below);
+	//   - the pane is left (the `visible` prop, in the visibility effect above).
+	// Not a timer: how long they take to look doesn't matter. A new post, or a send,
+	// is not reading. Hold, not forever: scrolling on to the bottom is new reading,
+	// and marks it read as any reading does.
 	const HOLD_RELEASE_PX = 120;
 	let readHold = false;
 	let holdScrollTop = 0;
@@ -643,6 +659,8 @@
 		if (!jumpRequest) return;
 		const targetID = jumpRequest.postID;
 		untrack(() => {
+			// A jump from the Public Record is the reader going somewhere: new reading.
+			readHold = false;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
@@ -783,6 +801,9 @@
 		 *  without one has neither, and an edit leaves its voice alone. */
 		hasVoice: boolean;
 		voice: Voice;
+		/** As the edit began: a Save that changes neither is a Cancel (no "(edited)"). */
+		origBody: string;
+		origVoice: Voice;
 		saving: boolean;
 		error: string;
 	}
@@ -801,10 +822,14 @@
 	function startEdit(postID: number) {
 		const post = posts.find((p) => p.id === postID);
 		if (!post || postID !== editableID) return;
+		// ↑ again, or the sheet's Edit, while this post is already being edited: leave
+		// the field as it is (reopening would drop what was typed).
+		if (editing?.postID === postID) return;
 		const { text, picks: names } = namesForEdit(post.body, players, assets);
 		const v = post.speaking_as_asset_id != null ? asVoice(post.voice) : null;
 		editing = {
 			postID, body: text, picks: names, hasVoice: v != null, voice: v ?? 'says',
+			origBody: text.trim(), origVoice: v ?? 'says',
 			saving: false, error: '',
 		};
 		sheetPostID = null;
@@ -813,7 +838,9 @@
 		// box leave little room, so the focus alone can leave Save below the fold.
 		void tick().then(() => {
 			editField?.focus(true);
-			feedEl?.querySelector('.message.editing')?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+			const before = feedEl?.scrollTop ?? 0;
+			feedEl?.querySelector('.message.editing')?.scrollIntoView({ block: 'nearest' });
+			holdScrollTop += (feedEl?.scrollTop ?? 0) - before;
 		});
 	}
 
@@ -826,6 +853,12 @@
 		if (!ed || ed.saving) return;
 		const body = ed.body.trim();
 		if (!body) return;
+		// Nothing changed: leave as a Cancel would. Saving it would stamp "(edited)" on
+		// words that are the same.
+		if (body === ed.origBody && (!ed.hasVoice || ed.voice === ed.origVoice)) {
+			if (editing?.postID === ed.postID) editing = null;
+			return;
+		}
 		// Guarded: a second tap or Enter while the request is out does nothing.
 		ed.saving = true;
 		ed.error = '';
@@ -1230,6 +1263,9 @@
 				{@const frame = saysFrame(post.body)}
 				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
 				{@const editingThis = editing != null && editing.postID === post.id}
+				<!-- The edit field's @ list is the scene the post was written in, if that
+				     scene is the one running; the live scene's peers are not its candidates. -->
+				{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
 				<!-- A character always wears its OWNING retinue's colour, no
 				     matter who is roleplaying it right now (owner ruling,
 				     2026-07-19); only the byline tag names the puppeteer, and
@@ -1262,10 +1298,11 @@
 						     message itself. The persona is not a choice: who spoke is part of
 						     what happened. A Does has no byline in the feed, and its grey frame
 						     already begins with the peer's name. -->
-						{#if voice !== 'does'}
+						{@const shownVoice = ed.hasVoice ? ed.voice : voice}
+						{#if shownVoice !== 'does'}
 							<span class="msg-byline">
 								{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-								<span class="msg-author">{#if voice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
+								<span class="msg-author">{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
 								{#if borrowed}
 									<span class="msg-player-tag">({playerName(post.author_id)})</span>
 								{/if}
@@ -1288,8 +1325,8 @@
 									{currentPlayerID}
 									{players}
 									{assets}
-									scene={activeScene}
-									scenePeers={activeScenePeers}
+									scene={sceneOfPost}
+									scenePeers={sceneOfPost ? activeScenePeers : []}
 									menuID="mention-menu-edit"
 									label="Edit your message"
 									onkey={onEditKey}

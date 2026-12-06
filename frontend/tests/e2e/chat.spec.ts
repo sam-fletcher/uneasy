@@ -1321,16 +1321,26 @@ async function openMessageSheet(page: import('@playwright/test').Page, msg: impo
   return sheet;
 }
 
-/** A phone's long-press: the pointer events a held finger sends. */
-async function longPressOn(msg: import('@playwright/test').Locator, holdMs = 650) {
+/** A phone's long-press, with the events a held finger sends in the order a phone sends
+ *  them: pointerdown, (the hold), pointerup, pointerout, pointerleave, touchend, and then
+ *  the click the browser synthesizes from the tap, which is skipped when touchend was
+ *  cancelled. `clickAnyway` sends that click even so: a browser that ignores the cancel. */
+async function longPressOn(msg: import('@playwright/test').Locator, holdMs = 650, opts: { clickAnyway?: boolean } = {}) {
   const box = (await msg.boundingBox())!;
   const at = { clientX: box.x + 40, clientY: box.y + box.height - 8, pointerType: 'touch', isPrimary: true, bubbles: true };
   await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerdown', init)), at);
   await msg.page().waitForTimeout(holdMs);
-  await msg.evaluate((el, init) => {
+  return msg.evaluate((el, { init, clickAnyway }) => {
     el.dispatchEvent(new PointerEvent('pointerup', init));
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: init.clientX, clientY: init.clientY }));
-  }, at);
+    el.dispatchEvent(new PointerEvent('pointerout', init));
+    el.dispatchEvent(new PointerEvent('pointerleave', { ...init, bubbles: false }));
+    const end = new Event('touchend', { bubbles: true, cancelable: true });
+    el.dispatchEvent(end);
+    if (!end.defaultPrevented || clickAnyway) {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: init.clientX, clientY: init.clientY }));
+    }
+    return { touchendCancelled: end.defaultPrevented };
+  }, { init: at, clickAnyway: !!opts.clickAnyway });
 }
 
 test('↑ edits your latest message in place; bob sees it with "(edited)"; an older message has no Edit', async ({ browser }) => {
@@ -1419,11 +1429,20 @@ test('a long-press opens the sheet, and does not also toggle the time; a tap sti
   await expect(msg).not.toHaveClass(/show-time/);
 
   // A held press opens the sheet; the tap that ends it must not toggle the time.
-  await longPressOn(msg);
+  // (The held press cancels its own touchend, which is what stops the browser's click.)
+  expect((await longPressOn(msg)).touchendCancelled).toBe(true);
   const sheet = alice.page.locator('.message-sheet');
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('bob');
   await expect(sheet).toContainText('from bob');
+  await expect(msg).not.toHaveClass(/show-time/);
+  await alice.page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  // The same when the browser sends the tap's click even though touchend was cancelled,
+  // and after a pointerleave: the swallow must outlive both, until that click.
+  await longPressOn(msg, 650, { clickAnyway: true });
+  await expect(sheet).toBeVisible();
   await expect(msg).not.toHaveClass(/show-time/);
   await alice.page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
@@ -1492,6 +1511,136 @@ test('Unread from here puts the divider and the Chat dot back at that message, a
 
   await alice.ctx.close();
   await bobCtx.close();
+});
+
+/** A long message: several lines at 375px, so a few of them make the feed overflow. */
+const tall = (label: string, words = 60) => `${label} ${'lorem ipsum dolor sit amet '.repeat(Math.ceil(words / 5))}`.trim();
+
+/** A table where bob has posted three tall messages, and alice has read to the bottom and
+ *  then chosen "Unread from here" on the newest one (so the feed stays at the bottom, where
+ *  the app follows new posts). Returns what the specs below need. */
+async function rewoundAtBottom(browser: import('@playwright/test').Browser) {
+  const tableId = await seedTable(['alice', 'bob']);
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(bobCtx.request, 'bob');
+  for (const w of ['one', 'two', 'three']) {
+    await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: tall(`bob says ${w}`) } });
+  }
+  const alice = await chatPage(browser, 'alice', tableId);
+  const api = alice.ctx.request;
+  const read = async () =>
+    ((await (await api.get(`/api/tables/${tableId}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id;
+  const all = (await (await api.get(`/api/tables/${tableId}/posts`)).json()) as { posts: { id: number; body: string }[] };
+  const three = all.posts.find((p) => p.body.startsWith('bob says three'))!;
+  // Three tall unread messages: she lands at the "new" divider, not the bottom, so she scrolls
+  // down to read to the end (a reader's scroll, before any rewind).
+  const feed = alice.chat.locator('.feed');
+  await expect(alice.chat.locator('.message', { hasText: 'bob says three' })).toBeAttached();
+  await feed.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(read, { timeout: 15_000 }).toBe(all.posts[all.posts.length - 1].id);
+  const sheet = await openMessageSheet(alice.page, alice.chat.locator('.message', { hasText: 'bob says three' }));
+  await sheet.getByRole('button', { name: 'Unread from here' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(read).toBe(three.id - 1);
+  return { tableId, bobCtx, alice, read, feed, held: three.id - 1 };
+}
+
+test('new messages arriving do not undo "Unread from here": the feed following them is not the reader scrolling', async ({ browser }) => {
+  const { tableId, bobCtx, alice, read, feed, held } = await rewoundAtBottom(browser);
+  const top = () => feed.evaluate((el) => el.scrollTop);
+  const before = await top();
+
+  // Several arrivals, then one very tall one: each moves the feed (it follows the newest
+  // post while the reader sits at the bottom), well past the 120px the reader's own scroll
+  // would need to end the hold.
+  for (const w of ['four', 'five', 'six']) {
+    await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: tall(`bob says ${w}`) } });
+    await expect(alice.chat.locator('.message', { hasText: `bob says ${w}` })).toBeVisible();
+  }
+  await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: tall('bob says seven', 400) } });
+  await expect(alice.chat.locator('.message', { hasText: 'bob says seven' })).toBeVisible();
+  expect(await top()).toBeGreaterThan(before + 300); // the feed did follow them: this is what the check is about
+
+  // Longer than the 2s a report waits, and than a few retries of it.
+  await alice.page.waitForTimeout(4000);
+  expect(await read()).toBe(held);
+  await expect(alice.page.locator('[data-feed-unread-divider]')).toContainText('new');
+
+  await alice.ctx.close();
+  await bobCtx.close();
+});
+
+test('"Unread from here" holds only until the reader scrolls, and the next time they reach the bottom marks it read', async ({ browser }) => {
+  const { tableId, bobCtx, alice, read, feed, held } = await rewoundAtBottom(browser);
+  await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: tall('bob says four') } });
+  await expect(alice.chat.locator('.message', { hasText: 'bob says four' })).toBeVisible();
+  const newest = await (async () => {
+    const r = (await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as { posts: { id: number }[] };
+    return r.posts[r.posts.length - 1].id;
+  })();
+
+  // A scroll of a few pixels is not reading: the hold stays.
+  const box = (await feed.boundingBox())!;
+  await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await alice.page.mouse.wheel(0, -60);
+  await alice.page.waitForTimeout(3000);
+  expect(await read()).toBe(held);
+
+  // The reader scrolls up well past 120px, and back to the bottom: that is reading, and the
+  // marker moves on to the newest.
+  await alice.page.mouse.wheel(0, -500);
+  await expect.poll(() => feed.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(300);
+  await alice.page.mouse.wheel(0, 3000);
+  await expect.poll(read, { timeout: 15_000 }).toBe(newest);
+
+  await alice.ctx.close();
+  await bobCtx.close();
+});
+
+test('"Unread from here" holds until the reader leaves the pane: coming back to the bottom marks it read', async ({ browser }) => {
+  const { alice, read, held } = await rewoundAtBottom(browser);
+  await alice.page.waitForTimeout(3000);
+  expect(await read()).toBe(held); // still held while she sits there
+
+  // Leave for Play and return: new reading.
+  await openPane(alice.page, 'Play');
+  await openPane(alice.page, 'Chat');
+  await expect.poll(read, { timeout: 15_000 }).toBeGreaterThan(held);
+
+  await alice.ctx.close();
+});
+
+test('an edit opened on a message ending in a ping does not open the @ list; ↑ again keeps what was typed; saving no change is a cancel', async ({ browser }) => {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
+  const { game_id: tableId, players } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+  const alice = await chatPage(browser, 'alice', tableId);
+  const box = alice.chat.getByRole('textbox', { name: 'Message', exact: true });
+  // A message that ends in a ping on bob, so the field opens with the caret right after "@bob".
+  await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: `over to <@p:${players[1].id}>` } });
+  await expect(alice.chat.locator('.message', { hasText: 'over to' })).toBeVisible();
+
+  await box.click();
+  await box.press('ArrowUp');
+  const field = alice.chat.locator('.message.editing').getByRole('textbox', { name: 'Edit your message' });
+  await expect(field).toHaveValue('over to @bob');
+  await expect(alice.page.locator('#mention-menu-edit')).toHaveCount(0);
+
+  // Typing, then ↑ in the box (not the field) does not start the same edit over.
+  await field.pressSequentially('!');
+  await box.focus();
+  await box.press('ArrowUp');
+  await expect(field).toHaveValue('over to @bob!');
+
+  // Back to the original words and Save: nothing changed, so no "(edited)".
+  await field.fill('over to @bob');
+  await alice.chat.locator('.message.editing').getByRole('button', { name: 'Save' }).click();
+  await expect(alice.chat.locator('.message.editing')).toHaveCount(0);
+  await expect(alice.chat.locator('.message', { hasText: 'over to' })).not.toContainText('(edited)');
+
+  await alice.ctx.close();
 });
 
 test("editing a peer's Says: the persona stays, the voice may change, the grey frame shows; bob sees a Does", async ({ browser }) => {
