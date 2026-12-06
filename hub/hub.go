@@ -169,9 +169,6 @@ type Hub struct {
 	unregister chan *Client
 	broadcast  chan []byte
 	done       chan struct{}
-	// heartbeatEvery is how often run() sends the heartbeat. A field, not the
-	// constant, so a test can shorten it without touching shared state.
-	heartbeatEvery time.Duration
 	// held is set only on the proxies a held Manager returns: Broadcast keeps the
 	// message there instead of queueing it on a hub that does not exist.
 	held *Held
@@ -186,15 +183,13 @@ func newHub(tableID int64, m *Manager) *Hub {
 		unregister: make(chan *Client),
 		broadcast:  make(chan []byte, messageBufferSize),
 		done:       make(chan struct{}),
-
-		heartbeatEvery: heartbeatInterval,
 	}
 }
 
 // run is the hub's event loop. It must be called in its own goroutine.
 // It returns — ending the hub's life — once the last client is gone.
 func (h *Hub) run() {
-	heartbeat := time.NewTicker(h.heartbeatEvery)
+	heartbeat := time.NewTicker(heartbeatInterval)
 	defer heartbeat.Stop()
 
 	for {

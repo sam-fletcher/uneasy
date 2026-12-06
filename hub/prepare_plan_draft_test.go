@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 
@@ -22,15 +23,17 @@ const secretRumor = "The duchess is not who she says she is."
 // given body and returns the broadcast a watcher (id 2) receives, raw and decoded.
 func relayDraft(t *testing.T, cmd string) (raw []byte, payload model.PreparePlanDraftPayload) {
 	t.Helper()
-	m := NewManager()
-	h := m.GetOrCreate(7)
-	sender, watcher := testClient(h, 1), testClient(h, 2)
-	h.Register(sender)
-	h.Register(watcher)
+	synctest.Test(t, func(t *testing.T) {
+		m := NewManager()
+		h := m.GetOrCreate(7)
+		sender, watcher := testClient(h, 1), testClient(h, 2)
+		h.Register(sender)
+		h.Register(watcher)
+		defer stop(h, sender, watcher)
 
-	sender.handleCommand([]byte(cmd))
+		sender.handleCommand([]byte(cmd))
+		synctest.Wait()
 
-	waitFor(t, func() bool {
 		for _, msg := range drain(watcher.send) {
 			var env struct {
 				Type    string                        `json:"type"`
@@ -38,11 +41,15 @@ func relayDraft(t *testing.T, cmd string) (raw []byte, payload model.PreparePlan
 			}
 			if json.Unmarshal(msg, &env) == nil && env.Type == model.EventPreparePlanDraft {
 				raw, payload = msg, env.Payload
-				return true
 			}
 		}
-		return false
-	}, "the watcher never received the draft")
+		if raw == nil {
+			t.Error("the watcher never received the draft")
+		}
+	})
+	if t.Failed() {
+		t.FailNow()
+	}
 	return raw, payload
 }
 

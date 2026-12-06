@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,24 +17,6 @@ import (
 
 	appMiddleware "uneasy/middleware"
 )
-
-// fakeClock lets the tests step past warmupMinInterval without sleeping.
-type fakeClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *fakeClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
-}
-
-func (c *fakeClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(d)
-}
 
 // blockingPing is a ping the test releases by hand, so "in flight" is a
 // state the test controls rather than a race it has to win.
@@ -55,88 +37,78 @@ func (p *blockingPing) ping(context.Context) error {
 	return nil
 }
 
-// waitIdle blocks until the warmer's goroutine has cleared inFlight, which
-// happens strictly after ping returns.
-func waitIdle(t *testing.T, w *dbWarmer) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		w.mu.Lock()
-		idle := !w.inFlight
-		w.mu.Unlock()
-		if idle {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("warmer never went idle")
-}
-
+// The warmer's timing runs on the synctest bubble's fake clock: time.Sleep steps
+// past warmupMinInterval instantly, and synctest.Wait returns once the warmer's
+// goroutine has finished (cleared inFlight), so there is nothing to poll.
 func TestDBWarmerCoalescesAndRateLimits(t *testing.T) {
-	clock := &fakeClock{t: time.Unix(1_700_000_000, 0)}
-	ping := newBlockingPing()
-	w := newDBWarmer(slog.New(slog.DiscardHandler), ping.ping)
-	w.now = clock.now
+	synctest.Test(t, func(t *testing.T) {
+		ping := newBlockingPing()
+		w := newDBWarmer(slog.New(slog.DiscardHandler), ping.ping)
 
-	// First call starts a ping; while it is in flight, further calls coalesce.
-	if !w.Warm() {
-		t.Fatal("first Warm() should start a ping")
-	}
-	for i := range 5 {
-		if w.Warm() {
-			t.Fatalf("Warm() #%d started a second ping while one was in flight", i+2)
+		// First call starts a ping; while it is in flight, further calls coalesce.
+		if !w.Warm() {
+			t.Fatal("first Warm() should start a ping")
 		}
-	}
-	close(ping.release)
-	<-ping.done
-	waitIdle(t, w)
-	if got := ping.calls.Load(); got != 1 {
-		t.Fatalf("ping calls = %d, want 1 (coalescing failed)", got)
-	}
+		for i := range 5 {
+			if w.Warm() {
+				t.Fatalf("Warm() #%d started a second ping while one was in flight", i+2)
+			}
+		}
+		close(ping.release)
+		<-ping.done
+		synctest.Wait()
+		if got := ping.calls.Load(); got != 1 {
+			t.Fatalf("ping calls = %d, want 1 (coalescing failed)", got)
+		}
 
-	// Just finished: still inside the interval, so nothing fires.
-	clock.advance(warmupMinInterval - time.Second)
-	if w.Warm() {
-		t.Fatal("Warm() fired inside warmupMinInterval of the last ping")
-	}
-	// Past the interval: fires again.
-	clock.advance(2 * time.Second)
-	if !w.Warm() {
-		t.Fatal("Warm() did not fire after warmupMinInterval elapsed")
-	}
-	<-ping.done
-	waitIdle(t, w)
-	if got := ping.calls.Load(); got != 2 {
-		t.Fatalf("ping calls = %d, want 2", got)
-	}
+		// Just finished: still inside the interval, so nothing fires.
+		time.Sleep(warmupMinInterval - time.Nanosecond)
+		if w.Warm() {
+			t.Fatal("Warm() fired inside warmupMinInterval of the last ping")
+		}
+		// The instant the interval is up: fires again.
+		time.Sleep(time.Nanosecond)
+		if !w.Warm() {
+			t.Fatal("Warm() did not fire after warmupMinInterval elapsed")
+		}
+		<-ping.done
+		synctest.Wait()
+		if got := ping.calls.Load(); got != 2 {
+			t.Fatalf("ping calls = %d, want 2", got)
+		}
+	})
 }
 
 // A failed ping must still stamp the interval — otherwise an unreachable
 // database turns every page load into a fresh retry.
 func TestDBWarmerRateLimitsAfterFailure(t *testing.T) {
-	clock := &fakeClock{t: time.Unix(1_700_000_000, 0)}
-	var calls atomic.Int32
-	w := newDBWarmer(slog.New(slog.DiscardHandler), func(context.Context) error {
-		calls.Add(1)
-		return errors.New("boom")
-	})
-	w.now = clock.now
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		w := newDBWarmer(slog.New(slog.DiscardHandler), func(context.Context) error {
+			calls.Add(1)
+			return errors.New("boom")
+		})
 
-	if !w.Warm() {
-		t.Fatal("first Warm() should start a ping")
-	}
-	waitIdle(t, w)
-	if w.Warm() {
-		t.Fatal("Warm() retried immediately after a failed ping")
-	}
-	clock.advance(warmupMinInterval + time.Second)
-	if !w.Warm() {
-		t.Fatal("Warm() did not fire after the interval following a failure")
-	}
-	waitIdle(t, w)
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("ping calls = %d, want 2", got)
-	}
+		if !w.Warm() {
+			t.Fatal("first Warm() should start a ping")
+		}
+		synctest.Wait()
+		if w.Warm() {
+			t.Fatal("Warm() retried immediately after a failed ping")
+		}
+		time.Sleep(warmupMinInterval - time.Nanosecond)
+		if w.Warm() {
+			t.Fatal("Warm() retried inside the interval after a failed ping")
+		}
+		time.Sleep(time.Nanosecond)
+		if !w.Warm() {
+			t.Fatal("Warm() did not fire after the interval following a failure")
+		}
+		synctest.Wait()
+		if got := calls.Load(); got != 2 {
+			t.Fatalf("ping calls = %d, want 2", got)
+		}
+	})
 }
 
 // The frontend handler must fire the hook only for index.html AND only when

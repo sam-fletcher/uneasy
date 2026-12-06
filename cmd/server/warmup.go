@@ -27,7 +27,6 @@ import (
 type dbWarmer struct {
 	ping   func(context.Context) error
 	logger *slog.Logger
-	now    func() time.Time
 
 	mu       sync.Mutex
 	inFlight bool
@@ -48,7 +47,7 @@ const (
 // newDBWarmer wraps ping (typically pgxpool.Pool.Ping) in a coalescing,
 // rate-limited, fire-and-forget warmer.
 func newDBWarmer(logger *slog.Logger, ping func(context.Context) error) *dbWarmer {
-	return &dbWarmer{ping: ping, logger: logger, now: time.Now}
+	return &dbWarmer{ping: ping, logger: logger}
 }
 
 // Warm starts a background ping unless one is already in flight or one
@@ -60,7 +59,7 @@ func (w *dbWarmer) Warm() bool {
 	if w.inFlight {
 		return false
 	}
-	if !w.last.IsZero() && w.now().Sub(w.last) < warmupMinInterval {
+	if !w.last.IsZero() && time.Since(w.last) < warmupMinInterval {
 		return false
 	}
 	w.inFlight = true
@@ -71,15 +70,15 @@ func (w *dbWarmer) Warm() bool {
 func (w *dbWarmer) run() {
 	ctx, cancel := context.WithTimeout(context.Background(), warmupTimeout)
 	defer cancel()
-	start := w.now()
+	start := time.Now()
 	err := w.ping(ctx)
-	elapsed := w.now().Sub(start)
+	elapsed := time.Since(start)
 
 	w.mu.Lock()
 	w.inFlight = false
 	// Stamped on failure too: if the database is unreachable, every page load
 	// retrying it would be exactly the pile-up the interval exists to stop.
-	w.last = w.now()
+	w.last = time.Now()
 	w.mu.Unlock()
 
 	if err != nil {
