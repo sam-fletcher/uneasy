@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
 
@@ -39,6 +39,27 @@ async function newestPostID(api: APIRequestContext, tableId: number): Promise<nu
 }
 
 const track = cleanupGameAfterEach();
+
+// The page waits this long after the reader reaches the bottom before it tells the
+// server what was read (ChatPanel's readReportTimer). The specs that prove a report is
+// NOT made run on Playwright's fake clock and move it past the wait, rather than sleep.
+const READ_REPORT_MS = 2000;
+
+/** How many read-marker reports the page has made. Count from before it loads. */
+function countReadReports(page: import('@playwright/test').Page) {
+	let made = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PUT' && r.url().endsWith('/read-marker')) made += 1;
+	});
+	return () => made;
+}
+
+/** Moves the page's clock past the read-report wait (and then some), so a report the
+ *  page meant to make has been made, and it has gone out by the time this returns. */
+async function letReadReportsFire(page: import('@playwright/test').Page, ms = READ_REPORT_MS + 1000) {
+	await page.clock.runFor(ms);
+	await afterTwoFrames(page);
+}
 
 test('alice sends a chat message; bob sees it live', async ({ browser }) => {
 	const aliceCtx = await browser.newContext({ baseURL: E2E });
@@ -741,6 +762,8 @@ test('switching tabs does not mark unread chat as read; reaching the bottom does
 	expect(await markerOf()).toBe(0);
 
 	const alicePage = await aliceCtx.newPage();
+	await alicePage.clock.install(); // before the page loads, so the read-report wait is on it
+	const reports = countReadReports(alicePage);
 	await alicePage.setViewportSize({ width: 375, height: 812 });
 	await alicePage.goto(`/table/${tableId}`);
 	const tabs = alicePage.getByRole('navigation', { name: 'Panes' });
@@ -760,12 +783,14 @@ test('switching tabs does not mark unread chat as read; reaching the bottom does
 	// may be reported, because nothing past the fold was on screen.
 	const away = await feed.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 	expect(away, 'the unread run must be longer than the screen for this test to mean anything').toBeGreaterThan(400);
-	await alicePage.waitForTimeout(3000);
+	await letReadReportsFire(alicePage);
+	expect(reports(), 'a report was sent from the divider').toBe(0);
 	expect(await markerOf()).toBe(0);
 
 	// Tap Play. This is the regression: the pane going away flushed the newest post.
 	await tabs.getByRole('button', { name: 'Play' }).click();
-	await alicePage.waitForTimeout(3000);
+	await letReadReportsFire(alicePage);
+	expect(reports(), 'a tab switch sent a report').toBe(0);
 	expect(await markerOf(), 'a tab switch marked unread messages as read').toBe(0);
 	await expect(chatTab.getByRole('img', { name: 'new messages' })).toBeVisible();
 
@@ -1315,14 +1340,23 @@ async function seedTable(players: string[]) {
 	return tableId as number;
 }
 
-async function chatPage(browser: import('@playwright/test').Browser, who: string, tableId: number) {
+async function chatPage(
+	browser: import('@playwright/test').Browser,
+	who: string,
+	tableId: number,
+	{ clock = false } = {},
+) {
 	const ctx = await browser.newContext({ baseURL: E2E, permissions: ['clipboard-read', 'clipboard-write'] });
 	await devLogin(ctx.request, who);
 	const page = await ctx.newPage();
+	// Before the page loads, so every timer it arms is on the fake clock. Only for the
+	// specs that move time (long presses, the read-report wait); time still flows by itself.
+	if (clock) await page.clock.install();
+	const reports = countReadReports(page);
 	await page.setViewportSize({ width: 375, height: 812 });
 	await page.goto(`/table/${tableId}`);
 	await openPane(page, 'Chat');
-	return { ctx, page, chat: page.locator('[aria-label="Chat"]') };
+	return { ctx, page, chat: page.locator('[aria-label="Chat"]'), reports };
 }
 
 /** Opens a message's sheet by the "⋯" (hover shows it for a mouse). */
@@ -1352,7 +1386,7 @@ async function longPressOn(
 		bubbles: true,
 	};
 	await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerdown', init)), at);
-	await msg.page().waitForTimeout(holdMs);
+	await msg.page().clock.runFor(holdMs); // the hold, on the page's clock (LONG_PRESS_MS)
 	return msg.evaluate(
 		(el, { init, clickAnyway }) => {
 			el.dispatchEvent(new PointerEvent('pointerup', init));
@@ -1445,7 +1479,7 @@ test('↑ edits your latest message in place; bob sees it with "(edited)"; an ol
 
 test('a long-press opens the sheet, and does not also toggle the time; a tap still does', async ({ browser }) => {
 	const tableId = await seedTable(['alice', 'bob']);
-	const alice = await chatPage(browser, 'alice', tableId);
+	const alice = await chatPage(browser, 'alice', tableId, { clock: true });
 	const bobCtx = await browser.newContext({ baseURL: E2E });
 	await devLogin(bobCtx.request, 'bob');
 	await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'from bob' } });
@@ -1486,11 +1520,11 @@ test('a long-press opens the sheet, and does not also toggle the time; a tap sti
 	const b = (await msg.boundingBox())!;
 	const at = { clientX: b.x + 40, clientY: b.y + 10, pointerType: 'touch', isPrimary: true, bubbles: true };
 	await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerdown', init)), at);
-	await alice.page.waitForTimeout(650);
+	await alice.page.clock.runFor(650);
 	await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerup', init)), at);
 	await expect(sheet).toBeVisible();
 	await alice.page.keyboard.press('Escape');
-	await alice.page.waitForTimeout(600);
+	await alice.page.clock.runFor(600); // past the 400ms after which the swallowed tap is forgotten
 	const shownBefore = await msg.evaluate((el) => el.classList.contains('show-time'));
 	await msg.dispatchEvent('click');
 	await expect(msg).toHaveClass(shownBefore ? /^(?!.*show-time)/ : /show-time/);
@@ -1508,7 +1542,7 @@ test('Unread from here puts the divider and the Chat dot back at that message, a
 	for (const w of ['one', 'two', 'three']) {
 		await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: `bob says ${w}` } });
 	}
-	const alice = await chatPage(browser, 'alice', tableId);
+	const alice = await chatPage(browser, 'alice', tableId, { clock: true });
 	const read = async () =>
 		((await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as { last_read_post_id: number })
 			.last_read_post_id;
@@ -1537,7 +1571,9 @@ test('Unread from here puts the divider and the Chat dot back at that message, a
 	// as another message arrives at the bottom she is looking at.
 	await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'bob says four' } });
 	await expect(alice.chat.locator('.message', { hasText: 'bob says four' })).toBeVisible();
-	await alice.page.waitForTimeout(3500);
+	const reportsBefore = alice.reports();
+	await letReadReportsFire(alice.page);
+	expect(alice.reports() - reportsBefore, 'a report was sent while the hold was on').toBe(0);
 	expect(await read()).toBe(two.id - 1);
 
 	// Leaving for Play keeps the Chat tab's dot lit.
@@ -1562,7 +1598,7 @@ async function rewoundAtBottom(browser: import('@playwright/test').Browser) {
 	for (const w of ['one', 'two', 'three']) {
 		await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: tall(`bob says ${w}`) } });
 	}
-	const alice = await chatPage(browser, 'alice', tableId);
+	const alice = await chatPage(browser, 'alice', tableId, { clock: true });
 	const api = alice.ctx.request;
 	const read = async () =>
 		((await (await api.get(`/api/tables/${tableId}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id;
@@ -1604,7 +1640,9 @@ test('new messages arriving do not undo "Unread from here": the feed following t
 	expect(await top()).toBeGreaterThan(before + 300); // the feed did follow them: this is what the check is about
 
 	// Longer than the 2s a report waits, and than a few retries of it.
-	await alice.page.waitForTimeout(4000);
+	const reportsBefore = alice.reports();
+	await letReadReportsFire(alice.page, 2 * READ_REPORT_MS);
+	expect(alice.reports() - reportsBefore, 'a report was sent while the hold was on').toBe(0);
 	expect(await read()).toBe(held);
 	await expect(alice.page.locator('[data-feed-unread-divider]')).toContainText('new');
 
@@ -1628,8 +1666,14 @@ test('"Unread from here" holds only until the reader scrolls, and the next time 
 	// A scroll of a few pixels is not reading: the hold stays.
 	const box = (await feed.boundingBox())!;
 	await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	const bottom = await feed.evaluate((el) => el.scrollTop);
 	await alice.page.mouse.wheel(0, -60);
-	await alice.page.waitForTimeout(3000);
+	await expect
+		.poll(() => feed.evaluate((el) => el.scrollTop), { message: 'the wheel scrolled the feed' })
+		.toBeLessThan(bottom);
+	const reportsBefore = alice.reports();
+	await letReadReportsFire(alice.page);
+	expect(alice.reports() - reportsBefore, 'a report was sent after a few pixels of scrolling').toBe(0);
 	expect(await read()).toBe(held);
 
 	// The reader scrolls up well past 120px, and back to the bottom: that is reading, and the
@@ -1647,7 +1691,9 @@ test('"Unread from here" holds until the reader leaves the pane: coming back to 
 	browser,
 }) => {
 	const { alice, read, held } = await rewoundAtBottom(browser);
-	await alice.page.waitForTimeout(3000);
+	const reportsBefore = alice.reports();
+	await letReadReportsFire(alice.page);
+	expect(alice.reports() - reportsBefore, 'a report was sent while she sits there').toBe(0);
 	expect(await read()).toBe(held); // still held while she sits there
 
 	// Leave for Play and return: new reading.

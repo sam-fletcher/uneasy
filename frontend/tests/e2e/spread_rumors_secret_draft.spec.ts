@@ -20,6 +20,8 @@ closeContextsAfterEach();
 const PHONE = { width: 375, height: 1500 };
 const RUMOR = 'The Duchess waters her own wine with hemlock.';
 const MORE = ' She keeps the cellar key on a chain.';
+// The form's draft debounce (plans/rumors/PrepForm.svelte emitTimer), and a little over.
+const DRAFT_DEBOUNCE_MS = 200;
 
 test("a rumor's text is never sent to a watcher: typed first, ticked after, or unticked again", async ({ browser }) => {
 	const g = await seedWarGame(browser, PHONE);
@@ -28,6 +30,9 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 
 	// Open the pages by hand: carol's socket must be listened to from its first frame.
 	const alice = await g.ctx.alice.newPage();
+	// Alice's drafts go out on a 150ms debounce (the form's emitTimer): her page runs on the
+	// fake clock, so the debounce fires when the test says, not after a sleep.
+	await alice.clock.install();
 	const carol = await g.ctx.carol.newPage();
 	const drafts: string[] = [];
 	carol.on('websocket', (ws) =>
@@ -49,7 +54,7 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 
 	// Typing an open rumor: carol is told it is being prepared, and is given no box to read it in.
 	await aliceBox.fill(RUMOR);
-	await alice.waitForTimeout(800); // a draft is sent 150ms after the last change
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // the draft a change sends has gone out
 	await expect(writing).toBeVisible({ timeout: 10_000 });
 	await expect(carolBox).toHaveCount(0);
 
@@ -60,12 +65,14 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 
 	// More typing while ticked, then unticking again: the text is still not sent.
 	await aliceBox.fill(RUMOR + MORE);
-	await alice.waitForTimeout(800);
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // were the text sent, it would have gone by now
 	await alice.getByText('Keep it secret for now').click();
 	await expect(writing).toBeVisible({ timeout: 10_000 });
 	await expect(keptSecret).toHaveCount(0);
 	await expect(carolBox).toHaveCount(0);
-	await alice.waitForTimeout(800);
+	// No wait before the checks below: carol's socket delivers in order, and the draft that
+	// unticked the box has reached her (she shows the open line again), so every draft sent
+	// before it has too.
 
 	// Every draft carol was sent, in every state, is free of the rumor. The flag still flows.
 	expect(

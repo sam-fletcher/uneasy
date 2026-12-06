@@ -1,5 +1,13 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	openPane,
+	openRecordTab,
+	serverHasCaughtUp,
+	tableTitle,
+	watchFrames,
+} from './helpers';
 import { E2E } from './baseUrl';
 
 // One player, two devices. Reading Laws, Rumors or chat on one of them moves a
@@ -20,6 +28,15 @@ import { E2E } from './baseUrl';
 // does not prove the browser raises the event (it does, on every browser the
 // app supports). `focusWindow` is the same for a window that was already visible
 // and gains focus.
+//
+// WAITING. Two kinds of waiting used to be sleeps here, and neither is now:
+//   - "Nothing tells the phone": the server pushes nothing about a marker, and
+//     the test proves it by having the server say something else afterwards and
+//     waiting for that to arrive (`serverHasCaughtUp`): a socket delivers in
+//     order, so anything pushed earlier is already there.
+//   - Two returns closer than 2s are folded into one (ws.ts FOREGROUND_MIN_GAP_MS,
+//     measured on the page's clock). The phone runs on Playwright's fake clock, so
+//     "two seconds later" is `fastForward`, not two seconds.
 
 const PHONE = { width: 375, height: 812 };
 const LAPTOP = { width: 1280, height: 800 };
@@ -34,12 +51,15 @@ async function device(
 	browser: Browser,
 	who: string,
 	viewport: { width: number; height: number },
-): Promise<{ ctx: BrowserContext; page: Page }> {
+	{ clock = false } = {},
+): Promise<{ ctx: BrowserContext; page: Page; frames: string[] }> {
 	const ctx = await browser.newContext({ baseURL: E2E, viewport });
 	opened.push(ctx);
 	const login = await ctx.request.post(`/api/dev/login?username=${who}`);
 	expect(login.ok(), `dev-login for ${who}`).toBeTruthy();
-	return { ctx, page: await ctx.newPage() };
+	const page = await ctx.newPage();
+	if (clock) await page.clock.install(); // before the page loads, so every Date and timer it uses is on it
+	return { ctx, page, frames: watchFrames(page) };
 }
 
 async function open(page: Page, gameID: number) {
@@ -78,10 +98,8 @@ async function focusWindow(page: Page) {
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
-/** Longer than a request takes, shorter than a player's patience. Used before
- *  asserting that a dot is STILL there: nothing may have pushed the news. */
-const NOTHING_PUSHED_MS = 1500;
-/** ws.ts folds returns closer together than this into one (FOREGROUND_MIN_GAP_MS). */
+/** ws.ts folds returns closer together than this into one (FOREGROUND_MIN_GAP_MS,
+ *  2s), and so a second return needs this long to have passed on the page's clock. */
 const BETWEEN_RETURNS_MS = 2100;
 
 const chips = (page: Page) => page.getByRole('navigation', { name: 'Public Record' });
@@ -93,8 +111,8 @@ const chatTab = (page: Page) => page.getByRole('navigation', { name: 'Panes' }).
 
 /** A seeded main-event table: alice and bob, with one law and one rumor that
  *  neither has seen. */
-async function seed(browser: Browser) {
-	const first = await device(browser, 'alice', PHONE);
+async function seed(browser: Browser, { clock = false } = {}) {
+	const first = await device(browser, 'alice', PHONE, { clock });
 	const res = await first.ctx.request.post('/api/dev/seed', {
 		data: { phase: 'main_event', players: ['alice', 'bob'] },
 	});
@@ -107,7 +125,7 @@ async function seed(browser: Browser) {
 test('Laws and Rumors: reading them on the laptop clears their dots on the phone when you pick it up', async ({
 	browser,
 }) => {
-	const { phone, gameID } = await seed(browser);
+	const { phone, gameID } = await seed(browser, { clock: true });
 	await openPhone(phone.page, gameID);
 
 	// The phone is on its Public Record, looking at Events, with a dot on each of
@@ -132,7 +150,7 @@ test('Laws and Rumors: reading them on the laptop clears their dots on the phone
 		.toBeGreaterThan(0);
 
 	// Nothing tells the phone: it is not told, it has to look.
-	await phone.page.waitForTimeout(NOTHING_PUSHED_MS);
+	await serverHasCaughtUp(phone.frames, laptop.ctx.request, gameID);
 	await expect(lawsChip(phone.page).getByRole('img', { name: 'new laws' })).toBeVisible();
 
 	// She picks the phone up. Laws loses its dot; Rumors, which she has not read,
@@ -152,7 +170,7 @@ test('Laws and Rumors: reading them on the laptop clears their dots on the phone
 					.seen_rev,
 		)
 		.toBeGreaterThan(0);
-	await phone.page.waitForTimeout(BETWEEN_RETURNS_MS);
+	await phone.page.clock.fastForward(BETWEEN_RETURNS_MS);
 	await comeBack(phone.page);
 	await expect(rumorsChip(phone.page).getByRole('img')).toHaveCount(0, { timeout: 3000 });
 	await expect(recordTab(phone.page).getByRole('img')).toHaveCount(0);
@@ -238,7 +256,7 @@ test('Chat: reading on the laptop clears the dot on the Chat tab on the phone wh
 		.toBeGreaterThan(0);
 
 	// Nothing tells the phone.
-	await phone.page.waitForTimeout(NOTHING_PUSHED_MS);
+	await serverHasCaughtUp(phone.frames, laptop.ctx.request, gameID);
 	await expect(chatTab(phone.page).getByRole('img', { name: 'new messages' })).toBeVisible();
 
 	// She picks it up.
@@ -278,16 +296,22 @@ test('a message that arrives after the laptop read still lights the phone: only 
 	// "second", so the dot must stay.
 	await laptop.page.close();
 	await bob.ctx.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'second' } });
-	await phone.page.waitForTimeout(NOTHING_PUSHED_MS);
+	// The phone has heard it (the tab already has its dot from "first", so the dot
+	// cannot say so), and then it comes back and asks.
+	await expect
+		.poll(() => phone.frames.some((f) => f.includes('"second"')), { message: 'the phone heard "second"' })
+		.toBe(true);
+	const asked = phone.page.waitForResponse((r) => r.url().endsWith(`/api/tables/${gameID}/seen`) && r.ok());
 	await comeBack(phone.page);
-	await phone.page.waitForTimeout(NOTHING_PUSHED_MS);
+	await (await asked).finished();
+	await afterTwoFrames(phone.page); // the answer has been applied
 	await expect(chatTab(phone.page).getByRole('img', { name: 'new messages' })).toBeVisible();
 });
 
 test('a return with no dot lit makes no request; one with a dot lit does', async ({ browser }) => {
 	// A read can only clear dots, so with none lit it is skipped: most returns to
 	// a phone are free.
-	const { phone, gameID } = await seed(browser);
+	const { phone, gameID } = await seed(browser, { clock: true });
 	await openPhone(phone.page, gameID);
 
 	// Read everything on the phone itself, until no dot is left.
@@ -311,7 +335,9 @@ test('a return with no dot lit makes no request; one with a dot lit does', async
 		if (r.method() === 'GET' && r.url().endsWith(`/api/tables/${gameID}/seen`)) asked++;
 	});
 	await comeBack(phone.page);
-	await phone.page.waitForTimeout(NOTHING_PUSHED_MS);
+	// The page decides inside the event itself, and a request would be made there
+	// and then, so there is nothing to wait for beyond the event being handled.
+	await afterTwoFrames(phone.page);
 	expect(asked, 'nothing is lit, so there is nothing a read could clear').toBe(0);
 
 	// The control: with a dot lit the same return does ask, so the zero above is
@@ -319,7 +345,7 @@ test('a return with no dot lit makes no request; one with a dot lit does', async
 	const bob = await device(browser, 'bob', PHONE);
 	await bob.ctx.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'now there is a dot' } });
 	await expect(chatTab(phone.page).getByRole('img', { name: 'new messages' })).toBeVisible();
-	await phone.page.waitForTimeout(BETWEEN_RETURNS_MS);
+	await phone.page.clock.fastForward(BETWEEN_RETURNS_MS);
 	await comeBack(phone.page);
 	await expect.poll(() => asked).toBe(1);
 });
@@ -329,7 +355,7 @@ test("a divider this device's own reading left behind survives a return that onl
 	// "1 new message" divider stays where the window loaded). The laptop then reads
 	// Laws, and the phone returns: only Laws moved elsewhere, so chat's divider must
 	// not move. The server's chat marker is no further than the phone's own.
-	const { phone, gameID } = await seed(browser);
+	const { phone, gameID } = await seed(browser, { clock: true });
 	const bob = await device(browser, 'bob', PHONE);
 	await openPhone(phone.page, gameID);
 	await bob.ctx.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'read on the phone' } });
@@ -352,7 +378,7 @@ test("a divider this device's own reading left behind survives a return that onl
 		)
 		.toBeGreaterThan(0);
 
-	await phone.page.waitForTimeout(BETWEEN_RETURNS_MS);
+	await phone.page.clock.fastForward(BETWEEN_RETURNS_MS);
 	const asked = phone.page.waitForResponse((r) => r.url().endsWith(`/api/tables/${gameID}/seen`) && r.ok());
 	await comeBack(phone.page);
 	await asked;
