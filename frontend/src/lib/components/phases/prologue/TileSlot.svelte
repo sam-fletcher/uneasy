@@ -19,11 +19,11 @@
   would do, and nobody can claim it.
 -->
 <script lang="ts">
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import '$lib/components/shared/trackCode.css';
-	import type { Player } from '$lib/api';
-	import { assetTypeFor, trackCode, type CardHoldState } from '$lib/prologue/choosing';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import '#lib/components/shared/trackCode.css';
+	import type { Player } from '#lib/api/index.js';
+	import { assetTypeFor, trackCode, type CardHoldState } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		suit: string;

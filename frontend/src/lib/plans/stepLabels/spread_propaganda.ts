@@ -3,8 +3,8 @@
 // artifact are open together, so one is named and several are "the fallout". A
 // counter-propaganda's own pre-roll is the server's `await_counter_propaganda`.
 
-import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
-import { parseSpreadPropagandaData } from '$lib/plans/resolutionData/spread_propaganda';
+import { choicesCommitted, parseResolutionData } from '#lib/components/plans/shared.js';
+import { parseSpreadPropagandaData } from '#lib/plans/resolutionData/spread_propaganda.js';
 import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 
 export const spreadPropagandaStepLabel: StepLabelFn = ({ plan, roll }) => {

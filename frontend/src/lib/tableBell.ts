@@ -4,8 +4,8 @@
 // layout, and so "when does the bell exist?" is one readable answer rather than
 // a chain of conditions inside the markup.
 
-import type { MyTable } from '$lib/api';
-import { tableTitle } from '$lib/tableTitle';
+import type { MyTable } from '#lib/api/index.js';
+import { tableTitle } from '#lib/tableTitle.js';
 
 export type TableBell = {
 	/** Draw the struck variant — this table is currently sending nothing. */

@@ -6,8 +6,8 @@
   auto-resolves.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { enactLaw, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { enactLaw, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

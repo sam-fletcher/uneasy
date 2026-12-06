@@ -6,8 +6,8 @@
 // from, the festivity guest's resolved roll. PlanPanel is where the roll is handed to
 // a plan's panel, so it asks here what that panel may see.
 
-import type { DiceRoll, Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { DiceRoll, Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 /** The roll, only if it is the plan's own (its `plan_id` is the plan). Anything else
  *  — a scene's roll (no plan), another plan's — is not this plan's to read. */

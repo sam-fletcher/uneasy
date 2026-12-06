@@ -9,9 +9,9 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import { forfeitSeekStep, type Plan } from '$lib/api';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
-import { hiddenCount } from '$lib/secretCounts';
+import { forfeitSeekStep, type Plan } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
+import { hiddenCount } from '#lib/secretCounts.js';
 import {
 	choicesCommitted, parseResolutionData, breakableAssets, resolutionActorID,
 	seekAnswersMarPenalty,

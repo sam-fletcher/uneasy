@@ -12,7 +12,7 @@
 //
 // Pure: no Svelte, no fetches.
 
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 
 export type StatusTone = 'plain' | 'success' | 'danger';
 

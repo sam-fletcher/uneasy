@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Asset, Marginalium, Plan, Player } from '$lib/api';
+import type { Asset, Marginalium, Plan, Player } from '#lib/api/index.js';
 import {
 	parseResolutionData,
 	choicesCommitted,
@@ -23,7 +23,7 @@ import {
 	pickAfterTap,
 	DEMAND_OPTIONS,
 } from './shared';
-import { parseSpreadRumorsData } from '$lib/plans/resolutionData/spread_rumors';
+import { parseSpreadRumorsData } from '#lib/plans/resolutionData/spread_rumors.js';
 
 // ── Fixtures ───────────────────────────────────────────────────────────────
 

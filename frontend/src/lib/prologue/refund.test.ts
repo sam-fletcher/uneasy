@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { CommittedHeart, PlayerCardRow } from '$lib/api';
+import type { CommittedHeart, PlayerCardRow } from '#lib/api/index.js';
 import {
   cardRank,
   computeTrackRanking,

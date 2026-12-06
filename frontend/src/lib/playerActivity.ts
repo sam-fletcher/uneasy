@@ -5,7 +5,7 @@
 // Pure functions over a supplied `now`, so both are unit-testable without
 // faking timers. The components pass Date.now().
 
-import type { PlayerActivity, ReminderState } from '$lib/api';
+import type { PlayerActivity, ReminderState } from '#lib/api/index.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

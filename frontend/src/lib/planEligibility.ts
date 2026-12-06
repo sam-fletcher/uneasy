@@ -16,7 +16,7 @@
 // number: the "slow fetch rolls the panel back" bug shape). A failure is reported
 // and not retried by itself; the panel offers a button that calls `load()`.
 
-import type { Plan, PlanEligibilityResponse, PlanToken } from '$lib/api';
+import type { Plan, PlanEligibilityResponse, PlanToken } from '#lib/api/index.js';
 
 export class EligibilityLoader {
 	private seq = 0;

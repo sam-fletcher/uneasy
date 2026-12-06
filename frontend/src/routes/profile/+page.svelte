@@ -1,28 +1,28 @@
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/modalShell.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/modalShell.css';
+	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
-	import { readProfileSnapshot, writeProfileSnapshot } from '$lib/pageCache';
+	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
 	import { onMount } from 'svelte';
 	import {
 		getMe, listMyTables, updateMe, logout,
 		createTable, joinTable, setReminderMute,
 		listPasskeys, deletePasskey,
 		type Account, type MyTable, type Passkey,
-	} from '$lib/api';
-	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '$lib/passkey';
-	import { groupTables } from '$lib/tableGroups';
-	import { joinCodeFrom } from '$lib/joinLink';
-	import TableRow from '$lib/components/profile/TableRow.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import CharCounter from '$lib/components/CharCounter.svelte';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
-	import FeedbackForm from '$lib/components/FeedbackForm.svelte';
-	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '$lib/push';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import PushBlockedHelp from '$lib/components/shared/PushBlockedHelp.svelte';
+	} from '#lib/api/index.js';
+	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
+	import { groupTables } from '#lib/tableGroups.js';
+	import { joinCodeFrom } from '#lib/joinLink.js';
+	import TableRow from '#lib/components/profile/TableRow.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import CharCounter from '#lib/components/CharCounter.svelte';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import FeedbackForm from '#lib/components/FeedbackForm.svelte';
+	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import PushBlockedHelp from '#lib/components/shared/PushBlockedHelp.svelte';
 
 	let me = $state<Account | null>(null);
 	let tables = $state<MyTable[]>([]);

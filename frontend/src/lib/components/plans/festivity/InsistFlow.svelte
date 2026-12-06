@@ -7,9 +7,9 @@
   The host answers on their pending-mar card (HostPendingMar).
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import { insistHostMar, type Plan } from '$lib/api';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import { insistHostMar, type Plan } from '#lib/api/index.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { plan, onPlansChanged }: {
 		plan: Plan;

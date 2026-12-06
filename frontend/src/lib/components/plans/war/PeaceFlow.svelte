@@ -4,12 +4,12 @@
   proposing replaces paying cost that row.
 -->
 <script lang="ts">
-	import Quote from '$lib/components/shared/Quote.svelte';
-	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import Quote from '#lib/components/shared/Quote.svelte';
+	import PlayerNames from '#lib/components/shared/PlayerNames.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import { votePeace, type Player, type WarStateResponse } from '$lib/api';
+	import '#lib/components/shared/actionButton.css';
+	import { votePeace, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import { playerName } from '../shared';
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;

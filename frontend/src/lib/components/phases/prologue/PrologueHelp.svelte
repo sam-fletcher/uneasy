@@ -21,10 +21,10 @@
   "your ANY cards" parses as the quantifier first.
 -->
 <script lang="ts">
-	import '$lib/components/shared/trackCode.css';
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import WeightMeter from '$lib/components/shared/WeightMeter.svelte';
-	import { SUIT_MEANINGS, assetTypeFor } from '$lib/prologue/choosing';
+	import '#lib/components/shared/trackCode.css';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
+	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		/** Which prologue step is asking. See the header comment. */

@@ -8,23 +8,23 @@
   can be ticked after the words are. A watcher's mirror says what is going on instead.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
-	import { spreadRumorsPrepDraft } from '$lib/plans/prepDraft';
+	import { preparePlan } from '#lib/api/index.js';
+	import { spreadRumorsPrepDraft } from '#lib/plans/prepDraft.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import DifficultyList from '../DifficultyList.svelte';
 	import AssetTypeIcon from '../../AssetTypeIcon.svelte';
-	import StarMark from '$lib/components/shared/StarMark.svelte';
-	import DieMark from '$lib/components/shared/DieMark.svelte';
+	import StarMark from '#lib/components/shared/StarMark.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
 	import LogMark from '../../LogMark.svelte';
-	import { rumorRank, viewAtStop } from '$lib/plans/difficulty';
+	import { rumorRank, viewAtStop } from '#lib/plans/difficulty.js';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
-	import Checkbox from '$lib/components/shared/Checkbox.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import Checkbox from '#lib/components/shared/Checkbox.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 

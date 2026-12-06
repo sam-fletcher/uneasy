@@ -8,7 +8,7 @@
   flag (Chronicle Histories' mar waits until every player has chosen).
 -->
 <script lang="ts">
-	import { completePlan, type Plan } from '$lib/api';
+	import { completePlan, type Plan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
 
 	let { ctx, plan, label = 'Complete plan', disabled = false, error = $bindable('') }: {

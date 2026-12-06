@@ -4,8 +4,8 @@
   outside the greyed picker.
 -->
 <script lang="ts">
-	import Quote from '$lib/components/shared/Quote.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import Quote from '#lib/components/shared/Quote.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import { optionLabel, stepVerb, type ChronicleScene } from './shared';
 
 	let { scene }: { scene: ChronicleScene } = $props();

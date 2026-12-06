@@ -29,8 +29,8 @@
   is only the ask.
 -->
 <script lang="ts">
-	import type { StepHeading } from '$lib/stepHeading';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { StepHeading } from '#lib/stepHeading.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {
 		heading: StepHeading | null;

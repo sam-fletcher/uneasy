@@ -23,7 +23,7 @@
 // When several things are owed at once and no one of them is THE step, it names
 // what they have in common ("carry out the picks"), not the first of them.
 
-import type { DiceRoll, Plan } from '$lib/api';
+import type { DiceRoll, Plan } from '#lib/api/index.js';
 
 export interface StepLabelInput {
 	/** The plan the row state names. */

@@ -1,8 +1,8 @@
 import { ApiError, apiFetch } from './client';
 import type { Account, MyTable } from './types';
-// Value import, but pageCache imports only *types* back from $lib/api, and
+// Value import, but pageCache imports only *types* back from #lib/api, and
 // type imports are erased — so this does not create a runtime cycle.
-import { clearPageCache } from '$lib/pageCache';
+import { clearPageCache } from '#lib/pageCache.js';
 
 export function createAccount(body: {
 	username: string;

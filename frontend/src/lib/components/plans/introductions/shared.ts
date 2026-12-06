@@ -12,10 +12,10 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '$lib/api';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
+import type { Plan } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import { choicesCommitted, parseResolutionData, resolutionActorID } from '../shared';
-import { parseMakeIntroductionsData, miPendingArrivals } from '$lib/plans/resolutionData/make_introductions';
+import { parseMakeIntroductionsData, miPendingArrivals } from '#lib/plans/resolutionData/make_introductions.js';
 import type { PlanContext } from '../types';
 
 export const MI_MAR_OPTIONS = [

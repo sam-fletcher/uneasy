@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { DiceRoll, Plan, RowState, RowStateKind } from '$lib/api';
+import type { DiceRoll, Plan, RowState, RowStateKind } from '#lib/api/index.js';
 import {
 	mainEventWaitingOn, type MainEventWaitingOnInput, type Waitee,
 	shakeUpWaitingOn, type ShakeUpWaitingOnInput,

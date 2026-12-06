@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiceRoll, Plan } from '$lib/api';
+import type { DiceRoll, Plan } from '#lib/api/index.js';
 import { rollDrawnOn, rollOwnedBy } from './rollOwnership';
 
 const plan = (id: number, plan_type: string, data: object = {}) =>

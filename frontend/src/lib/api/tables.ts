@@ -69,7 +69,7 @@ export interface RowState {
 	/** The plan the row is about, for the table's title ("Row 6 · Seek Answers").
 	 *  Set on every main-event state, whatever its kind; absent when the row has
 	 *  no plan. Decided server-side (titlePlan), so the profile list's `plan_type`
-	 *  and the title bar cannot disagree. See $lib/tableTitle. */
+	 *  and the title bar cannot disagree. See #lib/tableTitle. */
 	title_plan_type?: PlanType | null;
 	/** The server's answer to "may a main character be replaced now?" (the scene states
 	 *  and the plan step after them). Absent means closed. */

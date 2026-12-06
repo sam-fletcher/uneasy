@@ -5,9 +5,9 @@
   screen, as a copy (the panel is drawn as the first player the game waits on).
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { ecRiposteBreak, type Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { ecRiposteBreak, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

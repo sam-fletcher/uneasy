@@ -9,7 +9,7 @@
 // you mean "could this asset be destroyed?" — they answer "should we nudge the
 // owner to fill a slot?".
 
-import type { Asset } from '$lib/api';
+import type { Asset } from '#lib/api/index.js';
 
 /**
  * True when an asset is *needlessly* at risk: alive, ≤1 intact (untorn)

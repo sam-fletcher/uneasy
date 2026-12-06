@@ -23,14 +23,14 @@
   button (docs/STYLE_GUIDE.md, "The Prologue").
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/doneButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/trackCode.css';
-	import '$lib/components/shared/choicePip.css';
-	import '$lib/components/shared/jumpPulse.css';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/doneButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/trackCode.css';
+	import '#lib/components/shared/choicePip.css';
+	import '#lib/components/shared/jumpPulse.css';
 	import {
 		getPrologueSheets,
 		getPrologueCards,
@@ -39,7 +39,7 @@
 		getPrologueRankingState,
 		commitTrackHearts,
 		setPrologueDone,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import type {
 		Game,
 		Player,
@@ -57,7 +57,7 @@
 		ClosingReady,
 		Law,
 		Rumor,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import { onMount, onDestroy, tick } from 'svelte';
 	import ClaimChoiceModal from './ClaimChoiceModal.svelte';
 	import TrackBoard from './prologue/TrackBoard.svelte';
@@ -68,19 +68,19 @@
 	import ChoiceStatus, { type JustClaimed } from './prologue/ChoiceStatus.svelte';
 	import StandingStrip from './prologue/StandingStrip.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
-	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import '$lib/components/shared/tapRow.css';
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import WeightMeter from '$lib/components/shared/WeightMeter.svelte';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
+	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import '#lib/components/shared/tapRow.css';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import {
 		computeBrightHearts,
 		computeFinalSlots,
 		placeableHeartCount,
 		resolvedTracksAt,
-	} from '$lib/prologue/refund';
-	import { scrollBehavior } from '$lib/reducedMotion';
+	} from '#lib/prologue/refund.js';
+	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import {
 		cardHoldStates,
 		cardHolders,
@@ -94,20 +94,20 @@
 		assetTypeLabel,
 		assetTypeFor,
 		type CardHoldState,
-	} from '$lib/prologue/choosing';
-	import { notReadyPlayerIDs } from '$lib/prologue/closing';
-	import { reseedOrdering, type OrderingDraft } from '$lib/prologue/ordering';
+	} from '#lib/prologue/choosing.js';
+	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
+	import { reseedOrdering, type OrderingDraft } from '#lib/prologue/ordering.js';
 	import {
 		applyCards,
 		applyClaim,
 		isApplicableClaim,
 		type PrologueClaimOutcome,
-	} from '$lib/prologue/claimApply';
-	import { isNeedlesslyAtRisk } from '$lib/assetRisk';
-	import type { WaitingOnState, Waitee } from '$lib/waitingOn';
+	} from '#lib/prologue/claimApply.js';
+	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
 	import CrownGlyph from '../CrownGlyph.svelte';
-	import type { CrownMark } from '$lib/succession';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import type { CrownMark } from '#lib/succession.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	interface Props {
 		gameID: string;

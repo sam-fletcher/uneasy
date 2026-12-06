@@ -4,7 +4,7 @@ import { pieceIn } from './pieceTestKit';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import { MAR_OPTIONS } from './shared';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // A seat the game isn't waiting on sees a COPY of the first waiting player's own screen
 // (round 16): the panel is drawn as that player (`copyOf`, what PlanPanel does from the

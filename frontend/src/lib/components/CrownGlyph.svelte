@@ -9,7 +9,7 @@
   throne is established.
 -->
 <script lang="ts">
-	import type { CrownMark } from '$lib/succession';
+	import type { CrownMark } from '#lib/succession.js';
 
 	let {
 		mark,

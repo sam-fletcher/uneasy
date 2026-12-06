@@ -9,7 +9,7 @@
 // payload, never from the player the screen is drawn as: the server already masks the payload
 // per viewer, and a card of the actor's must not show its underside to a watcher.
 
-import type { PlanContext } from '$lib/components/plans/types';
+import type { PlanContext } from '#lib/components/plans/types.js';
 
 /** The context a copy of `copyOf`'s screen is drawn from; `ctx` itself when `copyOf` is
  *  null (the viewer's own screen). */

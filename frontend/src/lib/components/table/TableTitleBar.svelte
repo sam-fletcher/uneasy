@@ -18,10 +18,10 @@
   is about the whole table and not one pane.
 -->
 <script lang="ts">
-	import HelpButton from '$lib/components/HelpButton.svelte';
-	import RankingsSheet from '$lib/components/table/RankingsSheet.svelte';
-	import type { Game, Player, ProjectedRankings, Ranking } from '$lib/api';
-	import { podiumShown } from '$lib/rankingsSheet';
+	import HelpButton from '#lib/components/HelpButton.svelte';
+	import RankingsSheet from '#lib/components/table/RankingsSheet.svelte';
+	import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
+	import { podiumShown } from '#lib/rankingsSheet.js';
 
 	interface Props {
 		title: string;

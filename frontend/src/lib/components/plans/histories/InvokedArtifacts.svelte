@@ -2,7 +2,7 @@
   The artifacts invoked, as context once the dice are cast.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { PlanContext } from '../types';
 	import type { ChronicleScene } from './shared';
 

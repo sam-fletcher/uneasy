@@ -8,7 +8,7 @@ import type {
 	PlayerCardRow,
 	Asset,
 	Player,
-} from '$lib/api';
+} from '#lib/api/index.js';
 import {
 	cardHoldStates,
 	cardHolders,

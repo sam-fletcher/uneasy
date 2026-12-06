@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Asset, ClosingReady, ExtraPeer, PrologueClaim, PrologueSheet } from '$lib/api';
+import type { Asset, ClosingReady, ExtraPeer, PrologueClaim, PrologueSheet } from '#lib/api/index.js';
 import {
 	MAIN_CHARACTER_PLACEHOLDER,
 	findMainCharacter,

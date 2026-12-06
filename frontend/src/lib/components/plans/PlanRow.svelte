@@ -18,13 +18,13 @@
   The body is the caller's markup, so what it styles is the caller's.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/statusText.css';
 	import type { Snippet } from 'svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Player } from '$lib/api';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
 
 	interface Props {
 		title: string;

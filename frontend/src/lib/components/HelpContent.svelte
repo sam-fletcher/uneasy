@@ -15,9 +15,9 @@
   players think about it. The feedback row ends every tab, inside the scrolling body.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/chip.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/chip.css';
+	import '#lib/components/shared/statusText.css';
 	import { PLAN_SHORT, TRACK_ORDER } from './plans/shared';
 	import Chip from './shared/Chip.svelte';
 	import LogMark from './LogMark.svelte';
@@ -30,8 +30,8 @@
 	import DieMark from './shared/DieMark.svelte';
 	import PlayerName from './shared/PlayerName.svelte';
 	import StarMark from './shared/StarMark.svelte';
-	import type { Asset } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
+	import type { Asset } from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
 	import {
 		ALICE, BOB, EXAMPLE_AGAINST, EXAMPLE_ASSET, EXAMPLE_ASSET_COLOR, EXAMPLE_ASSET_KNOWN_SECRETS,
 		EXAMPLE_DIFFICULTY, EXAMPLE_FOR, EXAMPLE_PLAYERS, EXAMPLE_ROLL, YOU,

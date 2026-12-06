@@ -3,7 +3,7 @@
 // handler/laws_rumors_seen_integration_test.go.
 
 import { describe, it, expect } from 'vitest';
-import type { Law, Rumor } from '$lib/api';
+import type { Law, Rumor } from '#lib/api/index.js';
 import { hasNewEntries, isNewEntry, newEntryCount, seenThrough } from './lawsRumorsSeen';
 
 const entry = (rev: number) => ({ rev });

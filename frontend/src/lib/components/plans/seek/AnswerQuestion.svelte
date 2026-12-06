@@ -4,15 +4,15 @@
   player a question is pending for.
 -->
 <script lang="ts">
-	import Quote from '$lib/components/shared/Quote.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { vetoQuestion, answerQuestion, type Plan } from '$lib/api';
+	import Quote from '#lib/components/shared/Quote.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { vetoQuestion, answerQuestion, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, pendingQuestion, drafts, error = $bindable('') }: {
 		ctx: PlanContext;

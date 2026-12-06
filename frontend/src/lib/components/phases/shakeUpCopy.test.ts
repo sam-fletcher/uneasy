@@ -5,8 +5,8 @@ import { render } from 'svelte/server';
 import ShakeUpView from './ShakeUpView.svelte';
 import type {
 	Asset, DiceRoll, Game, Player, Ranking, RollParticipant, ShakeUpPickView, ShakeUpRoundView, ShakeUpSnapshot, ShakeUpSpend,
-} from '$lib/api';
-import { linesIn, pipRowsIn } from '$lib/components/shared/lineTestKit';
+} from '#lib/api/index.js';
+import { linesIn, pipRowsIn } from '#lib/components/shared/lineTestKit.js';
 
 // Round 16: every player sees one screen. In the Shake-Up the player the game waits on sees their
 // own live screen, and everyone else sees a copy of the FIRST waiting player's, drawn AS them (their

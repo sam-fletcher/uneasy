@@ -14,8 +14,8 @@
 // seat through its own `$derived` (a number or a string), never the whole object, so the
 // effect re-runs only when the seat itself changes.
 
-import type { KeptSecret, Plan } from '$lib/api';
-import { parseLiaiseData, type LiaisePhase } from '$lib/plans/resolutionData/liaise';
+import type { KeptSecret, Plan } from '#lib/api/index.js';
+import { parseLiaiseData, type LiaisePhase } from '#lib/plans/resolutionData/liaise.js';
 import { planActors, playerName } from '../shared';
 import type { PlanContext } from '../types';
 

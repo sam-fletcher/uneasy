@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Asset, DuelBout, DuelStake } from '$lib/api';
+import type { Asset, DuelBout, DuelStake } from '#lib/api/index.js';
 import { boutsSummary, computeAccumulated, countWord, playedRows, scoreWords, setAsideDice, stakeLabel } from './shared';
 
 const PREP = 1;

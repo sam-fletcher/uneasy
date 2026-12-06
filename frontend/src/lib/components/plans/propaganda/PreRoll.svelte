@@ -9,12 +9,12 @@
 <script lang="ts">
 	import {
 		castSpreadPropagandaRoll, declineCounterPropaganda, type Plan,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { PropagandaScene } from './shared';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, error = $bindable('') }: {
 		ctx: PlanContext;

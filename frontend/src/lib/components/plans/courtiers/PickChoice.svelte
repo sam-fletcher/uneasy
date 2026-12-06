@@ -7,9 +7,9 @@
   third person.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { makeChoice, type Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import MakeMarPicker from '../MakeMarPicker.svelte';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';

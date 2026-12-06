@@ -21,8 +21,8 @@
   because only it knows the tile's node.
 -->
 <script module lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	/** What a just-committed claim produced, for the confirmation line. `made`
 	 *  counts the assets the claim creates (the sheet's own asset, plus each
 	 *  card nobody held); `takes` names what it pulled off other players.
@@ -38,8 +38,8 @@
 </script>
 
 <script lang="ts">
-	import '$lib/components/shared/choicePip.css';
-	import type { Player } from '$lib/api';
+	import '#lib/components/shared/choicePip.css';
+	import type { Player } from '#lib/api/index.js';
 
 	interface Props {
 		/** The roster, so a taken asset's former owner is drawn by <PlayerName>. */

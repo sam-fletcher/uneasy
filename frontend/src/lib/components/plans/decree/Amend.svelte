@@ -3,8 +3,8 @@
   body (or leaves it unchanged); everyone else sees the amender's own screen, as a copy.
 -->
 <script lang="ts">
-	import { amendDecree, skipAmend, type Plan } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { amendDecree, skipAmend, type Plan } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { amendSeedKey, type DecreeScene } from './shared';

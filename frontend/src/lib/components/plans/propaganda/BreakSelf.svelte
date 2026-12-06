@@ -5,10 +5,10 @@
   left to break, the pick can be skipped.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { spBreakSelf, type Plan } from '$lib/api';
-	import { destructionWarning } from '$lib/assetRisk';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { spBreakSelf, type Plan } from '#lib/api/index.js';
+	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

@@ -3,10 +3,10 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
+	import { preparePlan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 

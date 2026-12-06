@@ -8,12 +8,12 @@
   to another tab (the chat keeps its place in the feed).
 
   The column is also what a sheet covers. It provides itself through context
-  ($lib/sheetHost), so a sheet opened from anywhere inside it (Tones from the
+  (#lib/sheetHost), so a sheet opened from anywhere inside it (Tones from the
   chat header, the war's panel from Play) rises over this column only.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { provideSheetHost } from '$lib/sheetHost';
+	import { provideSheetHost } from '#lib/sheetHost.js';
 	import type { PaneId } from './panes';
 
 	interface Props {

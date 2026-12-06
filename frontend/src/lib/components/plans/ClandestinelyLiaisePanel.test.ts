@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // A liaison rolls nothing, so it has no make or mar to preview; its "What can happen"
 // is the options of its two choices (the things we share, and meeting again). It is the

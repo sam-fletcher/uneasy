@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import PlanDifficulty from './PlanDifficulty.svelte';
 import { pieceIn } from '../pieceTestKit';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // The piece every plan draws before its dice land. What the number is lives in
 // lib/plans/difficulty.test.ts; this pins that the wrapper hands it the table's state

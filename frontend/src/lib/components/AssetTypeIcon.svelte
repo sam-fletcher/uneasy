@@ -10,7 +10,7 @@
 	inherit colour from the parent and a caller-set width/height.
 -->
 <script lang="ts">
-	import type { Asset } from '$lib/api';
+	import type { Asset } from '#lib/api/index.js';
 
 	let { type, size = 16 }: { type: Asset['asset_type']; size?: number } = $props();
 

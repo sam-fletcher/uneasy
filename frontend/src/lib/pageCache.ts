@@ -18,7 +18,7 @@ import type {
 	Law, Rumor, Treaty, ChatPost, RecordRow, PresenceMember, PlayerActivity,
 	DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
 	Plan, PlanToken, Secret, Scene, ScenePeerView, RowState, MyTable, Account,
-} from '$lib/api';
+} from '#lib/api/index.js';
 
 // Beyond this age a snapshot is dropped and the page loads normally. The point
 // is to cover navigation — flipping between your tables and your profile —

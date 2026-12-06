@@ -18,15 +18,15 @@
   been lost yet and the player is choosing it.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import type { Asset, Player } from '$lib/api';
-	import { updateAsset, replaceMainCharacter } from '$lib/api';
-	import CardPicker from '$lib/components/plans/CardPicker.svelte';
-	import AssetCreationForm from '$lib/components/AssetCreationForm.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import EndsNote from '$lib/components/plans/shared/EndsNote.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import { updateAsset, replaceMainCharacter } from '#lib/api/index.js';
+	import CardPicker from '#lib/components/plans/CardPicker.svelte';
+	import AssetCreationForm from '#lib/components/AssetCreationForm.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import EndsNote from '#lib/components/plans/shared/EndsNote.svelte';
 
 	interface Props {
 		gameID: number;

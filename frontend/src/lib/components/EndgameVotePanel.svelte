@@ -29,20 +29,20 @@
   (Round 8, "Screens outside a plan" in the private decisions file: say it once).
 -->
 <script lang="ts">
-	import '$lib/components/shared/statusText.css';
-	import type { EndgameMode, EndingVoteEntry, Player } from '$lib/api';
-	import { castEndingVote, getEndingVote } from '$lib/api';
-	import { useWindowEvents } from '$lib/useWindowEvents';
-	import { EventTypes } from '$lib/ws';
+	import '#lib/components/shared/statusText.css';
+	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
+	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { EventTypes } from '#lib/ws.js';
 	import {
 		ENDING_MODES,
 		applyVoteCast,
 		endingModeLabel,
 		summariseEndingVote,
-	} from '$lib/endgameVote';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	} from '#lib/endgameVote.js';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { onMount } from 'svelte';
 
 	interface Props {

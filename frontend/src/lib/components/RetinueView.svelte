@@ -30,7 +30,7 @@
   The owner's shape sits beside the title, once, since every card on this
   sheet has the same owner.
 
-  THE BLUE "NEW" DOT ($lib/assetNews; owner, 2026-12-05). A shut card wears it
+  THE BLUE "NEW" DOT (#lib/assetNews; owner, 2026-12-05). A shut card wears it
   on the mark that changed. Opening the card clears those (onCardSeen) and, on
   that opening only, lights each new line at its end: a note added or torn, a
   secret newly the viewer's to read. Shut the card and they're gone. A change
@@ -39,41 +39,41 @@
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/rankStrip.css';
-	import '$lib/components/shared/statusText.css';
-	import RankChip from '$lib/components/shared/RankChip.svelte';
-	import '$lib/components/shared/modalShell.css';
-	import '$lib/components/shared/subHeading.css';
-	import '$lib/components/shared/cardLines.css';
-	import '$lib/components/shared/tapRow.css';
-	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/rankStrip.css';
+	import '#lib/components/shared/statusText.css';
+	import RankChip from '#lib/components/shared/RankChip.svelte';
+	import '#lib/components/shared/modalShell.css';
+	import '#lib/components/shared/subHeading.css';
+	import '#lib/components/shared/cardLines.css';
+	import '#lib/components/shared/tapRow.css';
+	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '#lib/api/index.js';
 	import type {
 		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking, RowState,
-	} from '$lib/api';
-	import { lastActiveLabel, reminderLine, activityFor } from '$lib/playerActivity';
-	import { isNeedlesslyAtRisk } from '$lib/assetRisk';
-	import { atRiskCountByPlayer } from '$lib/tableHeader';
-	import { knownCount, hiddenCount } from '$lib/secretCounts';
-	import { playerColor } from '$lib/playerColor';
-	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '$lib/mainCharacterSwap';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	} from '#lib/api/index.js';
+	import { lastActiveLabel, reminderLine, activityFor } from '#lib/playerActivity.js';
+	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+	import { atRiskCountByPlayer } from '#lib/tableHeader.js';
+	import { knownCount, hiddenCount } from '#lib/secretCounts.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '#lib/mainCharacterSwap.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import {
 		cardMarks, lineMarks, mergeLines, newsForAsset, NO_LINES,
 		type AssetNewsItem, type LineMarks,
-	} from '$lib/assetNews';
+	} from '#lib/assetNews.js';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import LogMark from './LogMark.svelte';
-	import DieMark from '$lib/components/shared/DieMark.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import StarMark from '$lib/components/shared/StarMark.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import StarMark from '#lib/components/shared/StarMark.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 
 	let {
 		playerId,
@@ -116,7 +116,7 @@
 		rowState?: RowState | null;
 		/** Called after the viewer writes a secret so the parent can refetch. */
 		onSecretsChanged?: () => void;
-		/** The viewer's unseen asset changes ($lib/assetNews). Empty draws no dots. */
+		/** The viewer's unseen asset changes (#lib/assetNews). Empty draws no dots. */
 		assetNews?: AssetNewsItem[];
 		/** A card with news on it is open: clear its news, and return what was
 		 *  cleared so its lines can wear the dot on this opening. */
@@ -209,7 +209,7 @@
 	// the main character's card and shuts the peer's.
 	let openState = $state<Record<number, boolean>>({});
 
-	// ── The blue "new" dot ($lib/assetNews) ─────────────────────────────────
+	// ── The blue "new" dot (#lib/assetNews) ─────────────────────────────────
 	// The lines lit on each card's current opening. A card that shuts loses its
 	// lines; one that opens again starts with none (its news was cleared the
 	// first time). Watching openState, not the card's own toggle, so the swap's

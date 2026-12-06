@@ -2,8 +2,8 @@
 // counter-rumor first (a mar, written by the target asset's owner), then the picks'
 // own steps. A take's consent is the victim's (the server's `await_take_consent`).
 
-import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
-import { parseSpreadRumorsData } from '$lib/plans/resolutionData/spread_rumors';
+import { choicesCommitted, parseResolutionData } from '#lib/components/plans/shared.js';
+import { parseSpreadRumorsData } from '#lib/plans/resolutionData/spread_rumors.js';
 import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 
 export const spreadRumorsStepLabel: StepLabelFn = ({ plan, roll }) => {

@@ -3,11 +3,11 @@
   whoever holds the preparer's seat moves the meeting on.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { advanceLiaise, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { advanceLiaise, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Buffet from '../shared/Buffet.svelte';
-	import { LIAISE_BUFFET } from '$lib/plans/buffets';
+	import { LIAISE_BUFFET } from '#lib/plans/buffets.js';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { clStateOf, type Seats } from './shared';

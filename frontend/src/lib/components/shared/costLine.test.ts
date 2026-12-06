@@ -3,8 +3,8 @@ import { render } from 'svelte/server';
 import CostLine from './CostLine.svelte';
 import TokenPips from './TokenPips.svelte';
 import { linesIn, pipRowsIn } from './lineTestKit';
-import { splitMove, roundLine, pastLine, payLine, lineSentence } from '$lib/shakeUpReact';
-import type { Player } from '$lib/api';
+import { splitMove, roundLine, pastLine, payLine, lineSentence } from '#lib/shakeUpReact.js';
+import type { Player } from '#lib/api/index.js';
 
 // The cost line and the pip rows (round 21), read through the data-* attributes they state their drawing
 // in: the numbers under the line, which one is large, which one is ringed, the arrows, the spender's

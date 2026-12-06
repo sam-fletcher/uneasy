@@ -5,7 +5,7 @@
   greyed out and read-only.
 -->
 <script lang="ts">
-	import { revealSecret, type Plan } from '$lib/api';
+	import { revealSecret, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

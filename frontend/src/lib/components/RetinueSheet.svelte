@@ -2,7 +2,7 @@
   THE sheet. A raised surface, rounded on its top corners, that rises over the
   screen with a scrim behind it and a soft shadow (the only shadow in the app).
   Dismissed via ESC, phone Back, backdrop tap, close button, or — when it is a
-  bottom sheet — a swipe down ($lib/sheetSwipe). While it is open the page
+  bottom sheet — a swipe down (#lib/sheetSwipe). While it is open the page
   behind it can't be pulled to refresh (overscroll-behavior, below).
 
   Put a <h3 class="sheet-title"> first in the body (modalShell.css) and the
@@ -15,7 +15,7 @@
   it and shades only that column, so the other panes stay readable and live: Tones over
   Chat, the war's panel over Play, and Help or a player's retinue over Play (or
   the left column when there are two). The column is found through context
-  ($lib/sheetHost), measured when the sheet opens, and followed if the window
+  (#lib/sheetHost), measured when the sheet opens, and followed if the window
   resizes. On a phone there is one column, so the sheet covers the screen.
   Anywhere with no host (the profile page, the landing page) it covers the
   viewport: a bottom sheet on a phone and a centred dialog from two columns up.
@@ -39,14 +39,14 @@
 </script>
 
 <script lang="ts">
-	import '$lib/components/shared/modalShell.css';
+	import '#lib/components/shared/modalShell.css';
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
-	import { dismissOnBack } from '$lib/dismissOnBack.svelte';
-	import { sheetClosesOnEscape } from '$lib/sheetEscape';
-	import { useSheetHost } from '$lib/sheetHost';
-	import { swipeToDismiss } from '$lib/sheetSwipe';
-	import { tableLayout } from '$lib/tableLayout.svelte';
+	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
+	import { sheetClosesOnEscape } from '#lib/sheetEscape.js';
+	import { useSheetHost } from '#lib/sheetHost.js';
+	import { swipeToDismiss } from '#lib/sheetSwipe.js';
+	import { tableLayout } from '#lib/tableLayout.svelte.js';
 
 	let {
 		open,
@@ -60,7 +60,7 @@
 
 	// Escape closes the sheet, except from a text field in it (the words typed
 	// there stay) or when something has already handled the key. The decision
-	// is in $lib/sheetEscape, with its cases in sheetEscape.test.ts.
+	// is in #lib/sheetEscape, with its cases in sheetEscape.test.ts.
 	function onKeyDown(e: KeyboardEvent) {
 		if (open && e.key === 'Escape' && sheetClosesOnEscape(e)) onClose();
 	}

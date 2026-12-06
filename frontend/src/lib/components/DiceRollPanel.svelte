@@ -17,35 +17,35 @@
   scene's roll). Shake-Up draws it too, with no heading.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/doneButton.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/doneButton.css';
+	import '#lib/components/shared/statusText.css';
 	import type {
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, RollIntent,
 		Asset, Player, BankedDie,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import {
 		leverageRoll, useBankedDie, callVote, skipVote, voteOnRoll,
 		setRollIntent, setRollReady,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import { untrack } from 'svelte';
-	import type { StepHeading as StepHeadingData } from '$lib/stepHeading';
+	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
-	import { rollDraft } from '$lib/rollDraft.svelte';
+	import { rollDraft } from '#lib/rollDraft.svelte.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
-	import { playerColorByID } from '$lib/playerColor';
-	import { useSecretCounts } from '$lib/secretCountsContext';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import DieMark from '$lib/components/shared/DieMark.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import { assetSlot, playerSlot } from '$lib/slotText';
+	import { playerColorByID } from '#lib/playerColor.js';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import { assetSlot, playerSlot } from '#lib/slotText.js';
 	import { playerName } from './plans/shared';
-	import { aidCommitWouldUnready, rollRosterStatus } from '$lib/rollFooter';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
+	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
 

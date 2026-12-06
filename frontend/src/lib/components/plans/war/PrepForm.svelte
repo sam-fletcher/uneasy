@@ -2,15 +2,15 @@
   Declare-war prep: pick one or more enemies + notes (required).
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
+	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
+	import { preparePlan } from '#lib/api/index.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import FormField from '../FormField.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 

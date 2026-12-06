@@ -13,8 +13,8 @@
   clears when you open that chip. It carries no count; the lists hold the totals.
 -->
 <script lang="ts">
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import type { RecordTab } from './panes';
 
 	interface Props {

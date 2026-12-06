@@ -4,7 +4,7 @@
   buttons live in WarStatus.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
+	import type { Player } from '#lib/api/index.js';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 

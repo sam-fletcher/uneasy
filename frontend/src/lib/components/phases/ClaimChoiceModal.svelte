@@ -18,14 +18,14 @@
   Submits everything in a single choosePrologue call, unchanged.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/modalShell.css';
-	import '$lib/components/shared/trackCode.css';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/modalShell.css';
+	import '#lib/components/shared/trackCode.css';
 	import {
 		choosePrologue,
 		getPrologueCardSuggestions,
@@ -35,16 +35,16 @@
 		type AssetType,
 		type Asset,
 		type Player,
-	} from '$lib/api';
-	import type { PrologueClaimOutcome } from '$lib/prologue/claimApply';
+	} from '#lib/api/index.js';
+	import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
 	import SuggestionPicker from '../SuggestionPicker.svelte';
 	import AssetCreationForm from '../AssetCreationForm.svelte';
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import { assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '$lib/prologue/choosing';
-	import { deriveClaimSteps, toggleStep } from '$lib/prologue/claimSteps';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { dismissOnBack } from '$lib/dismissOnBack.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import { deriveClaimSteps, toggleStep } from '#lib/prologue/claimSteps.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
 
 	interface Props {
 		gameID: string;
@@ -56,7 +56,7 @@
 		currentPlayerID: number | null;
 		onClose: () => void;
 		/** Receives the server's claim outcome so the view can apply it in
-		 *  place (see $lib/prologue/claimApply) rather than refetch. */
+		 *  place (see #lib/prologue/claimApply) rather than refetch. */
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
 	}
 

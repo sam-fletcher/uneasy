@@ -11,8 +11,8 @@
 // first paint is already the right layout and nothing flips on mount (the app
 // has no server rendering, so `window` is there).
 
-import { threeColumnQuery, twoColumnQuery } from '$lib/breakpoints';
-import type { LayoutMode } from '$lib/components/table/panes';
+import { threeColumnQuery, twoColumnQuery } from '#lib/breakpoints.js';
+import type { LayoutMode } from '#lib/components/table/panes.js';
 
 export type { LayoutMode };
 

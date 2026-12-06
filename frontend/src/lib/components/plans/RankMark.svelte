@@ -20,8 +20,8 @@
   names stay in line.
 -->
 <script lang="ts">
-	import type { RankMark } from '$lib/api';
-	import { rankMarkName } from '$lib/planRows';
+	import type { RankMark } from '#lib/api/index.js';
+	import { rankMarkName } from '#lib/planRows.js';
 
 	interface Props {
 		mark: RankMark;

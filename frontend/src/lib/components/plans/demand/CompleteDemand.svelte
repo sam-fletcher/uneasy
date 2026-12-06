@@ -2,7 +2,7 @@
   The preparer's Complete, once the draft (make) or the counter-demand (mar) is in.
 -->
 <script lang="ts">
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';
 

@@ -14,7 +14,7 @@
   mask-cast and doesn't go through this.
 -->
 <script lang="ts">
-	import '$lib/components/shared/inlineText.css';
+	import '#lib/components/shared/inlineText.css';
 
 	interface Props {
 		text: string;

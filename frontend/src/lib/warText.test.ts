@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan, Player, WarStateResponse } from '$lib/api';
+import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
 import {
 	joinChoices, joinClosedLine, joinOpponents, joinPaymentsClash, nameList, sideLeader, sideLeaderSlot, warLede, warLeaders, warName, warStatusWord,
 } from './warText';

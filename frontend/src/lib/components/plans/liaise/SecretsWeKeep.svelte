@@ -11,17 +11,17 @@
   (clandestinely_liaise_secret_text.spec.ts pins it).
 -->
 <script lang="ts">
-	import Quote from '$lib/components/shared/Quote.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { keepSecret, type Plan } from '$lib/api';
-	import { liaiseSecretHeader } from '$lib/plans/liaiseSecret';
+	import Quote from '#lib/components/shared/Quote.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { keepSecret, type Plan } from '#lib/api/index.js';
+	import { liaiseSecretHeader } from '#lib/plans/liaiseSecret.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Buffet from '../shared/Buffet.svelte';
-	import { LIAISE_BUFFET } from '$lib/plans/buffets';
+	import { LIAISE_BUFFET } from '#lib/plans/buffets.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { playerName, ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { clStateOf, type Seats } from './shared';
 
 	let { ctx, plan, seats, error = $bindable('') }: {

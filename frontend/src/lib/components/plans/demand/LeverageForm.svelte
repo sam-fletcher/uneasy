@@ -14,9 +14,9 @@
   the roll open.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { demandLeverage, type Plan, type Player, type Asset } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { demandLeverage, type Plan, type Player, type Asset } from '#lib/api/index.js';
 	import { PLAN_SHORT } from '../shared';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';

@@ -27,7 +27,7 @@ export function updateRumor(rumorID: number, text: string): Promise<{ rumor: Rum
 }
 
 /** Records that the player has seen laws up to `seenRev` (the highest `rev` the
- *  client has shown them; see $lib/lawsRumorsSeen). Monotonic and private, like
+ *  client has shown them; see #lib/lawsRumorsSeen). Monotonic and private, like
  *  updateReadMarker for chat. Returns the stored value, which may be higher than
  *  asked if another device already went further, or lower if `seenRev` was past
  *  the newest law. */
@@ -47,7 +47,7 @@ export function markRumorsSeen(gameID: string | number, seenRev: number): Promis
 }
 
 /** Records that the player has seen the rank update `seenUpdate`, the latest the
- *  client knows of (0, 4, 8 or 12; see latestRankingUpdate in $lib/rankingsSheet).
+ *  client knows of (0, 4, 8 or 12; see latestRankingUpdate in #lib/rankingsSheet).
  *  Monotonic and private like the two above. Returns the stored value: higher
  *  than asked if another device went further, lower if the game hasn't reached
  *  `seenUpdate`, null while no update has landed. */
@@ -77,7 +77,7 @@ export type SeenMarkersReply = LawsRumorsSeen & { last_read_post_id: number };
  *  and rumor rev they have seen, the newest chat post they have read, and the
  *  last rank update they have seen. This is
  *  what a tab asks when the player comes back to it, to learn what they read on
- *  another device (see $lib/seenMarkers). It is the same data `GET /state` and
+ *  another device (see #lib/seenMarkers). It is the same data `GET /state` and
  *  `GET /posts` carry, without the board or the feed around it. Always the
  *  caller's own markers; nothing here names another player. */
 export function getSeenMarkers(gameID: string | number): Promise<SeenMarkersReply> {

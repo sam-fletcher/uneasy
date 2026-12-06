@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // A demand's difficulty used to be the dice panel's bare figure, and its four options were
 // described only once the draft began. Before the dice land everyone now sees how hard

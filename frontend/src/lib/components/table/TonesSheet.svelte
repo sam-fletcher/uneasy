@@ -12,7 +12,7 @@
       scan for the few that matter, and its tiles can't be pressed any more yet
       are drawn as controls. So it lists only the topics someone set, grouped by
       position (Include first, as inspiration for scenes; Never last), with one
-      line counting the rest. The grouping is `$lib/toneGroups`.
+      line counting the rest. The grouping is `#lib/toneGroups.js`.
 
   The page owns the data and the writes (they are shared with the live-update
   handler, which drops this client's own echoes); this owns the sheet and the
@@ -27,12 +27,12 @@
   Words come with the colours: the key and the group heads name each position.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { lockedTones, restLine } from '$lib/toneGroups';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import type { ToneTopic } from '$lib/api';
+	import '#lib/components/shared/actionButton.css';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { lockedTones, restLine } from '#lib/toneGroups.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import type { ToneTopic } from '#lib/api/index.js';
 
 	interface Props {
 		open: boolean;

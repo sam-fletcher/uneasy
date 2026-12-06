@@ -1,6 +1,6 @@
 // Shared constants, parsers, and helpers for plan components.
-import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '$lib/api';
-import { isBlankAsset } from '$lib/assetRisk';
+import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '#lib/api/index.js';
+import { isBlankAsset } from '#lib/assetRisk.js';
 
 /** The plan's description, shown first inside its open row on the preparation step.
  * Sourced from "Plan Titles.md" (the in-rules card copy). */

@@ -3,8 +3,8 @@
 // Mirrors uneasy/game/plan_liaise_data.go. See
 // RESOLUTION_DATA_TYPING_PLAN.md for the design rationale.
 
-import type { Plan, KeptSecret } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan, KeptSecret } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export type LiaisePhase =
 	| 'together_at_last'

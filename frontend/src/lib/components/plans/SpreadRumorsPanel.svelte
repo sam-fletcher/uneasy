@@ -26,9 +26,9 @@
 -->
 <script lang="ts">
 	import QuotedText from './shared/QuotedText.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import './planPanel.css';
-	import { parseSpreadRumorsData } from '$lib/plans/resolutionData/spread_rumors';
+	import { parseSpreadRumorsData } from '#lib/plans/resolutionData/spread_rumors.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { choicesCommitted, parseResolutionData, assetName } from './shared';
@@ -36,7 +36,7 @@
 	import type { PlanPanelProps } from './types';
 	import Buffet from './shared/Buffet.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 
 	import PrepForm from './rumors/PrepForm.svelte';
 	import StateRumor from './rumors/StateRumor.svelte';

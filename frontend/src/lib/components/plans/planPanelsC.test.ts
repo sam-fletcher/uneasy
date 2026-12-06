@@ -10,13 +10,13 @@ import ChallengeBanner from './festivity/ChallengeBanner.svelte';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
 import HostPendingMar from './festivity/HostPendingMar.svelte';
 import HostChoosing from './festivity/HostChoosing.svelte';
-import { hostMarDraft, hostMakeDraft } from '$lib/festivityDraft.svelte';
+import { hostMarDraft, hostMakeDraft } from '#lib/festivityDraft.svelte.js';
 import { MAR_OPTS, standInMarOpts } from './festivity/options';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import MakeWarPanel from './MakeWarPanel.svelte';
-import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
+import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 /*
  * The redesign's rulings, held for the three plans with the longest sub-flows:

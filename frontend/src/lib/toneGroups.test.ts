@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ToneTopic, ToneTopicStatus } from '$lib/api';
+import type { ToneTopic, ToneTopicStatus } from '#lib/api/index.js';
 import { lockedTones, restLine, TONE_ORDER } from './toneGroups';
 
 let nextID = 1;

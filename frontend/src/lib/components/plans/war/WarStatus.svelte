@@ -26,12 +26,12 @@
   below it as the viewer's own optional move (MakeWarPanel).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import type { Asset, Plan, Player, WarStateResponse } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import type { Asset, Plan, Player, WarStateResponse } from '#lib/api/index.js';
 	import Buffet from '../shared/Buffet.svelte';
-	import { WAR_BUFFET } from '$lib/plans/buffets';
-	import { sideLeaderSlot } from '$lib/warText';
+	import { WAR_BUFFET } from '#lib/plans/buffets.js';
+	import { sideLeaderSlot } from '#lib/warText.js';
 	import WarJoin from './WarJoin.svelte';
 
 	let {

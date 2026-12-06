@@ -19,7 +19,7 @@
                     changed since you last opened it (a note added or torn, a
                     secret you can newly read, an asset new to it). Opening the
                     retinue clears it; the cards inside keep their own dots
-                    ($lib/assetNews; owner, 2026-12-05). The two marks never sit
+                    (#lib/assetNews; owner, 2026-12-05). The two marks never sit
                     on one door (Marks), so on your own chip the red badge wins:
                     it is what you must act on, and the retinue it opens shows
                     the blue on the cards that changed.
@@ -33,12 +33,12 @@
   whose move it is, and the ranks are in the retinue.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/chip.css';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/chip.css';
 	import { tick } from 'svelte';
-	import type { Player } from '$lib/api';
-	import ClockMark from '$lib/components/shared/ClockMark.svelte';
-	import CornerMark from '$lib/components/shared/CornerMark.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import ClockMark from '#lib/components/shared/ClockMark.svelte';
+	import CornerMark from '#lib/components/shared/CornerMark.svelte';
 
 	interface Props {
 		players: Player[];
@@ -49,7 +49,7 @@
 		 *  whether it is above zero is drawn. */
 		atRiskByPlayer: Map<number, number>;
 		/** The players whose retinue holds an asset changed since the viewer last
-		 *  opened it ($lib/assetNews chipDots). */
+		 *  opened it (#lib/assetNews chipDots). */
 		newByPlayer?: ReadonlySet<number>;
 		onSelect: (playerID: number) => void;
 	}

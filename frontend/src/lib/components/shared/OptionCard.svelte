@@ -27,10 +27,10 @@
   `onclick` pass straight through to the <button>.
 -->
 <script lang="ts">
-	import '$lib/components/shared/optionCard.css';
+	import '#lib/components/shared/optionCard.css';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type' | 'title'> {
 		/** A string, or a snippet for a title that names a player or an asset: a

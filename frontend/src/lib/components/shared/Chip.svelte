@@ -21,7 +21,7 @@
   <button>, as does `onclick`.
 -->
 <script lang="ts">
-	import '$lib/components/shared/chip.css';
+	import '#lib/components/shared/chip.css';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 

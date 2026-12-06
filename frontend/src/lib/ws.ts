@@ -185,7 +185,7 @@ export const EventTypes = {
 } as const;
 
 // Grouped event names (without the `uneasy:` prefix) for window-event
-// subscriptions. Pair with `useWindowEvents` from $lib/useWindowEvents.
+// subscriptions. Pair with `useWindowEvents` from #lib/useWindowEvents.
 export const WAR_EVENTS = [
 	'war.declared', 'war.player_joined', 'war.battle_cost_due',
 	'war.battle_cost_paid', 'war.player_surrendered', 'war.asset_seized',

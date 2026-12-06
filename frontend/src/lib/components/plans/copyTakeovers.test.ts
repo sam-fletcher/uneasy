@@ -5,11 +5,11 @@ import { render } from 'svelte/server';
 import SimultaneousRevealInput from './SimultaneousRevealInput.svelte';
 import CostOfBattle from './war/CostOfBattle.svelte';
 import WarStatus from './war/WarStatus.svelte';
-import type { Plan, SimultaneousReveal, WarStateResponse } from '$lib/api';
-import { warViewerView } from '$lib/warViewer';
-import StepHeading from '$lib/components/shared/StepHeading.svelte';
-import { whileYouWaitHeading } from '$lib/stepHeading';
-import { warJoinStepLabel } from '$lib/plans/stepLabels/make_war';
+import type { Plan, SimultaneousReveal, WarStateResponse } from '#lib/api/index.js';
+import { warViewerView } from '#lib/warViewer.js';
+import StepHeading from '#lib/components/shared/StepHeading.svelte';
+import { whileYouWaitHeading } from '#lib/stepHeading.js';
+import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
 
 // Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
 // waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own

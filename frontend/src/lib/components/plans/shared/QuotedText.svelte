@@ -18,7 +18,7 @@
 <script lang="ts">
 	import '../planPanel.css';
 	import type { Snippet } from 'svelte';
-	import Quote from '$lib/components/shared/Quote.svelte';
+	import Quote from '#lib/components/shared/Quote.svelte';
 
 	interface Props {
 		/** What the text is, and whose: "alice proposes", "The rumor". */

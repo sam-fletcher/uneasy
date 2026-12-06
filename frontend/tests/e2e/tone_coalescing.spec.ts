@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, openTones } from './helpers';
 import { E2E } from './baseUrl';
 
-// Regression cover for the tone-tile write path ($lib/toneWrites.ts).
+// Regression cover for the tone-tile write path (#lib/toneWrites.ts).
 //
 // A tile used to repaint instantly on tap and then visibly *replay* the
 // cycle, one step per round trip: writes were chained per topic, and the

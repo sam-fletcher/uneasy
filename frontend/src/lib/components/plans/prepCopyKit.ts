@@ -6,7 +6,7 @@
 // exercise the same `screenCopyOf` PlanPanel calls instead of restating its rule.
 
 import type { PlanContext } from './types';
-import { copyContext, screenCopyOf } from '$lib/plans/copyContext';
+import { copyContext, screenCopyOf } from '#lib/plans/copyContext.js';
 
 export interface PrepCtxOptions {
 	/** Who is looking. */

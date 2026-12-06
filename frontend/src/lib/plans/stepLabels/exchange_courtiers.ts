@@ -10,7 +10,7 @@
 // "respond to the exchange" is for when it can't. The preparer's steps ride
 // `plan_resolving`.
 
-import { parseExchangeCourtiersData } from '$lib/plans/resolutionData/exchange_courtiers';
+import { parseExchangeCourtiersData } from '#lib/plans/resolutionData/exchange_courtiers.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const exchangeCourtiersStepLabel: StepLabelFn = ({ plan, roll }) => {

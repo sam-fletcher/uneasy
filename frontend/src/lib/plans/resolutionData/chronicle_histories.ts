@@ -1,7 +1,7 @@
 // chronicle_histories.ts — typed resolution_data view for Chronicle Histories.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export interface ChronicleHistoriesResolutionData {
 	invoked_artifact_ids?: number[];

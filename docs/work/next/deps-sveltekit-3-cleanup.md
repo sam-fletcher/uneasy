@@ -13,7 +13,7 @@ What kit 3 lets us delete or modernise. None of it blocks the upgrade.
     throttle, `appVersion.test.ts`, and the call at
     `src/routes/+layout.svelte:51`. `UpdateBanner.svelte` keeps reading
     `updated` from `$app/state`; update its comment that points at
-    `$lib/appVersion` (`UpdateBanner.svelte:3`).
+    `#lib/appVersion` (`UpdateBanner.svelte:3`).
   - Set `version: { pollInterval: 0 }` in the `sveltekit()` options. Kit 3
     polls every hour by default, and we chose no timer.
   - `appVersion.ts`'s header explains why there's no timer (each poll costs

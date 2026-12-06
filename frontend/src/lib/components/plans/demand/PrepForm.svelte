@@ -5,14 +5,14 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
+	import { preparePlan } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
 	import FormField from '../FormField.svelte';
 	import { PLAN_SHORT, demandedPlanIDs } from '../shared';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 

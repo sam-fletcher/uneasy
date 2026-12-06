@@ -7,16 +7,16 @@
   and gates nothing; the phase advances on the stake-count reveal alone.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { electChampion, selectStakes, type Asset, type DuelStake, type Plan, type Player } from '$lib/api';
+	import '#lib/components/shared/actionButton.css';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { electChampion, selectStakes, type Asset, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { duelerOf, mainCharacterOf, type DuelRes } from './shared';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import RankChip from '$lib/components/shared/RankChip.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import RankChip from '#lib/components/shared/RankChip.svelte';
 
 	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, amPreparer, amTarget, myEsteemRank, myStakes, onPlansChanged, onRefresh }: {
 		plan: Plan;

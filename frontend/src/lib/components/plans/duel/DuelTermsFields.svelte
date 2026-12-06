@@ -6,8 +6,8 @@
   The parent checks the place is non-empty before it sends.
 -->
 <script lang="ts">
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
 
 	/* `theirs`: a watcher's copy of the focus player's terms. The chips draw the

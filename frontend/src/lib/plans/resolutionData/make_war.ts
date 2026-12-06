@@ -1,7 +1,7 @@
 // make_war.ts — typed resolution_data view for Make War.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export interface MakeWarResolutionData {
 	war_id?: number | null;

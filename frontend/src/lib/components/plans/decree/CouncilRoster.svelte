@@ -2,9 +2,9 @@
   The council, visible to every viewer: who sits on it (and who signs) and who declined.
 -->
 <script lang="ts">
-	import PlayerNames from '$lib/components/shared/PlayerNames.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import PlayerNames from '#lib/components/shared/PlayerNames.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 

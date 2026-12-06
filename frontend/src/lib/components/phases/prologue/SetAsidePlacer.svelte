@@ -19,9 +19,9 @@
   the track, and "rank" is the noun on the board beside it.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import type { Player } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import type { Player } from '#lib/api/index.js';
 
 	interface Props {
 		players: Player[];

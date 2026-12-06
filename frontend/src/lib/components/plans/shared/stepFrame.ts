@@ -13,7 +13,7 @@
 // draws the heading and the roll.
 
 import { getContext, setContext, type Snippet } from 'svelte';
-import type { StepHeading } from '$lib/stepHeading';
+import type { StepHeading } from '#lib/stepHeading.js';
 
 export interface StepFrame {
 	/** The roll as a step, or null when no roll is on the table. The card draws

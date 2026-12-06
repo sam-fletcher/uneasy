@@ -420,7 +420,7 @@ row, and the lock at the Main Event is not an event that lights it. It says "som
 changed", never who or what: tones are anonymous (migration 068's marker is a bare
 counter in the private marker table).
 
-**The changed-asset dot has three layers** (owner, 2026-12-05; `$lib/assetNews`). It lights
+**The changed-asset dot has three layers** (owner, 2026-12-05; `#lib/assetNews`). It lights
 for a note added, a note torn (the tear that destroys the asset included), a secret the
 viewer can newly read, and an asset newly in a retinue; not for edits, and never for the
 viewer's own change. (1) The **chip** of whichever retinue now holds the asset, in the
@@ -1191,7 +1191,7 @@ it. Change the recipe in `tapRow.css` or `RowMark`, which every row uses.
 
 The lobby does not inline the whole-game help: its "Skim the basic rules" row is
 a `ChecklistRow` with `action="navigate"` that opens the same sheet as the header
-"?" (`openHelp()` in `$lib/helpPanel.svelte`), its subtitle saying where Help
+"?" (`openHelp()` in `#lib/helpPanel.svelte`), its subtitle saying where Help
 lives. An arrow, because it opens a panel elsewhere.
 
 - **Give it a unique `id`.** It's the `aria-controls` target and two
@@ -1529,7 +1529,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   word and the caret. The status word is "Resolving" while it runs; once it ends,
   Make (green) or Mar (red), or "Fell through" / "No effect" in plain text; Make War
   and Clandestinely Liaise show none, since the book gives them neither
-  (`$lib/chatView.ts`). The plan's closing sentence stays under the rule even when
+  (`#lib/chatView.ts`). The plan's closing sentence stays under the rule even when
   the span is folded, so a shut span still says what comes next. A folded span with
   something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
   header is disabled, says "Live" and has no caret.
@@ -1586,7 +1586,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting
-  the rest (`$lib/toneGroups.ts`).
+  the rest (`#lib/toneGroups.ts`).
 
 ### Log marks
 
@@ -1602,7 +1602,7 @@ stroke-width 2, round caps/joins; die pips are the one filled/unstroked
 exception. An unknown family renders nothing — every family is meant to have a
 mark, so a blank is the louder bug than a fallback bullet.
 
-`markForCode(code)` in `$lib/chatFeed.ts` routes a `system_code` to a family
+`markForCode(code)` in `#lib/chatFeed.ts` routes a `system_code` to a family
 (covered by `chatFeed.test.ts`). `handler/system_posts_marks_test.go` guards
 the other direction: no mark character may be baked back into a Go body string.
 

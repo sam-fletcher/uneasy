@@ -23,8 +23,8 @@
   with an icon, and not a third grey box beside the field and the example.
 -->
 <script lang="ts">
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import '$lib/components/shared/actionButton.css';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import '#lib/components/shared/actionButton.css';
 
 	interface Props {
 		/** Example strings to offer, one at a time. Empty hides the example row. */

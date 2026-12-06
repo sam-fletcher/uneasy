@@ -3,8 +3,8 @@
 // Mirrors uneasy/game/plan_spread_propaganda_data.go. See
 // RESOLUTION_DATA_TYPING_PLAN.md for the design rationale.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export interface SpreadPropagandaResolutionData {
 	/** The pre-roll step is over (message summarised, roll opened). Plans that rolled

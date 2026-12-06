@@ -8,7 +8,7 @@ import TrackBoard from './phases/prologue/TrackBoard.svelte';
 import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { Asset, Law, Player, Ranking, Rumor } from '$lib/api';
+import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 /*
  * The Prologue's screens, drawn to the Round 8 boards (the private decisions file,

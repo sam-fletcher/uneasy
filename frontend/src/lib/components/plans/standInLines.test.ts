@@ -19,7 +19,7 @@ import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
 // split the two redirects between two different players (`standInFixture.ts`). Each

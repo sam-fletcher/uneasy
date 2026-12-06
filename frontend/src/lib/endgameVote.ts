@@ -9,7 +9,7 @@
 // server (the GET/POST response, the endgame.vote_cast broadcast, and the
 // roster).
 
-import type { EndgameMode, EndingVoteEntry, Player } from '$lib/api';
+import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 
 /** The two live modes, in the order the panel lists them — which is also the
  *  server's clause-3 preference order (asks least of the table first). */

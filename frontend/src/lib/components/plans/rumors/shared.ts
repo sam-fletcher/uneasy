@@ -9,10 +9,10 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '$lib/api';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
-import type { SpreadRumorsResolutionData } from '$lib/plans/resolutionData/spread_rumors';
-import { assetSlot, playerSlot } from '$lib/slotText';
+import type { Plan } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
+import type { SpreadRumorsResolutionData } from '#lib/plans/resolutionData/spread_rumors.js';
+import { assetSlot, playerSlot } from '#lib/slotText.js';
 import { breakableAssets, breaksAvailable, resolutionActorID } from '../shared';
 import type { PlanContext } from '../types';
 

@@ -20,21 +20,21 @@
   subscription; children get slices + `onPlansChanged`.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
-	import { useWindowEvents } from '$lib/useWindowEvents';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import {
 		endFestivity,
 		getRoll,
 		type DiceRoll,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { parseResolutionData, resolutionActorID } from './shared';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import { whileYouWaitHeading } from '$lib/stepHeading';
-	import { FESTIVITY_LABEL } from '$lib/plans/stepLabels/host_festivity';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 
 	import PrepForm from './festivity/PrepForm.svelte';
 	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
@@ -57,7 +57,7 @@
 	];
 
 	import { viewerOf, type PlanPanelProps } from './types';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 

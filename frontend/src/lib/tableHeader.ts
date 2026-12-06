@@ -4,8 +4,8 @@
 // and the shell stays a thin wiring layer. See assetRisk.ts / waitingOn.ts for
 // the same "pure logic out of the .svelte" pattern.
 
-import type { Ranking, Asset, GamePhase } from '$lib/api';
-import { isNeedlesslyAtRisk } from '$lib/assetRisk';
+import type { Ranking, Asset, GamePhase } from '#lib/api/index.js';
+import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 
 const CATEGORIES = ['power', 'knowledge', 'esteem'] as const;
 

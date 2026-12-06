@@ -5,7 +5,7 @@
 
 import { apiFetch } from './client';
 import type { Account, Passkey } from './types';
-import { clearPageCache } from '$lib/pageCache';
+import { clearPageCache } from '#lib/pageCache.js';
 
 /** A begin response, as the server sends it: binary fields are base64url. */
 export type PasskeyOptionsJSON = { publicKey: Record<string, unknown> };

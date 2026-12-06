@@ -2,7 +2,7 @@ import { test, expect, request as pwRequest, type Page, type Request } from './f
 import { cleanupGameAfterEach, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
-// Guards the stale-while-revalidate snapshots in $lib/pageCache.
+// Guards the stale-while-revalidate snapshots in #lib/pageCache.
 //
 // The failure this exists to catch is silent: if snapshot capture or seeding
 // breaks, nothing errors — every page still loads, just slowly again, exactly

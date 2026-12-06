@@ -1,6 +1,6 @@
 // Shared types + display helpers for the propose-duel sub-components.
 
-import type { Asset, DuelStake, DuelBout } from '$lib/api';
+import type { Asset, DuelStake, DuelBout } from '#lib/api/index.js';
 import { assetName } from '../shared';
 
 /** A player's main character: their default duellist. */

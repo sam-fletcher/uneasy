@@ -244,7 +244,7 @@ describe('the stylesheet', () => {
 	it('takes the step sub-heading for its groups, and draws the prompt as step text', () => {
 		// Prompt, Location and Present are planPanel.css's .choices-header (12px
 		// deep-gold capitals), not a heading restyled here.
-		expect(SOURCE).toContain("import '$lib/components/plans/planPanel.css'");
+		expect(SOURCE).toContain("import '#lib/components/plans/planPanel.css'");
 		expect(decls.filter((d) => /\.(label|choices-header)\b/.test(d.selector))).toEqual([]);
 		expect(SOURCE).not.toMatch(/<h3 class="label/);
 		expect(value('.prompt', 'font-size')).toBe('var(--text-body)');

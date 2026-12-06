@@ -10,7 +10,7 @@
 
 import type {
 	Plan, Asset, Player, Ranking, DiceRoll,
-} from '$lib/api';
+} from '#lib/api/index.js';
 
 // 'prep' — preparation form (post-scene action).
 // 'resolve' — currently resolving plan (also reused for read-only views

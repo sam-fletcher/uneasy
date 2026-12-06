@@ -4,8 +4,8 @@
   wraps the scene. The scene itself is played out in the chat.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Plan } from '#lib/api/index.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';

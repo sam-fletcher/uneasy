@@ -24,10 +24,10 @@
   too, so only the name itself is coloured.
 -->
 <script lang="ts">
-	import '$lib/components/shared/inlineText.css';
-	import type { Player } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import '#lib/components/shared/inlineText.css';
+	import type { Player } from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 
 	type Who = Pick<Player, 'id' | 'display_name' | 'token_color' | 'seat_order'>;
 

@@ -46,9 +46,9 @@
   line says (the dice of a roll, the sentence a tie adds).
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
+	import '#lib/components/shared/tapRow.css';
 	import { untrack, type Snippet } from 'svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import { isCut } from './lineFit';
 
 	interface Props {

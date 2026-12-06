@@ -26,13 +26,13 @@
   the chip's player's, not the viewer's.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import RankChip from '$lib/components/shared/RankChip.svelte';
-	import PieceNumber from '$lib/components/shared/PieceNumber.svelte';
-	import { MAX_DIFFICULTY, pushWords, rankStop, type DifficultyView } from '$lib/plans/difficulty';
-	import { plainSlots } from '$lib/slotText';
-	import { playerColor } from '$lib/playerColor';
+	import type { Player } from '#lib/api/index.js';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import RankChip from '#lib/components/shared/RankChip.svelte';
+	import PieceNumber from '#lib/components/shared/PieceNumber.svelte';
+	import { MAX_DIFFICULTY, pushWords, rankStop, type DifficultyView } from '#lib/plans/difficulty.js';
+	import { plainSlots } from '#lib/slotText.js';
+	import { playerColor } from '#lib/playerColor.js';
 
 	let { view, players, screenPlayerID = null }: {
 		view: DifficultyView;

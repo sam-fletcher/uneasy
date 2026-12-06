@@ -25,15 +25,15 @@
   fixture, since the real panel fetches a game's war state.
 -->
 <script lang="ts">
-	import '$lib/components/shared/modalShell.css';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
-	import LazyPlanPanel from '$lib/components/plans/LazyPlanPanel.svelte';
-	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
+	import '#lib/components/shared/modalShell.css';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import LazyPlanPanel from '#lib/components/plans/LazyPlanPanel.svelte';
+	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import type { Snippet } from 'svelte';
 	import { provideSettledInPlay } from './sheetContext';
-	import type { PlanContext } from '$lib/components/plans/types';
-	import type { Plan, Player, WarStateResponse } from '$lib/api';
-	import { warLede } from '$lib/warText';
+	import type { PlanContext } from '#lib/components/plans/types.js';
+	import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
+	import { warLede } from '#lib/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
 	let { plan, war, players, ctx, onClose, settledInPlay = false, children }: {

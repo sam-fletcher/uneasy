@@ -17,7 +17,7 @@
 	import type { Snippet } from 'svelte';
 	import type { PlanChoiceOption } from './shared';
 	import EndsNote from './shared/EndsNote.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
 
 	interface Props {
 		outcome: 'make' | 'mar';

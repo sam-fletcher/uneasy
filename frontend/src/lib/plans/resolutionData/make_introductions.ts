@@ -1,13 +1,13 @@
 // make_introductions.ts — typed resolution_data view for Make Introductions.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 import type { DraftPeer } from './draft_peer';
 
 // A peer who exists in the fiction but owns no asset row yet: named in the
 // pre-roll here, materialized on arrival. The shape is shared with Host
 // Festivity, so it lives in draft_peer.ts; re-exported for the existing
-// importers (notably $lib/api's type barrel).
+// importers (notably #lib/api's type barrel).
 export type { DraftPeer };
 
 /** One draft that has materialized, paired with the asset it became. */

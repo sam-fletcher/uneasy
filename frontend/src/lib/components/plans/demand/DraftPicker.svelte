@@ -7,10 +7,10 @@
   are taken, who holds which.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { draftChoice, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import { draftChoice, type Plan } from '#lib/api/index.js';
 	import { DEMAND_OPTIONS, pickAfterTap, type DemandOption } from '../shared';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

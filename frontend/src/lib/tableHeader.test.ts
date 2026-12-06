@@ -7,7 +7,7 @@ import {
 	typingIndicatorLabel,
 	typingNames,
 } from './tableHeader';
-import type { Ranking, Asset, Marginalium, RankingCategory } from '$lib/api';
+import type { Ranking, Asset, Marginalium, RankingCategory } from '#lib/api/index.js';
 
 // Minimal builders; only the fields the helpers read matter.
 function rank(player_id: number | null, category: RankingCategory, rank: number): Ranking {

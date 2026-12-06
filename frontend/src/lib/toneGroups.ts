@@ -10,7 +10,7 @@
 //
 // Pure: no Svelte, no fetches.
 
-import type { ToneTopic, ToneTopicStatus } from '$lib/api';
+import type { ToneTopic, ToneTopicStatus } from '#lib/api/index.js';
 
 /** The three positions a topic can be set to. */
 export type SetTone = Exclude<ToneTopicStatus, 'default'>;

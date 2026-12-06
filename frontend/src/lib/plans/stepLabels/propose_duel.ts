@@ -3,8 +3,8 @@
 // generic one is the winner's claim after the roll. A make is the preparer's to
 // take; a mar's opponent MAY take, so they are asked to take or spare.
 
-import { parseDuelData } from '$lib/plans/resolutionData/propose_duel';
-import type { Plan } from '$lib/api';
+import { parseDuelData } from '#lib/plans/resolutionData/propose_duel.js';
+import type { Plan } from '#lib/api/index.js';
 import type { StepLabelFn } from '../stepLabel';
 
 /**

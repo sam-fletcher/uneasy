@@ -17,8 +17,8 @@
   two can't disagree.
 -->
 <script lang="ts">
-	import CornerMark from '$lib/components/shared/CornerMark.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
+	import CornerMark from '#lib/components/shared/CornerMark.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import type { PaneId, PaneMark } from './panes';
 
 	interface Props {

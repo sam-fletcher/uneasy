@@ -22,19 +22,19 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { hostMarDraft as draft } from '$lib/festivityDraft.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { resolveHostMar, type Asset, type Plan, type Player } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { hostMarDraft as draft } from '#lib/festivityDraft.svelte.js';
+	import '#lib/components/shared/actionButton.css';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import { resolveHostMar, type Asset, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { breakableAssets } from '../shared';
-	import { destructionWarning } from '$lib/assetRisk';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { destructionWarning } from '#lib/assetRisk.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { HOST_SLOT, MAR_OPTS, standInMarOpts } from './options';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { plan, players, assets, amHost, unchosenHostMars, breakRefusal, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
 		plan: Plan;

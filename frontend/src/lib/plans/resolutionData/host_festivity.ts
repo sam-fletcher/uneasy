@@ -1,7 +1,7 @@
 // host_festivity.ts — typed resolution_data view for Host Festivity.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 import type { DraftPeer } from './draft_peer';
 
 export interface PendingChallenge {

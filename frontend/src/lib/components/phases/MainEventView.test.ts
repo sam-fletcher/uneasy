@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { Game, Plan, Player, RowState, RowStateKind } from '$lib/api';
+import type { Game, Plan, Player, RowState, RowStateKind } from '#lib/api/index.js';
 import MainEventView from './MainEventView.svelte';
 
 /*

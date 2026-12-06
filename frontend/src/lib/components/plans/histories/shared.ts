@@ -8,8 +8,8 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan, Asset } from '$lib/api';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
+import type { Plan, Asset } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import { parseResolutionData, assetsWithIntactMarginalia, resolutionActorID } from '../shared';
 import type { PlanContext } from '../types';
 

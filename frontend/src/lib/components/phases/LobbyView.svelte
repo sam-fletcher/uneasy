@@ -31,20 +31,20 @@
   for reading aloud.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/subHeading.css';
-	import { startPrologue } from '$lib/api';
-	import type { Game, Player, PresenceMember } from '$lib/api';
-	import { getPushState, enablePush, onPushPermissionChange, type PushState } from '$lib/push';
-	import PushBlockedHelp from '$lib/components/shared/PushBlockedHelp.svelte';
-	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
-	import TableRoster from '$lib/components/shared/TableRoster.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/subHeading.css';
+	import { startPrologue } from '#lib/api/index.js';
+	import type { Game, Player, PresenceMember } from '#lib/api/index.js';
+	import { getPushState, enablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
+	import PushBlockedHelp from '#lib/components/shared/PushBlockedHelp.svelte';
+	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
+	import TableRoster from '#lib/components/shared/TableRoster.svelte';
 	import FlagGlyph from '../FlagGlyph.svelte';
 	import BellGlyph from '../BellGlyph.svelte';
 	import { onMount } from 'svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { joinLink } from '$lib/joinLink';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { joinLink } from '#lib/joinLink.js';
 
 	let {
 		gameID,

@@ -5,10 +5,10 @@
   plan's first step) is held open until one of them lands (see demandRetarget's doc).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { demandRetarget, type Plan, type Player, type Asset } from '$lib/api';
-	import { parseLiaiseData } from '$lib/plans/resolutionData/liaise';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
+	import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
 	import { liaisePeersOf } from '../shared';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';

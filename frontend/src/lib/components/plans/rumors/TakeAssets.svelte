@@ -6,8 +6,8 @@
   Back to the picker keeps the counts: they live in the panel's `picks`.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { requestTakeConsent, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { requestTakeConsent, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';

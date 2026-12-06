@@ -22,9 +22,9 @@
       isn't keyed on that.)
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {
 		players: Player[];

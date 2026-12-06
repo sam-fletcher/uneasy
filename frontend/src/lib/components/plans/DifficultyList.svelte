@@ -14,11 +14,11 @@
   and every row inert (lib/copyGuard.ts: a copy's controls are drawn and never live).
 -->
 <script lang="ts">
-	import '$lib/components/shared/optionCard.css';
+	import '#lib/components/shared/optionCard.css';
 	import type { Snippet } from 'svelte';
-	import type { Player } from '$lib/api';
-	import RankChip from '$lib/components/shared/RankChip.svelte';
-	import type { DifficultyView } from '$lib/plans/difficulty';
+	import type { Player } from '#lib/api/index.js';
+	import RankChip from '#lib/components/shared/RankChip.svelte';
+	import type { DifficultyView } from '#lib/plans/difficulty.js';
 	import DifficultyPiece from './shared/DifficultyPiece.svelte';
 
 	interface Item {

@@ -9,8 +9,8 @@ import type {
 	PrologueChoice,
 	PrologueClaim,
 	PrologueSheet,
-} from '$lib/api';
-import { isNeedlesslyAtRisk } from '$lib/assetRisk';
+} from '#lib/api/index.js';
+import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 
 /** Mirrors model.MainCharacterPlaceholder (Go) — the name every player's
  *  main-character peer is created with before they choose a real one. */

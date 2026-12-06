@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Asset, Player, Scene, ScenePeerView } from '$lib/api';
+import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import {
 	applyPickedMentions,
 	asVoice,

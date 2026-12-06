@@ -8,8 +8,8 @@
 // no way back", so they watch the first waitee's grey copy (DECISIONS, Screen anatomy, "Done, but you
 // can still change it"; RULINGS, Dice rolls).
 
-import type { Asset, BankedDie, DiceRoll, RollParticipant } from '$lib/api';
-import type { StepHeading } from '$lib/stepHeading';
+import type { Asset, BankedDie, DiceRoll, RollParticipant } from '#lib/api/index.js';
+import type { StepHeading } from '#lib/stepHeading.js';
 
 /** Whether `playerID` could still add a die to the roll. Assets are public to every viewer, so those
  *  are known for anyone. Banked dice are private (`GET /tables/:id/banked-dice` lists only the

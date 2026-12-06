@@ -5,7 +5,7 @@
 // a ranking update is ahead it has two chips, "Now" and "After row N"; from row
 // 13 it is the Now board alone.
 
-import type { Game, ProjectedRankings, Ranking } from '$lib/api/types';
+import type { Game, ProjectedRankings, Ranking } from '#lib/api/types.js';
 
 /** The podium first appears when the main event begins and stays through the
  *  Shake-Up and once the game has ended; never in the lobby or any step of the

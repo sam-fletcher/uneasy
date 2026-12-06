@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { PrologueClaimOutcome } from '$lib/prologue/claimApply';
+import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
 import type {
 	PrologueSheet, PrologueClaim, PlayerCardRow, PrologueSheetType, AssetType,
 	PrologueRankingStep, Asset,

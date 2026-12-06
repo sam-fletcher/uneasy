@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { declarations, stripComments } from '$lib/components/shared/cssTestKit';
+import { declarations, stripComments } from '#lib/components/shared/cssTestKit.js';
 
 /*
  * The plan panels share four recipes that used to be written out again in each

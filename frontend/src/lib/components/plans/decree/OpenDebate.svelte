@@ -7,8 +7,8 @@
   The text is the step's own: it is on screen exactly while the debate is unopened.
 -->
 <script lang="ts">
-	import { startDebate, type Plan } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { startDebate, type Plan } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 

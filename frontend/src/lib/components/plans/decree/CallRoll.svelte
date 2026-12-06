@@ -3,7 +3,7 @@
   has decided), which opens the dice roll for the council.
 -->
 <script lang="ts">
-	import { callRoll, type Plan } from '$lib/api';
+	import { callRoll, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';

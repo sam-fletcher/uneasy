@@ -133,8 +133,8 @@ function boundariesIn(src: string, name: string) {
 		unreported: [] as string[],
 	};
 	const ast = parse(src, { modern: true });
-	const logFn = importedName(ast, /(^|\/)boundaryError$/, 'logBoundaryError');
-	const reportFn = importedName(ast, /(^|\/)renderCrash$/, 'reportRenderCrash');
+	const logFn = importedName(ast, /(^|\/)boundaryError(\.js)?$/, 'logBoundaryError');
+	const reportFn = importedName(ast, /(^|\/)renderCrash(\.js)?$/, 'reportRenderCrash');
 	for (const b of nodesOf(ast.fragment, 'SvelteBoundary')) {
 		const at = `${name}:${src.slice(0, b.start).split('\n').length}`;
 		const attrs = (b.attributes as AstNode[] | undefined) ?? [];
@@ -155,7 +155,7 @@ describe('error boundaries', () => {
 	it("every <svelte:boundary>'s onerror calls logBoundaryError, the line the e2e fixture listens for", () => {
 		expect(
 			all.flatMap(b => b.unlogged),
-			"write the call inline in the boundary's onerror, importing logBoundaryError from $lib/boundaryError: " +
+			"write the call inline in the boundary's onerror, importing logBoundaryError from #lib/boundaryError: " +
 			'`onerror={(error) => logBoundaryError(where, error)}`. It must be the arrow\'s expression body or a top-level ' +
 			'statement of its block. A handler named elsewhere is rejected on purpose (the test reads only the attribute), ' +
 			'and so is a call inside an `if`, after a `&&`, or in a function that is only defined. ' +
@@ -166,7 +166,7 @@ describe('error boundaries', () => {
 	it("every <svelte:boundary>'s onerror calls reportRenderCrash, so each render crash it catches reaches the server", () => {
 		expect(
 			all.flatMap(b => b.unreported),
-			"add the call to the boundary's onerror, importing reportRenderCrash from $lib/renderCrash: " +
+			"add the call to the boundary's onerror, importing reportRenderCrash from #lib/renderCrash: " +
 			'`onerror={(error) => { logBoundaryError(where, error); reportRenderCrash(where, error, gameId); }}`. ' +
 			'It has the same placement rules as logBoundaryError (the handler\'s expression body or a top-level statement). ' +
 			'Without it a crash is logged in the console but never filed with the server (handler/render_crash.go).',
@@ -179,8 +179,8 @@ describe('error boundaries', () => {
 });
 
 describe('the boundary matcher', () => {
-	const IMPORT = `<script>import { logBoundaryError } from '$lib/boundaryError';</script>`;
-	const BOTH = `<script>import { logBoundaryError } from '$lib/boundaryError'; import { reportRenderCrash } from '$lib/renderCrash';</script>`;
+	const IMPORT = `<script>import { logBoundaryError } from '#lib/boundaryError.js';</script>`;
+	const BOTH = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; import { reportRenderCrash } from '#lib/renderCrash.js';</script>`;
 	const REPORT = `onerror={(e) => { logBoundaryError("w", e); reportRenderCrash("w", e); }}`;
 	const boundary = (attrs: string) => `<svelte:boundary ${attrs}>x{#snippet failed()}y{/snippet}</svelte:boundary>`;
 	const sort = (src: string) => boundariesIn(src, 'T.svelte');
@@ -208,14 +208,14 @@ describe('the boundary matcher', () => {
 	});
 
 	it('sorts a call to a reportRenderCrash lookalike not imported from renderCrash as unreported', () => {
-		const local = `<script>import { logBoundaryError } from '$lib/boundaryError'; function reportRenderCrash() {}</script>`;
-		const elsewhere = `<script>import { logBoundaryError } from '$lib/boundaryError'; import { reportRenderCrash } from '$lib/somewhereElse';</script>`;
+		const local = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; function reportRenderCrash() {}</script>`;
+		const elsewhere = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; import { reportRenderCrash } from '#lib/somewhereElse';</script>`;
 		expect(sort(local + boundary(REPORT)).unreported).toEqual(['T.svelte:1']);
 		expect(sort(elsewhere + boundary(REPORT)).unreported).toEqual(['T.svelte:1']);
 	});
 
 	it('accepts an aliased reportRenderCrash import', () => {
-		const aliased = `<script>import { logBoundaryError } from '$lib/boundaryError'; import { reportRenderCrash as report } from '$lib/renderCrash';</script>`;
+		const aliased = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; import { reportRenderCrash as report } from '#lib/renderCrash.js';</script>`;
 		expect(sort(aliased + boundary('onerror={(e) => { logBoundaryError("w", e); report("w", e); }}')).unreported).toEqual([]);
 	});
 
@@ -225,7 +225,7 @@ describe('the boundary matcher', () => {
 
 	it('accepts a handler that calls it among other statements, and an aliased import', () => {
 		const body = boundary('onerror={(e, reset) => { track(e); log("where", e); }}');
-		const aliased = `<script>import { logBoundaryError as log } from '$lib/boundaryError';</script>`;
+		const aliased = `<script>import { logBoundaryError as log } from '#lib/boundaryError.js';</script>`;
 		expect(sort(aliased + body).logged).toHaveLength(1);
 	});
 
@@ -261,13 +261,13 @@ describe('the boundary matcher', () => {
 	});
 
 	it('sorts a handler defined elsewhere in the component as unlogged: the call must be in the attribute', () => {
-		const src = `<script>import { logBoundaryError } from '$lib/boundaryError'; const h = (e) => logBoundaryError('w', e);</script>` + boundary('onerror={h}');
+		const src = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; const h = (e) => logBoundaryError('w', e);</script>` + boundary('onerror={h}');
 		expect(sort(src).unlogged).toHaveLength(1);
 	});
 
 	it('sorts a call to a lookalike that is not imported from boundaryError as unlogged', () => {
 		const local = `<script>function logBoundaryError() {}</script>`;
-		const elsewhere = `<script>import { logBoundaryError } from '$lib/somewhereElse';</script>`;
+		const elsewhere = `<script>import { logBoundaryError } from '#lib/somewhereElse';</script>`;
 		const call = boundary('onerror={(e) => logBoundaryError("w", e)}');
 		expect(sort(local + call).unlogged).toHaveLength(1);
 		expect(sort(elsewhere + call).unlogged).toHaveLength(1);

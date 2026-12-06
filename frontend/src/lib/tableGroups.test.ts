@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { groupTables, isYourMove } from './tableGroups';
-import type { MyTable } from '$lib/api';
+import type { MyTable } from '#lib/api/index.js';
 
 function table(id: number, over: Partial<MyTable> = {}): MyTable {
 	return {

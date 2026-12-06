@@ -8,13 +8,13 @@
   none of them.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
 	import { onMount } from 'svelte';
-	import { getMe, submitFeedback } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
+	import { getMe, submitFeedback } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
 
 	let { gameId, route, phase }: { gameId?: string; route?: string; phase?: string } = $props();
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isBlankAsset, isNeedlesslyAtRisk, firstEmptySlotIndex, destructionWarning } from './assetRisk';
-import type { Asset, Marginalium } from '$lib/api';
+import type { Asset, Marginalium } from '#lib/api/index.js';
 
 // Minimal marginalia builder; only the fields the helpers read matter.
 function marg(position: number, is_torn = false): Marginalium {

@@ -17,8 +17,8 @@
 // from row-state kind → visible panel is unit-tested rather than inferred from
 // a component's `{#if}` chain.
 
-import type { Plan, RowState, WarStateResponse } from '$lib/api';
-import { parseMakeWarData } from '$lib/plans/resolutionData/make_war';
+import type { Plan, RowState, WarStateResponse } from '#lib/api/index.js';
+import { parseMakeWarData } from '#lib/plans/resolutionData/make_war.js';
 
 /** Row-state kinds whose gate is a Make War obligation the war panel can
  *  discharge: an unpaid cost of battle, or an unredeemed surrender claim.

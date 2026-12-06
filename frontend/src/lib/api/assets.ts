@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 import type { Asset, Marginalium, Secret } from './types';
-import type { AssetNewsItem } from '$lib/assetNews';
+import type { AssetNewsItem } from '#lib/assetNews.js';
 
 export function listAssets(gameID: string | number): Promise<{ assets: Asset[] }> {
 	return apiFetch(`/tables/${gameID}/assets`);
@@ -71,7 +71,7 @@ export function getVisibleSecrets(gameID: string | number): Promise<{ secrets: S
 }
 
 /** The viewer's unseen asset changes and their chip markers, for the blue dot on
- *  changed assets ($lib/assetNews; migration 069). Private to the viewer: their
+ *  changed assets (#lib/assetNews; migration 069). Private to the viewer: their
  *  own changes are already left out, and a learned secret is theirs alone.
  *  `retinues` maps a retinue's owner id to the newest change the viewer had
  *  when they last opened it. */

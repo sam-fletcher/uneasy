@@ -7,7 +7,7 @@
   is logged as it is settled, so there is no recap of them here.
 -->
 <script lang="ts">
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import AuthorMarginalia from './AuthorMarginalia.svelte';

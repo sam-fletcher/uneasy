@@ -25,11 +25,11 @@
   a hidden blocker is a stuck table.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/doneButton.css';
-	import '$lib/components/shared/statusText.css';
-	import { createExtraPeer, updateAsset, setClosingReady } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/doneButton.css';
+	import '#lib/components/shared/statusText.css';
+	import { createExtraPeer, updateAsset, setClosingReady } from '#lib/api/index.js';
 	import type {
 		Player,
 		Asset,
@@ -40,7 +40,7 @@
 		ClosingReady,
 		Law,
 		Rumor,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import {
 		findMainCharacter,
 		isMcNamed,
@@ -52,15 +52,15 @@
 		notReadyPlayerIDs,
 		myAtRiskCount,
 		blankAssets,
-	} from '$lib/prologue/closing';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import StandingsRecap from '$lib/components/shared/StandingsRecap.svelte';
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import AssetCreationForm from '$lib/components/AssetCreationForm.svelte';
-	import ChecklistRow from '$lib/components/shared/ChecklistRow.svelte';
-	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	} from '#lib/prologue/closing.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import StandingsRecap from '#lib/components/shared/StandingsRecap.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import AssetCreationForm from '#lib/components/AssetCreationForm.svelte';
+	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
+	import FlagGlyph from '#lib/components/FlagGlyph.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	interface Props {
 		gameID: string;

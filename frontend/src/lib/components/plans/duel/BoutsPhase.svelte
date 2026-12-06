@@ -32,20 +32,20 @@
   Propose Duel: set-aside dice on the final bout are won by nobody).
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import CallArrow from '$lib/components/shared/CallArrow.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { boutDeclare, boutRespond, type Asset, type DuelBout, type DuelStake, type Plan, type Player } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import CallArrow from '#lib/components/shared/CallArrow.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import { boutDeclare, boutRespond, type Asset, type DuelBout, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
 	import DieTile from '../shared/DieTile.svelte';
 	import { playerName, assetName } from '../shared';
 	import {
 		computeAccumulated, countWord, playedRows, scoreWords, setAsideDice,
 		type DuelRes, type PlayedDie,
 	} from './shared';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { plan, duelRes, players, assets, currentPlayerID, viewerID, amParticipant, preparerStakes, targetStakes, bouts, myUnresolvedStakes, onPlansChanged, onRefresh }: {
 		plan: Plan;

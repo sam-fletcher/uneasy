@@ -35,21 +35,21 @@
   component isn't new to you either way.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
 	import { untrack } from 'svelte';
 	import {
 		updateLaw, updateRumor,
 		type Asset, type Law, type Rumor, type Treaty, type Plan, type Player,
-	} from '$lib/api';
-	import { isNewEntry } from '$lib/lawsRumorsSeen';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import WarName from '$lib/components/plans/war/WarName.svelte';
+	} from '#lib/api/index.js';
+	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import WarName from '#lib/components/plans/war/WarName.svelte';
 
 	interface Props {
 		/** Which list the pane is showing. */

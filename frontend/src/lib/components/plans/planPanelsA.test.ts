@@ -52,7 +52,7 @@ describe.each(PANELS)('%s', (name) => {
 
 	it('draws its warnings as a Notice, never the old .res-warning paragraph', () => {
 		expect(s).not.toMatch(/res-warning/);
-		expect(s).toMatch(/import Notice from '\$lib\/components\/shared\/Notice\.svelte';/);
+		expect(s).toMatch(/import Notice from '#lib\/components\/shared\/Notice\.svelte';/);
 		expect(s).toMatch(/<Notice>/);
 	});
 
@@ -73,7 +73,7 @@ describe.each(PANELS)('%s', (name) => {
 describe('the house chip', () => {
 	it('Chronicle Histories draws its options as <Chip>, not .chip-btn', () => {
 		const s = source('ChronicleHistoriesPanel.svelte');
-		expect(s).toMatch(/import Chip from '\$lib\/components\/shared\/Chip\.svelte';/);
+		expect(s).toMatch(/import Chip from '#lib\/components\/shared\/Chip\.svelte';/);
 		expect(s).not.toMatch(/chip-btn/);
 		expect(s).not.toMatch(/class:active=/);
 		expect(s.match(/<Chip/g)?.length).toBe(2);

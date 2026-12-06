@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { DiceRoll, Plan, PlanType } from '$lib/api';
-import { REGISTRY } from '$lib/components/plans/registry';
-import { PLAN_SHORT } from '$lib/components/plans/shared';
+import type { DiceRoll, Plan, PlanType } from '#lib/api/index.js';
+import { REGISTRY } from '#lib/components/plans/registry.js';
+import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 import { ownRoll, UNKNOWN_STEP, type StepLabelInput } from './stepLabel';
 import { duelBoutLabel } from './stepLabels/propose_duel';
 

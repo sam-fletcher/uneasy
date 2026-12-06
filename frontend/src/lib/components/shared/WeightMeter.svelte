@@ -20,7 +20,7 @@
   Drawn as bare bars (the Round 8 boards): lit ones in deep gold, the rest dim.
 -->
 <script lang="ts">
-	import { cardWeight, MAX_CARD_WEIGHT } from '$lib/prologue/choosing';
+	import { cardWeight, MAX_CARD_WEIGHT } from '#lib/prologue/choosing.js';
 
 	let {
 		/** The card's face value as the API spells it ("J", "Q", "K", "A"). */

@@ -6,11 +6,11 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { guestRoll, guestChoice, challengeDuel, type Asset, type Plan, type Player } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { guestRoll, guestChoice, challengeDuel, type Asset, type Plan, type Player } from '#lib/api/index.js';
 	import PlanDifficulty from '../shared/PlanDifficulty.svelte';
 	import type { PlanContext } from '../types';
 	import PlayerChips from '../PlayerChips.svelte';
@@ -19,12 +19,12 @@
 	import FormField from '../FormField.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
 	import { breakableAssets } from '../shared';
-	import { destructionWarning } from '$lib/assetRisk';
+	import { destructionWarning } from '#lib/assetRisk.js';
 	import {
 		MAKE_OPTS, MAR_OPTS, challengeReady, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf, type FestRes,
 	} from './options';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let {
 		plan, fest, players, assets, currentPlayerID, myRollID,

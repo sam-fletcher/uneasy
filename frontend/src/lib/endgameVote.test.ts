@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { EndingVoteEntry } from '$lib/api';
+import type { EndingVoteEntry } from '#lib/api/index.js';
 import {
 	ENDING_MODES,
 	applyVoteCast,

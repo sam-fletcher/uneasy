@@ -18,11 +18,11 @@
 <script lang="ts">
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
-	import '$lib/components/shared/actionButton.css';
+	import '#lib/components/shared/actionButton.css';
 	import {
 		getReAim, reAimPlan,
 		type Plan, type Player, type Asset, type DiceRoll, type ReAimOption,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import PlayerChips from './PlayerChips.svelte';
 	import CardPicker from './CardPicker.svelte';

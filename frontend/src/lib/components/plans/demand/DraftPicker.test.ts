@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import DraftPicker from './DraftPicker.svelte';
 import { demandScene } from './shared';
 import type { PlanContext } from '../types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // The draft's list keeps all four options. A taken one stays where it is, greyed and disabled,
 // with its description and a "Taken by <name>" line (the other player's shape; plain "you" when

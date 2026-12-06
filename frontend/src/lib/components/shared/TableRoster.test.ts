@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import TableRoster from './TableRoster.svelte';
 import { declarations, styleOf } from './cssTestKit';
-import type { Player } from '$lib/api';
+import type { Player } from '#lib/api/index.js';
 
 /*
  * TableRoster's contract is what a seat SAYS — on screen and to a screen

@@ -5,10 +5,10 @@
   preparer.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import { setAddendum, type Plan } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import { setAddendum, type Plan } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { resolutionActorID } from '../shared';
 	import type { PlanContext } from '../types';

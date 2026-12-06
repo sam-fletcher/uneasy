@@ -8,7 +8,7 @@
   colour dot rather than joining it. A byline, where the name is the label,
   doesn't need one.
 
-  The five outlines, in seat order, live in `$lib/playerShape.ts` next to the
+  The five outlines, in seat order, live in `#lib/playerShape.ts` next to the
   palette: seat 1 is always the Lavender diamond, seat 2 the Peridot triangle,
   and so on. Colour and shape both come from the seat, so pass the Player (or
   just a `seat`) and never choose either by hand.
@@ -22,9 +22,9 @@
   filled outline on a 16x16 grid.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import { playerShapeFor } from '$lib/playerShape';
+	import type { Player } from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import { playerShapeFor } from '#lib/playerShape.js';
 
 	interface Props {
 		/** Whose shape. Takes their seat for the outline and their colour for the paint. */

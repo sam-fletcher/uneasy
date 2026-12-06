@@ -3,12 +3,12 @@
   stated contact channel and hand-generates a reset link. Honest copy only —
   never implies an automated email is coming, since none exists. -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { submitResetRequest } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { submitResetRequest } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let username = $state('');
 	let contact = $state('');

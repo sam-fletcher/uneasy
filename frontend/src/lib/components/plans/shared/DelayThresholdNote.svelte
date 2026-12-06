@@ -14,10 +14,10 @@
   reachable overflow to warn about.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
+	import type { Player } from '#lib/api/index.js';
 	import { FINAL_ROW } from '../shared';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { currentRow, endingMode, slotSpent, players, preparerID }: {
 		currentRow: number;

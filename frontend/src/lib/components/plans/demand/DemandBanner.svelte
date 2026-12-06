@@ -4,10 +4,10 @@
   other two options drew (or that it had no effect on this plan).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LogMark from '../../LogMark.svelte';
-	import type { Plan, Player } from '$lib/api';
-	import { TARGET_SLOT } from '$lib/plans/buffets';
+	import type { Plan, Player } from '#lib/api/index.js';
+	import { TARGET_SLOT } from '#lib/plans/buffets.js';
 	import { PLAN_SHORT } from '../shared';
 	import type { OverlayScene } from './overlayScene';
 

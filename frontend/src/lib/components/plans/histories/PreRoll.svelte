@@ -7,13 +7,13 @@
   records the invocations, posts the scene as the preparer's narration, and casts the dice.
 -->
 <script lang="ts">
-	import { castChronicleRoll, type Plan } from '$lib/api';
+	import { castChronicleRoll, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
 	import type { PlanContext } from '../types';
 	import type { ChronicleScene } from './shared';
 	import type { InvokePicks } from './picks.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, picks, error = $bindable('') }: {
 		ctx: PlanContext;

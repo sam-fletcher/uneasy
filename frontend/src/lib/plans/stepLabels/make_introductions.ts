@@ -9,8 +9,8 @@
 // newcomer", the actor's), then marginalia still owed ("describe a newcomer", the
 // writers'), and the heading never has to say both.
 
-import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
-import { miPendingArrivals, parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
+import { choicesCommitted, parseResolutionData } from '#lib/components/plans/shared.js';
+import { miPendingArrivals, parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const makeIntroductionsStepLabel: StepLabelFn = ({ plan, roll }) => {

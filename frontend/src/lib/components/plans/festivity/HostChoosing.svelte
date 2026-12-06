@@ -17,11 +17,11 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { hostMakeDraft as draft } from '$lib/festivityDraft.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import { hostChoice, type Asset, type Plan, type Player } from '$lib/api';
+	import { hostMakeDraft as draft } from '#lib/festivityDraft.svelte.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import { hostChoice, type Asset, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import FormField from '../FormField.svelte';
@@ -31,8 +31,8 @@
 		MAKE_OPTS, challengeReady, earnedHostMakes, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf,
 		type FestRes,
 	} from './options';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { plan, fest, players, assets, amHost, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
 		plan: Plan;

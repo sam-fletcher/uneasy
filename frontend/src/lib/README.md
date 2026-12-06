@@ -4,6 +4,16 @@ Everything the SvelteKit routes import: API client, components, and
 cross-cutting browser-side logic. Most non-trivial files carry a short doc
 comment at the top explaining the *why*; this is just the map.
 
+## Importing from here
+
+`#lib/…` (package.json `imports`, which maps `#lib/*` to `./src/lib/*`) is
+the way in from anywhere in `src/` and the unit tests. Node subpath imports
+are exact, so write the file as TypeScript spells it: `#lib/foo.js` for
+`foo.ts`, `#lib/foo.svelte.js` for `foo.svelte.ts`, `#lib/api/index.js` for a
+folder, and the full name for `Foo.svelte` and `.css`. Leaving the extension
+off passes Vite and Vitest but fails `svelte-check`. (The Playwright specs
+under `tests/` import with relative paths and never go through this.)
+
 ## Layout
 
 - **`api/`** — one file per backend resource (`accounts.ts`, `assets.ts`,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { ToneTopic, ToneTopicStatus } from '$lib/api';
+import type { ToneTopic, ToneTopicStatus } from '#lib/api/index.js';
 import TonesSheet from './TonesSheet.svelte';
 
 /*

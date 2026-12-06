@@ -7,8 +7,8 @@
 // Plain data, no runes: the overlay builds it in a `$derived`, so it is recomputed whenever
 // its inputs change, as the individual `$derived`s it replaces were.
 
-import type { DiceRoll, Plan } from '$lib/api';
-import { performStepsWording } from '$lib/plans/buffets';
+import type { DiceRoll, Plan } from '#lib/api/index.js';
+import { performStepsWording } from '#lib/plans/buffets.js';
 import {
 	activeDemandAgainst, demandWinnersFromPlan, planActors,
 	parseResolutionData, targetHasPreparerRoll, demandOptionInertReason,

@@ -11,7 +11,7 @@ describe.each(['HostFestivityPanel.svelte', 'ProposeDuelPanel.svelte'])('%s', (f
 	const source = readFileSync(join(__dirname, file), 'utf8');
 
 	it('subscribes through useWindowEvents', () => {
-		expect(source).toContain("from '$lib/useWindowEvents'");
+		expect(source).toContain("from '#lib/useWindowEvents.js'");
 		expect(source).toMatch(/useWindowEvents\(\s*\[/);
 	});
 

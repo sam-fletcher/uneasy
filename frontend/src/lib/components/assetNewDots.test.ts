@@ -5,11 +5,11 @@ import { render } from 'svelte/server';
 import AssetCardSelectable from './AssetCardSelectable.svelte';
 import RetinueView from './RetinueView.svelte';
 import PlayerRow from './table/PlayerRow.svelte';
-import type { Asset, Marginalium, Player } from '$lib/api';
-import type { AssetNewsItem } from '$lib/assetNews';
+import type { Asset, Marginalium, Player } from '#lib/api/index.js';
+import type { AssetNewsItem } from '#lib/assetNews.js';
 
 /*
- * The blue "new" dot on changed assets (owner, 2026-12-05; $lib/assetNews has
+ * The blue "new" dot on changed assets (owner, 2026-12-05; #lib/assetNews has
  * the rules). What a player sees is checked by what the components emit. The
  * opening that lights a card's lines runs in an effect, which a server render
  * doesn't run, so the lines are checked on the card itself, given the ids.

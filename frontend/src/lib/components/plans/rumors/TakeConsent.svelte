@@ -3,10 +3,10 @@
   agrees or disagrees. The victim decides; everyone else reads who is being waited on.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { respondTakeConsent, type Plan } from '$lib/api';
-	import type { TakeConsentRequest } from '$lib/plans/resolutionData/spread_rumors';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { respondTakeConsent, type Plan } from '#lib/api/index.js';
+	import type { TakeConsentRequest } from '#lib/plans/resolutionData/spread_rumors.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { assetName, planActors } from '../shared';
 	import type { PlanContext } from '../types';

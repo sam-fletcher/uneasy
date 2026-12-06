@@ -17,8 +17,8 @@
   at the heading size. Everywhere else an asset takes the colour around it.
 -->
 <script lang="ts">
-	import '$lib/components/shared/inlineText.css';
-	import type { Asset } from '$lib/api';
+	import '#lib/components/shared/inlineText.css';
+	import type { Asset } from '#lib/api/index.js';
 
 	interface Props {
 		name?: string | null;

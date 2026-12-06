@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import StepHeading from './StepHeading.svelte';
-import type { Player } from '$lib/api';
-import { whileYouWaitHeading } from '$lib/stepHeading';
+import type { Player } from '#lib/api/index.js';
+import { whileYouWaitHeading } from '#lib/stepHeading.js';
 
 const alice = { id: 1, display_name: 'alice', seat_order: 1, token_color: null } as Player;
 const text = (body: string) =>

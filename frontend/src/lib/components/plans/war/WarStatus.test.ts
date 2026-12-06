@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import WarStatus from './WarStatus.svelte';
 import CostOfBattle from './CostOfBattle.svelte';
-import type { Plan, Player, WarStateResponse } from '$lib/api';
+import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
 
 // An ended war can still hold a surrender claim that gates the row. The
 // claimant gets their own form; everyone else should be told whose move it is,

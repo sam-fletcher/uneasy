@@ -9,12 +9,12 @@ import { shouldFetchSecretDraft } from './rumors/shared';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import BoutsPhase from './duel/BoutsPhase.svelte';
 import DiceRollPanel from '../DiceRollPanel.svelte';
-import { SECRET_COUNTS_KEY } from '$lib/secretCountsContext';
+import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
 import { clStateOf, liaiseSeats } from './liaise/shared';
 import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import type { PlanContext } from './types';
 import { viewerOf } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Round 16, hidden information. A watcher's copy is drawn AS the first waiting player, so a
 // piece of code that decides "this is my card, so show its underside" from the player it is

@@ -4,8 +4,8 @@
   swaps the words ("held by"). A component, not a string, because the name is a component.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { players, id, verb = 'Owned by' }: { players: Player[]; id: number | null; verb?: string } = $props();
 </script>

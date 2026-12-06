@@ -9,10 +9,10 @@
 	import { untrack } from 'svelte';
 	import {
 		createIntroductionsPeer, finalizeIntroductionsPeers, getAssetSuggestions, type Plan,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import SuggestionPicker from '../../SuggestionPicker.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 

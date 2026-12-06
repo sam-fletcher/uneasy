@@ -13,7 +13,7 @@
 //
 // Pure: no Svelte, no fetches.
 
-import type { SeenMarkersReply } from '$lib/api';
+import type { SeenMarkersReply } from '#lib/api/index.js';
 
 /** A page's copy of the markers. `laws` and `rumors` are null until the first
  *  load has said (so nothing lights up for a marker nobody has read yet). */

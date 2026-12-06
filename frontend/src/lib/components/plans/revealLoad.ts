@@ -7,7 +7,7 @@
 // it null, and asks for `GET /api/reveals/null`. This is the one place the widget
 // fetches from, so "no id, no request" is decided here rather than at each of
 // its call sites (mount, a WebSocket nudge, the end of a submit).
-import { getReveal, type SimultaneousReveal } from '$lib/api';
+import { getReveal, type SimultaneousReveal } from '#lib/api/index.js';
 
 /** The reveal with this id, or null when there is no id to ask for (no request is made). */
 export function loadReveal(

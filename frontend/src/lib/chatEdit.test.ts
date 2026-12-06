@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Asset, ChatPost, Player } from '$lib/api';
-import { applyPickedMentions } from '$lib/chatMentions';
+import type { Asset, ChatPost, Player } from '#lib/api/index.js';
+import { applyPickedMentions } from '#lib/chatMentions.js';
 import { copyTextOf, editablePostID, isChatMessage, namesForEdit } from './chatEdit';
 
 const player = (id: number, name: string): Player =>

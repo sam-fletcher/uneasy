@@ -50,48 +50,48 @@
   only a forced abandon keeps a notice (a mark and coloured text).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/subHeading.css';
-	import '$lib/components/shared/marginaliaTile.css';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import OwnerLine from '#lib/components/shared/OwnerLine.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/subHeading.css';
+	import '#lib/components/shared/marginaliaTile.css';
 	import '../plans/planPanel.css';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
 		getShakeUp, shakeUpSpend, shakeUpPick, shakeUpWithdraw, shakeUpCommit,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import type {
 		Game, Player, Asset, AssetType, Ranking, DiceRoll, DiceRollDie, RollParticipant,
 		ShakeUpOptionInfo, ShakeUpSpend, ShakeUpRoundView, ShakeUpPickView, ShakeUpTokensRow,
 		ClaimableTitle, ShakeUpSnapshot,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import CrownGlyph from '../CrownGlyph.svelte';
 	import DiceRollPanel from '../DiceRollPanel.svelte';
 	import CardPicker from '../plans/CardPicker.svelte';
 	import FormField from '../plans/FormField.svelte';
 	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
-	import { isBlankAsset } from '$lib/assetRisk';
-	import { playerColor, playerColorByID } from '$lib/playerColor';
-	import { shakeUpWaitingOn, type WaitingOnState } from '$lib/waitingOn';
-	import { stepHeading } from '$lib/stepHeading';
-	import { copyGuard } from '$lib/copyGuard';
-	import { latestOnly } from '$lib/latestOnly';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import TableRoster from '$lib/components/shared/TableRoster.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
-	import CostLine from '$lib/components/shared/CostLine.svelte';
-	import TokenPips, { type PipRow } from '$lib/components/shared/TokenPips.svelte';
+	import { isBlankAsset } from '#lib/assetRisk.js';
+	import { playerColor, playerColorByID } from '#lib/playerColor.js';
+	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
+	import { stepHeading } from '#lib/stepHeading.js';
+	import { copyGuard } from '#lib/copyGuard.js';
+	import { latestOnly } from '#lib/latestOnly.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import TableRoster from '#lib/components/shared/TableRoster.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import CostLine from '#lib/components/shared/CostLine.svelte';
+	import TokenPips, { type PipRow } from '#lib/components/shared/TokenPips.svelte';
 	import ReactControls from './shakeup/ReactControls.svelte';
 	import {
 		announcePips, lineSentence, ownPips, partsOfPick, pastLine, payLine, roundLine, sealedPips, settledPips,
 		spentIn, splitMove,
-	} from '$lib/shakeUpReact';
+	} from '#lib/shakeUpReact.js';
 
 	interface Props {
 		gameID: string;

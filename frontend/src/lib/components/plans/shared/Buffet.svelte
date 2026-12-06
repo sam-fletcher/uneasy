@@ -13,8 +13,8 @@
   renders just that line (e.g. the festivity opt-out tab).
 -->
 <script lang="ts">
-	import type { Player, Asset } from '$lib/api';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
+	import type { Player, Asset } from '#lib/api/index.js';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 	import BuffetTabs, { type BuffetTab as Tab, type BuffetOpt as Opt } from './BuffetTabs.svelte';
 
 	// The plans import these types from here; they are BuffetTabs' own.

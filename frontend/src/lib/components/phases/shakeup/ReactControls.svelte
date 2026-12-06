@@ -16,9 +16,9 @@
   screen, with nothing picked.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/doneButton.css';
-	import { mainLabel, movePhrase, type Parts } from '$lib/shakeUpReact';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/doneButton.css';
+	import { mainLabel, movePhrase, type Parts } from '#lib/shakeUpReact.js';
 
 	let {
 		move, pool, start, cantAfford, parts, locked = false, busy = false, onStep, onPick, onUndo,

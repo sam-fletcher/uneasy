@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // A Make Demands perform_steps win hands the whole resolution to the winner and
 // locks the preparer out (the server 403s them). The arrival form must follow

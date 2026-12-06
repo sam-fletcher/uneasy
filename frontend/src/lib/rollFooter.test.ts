@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aidCommitWouldUnready, canAddDice, rollCopyOf, rollRosterStatus } from './rollFooter';
 import { stepHeading } from './stepHeading';
-import type { Asset, BankedDie, DiceRoll, RollParticipant } from '$lib/api';
+import type { Asset, BankedDie, DiceRoll, RollParticipant } from '#lib/api/index.js';
 
 // Who watches a copy of a plan roll, and what the roll's list says of a player with nothing to add
 // (DECISIONS, Screen anatomy, "Done, but you can still change it"; RULINGS, Dice rolls).

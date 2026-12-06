@@ -33,10 +33,10 @@
   label — Round 3, decision 2.)
 -->
 <script lang="ts">
-	import WeightMeter from '$lib/components/shared/WeightMeter.svelte';
-	import type { CommittedHeart, PlayerCardRow, PrologueTrack } from '$lib/api';
-	import { cardRank } from '$lib/prologue/refund';
-	import { codeForTrack, labelForTrack, trackCode } from '$lib/prologue/choosing';
+	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
+	import type { CommittedHeart, PlayerCardRow, PrologueTrack } from '#lib/api/index.js';
+	import { cardRank } from '#lib/prologue/refund.js';
+	import { codeForTrack, labelForTrack, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		myCards: PlayerCardRow[];

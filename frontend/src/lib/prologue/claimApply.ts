@@ -8,7 +8,7 @@
 // so both are applied here and nothing is refetched. Assets arrive on their
 // own asset.created / asset.taken events, handled by the table page.
 
-import type { PlayerCardRow, PrologueClaim, PrologueSheetType } from '$lib/api';
+import type { PlayerCardRow, PrologueClaim, PrologueSheetType } from '#lib/api/index.js';
 
 /** The claim facts the server sends: WS payload and POST reply share it.
  *  `cards` is the hand rows for the choice's cards after the claim; a

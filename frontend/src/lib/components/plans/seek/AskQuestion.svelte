@@ -5,15 +5,15 @@
   on; after a veto the replacement question stays with the same player.
 -->
 <script lang="ts">
-	import Quote from '$lib/components/shared/Quote.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { askQuestion, type Plan } from '$lib/api';
+	import Quote from '#lib/components/shared/Quote.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { askQuestion, type Plan } from '#lib/api/index.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, drafts, error = $bindable('') }: {
 		ctx: PlanContext;

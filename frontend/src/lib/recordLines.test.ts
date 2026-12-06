@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 import { planStatusWord, sceneSummary } from './recordLines';
 
 // What a plan line in the Public Record's Events list says about its plan, and

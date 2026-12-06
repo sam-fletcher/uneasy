@@ -25,23 +25,23 @@
   two marks instead, since "prepare here" is the blue cue.
 
   What a line says about its plan (the status word) is decided in
-  $lib/recordLines, where a test pins it.
+  #lib/recordLines, where a test pins it.
 
   The Prologue (and the lobby before it) shows the same thirteen blank rows and a
   line saying when play starts.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/statusText.css';
 	import { tick } from 'svelte';
-	import type { RecordRow, Plan, Player, GamePhase } from '$lib/api';
-	import { highlightedRow } from '$lib/highlight';
-	import { PLAN_SHORT } from '$lib/components/plans/shared';
-	import { parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
-	import { planStatusWord, sceneSummary } from '$lib/recordLines';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import type { RecordRow, Plan, Player, GamePhase } from '#lib/api/index.js';
+	import { highlightedRow } from '#lib/highlight.js';
+	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
+	import { parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
+	import { planStatusWord, sceneSummary } from '#lib/recordLines.js';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
 
 	interface Props {
 		rows: RecordRow[];

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	DECREE_BUFFET, DUEL_BUFFET, WAR_BUFFET, LIAISE_BUFFET, demandBuffet,
 } from './buffets';
-import { DEMAND_OPTIONS, demandOptionInertReason } from '$lib/components/plans/shared';
-import type { PlanType } from '$lib/api';
+import { DEMAND_OPTIONS, demandOptionInertReason } from '#lib/components/plans/shared.js';
+import type { PlanType } from '#lib/api/index.js';
 
 // What each plan's "What can happen" says, from the book's plan pages. These pin the
 // facts a player decides on (a count, who chooses, what is lost), not the exact words;
