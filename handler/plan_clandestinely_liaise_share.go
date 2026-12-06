@@ -186,14 +186,21 @@ func applyBreakPeer(
 	if m.IsTorn {
 		return nil // Already torn (e.g. both players targeted the same one).
 	}
-	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, ownBreak(choice.PlayerID))
+	// When a Make Demands stand-in drives the preparer's seat, the break is the
+	// preparer's in the story and the stand-in's choice (see breaker). The seat comes
+	// from the stored choice, not from who clicked, so this does not use breakerFor.
+	by := ownBreak(choice.PlayerID)
+	if winner := demandedSeat(ctx, q, plan, choice.PlayerID); winner != 0 {
+		by = breaker{Player: choice.PlayerID, ChosenBy: winner}
+	}
+	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, by)
 	if err != nil {
 		return fmt.Errorf("could not break partner's peer: %w", err)
 	}
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, ownBreak(choice.PlayerID), destroyed)
+		announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, by, destroyed)
 		clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s %s their partner's peer %s.%s",
-			demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), breakVerb(destroyed), assetMark(asset.Name),
+			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed)))
 	})
 	return nil

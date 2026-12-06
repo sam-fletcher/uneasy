@@ -383,17 +383,25 @@ func pdEnactLaw(
 		final += " " + *law.Addendum
 	}
 	if pd.Outcome == makeOutcome {
+		// The enactment is the signatory's own act, so it reads plain. The resource is
+		// the preparer's character's: a stand-in who enacts makes it at their demand.
+		resource := fmt.Sprintf("A new resource, %s, was created, with marginalia: %s.",
+			assetMark(resourceName), curlyQuote(resourceMarg))
+		if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+			resource = fmt.Sprintf("%s created a new resource, %s, with marginalia: %s.",
+				demandActor(ctx, deps.Q, plan, plan.PreparerID),
+				assetMark(resourceName), curlyQuote(resourceMarg))
+		}
 		pdLog(
 			ctx,
 			deps,
 			plan,
 			model.SeverityImportant,
 			fmt.Sprintf(
-				"The decree was enacted, signed by %s: %s\n\nA new resource, %s, was created, with marginalia: %s.",
+				"The decree was enacted, signed by %s: %s\n\n%s",
 				signatory,
 				curlyQuote(final),
-				assetMark(resourceName),
-				curlyQuote(resourceMarg),
+				resource,
 			),
 		)
 	} else {

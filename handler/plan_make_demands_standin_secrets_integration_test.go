@@ -385,6 +385,140 @@ func TestStandInSecrets_Liaise_ThePreparersOwnSecretIsUnchanged(t *testing.T) {
 	assert.Empty(t, secretsReadBy(t, h, preparerMC, 1))
 }
 
+// ── Things We Share: a break a stand-in drives in the preparer's seat ────────
+//
+// The tear is stored as the preparer's (torn_by) and its secrets go to the preparer,
+// but the stand-in chose it, so the tear is no news to them. The partner owns the
+// peer, so the tear is news to them as well.
+
+// clSecondNote gives a meeting peer a second intact note, so one tear leaves it alive
+// (a peer's last tear destroys it, and a destroyed peer is not what these check).
+func clSecondNote(t *testing.T, h *planLifecycle, assetID int64) {
+	t.Helper()
+	_, err := h.q.CreateMarginalia(t.Context(), dbgen.CreateMarginaliaParams{
+		AssetID: assetID, Position: 2, Text: "a second note",
+	})
+	require.NoError(t, err)
+}
+
+// clGiftFrom makes a non-peer artifact owned by players[ownerIdx], for a take_gift.
+func clGiftFrom(t *testing.T, h *planLifecycle, ownerIdx int) int64 {
+	t.Helper()
+	a, err := h.q.CreateAsset(t.Context(), dbgen.CreateAssetParams{
+		GameID: h.tg.Game.ID, OwnerID: h.tg.Players[ownerIdx].ID,
+		CreatorID: h.tg.Players[ownerIdx].ID, AssetType: model.AssetArtifact, Name: "a gift",
+	})
+	require.NoError(t, err)
+	return a.ID
+}
+
+// A third player (the partner, who owns the peer) and the stand-in break the
+// partner's peer from the preparer's seat. The tear is the preparer's, the
+// preparer learns the peer's secret and gets the dot for the tear, and the stand-in
+// who chose it gets neither. The partner, who owns the peer, is told of the tear.
+func TestStandInSecrets_Liaise_BreakPeerFromThePreparersSeat(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const standIdx, partnerIdx, prepIdx = 2, 1, 0
+	m := clDriveToThingsWeShare(t, h)
+	demanderWins(h, m.plan.ID, standIdx)
+	clSecondNote(t, h, m.partnerPeerID)
+	// The partner wrote the secret, so it is not news to the partner and is news to
+	// the preparer once they learn it. The stand-in wrote nothing.
+	h.seedSecret(m.partnerPeerID, partnerIdx, "the partner's own confidence")
+	sharePath := clPath(m.plan.ID, "share-choice")
+
+	// The stand-in fills the preparer's seat: break the partner's meeting peer.
+	code, body := h.post(standIdx, sharePath, map[string]any{
+		"choice": "break_peer", "target_asset_id": m.partnerPeerID, "target_marginalia_id": m.partnerMargID,
+	})
+	require.Equalf(t, http.StatusOK, code, "stand-in break_peer: %v", body)
+	code, body = h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "take_gift", "target_asset_id": clGiftFrom(t, h, prepIdx),
+	})
+	require.Equalf(t, http.StatusOK, code, "partner take_gift: %v", body)
+
+	m2, err := h.q.GetMarginaliaByID(t.Context(), m.partnerMargID)
+	require.NoError(t, err)
+	require.True(t, m2.IsTorn, "the note was torn")
+	require.NotNil(t, m2.TornByID)
+	assert.Equal(t, h.tg.Players[prepIdx].ID, *m2.TornByID, "the record is the preparer's, not the demander's")
+
+	peer := m.partnerPeerID
+	assert.Contains(t, unseenKinds(t, h, prepIdx, peer), "note_torn", "the preparer did not choose the tear")
+	assert.Contains(t, unseenKinds(t, h, prepIdx, peer), "secret_learned", "the preparer learned the secret")
+	assert.NotContains(t, unseenKinds(t, h, standIdx, peer), "note_torn", "the stand-in chose the tear")
+	assert.NotContains(t, unseenKinds(t, h, standIdx, peer), "secret_learned", "the stand-in learned nothing")
+	assert.Contains(t, unseenKinds(t, h, partnerIdx, peer), "note_torn", "the peer's owner is told of the tear")
+
+	assert.Len(t, secretsReadBy(t, h, peer, prepIdx), 1, "the preparer's character uncovered the secret")
+	assert.Empty(t, secretsReadBy(t, h, peer, standIdx), "the demander reads nothing")
+	requireLogContaining(t, h, demandedBy(h, standIdx, prepIdx)+" ", "their partner's peer")
+}
+
+// The demander is also the partner. Breaking from their own seat is their own break:
+// the tear is theirs, and the preparer (the peer's owner) is told of it.
+func TestStandInSecrets_Liaise_DemanderPartnerBreaksFromTheirOwnSeat(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const partnerIdx, prepIdx = 1, 0
+	m := clDriveToThingsWeShare(t, h)
+	demanderWins(h, m.plan.ID, partnerIdx)
+	clSecondNote(t, h, m.preparerPeerID)
+	sharePath := clPath(m.plan.ID, "share-choice")
+
+	// Their own seat: break the preparer's meeting peer.
+	code, body := h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "break_peer", "target_asset_id": m.preparerPeerID, "target_marginalia_id": m.preparerMargID,
+	})
+	require.Equalf(t, http.StatusOK, code, "own-seat break_peer: %v", body)
+	// The preparer's seat, which they fill as the stand-in: a gift from the partner.
+	code, body = h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "take_gift", "target_asset_id": clGiftFrom(t, h, partnerIdx),
+	})
+	require.Equalf(t, http.StatusOK, code, "preparer-seat take_gift: %v", body)
+
+	m2, err := h.q.GetMarginaliaByID(t.Context(), m.preparerMargID)
+	require.NoError(t, err)
+	require.True(t, m2.IsTorn)
+	require.NotNil(t, m2.TornByID)
+	assert.Equal(t, h.tg.Players[partnerIdx].ID, *m2.TornByID, "their own break is theirs")
+
+	assert.NotContains(t, unseenKinds(t, h, partnerIdx, m.preparerPeerID), "note_torn", "they chose it")
+	assert.Contains(t, unseenKinds(t, h, prepIdx, m.preparerPeerID), "note_torn", "the peer's owner is told")
+}
+
+// The demander is also the partner, and breaks the partner's own peer from the
+// preparer's seat. The tear is the preparer's; the preparer gets the dot, and the
+// demander, who owns the peer and chose the tear, gets none.
+func TestStandInSecrets_Liaise_DemanderPartnerBreaksPreparersSeatOnTheirPeer(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const partnerIdx, prepIdx = 1, 0
+	m := clDriveToThingsWeShare(t, h)
+	demanderWins(h, m.plan.ID, partnerIdx)
+	clSecondNote(t, h, m.partnerPeerID)
+	sharePath := clPath(m.plan.ID, "share-choice")
+
+	// The preparer's seat, filled as the stand-in: the partner's own meeting peer.
+	code, body := h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "break_peer", "target_asset_id": m.partnerPeerID, "target_marginalia_id": m.partnerMargID,
+	})
+	require.Equalf(t, http.StatusOK, code, "preparer-seat break_peer: %v", body)
+	// Their own seat: a gift from the preparer.
+	code, body = h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "take_gift", "target_asset_id": clGiftFrom(t, h, prepIdx),
+	})
+	require.Equalf(t, http.StatusOK, code, "own-seat take_gift: %v", body)
+
+	m2, err := h.q.GetMarginaliaByID(t.Context(), m.partnerMargID)
+	require.NoError(t, err)
+	require.True(t, m2.IsTorn)
+	require.NotNil(t, m2.TornByID)
+	assert.Equal(t, h.tg.Players[prepIdx].ID, *m2.TornByID, "the tear is the preparer's character's")
+
+	assert.Contains(t, unseenKinds(t, h, prepIdx, m.partnerPeerID), "note_torn", "the preparer did not choose it")
+	assert.NotContains(t, unseenKinds(t, h, partnerIdx, m.partnerPeerID), "note_torn", "the demander chose it")
+	requireLogContaining(t, h, demandedBy(h, partnerIdx, prepIdx)+" ", "their partner's peer")
+}
+
 // ── The carve-outs: a player acting in their own role is not a stand-in ──────
 //
 // A mar is picked in each player's own role, so a perform-steps winner who also
