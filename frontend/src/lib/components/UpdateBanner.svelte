@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Site-level notice that this tab is running a build the server has since
-	// replaced. See #lib/appVersion for how the staleness is detected and why
-	// it's event-driven rather than polled.
+	// replaced. SvelteKit detects the staleness; vite.config.ts (the `version`
+	// option) says why it is event-driven rather than polled.
 	//
 	// Deliberately not a forced reload: this is a play-by-post game and a
 	// player may be mid-sentence in a scene description. The bar states the
