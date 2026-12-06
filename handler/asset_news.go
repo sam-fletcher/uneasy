@@ -21,7 +21,10 @@ package handler
 //   - secret_learned: inside the two secret-visibility queries themselves
 //     (AddSecretVisibility, GrantSecretVisibilityForAsset), one row per secret the
 //     grant really let the player read for the first time. Every route grants
-//     through those two, so none can forget the dot.
+//     through those two, so none can forget the dot. The one exception is a secret
+//     whose author on record is its reader, because someone else typed it (Liaise's
+//     keep-secret under a Make Demands stand-in): the grants skip an author, so that
+//     route records the row itself, with recordSecretLearned.
 //   - the other three: recordAssetNews, below, called beside each raw write
 //     (CreateAsset, CreateMarginalia, TearMarginalia, TransferAsset, ...).
 //     TestAssetWritesRecordNews fails a handler file that makes one of those
@@ -63,9 +66,10 @@ import (
 
 // The asset_news kinds (migration 069's CHECK).
 const (
-	newsArrived   = "arrived"
-	newsNoteAdded = "note_added"
-	newsNoteTorn  = "note_torn"
+	newsArrived       = "arrived"
+	newsNoteAdded     = "note_added"
+	newsNoteTorn      = "note_torn"
+	newsSecretLearned = "secret_learned"
 )
 
 // recordAssetNews records one change to an asset for the blue dot. marginaliaID
@@ -84,6 +88,19 @@ func recordAssetNews(
 		MarginaliaID: marginaliaID,
 		ActorID:      actorID,
 	})
+}
+
+// recordSecretLearned records that player has a secret they can read but did not
+// write: news to them alone (for_player_id), once however often it is called.
+// Only for a secret already authored by player (or otherwise already readable by
+// them), which the visibility queries therefore skip: Liaise's keep-secret, when a
+// Make Demands winner types the preparer's seat's secret. Any other grant goes
+// through the visibility queries, which record this themselves.
+// Recording nothing outside the Main Event and the Shake-Up is the query's job.
+//
+// Call it with the same q as the secret's creation, so the two commit together.
+func recordSecretLearned(ctx context.Context, q *dbgen.Queries, secretID, playerID int64) error {
+	return q.RecordSecretLearned(ctx, dbgen.RecordSecretLearnedParams{SecretID: secretID, PlayerID: playerID})
 }
 
 // GetAssetNews handles GET /api/tables/{id}/seen/assets.

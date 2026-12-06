@@ -385,8 +385,19 @@ func clKeepSecretInTx(
 	// The secret is what the player wrote, verbatim, under a header naming who
 	// they met. Only a tab that sent no text gets the prep note in its place.
 	secretText := clSecretText(ctx, q, &plan, ld, seat, sent)
-	if _, err = createSecret(ctx, q, asset.ID, seat, secretText); err != nil {
+	secret, err := createSecret(ctx, q, asset.ID, seat, secretText)
+	if err != nil {
 		return clKeepSecretResult{}, fmt.Errorf("could not save keep-secret choice: %w", err)
+	}
+	// The seat is the author on record, so the blue dot's grants (which skip an
+	// author) would never light the seat's asset for words they did not type. When a
+	// Make Demands winner stands in for the preparer, the secret is new to the seat:
+	// record that, to the seat alone. Same transaction, behind the "already kept"
+	// guard above, so a retry cannot add a second row (the query repeats the check).
+	if callerID != seat {
+		if err = recordSecretLearned(ctx, q, secret.ID, seat); err != nil {
+			return clKeepSecretResult{}, fmt.Errorf("could not record the seat's news: %w", err)
+		}
 	}
 	ld.KeptSecrets = append(ld.KeptSecrets, KeptSecret{
 		PlayerID: seat,

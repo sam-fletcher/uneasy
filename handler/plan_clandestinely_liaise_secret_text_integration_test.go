@@ -327,3 +327,76 @@ func TestLiaise_KeepSecret_AStandInsWordsAreThePreparersSecret(t *testing.T) {
 	assert.Empty(t, readable(1), "nor does the partner")
 	assert.NotContains(t, strings.Join(bystanderFrames(), "\n"), "ledger", "nor the bystander's socket")
 }
+
+// secretLearnedNews is the secret_learned news player idx has not seen, as the
+// blue dot's own query returns it (what GET /seen/assets sends that player).
+func secretLearnedNews(t *testing.T, h *planLifecycle, idx int) []dbgen.ListUnseenAssetNewsRow {
+	t.Helper()
+	rows, err := h.q.ListUnseenAssetNews(context.Background(), dbgen.ListUnseenAssetNewsParams{
+		GameID: h.tg.Game.ID, ViewerID: h.tg.Players[idx].ID,
+	})
+	require.NoError(t, err)
+	var learned []dbgen.ListUnseenAssetNewsRow
+	for _, n := range rows {
+		if n.Kind == newsSecretLearned {
+			learned = append(learned, n)
+		}
+	}
+	return learned
+}
+
+// The blue dot (asset_news.go): a secret the preparer's own seat never wrote is news
+// to them. The seat is the secret's author on record, and the dot's grant queries skip
+// the author, so a stand-in's words would light nothing on the asset's own player
+// without a row of their own. The row is the seat's alone: not the winner's who typed
+// it, not the partner's, not the bystander's.
+func TestLiaise_KeepSecret_AStandInsSecretIsNewsToTheSeat(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	const winnerIdx = 2
+	m := clPrepareAndResolve(t, h)
+	h.seedMadeDemand(winnerIdx, m.plan.ID, game.DemandOptionWinners{
+		game.DemandOptionPerformSteps: h.tg.Players[winnerIdx].ID,
+	})
+	clAdvanceAs(t, h, m.plan.ID, winnerIdx)
+	require.Empty(t, secretLearnedNews(t, h, 0), "no news before anyone writes")
+
+	preparerMC := clMC(t, h, 0)
+	code, body := h.post(winnerIdx, clPath(m.plan.ID, "keep-secret"),
+		map[string]any{"asset_id": preparerMC, "text": "The winner's words."})
+	require.Equalf(t, http.StatusOK, code, "the winner fills the preparer's seat: %v", body)
+
+	secrets := clSecretsOn(t, h, preparerMC)
+	require.Len(t, secrets, 1)
+	news := secretLearnedNews(t, h, 0)
+	require.Len(t, news, 1, "the preparer, who never wrote it, has it as news")
+	assert.Equal(t, preparerMC, news[0].AssetID)
+	require.NotNil(t, news[0].SecretID)
+	assert.Equal(t, secrets[0].ID, *news[0].SecretID)
+	for _, idx := range []int{winnerIdx, 1, 3} {
+		assert.Emptyf(t, secretLearnedNews(t, h, idx), "player %d is told nothing about the preparer's secret", idx)
+	}
+
+	// A retry (a double tap, a stale tab) is refused and leaves one row.
+	code, _ = h.post(winnerIdx, clPath(m.plan.ID, "keep-secret"),
+		map[string]any{"asset_id": preparerMC, "text": "Again."})
+	assert.Equal(t, http.StatusConflict, code)
+	assert.Len(t, secretLearnedNews(t, h, 0), 1, "a retry adds no second row")
+	// And the insert itself is idempotent, should a replay ever reach it.
+	require.NoError(t, h.q.RecordSecretLearned(context.Background(),
+		dbgen.RecordSecretLearnedParams{SecretID: secrets[0].ID, PlayerID: h.tg.Players[0].ID}))
+	assert.Len(t, secretLearnedNews(t, h, 0), 1, "recording the same secret for the same seat twice adds nothing")
+}
+
+// What a seat writes itself is never news to it ("what you write yourself is never
+// new to you"): both seats writing for themselves leave nobody's news with a secret.
+func TestLiaise_KeepSecret_ASeatsOwnSecretIsNotNewsToIt(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	m := clAtSecretsWeKeep(t, h)
+	for idx := range 2 {
+		code, body := clKeepSecretWith(t, h, m.plan.ID, idx, new("My own words."))
+		require.Equalf(t, http.StatusOK, code, "player %d: %v", idx, body)
+	}
+	for idx := range 3 {
+		assert.Emptyf(t, secretLearnedNews(t, h, idx), "player %d: a seat's own secret lights no dot", idx)
+	}
+}
