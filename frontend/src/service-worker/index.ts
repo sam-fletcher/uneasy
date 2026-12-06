@@ -14,7 +14,10 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 // so the new worker should take over immediately rather than waiting for
 // every open tab to close.
 sw.addEventListener('install', () => {
-	sw.skipWaiting();
+	// The usual form (MDN's example is the same): skipWaiting() only asks for the takeover,
+	// and install has nothing left to do whether or not it has settled, so
+	// event.waitUntil() would add nothing.
+	void sw.skipWaiting();
 });
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(sw.clients.claim());

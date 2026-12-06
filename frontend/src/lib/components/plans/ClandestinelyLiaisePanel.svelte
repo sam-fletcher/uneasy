@@ -17,7 +17,7 @@
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { playerName, pendingAimSettler } from './shared';
+	import { pendingAimSettler } from './shared';
 
 	import type { PlanPanelProps } from './types';
 

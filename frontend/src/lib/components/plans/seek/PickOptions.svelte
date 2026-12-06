@@ -11,7 +11,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import Stepper from '../shared/Stepper.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { OPTIONS, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -90,7 +89,7 @@
 				The plan marred by {marPenalty.shortfall}, but {#if canPick && scene.isPreparer}you have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no resource left to flaw, so {canPick && scene.isPreparer ? 'you owe' : 'owes'} none.
 			{/if}
 		</p>
-		{#each OPTIONS as opt}
+		{#each OPTIONS as opt (opt.key)}
 			{@const available = scene.optionAvailable[opt.key]}
 			<Stepper label={opt.label} count={drafts.counts[opt.key] ?? 0} onstep={(d) => bump(opt.key, d)} dimmed={!available}
 				incDisabled={!available || atCap(opt.key) || (requiredPicks != null && drafts.total >= requiredPicks)}>

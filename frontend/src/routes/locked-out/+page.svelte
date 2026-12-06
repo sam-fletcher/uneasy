@@ -3,6 +3,7 @@
   stated contact channel and hand-generates a reset link. Honest copy only —
   never implies an automated email is coming, since none exists. -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -49,7 +50,7 @@
 				then send you a link to set a new password. There's no automated email here, so hang
 				tight until you hear back.
 			</Notice>
-			<a class="action-btn secondary" href="/">Back to login</a>
+			<a class="action-btn secondary" href={resolve('/')}>Back to login</a>
 		{:else}
 			<p class="muted-text">
 				Password resets here are handled by a person, not a robot. Tell us who you are and
@@ -57,7 +58,7 @@
 				over that same channel.
 			</p>
 
-			<form onsubmit={(e) => { e.preventDefault(); submit(); }}>
+			<form onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 				<label class="field-label" for="lo-username">Player name</label>
 				<input
 					id="lo-username"

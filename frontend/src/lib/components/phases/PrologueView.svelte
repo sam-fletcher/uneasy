@@ -197,8 +197,8 @@
 	onMount(reload);
 
 	// ── WebSocket-driven refresh ─────────────────────────────────────────────
-	function onClaimEvent() { reload(); }
-	function onStepChanged() { reload(); }
+	function onClaimEvent() { void reload(); /* catches its own errors */ }
+	function onStepChanged() { void reload(); /* catches its own errors */ }
 
 	/**
 	 * A claim, applied in place instead of refetched — for every client.
@@ -226,13 +226,13 @@
 	}
 
 	function onChoiceClaimed(e: Event) {
-		if (!applyClaimOutcome((e as CustomEvent<unknown>).detail)) reload();
+		if (!applyClaimOutcome((e as CustomEvent<unknown>).detail)) void reload(); // catches its own errors
 	}
 
 	function onTurnAdvanced(e: Event) {
 		const d = (e as CustomEvent<{ current_player_id?: number | null }>).detail;
 		if (!d || d.current_player_id === undefined) {
-			reload();
+			void reload(); // catches its own errors
 			return;
 		}
 		activePlayerID = d.current_player_id;
@@ -311,14 +311,14 @@
 	function onCommittedHeartsChanged(e: Event) {
 		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[] }>)
 			.detail;
-		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) reload();
+		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) void reload(); // catches its own errors
 	}
 
 	function onDoneChanged(e: Event) {
 		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; done: boolean }>)
 			.detail;
 		if (!d) {
-			reload();
+			void reload(); // catches its own errors
 			return;
 		}
 		setDoneFlag(d.player_id, d.track, d.done);
@@ -349,6 +349,7 @@
 
 	// ── Derived: claim lookup ────────────────────────────────────────────────
 	const claimMap = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<string, PrologueClaim>();
 		for (const c of claims) m.set(`${c.sheet_type}::${c.choice_name}`, c);
 		return m;
@@ -429,6 +430,7 @@
 	// player has never seen.)
 
 	async function toggleSheetPanel(type: PrologueSheetType, header: HTMLButtonElement) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(openSheets);
 		const opening = !next.has(type);
 		if (opening) next.add(type); else next.delete(type);
@@ -787,7 +789,7 @@
 			// Server rejected — our view of the step may be stale. Pull fresh
 			// state so the UI catches up.
 			onResync?.();
-			reload();
+			void reload(); // catches its own errors
 		} finally {
 			flushingHearts = false;
 		}
@@ -857,7 +859,7 @@
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not update done.';
 			onResync?.();
-			reload();
+			void reload(); // catches its own errors
 		} finally {
 			savingDone = false;
 		}
@@ -871,12 +873,6 @@
 		if (step.includes('knowledge')) return 'knowledge' as RankingCategory;
 		if (step.includes('esteem')) return 'esteem' as RankingCategory;
 		return null;
-	});
-
-	const trackRanksHere = $derived.by(() => {
-		const t = currentTrack;
-		if (!t) return [];
-		return rankings.filter(r => r.category === t).sort((a, b) => a.rank - b.rank);
 	});
 
 	const setAsidePlayers = $derived.by(() => {
@@ -939,7 +935,7 @@
 		actionError = '';
 		try {
 			await placePrologueSetAsides(gameID, setAsideOrdering);
-		} catch (e) {
+		} catch {
 			// The owner's wording, whatever the cause. The server's own message is
 			// not shown because it uses the retired noun ("set-aside"), which would
 			// bring it back onto the screen.
@@ -1194,7 +1190,7 @@
 													<p class="detail-claimed">Claimed by <PlayerName {players} id={expClaim.player_id} />.</p>
 												{/if}
 												<div class="detail-cards">
-													{#each expChoice.cards as c}
+													{#each expChoice.cards as c (`${c.suit}${c.value}`)}
 														{@const preview = stealPreview(c.suit, c.value, cards, assets, players)}
 														{@const state = stateOf(c.suit, c.value)}
 														{@const track = trackLabel(c.suit)}

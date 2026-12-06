@@ -3,6 +3,7 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
 	import { onMount } from 'svelte';
 	import {
@@ -31,6 +32,7 @@
 
 	let editingUsername = $state(false);
 	let usernameDraft = $state('');
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with saveEmail and the commented-out email row below, until the backend handles email (TODO there)
 	let editingEmail = $state(false);
 	let emailDraft = $state('');
 	let editingPassword = $state(false);
@@ -159,13 +161,13 @@
 			// foot of the page and nothing above it waits on this.
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
-			if (!acct) { goto('/'); return; }
+			if (!acct) { void goto(resolve('/')); /* navigation: nothing follows it */ return; }
 			applyAccount(acct);
 			const res = await tablesPromise;
 			if (!res) throw new Error('Could not load your tables.');
 			tables = res.tables;
 			writeProfileSnapshot({ account: acct, tables: res.tables });
-			getPushState().then((s) => { pushState = s; });
+			void getPushState().then((s) => { pushState = s; }); // the notification row fills in when this lands
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
@@ -342,6 +344,7 @@
 			error = e instanceof Error ? e.message : 'Could not update player name.';
 		}
 	}
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with editingEmail and the commented-out email row (see the TODO there)
 	async function saveEmail() {
 		error = ''; notice = '';
 		try {
@@ -410,13 +413,13 @@
 			error = e instanceof Error ? e.message : 'Could not log out.';
 			return;
 		}
-		goto('/');
+		void goto(resolve('/')); // navigation: nothing follows it
 	}
 	async function doCreate() {
 		busy = true; error = '';
 		try {
 			const { game } = await createTable();
-			goto(`/table/${game.id}`);
+			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create table.';
 			busy = false;
@@ -428,7 +431,7 @@
 		busy = true; error = '';
 		try {
 			const { game } = await joinTable(code);
-			goto(`/table/${game.id}`);
+			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not join table.';
 			busy = false;
@@ -588,7 +591,7 @@
 										aria-label="Remove passkey"
 										aria-disabled={lastWayIn || passkeyBusy}
 										aria-describedby={lastWayIn ? 'last-way-in' : undefined}
-										onclick={() => { if (!lastWayIn && !passkeyBusy) doRemovePasskey(p); }}
+										onclick={() => { if (!lastWayIn && !passkeyBusy) void doRemovePasskey(p); /* catches its own errors */ }}
 									>Remove</button>
 								</li>
 							{/each}

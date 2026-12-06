@@ -12,6 +12,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		getGameState, getMe, touchActivity,
@@ -45,9 +46,9 @@
 		cycleToneStatus, type ToneWrite, type ToneWriteContext,
 	} from '#lib/toneWrites.js';
 	import type {
-		Game, Player, ToneTopic, Ranking, Asset, Marginalium,
+		Game, Player, ToneTopic, Ranking, Asset,
 		Law, Rumor, Treaty,
-		ChatPost, SceneEntry, RecordRow, PresenceMember, PlayerActivity,
+		ChatPost, RecordRow, PresenceMember, PlayerActivity,
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
 		Plan, PlanToken, Secret, ProjectedRankings,
 	} from '#lib/api/index.js';
@@ -1061,7 +1062,7 @@
 				// the upgrade for a signed-out visitor, and without this the backoff
 				// would keep reconnecting after the redirect.
 				disconnect();
-				goto(`/?next=/table/${gameID}`);
+				void goto(resolve(`/?next=/table/${gameID}`)); // navigation: nothing follows it
 				return;
 			}
 			// Independent of the roster — a table we end up staying on after a
@@ -1088,7 +1089,7 @@
 			if (!gameStateLoaded) return;
 
 			if (currentPlayerID === null) {
-				goto('/profile');
+				void goto(resolve('/profile')); // navigation: nothing follows it
 				return;
 			}
 
@@ -1364,8 +1365,6 @@
 							{players}
 							{rankings}
 							{assets}
-							{laws}
-							{rumors}
 							{currentPlayerID}
 							bind:recordRows
 							{rowState}

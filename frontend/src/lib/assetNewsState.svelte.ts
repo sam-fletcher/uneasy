@@ -29,6 +29,7 @@ import {
 } from '#lib/assetNews.js';
 
 /** The events after which the page asks again. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a constant lookup, never mutated
 export const ASSET_NEWS_EVENTS: ReadonlySet<string> = new Set<string>([
 	EventTypes.AssetCreated,
 	EventTypes.AssetTaken,
@@ -59,6 +60,7 @@ export class AssetNewsState {
 	/** The server's list of the viewer's unseen changes, as last read. */
 	private news = $state<AssetNewsItem[]>([]);
 	/** The card markers this device has moved since: assetID → newest change seen. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale on every write (markCard copies it), so a plain Map re-renders
 	private cardSeen = $state(new Map<number, number>());
 	/** The chip markers: retinue owner → newest change seen when last opened. */
 	retinueSeen = $state<Record<number, number>>({});
@@ -108,6 +110,7 @@ export class AssetNewsState {
 		const items = newsForAsset(this.visible, assetID);
 		if (items.length === 0) return items;
 		const top = newestID(items);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to cardSeen: the update is immutable
 		const next = new Map(this.cardSeen);
 		next.set(assetID, Math.max(top, next.get(assetID) ?? 0));
 		this.cardSeen = next;

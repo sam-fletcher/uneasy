@@ -15,17 +15,25 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
-    "og-image": "node scripts/og-image/render.mjs"
+    "og-image": "node scripts/og-image/render.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@sveltejs/adapter-static": "4.0.1",
     "@sveltejs/kit": "3.5.0",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.15.0",
     "svelte": "5.60.2",
     "svelte-check": "4.7.9",
     "typescript": "~6.0.3",
+    "typescript-eslint": "8.74.0",
     "vite": "8.4.1",
     "vitest": "5.1.2"
   },

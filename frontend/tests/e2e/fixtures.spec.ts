@@ -127,7 +127,7 @@ test('a promise rejection nobody handles fails the test', async ({ page }) => {
 		await page.evaluate(
 			() =>
 				new Promise<void>(resolve => {
-					Promise.reject(new Error('canary: unhandled rejection'));
+					void Promise.reject(new Error('canary: unhandled rejection')); // deliberately unhandled: this is the canary
 					setTimeout(resolve, 50);
 				}),
 		);

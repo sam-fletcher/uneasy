@@ -14,6 +14,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { getMe, joinTable } from '#lib/api/index.js';
@@ -30,12 +31,12 @@
 			const me = await getMe();
 			if (!me) {
 				const params = new URLSearchParams({ mode: 'signup', next: joinPath(code) });
-				goto(`/?${params.toString()}`, { replace: true });
+				void goto(resolve(`/?${params.toString()}`), { replace: true }); // navigation: nothing follows it
 				return;
 			}
 			const { game } = await joinTable(code);
 			// Replace, so Back from the table doesn't land on this page and join again.
-			goto(`/table/${game.id}`, { replace: true });
+			void goto(resolve('/table/[id]', { id: String(game.id) }), { replace: true }); // navigation: nothing follows it
 		} catch (e) {
 			failure = joinRefusal(e);
 		}
@@ -52,7 +53,7 @@
 			{#if failure.retry}
 				<button class="action-btn primary" onclick={takeSeat}>Try again</button>
 			{/if}
-			<a class="action-btn secondary" href="/profile">Your tables</a>
+			<a class="action-btn secondary" href={resolve('/profile')}>Your tables</a>
 		</div>
 	{:else}
 		<p class="muted-text" role="status">Taking your seat…</p>

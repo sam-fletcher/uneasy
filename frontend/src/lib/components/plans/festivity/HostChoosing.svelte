@@ -172,7 +172,7 @@
 	{:else if remaining > 0}
 		<FormField label="Take a Make — pick one">
 			<div class="chip-row">
-				{#each MAKE_OPTS as o}
+				{#each MAKE_OPTS as o (o.key)}
 					{@const refused = makeRefusal(o.key)}
 					<Chip
 						selected={draft.picked === o.key}
@@ -186,7 +186,7 @@
 					>{o.label}</Chip>
 				{/each}
 			</div>
-			{#each MAKE_OPTS as o}
+			{#each MAKE_OPTS as o (o.key)}
 				{@const refused = makeRefusal(o.key)}
 				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
 			{/each}

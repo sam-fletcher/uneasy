@@ -263,7 +263,6 @@ describe('riposte: breaking the requested peer first', () => {
 // dice land, and each pick is shown to everyone else as the same picker, greyed out and
 // inert, worded in the third person.
 
-const rowsOf = (html: string) => [...html.matchAll(/<[^>]*role="checkbox"[^>]*>/g)].map(m => m[0]);
 
 describe('the difficulty, before the dice', () => {
 	const rankings = [{ id: 1, game_id: 1, category: 'power', player_id: TARGET, rank: 2 }];

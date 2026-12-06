@@ -33,6 +33,7 @@
 	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 
 	function toggleEnemy(id: number) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(enemyIDs);
 		if (next.has(id)) next.delete(id); else next.add(id);
 		enemyIDs = next;

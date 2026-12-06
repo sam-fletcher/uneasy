@@ -54,11 +54,9 @@
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
-	const gameID = $derived(ctx.gameID);
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
-	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
 	// Make War uses a single "war view" for the resolving plan, the
 	// pre-row delay reveal, and the war drawer — anything that isn't
@@ -108,7 +106,7 @@
 		}
 	}
 
-	useWindowEvents(WAR_EVENTS, () => { refreshWar(); });
+	useWindowEvents(WAR_EVENTS, () => { void refreshWar(); /* catches its own errors */ });
 
 	// Fetch on mount and whenever the plan, or the war id on it, changes. The id
 	// is part of the key because a plan can be shown a moment before its
@@ -122,7 +120,7 @@
 		const key = `${plan.id}:${warID ?? ''}`;
 		if (key !== lastKey) {
 			lastKey = key;
-			refreshWar();
+			void refreshWar(); // catches its own errors
 		}
 	});
 
@@ -260,7 +258,6 @@
 				{players}
 				{assets}
 				{currentPlayerID}
-				{myPart}
 				{amFullParticipant}
 				settledInPlay={pointToPlay}
 				onChanged={refreshWar}

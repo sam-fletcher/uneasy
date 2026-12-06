@@ -181,7 +181,7 @@ describe("the cost of battle: a copy is the payer's own form, empty", () => {
 	const draw = (currentPlayerID: number) => render(CostOfBattle, {
 		props: {
 			war: owing, planID: 1, players: PLAYERS as never, assets: ASSETS as never, currentPlayerID,
-			myPart: owing.participants[0], amFullParticipant: true, onChanged: noop, setError: noop,
+			amFullParticipant: true, onChanged: noop, setError: noop,
 		},
 	}).body;
 

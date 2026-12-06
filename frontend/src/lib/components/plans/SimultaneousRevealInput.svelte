@@ -151,7 +151,7 @@
 
 	function onRevealEvent(e: Event) {
 		const detail = (e as CustomEvent<{ reveal_id: number }>).detail;
-		if (detail.reveal_id === revealID) refresh();
+		if (detail.reveal_id === revealID) void refresh(); // catches its own errors
 	}
 
 	useWindowEvents(REVEAL_EVENTS, onRevealEvent);
@@ -177,7 +177,7 @@
 		     non-interactive "Submitted" state. The faces carry no player's colour: they are
 		     choices, not anyone's die yet. -->
 		<div class="chip-row face-row">
-			{#each faces as face}
+			{#each faces as face (face)}
 				<Chip
 					class="face-chip"
 					selected={picked === face}
@@ -225,7 +225,7 @@
 			<div data-watching="off" class="own-ballot" role="group" aria-label="Your locked ballot">
 				<p class="picker-label">Your ballot</p>
 				<div class="chip-row face-row">
-					{#each faces as face}
+					{#each faces as face (face)}
 						<Chip class="face-chip" selected={viewerFaces.includes(face)} disabled aria-label="Your pick {face}">
 							{face}
 						</Chip>

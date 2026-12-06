@@ -58,11 +58,6 @@ async function resolvingGame(browser: Parameters<typeof seedECGame>[0], opts?: E
 	return { g, planID };
 }
 
-/** The resolving card's text, sans the surrounding table chrome. */
-function card(page: Page) {
-	return page.locator('.resolving-card, [class*="resolving"]').first();
-}
-
 test('preparation: the target peer is picked from the target player', async ({ browser }) => {
 	const g = await seedECGame(browser, { viewport: { width: 375, height: 812 } });
 	track(g.gameID);

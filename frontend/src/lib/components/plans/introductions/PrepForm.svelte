@@ -66,7 +66,7 @@
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<FormField label="Number of peers">
 			<div class="chip-row count-chips">
-				{#each [1, 2, 3, 4] as n}
+				{#each [1, 2, 3, 4] as n (n)}
 					<Chip selected={miPeerCount === n} theirs={readOnly} onclick={() => (miPeerCount = n)}>{n}</Chip>
 				{/each}
 			</div>

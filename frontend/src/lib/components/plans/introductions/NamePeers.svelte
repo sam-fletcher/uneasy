@@ -65,7 +65,8 @@
 		const have = peerNamePoolsFetched;
 		peerNamePoolsFetched = total;
 		if (have === 0) peerNameSuggLoading = true;
-		Promise.all(Array.from({ length: total - have }, () => fetchPeerNamePool()))
+		// Fire and forget: fetchPeerNamePool turns a failure into null, so this cannot reject.
+		void Promise.all(Array.from({ length: total - have }, () => fetchPeerNamePool()))
 			.then(pools => {
 				peerNameSuggestions = [
 					...peerNameSuggestions.slice(0, have),

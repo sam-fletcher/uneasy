@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import CardPicker from './CardPicker.svelte';
-import BreakPicker from './BreakPicker.svelte';
 
 // A watcher is shown the actor's picker greyed out and inert (the read-only mirror).
 // `pointer-events: none` on the mirror stops a tap, but the rows are role=checkbox

@@ -8,7 +8,7 @@
 
 export interface WSMessage {
 	type: string;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- payloads are per-type JSON, read by the typed handlers
 	payload: Record<string, any>;
 }
 
@@ -624,7 +624,9 @@ export function createConnection(
 
 			// A rejection counts as a failed resync, the same as `false`: either
 			// way the snapshot did not land.
-			onResync()
+			// Fire and forget: the outcome arrives through the chain below, which settles
+			// `ready` on success and failure alike.
+			void onResync()
 				.then((landed) => landed === true, () => false)
 				.then((landed) => {
 					// A newer socket has taken over; its own resync owns the buffer

@@ -105,17 +105,6 @@ function spendStep(o: {
 	};
 }
 
-const ROLL = {
-	id: 9, game_id: 1, plan_id: null, row_number: 14, is_shake_up: true, shake_up_category: 'esteem',
-	actor_id: ALICE, difficulty: 0, adjusted_difficulty: null, result: null, outcome: null, stage: 'leverage',
-} as unknown as DiceRoll;
-function rollStep(): { snapshot: ShakeUpSnapshot; roll: DiceRoll } {
-	return {
-		snapshot: { phase: 'shake_up', shake_up_category: 'esteem', shake_up_step: 1, tokens: tokensRows({}), options: OPTIONS as never, current_roller_id: ALICE },
-		roll: ROLL,
-	};
-}
-
 /** One viewer's Shake-Up, as the table draws it. */
 function draw(snapshot: ShakeUpSnapshot, viewer: number, extra: { roll?: DiceRoll } = {}): string {
 	const step = snapshot.shake_up_step ?? 2;
@@ -160,7 +149,6 @@ const words = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[
 const switchOf = (html: string) => html.match(/<div data-watching="(true|false)">/)?.[1];
 /** The copy's own markup: everything before a viewer's own move. */
 const copyPart = (html: string) => openStep(html).split('<div data-watching="off"')[0];
-const ownMove = (html: string) => (html.includes('<div data-watching="off"') ? html.slice(html.indexOf('<div data-watching="off"')) : '');
 
 // The rules' words are drawn only once a disclosure is opened, which a server render never does, so
 // their wording is pinned in the source: the option list's last sentence (owner ruling 2026-12-03),

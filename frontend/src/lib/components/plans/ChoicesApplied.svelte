@@ -30,7 +30,7 @@
 
 	const applied = $derived(
 		options
-			.map(o => ({ label: o.summary ?? o.label, count: choices.filter(c => c === o.key).length }))
+			.map(o => ({ key: o.key, label: o.summary ?? o.label, count: choices.filter(c => c === o.key).length }))
 			.filter(o => o.count > 0),
 	);
 </script>
@@ -39,7 +39,7 @@
 	<div class="choices-summary">
 		<p class="choices-summary-label">{label}</p>
 		<ul class="choices-summary-list">
-			{#each applied as entry}
+			{#each applied as entry (entry.key)}
 				<li><SlotText text={entry.label} {players} {assets} /> × {entry.count}</li>
 			{/each}
 		</ul>

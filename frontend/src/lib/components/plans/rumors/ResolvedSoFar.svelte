@@ -13,7 +13,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import type { Plan } from '#lib/api/index.js';
-	import { parseResolutionData, assetName } from '../shared';
+	import { parseResolutionData } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
 
@@ -46,7 +46,8 @@
 	<div class="resolved-so-far">
 		<p class="resolved-so-far-label">Resolved so far:</p>
 		<ul class="resolved-so-far-list">
-			{#each brokenAssetIDs as id}
+			<!-- Keyed by position: an asset can be broken more than once, so ids repeat, and the log is append-only. -->
+			{#each brokenAssetIDs as id, i (i)}
 				<li>Broke <AssetName {assets} id={id} /></li>
 			{/each}
 			{#if leveragedCount > 0}
@@ -55,10 +56,11 @@
 					{#if leveragedCount > 1}(×{leveragedCount}){/if}
 				</li>
 			{/if}
-			{#each takenAssetIDs as id}
+			{#each takenAssetIDs as id (id)}
 				<li>Took <AssetName {assets} id={id} /></li>
 			{/each}
-			{#each hideSourceAssetIDs as id}
+			<!-- Keyed by position: an append-only log; the server does not dedupe the ids. -->
+			{#each hideSourceAssetIDs as id, i (i)}
 				<li>
 					Hid as the source — the secret is discoverable from
 					<AssetName {assets} id={id} />

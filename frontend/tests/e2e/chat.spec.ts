@@ -40,7 +40,7 @@ async function newestPostID(api: APIRequestContext, tableId: number): Promise<nu
 
 const track = cleanupGameAfterEach();
 
-test('alice sends a chat message; bob sees it live', async ({ browser, playwright }) => {
+test('alice sends a chat message; bob sees it live', async ({ browser }) => {
   const aliceCtx = await browser.newContext({ baseURL: E2E });
   const bobCtx = await browser.newContext({ baseURL: E2E });
 

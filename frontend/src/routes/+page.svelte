@@ -4,8 +4,8 @@
 	import '#lib/components/shared/chip.css';
 	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { getMe, login, createAccount } from '#lib/api/index.js';
 	import HelpButton from '#lib/components/HelpButton.svelte';
@@ -61,7 +61,8 @@
 		// final shape, rather than gaining a button a moment later.
 		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
-			goto(dest(), { replace: true });
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} else {
 			passkeyLogin = passkeysSupported();
 			passkeySignup = deviceKeeps;
@@ -100,7 +101,8 @@
 		passkeyWait = wait;
 		try {
 			await ceremony(wait.signal);
-			goto(dest(), { replace: true });
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} catch (e) {
 			if (!cancelledByPlayer(e, wait.signal)) {
 				errorFrom = 'passkey';
@@ -149,7 +151,8 @@
 					email: email.trim() || null,
 				});
 			}
-			goto(dest(), { replace: true });
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} catch (e) {
 			error = e instanceof Error ? e.message : `${mode === 'login' ? 'Login' : 'Sign up'} failed.`;
 		} finally {
@@ -201,7 +204,7 @@
 	</header>
 
 	{#if formReady}
-		<form class="entry" onsubmit={(e) => { e.preventDefault(); submit(); }}>
+		<form class="entry" onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 			{#if invited}
 				<p class="invited">Sign up or log in to take your seat at the table.</p>
 			{/if}
@@ -300,7 +303,7 @@
 
 			{#if mode === 'login'}
 				<p class="reset-line">
-					Can't log in? <a href="/locked-out">Request a reset</a>.
+					Can't log in? <a href={resolve('/locked-out')}>Request a reset</a>.
 				</p>
 			{/if}
 		</form>

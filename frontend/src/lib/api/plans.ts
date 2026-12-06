@@ -1,7 +1,7 @@
 import { apiFetch } from './client';
 import type {
-	Plan, PlanType, PlanDetail, PlanToken, PlanEligibilityResponse, RankingCategory,
-	ResolutionData, Choice, KeptSecret, DiceRoll, DiceRollDie, Asset, DraftPeer,
+	Plan, PlanType, PlanDetail, PlanToken, PlanEligibilityResponse,
+	DiceRoll, DiceRollDie, Asset, DraftPeer,
 } from './types';
 
 export function listPlans(gameID: string | number): Promise<{ plans: Plan[] }> {

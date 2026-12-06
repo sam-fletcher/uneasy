@@ -9,21 +9,18 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import {
 		payBattleCost, proposePeace,
-		type Asset, type Player, type WarStateResponse, type WarParticipantInfo,
+		type Asset, type Player, type WarStateResponse,
 	} from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import { playerColor } from '#lib/playerColor.js';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
-	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
+	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
 
-	let { war, planID, players, assets, currentPlayerID, myPart, amFullParticipant, settledInPlay = false, onChanged, setError }: {
+	let { war, planID, players, assets, currentPlayerID, amFullParticipant, settledInPlay = false, onChanged, setError }: {
 		war: WarStateResponse;
 		planID: number;
 		players: Player[];
 		assets: Asset[];
 		currentPlayerID: number | null;
-		myPart: WarParticipantInfo | null;
 		amFullParticipant: boolean;
 		/** In a war's sheet while the play area is settling this war: leave what is
 		 *  still to pay and the payer's form there. */
@@ -119,7 +116,6 @@
 	<div class="choices-section" role="group" aria-label="Your cost of battle">
 		<BattleCostForm
 			mode="cost"
-			formKey={planID}
 			opponents={myOwedOpponents}
 			{players}
 			marginaliaAssets={myMarginaliaAssets}

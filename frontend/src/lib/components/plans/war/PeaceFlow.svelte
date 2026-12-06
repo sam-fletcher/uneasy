@@ -10,7 +10,6 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import { votePeace, type Player, type WarStateResponse } from '#lib/api/index.js';
-	import { playerName } from '../shared';
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;
 

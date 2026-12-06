@@ -8,7 +8,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { vetoQuestion, answerQuestion, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';

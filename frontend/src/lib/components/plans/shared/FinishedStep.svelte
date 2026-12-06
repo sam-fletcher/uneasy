@@ -62,7 +62,6 @@
 	}
 
 	// `open` seeds the row's own (uncontrolled) state once.
-	// svelte-ignore state_referenced_locally
 	let { mark, children, detail, open: startOpen = false }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	let open = $state(startOpen);

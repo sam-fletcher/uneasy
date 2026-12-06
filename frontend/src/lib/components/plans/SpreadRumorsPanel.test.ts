@@ -96,7 +96,6 @@ describe('SpreadRumorsPanel mar after a zero-pick commit', () => {
 // any other asset as hard as the preparer's own esteem RANK. The two run opposite ways,
 // which is what the number alone could not tell a player.
 describe('SpreadRumorsPanel difficulty, before the dice', () => {
-	const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 	function renderPreRoll(opts: {
 		seat: number; targetIsMainCharacter: boolean; outcome?: 'make' | 'mar' | null;

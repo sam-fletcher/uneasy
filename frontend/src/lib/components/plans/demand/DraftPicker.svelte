@@ -98,7 +98,7 @@
 			retarget, perform-steps, keep-assets) now apply to the target plan.
 		</p>
 		<ul class="resolved-so-far-list">
-			{#each DEMAND_OPTIONS as opt}
+			{#each DEMAND_OPTIONS as opt (opt)}
 				<li>
 					{opt.replace(/_/g, ' ')}:
 					<PlayerName {players} id={scene.winners[opt] ?? null} />

@@ -278,7 +278,7 @@
 		</p>
 		<FormField label="Pick one option">
 			<div class="chip-row">
-				{#each opts as o}
+				{#each opts as o (o.key)}
 					{@const refused = optionRefusal(o.key)}
 					<Chip
 						selected={pickedChoice === o.key}
@@ -293,7 +293,7 @@
 					>{o.label}</Chip>
 				{/each}
 			</div>
-			{#each opts as o}
+			{#each opts as o (o.key)}
 				{@const refused = optionRefusal(o.key)}
 				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
 			{/each}

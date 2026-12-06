@@ -49,7 +49,6 @@
 		type FeedItem,
 		type SceneGroupItem,
 		type PlanGroupItem,
-		type PlanOutcome,
 		buildFeedItems,
 		countUnread,
 		hasUnreadMention,

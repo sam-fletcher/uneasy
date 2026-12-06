@@ -49,7 +49,7 @@ const draft = (over: Partial<SceneSetupDraft> = {}): SceneSetupDraft => ({
 function draw(viewer: number, sceneSetupDraft: SceneSetupDraft | null = null): string {
 	return render(MainEventView, {
 		props: {
-			game, players, rankings: [], laws: [], rumors: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
+			game, players, rankings: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
 			activeRoll: null, activeRollDice: [], activeRollVotes: [], activeRollParticipants: [], bankedDice: [],
 			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft,
 		},

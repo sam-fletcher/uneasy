@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import Chip from './Chip.svelte';
 import OptionCard from './OptionCard.svelte';
 import AssetCardSelectable from '../AssetCardSelectable.svelte';
-import { compoundOnly, declarations, stripComments, winning, type El } from './cssTestKit';
+import { compoundOnly, stripComments, winning, type El } from './cssTestKit';
 import type { Asset } from '#lib/api/index.js';
 
 /*

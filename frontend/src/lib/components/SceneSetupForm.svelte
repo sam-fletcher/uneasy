@@ -174,6 +174,7 @@
 	let selectedPeerIDs = $state<Set<number>>(new Set());
 
 	function togglePeer(asset: Asset) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(selectedPeerIDs);
 		if (next.has(asset.id)) next.delete(asset.id);
 		else next.add(asset.id);
@@ -233,7 +234,6 @@
 		// Kept from the real viewer: only the focus player emits a draft, so a copy sends nothing.
 		if (readOnly) return;
 		// Touch every field so $effect re-runs on any change.
-		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		selectedHoldingID; customLocation; timeElapsed; timeNote; selectedPeerIDs;
 		if (draftTimer) clearTimeout(draftTimer);
 		draftTimer = setTimeout(flushDraft, 150);

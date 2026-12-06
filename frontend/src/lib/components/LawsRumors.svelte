@@ -216,7 +216,7 @@
 	<button class="action-btn secondary lr-edit" {onclick}>Edit</button>
 {/snippet}
 
-{#snippet editForm(withAddendum: boolean, save: () => void)}
+{#snippet editForm(withAddendum: boolean, save: () => void | Promise<void>)}
 	<textarea rows={3} bind:value={draftText} class="lr-field" maxlength={TEXT_LIMITS.LONG_TEXT}
 		aria-label={withAddendum ? 'Law text' : 'Rumor text'}></textarea>
 	{#if withAddendum}

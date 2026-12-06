@@ -45,7 +45,7 @@ async function claim(req: APIRequestContext, gameID: number, sheetType: string, 
 /** Three players at a Prologue table, each with their own browser context. */
 async function openPrologue(browser: Browser): Promise<{ gameID: number; seats: Record<string, Seat> }> {
   const names = ['alice', 'bob', 'carol'];
-  const ctxs = await Promise.all(names.map((n) => browser.newContext({ baseURL: E2E, viewport: PHONE })));
+  const ctxs = await Promise.all(names.map(() => browser.newContext({ baseURL: E2E, viewport: PHONE })));
   for (const [i, n] of names.entries()) {
     expect((await ctxs[i].request.post(`/api/dev/login?username=${n}`)).ok()).toBeTruthy();
   }

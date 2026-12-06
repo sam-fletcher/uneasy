@@ -40,7 +40,7 @@
 		// Register eagerly (not gated on notification opt-in) so the service
 		// worker is already active by the time a player taps "enable" in
 		// Profile or the lobby soft-ask — registration itself never prompts.
-		registerServiceWorker();
+		void registerServiceWorker(); // it returns null on failure
 	});
 </script>
 

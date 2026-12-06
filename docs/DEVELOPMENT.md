@@ -113,10 +113,10 @@ make test-integration   # needs Postgres; see "Test database" below
 make test-frontend-unit # Vitest unit tests for pure-TS lib/* modules
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
-make check-frontend     # svelte-check on the frontend
+make check-frontend     # svelte-check and ESLint on the frontend
 make check-fast         # vet + unit + frontend + workflow/shell/Python lint (no DB needed)
 make lint-repo          # just the actionlint, zizmor, shellcheck and ruff part of that
-make fix                # apply the repo linters' autofixes (ruff); `make vet` fixes Go
+make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint); `make vet` fixes Go
 make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make check              # everything, including integration and e2e
@@ -124,6 +124,34 @@ make check              # everything, including integration and e2e
 
 `make check` is the pre-commit gate. Use `make check-fast` if you don't
 have Postgres up.
+
+### Linting the frontend
+
+ESLint ([frontend/eslint.config.js](../frontend/eslint.config.js)) runs inside
+`make check-frontend`, after svelte-check; `npm run lint` in `frontend/` runs
+it alone, and `npm run lint:fix` applies its few autofixes. It is tuned for the
+bugs agents make silently, so the rule set is small on purpose:
+
+- typescript-eslint and eslint-plugin-svelte `recommended`, plus
+  `svelte/prefer-svelte-reactivity` (a plain `Map`/`Set` mutated in place and
+  expected to re-render), `svelte/no-navigation-without-resolve` (links and
+  `goto` go through `resolve()` so a renamed route is a type error) and
+  `svelte/require-each-key` (key by a stable id; by position only for a fixed
+  or append-only list, and say so).
+- Three type-aware rules, which cost most of the lint time: `no-floating-promises`,
+  `no-misused-promises`, `await-thenable`. A fire-and-forget call is written
+  `void fn()` with a comment saying why it cannot reject unseen. The full
+  `strictTypeChecked` set was tried and dropped: thousands of `no-unsafe-*`
+  hits on untyped `res.json()`.
+- A deliberately unused parameter starts with `_`. Every `eslint-disable`
+  comment needs a reason after `--`, and one that no longer suppresses anything
+  is itself an error.
+- typescript-eslint supports TypeScript below 6.1, so moving to TypeScript 7
+  means revisiting the type-aware block of the config.
+
+`frontend/go.mod` holds no Go: it makes `frontend/` a separate Go module so the
+Go tools stop at it. ESLint's dependency `flatted` ships a Go package, and
+without the file `golangci-lint` lints it as ours.
 
 ### Test database
 

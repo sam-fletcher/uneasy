@@ -139,6 +139,7 @@
 		const persisted = rankings.filter((r) => r.category === cat);
 		if (persisted.length > 0) {
 			const sorted = [...persisted].sort((a, b) => a.rank - b.rank);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 			const slots = new Map<number, number>();
 			const dummyRanks: number[] = [];
 			for (const r of sorted) {
@@ -148,6 +149,7 @@
 			// The ordering step runs with the top player (and the dummies) already
 			// written to the track, so the board is persisted but not settled: the
 			// unranked players are laid over it at the ranks the placer would give.
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 			const tentative = new Set<number>();
 			const live = placing != null && placing.track === track;
 			if (live) {
@@ -163,6 +165,7 @@
 		}
 		const slots = computeFinalSlots(track, allPlayerIDs, cards, committed);
 		const r = computeTrackRanking(track, allPlayerIDs, cards, committed);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const tentative = new Set<number>();
 		if (placing && placing.track === track) {
 			// The placer's order wins over the default slots for exactly the
@@ -195,6 +198,7 @@
 
 	function rankRowsFor(p: Projection): RankRow[] {
 		const dummies = new Set(p.dummyRanks);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const byRank = new Map<number, number>();
 		for (const [pid, slot] of p.slots) byRank.set(slot, pid);
 		const rows: RankRow[] = [];
@@ -220,6 +224,7 @@
 	}
 
 	function doneSetForTrack(track: PrologueTrack): Set<number> {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const s = new Set<number>();
 		for (const d of doneFlags) {
 			if (d.track === track && d.done) s.add(d.player_id);
@@ -291,6 +296,7 @@
 	 * reason to over- or under-commit.
 	 */
 	const unspentWilds = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const spent = new Set<number>();
 		for (const h of committed) spent.add(h.card_id);
 		const out: { id: number; mine: boolean; values: string[] }[] = [];
@@ -408,7 +414,7 @@
 									     track — and the weight inside it breaks a tie between two
 									     equal counts. -->
 									<div class="chip-cards">
-										{#each trackCardsForPlayer(pid, c.t.cardSuit) as card}
+										{#each trackCardsForPlayer(pid, c.t.cardSuit) as card (card.id)}
 											<span class="mark">
 												<WeightMeter value={card.card_value} compact />
 											</span>
@@ -416,7 +422,7 @@
 										<!-- This mark carries no visible text, so the aria-label is
 										     its only label, and it says "any-track card" in plain
 										     language rather than the three letters. -->
-										{#each committedWildsForPlayer(pid, c.t.id) as h}
+										{#each committedWildsForPlayer(pid, c.t.id) as h (h.card_id)}
 											{@const doingWork = c.bright.get(pid)?.has(h.card_id) ?? false}
 											<span
 												class="mark wild"

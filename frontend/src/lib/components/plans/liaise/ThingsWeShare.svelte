@@ -17,7 +17,7 @@
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName, ownerIntactAssets } from '../shared';
+	import { ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
@@ -192,7 +192,7 @@
 		{/if}
 		<FormField label="Pick one">
 			<div class="chip-row">
-				{#each SHARE_OPTIONS as opt}
+				{#each SHARE_OPTIONS as opt (opt.key)}
 					<Chip
 						selected={shareChoiceKey === opt.key}
 						onclick={() => {

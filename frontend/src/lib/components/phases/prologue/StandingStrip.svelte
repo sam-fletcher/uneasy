@@ -56,6 +56,7 @@
 	 *  next to the projection that has to agree with it. */
 	const dummyRanks = $derived.by(() => {
 		const open = new Set(openRanksForCount(players.length));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const out = new Set<number>();
 		for (let r = 1; r <= 5; r++) if (!open.has(r)) out.add(r);
 		return out;
@@ -70,6 +71,7 @@
 	 */
 	function slotsFor(track: PrologueTrack): SlotKind[] {
 		const projected = computeFinalSlots(track, allPlayerIDs, cards, committed);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const occupied = new Set<number>();
 		let mine: number | null = null;
 		for (const [pid, slot] of projected) {

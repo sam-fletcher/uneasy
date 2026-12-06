@@ -52,7 +52,6 @@
 	import { useHeadingSlot } from './plans/shared/headingSlot';
 	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 	import { highlightedRow } from '#lib/highlight.js';
@@ -219,6 +218,7 @@
 		| { type: PlanType; eligible: true; targetRow: number; finaleBonus: boolean; entry: EligiblePlan }
 		| { type: PlanType; eligible: false; entry: IneligiblePlan };
 	const planCells = $derived.by<Map<PlanType, PlanCell>>(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<PlanType, PlanCell>();
 		for (const p of eligibility?.eligible ?? []) m.set(p.plan_type, {
 			type: p.plan_type, eligible: true, targetRow: p.target_row,
@@ -236,6 +236,7 @@
 	// guarantees at most one entry per player.
 	const tokenHoldersByType = $derived.by<Map<PlanType, Player[]>>(() => {
 		const byId = new Map(players.map(p => [p.id, p]));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<PlanType, Player[]>();
 		for (const t of planTokens) {
 			const player = byId.get(t.player_id);
@@ -258,6 +259,7 @@
 		if (!isFocusPlayer) {
 			// A watcher's rows open for reading only, and never shut the focus
 			// player's own open row. (Refresh opens on a sentence.)
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 			const next = new Set(readerOpen);
 			if (next.has(row)) next.delete(row); else next.add(row);
 			readerOpen = next;
@@ -302,7 +304,7 @@
 		void inputsKey;
 		if (!prepEnabled || needsResolution) return;
 		if (untrack(() => eligibilityError)) return;
-		untrack(() => loader.load());
+		void untrack(() => loader.load()); // load() reports its own failures to the panel
 	});
 
 	// What the rows show as open: the focus player reads their own state; a

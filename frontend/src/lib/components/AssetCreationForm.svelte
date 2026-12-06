@@ -123,8 +123,8 @@
 	$effect(() => {
 		if (suggFetched) return;
 		suggFetched = true;
-		loadNames();
-		loadMarginalia();
+		void loadNames(); // catches its own errors
+		void loadMarginalia(); // catches its own errors
 	});
 </script>
 

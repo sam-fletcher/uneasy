@@ -588,7 +588,7 @@ describe('Propose Duel, the take after the final roll', () => {
 			props: {
 				plan: duelPlan as never, plans: [duelPlan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never,
 				duelRes: { phase: 'roll' } as never, players: PLAYERS as never, assets: [...kitsPeers, ravisPeer] as never,
-				currentPlayerID: seat, stakes: stakes as never, bouts: [],
+				currentPlayerID: seat, stakes: stakes as never,
 				activeRoll: { id: 4, result: 2, difficulty: 1, adjusted_difficulty: 1 } as never,
 				rollOutcome: outcome, onPlansChanged: () => {},
 			},

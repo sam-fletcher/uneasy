@@ -9,7 +9,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { requestTakeConsent, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { flatChoices, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';

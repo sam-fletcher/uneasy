@@ -67,7 +67,7 @@
 <div class="plan-form">
 	<FormField label="Your choice">
 		<div class="chip-row">
-			{#each OPTIONS as opt}
+			{#each OPTIONS as opt (opt.key)}
 				<Chip
 					selected={marSelected === opt.key}
 					aria-disabled={opt.key === 'break_artifact' && !canBreak}

@@ -29,7 +29,7 @@ const game = {
 function view(rowState: RowState | null, currentPlayerID: number | null = 2, plans: Plan[] = []): string {
 	const { body } = render(MainEventView, {
 		props: {
-			game, players, rankings: [], laws: [], rumors: [], assets: [],
+			game, players, rankings: [], assets: [],
 			currentPlayerID, recordRows: [], rowState,
 			activeRoll: null, activeRollDice: [], activeRollVotes: [], activeRollParticipants: [],
 			bankedDice: [], plans, planTokens: [],

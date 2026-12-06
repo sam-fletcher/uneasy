@@ -40,7 +40,7 @@ function draw(viewer: number, acting: number[], participants: RollParticipant[],
 	const rowState = { kind: 'await_dice_roll', acting_player_ids: acting } as RowState;
 	return render(MainEventView, {
 		props: {
-			game, players, rankings: [], laws: [], rumors: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
+			game, players, rankings: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
 			activeRoll: roll, activeRollDice: [], activeRollVotes: [], activeRollParticipants: participants, bankedDice,
 			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft: null,
 			...over,
@@ -109,7 +109,7 @@ describe('a plan roll, for a player readied with no dice left', () => {
 	it('the roller readied with nothing left is no exception: alice watches a copy too', () => {
 		const spent = [asset(1, 'Alice Hall', ALICE, { is_leveraged: true }), ...assets.slice(1)];
 		const html = render(MainEventView, { props: {
-			game, players, rankings: [], laws: [], rumors: [], assets: spent, currentPlayerID: ALICE, recordRows: [],
+			game, players, rankings: [], assets: spent, currentPlayerID: ALICE, recordRows: [],
 			rowState: { kind: 'await_dice_roll', acting_player_ids: [BOB] } as RowState,
 			activeRoll: roll, activeRollDice: [], activeRollVotes: [], activeRollParticipants: room, bankedDice: [],
 			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft: null,

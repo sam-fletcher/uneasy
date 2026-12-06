@@ -4,6 +4,7 @@
   No auto-login on success — the backend deliberately doesn't set a session
   here, so the user proves the new password by logging in with it. -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
@@ -48,15 +49,15 @@
 
 		{#if !token}
 			<ErrorText message="This link is missing its token — it may have been copied incorrectly." />
-			<a class="action-btn secondary" href="/locked-out">Request a reset</a>
+			<a class="action-btn secondary" href={resolve('/locked-out')}>Request a reset</a>
 		{:else if succeeded}
 			<Notice tone="success" live>Your password has been updated.</Notice>
-			<a class="action-btn primary" href="/">Go to login</a>
+			<a class="action-btn primary" href={resolve('/')}>Go to login</a>
 		{:else if failed}
 			<ErrorText message="Link invalid or expired — request a new one." />
-			<a class="action-btn secondary" href="/locked-out">Request a reset</a>
+			<a class="action-btn secondary" href={resolve('/locked-out')}>Request a reset</a>
 		{:else}
-			<form onsubmit={(e) => { e.preventDefault(); submit(); }}>
+			<form onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 				<label class="field-label" for="rp-new">New password</label>
 				<input
 					id="rp-new"

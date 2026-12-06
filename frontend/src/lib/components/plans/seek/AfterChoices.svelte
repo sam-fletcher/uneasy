@@ -31,8 +31,6 @@
 		/** The panel's error line (ResolvingCard draws it). */
 		error?: string;
 	} = $props();
-
-	const canSubflow = $derived(scene.amChoiceActor);
 </script>
 
 <div class="complete-section">

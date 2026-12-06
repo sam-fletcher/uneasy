@@ -31,7 +31,7 @@
 	import { parseSpreadRumorsData } from '#lib/plans/resolutionData/spread_rumors.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { choicesCommitted, parseResolutionData, assetName } from './shared';
+	import { choicesCommitted, parseResolutionData } from './shared';
 
 	import type { PlanPanelProps } from './types';
 	import Buffet from './shared/Buffet.svelte';

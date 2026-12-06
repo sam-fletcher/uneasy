@@ -109,7 +109,8 @@
 	<div class="dice-group">
 		<span class="dice-label">{label}</span>
 		<div class="dice-row">
-			{#each dice as d}
+			<!-- Keyed by position: a fixed example, never reordered. -->
+			{#each dice as d, i (i)}
 				<DieTile face={d.face} color={playerColor(d.owner)} label={d.label} cancelled={d.cancelled} />
 			{/each}
 		</div>
@@ -118,7 +119,7 @@
 
 <div class="help">
 	<nav class="tabs" aria-label="Help topics">
-		{#each tabs as tab}
+		{#each tabs as tab (tab.id)}
 			<Chip compact selected={active === tab.id} onclick={() => pick(tab.id)}>{tab.label}</Chip>
 		{/each}
 	</nav>
@@ -159,7 +160,7 @@
 						</defs>
 					</svg>
 					<ol class="rec" aria-hidden="true">
-						{#each RECORD_ROWS as n}
+						{#each RECORD_ROWS as n (n)}
 							<li class="rec-row"><span class="rec-num">{n}</span><span class="rec-line"></span></li>
 							{#if RANKING_AFTER.has(n)}
 								<li class="rec-rank">
@@ -206,9 +207,9 @@
 			     Knowledge and Esteem. That alignment is the point — the
 			     sentence above only reads as true if the columns line up. -->
 			<div class="plan-grid">
-				{#each planGroups as group, gi}
+				{#each planGroups as group, gi (group.category)}
 					<h5 class="plan-cat" style:grid-column={gi + 1} style:grid-row={1}>{group.category}</h5>
-					{#each group.plans as name, pi}
+					{#each group.plans as name, pi (name)}
 						<span class="plan-item" style:grid-column={gi + 1} style:grid-row={pi + 2}>{name}</span>
 					{/each}
 				{/each}
@@ -265,7 +266,7 @@
 			<p>Everything your character controls is an asset. There are four types:</p>
 
 			<ul class="type-list">
-				{#each assetTypes as t}
+				{#each assetTypes as t (t.id)}
 					<li class="type-row">
 						<AssetTypeIcon type={t.id} size={20} />
 						<span class="status-word">{t.label}</span>

@@ -39,6 +39,7 @@
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/rankStrip.css';
@@ -592,7 +593,7 @@
 				     is a tappable row (tapRow.css) with the arrow, since it opens
 				     something elsewhere. The words are the warning orange, with the
 				     warning mark first, on one line. -->
-				<a class="tap-row reminder-row" href="/profile#notifications">
+				<a class="tap-row reminder-row" href={resolve('/profile#notifications')}>
 					<span class="reminder-words">
 						<ToneMark tone="warning" size={16} />
 						<span class="reminder-text">Reminders are off. Enable in your Profile</span>
@@ -667,7 +668,7 @@
 					{@const lines = openedLines[asset.id] ?? NO_LINES}
 
 					<!-- The note being edited, in place of its line. -->
-					{#snippet noteEditor(m: Marginalium)}
+					{#snippet noteEditor(_m: Marginalium)}
 						<div class="editor">
 							<textarea
 								class="editor-input"
@@ -678,7 +679,7 @@
 								maxlength={TEXT_LIMITS.MARGINALIA}
 								onkeydown={(e) => {
 									if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
-									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveEdit(asset); }
+									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveEdit(asset); /* catches its own errors */ }
 								}}
 								use:focusOnMount
 							></textarea>
@@ -779,7 +780,7 @@
 							maxlength={TEXT_LIMITS.NAME}
 							onkeydown={(e) => {
 								if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
-								else if (e.key === 'Enter') { e.preventDefault(); saveRename(asset); }
+								else if (e.key === 'Enter') { e.preventDefault(); void saveRename(asset); /* catches its own errors */ }
 							}}
 							use:focusOnMount
 						/>
@@ -830,7 +831,7 @@
 													maxlength={TEXT_LIMITS.NARRATIVE}
 													onkeydown={(e) => {
 														if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(); }
-														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveSecret(asset); }
+														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveSecret(asset); /* catches its own errors */ }
 													}}
 													use:focusOnMount
 												></textarea>

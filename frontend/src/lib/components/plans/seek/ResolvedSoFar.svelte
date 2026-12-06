@@ -7,7 +7,6 @@
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 
@@ -24,22 +23,25 @@
 	<div class="resolved-so-far">
 		<p class="resolved-so-far-label">Resolved so far:</p>
 		<ul class="resolved-so-far-list">
-			{#each scene.makeBrokenIDs as id}
+			{#each scene.makeBrokenIDs as id (id)}
 				<li>Broke <AssetName name={assetName(id)} /></li>
 			{/each}
-			{#each scene.revealedAssetIDs as id}
+			<!-- Keyed by position: an append-only log; the server does not dedupe the ids. -->
+			{#each scene.revealedAssetIDs as id, i (i)}
 				<li>Learned the secrets of <AssetName name={assetName(id)} /></li>
 			{/each}
-			{#each scene.declaredTruths as t}
+			<!-- Keyed by position: an append-only log of free text, with no id, and the same words can repeat. -->
+			{#each scene.declaredTruths as t, i (i)}
 				<li>Declared true: <Quote text={t} /></li>
 			{/each}
-			{#each scene.answeredQuestions as q}
+			<!-- Keyed by position: an append-only log with no id. -->
+			{#each scene.answeredQuestions as q, i (i)}
 				<li>
 					Asked <PlayerName {players} id={q.target_id} />: <Quote text={q.question} /> —
 					answered <Quote text={q.answer} />
 				</li>
 			{/each}
-			{#each scene.penaltyBrokenIDs as id}
+			{#each scene.penaltyBrokenIDs as id (id)}
 				<li>Broke own resource, <AssetName name={assetName(id)} /></li>
 			{/each}
 		</ul>

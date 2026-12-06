@@ -89,7 +89,7 @@
 	import TokenPips, { type PipRow } from '#lib/components/shared/TokenPips.svelte';
 	import ReactControls from './shakeup/ReactControls.svelte';
 	import {
-		announcePips, lineSentence, ownPips, partsOfPick, pastLine, payLine, roundLine, sealedPips, settledPips,
+		announcePips, lineSentence, ownPips, pastLine, payLine, roundLine, sealedPips, settledPips,
 		spentIn, splitMove,
 	} from '#lib/shakeUpReact.js';
 
@@ -170,7 +170,7 @@
 
 	onMount(refresh);
 
-	function onShakeUpEvent() { refresh(); }
+	function onShakeUpEvent() { void refresh(); /* catches its own errors */ }
 	onMount(() => {
 		for (const t of [
 			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',
@@ -780,7 +780,7 @@
 			<section class="step">
 				<div class="announce-form">
 					<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
-						{#each options as opt}
+						{#each options as opt (opt.Key)}
 							<Chip
 								selected={pickedOption === opt.Key}
 								onclick={() => {

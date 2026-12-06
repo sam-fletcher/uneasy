@@ -28,7 +28,7 @@
 		<p class="choices-note muted">Something has gone wrong; try refreshing the page.</p>
 	{:else}
 		<ul class="council-list">
-			{#each scene.council as pid}
+			{#each scene.council as pid (pid)}
 				<li>
 					<PlayerName {players} id={pid} />{#if pid === scene.signatoryID}{' '}· signatory{/if}{#if leveragedAssetID(pid) != null}{' '}· leveraged <AssetName assets={ctx.assets} id={leveragedAssetID(pid)} />{/if}
 				</li>

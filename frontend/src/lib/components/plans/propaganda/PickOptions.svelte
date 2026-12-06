@@ -171,7 +171,7 @@
 			Only {marPicksNeeded} of the {marRequiredPicks} picks have a valid target, so {#if amChoiceActor}take every one you can{:else}<PlayerName {players} id={scene.actorID} /> takes every one that can be{/if}.
 		</p>
 	{/if}
-	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt}
+	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt (opt.key)}
 		{@const note = marNote(opt.key)}
 		<!-- The label is second person ("your retinue") for the player choosing; a
 		     watcher reads the same option in the neutral words the Buffet uses. -->
