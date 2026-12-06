@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ReactControls from './ReactControls.svelte';
-import { splitMove } from '$lib/shakeUpReact';
+import { splitMove } from '#lib/shakeUpReact.js';
 
 // The stepper's two words, as the owner ruled them (2026-12-03): they name what the ends of the
 // line do where the round starts, in every round. The stepper itself stops only at the player's own

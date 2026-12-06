@@ -16,20 +16,20 @@
   `getDuelState`.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { onMount } from 'svelte';
-	import { useWindowEvents } from '$lib/useWindowEvents';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import {
 		getDuelState,
 		type DuelStake, type DuelBout, type DuelStateResponse,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import Buffet from './shared/Buffet.svelte';
-	import { DUEL_BUFFET } from '$lib/plans/buffets';
+	import { DUEL_BUFFET } from '#lib/plans/buffets.js';
 	import { playerName, parseResolutionData, pendingAimSettler } from './shared';
 
 	import PrepForm from './duel/PrepForm.svelte';
@@ -43,7 +43,7 @@
 	import SetPiece from './shared/SetPiece.svelte';
 	import FinishedStep from './shared/FinishedStep.svelte';
 	import LogMark from '../LogMark.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 
 	import { viewerOf, type PlanPanelProps } from './types';
 

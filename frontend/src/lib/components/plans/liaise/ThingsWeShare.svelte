@@ -9,21 +9,21 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { shareChoice, type Asset, type Plan } from '$lib/api';
-	import { destructionWarning } from '$lib/assetRisk';
-	import { hiddenCount } from '$lib/secretCounts';
-	import { useSecretCounts } from '$lib/secretCountsContext';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { shareChoice, type Asset, type Plan } from '#lib/api/index.js';
+	import { destructionWarning } from '#lib/assetRisk.js';
+	import { hiddenCount } from '#lib/secretCounts.js';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import { playerName, ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
 	import ShareHint from './ShareHint.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
 	import { clStateOf, type Seats } from './shared';
 
 	let { ctx, plan, seats, error = $bindable(''), initialChoice = null }: {

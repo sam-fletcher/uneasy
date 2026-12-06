@@ -5,8 +5,8 @@
 // tested there; this file only turns the fields into words.
 
 import { describe, it, expect } from 'vitest';
-import type { PlanType, PrologueRankingStep } from '$lib/api';
-import { PLAN_SHORT } from '$lib/components/plans/shared';
+import type { PlanType, PrologueRankingStep } from '#lib/api/index.js';
+import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 import { tableTitle, type TableTitleInput } from './tableTitle';
 
 const base: TableTitleInput = {

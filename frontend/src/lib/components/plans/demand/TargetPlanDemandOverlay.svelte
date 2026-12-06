@@ -21,8 +21,8 @@
   the plan's roll is open.
 -->
 <script lang="ts">
-	import type { Plan, Player, Asset } from '$lib/api';
-	import '$lib/components/shared/actionButton.css';
+	import type { Plan, Player, Asset } from '#lib/api/index.js';
+	import '#lib/components/shared/actionButton.css';
 	import { useActiveRoll } from './activeRollContext';
 	import { overlayScene } from './overlayScene';
 	import DemandBanner from './DemandBanner.svelte';

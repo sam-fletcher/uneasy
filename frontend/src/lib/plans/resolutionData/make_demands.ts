@@ -1,7 +1,7 @@
 // make_demands.ts — typed resolution_data view for Make Demands.
 
-import type { DiceRoll, Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { DiceRoll, Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export interface DraftChoice {
 	player_id: number;

@@ -4,10 +4,10 @@
 -->
 <script lang="ts">
 	import EndsNote from '../shared/EndsNote.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '$lib/api';
+	import '#lib/components/shared/actionButton.css';
+	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	type Claim = WarStateResponse['open_claims'][number];
 

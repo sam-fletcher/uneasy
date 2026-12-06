@@ -7,11 +7,11 @@
 // Each side is called after its leader in the same way, so a choice reads
 // "Join otto" and not "Join Side 1".
 
-import type { Plan, Player, WarStateResponse } from '$lib/api';
-import type { BattleSubmission } from '$lib/components/plans/war/BattleCostForm.svelte';
-import { parseMakeWarData } from '$lib/plans/resolutionData/make_war';
-import { playerName } from '$lib/components/plans/shared';
-import { playerSlot } from '$lib/slotText';
+import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
+import type { BattleSubmission } from '#lib/components/plans/war/BattleCostForm.svelte';
+import { parseMakeWarData } from '#lib/plans/resolutionData/make_war.js';
+import { playerName } from '#lib/components/plans/shared.js';
+import { playerSlot } from '#lib/slotText.js';
 
 export interface WarLeaders {
 	/** Side 1: whoever declared the war. */

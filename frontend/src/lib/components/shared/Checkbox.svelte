@@ -30,10 +30,10 @@
   header button, which can't hold an <input>; it shares only the look.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/checkbox.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/checkbox.css';
 	import type { HTMLInputAttributes } from 'svelte/elements';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 
 	interface Props extends Omit<HTMLInputAttributes, 'type' | 'children' | 'title' | 'checked' | 'class'> {
 		label: string;

@@ -16,7 +16,7 @@
 // (handler/mentions.go). Player text is never parsed into markup: a segment is
 // data a component draws, never HTML.
 
-import type { Asset, Player, Scene, ScenePeerView } from '$lib/api';
+import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 
 // ── Tokens: parse ────────────────────────────────────────────────────────────
 

@@ -11,10 +11,10 @@
   it takes none of its control look: no raised fill, no neutral border, no hover.
 -->
 <script lang="ts">
-	import type { Player, RankingCategory } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import { codeForTrack } from '$lib/prologue/choosing';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import type { Player, RankingCategory } from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import { codeForTrack } from '#lib/prologue/choosing.js';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 
 	interface Props {
 		players: Player[];

@@ -5,7 +5,7 @@ import DifficultyList from './DifficultyList.svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
 import { piecesIn, listRowsIn } from './pieceTestKit';
-import { rumorRank, targetPlayerRank, viewAtStop } from '$lib/plans/difficulty';
+import { rumorRank, targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 import type { PlanContext } from './types';
 
 // The target pickers of Exchange Courtiers, Propose Duel and Spread Rumors (round 20, boards

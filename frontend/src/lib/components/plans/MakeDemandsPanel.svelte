@@ -20,15 +20,15 @@
   ResolvingCard draws.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import { PLAN_SHORT } from './shared';
 	import type { PlanPanelProps } from './types';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import Buffet from './shared/Buffet.svelte';
-	import { DEMANDER_SLOT, TARGET_SLOT, demandBuffet } from '$lib/plans/buffets';
+	import { DEMANDER_SLOT, TARGET_SLOT, demandBuffet } from '#lib/plans/buffets.js';
 
 	import PrepForm from './demand/PrepForm.svelte';
 	import Narrate from './demand/Narrate.svelte';
@@ -36,8 +36,8 @@
 	import CounterDemand from './demand/CounterDemand.svelte';
 	import CompleteDemand from './demand/CompleteDemand.svelte';
 	import { demandScene } from './demand/shared';
-	import { demandNarrationOpen } from '$lib/plans/resolutionData/make_demands';
-	import { ownRoll } from '$lib/plans/stepLabel';
+	import { demandNarrationOpen } from '#lib/plans/resolutionData/make_demands.js';
+	import { ownRoll } from '#lib/plans/stepLabel.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 

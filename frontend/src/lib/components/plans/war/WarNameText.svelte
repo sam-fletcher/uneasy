@@ -9,9 +9,9 @@
   inheritance (inlineText.css), so the band stays red.
 -->
 <script lang="ts">
-	import type { Plan, Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { warParties } from '$lib/warText';
+	import type { Plan, Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { warParties } from '#lib/warText.js';
 
 	let { plan, players }: { plan: Plan; players: Player[] } = $props();
 

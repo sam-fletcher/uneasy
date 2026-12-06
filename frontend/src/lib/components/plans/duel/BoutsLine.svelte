@@ -15,8 +15,8 @@
   The final roll does not repeat it: its copy is only the take.
 -->
 <script lang="ts">
-	import type { DuelBout, Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { DuelBout, Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LogMark from '../../LogMark.svelte';
 	import FinishedStep from '../shared/FinishedStep.svelte';
 	import { boutsSummary, computeAccumulated } from './shared';

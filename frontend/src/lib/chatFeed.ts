@@ -10,9 +10,9 @@
 // unit-testable (construct a fake ctx, call, assert on its fields) while
 // still driving real component reactivity in the app.
 
-import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '$lib/api';
-import type { ChatPost, AnchorRequest } from '$lib/api';
-import { SEVERITY } from '$lib/severity';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
+import type { ChatPost, AnchorRequest } from '#lib/api/index.js';
+import { SEVERITY } from '#lib/severity.js';
 
 export type FeedMode = 'live' | 'history';
 

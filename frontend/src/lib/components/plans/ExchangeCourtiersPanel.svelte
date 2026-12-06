@@ -9,13 +9,13 @@
   keeps the error line ResolvingCard draws, and each step its own picks.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import Buffet from './shared/Buffet.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import type { PlanPanelProps } from './types';
 

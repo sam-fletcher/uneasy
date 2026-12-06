@@ -9,12 +9,12 @@
 // must act — `acting_player_ids` is read directly, with no client-side
 // preparer/focus proxy (the proxy is what produced the original bug).
 
-import type { DiceRoll, Plan, RowState } from '$lib/api';
-import { REGISTRY } from '$lib/components/plans/registry';
-import { ownRoll, UNKNOWN_STEP } from '$lib/plans/stepLabel';
-import { duelBoutLabel } from '$lib/plans/stepLabels/propose_duel';
-import { FESTIVITY_LABEL } from '$lib/plans/stepLabels/host_festivity';
-import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '$lib/plans/stepLabels/make_war';
+import type { DiceRoll, Plan, RowState } from '#lib/api/index.js';
+import { REGISTRY } from '#lib/components/plans/registry.js';
+import { ownRoll, UNKNOWN_STEP } from '#lib/plans/stepLabel.js';
+import { duelBoutLabel } from '#lib/plans/stepLabels/propose_duel.js';
+import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
+import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '#lib/plans/stepLabels/make_war.js';
 
 /** A single party the game is waiting on. */
 export type Waitee =

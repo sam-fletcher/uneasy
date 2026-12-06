@@ -8,8 +8,8 @@
   until satisfied, and the note here says what it will be.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { makeChoice, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';

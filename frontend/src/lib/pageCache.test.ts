@@ -4,7 +4,7 @@ import {
 	readProfileSnapshot, writeProfileSnapshot, clearPageCache,
 	type TableSnapshot,
 } from './pageCache';
-import type { MyTable, Account } from '$lib/api';
+import type { MyTable, Account } from '#lib/api/index.js';
 
 const acct = { id: 1, username: 'alice' } as Account;
 

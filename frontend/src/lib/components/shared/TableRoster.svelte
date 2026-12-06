@@ -48,9 +48,9 @@
   the lobby's sentence, so the roster is only the people seated.)
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
+	import '#lib/components/shared/tapRow.css';
 	import type { Snippet } from 'svelte';
-	import type { Player, PresenceMember } from '$lib/api';
+	import type { Player, PresenceMember } from '#lib/api/index.js';
 	import ClockMark from './ClockMark.svelte';
 	import PlayerName from './PlayerName.svelte';
 	import RowMark from './RowMark.svelte';

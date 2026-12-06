@@ -30,14 +30,14 @@
   only thing that says a row can be pressed.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import AssetTypeIcon from '$lib/components/AssetTypeIcon.svelte';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import TrackBoard from '$lib/components/phases/prologue/TrackBoard.svelte';
-	import '$lib/components/shared/tapRow.css';
-	import type { Asset, Law, Player, Ranking, Rumor } from '$lib/api';
-	import { RETINUE_TYPE_ORDER, retinueTallies } from '$lib/prologue/closing';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import TrackBoard from '#lib/components/phases/prologue/TrackBoard.svelte';
+	import '#lib/components/shared/tapRow.css';
+	import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
+	import { RETINUE_TYPE_ORDER, retinueTallies } from '#lib/prologue/closing.js';
 
 	interface Props {
 		players: Player[];

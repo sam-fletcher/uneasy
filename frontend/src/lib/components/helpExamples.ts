@@ -11,9 +11,9 @@
 // real or seeded player's name: Help is read by people at tables whose names it
 // can't know.
 
-import type { Asset, Marginalium, Player } from '$lib/api';
-import { viewAtStop, type DifficultyView } from '$lib/plans/difficulty';
-import { playerColor } from '$lib/playerColor';
+import type { Asset, Marginalium, Player } from '#lib/api/index.js';
+import { viewAtStop, type DifficultyView } from '#lib/plans/difficulty.js';
+import { playerColor } from '#lib/playerColor.js';
 
 function player(id: number, name: string): Player {
 	return {

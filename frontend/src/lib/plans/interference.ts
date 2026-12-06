@@ -1,6 +1,6 @@
 // Who interfered with a roll, and how much. Spread Propaganda's mar option (d)
 // goes to the top interferer, so its picker names them and shows the tally.
-import type { DiceRollDie, Ranking } from '$lib/api';
+import type { DiceRollDie, Ranking } from '#lib/api/index.js';
 
 export interface Interferer {
 	playerID: number;

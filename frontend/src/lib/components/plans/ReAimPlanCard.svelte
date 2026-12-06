@@ -4,9 +4,9 @@
   a render test can reach it (the Re-Aim panel loads its options after it mounts).
 -->
 <script lang="ts">
-	import type { Plan, Player } from '$lib/api';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Plan, Player } from '#lib/api/index.js';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { PLAN_SHORT } from './shared';
 
 	let { plan, players, picked, onPick }: {

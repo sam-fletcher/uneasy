@@ -2,7 +2,7 @@
 // duel is running. Both are `resolving`; only the duel is being played.
 
 import { describe, it, expect } from 'vitest';
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 import { activeResolvingPlan } from './host_festivity';
 
 const plan = (id: number, plan_type: string, status: string, resolution_data?: object): Plan =>

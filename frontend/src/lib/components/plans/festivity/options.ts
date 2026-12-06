@@ -1,7 +1,7 @@
-import type { Asset, DraftPeer } from '$lib/api';
-import { HOST_SLOT } from '$lib/slotText';
+import type { Asset, DraftPeer } from '#lib/api/index.js';
+import { HOST_SLOT } from '#lib/slotText.js';
 import { assetName } from '../shared';
-import type { FestivityAvailability } from '$lib/plans/resolutionData/host_festivity';
+import type { FestivityAvailability } from '#lib/plans/resolutionData/host_festivity.js';
 
 // Shared make/mar option lists for the festivity sub-components. The
 // guest's own turn shows MAKE_OPTS or MAR_OPTS depending on roll outcome;

@@ -15,7 +15,7 @@
   lead-in, so its wording stays where it was.
 -->
 <script lang="ts">
-	import { deriveBlockedHelp, isIOSDevice } from '$lib/push';
+	import { deriveBlockedHelp, isIOSDevice } from '#lib/push.js';
 	import Notice from './Notice.svelte';
 
 	interface Props {

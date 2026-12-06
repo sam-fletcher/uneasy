@@ -8,47 +8,47 @@
   Chat lives in the page-level ChatPanel; this view owns no posts.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/modalShell.css';
-	import '$lib/components/shared/statusText.css';
-	import { useWindowEvents } from '$lib/useWindowEvents';
-	import { WAR_EVENTS } from '$lib/ws';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/modalShell.css';
+	import '#lib/components/shared/statusText.css';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { WAR_EVENTS } from '#lib/ws.js';
 	import {
 		activeWarPlans, dedupeWars, nameWarInTakeover, peaceVoteLabel, warGateActive, warGatePlans,
-	} from '$lib/warGate';
+	} from '#lib/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
 	// situations (the simultaneous delay reveal, and a war's panel), yet a
 	// static import here pulled them — and the shared plan code they drag
 	// along — into the table route's eager bundle for every phase.
-	import LazyPlanPanel from '$lib/components/plans/LazyPlanPanel.svelte';
-	import WarBands from '$lib/components/plans/war/WarBands.svelte';
-	import WarName from '$lib/components/plans/war/WarName.svelte';
-	import type { PlanContext } from '$lib/components/plans/types';
-	import { copyContext } from '$lib/plans/copyContext';
-	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '$lib/components/plans/shared';
-	import { playerSlot } from '$lib/slotText';
+	import LazyPlanPanel from '#lib/components/plans/LazyPlanPanel.svelte';
+	import WarBands from '#lib/components/plans/war/WarBands.svelte';
+	import WarName from '#lib/components/plans/war/WarName.svelte';
+	import type { PlanContext } from '#lib/components/plans/types.js';
+	import { copyContext } from '#lib/plans/copyContext.js';
+	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '#lib/components/plans/shared.js';
+	import { playerSlot } from '#lib/slotText.js';
 	import {
 		refreshAssets,
 		listWars,
-	} from '$lib/api';
-	import type { Game, Player, Asset, Ranking, Law, Rumor, RecordRow, DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie, Plan, PlanToken, Scene, ScenePeerView, SceneSetupDraft, PreparePlanDraft, WarStateResponse, RowState } from '$lib/api';
-	import DiceRollPanel from '$lib/components/DiceRollPanel.svelte';
-	import PlanPanel from '$lib/components/PlanPanel.svelte';
-	import SceneSetupForm from '$lib/components/SceneSetupForm.svelte';
-	import SceneDetailsPanel from '$lib/components/SceneDetailsPanel.svelte';
-	import CardPicker from '$lib/components/plans/CardPicker.svelte';
-	import MainCharacterChoicePanel from '$lib/components/MainCharacterChoicePanel.svelte';
-	import EndgameVotePanel from '$lib/components/EndgameVotePanel.svelte';
-	import { followOnPromptForRow } from '$lib/scenePrompts';
-	import { mainEventWaitingOn, type WaitingOnState } from '$lib/waitingOn';
-	import { rollCopyOf } from '$lib/rollFooter';
+	} from '#lib/api/index.js';
+	import type { Game, Player, Asset, Ranking, Law, Rumor, RecordRow, DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie, Plan, PlanToken, Scene, ScenePeerView, SceneSetupDraft, PreparePlanDraft, WarStateResponse, RowState } from '#lib/api/index.js';
+	import DiceRollPanel from '#lib/components/DiceRollPanel.svelte';
+	import PlanPanel from '#lib/components/PlanPanel.svelte';
+	import SceneSetupForm from '#lib/components/SceneSetupForm.svelte';
+	import SceneDetailsPanel from '#lib/components/SceneDetailsPanel.svelte';
+	import CardPicker from '#lib/components/plans/CardPicker.svelte';
+	import MainCharacterChoicePanel from '#lib/components/MainCharacterChoicePanel.svelte';
+	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
+	import { followOnPromptForRow } from '#lib/scenePrompts.js';
+	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
+	import { rollCopyOf } from '#lib/rollFooter.js';
 	import { untrack } from 'svelte';
-	import { stepHeading } from '$lib/stepHeading';
-	import { copyGuard } from '$lib/copyGuard';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import { provideHeadingSlot } from '$lib/components/plans/shared/headingSlot';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { stepHeading } from '#lib/stepHeading.js';
+	import { copyGuard } from '#lib/copyGuard.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import { provideHeadingSlot } from '#lib/components/plans/shared/headingSlot.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	interface Props {
 		game: Game;
@@ -165,7 +165,7 @@
 		refreshWars();
 	});
 
-	// Waiting-on derivation. The pure logic lives in $lib/waitingOn (unit-tested
+	// Waiting-on derivation. The pure logic lives in #lib/waitingOn (unit-tested
 	// there); this view just feeds it the reactive inputs and publishes the
 	// result. The server's RowState is authoritative for who must act for
 	// every kind, including scenes/post-scene and an open dice roll — there is
@@ -291,7 +291,7 @@
 	// AFTER the war's own, when the Make War plan has long since resolved and
 	// the registry no longer renders it. Without this the player who owes the
 	// payment was shown an empty play area and left to find the header chip.
-	// The derivation is unit-tested in $lib/warGate.
+	// The derivation is unit-tested in #lib/warGate.
 	const warGate = $derived(warGateActive(rowState));
 	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);

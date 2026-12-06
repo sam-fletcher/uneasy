@@ -1,23 +1,23 @@
 <!-- Combined entry screen: title + log in / sign up in one mobile-first page. -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/chip.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/chip.css';
+	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
-	import { getMe, login, createAccount } from '$lib/api';
-	import HelpButton from '$lib/components/HelpButton.svelte';
-	import CharCounter from '$lib/components/CharCounter.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { safeNext } from '$lib/safeNext';
-	import { isJoinPath } from '$lib/joinLink';
+	import { getMe, login, createAccount } from '#lib/api/index.js';
+	import HelpButton from '#lib/components/HelpButton.svelte';
+	import CharCounter from '#lib/components/CharCounter.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { safeNext } from '#lib/safeNext.js';
+	import { isJoinPath } from '#lib/joinLink.js';
 	import {
 		passkeysSupported, devicePasskeyAvailable, signUpWithPasskey, logInWithPasskey,
 		passkeyErrorMessage, cancelledByPlayer,
-	} from '$lib/passkey';
+	} from '#lib/passkey.js';
 
 	type Mode = 'login' | 'signup';
 

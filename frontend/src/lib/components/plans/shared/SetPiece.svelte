@@ -28,10 +28,10 @@
 
 <script lang="ts">
 	import '../planPanel.css';
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import Quote from '$lib/components/shared/Quote.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import Quote from '#lib/components/shared/Quote.svelte';
 
 	interface Props {
 		players: Player[];

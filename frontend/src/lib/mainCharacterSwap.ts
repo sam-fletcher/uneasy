@@ -8,7 +8,7 @@
 // as `main_character_swap_open`. The client keeps no list of its own, so the two
 // cannot drift; the server also refuses a swap outside the window with a 409.
 
-import type { RowState } from '$lib/api';
+import type { RowState } from '#lib/api/index.js';
 
 /** The one line shown where the window is shut, whatever is under way (R13-20).
  *  Also the server's 409 message. */

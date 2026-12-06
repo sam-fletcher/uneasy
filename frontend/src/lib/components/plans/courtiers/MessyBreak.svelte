@@ -4,9 +4,9 @@
   as a copy (the panel is drawn as the first player the game waits on).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { messyBreak, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { messyBreak, type Plan } from '#lib/api/index.js';
 	import BreakPicker from '../BreakPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

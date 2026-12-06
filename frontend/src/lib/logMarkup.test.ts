@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Player } from '$lib/api';
+import type { Player } from '#lib/api/index.js';
 import { renderLogBody, stripLogMarkup } from './logMarkup';
 
 // The emitter half of this markup lives in handler/system_posts.go

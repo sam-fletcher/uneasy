@@ -3,13 +3,13 @@
   the scene, and submits via marChoice. Mounted for a player who has not yet submitted.
 -->
 <script lang="ts">
-	import { marChoice, type Plan } from '$lib/api';
-	import { destructionWarning } from '$lib/assetRisk';
+	import { marChoice, type Plan } from '#lib/api/index.js';
+	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
 	import type { PlanContext } from '../types';
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 

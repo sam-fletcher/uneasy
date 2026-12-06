@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import TableRow from './TableRow.svelte';
 import { declarations, styleOf } from '../shared/cssTestKit';
-import type { MyTable, MyTablePlayer } from '$lib/api';
+import type { MyTable, MyTablePlayer } from '#lib/api/index.js';
 
 /*
  * TableRow's contract is what a row SAYS: the table's title, who is there, who
@@ -156,7 +156,7 @@ describe('TableRow: style', () => {
 	// .tap-row recipe; this row must use that recipe and add no box of its own.
 	it('is the shared tappable-row recipe, with no box added on top', () => {
 		expect(readFileSync(join(__dirname, 'TableRow.svelte'), 'utf8')).toMatch(
-			/import '\$lib\/components\/shared\/tapRow\.css';/,
+			/import '#lib\/components\/shared\/tapRow\.css';/,
 		);
 		expect(html(table())).toContain('class="table-row tap-row');
 		for (const prop of ['border', 'border-bottom', 'border-radius', 'background']) {

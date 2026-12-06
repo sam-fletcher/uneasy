@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { lastActiveLabel, reminderLine, activityFor } from './playerActivity';
-import type { PlayerActivity } from '$lib/api';
+import type { PlayerActivity } from '#lib/api/index.js';
 
 const NOW = Date.parse('2026-08-16T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();

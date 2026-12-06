@@ -11,7 +11,7 @@
   roll, and RollPhase carries the take after it).
 -->
 <script lang="ts">
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 
 	/** The plan's id: the body's DOM id is unique per duel, in case two panels ever render at once. */
 	let { planID, open = false }: { planID: number; open?: boolean } = $props();

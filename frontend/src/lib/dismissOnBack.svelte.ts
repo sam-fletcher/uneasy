@@ -8,7 +8,7 @@
 //
 // `enabled` is what keeps the docked layouts out of it: the chat panel and the
 // Public Record stop being overlays past their dock breakpoints (790 / 1070 —
-// $lib/breakpoints), where there is no overlay to dismiss and Back should go
+// #lib/breakpoints), where there is no overlay to dismiss and Back should go
 // on meaning "leave the page". Crossing a breakpoint while open releases the
 // entry, which is the right answer in both directions.
 

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { declarations } from '$lib/components/shared/cssTestKit';
-import type { Player } from '$lib/api';
-import { playerColor } from '$lib/playerColor';
+import { declarations } from '#lib/components/shared/cssTestKit.js';
+import type { Player } from '#lib/api/index.js';
+import { playerColor } from '#lib/playerColor.js';
 import PlayerChips from './PlayerChips.svelte';
 
 /*

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import { rollDraft } from '$lib/rollDraft.svelte';
+import { rollDraft } from '#lib/rollDraft.svelte.js';
 import DiceRollPanel from './DiceRollPanel.svelte';
-import type { DiceRollDie, RollIntent, RollParticipant } from '$lib/api';
-import { aHeading } from '$lib/stepHeadingTestKit';
-import type { StepHeading } from '$lib/stepHeading';
+import type { DiceRollDie, RollIntent, RollParticipant } from '#lib/api/index.js';
+import { aHeading } from '#lib/stepHeadingTestKit.js';
+import type { StepHeading } from '#lib/stepHeading.js';
 
 // The footer tally counts players by side. It once counted dice in each pool, so the
 // actor's two base dice read as "2 aid" and a player who had picked

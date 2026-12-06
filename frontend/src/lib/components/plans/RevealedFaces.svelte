@@ -6,10 +6,10 @@
   a render test can reach it: SimultaneousRevealInput loads its reveal after it mounts.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import DieTile from './shared/DieTile.svelte';
-	import { playerColorByID } from '$lib/playerColor';
+	import { playerColorByID } from '#lib/playerColor.js';
 	import { playerName } from './shared';
 
 	let { players, participants, entries }: {

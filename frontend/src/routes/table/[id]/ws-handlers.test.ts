@@ -1,19 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
-import { EventTypes } from '$lib/ws';
-import type { ToneTopic } from '$lib/api';
-import { breakableAssets } from '$lib/components/plans/shared';
-import { atRiskCountByPlayer } from '$lib/tableHeader';
-import { createLatestWins } from '$lib/projectedRankings';
+import { EventTypes } from '#lib/ws.js';
+import type { ToneTopic } from '#lib/api/index.js';
+import { breakableAssets } from '#lib/components/plans/shared.js';
+import { atRiskCountByPlayer } from '#lib/tableHeader.js';
+import { createLatestWins } from '#lib/projectedRankings.js';
 import {
 	getActiveRollForGame, getPlan, getRoll, getRankings,
 	type ActiveRollPayload, type ProjectedRankings, type DiceRoll, type DiceRollDie, type Plan, type RecordRow,
-} from '$lib/api';
+} from '#lib/api/index.js';
 
 // Only getPlan, getRoll, getRankings and getActiveRollForGame are stubbed; the rest of the
 // client is never reached by these tests.
-vi.mock('$lib/api', async importOriginal => ({
-	...(await importOriginal<typeof import('$lib/api')>()),
+vi.mock('#lib/api/index.js', async importOriginal => ({
+	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	getPlan: vi.fn(),
 	getRoll: vi.fn(),
 	getActiveRollForGame: vi.fn(),

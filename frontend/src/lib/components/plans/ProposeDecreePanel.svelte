@@ -32,13 +32,13 @@
 -->
 <script lang="ts">
 	import './planPanel.css';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import Buffet from './shared/Buffet.svelte';
-	import { DECREE_BUFFET } from '$lib/plans/buffets';
+	import { DECREE_BUFFET } from '#lib/plans/buffets.js';
 	import QuotedText from './shared/QuotedText.svelte';
 
 	import { viewerOf, type PlanPanelProps } from './types';

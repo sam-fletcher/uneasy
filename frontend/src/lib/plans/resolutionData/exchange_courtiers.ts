@@ -1,7 +1,7 @@
 // exchange_courtiers.ts — typed resolution_data view for Exchange Courtiers.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 /** Where the resolution is (game.ExchangeCourtiersPhase). Absent on a plan that has
  *  not written one yet, which is the opening fair-trade step. */

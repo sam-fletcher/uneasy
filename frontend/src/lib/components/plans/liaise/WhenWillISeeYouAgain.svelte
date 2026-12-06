@@ -4,10 +4,10 @@
   the plan. Any part-ways means no follow-up (the book's rule, as the server applies it).
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import { viewerOf, type PlanContext } from '../types';
 	import { clStateOf, liaiseSeats, type Seats } from './shared';
 

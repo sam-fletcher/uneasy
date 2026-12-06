@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { Asset, Player, Scene, ScenePeerView } from '$lib/api';
+	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import {
 		dismissalFor,
 		filterMentionOptions,
@@ -27,10 +27,10 @@
 		type ComposeAffix,
 		type MentionOption,
 		type PickedMention,
-	} from '$lib/chatMentions';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import AtGlyph from '$lib/components/AtGlyph.svelte';
-	import MentionMenu from '$lib/components/chat/MentionMenu.svelte';
+	} from '#lib/chatMentions.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import AtGlyph from '#lib/components/AtGlyph.svelte';
+	import MentionMenu from '#lib/components/chat/MentionMenu.svelte';
 
 	interface Props {
 		value: string;

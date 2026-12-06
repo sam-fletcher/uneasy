@@ -16,12 +16,12 @@
   title already names the asset (the Prologue claim sheet).
 -->
 <script lang="ts">
-	import type { AssetType } from '$lib/api';
-	import { getAssetSuggestions } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import type { AssetType } from '#lib/api/index.js';
+	import { getAssetSuggestions } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
-	import '$lib/components/shared/subHeading.css';
+	import '#lib/components/shared/subHeading.css';
 
 	interface Props {
 		gameID: number | string;

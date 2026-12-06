@@ -1,6 +1,6 @@
 // api/types.ts — shared type definitions for the typed API client.
 // Split out of the former monolithic api.ts. Domain modules import these;
-// the barrel (index.ts) re-exports everything for `$lib/api` consumers.
+// the barrel (index.ts) re-exports everything for `#lib/api` consumers.
 
 export type GamePhase = 'lobby' | 'prologue' | 'main_event' | 'shake_up' | 'ended';
 export type ToneTopicStatus = 'default' | 'include' | 'avoid_detail' | 'never';
@@ -48,12 +48,12 @@ export interface MyTable {
 	/** The viewer's own player id in this game. */
 	player_id: number;
 	/** The fields below, with `phase`, are what the table's title is built from
-	 *  ($lib/tableTitle). The server sends them so a profile row can say the same
+	 *  (#lib/tableTitle). The server sends them so a profile row can say the same
 	 *  words the table's own title bar does. Plain reads of the games row, except
 	 *  `plan_type`. */
 	current_row: number;
 	/** Type of the plan the current row is about (the server's titlePlan; the
-	 *  client's twin is titlePlanType in $lib/tableTitle). Null outside the Main
+	 *  client's twin is titlePlanType in #lib/tableTitle). Null outside the Main
 	 *  Event, and on a row with no plan. */
 	plan_type: PlanType | null;
 	prologue_ranking_step: PrologueRankingStep | null;
@@ -64,7 +64,7 @@ export interface MyTable {
 	/** Players whose action the game is blocked on (empty when ended). */
 	waiting_on_player_ids: number[];
 	/** Chat posts the viewer hasn't read, by the same rule as the in-game
-	 *  badge (isUnreadPost in $lib/chatFeed) — the server mirrors it in
+	 *  badge (isUnreadPost in #lib/chatFeed) — the server mirrors it in
 	 *  CountUnreadPostsByAccount. Independent of waiting_on_player_ids: "the
 	 *  table has been talking", not "you owe a move". */
 	unread_count: number;
@@ -252,7 +252,7 @@ export interface Treaty {
 	/** The accepted peace proposal's id. */
 	id: number;
 	war_id: number;
-	/** The war's origin plan, which names the war (warName in $lib/warText). */
+	/** The war's origin plan, which names the war (warName in #lib/warText). */
 	origin_plan_id: number;
 	/** The proposer's words. */
 	terms: string;
@@ -276,7 +276,7 @@ export interface Law {
 	display_order: number;
 	/** Revision: drawn when the law is created and again on every edit, so "newer
 	 *  than your marker" means created or edited since you looked. Compared with
-	 *  the viewer's marker by $lib/lawsRumorsSeen; never shown. */
+	 *  the viewer's marker by #lib/lawsRumorsSeen; never shown. */
 	rev: number;
 }
 
@@ -303,7 +303,7 @@ export interface LawsRumorsSeen {
 	/** The last rank update the viewer has seen, named by the row it falls after
 	 *  (0 for the Prologue's, then 4, 8, 12); null when they have seen none. Absent
 	 *  from a server that predates the podium's dot: read that as "no dot", never
-	 *  as null (see $lib/rankingsSheet). */
+	 *  as null (see #lib/rankingsSheet). */
 	rankings?: number | null;
 	/** The highest tone revision the viewer has seen (migration 068), the Tones
 	 *  row's dot. Absent from a server that predates it: read that as "no dot". */
@@ -357,7 +357,7 @@ export interface ChatPost {
 	edited_at?: string | null;
 	/** The players this post pings, as the server resolved its tokens: always an
 	 *  array on a live post. A body carries `<@p:ID>` (a player) and `<@a:ID>` (a
-	 *  peer) tokens; see $lib/chatMentions. */
+	 *  peer) tokens; see #lib/chatMentions. */
 	mentioned_player_ids?: number[];
 }
 
@@ -500,56 +500,56 @@ export interface KeptSecret {
 }
 
 // Per-plan typed resolution_data views. Each plan's view lives in
-// $lib/plans/resolutionData/<name>.ts and is re-exported here so the
+// #lib/plans/resolutionData/<name>.ts and is re-exported here so the
 // shared ResolutionData interface can reference it.
-export type { LiaiseResolutionData } from '$lib/plans/resolutionData/liaise';
-import type { LiaiseResolutionData } from '$lib/plans/resolutionData/liaise';
-export type { SpreadPropagandaResolutionData } from '$lib/plans/resolutionData/spread_propaganda';
-import type { SpreadPropagandaResolutionData } from '$lib/plans/resolutionData/spread_propaganda';
-export type { SpreadRumorsResolutionData } from '$lib/plans/resolutionData/spread_rumors';
-import type { SpreadRumorsResolutionData } from '$lib/plans/resolutionData/spread_rumors';
-export type { MakeDemandsResolutionData } from '$lib/plans/resolutionData/make_demands';
-import type { MakeDemandsResolutionData } from '$lib/plans/resolutionData/make_demands';
-export type { ProposeDecreeResolutionData } from '$lib/plans/resolutionData/propose_decree';
-import type { ProposeDecreeResolutionData } from '$lib/plans/resolutionData/propose_decree';
+export type { LiaiseResolutionData } from '#lib/plans/resolutionData/liaise.js';
+import type { LiaiseResolutionData } from '#lib/plans/resolutionData/liaise.js';
+export type { SpreadPropagandaResolutionData } from '#lib/plans/resolutionData/spread_propaganda.js';
+import type { SpreadPropagandaResolutionData } from '#lib/plans/resolutionData/spread_propaganda.js';
+export type { SpreadRumorsResolutionData } from '#lib/plans/resolutionData/spread_rumors.js';
+import type { SpreadRumorsResolutionData } from '#lib/plans/resolutionData/spread_rumors.js';
+export type { MakeDemandsResolutionData } from '#lib/plans/resolutionData/make_demands.js';
+import type { MakeDemandsResolutionData } from '#lib/plans/resolutionData/make_demands.js';
+export type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
+import type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
 export type {
 	MakeIntroductionsResolutionData, DraftPeer, MIArrival, MIMarOutcome,
-} from '$lib/plans/resolutionData/make_introductions';
-import type { MakeIntroductionsResolutionData } from '$lib/plans/resolutionData/make_introductions';
-export type { ExchangeCourtiersResolutionData } from '$lib/plans/resolutionData/exchange_courtiers';
-import type { ExchangeCourtiersResolutionData } from '$lib/plans/resolutionData/exchange_courtiers';
-export type { ChronicleHistoriesResolutionData } from '$lib/plans/resolutionData/chronicle_histories';
-import type { ChronicleHistoriesResolutionData } from '$lib/plans/resolutionData/chronicle_histories';
-export type { DuelResolutionData, DuelPhase } from '$lib/plans/resolutionData/propose_duel';
-import type { DuelResolutionData } from '$lib/plans/resolutionData/propose_duel';
-export type { MakeWarResolutionData } from '$lib/plans/resolutionData/make_war';
-import type { MakeWarResolutionData } from '$lib/plans/resolutionData/make_war';
-export type { FestivityResolutionData } from '$lib/plans/resolutionData/host_festivity';
-import type { FestivityResolutionData } from '$lib/plans/resolutionData/host_festivity';
-export type { SeekAnswersResolutionData } from '$lib/plans/resolutionData/seek_answers';
-import type { SeekAnswersResolutionData } from '$lib/plans/resolutionData/seek_answers';
+} from '#lib/plans/resolutionData/make_introductions.js';
+import type { MakeIntroductionsResolutionData } from '#lib/plans/resolutionData/make_introductions.js';
+export type { ExchangeCourtiersResolutionData } from '#lib/plans/resolutionData/exchange_courtiers.js';
+import type { ExchangeCourtiersResolutionData } from '#lib/plans/resolutionData/exchange_courtiers.js';
+export type { ChronicleHistoriesResolutionData } from '#lib/plans/resolutionData/chronicle_histories.js';
+import type { ChronicleHistoriesResolutionData } from '#lib/plans/resolutionData/chronicle_histories.js';
+export type { DuelResolutionData, DuelPhase } from '#lib/plans/resolutionData/propose_duel.js';
+import type { DuelResolutionData } from '#lib/plans/resolutionData/propose_duel.js';
+export type { MakeWarResolutionData } from '#lib/plans/resolutionData/make_war.js';
+import type { MakeWarResolutionData } from '#lib/plans/resolutionData/make_war.js';
+export type { FestivityResolutionData } from '#lib/plans/resolutionData/host_festivity.js';
+import type { FestivityResolutionData } from '#lib/plans/resolutionData/host_festivity.js';
+export type { SeekAnswersResolutionData } from '#lib/plans/resolutionData/seek_answers.js';
+import type { SeekAnswersResolutionData } from '#lib/plans/resolutionData/seek_answers.js';
 
 /** Mirrors game.ResolutionData (uneasy/game/plan.go). All fields optional —
  * only the ones relevant to a given plan type are populated. */
 export interface ResolutionData {
 	// ── Exchange Courtiers ──
 	// All EC-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/exchange_courtiers.ts.
+	// #lib/plans/resolutionData/exchange_courtiers.ts.
 	exchange_courtiers?: ExchangeCourtiersResolutionData;
 
 	// ── Make Introductions ──
 	// All MI-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/make_introductions.ts.
+	// #lib/plans/resolutionData/make_introductions.ts.
 	make_introductions?: MakeIntroductionsResolutionData;
 
 	// ── Seek Answers ──
 	// Tracks flawed resources (once-per-asset) and the mar self-flaw penalty;
-	// see $lib/plans/resolutionData/seek_answers.ts.
+	// see #lib/plans/resolutionData/seek_answers.ts.
 	seek_answers?: SeekAnswersResolutionData;
 
 	// ── Spread Propaganda ──
 	// All SP-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/spread_propaganda.ts. Read via
+	// #lib/plans/resolutionData/spread_propaganda.ts. Read via
 	// parseSpreadPropagandaData(plan) for an ergonomic always-non-nil view.
 	spread_propaganda?: SpreadPropagandaResolutionData;
 
@@ -569,43 +569,43 @@ export interface ResolutionData {
 
 	// ── Spread Rumors ──
 	// All SR-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/spread_rumors.ts.
+	// #lib/plans/resolutionData/spread_rumors.ts.
 	spread_rumors?: SpreadRumorsResolutionData;
 
 	// ── Chronicle Histories ──
 	// All CH-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/chronicle_histories.ts.
+	// #lib/plans/resolutionData/chronicle_histories.ts.
 	chronicle_histories?: ChronicleHistoriesResolutionData;
 
 	// ── Propose Decree ──
 	// All PD-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/propose_decree.ts.
+	// #lib/plans/resolutionData/propose_decree.ts.
 	propose_decree?: ProposeDecreeResolutionData;
 
 	// ── Clandestinely Liaise ──
 	// All Liaise-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/liaise.ts. Read via parseLiaiseData(plan)
+	// #lib/plans/resolutionData/liaise.ts. Read via parseLiaiseData(plan)
 	// for an ergonomic always-non-nil view.
 	liaise?: LiaiseResolutionData;
 
 	// ── Propose Duel ──
 	// All duel-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/propose_duel.ts.
+	// #lib/plans/resolutionData/propose_duel.ts.
 	duel?: DuelResolutionData;
 
 	// ── Host Festivity ──
 	// All HF-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/host_festivity.ts.
+	// #lib/plans/resolutionData/host_festivity.ts.
 	festivity?: FestivityResolutionData;
 
 	// ── Make War ──
 	// All MW-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/make_war.ts.
+	// #lib/plans/resolutionData/make_war.ts.
 	make_war?: MakeWarResolutionData;
 
 	// ── Make Demands ──
 	// All MD-specific state lives on the nested struct; see
-	// $lib/plans/resolutionData/make_demands.ts.
+	// #lib/plans/resolutionData/make_demands.ts.
 	make_demands?: MakeDemandsResolutionData;
 
 	// ── Make Demands, on the TARGET plan ──

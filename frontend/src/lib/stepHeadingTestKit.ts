@@ -2,8 +2,8 @@
 // as once StepHeading.svelte draws it. Real headings come from stepHeading() (lib/stepHeading.ts).
 
 import { render } from 'svelte/server';
-import StepHeading from '$lib/components/shared/StepHeading.svelte';
-import { capitalise, type StepHeading as StepHeadingData } from '$lib/stepHeading';
+import StepHeading from '#lib/components/shared/StepHeading.svelte';
+import { capitalise, type StepHeading as StepHeadingData } from '#lib/stepHeading.js';
 
 /** "Your move" or "Waiting on wren" over the step. */
 export function aHeading(label: string, over: Partial<StepHeadingData> = {}): StepHeadingData {

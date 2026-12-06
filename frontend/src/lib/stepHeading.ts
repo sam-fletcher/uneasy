@@ -17,8 +17,8 @@
 //
 // Pure (no Svelte, no state) so the grammar is unit-tested on its own.
 
-import type { Player } from '$lib/api';
-import type { Waitee, WaitingOnState } from '$lib/waitingOn';
+import type { Player } from '#lib/api/index.js';
+import type { Waitee, WaitingOnState } from '#lib/waitingOn.js';
 
 /** One name on the who-line: a player (drawn in their colour, with their shape) or
  *  plain words (a lobby's "1 more player to join", or "someone" for a player the

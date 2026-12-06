@@ -8,12 +8,12 @@
   nothing says it is done).
 -->
 <script lang="ts">
-	import { castSpreadRumorsRoll, getSecrets, type Plan } from '$lib/api';
-	import { parseSpreadRumorsData } from '$lib/plans/resolutionData/spread_rumors';
+	import { castSpreadRumorsRoll, getSecrets, type Plan } from '#lib/api/index.js';
+	import { parseSpreadRumorsData } from '#lib/plans/resolutionData/spread_rumors.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
 	import type { PlanContext } from '../types';
 	import { shouldFetchSecretDraft } from './shared';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, error = $bindable('') }: {
 		ctx: PlanContext;

@@ -7,13 +7,13 @@
   typed stays through a refetch; only the actor is shown the form.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { writeCounterRumor, type Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { writeCounterRumor, type Plan } from '#lib/api/index.js';
 	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, error = $bindable('') }: {
 		ctx: PlanContext;

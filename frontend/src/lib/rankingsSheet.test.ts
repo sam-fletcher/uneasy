@@ -3,7 +3,7 @@ import { adoptProjected, createLatestWins, marksOf, markKey } from './projectedR
 import {
 	afterLabel, afterWarning, latestRankingUpdate, podiumShown, rankingsDot, shownTab, withBoardIDs,
 } from './rankingsSheet';
-import type { ProjectedRankings } from '$lib/api';
+import type { ProjectedRankings } from '#lib/api/index.js';
 
 const projected = (afterRow: number): ProjectedRankings => ({ after_row: afterRow, rankings: [], moves: [] });
 

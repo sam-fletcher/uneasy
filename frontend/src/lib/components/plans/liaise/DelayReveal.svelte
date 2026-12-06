@@ -11,7 +11,7 @@
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 	import { finaleSlotSpent } from '../shared';
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import { viewerOf, type PlanContext } from '../types';
 	import { clStateOf, liaiseSeats } from './shared';
 

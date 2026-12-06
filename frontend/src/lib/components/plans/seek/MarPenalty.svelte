@@ -5,12 +5,12 @@
   (mar_self_flaws_applied), so a refetch after each break is all it needs.
 -->
 <script lang="ts">
-	import { breakResource, type Plan } from '$lib/api';
+	import { breakResource, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { destructionWarning } from '$lib/assetRisk';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { destructionWarning } from '#lib/assetRisk.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';

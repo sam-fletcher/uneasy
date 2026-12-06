@@ -5,9 +5,9 @@ import { render } from 'svelte/server';
 import WarBand from './WarBand.svelte';
 import WarBands from './WarBands.svelte';
 import WarName from './WarName.svelte';
-import type { Plan, Player } from '$lib/api';
+import type { Plan, Player } from '#lib/api/index.js';
 import type { PlanContext } from '../types';
-import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
+import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
 
 const players = [
 	{ id: 1, display_name: 'otto' },

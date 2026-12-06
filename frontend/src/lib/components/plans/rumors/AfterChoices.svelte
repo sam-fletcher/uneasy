@@ -12,18 +12,18 @@
   picker area; only the actor works the pickers.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import {
 		breakTarget, hideSource, forfeitSpreadRumorsStep,
 		type Plan,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { destructionWarning } from '$lib/assetRisk';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { destructionWarning } from '#lib/assetRisk.js';
 	import { parseResolutionData } from '../shared';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';

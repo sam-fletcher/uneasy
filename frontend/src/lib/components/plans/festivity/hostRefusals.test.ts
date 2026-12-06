@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import HostChoosing from './HostChoosing.svelte';
 import HostPendingMar from './HostPendingMar.svelte';
-import { hostMakeDraft, hostMarDraft } from '$lib/festivityDraft.svelte';
+import { hostMakeDraft, hostMarDraft } from '#lib/festivityDraft.svelte.js';
 import type { FestRes } from './options';
 
 const PLAN_ID = 5;

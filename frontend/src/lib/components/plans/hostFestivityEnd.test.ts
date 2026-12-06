@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import HostFestivityPanel from './HostFestivityPanel.svelte';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Ending the event is the host's own STEP, not an optional move (owner, 2026-12-03, amending the 2026-12-02
 // edge ruling). The server accepts End only once every guest has settled, and from then on the game waits on

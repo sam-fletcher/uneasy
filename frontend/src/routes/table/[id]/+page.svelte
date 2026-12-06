@@ -7,9 +7,9 @@
   live updates live here; the pieces of the frame are in lib/components/table/.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/modalShell.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/modalShell.css';
+	import '#lib/components/shared/statusText.css';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -29,70 +29,70 @@
 		type RowState,
 		type AnchorRequest,
 		type Account,
-	} from '$lib/api';
-	import { createConnection, type WSMessage } from '$lib/ws';
-	import { clearConnection, publishConnection, setConnectionDown } from '$lib/connectionStatus.svelte';
-	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '$lib/pageCache';
-	import { logBoundaryError } from '$lib/boundaryError';
-	import { reportRenderCrash } from '$lib/renderCrash';
+	} from '#lib/api/index.js';
+	import { createConnection, type WSMessage } from '#lib/ws.js';
+	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
+	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
+	import { logBoundaryError } from '#lib/boundaryError.js';
+	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
 		handleWSMessage as runWSMessage, syncActiveRoll, refreshProjectedRankings, type WSContext,
 	} from './ws-handlers';
 	import {
 		reconnectResync, resolveAnchor, enterHistoryMode, countUnread, hasUnreadMention, type ChatFeedContext,
-	} from '$lib/chatFeed';
+	} from '#lib/chatFeed.js';
 	import {
 		cycleToneStatus, type ToneWrite, type ToneWriteContext,
-	} from '$lib/toneWrites';
+	} from '#lib/toneWrites.js';
 	import type {
 		Game, Player, ToneTopic, Ranking, Asset, Marginalium,
 		Law, Rumor, Treaty,
 		ChatPost, SceneEntry, RecordRow, PresenceMember, PlayerActivity,
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
 		Plan, PlanToken, Secret, ProjectedRankings,
-	} from '$lib/api';
-	import MainEventView from '$lib/components/phases/MainEventView.svelte';
-	import PublicRecord from '$lib/components/PublicRecord.svelte';
-	import TableTitleBar from '$lib/components/table/TableTitleBar.svelte';
-	import PlayerRow from '$lib/components/table/PlayerRow.svelte';
-	import ShellColumn from '$lib/components/table/ShellColumn.svelte';
-	import PaneName from '$lib/components/table/PaneName.svelte';
-	import PaneTabs from '$lib/components/table/PaneTabs.svelte';
-	import RecordTabs from '$lib/components/table/RecordTabs.svelte';
-	import TonesSheet from '$lib/components/table/TonesSheet.svelte';
+	} from '#lib/api/index.js';
+	import MainEventView from '#lib/components/phases/MainEventView.svelte';
+	import PublicRecord from '#lib/components/PublicRecord.svelte';
+	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
+	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
+	import ShellColumn from '#lib/components/table/ShellColumn.svelte';
+	import PaneName from '#lib/components/table/PaneName.svelte';
+	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
+	import RecordTabs from '#lib/components/table/RecordTabs.svelte';
+	import TonesSheet from '#lib/components/table/TonesSheet.svelte';
 	import {
 		leftPaneOf, panesShown, tabBarFor, paneMarksFor,
 		type PaneId, type PaneMarkState, type RecordTab,
-	} from '$lib/components/table/panes';
-	import LobbyView from '$lib/components/phases/LobbyView.svelte';
-	import PrologueView from '$lib/components/phases/PrologueView.svelte';
-	import ShakeUpView from '$lib/components/phases/ShakeUpView.svelte';
-	import EndedView from '$lib/components/phases/EndedView.svelte';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
-	import LawsRumors from '$lib/components/LawsRumors.svelte';
-	import RetinueView from '$lib/components/RetinueView.svelte';
-	import ChatPanel from '$lib/components/ChatPanel.svelte';
-	import { openHelp } from '$lib/helpPanel.svelte';
-	import type { WaitingOnState } from '$lib/waitingOn';
-	import { stepHeading } from '$lib/stepHeading';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import { tableTitle } from '$lib/tableTitle';
-	import { adoptProjected, createLatestWins } from '$lib/projectedRankings';
-	import { tableLayout, watchTableLayout } from '$lib/tableLayout.svelte';
-	import { provideSheetHost } from '$lib/sheetHost';
-	import { hasNewEntries, seenThrough, type Revisioned } from '$lib/lawsRumorsSeen';
+	} from '#lib/components/table/panes.js';
+	import LobbyView from '#lib/components/phases/LobbyView.svelte';
+	import PrologueView from '#lib/components/phases/PrologueView.svelte';
+	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
+	import EndedView from '#lib/components/phases/EndedView.svelte';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import LawsRumors from '#lib/components/LawsRumors.svelte';
+	import RetinueView from '#lib/components/RetinueView.svelte';
+	import ChatPanel from '#lib/components/ChatPanel.svelte';
+	import { openHelp } from '#lib/helpPanel.svelte.js';
+	import type { WaitingOnState } from '#lib/waitingOn.js';
+	import { stepHeading } from '#lib/stepHeading.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import { tableTitle } from '#lib/tableTitle.js';
+	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
+	import { tableLayout, watchTableLayout } from '#lib/tableLayout.svelte.js';
+	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
 		advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
-	} from '$lib/seenMarkers';
-	import { latestRankingUpdate, rankingsDot } from '$lib/rankingsSheet';
-	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '$lib/tonesSeen';
-	import { chipDots } from '$lib/assetNews';
-	import { AssetNewsState, ASSET_NEWS_EVENTS } from '$lib/assetNewsState.svelte';
-	import { provideSecretCounts } from '$lib/secretCountsContext';
-	import { provideSuccession } from '$lib/successionContext';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '$lib/tableHeader';
-	import { scenePeerAssets } from '$lib/chatMentions';
+	} from '#lib/seenMarkers.js';
+	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
+	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
+	import { chipDots } from '#lib/assetNews.js';
+	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
+	import { provideSecretCounts } from '#lib/secretCountsContext.js';
+	import { provideSuccession } from '#lib/successionContext.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
+	import { scenePeerAssets } from '#lib/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
 
@@ -104,7 +104,7 @@
 	// The Rankings sheet's After board: the next ranking update run on the plans
 	// already prepared, the same for every seat. Null while none is ahead (before
 	// the main event, from row 13). Kept on the server's latest by the
-	// guard below, which the WS handlers share: see $lib/projectedRankings.
+	// guard below, which the WS handlers share: see #lib/projectedRankings.
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
@@ -152,7 +152,7 @@
 
 	// Chat Overhaul Phase 2: the feed's state lives here (owned by the page,
 	// like every other piece of table state), wired into a ChatFeedContext
-	// (see $lib/chatFeed) whose fields are get/set accessors over these runes
+	// (see #lib/chatFeed) whose fields are get/set accessors over these runes
 	// — the same pattern ws-handlers.ts uses for the rest of WSContext. Pass
 	// `chatFeed` itself down to ChatPanel and into wsCtx rather than threading
 	// each field as a separate prop.
@@ -244,7 +244,7 @@
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
 
-	// ── The blue dot on changed assets ($lib/assetNews) ───────────────────────
+	// ── The blue dot on changed assets (#lib/assetNews) ───────────────────────
 	// The viewer's unseen asset changes, read from the server on every
 	// (re)connect, on return to the window, and shortly after any event that
 	// changes an asset. They light a retinue's chip (here), and its shut cards'
@@ -682,7 +682,7 @@
 
 	// Whether the connection is down is not drawn here: the strip lives at the
 	// very top of the screen, in +layout.svelte, and reads it from
-	// $lib/connectionStatus. This page publishes into it (onStatus and the retry,
+	// #lib/connectionStatus. This page publishes into it (onStatus and the retry,
 	// in onMount) and clears it in onDestroy.
 
 	// Reactive context handed to the extracted WS dispatcher (ws-handlers.ts).
@@ -822,13 +822,13 @@
 			// is nothing visible.
 			// Take a number before the read, so a WS refetch asked for while this is
 			// out (a plan prepared, an update landing) outranks it: see
-			// $lib/projectedRankings.
+			// #lib/projectedRankings.
 			const projectedSeq = projectedGuard.next();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
 				getVisibleSecrets(gameID).catch(() => null),
-				// Best effort and never rejects: the asset dots ($lib/assetNewsState).
+				// Best effort and never rejects: the asset dots (#lib/assetNewsState).
 				assetNews.refresh(),
 				// Chat is available in every phase, so it resyncs unconditionally.
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
@@ -1156,7 +1156,7 @@
 		tonesOpen = true;
 	}
 
-	/** In-flight tone writes, keyed by topic — owned by $lib/toneWrites and
+	/** In-flight tone writes, keyed by topic — owned by #lib/toneWrites and
 	 *  also read by ws-handlers to drop this client's own echoes. */
 	const toneWrites = new Map<number, ToneWrite>();
 

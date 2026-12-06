@@ -6,7 +6,7 @@
 // `await_question_answer`), and the plan waits on it alone: the actor's other picks are
 // refused until it is answered or vetoed (one step at a time).
 
-import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
+import { choicesCommitted, parseResolutionData } from '#lib/components/plans/shared.js';
 import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 
 export const seekAnswersStepLabel: StepLabelFn = ({ plan, roll }) => {

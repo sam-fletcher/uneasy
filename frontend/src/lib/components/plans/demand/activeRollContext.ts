@@ -1,5 +1,5 @@
 import { getContext, setContext } from 'svelte';
-import type { DiceRoll } from '$lib/api';
+import type { DiceRoll } from '#lib/api/index.js';
 
 export const ACTIVE_ROLL_KEY = Symbol('activeRoll');
 

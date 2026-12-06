@@ -15,9 +15,9 @@
   area is settling right now. Nothing is drawn with no live war.
 -->
 <script lang="ts">
-	import type { Plan, Player, WarStateResponse } from '$lib/api';
-	import type { PlanContext } from '$lib/components/plans/types';
-	import { keepOpenWar } from '$lib/warGate';
+	import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
+	import type { PlanContext } from '#lib/components/plans/types.js';
+	import { keepOpenWar } from '#lib/warGate.js';
 	import WarBand from './WarBand.svelte';
 	import WarSheet from './WarSheet.svelte';
 

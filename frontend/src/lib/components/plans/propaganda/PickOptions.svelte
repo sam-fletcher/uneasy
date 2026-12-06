@@ -9,11 +9,11 @@
   when the dice land (ForcedChoicer), so there is nothing to pick.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '$lib/api';
-	import { counterPropLine } from '$lib/plans/interference';
-	import { playerSlot } from '$lib/slotText';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '#lib/api/index.js';
+	import { counterPropLine } from '#lib/plans/interference.js';
+	import { playerSlot } from '#lib/slotText.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';

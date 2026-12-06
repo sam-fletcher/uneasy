@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChatPost } from '$lib/api';
-import { SEVERITY } from '$lib/severity';
+import type { ChatPost } from '#lib/api/index.js';
+import { SEVERITY } from '#lib/severity.js';
 import {
 	isUnreadPost,
 	countUnread,
@@ -26,14 +26,14 @@ import {
 	type ChatFeedContext,
 } from './chatFeed';
 
-vi.mock('$lib/api', () => ({
+vi.mock('#lib/api/index.js', () => ({
 	listGamePosts: vi.fn(),
 	getPostAnchor: vi.fn(),
 	updateReadMarker: vi.fn(),
 	rewindReadMarker: vi.fn(),
 }));
 
-import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '$lib/api';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
 
 function makePost(over: Partial<ChatPost> = {}): ChatPost {
 	return {

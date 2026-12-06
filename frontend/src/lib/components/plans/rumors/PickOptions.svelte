@@ -11,13 +11,13 @@
   the consent wait, when this picker is not on screen.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { makeChoice, type Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Stepper from '../shared/Stepper.svelte';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import { plainSlots } from '$lib/slotText';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import { plainSlots } from '#lib/slotText.js';
 	import type { PlanContext } from '../types';
 	import { flatChoices, LAST_STEP_TEXT, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';

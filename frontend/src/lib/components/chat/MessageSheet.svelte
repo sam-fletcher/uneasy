@@ -13,8 +13,8 @@
 	covers the Chat column on the table page, and the screen on a phone.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
+	import '#lib/components/shared/tapRow.css';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 
 	interface Props {
 		open: boolean;

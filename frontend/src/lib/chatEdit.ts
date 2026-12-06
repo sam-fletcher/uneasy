@@ -11,14 +11,14 @@
 //      (`applyPickedMentions`). A name the player edits stays plain text.
 //   3. COPY TEXT: the message as it is drawn, tokens as names, Says in its quotes.
 
-import type { Asset, ChatPost, Player } from '$lib/api';
+import type { Asset, ChatPost, Player } from '#lib/api/index.js';
 import {
 	asVoice,
 	parseMentionSegments,
 	saysFrame,
 	type PickedMention,
 	type Voice,
-} from '$lib/chatMentions';
+} from '#lib/chatMentions.js';
 
 // ── Which message ────────────────────────────────────────────────────────────
 

@@ -11,14 +11,14 @@
   can't seat anyone in a game under way, and a fresh table is cheap. Opening a
   link to a table you already sit at just opens it: the join is idempotent. -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { getMe, joinTable } from '$lib/api';
-	import { joinCodeFrom, joinPath, joinRefusal } from '$lib/joinLink';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { getMe, joinTable } from '#lib/api/index.js';
+	import { joinCodeFrom, joinPath, joinRefusal } from '#lib/joinLink.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	// A refusal says why (lib/joinLink.ts joinRefusal), and the page offers a way on.
 	let failure = $state<{ message: string; retry: boolean } | null>(null);

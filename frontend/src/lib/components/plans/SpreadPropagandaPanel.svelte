@@ -16,7 +16,7 @@
 	import QuotedText from './shared/QuotedText.svelte';
 	import Buffet from './shared/Buffet.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import type { PlanPanelProps } from './types';
 
 	import PrepForm from './propaganda/PrepForm.svelte';

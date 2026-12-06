@@ -16,8 +16,8 @@
 
 import type {
 	IneligibleCode, IneligiblePlan, Plan, PlanToken, PlanType, RankMark, Ranking, RankingCategory,
-} from '$lib/api';
-import { PLAN_DELAY, PLAN_SHORT, FINAL_ROW } from '$lib/components/plans/shared';
+} from '#lib/api/index.js';
+import { PLAN_DELAY, PLAN_SHORT, FINAL_ROW } from '#lib/components/plans/shared.js';
 
 export const TRACK_LABEL: Record<RankingCategory, string> = {
 	power: 'Power',

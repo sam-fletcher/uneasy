@@ -5,17 +5,17 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
+	import { preparePlan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import DifficultyList from '../DifficultyList.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { targetPlayerRank, viewAtStop } from '$lib/plans/difficulty';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 	import FormField from '../FormField.svelte';
 	import Buffet from '../shared/Buffet.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { EC_BUFFET_TABS } from './shared';
 

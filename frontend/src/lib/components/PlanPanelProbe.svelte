@@ -1,7 +1,7 @@
 <!-- A stand-in for LazyPlanPanel in PlanPanel.test.ts: says what the plan's panel is
      handed (the shared context and the step frame) instead of drawing a plan. -->
 <script lang="ts">
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import type { PlanContext } from './plans/types';
 	import { useStepFrame } from './plans/shared/stepFrame';
 

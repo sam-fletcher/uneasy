@@ -1,4 +1,4 @@
-import type { Asset, ScenePeerView } from '$lib/api';
+import type { Asset, ScenePeerView } from '#lib/api/index.js';
 
 /**
  * The peers a player currently controls in the active scene, as assets.

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import MainEventView from './MainEventView.svelte';
-import type { Asset, Game, Player, RowState, SceneSetupDraft } from '$lib/api';
+import type { Asset, Game, Player, RowState, SceneSetupDraft } from '#lib/api/index.js';
 
 // Round 16: every player sees one screen. While the focus player sets a scene, everyone else sees a
 // copy of the focus player's form, drawn AS the focus player (MainEventView hands the form the focus

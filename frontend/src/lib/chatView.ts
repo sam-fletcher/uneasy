@@ -12,9 +12,9 @@
 //
 // Pure: no Svelte, no fetches.
 
-import type { PlanType } from '$lib/api';
-import { PLAN_SHORT } from '$lib/components/plans/shared';
-import type { PlanOutcome } from '$lib/chatFeed';
+import type { PlanType } from '#lib/api/index.js';
+import { PLAN_SHORT } from '#lib/components/plans/shared.js';
+import type { PlanOutcome } from '#lib/chatFeed.js';
 
 /** A status word and the colour class it may take. `neutral` is plain secondary
  *  text: a state ("Resolving") or a result nobody won or lost. */

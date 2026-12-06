@@ -3,7 +3,7 @@ import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // Phone Back closes the sheet on top instead of leaving the table
-// ($lib/overlayHistory). The behaviours worth pinning are the ones that break
+// (#lib/overlayHistory). The behaviours worth pinning are the ones that break
 // quietly:
 //
 //   0. Choosing a tab is not an overlay: it takes no history entry, so Back

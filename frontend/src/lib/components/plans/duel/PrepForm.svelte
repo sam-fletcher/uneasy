@@ -2,17 +2,17 @@
   Prep: pick a challenger, choose arms vs wits, describe the location.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
+	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
-	import { preparePlan } from '$lib/api';
+	import { preparePlan } from '#lib/api/index.js';
 	import DifficultyList from '../DifficultyList.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { targetPlayerRank, viewAtStop } from '$lib/plans/difficulty';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 	import FormField from '../FormField.svelte';
 	import DuelTermsFields from './DuelTermsFields.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 

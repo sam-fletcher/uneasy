@@ -22,16 +22,16 @@
   Extra attributes (data-post-id, data-plan-id, class) pass to the <button>.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/statusText.css';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
-	import type { Player } from '$lib/api';
-	import type { ResolutionStatus } from '$lib/chatView';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import type { ResolutionStatus } from '#lib/chatView.js';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type'> {
 		/** The LogMark family for the mark; 'war' draws the barbute in war red. */

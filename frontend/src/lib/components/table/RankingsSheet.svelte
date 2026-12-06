@@ -26,18 +26,18 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import '$lib/components/shared/modalShell.css';
-	import RetinueSheet from '$lib/components/RetinueSheet.svelte';
-	import TrackBoard from '$lib/components/phases/prologue/TrackBoard.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import type { Player, ProjectedRankings, Ranking } from '$lib/api';
-	import CornerMark from '$lib/components/shared/CornerMark.svelte';
-	import { marksOf } from '$lib/projectedRankings';
+	import '#lib/components/shared/modalShell.css';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import TrackBoard from '#lib/components/phases/prologue/TrackBoard.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import type { Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
+	import CornerMark from '#lib/components/shared/CornerMark.svelte';
+	import { marksOf } from '#lib/projectedRankings.js';
 	import {
 		afterLabel, afterWarning, shownTab, withBoardIDs, type RankingsTab,
-	} from '$lib/rankingsSheet';
+	} from '#lib/rankingsSheet.js';
 
 	interface Props {
 		players: Player[];

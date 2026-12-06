@@ -8,12 +8,12 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 import {
 	parseResolutionData, demandedPlanIDs,
 	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, draftOptionViews, type DemandOption, type DraftOptionView,
 } from '../shared';
-import { TARGET_SLOT, demandOptionLine } from '$lib/plans/buffets';
+import { TARGET_SLOT, demandOptionLine } from '#lib/plans/buffets.js';
 import type { PlanContext } from '../types';
 
 // The labels read "Title — what it does". A card gives the title a line of its

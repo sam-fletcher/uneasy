@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
-import type { IneligibleCode, Plan, PlanToken, PlanType, Ranking } from '$lib/api';
-import { PLAN_SHORT } from '$lib/components/plans/shared';
-import RankMark from '$lib/components/plans/RankMark.svelte';
-import PlanRow from '$lib/components/plans/PlanRow.svelte';
+import type { IneligibleCode, Plan, PlanToken, PlanType, Ranking } from '#lib/api/index.js';
+import { PLAN_SHORT } from '#lib/components/plans/shared.js';
+import RankMark from '#lib/components/plans/RankMark.svelte';
+import PlanRow from '#lib/components/plans/PlanRow.svelte';
 import { delayWord, rankMarkName, reasonParts, reasonText, REASON_WORD, type ReasonInput } from './planRows';
 
 const NAMES: Record<number, string> = { 1: 'alice', 2: 'bob', 3: 'carol' };

@@ -4,7 +4,7 @@
   more can be leveraged once the roll is open, so the picker is capped at one.
 -->
 <script lang="ts">
-	import { joinCouncil, declineCouncil, type Plan } from '$lib/api';
+	import { joinCouncil, declineCouncil, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';

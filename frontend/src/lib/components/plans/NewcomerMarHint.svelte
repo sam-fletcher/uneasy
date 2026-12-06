@@ -4,8 +4,8 @@
   component so a render test can reach it (the fate is picked in local state).
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { outcome, players, preparerID }: {
 		outcome: 'other_retinue' | 'broken_arrival';

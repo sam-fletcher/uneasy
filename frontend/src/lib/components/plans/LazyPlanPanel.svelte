@@ -3,12 +3,12 @@
      component references (see the note there for why). -->
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import type { PlanType, Plan } from '$lib/api';
+	import type { PlanType, Plan } from '#lib/api/index.js';
 	import type { PlanContext, PlanMode, PlanPanelProps } from './types';
 	import { REGISTRY } from './registry';
 	import ReAimPanel from './ReAimPanel.svelte';
 	import { parseResolutionData } from './shared';
-	import { provideScreenPlayer } from '$lib/screenPlayerContext';
+	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
 
 	interface Props {
 		planType: PlanType;

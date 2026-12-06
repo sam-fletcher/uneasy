@@ -17,10 +17,10 @@
   written, and a slot whose id is null reads as an unknown player.
 -->
 <script lang="ts">
-	import type { Asset, Player } from '$lib/api';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { splitSlots } from '$lib/slotText';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { splitSlots } from '#lib/slotText.js';
 
 	interface Props {
 		text: string;

@@ -8,10 +8,10 @@ import RetinueView from './RetinueView.svelte';
 import Notice from './shared/Notice.svelte';
 import StarMark from './shared/StarMark.svelte';
 import ToneMark from './shared/ToneMark.svelte';
-import { seatForColor } from '$lib/playerColor';
+import { seatForColor } from '#lib/playerColor.js';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
-import type { Asset, Marginalium, Player, PlayerActivity, Ranking } from '$lib/api';
-import { mcSwapStale } from '$lib/mainCharacterSwap';
+import type { Asset, Marginalium, Player, PlayerActivity, Ranking } from '#lib/api/index.js';
+import { mcSwapStale } from '#lib/mainCharacterSwap.js';
 
 /*
  * The retinue and the game pieces: asset cards, marginalia tiles, the retinue
@@ -492,7 +492,7 @@ describe('the pieces are drawn from the piece tokens', () => {
 
 	it('the retinue counts at-risk assets with the helper the player row uses, so they cannot disagree', () => {
 		const source = stripComments(read('RetinueView.svelte'));
-		expect(source).toContain("from '$lib/tableHeader'");
+		expect(source).toContain("from '#lib/tableHeader.js'");
 		expect(source).toContain('atRiskCountByPlayer(');
 		expect(source).not.toMatch(/filter\([^)]*isNeedlesslyAtRisk[^)]*\)\.length/);
 	});

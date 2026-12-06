@@ -7,7 +7,7 @@ import PlayerName from './PlayerName.svelte';
 import PlayerNames from './PlayerNames.svelte';
 import Quote from './Quote.svelte';
 import { declarations, stripComments } from './cssTestKit';
-import { renderLogBody } from '$lib/logMarkup';
+import { renderLogBody } from '#lib/logMarkup.js';
 
 /*
  * Inline text has three kinds, and each has ONE component that owns its look:

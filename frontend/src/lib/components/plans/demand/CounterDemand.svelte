@@ -4,9 +4,9 @@
   (see `counterTargetablePlans` in demand/shared.ts for which). Everyone else waits.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import OptionCard from '$lib/components/shared/OptionCard.svelte';
-	import { counterDemand, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import { counterDemand, type Plan } from '#lib/api/index.js';
 	import { PLAN_SHORT } from '../shared';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

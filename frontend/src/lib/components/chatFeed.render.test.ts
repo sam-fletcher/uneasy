@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import type { Asset, ChatPost, Plan, Player, Scene, ScenePeerView } from '$lib/api';
-import type { ChatFeedContext } from '$lib/chatFeed';
+import type { Asset, ChatPost, Plan, Player, Scene, ScenePeerView } from '#lib/api/index.js';
+import type { ChatFeedContext } from '#lib/chatFeed.js';
 import ChatPanel from './ChatPanel.svelte';
 import FeedDivider from './chat/FeedDivider.svelte';
 import SpanHeader from './chat/SpanHeader.svelte';
@@ -12,8 +12,8 @@ import { declarations, styleOf } from './shared/cssTestKit';
 
 // Server rendering also runs `onDestroy`, which reports the read marker. Keep
 // the real API for everything else; that one call goes nowhere.
-vi.mock('$lib/api', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/api')>()),
+vi.mock('#lib/api/index.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	updateReadMarker: vi.fn(async () => ({ last_read_post_id: 0 })),
 }));
 

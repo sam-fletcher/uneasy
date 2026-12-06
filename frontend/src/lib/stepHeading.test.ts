@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Player } from '$lib/api';
+import type { Player } from '#lib/api/index.js';
 import type { WaitingOnState } from './waitingOn';
 import { stepHeading } from './stepHeading';
 import { readHeading } from './stepHeadingTestKit';
@@ -125,7 +125,7 @@ describe('stepHeading', () => {
 // the only one allowed to say nothing. The record is typed, so a row state added
 // to the server without a line here fails the type check, not a code review.
 
-import type { RowStateKind } from '$lib/api';
+import type { RowStateKind } from '#lib/api/index.js';
 import { mainEventWaitingOn } from './waitingOn';
 
 // true: names whoever the server says must act. false: nobody is owed anything.

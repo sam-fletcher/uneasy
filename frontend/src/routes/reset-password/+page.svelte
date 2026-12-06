@@ -5,12 +5,12 @@
   here, so the user proves the new password by logging in with it. -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import { submitPasswordReset } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import { submitPasswordReset } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	const token = $derived(page.url.searchParams.get('token') ?? '');
 

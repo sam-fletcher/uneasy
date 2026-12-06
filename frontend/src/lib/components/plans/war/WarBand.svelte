@@ -15,10 +15,10 @@
   caret, which means "expands here".
 -->
 <script lang="ts">
-	import type { Plan, Player } from '$lib/api';
-	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import { warStatusWord } from '$lib/warText';
+	import type { Plan, Player } from '#lib/api/index.js';
+	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import { warStatusWord } from '#lib/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
 	let { plan, players, onOpen }: {

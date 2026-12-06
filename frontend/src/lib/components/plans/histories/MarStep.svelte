@@ -4,9 +4,9 @@
   actor wraps the scene.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Plan } from '#lib/api/index.js';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { viewerOf, type PlanContext } from '../types';

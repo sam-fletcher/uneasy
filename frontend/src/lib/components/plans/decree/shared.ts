@@ -9,7 +9,7 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 import {
 	parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors,
 } from '../shared';

@@ -51,11 +51,11 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { Asset, Player } from '$lib/api';
-	import OwnerLine from '$lib/components/shared/OwnerLine.svelte';
-	import { playerColorByID } from '$lib/playerColor';
-	import { useSecretCounts } from '$lib/secretCountsContext';
-	import { useScreenPlayer } from '$lib/screenPlayerContext';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import OwnerLine from '#lib/components/shared/OwnerLine.svelte';
+	import { playerColorByID } from '#lib/playerColor.js';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { useScreenPlayer } from '#lib/screenPlayerContext.js';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import FormField from './FormField.svelte';
 

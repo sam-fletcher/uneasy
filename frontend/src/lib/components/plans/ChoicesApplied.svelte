@@ -10,8 +10,8 @@
 	/** `summary` is a viewer-neutral wording for options whose `label` speaks to
 	 * the picker in the second person ("Hide yourself…"): this list is shown to
 	 * everyone, including players who didn't make the pick. */
-	import type { Asset, Player } from '$lib/api';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
 
 	interface Option { key: string; label: string; summary?: string }
 	interface Props {

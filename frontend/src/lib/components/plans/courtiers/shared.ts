@@ -9,8 +9,8 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '$lib/api';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
+import type { Plan } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
 	MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
 	assetName, assetsWithIntactMarginalia, resolutionActorID, survivesABreak, planActors,

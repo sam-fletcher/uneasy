@@ -5,10 +5,10 @@
   journey) the two descriptions. Mounted for the actor while any peer is unresolved.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import { introductionsMar, type Plan } from '$lib/api';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import { introductionsMar, type Plan } from '#lib/api/index.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import SuggestionPicker from '../../SuggestionPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';

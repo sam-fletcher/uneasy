@@ -10,13 +10,13 @@
 // settle is listed in docs/work/questions (one file per plan). Nothing here is hidden
 // information: it is the printed rules, and the plan's own public facts.
 
-import type { PlanType } from '$lib/api';
-import { DEMANDER_SLOT, TARGET_SLOT } from '$lib/slotText';
-import type { BuffetTab } from '$lib/components/plans/shared/Buffet.svelte';
+import type { PlanType } from '#lib/api/index.js';
+import { DEMANDER_SLOT, TARGET_SLOT } from '#lib/slotText.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
 	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, PLAN_SHORT, demandOptionInertReason,
 	type DemandOption,
-} from '$lib/components/plans/shared';
+} from '#lib/components/plans/shared.js';
 
 // ── Propose Decree (book p.47) ──────────────────────────────────────────────
 

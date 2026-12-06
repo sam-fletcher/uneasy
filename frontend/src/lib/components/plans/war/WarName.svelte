@@ -12,8 +12,8 @@
   as a control.
 -->
 <script lang="ts">
-	import type { Plan, Player } from '$lib/api';
-	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
+	import type { Plan, Player } from '#lib/api/index.js';
+	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import WarNameText from './WarNameText.svelte';
 
 	let { plan, players }: { plan: Plan; players: Player[] } = $props();

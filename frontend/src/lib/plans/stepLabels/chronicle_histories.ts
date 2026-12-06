@@ -2,7 +2,7 @@
 // the scene. A mar is the one place it asks everyone at once ("everyone chooses",
 // the server's own kind); once all have chosen, only the wrap is left.
 
-import { parseChronicleHistoriesData } from '$lib/plans/resolutionData/chronicle_histories';
+import { parseChronicleHistoriesData } from '#lib/plans/resolutionData/chronicle_histories.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const chronicleHistoriesStepLabel: StepLabelFn = ({ plan, roll }) => {

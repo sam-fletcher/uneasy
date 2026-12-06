@@ -7,7 +7,7 @@ import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import ChronicleHistoriesPanel from './ChronicleHistoriesPanel.svelte';
 import type { Component } from 'svelte';
 import type { PlanContext, PlanPanelProps } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Round 16: "done sees the first remaining player's copy with their own part settled". A player who has
 // finished a step the game still waits on others for sees the next waitee's screen as a copy, and their

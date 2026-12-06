@@ -1,5 +1,5 @@
 // assetNewsState.svelte.ts — the table page's copy of the viewer's asset news
-// (the blue dot on changed assets; the rules are in $lib/assetNews).
+// (the blue dot on changed assets; the rules are in #lib/assetNews).
 //
 // The server holds the news and both markers (migration 069) and pushes nothing
 // to one player, so the page asks:
@@ -16,12 +16,12 @@
 // `cardSeen` and the chip markers only move forwards, and an older reply never
 // overwrites a newer one.
 
-import { EventTypes } from '$lib/ws';
-import { getAssetNews, markAssetSeen, markRetinueSeen } from '$lib/api';
+import { EventTypes } from '#lib/ws.js';
+import { getAssetNews, markAssetSeen, markRetinueSeen } from '#lib/api/index.js';
 import {
 	mergeRetinueSeen, newestID, newsForAsset, retinueSeenThrough, unseenNews,
 	type AssetNewsItem,
-} from '$lib/assetNews';
+} from '#lib/assetNews.js';
 
 /** The events after which the page asks again. */
 export const ASSET_NEWS_EVENTS: ReadonlySet<string> = new Set<string>([

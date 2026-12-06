@@ -16,17 +16,17 @@
 	  scene.started and plan.prepared are SEVERITY.IMPORTANT (75).
 	  Severity only drives the "Hide edits" filter threshold.
 
-	The parent owns the feed window (via `feed`, a $lib/chatFeed.ChatFeedContext
+	The parent owns the feed window (via `feed`, a #lib/chatFeed.ChatFeedContext
 	— see adr/CHAT_OVERHAUL_PLAN.md Phase 2) and keeps it in sync over WS; this
 	component renders it, drives pagination/read-marker/history-mode against
 	it, and POSTs new player messages.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/jumpPulse.css';
-	import '$lib/components/shared/inlineText.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/jumpPulse.css';
+	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		createPlayerPost,
@@ -38,12 +38,12 @@
 		type Player,
 		type Scene,
 		type ScenePeerView,
-	} from '$lib/api';
-	import { controlledPeers } from '$lib/controlledPeers';
-	import { renderLogBody } from '$lib/logMarkup';
-	import { playerColorByID } from '$lib/playerColor';
-	import { scrollBehavior } from '$lib/reducedMotion';
-	import { SEVERITY } from '$lib/severity';
+	} from '#lib/api/index.js';
+	import { controlledPeers } from '#lib/controlledPeers.js';
+	import { renderLogBody } from '#lib/logMarkup.js';
+	import { playerColorByID } from '#lib/playerColor.js';
+	import { scrollBehavior } from '#lib/reducedMotion.js';
+	import { SEVERITY } from '#lib/severity.js';
 		import {
 		type ChatFeedContext,
 		type FeedItem,
@@ -61,16 +61,16 @@
 		returnToNow,
 		rewindMarkerTo,
 		parseSceneStartedData,
-	} from '$lib/chatFeed';
-	import { copyTextOf, editablePostID, namesForEdit } from '$lib/chatEdit';
-	import { longPress } from '$lib/longPress';
+	} from '#lib/chatFeed.js';
+	import { copyTextOf, editablePostID, namesForEdit } from '#lib/chatEdit.js';
+	import { longPress } from '#lib/longPress.js';
 	import {
 		planHeaderName,
 		planMarkFamily,
 		resolutionStatus,
 		unreadDividerAria,
 		unreadDividerLabel,
-	} from '$lib/chatView';
+	} from '#lib/chatView.js';
 	import {
 		applyPickedMentions,
 		asVoice,
@@ -79,28 +79,28 @@
 		saysFrame,
 		type PickedMention,
 		type Voice,
-	} from '$lib/chatMentions';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import FeedDivider from '$lib/components/chat/FeedDivider.svelte';
-	import ComposerField from '$lib/components/chat/ComposerField.svelte';
-	import MentionedText from '$lib/components/chat/MentionedText.svelte';
-	import MessageSheet from '$lib/components/chat/MessageSheet.svelte';
-	import VoiceToggle from '$lib/components/chat/VoiceToggle.svelte';
-	import SpanHeader from '$lib/components/chat/SpanHeader.svelte';
-	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
-	import SendGlyph from '$lib/components/SendGlyph.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
-	import PaneName from '$lib/components/table/PaneName.svelte';
+	} from '#lib/chatMentions.js';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
+	import ComposerField from '#lib/components/chat/ComposerField.svelte';
+	import MentionedText from '#lib/components/chat/MentionedText.svelte';
+	import MessageSheet from '#lib/components/chat/MessageSheet.svelte';
+	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
+	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
+	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import FlagGlyph from '#lib/components/FlagGlyph.svelte';
+	import SendGlyph from '#lib/components/SendGlyph.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import PaneName from '#lib/components/table/PaneName.svelte';
 
 	// System-log bodies carry a tiny server-written markup subset — **asset
-	// names** and @@id|player names@@ — parsed in $lib/logMarkup (which also
+	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
 	// documents the escaping order and why each delimiter is doubled). Player
 	// chat messages do NOT pass through it; their asterisks show verbatim.
 	// Bound here to the roster so the template can call it with one argument,
@@ -112,7 +112,7 @@
 	interface Props {
 		gameID: string | number;
 		/** Owns the post window, live/history mode, and cursors — see
-		 *  $lib/chatFeed. A stable object; its fields are reactive getters
+		 *  #lib/chatFeed. A stable object; its fields are reactive getters
 		 *  backed by the page's own $state. */
 		feed: ChatFeedContext;
 		players: Player[];
@@ -580,7 +580,7 @@
 	// reader is scrolled near the bottom — debounced so a burst of arrivals
 	// doesn't fire a request per post. Conservative by design: reading halfway
 	// through a long unread run then leaving keeps the marker at the old
-	// position (see $lib/chatFeed's reportReadMarker for the history-mode
+	// position (see #lib/chatFeed's reportReadMarker for the history-mode
 	// guard — this never advances the marker while browsing a jumped-to
 	// window that may be discontiguous with the true unread span).
 	//

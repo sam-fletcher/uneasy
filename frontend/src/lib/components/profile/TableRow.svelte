@@ -6,7 +6,7 @@
   filled. Boxes are for controls and game pieces; a row is pressed as a
   whole, and its arrow is what says so. Two lines:
 
-    first   the table's own title ($lib/tableTitle), the same words the table
+    first   the table's own title (#lib/tableTitle), the same words the table
             page's title bar says, so the row tells you what you'll find when
             you open it. At its end, when chat has gone unread, the blue
             "new" dot and "N unread" in plain words. ("Unread" because away
@@ -31,15 +31,15 @@
   arrow is drawn beneath the overlay, so a tap on it opens the table too.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/tapRow.css';
-	import type { MyTable } from '$lib/api';
-	import { tableTitle } from '$lib/tableTitle';
-	import { tableBell } from '$lib/tableBell';
-	import BellGlyph from '$lib/components/BellGlyph.svelte';
-	import ClockMark from '$lib/components/shared/ClockMark.svelte';
-	import NewDot from '$lib/components/shared/NewDot.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/tapRow.css';
+	import type { MyTable } from '#lib/api/index.js';
+	import { tableTitle } from '#lib/tableTitle.js';
+	import { tableBell } from '#lib/tableBell.js';
+	import BellGlyph from '#lib/components/BellGlyph.svelte';
+	import ClockMark from '#lib/components/shared/ClockMark.svelte';
+	import NewDot from '#lib/components/shared/NewDot.svelte';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
 
 	interface Props {
 		table: MyTable;

@@ -13,20 +13,20 @@
 // now fetched the moment a player actually opens one.
 
 import type { Component } from 'svelte';
-import type { PlanType } from '$lib/api';
+import type { PlanType } from '#lib/api/index.js';
 import type { PlanPanelProps } from './types';
-import { noStepLabel, type StepLabelFn } from '$lib/plans/stepLabel';
-import { chronicleHistoriesStepLabel } from '$lib/plans/stepLabels/chronicle_histories';
-import { clandestinelyLiaiseStepLabel } from '$lib/plans/stepLabels/clandestinely_liaise';
-import { exchangeCourtiersStepLabel } from '$lib/plans/stepLabels/exchange_courtiers';
-import { hostFestivityStepLabel } from '$lib/plans/stepLabels/host_festivity';
-import { makeDemandsStepLabel } from '$lib/plans/stepLabels/make_demands';
-import { makeIntroductionsStepLabel } from '$lib/plans/stepLabels/make_introductions';
-import { proposeDecreeStepLabel } from '$lib/plans/stepLabels/propose_decree';
-import { proposeDuelStepLabel } from '$lib/plans/stepLabels/propose_duel';
-import { seekAnswersStepLabel } from '$lib/plans/stepLabels/seek_answers';
-import { spreadPropagandaStepLabel } from '$lib/plans/stepLabels/spread_propaganda';
-import { spreadRumorsStepLabel } from '$lib/plans/stepLabels/spread_rumors';
+import { noStepLabel, type StepLabelFn } from '#lib/plans/stepLabel.js';
+import { chronicleHistoriesStepLabel } from '#lib/plans/stepLabels/chronicle_histories.js';
+import { clandestinelyLiaiseStepLabel } from '#lib/plans/stepLabels/clandestinely_liaise.js';
+import { exchangeCourtiersStepLabel } from '#lib/plans/stepLabels/exchange_courtiers.js';
+import { hostFestivityStepLabel } from '#lib/plans/stepLabels/host_festivity.js';
+import { makeDemandsStepLabel } from '#lib/plans/stepLabels/make_demands.js';
+import { makeIntroductionsStepLabel } from '#lib/plans/stepLabels/make_introductions.js';
+import { proposeDecreeStepLabel } from '#lib/plans/stepLabels/propose_decree.js';
+import { proposeDuelStepLabel } from '#lib/plans/stepLabels/propose_duel.js';
+import { seekAnswersStepLabel } from '#lib/plans/stepLabels/seek_answers.js';
+import { spreadPropagandaStepLabel } from '#lib/plans/stepLabels/spread_propaganda.js';
+import { spreadRumorsStepLabel } from '#lib/plans/stepLabels/spread_rumors.js';
 
 
 export interface PlanRegistryEntry {

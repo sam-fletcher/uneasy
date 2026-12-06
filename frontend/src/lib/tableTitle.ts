@@ -17,8 +17,8 @@
 // the table page reads as `rowState.title_plan_type` and the profile list gets as
 // `MyTable.plan_type`. There is no client-side pick to keep in step with it.
 
-import type { GamePhase, PlanType, PrologueRankingStep } from '$lib/api';
-import { PLAN_SHORT } from '$lib/components/plans/shared';
+import type { GamePhase, PlanType, PrologueRankingStep } from '#lib/api/index.js';
+import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 
 /** Everything a title is built from. Field names match `Game` and `MyTable`. */
 export interface TableTitleInput {

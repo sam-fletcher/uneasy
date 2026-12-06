@@ -13,7 +13,7 @@
 // ws-handlers.ts. The numbers are per page (one guard object), not module-wide,
 // so a second table opened in another tab of the SPA doesn't cancel this one.
 
-import type { ProjectedRankings, RankMove, RankingCategory } from '$lib/api/types';
+import type { ProjectedRankings, RankMove, RankingCategory } from '#lib/api/types.js';
 
 export interface LatestWins {
 	/** Take the next number. Anything holding an earlier one is now stale. */

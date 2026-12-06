@@ -5,7 +5,7 @@ import {
 	activeWarPlans, dedupeWars, keepOpenWar, nameWarInTakeover, PEACE_VOTE_LABEL, peaceVoteLabel,
 	warCanExist, warGateActive, warGatePlans, warPanelHidden,
 } from './warGate';
-import type { Plan, RowState, WarStateResponse } from '$lib/api';
+import type { Plan, RowState, WarStateResponse } from '#lib/api/index.js';
 
 // Minimal builders; only the fields the helpers read matter.
 function plan(id: number, over: Partial<Plan> = {}): Plan {

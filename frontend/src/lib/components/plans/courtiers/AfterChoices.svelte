@@ -7,7 +7,7 @@
   step. The closing note only shows in the brief window before the resolved state arrives.
 -->
 <script lang="ts">
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 	import MessyBreak from './MessyBreak.svelte';

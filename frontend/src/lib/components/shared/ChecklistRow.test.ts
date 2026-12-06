@@ -153,7 +153,7 @@ describe('ChecklistRow — house rules that are easy to lose', () => {
 	const source = readFileSync(join(__dirname, 'ChecklistRow.svelte'), 'utf8');
 
 	it('keeps the touch floor on the head', () => {
-		expect(source).toContain("'$lib/components/shared/tapRow.css'");
+		expect(source).toContain("'#lib/components/shared/tapRow.css'");
 		expect(source).toMatch(/class="tap-row row-head"/);
 		expect(tapRow).toMatch(/min-height:\s*var\(--size-tap\)/);
 	});

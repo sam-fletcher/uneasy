@@ -3,10 +3,10 @@ import { render } from 'svelte/server';
 import AssetCardSelectable from './AssetCardSelectable.svelte';
 import CardPicker from './plans/CardPicker.svelte';
 import SceneSetupForm from './SceneSetupForm.svelte';
-import { SECRET_COUNTS_KEY } from '$lib/secretCountsContext';
-import { SCREEN_PLAYER_KEY } from '$lib/screenPlayerContext';
-import { playerColor } from '$lib/playerColor';
-import type { Asset, Marginalium, Player } from '$lib/api';
+import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
+import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
+import { playerColor } from '#lib/playerColor.js';
+import type { Asset, Marginalium, Player } from '#lib/api/index.js';
 
 /*
  * The three asset-card modes (DECISIONS / the 2026-12-02 ruling), rendered through

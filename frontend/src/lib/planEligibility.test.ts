@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanEligibilityResponse } from '$lib/api';
+import type { PlanEligibilityResponse } from '#lib/api/index.js';
 import { EligibilityLoader, eligibilityInputsKey } from './planEligibility';
 
 function answer(tag: string): PlanEligibilityResponse {

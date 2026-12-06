@@ -7,7 +7,7 @@
   pickers greyed out and inert. Both are built from the preparer's public retinue.
 -->
 <script lang="ts">
-	import { forfeitSpreadPropagandaStep, type Plan } from '$lib/api';
+	import { forfeitSpreadPropagandaStep, type Plan } from '#lib/api/index.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';

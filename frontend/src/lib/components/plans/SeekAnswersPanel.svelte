@@ -25,12 +25,12 @@
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { useSecretCounts } from '$lib/secretCountsContext';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
 
 	import type { PlanPanelProps } from './types';
 	import Buffet from './shared/Buffet.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
-	import { diceNotYetLanded } from '$lib/plans/difficulty';
+	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 
 	import PrepForm from './seek/PrepForm.svelte';
 	import PreRoll from './seek/PreRoll.svelte';

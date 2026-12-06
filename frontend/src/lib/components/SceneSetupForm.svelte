@@ -41,18 +41,18 @@
 	emit no draft, submit nothing.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/plans/planPanel.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/plans/planPanel.css';
 	import { onDestroy } from 'svelte';
-	import { createScene, type Asset, type Player, type TimeElapsed, type SceneSetupDraft } from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import { useSecretCounts } from '$lib/secretCountsContext';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { createScene, type Asset, type Player, type TimeElapsed, type SceneSetupDraft } from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 
 	interface Props {
 		gameID: string | number;

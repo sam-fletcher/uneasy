@@ -3,9 +3,9 @@ import { render } from 'svelte/server';
 import LiaiseDelayReveal from './liaise/DelayReveal.svelte';
 import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
 import { clStateOf, liaiseSeats } from './liaise/shared';
-import type { Plan } from '$lib/api';
+import type { Plan } from '#lib/api/index.js';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Round 16: Liaise's delay reveal and closing reveal, drawn as a copy of the first waiting seat. Rendered through
 // the real panels with the ballot swapped for a probe that says what it is handed, so this pins the plumbing: the

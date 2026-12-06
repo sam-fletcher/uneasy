@@ -5,7 +5,7 @@
 // themselves, so what is left on the generic kind is the moment after the last pick
 // or the counter, where the demander may still press "Complete plan".
 
-import { demandNarrationOpen, parseMakeDemandsData } from '$lib/plans/resolutionData/make_demands';
+import { demandNarrationOpen, parseMakeDemandsData } from '#lib/plans/resolutionData/make_demands.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const makeDemandsStepLabel: StepLabelFn = ({ plan, roll }) => {

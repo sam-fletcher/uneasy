@@ -9,8 +9,8 @@
 -->
 <script lang="ts">
 	import '../planPanel.css';
-	import type { Plan } from '$lib/api';
-	import { planDifficulty } from '$lib/plans/difficulty';
+	import type { Plan } from '#lib/api/index.js';
+	import { planDifficulty } from '#lib/plans/difficulty.js';
 	import type { PlanContext } from '../types';
 	import DifficultyPiece from './DifficultyPiece.svelte';
 

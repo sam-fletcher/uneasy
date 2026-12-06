@@ -14,7 +14,7 @@
 // One draft at a time is enough: a game has at most one open roll, and a tab shows
 // one table.
 
-import type { RollIntent } from '$lib/api';
+import type { RollIntent } from '#lib/api/index.js';
 
 class RollDraft {
 	rollId = $state(-1);

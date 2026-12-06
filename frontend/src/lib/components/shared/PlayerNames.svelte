@@ -5,8 +5,8 @@
   colour wins inside a button).
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {
 		players: Pick<Player, 'id' | 'display_name' | 'token_color' | 'seat_order'>[];

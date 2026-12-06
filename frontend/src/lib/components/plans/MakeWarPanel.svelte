@@ -22,16 +22,16 @@
   page's (MainEventView), so there is exactly one.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
-	import { useWindowEvents } from '$lib/useWindowEvents';
-	import { WAR_EVENTS } from '$lib/ws';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { WAR_EVENTS } from '#lib/ws.js';
 	import {
 		ApiError,
 		getWarState,
 		type WarStateResponse, type WarParticipantInfo,
-	} from '$lib/api';
-	import { warCanExist, warPanelHidden } from '$lib/warGate';
+	} from '#lib/api/index.js';
+	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
@@ -46,11 +46,11 @@
 	import WarJoin from './war/WarJoin.svelte';
 
 	import type { PlanPanelProps } from './types';
-	import { warViewerView } from '$lib/warViewer';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import { whileYouWaitHeading } from '$lib/stepHeading';
-	import { warJoinStepLabel } from '$lib/plans/stepLabels/make_war';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { warViewerView } from '#lib/warViewer.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 

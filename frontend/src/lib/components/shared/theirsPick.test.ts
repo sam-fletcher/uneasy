@@ -7,7 +7,7 @@ import Chip from './Chip.svelte';
 import OptionCard from './OptionCard.svelte';
 import AssetCardSelectable from '../AssetCardSelectable.svelte';
 import { compoundOnly, declarations, stripComments, winning, type El } from './cssTestKit';
-import type { Asset } from '$lib/api';
+import type { Asset } from '#lib/api/index.js';
 
 /*
  * "Someone else's pick" (DECISIONS, 2026-11-29): a pick the viewer didn't make

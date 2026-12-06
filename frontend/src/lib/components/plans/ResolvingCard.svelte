@@ -20,19 +20,19 @@
   gone; the lines say it in words.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import Quote from '$lib/components/shared/Quote.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import Quote from '#lib/components/shared/Quote.svelte';
 	import './planPanel.css';
 	import { untrack, type Snippet } from 'svelte';
-	import type { Plan, Player } from '$lib/api';
+	import type { Plan, Player } from '#lib/api/index.js';
 	import { PLAN_SHORT, playerName, parseResolutionData } from './shared';
 	import { useStepFrame } from './shared/stepFrame';
 	import { useHeadingSlot } from './shared/headingSlot';
 	import FinishedStep from './shared/FinishedStep.svelte';
 	import LogMark from '../LogMark.svelte';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import { copyGuard } from '$lib/copyGuard';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { copyGuard } from '#lib/copyGuard.js';
 
 	interface Props {
 		plan: Plan;

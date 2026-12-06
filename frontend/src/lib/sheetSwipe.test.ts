@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { claimsDrag, shouldDismiss } from './sheetSwipe';
 
 /*
- * Swipe-down-to-dismiss (RetinueSheet, $lib/sheetSwipe) and the pull-to-refresh
+ * Swipe-down-to-dismiss (RetinueSheet, #lib/sheetSwipe) and the pull-to-refresh
  * guard that goes with it. The gesture itself is driven with real touch events
  * in tests/e2e/sheet_swipe.spec.ts; this pins the thresholds and the source
  * rules that are easy to lose quietly.

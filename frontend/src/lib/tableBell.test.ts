@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tableBell } from './tableBell';
-import type { MyTable } from '$lib/api';
+import type { MyTable } from '#lib/api/index.js';
 
 function table(over: Partial<MyTable> = {}): MyTable {
 	return {

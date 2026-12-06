@@ -6,8 +6,8 @@
   Its own component so a render test can reach it: the modal seeds its steps in an effect.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { holder, type, title }: {
 		/** Whose asset the step takes; null when there is no one to name. */

@@ -3,18 +3,18 @@
 // state through a WSContext whose accessors are backed by the component's
 // $state runes, so assignments here stay reactive in the component.
 
-import { EventTypes, type WSMessage } from '$lib/ws';
-import { getRoll, listBankedDice, getVisibleSecrets, getPlan, listPlans, listPlanTokens, getRankings } from '$lib/api';
+import { EventTypes, type WSMessage } from '#lib/ws.js';
+import { getRoll, listBankedDice, getVisibleSecrets, getPlan, listPlans, listPlanTokens, getRankings } from '#lib/api/index.js';
 import type {
 	Game, Player, PresenceMember, ToneTopic, Ranking, Asset, Marginalium,
 	Law, Rumor, Treaty, Secret, ChatPost, SceneEntry, RecordRow, RowState, Scene,
 	ScenePeerView, SceneSetupDraft, PreparePlanDraft, DiceRoll, DiceRollDie,
 	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload, ProjectedRankings,
-} from '$lib/api';
-import { appendLivePost, replacePost, type ChatFeedContext } from '$lib/chatFeed';
-import type { TypingWho } from '$lib/tableHeader';
-import { acceptToneEcho, type ToneWrite } from '$lib/toneWrites';
-import { adoptProjected, type LatestWins } from '$lib/projectedRankings';
+} from '#lib/api/index.js';
+import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
+import type { TypingWho } from '#lib/tableHeader.js';
+import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
+import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
 
 /**
  * Mutable view of the table page's WS-synced state. Each property is backed
@@ -28,7 +28,7 @@ export interface WSContext {
 	players: Player[];
 	members: PresenceMember[];
 	toneTopics: ToneTopic[];
-	/** In-flight tone writes by topic id — see $lib/toneWrites. Read (not
+	/** In-flight tone writes by topic id — see #lib/toneWrites. Read (not
 	 *  written) here, to tell this client's own tone.updated echoes from
 	 *  another player's edit; the payload carries no originating player id. */
 	readonly toneWrites: Map<number, ToneWrite>;
@@ -43,7 +43,7 @@ export interface WSContext {
 	rumors: Rumor[];
 	secrets: Secret[];
 	/** Owns the contiguous post window, live/history mode, and cursors — see
-	 *  $lib/chatFeed. A stable reference; ScenePostCreated mutates its .posts
+	 *  #lib/chatFeed. A stable reference; ScenePostCreated mutates its .posts
 	 *  field via appendLivePost rather than reassigning this property. */
 	readonly chatFeed: ChatFeedContext;
 	recordRows: RecordRow[];
@@ -757,7 +757,7 @@ function refreshPlanTokens(ctx: WSContext) {
  * chip). The server computes it from the plans already prepared, the same for
  * every seat, so any event that adds or clears a token, or moves the row or the
  * rankings, asks again rather than patching. A response applies only while it is
- * still the latest request ($lib/projectedRankings), and one that lacks the field
+ * still the latest request (#lib/projectedRankings), and one that lacks the field
  * (a server older than this client) changes nothing. Best-effort: a failed fetch
  * leaves the old board until the next event or resync.
  */

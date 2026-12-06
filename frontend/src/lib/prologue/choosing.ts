@@ -10,7 +10,7 @@ import type {
 	PlayerCardRow,
 	Asset,
 	Player,
-} from '$lib/api';
+} from '#lib/api/index.js';
 import { cardRank } from './refund';
 
 export type CardSuit = 'C' | 'D' | 'S' | 'H';

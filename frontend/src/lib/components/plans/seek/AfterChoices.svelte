@@ -10,7 +10,7 @@
   the fieldset, at full opacity for every viewer.
 -->
 <script lang="ts">
-	import type { Plan } from '$lib/api';
+	import type { Plan } from '#lib/api/index.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';

@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import type { Plan, Player } from '$lib/api';
+import type { Plan, Player } from '#lib/api/index.js';
 import FinishedStep from './FinishedStep.svelte';
 import DieTile from './DieTile.svelte';
 import ResolvingCard from '../ResolvingCard.svelte';
-import StepHeading from '$lib/components/shared/StepHeading.svelte';
+import StepHeading from '#lib/components/shared/StepHeading.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from './stepFrame';
-import { declarations, styleOf } from '$lib/components/shared/cssTestKit';
-import { aHeading } from '$lib/stepHeadingTestKit';
+import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
+import { aHeading } from '#lib/stepHeadingTestKit.js';
 
 /*
  * The Play pane reads as a plan's steps in order: finished steps are one line,

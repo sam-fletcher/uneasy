@@ -8,9 +8,9 @@
   belongs to is found from the note, so the parent doesn't track it separately.
 -->
 <script lang="ts">
-	import type { Asset, Player } from '$lib/api';
-	import { destructionWarning } from '$lib/assetRisk';
-	import Notice from '$lib/components/shared/Notice.svelte';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import { destructionWarning } from '#lib/assetRisk.js';
+	import Notice from '#lib/components/shared/Notice.svelte';
 	import CardPicker from './CardPicker.svelte';
 
 	let { label, items, players, emptyMessage, selectedMarginaliaID, onSelect }: {

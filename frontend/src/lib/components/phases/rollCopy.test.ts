@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import MainEventView from './MainEventView.svelte';
-import { rollDraft } from '$lib/rollDraft.svelte';
-import type { Asset, BankedDie, DiceRoll, Game, Player, RollParticipant, RowState } from '$lib/api';
+import { rollDraft } from '#lib/rollDraft.svelte.js';
+import type { Asset, BankedDie, DiceRoll, Game, Player, RollParticipant, RowState } from '#lib/api/index.js';
 
 // A plan roll for a player who is readied with no dice left (DECISIONS, Screen anatomy, "Done, but you can
 // still change it"): they watch a grey copy of the first waitee's screen, drawn AS that player, and the

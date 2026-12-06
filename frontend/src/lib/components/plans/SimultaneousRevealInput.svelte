@@ -10,13 +10,13 @@
 <script lang="ts">
 	import './planPanel.css';
 	import { onMount, untrack } from 'svelte';
-	import { submitReveal, type Player, type SimultaneousReveal } from '$lib/api';
+	import { submitReveal, type Player, type SimultaneousReveal } from '#lib/api/index.js';
 	import { loadReveal } from './revealLoad';
-	import { useWindowEvents } from '$lib/useWindowEvents';
-	import { REVEAL_EVENTS } from '$lib/ws';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import ToneMark from '$lib/components/shared/ToneMark.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { REVEAL_EVENTS } from '#lib/ws.js';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RevealedFaces from './RevealedFaces.svelte';
 
 	interface Participant {

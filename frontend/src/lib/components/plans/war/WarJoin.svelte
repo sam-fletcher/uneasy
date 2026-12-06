@@ -6,16 +6,16 @@
   main button is pressed. The rules of joining are in WarStatus's header and `lib/warText`.
 -->
 <script lang="ts">
-	import SlotText from '$lib/components/shared/SlotText.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import { joinWar, type Asset, type JoinPayment, type Plan, type Player, type WarStateResponse } from '$lib/api';
-	import Chip from '$lib/components/shared/Chip.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import { joinWar, type Asset, type JoinPayment, type Plan, type Player, type WarStateResponse } from '#lib/api/index.js';
+	import Chip from '#lib/components/shared/Chip.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
-	import { warStayOuts, stayOutOfWar } from '$lib/warStayOuts';
+	import { warStayOuts, stayOutOfWar } from '#lib/warStayOuts.js';
 	import {
 		joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash,
 		type JoinChoiceID,
-	} from '$lib/warText';
+	} from '#lib/warText.js';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 
 	let {

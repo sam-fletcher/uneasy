@@ -8,9 +8,9 @@
   for an ordinary peer, or while no peer is chosen, so a panel can pass the chosen asset straight in.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Asset, Player } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Asset, Player } from '#lib/api/index.js';
 
 	let { asset, currentPlayerID, players }: {
 		/** The peer the picker has chosen, or nothing. */

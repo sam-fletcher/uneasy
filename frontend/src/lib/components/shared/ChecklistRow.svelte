@@ -33,10 +33,10 @@
   Keep that to structure (flow, spacing); let each caller style its own prose.
 -->
 <script lang="ts">
-	import '$lib/components/shared/tapRow.css';
-	import '$lib/components/shared/statusText.css';
+	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/statusText.css';
 	import type { Snippet } from 'svelte';
-	import HelpGlyph from '$lib/components/HelpGlyph.svelte';
+	import HelpGlyph from '#lib/components/HelpGlyph.svelte';
 	import RowMark from './RowMark.svelte';
 
 	interface Props {

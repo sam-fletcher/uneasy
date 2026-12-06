@@ -9,7 +9,7 @@
 // Pure: no Svelte, no fetches, so the grouping rules are unit-testable away
 // from the page's markup.
 
-import type { MyTable } from '$lib/api';
+import type { MyTable } from '#lib/api/index.js';
 
 export type TableGroupKey = 'you' | 'others' | 'finished';
 

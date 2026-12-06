@@ -1,7 +1,7 @@
 // spread_rumors.ts — typed resolution_data view for Spread Rumors.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 /** An open "take asset" consent gate, mirroring game.TakeConsentRequest.
  *  Present while the victim is being asked to agree/disagree. */

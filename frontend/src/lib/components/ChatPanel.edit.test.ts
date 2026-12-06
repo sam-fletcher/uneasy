@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { Asset, ChatPost, Player } from '$lib/api';
+import type { Asset, ChatPost, Player } from '#lib/api/index.js';
 import ChatPanel from './ChatPanel.svelte';
 
-vi.mock('$lib/api', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/api')>()),
+vi.mock('#lib/api/index.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	updateReadMarker: vi.fn(async () => ({ last_read_post_id: 0 })),
 }));
 

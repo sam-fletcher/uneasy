@@ -22,8 +22,8 @@
 // the component implements with $state-backed accessors, so the logic is
 // unit-testable without a component harness.
 
-import { updateToneTopic, listToneTopics } from '$lib/api';
-import type { ToneTopic, ToneTopicStatus } from '$lib/api';
+import { updateToneTopic, listToneTopics } from '#lib/api/index.js';
+import type { ToneTopic, ToneTopicStatus } from '#lib/api/index.js';
 
 /** The order a tile cycles through on each tap. */
 export const TONE_CYCLE: ToneTopicStatus[] = ['default', 'include', 'avoid_detail', 'never'];

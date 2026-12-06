@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import type { Plan, Player, RowState } from '$lib/api';
+import type { Plan, Player, RowState } from '#lib/api/index.js';
 import ResolvingCard from '../plans/ResolvingCard.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
-import { stepHeading, type StepHeading } from '$lib/stepHeading';
-import { mainEventWaitingOn } from '$lib/waitingOn';
+import { stepHeading, type StepHeading } from '#lib/stepHeading.js';
+import { mainEventWaitingOn } from '#lib/waitingOn.js';
 import { declarations } from './cssTestKit';
 import { amendSeedKey } from '../plans/decree/shared';
 

@@ -21,12 +21,12 @@
 -->
 <script lang="ts">
 	import TrackBoard from './TrackBoard.svelte';
-	import RowMark from '$lib/components/shared/RowMark.svelte';
-	import LogMark from '$lib/components/LogMark.svelte';
-	import '$lib/components/shared/tapRow.css';
-	import type { Player, PlayerCardRow, Ranking, CommittedHeart, TrackDone, PrologueTrack } from '$lib/api';
-	import { computeFinalSlots, openRanksForCount } from '$lib/prologue/refund';
-	import { trackCode } from '$lib/prologue/choosing';
+	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
+	import '#lib/components/shared/tapRow.css';
+	import type { Player, PlayerCardRow, Ranking, CommittedHeart, TrackDone, PrologueTrack } from '#lib/api/index.js';
+	import { computeFinalSlots, openRanksForCount } from '#lib/prologue/refund.js';
+	import { trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		players: Player[];

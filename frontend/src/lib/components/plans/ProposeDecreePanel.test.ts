@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
-import { copyContext } from '$lib/plans/copyContext';
+import { copyContext } from '#lib/plans/copyContext.js';
 
 // Propose Decree showed no difficulty until the dice panel, and nothing said what a
 // make or a mar of a law would do. Before the dice land (the council meeting, and the

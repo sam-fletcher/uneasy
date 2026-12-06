@@ -31,18 +31,18 @@
 		type Plan, type PlanToken, type PlanType, type Asset, type Player, type Ranking,
 		type EligiblePlan, type IneligiblePlan, type DiceRoll,
 		type RankingCategory, type PreparePlanDraft, type PlanEligibilityResponse,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 
 	import { untrack, type Snippet } from 'svelte';
 	import './plans/planPanel.css';
-	import '$lib/components/shared/subHeading.css';
+	import '#lib/components/shared/subHeading.css';
 	import { PLAN_SHORT, PLAN_DESCRIPTION, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
-	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '$lib/planRows';
-	import { EligibilityLoader, eligibilityInputsKey } from '$lib/planEligibility';
+	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '#lib/planRows.js';
+	import { EligibilityLoader, eligibilityInputsKey } from '#lib/planEligibility.js';
 	import { REGISTRY } from './plans/registry';
-	import { activeResolvingPlan } from '$lib/plans/resolutionData/host_festivity';
+	import { activeResolvingPlan } from '#lib/plans/resolutionData/host_festivity.js';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
-	import { provideScreenPlayer } from '$lib/screenPlayerContext';
+	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
 	import PlanRow from './plans/PlanRow.svelte';
 	import PrepareHelp from './plans/PrepareHelp.svelte';
 	import RankMark from './plans/RankMark.svelte';
@@ -50,18 +50,18 @@
 	import ResolvingCard from './plans/ResolvingCard.svelte';
 	import { provideStepFrame } from './plans/shared/stepFrame';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
-	import type { StepHeading as StepHeadingData } from '$lib/stepHeading';
-	import StepHeading from '$lib/components/shared/StepHeading.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import Notice from '$lib/components/shared/Notice.svelte';
-	import HelpDisclosure from '$lib/components/shared/HelpDisclosure.svelte';
-	import { highlightedRow } from '$lib/highlight';
+	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import Notice from '#lib/components/shared/Notice.svelte';
+	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
+	import { highlightedRow } from '#lib/highlight.js';
 	import type { PlanContext } from './plans/types';
-	import { copyContext, screenCopyOf, isScreenSubject } from '$lib/plans/copyContext';
-	import { copyGuard } from '$lib/copyGuard';
+	import { copyContext, screenCopyOf, isScreenSubject } from '#lib/plans/copyContext.js';
+	import { copyGuard } from '#lib/copyGuard.js';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
-	import { rollDrawnOn, rollOwnedBy } from '$lib/plans/rollOwnership';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import { rollDrawnOn, rollOwnedBy } from '#lib/plans/rollOwnership.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	const TRACKS: RankingCategory[] = ['power', 'knowledge', 'esteem'];
 

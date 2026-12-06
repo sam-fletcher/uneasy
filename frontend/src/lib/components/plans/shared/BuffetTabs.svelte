@@ -11,9 +11,9 @@
   have boxes.
 -->
 <script lang="ts">
-	import '$lib/components/shared/chip.css';
-	import type { Asset, Player } from '$lib/api';
-	import SlotText from '$lib/components/shared/SlotText.svelte';
+	import '#lib/components/shared/chip.css';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
 
 	export type BuffetOpt = { key: string; label: string; desc?: string };
 	export type BuffetTab = {

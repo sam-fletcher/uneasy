@@ -7,7 +7,7 @@
   that carries one traveller). Mounted only for the actor with a peer owed.
 -->
 <script lang="ts">
-	import { introductionsArrival, type Plan } from '$lib/api';
+	import { introductionsArrival, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';

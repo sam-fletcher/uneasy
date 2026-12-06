@@ -6,8 +6,8 @@ import HelpContent from './HelpContent.svelte';
 import {
 	EXAMPLE_AGAINST, EXAMPLE_ASSET, EXAMPLE_DIFFICULTY, EXAMPLE_FOR, EXAMPLE_PLAYERS, EXAMPLE_ROLL,
 } from './helpExamples';
-import { rankStop } from '$lib/plans/difficulty';
-import { playerColor } from '$lib/playerColor';
+import { rankStop } from '#lib/plans/difficulty.js';
+import { playerColor } from '#lib/playerColor.js';
 import { pieceIn } from './plans/pieceTestKit';
 import { declarations, styleOf } from './shared/cssTestKit';
 
@@ -54,7 +54,7 @@ describe('Help: the whole panel', () => {
 	});
 
 	it('draws the Mar word and the asset types with the shared .status-word, not local copies', () => {
-		expect(SOURCE).toContain("import '$lib/components/shared/statusText.css';");
+		expect(SOURCE).toContain("import '#lib/components/shared/statusText.css';");
 		expect(SOURCE).not.toMatch(/\.roll-word|\.type-name/);
 		expect(help('dice')).toMatch(/class="status-word danger"[^>]*>Mar</);
 		expect(help('assets').match(/class="status-word"[^>]*>(Holding|Peer|Artifact|Resource)</g)).toHaveLength(4);

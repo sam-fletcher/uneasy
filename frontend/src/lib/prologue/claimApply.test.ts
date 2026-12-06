@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { applyCards, applyClaim, isApplicableClaim } from './claimApply';
-import type { PlayerCardRow, PrologueClaim } from '$lib/api';
+import type { PlayerCardRow, PrologueClaim } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
 	id, game_id: 1, player_id, card_suit: suit, card_value: value,

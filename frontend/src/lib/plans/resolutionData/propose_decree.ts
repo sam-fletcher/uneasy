@@ -1,7 +1,7 @@
 // propose_decree.ts — typed resolution_data view for Propose Decree.
 
-import type { Plan } from '$lib/api';
-import { parseResolutionData } from '$lib/components/plans/shared';
+import type { Plan } from '#lib/api/index.js';
+import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export interface ProposeDecreeResolutionData {
 	signatory_player_ids?: number[];

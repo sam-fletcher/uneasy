@@ -1,20 +1,20 @@
 <!--
   Self-contained "?" button + How to play panel. Drop in anywhere (site
   header, a page's own corner) — it owns its open state and needs no props
-  (other surfaces open it through openHelp() in $lib/helpPanel.svelte).
+  (other surfaces open it through openHelp() in #lib/helpPanel.svelte).
 
   Its sheets rise over whatever column the surrounding page provides
-  ($lib/sheetHost): on the table page that is Play (or the left column when
+  (#lib/sheetHost): on the table page that is Play (or the left column when
   there are two), so Help never darkens the chat. With no host they cover the
   viewport.
 -->
 <script lang="ts">
-	import '$lib/components/shared/modalShell.css';
+	import '#lib/components/shared/modalShell.css';
 	import RetinueSheet from './RetinueSheet.svelte';
 	import HelpContent from './HelpContent.svelte';
 	import HelpGlyph from './HelpGlyph.svelte';
 	import FeedbackForm from './FeedbackForm.svelte';
-	import { helpPanel } from '$lib/helpPanel.svelte';
+	import { helpPanel } from '#lib/helpPanel.svelte.js';
 
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global

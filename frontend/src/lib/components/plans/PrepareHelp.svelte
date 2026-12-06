@@ -13,7 +13,7 @@
   those words to players.
 -->
 <script lang="ts">
-	import LogMark from '$lib/components/LogMark.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
 	import RankMark from './RankMark.svelte';
 </script>
 

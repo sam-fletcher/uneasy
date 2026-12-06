@@ -14,15 +14,15 @@
   their last asset, "Surrender after this payment" is ticked and locked, with the reason.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import type { Player, Asset } from '$lib/api';
-	import Checkbox from '$lib/components/shared/Checkbox.svelte';
-	import Chip from '$lib/components/shared/Chip.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import type { Player, Asset } from '#lib/api/index.js';
+	import Checkbox from '#lib/components/shared/Checkbox.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { untrack } from 'svelte';
 
 	export type BattleSubmission =

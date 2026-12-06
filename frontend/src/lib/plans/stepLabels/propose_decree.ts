@@ -7,7 +7,7 @@
 // ("state the decree"); only once the debate is open do the other players owe "join
 // or decline", and the signatory is only named once every decision is in.
 
-import { parseProposeDecreeData } from '$lib/plans/resolutionData/propose_decree';
+import { parseProposeDecreeData } from '#lib/plans/resolutionData/propose_decree.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const proposeDecreeStepLabel: StepLabelFn = ({ plan, roll, acting }) => {

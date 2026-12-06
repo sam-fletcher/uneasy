@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ShakeUpRoundView } from '$lib/api';
+import type { ShakeUpRoundView } from '#lib/api/index.js';
 import {
 	announcePips, landing, lineSentence, mainLabel, movePhrase, moveArrows, ownPips, pastLine, payLine, roundLine,
 	sealedPips, settledPips, spentIn, splitMove,

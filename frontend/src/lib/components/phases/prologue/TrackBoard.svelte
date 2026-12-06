@@ -23,12 +23,12 @@
   See PROLOGUE_RANKING_UI_PLAN.md.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import WeightMeter from '$lib/components/shared/WeightMeter.svelte';
-	import RankMark from '$lib/components/plans/RankMark.svelte';
-	import { markKey, type RankMarks } from '$lib/projectedRankings';
-	import { moveName } from '$lib/rankingsSheet';
-	import '$lib/components/shared/trackCode.css';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
+	import RankMark from '#lib/components/plans/RankMark.svelte';
+	import { markKey, type RankMarks } from '#lib/projectedRankings.js';
+	import { moveName } from '#lib/rankingsSheet.js';
+	import '#lib/components/shared/trackCode.css';
 	import type {
 		Player,
 		PlayerCardRow,
@@ -37,14 +37,14 @@
 		TrackDone,
 		PrologueTrack,
 		RankingCategory
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import {
 		computeTrackRanking,
 		computeBrightHearts,
 		computeFinalSlots,
 		cardRank
-	} from '$lib/prologue/refund';
-	import { cardWeight, MAX_CARD_WEIGHT, trackCode } from '$lib/prologue/choosing';
+	} from '#lib/prologue/refund.js';
+	import { cardWeight, MAX_CARD_WEIGHT, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		players: Player[];

@@ -4,7 +4,7 @@ import PaneTabs from './PaneTabs.svelte';
 import PlayerRow from './PlayerRow.svelte';
 import RecordTabs from './RecordTabs.svelte';
 import ShellColumn from './ShellColumn.svelte';
-import type { Player } from '$lib/api';
+import type { Player } from '#lib/api/index.js';
 
 /*
  * What the frame SAYS, on screen and to a screen reader: which tab you are on,
@@ -229,14 +229,14 @@ describe('tableLayout', () => {
 		for (const [width, mode] of [[375, 'phone'], [743, 'phone'], [744, 'two'], [1111, 'two'], [1112, 'three']] as const) {
 			vi.resetModules();
 			stubWindow(width);
-			const { tableLayout } = await import('$lib/tableLayout.svelte');
+			const { tableLayout } = await import('#lib/tableLayout.svelte.js');
 			expect(tableLayout.mode, `${width}px`).toBe(mode);
 		}
 	});
 
 	it('follows the viewport while watched and lets go on cleanup', async () => {
 		const win = stubWindow(375);
-		const { tableLayout, watchTableLayout } = await import('$lib/tableLayout.svelte');
+		const { tableLayout, watchTableLayout } = await import('#lib/tableLayout.svelte.js');
 		const stop = watchTableLayout();
 		expect(tableLayout.mode).toBe('phone');
 		win.resize(1200);

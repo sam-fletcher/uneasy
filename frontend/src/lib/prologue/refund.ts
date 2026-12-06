@@ -8,7 +8,7 @@
 //
 // See PROLOGUE_RANKING_UI_PLAN.md for the design intent.
 
-import type { PrologueTrack, CommittedHeart, PlayerCardRow } from '$lib/api';
+import type { PrologueTrack, CommittedHeart, PlayerCardRow } from '#lib/api/index.js';
 
 const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
 	power: 'C',

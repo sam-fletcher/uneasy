@@ -14,11 +14,11 @@
   ChatPanel handles the keys and the filter; this only draws and reports a pick.
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import { mentionOptionID, type MentionOption } from '$lib/chatMentions';
-	import { playerColorByID } from '$lib/playerColor';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import { mentionOptionID, type MentionOption } from '#lib/chatMentions.js';
+	import { playerColorByID } from '#lib/playerColor.js';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 
 	interface Props {
 		id: string;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadReveal } from './revealLoad';
-import type { SimultaneousReveal } from '$lib/api';
+import type { SimultaneousReveal } from '#lib/api/index.js';
 
 const REVEAL = { id: 7, entries: [], is_complete: false } as unknown as SimultaneousReveal;
 

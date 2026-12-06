@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiceRollDie, Ranking } from '$lib/api';
+import type { DiceRollDie, Ranking } from '#lib/api/index.js';
 import { interferers, interferenceLine, counterPropLine, type Interferer } from './interference';
 
 // Spread Propaganda's mar option "the top interferer spreads propaganda of their

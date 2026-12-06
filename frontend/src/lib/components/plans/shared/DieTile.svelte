@@ -23,8 +23,8 @@
   the same in words.
 -->
 <script lang="ts">
-	import DieMark from '$lib/components/shared/DieMark.svelte';
-	import CallArrow from '$lib/components/shared/CallArrow.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
+	import CallArrow from '#lib/components/shared/CallArrow.svelte';
 
 	interface Props {
 		/** The face showing, or null while the die has not been rolled. */

@@ -1,13 +1,13 @@
 <script lang="ts">
 	// Site-level notice that this tab is running a build the server has since
-	// replaced. See $lib/appVersion for how the staleness is detected and why
+	// replaced. See #lib/appVersion for how the staleness is detected and why
 	// it's event-driven rather than polled.
 	//
 	// Deliberately not a forced reload: this is a play-by-post game and a
 	// player may be mid-sentence in a scene description. The bar states the
 	// problem and hands them the trigger.
 	import { updated } from '$app/state';
-	import '$lib/components/shared/actionButton.css';
+	import '#lib/components/shared/actionButton.css';
 
 	let dismissed = $state(false);
 

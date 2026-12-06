@@ -2,9 +2,9 @@
   While the roll is open: at-a-glance stakes, so players can gauge how much to leverage.
 -->
 <script lang="ts">
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Plan } from '$lib/api';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Plan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 

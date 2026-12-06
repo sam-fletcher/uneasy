@@ -6,9 +6,9 @@ import LobbyView from './phases/LobbyView.svelte';
 import ShakeUpView from './phases/ShakeUpView.svelte';
 import EndedView from './phases/EndedView.svelte';
 import EndgameVotePanel from './EndgameVotePanel.svelte';
-import { playerColor } from '$lib/playerColor';
+import { playerColor } from '#lib/playerColor.js';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { Game, Player, Ranking } from '$lib/api';
+import type { Game, Player, Ranking } from '#lib/api/index.js';
 
 /*
  * The lobby, the Shake-Up, the ending vote and the ended screen. What a player

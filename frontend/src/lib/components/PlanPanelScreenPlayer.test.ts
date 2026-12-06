@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
 import PlanPanel from './PlanPanel.svelte';
-import { copyContext, screenCopyOf } from '$lib/plans/copyContext';
-import { stepHeading } from '$lib/stepHeading';
-import { mainEventWaitingOn } from '$lib/waitingOn';
-import type { Asset, Player, Plan } from '$lib/api';
+import { copyContext, screenCopyOf } from '#lib/plans/copyContext.js';
+import { stepHeading } from '#lib/stepHeading.js';
+import { mainEventWaitingOn } from '#lib/waitingOn.js';
+import type { Asset, Player, Plan } from '#lib/api/index.js';
 
 /*
  * Whose cards are "the screen player's own" for the at-risk red (round 16: one screen for

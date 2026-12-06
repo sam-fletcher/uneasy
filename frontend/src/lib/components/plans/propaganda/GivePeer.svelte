@@ -6,8 +6,8 @@
   the preparer's public retinue. With no peer left to give, the pick can be skipped.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import { spGivePeer, type Plan } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { spGivePeer, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';

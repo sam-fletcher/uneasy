@@ -7,7 +7,7 @@
 // before a pick is sent, what the stepper's number would do; the server then does the same sum
 // again and a round's outcome is its own (game.ResolveShakeUpRound).
 
-import type { ShakeUpPickView, ShakeUpRoundView } from '$lib/api';
+import type { ShakeUpPickView, ShakeUpRoundView } from '#lib/api/index.js';
 
 /** A stepper value split into what it commits to and what it only answers. */
 export interface Parts {

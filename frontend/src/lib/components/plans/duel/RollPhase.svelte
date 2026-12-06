@@ -45,13 +45,13 @@
 </script>
 
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import '$lib/components/shared/actionButton.css';
-	import { makeChoice, type Asset, type DiceRoll, type DuelBout, type DuelStake, type Plan, type Player } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/actionButton.css';
+	import { makeChoice, type Asset, type DiceRoll, type DuelBout, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { planActors } from '../shared';
 	import type { DuelRes } from './shared';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 
 	let { plan, plans, duelRes, players, assets, currentPlayerID, stakes, bouts, activeRoll, rollOutcome, initialPicked = [], onPlansChanged }: {

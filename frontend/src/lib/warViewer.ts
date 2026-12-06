@@ -6,8 +6,8 @@
 // the way into the war while the server would take it. They are decided here, from `viewerOf(ctx)`, never from
 // the player the screen is drawn as.
 
-import type { Plan, WarStateResponse } from '$lib/api';
-import { viewerOf, type PlanContext } from '$lib/components/plans/types';
+import type { Plan, WarStateResponse } from '#lib/api/index.js';
+import { viewerOf, type PlanContext } from '#lib/components/plans/types.js';
 
 export interface WarViewerView {
 	/** The real viewer. */

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import LawsRumors from './LawsRumors.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { Asset, Law, Plan, Player, Rumor, Treaty } from '$lib/api';
+import type { Asset, Law, Plan, Player, Rumor, Treaty } from '#lib/api/index.js';
 
 /*
  * The Laws and Rumors lists, rendered through svelte/server (no jsdom). Pinned:

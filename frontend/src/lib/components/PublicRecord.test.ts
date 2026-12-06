@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PublicRecord from './PublicRecord.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { GamePhase, Plan, Player, RecordRow, SceneEntry } from '$lib/api';
+import type { GamePhase, Plan, Player, RecordRow, SceneEntry } from '#lib/api/index.js';
 
 /*
  * The Public Record's Events list, rendered through svelte/server (no jsdom), so

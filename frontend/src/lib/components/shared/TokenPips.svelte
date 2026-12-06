@@ -19,11 +19,11 @@
   what is drawn, so a test pins the row and not the CSS (pipTestKit in the unit test).
 -->
 <script lang="ts">
-	import type { Player } from '$lib/api';
-	import type { PipKind } from '$lib/shakeUpReact';
+	import type { Player } from '#lib/api/index.js';
+	import type { PipKind } from '#lib/shakeUpReact.js';
 	import ClockMark from './ClockMark.svelte';
 	import PlayerName from './PlayerName.svelte';
-	import { playerColor } from '$lib/playerColor';
+	import { playerColor } from '#lib/playerColor.js';
 
 	export interface PipRow {
 		player: Player;

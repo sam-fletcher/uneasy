@@ -35,7 +35,7 @@
 	In the dice roll's leverage mode the locked chip says "leveraged" in the left
 	slot, so the die is dropped from the right-hand cluster there.
 
-	THE BLUE "NEW" DOT (owner, 2026-12-05; $lib/assetNews), opt-in and passed by
+	THE BLUE "NEW" DOT (owner, 2026-12-05; #lib/assetNews), opt-in and passed by
 	the retinue only: a card in a picker (scene setup, a roll, a plan's pick) never
 	wears it, since pickers are for choosing and dots there would light Play up
 	constantly. On the shut row it sits on the mark that changed, as a small corner
@@ -67,13 +67,13 @@
 	import './shared/subHeading.css';
 	import './shared/cardLines.css';
 	import { untrack, type Snippet } from 'svelte';
-	import type { Asset, Marginalium } from '$lib/api';
-	import type { CardMarks } from '$lib/assetNews';
+	import type { Asset, Marginalium } from '#lib/api/index.js';
+	import type { CardMarks } from '#lib/assetNews.js';
 	import NewDot from './shared/NewDot.svelte';
-	import { isBlankAsset, isNeedlesslyAtRisk } from '$lib/assetRisk';
-	import { seatForColor } from '$lib/playerColor';
-	import { hiddenCount } from '$lib/secretCounts';
-	import { useSuccession } from '$lib/successionContext';
+	import { isBlankAsset, isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+	import { seatForColor } from '#lib/playerColor.js';
+	import { hiddenCount } from '#lib/secretCounts.js';
+	import { useSuccession } from '#lib/successionContext.js';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import CrownGlyph from './CrownGlyph.svelte';
 	import LogMark from './LogMark.svelte';
@@ -218,7 +218,7 @@
 		 */
 		nameEditor?: Snippet;
 		/**
-		 * The marks on the shut row that wear the blue "new" dot ($lib/assetNews
+		 * The marks on the shut row that wear the blue "new" dot (#lib/assetNews
 		 * cardMarks). The retinue only: leave it off in every picker.
 		 */
 		newMarks?: CardMarks | null;

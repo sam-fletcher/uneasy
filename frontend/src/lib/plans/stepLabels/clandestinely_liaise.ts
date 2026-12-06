@@ -4,7 +4,7 @@
 // kind that spans all three, so the plan names which. The delay vote before them is
 // the server's `await_delay_reveal`.
 
-import { parseLiaiseData } from '$lib/plans/resolutionData/liaise';
+import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
 import type { StepLabelFn } from '../stepLabel';
 
 export const clandestinelyLiaiseStepLabel: StepLabelFn = ({ plan }) => {

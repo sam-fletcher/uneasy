@@ -6,14 +6,14 @@
   the page, so it is not repeated here.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import {
 		payBattleCost, proposePeace,
 		type Asset, type Player, type WarStateResponse, type WarParticipantInfo,
-	} from '$lib/api';
+	} from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
-	import { playerColor } from '$lib/playerColor';
+	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import { playerColor } from '#lib/playerColor.js';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
 

@@ -23,7 +23,7 @@
 // Never started on a text field: dragging there selects text or moves the
 // caret, and the feedback forms and Tones have them.
 
-import { prefersReducedMotion } from '$lib/reducedMotion';
+import { prefersReducedMotion } from '#lib/reducedMotion.js';
 
 /** Pixels of movement before the gesture is classified. Under every browser's
  *  own scroll slop, so the classification lands before scrolling begins. */

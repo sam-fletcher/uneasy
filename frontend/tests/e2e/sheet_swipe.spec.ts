@@ -2,7 +2,7 @@ import { test, expect, type Page, type CDPSession } from './fixtures';
 import { cleanupGameAfterEach, openTones, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
-// Swipe a bottom sheet down to dismiss it ($lib/sheetSwipe, drawn by
+// Swipe a bottom sheet down to dismiss it (#lib/sheetSwipe, drawn by
 // RetinueSheet). Driven with real touch events — Chrome's own gesture pipeline
 // through CDP `Input.dispatchTouchEvent` — at 375px, because the whole point is
 // how a finger and a scrolling body share a gesture. What this can't cover is

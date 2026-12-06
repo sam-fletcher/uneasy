@@ -6,12 +6,12 @@
   the artifact, so there is no second gate for it (principle 3). Book p.58.
 -->
 <script lang="ts">
-	import { createArtifact, type Plan } from '$lib/api';
+	import { createArtifact, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, error = $bindable('') }: {
 		ctx: PlanContext;

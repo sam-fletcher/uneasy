@@ -17,9 +17,9 @@
 	are the game pieces (the cards) and the buttons.
 -->
 <script lang="ts">
-	import '$lib/components/shared/actionButton.css';
-	import '$lib/components/shared/statusText.css';
-	import '$lib/components/plans/planPanel.css';
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import '#lib/components/plans/planPanel.css';
 	import {
 		claimScenePeer,
 		endScene,
@@ -29,13 +29,13 @@
 		type Scene,
 		type ScenePeerView,
 		type TimeElapsed,
-	} from '$lib/api';
-	import { playerColor } from '$lib/playerColor';
-	import { useSecretCounts } from '$lib/secretCountsContext';
+	} from '#lib/api/index.js';
+	import { playerColor } from '#lib/playerColor.js';
+	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import LogMark from './LogMark.svelte';
-	import ErrorText from '$lib/components/shared/ErrorText.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {
 		gameID: string | number;

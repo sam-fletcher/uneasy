@@ -14,8 +14,8 @@
   private decisions file.)
 -->
 <script lang="ts">
-	import StandingsRecap from '$lib/components/shared/StandingsRecap.svelte';
-	import type { Asset, Law, Player, Ranking, Rumor } from '$lib/api';
+	import StandingsRecap from '#lib/components/shared/StandingsRecap.svelte';
+	import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 	let {
 		rankings,

@@ -18,12 +18,12 @@
   is `white-space: pre-wrap`, so any whitespace written here would show.
 -->
 <script lang="ts">
-	import '$lib/components/shared/inlineText.css';
-	import type { Asset, Player } from '$lib/api';
-	import { parseMentionSegments } from '$lib/chatMentions';
-	import { playerColorByID } from '$lib/playerColor';
-	import AssetName from '$lib/components/shared/AssetName.svelte';
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
+	import '#lib/components/shared/inlineText.css';
+	import type { Asset, Player } from '#lib/api/index.js';
+	import { parseMentionSegments } from '#lib/chatMentions.js';
+	import { playerColorByID } from '#lib/playerColor.js';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {
 		body: string;

@@ -13,10 +13,10 @@
 // character, and how many artifacts have been invoked are on every client. No
 // secret reaches this, so a watcher's piece is the actor's.
 
-import type { Asset, DiceRoll, Plan, Ranking, RankingCategory } from '$lib/api';
-import { choicesCommitted, parseResolutionData } from '$lib/components/plans/shared';
-import { playerSlot } from '$lib/slotText';
-import { parseMakeIntroductionsData } from '$lib/plans/resolutionData/make_introductions';
+import type { Asset, DiceRoll, Plan, Ranking, RankingCategory } from '#lib/api/index.js';
+import { choicesCommitted, parseResolutionData } from '#lib/components/plans/shared.js';
+import { playerSlot } from '#lib/slotText.js';
+import { parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
 
 /** A difficulty is between 1 and 6, whatever the arithmetic says
  *  (game.ClampDifficulty; owner ruling 2026-11-01). */

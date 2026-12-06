@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import SceneSetupForm from './SceneSetupForm.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { Asset, Player, SceneSetupDraft } from '$lib/api';
+import type { Asset, Player, SceneSetupDraft } from '#lib/api/index.js';
 
 /*
  * The scene setup form, rendered through svelte/server (no jsdom). Pinned:
@@ -250,7 +250,7 @@ describe('the stylesheet', () => {
 		// Prompt, Where, When and Who else are the step sub-heading (12px deep-gold
 		// capitals, planPanel.css's .choices-header). A rule of this file's own for
 		// the heading, or the old secondary .label, is how it would drift from a plan's.
-		expect(SOURCE).toContain("import '$lib/components/plans/planPanel.css'");
+		expect(SOURCE).toContain("import '#lib/components/plans/planPanel.css'");
 		expect(decls.filter((d) => /\.(label|choices-header)\b/.test(d.selector))).toEqual([]);
 		expect(SOURCE).not.toMatch(/<h3 class="label/);
 	});

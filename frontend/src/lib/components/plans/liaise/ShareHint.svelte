@@ -7,8 +7,8 @@
   from `liaiseSeats`; "you" is said only to the player they name.
 -->
 <script lang="ts">
-	import PlayerName from '$lib/components/shared/PlayerName.svelte';
-	import type { Player } from '$lib/api';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
 
 	let { optionKey, base, players, currentPlayerID, seatID, giftRecipientID }: {
 		optionKey: string;

@@ -3,12 +3,12 @@
   button; everyone else sees the box greyed out.
 -->
 <script lang="ts">
-	import { declareTruth, type Plan } from '$lib/api';
+	import { declareTruth, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
-	import { TEXT_LIMITS } from '$lib/textLimits';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx, plan, scene, drafts, error = $bindable('') }: {
 		ctx: PlanContext;

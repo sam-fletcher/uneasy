@@ -7,7 +7,7 @@
 // without a picker.
 
 import { describe, it, expect } from 'vitest';
-import type { Asset } from '$lib/api';
+import type { Asset } from '#lib/api/index.js';
 import {
 	centeredPeerCards, centeredPeerNames, centeredPeerPick, challengeReady, draftPickID, isDraftCard,
 	earnedHostMakes, festivityEndable, type FestRes,

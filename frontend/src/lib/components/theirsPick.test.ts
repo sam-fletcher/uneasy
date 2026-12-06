@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { render } from 'svelte/server';
 import SceneSetupForm from './SceneSetupForm.svelte';
 import { compoundOnly, styleOf, winning, type El } from './shared/cssTestKit';
-import type { Asset, Player, SceneSetupDraft } from '$lib/api';
+import type { Asset, Player, SceneSetupDraft } from '#lib/api/index.js';
 
 /*
  * Someone else's pick (DECISIONS, 2026-11-29), as the scene setup and the plan

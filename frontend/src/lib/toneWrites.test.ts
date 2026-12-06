@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ToneTopic, ToneTopicStatus } from '$lib/api';
+import type { ToneTopic, ToneTopicStatus } from '#lib/api/index.js';
 import {
 	TONE_CYCLE,
 	nextToneStatus,
@@ -9,12 +9,12 @@ import {
 	type ToneWriteContext,
 } from './toneWrites';
 
-vi.mock('$lib/api', () => ({
+vi.mock('#lib/api/index.js', () => ({
 	updateToneTopic: vi.fn(),
 	listToneTopics: vi.fn(),
 }));
 
-import { updateToneTopic, listToneTopics } from '$lib/api';
+import { updateToneTopic, listToneTopics } from '#lib/api/index.js';
 
 const mockUpdate = vi.mocked(updateToneTopic);
 const mockList = vi.mocked(listToneTopics);
