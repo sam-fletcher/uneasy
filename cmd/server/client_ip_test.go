@@ -126,3 +126,24 @@ func TestClientIPFoldsV4MappedIPv6(t *testing.T) {
 	mapped := keyForRequest(t, true, request("10.0.0.1:443", "::ffff:203.0.113.7"))
 	assert.Equal(t, plain, mapped, "v4 and v4-mapped addresses should land in one bucket")
 }
+
+// TestClientIPFoldsV4MappedRemoteAddr covers the TCP peer in v4-mapped form
+// (a dual-stack listener reports IPv4 clients as [::ffff:a.b.c.d]:port) all
+// the way into the credential limiter's key. httprate 0.16.1 canonicalises
+// the mapped form to dotted IPv4 (0.16.0 left it as "::ffff:..." and so gave
+// the same client a second bucket); chi's resolvers unmap it first, and this
+// pins that the two never diverge.
+func TestClientIPFoldsV4MappedRemoteAddr(t *testing.T) {
+	plain := keyForRequest(t, false, request("203.0.113.7:54321"))
+	mapped := keyForRequest(t, false, request("[::ffff:203.0.113.7]:54321"))
+	assert.Equal(t, "203.0.113.7", mapped, "dev: a mapped socket peer should key as dotted IPv4")
+	assert.Equal(t, plain, mapped, "dev: v4 and v4-mapped socket peers should share one bucket")
+
+	proxied := keyForRequest(t, true, request("[::ffff:10.0.0.1]:443", "::ffff:203.0.113.7"))
+	assert.Equal(
+		t,
+		"203.0.113.7",
+		proxied,
+		"proxy: a mapped proxy peer with a mapped XFF entry should key as dotted IPv4",
+	)
+}
