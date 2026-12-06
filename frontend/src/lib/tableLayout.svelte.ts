@@ -7,36 +7,27 @@
 // on a phone and one column above it. So the breakpoints are read once, here,
 // and everything else reads `tableLayout.mode`.
 //
-// It is initialised when the module loads, before the first render, so the
-// first paint is already the right layout and nothing flips on mount (the app
-// has no server rendering, so `window` is there).
+// The two MediaQuery objects are made when the module loads, before the first
+// render, so the first paint is already the right layout and nothing flips on
+// mount (the app has no server rendering, so `window` is there). Reading
+// `.current` inside a component or `$derived` subscribes to the viewport, and
+// Svelte stops listening once nothing reads it, so nothing has to start or stop
+// the watch.
 
+import { MediaQuery } from 'svelte/reactivity';
 import { threeColumnQuery, twoColumnQuery } from '#lib/breakpoints.js';
 import type { LayoutMode } from '#lib/components/table/panes.js';
 
 export type { LayoutMode };
 
-function read(): LayoutMode {
-	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'phone';
-	if (window.matchMedia(threeColumnQuery).matches) return 'three';
-	if (window.matchMedia(twoColumnQuery).matches) return 'two';
-	return 'phone';
-}
+const twoColumns = new MediaQuery(twoColumnQuery);
+const threeColumns = new MediaQuery(threeColumnQuery);
 
-/** Reactive. Read `tableLayout.mode`; never assign it. */
-export const tableLayout = $state<{ mode: LayoutMode }>({ mode: read() });
-
-/** Start following the viewport. Call once from the table page's onMount and
- *  call the returned function on the way out. It re-reads on mount as well, in
- *  case the window changed between this module loading and the page mounting. */
-export function watchTableLayout(): () => void {
-	const queries = [window.matchMedia(twoColumnQuery), window.matchMedia(threeColumnQuery)];
-	const sync = () => {
-		tableLayout.mode = read();
-	};
-	sync();
-	for (const q of queries) q.addEventListener('change', sync);
-	return () => {
-		for (const q of queries) q.removeEventListener('change', sync);
-	};
-}
+/** Reactive. Read `tableLayout.mode`; there is nothing to assign. */
+export const tableLayout = {
+	get mode(): LayoutMode {
+		if (threeColumns.current) return 'three';
+		if (twoColumns.current) return 'two';
+		return 'phone';
+	},
+};

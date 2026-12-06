@@ -117,7 +117,7 @@
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '#lib/tableTitle.js';
 	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
-	import { tableLayout, watchTableLayout } from '#lib/tableLayout.svelte.js';
+	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
@@ -1288,8 +1288,6 @@
 		// never surface as an error banner over the game.
 		void touchActivity(gameID).catch(() => {});
 	}
-
-	onMount(() => watchTableLayout());
 
 	onMount(() => {
 		const onVisible = () => {
