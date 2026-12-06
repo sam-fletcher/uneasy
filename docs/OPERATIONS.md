@@ -5,9 +5,8 @@
 > restore drill done 2026-07-13: workflow artifact downloaded, decrypted
 > with `BACKUP_PASSPHRASE`, restored into a scratch DB, accounts verified.
 > The restore commands below and in the workflow header are tested, not
-> aspirational. One known quirk: a Postgres 17 dump's `SET
-> transaction_timeout` line errors harmlessly when restoring into the
-> Postgres 16 dev container.
+> aspirational. Dev runs the same Postgres major as production (17), so a
+> dump restores into the local container with no version mismatch.
 
 This project has no admin UI and no automated moderation — at the scale
 it's built for (a few concurrent games, ~100 accounts/year), the operator
