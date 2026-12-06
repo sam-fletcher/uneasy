@@ -874,7 +874,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, player.ID)
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, breakerFor(ctx, deps.Q, plan, player.ID))
 		if err != nil {
 			respondInternalErr(w, r, "could not break asset", err)
 			return

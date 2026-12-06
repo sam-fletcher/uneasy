@@ -372,7 +372,7 @@ func applyFestivityBreakSelf(ctx context.Context, fc *festivityOptionContext) er
 		// m stays nil on a blank MC — breakAsset destroys it outright.
 	}
 
-	destroyed, err := breakAsset(ctx, fc.deps.Q, fc.deps.Manager, &mc, m, fc.ActingPlayerID)
+	destroyed, err := breakAsset(ctx, fc.deps.Q, fc.deps.Manager, &mc, m, ownBreak(fc.ActingPlayerID))
 	if err != nil {
 		return fmt.Errorf("break self: %w", err)
 	}
@@ -465,7 +465,7 @@ func hfBreakAbandonedDisagreementPeers(
 				continue
 			}
 		}
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, asset.OwnerID)
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, ownBreak(asset.OwnerID))
 		if err != nil {
 			return fmt.Errorf("break abandoned peer %d: %w", id, err)
 		}

@@ -946,7 +946,7 @@ func applyMIBrokenJourney(
 	if nErr := recordAssetNews(ctx, q, a.ID, newsNoteAdded, &m.ID, &req.actorID); nErr != nil {
 		return nErr
 	}
-	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, req.actorID)
+	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, ownBreak(req.actorID))
 	if bErr != nil {
 		return bErr
 	}
@@ -957,7 +957,7 @@ func applyMIBrokenJourney(
 	outcome.Done = true
 	planCopy := *plan
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceBreak(ctx, deps.Q, deps.Manager, &a, &m, req.actorID, destroyed)
+		announceBreak(ctx, deps.Q, deps.Manager, &a, &m, ownBreak(req.actorID), destroyed)
 		// The newcomer lands in the recipient's retinue, and the actor may be a Make
 		// Demands winner rather than the owner, so the severity follows who owns it.
 		miLog(ctx, deps, &planCopy, breakSeverity(recipient, req.actorID),

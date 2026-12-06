@@ -407,7 +407,7 @@ func mwApplyBreakAsset(
 	}
 	// Canonical tear + auto-destroy (also grants secret visibility to the
 	// tearer, like every other break in the codebase).
-	destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, player.ID)
+	destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, ownBreak(player.ID))
 	if err != nil {
 		respondInternalErr(w, r, "could not tear marginalia", err)
 		return nil, nil, false

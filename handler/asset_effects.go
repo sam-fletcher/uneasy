@@ -79,8 +79,47 @@ func brokenAssetDetail(
 	)
 }
 
+// breaker names who a break belongs to, so a break need not use one player id for
+// four different jobs (owner, 2026-12-06; principle 9, "What the demander knows").
+//
+// Almost always one player does it all and ownBreak names them. A Make Demands
+// perform-steps winner (the stand-in) directs the preparer's steps, but in the story
+// it is the preparer's character who breaks, so the two come apart:
+//
+//   - Player is whose break it is in the story. It is the stored torn_by, the id on
+//     the marginalia.torn and visibility-grant events, and the player who reads the
+//     asset's secrets afterwards: what a break uncovers goes to the character who
+//     broke it.
+//   - ChosenBy is who made the choice at the table. The tear's news skips them
+//     (they chose it, so it is no news to them: asset_news.go, WHOSE CHANGE) and the
+//     destruction post's severity is theirs (a stand-in breaking the preparer's own
+//     asset is still something done to the preparer).
+//
+// breakerFor builds the pair for a route a stand-in can drive.
+type breaker struct {
+	Player   int64
+	ChosenBy int64
+}
+
+// ownBreak is a break whose breaker did everything: no stand-in, or a player acting
+// in their own role.
+func ownBreak(playerID int64) breaker { return breaker{Player: playerID, ChosenBy: playerID} }
+
+// breakerFor names the breaker for a step the plan's preparer would take, driven
+// by actorID. When actorID is the Make Demands winner of the perform option, the
+// break is the preparer's in the story and the winner's choice. The winner is read
+// off the plan (performStepsWinner), never inferred from who clicked: every caller
+// has already refused anyone else (requireResolutionActor, actsForPreparer).
+// A winner who is the preparer changes nothing.
+func breakerFor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, actorID int64) breaker {
+	if winner := performStepsWinner(ctx, q, plan); winner != 0 && winner != plan.PreparerID && winner == actorID {
+		return breaker{Player: plan.PreparerID, ChosenBy: winner}
+	}
+	return ownBreak(actorID)
+}
+
 // breakMarginalia performs the canonical "break an asset" effect: tear one
-// marginalia, reveal the asset's secrets to the tearing player, broadcast the
+// marginalia, reveal the asset's secrets to the breaker, broadcast the
 // tear, and — if that was the asset's last intact marginalia — destroy the
 // asset and emit the asset.destroyed events. Returns whether the asset was
 // destroyed.
@@ -99,9 +138,9 @@ func breakMarginalia(
 	manager *hub.Manager,
 	asset *dbgen.Asset,
 	m *dbgen.Marginalium,
-	tornBy int64,
+	by breaker,
 ) (destroyed bool, err error) {
-	return breakAsset(ctx, q, manager, asset, m, tornBy)
+	return breakAsset(ctx, q, manager, asset, m, by)
 }
 
 // breakAsset is breakMarginalia widened to cover the blank asset — one carrying
@@ -127,13 +166,13 @@ func breakAsset(
 	manager *hub.Manager,
 	asset *dbgen.Asset,
 	m *dbgen.Marginalium,
-	tornBy int64,
+	by breaker,
 ) (destroyed bool, err error) {
-	destroyed, err = breakAssetWrites(ctx, q, asset, m, tornBy)
+	destroyed, err = breakAssetWrites(ctx, q, asset, m, by)
 	if err != nil {
 		return false, err
 	}
-	announceBreak(ctx, q, manager, asset, m, tornBy, destroyed)
+	announceBreak(ctx, q, manager, asset, m, by, destroyed)
 	return destroyed, nil
 }
 
@@ -148,7 +187,7 @@ func breakAssetWrites(
 	q *dbgen.Queries,
 	asset *dbgen.Asset,
 	m *dbgen.Marginalium,
-	tornBy int64,
+	by breaker,
 ) (destroyed bool, err error) {
 	if m == nil {
 		if err = q.DestroyAsset(ctx, asset.ID); err != nil {
@@ -156,7 +195,7 @@ func breakAssetWrites(
 		}
 		// The break that destroys a blank asset is a tear with no note to name
 		// (the blue dot goes on the card's note count).
-		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, nil, &tornBy); err != nil {
+		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, nil, &by.ChosenBy); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -164,26 +203,27 @@ func breakAssetWrites(
 
 	torn, err := q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{
 		ID:       m.ID,
-		TornByID: &tornBy,
+		TornByID: &by.Player,
 	})
 	if err != nil {
 		return false, err
 	}
-	// The tear is news to everyone but its breaker, the asset's owner above all
-	// (asset_news.go). Recorded before the grant below, so a breaker's learned
+	// The tear is news to everyone but whoever chose it, the asset's owner above all
+	// (asset_news.go; a stand-in's tear skips the stand-in, not the preparer). Recorded before the grant below, so a breaker's learned
 	// secret sorts after the tear that taught it; and only when this call tore the
 	// note, so a second, racing tear of the same note records nothing.
 	if torn > 0 {
-		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, &m.ID, &tornBy); err != nil {
+		if err = recordAssetNews(ctx, q, asset.ID, newsNoteTorn, &m.ID, &by.ChosenBy); err != nil {
 			return false, err
 		}
 	}
 
-	// Tearing reveals the asset's current secrets to the tearing player
+	// Tearing reveals the asset's current secrets to the breaker: the character who
+	// broke it, which for a stand-in's break is the preparer's, not the stand-in's
 	// (idempotent — a no-op if already visible).
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  asset.ID,
-		PlayerID: tornBy,
+		PlayerID: by.Player,
 	})
 
 	// If that was the last intact marginalia, the asset is destroyed.
@@ -201,22 +241,22 @@ func announceBreak(
 	manager *hub.Manager,
 	asset *dbgen.Asset,
 	m *dbgen.Marginalium,
-	tornBy int64,
+	by breaker,
 	destroyed bool,
 ) {
 	if m != nil {
 		broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
 			AssetID:  asset.ID,
 			Position: m.Position,
-			TornByID: tornBy,
+			TornByID: by.Player,
 		})
 		broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 			AssetID:  asset.ID,
-			PlayerID: tornBy,
+			PlayerID: by.Player,
 		})
 	}
 	if destroyed {
-		emitAssetDestruction(ctx, q, manager, asset, tornBy)
+		emitAssetDestruction(ctx, q, manager, asset, by.ChosenBy)
 	}
 }
 

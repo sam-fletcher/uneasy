@@ -498,7 +498,14 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, player.ID)
+		// On a make the winner of the perform option breaks in the preparer's stead,
+		// so the secrets go to the preparer. On a mar the actor is the target asset's
+		// owner in their own role: no stand-in is involved.
+		by := ownBreak(player.ID)
+		if !onMar {
+			by = breakerFor(ctx, deps.Q, plan, player.ID)
+		}
+		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break target asset", err)
 			return

@@ -157,8 +157,10 @@ func TestMakeDemandsRulings_StandIn_WrapTheSceneIsTheWinners(t *testing.T) {
 	assert.True(t, found, "the winner's wrap needs its own log line")
 }
 
-// They pick which of the preparer's assets breaks, and learn its secrets,
-// because whoever breaks an asset may look under it. Already built; pinned here.
+// They pick which of the preparer's assets breaks, but they don't learn its secrets:
+// society breaks the asset, and uncovering what is under it goes to the preparer
+// (2026-12-06, principle 9). The full who-reads-what check is in
+// plan_make_demands_standin_secrets_integration_test.go.
 func TestMakeDemandsRulings_StandIn_BreakYourselfBreaksThePreparersAsset(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := t.Context()
@@ -173,7 +175,7 @@ func TestMakeDemandsRulings_StandIn_BreakYourselfBreaksThePreparersAsset(t *test
 		dbgen.CreateMarginaliaParams{AssetID: peer, Position: 1, Text: "a cherished note"},
 	)
 	require.NoError(t, err)
-	secret, err := h.q.CreateSecret(
+	_, err = h.q.CreateSecret(
 		ctx,
 		dbgen.CreateSecretParams{AssetID: peer, AuthorID: h.tg.Players[preparerIdx].ID, Text: "hidden"},
 	)
@@ -202,8 +204,7 @@ func TestMakeDemandsRulings_StandIn_BreakYourselfBreaksThePreparersAsset(t *test
 	assert.True(t, torn.IsTorn)
 	visible, err := h.q.ListVisibleSecrets(ctx, dbgen.ListVisibleSecretsParams{AssetID: peer, PlayerID: winnerID})
 	require.NoError(t, err)
-	require.Len(t, visible, 1, "the winner learns the broken asset's secrets")
-	assert.Equal(t, secret.ID, visible[0].ID)
+	assert.Empty(t, visible, "the winner directed the break and learns nothing")
 }
 
 // Perform-steps is post-roll only, so the kickoff of a pending Chronicle stays the

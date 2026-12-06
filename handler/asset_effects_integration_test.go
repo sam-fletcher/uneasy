@@ -47,7 +47,7 @@ func TestBreakAsset_BlankAssetIsDestroyedOutright(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	destroyed, err := breakAsset(ctx, q, manager, &asset, nil, tg.Players[1].ID)
+	destroyed, err := breakAsset(ctx, q, manager, &asset, nil, ownBreak(tg.Players[1].ID))
 	require.NoError(t, err)
 	assert.True(t, destroyed, "breaking a blank asset always destroys it")
 
@@ -89,7 +89,7 @@ func TestBreakAsset_TearPathUnchanged(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	destroyed, err := breakAsset(ctx, q, manager, &asset, &first, tg.Players[1].ID)
+	destroyed, err := breakAsset(ctx, q, manager, &asset, &first, ownBreak(tg.Players[1].ID))
 	require.NoError(t, err)
 	assert.False(t, destroyed, "one note remains, so the asset survives")
 

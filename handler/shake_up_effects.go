@@ -258,7 +258,7 @@ func shakeUpBreakAsset(
 
 	// Canonical tear + destroy-if-last + secret-visibility grant to the breaker
 	// (or outright destruction when the target is blank).
-	destroyed, err := breakAsset(ctx, q, manager, &asset, m, spend.PlayerID)
+	destroyed, err := breakAsset(ctx, q, manager, &asset, m, ownBreak(spend.PlayerID))
 	if err != nil {
 		return fmt.Errorf("tear marginalia: %w", err)
 	}
