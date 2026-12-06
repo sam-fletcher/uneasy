@@ -21,6 +21,13 @@ func registerFor(challenge string, accountID int64) ceremony {
 	return ceremony{kind: ceremonyRegister, accountID: accountID, session: webauthn.SessionData{Challenge: challenge}}
 }
 
+// pending is how many ceremonies the store holds.
+func (s *ceremonyStore) pending() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.queue.Len()
+}
+
 func TestCeremonyStoreTakesOnce(t *testing.T) {
 	s := newCeremonyStore()
 	s.put(ceremonyFor("abc"))
