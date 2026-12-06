@@ -464,9 +464,14 @@ func TestSpreadRumors_Mar_CounterRumorRowIsAboutTheMainCharacterAndSourcedToItsA
 	// The preparer's main-character flag moves between preparation and now.
 	oldMC := h.mainCharacterID(prepIdx)
 	newMC := h.seedPeer(prepIdx, "the heir")
-	_, err := h.pool.Exec(ctx, `UPDATE assets SET is_main_character = (id = $2) WHERE owner_id = $1`,
-		h.tg.Players[prepIdx].ID, newMC)
-	require.NoError(t, err)
+	// Two statements, clear then set, as the product code moves the flag. One
+	// UPDATE that swaps it checks the one-main-character index row by row, so it
+	// fails whenever the new main character's row is visited before the old one's,
+	// and that depends on where Postgres put the rows (see truncateAll).
+	require.NoError(t, h.q.ClearMainCharacter(ctx, dbgen.ClearMainCharacterParams{
+		OwnerID: h.tg.Players[prepIdx].ID, GameID: h.tg.Game.ID,
+	}))
+	require.NoError(t, h.q.SetMainCharacter(ctx, dbgen.SetMainCharacterParams{ID: newMC, IsMainCharacter: true}))
 	require.NotEqual(t, oldMC, newMC)
 
 	code, body := h.post(
