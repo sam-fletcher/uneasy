@@ -200,3 +200,35 @@ func (q *Queries) RecordAssetNews(ctx context.Context, arg RecordAssetNewsParams
 	)
 	return err
 }
+
+const recordSecretLearned = `-- name: RecordSecretLearned :exec
+INSERT INTO asset_news (game_id, asset_id, kind, secret_id, for_player_id)
+SELECT a.game_id, s.asset_id, 'secret_learned', s.id, $1::BIGINT
+FROM secrets s
+JOIN assets a ON a.id = s.asset_id
+JOIN games g ON g.id = a.game_id
+WHERE s.id = $2::BIGINT
+  AND g.phase IN ('main_event', 'shake_up')
+  AND NOT EXISTS (
+    SELECT 1 FROM asset_news n
+    WHERE n.kind = 'secret_learned'
+      AND n.secret_id = s.id
+      AND n.for_player_id = $1::BIGINT
+  )
+`
+
+type RecordSecretLearnedParams struct {
+	PlayerID int64 `db:"player_id" json:"player_id"`
+	SecretID int64 `db:"secret_id" json:"secret_id"`
+}
+
+// One secret_learned row for one player, for a secret that is theirs by authorship
+// but that someone else wrote: Liaise's keep-secret typed by a Make Demands winner
+// standing in for the preparer's seat. The two grant queries (AddSecretVisibility,
+// GrantSecretVisibilityForAsset) skip the author, which here is the seat, so they
+// would record nothing. Same phase rule as RecordAssetNews. The NOT EXISTS makes a
+// repeat call add nothing, so a replayed write can't light a second line.
+func (q *Queries) RecordSecretLearned(ctx context.Context, arg RecordSecretLearnedParams) error {
+	_, err := q.db.Exec(ctx, recordSecretLearned, arg.PlayerID, arg.SecretID)
+	return err
+}
