@@ -7,7 +7,7 @@ and administering a live instance, see [OPERATIONS.md](OPERATIONS.md).
 
 ## First-time setup
 
-You need: **Go 1.27+**, **Node 24**, **Docker Desktop**, and **golangci-lint**.
+You need: **Go 1.27+**, **Node 24**, **Docker Desktop**, **golangci-lint**, and the repo linters (`make tools-install`).
 `frontend/.nvmrc` pins the Node major (`nvm use`, `fnm use` and similar read it);
 see [Frontend dependencies and Node](#frontend-dependencies-and-node).
 
@@ -17,6 +17,10 @@ see [Frontend dependencies and Node](#frontend-dependencies-and-node).
 # against whatever Go they happen to have, and a linter built against an
 # older Go panics outright on a newer stdlib.
 make lint-install
+
+# Install the pinned workflow, shell and Python linters (actionlint, zizmor,
+# shellcheck, ruff) that `make check-fast` runs. Same reasons, same directory.
+make tools-install
 
 # Install Air (Go hot-reload). Only needed to run the server outside
 # Docker — `docker compose up` installs Air inside the container.
@@ -110,7 +114,10 @@ make test-frontend-unit # Vitest unit tests for pure-TS lib/* modules
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
 make check-frontend     # svelte-check on the frontend
-make check-fast         # vet + unit + frontend (no DB needed)
+make check-fast         # vet + unit + frontend + workflow/shell/Python lint (no DB needed)
+make lint-repo          # just the actionlint, zizmor, shellcheck and ruff part of that
+make fix                # apply the repo linters' autofixes (ruff); `make vet` fixes Go
+make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make check              # everything, including integration and e2e
 ```

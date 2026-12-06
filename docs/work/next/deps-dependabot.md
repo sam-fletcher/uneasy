@@ -11,8 +11,11 @@ waited until this sweep. Add `.github/dependabot.yml`:
 - `gomod` in `/`, weekly, grouped.
 - `docker` (the Dockerfiles; check whether it reads `docker-compose.yml`),
   monthly.
-- `github-actions`, weekly, grouped. It keeps the SHA pins from
-  `next/deps-actions-and-small-linters.md` current.
+- `github-actions`, weekly, grouped. It keeps the workflows' `uses:` SHA pins
+  current (the actions-and-small-linters item pinned them). It does not touch
+  the Makefile's tool pins (actionlint, zizmor, shellcheck, ruff, govulncheck,
+  golangci-lint, deadcode): those stay manual, unless a custom regex manager
+  is added for them.
 
 Majors stay ungrouped, so each one arrives as its own PR. Turn this on after
 all three tracks: the `after:` line can name only one item, so also check
