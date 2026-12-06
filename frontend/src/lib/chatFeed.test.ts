@@ -21,6 +21,8 @@ import {
 	returnToNow,
 	resolveAnchor,
 	reportReadMarker,
+	replacePost,
+	rewindMarkerTo,
 	type ChatFeedContext,
 } from './chatFeed';
 
@@ -28,9 +30,10 @@ vi.mock('$lib/api', () => ({
 	listGamePosts: vi.fn(),
 	getPostAnchor: vi.fn(),
 	updateReadMarker: vi.fn(),
+	rewindReadMarker: vi.fn(),
 }));
 
-import { listGamePosts, getPostAnchor, updateReadMarker } from '$lib/api';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '$lib/api';
 
 function makePost(over: Partial<ChatPost> = {}): ChatPost {
 	return {
@@ -1115,5 +1118,60 @@ describe('reportReadMarker', () => {
 		const ctx = makeCtx({ posts: [makePost({ id: 42 })], lastReadPostID: 10 });
 		await reportReadMarker(ctx, 999);
 		expect(updateReadMarker).toHaveBeenCalledWith(1, 42);
+	});
+});
+
+
+describe('replacePost (an edited message)', () => {
+	it('replaces the post with its id and keeps its place', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 1 }), makePost({ id: 2, body: 'old' }), makePost({ id: 3 })] });
+		replacePost(ctx, makePost({ id: 2, body: 'new', edited_at: '2026-12-05T10:00:00Z' }));
+		expect(ctx.posts.map((p) => p.id)).toEqual([1, 2, 3]);
+		expect(ctx.posts[1].body).toBe('new');
+		expect(ctx.posts[1].edited_at).toBe('2026-12-05T10:00:00Z');
+	});
+
+	it('also works in a history window', () => {
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 2, body: 'old' })] });
+		replacePost(ctx, makePost({ id: 2, body: 'new' }));
+		expect(ctx.posts[0].body).toBe('new');
+	});
+
+	it('ignores a post this window does not hold: an edit is not an arrival', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 1 })] });
+		const before = ctx.posts;
+		replacePost(ctx, makePost({ id: 99 }));
+		expect(ctx.posts).toBe(before);
+	});
+});
+
+describe('rewindMarkerTo (Unread from here)', () => {
+	it('ASSIGNS the marker the route returns, going backwards, and moves the divider with it', async () => {
+		vi.mocked(rewindReadMarker).mockResolvedValue({ last_read_post_id: 29 });
+		const ctx = makeCtx({ posts: [makePost({ id: 30 })], lastReadPostID: 50, initialReadMarker: 10 });
+		await rewindMarkerTo(ctx, 30);
+		expect(rewindReadMarker).toHaveBeenCalledWith(1, 30);
+		expect(ctx.lastReadPostID).toBe(29);
+		expect(ctx.initialReadMarker).toBe(29);
+	});
+
+	it('leaves the divider alone when the message was already unread', async () => {
+		vi.mocked(rewindReadMarker).mockResolvedValue({ last_read_post_id: 50 });
+		const ctx = makeCtx({ lastReadPostID: 50, initialReadMarker: 10 });
+		await rewindMarkerTo(ctx, 70);
+		expect(ctx.lastReadPostID).toBe(50);
+		expect(ctx.initialReadMarker).toBe(10);
+	});
+
+	it('a read report already in flight cannot carry the marker forward again', async () => {
+		let release!: (v: { last_read_post_id: number }) => void;
+		vi.mocked(updateReadMarker).mockReturnValue(new Promise((r) => (release = r)));
+		vi.mocked(rewindReadMarker).mockResolvedValue({ last_read_post_id: 29 });
+		const ctx = makeCtx({ posts: [makePost({ id: 60 })], lastReadPostID: 50, initialReadMarker: 50 });
+		const report = reportReadMarker(ctx);
+		await rewindMarkerTo(ctx, 30);
+		release({ last_read_post_id: 60 });
+		await report;
+		expect(ctx.lastReadPostID).toBe(29);
 	});
 });

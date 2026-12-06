@@ -40,6 +40,41 @@ export function createPlayerPost(
 	});
 }
 
+/**
+ * PATCH /tables/{id}/posts/{postID}: edit your own latest chat message (owner,
+ * 2026-12-05, "Editing a chat message"). Only the words, and a peer post's voice,
+ * can change: the persona never does, so it is not a parameter. An omitted voice
+ * keeps the stored one. Throws with the server's words on a 404 ("no such message
+ * of yours") or a 409 ("you can only edit your latest message").
+ */
+export function editPlayerPost(
+	gameID: string | number,
+	postID: number,
+	body: string,
+	opts?: { voice?: 'says' | 'does' | null }
+): Promise<{ post: ChatPost }> {
+	const payload: Record<string, unknown> = { body };
+	if (opts?.voice) payload.voice = opts.voice;
+	return apiFetch(`/tables/${gameID}/posts/${postID}`, {
+		method: 'PATCH',
+		body: JSON.stringify(payload)
+	});
+}
+
+/** "Unread from here": POST /tables/{id}/read-marker/rewind sets the read marker
+ *  to just before `postID` when that is lower than it is now, and answers with the
+ *  stored marker either way. The ordinary PUT never goes back, so this is its own
+ *  route; the caller must ASSIGN the answer, not merge it with Math.max. */
+export function rewindReadMarker(
+	gameID: string | number,
+	postID: number
+): Promise<{ last_read_post_id: number }> {
+	return apiFetch(`/tables/${gameID}/read-marker/rewind`, {
+		method: 'POST',
+		body: JSON.stringify({ post_id: postID })
+	});
+}
+
 /** Monotonic, private read marker (Chat Overhaul Phase 1c). Returns the
  *  stored value, which may be higher than `lastReadPostID` if another
  *  device already advanced it further. */

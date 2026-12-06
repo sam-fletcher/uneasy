@@ -11,7 +11,7 @@ import type {
 	ScenePeerView, SceneSetupDraft, PreparePlanDraft, DiceRoll, DiceRollDie,
 	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload, ProjectedRankings,
 } from '$lib/api';
-import { appendLivePost, type ChatFeedContext } from '$lib/chatFeed';
+import { appendLivePost, replacePost, type ChatFeedContext } from '$lib/chatFeed';
 import type { TypingWho } from '$lib/tableHeader';
 import { acceptToneEcho, type ToneWrite } from '$lib/toneWrites';
 import { adoptProjected, type LatestWins } from '$lib/projectedRankings';
@@ -222,6 +222,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.ScenePostCreated: {
 			const post = msg.payload.post as ChatPost;
 			appendLivePost(ctx.chatFeed, post);
+			break;
+		}
+		case EventTypes.ScenePostEdited: {
+			// The same post, new words: replaced by id wherever the feed holds it.
+			replacePost(ctx.chatFeed, msg.payload.post as ChatPost);
 			break;
 		}
 		case EventTypes.SceneEntryCreated: {
