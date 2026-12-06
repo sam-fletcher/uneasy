@@ -174,6 +174,7 @@
 	let selectedPeerIDs = $state<Set<number>>(new Set());
 
 	function togglePeer(asset: Asset) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(selectedPeerIDs);
 		if (next.has(asset.id)) next.delete(asset.id);
 		else next.add(asset.id);

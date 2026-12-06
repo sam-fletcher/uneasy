@@ -64,6 +64,7 @@
 
 	// What the other opponents' payments already leverage, so two forms don't offer one asset.
 	function leverageElsewhere(id: number): Set<number> {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const out = new Set<number>();
 		for (const other of payAgainst) {
 			const s = selections[other];

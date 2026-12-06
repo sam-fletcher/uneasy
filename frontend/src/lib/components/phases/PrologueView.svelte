@@ -349,6 +349,7 @@
 
 	// ── Derived: claim lookup ────────────────────────────────────────────────
 	const claimMap = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<string, PrologueClaim>();
 		for (const c of claims) m.set(`${c.sheet_type}::${c.choice_name}`, c);
 		return m;
@@ -429,6 +430,7 @@
 	// player has never seen.)
 
 	async function toggleSheetPanel(type: PrologueSheetType, header: HTMLButtonElement) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(openSheets);
 		const opening = !next.has(type);
 		if (opening) next.add(type); else next.delete(type);

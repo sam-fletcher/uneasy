@@ -203,8 +203,10 @@
 	// dice are skipped entirely: interference already removed them, and they
 	// don't reserve a face for the distinct-count.
 	const duplicateDieIds = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const dups = new Set<number>();
 		if (stage !== 'resolved') return dups;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const seenFaces = new Set<number>();
 		for (const d of actorPool) {
 			if (d.is_cancelled || d.face == null) continue;
@@ -300,12 +302,14 @@
 	}
 	function toggleDraftAsset(asset: Asset) {
 		if (myReady || busy || copy) return;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(draftAssetIds);
 		next.has(asset.id) ? next.delete(asset.id) : next.add(asset.id);
 		draft.assetIds = next;
 	}
 	function toggleDraftBanked(b: BankedDie) {
 		if (myReady || busy || copy) return;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(draftBankedIds);
 		next.has(b.id) ? next.delete(b.id) : next.add(b.id);
 		draft.bankedIds = next;
