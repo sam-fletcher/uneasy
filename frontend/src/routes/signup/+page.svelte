@@ -8,6 +8,6 @@
 		const next = page.url.searchParams.get('next');
 		const params = new URLSearchParams({ mode: 'signup' });
 		if (next) params.set('next', next);
-		goto(`/?${params.toString()}`, { replaceState: true });
+		goto(`/?${params.toString()}`, { replace: true });
 	});
 </script>

@@ -6,6 +6,6 @@
 
 	onMount(() => {
 		const next = page.url.searchParams.get('next');
-		goto(`/${next ? `?next=${encodeURIComponent(next)}` : ''}`, { replaceState: true });
+		goto(`/${next ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
 	});
 </script>
