@@ -47,26 +47,13 @@ const bobTwoStakes = [
 	{ id: 201, plan_id: 7, player_id: 2, asset_id: 21, is_resolved: false, hidden_die: null },
 ] as never;
 
-// A tied final bout: alice (the preparer) put up one stake and so did bob. Both
-// dice were set aside and nobody won them, so the roll has no dice at all.
-const tiedBout = {
-	id: 1, plan_id: 7, bout_number: 1, declarer_id: 1, declarer_stake_id: 100, responder_id: 2,
-	responder_stake_id: 200, declaration: 'high', declarer_die: 4, responder_die: 4, winner_id: null,
-	is_match: true, created_at: '', resolved_at: 'x',
-};
-// The preparer won nothing; bob won the one bout that was decided.
-const bobWonBout = {
-	id: 2, plan_id: 7, bout_number: 1, declarer_id: 1, declarer_stake_id: 100, responder_id: 2,
-	responder_stake_id: 200, declaration: 'high', declarer_die: 2, responder_die: 6, winner_id: 2,
-	is_match: false, created_at: '', resolved_at: 'x',
-};
 const duelRes = {
 	duelType: 'arms', phase: 'roll', initiativeID: null, prepChampID: null, targChampID: null,
 	prepChampDeclared: true, targChampDeclared: true, currentBout: 1,
 } as never;
 
 function roll(opts: {
-	bouts: unknown[]; currentPlayerID: number; rollOutcome: 'make' | 'mar' | null;
+	currentPlayerID: number; rollOutcome: 'make' | 'mar' | null;
 	stakes?: unknown; result?: number; difficulty?: number; plans?: unknown[];
 	assets?: unknown; initialPicked?: number[]; raw?: boolean;
 }) {
@@ -86,12 +73,12 @@ function roll(opts: {
 
 describe('the final roll', () => {
 	it('draws nothing while the dice are out', () => {
-		expect(roll({ bouts: [tiedBout], currentPlayerID: 2, rollOutcome: null })).toBe('');
+		expect(roll({ currentPlayerID: 2, rollOutcome: null })).toBe('');
 	});
 
-	it('is the take and its pick, and says nothing the bouts line already says', () => {
+	it('is the take and its pick, with no dice counts or pool wording', () => {
 		// Bob (the opponent of a drawn duel's preparer) is asked to take the staked asset.
-		const text = roll({ bouts: [tiedBout], currentPlayerID: 2, rollOutcome: 'mar' });
+		const text = roll({ currentPlayerID: 2, rollOutcome: 'mar' });
 		expect(text).not.toContain('The take');
 		expect(text).not.toContain('The final roll');
 		expect(text).not.toContain('Accumulated dice from the bouts feed');
@@ -106,26 +93,20 @@ describe('the final roll', () => {
 		expect(text).not.toMatch(/form interference/);
 		expect(text).not.toMatch(/dice set aside|won by nobody|drop out/);
 		expect(text).not.toMatch(/none to count/);
+		expect(text).not.toMatch(/won no dice|won 2/);
 	});
 
 	it('says the same for a watcher, who has no button', () => {
-		const text = roll({ bouts: [tiedBout], currentPlayerID: 3, rollOutcome: 'mar' });
+		const text = roll({ currentPlayerID: 3, rollOutcome: 'mar' });
 		expect(text).toContain('bob may take 1 staked asset from alice, or spare them.');
 		expect(text).not.toMatch(/Take the|Spare/);
 		expect(text).not.toMatch(/actor pool|form interference|won by nobody|dice set aside/);
 	});
 
-	it('is the same when the preparer won no dice', () => {
-		const text = roll({ bouts: [bobWonBout], currentPlayerID: 2, rollOutcome: 'mar' });
-		expect(text).not.toContain('The take');
-		expect(text).toContain('bob may take 1 staked asset from alice, or spare them.');
-		expect(text).not.toMatch(/won no dice|won 2|actor pool|form interference/);
-	});
-
 	it('a make says the winner takes staked assets, with no "stake" noun', () => {
 		// Alice wins the make and bob's two staked assets are both within the take: settled, no pick.
 		const text = roll({
-			bouts: [tiedBout], currentPlayerID: 1, rollOutcome: 'make', stakes: bobTwoStakes, result: 2, difficulty: 2,
+			currentPlayerID: 1, rollOutcome: 'make', stakes: bobTwoStakes, result: 2, difficulty: 2,
 		});
 		expect(text).toContain('alice takes 2 staked assets from bob.');
 		expect(text).toContain('Nothing to choose');
@@ -137,7 +118,7 @@ describe('the final roll', () => {
 // lets bob take 1 (the difficulty) of her 3, or spare her.
 describe('the take as a list', () => {
 	const marPick = (who: number) => roll({
-		bouts: [bobWonBout], currentPlayerID: who, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
+		currentPlayerID: who, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
 	});
 
 	it('a mar lists every staked asset at once, with "Spare alice" as the main button', () => {
@@ -164,7 +145,7 @@ describe('the take as a list', () => {
 
 	it('a make has no spare: the button waits for the full count', () => {
 		const text = roll({
-			bouts: [tiedBout], currentPlayerID: 1, rollOutcome: 'make',
+			currentPlayerID: 1, rollOutcome: 'make',
 			stakes: [...(bobTwoStakes as never as unknown[]), { id: 202, plan_id: 7, player_id: 2, asset_id: 22, is_resolved: false, hidden_die: null }],
 			result: 2, difficulty: 2,
 		});
@@ -190,7 +171,7 @@ describe('the take as a list', () => {
 	// Ticks: the wiring from the pick to the button, on a make of 2 out of bob's 3 staked assets.
 	describe('with cards ticked', () => {
 		const makePick = (initialPicked: number[], extra: Record<string, unknown> = {}) => roll({
-			bouts: [tiedBout], currentPlayerID: 1, rollOutcome: 'make', result: 2, difficulty: 2,
+			currentPlayerID: 1, rollOutcome: 'make', result: 2, difficulty: 2,
 			stakes: [
 				{ id: 100, plan_id: 7, player_id: 1, asset_id: 10, is_resolved: false, hidden_die: null },
 				{ id: 200, plan_id: 7, player_id: 2, asset_id: 20, is_resolved: false, hidden_die: null },
@@ -215,7 +196,7 @@ describe('the take as a list', () => {
 
 		it('a mar with one ticked takes it instead of sparing', () => {
 			const text = roll({
-				bouts: [bobWonBout], currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
+				currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
 				initialPicked: [11],
 			});
 			expect(text).toContain('Take 1 staked asset');
@@ -228,7 +209,7 @@ describe('the take as a list', () => {
 			// card that no longer exists (the server answers 422 and the pick could not be undone).
 			const destroyed = (assets as never as { id: number }[]).map(a => a.id === 11 ? { ...a, is_destroyed: true } : a);
 			const text = roll({
-				bouts: [bobWonBout], currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
+				currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
 				initialPicked: [11], assets: destroyed,
 			});
 			expect(text).not.toContain('Alice Peer 2');
