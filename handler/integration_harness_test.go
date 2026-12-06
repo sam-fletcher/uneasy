@@ -78,11 +78,32 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 	return harnessPool
 }
 
-// truncateAll wipes every user table in the public schema between tests.
+// truncateAll wipes every user table in the public schema between tests and
+// puts every sequence back to 1, so the next test starts on an empty database.
 // Enumerating information_schema avoids drift when migrations add, rename,
-// or drop tables — TRUNCATE ... CASCADE handles FK ordering automatically
-// and RESTART IDENTITY keeps generated IDs predictable for debug output.
-// schema_migrations is preserved so we don't re-run migrations each test.
+// or drop tables. schema_migrations is preserved so we don't re-run
+// migrations each test.
+//
+// It DELETEs rather than TRUNCATEs. TRUNCATE ... CASCADE on our ~60 tables
+// swaps in a fresh file for every table, index and TOAST relation and syncs
+// them at commit: 130-270 ms a test on the dev container, against 3 ms for
+// the DELETEs, and it was most of the handler package's six to nine minutes
+// (1,200 tests, one reset each). Measurements: docs/work/notes/
+// nifty-bassi-d8983a.md. Deleting a table's rows in an arbitrary
+// order would trip the foreign keys, so the transaction runs with
+// session_replication_role = replica, which skips FK enforcement (and every
+// trigger) for the whole database being emptied anyway; setval(…, 1, false)
+// is what RESTART IDENTITY did. The role must be a superuser to set that
+// parameter, and the test fails with a message saying so if it is not.
+//
+// DELETE no longer gives the physical row order TRUNCATE did: a freshly
+// truncated table hands rows back in insertion order, while a deleted row's
+// space is reused, so a scan can come back in any order. Tests must not rely
+// on it: give ties an explicit ORDER BY or row_order (createPlanOnRow), and
+// move a unique flag in two statements, not one UPDATE that swaps it.
+//
+// DELETE does not take TRUNCATE's table-wide locks, so a goroutine left over
+// from the previous test could still write during the reset. None does today.
 func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
@@ -103,24 +124,24 @@ func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 		require.NoError(t, err)
 		tables = append(tables, `"`+name+`"`)
 	}
+	require.NoError(t, rows.Err())
 	if len(tables) == 0 {
 		return
 	}
 
-	stmt := "TRUNCATE " + joinComma(tables) + " RESTART IDENTITY CASCADE"
-	_, err = pool.Exec(ctx, stmt)
-	require.NoError(t, err)
-}
-
-func joinComma(ss []string) string {
 	var sb strings.Builder
-	for i, s := range ss {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		sb.WriteString(s)
+	sb.WriteString("BEGIN; SET LOCAL session_replication_role = replica;")
+	for _, tbl := range tables {
+		sb.WriteString("DELETE FROM " + tbl + ";")
 	}
-	return sb.String()
+	sb.WriteString(`SELECT setval(c.oid, 1, false) FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relkind = 'S' AND n.nspname = 'public'; COMMIT;`)
+	// Multiple statements: pgx sends them with the simple protocol when
+	// there are no arguments.
+	_, err = pool.Exec(ctx, sb.String())
+	require.NoErrorf(t, err, "resetting the test database: the integration database needs a "+
+		"superuser role (session_replication_role is superuser-only); the dev and CI roles are")
 }
 
 // testGame is the return shape of newTestGame. All IDs are fresh — callers
@@ -210,13 +231,20 @@ func createPlanOnRow(
 	row int16,
 ) dbgen.Plan {
 	t.Helper()
+	// Each plan goes after the ones already on the row, as preparing one does,
+	// so a row never holds two plans with the same row_order. A tie is sorted
+	// by whichever row the table happens to return first, which follows where
+	// Postgres put it: insertion order on a freshly truncated table, but not
+	// once a deleted row's space is reused (see truncateAll).
+	onRow, err := q.ListPlansByRow(context.Background(), dbgen.ListPlansByRowParams{GameID: game.ID, RowNumber: &row})
+	require.NoError(t, err)
 	p, err := q.CreatePlan(context.Background(), dbgen.CreatePlanParams{
 		GameID:        game.ID,
 		PlanType:      planType,
 		Category:      category,
 		PreparerID:    preparer.ID,
 		RowNumber:     &row,
-		RowOrder:      0,
+		RowOrder:      int16(len(onRow)),
 		PreparedAtRow: game.CurrentRow,
 	})
 	require.NoError(t, err)

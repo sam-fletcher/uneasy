@@ -97,8 +97,11 @@ The suite is split into two layers:
 
 - **Unit tests** — no DB, no env. Just `make test` (or `go test ./...`).
 - **Integration tests** — guarded by the `integration` build tag. They talk
-  to a real Postgres and TRUNCATE all user tables between cases, so they
-  must point at a dedicated test database — never a dev or prod one.
+  to a real Postgres and wipe all user tables between cases (DELETE with
+  foreign keys switched off, then every sequence back to 1: `truncateAll` in
+  `handler/integration_harness_test.go`; a TRUNCATE of the ~60 tables cost
+  130–270 ms a test), so they must point at a dedicated test database —
+  never a dev or prod one.
   A mutating request sent through one of the harnesses (`serveGuarded` in
   `handler/log_coverage_board_integration_test.go`) is also checked: if it
   changes the board (assets, marginalia, ranks, laws, rumors, secrets) and
