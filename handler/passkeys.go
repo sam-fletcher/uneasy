@@ -266,13 +266,6 @@ func (s *ceremonyStore) take(challenge string) (ceremony, bool) {
 	return c, true
 }
 
-// pending is how many ceremonies the store holds.
-func (s *ceremonyStore) pending() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.queue.Len()
-}
-
 // passkeyTakenMsg answers a device that offers a passkey already saved to an
 // account. Device exclusion lists make it rare; the unique index makes it
 // harmless.
