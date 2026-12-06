@@ -650,6 +650,9 @@ func clStandInAdvancer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) 
 
 // liaisePhaseLabel names a phase in the rulebook's own words for the log.
 func liaisePhaseLabel(p LiaisePhase) string {
+	// Its only caller passes an advance target, and advancing never lands on the
+	// terminal phases, so they fall through to default.
+	//nolint:exhaustive // terminal phases are never an advance target
 	switch p {
 	case LiaiseSecretsWeKeep:
 		return "Secrets We Keep"

@@ -119,7 +119,7 @@ test-integration-run:
 # with it. `go install` has the same failure mode for the same reason — it
 # compiles against whatever Go is local. The published binaries are built
 # against the current Go, so pinning the version here pins the behaviour.
-GOLANGCI_VERSION ?= v2.13.1
+GOLANGCI_VERSION ?= v2.15.0
 
 # Always invoked by absolute path, never through PATH. `go env GOPATH`/bin is
 # where the install script puts it, but that directory is not on PATH by
