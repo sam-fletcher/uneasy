@@ -54,7 +54,19 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 
-	let { plan, plans, duelRes, players, assets, currentPlayerID, stakes, activeRoll, rollOutcome, initialPicked = [], onPlansChanged }: {
+	let {
+		plan,
+		plans,
+		duelRes,
+		players,
+		assets,
+		currentPlayerID,
+		stakes,
+		activeRoll,
+		rollOutcome,
+		initialPicked = [],
+		onPlansChanged,
+	}: {
 		plan: Plan;
 		/** Every plan at the table, for the Make Demands stand-in and keeper. */
 		plans: Plan[];
@@ -80,25 +92,22 @@
 	// stand-in and keeper stand in for the preparer one-to-one, never for the target.
 	const actors = $derived(planActors(plan, plans));
 	const winnerID = $derived(
-		rollOutcome == null ? null
-			: rollOutcome === 'make' ? actors.recipientID : plan.target_player_id,
+		rollOutcome == null ? null : rollOutcome === 'make' ? actors.recipientID : plan.target_player_id,
 	);
 	const claimantID = $derived(
-		rollOutcome == null ? null
-			: rollOutcome === 'make' ? actors.deciderID : plan.target_player_id,
+		rollOutcome == null ? null : rollOutcome === 'make' ? actors.deciderID : plan.target_player_id,
 	);
 	const loserID = $derived(
-		rollOutcome == null ? null
-			: rollOutcome === 'make' ? plan.target_player_id : plan.preparer_id,
+		rollOutcome == null ? null : rollOutcome === 'make' ? plan.target_player_id : plan.preparer_id,
 	);
 	const amClaimant = $derived(claimantID != null && currentPlayerID === claimantID);
-	const loserStakes = $derived(stakes.filter(s => s.player_id === loserID));
+	const loserStakes = $derived(stakes.filter((s) => s.player_id === loserID));
 	// The take operates on the loser's staked Asset records; CardPicker wants
 	// Asset objects, so resolve each stake's asset (dropping any that have since
 	// been destroyed: a destroyed asset can't be taken).
 	const loserStakeAssets = $derived(
 		loserStakes
-			.map(s => assets.find(a => a.id === s.asset_id))
+			.map((s) => assets.find((a) => a.id === s.asset_id))
 			.filter((a): a is Asset => a != null && !a.is_destroyed),
 	);
 	const effectiveTake = $derived(Math.min(takeCount, loserStakeAssets.length));
@@ -124,24 +133,25 @@
 	// Only what is still on the table counts: a ticked staked asset that has left the
 	// list (destroyed) must neither count towards the button nor be sent (the server
 	// would answer 422). Nothing in play destroys one while a take waits (see pduelClaimable).
-	const liveSelection = $derived(
-		takeSelectionIDs.filter(id => loserStakeAssets.some(a => a.id === id)),
-	);
+	const liveSelection = $derived(takeSelectionIDs.filter((id) => loserStakeAssets.some((a) => a.id === id)));
 	const button = $derived(takeButton(rollOutcome ?? 'make', liveSelection.length, effectiveTake));
 
 	async function submit(choices: string[]) {
 		if (takeBusy) return;
-		takeBusy = true; takeError = '';
+		takeBusy = true;
+		takeError = '';
 		try {
 			await makeChoice(plan.id, rollOutcome!, choices);
 			takeSelectionIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			takeError = e instanceof Error ? e.message : 'Could not apply duel result.';
-		} finally { takeBusy = false; }
+		} finally {
+			takeBusy = false;
+		}
 	}
 
-	const submitMain = () => button.kind === 'spare' ? submit(['spare']) : submit(liveSelection.map(String));
+	const submitMain = () => (button.kind === 'spare' ? submit(['spare']) : submit(liveSelection.map(String)));
 </script>
 
 <!-- While the dice are out the roll is the open step and carries its own heading, so
@@ -149,7 +159,7 @@
      finished line above already states the dice (BoutsLine), so there is no heading
      for the roll itself and no sentence about the dice feeding it. -->
 {#if rollOutcome != null && !choicesApplied}
-<div class="choices-section">
+	<div class="choices-section">
 		<p class="choices-note">
 			{#if marMayBeSpared}
 				<PlayerName {players} id={winnerID} /> may take {effectiveTake}
@@ -164,9 +174,7 @@
 		</p>
 		{#if !needsDecision}
 			<p class="choices-note muted">
-				{effectiveTake === 0
-					? 'Nothing to take — settling the duel.'
-					: 'Nothing to choose — settling the duel.'}
+				{effectiveTake === 0 ? 'Nothing to take — settling the duel.' : 'Nothing to choose — settling the duel.'}
 			</p>
 		{:else if amClaimant}
 			<!-- The whole pile at once; the count is the cap, and the one button follows
@@ -183,9 +191,7 @@
 			/>
 			{#if takeError}<ErrorText message={takeError} variant="panel" />{/if}
 			<div class="step-actions">
-				<button class="action-btn primary"
-					onclick={submitMain}
-					disabled={takeBusy || button.disabled}>
+				<button class="action-btn primary" onclick={submitMain} disabled={takeBusy || button.disabled}>
 					{#if takeBusy}…
 					{:else if button.kind === 'spare'}Spare <PlayerName {players} id={loserID} />
 					{:else if button.kind === 'more'}Pick {button.need} more

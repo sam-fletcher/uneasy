@@ -97,12 +97,7 @@
 	} from '#lib/prologue/choosing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import { reseedOrdering, type OrderingDraft } from '#lib/prologue/ordering.js';
-	import {
-		applyCards,
-		applyClaim,
-		isApplicableClaim,
-		type PrologueClaimOutcome,
-	} from '#lib/prologue/claimApply.js';
+	import { applyCards, applyClaim, isApplicableClaim, type PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
 	import CrownGlyph from '../CrownGlyph.svelte';
@@ -197,8 +192,12 @@
 	onMount(reload);
 
 	// ── WebSocket-driven refresh ─────────────────────────────────────────────
-	function onClaimEvent() { void reload(); /* catches its own errors */ }
-	function onStepChanged() { void reload(); /* catches its own errors */ }
+	function onClaimEvent() {
+		void reload(); /* catches its own errors */
+	}
+	function onStepChanged() {
+		void reload(); /* catches its own errors */
+	}
 
 	/**
 	 * A claim, applied in place instead of refetched — for every client.
@@ -248,11 +247,7 @@
 	 * haven't seen degrades to the old behaviour instead of silently dropping
 	 * a commitment out of the projection.
 	 */
-	function heartsFrom(
-		playerID: number,
-		track: PrologueTrack,
-		cardIDs: number[]
-	): CommittedHeart[] | null {
+	function heartsFrom(playerID: number, track: PrologueTrack, cardIDs: number[]): CommittedHeart[] | null {
 		const out: CommittedHeart[] = [];
 		for (const id of cardIDs) {
 			const c = cards.find((x) => x.id === id);
@@ -271,17 +266,10 @@
 	/** Replace one player's committed set for one track. The server's payload
 	 *  is a full replacement for exactly that slice, so this is a whole-slice
 	 *  swap rather than a merge — no duplicate-row risk. */
-	function applyCommitted(
-		playerID: number,
-		track: PrologueTrack,
-		cardIDs: number[]
-	): boolean {
+	function applyCommitted(playerID: number, track: PrologueTrack, cardIDs: number[]): boolean {
 		const rows = heartsFrom(playerID, track, cardIDs);
 		if (!rows) return false;
-		committed = [
-			...committed.filter((h) => !(h.player_id === playerID && h.track === track)),
-			...rows,
-		];
+		committed = [...committed.filter((h) => !(h.player_id === playerID && h.track === track)), ...rows];
 		return true;
 	}
 
@@ -309,14 +297,12 @@
 	 * connected client, not just the one who tapped.
 	 */
 	function onCommittedHeartsChanged(e: Event) {
-		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[] }>)
-			.detail;
+		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[] }>).detail;
 		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) void reload(); // catches its own errors
 	}
 
 	function onDoneChanged(e: Event) {
-		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; done: boolean }>)
-			.detail;
+		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; done: boolean }>).detail;
 		if (!d) {
 			void reload(); // catches its own errors
 			return;
@@ -365,9 +351,7 @@
 	// computeCrowns, used once play begins) still gates on throne_established,
 	// as documented there. The General is deliberately never marked here —
 	// narratively it is not in the official line of succession.
-	const PROLOGUE_HEIR_TITLES = new Set([
-		'true_heir', 'favored_heir', 'claimant', 'consort',
-	]);
+	const PROLOGUE_HEIR_TITLES = new Set(['true_heir', 'favored_heir', 'claimant', 'consort']);
 	function prologueCrown(id: string | undefined): CrownMark | null {
 		if (id === 'monarch') return { role: 'monarch' };
 		if (id && PROLOGUE_HEIR_TITLES.has(id)) return { role: 'successor' };
@@ -384,17 +368,15 @@
 	// mark (assetRisk.ts), so the row gives that mark a destination rather than
 	// restating it.
 	const myAtRiskCount = $derived(
-		currentPlayerID == null
-			? 0
-			: assets.filter((a) => a.owner_id === currentPlayerID && isNeedlesslyAtRisk(a)).length
+		currentPlayerID == null ? 0 : assets.filter((a) => a.owner_id === currentPlayerID && isNeedlesslyAtRisk(a)).length,
 	);
 	function playerName(id: number | null): string {
 		if (id == null) return 'Dummy';
-		return players.find(p => p.id === id)?.display_name ?? '?';
+		return players.find((p) => p.id === id)?.display_name ?? '?';
 	}
 
 	// ── My hand ──────────────────────────────────────────────────────────────
-	const myCards = $derived(cards.filter(c => c.player_id === currentPlayerID));
+	const myCards = $derived(cards.filter((c) => c.player_id === currentPlayerID));
 
 	// (No suitColor any more: suits have left the game UI entirely — Round 2
 	// decision 1 for the choosing view, and the owner's Session 3 ruling on the
@@ -433,7 +415,8 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(openSheets);
 		const opening = !next.has(type);
-		if (opening) next.add(type); else next.delete(type);
+		if (opening) next.add(type);
+		else next.delete(type);
 		openSheets = next;
 		if (opening) {
 			// Wait for the panel body to render before scrolling, so a tall
@@ -612,9 +595,7 @@
 	const myCommittedOnTrack = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return [] as number[];
-		return committed
-			.filter((h) => h.player_id === currentPlayerID && h.track === t)
-			.map((h) => h.card_id);
+		return committed.filter((h) => h.player_id === currentPlayerID && h.track === t).map((h) => h.card_id);
 	});
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
@@ -635,9 +616,7 @@
 	const myDoneOnTrack = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return false;
-		return doneFlags.some(
-			(d) => d.player_id === currentPlayerID && d.track === t && d.done
-		);
+		return doneFlags.some((d) => d.player_id === currentPlayerID && d.track === t && d.done);
 	});
 
 	/** ANY cards the viewer could still put on the live track — held, and not
@@ -648,13 +627,7 @@
 	const myPlaceableCount = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return 0;
-		return placeableHeartCount(
-			currentPlayerID,
-			t as PrologueTrack,
-			game.prologue_ranking_step ?? '',
-			cards,
-			committed
-		);
+		return placeableHeartCount(currentPlayerID, t as PrologueTrack, game.prologue_ranking_step ?? '', cards, committed);
 	});
 
 	/**
@@ -689,7 +662,7 @@
 			.filter(
 				(p) =>
 					placeableHeartCount(p.id, t as PrologueTrack, step, cards, committed) === 0 &&
-					!doneFlags.some((d) => d.player_id === p.id && d.track === t && d.done)
+					!doneFlags.some((d) => d.player_id === p.id && d.track === t && d.done),
 			)
 			.map<TrackDone>((p) => ({ player_id: p.id, track: t as PrologueTrack, done: true }));
 		return auto.length === 0 ? doneFlags : [...doneFlags, ...auto];
@@ -706,11 +679,7 @@
 	const myActiveSlot = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return null;
-		return (
-			computeFinalSlots(t as PrologueTrack, allPlayerIDs, cards, committed).get(
-				currentPlayerID
-			) ?? null
-		);
+		return computeFinalSlots(t as PrologueTrack, allPlayerIDs, cards, committed).get(currentPlayerID) ?? null;
 	});
 
 	/** Plain `let`, not `$state`: the effect below writes it, and a reactive
@@ -722,9 +691,7 @@
 	 *  directly above the hand, and yanking the page on another player's action
 	 *  would be hostile. jumpPulse.css no-ops under `prefers-reduced-motion`. */
 	function pulseTrackRow(track: RankingCategory, playerID: number) {
-		const el = viewEl?.querySelector<HTMLElement>(
-			`[data-track-row="${track}:${playerID}"]`
-		);
+		const el = viewEl?.querySelector<HTMLElement>(`[data-track-row="${track}:${playerID}"]`);
 		if (!el) return;
 		// Removed then re-applied after a forced reflow, so two moves in quick
 		// succession restart the animation instead of the second being ignored.
@@ -816,13 +783,9 @@
 		actionError = '';
 
 		committed = retract
-			? committed.filter(
-					(h) => !(h.card_id === cardID && h.player_id === currentPlayerID)
-				)
+			? committed.filter((h) => !(h.card_id === cardID && h.player_id === currentPlayerID))
 			: [
-					...committed.filter(
-						(h) => !(h.card_id === cardID && h.player_id === currentPlayerID)
-					),
+					...committed.filter((h) => !(h.card_id === cardID && h.player_id === currentPlayerID)),
 					{
 						player_id: currentPlayerID,
 						track,
@@ -878,8 +841,8 @@
 	const setAsidePlayers = $derived.by(() => {
 		const t = currentTrack;
 		if (!t) return [];
-		const ranked = new Set(rankings.filter(r => r.category === t && r.player_id != null).map(r => r.player_id));
-		return players.filter(p => !ranked.has(p.id)).map(p => p.id);
+		const ranked = new Set(rankings.filter((r) => r.category === t && r.player_id != null).map((r) => r.player_id));
+		return players.filter((p) => !ranked.has(p.id)).map((p) => p.id);
 	});
 
 	// The player at the top of the current track: the highest-status *real*
@@ -915,10 +878,14 @@
 		const taken = new Set(rankings.filter((r) => r.category === t).map((r) => r.rank));
 		const dummies = (() => {
 			switch (players.length) {
-				case 4: return new Set([3]);
-				case 3: return new Set([1, 5]);
-				case 2: return new Set([1, 3, 5]);
-				default: return new Set<number>();
+				case 4:
+					return new Set([3]);
+				case 3:
+					return new Set([1, 5]);
+				case 2:
+					return new Set([1, 3, 5]);
+				default:
+					return new Set<number>();
 			}
 		})();
 		const out: number[] = [];
@@ -978,12 +945,10 @@
 			// left to place is not being waited on — the server won't wait for
 			// their tap either.
 			const notDone = players
-				.filter(p => !effectiveDoneFlags.some(d => d.player_id === p.id && d.track === t && d.done))
-				.map<Waitee>(p => ({ kind: 'player', playerID: p.id }));
+				.filter((p) => !effectiveDoneFlags.some((d) => d.player_id === p.id && d.track === t && d.done))
+				.map<Waitee>((p) => ({ kind: 'player', playerID: p.id }));
 			if (notDone.length === 0) return { waitees: [] };
-			const waitees: Waitee[] = notDone.length === players.length
-				? [{ kind: 'everyone' }]
-				: notDone;
+			const waitees: Waitee[] = notDone.length === players.length ? [{ kind: 'everyone' }] : notDone;
 			// The verb and the track, each track in turn. (The stage is the title
 			// bar's: "Prologue · Power ranking".)
 			return {
@@ -1003,12 +968,15 @@
 		// closing
 		const notReadyIDs = notReadyPlayerIDs(players, closingReady);
 		if (notReadyIDs.length === 0) return { waitees: [] };
-		const waitees: Waitee[] = notReadyIDs.length === players.length
-			? [{ kind: 'everyone' }]
-			: notReadyIDs.map<Waitee>(id => ({ kind: 'player', playerID: id }));
+		const waitees: Waitee[] =
+			notReadyIDs.length === players.length
+				? [{ kind: 'everyone' }]
+				: notReadyIDs.map<Waitee>((id) => ({ kind: 'player', playerID: id }));
 		return { waitees, stepLabel: 'get ready for the Main Event' };
 	});
-	$effect(() => { waitingOn = prologueWaitingOn; });
+	$effect(() => {
+		waitingOn = prologueWaitingOn;
+	});
 </script>
 
 <!-- One slot per card (TileSlot). A claimed tile's slots go neutral: both the take
@@ -1035,7 +1003,6 @@
 
 	{#if loading}
 		<p class="muted-text">Loading prologue…</p>
-
 	{:else if mode === 'choosing'}
 		<!-- Ordered by the decision (a choice of tile): the status (how many tiles
 		     are claimed, how many choices you hold), then what you need in order to
@@ -1126,11 +1093,17 @@
 							<span class="sheet-desc">{SHEET_DESCRIPTIONS[sheet.type]}</span>
 						</button>
 						{#if isOpen}
-							{@const expandedIndex = sheet.choices.findIndex(c => `${sheet.type}::${c.name}` === expandedBox)}
-							{@const rowEnd = expandedIndex === -1
-								? -1
-								: Math.min(Math.floor(expandedIndex / tileCols) * tileCols + tileCols - 1, sheet.choices.length - 1)}
-							<div class="sheet-body disclosure-body" id={`sheet-body-${sheet.type}`} role="region" aria-label={sheet.display_name}>
+							{@const expandedIndex = sheet.choices.findIndex((c) => `${sheet.type}::${c.name}` === expandedBox)}
+							{@const rowEnd =
+								expandedIndex === -1
+									? -1
+									: Math.min(Math.floor(expandedIndex / tileCols) * tileCols + tileCols - 1, sheet.choices.length - 1)}
+							<div
+								class="sheet-body disclosure-body"
+								id={`sheet-body-${sheet.type}`}
+								role="region"
+								aria-label={sheet.display_name}
+							>
 								<div class="tile-grid">
 									{#each sheet.choices as choice, i (choice.name)}
 										{@const existingClaim = claimMap.get(`${sheet.type}::${choice.name}`)}
@@ -1147,7 +1120,9 @@
 											class:expanded={isExpanded}
 											aria-expanded={isExpanded}
 											aria-controls={isExpanded ? `${tileID}-detail` : undefined}
-											aria-label={existingClaim ? `${choice.name}, claimed by ${playerName(existingClaim.player_id)}` : undefined}
+											aria-label={existingClaim
+												? `${choice.name}, claimed by ${playerName(existingClaim.player_id)}`
+												: undefined}
 											onclick={() => toggleExpand(boxKey)}
 										>
 											<span class="choice-name">
@@ -1168,7 +1143,9 @@
 												     *reason* the tile can't be picked, which is wrong: it
 												     can't be picked because it's taken. The claimer's shape
 												     and name say who, so the tile needs no left-edge colour. -->
-												<span class="choice-note">Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} /></span>
+												<span class="choice-note">
+													Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} />
+												</span>
 											{:else if ownedHere === 2}
 												<!-- Both cards are no-ops for this viewer, so the tile grants
 												     them the sheet asset and nothing else. Worth saying in
@@ -1212,10 +1189,18 @@
 																	     that will never happen. -->
 																	{#if preview.assetName}
 																		<AssetName name={preview.assetName} /> — now held by
-																		{#if preview.ownerID === currentPlayerID}you{:else}<PlayerName {players} id={preview.ownerID} name={preview.ownerID == null ? 'Dummy' : undefined} />{/if}
+																		{#if preview.ownerID === currentPlayerID}you{:else}<PlayerName
+																				{players}
+																				id={preview.ownerID}
+																				name={preview.ownerID == null ? 'Dummy' : undefined}
+																			/>{/if}
 																	{:else}
 																		Now held by
-																		{#if preview.ownerID === currentPlayerID}you{:else}<PlayerName {players} id={preview.ownerID} name={preview.ownerID == null ? 'Dummy' : undefined} />{/if}
+																		{#if preview.ownerID === currentPlayerID}you{:else}<PlayerName
+																				{players}
+																				id={preview.ownerID}
+																				name={preview.ownerID == null ? 'Dummy' : undefined}
+																			/>{/if}
 																	{/if}
 																{:else if preview.ownerID === currentPlayerID}
 																	<!-- Card pairs repeat across tiles, so a card you already
@@ -1274,7 +1259,6 @@
 				{/each}
 			</div>
 		</div>
-
 	{:else if mode === 'declare'}
 		{#if currentTrack}
 			<!-- The board, then what you need in order to spend (the rules, shut), then
@@ -1304,7 +1288,7 @@
 				<!-- Hand, then the button that ends your turn with it: one group. -->
 				<div class="declare-stack">
 					<HandStrip
-						myCards={myCards}
+						{myCards}
 						{committed}
 						activeTrack={currentTrack as PrologueTrack}
 						brightSet={brightForViewer}
@@ -1343,7 +1327,6 @@
 				</div>
 			</div>
 		{/if}
-
 	{:else if mode === 'place'}
 		{#if currentTrack}
 			<div class="step-stack">
@@ -1373,7 +1356,7 @@
 					<SetAsidePlacer
 						{players}
 						{setAsideOrdering}
-						topTrackPlayerID={topTrackPlayerID}
+						{topTrackPlayerID}
 						trackName={labelForTrack(currentTrack as PrologueTrack)}
 						isMyTurn={isMyTurnForSetAsides}
 						busy={placing}
@@ -1386,7 +1369,6 @@
 				{/if}
 			</div>
 		{/if}
-
 	{:else if mode === 'closing'}
 		<ClosingStage
 			{gameID}
@@ -1408,9 +1390,7 @@
 			{onOpenLaws}
 			{onOpenRumors}
 		/>
-
 	{/if}
-
 </div>
 
 {#if activeClaim}
@@ -1418,11 +1398,11 @@
 		{gameID}
 		sheet={activeClaim.sheet}
 		choice={activeClaim.choice}
-		cards={cards}
-		assets={assets}
-		players={players}
+		{cards}
+		{assets}
+		{players}
 		{currentPlayerID}
-		onClose={() => activeClaim = null}
+		onClose={() => (activeClaim = null)}
 		onSubmitted={onClaimSubmitted}
 	/>
 {/if}
@@ -1451,7 +1431,9 @@
 		min-width: 0;
 	}
 	/* The status line sits close to the first list. */
-	.choosing-stack > :global(.choice-status) { margin-bottom: calc(-1 * var(--space-2)); }
+	.choosing-stack > :global(.choice-status) {
+		margin-bottom: calc(-1 * var(--space-2));
+	}
 
 	/* A run of tappable rows (the marginalia nudge, the rules, your standing): each
 	   draws its own line, so the list needs no frame. */
@@ -1506,7 +1488,9 @@
 		gap: var(--space-1);
 		color: var(--color-text-secondary);
 	}
-	.track-sep { color: var(--color-text-secondary); }
+	.track-sep {
+		color: var(--color-text-secondary);
+	}
 	/* The choices you have spent on this category: the pips that have moved down
 	   out of the status line. */
 	.sheet-pips {
@@ -1531,7 +1515,9 @@
 	   (≥ 420: the largest phones and capped desktop columns). Mirrored by
 	   `tileCols` in the script — keep the two in sync. */
 	@container column (min-width: 420px) {
-		.tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.tile-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 
 	.choice-btn {
@@ -1552,7 +1538,9 @@
 
 	/* A claimed tile's name goes faint and says who has it: the claimer's shape and
 	   name are in the note, so the tile needs no dimming and no edge bar. */
-	.choice-btn.claimed .choice-name { color: var(--color-text-faint); }
+	.choice-btn.claimed .choice-name {
+		color: var(--color-text-faint);
+	}
 
 	/* The tile you opened: the selected state, a 2px bright-gold border and no
 	   fill. (Drawn as the 1px border plus a 1px inset ring, so the tile doesn't
@@ -1576,7 +1564,11 @@
 	}
 	/* Side by side even in the narrowest case; `wrap` is the safety net, not the
 	   plan. */
-	.choice-cards { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+	.choice-cards {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+	}
 	.choice-note {
 		display: inline-flex;
 		align-items: center;
@@ -1623,8 +1615,12 @@
 		padding: var(--space-1) 0;
 		color: var(--color-text-secondary);
 	}
-	.detail-card-row.take .detail-card-text { color: var(--color-highlight); } /* copy-keeps: status */
-	.detail-card-row.inert { opacity: 0.5; }
+	.detail-card-row.take .detail-card-text {
+		color: var(--color-highlight);
+	} /* copy-keeps: status */
+	.detail-card-row.inert {
+		opacity: 0.5;
+	}
 	.detail-card-text {
 		flex: 1;
 		min-width: 0;
@@ -1640,7 +1636,10 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.rise { color: var(--color-success); margin-left: var(--space-1); } /* copy-keeps: status */
+	.rise {
+		color: var(--color-success);
+		margin-left: var(--space-1);
+	} /* copy-keeps: status */
 	.detail-claim-btn {
 		align-self: flex-start;
 	}

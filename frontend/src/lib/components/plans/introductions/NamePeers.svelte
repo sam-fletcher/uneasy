@@ -8,7 +8,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import {
-		createIntroductionsPeer, finalizeIntroductionsPeers, getAssetSuggestions, type Plan,
+		createIntroductionsPeer,
+		finalizeIntroductionsPeers,
+		getAssetSuggestions,
+		type Plan,
 	} from '#lib/api/index.js';
 	import SuggestionPicker from '../../SuggestionPicker.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -16,7 +19,11 @@
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 
-	let { ctx, plan, scene }: {
+	let {
+		ctx,
+		plan,
+		scene,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;
@@ -29,7 +36,7 @@
 	// re-run when these change, and not when some other part of the table does (a new
 	// scene object is built on every change anywhere at the table).
 	const total = $derived(scene.miPeerCountTarget);
-	const namedJSON = $derived(JSON.stringify(scene.drafts.map(d => d.name)));
+	const namedJSON = $derived(JSON.stringify(scene.drafts.map((d) => d.name)));
 	const draftCount = $derived(scene.drafts.length);
 
 	let peerNames = $state<string[]>([]);
@@ -67,13 +74,12 @@
 		if (have === 0) peerNameSuggLoading = true;
 		// Fire and forget: fetchPeerNamePool turns a failure into null, so this cannot reject.
 		void Promise.all(Array.from({ length: total - have }, () => fetchPeerNamePool()))
-			.then(pools => {
-				peerNameSuggestions = [
-					...peerNameSuggestions.slice(0, have),
-					...pools.map(p => p ?? []),
-				];
+			.then((pools) => {
+				peerNameSuggestions = [...peerNameSuggestions.slice(0, have), ...pools.map((p) => p ?? [])];
 			})
-			.finally(() => { peerNameSuggLoading = false; });
+			.finally(() => {
+				peerNameSuggLoading = false;
+			});
 	});
 
 	async function rerollPeerName(i: number) {
@@ -118,7 +124,8 @@
 				return;
 			}
 		}
-		peersBusy = true; peersError = '';
+		peersBusy = true;
+		peersError = '';
 		try {
 			for (let i = startIdx; i < total; i++) {
 				await createIntroductionsPeer(plan.id, { name: peerNames[i].trim() });
@@ -127,16 +134,17 @@
 			onPlansChanged();
 		} catch (e) {
 			peersError = e instanceof Error ? e.message : 'Could not finalize peers.';
-		} finally { peersBusy = false; }
+		} finally {
+			peersBusy = false;
+		}
 	}
 </script>
 
 <div class="mi-naming">
 	<p class="ft-prompt">
 		Name each of the {scene.miPeerCountTarget}
-		{scene.miPeerCountTarget === 1 ? 'peer' : 'peers'} you're introducing.
-		Once you finalize, the dice will roll — you'll describe whoever
-		actually turns up.
+		{scene.miPeerCountTarget === 1 ? 'peer' : 'peers'} you're introducing. Once you finalize, the dice will roll — you'll
+		describe whoever actually turns up.
 	</p>
 	{#if peersError}<ErrorText message={peersError} variant="panel" />{/if}
 	{#each peerNames as _, i (i)}
@@ -144,12 +152,7 @@
 		<div class="form-label">
 			<span>Peer {i + 1}:</span>
 			{#if locked}
-				<input
-					type="text"
-					class="form-input"
-					bind:value={peerNames[i]}
-					disabled
-				/>
+				<input type="text" class="form-input" bind:value={peerNames[i]} disabled />
 			{:else}
 				<SuggestionPicker
 					suggestions={peerNameSuggestions[i] ?? []}
@@ -166,7 +169,7 @@
 	{/each}
 	<div class="form-actions">
 		<button class="action-btn primary" onclick={submitPeers} disabled={peersBusy}>
-			{peersBusy ? '…' : (draftCount > 0 ? 'Resume & roll' : 'Name peers & roll')}
+			{peersBusy ? '…' : draftCount > 0 ? 'Resume & roll' : 'Name peers & roll'}
 		</button>
 	</div>
 </div>

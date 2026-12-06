@@ -18,4 +18,7 @@
 	const parties = $derived(warParties(plan));
 </script>
 
-<PlayerName {players} id={parties.declarerID} />’s war{#if parties.enemyID != null}{' '}on <PlayerName {players} id={parties.enemyID} />{#if parties.andOthers}{' '}and others{/if}{/if}
+<PlayerName {players} id={parties.declarerID} />’s war{#if parties.enemyID != null}{' '}on <PlayerName
+		{players}
+		id={parties.enemyID}
+	/>{#if parties.andOthers}{' '}and others{/if}{/if}

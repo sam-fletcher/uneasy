@@ -92,7 +92,7 @@ export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext
 				if (watched.has(context)) return;
 				watched.add(context);
 				// A context-level listener hears every page in it, including popups.
-				context.on('console', msg => {
+				context.on('console', (msg) => {
 					const text = msg.text();
 					const url = msg.page()?.url() ?? '(no page)';
 					if (text.includes(BOUNDARY_ERROR_PREFIX)) {
@@ -105,8 +105,12 @@ export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext
 					}
 				});
 				// An exception nothing caught: in a handler, an $effect, a promise.
-				context.on('weberror', webError => {
-					caught.push({ kind: 'uncaught', url: webError.page()?.url() ?? '(no page)', text: uncaughtText(webError.error()) });
+				context.on('weberror', (webError) => {
+					caught.push({
+						kind: 'uncaught',
+						url: webError.page()?.url() ?? '(no page)',
+						text: uncaughtText(webError.error()),
+					});
 				});
 			};
 

@@ -35,10 +35,17 @@
 	const { mark, shift = 1, label }: Props = $props();
 
 	const PATH = $derived(
-		mark === 'up' ? (shift >= 2 ? 'M12 21V9.5M6 15.5l6-6 6 6M6 9l6-6 6 6' : 'M12 19.5V5M6 11l6-6 6 6')
-		: mark === 'down' ? (shift >= 2 ? 'M12 3V14.5M6 8.5l6 6 6-6M6 15l6 6 6-6' : 'M12 4.5V19M6 13l6 6 6-6')
-		: mark === 'hold' ? 'M5 9.5h14M5 14.5h14'
-		: '',
+		mark === 'up'
+			? shift >= 2
+				? 'M12 21V9.5M6 15.5l6-6 6 6M6 9l6-6 6 6'
+				: 'M12 19.5V5M6 11l6-6 6 6'
+			: mark === 'down'
+				? shift >= 2
+					? 'M12 3V14.5M6 8.5l6 6 6-6M6 15l6 6 6-6'
+					: 'M12 4.5V19M6 13l6 6 6-6'
+				: mark === 'hold'
+					? 'M5 9.5h14M5 14.5h14'
+					: '',
 	);
 </script>
 

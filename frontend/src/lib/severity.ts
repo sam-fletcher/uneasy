@@ -11,4 +11,4 @@ export const SEVERITY = {
 	BOUNDARY: 100,
 } as const;
 
-export type SeverityLevel = typeof SEVERITY[keyof typeof SEVERITY];
+export type SeverityLevel = (typeof SEVERITY)[keyof typeof SEVERITY];

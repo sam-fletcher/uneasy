@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mainCharacterSwapOpen } from './mainCharacterSwap';
 
 describe('mainCharacterSwapOpen', () => {
-	it('reads the server\'s answer', () => {
+	it("reads the server's answer", () => {
 		expect(mainCharacterSwapOpen({ main_character_swap_open: true })).toBe(true);
 		expect(mainCharacterSwapOpen({ main_character_swap_open: false })).toBe(false);
 	});

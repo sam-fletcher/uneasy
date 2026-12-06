@@ -5,17 +5,17 @@ import { isBlankAsset } from '#lib/assetRisk.js';
 /** The plan's description, shown first inside its open row on the preparation step.
  * Sourced from "Plan Titles.md" (the in-rules card copy). */
 export const PLAN_DESCRIPTION: Record<PlanType, string> = {
-	make_demands:         'Demand control of the resolution of another player’s plan.',
-	propose_decree:       'Bring a new law to the royal council to enact sweeping legal change.',
-	exchange_courtiers:   'Take another player’s peer into your retinue.',
-	make_war:             'Declare war. Agree to peace terms, or break assets every round.',
-	spread_propaganda:    'Set society ablaze; create an artifact that embodies the shift.',
-	spread_rumors:        'Spread rumors to damage the reputation of an asset.',
-	propose_duel:         'Go 1-on-1 in a battle of arms or wits to win assets.',
-	host_festivity:       'Throw a ball, host a dinner, go on a hunt. Anything can happen.',
-	make_introductions:   'Introduce new peers to court. Add them to your retinue.',
-	seek_answers:         'Learn secrets, break assets, declare truths, get answers.',
-	chronicle_histories:  'Explore a situation from history. Break artifacts.',
+	make_demands: 'Demand control of the resolution of another player’s plan.',
+	propose_decree: 'Bring a new law to the royal council to enact sweeping legal change.',
+	exchange_courtiers: 'Take another player’s peer into your retinue.',
+	make_war: 'Declare war. Agree to peace terms, or break assets every round.',
+	spread_propaganda: 'Set society ablaze; create an artifact that embodies the shift.',
+	spread_rumors: 'Spread rumors to damage the reputation of an asset.',
+	propose_duel: 'Go 1-on-1 in a battle of arms or wits to win assets.',
+	host_festivity: 'Throw a ball, host a dinner, go on a hunt. Anything can happen.',
+	make_introductions: 'Introduce new peers to court. Add them to your retinue.',
+	seek_answers: 'Learn secrets, break assets, declare truths, get answers.',
+	chronicle_histories: 'Explore a situation from history. Break artifacts.',
 	clandestinely_liaise: 'Meet in secret. Learn secrets, change assets.',
 };
 
@@ -25,17 +25,17 @@ export const PLAN_DESCRIPTION: Record<PlanType, string> = {
  * Clandestinely Liaise — whose delay is only known after prep (target plan /
  * dice reveal), so the grid shows an icon for them instead of a number. */
 export const PLAN_DELAY: Record<PlanType, number> = {
-	make_demands:         -1,
-	propose_decree:       4,
-	exchange_courtiers:   5,
-	make_war:             -1,
-	spread_propaganda:    3,
-	spread_rumors:        4,
-	propose_duel:         5,
-	host_festivity:       6,
-	make_introductions:   3,
-	seek_answers:         4,
-	chronicle_histories:  5,
+	make_demands: -1,
+	propose_decree: 4,
+	exchange_courtiers: 5,
+	make_war: -1,
+	spread_propaganda: 3,
+	spread_rumors: 4,
+	propose_duel: 5,
+	host_festivity: 6,
+	make_introductions: 3,
+	seek_answers: 4,
+	chronicle_histories: 5,
 	clandestinely_liaise: -1,
 };
 
@@ -53,31 +53,29 @@ export const FINAL_ROW = 13;
  */
 export function finaleSlotSpent(plans: Plan[], preparerID: number | null): boolean {
 	if (preparerID == null) return false;
-	return plans.some(p =>
-		p.preparer_id === preparerID && p.is_finale_bonus && p.status !== 'cancelled',
-	);
+	return plans.some((p) => p.preparer_id === preparerID && p.is_finale_bonus && p.status !== 'cancelled');
 }
 
 /** Display order within each track column (top → bottom). */
 export const TRACK_ORDER: Record<RankingCategory, PlanType[]> = {
-	power:     ['make_demands', 'propose_decree', 'exchange_courtiers', 'make_war'],
+	power: ['make_demands', 'propose_decree', 'exchange_courtiers', 'make_war'],
 	knowledge: ['make_introductions', 'seek_answers', 'chronicle_histories', 'clandestinely_liaise'],
-	esteem:    ['spread_propaganda', 'spread_rumors', 'propose_duel', 'host_festivity'],
+	esteem: ['spread_propaganda', 'spread_rumors', 'propose_duel', 'host_festivity'],
 };
 
 export const PLAN_SHORT: Record<PlanType, string> = {
-	exchange_courtiers:   'Exchange Courtiers',
-	make_introductions:   'Make Introductions',
-	spread_propaganda:    'Spread Propaganda',
-	seek_answers:         'Seek Answers',
-	spread_rumors:        'Spread Rumors',
-	chronicle_histories:  'Chronicle Histories',
-	propose_decree:       'Propose Decree',
+	exchange_courtiers: 'Exchange Courtiers',
+	make_introductions: 'Make Introductions',
+	spread_propaganda: 'Spread Propaganda',
+	seek_answers: 'Seek Answers',
+	spread_rumors: 'Spread Rumors',
+	chronicle_histories: 'Chronicle Histories',
+	propose_decree: 'Propose Decree',
 	clandestinely_liaise: 'Clandestinely Liaise',
-	propose_duel:         'Propose Duel',
-	host_festivity:       'Host Festivity',
-	make_war:             'Make War',
-	make_demands:         'Make Demands',
+	propose_duel: 'Propose Duel',
+	host_festivity: 'Host Festivity',
+	make_war: 'Make War',
+	make_demands: 'Make Demands',
 };
 
 export interface PlanChoiceOption {
@@ -103,36 +101,46 @@ export interface PlanChoiceOption {
 
 export const MAKE_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 	exchange_courtiers: [
-		{ key: 'messy',      level: 0, label: 'Messy',      desc: 'The target will break one of your assets.',
-		  neutralDesc: 'The target will break one of the preparer\'s assets.' },
-		{ key: 'legal',      level: 1, label: 'Legal',      desc: 'Everything went according to plan.' },
+		{
+			key: 'messy',
+			level: 0,
+			label: 'Messy',
+			desc: 'The target will break one of your assets.',
+			neutralDesc: "The target will break one of the preparer's assets.",
+		},
+		{ key: 'legal', level: 1, label: 'Legal', desc: 'Everything went according to plan.' },
 		{ key: 'conspiracy', level: 2, label: 'Conspiracy', desc: 'The peer was in on it from the start.' },
 	],
-	make_introductions: [
-		{ key: 'peers_arrive', label: 'Peers arrive — add marginalia to each new peer' },
-	],
-	spread_propaganda: [
-		{ key: 'create_artifact', label: 'Create an artifact representing the societal shift' },
-	],
+	make_introductions: [{ key: 'peers_arrive', label: 'Peers arrive — add marginalia to each new peer' }],
+	spread_propaganda: [{ key: 'create_artifact', label: 'Create an artifact representing the societal shift' }],
 };
 
 export const MAR_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 	exchange_courtiers: [
 		{ key: 'fair_trade', level: 1, label: 'A Fair Trade', desc: 'The offered trade goes through anyway.' },
-		{ key: 'riposte',    level: 2, label: 'Riposte',      desc: 'They may break the requested peer first, then you take it.' },
-		{ key: 'forfeit',    level: 3, label: 'Forfeit',      desc: 'You take the requested peer.' },
+		{ key: 'riposte', level: 2, label: 'Riposte', desc: 'They may break the requested peer first, then you take it.' },
+		{ key: 'forfeit', level: 3, label: 'Forfeit', desc: 'You take the requested peer.' },
 	],
 	// Make Introductions mar is per-peer (other_retinue / broken_arrival /
 	// delayed / broken_journey) and rendered directly in MakeIntroductionsPanel,
 	// not via the flat MakeMarPicker — so it has no entry here.
 	spread_propaganda: [
-		{ key: 'give_peer',    label: "A peer leaves your retinue (give to another player)",
-		  summary: "A peer leaves the preparer's retinue (given to another player)" },
-		{ key: 'lay_low',      label: 'Keep your head down — next plan cannot involve esteem',
-		  summary: "The preparer keeps their head down — their next plan cannot involve esteem" },
-		{ key: 'break_self',   label: 'Word of your laughable ideas gets around — break yourself',
-		  summary: "Word of the preparer's laughable ideas gets around — they break one of their own assets" },
-		{ key: 'counter_prop', label: "The top interferer may spread their own propaganda now, or decline" },
+		{
+			key: 'give_peer',
+			label: 'A peer leaves your retinue (give to another player)',
+			summary: "A peer leaves the preparer's retinue (given to another player)",
+		},
+		{
+			key: 'lay_low',
+			label: 'Keep your head down — next plan cannot involve esteem',
+			summary: 'The preparer keeps their head down — their next plan cannot involve esteem',
+		},
+		{
+			key: 'break_self',
+			label: 'Word of your laughable ideas gets around — break yourself',
+			summary: "Word of the preparer's laughable ideas gets around — they break one of their own assets",
+		},
+		{ key: 'counter_prop', label: 'The top interferer may spread their own propaganda now, or decline' },
 	],
 };
 
@@ -142,8 +150,11 @@ export const MAR_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
  * an empty object if the field is null or the JSON is malformed. */
 export function parseResolutionData(plan: Plan | null | undefined): ResolutionData {
 	if (!plan?.resolution_data) return {};
-	try { return JSON.parse(plan.resolution_data) as ResolutionData; }
-	catch { return {}; }
+	try {
+		return JSON.parse(plan.resolution_data) as ResolutionData;
+	} catch {
+		return {};
+	}
 }
 
 /** Whether the plan's make/mar choice has been made, even with no picks.
@@ -158,21 +169,20 @@ export function choicesCommitted(rd: ResolutionData): boolean {
 /** The four draft options drafted by demander + target preparer after a made
  * demand. Each maps to a piece of cross-cutting authority over the target
  * plan's resolution. Match game.DemandOption* in uneasy/game/demands.go. */
-export type DemandOption =
-	| 'control_leverage'
-	| 'keep_or_change_target'
-	| 'keep_assets'
-	| 'perform_steps';
+export type DemandOption = 'control_leverage' | 'keep_or_change_target' | 'keep_assets' | 'perform_steps';
 
 export const DEMAND_OPTION_LABELS: Record<DemandOption, string> = {
-	control_leverage:      'Control leverage — leverage the target preparer’s assets onto their roll',
+	control_leverage: 'Control leverage — leverage the target preparer’s assets onto their roll',
 	keep_or_change_target: 'Keep or change target — re-aim the target plan',
-	keep_assets:           'Keep assets — receive any assets the target plan would have given the preparer',
-	perform_steps:         'Perform steps — submit the target plan’s make/mar choice in their place',
+	keep_assets: 'Keep assets — receive any assets the target plan would have given the preparer',
+	perform_steps: 'Perform steps — submit the target plan’s make/mar choice in their place',
 };
 
 export const DEMAND_OPTIONS: DemandOption[] = [
-	'control_leverage', 'keep_or_change_target', 'keep_assets', 'perform_steps',
+	'control_leverage',
+	'keep_or_change_target',
+	'keep_assets',
+	'perform_steps',
 ];
 
 export type DemandWinners = Partial<Record<DemandOption, number>>;
@@ -190,9 +200,7 @@ export type DemandWinners = Partial<Record<DemandOption, number>>;
  * lockstep.
  */
 export function targetHasPreparerRoll(planType: PlanType): boolean {
-	return planType !== 'host_festivity'
-		&& planType !== 'propose_duel'
-		&& planType !== 'clandestinely_liaise';
+	return planType !== 'host_festivity' && planType !== 'propose_duel' && planType !== 'clandestinely_liaise';
 }
 
 /** Target types that carry something a keep_or_change_target winner can
@@ -202,7 +210,10 @@ export function targetHasPreparerRoll(planType: PlanType): boolean {
  * (handler/demands_retargetable_test.go) fails if the two lists differ. On every other plan
  * the option is a plain dud: no roll-hold and no retarget form. */
 const RETARGETABLE: ReadonlySet<PlanType> = new Set<PlanType>([
-	'exchange_courtiers', 'spread_rumors', 'propose_duel', 'clandestinely_liaise',
+	'exchange_courtiers',
+	'spread_rumors',
+	'propose_duel',
+	'clandestinely_liaise',
 ]);
 
 /** Whether a duel or liaison has begun its first step, so its aim can no longer
@@ -214,8 +225,13 @@ export function demandAimLocked(plan: Plan, ownStakeLaid = false): boolean {
 	const rd = parseResolutionData(plan);
 	if (plan.plan_type === 'propose_duel') {
 		const d = rd.duel;
-		return d != null && (ownStakeLaid || (!!d.phase && d.phase !== 'setup')
-			|| d.preparer_champion_declared === true || d.target_champion_declared === true);
+		return (
+			d != null &&
+			(ownStakeLaid ||
+				(!!d.phase && d.phase !== 'setup') ||
+				d.preparer_champion_declared === true ||
+				d.target_champion_declared === true)
+		);
 	}
 	if (plan.plan_type === 'clandestinely_liaise') {
 		const l = rd.liaise;
@@ -250,9 +266,7 @@ export function aimSettlesFirst(planType: PlanType): boolean {
 /** Target types that award their preparer no asset, so keep_assets has nothing
  * to redirect. Mirrors the note in plan_chronicle_histories.go (Seek Answers
  * awards nothing either). */
-const AWARDS_NO_ASSETS: ReadonlySet<PlanType> = new Set<PlanType>([
-	'seek_answers', 'chronicle_histories',
-]);
+const AWARDS_NO_ASSETS: ReadonlySet<PlanType> = new Set<PlanType>(['seek_answers', 'chronicle_histories']);
 
 /**
  * Why a draft option would do nothing against a target plan of this type, or
@@ -267,14 +281,13 @@ export function demandOptionInertReason(opt: DemandOption, planType: PlanType): 
 	const target = PLAN_SHORT[planType];
 	switch (opt) {
 		case 'control_leverage':
-			return targetHasPreparerRoll(planType) ? null
+			return targetHasPreparerRoll(planType)
+				? null
 				: `${target} has no dice roll of its preparer’s own to leverage into.`;
 		case 'keep_or_change_target':
-			return RETARGETABLE.has(planType) ? null
-				: `${target} isn’t aimed at anything a demand could redirect.`;
+			return RETARGETABLE.has(planType) ? null : `${target} isn’t aimed at anything a demand could redirect.`;
 		case 'keep_assets':
-			return AWARDS_NO_ASSETS.has(planType)
-				? `${target} gives its preparer no assets to keep.` : null;
+			return AWARDS_NO_ASSETS.has(planType) ? `${target} gives its preparer no assets to keep.` : null;
 		default:
 			return null;
 	}
@@ -298,10 +311,12 @@ export function pickAfterTap(current: DemandOption | null, tapped: DraftOptionVi
 /** The options still on offer, each with its inert reason and whether it is
  * blocked right now. */
 export function draftOptionViews(remaining: DemandOption[], planType: PlanType): DraftOptionView[] {
-	const reasons = remaining.map(o => demandOptionInertReason(o, planType));
-	const anyLive = reasons.some(r => r == null);
+	const reasons = remaining.map((o) => demandOptionInertReason(o, planType));
+	const anyLive = reasons.some((r) => r == null);
 	return remaining.map((option, i) => ({
-		option, reason: reasons[i], disabled: anyLive && reasons[i] != null,
+		option,
+		reason: reasons[i],
+		disabled: anyLive && reasons[i] != null,
 	}));
 }
 
@@ -365,12 +380,15 @@ export function heldRollDecisions(plan: Plan, allPlans: Plan[], viewerID: number
 	const winners = demandWinnersFromPlan(demand);
 	const rd = parseResolutionData(plan);
 	const held: DemandOption[] = [];
-	if (winners.control_leverage === viewerID && targetHasPreparerRoll(plan.plan_type)
-		&& !rd.demand_leverage_finalized) {
+	if (winners.control_leverage === viewerID && targetHasPreparerRoll(plan.plan_type) && !rd.demand_leverage_finalized) {
 		held.push('control_leverage');
 	}
-	if (winners.keep_or_change_target === viewerID && targetIsRetargetable(plan.plan_type)
-		&& !aimSettlesFirst(plan.plan_type) && !rd.demand_retarget_finalized) {
+	if (
+		winners.keep_or_change_target === viewerID &&
+		targetIsRetargetable(plan.plan_type) &&
+		!aimSettlesFirst(plan.plan_type) &&
+		!rd.demand_retarget_finalized
+	) {
 		held.push('keep_or_change_target');
 	}
 	return held;
@@ -416,22 +434,21 @@ export function resolutionActorID(plan: Plan, allPlans: Plan[]): number {
 
 export function playerName(players: Player[], id: number | null): string {
 	if (id == null) return '?';
-	return players.find(p => p.id === id)?.display_name ?? '?';
+	return players.find((p) => p.id === id)?.display_name ?? '?';
 }
 
 export function assetName(assets: Asset[], id: number | null): string {
 	if (id == null) return '?';
-	return assets.find(a => a.id === id)?.name ?? '?';
+	return assets.find((a) => a.id === id)?.name ?? '?';
 }
 
 /** Intact marginalia across all of a player's non-destroyed assets. */
 export function intactMarginalia(assets: Asset[], ownerID: number | null) {
 	if (ownerID == null) return [];
 	return assets
-		.filter(a => a.owner_id === ownerID && !a.is_destroyed)
-		.flatMap(a => (a.marginalia ?? [])
-			.filter(m => !m.is_torn)
-			.map(m => ({ ...m, assetName: a.name, assetID: a.id }))
+		.filter((a) => a.owner_id === ownerID && !a.is_destroyed)
+		.flatMap((a) =>
+			(a.marginalia ?? []).filter((m) => !m.is_torn).map((m) => ({ ...m, assetName: a.name, assetID: a.id })),
 		);
 }
 
@@ -443,14 +460,10 @@ export function intactMarginalia(assets: Asset[], ownerID: number | null) {
  * Prefer {@link breakableAssets} for break-target pickers — a blank asset is a
  * valid break target even though it has no marginalia to name.
  */
-export function assetsWithIntactMarginalia(
-	assets: Asset[],
-	ownerID?: number | null,
-): Asset[] {
-	return assets.filter(a =>
-		!a.is_destroyed
-		&& (ownerID == null || a.owner_id === ownerID)
-		&& (a.marginalia ?? []).some(m => !m.is_torn),
+export function assetsWithIntactMarginalia(assets: Asset[], ownerID?: number | null): Asset[] {
+	return assets.filter(
+		(a) =>
+			!a.is_destroyed && (ownerID == null || a.owner_id === ownerID) && (a.marginalia ?? []).some((m) => !m.is_torn),
 	);
 }
 
@@ -466,10 +479,11 @@ export function assetsWithIntactMarginalia(
  * Backend mirror: handler/asset_effects.go:assetIsBreakable.
  */
 export function breakableAssets(assets: Asset[], ownerID?: number | null): Asset[] {
-	return assets.filter(a =>
-		!a.is_destroyed
-		&& (ownerID == null || a.owner_id === ownerID)
-		&& (isBlankAsset(a) || (a.marginalia ?? []).some(m => !m.is_torn)),
+	return assets.filter(
+		(a) =>
+			!a.is_destroyed &&
+			(ownerID == null || a.owner_id === ownerID) &&
+			(isBlankAsset(a) || (a.marginalia ?? []).some((m) => !m.is_torn)),
 	);
 }
 
@@ -481,7 +495,7 @@ export function breakableAssets(assets: Asset[], ownerID?: number | null): Asset
  */
 export function breaksAvailable(asset: Asset): number {
 	if (isBlankAsset(asset)) return 1;
-	return (asset.marginalia ?? []).filter(m => !m.is_torn).length;
+	return (asset.marginalia ?? []).filter((m) => !m.is_torn).length;
 }
 
 /**
@@ -504,7 +518,7 @@ export function seekAnswersMarPenalty(difficulty: number, result: number, eligib
  * Backend mirror: ecRiposteBreakHandler's CountIntactMarginalia check.
  */
 export function survivesABreak(asset: Asset | null | undefined): boolean {
-	return (asset?.marginalia ?? []).filter(m => !m.is_torn).length >= 2;
+	return (asset?.marginalia ?? []).filter((m) => !m.is_torn).length >= 2;
 }
 
 /**
@@ -512,7 +526,7 @@ export function survivesABreak(asset: Asset | null | undefined): boolean {
  * returns the full list if `exclude` is null (e.g. spectator view).
  */
 export function playersExcept(players: Player[], exclude: number | null): Player[] {
-	return players.filter(p => p.id !== exclude);
+	return players.filter((p) => p.id !== exclude);
 }
 
 /**
@@ -522,9 +536,7 @@ export function playersExcept(players: Player[], exclude: number | null): Player
  */
 export function ownerUnleveragedAssets(assets: Asset[], ownerID: number | null): Asset[] {
 	if (ownerID == null) return [];
-	return assets.filter(a =>
-		a.owner_id === ownerID && !a.is_destroyed && !a.is_leveraged,
-	);
+	return assets.filter((a) => a.owner_id === ownerID && !a.is_destroyed && !a.is_leveraged);
 }
 
 /**
@@ -532,9 +544,8 @@ export function ownerUnleveragedAssets(assets: Asset[], ownerID: number | null):
  */
 export function ownerIntactAssets(assets: Asset[], ownerID: number | null): Asset[] {
 	if (ownerID == null) return [];
-	return assets.filter(a => a.owner_id === ownerID && !a.is_destroyed);
+	return assets.filter((a) => a.owner_id === ownerID && !a.is_destroyed);
 }
-
 
 /**
  * Whether a player has a peer who could be brought to a liaison: one they own that
@@ -542,5 +553,5 @@ export function ownerIntactAssets(assets: Asset[], ownerID: number | null): Asse
  * shows them as unavailable. Mirrors the server's clValidateMeetingPeer.
  */
 export function liaisePeersOf(assets: Asset[], playerID: number): Asset[] {
-	return assets.filter(a => a.owner_id === playerID && a.asset_type === 'peer' && !a.is_destroyed);
+	return assets.filter((a) => a.owner_id === playerID && a.asset_type === 'peer' && !a.is_destroyed);
 }

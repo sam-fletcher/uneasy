@@ -7,15 +7,22 @@
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import {
-		payBattleCost, proposePeace,
-		type Asset, type Player, type WarStateResponse,
-	} from '#lib/api/index.js';
+	import { payBattleCost, proposePeace, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
 
-	let { war, planID, players, assets, currentPlayerID, amFullParticipant, settledInPlay = false, onChanged, setError }: {
+	let {
+		war,
+		planID,
+		players,
+		assets,
+		currentPlayerID,
+		amFullParticipant,
+		settledInPlay = false,
+		onChanged,
+		setError,
+	}: {
 		war: WarStateResponse;
 		planID: number;
 		players: Player[];
@@ -45,17 +52,13 @@
 	);
 
 	const myOwedOpponents = $derived(
-		war.outstanding_costs
-			.filter(c => c.payer_id === currentPlayerID)
-			.map(c => c.opponent_id),
+		war.outstanding_costs.filter((c) => c.payer_id === currentPlayerID).map((c) => c.opponent_id),
 	);
 
 	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
 	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
 	// Mirrors the server's count (mwLiveAssets): what decides whether the payment is a surrender.
-	const myLiveAssetCount = $derived(
-		assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed).length,
-	);
+	const myLiveAssetCount = $derived(assets.filter((a) => a.owner_id === currentPlayerID && !a.is_destroyed).length);
 
 	async function handleCostSubmit(s: BattleSubmission) {
 		setError('');
@@ -64,13 +67,17 @@
 				await proposePeace(planID, s.terms);
 			} else if (s.choice === 'break_asset') {
 				await payBattleCost(planID, {
-					opponent_id: s.opponent_id, choice: 'break_asset',
-					marginalia_id: s.marginalia_id, surrender: s.surrender,
+					opponent_id: s.opponent_id,
+					choice: 'break_asset',
+					marginalia_id: s.marginalia_id,
+					surrender: s.surrender,
 				});
 			} else {
 				await payBattleCost(planID, {
-					opponent_id: s.opponent_id, choice: 'leverage_two',
-					asset_id_1: s.asset_id_1, asset_id_2: s.asset_id_2,
+					opponent_id: s.opponent_id,
+					choice: 'leverage_two',
+					asset_id_1: s.asset_id_1,
+					asset_id_2: s.asset_id_2,
 					surrender: s.surrender,
 				});
 			}
@@ -80,19 +87,14 @@
 			throw e;
 		}
 	}
-
 </script>
 
 {#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0}
 	<div class="owed">
 		{#if waitsOnOlder}
-			<p class="owed-note">
-				The older war pays its cost of battle first. This war's follows once it is settled.
-			</p>
+			<p class="owed-note">The older war pays its cost of battle first. This war's follows once it is settled.</p>
 		{:else if peaceOnTable}
-			<p class="owed-note">
-				Peace terms are on the table — the cost of battle waits on the vote.
-			</p>
+			<p class="owed-note">Peace terms are on the table — the cost of battle waits on the vote.</p>
 		{/if}
 		<!-- Who pays is the open step's heading ("Your move", "Pay the cost of battle"),
 		     so it is not said again here. What the heading can't carry is the whole
@@ -168,6 +170,10 @@
 		border-top: 1px solid var(--color-border);
 		font-size: var(--text-small);
 	}
-	.owed-to { color: var(--color-text-secondary); }
-	.person { display: inline-flex; }
+	.owed-to {
+		color: var(--color-text-secondary);
+	}
+	.person {
+		display: inline-flex;
+	}
 </style>

@@ -16,7 +16,12 @@ import RollPhase, { takeButton } from './RollPhase.svelte';
  * verb there.
  */
 
-const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const plain = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 const players = [
 	{ id: 1, display_name: 'alice', seat_order: 1 },
@@ -48,22 +53,43 @@ const bobTwoStakes = [
 ] as never;
 
 const duelRes = {
-	duelType: 'arms', phase: 'roll', initiativeID: null, prepChampID: null, targChampID: null,
-	prepChampDeclared: true, targChampDeclared: true, currentBout: 1,
+	duelType: 'arms',
+	phase: 'roll',
+	initiativeID: null,
+	prepChampID: null,
+	targChampID: null,
+	prepChampDeclared: true,
+	targChampDeclared: true,
+	currentBout: 1,
 } as never;
 
 function roll(opts: {
-	currentPlayerID: number; rollOutcome: 'make' | 'mar' | null;
-	stakes?: unknown; result?: number; difficulty?: number; plans?: unknown[];
-	assets?: unknown; initialPicked?: number[]; raw?: boolean;
+	currentPlayerID: number;
+	rollOutcome: 'make' | 'mar' | null;
+	stakes?: unknown;
+	result?: number;
+	difficulty?: number;
+	plans?: unknown[];
+	assets?: unknown;
+	initialPicked?: number[];
+	raw?: boolean;
 }) {
 	const html = render(RollPhase, {
 		props: {
-			plan, plans: (opts.plans ?? [plan]) as never, duelRes, players, assets: (opts.assets ?? assets) as never,
+			plan,
+			plans: (opts.plans ?? [plan]) as never,
+			duelRes,
+			players,
+			assets: (opts.assets ?? assets) as never,
 			initialPicked: opts.initialPicked,
 			stakes: (opts.stakes ?? stakes) as never,
 			currentPlayerID: opts.currentPlayerID,
-			activeRoll: { id: 9, result: opts.result ?? 0, difficulty: opts.difficulty ?? 1, adjusted_difficulty: opts.difficulty ?? 1 } as never,
+			activeRoll: {
+				id: 9,
+				result: opts.result ?? 0,
+				difficulty: opts.difficulty ?? 1,
+				adjusted_difficulty: opts.difficulty ?? 1,
+			} as never,
 			rollOutcome: opts.rollOutcome,
 			onPlansChanged: () => {},
 		},
@@ -106,7 +132,11 @@ describe('the final roll', () => {
 	it('a make says the winner takes staked assets, with no "stake" noun', () => {
 		// Alice wins the make and bob's two staked assets are both within the take: settled, no pick.
 		const text = roll({
-			currentPlayerID: 1, rollOutcome: 'make', stakes: bobTwoStakes, result: 2, difficulty: 2,
+			currentPlayerID: 1,
+			rollOutcome: 'make',
+			stakes: bobTwoStakes,
+			result: 2,
+			difficulty: 2,
 		});
 		expect(text).toContain('alice takes 2 staked assets from bob.');
 		expect(text).toContain('Nothing to choose');
@@ -117,9 +147,13 @@ describe('the final roll', () => {
 // The take is one list and one button. alice staked three assets and bob one, so a mar
 // lets bob take 1 (the difficulty) of her 3, or spare her.
 describe('the take as a list', () => {
-	const marPick = (who: number) => roll({
-		currentPlayerID: who, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
-	});
+	const marPick = (who: number) =>
+		roll({
+			currentPlayerID: who,
+			rollOutcome: 'mar',
+			stakes: aliceThreeStakes,
+			difficulty: 1,
+		});
 
 	it('a mar lists every staked asset at once, with "Spare alice" as the main button', () => {
 		const text = marPick(2);
@@ -145,9 +179,14 @@ describe('the take as a list', () => {
 
 	it('a make has no spare: the button waits for the full count', () => {
 		const text = roll({
-			currentPlayerID: 1, rollOutcome: 'make',
-			stakes: [...(bobTwoStakes as never as unknown[]), { id: 202, plan_id: 7, player_id: 2, asset_id: 22, is_resolved: false, hidden_die: null }],
-			result: 2, difficulty: 2,
+			currentPlayerID: 1,
+			rollOutcome: 'make',
+			stakes: [
+				...(bobTwoStakes as never as unknown[]),
+				{ id: 202, plan_id: 7, player_id: 2, asset_id: 22, is_resolved: false, hidden_die: null },
+			],
+			result: 2,
+			difficulty: 2,
 		});
 		expect(text).toContain('alice takes 2 staked assets from bob.');
 		expect(text).toContain('Pick 2 more');
@@ -170,16 +209,21 @@ describe('the take as a list', () => {
 
 	// Ticks: the wiring from the pick to the button, on a make of 2 out of bob's 3 staked assets.
 	describe('with cards ticked', () => {
-		const makePick = (initialPicked: number[], extra: Record<string, unknown> = {}) => roll({
-			currentPlayerID: 1, rollOutcome: 'make', result: 2, difficulty: 2,
-			stakes: [
-				{ id: 100, plan_id: 7, player_id: 1, asset_id: 10, is_resolved: false, hidden_die: null },
-				{ id: 200, plan_id: 7, player_id: 2, asset_id: 20, is_resolved: false, hidden_die: null },
-				{ id: 201, plan_id: 7, player_id: 2, asset_id: 21, is_resolved: false, hidden_die: null },
-				{ id: 202, plan_id: 7, player_id: 2, asset_id: 22, is_resolved: false, hidden_die: null },
-			],
-			initialPicked, ...extra,
-		});
+		const makePick = (initialPicked: number[], extra: Record<string, unknown> = {}) =>
+			roll({
+				currentPlayerID: 1,
+				rollOutcome: 'make',
+				result: 2,
+				difficulty: 2,
+				stakes: [
+					{ id: 100, plan_id: 7, player_id: 1, asset_id: 10, is_resolved: false, hidden_die: null },
+					{ id: 200, plan_id: 7, player_id: 2, asset_id: 20, is_resolved: false, hidden_die: null },
+					{ id: 201, plan_id: 7, player_id: 2, asset_id: 21, is_resolved: false, hidden_die: null },
+					{ id: 202, plan_id: 7, player_id: 2, asset_id: 22, is_resolved: false, hidden_die: null },
+				],
+				initialPicked,
+				...extra,
+			});
 		const buttonOf = (html: string) => html.match(/<button[^>]*class="action-btn[^>]*>/)?.[0] ?? '';
 
 		it('part of the count reads "Pick 1 more" and is disabled', () => {
@@ -196,7 +240,10 @@ describe('the take as a list', () => {
 
 		it('a mar with one ticked takes it instead of sparing', () => {
 			const text = roll({
-				currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
+				currentPlayerID: 2,
+				rollOutcome: 'mar',
+				stakes: aliceThreeStakes,
+				difficulty: 1,
 				initialPicked: [11],
 			});
 			expect(text).toContain('Take 1 staked asset');
@@ -207,10 +254,16 @@ describe('the take as a list', () => {
 			// Alice Peer 2 was ticked and is then destroyed: its card is gone, so the one pick it
 			// stood for is gone too. The button goes back to sparing; it must not offer to take a
 			// card that no longer exists (the server answers 422 and the pick could not be undone).
-			const destroyed = (assets as never as { id: number }[]).map(a => a.id === 11 ? { ...a, is_destroyed: true } : a);
+			const destroyed = (assets as never as { id: number }[]).map((a) =>
+				a.id === 11 ? { ...a, is_destroyed: true } : a,
+			);
 			const text = roll({
-				currentPlayerID: 2, rollOutcome: 'mar', stakes: aliceThreeStakes, difficulty: 1,
-				initialPicked: [11], assets: destroyed,
+				currentPlayerID: 2,
+				rollOutcome: 'mar',
+				stakes: aliceThreeStakes,
+				difficulty: 1,
+				initialPicked: [11],
+				assets: destroyed,
 			});
 			expect(text).not.toContain('Alice Peer 2');
 			expect(text).toContain('Spare alice');

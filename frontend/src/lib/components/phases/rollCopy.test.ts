@@ -17,43 +17,101 @@ const ALICE = 1; // the roller
 const BOB = 2;
 const CAROL = 3;
 const DAN = 4; // no part in the roll
-const player = (id: number, name: string) => ({ id, display_name: name, seat_order: id, token_color: null }) as unknown as Player;
+const player = (id: number, name: string) =>
+	({ id, display_name: name, seat_order: id, token_color: null }) as unknown as Player;
 const players = [player(ALICE, 'alice'), player(BOB, 'bob'), player(CAROL, 'carol'), player(DAN, 'dan')];
-const game = { id: 1, phase: 'main_event', current_row: 5, focus_player_id: ALICE, ending_mode: null, facilitator_id: ALICE } as Game;
+const game = {
+	id: 1,
+	phase: 'main_event',
+	current_row: 5,
+	focus_player_id: ALICE,
+	ending_mode: null,
+	facilitator_id: ALICE,
+} as Game;
 
 const asset = (id: number, name: string, owner_id: number, extra: object = {}) =>
 	({
-		id, name, asset_type: 'holding', owner_id, is_main_character: false, is_destroyed: false, is_leveraged: false,
-		secret_count: 0, marginalia: [{ id: id * 10, text: 'a note', is_torn: false }], ...extra,
+		id,
+		name,
+		asset_type: 'holding',
+		owner_id,
+		is_main_character: false,
+		is_destroyed: false,
+		is_leveraged: false,
+		secret_count: 0,
+		marginalia: [{ id: id * 10, text: 'a note', is_torn: false }],
+		...extra,
 	}) as unknown as Asset;
 // carol has nothing left to leverage; bob and alice each hold one asset.
 const assets = [
-	asset(1, 'Alice Hall', ALICE), asset(2, 'Bob Mill', BOB),
-	asset(3, 'Carol Keep', CAROL, { is_leveraged: true }), asset(4, 'Dan Tower', DAN),
+	asset(1, 'Alice Hall', ALICE),
+	asset(2, 'Bob Mill', BOB),
+	asset(3, 'Carol Keep', CAROL, { is_leveraged: true }),
+	asset(4, 'Dan Tower', DAN),
 ];
-const roll = { id: 9, game_id: 1, plan_id: null, row_number: 5, is_shake_up: false, actor_id: ALICE, difficulty: 3,
-	adjusted_difficulty: null, result: null, outcome: null, stage: 'leverage' } as unknown as DiceRoll;
+const roll = {
+	id: 9,
+	game_id: 1,
+	plan_id: null,
+	row_number: 5,
+	is_shake_up: false,
+	actor_id: ALICE,
+	difficulty: 3,
+	adjusted_difficulty: null,
+	result: null,
+	outcome: null,
+	stage: 'leverage',
+} as unknown as DiceRoll;
 const part = (player_id: number, is_ready: boolean, intent: RollParticipant['intent'] = null) =>
 	({ roll_id: 9, player_id, is_ready, intent }) as RollParticipant;
 
-function draw(viewer: number, acting: number[], participants: RollParticipant[], bankedDice: BankedDie[] = [], over: Record<string, unknown> = {}): string {
+function draw(
+	viewer: number,
+	acting: number[],
+	participants: RollParticipant[],
+	bankedDice: BankedDie[] = [],
+	over: Record<string, unknown> = {},
+): string {
 	const rowState = { kind: 'await_dice_roll', acting_player_ids: acting } as RowState;
 	return render(MainEventView, {
 		props: {
-			game, players, rankings: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
-			activeRoll: roll, activeRollDice: [], activeRollVotes: [], activeRollParticipants: participants, bankedDice,
-			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft: null,
+			game,
+			players,
+			rankings: [],
+			assets,
+			currentPlayerID: viewer,
+			recordRows: [],
+			rowState,
+			activeRoll: roll,
+			activeRollDice: [],
+			activeRollVotes: [],
+			activeRollParticipants: participants,
+			bankedDice,
+			plans: [],
+			planTokens: [],
+			onPlansChanged: () => {},
+			waitingOn: { waitees: [] },
+			sceneSetupDraft: null,
 			...over,
 		},
 	}).body;
 }
-const words = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const words = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 /** The switch around the roll step. */
 const switchOf = (html: string) => {
 	const before = html.slice(0, html.indexOf('<section class="roll-step'));
 	return before.slice(before.lastIndexOf('<div data-watching="')).match(/^<div data-watching="(true|false)"/)?.[1];
 };
-const step = (html: string) => html.slice(html.indexOf('<section class="roll-step'), html.indexOf('</section>', html.indexOf('<section class="roll-step')));
+const step = (html: string) =>
+	html.slice(
+		html.indexOf('<section class="roll-step'),
+		html.indexOf('</section>', html.indexOf('<section class="roll-step')),
+	);
 
 // bob still owes; alice and carol are readied; carol has nothing left, alice holds Alice Hall.
 const room = [part(ALICE, true, null), part(BOB, false), part(CAROL, true, 'interfere')];
@@ -63,9 +121,9 @@ describe('a plan roll, for a player readied with no dice left', () => {
 		const html = draw(CAROL, [BOB], room);
 		expect(switchOf(html)).toBe('true');
 		const t = words(step(html));
-		expect(t).toMatch(/Aid Interfere/);     // bob's screen: he has still to pick a side
-		expect(t).not.toContain('Carol Keep');  // not hers
-		expect(t).toMatch(/Pass/);              // bob's main button, greyed by the switch
+		expect(t).toMatch(/Aid Interfere/); // bob's screen: he has still to pick a side
+		expect(t).not.toContain('Carol Keep'); // not hers
+		expect(t).toMatch(/Pass/); // bob's main button, greyed by the switch
 		expect(html).not.toContain('done-btn'); // a copy is of a player still owed, so never green
 		expect(t).not.toContain('Ready ✓');
 		expect(t).not.toContain('nothing left to add');
@@ -88,7 +146,7 @@ describe('a plan roll, for a player readied with no dice left', () => {
 		expect(after).toMatch(/Aid Interfere/);
 	});
 
-	it('never shows carol\'s own leftover draft on bob\'s screen', () => {
+	it("never shows carol's own leftover draft on bob's screen", () => {
 		// She picked a side and ticked assets (hers and bob's ids) before her last die went; none of it is bob's.
 		rollDraft.begin(9);
 		rollDraft.intent = 'interfere';
@@ -103,17 +161,34 @@ describe('a plan roll, for a player readied with no dice left', () => {
 			// retinue stays hidden until he picks, which a draft of carol's must not do for him.
 			expect(t).not.toContain('Bob Mill');
 			expect(step(html)).not.toMatch(/chip[^"]*selected/);
-		} finally { rollDraft.clearPicks(); }
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 
 	it('the roller readied with nothing left is no exception: alice watches a copy too', () => {
 		const spent = [asset(1, 'Alice Hall', ALICE, { is_leveraged: true }), ...assets.slice(1)];
-		const html = render(MainEventView, { props: {
-			game, players, rankings: [], assets: spent, currentPlayerID: ALICE, recordRows: [],
-			rowState: { kind: 'await_dice_roll', acting_player_ids: [BOB] } as RowState,
-			activeRoll: roll, activeRollDice: [], activeRollVotes: [], activeRollParticipants: room, bankedDice: [],
-			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft: null,
-		} }).body;
+		const html = render(MainEventView, {
+			props: {
+				game,
+				players,
+				rankings: [],
+				assets: spent,
+				currentPlayerID: ALICE,
+				recordRows: [],
+				rowState: { kind: 'await_dice_roll', acting_player_ids: [BOB] } as RowState,
+				activeRoll: roll,
+				activeRollDice: [],
+				activeRollVotes: [],
+				activeRollParticipants: room,
+				bankedDice: [],
+				plans: [],
+				planTokens: [],
+				onPlansChanged: () => {},
+				waitingOn: { waitees: [] },
+				sceneSetupDraft: null,
+			},
+		}).body;
 		expect(switchOf(html)).toBe('true');
 		expect(words(step(html))).toMatch(/Aid Interfere/);
 	});
@@ -143,10 +218,23 @@ describe('a plan roll, for everyone else', () => {
 // decision on this roll shows their reminder in place of Ready, not a greyed main button. The plans and the
 // winners are public, so the reminder is worked out for the player drawn, never the viewer.
 describe('a copy of a Make Demands winner who still owes a decision', () => {
-	const target = { id: 50, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: ALICE, resolution_data: '{}' };
+	const target = {
+		id: 50,
+		plan_type: 'exchange_courtiers',
+		status: 'resolving',
+		preparer_id: ALICE,
+		resolution_data: '{}',
+	};
 	const demand = {
-		id: 51, plan_type: 'make_demands', status: 'resolved', result: 'make', preparer_id: DAN, targeted_plan_id: 50,
-		resolution_data: JSON.stringify({ make_demands: { draft_choices: [{ option: 'control_leverage', player_id: BOB }] } }),
+		id: 51,
+		plan_type: 'make_demands',
+		status: 'resolved',
+		result: 'make',
+		preparer_id: DAN,
+		targeted_plan_id: 50,
+		resolution_data: JSON.stringify({
+			make_demands: { draft_choices: [{ option: 'control_leverage', player_id: BOB }] },
+		}),
 	};
 	const withDemand = { plans: [target, demand] };
 	const planRoll = { ...roll, plan_id: 50 } as DiceRoll;
@@ -170,7 +258,7 @@ describe('a copy of a Make Demands winner who still owes a decision', () => {
 		expect(own).toMatch(/how many of alice\s*’s assets go onto the roll/);
 	});
 
-	it('shows the reminder to no one who holds nothing: alice\'s own screen has none', () => {
+	it("shows the reminder to no one who holds nothing: alice's own screen has none", () => {
 		const alice = words(step(draw(ALICE, [BOB], room2, [], { ...withDemand, activeRoll: planRoll })));
 		expect(alice).not.toContain(REMINDER);
 	});

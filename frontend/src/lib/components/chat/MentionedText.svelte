@@ -36,7 +36,15 @@
 	const segments = $derived(parseMentionSegments(body));
 </script>
 
-{#each segments as seg, i (i)}{#if seg.kind === 'text'}{seg.text}{:else if seg.kind === 'player'}{@const who = players.find((p) => p.id === seg.id)}{#if who}<PlayerName player={who} name={`@${who.display_name}`} />{:else}<span class="mention-unknown">@unknown</span>{/if}{:else}{@const peer = assets.find((a) => a.id === seg.id)}{#if peer}<span class="mention-peer" style:color={playerColorByID(peer.owner_id, players)}><AssetName name={`@${peer.name}`} /></span>{:else}<span class="mention-unknown">@unknown</span>{/if}{/if}{/each}
+{#each segments as seg, i (i)}{#if seg.kind === 'text'}{seg.text}{:else if seg.kind === 'player'}{@const who =
+			players.find((p) => p.id === seg.id)}{#if who}<PlayerName
+				player={who}
+				name={`@${who.display_name}`}
+			/>{:else}<span class="mention-unknown">@unknown</span>{/if}{:else}{@const peer = assets.find(
+			(a) => a.id === seg.id,
+		)}{#if peer}<span class="mention-peer" style:color={playerColorByID(peer.owner_id, players)}>
+				<AssetName name={`@${peer.name}`} />
+			</span>{:else}<span class="mention-unknown">@unknown</span>{/if}{/if}{/each}
 
 <style>
 	/* An id nobody here can name: faint, upright, and plainly not a person. */

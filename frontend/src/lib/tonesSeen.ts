@@ -40,10 +40,7 @@ export function tonesDot(topics: readonly RevisionedTopic[], seen: number | null
  *  where a request would change nothing). The server clamps and never moves a
  *  marker back, so reporting more than needed is harmless; reporting less than
  *  shown would leave a dot behind. */
-export function tonesSeenThrough(
-	topics: readonly RevisionedTopic[],
-	seen: number | null | undefined,
-): number | null {
+export function tonesSeenThrough(topics: readonly RevisionedTopic[], seen: number | null | undefined): number | null {
 	if (seen == null) return null;
 	const top = topToneRev(topics);
 	return top > seen ? top : null;
@@ -73,7 +70,10 @@ export function dotBeforeOwnWrite<T extends RevisionedTopic & { id: number }>(
 	topicID: number,
 	seen: number | null | undefined,
 ): boolean {
-	return tonesDot(topics.filter((t) => t.id !== topicID), seen);
+	return tonesDot(
+		topics.filter((t) => t.id !== topicID),
+		seen,
+	);
 }
 
 /** The topic list with one topic's revision raised to `rev` (never lowered: a

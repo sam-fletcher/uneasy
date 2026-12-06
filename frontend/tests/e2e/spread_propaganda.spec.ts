@@ -1,7 +1,4 @@
-import {
-	test, expect, request as pwRequest,
-	type APIRequestContext, type BrowserContext, type Page,
-} from './fixtures';
+import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
@@ -98,7 +95,7 @@ async function setUp(
 
 	const plansRes = await aliceCtx.request.get(`/api/tables/${game_id}/plans`);
 	const { plans } = (await plansRes.json()) as { plans: PlanRow[] };
-	const planID = plans.find(p => p.plan_type === 'spread_propaganda')!.id;
+	const planID = plans.find((p) => p.plan_type === 'spread_propaganda')!.id;
 
 	const resolveRes = await aliceCtx.request.post(`/api/plans/${planID}/resolve`);
 	expect(resolveRes.ok(), `resolve failed: ${await resolveRes.text()}`).toBeTruthy();
@@ -112,10 +109,7 @@ async function setUp(
 }
 
 async function openTables(t: Table) {
-	await Promise.all([
-		t.alice.page.goto(`/table/${t.gameID}`),
-		t.bob.page.goto(`/table/${t.gameID}`),
-	]);
+	await Promise.all([t.alice.page.goto(`/table/${t.gameID}`), t.bob.page.goto(`/table/${t.gameID}`)]);
 }
 
 async function activeRoll(api: APIRequestContext, gameID: number): Promise<RollRow> {
@@ -157,7 +151,7 @@ async function everythingVisibleTo(api: APIRequestContext, t: Table, assetIDs: n
 		`/api/plans/${t.planID}`,
 		`/api/tables/${t.gameID}/secrets/visible`,
 		`/api/tables/${t.gameID}/posts`,
-		...assetIDs.map(id => `/api/assets/${id}/secrets`),
+		...assetIDs.map((id) => `/api/assets/${id}/secrets`),
 	];
 	const parts: string[] = [];
 	for (const u of urls) {
@@ -167,23 +161,25 @@ async function everythingVisibleTo(api: APIRequestContext, t: Table, assetIDs: n
 	return parts.join('\n');
 }
 
-test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yourself, and the bystander sees no secret', async ({ browser }) => {
+test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yourself, and the bystander sees no secret', async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
 	const { alice, bob } = t;
 
 	const assetsRes = await alice.ctx.request.get(`/api/tables/${t.gameID}/assets`);
 	const { assets } = (await assetsRes.json()) as { assets: AssetRow[] };
-	const holding = assets.find(a => a.asset_type === 'holding' && a.name.startsWith('alice'))!;
+	const holding = assets.find((a) => a.asset_type === 'holding' && a.name.startsWith('alice'))!;
 	const SECRET = 'The vault holds forged deeds, not gold.';
 
 	// Everything bob's open page receives over the WebSocket, so a secret leaked by a
 	// broadcast (secret.created has leaked before) is caught as well as one in a response.
 	const bobFrames: string[] = [];
-	bob.page.on('websocket', ws => ws.on('framereceived', f => bobFrames.push(String(f.payload))));
+	bob.page.on('websocket', (ws) => ws.on('framereceived', (f) => bobFrames.push(String(f.payload))));
 	await openTables(t);
 	// Wait for bob's socket to register before alice writes, or the absence check below
 	// passes vacuously (secret.created would reach no one). The frames must be non-empty.
-	await expect.poll(() => bobFrames.some(f => f.includes('presence.snapshot'))).toBe(true);
+	await expect.poll(() => bobFrames.some((f) => f.includes('presence.snapshot'))).toBe(true);
 	expect(bobFrames.length).toBeGreaterThan(0);
 
 	// A secret on the asset alice will break, written once both tables are open so the
@@ -217,7 +213,9 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// A dummy can hold a rank on a 3-player track, so don't hard-code alice's difficulty:
 	// force the result two below it and the mar owes exactly two picks.
 	expect(roll.difficulty).toBeGreaterThanOrEqual(3);
-	await expect(bob.page.locator('.quoted-text .choices-header', { hasText: 'The message' })).toBeVisible({ timeout: 10_000 });
+	await expect(bob.page.locator('.quoted-text .choices-header', { hasText: 'The message' })).toBeVisible({
+		timeout: 10_000,
+	});
 	await expect(bob.page.locator('.quoted-body', { hasText: MESSAGE })).toBeVisible();
 
 	// ── The dice land as a mar owing difficulty − result = 2 picks ──
@@ -295,22 +293,23 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	const aliceSees = await everythingVisibleTo(alice.ctx.request, t, [holding.id]);
 	expect(aliceSees, 'the author still reads her own secret').toContain(SECRET);
 	const bobSees = await everythingVisibleTo(bob.ctx.request, t, [holding.id]);
-	expect(bobFrames.length, 'bob\'s socket was listening').toBeGreaterThan(0);
+	expect(bobFrames.length, "bob's socket was listening").toBeGreaterThan(0);
 	expect(bobFrames.join('\n').includes(SECRET), 'secret text broadcast to a bystander').toBe(false);
 	// (a boolean, so a failure doesn't dump every response into the report)
 	expect(bobSees.includes(SECRET), 'secret text reached a bystander').toBe(false);
 	// Its existence, by contrast, is public.
-	expect(bobSees, 'the secret\'s existence is public').toContain('"secret_count":1');
+	expect(bobSees, "the secret's existence is public").toContain('"secret_count":1');
 	// The break itself is public: the table is told an asset was torn, never what
 	// was written under it.
 	expect(bobSees, 'the break is logged for the table').toContain('broke their own');
 	await bob.page.reload();
 	await bob.page.waitForLoadState('networkidle');
-	expect((await bob.page.content()).includes(SECRET), 'secret text rendered in a bystander\'s page').toBe(false);
-
+	expect((await bob.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
 });
 
-test('spread propaganda make: no Apply gate, the artifact + changes are one step, the others wait on it', async ({ browser }) => {
+test('spread propaganda make: no Apply gate, the artifact + changes are one step, the others wait on it', async ({
+	browser,
+}) => {
 	const t = await setUp(browser, [0, 1, 2]);
 	const { alice, bob } = t;
 	await openTables(t);
@@ -319,11 +318,16 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	await forceRoll(alice.ctx.request, roll.id, { outcome: 'make' });
 
 	// The make's single option applies itself when the dice land, server-side...
-	await expect.poll(async () => {
-		const res = await alice.ctx.request.get(`/api/plans/${t.planID}`);
-		const body = (await res.json()) as { resolution_data?: { choice_auto_applied?: boolean } };
-		return body.resolution_data?.choice_auto_applied ?? false;
-	}, { timeout: 10_000 }).toBe(true);
+	await expect
+		.poll(
+			async () => {
+				const res = await alice.ctx.request.get(`/api/plans/${t.planID}`);
+				const body = (await res.json()) as { resolution_data?: { choice_auto_applied?: boolean } };
+				return body.resolution_data?.choice_auto_applied ?? false;
+			},
+			{ timeout: 10_000 },
+		)
+		.toBe(true);
 	// The save is announced, so the open panels move on without a reload.
 
 	// Alice is handed the artifact step directly, with no "Apply choices" to click first.
@@ -335,12 +339,14 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	// The narration of the changes, the name and the first note are all required.
 	const create = alice.page.getByRole('button', { name: 'Create artifact' });
 	await expect(create).toBeDisabled();
-	const CHANGES = 'Guilds close their doors to the crown\'s tax collectors.';
+	const CHANGES = "Guilds close their doors to the crown's tax collectors.";
 	await alice.page.getByPlaceholder('How is the realm different now?').fill(CHANGES);
 	await expect(create).toBeDisabled();
 	await alice.page.getByPlaceholder('Name your new asset…').fill('The Closed Doors');
 	await expect(create).toBeDisabled();
-	await alice.page.getByPlaceholder('A description, a function, a fun fact', { exact: false }).fill('Chalked on every guildhall');
+	await alice.page
+		.getByPlaceholder('A description, a function, a fun fact', { exact: false })
+		.fill('Chalked on every guildhall');
 	await expect(create).toBeEnabled();
 	await create.click();
 
@@ -351,15 +357,16 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	// The artifact exists, owned by alice and visible to the bystander; the changes
 	// are on the record in alice's words.
 	const bobAssets = (await (await bob.ctx.request.get(`/api/tables/${t.gameID}/assets`)).json()).assets as AssetRow[];
-	const artifact = bobAssets.find(a => a.name === 'The Closed Doors');
+	const artifact = bobAssets.find((a) => a.name === 'The Closed Doors');
 	expect(artifact, 'the authored artifact is on the board').toBeTruthy();
 	expect(artifact!.asset_type).toBe('artifact');
 	const posts = await (await bob.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text();
 	expect(posts).toContain(`The changes society undergoes: ${CHANGES}`);
-
 });
 
-test('spread propaganda mar: a zero-pick commit auto-resolves the plan, leaving nobody waiting', async ({ browser }) => {
+test('spread propaganda mar: a zero-pick commit auto-resolves the plan, leaving nobody waiting', async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
 	const { alice, bob } = t;
 	await openTables(t);
@@ -386,7 +393,6 @@ test('spread propaganda mar: a zero-pick commit auto-resolves the plan, leaving 
 	for (const p of [alice.page, bob.page]) {
 		await expect(p.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
 	}
-
 });
 
 // The audit's headline Spread Propaganda bug (finding 3): "a peer leaves your retinue"
@@ -419,7 +425,9 @@ test('spread propaganda mar: "a peer leaves" cannot be picked past the peers the
 	await expect(alice.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 });
 
-test('spread propaganda mar: a pick that lost its last peer is forfeited, and the row finishes', async ({ browser }) => {
+test('spread propaganda mar: a pick that lost its last peer is forfeited, and the row finishes', async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
 	const { alice, bob } = t;
 	const roll = await castOverAPI(t, 'A ballad that names no names, but everyone knows.');
@@ -435,8 +443,7 @@ test('spread propaganda mar: a pick that lost its last peer is forfeited, and th
 	await openTables(t);
 
 	// Hand over the one peer.
-	await expect(alice.page.locator('.choices-header', { hasText: 'Give up a peer' }))
-		.toBeVisible({ timeout: 10_000 });
+	await expect(alice.page.locator('.choices-header', { hasText: 'Give up a peer' })).toBeVisible({ timeout: 10_000 });
 	await expectHeading(bob.page, 'Waiting on alice. Give up a peer');
 	const step = alice.page.locator('.plan-form', { hasText: 'A peer leaves your retinue' });
 	await step.getByRole('checkbox').first().click();
@@ -446,8 +453,9 @@ test('spread propaganda mar: a pick that lost its last peer is forfeited, and th
 	// One pick is still owed and there is nothing left to give. The plan used to wedge
 	// here; now the step says so and offers the way out, and the plan won't resolve
 	// until it is taken.
-	await expect(alice.page.getByText('Nothing left to give — this pick has no valid target.'))
-		.toBeVisible({ timeout: 10_000 });
+	await expect(alice.page.getByText('Nothing left to give — this pick has no valid target.')).toBeVisible({
+		timeout: 10_000,
+	});
 	expect(await planStatus(alice.ctx.request, t.planID)).toBe('resolving');
 	await alice.page.getByRole('button', { name: 'Skip — no valid targets' }).click();
 
@@ -458,7 +466,9 @@ test('spread propaganda mar: a pick that lost its last peer is forfeited, and th
 // The line under "Give up peer" says so before the button is pressed when the peer picked is a
 // main character (ruled 2026-12-02). Alice's only peer is her main character, so picking it says
 // it is hers, and un-picking it takes the line back.
-test('spread propaganda mar: picking your main character to give away says so, and un-picking takes it back', async ({ browser }) => {
+test('spread propaganda mar: picking your main character to give away says so, and un-picking takes it back', async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
 	const { alice } = t;
 	const roll = await castOverAPI(t, 'Pamphlets sold by the score.');
@@ -490,7 +500,6 @@ test('spread propaganda make: the artifact step appears live, with no reload', a
 
 	await expect(alice.page.getByText('Your message sets society ablaze')).toBeVisible({ timeout: 10_000 });
 	await expect(stepHeading(bob.page)).toHaveText('Waiting on alice. Create the artifact', { timeout: 10_000 });
-
 });
 
 // ── Counter-propaganda (mar option d): the interferer states a message or declines ──
@@ -510,8 +519,10 @@ async function marredByBob(t: Table, minBudget: number) {
 	};
 	await post(alice, `/api/rolls/${roll.id}/skip-vote`);
 	await post(bob, `/api/rolls/${roll.id}/intent`, { intent: 'interfere' });
-	const { assets } = (await (await bob.ctx.request.get(`/api/tables/${t.gameID}/assets`)).json()) as { assets: AssetRow[] };
-	const bobHolding = assets.find(a => a.asset_type === 'holding' && a.name.startsWith('bob'))!;
+	const { assets } = (await (await bob.ctx.request.get(`/api/tables/${t.gameID}/assets`)).json()) as {
+		assets: AssetRow[];
+	};
+	const bobHolding = assets.find((a) => a.asset_type === 'holding' && a.name.startsWith('bob'))!;
 	await post(bob, `/api/rolls/${roll.id}/leverage`, { asset_id: bobHolding.id });
 	await forceRoll(alice.ctx.request, roll.id, { outcome: 'mar', result: 1 });
 	return { roll, post };
@@ -524,12 +535,20 @@ async function marWithBobInterfering(t: Table, picks: string[]): Promise<number>
 	const { post } = await marredByBob(t, picks.length);
 	if (picks.includes('give_peer')) {
 		await post(alice, `/api/dev/tables/${t.gameID}/assets`, {
-			asset_type: 'peer', name: 'A peer to give', is_main_character: false, marginalia: ['loyal'],
+			asset_type: 'peer',
+			name: 'A peer to give',
+			is_main_character: false,
+			marginalia: ['loyal'],
 		});
 	}
 	await post(alice, `/api/plans/${t.planID}/make-choice`, { result: 'mar', choices: picks });
-	const { plans } = (await (await alice.ctx.request.get(`/api/tables/${t.gameID}/plans`)).json()) as { plans: PlanRow[] };
-	return plans.filter(p => p.plan_type === 'spread_propaganda').map(p => p.id).find(id => id !== t.planID)!;
+	const { plans } = (await (await alice.ctx.request.get(`/api/tables/${t.gameID}/plans`)).json()) as {
+		plans: PlanRow[];
+	};
+	return plans
+		.filter((p) => p.plan_type === 'spread_propaganda')
+		.map((p) => p.id)
+		.find((id) => id !== t.planID)!;
 }
 
 test('counter-propaganda: the option names the top interferer and shows the tally', async ({ browser }) => {
@@ -553,7 +572,9 @@ test('counter-propaganda: the option names the top interferer and shows the tall
 	await expect(bob.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
 });
 
-test('counter-propaganda: it waits for the parent\'s steps, then the interferer states a message the table reads first', async ({ browser }) => {
+test("counter-propaganda: it waits for the parent's steps, then the interferer states a message the table reads first", async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
 	await openTables(t);
 	const childID = await marWithBobInterfering(t, ['give_peer', 'counter_prop']);
@@ -583,10 +604,12 @@ test('counter-propaganda: it waits for the parent\'s steps, then the interferer 
 	await form.locator('textarea').fill(MESSAGE);
 	await form.getByRole('button', { name: 'Post & open the roll' }).click();
 	await expect(form).toHaveCount(0);
-	await expect.poll(async () => {
-		const res = await alice.ctx.request.get(`/api/tables/${t.gameID}/posts`);
-		return JSON.stringify(await res.json()).includes(MESSAGE);
-	}).toBe(true);
+	await expect
+		.poll(async () => {
+			const res = await alice.ctx.request.get(`/api/tables/${t.gameID}/posts`);
+			return JSON.stringify(await res.json()).includes(MESSAGE);
+		})
+		.toBe(true);
 	const roll = await activeRoll(alice.ctx.request, t.gameID);
 	expect(roll, 'the child roll opens only after the message').toBeTruthy();
 	expect(await planStatus(alice.ctx.request, childID)).toBe('resolving');

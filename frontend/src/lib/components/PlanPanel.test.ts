@@ -11,43 +11,70 @@ vi.mock('./plans/LazyPlanPanel.svelte', async () => ({
 	default: (await import('./PlanPanelProbe.svelte')).default,
 }));
 
-beforeAll(() => { vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }); });
-afterAll(() => { vi.unstubAllGlobals(); });
+beforeAll(() => {
+	vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} });
+});
+afterAll(() => {
+	vi.unstubAllGlobals();
+});
 
 const plan = (id: number, plan_type: string, data: object = {}) => ({
-	id, plan_type, status: 'resolving', preparer_id: 1, target_player_id: 2,
+	id,
+	plan_type,
+	status: 'resolving',
+	preparer_id: 1,
+	target_player_id: 2,
 	resolution_data: JSON.stringify(data),
 });
 const FESTIVITY = plan(1, 'host_festivity', { festivity: { pending_duel_plan_id: 2 } });
 const DUEL = plan(2, 'propose_duel', { duel: { phase: 'setup', duel_type: 'arms' } });
-const roll = (id: number, plan_id: number | null, outcome: 'make' | 'mar' | null) =>
-	({ id, plan_id, outcome, stage: outcome ? 'resolved' : 'leverage' });
+const roll = (id: number, plan_id: number | null, outcome: 'make' | 'mar' | null) => ({
+	id,
+	plan_id,
+	outcome,
+	stage: outcome ? 'resolved' : 'leverage',
+});
 
-const probe = (html: string) => Object.fromEntries(
-	[...html.matchAll(/<p>(\w+)=([^<]*)<\/p>/g)].map(m => [m[1], m[2]]),
-) as Record<string, string>;
+const probe = (html: string) =>
+	Object.fromEntries([...html.matchAll(/<p>(\w+)=([^<]*)<\/p>/g)].map((m) => [m[1], m[2]])) as Record<string, string>;
 
 function renderPanel(activeRoll: ReturnType<typeof roll> | null, plans = [FESTIVITY, DUEL]) {
 	const rollSnippet = createRawSnippet(() => ({ render: () => '<span>roll</span>' }));
-	return probe(render(PlanPanel, {
-		props: {
-			gameID: 1, currentRow: 7, endingMode: null, plans: plans as never, planTokens: [], assets: [],
-			players: [{ id: 1, display_name: 'alice' }, { id: 2, display_name: 'carol' }] as never,
-			rankings: [], currentPlayerID: 2, isFocusPlayer: false, focusPlayerID: 1,
-			rollActive: activeRoll != null && activeRoll.outcome == null,
-			rollOutcome: activeRoll?.plan_id != null ? activeRoll.outcome : null,
-			activeRoll: activeRoll as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			roll: activeRoll ? rollSnippet : null, rollOpen: activeRoll != null && activeRoll.outcome == null,
-		},
-	}).body);
+	return probe(
+		render(PlanPanel, {
+			props: {
+				gameID: 1,
+				currentRow: 7,
+				endingMode: null,
+				plans: plans as never,
+				planTokens: [],
+				assets: [],
+				players: [
+					{ id: 1, display_name: 'alice' },
+					{ id: 2, display_name: 'carol' },
+				] as never,
+				rankings: [],
+				currentPlayerID: 2,
+				isFocusPlayer: false,
+				focusPlayerID: 1,
+				rollActive: activeRoll != null && activeRoll.outcome == null,
+				rollOutcome: activeRoll?.plan_id != null ? activeRoll.outcome : null,
+				activeRoll: activeRoll as never,
+				onRollCreated: () => {},
+				onPlansChanged: () => {},
+				onPlanPrepared: () => {},
+				roll: activeRoll ? rollSnippet : null,
+				rollOpen: activeRoll != null && activeRoll.outcome == null,
+			},
+		}).body,
+	);
 }
 
 describe('PlanPanel: the roll a resolving plan is handed', () => {
 	it('reads no outcome and no roll from the festivity guest’s resolved mar', () => {
 		const seen = renderPanel(roll(50, 1, 'mar'));
-		expect(seen.plan).toBe('2');           // the duel is the plan on screen
-		expect(seen.outcome).toBe('none');     // it does not read the festivity's mar as its own result
+		expect(seen.plan).toBe('2'); // the duel is the plan on screen
+		expect(seen.outcome).toBe('none'); // it does not read the festivity's mar as its own result
 		expect(seen.active).toBe('false');
 		expect(seen.roll).toBe('none');
 	});

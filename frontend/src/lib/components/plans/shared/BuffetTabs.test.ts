@@ -12,7 +12,7 @@ const TABS: BuffetTab[] = [
 ];
 
 describe('BuffetTabs', () => {
-	it('draws every tab, and only the open tab\'s list', () => {
+	it("draws every tab, and only the open tab's list", () => {
 		const html = render(BuffetTabs, { props: { tabs: TABS, defaultTab: 'esteem' } }).body;
 		expect(html).toContain('Esteem');
 		expect(html).toContain('Power');
@@ -25,7 +25,7 @@ describe('BuffetTabs', () => {
 		expect(html).not.toContain('buffet-always');
 	});
 
-	it('draws a tab\'s always line above its list, as the plans do', () => {
+	it("draws a tab's always line above its list, as the plans do", () => {
 		const tabs: BuffetTab[] = [{ ...TABS[0], always: 'Each option costs 1 token.' }];
 		const html = render(BuffetTabs, { props: { tabs, defaultTab: 'esteem' } }).body;
 		expect(html.indexOf('Each option costs 1 token.')).toBeLessThan(html.indexOf('Take a peer asset'));

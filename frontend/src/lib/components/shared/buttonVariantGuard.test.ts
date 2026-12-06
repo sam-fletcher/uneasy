@@ -23,7 +23,11 @@ import { stripComments } from './cssTestKit';
  */
 
 const SRC = join(__dirname, '..', '..', '..'); // frontend/src
-const rel = (f: string) => f.slice(SRC.length + 1).split('\\').join('/');
+const rel = (f: string) =>
+	f
+		.slice(SRC.length + 1)
+		.split('\\')
+		.join('/');
 
 function walk(dir: string, out: string[] = []): string[] {
 	for (const name of readdirSync(dir)) {
@@ -67,7 +71,7 @@ describe('every .action-btn is one of the looks', () => {
 		}
 		expect(
 			offenders,
-			'a bare .action-btn draws as the browser\'s own button: add .primary (the step\'s next move) or .secondary (anything else you can press)'
+			"a bare .action-btn draws as the browser's own button: add .primary (the step's next move) or .secondary (anything else you can press)",
 		).toEqual([]);
 	});
 
@@ -96,10 +100,10 @@ describe('every .action-btn is one of the looks', () => {
 					class:primary={!(mode === 'login' && passkeyLogin)}
 					class:secondary={mode === 'login' && passkeyLogin}
 					type="submit"
-				>`)
+				>`),
 			).toEqual([]);
 			expect(
-				bareActionButtons(`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>`)
+				bareActionButtons(`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>`),
 			).toEqual([]);
 		});
 

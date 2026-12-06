@@ -15,7 +15,12 @@
 	import PickMake from './PickMake.svelte';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: ChronicleScene;
@@ -49,8 +54,7 @@
 	{#if scene.makeRemaining === 0 && scene.makeStarted}
 		{#if scene.amChoiceActor}
 			<p class="complete-note">
-				All choices made. The scene stays open — play it out in the chat, and when
-				it has found its ending, wrap it.
+				All choices made. The scene stays open — play it out in the chat, and when it has found its ending, wrap it.
 			</p>
 			<CompleteButton {ctx} {plan} label="Wrap the scene" bind:error />
 			<EndsNote text="This ends Chronicle Histories: the plan resolves when you wrap the scene." />

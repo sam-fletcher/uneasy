@@ -26,7 +26,13 @@
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { clStateOf, type Seats } from './shared';
 
-	let { ctx, plan, seats, error = $bindable(''), initialChoice = null }: {
+	let {
+		ctx,
+		plan,
+		seats,
+		error = $bindable(''),
+		initialChoice = null,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		seats: Seats;
@@ -49,9 +55,7 @@
 	// In share-choice sub-forms, the target is "the other participant" — the other
 	// SEAT from the one being filled.
 	const otherParticipantID = $derived(
-		activeShareSeat == null
-			? null
-			: (activeShareSeat === plan.preparer_id ? clState.partnerID : plan.preparer_id),
+		activeShareSeat == null ? null : activeShareSeat === plan.preparer_id ? clState.partnerID : plan.preparer_id,
 	);
 	const otherParticipantAssets = $derived(ownerIntactAssets(assets, otherParticipantID));
 	// look_at_secret only makes sense on an asset that still holds a secret the
@@ -61,28 +65,19 @@
 	// In a watcher's copy the picker is someone else, and what THEY can already read is not in the
 	// viewer's payload (nor should it be): the copy lists by existence, never from the viewer's own
 	// known counts, which would hide assets the actor's list has (round 16, hidden information).
-	const hasUnknownSecret = (a: Asset): boolean => ctx.copy
-		? a.secret_count > 0
-		: hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
+	const hasUnknownSecret = (a: Asset): boolean =>
+		ctx.copy ? a.secret_count > 0 : hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
 	// update_peer / break_peer target the partner's MEETING PEER specifically —
 	// the peer they brought to this liaison. From the preparer's seat that's
 	// partnerPeerID; from the partner's seat it's preparerPeerID.
 	const partnerMeetingPeerID = $derived(
-		activeShareSeat === plan.preparer_id
-			? clState.partnerPeerID
-			: clState.preparerPeerID,
+		activeShareSeat === plan.preparer_id ? clState.partnerPeerID : clState.preparerPeerID,
 	);
-	const partnerMeetingPeer = $derived(
-		assets.find(a => a.id === partnerMeetingPeerID) ?? null,
-	);
+	const partnerMeetingPeer = $derived(assets.find((a) => a.id === partnerMeetingPeerID) ?? null);
 	// The meeting peer is targetable only if it still exists and isn't destroyed.
-	const meetingPeerLive = $derived(
-		partnerMeetingPeer != null && !partnerMeetingPeer.is_destroyed,
-	);
+	const meetingPeerLive = $derived(partnerMeetingPeer != null && !partnerMeetingPeer.is_destroyed);
 	// Marginalia on the meeting peer that can still be torn (for break_peer).
-	const meetingPeerBreakableMarginalia = $derived(
-		(partnerMeetingPeer?.marginalia ?? []).filter(m => !m.is_torn),
-	);
+	const meetingPeerBreakableMarginalia = $derived((partnerMeetingPeer?.marginalia ?? []).filter((m) => !m.is_torn));
 
 	// Destruction warning: tearing a peer's last intact marginalia destroys it.
 	const shareBreakWarn = $derived(destructionWarning(partnerMeetingPeer));
@@ -93,16 +88,11 @@
 	// preparer's seat gets none of them: the preparer learns and banks, and a keep_assets winner
 	// receives the gift (`seats.giftRecipientID`).
 	const SHARE_OPTIONS: { key: string; label: string; hint: string }[] = [
-		{ key: 'look_at_secret',   label: "Look at partner's secrets",
-			hint: "Pick one of their assets" },
-		{ key: 'update_peer',      label: "Update partner's meeting peer",
-			hint: '' },
-		{ key: 'break_peer',       label: "Break partner's meeting peer",
-			hint: '' },
-		{ key: 'take_gift',        label: 'Take a gift from partner',
-			hint: "Pick one of their non-peer assets" },
-		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die",
-			hint: "Pick one of their assets" },
+		{ key: 'look_at_secret', label: "Look at partner's secrets", hint: 'Pick one of their assets' },
+		{ key: 'update_peer', label: "Update partner's meeting peer", hint: '' },
+		{ key: 'break_peer', label: "Break partner's meeting peer", hint: '' },
+		{ key: 'take_gift', label: 'Take a gift from partner', hint: 'Pick one of their non-peer assets' },
+		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die", hint: 'Pick one of their assets' },
 	];
 	// look / take_gift / leverage pick a partner asset from a list; update_peer /
 	// break_peer have a FIXED target (the meeting peer) so they show no asset
@@ -143,9 +133,7 @@
 	// The asset this choice actually targets: a fixed meeting peer for
 	// update/break, otherwise the player's picked partner asset.
 	const shareEffectiveAssetID = $derived(
-		shareChoiceKey != null && SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey)
-			? partnerMeetingPeerID
-			: shareAssetID,
+		shareChoiceKey != null && SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey) ? partnerMeetingPeerID : shareAssetID,
 	);
 
 	const shareSubmittable = $derived.by(() => {
@@ -159,9 +147,9 @@
 
 	async function onShare(p: Plan) {
 		if (!shareSubmittable || shareBusy || shareChoiceKey == null) return;
-		const needsAsset = SHARE_NEEDS_PICKER.has(shareChoiceKey)
-			|| SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey);
-		shareBusy = true; error = '';
+		const needsAsset = SHARE_NEEDS_PICKER.has(shareChoiceKey) || SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey);
+		shareBusy = true;
+		error = '';
 		try {
 			await shareChoice(p.id, {
 				choice: shareChoiceKey,
@@ -173,21 +161,21 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit share choice.';
-		} finally { shareBusy = false; }
+		} finally {
+			shareBusy = false;
+		}
 	}
 </script>
 
 <div class="choices-section">
-	<p class="ft-prompt">
-		Pick one option. Picks are revealed once both players have submitted.
-	</p>
+	<p class="ft-prompt">Pick one option. Picks are revealed once both players have submitted.</p>
 	{#if seats.iShared}
 		<p class="choices-note">You've submitted your pick.</p>
 	{:else}
 		{#if seats.actingForPreparerSeat}
 			<p class="ft-prompt">
-				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting —
-				choose for them, from their partner's assets.
+				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting — choose for them, from their
+				partner's assets.
 			</p>
 		{/if}
 		<FormField label="Pick one">
@@ -201,14 +189,22 @@
 							shareMargID = null;
 							shareUpdateText = '';
 						}}
-					>{opt.label}</Chip>
+					>
+						{opt.label}
+					</Chip>
 				{/each}
 			</div>
 			{#if shareChoiceKey}
-				{@const activeOpt = SHARE_OPTIONS.find(o => o.key === shareChoiceKey)}
+				{@const activeOpt = SHARE_OPTIONS.find((o) => o.key === shareChoiceKey)}
 				{#if activeOpt}
-					<ShareHint optionKey={activeOpt.key} base={activeOpt.hint} {players} {currentPlayerID}
-						seatID={activeShareSeat} giftRecipientID={seats.giftRecipientID} />
+					<ShareHint
+						optionKey={activeOpt.key}
+						base={activeOpt.hint}
+						{players}
+						{currentPlayerID}
+						seatID={activeShareSeat}
+						giftRecipientID={seats.giftRecipientID}
+					/>
 				{/if}
 			{/if}
 		</FormField>
@@ -218,14 +214,12 @@
 			{@const isUpdate = shareChoiceKey === 'update_peer'}
 			{#if !meetingPeerLive}
 				<p class="choices-note muted">
-					{isUpdate ? 'Update' : 'Break'} is unavailable —
-					your partner's meeting peer no longer exists. Pick another option.
+					{isUpdate ? 'Update' : 'Break'} is unavailable — your partner's meeting peer no longer exists. Pick another option.
 				</p>
 			{:else}
 				<p class="ft-prompt">
 					{isUpdate ? 'Update' : 'Break'}
-					<AssetName name={partnerMeetingPeer?.name} /> —
-					choose which marginalia to {isUpdate ? 'rewrite' : 'tear'}:
+					<AssetName name={partnerMeetingPeer?.name} /> — choose which marginalia to {isUpdate ? 'rewrite' : 'tear'}:
 				</p>
 				{#if meetingPeerBreakableMarginalia.length === 0}
 					<p class="choices-note muted">
@@ -239,17 +233,23 @@
 						emptyMessage={isUpdate ? 'No intact marginalia to rewrite.' : 'No intact marginalia to tear.'}
 						marginaliaMode
 						selectedMarginaliaID={shareMargID}
-						onSelectMarginalia={(mID) => { shareMargID = mID; }}
+						onSelectMarginalia={(mID) => {
+							shareMargID = mID;
+						}}
 					/>
 					{#if isUpdate && shareMargID != null}
-						<textarea rows={2} class="form-textarea" bind:value={shareUpdateText}
-							placeholder="The rewritten marginalia…" maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+						<textarea
+							rows={2}
+							class="form-textarea"
+							bind:value={shareUpdateText}
+							placeholder="The rewritten marginalia…"
+							maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
 					{/if}
 				{/if}
 				{#if !isUpdate && shareBreakWarn}<Notice tone="warning">{shareBreakWarn}</Notice>{/if}
 			{/if}
 		{:else if shareChoiceKey && SHARE_NEEDS_PICKER.has(shareChoiceKey)}
-			{@const candidates = otherParticipantAssets.filter(a => {
+			{@const candidates = otherParticipantAssets.filter((a) => {
 				if (shareChoiceKey === 'take_gift') return a.asset_type !== 'peer';
 				// look_at_secret: only assets holding a secret you can't read.
 				if (shareChoiceKey === 'look_at_secret') return hasUnknownSecret(a);
@@ -267,9 +267,7 @@
 			/>
 		{/if}
 
-		<button class="action-btn primary"
-			onclick={() => onShare(plan)}
-			disabled={shareBusy || !shareSubmittable}>
+		<button class="action-btn primary" onclick={() => onShare(plan)} disabled={shareBusy || !shareSubmittable}>
 			{shareBusy ? '…' : 'Submit share choice'}
 		</button>
 		<EndsNote text="When you have both chosen, When Will I See You Again? begins. It is the last step." />

@@ -20,7 +20,10 @@ test.afterEach(async () => {
 	for (const c of opened.splice(0)) await c.close().catch(() => {});
 });
 
-interface Seat { ctx: BrowserContext; page: Page }
+interface Seat {
+	ctx: BrowserContext;
+	page: Page;
+}
 interface Table {
 	gameID: number;
 	ids: Record<string, number>;
@@ -54,7 +57,7 @@ async function setUp(browser: Browser): Promise<Table> {
 	track(gameID);
 	await fixture.dispose();
 	const ids = Object.fromEntries(
-		(seeded.players as { id: number; display_name: string }[]).map(p => [p.display_name, p.id]),
+		(seeded.players as { id: number; display_name: string }[]).map((p) => [p.display_name, p.id]),
 	);
 
 	const [alice, bob, carol] = [await seat(browser, 'alice'), await seat(browser, 'bob'), await seat(browser, 'carol')];
@@ -72,27 +75,32 @@ const details = (page: Page) => page.locator('.scene-details');
 
 /** A box's look as the browser computes it: no fill, and no border on any side. */
 async function boxless(page: Page, selector: string) {
-	return page.locator(selector).first().evaluate((el) => {
-		const cs = getComputedStyle(el);
-		return {
-			background: cs.backgroundColor,
-			borders: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
-			shadow: cs.boxShadow,
-		};
-	});
+	return page
+		.locator(selector)
+		.first()
+		.evaluate((el) => {
+			const cs = getComputedStyle(el);
+			return {
+				background: cs.backgroundColor,
+				borders: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
+				shadow: cs.boxShadow,
+			};
+		});
 }
 const NO_BOX = { background: 'rgba(0, 0, 0, 0)', borders: ['0px', '0px', '0px', '0px'], shadow: 'none' };
 
 /** Every control in `locator` is at least a finger tall. */
 async function allAtLeast44(controls: ReturnType<Page['locator']>) {
-	const heights = await controls.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().height)));
+	const heights = await controls.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
 	expect(heights.length).toBeGreaterThan(0);
 	for (const h of heights) expect(h).toBeGreaterThanOrEqual(44);
 }
 
-test('scene setup: the focus player fills it in; a watcher sees the same form, mirrored, with nothing of theirs to press', async ({ browser }) => {
+test('scene setup: the focus player fills it in; a watcher sees the same form, mirrored, with nothing of theirs to press', async ({
+	browser,
+}) => {
 	const t = await setUp(browser);
-	await Promise.all([t.alice, t.bob].map(s => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([t.alice, t.bob].map((s) => s.page.goto(`/table/${t.gameID}`)));
 	const { alice, bob } = t;
 
 	// ── The step ──────────────────────────────────────────────────────────────
@@ -103,7 +111,12 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 
 	// ── Prompt and groups: small headings and plain text, no box ─────────────
 	for (const p of [alice.page, bob.page]) {
-		await expect(form(p).getByRole('heading', { level: 3 })).toHaveText(['Prompt', 'Where', 'When', 'Who else is here']);
+		await expect(form(p).getByRole('heading', { level: 3 })).toHaveText([
+			'Prompt',
+			'Where',
+			'When',
+			'Who else is here',
+		]);
 		await expect(form(p).getByText('No plan prompt — set any scene.')).toBeVisible();
 		expect(await boxless(p, '.scene-setup .prompt')).toEqual(NO_BOX);
 		expect(await boxless(p, '.scene-setup .group')).toEqual(NO_BOX);
@@ -124,9 +137,11 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	await allAtLeast44(form(alice.page).locator('.chips .chip'));
 	await allAtLeast44(form(alice.page).locator('input[type="text"]'));
 	await allAtLeast44(begin);
-	const tops = await form(alice.page).locator('.chips .chip').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+	const tops = await form(alice.page)
+		.locator('.chips .chip')
+		.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
 	expect(new Set(tops).size, 'six chips wrap to two lines').toBe(2);
-	expect(await form(alice.page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+	expect(await form(alice.page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
 	const place = alice.page.getByLabel('Another location');
 	await place.fill('The Orangery');
@@ -142,11 +157,12 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 		await expect(bob.page.getByLabel(field)).toHaveAttribute('aria-disabled', 'true');
 		await expect(bob.page.getByLabel(field)).toHaveAttribute('readonly', '');
 	}
-	for (const chip of await form(bob.page).locator('.chips .chip').all()) await expect(chip).toHaveAttribute('aria-disabled', 'true');
+	for (const chip of await form(bob.page).locator('.chips .chip').all())
+		await expect(chip).toHaveAttribute('aria-disabled', 'true');
 	// (A card's checkbox draws aria-disabled="false" of its own and copyGuard leaves an attribute that is
 	// already there, so it is not asserted here; that it does nothing when pressed is scene_setup_copy.spec.ts.)
 	// The form is not faded: a fade would take its faint words under the contrast floor.
-	expect(await form(bob.page).evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+	expect(await form(bob.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
 	// ── Picking a place and typing one are alternatives ──────────────────────
 	// Alice's own holding is the first card under Where. Picking it clears the
@@ -210,13 +226,13 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	// The scene: a place nobody owns, a time, alice's Captain Vell (unclaimed)
 	// and bob's Brother Ansel (locked to bob, as every non-focus player's peer is).
 	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
-	const vell = assets.find(a => a.name === 'Captain Vell')!;
-	const ansel = assets.find(a => a.name === 'Brother Ansel')!;
+	const vell = assets.find((a) => a.name === 'Captain Vell')!;
+	const ansel = assets.find((a) => a.name === 'Brother Ansel')!;
 	const started = await alice.ctx.request.post(`/api/tables/${t.gameID}/scenes`, {
 		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [vell.id, ansel.id] },
 	});
 	expect(started.status(), `start scene: ${await started.text()}`).toBe(201);
-	await Promise.all([alice, bob, carol].map(s => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
 
 	// ── The scene, as alice (focus) ──────────────────────────────────────────
 	await expect(stepHeading(alice.page)).toContainText('Your move', { timeout: 10_000 });
@@ -270,7 +286,9 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	for (const s of [alice, bob, carol]) await expect(details(s.page)).toHaveCount(0, { timeout: 10_000 });
 });
 
-test('the follow-up scene after a plan carries the plan\'s prompt, on the form and on the scene', async ({ browser }) => {
+test("the follow-up scene after a plan carries the plan's prompt, on the form and on the scene", async ({
+	browser,
+}) => {
 	// Alice's Seek Answers, played out over the API: ranked first on knowledge, so
 	// the difficulty is low and a make is reachable; the forced roll makes it.
 	const opened2: BrowserContext[] = [];

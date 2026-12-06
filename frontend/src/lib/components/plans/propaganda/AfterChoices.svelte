@@ -16,7 +16,12 @@
 	import GivePeer from './GivePeer.svelte';
 	import BreakSelf from './BreakSelf.svelte';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -34,13 +39,16 @@
 	let forfeitBusy = $state(false);
 	async function forfeitStep(step: 'give_peer' | 'break_self') {
 		if (forfeitBusy) return;
-		forfeitBusy = true; error = '';
+		forfeitBusy = true;
+		error = '';
 		try {
 			await forfeitSpreadPropagandaStep(plan.id, step);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip step.';
-		} finally { forfeitBusy = false; }
+		} finally {
+			forfeitBusy = false;
+		}
 	}
 </script>
 
@@ -65,9 +73,7 @@
 	{/if}
 
 	{#if scene.isPreparer && !scene.preparerActionPending}
-		<p class="complete-note">
-			Write any follow-scene narration in the chat, then complete the plan.
-		</p>
+		<p class="complete-note">Write any follow-scene narration in the chat, then complete the plan.</p>
 		<CompleteButton {ctx} {plan} bind:error />
 	{/if}
 </div>

@@ -11,14 +11,15 @@ type Form = Parameters<typeof spreadRumorsPrepDraft>[0];
 
 // A caller that still holds the text, as the panel's own state does. The builder is
 // handed it and must not send it.
-const form = (over: Partial<Form> = {}): Form => ({
-	filterOwnerID: 2,
-	targetAssetID: 20,
-	keepSecret: false,
-	secretAssetID: null,
-	notes: TEXT,
-	...over,
-} as Form);
+const form = (over: Partial<Form> = {}): Form =>
+	({
+		filterOwnerID: 2,
+		targetAssetID: 20,
+		keepSecret: false,
+		secretAssetID: null,
+		notes: TEXT,
+		...over,
+	}) as Form;
 
 describe('spreadRumorsPrepDraft', () => {
 	it('an open rumor goes out without its text', () => {

@@ -6,17 +6,16 @@ import { assetName } from '../shared';
 /** A player's main character: their default duellist. */
 export function mainCharacterOf(assets: Asset[], playerID: number | null): Asset | null {
 	if (playerID == null) return null;
-	return assets.find(a =>
-		a.owner_id === playerID && a.asset_type === 'peer'
-		&& a.is_main_character && !a.is_destroyed) ?? null;
+	return (
+		assets.find((a) => a.owner_id === playerID && a.asset_type === 'peer' && a.is_main_character && !a.is_destroyed) ??
+		null
+	);
 }
 
 /** Whoever duels for a side: the elected champion, else their main character. Null only
  *  for a player with no peer at all. */
 export function duelerOf(assets: Asset[], playerID: number | null, champID: number | null): Asset | null {
-	return champID != null
-		? (assets.find(a => a.id === champID) ?? null)
-		: mainCharacterOf(assets, playerID);
+	return champID != null ? (assets.find((a) => a.id === champID) ?? null) : mainCharacterOf(assets, playerID);
 }
 
 export type DuelRes = {
@@ -70,10 +69,7 @@ function accumulate(
 	for (const b of bouts) {
 		if (b.declarer_die == null || b.responder_die == null) continue;
 		if (b.is_match) {
-			pending.push(
-				{ die: b.declarer_die, ownerID: b.declarer_id },
-				{ die: b.responder_die, ownerID: b.responder_id },
-			);
+			pending.push({ die: b.declarer_die, ownerID: b.declarer_id }, { die: b.responder_die, ownerID: b.responder_id });
 			continue;
 		}
 		if (b.winner_id == null) continue;
@@ -135,11 +131,15 @@ export function playedRows(bouts: DuelBout[], preparerID: number | null): Played
 		const statusOf = (playerID: number): PlayedDie['status'] =>
 			b.is_match ? 'tied' : b.winner_id === playerID ? 'won' : 'lost';
 		const declarer: PlayedDie = {
-			stakeID: b.declarer_stake_id, die: b.declarer_die, status: statusOf(b.declarer_id),
+			stakeID: b.declarer_stake_id,
+			die: b.declarer_die,
+			status: statusOf(b.declarer_id),
 			opened: b.declaration ?? 'high',
 		};
 		const responder: PlayedDie = {
-			stakeID: b.responder_stake_id, die: b.responder_die, status: statusOf(b.responder_id),
+			stakeID: b.responder_stake_id,
+			die: b.responder_die,
+			status: statusOf(b.responder_id),
 			opened: null,
 		};
 		const declarerIsPrep = b.declarer_id === preparerID;

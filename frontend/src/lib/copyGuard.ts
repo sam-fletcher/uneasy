@@ -47,13 +47,19 @@ function isTextEntry(el: Element): boolean {
 function markInert(root: HTMLElement, on: boolean): void {
 	for (const el of Array.from(root.querySelectorAll<HTMLElement>(CONTROL))) {
 		const blocked = on && blockedInCopy(el, root);
-		if (el.hasAttribute(RO_MARK) && !blocked) { el.removeAttribute(RO_MARK); el.removeAttribute('readonly'); }
+		if (el.hasAttribute(RO_MARK) && !blocked) {
+			el.removeAttribute(RO_MARK);
+			el.removeAttribute('readonly');
+		}
 		if (blocked && isTextEntry(el) && !el.hasAttribute('readonly')) {
 			el.setAttribute('readonly', '');
 			el.setAttribute(RO_MARK, '');
 		}
 		if (!on) {
-			if (el.hasAttribute(MARK)) { el.removeAttribute(MARK); el.removeAttribute('aria-disabled'); }
+			if (el.hasAttribute(MARK)) {
+				el.removeAttribute(MARK);
+				el.removeAttribute('aria-disabled');
+			}
 			continue;
 		}
 		if (!blocked || el.hasAttribute('aria-disabled')) continue;
@@ -77,29 +83,44 @@ export function copyGuard(node: HTMLElement, on: boolean) {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
 		const typing = !!t && typeof (t as Element).matches === 'function' && (t as Element).matches('input, textarea');
-		if (typing ? e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete'
-			: e.key === 'Enter' || e.key === ' ') stop(e);
+		if (
+			typing
+				? e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete'
+				: e.key === 'Enter' || e.key === ' '
+		)
+			stop(e);
 	};
 	const events = ['click', 'dblclick', 'beforeinput', 'change', 'submit', 'paste', 'cut', 'drop'] as const;
 	for (const ev of events) node.addEventListener(ev, stop, true);
 	node.addEventListener('keydown', keys, true);
 	// A select opens on press, before any click.
-	node.addEventListener('mousedown', (e) => {
-		const t = e.target as Element | null;
-		if (active && t && typeof t.closest === 'function' && t.closest('select') && blockedInCopy(t, node)) e.preventDefault();
-	}, true);
+	node.addEventListener(
+		'mousedown',
+		(e) => {
+			const t = e.target as Element | null;
+			if (active && t && typeof t.closest === 'function' && t.closest('select') && blockedInCopy(t, node))
+				e.preventDefault();
+		},
+		true,
+	);
 	// Controls come and go as the step changes: mark them as they arrive.
 	let queued = false;
 	const sweep = () => {
 		if (queued || !active || typeof MutationObserver === 'undefined') return;
 		queued = true;
-		queueMicrotask(() => { queued = false; markInert(node, active); });
+		queueMicrotask(() => {
+			queued = false;
+			markInert(node, active);
+		});
 	};
 	const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(sweep);
 	observer?.observe(node, { childList: true, subtree: true });
 	markInert(node, active);
 	return {
-		update(next: boolean) { active = next; markInert(node, active); },
+		update(next: boolean) {
+			active = next;
+			markInert(node, active);
+		},
 		destroy() {
 			observer?.disconnect();
 			for (const ev of events) node.removeEventListener(ev, stop, true);

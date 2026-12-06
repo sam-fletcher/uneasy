@@ -19,7 +19,11 @@ import { declarations, stripComments } from './cssTestKit';
  */
 
 const SRC = join(__dirname, '..', '..', '..'); // frontend/src
-const rel = (f: string) => f.slice(SRC.length + 1).split('\\').join('/');
+const rel = (f: string) =>
+	f
+		.slice(SRC.length + 1)
+		.split('\\')
+		.join('/');
 
 function walk(dir: string, out: string[] = []): string[] {
 	for (const name of readdirSync(dir)) {
@@ -64,7 +68,7 @@ function tickInputsIn(markup: string): string[] {
 const tickInputs = (file: string) => tickInputsIn(markupOf(file));
 
 describe('no plain checkboxes or radios', () => {
-	it('only the shared <Checkbox> draws one, and the chat\'s switch', () => {
+	it("only the shared <Checkbox> draws one, and the chat's switch", () => {
 		const offenders: string[] = [];
 		for (const file of SVELTE) {
 			const path = rel(file);
@@ -84,11 +88,14 @@ describe('no plain checkboxes or radios', () => {
 		expect(tickInputs(join(SRC, SHARED))).toHaveLength(1);
 	});
 
-	it.each(Object.entries(SWITCHES))('%s still holds its switch (an exception outlives its job otherwise)', (path, { count, why }) => {
-		expect(why.length).toBeGreaterThan(20);
-		const switches = tickInputs(join(SRC, path)).filter((t) => /\brole\s*=\s*["']switch["']/.test(t));
-		expect(switches).toHaveLength(count);
-	});
+	it.each(Object.entries(SWITCHES))(
+		'%s still holds its switch (an exception outlives its job otherwise)',
+		(path, { count, why }) => {
+			expect(why.length).toBeGreaterThan(20);
+			const switches = tickInputs(join(SRC, path)).filter((t) => /\brole\s*=\s*["']switch["']/.test(t));
+			expect(switches).toHaveLength(count);
+		},
+	);
 
 	it('reads a checkbox however its attribute is written', () => {
 		for (const tag of [
@@ -114,24 +121,28 @@ describe('the box is drawn once', () => {
 	};
 	const declaredIn = (name: string) =>
 		FILES.filter((f) =>
-			declarations(css(f)).some((d) => new RegExp(`(^|[^\\w-])\\.${name}(?![\\w-])`).test(d.selector))).map(rel);
+			declarations(css(f)).some((d) => new RegExp(`(^|[^\\w-])\\.${name}(?![\\w-])`).test(d.selector)),
+		).map(rel);
 
 	it('.check-box is declared only in checkbox.css', () => {
 		expect(declaredIn('check-box')).toEqual(['lib/components/shared/checkbox.css']);
 	});
 
-	it('every box is 24px, the card\'s marginalia rows included', () => {
+	it("every box is 24px, the card's marginalia rows included", () => {
 		// The marginalia boxes used to be a 20px box with a 14px tick, set in the card.
-		const box = declarations(css(join(SRC, 'lib', 'components', 'shared', 'checkbox.css')))
-			.filter((d) => d.selector === '.check-box');
+		const box = declarations(css(join(SRC, 'lib', 'components', 'shared', 'checkbox.css'))).filter(
+			(d) => d.selector === '.check-box',
+		);
 		const of = (prop: string) => box.find((d) => d.prop === prop)?.value;
 		expect(of('width')).toBe('24px');
 		expect(of('height')).toBe('24px');
 
 		const file = join(SRC, 'lib', 'components', 'AssetCardSelectable.svelte');
-		const size = declarations(css(file)).filter((d) =>
-			/(^|[^\w-])\.(m-tap|select-tap|check-box)(?![\w-])/.test(d.selector)
-			&& /^(width|height|min-width|min-height|max-width|max-height|padding)$/.test(d.prop));
+		const size = declarations(css(file)).filter(
+			(d) =>
+				/(^|[^\w-])\.(m-tap|select-tap|check-box)(?![\w-])/.test(d.selector) &&
+				/^(width|height|min-width|min-height|max-width|max-height|padding)$/.test(d.prop),
+		);
 		expect(size, 'the card must not resize the shared box').toEqual([]);
 		// The tick is ToneMark's default size in every box, not a smaller one for the rows.
 		expect(markupOf(file)).not.toMatch(/<ToneMark\b[^>]*\bsize=/);
@@ -139,8 +150,11 @@ describe('the box is drawn once', () => {
 
 	it('the asset card draws its boxes with it: no fill, border or corner of its own', () => {
 		const file = join(SRC, 'lib', 'components', 'AssetCardSelectable.svelte');
-		const mine = declarations(css(file)).filter((d) => /(^|[^\w-])\.select-tap(?![\w-])/.test(d.selector)
-			&& /^(background|border|border-color|border-radius|box-shadow|outline|color)$/.test(d.prop));
+		const mine = declarations(css(file)).filter(
+			(d) =>
+				/(^|[^\w-])\.select-tap(?![\w-])/.test(d.selector) &&
+				/^(background|border|border-color|border-radius|box-shadow|outline|color)$/.test(d.prop),
+		);
 		expect(mine).toEqual([]);
 		const boxes = markupOf(file).match(/class="select-tap(?![\w-])[^"]*"/g) ?? [];
 		expect(boxes.length).toBeGreaterThan(0);

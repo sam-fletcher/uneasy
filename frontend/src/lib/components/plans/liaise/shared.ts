@@ -44,11 +44,7 @@ export function clStateOf(plan: Plan | null): CLState {
 	};
 }
 
-export function liaiseSeats(
-	ctx: PlanContext,
-	plan: Plan,
-	cl: CLState,
-) {
+export function liaiseSeats(ctx: PlanContext, plan: Plan, cl: CLState) {
 	const { players, currentPlayerID } = ctx;
 
 	const amPreparer = currentPlayerID === plan.preparer_id;
@@ -67,8 +63,8 @@ export function liaiseSeats(
 	const canAdvance = mySeats.includes(plan.preparer_id);
 	/** Seat-holders' names, for "waiting on …" copy — the preparer's seat shows its holder. */
 	const holderName = playerName(players, preparerSeatHolder);
-	const standingIn = currentPlayerID != null && currentPlayerID !== plan.preparer_id
-		&& currentPlayerID === preparerSeatHolder;
+	const standingIn =
+		currentPlayerID != null && currentPlayerID !== plan.preparer_id && currentPlayerID === preparerSeatHolder;
 
 	// A reveal entry is keyed by seat; the preparer's seat names whoever fills it.
 	const participants: { player_id: number; name_id: number }[] = [];
@@ -77,24 +73,34 @@ export function liaiseSeats(
 		participants.push({ player_id: cl.partnerID, name_id: cl.partnerID });
 	}
 
-	const keepSecretSubmittedIDs = new Set(cl.keptSecrets.map(ks => ks.player_id));
+	const keepSecretSubmittedIDs = new Set(cl.keptSecrets.map((ks) => ks.player_id));
 	/** The first of the viewer's seats that hasn't kept a secret yet. */
-	const activeKeepSeat = mySeats.find(seat => !keepSecretSubmittedIDs.has(seat)) ?? null;
+	const activeKeepSeat = mySeats.find((seat) => !keepSecretSubmittedIDs.has(seat)) ?? null;
 	/** The first of the viewer's seats that hasn't made a Things We Share pick yet. */
-	const activeShareSeat = mySeats.find(seat => !cl.shareSubmitterIDs.includes(seat)) ?? null;
+	const activeShareSeat = mySeats.find((seat) => !cl.shareSubmitterIDs.includes(seat)) ?? null;
 	/** Who receives what the viewer's active Things We Share pick takes (take_gift): the
 	 *  chooser, except from the preparer's seat, where a keep_assets winner receives it
 	 *  in the preparer's place (the server's applyTakeGift). */
 	const giftRecipientID = activeShareSeat === plan.preparer_id ? actors.recipientID : activeShareSeat;
 	/** True when the viewer is acting for the preparer's seat and not their own. */
-	const actingForPreparerSeat = mySeats.length > 0
-		&& (activeKeepSeat ?? activeShareSeat ?? mySeats[0]) === plan.preparer_id
-		&& !amPreparer;
+	const actingForPreparerSeat =
+		mySeats.length > 0 && (activeKeepSeat ?? activeShareSeat ?? mySeats[0]) === plan.preparer_id && !amPreparer;
 
 	return {
-		amPreparer, amPartner, preparerSeatHolder, mySeats, amParticipant,
-		canAdvance, holderName, standingIn, participants,
-		keepSecretSubmittedIDs, activeKeepSeat, activeShareSeat, giftRecipientID, actingForPreparerSeat,
+		amPreparer,
+		amPartner,
+		preparerSeatHolder,
+		mySeats,
+		amParticipant,
+		canAdvance,
+		holderName,
+		standingIn,
+		participants,
+		keepSecretSubmittedIDs,
+		activeKeepSeat,
+		activeShareSeat,
+		giftRecipientID,
+		actingForPreparerSeat,
 		/** Has every seat the viewer fills submitted keep-secret? */
 		iKeptSecret: mySeats.length > 0 && activeKeepSeat == null,
 		/** Whether the viewer has submitted their Things We Share choice, for every seat they fill.

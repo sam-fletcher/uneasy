@@ -187,20 +187,27 @@ export const EventTypes = {
 // Grouped event names (without the `uneasy:` prefix) for window-event
 // subscriptions. Pair with `useWindowEvents` from #lib/useWindowEvents.
 export const WAR_EVENTS = [
-	'war.declared', 'war.player_joined', 'war.battle_cost_due',
-	'war.battle_cost_paid', 'war.player_surrendered', 'war.asset_seized',
-	'war.peace_proposed', 'war.peace_vote',
+	'war.declared',
+	'war.player_joined',
+	'war.battle_cost_due',
+	'war.battle_cost_paid',
+	'war.player_surrendered',
+	'war.asset_seized',
+	'war.peace_proposed',
+	'war.peace_vote',
 	'war.ended',
 ] as const;
 
-export const REVEAL_EVENTS = [
-	'reveal.submitted', 'reveal.complete',
-] as const;
+export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 
 export const DEMAND_EVENTS = [
-	'demand.prepared', 'demand.resolved', 'demand.draft_pick',
-	'demand.counter_pending', 'demand.counter_placed',
-	'demand.leverage_set', 'demand.retargeted',
+	'demand.prepared',
+	'demand.resolved',
+	'demand.draft_pick',
+	'demand.counter_pending',
+	'demand.counter_placed',
+	'demand.leverage_set',
+	'demand.retargeted',
 ] as const;
 
 // createConnection opens a WebSocket to /api/tables/:id/ws.
@@ -404,14 +411,18 @@ export function createConnection(
 	// first one.
 	let firstSyncDone = false;
 	let resolveReady!: () => void;
-	const ready = new Promise<void>((resolve) => { resolveReady = resolve; });
+	const ready = new Promise<void>((resolve) => {
+		resolveReady = resolve;
+	});
 
 	// Listen for typing events dispatched by the page component.
 	function onTyping(e: Event) {
-		const { typing, speakingAsAssetID } = (e as CustomEvent<{
-			typing: boolean;
-			speakingAsAssetID?: number | null;
-		}>).detail;
+		const { typing, speakingAsAssetID } = (
+			e as CustomEvent<{
+				typing: boolean;
+				speakingAsAssetID?: number | null;
+			}>
+		).detail;
 		// While you speak as a peer the start names it, so the others read "Lord
 		// Bram is writing…" (owner, 2026-12-05). Optional: a bare typing.start works.
 		send({
@@ -627,7 +638,10 @@ export function createConnection(
 			// Fire and forget: the outcome arrives through the chain below, which settles
 			// `ready` on success and failure alike.
 			void onResync()
-				.then((landed) => landed === true, () => false)
+				.then(
+					(landed) => landed === true,
+					() => false,
+				)
 				.then((landed) => {
 					// A newer socket has taken over; its own resync owns the buffer
 					// and the flag now.

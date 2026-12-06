@@ -2,9 +2,23 @@ import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, waitingOnNames } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
-	seedCHGame, runScene, prepareCH, resolveCH, castCH, forceCH, rolledCH, openAll, artifactOf,
-	assetsOf, addMarginalia, planStatus, chronicleData, expectPlanLog, expectNoHorizontalScroll,
-	closeContextsAfterEach, type Who,
+	seedCHGame,
+	runScene,
+	prepareCH,
+	resolveCH,
+	castCH,
+	forceCH,
+	rolledCH,
+	openAll,
+	artifactOf,
+	assetsOf,
+	addMarginalia,
+	planStatus,
+	chronicleData,
+	expectPlanLog,
+	expectNoHorizontalScroll,
+	closeContextsAfterEach,
+	type Who,
 } from './helpers/chronicle_histories';
 
 // Regression specs for Chronicle Histories, the knowledge plan with a pre-roll
@@ -86,18 +100,26 @@ test('preparation: only the historical problem is asked, and it is required', as
 	});
 	await expectStatus(empty, 400);
 
-	await alice.getByPlaceholder('What problem are you solving?', { exact: false }).fill('Why was the old treaty broken?');
+	await alice
+		.getByPlaceholder('What problem are you solving?', { exact: false })
+		.fill('Why was the old treaty broken?');
 	await expect(prepare).toBeEnabled();
 	await prepare.click();
 
-	await expect.poll(async () => {
-		const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
-		const { plans } = (await res.json()) as { plans: { plan_type: string; preparation_notes: string; delay?: number }[] };
-		return plans.find(p => p.plan_type === 'chronicle_histories')?.preparation_notes;
-	}).toBe('Why was the old treaty broken?');
+	await expect
+		.poll(async () => {
+			const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
+			const { plans } = (await res.json()) as {
+				plans: { plan_type: string; preparation_notes: string; delay?: number }[];
+			};
+			return plans.find((p) => p.plan_type === 'chronicle_histories')?.preparation_notes;
+		})
+		.toBe('Why was the old treaty broken?');
 });
 
-test('pre-roll: everyone sees the live meter, only the preparer picks, one submit casts the dice', async ({ browser }) => {
+test('pre-roll: everyone sees the live meter, only the preparer picks, one submit casts the dice', async ({
+	browser,
+}) => {
 	const { g, planID } = await resolvingGame(browser, PHONE);
 	const { alice, bob, carol } = await openAll(g);
 
@@ -133,8 +155,8 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 
 	// The roll exists with difficulty 2, and the invocations are recorded.
 	await expect.poll(async () => (await chronicleData(g, planID)).invoke_phase_closed).toBe(true);
-	const art = await Promise.all((['alice', 'bob'] as Who[]).map(w => artifactOf(g, w)));
-	expect((await chronicleData(g, planID)).invoked_artifact_ids?.sort()).toEqual(art.map(a => a.id).sort());
+	const art = await Promise.all((['alice', 'bob'] as Who[]).map((w) => artifactOf(g, w)));
+	expect((await chronicleData(g, planID)).invoked_artifact_ids?.sort()).toEqual(art.map((a) => a.id).sort());
 	const active = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/rolls/active`)).json();
 	expect(active.roll.difficulty).toBe(2);
 
@@ -153,17 +175,24 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 test('pre-roll: only the preparer may cast, and only real artifacts of this game', async ({ browser }) => {
 	const { g, planID } = await resolvingGame(browser);
 	const bobArtifact = await artifactOf(g, 'bob');
-	const notArtifact = (await assetsOf(g)).find(a => a.asset_type !== 'artifact')!;
+	const notArtifact = (await assetsOf(g)).find((a) => a.asset_type !== 'artifact')!;
 
 	await expectStatus(
-		await g.ctx.bob.request.post(`/api/plans/${planID}/cast-roll`, { data: { artifact_ids: [bobArtifact.id], scene: 'x' } }),
-		403);
+		await g.ctx.bob.request.post(`/api/plans/${planID}/cast-roll`, {
+			data: { artifact_ids: [bobArtifact.id], scene: 'x' },
+		}),
+		403,
+	);
 	await expectStatus(
-		await g.ctx.alice.request.post(`/api/plans/${planID}/cast-roll`, { data: { artifact_ids: [notArtifact.id], scene: 'x' } }),
-		400);
+		await g.ctx.alice.request.post(`/api/plans/${planID}/cast-roll`, {
+			data: { artifact_ids: [notArtifact.id], scene: 'x' },
+		}),
+		400,
+	);
 	await expectStatus(
 		await g.ctx.alice.request.post(`/api/plans/${planID}/cast-roll`, { data: { artifact_ids: [999999], scene: 'x' } }),
-		400);
+		400,
+	);
 	// None of the refusals closed the phase.
 	expect((await chronicleData(g, planID)).invoke_phase_closed ?? false).toBe(false);
 
@@ -171,12 +200,13 @@ test('pre-roll: only the preparer may cast, and only real artifacts of this game
 	// …and the dice can only be cast once.
 	await expectStatus(
 		await g.ctx.alice.request.post(`/api/plans/${planID}/cast-roll`, { data: { artifact_ids: [], scene: 'again' } }),
-		409);
+		409,
+	);
 });
 
-test('pre-roll: the roll\'s difficulty is the higher of the rank and the artifacts invoked', async ({ browser }) => {
+test("pre-roll: the roll's difficulty is the higher of the rank and the artifacts invoked", async ({ browser }) => {
 	const { g, planID } = await resolvingGame(browser);
-	const ids = await Promise.all(WHO_ALL.map(async w => (await artifactOf(g, w)).id));
+	const ids = await Promise.all(WHO_ALL.map(async (w) => (await artifactOf(g, w)).id));
 	// Three artifacts beat alice's rank of 2; a repeated id counts once.
 	await castCH(g, planID, [...ids, ids[0]]);
 	const active = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/rolls/active`)).json();
@@ -199,11 +229,13 @@ test('make: the same option can be chosen again, through the UI', async ({ brows
 		await alice.getByRole('button', { name: 'Submit choice' }).click();
 		await expect.poll(async () => (await chronicleData(g, planID)).make_choices_done ?? 0).toBe(n);
 	}
-	expect((await chronicleData(g, planID)).steps?.map(s => s.option)).toEqual(['echo_present', 'echo_present']);
+	expect((await chronicleData(g, planID)).steps?.map((s) => s.option)).toEqual(['echo_present', 'echo_present']);
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
 });
 
-test('make: the outcome is applied on the roll; two options, one at a time, and no asset is gained', async ({ browser }) => {
+test('make: the outcome is applied on the roll; two options, one at a time, and no asset is gained', async ({
+	browser,
+}) => {
 	const g = await seedCHGame(browser);
 	track(g.gameID);
 	await addMarginalia(g, 'bob', 'a second, kept note');
@@ -225,7 +257,9 @@ test('make: the outcome is applied on the roll; two options, one at a time, and 
 	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/complete`), 409);
 	// Nor can anyone but the preparer choose.
 	await expectStatus(
-		await g.ctx.bob.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'echo_present' } }), 403);
+		await g.ctx.bob.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'echo_present' } }),
+		403,
+	);
 
 	// Step 1 through the UI: tear bob's second note. His artifact survives the tear.
 	await chooseOption(alice, OPT.break);
@@ -241,25 +275,29 @@ test('make: the outcome is applied on the roll; two options, one at a time, and 
 		await expect(p.getByText('Resolved so far:')).toBeVisible();
 		await expect(p.locator('.resolved-note', { hasText: 'The ledger is ripped.' })).toBeVisible();
 	}
-	const torn = (await assetsOf(g)).find(a => a.id === bobArt.id)!;
+	const torn = (await assetsOf(g)).find((a) => a.id === bobArt.id)!;
 	expect(torn.is_destroyed).toBe(false);
-	expect(torn.marginalia.filter(m => m.is_torn).map(m => m.text)).toEqual(['a second, kept note']);
+	expect(torn.marginalia.filter((m) => m.is_torn).map((m) => m.text)).toEqual(['a second, kept note']);
 
 	// Step 2: a narrative option, sent with a stale asset_id as an out-of-date
 	// client might. The last step makes the wrap-up button appear.
 	await expectStatus(
 		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, {
-			data: { option: 'echo_present', asset_id: bobArt.id, narration: 'The treaty reads differently now.' } }),
-		200);
+			data: { option: 'echo_present', asset_id: bobArt.id, narration: 'The treaty reads differently now.' },
+		}),
+		200,
+	);
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
 	await expect(bob.getByRole('button', { name: 'Wrap the scene' })).toBeDisabled(); // alice's screen, as a copy
 
 	// A third option is refused, exactly.
 	await expectStatus(
-		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'total_control' } }), 409);
+		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'total_control' } }),
+		409,
+	);
 	const done = await chronicleData(g, planID);
 	expect(done.make_choices_done).toBe(2);
-	expect(done.steps?.map(s => s.option)).toEqual(['break_artifact', 'echo_present']);
+	expect(done.steps?.map((s) => s.option)).toEqual(['break_artifact', 'echo_present']);
 	expect(done.steps?.[0].asset_id).toBe(bobArt.id);
 	// The narrative option records no target even if a stale client sent one.
 	expect(done.steps?.[1].asset_id ?? null).toBeNull();
@@ -270,24 +308,28 @@ test('make: the outcome is applied on the roll; two options, one at a time, and 
 	// No asset was gained, lost or moved: the same assets, the same owners, only
 	// bob's one tear differs. Carol's invoked artifact is untouched.
 	const after = await assetsOf(g);
-	expect(after.map(a => [a.id, a.owner_id, a.is_destroyed])).toEqual(before.map(a => [a.id, a.owner_id, a.is_destroyed]));
-	expect(after.find(a => a.id === carolArt.id)!.marginalia.every(m => !m.is_torn)).toBe(true);
+	expect(after.map((a) => [a.id, a.owner_id, a.is_destroyed])).toEqual(
+		before.map((a) => [a.id, a.owner_id, a.is_destroyed]),
+	);
+	expect(after.find((a) => a.id === carolArt.id)!.marginalia.every((m) => !m.is_torn)).toBe(true);
 
 	await expectPlanLog(alice, [
 		'Chronicle Histories succeeded',
-		"The ledger is ripped.",
+		'The ledger is ripped.',
 		"cut to the present to show history's impact",
 	]);
 });
 
-test('make: breaking the last marginalia destroys the artifact, and a torn line cannot be torn again', async ({ browser }) => {
+test('make: breaking the last marginalia destroys the artifact, and a torn line cannot be torn again', async ({
+	browser,
+}) => {
 	const g = await seedCHGame(browser);
 	track(g.gameID);
 	const { planID, artifacts } = await rolledCH(g, ['carol', 'bob'], 'make');
 	const [carolArt] = artifacts;
 	const { alice, bob } = await openAll(g);
 
-	const marg = carolArt.marginalia.find(m => !m.is_torn)!;
+	const marg = carolArt.marginalia.find((m) => !m.is_torn)!;
 	await expect(alice.getByText('2 of 2 choices remaining')).toBeVisible();
 	await chooseOption(alice, OPT.break);
 	await pickMarginalia(alice, "carol's artifact", marg.text);
@@ -297,7 +339,7 @@ test('make: breaking the last marginalia destroys the artifact, and a torn line 
 	await alice.getByRole('button', { name: 'Submit choice' }).click();
 	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
 
-	expect((await assetsOf(g)).find(a => a.id === carolArt.id)!.is_destroyed).toBe(true);
+	expect((await assetsOf(g)).find((a) => a.id === carolArt.id)!.is_destroyed).toBe(true);
 	// A destroyed artifact is not offered again for a break.
 	await chooseOption(alice, OPT.break);
 	await expect(alice.locator('.card', { hasText: "bob's artifact" })).toBeVisible();
@@ -306,14 +348,18 @@ test('make: breaking the last marginalia destroys the artifact, and a torn line 
 	// The server holds the line on a stale pick: that marginalia is already torn.
 	await expectStatus(
 		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, {
-			data: { option: 'break_artifact', asset_id: carolArt.id, marginalia_id: marg.id } }),
-		409);
+			data: { option: 'break_artifact', asset_id: carolArt.id, marginalia_id: marg.id },
+		}),
+		409,
+	);
 	// …and a break needs an artifact that was invoked in this plan.
 	const unInvoked = await artifactOf(g, 'alice');
 	await expectStatus(
 		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, {
-			data: { option: 'break_artifact', asset_id: unInvoked.id, marginalia_id: unInvoked.marginalia[0].id } }),
-		400);
+			data: { option: 'break_artifact', asset_id: unInvoked.id, marginalia_id: unInvoked.marginalia[0].id },
+		}),
+		400,
+	);
 	expect((await chronicleData(g, planID)).make_choices_done).toBe(1);
 
 	// Invoke another: alice's own artifact joins the scene (invoked, not gained).
@@ -363,7 +409,9 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	await expect(carol.getByText('bob: broke')).toBeVisible();
 	// One choice per player, exactly.
 	await expectStatus(
-		await g.ctx.bob.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'echo_present' } }), 409);
+		await g.ctx.bob.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'echo_present' } }),
+		409,
+	);
 
 	// Carol picks a narrative option; alice (the preparer) chooses too.
 	await chooseOption(carol, OPT.echo);
@@ -379,22 +427,30 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	await expect.poll(() => planStatus(g, planID)).toBe('resolved');
 
 	const d = await chronicleData(g, planID);
-	expect(d.steps?.map(s => [s.player_id, s.option])).toEqual([
+	expect(d.steps?.map((s) => [s.player_id, s.option])).toEqual([
 		[expect.any(Number), 'break_artifact'],
 		[expect.any(Number), 'echo_present'],
 		[expect.any(Number), 'total_control'],
 	]);
-	expect(new Set(d.steps?.map(s => s.player_id)).size).toBe(3);
+	expect(new Set(d.steps?.map((s) => s.player_id)).size).toBe(3);
 
 	// A mar awards nothing either: same assets, same owners, one tear on bob's.
 	const after = await assetsOf(g);
-	expect(after.map(a => [a.id, a.owner_id, a.is_destroyed])).toEqual(before.map(a => [a.id, a.owner_id, a.is_destroyed]));
-	expect(after.find(a => a.id === bobArt.id)!.marginalia.filter(m => m.is_torn)).toHaveLength(1);
-	expect(after.find(a => a.id === carolArt.id)!.marginalia.every(m => !m.is_torn)).toBe(true);
-	await expectPlanLog(alice, ['broke', "cut to the present to show history's impact", 'took narrative control of a moment']);
+	expect(after.map((a) => [a.id, a.owner_id, a.is_destroyed])).toEqual(
+		before.map((a) => [a.id, a.owner_id, a.is_destroyed]),
+	);
+	expect(after.find((a) => a.id === bobArt.id)!.marginalia.filter((m) => m.is_torn)).toHaveLength(1);
+	expect(after.find((a) => a.id === carolArt.id)!.marginalia.every((m) => !m.is_torn)).toBe(true);
+	await expectPlanLog(alice, [
+		'broke',
+		"cut to the present to show history's impact",
+		'took narrative control of a moment',
+	]);
 });
 
-test('mar: a depleted artifact is gone from the next chooser\'s picker, and make-step is refused', async ({ browser }) => {
+test("mar: a depleted artifact is gone from the next chooser's picker, and make-step is refused", async ({
+	browser,
+}) => {
 	const g = await seedCHGame(browser);
 	track(g.gameID);
 	const { planID, artifacts } = await rolledCH(g, ['carol', 'bob'], 'mar');
@@ -403,10 +459,12 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 
 	// Make-path routes don't apply to a mar.
 	await expectStatus(
-		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'echo_present' } }), 409);
+		await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, { data: { option: 'echo_present' } }),
+		409,
+	);
 
 	// Bob destroys carol's one-line artifact.
-	const marg = carolArt.marginalia.find(m => !m.is_torn)!;
+	const marg = carolArt.marginalia.find((m) => !m.is_torn)!;
 	await chooseOption(bob, OPT.break);
 	await pickMarginalia(bob, "carol's artifact", marg.text);
 	await bob.getByRole('button', { name: 'Submit choice' }).click();
@@ -422,13 +480,19 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 	// A stale client is held to the same rule.
 	await expectStatus(
 		await g.ctx.carol.request.post(`/api/plans/${planID}/mar-choice`, {
-			data: { choice: 'break_artifact', asset_id: carolArt.id, marginalia_id: marg.id } }),
-		409);
+			data: { choice: 'break_artifact', asset_id: carolArt.id, marginalia_id: marg.id },
+		}),
+		409,
+	);
 	// A break needs both ids and a real choice name.
 	await expectStatus(
-		await g.ctx.carol.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'break_artifact' } }), 400);
+		await g.ctx.carol.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'break_artifact' } }),
+		400,
+	);
 	await expectStatus(
-		await g.ctx.carol.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'sack_the_archive' } }), 400);
+		await g.ctx.carol.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'sack_the_archive' } }),
+		400,
+	);
 
 	// Carol invokes alice's artifact instead, through the picker: the scene grows
 	// by one, and the step is recorded against carol with that artifact.
@@ -438,14 +502,16 @@ test('mar: a depleted artifact is gone from the next chooser\'s picker, and make
 	// Wait for the server's answer before reading the plan: until it lands, carol's
 	// screen still says "Your move", so the heading alone can't tell us it's done.
 	const [submit] = await Promise.all([
-		carol.waitForResponse(r => r.request().method() === 'POST' && r.url().includes(`/api/plans/${planID}/mar-choice`)),
+		carol.waitForResponse(
+			(r) => r.request().method() === 'POST' && r.url().includes(`/api/plans/${planID}/mar-choice`),
+		),
 		carol.getByRole('button', { name: 'Submit choice' }).click(),
 	]);
 	expect(submit.status(), await submit.text()).toBe(200);
 	await expectHeading(carol, /^(Waiting on |Your move)/);
 	const d = await chronicleData(g, planID);
 	expect(d.invoked_artifact_ids).toContain(aliceArt.id);
-	expect(d.steps?.find(x => x.option === 'invoke_another')?.asset_id).toBe(aliceArt.id);
+	expect(d.steps?.find((x) => x.option === 'invoke_another')?.asset_id).toBe(aliceArt.id);
 });
 
 for (const outcome of ['make', 'mar'] as const) {
@@ -503,14 +569,16 @@ test('the auto-applied outcome reaches open panels live, without a reload', asyn
 	await expectHeading(bob, 'Waiting on alice. Choose a make option');
 });
 
-test('another player\'s mar choice reaches open panels and the clocks without a reload', async ({ browser }) => {
+test("another player's mar choice reaches open panels and the clocks without a reload", async ({ browser }) => {
 	const g = await seedCHGame(browser);
 	track(g.gameID);
 	const { planID } = await rolledCH(g, ['bob', 'carol'], 'mar');
 	const { alice, carol } = await openAll(g);
 	await expect(alice.getByText('Submitted so far')).toBeVisible();
 	await expectStatus(
-		await g.ctx.bob.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'echo_present' } }), 200);
+		await g.ctx.bob.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'echo_present' } }),
+		200,
+	);
 	for (const p of [alice, carol]) {
 		await expect(p.getByText('Submitted so far')).toBeVisible();
 	}
@@ -519,7 +587,7 @@ test('another player\'s mar choice reaches open panels and the clocks without a 
 	await expect.poll(() => waitingOnNames(alice)).not.toContain('bob');
 });
 
-test('the Buffet\'s Mar tab says every player chooses, the preparer included', async ({ browser }) => {
+test("the Buffet's Mar tab says every player chooses, the preparer included", async ({ browser }) => {
 	const { g } = await resolvingGame(browser, PHONE);
 	const alice = await g.ctx.alice.newPage();
 	await alice.goto(`/table/${g.gameID}`);
@@ -534,12 +602,14 @@ test('the Buffet words the take-control option as the player whose character it 
 	const alice = await g.ctx.alice.newPage();
 	await alice.goto(`/table/${g.gameID}`);
 	await alice.getByText('What can happen').click();
-	await expect(alice.getByText('decides how they act; if you can\'t agree, drop this option').first()).toBeVisible();
-	await expect(alice.getByText('requires that player\'s consent')).toHaveCount(0);
+	await expect(alice.getByText("decides how they act; if you can't agree, drop this option").first()).toBeVisible();
+	await expect(alice.getByText("requires that player's consent")).toHaveCount(0);
 	await expectNoHorizontalScroll(alice);
 });
 
-test('pre-roll: the piece has no "lower is better" note, and the scene field says it goes to the chat', async ({ browser }) => {
+test('pre-roll: the piece has no "lower is better" note, and the scene field says it goes to the chat', async ({
+	browser,
+}) => {
 	const { g } = await resolvingGame(browser, PHONE);
 	const { alice } = await openAll(g);
 	await expect(alice.locator('.piece')).toBeVisible();
@@ -548,7 +618,9 @@ test('pre-roll: the piece has no "lower is better" note, and the scene field say
 	await alice.screenshot({ path: 'test-results/chronicle-preroll-375.png', fullPage: true });
 });
 
-test('make: with nothing invoked, "Break an invoked artifact" is disabled with a hint, and the summary is optional', async ({ browser }) => {
+test('make: with nothing invoked, "Break an invoked artifact" is disabled with a hint, and the summary is optional', async ({
+	browser,
+}) => {
 	const g = await seedCHGame(browser, PHONE);
 	track(g.gameID);
 	const { planID } = await rolledCH(g, [], 'make');
@@ -570,7 +642,9 @@ test('make: with nothing invoked, "Break an invoked artifact" is disabled with a
 	await expect.poll(async () => (await chronicleData(g, planID)).make_choices_done ?? 0).toBe(1);
 });
 
-test('mar: with nothing invoked, break is unavailable with a hint; a bystander mirror\'s chips are not dimmed by it', async ({ browser }) => {
+test("mar: with nothing invoked, break is unavailable with a hint; a bystander mirror's chips are not dimmed by it", async ({
+	browser,
+}) => {
 	const g = await seedCHGame(browser, PHONE);
 	track(g.gameID);
 	await rolledCH(g, [], 'mar');
@@ -582,12 +656,12 @@ test('mar: with nothing invoked, break is unavailable with a hint; a bystander m
 	await bob.screenshot({ path: 'test-results/chronicle-mar-375.png', fullPage: true });
 });
 
-test('make: a bystander\'s mirrored chips are not dimmed by the unavailable-break rule', async ({ browser }) => {
+test("make: a bystander's mirrored chips are not dimmed by the unavailable-break rule", async ({ browser }) => {
 	const g = await seedCHGame(browser, PHONE);
 	track(g.gameID);
 	await rolledCH(g, ['bob'], 'make');
 	const { bob } = await openAll(g);
 	const echo = bob.getByRole('button', { name: OPT.echo, exact: true });
 	await expect(echo).toBeVisible();
-	expect(await echo.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+	expect(await echo.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 });

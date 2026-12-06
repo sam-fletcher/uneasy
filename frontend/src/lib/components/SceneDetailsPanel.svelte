@@ -48,16 +48,7 @@
 		onSceneEnded: () => void;
 	}
 
-	const {
-		gameID,
-		scene,
-		peers,
-		assets,
-		players,
-		currentPlayerID,
-		isFocusPlayer,
-		onSceneEnded,
-	}: Props = $props();
+	const { gameID, scene, peers, assets, players, currentPlayerID, isFocusPlayer, onSceneEnded }: Props = $props();
 
 	// Per-viewer known-secret counts (undefined outside a provider → no eyes).
 	const secretCounts = useSecretCounts();
@@ -72,19 +63,17 @@
 	};
 
 	function assetByID(id: number): Asset | undefined {
-		return assets.find(a => a.id === id);
+		return assets.find((a) => a.id === id);
 	}
 	function playerByID(id: number | null | undefined): Player | undefined {
 		if (id == null) return undefined;
-		return players.find(p => p.id === id);
+		return players.find((p) => p.id === id);
 	}
 	function colorFor(ownerID: number): string {
 		return playerColor(playerByID(ownerID));
 	}
 
-	const locationAsset = $derived(
-		scene.location_holding_id != null ? assetByID(scene.location_holding_id) : undefined
-	);
+	const locationAsset = $derived(scene.location_holding_id != null ? assetByID(scene.location_holding_id) : undefined);
 
 	const focusPlayer = $derived(playerByID(scene.focus_player_id));
 
@@ -92,12 +81,9 @@
 	// as a scene_peer; surface it at the top of the Present list so it's visible
 	// alongside the claimable peers. Always played by the focus player.
 	const focusMainCharacter = $derived(
-		assets.find(a =>
-			a.asset_type === 'peer' &&
-			!a.is_destroyed &&
-			a.is_main_character &&
-			a.owner_id === scene.focus_player_id
-		) ?? null
+		assets.find(
+			(a) => a.asset_type === 'peer' && !a.is_destroyed && a.is_main_character && a.owner_id === scene.focus_player_id,
+		) ?? null,
 	);
 	// "Played by <name>" is a snippet, not a string, so the name is drawn by <PlayerName>.
 	// "you" stays a plain word.
@@ -140,7 +126,10 @@
 <!-- "Played by …": "you" is a plain word, a player the roster can find is a <PlayerName>, and when
      there is none to find the old words stand in (`fallback`), as they did when this was a string. -->
 {#snippet playedBy(id: number | null, fallback: string)}
-	Played by {#if id === currentPlayerID}you{:else if players.some(p => p.id === id)}<PlayerName {players} {id} />{:else}{fallback}{/if}
+	Played by {#if id === currentPlayerID}you{:else if players.some((p) => p.id === id)}<PlayerName
+			{players}
+			{id}
+		/>{:else}{fallback}{/if}
 {/snippet}
 
 <section class="scene-details">
@@ -221,7 +210,7 @@
 						     2026-07-19); the label still names the controller. -->
 						<div class="peer-row">
 							<AssetCardSelectable
-								asset={asset}
+								{asset}
 								ownerColor={colorFor(asset.owner_id)}
 								ownerLabel={claimable ? UNCLAIMED : undefined}
 								ownerNote={claimable ? undefined : controllerNote}
@@ -249,17 +238,12 @@
 	{#if isFocusPlayer}
 		<!-- The step's one main button. -->
 		<div class="end-bar">
-			<button
-				type="button"
-				class="action-btn primary"
-				onclick={onEndScene}
-				disabled={endingScene}
-			>
+			<button type="button" class="action-btn primary" onclick={onEndScene} disabled={endingScene}>
 				{endingScene ? '…' : 'End Scene'}
 			</button>
 			{#if endError}<ErrorText message={endError} extra="inline" />{/if}
 		</div>
-	<!-- {:else if currentPlayerID != null && no roll in flight}
+		<!-- {:else if currentPlayerID != null && no roll in flight}
 		TODO: Decide how to handle scene rolls (heavy social component) -->
 	{/if}
 </section>
@@ -303,7 +287,9 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	.scene-header p { margin: 0; }
+	.scene-header p {
+		margin: 0;
+	}
 
 	.place {
 		display: flex;
@@ -320,7 +306,9 @@
 		height: 16px;
 		color: var(--color-text-faint);
 	}
-	.place-name { min-width: 0; }
+	.place-name {
+		min-width: 0;
+	}
 
 	.time,
 	.focus-line {
@@ -349,7 +337,9 @@
 	}
 
 	/* The button sits at its card's far edge. The house secondary button, 44px. */
-	.claim-btn { align-self: flex-end; }
+	.claim-btn {
+		align-self: flex-end;
+	}
 
 	.end-bar {
 		display: flex;

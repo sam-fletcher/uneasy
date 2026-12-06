@@ -41,16 +41,12 @@ export function findExtraPeer(extraPeers: ExtraPeer[], playerID: number | null):
 export function unclaimedTitles(
 	titlesSheet: PrologueSheet | undefined,
 	claims: PrologueClaim[],
-	extraPeers: ExtraPeer[]
+	extraPeers: ExtraPeer[],
 ): PrologueChoice[] {
 	if (!titlesSheet) return [];
-	const claimedNames = new Set(
-		claims.filter((c) => c.sheet_type === 'titles').map((c) => c.choice_name)
-	);
+	const claimedNames = new Set(claims.filter((c) => c.sheet_type === 'titles').map((c) => c.choice_name));
 	const extraClaimedNames = new Set(extraPeers.map((p) => p.title_name));
-	return titlesSheet.choices.filter(
-		(c) => !claimedNames.has(c.name) && !extraClaimedNames.has(c.name)
-	);
+	return titlesSheet.choices.filter((c) => !claimedNames.has(c.name) && !extraClaimedNames.has(c.name));
 }
 
 /** The viewer's live assets carrying no marginalia at all. A blank asset is
@@ -66,9 +62,7 @@ export function blankAssets(assets: Asset[], playerID: number | null): Asset[] {
 	if (playerID == null) return [];
 	// Same defence as assetRisk.ts: some WS payloads carry a marginalia-less
 	// asset row, and a throw inside a derived breaks Svelte's reactivity batch.
-	return assets.filter(
-		(a) => a.owner_id === playerID && !a.is_destroyed && (a.marginalia ?? []).length === 0
-	);
+	return assets.filter((a) => a.owner_id === playerID && !a.is_destroyed && (a.marginalia ?? []).length === 0);
 }
 
 /** Server-authoritative gate (handler/prologue_closing.go) mirrored here only
@@ -79,7 +73,7 @@ export function readyBlockedReason(
 	mcNamed: boolean,
 	playerCount: number,
 	hasExtraPeer: boolean,
-	blankAssetCount = 0
+	blankAssetCount = 0,
 ): string | null {
 	if (!mcNamed) return 'Name your main character first.';
 	if (needsExtraPeer(playerCount) && !hasExtraPeer) return 'Create your extra peer first.';
@@ -93,10 +87,7 @@ export function isReady(closingReady: ClosingReady[], playerID: number | null): 
 }
 
 /** IDs of players who have not yet marked themselves ready. */
-export function notReadyPlayerIDs(
-	players: { id: number }[],
-	closingReady: ClosingReady[]
-): number[] {
+export function notReadyPlayerIDs(players: { id: number }[], closingReady: ClosingReady[]): number[] {
 	return players.filter((p) => !isReady(closingReady, p.id)).map((p) => p.id);
 }
 

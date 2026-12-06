@@ -152,6 +152,7 @@ vet: lint-check
 check-frontend: frontend-install
 	cd frontend && npm run check
 	cd frontend && npm run lint
+	cd frontend && npm run format:check
 
 # Vitest unit tests for pure-TS lib/* modules. Fast, mockless, no DB.
 test-frontend-unit: frontend-install
@@ -314,7 +315,9 @@ vulncheck:
 # are added. zizmor's fixes are its "safe" ones only (it calls --fix
 # experimental); shellcheck and actionlint have no autofix. ESLint's fixes
 # cover only the few rules that have one: most of its findings are by hand.
+# Prettier runs after ESLint so layout is always its, whatever a fix leaves.
 fix: tools-check frontend-install
 	$(RUFF) check --fix .claude/hooks docs/work scripts
 	$(ZIZMOR) --offline --fix=safe .github/workflows
 	cd frontend && npm run lint:fix
+	cd frontend && npm run format

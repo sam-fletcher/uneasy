@@ -7,11 +7,7 @@ import type { Plan, KeptSecret } from '#lib/api/index.js';
 import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 export type LiaisePhase =
-	| 'together_at_last'
-	| 'secrets_we_keep'
-	| 'things_we_share'
-	| 'when_will_i_see_you_again'
-	| 'done';
+	'together_at_last' | 'secrets_we_keep' | 'things_we_share' | 'when_will_i_see_you_again' | 'done';
 
 export interface LiaiseResolutionData {
 	phase?: LiaisePhase;

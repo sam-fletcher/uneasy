@@ -10,15 +10,32 @@ import BoutsLine from './BoutsLine.svelte';
  * in planPanelsC.test.ts, and the won / lost / tied logic in shared.test.ts.
  */
 
-const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const plain = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 const players = [
 	{ id: 1, display_name: 'hal', seat_order: 1 },
 	{ id: 2, display_name: 'ivy', seat_order: 2 },
 ] as never;
 const bout = (o: Record<string, unknown>) => ({
-	id: 1, plan_id: 7, bout_number: 1, declarer_id: 1, declarer_stake_id: 10, responder_id: 2,
-	responder_stake_id: 20, declaration: 'high', declarer_die: 3, responder_die: 3, winner_id: null,
-	is_match: false, created_at: '', resolved_at: 'x', ...o,
+	id: 1,
+	plan_id: 7,
+	bout_number: 1,
+	declarer_id: 1,
+	declarer_stake_id: 10,
+	responder_id: 2,
+	responder_stake_id: 20,
+	declaration: 'high',
+	declarer_die: 3,
+	responder_die: 3,
+	winner_id: null,
+	is_match: false,
+	created_at: '',
+	resolved_at: 'x',
+	...o,
 });
 const line = (bouts: unknown[]) =>
 	plain(render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never } }).body);
@@ -37,7 +54,7 @@ describe('How a bout works', () => {
 		expect(body(8)).not.toContain('duel-bout-help-7');
 	});
 
-	it('says the owner\'s words, under the headings in order', () => {
+	it("says the owner's words, under the headings in order", () => {
 		const text = plain(render(BoutExplainer, { props: { planID: 7, open: true } }).body);
 		const at = (s: string) => text.indexOf(s);
 		const parts = [
@@ -87,12 +104,12 @@ describe('the finished line', () => {
 	// so a line that lost dice opens to the one full sentence about the tie.
 	const TIE_SENTENCE = 'The final bout was a tie, so the 2 dice set aside were won by nobody and drop out of the roll.';
 	const lineOpen = (bouts: unknown[]) =>
-		plain(render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never, open: true } }).body);
+		plain(
+			render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never, open: true } }).body,
+		);
 
 	it('opens to the full tie sentence when dice were lost, shut by default', () => {
-		const bouts = [
-			bout({ id: 1, declarer_die: 4, responder_die: 4, is_match: true }),
-		];
+		const bouts = [bout({ id: 1, declarer_die: 4, responder_die: 4, is_match: true })];
 		const html = render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: bouts as never } }).body;
 		expect(html).toMatch(/aria-expanded="false"/);
 		expect(plain(html)).not.toContain('The final bout was a tie');
@@ -109,7 +126,14 @@ describe('the finished line', () => {
 	});
 
 	it('is plain text with no disclosure when no dice were lost', () => {
-		const html = render(BoutsLine, { props: { players, preparerID: 1, targetID: 2, bouts: [bout({ declarer_die: 6, responder_die: 2, winner_id: 1 })] as never } }).body;
+		const html = render(BoutsLine, {
+			props: {
+				players,
+				preparerID: 1,
+				targetID: 2,
+				bouts: [bout({ declarer_die: 6, responder_die: 2, winner_id: 1 })] as never,
+			},
+		}).body;
 		expect(html).not.toMatch(/aria-expanded/);
 	});
 

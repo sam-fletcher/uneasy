@@ -21,12 +21,23 @@
 	import '#lib/components/shared/doneButton.css';
 	import '#lib/components/shared/statusText.css';
 	import type {
-		DiceRoll, DiceRollDie, VoteView, RollParticipant, RollIntent,
-		Asset, Player, BankedDie,
+		DiceRoll,
+		DiceRollDie,
+		VoteView,
+		RollParticipant,
+		RollIntent,
+		Asset,
+		Player,
+		BankedDie,
 	} from '#lib/api/index.js';
 	import {
-		leverageRoll, useBankedDie, callVote, skipVote, voteOnRoll,
-		setRollIntent, setRollReady,
+		leverageRoll,
+		useBankedDie,
+		callVote,
+		skipVote,
+		voteOnRoll,
+		setRollIntent,
+		setRollReady,
 	} from '#lib/api/index.js';
 	import { untrack } from 'svelte';
 	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
@@ -71,11 +82,11 @@
 		 *  the surrounding screen already says it (Shake-Up). */
 		heading?: StepHeadingData | null;
 		/** A watcher's copy of the first waitee's screen (round 16: the Shake-Up's roll, and a plan roll
-	 *  for a player who is readied with no dice left): the panel is drawn AS `currentPlayerID`, that
-	 *  waitee, and the caller's wrapper makes it grey and inert (copyGuard). This is the belt over
-	 *  that: a copy never sends a request. It draws only what the viewer is sent about that player,
-	 *  the committed dice and the server's side and ready, never the viewer's own draft or banked dice. */
-	copy?: boolean;
+		 *  for a player who is readied with no dice left): the panel is drawn AS `currentPlayerID`, that
+		 *  waitee, and the caller's wrapper makes it grey and inert (copyGuard). This is the belt over
+		 *  that: a copy never sends a request. It draws only what the viewer is sent about that player,
+		 *  the committed dice and the server's side and ready, never the viewer's own draft or banked dice. */
+		copy?: boolean;
 	}
 
 	let {
@@ -109,7 +120,7 @@
 
 	const isActor = $derived(currentPlayerID === roll.actor_id);
 	const stage = $derived(roll.stage);
-	const me = $derived(participants.find(p => p.player_id === currentPlayerID) ?? null);
+	const me = $derived(participants.find((p) => p.player_id === currentPlayerID) ?? null);
 	const myReady = $derived(me?.is_ready ?? false);
 
 	// A non-actor's intent is locked once they've committed any die for
@@ -117,17 +128,13 @@
 	// belonging to them is a committed asset or banked-die spend.
 	// (Intent is irrelevant for the actor — they're implicitly aiding —
 	// so this check doesn't need to special-case the actor's base dice.)
-	const intentLocked = $derived(
-		dice.some(d => d.player_id === currentPlayerID)
-	);
+	const intentLocked = $derived(dice.some((d) => d.player_id === currentPlayerID));
 
-	const myAssets = $derived(
-		assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed)
-	);
-	const myUnleveragedAssets = $derived(myAssets.filter(a => !a.is_leveraged));
+	const myAssets = $derived(assets.filter((a) => a.owner_id === currentPlayerID && !a.is_destroyed));
+	const myUnleveragedAssets = $derived(myAssets.filter((a) => !a.is_leveraged));
 	// `bankedDice` is the VIEWER's own (the server lists nobody else's), so a copy, drawn as another
 	// player, has none to show: it would be the viewer's dice under that player's name.
-	const myUnspentBanked = $derived(copy ? [] : bankedDice.filter(b => b.used_at == null));
+	const myUnspentBanked = $derived(copy ? [] : bankedDice.filter((b) => b.used_at == null));
 	const canCommit = $derived(myUnleveragedAssets.length > 0 || myUnspentBanked.length > 0);
 	const myColor = $derived(playerColorByID(currentPlayerID, players));
 
@@ -158,25 +165,23 @@
 	// The actor always aids; non-actors fall back to any server intent (set on
 	// a prior submit) so a forced-unready keeps showing the right side.
 	const effectiveIntent = $derived<RollIntent | 'aid' | null>(
-		isActor ? 'aid' : (intentLocked ? (me?.intent ?? null) : (draftIntent ?? me?.intent ?? null))
+		isActor ? 'aid' : intentLocked ? (me?.intent ?? null) : (draftIntent ?? me?.intent ?? null),
 	);
 
 	// Asset ids I've already committed a die for on this roll (locked).
 	const myCommittedAssetIds = $derived(
 		new Set(
 			dice
-				.filter(d => d.player_id === currentPlayerID && d.leveraged_asset_id != null)
-				.map(d => d.leveraged_asset_id as number)
-		)
+				.filter((d) => d.player_id === currentPlayerID && d.leveraged_asset_id != null)
+				.map((d) => d.leveraged_asset_id as number),
+		),
 	);
 
 	// Assets to show in the leverage picker: unleveraged assets (selectable) plus
 	// any I've already committed for THIS roll (locked, but kept visible so the
 	// player can see what they've spent). Assets leveraged on a *prior* roll are
 	// hidden — they can't be selected and only lengthen the list.
-	const visibleAssets = $derived(
-		myAssets.filter(a => !a.is_leveraged || myCommittedAssetIds.has(a.id))
-	);
+	const visibleAssets = $derived(myAssets.filter((a) => !a.is_leveraged || myCommittedAssetIds.has(a.id)));
 
 	const draftCount = $derived(draftAssetIds.size + draftBankedIds.size);
 	const hasDraft = $derived(draftCount > 0);
@@ -186,13 +191,13 @@
 	// something, the server auto-readies me on the final commit — so we skip the
 	// explicit ready call to avoid racing an auto-resolve.
 	const remainingAfterSubmit = $derived(
-		myUnleveragedAssets.filter(a => !draftAssetIds.has(a.id)).length +
-		myUnspentBanked.filter(b => !draftBankedIds.has(b.id)).length
+		myUnleveragedAssets.filter((a) => !draftAssetIds.has(a.id)).length +
+			myUnspentBanked.filter((b) => !draftBankedIds.has(b.id)).length,
 	);
 
 	// Split dice into the two sides: the dice for the roll, and the dice against it.
-	const actorPool = $derived(dice.filter(d => !d.is_interference));
-	const intPool = $derived(dice.filter(d => d.is_interference));
+	const actorPool = $derived(dice.filter((d) => !d.is_interference));
+	const intPool = $derived(dice.filter((d) => d.is_interference));
 
 	const effectiveDifficulty = $derived(roll.adjusted_difficulty ?? roll.difficulty);
 
@@ -223,7 +228,7 @@
 		const who = playerName(players, d.player_id);
 		if (d.is_interference) return `${who}'s die, interfering${d.is_cancelled ? ', cancelled' : ''}`;
 		const src = d.leveraged_asset_id
-			? assets.find(a => a.id === d.leveraged_asset_id)?.name ?? 'asset'
+			? (assets.find((a) => a.id === d.leveraged_asset_id)?.name ?? 'asset')
 			: 'base or banked die';
 		if (d.is_cancelled) return `${who}'s die (${src}), cancelled by interference`;
 		if (duplicateDieIds.has(d.id)) return `${who}'s die (${src}), repeats a face already counted`;
@@ -238,16 +243,19 @@
 	const shakeUpCategoryLabel = $derived(
 		roll.shake_up_category
 			? roll.shake_up_category[0].toUpperCase() + roll.shake_up_category.slice(1)
-			: 'their category'
+			: 'their category',
 	);
 	// Leverage lasts the whole Shake-Up: an asset leveraged for one act stays leveraged for the
 	// acts after it, and a player needs that to decide how many to leverage (owner, 2026-12-04:
 	// DECISIONS, Screen anatomy, "Done, but you can still change it"). The last act has no later one.
 	const leverageLasts = $derived(
-		!isShakeUp ? ''
-			: roll.shake_up_category === 'esteem' ? 'A leveraged asset stays leveraged for Knowledge and Power.'
-			: roll.shake_up_category === 'knowledge' ? 'A leveraged asset stays leveraged for Power.'
-			: ''
+		!isShakeUp
+			? ''
+			: roll.shake_up_category === 'esteem'
+				? 'A leveraged asset stays leveraged for Knowledge and Power.'
+				: roll.shake_up_category === 'knowledge'
+					? 'A leveraged asset stays leveraged for Power.'
+					: '',
 	);
 	// Slot text, drawn by <SlotText> so the actor's name takes their colour.
 	const actorSlot = $derived(playerSlot(roll.actor_id));
@@ -279,17 +287,28 @@
 	};
 	async function run(fn: () => Promise<unknown>) {
 		if (busy || copy) return;
-		busy = true; error = '';
-		try { await fn(); } catch (e) { setErr(e); } finally { busy = false; }
+		busy = true;
+		error = '';
+		try {
+			await fn();
+		} catch (e) {
+			setErr(e);
+		} finally {
+			busy = false;
+		}
 	}
 
 	// ── decide_vote actions ───────────────────────────────────────────────────
 	// Only the roller's own: the buttons are drawn for everyone (a copy), and do nothing for the rest.
-	const onCallVote = () => { if (isActor) void run(() => callVote(roll.id)); /* catches its own errors */ };
-	const onSkipVote = () => { if (isActor) void run(() => skipVote(roll.id)); /* catches its own errors */ };
+	const onCallVote = () => {
+		if (isActor) void run(() => callVote(roll.id)); /* catches its own errors */
+	};
+	const onSkipVote = () => {
+		if (isActor) void run(() => skipVote(roll.id)); /* catches its own errors */
+	};
 
 	// ── voting actions ────────────────────────────────────────────────────────
-	const myVote = $derived(votes.find(v => v.player_id === currentPlayerID));
+	const myVote = $derived(votes.find((v) => v.player_id === currentPlayerID));
 	const voteCount = $derived(votes.length);
 	const onVote = (v: 1 | -1) => run(() => voteOnRoll(roll.id, v));
 
@@ -322,7 +341,7 @@
 	// the keyed {#each ... (die.id)} pools throw each_key_duplicate — which
 	// freezes the interference list until a manual refresh reloads clean dice.
 	function addDie(die: DiceRollDie) {
-		if (!dice.some(d => d.id === die.id)) dice = [...dice, die];
+		if (!dice.some((d) => d.id === die.id)) dice = [...dice, die];
 	}
 
 	// Commit the draft (one API call per leverage — preserves one chat-log
@@ -330,43 +349,45 @@
 	// die publicly; this burst is the player's reveal-on-Ready.
 	// `commit = false` is a pass: ready without the draft (nothing is committed,
 	// and the draft is dropped).
-	const submit = (commit: boolean) => run(async () => {
-		if (commit && needsIntent) return;
-		// Snapshot everything reactive up front — the assets/bankedDice props
-		// mutate via WS as commits land, so capture the plan before any await.
-		const assetIds = commit ? [...draftAssetIds] : [];
-		const bankedIds = commit ? [...draftBankedIds] : [];
-		const intentToSet = !isActor && !intentLocked ? (draftIntent ?? me?.intent ?? null) : null;
-		const committingAny = assetIds.length > 0 || bankedIds.length > 0;
-		// If this submit empties my hand, the server auto-readies me on the
-		// final commit (and may auto-resolve) — so skip the explicit ready to
-		// avoid racing a resolved roll.
-		const willAutoReady = committingAny && remainingAfterSubmit === 0;
+	const submit = (commit: boolean) =>
+		run(async () => {
+			if (commit && needsIntent) return;
+			// Snapshot everything reactive up front — the assets/bankedDice props
+			// mutate via WS as commits land, so capture the plan before any await.
+			const assetIds = commit ? [...draftAssetIds] : [];
+			const bankedIds = commit ? [...draftBankedIds] : [];
+			const intentToSet = !isActor && !intentLocked ? (draftIntent ?? me?.intent ?? null) : null;
+			const committingAny = assetIds.length > 0 || bankedIds.length > 0;
+			// If this submit empties my hand, the server auto-readies me on the
+			// final commit (and may auto-resolve) — so skip the explicit ready to
+			// avoid racing a resolved roll.
+			const willAutoReady = committingAny && remainingAfterSubmit === 0;
 
-		// Clear the draft immediately; we hold local copies for the API calls.
-		draft.clearPicks();
+			// Clear the draft immediately; we hold local copies for the API calls.
+			draft.clearPicks();
 
-		// 1. Intent (non-actor, not yet locked, changed from server value).
-		if (intentToSet && intentToSet !== me?.intent) {
-			await setRollIntent(roll.id, intentToSet);
-		}
-		// 2. Leverage each drafted asset.
-		for (const id of assetIds) {
-			const { die } = await leverageRoll(roll.id, id);
-			addDie(die);
-		}
-		// 3. Spend each drafted banked die.
-		for (const id of bankedIds) {
-			const { die } = await useBankedDie(roll.id, id);
-			addDie(die);
-			bankedDice = bankedDice.map(x =>
-				x.id === id ? { ...x, used_at: new Date().toISOString(), used_roll_id: roll.id } : x);
-		}
-		// 4. Ready (unless the auto-ready already covered it).
-		if (!willAutoReady) {
-			await setRollReady(roll.id, true);
-		}
-	});
+			// 1. Intent (non-actor, not yet locked, changed from server value).
+			if (intentToSet && intentToSet !== me?.intent) {
+				await setRollIntent(roll.id, intentToSet);
+			}
+			// 2. Leverage each drafted asset.
+			for (const id of assetIds) {
+				const { die } = await leverageRoll(roll.id, id);
+				addDie(die);
+			}
+			// 3. Spend each drafted banked die.
+			for (const id of bankedIds) {
+				const { die } = await useBankedDie(roll.id, id);
+				addDie(die);
+				bankedDice = bankedDice.map((x) =>
+					x.id === id ? { ...x, used_at: new Date().toISOString(), used_roll_id: roll.id } : x,
+				);
+			}
+			// 4. Ready (unless the auto-ready already covered it).
+			if (!willAutoReady) {
+				await setRollReady(roll.id, true);
+			}
+		});
 	const onReadySubmit = () => submit(true);
 	const onPass = () => submit(false);
 	const onUnready = () => run(() => setRollReady(roll.id, false));
@@ -383,21 +404,22 @@
 		if (isActor) {
 			if (!hasDraft) return isLastToReady ? 'Roll' : 'Ready';
 			return isLastToReady && !aidCommitWouldUnready(participants, roll.actor_id, assets)
-				? 'Commit and roll' : 'Commit and ready';
+				? 'Commit and roll'
+				: 'Commit and ready';
 		}
 		if (!hasDraft) return 'Pass';
-		return effectiveIntent === 'interfere' ? 'Commit interference'
-			: effectiveIntent === 'aid' ? 'Commit aid' : 'Commit';
+		return effectiveIntent === 'interfere'
+			? 'Commit interference'
+			: effectiveIntent === 'aid'
+				? 'Commit aid'
+				: 'Commit';
 	});
 
 	// What the draft will spend, in a notice: leveraging an asset is a cost.
 	// Asset slots, so the notice draws each name italic (lib/slotText.ts).
-	const draftedAssetSlots = $derived(
-		visibleAssets.filter(a => draftAssetIds.has(a.id)).map(a => assetSlot(a.id))
-	);
+	const draftedAssetSlots = $derived(visibleAssets.filter((a) => draftAssetIds.has(a.id)).map((a) => assetSlot(a.id)));
 	const joinNames = (names: string[]) =>
-		names.length <= 1 ? (names[0] ?? '')
-			: `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+		names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 	// ── Player roster ────────────────────────────────────────────────────────
 	// What the list adds to the who-line and the clocks on the chips: each player's side and
@@ -413,8 +435,10 @@
 	// missing, so pressing it is what rolls the dice. A watcher is no participant, so
 	// never the last. Held Make Demands decisions come first and leave no Ready to press.
 	const isLastToReady = $derived(
-		me != null && !myReady && heldDecisions.length === 0 &&
-		participants.every(p => p.player_id === currentPlayerID || p.is_ready)
+		me != null &&
+			!myReady &&
+			heldDecisions.length === 0 &&
+			participants.every((p) => p.player_id === currentPlayerID || p.is_ready),
 	);
 
 	// ── Footer tally ─────────────────────────────────────────────────────────
@@ -424,34 +448,29 @@
 	// themselves are already shown in the pools. The actor always aids; a
 	// player who hasn't picked a side counts on neither. Who has not readied
 	// is said by the roster and the chips, so the tally does not repeat it.
-	const aidCount = $derived(
-		participants.filter(p => p.player_id === roll.actor_id || p.intent === 'aid').length
-	);
+	const aidCount = $derived(participants.filter((p) => p.player_id === roll.actor_id || p.intent === 'aid').length);
 	const interfereCount = $derived(
-		participants.filter(p => p.player_id !== roll.actor_id && p.intent === 'interfere').length
+		participants.filter((p) => p.player_id !== roll.actor_id && p.intent === 'interfere').length,
 	);
 
 	// ── Commit feed ──────────────────────────────────────────────────────────
 	// Show every die EXCEPT the actor's two automatic base dice (no asset,
 	// not interference). Banked-die spends and leveraged assets both show up.
 	function isActorBaseDie(d: DiceRollDie): boolean {
-		return d.player_id === roll.actor_id
-			&& d.leveraged_asset_id == null
-			&& !d.is_interference;
+		return d.player_id === roll.actor_id && d.leveraged_asset_id == null && !d.is_interference;
 	}
 	const commitFeed = $derived(
 		dice
-			.filter(d => !isActorBaseDie(d))
-			.map(d => {
-				const asset = d.leveraged_asset_id != null
-					? assets.find(a => a.id === d.leveraged_asset_id) : undefined;
+			.filter((d) => !isActorBaseDie(d))
+			.map((d) => {
+				const asset = d.leveraged_asset_id != null ? assets.find((a) => a.id === d.leveraged_asset_id) : undefined;
 				return {
 					id: d.id,
 					playerID: d.player_id,
 					asset,
 					isInterference: d.is_interference,
 				};
-			})
+			}),
 	);
 </script>
 
@@ -491,7 +510,9 @@
 			· {roll.result ?? 0} distinct face{(roll.result ?? 0) === 1 ? '' : 's'}
 		{:else}
 			Rolled
-			<span class="status-word" class:success={roll.outcome === 'make'} class:danger={roll.outcome === 'mar'}>{roll.outcome === 'make' ? 'Make' : 'Mar'}</span>
+			<span class="status-word" class:success={roll.outcome === 'make'} class:danger={roll.outcome === 'mar'}>
+				{roll.outcome === 'make' ? 'Make' : 'Mar'}
+			</span>
 			· {roll.result} distinct face{roll.result === 1 ? '' : 's'}, difficulty {effectiveDifficulty}
 		{/if}
 		{#snippet detail()}{@render diceGroups()}{/snippet}
@@ -517,9 +538,7 @@
 				<button class="action-btn primary" onclick={onCallVote} disabled={busy || !isActor}>
 					Call difficulty vote
 				</button>
-				<button class="action-btn secondary" onclick={onSkipVote} disabled={busy || !isActor}>
-					Skip vote
-				</button>
+				<button class="action-btn secondary" onclick={onSkipVote} disabled={busy || !isActor}> Skip vote </button>
 			</div>
 		{/if}
 
@@ -531,18 +550,10 @@
 			<!-- A vote is a choice, so it wears no meaning colour: the words and the
 			     order say which is which. Once cast it shows as picked and locked. -->
 			<div class="choice-row">
-				<Chip
-					selected={myVote?.vote === -1}
-					disabled={busy || myVote != null}
-					onclick={() => onVote(-1)}
-				>
+				<Chip selected={myVote?.vote === -1} disabled={busy || myVote != null} onclick={() => onVote(-1)}>
 					Easier (−1)
 				</Chip>
-				<Chip
-					selected={myVote?.vote === 1}
-					disabled={busy || myVote != null}
-					onclick={() => onVote(1)}
-				>
+				<Chip selected={myVote?.vote === 1} disabled={busy || myVote != null} onclick={() => onVote(1)}>
 					Harder (+1)
 				</Chip>
 			</div>
@@ -638,7 +649,9 @@
 				<!-- What the pick will cost. Leveraging an asset turns it, so it is
 				     said before the button that commits it. -->
 				{#if draftedAssetSlots.length > 0}
-					<Notice tone="warning"><SlotText text={joinNames(draftedAssetSlots)} {players} {assets} /> will be leveraged.</Notice>
+					<Notice tone="warning">
+						<SlotText text={joinNames(draftedAssetSlots)} {players} {assets} /> will be leveraged.
+					</Notice>
 				{/if}
 				{#if draftBankedIds.size > 0}
 					<Notice tone="warning">
@@ -660,11 +673,7 @@
 							     (2026-12-04: "Rolled" goes). -->
 							<button class="action-btn primary" disabled>…</button>
 						{:else if canCommit}
-							<button
-								class="action-btn primary done-btn active"
-								onclick={onUnready}
-								disabled={busy}
-							>
+							<button class="action-btn primary done-btn active" onclick={onUnready} disabled={busy}>
 								{busy ? '…' : 'Ready ✓ (tap to add dice)'}
 							</button>
 						{:else}
@@ -679,21 +688,16 @@
 					<!-- The demand's decision comes first: the roll waits on it, and the server
 					     refuses their Ready until it is made, so there is no button to press. -->
 					<Notice tone="warning">
-						The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it in the Demand section; Ready comes after.
+						The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it
+						in the Demand section; Ready comes after.
 					</Notice>
 				{:else}
 					<div class="step-actions">
-						<button
-							class="action-btn primary"
-							onclick={onReadySubmit}
-							disabled={busy || needsIntent}
-						>
+						<button class="action-btn primary" onclick={onReadySubmit} disabled={busy || needsIntent}>
 							{busy ? '…' : mainLabel}
 						</button>
 						{#if hasDraft && !isActor && !isShakeUp}
-							<button class="action-btn secondary" onclick={onPass} disabled={busy}>
-								Pass
-							</button>
+							<button class="action-btn secondary" onclick={onPass} disabled={busy}> Pass </button>
 						{/if}
 					</div>
 					{#if isLastToReady && !isActor && !isShakeUp}
@@ -720,7 +724,9 @@
 									<li>
 										<span>
 											<PlayerName {players} id={c.playerID} label />
-											· {#if c.asset}<AssetName name={c.asset.name} />{:else}banked die{/if} · {c.isInterference ? 'interfere' : 'aid'}
+											· {#if c.asset}<AssetName name={c.asset.name} />{:else}banked die{/if} · {c.isInterference
+												? 'interfere'
+												: 'aid'}
 										</span>
 									</li>
 								{/each}
@@ -793,7 +799,9 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.choice-row > :global(.chip) { flex: 1 1 8rem; }
+	.choice-row > :global(.chip) {
+		flex: 1 1 8rem;
+	}
 
 	/* A cluster of controls under a small label ("Leverage from your retinue"). */
 	.leverage-group {

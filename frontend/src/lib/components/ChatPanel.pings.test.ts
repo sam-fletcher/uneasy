@@ -16,35 +16,77 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
  */
 
 const player = (id: number, name: string): Player =>
-	({ id, game_id: 1, account_id: id, display_name: name, is_facilitator: id === 1, token_color: null, seat_order: id }) as Player;
+	({
+		id,
+		game_id: 1,
+		account_id: id,
+		display_name: name,
+		is_facilitator: id === 1,
+		token_color: null,
+		seat_order: id,
+	}) as Player;
 const players = [player(1, 'Ash'), player(2, 'Wren'), player(3, 'otto')];
-const bram = { id: 20, game_id: 1, owner_id: 3, asset_type: 'peer', name: 'Lord Bram', is_main_character: false, is_destroyed: false, marginalia: [] } as unknown as Asset;
+const bram = {
+	id: 20,
+	game_id: 1,
+	owner_id: 3,
+	asset_type: 'peer',
+	name: 'Lord Bram',
+	is_main_character: false,
+	is_destroyed: false,
+	marginalia: [],
+} as unknown as Asset;
 const assets = [bram];
 const scene = { id: 1, game_id: 1, kind: 'turn', focus_player_id: 1, plan_id: null } as unknown as Scene;
 const peers: ScenePeerView[] = [{ peer_asset_id: 20, controller_player_id: 3 }];
 
 let nextID = 1;
 const post = (over: Partial<ChatPost>): ChatPost => ({
-	id: nextID++, game_id: 1, row_number: null, plan_id: null, scene_id: 1, author_id: 1, body: 'x',
-	created_at: new Date().toISOString(), severity: 0, system_code: null, system_data: null,
-	speaking_as_asset_id: null, voice: null, mentioned_player_ids: [], ...over,
+	id: nextID++,
+	game_id: 1,
+	row_number: null,
+	plan_id: null,
+	scene_id: 1,
+	author_id: 1,
+	body: 'x',
+	created_at: new Date().toISOString(),
+	severity: 0,
+	system_code: null,
+	system_data: null,
+	speaking_as_asset_id: null,
+	voice: null,
+	mentioned_player_ids: [],
+	...over,
 });
 
 // Svelte's server render leaves comment markers between blocks; they say nothing here.
 const bare = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
 
 function renderFeed(posts: ChatPost[], currentPlayerID: number) {
-	return bare(render(ChatPanel, {
-		props: {
-			gameID: 1,
-			feed: {
-				gameID: 1, posts, mode: 'live', hasMoreBefore: false, hasMoreAfter: false,
-				lastReadPostID: 999, initialReadMarker: 999, loadingOlder: false,
+	return bare(
+		render(ChatPanel, {
+			props: {
+				gameID: 1,
+				feed: {
+					gameID: 1,
+					posts,
+					mode: 'live',
+					hasMoreBefore: false,
+					hasMoreAfter: false,
+					lastReadPostID: 999,
+					initialReadMarker: 999,
+					loadingOlder: false,
+				},
+				players,
+				currentPlayerID,
+				typingLabel: '',
+				plans: [],
+				assets,
+				activeScene: scene,
+				activeScenePeers: peers,
 			},
-			players, currentPlayerID, typingLabel: '', plans: [], assets,
-			activeScene: scene, activeScenePeers: peers,
-		},
-	}).body);
+		}).body,
+	);
 }
 
 describe('mention tokens in a rendered body', () => {
@@ -169,9 +211,11 @@ describe('the @ list rows', () => {
 		{ kind: 'peer', id: 20, name: 'Lord Bram', ownerID: 3, disabled: false },
 		{ kind: 'peer', id: 21, name: 'Lady Wren', ownerID: 3, disabled: true },
 	] as const;
-	const html = bare(render(MentionMenu, {
-		props: { id: 'm', heading: 'Peers in this scene', options: [...rows], activeIndex: 0, players, onPick: () => {} },
-	}).body);
+	const html = bare(
+		render(MentionMenu, {
+			props: { id: 'm', heading: 'Peers in this scene', options: [...rows], activeIndex: 0, players, onPick: () => {} },
+		}).body,
+	);
 
 	it('is a labelled listbox of options', () => {
 		expect(html).toContain('role="listbox"');
@@ -189,9 +233,11 @@ describe('the @ list rows', () => {
 
 describe('the @ list with nobody to name', () => {
 	it('says so, rather than showing a bare heading', () => {
-		const html = bare(render(MentionMenu, {
-			props: { id: 'm', heading: 'Peers in this scene', options: [], activeIndex: 0, players, onPick: () => {} },
-		}).body);
+		const html = bare(
+			render(MentionMenu, {
+				props: { id: 'm', heading: 'Peers in this scene', options: [], activeIndex: 0, players, onPick: () => {} },
+			}).body,
+		);
 		expect(html).toContain('Nobody here to name');
 		expect(html).not.toContain('role="option"');
 	});

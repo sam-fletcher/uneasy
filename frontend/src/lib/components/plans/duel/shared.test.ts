@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import type { Asset, DuelBout, DuelStake } from '#lib/api/index.js';
-import { boutsSummary, computeAccumulated, countWord, playedRows, scoreWords, setAsideDice, stakeLabel } from './shared';
+import {
+	boutsSummary,
+	computeAccumulated,
+	countWord,
+	playedRows,
+	scoreWords,
+	setAsideDice,
+	stakeLabel,
+} from './shared';
 
 const PREP = 1;
 const TARG = 2;
@@ -128,8 +136,23 @@ describe('setAsideDice', () => {
 	});
 
 	it('follows who declared each tied bout', () => {
-		const first = bout({ id: 1, declarer_id: PREP, responder_id: TARG, declarer_die: 2, responder_die: 2, is_match: true });
-		const second = bout({ id: 2, bout_number: 2, declarer_id: TARG, responder_id: PREP, declarer_die: 5, responder_die: 5, is_match: true });
+		const first = bout({
+			id: 1,
+			declarer_id: PREP,
+			responder_id: TARG,
+			declarer_die: 2,
+			responder_die: 2,
+			is_match: true,
+		});
+		const second = bout({
+			id: 2,
+			bout_number: 2,
+			declarer_id: TARG,
+			responder_id: PREP,
+			declarer_die: 5,
+			responder_die: 5,
+			is_match: true,
+		});
 		expect(setAsideDice([first, second], PREP).map((d) => d.ownerID)).toEqual([PREP, TARG, TARG, PREP]);
 	});
 
@@ -179,18 +202,28 @@ describe('stakeLabel', () => {
 describe('playedRows', () => {
 	const done = (o: Partial<DuelBout>) => bout({ responder_stake_id: 20, resolved_at: '2026-01-01T00:00:01Z', ...o });
 
-	it('marks the winner\'s die won, the loser\'s lost, and says which die opened', () => {
+	it("marks the winner's die won, the loser's lost, and says which die opened", () => {
 		const b = done({ declarer_die: 6, responder_die: 2, winner_id: PREP, declaration: 'high' });
-		expect(playedRows([b], PREP)).toEqual([{
-			boutNumber: 1,
-			prep: { stakeID: 10, die: 6, status: 'won', opened: 'high' },
-			targ: { stakeID: 20, die: 2, status: 'lost', opened: null },
-		}]);
+		expect(playedRows([b], PREP)).toEqual([
+			{
+				boutNumber: 1,
+				prep: { stakeID: 10, die: 6, status: 'won', opened: 'high' },
+				targ: { stakeID: 20, die: 2, status: 'lost', opened: null },
+			},
+		]);
 	});
 
 	it('puts the preparer on the left even when the opponent declared', () => {
-		const b = done({ declarer_id: TARG, declarer_stake_id: 20, responder_id: PREP, responder_stake_id: 10,
-			declarer_die: 1, responder_die: 4, declaration: 'low', winner_id: TARG });
+		const b = done({
+			declarer_id: TARG,
+			declarer_stake_id: 20,
+			responder_id: PREP,
+			responder_stake_id: 10,
+			declarer_die: 1,
+			responder_die: 4,
+			declaration: 'low',
+			winner_id: TARG,
+		});
 		const [row] = playedRows([b], PREP);
 		expect(row.prep).toEqual({ stakeID: 10, die: 4, status: 'lost', opened: null });
 		expect(row.targ).toEqual({ stakeID: 20, die: 1, status: 'won', opened: 'low' });
@@ -198,10 +231,20 @@ describe('playedRows', () => {
 
 	it('marks both dice of a tie tied, and keeps them tied once a later bout claims them', () => {
 		const tie = done({ id: 1, declarer_die: 5, responder_die: 5, is_match: true });
-		const win = done({ id: 2, bout_number: 2, declarer_stake_id: 11, responder_stake_id: 21,
-			declarer_die: 6, responder_die: 1, winner_id: PREP });
+		const win = done({
+			id: 2,
+			bout_number: 2,
+			declarer_stake_id: 11,
+			responder_stake_id: 21,
+			declarer_die: 6,
+			responder_die: 1,
+			winner_id: PREP,
+		});
 		const rows = playedRows([tie, win], PREP);
-		expect(rows.map((r) => [r.prep.status, r.targ.status])).toEqual([['tied', 'tied'], ['won', 'lost']]);
+		expect(rows.map((r) => [r.prep.status, r.targ.status])).toEqual([
+			['tied', 'tied'],
+			['won', 'lost'],
+		]);
 		// ...while the score counts the claimed dice for the winner.
 		expect(computeAccumulated([tie, win], PREP).prep).toHaveLength(4);
 	});
@@ -219,7 +262,7 @@ describe('scoreWords and countWord', () => {
 		expect(scoreWords(1)).toBe('1 die won');
 		expect(scoreWords(4)).toBe('4 dice won');
 	});
-	it('counts the dice that were claimed, not only the bout\'s own two', () => {
+	it("counts the dice that were claimed, not only the bout's own two", () => {
 		const tie = bout({ id: 1, declarer_die: 3, responder_die: 3, is_match: true, winner_id: null });
 		const win = bout({ id: 2, bout_number: 2, declarer_die: 6, responder_die: 1, winner_id: TARG });
 		const { prep, targ } = computeAccumulated([tie, win], PREP);
@@ -231,11 +274,15 @@ describe('scoreWords and countWord', () => {
 });
 
 describe('boutsSummary', () => {
-	it('gives each side\'s dice and the dice lost on a tie', () => {
+	it("gives each side's dice and the dice lost on a tie", () => {
 		const win = bout({ id: 1, declarer_die: 6, responder_die: 2, winner_id: PREP });
 		const win2 = bout({ id: 2, bout_number: 2, declarer_die: 1, responder_die: 5, winner_id: TARG });
 		const tie = bout({ id: 3, bout_number: 3, declarer_die: 4, responder_die: 4, is_match: true });
-		expect(boutsSummary([win, win2, tie], PREP)).toEqual({ prep: 'won 2 dice', targ: 'won 2', lost: '2 lost on a tie' });
+		expect(boutsSummary([win, win2, tie], PREP)).toEqual({
+			prep: 'won 2 dice',
+			targ: 'won 2',
+			lost: '2 lost on a tie',
+		});
 	});
 	it('leaves the tie clause out when nothing was lost, and words an empty side', () => {
 		const win = bout({ declarer_die: 6, responder_die: 2, winner_id: PREP });

@@ -1,7 +1,14 @@
 import { apiFetch } from './client';
 import type {
-	Plan, PlanType, PlanDetail, PlanToken, PlanEligibilityResponse,
-	DiceRoll, DiceRollDie, Asset, DraftPeer,
+	Plan,
+	PlanType,
+	PlanDetail,
+	PlanToken,
+	PlanEligibilityResponse,
+	DiceRoll,
+	DiceRollDie,
+	Asset,
+	DraftPeer,
 } from './types';
 
 export function listPlans(gameID: string | number): Promise<{ plans: Plan[] }> {
@@ -41,11 +48,11 @@ export function preparePlan(
 		/** Spread Rumors: when set, keep the rumor secret by storing its text as
 		 *  a hidden Secret on this (own) asset instead of the public plan note. */
 		secret_asset_id?: number | null;
-	}
+	},
 ): Promise<{ plan: Plan }> {
 	return apiFetch(`/tables/${gameID}/prepare-plan`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
@@ -63,13 +70,11 @@ export function getPlan(planID: number): Promise<PlanDetail> {
  */
 export function fairTrade(
 	planID: number,
-	body: { action: 'offer'; offered_asset_id: number }
-		| { action: 'accept' }
-		| { action: 'decline' }
+	body: { action: 'offer'; offered_asset_id: number } | { action: 'accept' } | { action: 'decline' },
 ): Promise<{ plan_id: number; roll?: DiceRoll; result?: string }> {
 	return apiFetch(`/plans/${planID}/fair-trade`, {
 		method: 'POST',
-		body: JSON.stringify(body)
+		body: JSON.stringify(body),
 	});
 }
 
@@ -102,13 +107,10 @@ export function getReAim(planID: number): Promise<ReAimInfo> {
  * server retargets the plan and resumes it as if it had just begun resolving, so
  * a plan that rolls returns its new roll.
  */
-export function reAimPlan(
-	planID: number,
-	option: ReAimOption,
-): Promise<{ plan_id: number; roll?: DiceRoll }> {
+export function reAimPlan(planID: number, option: ReAimOption): Promise<{ plan_id: number; roll?: DiceRoll }> {
 	return apiFetch(`/plans/${planID}/reaim`, {
 		method: 'POST',
-		body: JSON.stringify(option)
+		body: JSON.stringify(option),
 	});
 }
 
@@ -116,11 +118,11 @@ export function reAimPlan(
 export function makeChoice(
 	planID: number,
 	result: 'make' | 'mar',
-	choices: string[]
+	choices: string[],
 ): Promise<{ plan_id: number; result: string; choices: string[] }> {
 	return apiFetch(`/plans/${planID}/make-choice`, {
 		method: 'POST',
-		body: JSON.stringify({ result, choices })
+		body: JSON.stringify({ result, choices }),
 	});
 }
 
@@ -139,7 +141,10 @@ export function completePlan(planID: number): Promise<{
  *
  * @param marginaliaID  The DB id of the marginalia to tear.
  */
-export function messyBreak(planID: number, marginaliaID: number): Promise<{
+export function messyBreak(
+	planID: number,
+	marginaliaID: number,
+): Promise<{
 	plan_id: number;
 	marginalia_id: number;
 	asset_id: number;
@@ -156,9 +161,7 @@ export function messyBreak(planID: number, marginaliaID: number): Promise<{
  * (passing null), before the target claims the surrendered peer.
  */
 export function ecRiposteBreak(planID: number, marginaliaID: number | null): Promise<PlanEcho> {
-	const body = marginaliaID == null
-		? { action: 'skip' }
-		: { marginalia_id: marginaliaID };
+	const body = marginaliaID == null ? { action: 'skip' } : { marginalia_id: marginaliaID };
 	return apiFetch(`/plans/${planID}/riposte-break`, {
 		method: 'POST',
 		body: JSON.stringify(body),
@@ -173,11 +176,11 @@ export function ecRiposteBreak(planID: number, marginaliaID: number | null): Pro
  */
 export function createIntroductionsPeer(
 	planID: number,
-	params: { name: string }
+	params: { name: string },
 ): Promise<{ plan_id: number; draft: DraftPeer; drafts: DraftPeer[] }> {
 	return apiFetch(`/plans/${planID}/create-peer`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
@@ -188,11 +191,11 @@ export function createIntroductionsPeer(
  */
 export function introductionsArrival(
 	planID: number,
-	params: { draft_id: string; name: string; marginalia: string }
+	params: { draft_id: string; name: string; marginalia: string },
 ): Promise<{ plan_id: number; draft_id: string; asset_id: number }> {
 	return apiFetch(`/plans/${planID}/introductions-arrival`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
@@ -221,7 +224,7 @@ export function introductionsMar(
 		target_player_id?: number;
 		text?: string;
 		journey_text?: string;
-	}
+	},
 ): Promise<{ plan_id: number; resolved: number; peer_count: number }> {
 	return apiFetch(`/plans/${planID}/introductions-mar`, {
 		method: 'POST',
@@ -237,7 +240,7 @@ export function introductionsMar(
 export function introductionsMarginalia(
 	planID: number,
 	draftID: string,
-	text: string
+	text: string,
 ): Promise<{ plan_id: number; draft_id: string; asset_id: number }> {
 	return apiFetch(`/plans/${planID}/introductions-marginalia`, {
 		method: 'POST',
@@ -258,10 +261,7 @@ type PlanEcho = { plan_id: number } & Record<string, unknown>;
  * research methods and describes one thing they've learned so far. The server
  * posts that narration as the preparer's scene post and casts the dice.
  */
-export function castSeekAnswersRoll(
-	planID: number,
-	narration: string,
-): Promise<{ plan_id: number; roll?: DiceRoll }> {
+export function castSeekAnswersRoll(planID: number, narration: string): Promise<{ plan_id: number; roll?: DiceRoll }> {
 	return apiFetch(`/plans/${planID}/seek-cast-roll`, {
 		method: 'POST',
 		body: JSON.stringify({ narration }),
@@ -273,10 +273,7 @@ export function castSeekAnswersRoll(
  * character wants control of the plan and what they are doing to take it. The server
  * posts it as the demander's scene post and only then opens the roll.
  */
-export function narrateDemand(
-	planID: number,
-	narration: string,
-): Promise<{ plan_id: number; roll?: DiceRoll }> {
+export function narrateDemand(planID: number, narration: string): Promise<{ plan_id: number; roll?: DiceRoll }> {
 	return apiFetch(`/plans/${planID}/demand-narrate`, {
 		method: 'POST',
 		body: JSON.stringify({ narration }),
@@ -400,10 +397,7 @@ export function answerQuestion(planID: number, answer: string): Promise<PlanEcho
  * asset to hide the source under). The server re-verifies no target exists, so
  * the plan can complete instead of wedging on a pick it can't satisfy.
  */
-export function forfeitSpreadRumorsStep(
-	planID: number,
-	step: 'break_target' | 'hide_source',
-): Promise<PlanEcho> {
+export function forfeitSpreadRumorsStep(planID: number, step: 'break_target' | 'hide_source'): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/sr-forfeit-step`, {
 		method: 'POST',
 		body: JSON.stringify({ step }),
@@ -486,11 +480,7 @@ export function spGivePeer(planID: number, peerAssetID: number, toPlayerID: numb
  * their own assets: pass the marginalia to tear, or null for a blank asset
  * (the break destroys it outright). Completion is blocked until it succeeds.
  */
-export function spBreakSelf(
-	planID: number,
-	assetID: number,
-	marginaliaID: number | null,
-): Promise<PlanEcho> {
+export function spBreakSelf(planID: number, assetID: number, marginaliaID: number | null): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/break-self`, {
 		method: 'POST',
 		body: JSON.stringify({ asset_id: assetID, marginalia_id: marginaliaID ?? 0 }),
@@ -504,10 +494,7 @@ export function spBreakSelf(
  * before discharging, so the row can complete instead of wedging on a pick
  * that can never be satisfied.
  */
-export function forfeitSpreadPropagandaStep(
-	planID: number,
-	step: 'give_peer' | 'break_self',
-): Promise<PlanEcho> {
+export function forfeitSpreadPropagandaStep(planID: number, step: 'give_peer' | 'break_self'): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/sp-forfeit-step`, {
 		method: 'POST',
 		body: JSON.stringify({ step }),
@@ -558,12 +545,7 @@ export function makeStep(
  * is additionally required for break_artifact (the break is applied atomically
  * server-side, with auto-destroy on the artifact's last marginalia).
  */
-export function marChoice(
-	planID: number,
-	choice: string,
-	assetID?: number,
-	marginaliaID?: number,
-): Promise<PlanEcho> {
+export function marChoice(planID: number, choice: string, assetID?: number, marginaliaID?: number): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/mar-choice`, {
 		method: 'POST',
 		body: JSON.stringify({
@@ -613,7 +595,7 @@ export function createArtifact(
 	planID: number,
 	narration: string,
 	name: string,
-	marginalia: string[]
+	marginalia: string[],
 ): Promise<{ plan_id: number; asset: Asset }> {
 	return apiFetch(`/plans/${planID}/create-artifact`, {
 		method: 'POST',
@@ -647,11 +629,7 @@ export function skipAmend(planID: number): Promise<PlanEcho> {
  * connector plus free text. Both are required: the book puts the law in force
  * "after the signatory adds an addendum" (p.47), and the server refuses a blank.
  */
-export function setAddendum(
-	planID: number,
-	addendum: string,
-	connector: 'and' | 'but',
-): Promise<PlanEcho> {
+export function setAddendum(planID: number, addendum: string, connector: 'and' | 'but'): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/set-addendum`, {
 		method: 'POST',
 		body: JSON.stringify({ addendum, connector }),
@@ -710,7 +688,7 @@ export function shareChoice(
 		target_asset_id?: number | null;
 		target_marginalia_id?: number | null;
 		update_text?: string;
-	}
+	},
 ): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/share-choice`, {
 		method: 'POST',
@@ -742,7 +720,10 @@ export function listBankedDice(gameID: string | number): Promise<{ dice: BankedD
 }
 
 /** Spend a banked die on this roll. Direction follows the player's intent. */
-export function useBankedDie(rollID: number, bankedDieID: number): Promise<{ die: DiceRollDie; banked_die_id: number }> {
+export function useBankedDie(
+	rollID: number,
+	bankedDieID: number,
+): Promise<{ die: DiceRollDie; banked_die_id: number }> {
 	return apiFetch(`/rolls/${rollID}/use-banked-die`, {
 		method: 'POST',
 		body: JSON.stringify({ banked_die_id: bankedDieID }),
@@ -877,10 +858,7 @@ export function guestRoll(planID: number, action: 'roll' | 'opt_out'): Promise<{
 }
 
 /** Host Festivity — guest submits their make/mar choice after rolling. */
-export function guestChoice(
-	planID: number,
-	body: { choice: string } & Record<string, unknown>
-): Promise<PlanEcho> {
+export function guestChoice(planID: number, body: { choice: string } & Record<string, unknown>): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/guest-choice`, {
 		method: 'POST',
 		body: JSON.stringify(body),
@@ -891,7 +869,7 @@ export function guestChoice(
  *  A `challenge_duel` also carries `target_player_id`, `duel_type` and `preparation_notes` (the place). */
 export function hostChoice(
 	planID: number,
-	body: { choice: string } & Record<string, unknown>
+	body: { choice: string } & Record<string, unknown>,
 ): Promise<{ plan_id: number; choice: string; makes_remaining: number }> {
 	return apiFetch(`/plans/${planID}/host-choice`, {
 		method: 'POST',
@@ -911,7 +889,13 @@ export function challengeDuel(
 	targetPlayerID: number,
 	duelType: 'arms' | 'wits',
 	place: string,
-): Promise<{ plan_id: number; duel_plan_id?: number; challenger_id?: number; target_id?: number; must_accept?: boolean }> {
+): Promise<{
+	plan_id: number;
+	duel_plan_id?: number;
+	challenger_id?: number;
+	target_id?: number;
+	must_accept?: boolean;
+}> {
 	return apiFetch(`/plans/${planID}/challenge-duel`, {
 		method: 'POST',
 		body: JSON.stringify({ target_player_id: targetPlayerID, duel_type: duelType, preparation_notes: place }),
@@ -919,7 +903,10 @@ export function challengeDuel(
 }
 
 /** Host Festivity — challenged guest accepts or declines the duel. */
-export function respondChallenge(planID: number, accept: boolean): Promise<{ plan_id: number; accepted: boolean; duel_plan_id?: number }> {
+export function respondChallenge(
+	planID: number,
+	accept: boolean,
+): Promise<{ plan_id: number; accepted: boolean; duel_plan_id?: number }> {
 	return apiFetch(`/plans/${planID}/respond-challenge`, {
 		method: 'POST',
 		body: JSON.stringify({ accept }),
@@ -977,7 +964,10 @@ export interface WarOutstandingCost {
 	opponent_id: number;
 }
 
-export interface WarPeaceVote { player_id: number; accepted: boolean }
+export interface WarPeaceVote {
+	player_id: number;
+	accepted: boolean;
+}
 
 export interface WarPeaceProposalInfo {
 	id: number;
@@ -1035,8 +1025,7 @@ export function listWars(gameID: number | string): Promise<{ wars: WarStateRespo
 export type JoinPayment = {
 	opponent_id: number;
 } & (
-	| { choice: 'break_asset'; marginalia_id: number }
-	| { choice: 'leverage_two'; asset_id_1: number; asset_id_2: number }
+	{ choice: 'break_asset'; marginalia_id: number } | { choice: 'leverage_two'; asset_id_1: number; asset_id_2: number }
 );
 
 /** Make War — uninvited player joins a side. Free during the delay vote (no
@@ -1061,7 +1050,7 @@ export function payBattleCost(
 		asset_id_1?: number;
 		asset_id_2?: number;
 		surrender?: boolean;
-	}
+	},
 ): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/pay-battle-cost`, {
 		method: 'POST',
@@ -1070,11 +1059,7 @@ export function payBattleCost(
 }
 
 /** Make War — claim one asset from a surrendered opposing participant. */
-export function takeSurrenderAsset(
-	planID: number,
-	surrenderedID: number,
-	assetID: number,
-): Promise<PlanEcho> {
+export function takeSurrenderAsset(planID: number, surrenderedID: number, assetID: number): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/take-surrender-asset`, {
 		method: 'POST',
 		body: JSON.stringify({ surrendered_id: surrenderedID, asset_id: assetID }),
@@ -1093,11 +1078,7 @@ export function proposePeace(planID: number, terms: string): Promise<PlanEcho> {
 
 /** Make War — vote on an open peace proposal. A single 'reject' closes it;
  * unanimous accepts end the war. */
-export function votePeace(
-	planID: number,
-	proposalID: number,
-	accepted: boolean,
-): Promise<PlanEcho> {
+export function votePeace(planID: number, proposalID: number, accepted: boolean): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/vote-peace`, {
 		method: 'POST',
 		body: JSON.stringify({ proposal_id: proposalID, accepted }),
@@ -1130,7 +1111,10 @@ export function counterDemand(planID: number, targetPlanID: number | null): Prom
  * Mounted on the target plan, NOT the demand plan. Adds dice from the target
  * preparer's own assets onto the target plan's open roll.
  */
-export function demandLeverage(targetPlanID: number, assetIDs: number[]): Promise<{
+export function demandLeverage(
+	targetPlanID: number,
+	assetIDs: number[],
+): Promise<{
 	plan_id: number;
 	roll_id: number;
 	asset_ids: number[];

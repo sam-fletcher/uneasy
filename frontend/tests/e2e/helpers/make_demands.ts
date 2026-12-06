@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from '../fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIRequestContext,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from '../fixtures';
 import { E2E } from '../baseUrl';
 import { deleteGame } from '../helpers';
 import { playTurnScene } from './turn_scene';
@@ -82,11 +90,21 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 
 	// Alice is the focus player and prepares the target; focus then passes to bob,
 	// who may prepare the demand.
-	const body = target === 'seek_answers'
-		? { plan_type: 'seek_answers', preparation_notes: 'Old ledgers and older grudges.' }
-		: target === 'spread_rumors'
-			? { plan_type: 'spread_rumors', target_asset_id: await assetOf(api.alice, gameID, ids.bob), preparation_notes: 'Something about the Duchess and her wine.' }
-			: { plan_type: 'propose_duel', target_player_id: ids.carol, duel_type: 'arms', preparation_notes: 'On the green at dawn.' };
+	const body =
+		target === 'seek_answers'
+			? { plan_type: 'seek_answers', preparation_notes: 'Old ledgers and older grudges.' }
+			: target === 'spread_rumors'
+				? {
+						plan_type: 'spread_rumors',
+						target_asset_id: await assetOf(api.alice, gameID, ids.bob),
+						preparation_notes: 'Something about the Duchess and her wine.',
+					}
+				: {
+						plan_type: 'propose_duel',
+						target_player_id: ids.carol,
+						duel_type: 'arms',
+						preparation_notes: 'On the green at dawn.',
+					};
 	await playTurnScene(api.alice, gameID);
 	const targetID: number = (await call(api.alice, 'post', `/api/tables/${gameID}/prepare-plan`, body)).plan.id;
 	const { plans } = await call(api.alice, 'get', `/api/tables/${gameID}/plans`);
@@ -97,7 +115,9 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 /** The id of some intact asset owned by `ownerID`. */
 export async function assetOf(ctx: APIRequestContext, gameID: number, ownerID: number): Promise<number> {
 	const { assets } = await call(ctx, 'get', `/api/tables/${gameID}/assets`);
-	const a = (assets as { id: number; owner_id: number; is_destroyed: boolean }[]).find(x => x.owner_id === ownerID && !x.is_destroyed);
+	const a = (assets as { id: number; owner_id: number; is_destroyed: boolean }[]).find(
+		(x) => x.owner_id === ownerID && !x.is_destroyed,
+	);
 	expect(a, 'owner has an asset').toBeTruthy();
 	return a!.id;
 }
@@ -106,7 +126,9 @@ export async function assetOf(ctx: APIRequestContext, gameID: number, ownerID: n
 export async function prepareDemand(f: MDFixture): Promise<number> {
 	await playTurnScene(f.api.bob, f.gameID);
 	const md = await call(f.api.bob, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
-		plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: 'Hand it over, or else.',
+		plan_type: 'make_demands',
+		target_plan_id: f.targetID,
+		preparation_notes: 'Hand it over, or else.',
 	});
 	f.demandID = md.plan.id;
 	return f.demandID;
@@ -137,7 +159,7 @@ export async function rollDemand(f: MDFixture, outcome: 'make' | 'mar') {
 	const { roll } = await call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`);
 	await call(f.api.bob, 'post', `/api/rolls/${roll.id}/skip-vote`);
 	const { assets } = await call(f.api.bob, 'get', `/api/tables/${f.gameID}/assets`);
-	const mine = (assets as { id: number; owner_id: number }[]).filter(a => a.owner_id === f.ids.bob);
+	const mine = (assets as { id: number; owner_id: number }[]).filter((a) => a.owner_id === f.ids.bob);
 	for (const a of mine.slice(0, 3)) await call(f.api.bob, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: a.id });
 	await call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, outcome });
 }
@@ -145,8 +167,10 @@ export async function rollDemand(f: MDFixture, outcome: 'make' | 'mar') {
 /** Who drafts first: the higher-ranked of the demander and the target's preparer. */
 export async function firstPicker(f: MDFixture): Promise<'alice' | 'bob'> {
 	const { rankings } = await call(f.api.alice, 'get', `/api/tables/${f.gameID}/rankings`);
-	const rank = (id: number) => (rankings as { category: string; player_id: number; rank: number }[])
-		.find(r => r.category === 'power' && r.player_id === id)!.rank;
+	const rank = (id: number) =>
+		(rankings as { category: string; player_id: number; rank: number }[]).find(
+			(r) => r.category === 'power' && r.player_id === id,
+		)!.rank;
 	return rank(f.ids.bob) < rank(f.ids.alice) ? 'bob' : 'alice';
 }
 
@@ -178,7 +202,7 @@ export async function plansOf(f: MDFixture) {
 }
 
 export async function planOf(f: MDFixture, id: number) {
-	const p = (await plansOf(f)).find(x => x.id === id);
+	const p = (await plansOf(f)).find((x) => x.id === id);
 	expect(p, `plan ${id}`).toBeTruthy();
 	return p!;
 }
@@ -194,7 +218,11 @@ export async function resolutionOf(f: MDFixture, id: number): Promise<Record<str
 	return resolution_data ?? {};
 }
 
-export async function openPages(browser: Browser, f: MDFixture, viewport = { width: 375, height: 812 }): Promise<Record<Name, Page>> {
+export async function openPages(
+	browser: Browser,
+	f: MDFixture,
+	viewport = { width: 375, height: 812 },
+): Promise<Record<Name, Page>> {
 	const pages = {} as Record<Name, Page>;
 	for (const n of PLAYERS) {
 		const c: BrowserContext = await browser.newContext({ baseURL: E2E, viewport });
@@ -209,7 +237,9 @@ export async function openPages(browser: Browser, f: MDFixture, viewport = { wid
 /** The focus player opens and ends a scene — the table won't offer a plan until one has run. */
 export async function runScene(f: MDFixture, who: Name) {
 	await call(f.api[who], 'post', `/api/tables/${f.gameID}/scenes`, {
-		location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [],
+		location_custom: 'The Orangery',
+		time_elapsed: 'days',
+		present_peer_ids: [],
 	});
 	await call(f.api[who], 'post', `/api/tables/${f.gameID}/end-scene`);
 }
@@ -233,5 +263,5 @@ export async function postsText(f: MDFixture): Promise<string> {
 	const res = await f.api.carol.get(`/api/tables/${f.gameID}/posts`);
 	await ok(res, 'GET posts');
 	const { posts } = (await res.json()) as { posts: { body: string }[] };
-	return posts.map(p => p.body.replace(/@@\d+\|([^@]+)@@/g, '$1')).join('\n');
+	return posts.map((p) => p.body.replace(/@@\d+\|([^@]+)@@/g, '$1')).join('\n');
 }

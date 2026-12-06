@@ -45,9 +45,7 @@
 	const { player = null, seat = null, size = 12, color, label }: Props = $props();
 
 	const spec = $derived(playerShapeFor(player ? player.seat_order : seat));
-	const fill = $derived(
-		color ?? playerColor(player ?? { token_color: null, seat_order: seat })
-	);
+	const fill = $derived(color ?? playerColor(player ?? { token_color: null, seat_order: seat }));
 </script>
 
 <svg

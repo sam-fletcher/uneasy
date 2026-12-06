@@ -12,7 +12,7 @@ closeContextsAfterEach();
 
 const DRAFT_EVENT = 'uneasy:prepare_plan_draft';
 
-test('a watcher\'s copy of a preparation form mirrors the preparer and never emits or submits', async ({ browser }) => {
+test("a watcher's copy of a preparation form mirrors the preparer and never emits or submits", async ({ browser }) => {
 	const g = await seedECGame(browser, { viewport: { width: 375, height: 812 } });
 	track(g.gameID);
 	await runScene(g);
@@ -21,7 +21,9 @@ test('a watcher\'s copy of a preparation form mirrors the preparer and never emi
 	for (const n of ['alice', 'bob'] as const) {
 		await g.ctx[n].addInitScript((ev) => {
 			(window as unknown as { __drafts: number }).__drafts = 0;
-			window.addEventListener(ev, () => { (window as unknown as { __drafts: number }).__drafts++; });
+			window.addEventListener(ev, () => {
+				(window as unknown as { __drafts: number }).__drafts++;
+			});
 		}, DRAFT_EVENT);
 	}
 	const alice = await g.ctx.alice.newPage();
@@ -32,7 +34,10 @@ test('a watcher\'s copy of a preparation form mirrors the preparer and never emi
 
 	// alice opens the row and fills the form; bob sees her form, in her words.
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
-	await bob.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
+	await bob
+		.getByRole('button', { name: /Exchange Courtiers/ })
+		.first()
+		.waitFor();
 	await alice.locator('.card', { hasText: PEER.bob }).getByRole('checkbox').click();
 	const aliceNotes = alice.getByPlaceholder('How are you planning to take them into your retinue?');
 	await aliceNotes.fill('Sweet words and a better stipend.');
@@ -47,15 +52,17 @@ test('a watcher\'s copy of a preparation form mirrors the preparer and never emi
 	// What makes it a copy, not a form that happens to be quiet: the step is switched on (copyGuard
 	// is on it), the text box is readonly so a tap raises no keyboard, and the button is drawn
 	// natively enabled like the preparer's own (the grey and the stillness are the guard's).
-	const watching = (loc: typeof aliceNotes) => loc.evaluate(e => e.closest('[data-watching]')?.getAttribute('data-watching'));
-	const isReadOnly = (loc: typeof aliceNotes) => loc.evaluate(e => (e as HTMLTextAreaElement).readOnly);
-	expect(await watching(aliceNotes), 'the preparer\'s own step is live').toBe('false');
-	expect(await watching(bobNotes), 'the watcher\'s step is a guarded copy').toBe('true');
-	expect(await isReadOnly(aliceNotes), 'the preparer\'s own box is editable').toBe(false);
-	expect(await isReadOnly(bobNotes), 'the copy\'s box is readonly').toBe(true);
+	const watching = (loc: typeof aliceNotes) =>
+		loc.evaluate((e) => e.closest('[data-watching]')?.getAttribute('data-watching'));
+	const isReadOnly = (loc: typeof aliceNotes) => loc.evaluate((e) => (e as HTMLTextAreaElement).readOnly);
+	expect(await watching(aliceNotes), "the preparer's own step is live").toBe('false');
+	expect(await watching(bobNotes), "the watcher's step is a guarded copy").toBe('true');
+	expect(await isReadOnly(aliceNotes), "the preparer's own box is editable").toBe(false);
+	expect(await isReadOnly(bobNotes), "the copy's box is readonly").toBe(true);
 	await expect(bobNotes).toHaveAttribute('aria-disabled', 'true');
-	const isDisabled = (p: typeof alice) => p.getByRole('button', { name: 'Prepare Exchange Courtiers' }).evaluate(e => (e as HTMLButtonElement).disabled);
-	expect(await isDisabled(alice), 'the preparer\'s button is enabled by a full form').toBe(false);
+	const isDisabled = (p: typeof alice) =>
+		p.getByRole('button', { name: 'Prepare Exchange Courtiers' }).evaluate((e) => (e as HTMLButtonElement).disabled);
+	expect(await isDisabled(alice), "the preparer's button is enabled by a full form").toBe(false);
 	expect(await isDisabled(bob), 'a copy is not natively disabled').toBe(false);
 
 	// bob pokes every control in the copy. Nothing changes, nothing is sent, nothing is submitted.
@@ -72,6 +79,11 @@ test('a watcher\'s copy of a preparation form mirrors the preparer and never emi
 	await expect(bobNotes).toHaveValue('Sweet words and a better stipend.');
 	expect(await drafts(bob), 'a watcher emits no draft').toBe(0);
 
-	const plans = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json() as { plans: { plan_type: string }[] };
-	expect(plans.plans.filter(p => p.plan_type === 'exchange_courtiers'), 'a watcher submits nothing').toHaveLength(0);
+	const plans = (await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json()) as {
+		plans: { plan_type: string }[];
+	};
+	expect(
+		plans.plans.filter((p) => p.plan_type === 'exchange_courtiers'),
+		'a watcher submits nothing',
+	).toHaveLength(0);
 });

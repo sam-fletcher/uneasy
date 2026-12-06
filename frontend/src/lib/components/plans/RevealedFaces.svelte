@@ -12,7 +12,11 @@
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { playerName } from './shared';
 
-	let { players, participants, entries }: {
+	let {
+		players,
+		participants,
+		entries,
+	}: {
 		players: Player[];
 		/** The seats, and whose name each shows (the preparer's seat shows its stand-in). */
 		participants: { player_id: number; name_id: number }[];
@@ -21,7 +25,7 @@
 	} = $props();
 
 	/** The player whose name a seat shows. */
-	const nameIDFor = (seat: number) => participants.find(p => p.player_id === seat)?.name_id ?? seat;
+	const nameIDFor = (seat: number) => participants.find((p) => p.player_id === seat)?.name_id ?? seat;
 	/** The wire value for "revealed no die". */
 	const PART_WAYS = 0;
 </script>
@@ -30,7 +34,9 @@
 	{#each entries as entry (entry.player_id)}
 		{@const nameID = nameIDFor(entry.player_id)}
 		<li>
-			<span><PlayerName {players} id={nameID} />: {#if entry.face === PART_WAYS}parted ways{/if}</span>
+			<span>
+				<PlayerName {players} id={nameID} />: {#if entry.face === PART_WAYS}parted ways{/if}
+			</span>
 			{#if entry.face !== PART_WAYS}
 				<DieTile
 					face={entry.face}

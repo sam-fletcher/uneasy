@@ -48,5 +48,7 @@
 </div>
 
 <style>
-	.buffet { gap: 0; }
+	.buffet {
+		gap: 0;
+	}
 </style>

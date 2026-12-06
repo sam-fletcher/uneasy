@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-	advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread,
+	advanceRankingsMarker,
+	advanceTonesMarker,
+	mergeSeenMarkers,
+	rereadCouldClearADot,
+	dividerMarkerAfterReread,
 	chatOnScreenForDivider,
 } from './seenMarkers';
 
@@ -28,10 +32,7 @@ describe('mergeSeenMarkers', () => {
 	});
 
 	it('fills a marker the page has not loaded yet (null) with the server value', () => {
-		const next = mergeSeenMarkers(
-			{ laws: null, rumors: null, chat: 0 },
-			{ laws: 3, rumors: 0, last_read_post_id: 5 },
-		);
+		const next = mergeSeenMarkers({ laws: null, rumors: null, chat: 0 }, { laws: 3, rumors: 0, last_read_post_id: 5 });
 		expect(next).toEqual({ laws: 3, rumors: 0, chat: 5 });
 	});
 
@@ -80,7 +81,7 @@ describe('dividerMarkerAfterReread', () => {
 		expect(dividerMarkerAfterReread({ divider: 40, chat: 50, chatOnScreen: false }, fresh(80))).toBe(80);
 	});
 
-	it('stays put when only Laws or Rumors moved: the server chat marker is no further than this device\'s own', () => {
+	it("stays put when only Laws or Rumors moved: the server chat marker is no further than this device's own", () => {
 		// This device read up to 50 itself and left its divider at 40.
 		expect(dividerMarkerAfterReread({ divider: 40, chat: 50, chatOnScreen: false }, fresh(50))).toBe(40);
 		expect(dividerMarkerAfterReread({ divider: 40, chat: 50, chatOnScreen: false }, fresh(30))).toBe(40);
@@ -141,7 +142,7 @@ describe('the rank-update marker', () => {
 		expect(advanceRankingsMarker(undefined, undefined)).toBeUndefined();
 	});
 
-	it('merges into the page\'s markers, and an older server\'s reply leaves it alone', () => {
+	it("merges into the page's markers, and an older server's reply leaves it alone", () => {
 		const current = { laws: 1, rumors: 1, chat: 1, rankings: 4 };
 		expect(mergeSeenMarkers(current, { laws: 1, rumors: 1, last_read_post_id: 1, rankings: 8 }).rankings).toBe(8);
 		expect(mergeSeenMarkers(current, { laws: 1, rumors: 1, last_read_post_id: 1 })).toBe(current);

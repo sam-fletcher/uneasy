@@ -19,7 +19,13 @@
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
-	let { currentRow, endingMode, slotSpent, players, preparerID }: {
+	let {
+		currentRow,
+		endingMode,
+		slotSpent,
+		players,
+		preparerID,
+	}: {
 		currentRow: number;
 		/** game.ending_mode — null until the table's row 7 → 8 vote settles it. */
 		endingMode: string | null;
@@ -41,11 +47,13 @@
 <!-- What happens past the line. A snippet, not a string, because it names the preparer. -->
 {#snippet outcome()}
 	{#if endingMode === 'explosive_finale' && !slotSpent}
-		under an Explosive Finale it collapses onto row {FINAL_ROW} instead, and that
-		spends <PlayerName {players} id={preparerID} />'s one Explosive Finale plan.
+		under an Explosive Finale it collapses onto row {FINAL_ROW} instead, and that spends <PlayerName
+			{players}
+			id={preparerID}
+		/>'s one Explosive Finale plan.
 	{:else if endingMode === 'explosive_finale'}
-		<PlayerName {players} id={preparerID} />'s Explosive Finale plan is already spent, so there is
-		nowhere for it to go — the plan falls through and you need to choose something else.
+		<PlayerName {players} id={preparerID} />'s Explosive Finale plan is already spent, so there is nowhere for it to go
+		— the plan falls through and you need to choose something else.
 	{:else}
 		nothing may be placed there, so the plan falls through and you need to choose something else.
 	{/if}
@@ -60,8 +68,7 @@
 			Any delay at all lands past row {FINAL_ROW}: {@render outcome()}
 		{:else}
 			<span class="delay-threshold-head">Keep the average at {maxDelay} or below.</span>
-			The delay is everyone's face averaged and rounded up. Anything higher lands past
-			row {FINAL_ROW}: {@render outcome()}
+			The delay is everyone's face averaged and rounded up. Anything higher lands past row {FINAL_ROW}: {@render outcome()}
 		{/if}
 	</Notice>
 {/if}

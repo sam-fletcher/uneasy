@@ -8,4 +8,11 @@
 	let { ctx }: { ctx: PlanContext } = $props();
 </script>
 
-<CardPicker label="Pick a peer" items={ctx.assets} players={ctx.players} multi selectedMulti={[]} onSelectMulti={() => {}} />
+<CardPicker
+	label="Pick a peer"
+	items={ctx.assets}
+	players={ctx.players}
+	multi
+	selectedMulti={[]}
+	onSelectMulti={() => {}}
+/>

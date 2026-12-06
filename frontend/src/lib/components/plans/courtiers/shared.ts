@@ -12,8 +12,15 @@
 import type { Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
-	MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
-	assetName, assetsWithIntactMarginalia, resolutionActorID, survivesABreak, planActors,
+	MAKE_OPTIONS,
+	MAR_OPTIONS,
+	choicesCommitted,
+	parseResolutionData,
+	assetName,
+	assetsWithIntactMarginalia,
+	resolutionActorID,
+	survivesABreak,
+	planActors,
 } from '../shared';
 import type { PlanContext } from '../types';
 
@@ -23,26 +30,34 @@ import type { PlanContext } from '../types';
 // ecMakeLevels/ecMarLevels and ValidateChoices.
 export const EC_BUFFET_TABS: BuffetTab[] = [
 	{
-		key: 'trade', label: 'Trade',
-		always: "Before any roll, the target may name one of the preparer's peers to receive in exchange for the targeted peer. If the preparer accepts, the two peers swap with no roll. Otherwise, they roll.",
+		key: 'trade',
+		label: 'Trade',
+		always:
+			"Before any roll, the target may name one of the preparer's peers to receive in exchange for the targeted peer. If the preparer accepts, the two peers swap with no roll. Otherwise, they roll.",
 	},
 	{
-		key: 'make', label: 'Make',
-		always: "You take the targeted peer.",
-		intro: "Then choose one, based on how much you beat the difficulty by:",
+		key: 'make',
+		label: 'Make',
+		always: 'You take the targeted peer.',
+		intro: 'Then choose one, based on how much you beat the difficulty by:',
 		opts: [
-			{ key: 'messy', label: '+0: Messy', desc: " — They break one of your assets." },
-			{ key: 'legal', label: '+1: Legal', desc: " — Everything went according to plan." },
-			{ key: 'conspiracy', label: '+2: Conspiracy', desc: " — The peer was in on it from the start." },
+			{ key: 'messy', label: '+0: Messy', desc: ' — They break one of your assets.' },
+			{ key: 'legal', label: '+1: Legal', desc: ' — Everything went according to plan.' },
+			{ key: 'conspiracy', label: '+2: Conspiracy', desc: ' — The peer was in on it from the start.' },
 		],
 	},
 	{
-		key: 'mar', label: 'Mar',
-		intro: "The target chooses one, based on how much you missed the difficulty by:",
+		key: 'mar',
+		label: 'Mar',
+		intro: 'The target chooses one, based on how much you missed the difficulty by:',
 		opts: [
-			{ key: 'fair_trade', label: '-1: A Fair Trade', desc: " — The offered trade goes through." },
-			{ key: 'riposte', label: '-2: Riposte', desc: " — They take the requested asset (the preparer may break it first)." },
-			{ key: 'forfeit', label: '-3: Forfeit', desc: " — They take the requested asset." },
+			{ key: 'fair_trade', label: '-1: A Fair Trade', desc: ' — The offered trade goes through.' },
+			{
+				key: 'riposte',
+				label: '-2: Riposte',
+				desc: ' — They take the requested asset (the preparer may break it first).',
+			},
+			{ key: 'forfeit', label: '-3: Forfeit', desc: ' — They take the requested asset.' },
 		],
 	},
 ];
@@ -62,8 +77,7 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	// Post-roll steps belong to the perform_steps winner when one holds the plan,
 	// else the preparer (mirrors the server's actsForPreparer). Pre-roll steps
 	// stay on isPreparer: perform_steps is post-roll only.
-	const amChoiceActor = currentPlayerID != null
-		&& currentPlayerID === resolutionActorID(plan, plans);
+	const amChoiceActor = currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans);
 	const isTarget = plan.target_player_id != null && currentPlayerID === plan.target_player_id;
 
 	const rd = parseResolutionData(plan);
@@ -74,7 +88,7 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	const choiceActor = rollOutcome === 'mar' ? isTarget : amChoiceActor;
 
 	const preparerIntactPeers = assets.filter(
-		a => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed,
+		(a) => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed,
 	);
 	const preparerMarginaliaAssets = assetsWithIntactMarginalia(assets, plan.preparer_id);
 	// Who the targeted peer goes to on a make: the preparer, unless a Make Demands winner holds
@@ -84,19 +98,22 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	// A make's options say "your assets" to whoever is choosing. A Make Demands stand-in chooses
 	// but is not the preparer whose assets they are, so they read the third-person wording a
 	// watcher does. A mar's choice is the target's own, so "you" stays.
-	const pickerOptions = (rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers)
-		?.map(o => (rollOutcome === 'make' && !isPreparer && o.neutralDesc ? { ...o, desc: o.neutralDesc } : o)) ?? [];
+	const pickerOptions =
+		(rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers)?.map((o) =>
+			rollOutcome === 'make' && !isPreparer && o.neutralDesc ? { ...o, desc: o.neutralDesc } : o,
+		) ?? [];
 
 	let choiceMargin: number | null = null;
 	if (activeRoll && activeRoll.result != null) {
 		const diff = activeRoll.adjusted_difficulty ?? activeRoll.difficulty;
 		choiceMargin = rollOutcome === 'make' ? activeRoll.result - diff : diff - activeRoll.result;
 	}
-	const disabledChoiceKeys: string[] = choiceMargin == null ? [] : Object.entries(
-		rollOutcome === 'make' ? EC_MAKE_LEVELS : EC_MAR_LEVELS,
-	)
-		.filter(([, lvl]) => lvl > choiceMargin)
-		.map(([key]) => key);
+	const disabledChoiceKeys: string[] =
+		choiceMargin == null
+			? []
+			: Object.entries(rollOutcome === 'make' ? EC_MAKE_LEVELS : EC_MAR_LEVELS)
+					.filter(([, lvl]) => lvl > choiceMargin)
+					.map(([key]) => key);
 	// Why a locked tier can't be picked: it needs a margin at least its level.
 	function choiceLockReason(key: string): string | undefined {
 		if (!disabledChoiceKeys.includes(key)) return undefined;
@@ -111,20 +128,36 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	const riposteResolved = ec.riposte_break_resolved ?? false;
 	const ripostePending = riposteAllowed && !riposteResolved;
 	const requestedPeerName = assetName(assets, ftAssetID);
-	const requestedPeer = assets.find(a => a.id === ftAssetID);
+	const requestedPeer = assets.find((a) => a.id === ftAssetID);
 	// The server refuses a break that would destroy the peer (it has to
 	// survive to be surrendered), so the picker is only offered while a
 	// second intact marginalia remains.
 	const canBreakFirst = survivesABreak(requestedPeer);
-	const requestedPeerMarginalia = preparerMarginaliaAssets.filter(a => a.id === ftAssetID);
-	const requestedPeerNotes = (requestedPeer?.marginalia ?? []).filter(m => !m.is_torn).length;
+	const requestedPeerMarginalia = preparerMarginaliaAssets.filter((a) => a.id === ftAssetID);
+	const requestedPeerNotes = (requestedPeer?.marginalia ?? []).filter((m) => !m.is_torn).length;
 
 	return {
-		isPreparer, amChoiceActor, isTarget, ftAssetID, ftAccepted, choicesDone, choiceActor,
-		preparerIntactPeers, preparerMarginaliaAssets, peerGoesTo, pickerOptions,
-		choiceMargin, disabledChoiceKeys, choiceLockReason,
-		messyRequired, messyDone, ripostePending, requestedPeerName, canBreakFirst,
-		requestedPeerMarginalia, requestedPeerNotes,
+		isPreparer,
+		amChoiceActor,
+		isTarget,
+		ftAssetID,
+		ftAccepted,
+		choicesDone,
+		choiceActor,
+		preparerIntactPeers,
+		preparerMarginaliaAssets,
+		peerGoesTo,
+		pickerOptions,
+		choiceMargin,
+		disabledChoiceKeys,
+		choiceLockReason,
+		messyRequired,
+		messyDone,
+		ripostePending,
+		requestedPeerName,
+		canBreakFirst,
+		requestedPeerMarginalia,
+		requestedPeerNotes,
 	};
 }
 

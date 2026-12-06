@@ -47,36 +47,29 @@
 
 {#if variant === 'choosing'}
 	<p class="prologue-lede">
-		We start the game with the prologue, where we take turns fleshing out
-		our characters and the world they inhabit.
+		We start the game with the prologue, where we take turns fleshing out our characters and the world they inhabit.
 	</p>
 	<p class="prologue-lede">
-		One turn you might decide your character is the monarch, and then the
-		next you might say that they hail from a castle on the coast.
+		One turn you might decide your character is the monarch, and then the next you might say that they hail from a
+		castle on the coast.
 	</p>
 	<p class="prologue-subtext">
-		You get three choices — spend them however you like. If you want three
-		titles, take three titles. Each tile you claim creates an asset and
-		grants 2 cards.
+		You get three choices — spend them however you like. If you want three titles, take three titles. Each tile you
+		claim creates an asset and grants 2 cards.
 	</p>
 	<p class="prologue-subtext">
-		Cards let you create <span class="steal-color">or steal</span> another asset,
-		and improve your rank in either Power, Knowledge, or Esteem.
+		Cards let you create <span class="steal-color">or steal</span> another asset, and improve your rank in either Power, Knowledge,
+		or Esteem.
 	</p>
 	{@render editAssetsNote()}
 {:else}
-	<p class="prologue-lede">
-		The cards everyone has gathered set the initial
-		rankings in Power, Knowledge, and Esteem.
+	<p class="prologue-lede">The cards everyone has gathered set the initial rankings in Power, Knowledge, and Esteem.</p>
+	<p class="prologue-subtext">
+		Each track counts the cards you hold for it, and we settle them one at a time: Power, then Knowledge, then Esteem.
 	</p>
 	<p class="prologue-subtext">
-		Each track counts the cards you hold for it, and we settle them one at
-		a time: Power, then Knowledge, then Esteem.
-	</p>
-	<p class="prologue-subtext">
-		A card marked ANY counts for whichever track you spend it on.
-		Keep any eye on how many cards marked ANY the other players have
-		— you might want to hold some back if a later track matters more to you.
+		A card marked ANY counts for whichever track you spend it on. Keep any eye on how many cards marked ANY the other
+		players have — you might want to hold some back if a later track matters more to you.
 	</p>
 {/if}
 
@@ -127,8 +120,7 @@
      and a live consideration while you are spending them. -->
 <p class="legend-note">
 	<WeightMeter value="K" />
-	Rank tie-breaker weight. If two players hold the same number
-	of a track's cards, the heavier ones break the tie — and a
+	Rank tie-breaker weight. If two players hold the same number of a track's cards, the heavier ones break the tie — and a
 	track's own card beats an ANY card of the same weight.
 </p>
 
@@ -139,9 +131,8 @@
 	     quantifier first and the label second. "marked" is what tells
 	     the reader this is a label (Round 3, decision 3). -->
 	<p class="prologue-subtext">
-		The cards you gather set the initial rankings. A card marked ANY ranks
-		nothing on its own — you choose which track to spend each one on at
-		the end.
+		The cards you gather set the initial rankings. A card marked ANY ranks nothing on its own — you choose which track
+		to spend each one on at the end.
 	</p>
 {/if}
 
@@ -173,7 +164,9 @@
 	}
 	/* Matches the take slots on the tiles below — blue, because a take is an
 	   opportunity for the reader, not a warning to them. */
-	.steal-color { color: var(--color-highlight); } /* copy-keeps: status */
+	.steal-color {
+		color: var(--color-highlight);
+	} /* copy-keeps: status */
 
 	/* Genuinely tabular (one row per asset type, two independent readings per
 	   row), so a real table — the column headers are what make the second
@@ -196,7 +189,9 @@
 		vertical-align: middle;
 	}
 	.legend th:last-child,
-	.legend td:last-child { padding-right: 0; }
+	.legend td:last-child {
+		padding-right: 0;
+	}
 	.legend thead th {
 		font-size: var(--text-label);
 		text-transform: uppercase;
@@ -215,10 +210,14 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.legend tbody td { color: var(--color-text); }
+	.legend tbody td {
+		color: var(--color-text);
+	}
 	/* A wild ranks nothing until you assign it, so the cell reads as a note
 	   rather than a track name. */
-	.wild-note { color: var(--color-text-secondary); }
+	.wild-note {
+		color: var(--color-text-secondary);
+	}
 	/* The weight meter's one appearance outside a tile expansion: a static
 	   sample, so the meter has been seen before it turns up on a row. */
 	.legend-note {
@@ -234,5 +233,7 @@
 	}
 	/* :global, because the meter is shared/WeightMeter.svelte's root element —
 	   it carries that component's scope class, not this one's. */
-	.legend-note :global(.weight) { margin-top: var(--space-1); }
+	.legend-note :global(.weight) {
+		margin-top: var(--space-1);
+	}
 </style>

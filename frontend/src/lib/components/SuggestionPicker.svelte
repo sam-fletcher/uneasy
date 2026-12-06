@@ -64,9 +64,7 @@
 	// Which of the fetched examples is on show. Clamped rather than indexed
 	// blind so a shorter refetch can't leave us pointing past the end.
 	let shown = $state(0);
-	const current = $derived(
-		suggestions.length > 0 ? suggestions[Math.min(shown, suggestions.length - 1)] : '',
-	);
+	const current = $derived(suggestions.length > 0 ? suggestions[Math.min(shown, suggestions.length - 1)] : '');
 
 	// Fill the field, replacing whatever's there — the example is only ever
 	// tapped by someone who wants it. No focus() call: on mobile that throws
@@ -99,7 +97,7 @@
 	// overflow. Shrinking only the strings that need it keeps the typical one
 	// legible.
 	const BASE_PX = 14; // --text-small, the example's size
-	const MIN_PX = 12;  // the smallest any text gets; below it, ellipsis is kinder than a squint
+	const MIN_PX = 12; // the smallest any text gets; below it, ellipsis is kinder than a squint
 	let textEl = $state<HTMLElement | null>(null);
 
 	// clientWidth/scrollWidth on the nowrap span give available vs natural
@@ -133,23 +131,9 @@
 
 <div class="sp">
 	{#if multiline}
-		<textarea
-			class="sp-input"
-			bind:value
-			{placeholder}
-			{maxlength}
-			{disabled}
-			rows={2}
-		></textarea>
+		<textarea class="sp-input" bind:value {placeholder} {maxlength} {disabled} rows={2}></textarea>
 	{:else}
-		<input
-			type="text"
-			class="sp-input"
-			bind:value
-			{placeholder}
-			{maxlength}
-			{disabled}
-		/>
+		<input type="text" class="sp-input" bind:value {placeholder} {maxlength} {disabled} />
 	{/if}
 
 	{#if loading || suggestions.length > 0}
@@ -198,7 +182,11 @@
 <style>
 	/* The example belongs to the field above it, so it sits closer to that
 	   than to whatever follows the picker. */
-	.sp { display: flex; flex-direction: column; gap: var(--space-1); }
+	.sp {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
 
 	/* An input: control corner, neutral border, raised-twice fill, and the 16px
 	   body size iOS needs so it doesn't zoom the page on focus. */
@@ -245,7 +233,10 @@
 		color: var(--color-text-secondary);
 		font-family: inherit;
 		cursor: pointer;
-		transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+		transition:
+			background-color 120ms ease,
+			border-color 120ms ease,
+			color 120ms ease;
 	}
 	/* hover:hover only — on touch the fill sticks after a tap, which reads as
 	   "selected" and reintroduces the very mode this control does without. */
@@ -260,7 +251,9 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	.sp-example:disabled { cursor: default; }
+	.sp-example:disabled {
+		cursor: default;
+	}
 
 	/* flex:1 + min-width:0 makes this the measurable box: clientWidth is the
 	   space available, scrollWidth the width the text actually wants. */
@@ -295,6 +288,8 @@
 	   change, they just don't fade. */
 	@media (prefers-reduced-motion: reduce) {
 		.sp-example,
-		.action-btn.sp-reroll { transition: none; }
+		.action-btn.sp-reroll {
+			transition: none;
+		}
 	}
 </style>

@@ -40,11 +40,15 @@ async function pageAs(browser: Browser, gameID: number, name: string): Promise<P
 	return c.newPage();
 }
 
-test('spread rumors: a rumor whose subject was destroyed pauses for the preparer to name a new one', async ({ browser }) => {
+test('spread rumors: a rumor whose subject was destroyed pauses for the preparer to name a new one', async ({
+	browser,
+}) => {
 	const seeder = await pwRequest.newContext({ baseURL: E2E });
 	opened.push({ close: () => seeder.dispose() });
 	const seed = await api(seeder, 'post', '/api/dev/seed', {
-		phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 1,
+		phase: 'main_event',
+		players: ['alice', 'bob', 'carol'],
+		current_row: 1,
 	});
 	const gameID: number = seed.game_id;
 	track(gameID);
@@ -55,14 +59,19 @@ test('spread rumors: a rumor whose subject was destroyed pauses for the preparer
 
 	// Alice spreads a rumor about bob's artifact (one marginalia, so one tear destroys it).
 	const { assets } = await api(alice, 'get', `/api/tables/${gameID}/assets`);
-	const artifact = (assets as { id: number; owner_id: number; asset_type: string; name: string }[])
-		.find(a => a.owner_id === ids.bob && a.asset_type === 'artifact')!;
+	const artifact = (assets as { id: number; owner_id: number; asset_type: string; name: string }[]).find(
+		(a) => a.owner_id === ids.bob && a.asset_type === 'artifact',
+	)!;
 	await playTurnScene(alice, gameID);
 	const { plan } = await api(alice, 'post', `/api/tables/${gameID}/prepare-plan`, {
-		plan_type: 'spread_rumors', target_asset_id: artifact.id, preparation_notes: 'A debt was never paid.',
+		plan_type: 'spread_rumors',
+		target_asset_id: artifact.id,
+		preparation_notes: 'A debt was never paid.',
 	});
 	await api(seeder, 'post', '/api/dev/tear-marginalia', {
-		asset_id: artifact.id, position: 1, player_id: ids.bob,
+		asset_id: artifact.id,
+		position: 1,
+		player_id: ids.bob,
 	});
 	await api(alice, 'post', '/api/dev/advance-row', { game_id: gameID, advance_to: plan.row_number });
 	const kick = await alice.post(`/api/plans/${plan.id}/resolve`);
@@ -102,7 +111,9 @@ test('spread rumors: a rumor whose subject was destroyed pauses for the preparer
 	for (const p of [pa, pb, pc]) await expect(p.locator('.reaim')).toHaveCount(0, { timeout: 10_000 });
 });
 
-test('make demands: the demand offers the plans it can still be aimed at, picked with a tick and sent back verbatim', async ({ browser }) => {
+test('make demands: the demand offers the plans it can still be aimed at, picked with a tick and sent back verbatim', async ({
+	browser,
+}) => {
 	const f = await MD.seedMD({ target: 'seek_answers' });
 	await MD.prepareDemand(f);
 	await MD.reachRow(f);
@@ -126,7 +137,8 @@ test('make demands: the demand offers the plans it can still be aimed at, picked
 		// A real pause comes before the demand's roll is made, so there is no roll: without
 		// this the page would show a live vote step above the panel, a state that cannot occur.
 		await p.route(new RegExp(`/api/tables/${f.gameID}/rolls/active$`), (route) =>
-			route.fulfill({ json: { roll: null } }));
+			route.fulfill({ json: { roll: null } }),
+		);
 		// What the server would offer, and what the page sends back.
 		await p.route(new RegExp(`/api/plans/${f.demandID}/reaim$`), async (route) => {
 			if (route.request().method() === 'POST') {

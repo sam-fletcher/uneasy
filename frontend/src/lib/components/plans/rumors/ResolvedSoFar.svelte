@@ -17,7 +17,11 @@
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
 
-	let { ctx, plan, scene }: {
+	let {
+		ctx,
+		plan,
+		scene,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -31,14 +35,17 @@
 	const hideSourceAssetIDs = $derived(srData.hide_source_asset_ids ?? []);
 	const takenAssetIDs = $derived(srData.taken_asset_ids ?? []);
 	const revealedSource = $derived(
-		(parseResolutionData(plan).make_mar_choices ?? []).some(c => c.option === 'reveal_source'),
+		(parseResolutionData(plan).make_mar_choices ?? []).some((c) => c.option === 'reveal_source'),
 	);
 	const leveragedCount = $derived(
-		(parseResolutionData(plan).make_mar_choices ?? []).filter(c => c.option === 'leverage_target').length,
+		(parseResolutionData(plan).make_mar_choices ?? []).filter((c) => c.option === 'leverage_target').length,
 	);
 	const anyResolved = $derived(
-		brokenAssetIDs.length > 0 || hideSourceAssetIDs.length > 0 || takenAssetIDs.length > 0
-			|| revealedSource || leveragedCount > 0,
+		brokenAssetIDs.length > 0 ||
+			hideSourceAssetIDs.length > 0 ||
+			takenAssetIDs.length > 0 ||
+			revealedSource ||
+			leveragedCount > 0,
 	);
 </script>
 
@@ -48,7 +55,7 @@
 		<ul class="resolved-so-far-list">
 			<!-- Keyed by position: an asset can be broken more than once, so ids repeat, and the log is append-only. -->
 			{#each brokenAssetIDs as id, i (i)}
-				<li>Broke <AssetName {assets} id={id} /></li>
+				<li>Broke <AssetName {assets} {id} /></li>
 			{/each}
 			{#if leveragedCount > 0}
 				<li>
@@ -57,13 +64,13 @@
 				</li>
 			{/if}
 			{#each takenAssetIDs as id (id)}
-				<li>Took <AssetName {assets} id={id} /></li>
+				<li>Took <AssetName {assets} {id} /></li>
 			{/each}
 			<!-- Keyed by position: an append-only log; the server does not dedupe the ids. -->
 			{#each hideSourceAssetIDs as id, i (i)}
 				<li>
 					Hid as the source — the secret is discoverable from
-					<AssetName {assets} id={id} />
+					<AssetName {assets} {id} />
 				</li>
 			{/each}
 			{#if revealedSource}

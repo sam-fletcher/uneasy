@@ -19,14 +19,21 @@
 
 <HelpDisclosure title="How a bout works" id={`duel-bout-help-${planID}`} defaultOpen={open}>
 	<p class="lede">
-		You take turns starting each bout. When you start a bout, you stake one of your assets and declare if you think its die will be higher or lower than your opponent's choice. The opponent then responds with their own choice of asset.
+		You take turns starting each bout. When you start a bout, you stake one of your assets and declare if you think its
+		die will be higher or lower than your opponent's choice. The opponent then responds with their own choice of asset.
 	</p>
 	<p class="head">Winning a bout</p>
 	<p class="text">Both dice are shown. If you were right, you win and take both dice for later.</p>
 	<p class="head">Ties</p>
-	<p class="text">If both dice are equal, they're set aside. The winner of the next bout takes all of those dice too. If the last bout ties, the dice are lost.</p>
+	<p class="text">
+		If both dice are equal, they're set aside. The winner of the next bout takes all of those dice too. If the last bout
+		ties, the dice are lost.
+	</p>
 	<p class="head">The End</p>
-	<p class="text">When either player runs out of assets, the bouts end. The preparer rolls for a Make with the dice they won, and the opponent's won dice interfere with the roll.</p>
+	<p class="text">
+		When either player runs out of assets, the bouts end. The preparer rolls for a Make with the dice they won, and the
+		opponent's won dice interfere with the roll.
+	</p>
 </HelpDisclosure>
 
 <style>

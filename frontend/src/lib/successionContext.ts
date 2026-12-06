@@ -24,10 +24,7 @@ export interface SuccessionLookup {
  *  each call so reads stay reactive as assets are taken/torn/destroyed. The map
  *  is memoized on the (assets, throne) inputs so a render that crowns many
  *  marginalia recomputes it at most once, not once per lookup. */
-export function provideSuccession(
-	getAssets: () => Asset[],
-	getThrone: () => boolean,
-): void {
+export function provideSuccession(getAssets: () => Asset[], getThrone: () => boolean): void {
 	let cachedAssets: Asset[] | null = null;
 	let cachedThrone = false;
 	let cachedMap = new Map<number, CrownMark>();

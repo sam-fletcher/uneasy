@@ -14,14 +14,18 @@ import { declarations } from './cssTestKit';
 const css = readFileSync(join(__dirname, '..', '..', '..', 'app.css'), 'utf8');
 const notice = readFileSync(join(__dirname, 'Notice.svelte'), 'utf8');
 const rule = (selector: string) =>
-	Object.fromEntries(declarations(css).filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
+	Object.fromEntries(
+		declarations(css)
+			.filter((d) => d.selector === selector)
+			.map((d) => [d.prop, d.value]),
+	);
 
 const words = createRawSnippet(() => ({ render: () => '<span>This will be your one Explosive Finale plan.</span>' }));
 const drawn = (tone: 'warning' | 'danger' | 'success' | 'info') =>
 	render(Notice, { props: { tone, children: words } }).body;
 
 describe("a notice's words in a watcher's copy", () => {
-	it('take the copy\'s main text, so they go grey with the rest of the step', () => {
+	it("take the copy's main text, so they go grey with the rest of the step", () => {
 		expect(rule("[data-watching='true'] .notice-text")).toMatchObject({ color: 'var(--color-text)' });
 	});
 
@@ -44,7 +48,7 @@ describe("a notice's words in a watcher's copy", () => {
 
 describe('a notice live', () => {
 	it('keeps its tone on its words: a warning is orange, and the words take no colour of their own', () => {
-		expect(notice).toMatch(/\.notice\[data-tone='warning'\] \{ color: var\(--color-warning\); \}/);
+		expect(notice).toMatch(/\.notice\[data-tone='warning'\] \{\s*color: var\(--color-warning\);\s*\}/);
 		expect(notice).not.toMatch(/\.notice-text\s*\{[^}]*color\s*:/);
 	});
 

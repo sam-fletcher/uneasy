@@ -13,7 +13,12 @@
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;
@@ -29,14 +34,17 @@
 	// marginaliaID null = skip the break and surrender the peer intact.
 	async function submitRiposte(p: Plan, marginaliaID: number | null) {
 		if (riposteBusy) return;
-		riposteBusy = true; error = '';
+		riposteBusy = true;
+		error = '';
 		try {
 			await ecRiposteBreak(p.id, marginaliaID);
 			riposteMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break peer.';
-		} finally { riposteBusy = false; }
+		} finally {
+			riposteBusy = false;
+		}
 	}
 </script>
 
@@ -44,13 +52,15 @@
 	<div class="messy-break-section">
 		<p class="ft-prompt">
 			{#if scene.isPreparer}
-				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes
-				your <AssetName name={scene.requestedPeerName} />.{#if scene.canBreakFirst}{' '}You may break it first, or surrender it intact.{/if}
+				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes your <AssetName
+					name={scene.requestedPeerName}
+				/>.{#if scene.canBreakFirst}{' '}You may break it first, or surrender it intact.{/if}
 			{:else}
 				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes
-				<PlayerName {players} id={plan.preparer_id} />'s <AssetName name={scene.requestedPeerName} />.{#if scene.canBreakFirst}{' '}As the
-				Make Demands winner you decide whether to break it first or surrender it intact.{:else}{' '}As the
-				Make Demands winner you surrender it.{/if}
+				<PlayerName {players} id={plan.preparer_id} />'s <AssetName
+					name={scene.requestedPeerName}
+				/>.{#if scene.canBreakFirst}{' '}As the Make Demands winner you decide whether to break it first or surrender it
+					intact.{:else}{' '}As the Make Demands winner you surrender it.{/if}
 			{/if}
 		</p>
 		{#if scene.canBreakFirst}
@@ -67,21 +77,27 @@
 			<!-- Not a picker with nothing in it: tearing the last note would destroy
 			     the peer, and a destroyed peer can't be surrendered. -->
 			<p class="choices-note muted">
-				<AssetName name={scene.requestedPeerName} /> {scene.requestedPeerNotes === 0
+				<AssetName name={scene.requestedPeerName} />
+				{scene.requestedPeerNotes === 0
 					? 'has no marginalia to tear'
-					: 'has one marginalia left, and tearing it would destroy the peer'},
-				so it can only be surrendered intact.
+					: 'has one marginalia left, and tearing it would destroy the peer'}, so it can only be surrendered intact.
 			</p>
 		{/if}
 		<div class="ft-actions">
 			{#if scene.canBreakFirst}
-				<button class="action-btn primary" onclick={() => submitRiposte(plan, riposteMargID)}
-					disabled={!riposteMargID || riposteBusy}>
+				<button
+					class="action-btn primary"
+					onclick={() => submitRiposte(plan, riposteMargID)}
+					disabled={!riposteMargID || riposteBusy}
+				>
 					{riposteBusy ? '…' : 'Break, then surrender'}
 				</button>
 			{/if}
-			<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={() => submitRiposte(plan, null)}
-				disabled={riposteBusy}>
+			<button
+				class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}"
+				onclick={() => submitRiposte(plan, null)}
+				disabled={riposteBusy}
+			>
 				{riposteBusy ? '…' : 'Surrender intact'}
 			</button>
 		</div>

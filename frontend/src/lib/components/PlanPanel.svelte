@@ -28,9 +28,18 @@
 <script lang="ts">
 	import {
 		getPlanEligibility,
-		type Plan, type PlanToken, type PlanType, type Asset, type Player, type Ranking,
-		type EligiblePlan, type IneligiblePlan, type DiceRoll,
-		type RankingCategory, type PreparePlanDraft, type PlanEligibilityResponse,
+		type Plan,
+		type PlanToken,
+		type PlanType,
+		type Asset,
+		type Player,
+		type Ranking,
+		type EligiblePlan,
+		type IneligiblePlan,
+		type DiceRoll,
+		type RankingCategory,
+		type PreparePlanDraft,
+		type PlanEligibilityResponse,
 	} from '#lib/api/index.js';
 
 	import { untrack, type Snippet } from 'svelte';
@@ -141,12 +150,29 @@
 	}
 
 	let {
-		gameID, currentRow, endingMode, plans, planTokens, assets, players, rankings, currentPlayerID,
-		isFocusPlayer, focusPlayerID, prepEnabled = false, suppressPrep = false,
-		rollActive: rollActiveOnRow, rollOutcome: rollOutcomeOnRow, activeRoll: activeRollOnRow = null,
-		onRollCreated, onPlansChanged, onPlanPrepared,
+		gameID,
+		currentRow,
+		endingMode,
+		plans,
+		planTokens,
+		assets,
+		players,
+		rankings,
+		currentPlayerID,
+		isFocusPlayer,
+		focusPlayerID,
+		prepEnabled = false,
+		suppressPrep = false,
+		rollActive: rollActiveOnRow,
+		rollOutcome: rollOutcomeOnRow,
+		activeRoll: activeRollOnRow = null,
+		onRollCreated,
+		onPlansChanged,
+		onPlanPrepared,
 		preparePlanDraft = null,
-		heading = null, roll: rollOnRow = null, rollOpen: rollOpenOnRow = false,
+		heading = null,
+		roll: rollOnRow = null,
+		rollOpen: rollOpenOnRow = false,
 		rollClaimed = $bindable(false),
 		refresh = null,
 	}: Props = $props();
@@ -197,9 +223,7 @@
 	// Which plan row is open. One at a time, and opening another shuts it: opening
 	// IS the pick. `'refresh'` is the Refresh row, which shares the accordion.
 	let openRow = $state<PlanType | 'refresh' | null>(null);
-	const selectedPlanType = $derived<PlanType | null>(
-		openRow && openRow !== 'refresh' ? openRow : null,
-	);
+	const selectedPlanType = $derived<PlanType | null>(openRow && openRow !== 'refresh' ? openRow : null);
 	// A watcher may open other rows to read about a plan, without shutting the
 	// focus player's (Help doesn't describe the plans, so this is a watcher's only
 	// way to read them). Local to the watcher; the focus player's open row stays.
@@ -208,8 +232,12 @@
 	// How the answers are fetched and when they go stale: lib/planEligibility.ts.
 	const loader = new EligibilityLoader(
 		() => getPlanEligibility(gameID),
-		(data) => { eligibility = data; },
-		(message) => { eligibilityError = message; },
+		(data) => {
+			eligibility = data;
+		},
+		(message) => {
+			eligibilityError = message;
+		},
 	);
 
 	// Build a per-plan-type lookup combining eligible + ineligible entries so all
@@ -220,13 +248,20 @@
 	const planCells = $derived.by<Map<PlanType, PlanCell>>(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<PlanType, PlanCell>();
-		for (const p of eligibility?.eligible ?? []) m.set(p.plan_type, {
-			type: p.plan_type, eligible: true, targetRow: p.target_row,
-			finaleBonus: p.finale_bonus, entry: p,
-		});
-		for (const p of eligibility?.ineligible ?? []) m.set(p.plan_type, {
-			type: p.plan_type, eligible: false, entry: p,
-		});
+		for (const p of eligibility?.eligible ?? [])
+			m.set(p.plan_type, {
+				type: p.plan_type,
+				eligible: true,
+				targetRow: p.target_row,
+				finaleBonus: p.finale_bonus,
+				entry: p,
+			});
+		for (const p of eligibility?.ineligible ?? [])
+			m.set(p.plan_type, {
+				type: p.plan_type,
+				eligible: false,
+				entry: p,
+			});
 		return m;
 	});
 
@@ -235,7 +270,7 @@
 	// props every viewer has. The schema's UNIQUE (game, plan_type, player)
 	// guarantees at most one entry per player.
 	const tokenHoldersByType = $derived.by<Map<PlanType, Player[]>>(() => {
-		const byId = new Map(players.map(p => [p.id, p]));
+		const byId = new Map(players.map((p) => [p.id, p]));
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<PlanType, Player[]>();
 		for (const t of planTokens) {
@@ -261,7 +296,8 @@
 			// player's own open row. (Refresh opens on a sentence.)
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 			const next = new Set(readerOpen);
-			if (next.has(row)) next.delete(row); else next.add(row);
+			if (next.has(row)) next.delete(row);
+			else next.add(row);
 			readerOpen = next;
 			return;
 		}
@@ -311,9 +347,7 @@
 	// watcher reads the broadcast draft (the focus player's open row), plus any row
 	// they opened to read.
 	const displaySelectedPlanType = $derived<PlanType | null>(
-		isFocusPlayer
-			? selectedPlanType
-			: ((preparePlanDraft?.plan_type ?? '') as PlanType) || null
+		isFocusPlayer ? selectedPlanType : ((preparePlanDraft?.plan_type ?? '') as PlanType) || null,
 	);
 	function rowIsOpen(pt: PlanType): boolean {
 		return displaySelectedPlanType === pt || (!isFocusPlayer && readerOpen.has(pt));
@@ -342,9 +376,7 @@
 	// card never leaks into the new one (focus player can switch cards
 	// faster than the WS round-trip).
 	const prepDraftForSelection = $derived<Record<string, unknown> | null>(
-		preparePlanDraft &&
-		displaySelectedPlanType &&
-		preparePlanDraft.plan_type === displaySelectedPlanType
+		preparePlanDraft && displaySelectedPlanType && preparePlanDraft.plan_type === displaySelectedPlanType
 			? (preparePlanDraft.prep ?? null)
 			: null,
 	);
@@ -353,9 +385,11 @@
 		// Only the focus player should ever call this; double-guard so a
 		// rogue panel can't broadcast on behalf of someone else.
 		if (!isFocusPlayer || !selectedPlanType) return;
-		window.dispatchEvent(new CustomEvent('uneasy:prepare_plan_draft', {
-			detail: { plan_type: selectedPlanType, prep },
-		}));
+		window.dispatchEvent(
+			new CustomEvent('uneasy:prepare_plan_draft', {
+				detail: { plan_type: selectedPlanType, prep },
+			}),
+		);
 	}
 
 	provideActiveRoll(() => activeRoll);
@@ -376,7 +410,9 @@
 		heading,
 		claimRoll: () => {
 			rollClaimed = true;
-			return () => { rollClaimed = false; };
+			return () => {
+				rollClaimed = false;
+			};
 		},
 	}));
 
@@ -386,17 +422,34 @@
 	// `viewerID` (copyContext), for anything they may not see. Scene setup is not drawn here.
 	const copyOfID = $derived(screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID }));
 
-	const ctx = $derived<PlanContext>(copyContext({
-		gameID, currentRow, endingMode, plans, assets, players, rankings,
-		currentPlayerID, focusPlayerID, isFocusPlayer,
-		rollActive, rollOutcome, activeRoll,
-		onRollCreated, onPlansChanged, onPlanPrepared,
-		// The viewer is not the preparer: the form reads the broadcast draft and never emits.
-		// Decided from the real viewer, so it is not part of the copy (see the prep forms).
-		readOnly: !isFocusPlayer,
-		prepDraft: prepDraftForSelection,
-		emitPrepDraft,
-	}, copyOfID));
+	const ctx = $derived<PlanContext>(
+		copyContext(
+			{
+				gameID,
+				currentRow,
+				endingMode,
+				plans,
+				assets,
+				players,
+				rankings,
+				currentPlayerID,
+				focusPlayerID,
+				isFocusPlayer,
+				rollActive,
+				rollOutcome,
+				activeRoll,
+				onRollCreated,
+				onPlansChanged,
+				onPlanPrepared,
+				// The viewer is not the preparer: the form reads the broadcast draft and never emits.
+				// Decided from the real viewer, so it is not part of the copy (see the prep forms).
+				readOnly: !isFocusPlayer,
+				prepDraft: prepDraftForSelection,
+				emitPrepDraft,
+			},
+			copyOfID,
+		),
+	);
 
 	// The preparation step and the Refresh row are a copy for every viewer but the focus
 	// player, whatever the heading says: this is what keeps a watcher's controls inert
@@ -420,11 +473,12 @@
 		if (!prepEnabled || needsResolution || suppressPrep) return;
 		if (selectedPlanType === lastEmittedPlanType) return;
 		lastEmittedPlanType = selectedPlanType;
-		window.dispatchEvent(new CustomEvent('uneasy:prepare_plan_draft', {
-			detail: { plan_type: selectedPlanType ?? '', prep: null },
-		}));
+		window.dispatchEvent(
+			new CustomEvent('uneasy:prepare_plan_draft', {
+				detail: { plan_type: selectedPlanType ?? '', prep: null },
+			}),
+		);
 	});
-
 </script>
 
 <!-- ── Resolution dispatch ───────────────────────────────────────────────── -->
@@ -435,111 +489,120 @@
 	{:else}
 		<!-- Fallback for plan types whose resolution UI is not yet implemented. -->
 		<ResolvingCard plan={resolvingPlan} {players}>
-			<p class="ft-prompt muted">
-				Resolution UI for this plan is not yet implemented.
-			</p>
+			<p class="ft-prompt muted">Resolution UI for this plan is not yet implemented.</p>
 		</ResolvingCard>
 	{/if}
-
 {/if}
 
 <!-- ── Preparation dispatch ─────────────────────────────────────────────── -->
 {#if prepEnabled && !needsResolution && !suppressPrep}
 	<div class="prep-section">
-	<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
+		<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
 	     focus player's screen as a grey copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
-	<div data-watching={prepWatching} use:copyGuard={prepWatching}>
-		<!-- Preparing is the open step: its heading is the current ask, for the
+		<div data-watching={prepWatching} use:copyGuard={prepWatching}>
+			<!-- Preparing is the open step: its heading is the current ask, for the
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
-		<StepHeading {heading} />
-		{#if eligibilityError}
-			<!-- A failed load waits here: nothing else asks again. Refresh, below, is
+			<StepHeading {heading} />
+			{#if eligibilityError}
+				<!-- A failed load waits here: nothing else asks again. Refresh, below, is
 			     not behind it, so a player can always refresh or pass. -->
-			<ErrorText message={eligibilityError} variant="panel" />
-			<div class="form-actions">
-				<button class="action-btn secondary" data-reads onclick={() => loader.load()}>Try again</button>
-			</div>
-		{:else if eligibility === null}
-			<p class="muted">Checking eligibility…</p>
-		{:else if planCells.size === 0}
-			<p class="muted">No plans available to prepare this turn.</p>
-		{:else}
-			<!-- The help row for the whole stage, shut, above the plans. It shows while an
+				<ErrorText message={eligibilityError} variant="panel" />
+				<div class="form-actions">
+					<button class="action-btn secondary" data-reads onclick={() => loader.load()}>Try again</button>
+				</div>
+			{:else if eligibility === null}
+				<p class="muted">Checking eligibility…</p>
+			{:else if planCells.size === 0}
+				<p class="muted">No plans available to prepare this turn.</p>
+			{:else}
+				<!-- The help row for the whole stage, shut, above the plans. It shows while an
 			     update is ahead: the same rows the rank marks are drawn on. -->
-			{#if updateAhead}
-				<HelpDisclosure title="How preparing a plan works" id="prep-help-body">
-					<PrepareHelp />
-				</HelpDisclosure>
-			{/if}
+				{#if updateAhead}
+					<HelpDisclosure title="How preparing a plan works" id="prep-help-body">
+						<PrepareHelp />
+					</HelpDisclosure>
+				{/if}
 
-			<!-- Twelve disclosure rows in three tracks, in the order the rankings update
+				<!-- Twelve disclosure rows in three tracks, in the order the rankings update
 			     them and the plans in the order the book's sheets print them. The
 			     headings share Power's line: RANK at the left over the marks, DELAY at
 			     the right over the delay words. -->
-			{#each TRACKS as track, trackIdx (track)}
+				{#each TRACKS as track, trackIdx (track)}
+					<div class="plan-track">
+						<div class="track-line">
+							<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
+							<span class="track-name">
+								<span class="rule"></span>
+								<h3 class="sub-heading">{TRACK_LABEL[track]}</h3>
+								<span class="rule"></span>
+							</span>
+							<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
+						</div>
+						<div>
+							{#each TRACK_ORDER[track] as pt (pt)}
+								{@render planRow(pt, track)}
+							{/each}
+						</div>
+					</div>
+				{/each}
+			{/if}
+
+			<!-- Refresh is its own section, and never waits on eligibility: it is the
+		     way to end a turn without preparing. -->
+			{#if refresh}
 				<div class="plan-track">
 					<div class="track-line">
-						<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
-						<span class="track-name"><span class="rule"></span><h3 class="sub-heading">{TRACK_LABEL[track]}</h3><span class="rule"></span></span>
-						<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
+						<span class="column-word"></span>
+						<span class="track-name">
+							<span class="rule"></span>
+							<h3 class="sub-heading">Refresh</h3>
+							<span class="rule"></span>
+						</span>
+						<span class="column-word end"></span><span class="caret-slot"></span>
 					</div>
 					<div>
-						{#each TRACK_ORDER[track] as pt (pt)}
-							{@render planRow(pt, track)}
-						{/each}
-					</div>
-				</div>
-			{/each}
-		{/if}
-
-		<!-- Refresh is its own section, and never waits on eligibility: it is the
-		     way to end a turn without preparing. -->
-		{#if refresh}
-			<div class="plan-track">
-				<div class="track-line">
-					<span class="column-word"></span>
-					<span class="track-name"><span class="rule"></span><h3 class="sub-heading">Refresh</h3><span class="rule"></span></span>
-					<span class="column-word end"></span><span class="caret-slot"></span>
-				</div>
-				<div>
-					<!-- The title counts the MOST that could be refreshed (the heading
+						<!-- The title counts the MOST that could be refreshed (the heading
 					     says the same), for the focus player and a watcher alike; the
 					     button counts what is picked. -->
-					<PlanRow
-						id="plan-row-refresh"
-						title="Refresh {refresh.max} asset{refresh.max === 1 ? '' : 's'}"
-						word="Now"
-						markSlot={false}
-						open={isFocusPlayer ? openRow === 'refresh' : readerOpen.has('refresh')}
-						onToggle={() => toggleRow('refresh')}
-					>
-						<!-- Instead of preparing a plan: the book's refresh step (up to as many
+						<PlanRow
+							id="plan-row-refresh"
+							title="Refresh {refresh.max} asset{refresh.max === 1 ? '' : 's'}"
+							word="Now"
+							markSlot={false}
+							open={isFocusPlayer ? openRow === 'refresh' : readerOpen.has('refresh')}
+							onToggle={() => toggleRow('refresh')}
+						>
+							<!-- Instead of preparing a plan: the book's refresh step (up to as many
 						     leveraged assets as the row number). It always ends the turn, even
 						     with none picked. -->
-						<!-- The focus player's own sentence and picker, for everyone: a watcher's
+							<!-- The focus player's own sentence and picker, for everyone: a watcher's
 						     copy is the same row, in the same words, greyed out and inert (round
 						     16, copies are 1:1). The actor's picks are not broadcast, so the
 						     copy's picker and its count read as theirs does before they pick. -->
-						<p class="ft-prompt">
-							{refresh.max > 0
-								? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
-								: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
-						</p>
-						{@render refresh.picker()}
-						<!-- The button is drawn for a watcher too, greyed out and inert (round 16:
+							<p class="ft-prompt">
+								{refresh.max > 0
+									? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
+									: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
+							</p>
+							{@render refresh.picker()}
+							<!-- The button is drawn for a watcher too, greyed out and inert (round 16:
 						     the actor's buttons are drawn, never dropped). -->
-						<div class="form-actions">
-							<button class="action-btn primary" onclick={refresh.onRefresh} disabled={!isFocusPlayer || refresh.busy}>
-								{refresh.busy ? '…' : `Refresh ${refresh.count} Asset${refresh.count === 1 ? '' : 's'}`}
-							</button>
-						</div>
-					</PlanRow>
+							<div class="form-actions">
+								<button
+									class="action-btn primary"
+									onclick={refresh.onRefresh}
+									disabled={!isFocusPlayer || refresh.busy}
+								>
+									{refresh.busy ? '…' : `Refresh ${refresh.count} Asset${refresh.count === 1 ? '' : 's'}`}
+								</button>
+							</div>
+						</PlanRow>
+					</div>
 				</div>
-			</div>
-		{/if}
-	</div>
+			{/if}
+		</div>
 	</div>
 {/if}
 
@@ -572,10 +635,20 @@
 		{#if cell && !cell.eligible}
 			<ReasonText
 				{players}
-				parts={reasonParts({
-					code: cell.entry.code, planType: pt, subjectID: subjectID ?? 0,
-					isYou: screenIsSubject, currentRow, endingMode, tokens: planTokens, rankings, plans,
-				}, track)}
+				parts={reasonParts(
+					{
+						code: cell.entry.code,
+						planType: pt,
+						subjectID: subjectID ?? 0,
+						isYou: screenIsSubject,
+						currentRow,
+						endingMode,
+						tokens: planTokens,
+						rankings,
+						plans,
+					},
+					track,
+				)}
 			/>
 		{:else if cell}
 			<p class="ft-prompt">{PLAN_DESCRIPTION[pt]}</p>
@@ -588,10 +661,11 @@
 				<!-- One place covers all 12 plans: it names the clamp and the cost,
 				     before anything is committed. -->
 				<Notice tone="warning" live>
-					<span class="finale-warning-head">This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.</span>
-					{PLAN_SHORT[pt]} would normally land on row {currentRow + PLAN_DELAY[pt]},
-					past the end of the record, but it will be placed on row 13 instead.
-					Each player only gets this benefit once.
+					<span class="finale-warning-head">
+						This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.
+					</span>
+					{PLAN_SHORT[pt]} would normally land on row {currentRow + PLAN_DELAY[pt]}, past the end of the record, but it
+					will be placed on row 13 instead. Each player only gets this benefit once.
 				</Notice>
 			{/if}
 			{#if displaySelectedPlanType === pt}

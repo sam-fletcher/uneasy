@@ -29,8 +29,14 @@
 		children: Snippet;
 	}
 	let { label, labelHidden = false, children }: Props = $props();
-
 </script>
+
+<div class="form-label">
+	<span class={['form-label-text', labelHidden && 'sr-only']}>
+		{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
+	</span>
+	{@render children()}
+</div>
 
 <style>
 	.sr-only {
@@ -42,8 +48,3 @@
 		white-space: nowrap;
 	}
 </style>
-
-<div class="form-label">
-	<span class={['form-label-text', labelHidden && 'sr-only']}>{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}</span>
-	{@render children()}
-</div>

@@ -39,92 +39,155 @@ type Case = {
 
 const CASES: Case[] = [
 	{
-		name: 'Seek Answers', panel: SeekAnswersPanel, planType: 'seek_answers', rollOutcome: 'make',
+		name: 'Seek Answers',
+		panel: SeekAnswersPanel,
+		planType: 'seek_answers',
+		rollOutcome: 'make',
 		resolution: { seek_answers: { pre_roll_done: true } },
-		form: 'Apply choices', wait: 'sol is choosing make/mar options',
+		form: 'Apply choices',
+		wait: 'sol is choosing make/mar options',
 	},
 	{
-		name: 'Spread Rumors', panel: SpreadRumorsPanel, planType: 'spread_rumors', rollOutcome: 'make',
+		name: 'Spread Rumors',
+		panel: SpreadRumorsPanel,
+		planType: 'spread_rumors',
+		rollOutcome: 'make',
 		resolution: { spread_rumors: { pre_roll_done: true, rumor_text: 'x' } },
-		form: 'Apply choices', wait: 'sol is choosing options',
+		form: 'Apply choices',
+		wait: 'sol is choosing options',
 	},
 	{
-		name: 'Spread Propaganda', panel: SpreadPropagandaPanel, planType: 'spread_propaganda', rollOutcome: 'mar',
+		name: 'Spread Propaganda',
+		panel: SpreadPropagandaPanel,
+		planType: 'spread_propaganda',
+		rollOutcome: 'mar',
 		resolution: { spread_propaganda: { pre_roll_done: true } },
-		form: 'Apply choices', wait: 'sol is resolving Spread Propaganda',
+		form: 'Apply choices',
+		wait: 'sol is resolving Spread Propaganda',
 	},
 	{
-		name: 'Chronicle Histories', panel: ChronicleHistoriesPanel, planType: 'chronicle_histories', rollOutcome: 'make',
+		name: 'Chronicle Histories',
+		panel: ChronicleHistoriesPanel,
+		planType: 'chronicle_histories',
+		rollOutcome: 'make',
 		resolution: { chronicle_histories: { invoke_phase_closed: true, make_budget: 2 } },
-		form: 'Choose an option', wait: 'sol is choosing options',
+		form: 'Choose an option',
+		wait: 'sol is choosing options',
 	},
 	{
-		name: 'Exchange Courtiers', panel: ExchangeCourtiersPanel, planType: 'exchange_courtiers', rollOutcome: 'make',
+		name: 'Exchange Courtiers',
+		panel: ExchangeCourtiersPanel,
+		planType: 'exchange_courtiers',
+		rollOutcome: 'make',
 		resolution: { exchange_courtiers: { fair_trade_accepted: false } },
 		extra: { target_player_id: BYSTANDER, target_asset_id: 5 },
-		form: 'Apply choices', wait: 'Waiting for sol to say how the trade went',
+		form: 'Apply choices',
+		wait: 'Waiting for sol to say how the trade went',
 	},
 	{
-		name: 'Propose Decree', panel: ProposeDecreePanel, planType: 'propose_decree', rollOutcome: 'make',
+		name: 'Propose Decree',
+		panel: ProposeDecreePanel,
+		planType: 'propose_decree',
+		rollOutcome: 'make',
 		resolution: {
 			propose_decree: {
-				signatory_id: BYSTANDER, signatory_player_ids: [PREPARER, BYSTANDER],
-				debate_started: true, outcome: 'make', addendum_placed: true,
+				signatory_id: BYSTANDER,
+				signatory_player_ids: [PREPARER, BYSTANDER],
+				debate_started: true,
+				outcome: 'make',
+				addendum_placed: true,
 			},
 		},
-		form: 'Enact the law', wait: 'Waiting for sol to enact the law',
+		form: 'Enact the law',
+		wait: 'Waiting for sol to enact the law',
 	},
 ];
 
 function renderFor(c: Case, currentPlayerID: number): string {
 	const target = {
-		id: 9, plan_type: c.planType, status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'x', resolution_data: JSON.stringify(c.resolution), ...c.extra,
+		id: 9,
+		plan_type: c.planType,
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify(c.resolution),
+		...c.extra,
 	};
 	const demand = {
-		id: 12, plan_type: 'make_demands', status: 'resolved', result: 'make',
-		preparer_id: WINNER, targeted_plan_id: 9,
+		id: 12,
+		plan_type: 'make_demands',
+		status: 'resolved',
+		result: 'make',
+		preparer_id: WINNER,
+		targeted_plan_id: 9,
 		resolution_data: JSON.stringify({
 			make_demands: { draft_choices: [{ option: 'perform_steps', player_id: WINNER }] },
 		}),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [target, demand] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [target, demand] as never,
 		assets: [],
 		players: [
-			{ id: PREPARER, display_name: 'ravi' }, { id: WINNER, display_name: 'sol' },
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: WINNER, display_name: 'sol' },
 			{ id: BYSTANDER, display_name: 'mel' },
 		] as never,
-		rankings: [], currentPlayerID, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: c.noRoll ? null : c.rollOutcome,
+		rankings: [],
+		currentPlayerID,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: c.noRoll ? null : c.rollOutcome,
 		activeRoll: c.noRoll ? null : ({ id: 4, plan_id: 9, status: 'resolved' } as never),
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(c.panel, { props: { ctx, plan: target as never, mode: 'resolve' } }).body;
 }
 
 const SEEK_DONE: Case = {
-	name: 'Seek Answers, sub-flows done', panel: SeekAnswersPanel, planType: 'seek_answers', rollOutcome: 'make',
+	name: 'Seek Answers, sub-flows done',
+	panel: SeekAnswersPanel,
+	planType: 'seek_answers',
+	rollOutcome: 'make',
 	resolution: { seek_answers: { pre_roll_done: true }, choice_submitted: true },
-	form: 'Complete plan', wait: 'Waiting for ravi to complete the plan',
+	form: 'Complete plan',
+	wait: 'Waiting for ravi to complete the plan',
 };
 
 const DECREE_ADDENDUM: Case = {
-	name: 'Propose Decree addendum', panel: ProposeDecreePanel, planType: 'propose_decree', rollOutcome: 'make',
+	name: 'Propose Decree addendum',
+	panel: ProposeDecreePanel,
+	planType: 'propose_decree',
+	rollOutcome: 'make',
 	resolution: {
 		propose_decree: {
-			signatory_id: PREPARER, signatory_player_ids: [PREPARER, BYSTANDER],
-			debate_started: true, outcome: 'make',
+			signatory_id: PREPARER,
+			signatory_player_ids: [PREPARER, BYSTANDER],
+			debate_started: true,
+			outcome: 'make',
 		},
 	},
-	form: 'Place addendum', wait: 'Waiting for sol to place the addendum',
+	form: 'Place addendum',
+	wait: 'Waiting for sol to place the addendum',
 };
 
 const SEEK_PRE_ROLL: Case = {
-	name: 'Seek Answers pre-roll', panel: SeekAnswersPanel, planType: 'seek_answers', rollOutcome: 'make', noRoll: true,
+	name: 'Seek Answers pre-roll',
+	panel: SeekAnswersPanel,
+	planType: 'seek_answers',
+	rollOutcome: 'make',
+	noRoll: true,
 	resolution: { seek_answers: {} },
-	form: 'Submit', wait: 'ravi is researching',
+	form: 'Submit',
+	wait: 'ravi is researching',
 };
 
 describe.each([...CASES, DECREE_ADDENDUM])('$name with a perform_steps winner', (c) => {
@@ -134,7 +197,7 @@ describe.each([...CASES, DECREE_ADDENDUM])('$name with a perform_steps winner', 
 		expect(body).not.toContain(c.wait);
 	});
 
-	it('draws no line about the winner for the preparer (the heading says it; their screen is the winner\'s copy)', () => {
+	it("draws no line about the winner for the preparer (the heading says it; their screen is the winner's copy)", () => {
 		const body = renderFor(c, PREPARER);
 		expect(body).not.toContain(c.wait);
 	});

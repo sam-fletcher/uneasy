@@ -49,7 +49,7 @@ describe('the touch floor', () => {
 	it('every recipe that sets a minimum height or a square close target uses the token', () => {
 		const uses = (rel: string, prop: string) =>
 			declarations(rel.endsWith('.css') ? read(rel) : styleOf(read(rel))).filter(
-				(d) => d.prop === prop && d.value === 'var(--size-tap)'
+				(d) => d.prop === prop && d.value === 'var(--size-tap)',
 			).length;
 		expect(uses('lib/components/shared/actionButton.css', 'min-height')).toBeGreaterThan(0);
 		expect(uses('lib/components/shared/chip.css', 'min-height')).toBeGreaterThan(0);

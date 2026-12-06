@@ -6,13 +6,21 @@ import { breakableAssets } from '#lib/components/plans/shared.js';
 import { atRiskCountByPlayer } from '#lib/tableHeader.js';
 import { createLatestWins } from '#lib/projectedRankings.js';
 import {
-	getActiveRollForGame, getPlan, getRoll, getRankings,
-	type ActiveRollPayload, type ProjectedRankings, type DiceRoll, type DiceRollDie, type Plan, type RecordRow,
+	getActiveRollForGame,
+	getPlan,
+	getRoll,
+	getRankings,
+	type ActiveRollPayload,
+	type ProjectedRankings,
+	type DiceRoll,
+	type DiceRollDie,
+	type Plan,
+	type RecordRow,
 } from '#lib/api/index.js';
 
 // Only getPlan, getRoll, getRankings and getActiveRollForGame are stubbed; the rest of the
 // client is never reached by these tests.
-vi.mock('#lib/api/index.js', async importOriginal => ({
+vi.mock('#lib/api/index.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	getPlan: vi.fn(),
 	getRoll: vi.fn(),
@@ -57,7 +65,7 @@ function makePlan(over: Partial<Plan> = {}): Plan {
 }
 
 function emptyRows(): RecordRow[] {
-	return [1, 2, 3, 4].map(n => ({ row_number: n, entries: [], plans: [] }));
+	return [1, 2, 3, 4].map((n) => ({ row_number: n, entries: [], plans: [] }));
 }
 
 // Build a ctx with only the fields these handlers touch; the rest are unused.
@@ -75,16 +83,22 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 
 describe('treaty.agreed', () => {
 	const treaty = (id: number, terms: string) => ({
-		id, war_id: 5, origin_plan_id: 9, terms, rev: 12, resolved_at: null, agreed_by: [1, 2],
+		id,
+		war_id: 5,
+		origin_plan_id: 9,
+		terms,
+		rev: 12,
+		resolved_at: null,
+		agreed_by: [1, 2],
 	});
 
 	it('adds the treaty to the Laws tab without a reload, and a replay changes nothing', () => {
 		const ctx = makeCtx({ treaties: [] });
 		handleWSMessage(ctx, { type: EventTypes.TreatyAgreed, payload: { treaty: treaty(3, 'White peace.') } });
 		handleWSMessage(ctx, { type: EventTypes.TreatyAgreed, payload: { treaty: treaty(3, 'White peace.') } });
-		expect(ctx.treaties.map(t => t.id)).toEqual([3]);
+		expect(ctx.treaties.map((t) => t.id)).toEqual([3]);
 		handleWSMessage(ctx, { type: EventTypes.TreatyAgreed, payload: { treaty: treaty(4, 'Border at the river.') } });
-		expect(ctx.treaties.map(t => t.terms)).toEqual(['White peace.', 'Border at the river.']);
+		expect(ctx.treaties.map((t) => t.terms)).toEqual(['White peace.', 'Border at the river.']);
 	});
 });
 
@@ -95,10 +109,10 @@ describe('plan.prepared record sync', () => {
 
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan } });
 
-		expect(ctx.plans.map(p => p.id)).toEqual([42]);
-		expect(ctx.recordRows.find(r => r.row_number === 3)?.plans.map(p => p.id)).toEqual([42]);
+		expect(ctx.plans.map((p) => p.id)).toEqual([42]);
+		expect(ctx.recordRows.find((r) => r.row_number === 3)?.plans.map((p) => p.id)).toEqual([42]);
 		// Other rows are untouched.
-		expect(ctx.recordRows.find(r => r.row_number === 1)?.plans).toEqual([]);
+		expect(ctx.recordRows.find((r) => r.row_number === 1)?.plans).toEqual([]);
 		// The highlight draft is cleared on commit.
 		expect(ctx.preparePlanDraft).toBeNull();
 	});
@@ -109,24 +123,24 @@ describe('plan.prepared record sync', () => {
 
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan } });
 
-		expect(ctx.plans.map(p => p.id)).toEqual([42]);
-		expect(ctx.recordRows.every(r => r.plans.length === 0)).toBe(true);
+		expect(ctx.plans.map((p) => p.id)).toEqual([42]);
+		expect(ctx.recordRows.every((r) => r.plans.length === 0)).toBe(true);
 	});
 
 	it('re-broadcast with the assigned row moves the chip off any stale row', () => {
 		const ctx = makeCtx();
 		const onRow2 = makePlan({ id: 42, row_number: 2 });
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: onRow2 } });
-		expect(ctx.recordRows.find(r => r.row_number === 2)?.plans.map(p => p.id)).toEqual([42]);
+		expect(ctx.recordRows.find((r) => r.row_number === 2)?.plans.map((p) => p.id)).toEqual([42]);
 
 		// Reveal closes and assigns the real row (4); the same plan re-broadcasts.
 		const onRow4 = makePlan({ id: 42, row_number: 4 });
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: onRow4 } });
 
-		expect(ctx.recordRows.find(r => r.row_number === 2)?.plans).toEqual([]);
-		expect(ctx.recordRows.find(r => r.row_number === 4)?.plans.map(p => p.id)).toEqual([42]);
+		expect(ctx.recordRows.find((r) => r.row_number === 2)?.plans).toEqual([]);
+		expect(ctx.recordRows.find((r) => r.row_number === 4)?.plans.map((p) => p.id)).toEqual([42]);
 		// No duplicate in the flat plan list.
-		expect(ctx.plans.filter(p => p.id === 42)).toHaveLength(1);
+		expect(ctx.plans.filter((p) => p.id === 42)).toHaveLength(1);
 	});
 
 	it('orders chips by row_order, not arrival order', () => {
@@ -140,17 +154,14 @@ describe('plan.prepared record sync', () => {
 		const first = makePlan({ id: 42, row_number: 3, row_order: 0 });
 		handleWSMessage(ctx, { type: EventTypes.PlanPrepared, payload: { plan: first } });
 
-		expect(ctx.recordRows.find(r => r.row_number === 3)?.plans.map(p => p.id))
-			.toEqual([42, 99]);
+		expect(ctx.recordRows.find((r) => r.row_number === 3)?.plans.map((p) => p.id)).toEqual([42, 99]);
 	});
 
 	it('keeps the chip status in sync on resolve', () => {
 		const plan = makePlan({ id: 42, row_number: 3, status: 'pending' });
 		const ctx = makeCtx({
 			plans: [plan],
-			recordRows: emptyRows().map(r =>
-				r.row_number === 3 ? { ...r, plans: [plan] } : r
-			),
+			recordRows: emptyRows().map((r) => (r.row_number === 3 ? { ...r, plans: [plan] } : r)),
 		});
 
 		handleWSMessage(ctx, {
@@ -158,11 +169,11 @@ describe('plan.prepared record sync', () => {
 			payload: { plan_id: 42, result: 'make' },
 		});
 
-		const chip = ctx.recordRows.find(r => r.row_number === 3)?.plans[0];
+		const chip = ctx.recordRows.find((r) => r.row_number === 3)?.plans[0];
 		expect(chip?.status).toBe('resolved');
 		expect(chip?.result).toBe('make');
 		// And the flat plan list stays in lockstep with the backend value.
-		expect(ctx.plans.find(p => p.id === 42)?.status).toBe('resolved');
+		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolved');
 	});
 
 	it('clears the active roll when its own plan resolves', () => {
@@ -205,10 +216,14 @@ describe('plan.prepared record sync', () => {
 
 describe('single-plan refetch ordering', () => {
 	const detail = (plan: Plan) => ({ plan }) as Awaited<ReturnType<typeof getPlan>>;
-	const flush = () => new Promise(r => setTimeout(r, 0));
+	const flush = () => new Promise((r) => setTimeout(r, 0));
 	// The duel events also announce themselves on window; vitest runs in node.
-	beforeEach(() => { vi.stubGlobal('window', { dispatchEvent: vi.fn() }); });
-	afterEach(() => { vi.unstubAllGlobals(); });
+	beforeEach(() => {
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
 
 	// demand.prepared carries the whole plan ({ plan }), not { plan_id }. Reading
 	// plan_id fetched /api/plans/undefined on every client for every demand
@@ -231,7 +246,12 @@ describe('single-plan refetch ordering', () => {
 		// The first fetch is read while the plan is still resolving and is slow to
 		// land; whatever starts after the plan.resolved event sees it resolved.
 		let landStale!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
-		getPlanMock.mockImplementationOnce(() => new Promise(res => { landStale = res; }));
+		getPlanMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landStale = res;
+				}),
+		);
 		getPlanMock.mockResolvedValue(detail(makePlan({ id: 42, status: 'resolved', result: 'make' })));
 
 		handleWSMessage(ctx, { type: EventTypes.DuelBoutsComplete, payload: { plan_id: 42 } });
@@ -240,7 +260,7 @@ describe('single-plan refetch ordering', () => {
 		landStale(detail(resolving));
 		await flush();
 
-		expect(ctx.plans.find(p => p.id === 42)?.status).toBe('resolved');
+		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolved');
 	});
 
 	it('the newest fetch wins when responses arrive out of order', async () => {
@@ -249,7 +269,12 @@ describe('single-plan refetch ordering', () => {
 		const newer = makePlan({ id: 42, status: 'resolving', preparation_notes: 'newer' });
 
 		let landOlder!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
-		getPlanMock.mockImplementationOnce(() => new Promise(res => { landOlder = res; }));
+		getPlanMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landOlder = res;
+				}),
+		);
 		getPlanMock.mockResolvedValueOnce(detail(newer));
 
 		handleWSMessage(ctx, { type: EventTypes.DuelBoutDeclared, payload: { plan_id: 42 } });
@@ -258,7 +283,7 @@ describe('single-plan refetch ordering', () => {
 		landOlder(detail(older));
 		await flush();
 
-		expect(ctx.plans.find(p => p.id === 42)?.preparation_notes).toBe('newer');
+		expect(ctx.plans.find((p) => p.id === 42)?.preparation_notes).toBe('newer');
 	});
 
 	it('plan.updated refetches that plan, whichever route saved it', async () => {
@@ -269,22 +294,29 @@ describe('single-plan refetch ordering', () => {
 		await flush();
 
 		expect(getPlanMock).toHaveBeenCalledWith(42);
-		expect(ctx.plans.find(p => p.id === 42)?.preparation_notes).toBe('fresh');
+		expect(ctx.plans.find((p) => p.id === 42)?.preparation_notes).toBe('fresh');
 	});
 });
 
 describe('asset.destroyed', () => {
-	const asset = (id: number, over: Record<string, unknown> = {}) =>
-		({ id, name: `a${id}`, owner_id: 1, marginalia: [], is_destroyed: false, destroyed_at: null, ...over });
+	const asset = (id: number, over: Record<string, unknown> = {}) => ({
+		id,
+		name: `a${id}`,
+		owner_id: 1,
+		marginalia: [],
+		is_destroyed: false,
+		destroyed_at: null,
+		...over,
+	});
 
 	it('keeps the asset, flagged destroyed, so name lookups still resolve (as after a reload)', () => {
 		const ctx = makeCtx({ assets: [asset(1), asset(2)] as never });
 		handleWSMessage(ctx, { type: EventTypes.AssetDestroyed, payload: { asset_id: 2 } });
 		expect(ctx.assets).toHaveLength(2);
-		const gone = ctx.assets.find(a => a.id === 2)!;
+		const gone = ctx.assets.find((a) => a.id === 2)!;
 		expect(gone.name).toBe('a2');
 		expect(gone.is_destroyed).toBe(true);
-		expect(ctx.assets.find(a => a.id === 1)!.is_destroyed).toBe(false);
+		expect(ctx.assets.find((a) => a.id === 1)!.is_destroyed).toBe(false);
 	});
 
 	it("stamps destroyed_at from the server's value, not the client clock", () => {
@@ -303,7 +335,10 @@ describe('asset.destroyed', () => {
 	});
 
 	it('keeps a destroyed asset out of the break pickers and at-risk counts, and live ones in', () => {
-		const marg = [{ id: 1, is_torn: false }, { id: 2, is_torn: false }];
+		const marg = [
+			{ id: 1, is_torn: false },
+			{ id: 2, is_torn: false },
+		];
 		const ctx = makeCtx({
 			assets: [
 				asset(1, { asset_type: 'resource', marginalia: marg }),
@@ -311,43 +346,72 @@ describe('asset.destroyed', () => {
 			] as never,
 		});
 		handleWSMessage(ctx, { type: EventTypes.AssetDestroyed, payload: { asset_id: 1 } });
-		expect(ctx.assets.find(a => a.id === 1)!.is_destroyed).toBe(true);
-		expect(breakableAssets(ctx.assets).map(a => a.id)).toEqual([2]);
+		expect(ctx.assets.find((a) => a.id === 1)!.is_destroyed).toBe(true);
+		expect(breakableAssets(ctx.assets).map((a) => a.id)).toEqual([2]);
 		expect(atRiskCountByPlayer(ctx.assets).get(1) ?? 0).toBeLessThanOrEqual(1);
 	});
 });
 
 describe('active roll fetch ordering', () => {
 	type RollDetail = Awaited<ReturnType<typeof getRoll>>;
-	const flush = () => new Promise(r => setTimeout(r, 0));
+	const flush = () => new Promise((r) => setTimeout(r, 0));
 	// demand.leverage_set also announces itself on window; vitest runs in node.
-	beforeEach(() => { vi.stubGlobal('window', { dispatchEvent: vi.fn() }); });
-	afterEach(() => { vi.unstubAllGlobals(); });
+	beforeEach(() => {
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
 
 	const makeRoll = (over: Partial<DiceRoll> = {}): DiceRoll => ({
-		id: 9, game_id: 1, plan_id: null, row_number: 3, is_shake_up: false,
-		actor_id: 7, difficulty: 3, adjusted_difficulty: null, result: null,
-		outcome: null, stage: 'leverage', created_at: '', resolved_at: null,
-		shake_up_category: null, ...over,
+		id: 9,
+		game_id: 1,
+		plan_id: null,
+		row_number: 3,
+		is_shake_up: false,
+		actor_id: 7,
+		difficulty: 3,
+		adjusted_difficulty: null,
+		result: null,
+		outcome: null,
+		stage: 'leverage',
+		created_at: '',
+		resolved_at: null,
+		shake_up_category: null,
+		...over,
 	});
-	const makeDie = (id: number): DiceRollDie => ({
-		id, roll_id: 9, player_id: 7, is_interference: false,
-	} as DiceRollDie);
+	const makeDie = (id: number): DiceRollDie =>
+		({
+			id,
+			roll_id: 9,
+			player_id: 7,
+			is_interference: false,
+		}) as DiceRollDie;
 	const detail = (roll: DiceRoll, over: Partial<RollDetail> = {}): RollDetail => ({
-		roll, dice: [], votes: [], participants: [], ...over,
+		roll,
+		dice: [],
+		votes: [],
+		participants: [],
+		...over,
 	});
 	const resolvedRoll = () => makeRoll({ outcome: 'make', result: 5, stage: 'resolved' });
 
-	const created = (roll: DiceRoll) =>
-		({ type: EventTypes.RollCreated, payload: { roll } });
-	const resolved = (roll: DiceRoll, dice: DiceRollDie[]) =>
-		({ type: EventTypes.RollResolved, payload: { roll, dice } });
+	const created = (roll: DiceRoll) => ({ type: EventTypes.RollCreated, payload: { roll } });
+	const resolved = (roll: DiceRoll, dice: DiceRollDie[]) => ({
+		type: EventTypes.RollResolved,
+		payload: { roll, dice },
+	});
 
 	// The first getRoll hangs until the test lands it by hand; later calls
 	// answer straight away with `then`.
 	function holdFirstFetch(then: RollDetail) {
 		let land!: (d: RollDetail) => void;
-		getRollMock.mockImplementationOnce(() => new Promise(res => { land = res; }));
+		getRollMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					land = res;
+				}),
+		);
 		getRollMock.mockResolvedValue(then);
 		return (d: RollDetail) => land(d);
 	}
@@ -359,11 +423,11 @@ describe('active roll fetch ordering', () => {
 		handleWSMessage(ctx, created(makeRoll()));
 		await flush();
 		expect(ctx.activeRoll?.outcome).toBeNull();
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 
 		handleWSMessage(ctx, resolved(resolvedRoll(), [makeDie(1), makeDie(2)]));
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 		await flush();
 		// A roll whose fetch had landed costs no further requests.
 		expect(getRollMock).toHaveBeenCalledTimes(1);
@@ -371,32 +435,39 @@ describe('active roll fetch ordering', () => {
 
 	it('roll.resolved before the fetch lands leaves the page resolved', async () => {
 		const ctx = makeCtx();
-		const landStale = holdFirstFetch(detail(resolvedRoll(), {
-			dice: [makeDie(1), makeDie(2)],
-			participants: [{ roll_id: 9, player_id: 7, intent: null, is_ready: true }],
-		}));
+		const landStale = holdFirstFetch(
+			detail(resolvedRoll(), {
+				dice: [makeDie(1), makeDie(2)],
+				participants: [{ roll_id: 9, player_id: 7, intent: null, is_ready: true }],
+			}),
+		);
 
 		handleWSMessage(ctx, created(makeRoll()));
 		handleWSMessage(ctx, resolved(resolvedRoll(), [makeDie(1), makeDie(2)]));
 
 		// Resolved at once, from the event's own payload — before any fetch lands.
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 
 		// The fetch read before the roll resolved lands late: it must not undo that.
 		landStale(detail(makeRoll(), { dice: [makeDie(1)] }));
 		await flush();
 
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 		// A fetch started after the resolution fills in what the event doesn't carry.
-		expect(ctx.activeRollParticipants.map(p => p.player_id)).toEqual([7]);
+		expect(ctx.activeRollParticipants.map((p) => p.player_id)).toEqual([7]);
 	});
 
 	it('a stale fetch cannot re-install the unresolved roll, even if the refetch fails', async () => {
 		const ctx = makeCtx();
 		let landStale!: (d: RollDetail) => void;
-		getRollMock.mockImplementationOnce(() => new Promise(res => { landStale = res; }));
+		getRollMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landStale = res;
+				}),
+		);
 		// Everything after the stale fetch is left rejecting (the default stub).
 
 		handleWSMessage(ctx, created(makeRoll()));
@@ -405,7 +476,7 @@ describe('active roll fetch ordering', () => {
 		await flush();
 
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 	});
 
 	it('roll.resolved replaces an older roll still on screen while the new roll fetches', async () => {
@@ -426,7 +497,7 @@ describe('active roll fetch ordering', () => {
 		// fetch would also overwrite them, so this must be read before it lands.)
 		expect(ctx.activeRoll?.id).toBe(9);
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		expect(ctx.activeRollVotes).toEqual([]);
 		expect(ctx.activeRollParticipants).toEqual([]);
 
@@ -448,7 +519,12 @@ describe('active roll fetch ordering', () => {
 	it('the newest fetch wins when responses arrive out of order', async () => {
 		const ctx = makeCtx();
 		let landOlder!: (d: RollDetail) => void;
-		getRollMock.mockImplementationOnce(() => new Promise(res => { landOlder = res; }));
+		getRollMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landOlder = res;
+				}),
+		);
 		getRollMock.mockResolvedValueOnce(detail(makeRoll(), { dice: [makeDie(1), makeDie(2)] }));
 
 		handleWSMessage(ctx, created(makeRoll()));
@@ -462,7 +538,7 @@ describe('active roll fetch ordering', () => {
 		landOlder(detail(makeRoll(), { dice: [makeDie(1)] }));
 		await flush();
 
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 	});
 
 	it('a failed fetch falls back to the event payload, unless something newer has landed', async () => {
@@ -477,7 +553,12 @@ describe('active roll fetch ordering', () => {
 		// unresolved roll, so it must not overwrite the resolved one.
 		const raced = makeCtx();
 		let failStale!: (e: Error) => void;
-		getRollMock.mockImplementationOnce(() => new Promise((_, rej) => { failStale = rej; }));
+		getRollMock.mockImplementationOnce(
+			() =>
+				new Promise((_, rej) => {
+					failStale = rej;
+				}),
+		);
 		handleWSMessage(raced, created(makeRoll()));
 		handleWSMessage(raced, resolved(resolvedRoll(), [makeDie(1)]));
 		failStale(new Error('offline'));
@@ -489,7 +570,9 @@ describe('active roll fetch ordering', () => {
 		const plan = makePlan({ id: 42, status: 'resolving' });
 		const ctx = makeCtx({ plans: [plan] });
 		const landStale = holdFirstFetch(detail(resolvedRoll()));
-		getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<ReturnType<typeof getPlan>>);
+		getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<
+			ReturnType<typeof getPlan>
+		>);
 		const linked = makeRoll({ plan_id: 42 });
 
 		handleWSMessage(ctx, created(linked));
@@ -504,9 +587,16 @@ describe('active roll fetch ordering', () => {
 
 	it("a plan-linked roll's failed fetch cannot bring the roll back after its plan resolved", async () => {
 		const ctx = makeCtx({ plans: [makePlan({ id: 42, status: 'resolving' })] });
-		getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<ReturnType<typeof getPlan>>);
+		getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<
+			ReturnType<typeof getPlan>
+		>);
 		let landFirst!: (d: RollDetail) => void;
-		getRollMock.mockImplementationOnce(() => new Promise(res => { landFirst = res; }));
+		getRollMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landFirst = res;
+				}),
+		);
 		// The fetch the resolution starts is left rejecting (the default stub): its
 		// fallback is the announced roll, which must not outlive the plan either.
 		const linked = makeRoll({ plan_id: 42 });
@@ -536,7 +626,7 @@ describe('active roll fetch ordering', () => {
 		await flush();
 
 		expect(ctx.activeRoll?.outcome).toBe('make');
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 	});
 
 	it("an event about another roll leaves the loading roll's fetch alone", async () => {
@@ -552,7 +642,7 @@ describe('active roll fetch ordering', () => {
 		await flush();
 
 		expect(getRollMock).toHaveBeenCalledTimes(1);
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 	});
 
 	// Every event about a roll that has nothing on screen to patch while the
@@ -580,7 +670,7 @@ describe('active roll fetch ordering', () => {
 		await flush();
 
 		expect(ctx.activeRoll?.id).toBe(9);
-		expect(ctx.activeRollDice.map(d => d.id)).toEqual([99]);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([99]);
 	});
 
 	// The page's resync (loadGameState) reads the active roll too, through
@@ -599,25 +689,35 @@ describe('active roll fetch ordering', () => {
 		function resync(ctx: WSContext, opts?: { votes?: boolean }) {
 			let land!: (d: ActiveRollPayload) => void;
 			let fail!: (e: Error) => void;
-			getActiveRollMock.mockImplementationOnce(() => new Promise((res, rej) => { land = res; fail = rej; }));
+			getActiveRollMock.mockImplementationOnce(
+				() =>
+					new Promise((res, rej) => {
+						land = res;
+						fail = rej;
+					}),
+			);
 			const done = syncActiveRoll(ctx, getActiveRollForGame(1), opts);
 			return { land: (d: ActiveRollPayload) => land(d), fail: (e: Error) => fail(e), done };
 		}
 
 		it('installs its snapshot when nothing newer has happened', async () => {
-			const ctx = makeCtx({ activeRollVotes: [{ roll_id: 4, player_id: 7, voted: true }] } as unknown as Partial<WSContext>);
+			const ctx = makeCtx({
+				activeRollVotes: [{ roll_id: 4, player_id: 7, voted: true }],
+			} as unknown as Partial<WSContext>);
 			const read = resync(ctx);
-			read.land(detail(makeRoll(), {
-				dice: [makeDie(1)],
-				votes: [{ roll_id: 9, player_id: 7, voted: true }],
-				participants: [{ roll_id: 9, player_id: 7, intent: null, is_ready: false }],
-			}));
+			read.land(
+				detail(makeRoll(), {
+					dice: [makeDie(1)],
+					votes: [{ roll_id: 9, player_id: 7, voted: true }],
+					participants: [{ roll_id: 9, player_id: 7, intent: null, is_ready: false }],
+				}),
+			);
 			await read.done;
 
 			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
-			expect(ctx.activeRollVotes.map(v => v.roll_id)).toEqual([9]);
-			expect(ctx.activeRollParticipants.map(p => p.player_id)).toEqual([7]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
+			expect(ctx.activeRollVotes.map((v) => v.roll_id)).toEqual([9]);
+			expect(ctx.activeRollParticipants.map((p) => p.player_id)).toEqual([7]);
 		});
 
 		it('clears the roll when the snapshot has none', async () => {
@@ -657,7 +757,7 @@ describe('active roll fetch ordering', () => {
 			await flush();
 
 			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		it('a read that throws rejects, changes nothing, and spares a fetch out', async () => {
@@ -672,7 +772,7 @@ describe('active roll fetch ordering', () => {
 			await flush();
 
 			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		it('a resync that threw is not left pending: roll.resolved for a roll nobody is loading is ignored again', async () => {
@@ -705,9 +805,9 @@ describe('active roll fetch ordering', () => {
 			await flush();
 
 			expect(ctx.activeRoll?.outcome).toBe('make');
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 			// The event carries no participants, so the roll was refetched for them.
-			expect(ctx.activeRollParticipants.map(p => p.player_id)).toEqual([7]);
+			expect(ctx.activeRollParticipants.map((p) => p.player_id)).toEqual([7]);
 			expect(getRollMock).toHaveBeenCalledTimes(1);
 		});
 
@@ -725,7 +825,7 @@ describe('active roll fetch ordering', () => {
 			await flush();
 
 			expect(ctx.activeRoll?.outcome).toBe('make');
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		// Race 2: the snapshot found no roll (its plan has finished) while a roll
@@ -756,7 +856,7 @@ describe('active roll fetch ordering', () => {
 			await read.done;
 
 			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		it('a roll event while the resync is out refetches the roll on screen, so the older snapshot is not the last word', async () => {
@@ -769,7 +869,7 @@ describe('active roll fetch ordering', () => {
 			await read.done;
 			await flush();
 
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 			expect(getRollMock).toHaveBeenCalledTimes(1);
 		});
 
@@ -783,7 +883,7 @@ describe('active roll fetch ordering', () => {
 			await read.done;
 
 			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		it("a snapshot read before the plan resolved cannot bring the plan's roll back", async () => {
@@ -792,7 +892,9 @@ describe('active roll fetch ordering', () => {
 				plans: [makePlan({ id: 42, status: 'resolving' })],
 				activeRoll: linked,
 			} as unknown as Partial<WSContext>);
-			getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<ReturnType<typeof getPlan>>);
+			getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42, status: 'resolved', result: 'make' }) } as Awaited<
+				ReturnType<typeof getPlan>
+			>);
 			const read = resync(ctx);
 
 			handleWSMessage(ctx, { type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
@@ -871,7 +973,7 @@ describe('active roll fetch ordering', () => {
 			await read.done;
 
 			expect(getRollMock).toHaveBeenCalledTimes(1);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2, 3]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2, 3]);
 		});
 
 		it('after a resync has applied, a roll event does not fetch again for a fetch it dropped', async () => {
@@ -889,7 +991,7 @@ describe('active roll fetch ordering', () => {
 			await flush();
 
 			expect(getRollMock).toHaveBeenCalledTimes(1);
-			expect(ctx.activeRollDice.map(d => d.id)).toEqual([1, 2]);
+			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 		});
 	});
 });
@@ -907,7 +1009,7 @@ describe('the projected rankings board', () => {
 	});
 	const answer = (projected?: ProjectedRankings | null) =>
 		({ rankings: [], projected_rankings: projected }) as Awaited<ReturnType<typeof getRankings>>;
-	const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 	it('is refetched when a plan is prepared, so every seat sees the new board', async () => {
 		const ctx = makeCtx();
@@ -945,7 +1047,11 @@ describe('the projected rankings board', () => {
 	it('a slow answer that lands after a newer one does not put the old board back', async () => {
 		const ctx = makeCtx();
 		let releaseOld!: (v: Awaited<ReturnType<typeof getRankings>>) => void;
-		getRankingsMock.mockReturnValueOnce(new Promise(r => { releaseOld = r; }));
+		getRankingsMock.mockReturnValueOnce(
+			new Promise((r) => {
+				releaseOld = r;
+			}),
+		);
 		getRankingsMock.mockResolvedValueOnce(answer(board(4, 20)));
 
 		// Two players prepare in quick succession: the first request is slow.
@@ -960,7 +1066,9 @@ describe('the projected rankings board', () => {
 	});
 
 	it('is not refetched for a Prologue step, the closing included: the podium first appears in the main event', async () => {
-		const ctx = makeCtx({ game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' } } as Partial<WSContext>);
+		const ctx = makeCtx({
+			game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' },
+		} as Partial<WSContext>);
 		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
 		// The step events also announce themselves on window, which node lacks.
 		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
@@ -991,13 +1099,18 @@ describe('the projected rankings board', () => {
 
 describe('tone.updated', () => {
 	const topic = (id: number, rev: number): ToneTopic => ({
-		id, game_id: 1, topic: `t${id}`, status: 'default', rev,
+		id,
+		game_id: 1,
+		topic: `t${id}`,
+		status: 'default',
+		rev,
 	});
 	const update = (id: number, status: string, rev: number) => ({
-		type: EventTypes.ToneUpdated, payload: { topic_id: id, topic: `t${id}`, status, rev },
+		type: EventTypes.ToneUpdated,
+		payload: { topic_id: id, topic: `t${id}`, status, rev },
 	});
 
-	it('carries the topic\'s rev, so another player\'s change can light the Tones dot', () => {
+	it("carries the topic's rev, so another player's change can light the Tones dot", () => {
 		const ctx = makeCtx({ toneTopics: [topic(1, 0)] });
 		handleWSMessage(ctx, update(1, 'never', 12));
 		expect(ctx.toneTopics).toEqual([{ ...topic(1, 12), status: 'never' }]);
@@ -1006,7 +1119,7 @@ describe('tone.updated', () => {
 	it('gives a freshly added topic its rev', () => {
 		const ctx = makeCtx({ toneTopics: [] });
 		handleWSMessage(ctx, update(5, 'default', 13));
-		expect(ctx.toneTopics.map(t => t.rev)).toEqual([13]);
+		expect(ctx.toneTopics.map((t) => t.rev)).toEqual([13]);
 	});
 
 	it('never lowers a rev: a slow echo of an older write cannot relight a cleared dot', () => {
@@ -1016,21 +1129,42 @@ describe('tone.updated', () => {
 	});
 });
 
-
 describe('scene_post.edited', () => {
 	const chatPost = (id: number, body: string, over: Record<string, unknown> = {}) => ({
-		id, game_id: 1, row_number: null, plan_id: null, scene_id: null, author_id: 1, body,
-		created_at: '2026-12-05T09:40:00Z', severity: 0, system_code: null, system_data: null,
-		speaking_as_asset_id: null, voice: null, mentioned_player_ids: [], ...over,
+		id,
+		game_id: 1,
+		row_number: null,
+		plan_id: null,
+		scene_id: null,
+		author_id: 1,
+		body,
+		created_at: '2026-12-05T09:40:00Z',
+		severity: 0,
+		system_code: null,
+		system_data: null,
+		speaking_as_asset_id: null,
+		voice: null,
+		mentioned_player_ids: [],
+		...over,
 	});
 	const feed = (posts: unknown[]) => ({ posts, mode: 'live' }) as unknown as WSContext['chatFeed'];
 	const edited = (post: unknown) => ({ type: EventTypes.ScenePostEdited, payload: { post } }) as never;
 
 	it('replaces the post by id: its words, its voice, who it pings and "(edited)"', () => {
-		const ctx = makeCtx({ chatFeed: feed([chatPost(1, 'a'), chatPost(2, 'old', { voice: 'says', speaking_as_asset_id: 9 })]) });
-		handleWSMessage(ctx, edited(chatPost(2, 'new <@p:3>', {
-			voice: 'does', speaking_as_asset_id: 9, mentioned_player_ids: [3], edited_at: '2026-12-05T10:00:00Z',
-		})));
+		const ctx = makeCtx({
+			chatFeed: feed([chatPost(1, 'a'), chatPost(2, 'old', { voice: 'says', speaking_as_asset_id: 9 })]),
+		});
+		handleWSMessage(
+			ctx,
+			edited(
+				chatPost(2, 'new <@p:3>', {
+					voice: 'does',
+					speaking_as_asset_id: 9,
+					mentioned_player_ids: [3],
+					edited_at: '2026-12-05T10:00:00Z',
+				}),
+			),
+		);
 		const posts = ctx.chatFeed.posts;
 		expect(posts.map((p) => p.id)).toEqual([1, 2]);
 		expect(posts[1].body).toBe('new <@p:3>');

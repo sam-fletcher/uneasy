@@ -79,9 +79,16 @@ describe('planStatusWord', () => {
 
 		it('is the only pair exempt: every other plan type shows Make', () => {
 			const others = [
-				'exchange_courtiers', 'make_introductions', 'spread_propaganda', 'seek_answers',
-				'spread_rumors', 'chronicle_histories', 'propose_decree', 'propose_duel',
-				'host_festivity', 'make_demands',
+				'exchange_courtiers',
+				'make_introductions',
+				'spread_propaganda',
+				'seek_answers',
+				'spread_rumors',
+				'chronicle_histories',
+				'propose_decree',
+				'propose_duel',
+				'host_festivity',
+				'make_demands',
 			] as const;
 			for (const type of others) {
 				expect(planStatusWord(plan(type, 'resolved', 'make'))?.text, type).toBe('Make');

@@ -15,8 +15,13 @@ function fakeLine(words: number, room: number, startWhiteSpace = ''): Measurable
 			return whiteSpace === 'normal' ? Math.min(words, room) : words;
 		},
 		style: {
-			get whiteSpace() { return whiteSpace; },
-			set whiteSpace(v: string) { styleLog.push(v); whiteSpace = v; },
+			get whiteSpace() {
+				return whiteSpace;
+			},
+			set whiteSpace(v: string) {
+				styleLog.push(v);
+				whiteSpace = v;
+			},
 		},
 		styleLog,
 	};
@@ -36,7 +41,7 @@ describe('isCut', () => {
 		expect(isCut(fakeLine(400, 500, 'normal'))).toBe(false);
 	});
 
-	it('counts room the line\'s own chevron is taking, so the answer does not depend on how it got here', () => {
+	it("counts room the line's own chevron is taking, so the answer does not depend on how it got here", () => {
 		// 374px of words; a 400px row with a 28px chevron leaves the text 372. Shut and
 		// showing the chevron, the line must not be called cut when, plain, it would fit.
 		expect(isCut(fakeLine(374, 372))).toBe(true);
@@ -46,7 +51,7 @@ describe('isCut', () => {
 		expect(isCut(fakeLine(401, 400))).toBe(true);
 	});
 
-	it('puts the line\'s own white-space back, so nothing is drawn differently', () => {
+	it("puts the line's own white-space back, so nothing is drawn differently", () => {
 		const open = fakeLine(400, 300, 'normal');
 		isCut(open);
 		expect(open.style.whiteSpace).toBe('normal');

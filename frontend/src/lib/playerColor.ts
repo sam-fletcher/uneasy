@@ -102,9 +102,9 @@ export function seatForColor(color: string | null | undefined): number | null {
  */
 export function playerColorByID(
 	id: number | null | undefined,
-	players: Pick<Player, 'id' | 'token_color' | 'seat_order'>[]
+	players: Pick<Player, 'id' | 'token_color' | 'seat_order'>[],
 ): string {
 	if (id == null) return UNKNOWN_PLAYER_COLOR;
-	const p = players.find(pl => pl.id === id);
+	const p = players.find((pl) => pl.id === id);
 	return p ? playerColor(p) : UNKNOWN_PLAYER_COLOR;
 }

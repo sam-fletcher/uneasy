@@ -24,11 +24,7 @@
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import {
-		endFestivity,
-		getRoll,
-		type DiceRoll,
-	} from '#lib/api/index.js';
+	import { endFestivity, getRoll, type DiceRoll } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { parseResolutionData, resolutionActorID } from './shared';
@@ -45,8 +41,16 @@
 	import HostChoosing from './festivity/HostChoosing.svelte';
 	import HostPendingMar from './festivity/HostPendingMar.svelte';
 	import {
-		festivityEndable, earnedHostMakes, centeredPeerNames, type FestRes,
-		MAKE_OPTS, MAR_OPTS, MAKE_ALWAYS, MAR_ALWAYS, OPT_OUT_EFFECT, refusalOf,
+		festivityEndable,
+		earnedHostMakes,
+		centeredPeerNames,
+		type FestRes,
+		MAKE_OPTS,
+		MAR_OPTS,
+		MAKE_ALWAYS,
+		MAR_ALWAYS,
+		OPT_OUT_EFFECT,
+		refusalOf,
 	} from './festivity/options';
 
 	// Tabs for the shared read-only buffet reference (make / mar / opt-out).
@@ -76,7 +80,7 @@
 	const fest = $derived.by<FestRes>(() => {
 		const f = parseResolutionData(plan).festivity ?? {};
 		return {
-			guests: players.map(p => p.id),
+			guests: players.map((p) => p.id),
 			outcomes: f.outcomes ?? {},
 			guestMakes: f.guest_makes ?? {},
 			guestMars: f.guest_mars ?? {},
@@ -110,12 +114,10 @@
 	// with a winner it is ONLY the winner, never the host as well.
 	const viewerID = $derived(viewerOf(ctx));
 	const iAmGuest = $derived(currentPlayerID != null && fest.guests.includes(currentPlayerID));
-	const myOutcome = $derived(meKey ? fest.outcomes[meKey] ?? null : null);
-	const myRollID = $derived(meKey ? fest.guestRollIDs[meKey] ?? null : null);
+	const myOutcome = $derived(meKey ? (fest.outcomes[meKey] ?? null) : null);
+	const myRollID = $derived(meKey ? (fest.guestRollIDs[meKey] ?? null) : null);
 
-	const mustAccept = $derived(
-		currentPlayerID != null && fest.acceptDuels.includes(currentPlayerID),
-	);
+	const mustAccept = $derived(currentPlayerID != null && fest.acceptDuels.includes(currentPlayerID));
 
 	// A guest who has rolled but not yet recorded an outcome holds a
 	// roll-and-choice in progress; it must conclude before anyone else may act.
@@ -126,10 +128,7 @@
 		}
 		return null;
 	});
-	const blockedByOtherRoll = $derived(
-		activeRollerID != null && activeRollerID !== currentPlayerID,
-	);
-
+	const blockedByOtherRoll = $derived(activeRollerID != null && activeRollerID !== currentPlayerID);
 
 	// An insisted mar the host (or their stand-in) hasn't chosen pauses the event:
 	// guests can't roll, opt out, insist or challenge until it is chosen (RULINGS,
@@ -153,10 +152,17 @@
 		const blocked = activeRollerID != null && activeRollerID !== id;
 		return {
 			isHost: plan != null && id === plan.preparer_id,
-			stepActor, blocked,
+			stepActor,
+			blocked,
 			makes: isResolving && stepActor && hostMakesLeft > 0 && !fest.pendingChallenge && !(own && blocked),
 			mar: isResolving && stepActor && !fest.pendingChallenge && fest.unchosenHostMars.length > 0 && !(own && blocked),
-			iou: isResolving && id != null && fest.guestIOUs.includes(id) && !fest.pendingChallenge && !blocked && hostMarOwedBy == null,
+			iou:
+				isResolving &&
+				id != null &&
+				fest.guestIOUs.includes(id) &&
+				!fest.pendingChallenge &&
+				!blocked &&
+				hostMarOwedBy == null,
 		};
 	}
 	const actorMoves = $derived(movesFor(currentPlayerID));
@@ -170,7 +176,9 @@
 	// (or the Make Demands winner in their stead). So it is the step's main button, in the body, drawn for
 	// the player the screen is drawn AS: live on their own screen, and grey and inert in a watcher's copy
 	// of it, like every actor button there. It never sits under "While you wait".
-	const drawnStepActor = $derived(plan != null && currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans));
+	const drawnStepActor = $derived(
+		plan != null && currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans),
+	);
 	// Whether the host may now wind the event down.
 	const endable = $derived(plan != null && festivityEndable(fest));
 	const endOpen = $derived(endable && !fest.pendingChallenge && fest.pendingDuelPlanID == null);
@@ -195,14 +203,16 @@
 		if (myRollID != null && myOutcome == null && fetchedForRollID !== myRollID) {
 			fetchedForRollID = myRollID;
 			getRoll(myRollID)
-				.then((r: { roll: DiceRoll }) => { fetchedRollOutcome = r.roll.outcome ?? null; })
-				.catch(() => { fetchedRollOutcome = null; });
+				.then((r: { roll: DiceRoll }) => {
+					fetchedRollOutcome = r.roll.outcome ?? null;
+				})
+				.catch(() => {
+					fetchedRollOutcome = null;
+				});
 		}
 	});
 	const myEffectiveOutcome = $derived<'make' | 'mar' | null>(
-		(activeRoll && myRollID != null && activeRoll.id === myRollID
-			? rollOutcome
-			: fetchedRollOutcome) ?? null,
+		(activeRoll && myRollID != null && activeRoll.id === myRollID ? rollOutcome : fetchedRollOutcome) ?? null,
 	);
 
 	// ── Live refresh ─────────────────────────────────────────────────────────
@@ -210,16 +220,19 @@
 		const d = (e as CustomEvent<{ plan_id: number }>).detail;
 		if (plan && d?.plan_id === plan.id) onPlansChanged();
 	}
-	useWindowEvents([
-		'festivity.guest_rolled',
-		'festivity.guest_chose',
-		'festivity.host_chose',
-		'festivity.insist_host_mar',
-		'festivity.updated',
-		'festivity.challenge_issued',
-		'festivity.challenge_declined',
-		'festivity.duel_triggered',
-	], onFestEvent);
+	useWindowEvents(
+		[
+			'festivity.guest_rolled',
+			'festivity.guest_chose',
+			'festivity.host_chose',
+			'festivity.insist_host_mar',
+			'festivity.updated',
+			'festivity.challenge_issued',
+			'festivity.challenge_declined',
+			'festivity.duel_triggered',
+		],
+		onFestEvent,
+	);
 
 	// ── End the event (host) ─────────────────────────────────────────────────
 	let endBusy = $state(false);
@@ -228,20 +241,40 @@
 		// A copy's controls are the drawn-as player's, not the viewer's: copyGuard blocks them, and this is the
 		// panel's own guard behind it (copyGuard.ts header). End is the first commit button in a copy.
 		if (!plan || endBusy || ctx.copy) return;
-		endBusy = true; endError = '';
-		try { await endFestivity(plan.id); onPlansChanged(); }
-		catch (e) { endError = e instanceof Error ? e.message : 'Could not end the event.'; }
-		finally { endBusy = false; }
+		endBusy = true;
+		endError = '';
+		try {
+			await endFestivity(plan.id);
+			onPlansChanged();
+		} catch (e) {
+			endError = e instanceof Error ? e.message : 'Could not end the event.';
+		} finally {
+			endBusy = false;
+		}
 	}
 </script>
 
 {#snippet movesBlock(m: ReturnType<typeof movesFor>)}
 	{#if m.makes}
-		<HostChoosing plan={plan!} {fest} {players} {assets} amHost={m.isHost} blockedByOtherRoll={m.blocked} {activeRollerID} {onPlansChanged} />
+		<HostChoosing
+			plan={plan!}
+			{fest}
+			{players}
+			{assets}
+			amHost={m.isHost}
+			blockedByOtherRoll={m.blocked}
+			{activeRollerID}
+			{onPlansChanged}
+		/>
 	{/if}
 	{#if m.mar}
 		<HostPendingMar
-			plan={plan!} {players} {assets} amHost={m.isHost} blockedByOtherRoll={m.blocked} {activeRollerID}
+			plan={plan!}
+			{players}
+			{assets}
+			amHost={m.isHost}
+			blockedByOtherRoll={m.blocked}
+			{activeRollerID}
 			unchosenHostMars={fest.unchosenHostMars}
 			breakRefusal={refusalOf(fest, 'break_self', plan?.preparer_id ?? null)}
 			{onPlansChanged}
@@ -266,7 +299,8 @@
 		<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
 		{#if hostMakesLeft > 0}
 			<p class="choices-note muted">
-				Ending now forfeits {amHost ? 'your' : "the host's"} {hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
+				Ending now forfeits {amHost ? 'your' : "the host's"}
+				{hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
 			</p>
 		{/if}
 	</div>
@@ -274,7 +308,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	<ResolvingCard {plan} {players}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
@@ -284,8 +317,7 @@
 			{#if isResolving}
 				<p class="ft-prompt">
 					{#if amHost}
-						As host: Introduce the event in the chat. Where is it taking place, and
-						what kind of event is it?
+						As host: Introduce the event in the chat. Where is it taking place, and what kind of event is it?
 					{:else}
 						Make your entrance in chat, socialize, and roll for a Make — but risk a Mar!
 					{/if}
@@ -299,7 +331,10 @@
 				<ChallengeBanner
 					planID={plan.id}
 					challenge={fest.pendingChallenge}
-					{players} {currentPlayerID} {mustAccept} {onPlansChanged}
+					{players}
+					{currentPlayerID}
+					{mustAccept}
+					{onPlansChanged}
 				/>
 			{/if}
 
@@ -309,9 +344,18 @@
 			     of it: data-watching='off' puts the normal colours back (app.css). -->
 			{#if isResolving && iAmGuest && !amHost && !fest.pendingChallenge && myOutcome == null}
 				<SocializingTurn
-					{plan} {fest} {players} {assets} {currentPlayerID} {ctx}
-					{myRollID} {myEffectiveOutcome}
-					{blockedByOtherRoll} {activeRollerID} {hostMarOwedBy} {onPlansChanged}
+					{plan}
+					{fest}
+					{players}
+					{assets}
+					{currentPlayerID}
+					{ctx}
+					{myRollID}
+					{myEffectiveOutcome}
+					{blockedByOtherRoll}
+					{activeRollerID}
+					{hostMarOwedBy}
+					{onPlansChanged}
 				/>
 			{/if}
 
@@ -319,9 +363,7 @@
 
 			{#if centeredNames.length > 0}
 				<div class="choices-section">
-					<p class="choices-header">
-						Peers who may join a retinue
-					</p>
+					<p class="choices-header">Peers who may join a retinue</p>
 					<ul class="choices-note">
 						{#each centeredNames as name, i (i)}
 							<li><AssetName {name} /></li>
@@ -347,7 +389,6 @@
 				</div>
 			{/if}
 		</div>
-
 	</ResolvingCard>
 {/if}
 

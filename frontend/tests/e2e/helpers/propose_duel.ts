@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIResponse, type Browser, type BrowserContext, type Page } from '../fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIResponse,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from '../fixtures';
 import { E2E } from '../baseUrl';
 import { deleteGame } from '../helpers';
 import { playTurnScene } from './turn_scene';
@@ -38,7 +46,7 @@ const games: number[] = [];
 /** Registers an afterEach that closes every context seedDuel opened and deletes its games. */
 export function cleanupDuelsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 		const ids = games.splice(0);
 		if (ids.length === 0) return;
 		const api = await pwRequest.newContext({ baseURL: E2E });
@@ -48,7 +56,7 @@ export function cleanupDuelsAfterEach() {
 }
 
 export async function deleteDuel(g: Duel) {
-	await Promise.all(WHO.map(w => g.ctx[w].close().catch(() => {})));
+	await Promise.all(WHO.map((w) => g.ctx[w].close().catch(() => {})));
 	for (const w of WHO) opened.splice(opened.indexOf(g.ctx[w]), 1);
 	games.splice(games.indexOf(g.gameID), 1);
 	const api = await pwRequest.newContext({ baseURL: E2E });
@@ -128,11 +136,24 @@ export async function openDuel(g: Duel) {
 	if (!res.ok()) expect(await res.text(), 'unexpected resolve failure').toContain('not in pending status');
 }
 
-export interface DuelStateStake { id: number; player_id: number; asset_id: number; is_resolved: boolean; hidden_die: number | null }
+export interface DuelStateStake {
+	id: number;
+	player_id: number;
+	asset_id: number;
+	is_resolved: boolean;
+	hidden_die: number | null;
+}
 export interface DuelStateBout {
-	id: number; declarer_id: number; responder_id: number; declarer_stake_id: number;
-	declaration: string | null; declarer_die: number | null; responder_die: number | null;
-	winner_id: number | null; is_match: boolean; resolved_at: string | null;
+	id: number;
+	declarer_id: number;
+	responder_id: number;
+	declarer_stake_id: number;
+	declaration: string | null;
+	declarer_die: number | null;
+	responder_die: number | null;
+	winner_id: number | null;
+	is_match: boolean;
+	resolved_at: string | null;
 }
 
 export async function duelState(g: Duel, who: Who): Promise<{ stakes: DuelStateStake[]; bouts: DuelStateBout[] }> {
@@ -150,8 +171,8 @@ export function selectStakes(g: Duel, who: Who, assetIDs: number[]): Promise<API
 export async function myDice(g: Duel, who: Who): Promise<{ stakeID: number; die: number }[]> {
 	const { stakes } = await duelState(g, who);
 	return stakes
-		.filter(s => s.player_id === g.ids[who] && !s.is_resolved && s.hidden_die != null)
-		.map(s => ({ stakeID: s.id, die: s.hidden_die as number }));
+		.filter((s) => s.player_id === g.ids[who] && !s.is_resolved && s.hidden_die != null)
+		.map((s) => ({ stakeID: s.id, die: s.hidden_die as number }));
 }
 
 export async function declare(g: Duel, who: Who, stakeID: number, declaration: 'high' | 'low'): Promise<APIResponse> {
@@ -192,7 +213,7 @@ export async function duelLog(g: Duel, who: Who): Promise<string[]> {
 	expect(res.ok(), `posts: ${await res.text()}`).toBeTruthy();
 	const body = await res.json();
 	const posts: { body: string; system_code?: string }[] = body.posts ?? body;
-	return posts.filter(p => p.system_code === 'plan.propose_duel').map(p => plain(p.body));
+	return posts.filter((p) => p.system_code === 'plan.propose_duel').map((p) => plain(p.body));
 }
 
 export async function openTable(g: Duel, who: Who): Promise<Page> {
@@ -243,7 +264,15 @@ export async function duelWithDice(
 		const tied = a.die === b.die;
 		const call = callFor(a.die, b.die, want === 'aliceWins');
 		if (want === 'tie' ? tied : !tied && call != null) {
-			return { ...g, aliceAssets, bobAssets, aliceDie: a.die, bobDie: b.die, aliceStake: a.stakeID, bobStake: b.stakeID };
+			return {
+				...g,
+				aliceAssets,
+				bobAssets,
+				aliceDie: a.die,
+				bobDie: b.die,
+				aliceStake: a.stakeID,
+				bobStake: b.stakeID,
+			};
 		}
 		await deleteDuel(g);
 	}
@@ -253,8 +282,8 @@ export async function duelWithDice(
 async function stakeByAsset(g: Duel, who: Who, assetID: number) {
 	const { stakes } = await duelState(g, who);
 	return stakes
-		.filter(s => s.player_id === g.ids[who] && s.asset_id === assetID && s.hidden_die != null)
-		.map(s => ({ stakeID: s.id, die: s.hidden_die as number }));
+		.filter((s) => s.player_id === g.ids[who] && s.asset_id === assetID && s.hidden_die != null)
+		.map((s) => ({ stakeID: s.id, die: s.hidden_die as number }));
 }
 
 /** The declaration alice should call in bout 1 so that she wins it (or loses it). */
@@ -264,7 +293,10 @@ export function aliceCall(d: DiceDuel, aliceWins: boolean): 'high' | 'low' {
 	return c;
 }
 
-export async function planWithData(g: Duel): Promise<{ plan: { status: string; result: string | null }; resolution_data?: { choice_submitted?: boolean; duel?: { phase?: string } } }> {
+export async function planWithData(g: Duel): Promise<{
+	plan: { status: string; result: string | null };
+	resolution_data?: { choice_submitted?: boolean; duel?: { phase?: string } };
+}> {
 	const res = await g.ctx.alice.request.get(`/api/plans/${g.planID}`);
 	expect(res.ok(), `GET plan: ${await res.text()}`).toBeTruthy();
 	return res.json();
@@ -284,7 +316,7 @@ export async function assetsOf(g: Duel): Promise<{ name: string; owner_id: numbe
 /** Opens the table, recording every WebSocket frame the page receives into `frames`. */
 export async function openTableWithFrames(g: Duel, who: Who, frames: string[]): Promise<Page> {
 	const page = await g.ctx[who].newPage();
-	page.on('websocket', ws => ws.on('framereceived', f => frames.push(String(f.payload))));
+	page.on('websocket', (ws) => ws.on('framereceived', (f) => frames.push(String(f.payload))));
 	await page.goto(`/table/${g.gameID}`);
 	return page;
 }

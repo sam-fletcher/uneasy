@@ -32,15 +32,26 @@ const plan = (over: Partial<Plan> = {}) =>
 	({ id: 9, plan_type: 'seek_answers', preparer_id: 1, preparation_notes: '', ...over }) as Plan;
 
 const frame = (over: Partial<StepFrame> = {}): Map<symbol, () => StepFrame> =>
-	new Map([[STEP_FRAME_KEY, () => ({
-		roll: null, rollOpen: false, heading: null, claimRoll: () => () => {}, ...over,
-	})]]);
+	new Map([
+		[
+			STEP_FRAME_KEY,
+			() => ({
+				roll: null,
+				rollOpen: false,
+				heading: null,
+				claimRoll: () => () => {},
+				...over,
+			}),
+		],
+	]);
 
 const strip = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
 
 describe('FinishedStep', () => {
 	it('is plain text with no button when it has nothing more to say', () => {
-		const { body } = render(FinishedStep, { props: { mark: snippet('<i>m</i>'), children: snippet('alice prepared it') } });
+		const { body } = render(FinishedStep, {
+			props: { mark: snippet('<i>m</i>'), children: snippet('alice prepared it') },
+		});
 		expect(body).toContain('alice prepared it');
 		expect(body).not.toContain('<button');
 		expect(body).not.toContain('aria-expanded');
@@ -66,12 +77,17 @@ describe('FinishedStep', () => {
 		expect(text.find((d) => d.prop === 'text-overflow')?.value).toBe('ellipsis');
 	});
 
-	it('opens a line with a detail to the detail alone, drawing the line\'s words once', () => {
+	it("opens a line with a detail to the detail alone, drawing the line's words once", () => {
 		// A render has not measured a cut, so this is the fitting case: the text is not
 		// repeated above the detail. (A cut line opens in place, so it never repeats it
 		// either: tests/e2e/finished_lines.spec.ts drives that at 375px.)
 		const { body } = render(FinishedStep, {
-			props: { mark: snippet('<i>m</i>'), children: snippet('The roll'), detail: snippet('<p>the dice</p>'), open: true },
+			props: {
+				mark: snippet('<i>m</i>'),
+				children: snippet('The roll'),
+				detail: snippet('<p>the dice</p>'),
+				open: true,
+			},
 		});
 		expect(body.split('The roll').length - 1).toBe(1);
 		expect(body).toContain('the dice');
@@ -80,7 +96,12 @@ describe('FinishedStep', () => {
 
 	it('can start open, showing the detail beneath the line', () => {
 		const { body } = render(FinishedStep, {
-			props: { mark: snippet('<i>m</i>'), children: snippet('The roll'), detail: snippet('<p>the dice</p>'), open: true },
+			props: {
+				mark: snippet('<i>m</i>'),
+				children: snippet('The roll'),
+				detail: snippet('<p>the dice</p>'),
+				open: true,
+			},
 		});
 		expect(body).toContain('aria-expanded="true"');
 		expect(body).toContain('the dice');
@@ -88,7 +109,13 @@ describe('FinishedStep', () => {
 });
 
 describe('StepHeading', () => {
-	const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim();
+	const text = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]*>/g, '')
+			.replace(/\s+/g, ' ')
+			.replace(/ ([.,])/g, '$1')
+			.trim();
 	const alice = { id: 1, display_name: 'alice', token_color: 'lavender', seat_order: 1 } as Player;
 	const bob = { id: 2, display_name: 'bob', token_color: 'peridot', seat_order: 2 } as Player;
 
@@ -109,7 +136,9 @@ describe('StepHeading', () => {
 
 	it('says "also" beside the viewer and "and others" past the cap', () => {
 		const you = aHeading('aid or interfere', { who: [{ player: alice }, { player: bob }], more: true });
-		expect(text(render(StepHeading, { props: { heading: you } }).body)).toBe('Your move · also alice, bob and others. Aid or interfere');
+		expect(text(render(StepHeading, { props: { heading: you } }).body)).toBe(
+			'Your move · also alice, bob and others. Aid or interfere',
+		);
 	});
 
 	it('draws nothing when no one is asked anything', () => {
@@ -134,7 +163,7 @@ describe('DieTile', () => {
 		expect(body).not.toContain('class="die-mark');
 	});
 
-	it('wears the owner\'s colour as its edge and is named in words', () => {
+	it("wears the owner's colour as its edge and is named in words", () => {
 		const body = tile({ color: '#c5aefe', label: "alice's die, aiding" });
 		expect(body).toContain('border-color: #c5aefe');
 		expect(body).toContain('role="img"');
@@ -142,16 +171,19 @@ describe('DieTile', () => {
 	});
 
 	// The bouts screen opts in with `status`: the colour says where the die stands.
-	describe('with a status (the duel\'s bouts)', () => {
-		it.each(['play', 'won', 'lost', 'tied'] as const)('%s is the compact tile, coloured by its state and not its owner', (status) => {
-			const body = tile({ face: 4, status, color: undefined });
-			expect(body).toMatch(/class="die-tile[^"]*\bcompact\b/);
-			expect(body).toContain(`data-status="${status}"`);
-			// No owner colour on the edge: the stylesheet's state colour is the edge.
-			expect(body).not.toContain('border-color');
-		});
+	describe("with a status (the duel's bouts)", () => {
+		it.each(['play', 'won', 'lost', 'tied'] as const)(
+			'%s is the compact tile, coloured by its state and not its owner',
+			(status) => {
+				const body = tile({ face: 4, status, color: undefined });
+				expect(body).toMatch(/class="die-tile[^"]*\bcompact\b/);
+				expect(body).toContain(`data-status="${status}"`);
+				// No owner colour on the edge: the stylesheet's state colour is the edge.
+				expect(body).not.toContain('border-color');
+			},
+		);
 
-		it('takes each state\'s colour from the stylesheet, tokens only', () => {
+		it("takes each state's colour from the stylesheet, tokens only", () => {
 			const source = read('shared/DieTile.svelte');
 			const css = source.slice(source.indexOf('<style>'));
 			expect(css).toMatch(/\.die-tile\.compact\[data-status='won'\]\s*\{[^}]*var\(--color-success\)/);
@@ -186,12 +218,18 @@ describe('DieTile', () => {
 });
 
 describe('ResolvingCard', () => {
-	const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const plain = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 	const card = (props: Record<string, unknown>, context?: Map<symbol, () => StepFrame>) =>
-		strip(render(ResolvingCard, {
-			props: { plan: plan(), players, children: snippet('<p id="body">THE BODY</p>'), ...props },
-			context,
-		}).body);
+		strip(
+			render(ResolvingCard, {
+				props: { plan: plan(), players, children: snippet('<p id="body">THE BODY</p>'), ...props },
+				context,
+			}).body,
+		);
 
 	it('says who prepared the plan, as a finished line, and carries no badge', () => {
 		const html = card({});
@@ -208,12 +246,12 @@ describe('ResolvingCard', () => {
 		expect(html).not.toContain('aria-expanded');
 	});
 
-	it('quotes the preparer\'s note as a second finished line', () => {
+	it("quotes the preparer's note as a second finished line", () => {
 		const html = card({ plan: plan({ preparation_notes: 'Who holds the holdfast?' }) });
 		expect(plain(html)).toContain('alice: “Who holds the holdfast?”');
 	});
 
-	it('keeps the notes\' line breaks only on an opened line: the shut line carries no pre-wrap, and the rule is keyed on the open line', () => {
+	it("keeps the notes' line breaks only on an opened line: the shut line carries no pre-wrap, and the rule is keyed on the open line", () => {
 		const notes = 'First line.\nSecond line.\n\nThird.';
 		const html = card({ plan: plan({ preparation_notes: notes }) });
 		// Shut (a server render never opens a line): the notes are wrapped in their own marker
@@ -222,7 +260,13 @@ describe('ResolvingCard', () => {
 		expect(html).not.toContain('pre-wrap');
 		// The only pre-wrap in the card is the rule for an opened line, and nothing else keeps it.
 		const rules = declarations(styleOf(read('ResolvingCard.svelte'))).filter((d) => d.prop === 'white-space');
-		expect(rules).toEqual([{ selector: ':global(.done-step:has(.prep-notes) .done-line.expanded .done-text)', prop: 'white-space', value: 'pre-wrap' }]);
+		expect(rules).toEqual([
+			{
+				selector: ':global(.done-step:has(.prep-notes) .done-line.expanded .done-text)',
+				prop: 'white-space',
+				value: 'pre-wrap',
+			},
+		]);
 	});
 
 	it('draws a long note as one plain line too: whether it opens is measured on the device, not guessed from its length', () => {
@@ -267,11 +311,14 @@ describe('ResolvingCard', () => {
 		expect(at('The next step')).toBeLessThan(at('THE BODY'));
 	});
 
-	it('puts the panel\'s body in a column of groups, after the frame\'s own lines', () => {
-		const html = card({ plan: plan({ preparation_notes: 'A note.' }) }, frame({
-			roll: snippet('<section id="roll">THE ROLL</section>'),
-			heading: aHeading('the next step'),
-		}));
+	it("puts the panel's body in a column of groups, after the frame's own lines", () => {
+		const html = card(
+			{ plan: plan({ preparation_notes: 'A note.' }) },
+			frame({
+				roll: snippet('<section id="roll">THE ROLL</section>'),
+				heading: aHeading('the next step'),
+			}),
+		);
 		// The body, and only the body, is inside .step-groups: the finished lines, the
 		// roll and the heading keep the frame's own gap.
 		const open = html.indexOf('class="step-groups"');
@@ -283,11 +330,14 @@ describe('ResolvingCard', () => {
 	});
 
 	it('leaves the heading to the roll while the roll is open, so there is only one', () => {
-		const html = card({}, frame({
-			roll: snippet('<section>THE ROLL</section>'),
-			rollOpen: true,
-			heading: aHeading('aid or interfere'),
-		}));
+		const html = card(
+			{},
+			frame({
+				roll: snippet('<section>THE ROLL</section>'),
+				rollOpen: true,
+				heading: aHeading('aid or interfere'),
+			}),
+		);
 		expect(html).toContain('THE ROLL');
 		expect(html).not.toContain('Aid or interfere');
 	});
@@ -305,8 +355,15 @@ describe('planPanel.css: no boxes, no fades', () => {
 	const decls = declarations(css);
 
 	it('the plan itself has no border, fill or shadow: it is steps, and nobody presses a plan as a whole', () => {
-		for (const sel of ['.plan-panel', '.plan-panel.resolving', '.done-steps', '.plan-form', '.prep-section', '.choices-section']) {
-			const own = decls.filter(d => d.selector === sel).map(d => d.prop);
+		for (const sel of [
+			'.plan-panel',
+			'.plan-panel.resolving',
+			'.done-steps',
+			'.plan-form',
+			'.prep-section',
+			'.choices-section',
+		]) {
+			const own = decls.filter((d) => d.selector === sel).map((d) => d.prop);
 			for (const prop of ['border', 'background', 'box-shadow', 'padding']) {
 				expect(own, `${sel} sets ${prop}`).not.toContain(prop);
 			}
@@ -314,8 +371,8 @@ describe('planPanel.css: no boxes, no fades', () => {
 	});
 
 	it('nothing fades: a fade takes text under the contrast floor', () => {
-		const fades = decls.filter(d => d.prop === 'opacity' && d.value !== '1');
-		expect(fades.map(d => `${d.selector}: ${d.value}`)).toEqual([]);
+		const fades = decls.filter((d) => d.prop === 'opacity' && d.value !== '1');
+		expect(fades.map((d) => `${d.selector}: ${d.value}`)).toEqual([]);
 	});
 
 	it('the gold wash and the violet chip are gone', () => {

@@ -67,7 +67,7 @@ sw.addEventListener('push', (event) => {
 				data: { url: payload.url },
 			};
 			await sw.registration.showNotification(payload.title, options);
-		})()
+		})(),
 	);
 });
 
@@ -86,6 +86,6 @@ sw.addEventListener('notificationclick', (event) => {
 				return;
 			}
 			await sw.clients.openWindow(target);
-		})()
+		})(),
 	);
 });

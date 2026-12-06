@@ -12,7 +12,11 @@
 
 	/* `theirs`: a watcher's copy of the focus player's terms. The chips draw the
 	   grey look for someone else's pick, never the gold one. */
-	let { duelType = $bindable<'arms' | 'wits'>('arms'), place = $bindable(''), theirs = false }: {
+	let {
+		duelType = $bindable<'arms' | 'wits'>('arms'),
+		place = $bindable(''),
+		theirs = false,
+	}: {
 		duelType?: 'arms' | 'wits';
 		place?: string;
 		theirs?: boolean;
@@ -27,6 +31,11 @@
 </FormField>
 <label class="form-label">
 	Location
-	<textarea rows={2} bind:value={place} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-		placeholder="Where will the duel take place?" required></textarea>
+	<textarea
+		rows={2}
+		bind:value={place}
+		class="form-textarea"
+		maxlength={TEXT_LIMITS.NARRATIVE}
+		placeholder="Where will the duel take place?"
+		required></textarea>
 </label>

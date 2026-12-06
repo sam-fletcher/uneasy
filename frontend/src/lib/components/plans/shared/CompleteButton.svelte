@@ -11,7 +11,13 @@
 	import { completePlan, type Plan } from '#lib/api/index.js';
 	import type { PlanContext } from '../types';
 
-	let { ctx, plan, label = 'Complete plan', disabled = false, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		label = 'Complete plan',
+		disabled = false,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		label?: string;
@@ -25,13 +31,16 @@
 	let busy = $state(false);
 	async function onComplete() {
 		if (busy) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			await completePlan(plan.id);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not complete plan.';
-		} finally { busy = false; }
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 

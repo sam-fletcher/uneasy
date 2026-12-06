@@ -60,14 +60,16 @@
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
 	}
 
-	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, onClose, onSubmitted }: Props =
-		$props();
+	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, onClose, onSubmitted }: Props = $props();
 
 	// The parent only mounts this while a claim is open, so being mounted *is*
 	// the open state. Back cancels the claim — the same thing the × and the
 	// backdrop already do in one tap, and far better than the alternative it
 	// replaces, which was leaving the table mid-claim.
-	dismissOnBack(() => true, () => onClose());
+	dismissOnBack(
+		() => true,
+		() => onClose(),
+	);
 
 	const isTitles = $derived(sheet.type === 'titles');
 	const isLawsRumors = $derived(sheet.type === 'laws_rumors');
@@ -83,7 +85,7 @@
 	};
 
 	function isCardTaken(suit: string, value: string): boolean {
-		return cards.some(c => c.card_suit === suit && c.card_value === value);
+		return cards.some((c) => c.card_suit === suit && c.card_value === value);
 	}
 
 	/** A card you already hold. Still a take step (nothing to author), but the
@@ -92,9 +94,7 @@
 	 *  offer to take it from yourself. Card pairs repeat across tiles, so this
 	 *  comes up routinely once you've claimed a tile or two. */
 	function isCardMine(suit: string, value: string): boolean {
-		return cards.some(
-			c => c.card_suit === suit && c.card_value === value && c.player_id === currentPlayerID
-		);
+		return cards.some((c) => c.card_suit === suit && c.card_value === value && c.player_id === currentPlayerID);
 	}
 
 	function cardStepKey(suit: string, value: string): string {
@@ -109,8 +109,8 @@
 	 *  "Still need: …") and the markup that draws the name in colour both read it. */
 	function takeHolder(slot: { suit: string; value: string; isTake: boolean }): Player | null {
 		if (!slot.isTake || isCardMine(slot.suit, slot.value)) return null;
-		const holder = cards.find(c => c.card_suit === slot.suit && c.card_value === slot.value);
-		return holder ? (players.find(p => p.id === holder.player_id) ?? null) : null;
+		const holder = cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value);
+		return holder ? (players.find((p) => p.id === holder.player_id) ?? null) : null;
 	}
 
 	// Editable form state. Initialized empty and seeded by the effect below
@@ -141,7 +141,7 @@
 		assetMarginalia = '';
 		marginaliaText = '';
 		lawOrRumorText = '';
-		cardSlots = choice.cards.map(c => ({
+		cardSlots = choice.cards.map((c) => ({
 			suit: c.suit,
 			value: c.value,
 			isTake: isCardTaken(c.suit, c.value),
@@ -200,10 +200,10 @@
 
 	const marginaliaStep = $derived(
 		isTitles
-			? { title: 'Your main character\'s title', text: marginaliaText }
+			? { title: "Your main character's title", text: marginaliaText }
 			: isLawsRumors
 				? { title: `A new ${isLaw ? 'law' : 'rumor'}`, text: lawOrRumorText }
-				: null
+				: null,
 	);
 
 	// A card step is titled by the asset TYPE it makes ("Your new holding") and
@@ -225,7 +225,7 @@
 			assetText,
 			assetMarginalia,
 			marginalia: marginaliaStep,
-			cards: cardSlots.map(slot => {
+			cards: cardSlots.map((slot) => {
 				const type = assetTypeLabel(slot.suit);
 				// Mine first: it's a subset of isTake, and you can't take from
 				// yourself (takeHolder is null for it). A holder not on the roster
@@ -242,10 +242,10 @@
 					text: slot.text,
 				};
 			}),
-		})
+		}),
 	);
 
-	const doneCount = $derived(steps.filter(s => s.complete).length);
+	const doneCount = $derived(steps.filter((s) => s.complete).length);
 	const ready = $derived(steps.length > 0 && doneCount === steps.length);
 
 	// A stale "Still need…" note would mislead once the player keeps editing,
@@ -265,12 +265,8 @@
 	 *  step below it, wrapping back to earlier incomplete ones; null when
 	 *  everything else is done (Next becomes Done and just collapses). */
 	function nextIncompleteAfter(key: string) {
-		const idx = steps.findIndex(x => x.key === key);
-		return (
-			steps.slice(idx + 1).find(x => !x.complete) ??
-			steps.find(x => !x.complete && x.key !== key) ??
-			null
-		);
+		const idx = steps.findIndex((x) => x.key === key);
+		return steps.slice(idx + 1).find((x) => !x.complete) ?? steps.find((x) => !x.complete && x.key !== key) ?? null;
 	}
 
 	async function submit() {
@@ -279,8 +275,8 @@
 		error = '';
 		try {
 			const card_assets = cardSlots
-				.filter(s => !s.isTake)
-				.map(s => ({
+				.filter((s) => !s.isTake)
+				.map((s) => ({
 					suit: s.suit,
 					value: s.value,
 					text: s.text.trim(),
@@ -305,7 +301,7 @@
 	function onClaimClick() {
 		if (submitting) return;
 		if (!ready) {
-			const missing = steps.filter(s => !s.complete).map(s => s.title);
+			const missing = steps.filter((s) => !s.complete).map((s) => s.title);
 			claimBlockedReason = `Still need: ${missing.join(', ')}.`;
 			return;
 		}
@@ -330,7 +326,7 @@
 		<div class="step-ledger">
 			{#each steps as step, idx (step.key)}
 				{#if step.isTake}
-					{@const slot = cardSlots.find(s => cardStepKey(s.suit, s.value) === step.key)}
+					{@const slot = cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key)}
 					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
 					{@const holder = slot ? takeHolder(slot) : null}
 					<!-- A take is a finished step from the start (ruled 2026-12-01), so it wears
@@ -346,7 +342,11 @@
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
 						     string, so the two can't disagree. -->
-						<span class="step-title">{#if slot}<span class="step-glyph"><AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} /></span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} /></span>
+						<span class="step-title">
+							{#if slot}<span class="step-glyph">
+									<AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} />
+								</span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} />
+						</span>
 						<span class="step-summary">
 							—
 							{#if preview && preview.ownerID === currentPlayerID}
@@ -372,9 +372,7 @@
 				{:else}
 					{@const isOpen = openStepKey === step.key}
 					{@const cardSlot =
-						step.kind === 'card'
-							? cardSlots.find(s => cardStepKey(s.suit, s.value) === step.key)
-							: null}
+						step.kind === 'card' ? cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key) : null}
 					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
 						<button
 							type="button"
@@ -387,7 +385,13 @@
 							{#if cardSlot}
 								<span class="track-code">{trackCode(cardSlot.suit)}</span>
 							{/if}
-							<span class="step-title">{#if step.kind === 'asset'}<span class="step-glyph"><AssetTypeIcon type={choiceAssetType} size={16} /></span>{:else if cardSlot}<span class="step-glyph"><AssetTypeIcon type={assetTypeFor(cardSlot.suit)} size={16} /></span>{/if}{step.title}</span>
+							<span class="step-title">
+								{#if step.kind === 'asset'}<span class="step-glyph">
+										<AssetTypeIcon type={choiceAssetType} size={16} />
+									</span>{:else if cardSlot}<span class="step-glyph">
+										<AssetTypeIcon type={assetTypeFor(cardSlot.suit)} size={16} />
+									</span>{/if}{step.title}
+							</span>
 							{#if !isOpen && step.complete}
 								<span class="step-summary">{step.summary}</span>
 							{/if}
@@ -412,8 +416,7 @@
 											rows="1"
 											bind:value={marginaliaText}
 											placeholder={choice.name}
-											maxlength={TEXT_LIMITS.MARGINALIA}
-										></textarea>
+											maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
 										<span class="hint">Adds 1 marginalia to your main character.</span>
 									</label>
 								{:else if step.kind === 'marginalia' && isLawsRumors}
@@ -422,9 +425,10 @@
 											rows="2"
 											bind:value={lawOrRumorText}
 											placeholder={isLaw ? 'Describe the law' : 'Describe the rumor'}
-											maxlength={TEXT_LIMITS.LONG_TEXT}
-										></textarea>
-										<span class="hint">Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.</span>
+											maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
+										<span class="hint">
+											Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.
+										</span>
 									</label>
 								{:else if step.kind === 'card' && cardSlot}
 									<SuggestionPicker
@@ -487,7 +491,12 @@
 		gap: var(--space-2);
 		padding: var(--space-4) var(--space-4) 0;
 	}
-	h3 { color: var(--color-text-gold); margin: 0; font-size: var(--text-heading); font-weight: 400; }
+	h3 {
+		color: var(--color-text-gold);
+		margin: 0;
+		font-size: var(--text-heading);
+		font-weight: 400;
+	}
 
 	.choice-desc {
 		margin: 0;
@@ -499,7 +508,10 @@
 	/* The steps are a list of disclosure rows (tapRow.css): a hairline between
 	   them, no box and no fill, and the line under an open step moves under its
 	   form. */
-	.step-ledger { display: flex; flex-direction: column; }
+	.step-ledger {
+		display: flex;
+		flex-direction: column;
+	}
 
 	.step.take {
 		border-bottom: 1px solid var(--color-border);
@@ -511,7 +523,10 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 	}
-	.step.take .step-title { color: var(--color-text); font-weight: 600; }
+	.step.take .step-title {
+		color: var(--color-text);
+		font-weight: 600;
+	}
 
 	.step-header {
 		width: 100%;
@@ -521,7 +536,9 @@
 		color: var(--color-text);
 		font-size: var(--text-body);
 	}
-	.step.done:not(.open) .step-header { color: var(--color-text-secondary); }
+	.step.done:not(.open) .step-header {
+		color: var(--color-text-secondary);
+	}
 	/* The step's number, or a tick once it is done. A square, not a circle: a
 	   filled circle is a status dot and nothing else, and this answers "which
 	   one". */
@@ -538,12 +555,27 @@
 		color: var(--color-text-gold);
 		font-size: var(--text-label);
 	}
-	.step.done .step-marker { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); } /* copy-keeps: ink */
-	.step-title { color: var(--color-text-gold); flex-shrink: 0; }
+	.step.done .step-marker {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-bg);
+	} /* copy-keeps: ink */
+	.step-title {
+		color: var(--color-text-gold);
+		flex-shrink: 0;
+	}
 	/* The type's glyph in front of a step's title, in the title's own colour. */
-	.step-glyph { display: inline-flex; vertical-align: middle; margin-right: var(--space-1); }
-	.step-glyph :global(.type-icon) { color: inherit; }
-	.step.done:not(.open) .step-title { color: var(--color-text); }
+	.step-glyph {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-right: var(--space-1);
+	}
+	.step-glyph :global(.type-icon) {
+		color: inherit;
+	}
+	.step.done:not(.open) .step-title {
+		color: var(--color-text);
+	}
 	.step-summary {
 		flex: 1;
 		min-width: 0;
@@ -553,9 +585,14 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 	}
-	.step.take .step-summary { white-space: normal; }
+	.step.take .step-summary {
+		white-space: normal;
+	}
 	/* Pushed to the far end whether or not a summary sits before it. */
-	.step-mark { display: inline-flex; margin-left: auto; }
+	.step-mark {
+		display: inline-flex;
+		margin-left: auto;
+	}
 
 	.step-next {
 		display: flex;
@@ -563,21 +600,38 @@
 		margin-top: var(--space-3);
 	}
 
-	.field { display: flex; flex-direction: column; gap: var(--space-1); }
-	.hint { font-size: var(--text-label); color: var(--color-text-secondary); }
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.hint {
+		font-size: var(--text-label);
+		color: var(--color-text-secondary);
+	}
 
 	textarea {
-		background: var(--color-surface); color: var(--color-text);
-		border: 1px solid var(--color-border-control); border-radius: var(--radius-control);
-		padding: var(--space-2); font-size: var(--text-body);
+		background: var(--color-surface);
+		color: var(--color-text);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-control);
+		padding: var(--space-2);
+		font-size: var(--text-body);
 		font-family: inherit;
 	}
 
-	.footer-buttons { display: flex; gap: var(--space-3); justify-content: flex-end; }
+	.footer-buttons {
+		display: flex;
+		gap: var(--space-3);
+		justify-content: flex-end;
+	}
 
 	/* Disabled-but-tappable (style guide): the Claim button stays clickable
 	   past the point where `ready` is false so a tap can explain which steps
 	   remain, rather than silently swallowing the tap — mirrors ShakeUpView's
 	   cost-floor reduce button and PlanPanel's ineligible-card treatment. */
-	.action-btn.claim-blocked { cursor: not-allowed; opacity: 0.4; }
+	.action-btn.claim-blocked {
+		cursor: not-allowed;
+		opacity: 0.4;
+	}
 </style>

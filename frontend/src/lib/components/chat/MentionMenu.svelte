@@ -54,11 +54,15 @@
 				aria-disabled={o.disabled ? 'true' : undefined}
 				style:--option-color={o.disabled ? undefined : playerColorByID(o.ownerID, players)}
 				onmousedown={(e) => e.preventDefault()}
-				onclick={() => { if (!o.disabled) onPick(o); }}
+				onclick={() => {
+					if (!o.disabled) onPick(o);
+				}}
 			>
 				{#if owner}<PlayerShape player={owner} />{/if}
 				<span class="mention-text">
-					<span class="mention-name">{#if o.kind === 'peer'}<AssetName name={o.name} />{:else}{o.name}{/if}</span>
+					<span class="mention-name">
+						{#if o.kind === 'peer'}<AssetName name={o.name} />{:else}{o.name}{/if}
+					</span>
 					{#if o.disabled}<span class="mention-note">unclaimed: nobody speaks for them</span>{/if}
 				</span>
 			</li>
@@ -122,9 +126,13 @@
 		color: var(--option-color, var(--color-text-faint));
 		cursor: pointer;
 	}
-	.mention-option.active { background: var(--color-surface-2); }
+	.mention-option.active {
+		background: var(--color-surface-2);
+	}
 	@media (hover: hover) {
-		.mention-option:not(.disabled):hover { background: var(--color-surface-2); }
+		.mention-option:not(.disabled):hover {
+			background: var(--color-surface-2);
+		}
 	}
 	/* Greyed out: faint throughout, name and shape (an unavailable control's rule),
 	   and not a thing to press. */
@@ -132,14 +140,18 @@
 		cursor: default;
 		color: var(--color-text-faint);
 	}
-	.mention-option.disabled :global(.player-shape path) { fill: currentColor; }
+	.mention-option.disabled :global(.player-shape path) {
+		fill: currentColor;
+	}
 
 	.mention-text {
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
 	}
-	.mention-name { overflow-wrap: anywhere; }
+	.mention-name {
+		overflow-wrap: anywhere;
+	}
 	.mention-note {
 		font-size: var(--text-label);
 		color: var(--color-text-faint);

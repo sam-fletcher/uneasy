@@ -15,50 +15,47 @@ import { E2E } from './baseUrl';
 const track = cleanupGameAfterEach();
 
 test('facilitator starts prologue; non-facilitator sees the phase change live', async ({ browser }) => {
-  const aliceCtx = await browser.newContext({ baseURL: E2E });
-  const bobCtx = await browser.newContext({ baseURL: E2E });
-  await aliceCtx.request.post('/api/dev/login?username=alice');
-  await bobCtx.request.post('/api/dev/login?username=bob');
+	const aliceCtx = await browser.newContext({ baseURL: E2E });
+	const bobCtx = await browser.newContext({ baseURL: E2E });
+	await aliceCtx.request.post('/api/dev/login?username=alice');
+	await bobCtx.request.post('/api/dev/login?username=bob');
 
-  // Alice creates and is therefore the facilitator. Bob joins by code.
-  const { game } = await (await aliceCtx.request.post('/api/tables')).json();
-  track(game.id);
-  await bobCtx.request.post('/api/tables/join', {
-    data: { join_code: game.join_code },
-  });
+	// Alice creates and is therefore the facilitator. Bob joins by code.
+	const { game } = await (await aliceCtx.request.post('/api/tables')).json();
+	track(game.id);
+	await bobCtx.request.post('/api/tables/join', {
+		data: { join_code: game.join_code },
+	});
 
-  const alicePage = await aliceCtx.newPage();
-  const bobPage = await bobCtx.newPage();
-  await Promise.all([
-    alicePage.goto(`/table/${game.id}`),
-    bobPage.goto(`/table/${game.id}`),
-  ]);
+	const alicePage = await aliceCtx.newPage();
+	const bobPage = await bobCtx.newPage();
+	await Promise.all([alicePage.goto(`/table/${game.id}`), bobPage.goto(`/table/${game.id}`)]);
 
-  // Sanity: both clients render the lobby. The title bar says so.
-  await expect(tableTitle(alicePage)).toHaveText('Lobby');
-  await expect(tableTitle(bobPage)).toHaveText('Lobby');
+	// Sanity: both clients render the lobby. The title bar says so.
+	await expect(tableTitle(alicePage)).toHaveText('Lobby');
+	await expect(tableTitle(bobPage)).toHaveText('Lobby');
 
-  // Only the facilitator may start the prologue. The button is rendered
-  // exclusively in alice's tree.
-  const startButton = alicePage.getByRole('button', { name: 'Start Prologue' });
-  await expect(startButton).toBeVisible();
-  await expect(bobPage.getByRole('button', { name: 'Start Prologue' })).toHaveCount(0);
+	// Only the facilitator may start the prologue. The button is rendered
+	// exclusively in alice's tree.
+	const startButton = alicePage.getByRole('button', { name: 'Start Prologue' });
+	await expect(startButton).toBeVisible();
+	await expect(bobPage.getByRole('button', { name: 'Start Prologue' })).toHaveCount(0);
 
-  await startButton.click();
+	await startButton.click();
 
-  // Phase transition: both pages flip to Prologue. Bob's transition is
-  // driven purely by the `phase.changed` WebSocket event (no user input,
-  // no navigation).
-  await expect(tableTitle(alicePage)).toHaveText(/^Prologue/);
-  await expect(tableTitle(bobPage)).toHaveText(/^Prologue/);
+	// Phase transition: both pages flip to Prologue. Bob's transition is
+	// driven purely by the `phase.changed` WebSocket event (no user input,
+	// no navigation).
+	await expect(tableTitle(alicePage)).toHaveText(/^Prologue/);
+	await expect(tableTitle(bobPage)).toHaveText(/^Prologue/);
 
-  // Lobby-only affordances should be gone: Invite and the code line only
-  // render while phase === 'lobby'.
-  for (const page of [alicePage, bobPage]) {
-    await expect(page.getByRole('button', { name: 'Invite friends' })).toHaveCount(0);
-    await expect(page.locator('.invite-code')).toHaveCount(0);
-  }
+	// Lobby-only affordances should be gone: Invite and the code line only
+	// render while phase === 'lobby'.
+	for (const page of [alicePage, bobPage]) {
+		await expect(page.getByRole('button', { name: 'Invite friends' })).toHaveCount(0);
+		await expect(page.locator('.invite-code')).toHaveCount(0);
+	}
 
-  await aliceCtx.close();
-  await bobCtx.close();
+	await aliceCtx.close();
+	await bobCtx.close();
 });

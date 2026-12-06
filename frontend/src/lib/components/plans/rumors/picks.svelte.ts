@@ -16,8 +16,11 @@ export type TakeStep = 'options' | 'assets';
 export class RumorPicks {
 	/** How many times each option is picked (repeatable; the total is the dice result). */
 	counts = $state<Record<string, number>>({
-		break_target: 0, leverage_target: 0, take_asset: 0,
-		hide_source: 0, reveal_source: 0,
+		break_target: 0,
+		leverage_target: 0,
+		take_asset: 0,
+		hide_source: 0,
+		reveal_source: 0,
 	});
 	/** Two-step apply: a take-asset pick first asks for the specific assets to take. */
 	takeStep = $state<TakeStep>('options');

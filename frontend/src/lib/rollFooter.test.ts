@@ -6,8 +6,11 @@ import type { Asset, BankedDie, DiceRoll, RollParticipant } from '#lib/api/index
 // Who watches a copy of a plan roll, and what the roll's list says of a player with nothing to add
 // (DECISIONS, Screen anatomy, "Done, but you can still change it"; RULINGS, Dice rolls).
 
-const ACTOR = 1, OTTO = 2, PIA = 3, QUIN = 4;
-const players = [ACTOR, OTTO, PIA, QUIN].map(id => ({ id, display_name: `p${id}` })) as never;
+const ACTOR = 1,
+	OTTO = 2,
+	PIA = 3,
+	QUIN = 4;
+const players = [ACTOR, OTTO, PIA, QUIN].map((id) => ({ id, display_name: `p${id}` })) as never;
 const roll = (over: Partial<DiceRoll> = {}) =>
 	({ id: 9, is_shake_up: false, stage: 'leverage', actor_id: ACTOR, ...over }) as DiceRoll;
 const part = (player_id: number, is_ready: boolean, intent: RollParticipant['intent'] = null) =>
@@ -20,17 +23,23 @@ const banked = (used_at: string | null = null) => ({ id: 1, player_id: QUIN, use
  *  who-line's first waitee, as in the app). */
 const headingFor = (viewer: number, acting: number[]) =>
 	stepHeading(
-		{ waitees: acting.map(playerID => ({ kind: 'player' as const, playerID })), stepLabel: 'aid or interfere' } as never,
-		viewer, players,
+		{
+			waitees: acting.map((playerID) => ({ kind: 'player' as const, playerID })),
+			stepLabel: 'aid or interfere',
+		} as never,
+		viewer,
+		players,
 	);
 
 describe('canAddDice', () => {
 	it('is true with an unleveraged asset, false when all are leveraged or destroyed', () => {
 		expect(canAddDice(QUIN, [asset(1, QUIN)], null)).toBe(true);
-		expect(canAddDice(QUIN, [asset(1, QUIN, { is_leveraged: true }), asset(2, QUIN, { is_destroyed: true })], null)).toBe(false);
+		expect(
+			canAddDice(QUIN, [asset(1, QUIN, { is_leveraged: true }), asset(2, QUIN, { is_destroyed: true })], null),
+		).toBe(false);
 		expect(canAddDice(QUIN, [asset(1, PIA)], null)).toBe(false);
 	});
-	it('counts an unspent banked die only when the caller holds it (the viewer\'s own)', () => {
+	it("counts an unspent banked die only when the caller holds it (the viewer's own)", () => {
 		expect(canAddDice(QUIN, [], [banked()])).toBe(true);
 		expect(canAddDice(QUIN, [], [banked('2026-12-04')])).toBe(false);
 		expect(canAddDice(QUIN, [], null)).toBe(false);
@@ -40,9 +49,14 @@ describe('canAddDice', () => {
 describe('rollCopyOf: whose screen a plan roll draws as a copy', () => {
 	const spent = [asset(1, QUIN, { is_leveraged: true })]; // quin has nothing left
 	const args = (over: Partial<Parameters<typeof rollCopyOf>[0]> = {}) => ({
-		roll: roll(), rowKind: 'await_dice_roll', heading: headingFor(QUIN, [OTTO, PIA]),
+		roll: roll(),
+		rowKind: 'await_dice_roll',
+		heading: headingFor(QUIN, [OTTO, PIA]),
 		participants: [part(ACTOR, true), part(OTTO, false), part(PIA, false), part(QUIN, true, 'interfere')],
-		viewerID: QUIN, assets: spent, bankedDice: [], ...over,
+		viewerID: QUIN,
+		assets: spent,
+		bankedDice: [],
+		...over,
 	});
 
 	it('is the first waitee, for a participant readied with no dice left', () => {
@@ -58,7 +72,15 @@ describe('rollCopyOf: whose screen a plan roll draws as a copy', () => {
 	});
 
 	it('has no exemption for the actor: the roller readied with nothing left watches a copy too', () => {
-		expect(rollCopyOf(args({ viewerID: ACTOR, heading: headingFor(ACTOR, [OTTO]), assets: [asset(2, ACTOR, { is_leveraged: true })] }))).toBe(OTTO);
+		expect(
+			rollCopyOf(
+				args({
+					viewerID: ACTOR,
+					heading: headingFor(ACTOR, [OTTO]),
+					assets: [asset(2, ACTOR, { is_leveraged: true })],
+				}),
+			),
+		).toBe(OTTO);
 	});
 
 	it('is null for a player readied WITH dice left: they keep their own screen, and the green button', () => {
@@ -66,17 +88,23 @@ describe('rollCopyOf: whose screen a plan roll draws as a copy', () => {
 	});
 
 	it('is null for a player not readied, however empty their hand: the roll still waits on them', () => {
-		expect(rollCopyOf(args({
-			viewerID: OTTO, heading: headingFor(OTTO, [OTTO]),
-			participants: [part(ACTOR, true), part(OTTO, false), part(QUIN, true)], assets: [],
-		}))).toBeNull();
+		expect(
+			rollCopyOf(
+				args({
+					viewerID: OTTO,
+					heading: headingFor(OTTO, [OTTO]),
+					participants: [part(ACTOR, true), part(OTTO, false), part(QUIN, true)],
+					assets: [],
+				}),
+			),
+		).toBeNull();
 	});
 
 	it('is null for a bystander who is no participant', () => {
 		expect(rollCopyOf(args({ viewerID: 9, heading: headingFor(9, [OTTO]) }))).toBeNull();
 	});
 
-	it('counts the viewer\'s own banked die as dice left', () => {
+	it("counts the viewer's own banked die as dice left", () => {
 		expect(rollCopyOf(args({ bankedDice: [banked()] }))).toBeNull();
 	});
 
@@ -121,7 +149,9 @@ describe('rollRosterStatus', () => {
 describe('aidCommitWouldUnready', () => {
 	const room = (...ps: RollParticipant[]) => ps;
 	it('is true for a readied interferer who could still commit', () => {
-		expect(aidCommitWouldUnready(room(part(ACTOR, false), part(OTTO, true, 'interfere')), ACTOR, [asset(1, OTTO)])).toBe(true);
+		expect(
+			aidCommitWouldUnready(room(part(ACTOR, false), part(OTTO, true, 'interfere')), ACTOR, [asset(1, OTTO)]),
+		).toBe(true);
 	});
 	it('is false for one who has nothing left, who has not readied, or who aids', () => {
 		const spent = [asset(1, OTTO, { is_leveraged: true })];

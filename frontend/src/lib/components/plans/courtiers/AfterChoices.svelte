@@ -13,7 +13,12 @@
 	import MessyBreak from './MessyBreak.svelte';
 	import Riposte from './Riposte.svelte';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;
@@ -24,10 +29,8 @@
 
 {#if scene.messyRequired && !scene.messyDone}
 	<MessyBreak {ctx} {plan} {scene} />
-
 {:else if scene.ripostePending}
 	<Riposte {ctx} {plan} {scene} bind:error />
-
 {:else}
 	<p class="ft-prompt muted">Resolving…</p>
 {/if}

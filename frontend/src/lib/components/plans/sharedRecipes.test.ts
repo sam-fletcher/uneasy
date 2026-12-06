@@ -39,8 +39,7 @@ function markupOf(file: string): string {
 		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
 }
 const read = (relPath: string) => readFileSync(join(COMPONENTS, relPath), 'utf8');
-const has = (selector: string, name: string) =>
-	new RegExp(`(^|[^\\w-])\\.${name}(?![\\w-])`).test(selector);
+const has = (selector: string, name: string) => new RegExp(`(^|[^\\w-])\\.${name}(?![\\w-])`).test(selector);
 
 /** Class names that used to be written out in a panel and now come from a shared piece. */
 const SHARED_ONLY: Record<string, string[]> = {
@@ -64,23 +63,23 @@ const GONE: Record<string, string> = {
 
 describe('one definition each', () => {
 	it.each(Object.entries(SHARED_ONLY))('.%s is declared only in its shared sheet', (name, owners) => {
-		const declaredIn = FILES.filter((f) =>
-			declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
+		const declaredIn = FILES.filter((f) => declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
 		expect(declaredIn).toEqual(owners);
 	});
 	// `has` needs a class name that starts after a non-word character; .chp-list follows .plan-notes.
-	it('.chp-list (the plan notes\' list) is declared only in the shared sheet', () => {
+	it(".chp-list (the plan notes' list) is declared only in the shared sheet", () => {
 		const declaredIn = FILES.filter((f) =>
-			declarations(cssOf(f)).some((d) => /\.chp-list(?![\w-])/.test(d.selector))).map(rel);
+			declarations(cssOf(f)).some((d) => /\.chp-list(?![\w-])/.test(d.selector)),
+		).map(rel);
 		expect(declaredIn).toEqual(['lib/components/plans/planPanel.css']);
 	});
 
 	it.each(Object.entries(GONE))('.%s is gone: use %s', (name) => {
-		const declaredIn = FILES.filter((f) =>
-			declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
+		const declaredIn = FILES.filter((f) => declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
 		expect(declaredIn, `a rule for .${name}`).toEqual([]);
-		const usedIn = FILES.filter((f) => f.endsWith('.svelte') &&
-			new RegExp(`class(?::|=)[^>]*(^|[^\\w-])${name}(?![\\w-])`).test(markupOf(f))).map(rel);
+		const usedIn = FILES.filter(
+			(f) => f.endsWith('.svelte') && new RegExp(`class(?::|=)[^>]*(^|[^\\w-])${name}(?![\\w-])`).test(markupOf(f)),
+		).map(rel);
 		expect(usedIn, `markup using .${name}`).toEqual([]);
 	});
 });
@@ -104,24 +103,36 @@ describe('the Complete press', () => {
 
 describe('the group gap', () => {
 	const decls = declarations(read('plans/planPanel.css'));
-	const gap = (selector: string) => decls.find((d) =>
-		d.prop === 'gap' && d.selector.split(',').map((x) => x.trim()).includes(selector))?.value;
+	const gap = (selector: string) =>
+		decls.find(
+			(d) =>
+				d.prop === 'gap' &&
+				d.selector
+					.split(',')
+					.map((x) => x.trim())
+					.includes(selector),
+		)?.value;
 
 	it('between groups (24px) is bigger than between the lines of a group (12px)', () => {
 		expect(gap('.step-groups')).toBe('var(--space-5)');
 		expect(gap('.choices-section')).toBe('var(--space-3)');
 	});
 
-	it('is the frame\'s: the card puts the panel\'s body in it, and the panels that nest groups use it', () => {
+	it("is the frame's: the card puts the panel's body in it, and the panels that nest groups use it", () => {
 		expect(markupOf(join(COMPONENTS, 'plans/ResolvingCard.svelte'))).toMatch(
-			/<div class="step-groups">\s*\{#key [^}]+\}\s*\{@render children\(\)\}\s*\{\/key\}\s*<\/div>/);
-		for (const f of ['plans/HostFestivityPanel.svelte', 'plans/duel/SetupPhase.svelte', 'plans/demand/TargetPlanDemandOverlay.svelte']) {
+			/<div class="step-groups">\s*\{#key [^}]+\}\s*\{@render children\(\)\}\s*\{\/key\}\s*<\/div>/,
+		);
+		for (const f of [
+			'plans/HostFestivityPanel.svelte',
+			'plans/duel/SetupPhase.svelte',
+			'plans/demand/TargetPlanDemandOverlay.svelte',
+		]) {
 			expect(markupOf(join(COMPONENTS, f)), f).toContain('class="step-groups"');
 		}
 	});
 });
 
-describe('the step\'s button row', () => {
+describe("the step's button row", () => {
 	const rows: [string, number][] = [
 		['plans/duel/SetupPhase.svelte', 1],
 		['plans/duel/RollPhase.svelte', 1],
@@ -136,8 +147,10 @@ describe('the step\'s button row', () => {
 		expect(uses).toHaveLength(count);
 	});
 
-	it('only the demand overlay\'s two forms stack: their labels are sentences', () => {
-		const stacking = rows.filter(([f]) => /class="step-actions stacking"/.test(markupOf(join(COMPONENTS, f)))).map(([f]) => f);
+	it("only the demand overlay's two forms stack: their labels are sentences", () => {
+		const stacking = rows
+			.filter(([f]) => /class="step-actions stacking"/.test(markupOf(join(COMPONENTS, f))))
+			.map(([f]) => f);
 		expect(stacking).toEqual(['plans/demand/RetargetForm.svelte', 'plans/demand/LeverageForm.svelte']);
 	});
 });

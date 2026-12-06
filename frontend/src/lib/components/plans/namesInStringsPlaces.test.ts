@@ -27,11 +27,16 @@ import type { PlanContext } from './types';
 // player's colour; `.asset-name`, italic), with the words around it unchanged. The shapes
 // themselves are in namesInStrings.test.ts; this is the callers.
 
-const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
-const words = (html: string) => clean(html).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+// Whitespace collapses to one space, as the browser draws it: Prettier wraps a long line of markup text
+// wherever it likes, so a pattern must not depend on where.
+const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
+const words = (html: string) =>
+	clean(html)
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 /** A name drawn by <PlayerName>, then the text that must follow it directly. */
-const named = (name: string, after = '') =>
-	new RegExp(`<span class="player-name"[^>]*>${name}</span>${after}`);
+const named = (name: string, after = '') => new RegExp(`<span class="player-name"[^>]*>${name}</span>${after}`);
 
 const player = (id: number, name: string) => ({ id, display_name: name, token_color: null, seat_order: id }) as Player;
 const ravi = player(1, 'ravi');
@@ -39,19 +44,47 @@ const sol = player(2, 'sol');
 const mei = player(3, 'mei');
 const players = [ravi, sol, mei];
 
-const asset = (id: number, owner: number, name: string, over: Partial<Asset> = {}): Asset => ({
-	id, game_id: 1, owner_id: owner, creator_id: owner, asset_type: 'peer', name,
-	is_main_character: false, is_leveraged: false, is_destroyed: false, created_at: '', destroyed_at: null,
-	linked_card_suit: null, linked_card_value: null, marginalia: [], secret_count: 0, ...over,
-}) as Asset;
+const asset = (id: number, owner: number, name: string, over: Partial<Asset> = {}): Asset =>
+	({
+		id,
+		game_id: 1,
+		owner_id: owner,
+		creator_id: owner,
+		asset_type: 'peer',
+		name,
+		is_main_character: false,
+		is_leveraged: false,
+		is_destroyed: false,
+		created_at: '',
+		destroyed_at: null,
+		linked_card_suit: null,
+		linked_card_value: null,
+		marginalia: [],
+		secret_count: 0,
+		...over,
+	}) as Asset;
 
 function ctxFor(plan: object, currentPlayerID: number, extra: Partial<PlanContext> = {}): PlanContext {
 	return {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [],
-		players: players as never, rankings: [], currentPlayerID, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [],
+		players: players as never,
+		rankings: [],
+		currentPlayerID,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 		...extra,
 	} as PlanContext;
 }
@@ -91,16 +124,18 @@ const noteSnippet = createRawSnippet(() => ({
 	render: () => '<span>Owned by <span class="player-name" style="--player-name-color: #8AD00B;">sol</span></span>',
 }));
 
-describe('a card that can\'t be picked is faint throughout, its owner line included', () => {
+describe("a card that can't be picked is faint throughout, its owner line included", () => {
 	it('a disabled card carries .disabled, and the owner line inside it holds a name that follows it', () => {
-		const out = clean(render(AssetCardSelectable, {
-			props: { asset: asset(7, 2, 'Dame Orr'), ownerColor: '#8AD00B', ownerNote: noteSnippet, disabled: true },
-		}).body);
+		const out = clean(
+			render(AssetCardSelectable, {
+				props: { asset: asset(7, 2, 'Dame Orr'), ownerColor: '#8AD00B', ownerNote: noteSnippet, disabled: true },
+			}).body,
+		);
 		// The name sits inside .owner-label inside .card.disabled: the selector inlineText.css fades.
 		expect(out).toMatch(/<div class="card[^"]*\bdisabled\b[\s\S]*owner-label[^>]*>[\s\S]*player-name/);
 	});
 
-	it('and inlineText.css turns that name to the card\'s faint colour', async () => {
+	it("and inlineText.css turns that name to the card's faint colour", async () => {
 		const { readFileSync } = await import('node:fs');
 		const { join } = await import('node:path');
 		const css = readFileSync(join(__dirname, '..', 'shared', 'inlineText.css'), 'utf8');
@@ -110,16 +145,22 @@ describe('a card that can\'t be picked is faint throughout, its owner line inclu
 	});
 });
 
-describe('a name inside a control takes the control\'s colour: the name is inside it', () => {
-	it('an option card\'s title holds the name inside the card\'s own button', () => {
-		const title = createRawSnippet(() => ({ render: () => '<span>Defer — counter <span class="player-name">sol</span></span>' }));
+describe("a name inside a control takes the control's colour: the name is inside it", () => {
+	it("an option card's title holds the name inside the card's own button", () => {
+		const title = createRawSnippet(() => ({
+			render: () => '<span>Defer — counter <span class="player-name">sol</span></span>',
+		}));
 		const out = clean(render(OptionCard, { props: { title } }).body);
 		expect(out).toMatch(/<button[^>]*class="option-card"[\s\S]*option-title[\s\S]*player-name[\s\S]*<\/button>/);
 	});
 
-	it('the war band is one button, and the war\'s name sits inside it', () => {
+	it("the war band is one button, and the war's name sits inside it", () => {
 		const plan = {
-			id: 9, plan_type: 'make_war', preparer_id: 1, status: 'resolved', row_number: 4,
+			id: 9,
+			plan_type: 'make_war',
+			preparer_id: 1,
+			status: 'resolved',
+			row_number: 4,
 			resolution_data: JSON.stringify({ make_war: { enemy_player_ids: [2] } }),
 		} as never;
 		const out = clean(render(WarBand, { props: { plan, players, onOpen: () => {} } }).body);
@@ -138,7 +179,7 @@ describe('Make Introductions: the broken arrival hint names the preparer', () =>
 	});
 });
 
-describe('Re-Aim: a Make Demands plan card names the plan\'s preparer', () => {
+describe("Re-Aim: a Make Demands plan card names the plan's preparer", () => {
 	it('draws "<preparer>\'s Seek Answers" with the preparer in colour, and keeps the note under it', () => {
 		const plan = { id: 3, plan_type: 'seek_answers', preparer_id: 2, preparation_notes: 'Why?' } as never;
 		const out = render(ReAimPlanCard, { props: { plan, players, picked: false, onPick: () => {} } }).body;
@@ -150,46 +191,91 @@ describe('Re-Aim: a Make Demands plan card names the plan\'s preparer', () => {
 describe('Propose Decree: the addendum note names who enacts the law', () => {
 	it('tells the signatory the preparer enacts it next, the preparer in colour', () => {
 		const plan = {
-			id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: 1, preparation_notes: 'No armies.',
-			resolution_data: JSON.stringify({ propose_decree: {
-				signatory_id: 2, signatory_player_ids: [1, 2], debate_started: true, law_text: 'No armies.', outcome: 'make',
-			} }),
+			id: 9,
+			plan_type: 'propose_decree',
+			status: 'resolving',
+			preparer_id: 1,
+			preparation_notes: 'No armies.',
+			resolution_data: JSON.stringify({
+				propose_decree: {
+					signatory_id: 2,
+					signatory_player_ids: [1, 2],
+					debate_started: true,
+					law_text: 'No armies.',
+					outcome: 'make',
+				},
+			}),
 		};
-		const body = panel(ProposeDecreePanel, plan, ctxFor(plan, 2, {
-			rollOutcome: 'make', activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
-		}));
-		expect(clean(body)).toMatch(new RegExp('role="note">This places the addendum\\. ' + named('ravi', ' enacts the law next\\.').source));
+		const body = panel(
+			ProposeDecreePanel,
+			plan,
+			ctxFor(plan, 2, {
+				rollOutcome: 'make',
+				activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
+			}),
+		);
+		expect(clean(body)).toMatch(
+			new RegExp('role="note">This places the addendum\\. ' + named('ravi', ' enacts the law next\\.').source),
+		);
 	});
 });
 
 describe('Exchange Courtiers: what accepting does names who receives which peer', () => {
 	const plan = {
-		id: 9, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: SEAT.preparer,
-		target_player_id: SEAT.other, target_asset_id: 31, preparation_notes: 'x',
+		id: 9,
+		plan_type: 'exchange_courtiers',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		target_player_id: SEAT.other,
+		target_asset_id: 31,
+		preparation_notes: 'x',
 		resolution_data: JSON.stringify({ exchange_courtiers: { fair_trade_asset_id: 32 } }),
 	};
 	const assets = [asset(31, SEAT.other, 'Lord Vane'), asset(32, SEAT.preparer, 'Dame Orr')];
-	const draw = (seat: Seat) => clean(panel(ExchangeCourtiersPanel, plan, ctxFor(plan, seat, {
-		players: PLAYERS as never, plans: [plan, ...withDemand(9)] as never, assets: assets as never,
-	})));
+	const draw = (seat: Seat) =>
+		clean(
+			panel(
+				ExchangeCourtiersPanel,
+				plan,
+				ctxFor(plan, seat, {
+					players: PLAYERS as never,
+					plans: [plan, ...withDemand(9)] as never,
+					assets: assets as never,
+				}),
+			),
+		);
 	// "Lord Vane goes to <keeper> and Dame Orr goes to <target>, and …": mel keeps the assets, kit is the target.
-	const CLAUSE = /<em class="asset-name">Lord Vane<\/em> goes to <span class="player-name"[^>]*>mel<\/span> and <em class="asset-name">Dame Orr<\/em> goes to <span class="player-name"[^>]*>kit<\/span>, and Exchange Courtiers/;
+	const CLAUSE =
+		/<em class="asset-name">Lord Vane<\/em> goes to <span class="player-name"[^>]*>mel<\/span> and <em class="asset-name">Dame Orr<\/em> goes to <span class="player-name"[^>]*>kit<\/span>, and Exchange Courtiers/;
 
-	it('the note under the preparer\'s Accept button names the keep-assets winner and the target, and both peers', () => {
+	it("the note under the preparer's Accept button names the keep-assets winner and the target, and both peers", () => {
 		const note = draw(SEAT.preparer).match(/<p class="ends-note[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
 		expect(note).toMatch(CLAUSE);
 	});
 });
 
-describe('Seek Answers: the mar penalty\'s empty picker names whose resources are meant', () => {
+describe("Seek Answers: the mar penalty's empty picker names whose resources are meant", () => {
 	it('tells a watcher "None of <preparer>\'s resources can be broken", the preparer in colour', () => {
 		const plan = {
-			id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: 1, preparation_notes: 'x',
-			resolution_data: JSON.stringify({ seek_answers: { pre_roll_done: true, mar_self_flaws_required: 2 }, make_mar_choices: [], choice_submitted: true }),
+			id: 9,
+			plan_type: 'seek_answers',
+			status: 'resolving',
+			preparer_id: 1,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify({
+				seek_answers: { pre_roll_done: true, mar_self_flaws_required: 2 },
+				make_mar_choices: [],
+				choice_submitted: true,
+			}),
 		};
-		const body = panel(SeekAnswersPanel, plan, ctxFor(plan, 2, {
-			rollOutcome: 'mar', activeRoll: { id: 4, plan_id: 9, status: 'resolved', difficulty: 3, result: 1 } as never,
-		}));
+		const body = panel(
+			SeekAnswersPanel,
+			plan,
+			ctxFor(plan, 2, {
+				rollOutcome: 'mar',
+				activeRoll: { id: 4, plan_id: 9, status: 'resolved', difficulty: 3, result: 1 } as never,
+			}),
+		);
 		expect(clean(body)).toMatch(new RegExp('None of ' + named('ravi', "'s resources can be broken").source));
 	});
 });
@@ -197,21 +283,34 @@ describe('Seek Answers: the mar penalty\'s empty picker names whose resources ar
 describe('Spread Propaganda: whoHas and the interferer tally name their players', () => {
 	it('a watcher\'s empty peer picker reads "<preparer> has no peers to give", the preparer in colour', () => {
 		const plan = {
-			id: 9, plan_type: 'spread_propaganda', status: 'resolving', preparer_id: 1, preparation_notes: 'x',
+			id: 9,
+			plan_type: 'spread_propaganda',
+			status: 'resolving',
+			preparer_id: 1,
+			preparation_notes: 'x',
 			resolution_data: JSON.stringify({
 				spread_propaganda: { pre_roll_done: true },
-				make_mar_choices: [{ option: 'give_peer', player_id: 1 }], choice_submitted: true,
+				make_mar_choices: [{ option: 'give_peer', player_id: 1 }],
+				choice_submitted: true,
 			}),
 		};
-		const body = panel(SpreadPropagandaPanel, plan, ctxFor(plan, 2, {
-			rollOutcome: 'mar', activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
-		}));
+		const body = panel(
+			SpreadPropagandaPanel,
+			plan,
+			ctxFor(plan, 2, {
+				rollOutcome: 'mar',
+				activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
+			}),
+		);
 		expect(clean(body)).toMatch(named('ravi', ' has no peers to give'));
 	});
 
 	it('the interferer tally, built with playerSlot, comes out as coloured names', () => {
 		const line = interferenceLine(
-			[{ playerID: 2, dice: 2, esteemRank: 1 }, { playerID: 3, dice: 1, esteemRank: 2 }],
+			[
+				{ playerID: 2, dice: 2, esteemRank: 1 },
+				{ playerID: 3, dice: 1, esteemRank: 2 },
+			],
 			playerSlot,
 		);
 		const out = render(SlotText, { props: { text: line, players } }).body;
@@ -221,10 +320,17 @@ describe('Spread Propaganda: whoHas and the interferer tally name their players'
 	});
 });
 
-describe('Spoils of war: the claim\'s label names the surrendered player', () => {
+describe("Spoils of war: the claim's label names the surrendered player", () => {
 	it('draws "<player> surrendered. Pick one of their assets to take" with the player in colour', () => {
 		const out = render(SurrenderClaims, {
-			props: { claims: [{ id: 1, surrendered_id: 2 }] as never, planID: 9, players, assets: [], onChanged: () => {}, setError: () => {} },
+			props: {
+				claims: [{ id: 1, surrendered_id: 2 }] as never,
+				planID: 9,
+				players,
+				assets: [],
+				onChanged: () => {},
+				setError: () => {},
+			},
 		}).body;
 		expect(clean(out)).toMatch(named('sol', ' surrendered\\. Pick one of their assets to take'));
 	});
@@ -233,7 +339,10 @@ describe('Spoils of war: the claim\'s label names the surrendered player', () =>
 describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in colour', () => {
 	function keep(seat: Seat) {
 		const plan = {
-			id: 9, plan_type: 'clandestinely_liaise', status: 'resolving', preparer_id: SEAT.preparer,
+			id: 9,
+			plan_type: 'clandestinely_liaise',
+			status: 'resolving',
+			preparer_id: SEAT.preparer,
 			resolution_data: JSON.stringify({ liaise: { partner_id: SEAT.other, phase: 'secrets_we_keep' } }),
 		} as never;
 		const ctx = ctxFor(plan, seat, { players: PLAYERS as never, plans: [plan, ...withDemand(9)] as never, assets: [] });

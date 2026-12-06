@@ -308,7 +308,9 @@ test('at 375px the notice sits at the very top, on the raised grey, and its 44px
 	expect(docHeight).toBeLessThanOrEqual(900);
 });
 
-test('leaving the table while it is down clears the warning, and it never shows on the profile page', async ({ browser }) => {
+test('leaving the table while it is down clears the warning, and it never shows on the profile page', async ({
+	browser,
+}) => {
 	const { page } = await setUp(browser, 375);
 	await cut(page);
 	await expect(notice(page)).toBeVisible({ timeout: 10_000 });
@@ -344,10 +346,24 @@ test('going from one table to another does not carry the warning or the old conn
 	// belongs to B.
 	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
 	await expect(tableTitle(page)).toHaveText('Row 1');
-	await expect.poll(() => page.evaluate((id) =>
-		window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`)).length, other,
-	)).toBe(1);
-	await expect.poll(() => page.evaluate((id) =>
-		window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`)).length, gameID,
-	)).toBe(0);
+	await expect
+		.poll(() =>
+			page.evaluate(
+				(id) =>
+					window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`))
+						.length,
+				other,
+			),
+		)
+		.toBe(1);
+	await expect
+		.poll(() =>
+			page.evaluate(
+				(id) =>
+					window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`))
+						.length,
+				gameID,
+			),
+		)
+		.toBe(0);
 });

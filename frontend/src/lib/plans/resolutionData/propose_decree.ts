@@ -30,8 +30,6 @@ export interface ProposeDecreeResolutionData {
 	resource_asset_id?: number | null;
 }
 
-export function parseProposeDecreeData(
-	plan: Plan | null | undefined
-): ProposeDecreeResolutionData {
+export function parseProposeDecreeData(plan: Plan | null | undefined): ProposeDecreeResolutionData {
 	return parseResolutionData(plan).propose_decree ?? {};
 }

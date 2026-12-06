@@ -30,13 +30,7 @@
 	const { kind, open = false }: Props = $props();
 </script>
 
-<span
-	class="row-mark"
-	class:caret={kind === 'caret'}
-	class:open
-	data-kind={kind}
-	aria-hidden="true"
->
+<span class="row-mark" class:caret={kind === 'caret'} class:open data-kind={kind} aria-hidden="true">
 	<svg
 		viewBox="0 0 24 24"
 		fill="none"
@@ -51,7 +45,6 @@
 			<path d="M9 5.5l6.5 6.5L9 18.5" />
 		{/if}
 	</svg>
-
 </span>
 
 <style>
@@ -68,11 +61,17 @@
 		height: 100%;
 	}
 	/* A shut caret points down; opening flips it to point up. */
-	.caret { transition: transform 0.15s ease; }
-	.caret.open { transform: rotate(180deg); }
+	.caret {
+		transition: transform 0.15s ease;
+	}
+	.caret.open {
+		transform: rotate(180deg);
+	}
 	/* Reduced motion removes the travel, not the feedback: the caret still
 	   changes direction, it just doesn't turn on the way. */
 	@media (prefers-reduced-motion: reduce) {
-		.caret { transition: none; }
+		.caret {
+			transition: none;
+		}
 	}
 </style>

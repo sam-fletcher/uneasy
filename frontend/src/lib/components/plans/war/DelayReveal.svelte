@@ -9,8 +9,16 @@
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 
 	let {
-		delayRevealID, currentPlayerID, amParticipant, revealParticipants,
-		currentRow, endingMode, slotSpent, players, preparerID, viewerSeats,
+		delayRevealID,
+		currentPlayerID,
+		amParticipant,
+		revealParticipants,
+		currentRow,
+		endingMode,
+		slotSpent,
+		players,
+		preparerID,
+		viewerSeats,
 	}: {
 		delayRevealID: number;
 		currentPlayerID: number | null;
@@ -27,9 +35,7 @@
 </script>
 
 <div class="choices-section">
-	<p class="choices-note">
-		The row delay is the average of each participant's choice, rounded up.
-	</p>
+	<p class="choices-note">The row delay is the average of each participant's choice, rounded up.</p>
 	<!-- Everyone sees the line, participant or not: the faces are chosen rather
 	     than rolled, so overflowing row 13 is a decision the table is making. -->
 	<DelayThresholdNote {currentRow} {endingMode} {slotSpent} {players} {preparerID} />

@@ -4,10 +4,7 @@ import { computeCrowns } from './succession';
 
 let nextMarginaliaID = 1;
 
-function marginalia(
-	title: string | null,
-	opts: { torn?: boolean } = {},
-): Marginalium {
+function marginalia(title: string | null, opts: { torn?: boolean } = {}): Marginalium {
 	return {
 		id: nextMarginaliaID++,
 		asset_id: 1,
@@ -22,10 +19,7 @@ function marginalia(
 
 let nextAssetID = 1;
 
-function asset(
-	marginaliaList: Marginalium[],
-	opts: { destroyed?: boolean } = {},
-): Asset {
+function asset(marginaliaList: Marginalium[], opts: { destroyed?: boolean } = {}): Asset {
 	const id = nextAssetID++;
 	return {
 		id,
@@ -57,10 +51,7 @@ describe('computeCrowns', () => {
 		const mon = marginalia('monarch');
 		const heir = marginalia('true_heir');
 		const claimant = marginalia('claimant');
-		const marks = computeCrowns(
-			[asset([mon]), asset([claimant]), asset([heir])],
-			true,
-		);
+		const marks = computeCrowns([asset([mon]), asset([claimant]), asset([heir])], true);
 		expect(marks.get(mon.id)).toEqual({ role: 'monarch' });
 		// Ordinals follow SUCCESSION_ORDER, not asset/array order.
 		expect(marks.get(heir.id)).toEqual({ role: 'successor', ordinal: 1 });
@@ -78,10 +69,7 @@ describe('computeCrowns', () => {
 	it('excludes a claim whose asset is destroyed even if untorn', () => {
 		const ghost = marginalia('monarch');
 		const heir = marginalia('true_heir');
-		const marks = computeCrowns(
-			[asset([ghost], { destroyed: true }), asset([heir])],
-			true,
-		);
+		const marks = computeCrowns([asset([ghost], { destroyed: true }), asset([heir])], true);
 		expect(marks.has(ghost.id)).toBe(false);
 		expect(marks.get(heir.id)).toEqual({ role: 'monarch' });
 	});

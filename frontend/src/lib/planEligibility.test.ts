@@ -3,7 +3,11 @@ import type { PlanEligibilityResponse } from '#lib/api/index.js';
 import { EligibilityLoader, eligibilityInputsKey } from './planEligibility';
 
 function answer(tag: string): PlanEligibilityResponse {
-	return { player_id: 1, eligible: [], ineligible: [{ plan_type: 'make_war', category: 'power', code: 'attempted', reason: tag }] };
+	return {
+		player_id: 1,
+		eligible: [],
+		ineligible: [{ plan_type: 'make_war', category: 'power', code: 'attempted', reason: tag }],
+	};
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -12,8 +16,12 @@ function setup() {
 	const shown = { data: null as PlanEligibilityResponse | null, error: '' };
 	const loader = new EligibilityLoader(
 		() => new Promise((resolve, reject) => calls.push({ resolve, reject })),
-		(d) => { shown.data = d; },
-		(e) => { shown.error = e; },
+		(d) => {
+			shown.data = d;
+		},
+		(e) => {
+			shown.error = e;
+		},
 	);
 	return { calls, shown, loader };
 }
@@ -38,7 +46,7 @@ describe('the eligibility loader', () => {
 		void loader.load();
 		loader.reset(); // another row
 		expect(shown.data).toBeNull();
-		calls[0].resolve(answer('the last row\'s'));
+		calls[0].resolve(answer("the last row's"));
 		await tick();
 		expect(shown.data).toBeNull();
 	});
@@ -83,7 +91,9 @@ describe('what makes the answers stale within a step', () => {
 		expect(eligibilityInputsKey({ ...base, suppressPrep: true })).not.toBe(eligibilityInputsKey(base));
 	});
 	it('changes when a plan is added, and when the ending is settled', () => {
-		expect(eligibilityInputsKey({ ...base, plans: [...base.plans, { id: 6, status: 'pending' }] })).not.toBe(eligibilityInputsKey(base));
+		expect(eligibilityInputsKey({ ...base, plans: [...base.plans, { id: 6, status: 'pending' }] })).not.toBe(
+			eligibilityInputsKey(base),
+		);
 		expect(eligibilityInputsKey({ ...base, endingMode: 'explosive_finale' })).not.toBe(eligibilityInputsKey(base));
 	});
 	it('is stable when nothing it reads changed', () => {

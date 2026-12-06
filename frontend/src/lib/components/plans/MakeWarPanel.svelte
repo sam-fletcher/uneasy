@@ -26,11 +26,7 @@
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { WAR_EVENTS } from '#lib/ws.js';
-	import {
-		ApiError,
-		getWarState,
-		type WarStateResponse, type WarParticipantInfo,
-	} from '#lib/api/index.js';
+	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
 	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
@@ -106,7 +102,9 @@
 		}
 	}
 
-	useWindowEvents(WAR_EVENTS, () => { void refreshWar(); /* catches its own errors */ });
+	useWindowEvents(WAR_EVENTS, () => {
+		void refreshWar(); /* catches its own errors */
+	});
 
 	// Fetch on mount and whenever the plan, or the war id on it, changes. The id
 	// is part of the key because a plan can be shown a moment before its
@@ -126,23 +124,17 @@
 
 	// ── Derived participant views ────────────────────────────────────────────
 	const myPart = $derived<WarParticipantInfo | null>(
-		war && currentPlayerID != null
-			? war.participants.find(p => p.player_id === currentPlayerID) ?? null
-			: null,
+		war && currentPlayerID != null ? (war.participants.find((p) => p.player_id === currentPlayerID) ?? null) : null,
 	);
 	const amParticipant = $derived(myPart != null);
 	const amSurrendered = $derived(myPart?.surrendered_at_row != null);
-	const amFullParticipant = $derived(
-		myPart != null && !amSurrendered,
-	);
+	const amFullParticipant = $derived(myPart != null && !amSurrendered);
 
 	const proposal = $derived(war?.open_proposal ?? null);
-	const myClaims = $derived(
-		war?.open_claims.filter(c => c.claimant_id === currentPlayerID) ?? [],
-	);
+	const myClaims = $derived(war?.open_claims.filter((c) => c.claimant_id === currentPlayerID) ?? []);
 
 	const revealParticipants = $derived(
-		war?.participants.map(p => ({
+		war?.participants.map((p) => ({
 			player_id: p.player_id,
 			name_id: p.player_id,
 		})) ?? [],
@@ -163,16 +155,19 @@
 	// a surrender claim is still open (see warPanelHidden).
 	const shouldHide = $derived(isWarView && warPanelHidden(plan, war));
 
-	const setActionError = (msg: string) => { actionError = msg; };
+	const setActionError = (msg: string) => {
+		actionError = msg;
+	};
 
 	// In a war's sheet while the play area is settling this war (a cost, a vote or a
 	// claim is holding up the row): those forms stay in the play area, and the sheet
 	// says so. See war/sheetContext.ts.
 	const settledInPlay = useSettledInPlay();
 	const holdsRow = $derived(
-		war != null && (war.status === 'ended'
-			? war.open_claims.length > 0
-			: (war.outstanding_costs.length > 0 && !war.waits_on_older_war) || war.open_proposal != null),
+		war != null &&
+			(war.status === 'ended'
+				? war.open_claims.length > 0
+				: (war.outstanding_costs.length > 0 && !war.waits_on_older_war) || war.open_proposal != null),
 	);
 	const pointToPlay = $derived(settledInPlay() && holdsRow);
 
@@ -182,7 +177,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan && !shouldHide}
 	<div class="plan-panel resolving">
 		<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
@@ -218,9 +212,7 @@
 		     screen — Accept / Reject and the payment form used to sit below it, out
 		     of sight. Sides (review, joining) goes last. -->
 		{#if pointToPlay}
-			<p class="holds-row">
-				This war is holding up the row. Close this sheet to settle it in the play area.
-			</p>
+			<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
 		{/if}
 
 		{#if proposal && !pointToPlay}
@@ -287,8 +279,16 @@
 				<!-- "While you wait", then the join's own step as the game would word it were it waiting on the
 				     viewer (owner, 2026-12-03). "Your move" read as the game waiting on them. -->
 				<StepHeading heading={whileYouWaitHeading(warJoinStepLabel(plan.row_number != null))} />
-				<WarJoin {war} {plan} {players} {assets} currentPlayerID={viewerID} begun={plan.row_number != null}
-					onChanged={refreshWar} setError={setActionError} />
+				<WarJoin
+					{war}
+					{plan}
+					{players}
+					{assets}
+					currentPlayerID={viewerID}
+					begun={plan.row_number != null}
+					onChanged={refreshWar}
+					setError={setActionError}
+				/>
 			</div>
 		{/if}
 	</div>

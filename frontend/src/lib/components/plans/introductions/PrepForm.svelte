@@ -27,8 +27,12 @@
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) { prepError = 'Preparation notes are required.'; return; }
-		prepBusy = true; prepError = '';
+		if (!prepNotes.trim()) {
+			prepError = 'Preparation notes are required.';
+			return;
+		}
+		prepBusy = true;
+		prepError = '';
 		try {
 			await preparePlan(gameID, {
 				plan_type: 'make_introductions',
@@ -40,7 +44,9 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
-		} finally { prepBusy = false; }
+		} finally {
+			prepBusy = false;
+		}
 	}
 
 	$effect(() => {
@@ -51,14 +57,17 @@
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
-		void miPeerCount; void prepNotes;
+		void miPeerCount;
+		void prepNotes;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
 			ctx.emitPrepDraft({ peer_count: miPeerCount, notes: prepNotes });
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -74,8 +83,13 @@
 		<p class="form-hint">Difficulty will be {2 + miPeerCount}.</p>
 		<label class="form-label">
 			Intent
-			<textarea rows={2} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What role will they fill, in court or otherwise?" required></textarea>
+			<textarea
+				rows={2}
+				bind:value={prepNotes}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="What role will they fill, in court or otherwise?"
+				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
@@ -89,5 +103,7 @@
 <style>
 	/* A single digit is a short word, so the count chips are held to the tap
 	   width. The chip is a child component's element, hence :global. */
-	.count-chips :global(.chip) { min-width: var(--size-tap); }
+	.count-chips :global(.chip) {
+		min-width: var(--size-tap);
+	}
 </style>

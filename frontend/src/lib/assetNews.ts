@@ -103,10 +103,7 @@ export function newestID(items: readonly AssetNewsItem[]): number {
 /** The changes still unseen once this device's own openings are counted:
  *  `cardSeen` is the marker each card was opened at here, which a slow reply
  *  from before the opening must not undo. */
-export function unseenNews(
-	news: readonly AssetNewsItem[],
-	cardSeen: ReadonlyMap<number, number>,
-): AssetNewsItem[] {
+export function unseenNews(news: readonly AssetNewsItem[], cardSeen: ReadonlyMap<number, number>): AssetNewsItem[] {
 	if (cardSeen.size === 0) return news as AssetNewsItem[];
 	return news.filter((n) => n.id > (cardSeen.get(n.asset_id) ?? 0));
 }

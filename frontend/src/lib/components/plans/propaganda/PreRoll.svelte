@@ -7,16 +7,19 @@
   top interferer — may decline instead of rolling.
 -->
 <script lang="ts">
-	import {
-		castSpreadPropagandaRoll, declineCounterPropaganda, type Plan,
-	} from '#lib/api/index.js';
+	import { castSpreadPropagandaRoll, declineCounterPropaganda, type Plan } from '#lib/api/index.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { PropagandaScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -30,25 +33,31 @@
 	let preRollBusy = $state(false);
 	async function submitPreRoll(p: Plan, values: Record<string, string>) {
 		if (preRollBusy) return;
-		preRollBusy = true; error = '';
+		preRollBusy = true;
+		error = '';
 		try {
 			const res = await castSpreadPropagandaRoll(p.id, (values.narration ?? '').trim());
 			if (res.roll) ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not open the roll.';
-		} finally { preRollBusy = false; }
+		} finally {
+			preRollBusy = false;
+		}
 	}
 
 	async function declineCounter(p: Plan) {
 		if (preRollBusy) return;
-		preRollBusy = true; error = '';
+		preRollBusy = true;
+		error = '';
 		try {
 			await declineCounterPropaganda(p.id);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline.';
-		} finally { preRollBusy = false; }
+		} finally {
+			preRollBusy = false;
+		}
 	}
 </script>
 
@@ -57,14 +66,16 @@
 	prompt={scene.isCounter
 		? "You interfered, and the plan marred. Summarize the message you want the public to take from your own propaganda and describe how you're spreading it, or decline."
 		: "Summarize the message you want the public to take from your propaganda and describe again how you've been spreading it."}
-	fields={[{
-		key: 'narration',
-		label: 'Your message',
-		placeholder: 'What should the public take from this, and how have you been getting it out?',
-		draft: plan.preparation_notes,
-		rows: 4,
-		max: TEXT_LIMITS.LONG_TEXT,
-	}]}
+	fields={[
+		{
+			key: 'narration',
+			label: 'Your message',
+			placeholder: 'What should the public take from this, and how have you been getting it out?',
+			draft: plan.preparation_notes,
+			rows: 4,
+			max: TEXT_LIMITS.LONG_TEXT,
+		},
+	]}
 	canAct={scene.isPreparer}
 	busy={preRollBusy}
 	onSubmit={(v) => submitPreRoll(plan, v)}
@@ -74,7 +85,9 @@
 	<button class="action-btn secondary" onclick={() => declineCounter(plan)} disabled={preRollBusy}>
 		Decline: spread nothing
 	</button>
-	<EndsNote text={scene.parentStatus === 'resolved'
-		? 'Declining ends this counter-propaganda with no effect. The Spread Propaganda it answers has already ended.'
-		: 'Declining ends this counter-propaganda with no effect.'} />
+	<EndsNote
+		text={scene.parentStatus === 'resolved'
+			? 'Declining ends this counter-propaganda with no effect. The Spread Propaganda it answers has already ended.'
+			: 'Declining ends this counter-propaganda with no effect.'}
+	/>
 {/if}

@@ -34,7 +34,11 @@
 	import { plainSlots } from '#lib/slotText.js';
 	import { playerColor } from '#lib/playerColor.js';
 
-	let { view, players, screenPlayerID = null }: {
+	let {
+		view,
+		players,
+		screenPlayerID = null,
+	}: {
 		view: DifficultyView;
 		players: Player[];
 		/** Whose screen this is (`ctx.currentPlayerID`: the viewer's own, or on a watcher's copy the player it is a copy of). The gap's words say "you" to that player when they are the one outranked. */
@@ -47,7 +51,7 @@
 	const rank = $derived(view.rank);
 	const stop = $derived(rank ? rankStop(rank) : 0);
 	const fromEasy = $derived(rank?.from === 'easy');
-	const rankPlayer = $derived(rank ? players.find(p => p.id === rank.playerID) ?? null : null);
+	const rankPlayer = $derived(rank ? (players.find((p) => p.id === rank.playerID) ?? null) : null);
 	const rankColor = $derived(rankPlayer ? playerColor(rankPlayer) : 'var(--player-unknown)');
 
 	// Something moved the difficulty off the rank's stop (round 20, rows 11-12): at most ONE orange
@@ -63,12 +67,12 @@
 	const lo = $derived(Math.min(view.base < 1 ? view.value : view.base, view.value));
 	const hi = $derived(Math.max(view.base < 1 ? view.value : view.base, view.value));
 	const wordsRight = $derived(lo > MAX_DIFFICULTY / 2);
-	const words = $derived(view.pushes.map(p => pushWords(p, screenPlayerID)).join(', '));
+	const words = $derived(view.pushes.map((p) => pushWords(p, screenPlayerID)).join(', '));
 
 	const summary = $derived(
-		`Difficulty ${view.value}.`
-		+ (rank ? ` ${plainSlots(`{p${rank.playerID}}`, { players })}'s ${rank.category} rank is ${rank.rank}.` : '')
-		+ (pushed ? ` ${plainSlots(words, { players })}.` : ''),
+		`Difficulty ${view.value}.` +
+			(rank ? ` ${plainSlots(`{p${rank.playerID}}`, { players })}'s ${rank.category} rank is ${rank.rank}.` : '') +
+			(pushed ? ` ${plainSlots(words, { players })}.` : ''),
 	);
 </script>
 
@@ -86,7 +90,7 @@
 	data-track={rank?.category}
 	data-rank={rank?.rank}
 	data-rank-player={rank?.playerID ?? undefined}
-	data-pushes={view.pushes.map(p => `${p.cause.kind}:${p.change}`).join(',') || undefined}
+	data-pushes={view.pushes.map((p) => `${p.cause.kind}:${p.change}`).join(',') || undefined}
 	data-mark={pushed ? (tickOnly ? 'tick' : 'bracket') : undefined}
 	data-ring={ringed ? view.base : undefined}
 >
@@ -152,8 +156,12 @@
 		position: relative;
 		margin-right: var(--space-5);
 	}
-	.rank-line { height: 32px; }
-	.diff-row { height: 34px; }
+	.rank-line {
+		height: 32px;
+	}
+	.diff-row {
+		height: 34px;
+	}
 
 	.track {
 		display: block;
@@ -220,6 +228,11 @@
 		color: var(--color-leveraged); /* copy-keeps: status */
 	}
 	/* Left of the bracket's start, or (far right) ending at the bracket's end. */
-	.words { margin-left: var(--words-from, auto); }
-	.words.right { text-align: right; margin-right: var(--words-end, 0); }
+	.words {
+		margin-left: var(--words-from, auto);
+	}
+	.words.right {
+		text-align: right;
+		margin-right: var(--words-end, 0);
+	}
 </style>

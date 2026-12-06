@@ -30,10 +30,12 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 	const alice = await g.ctx.alice.newPage();
 	const carol = await g.ctx.carol.newPage();
 	const drafts: string[] = [];
-	carol.on('websocket', ws => ws.on('framereceived', f => {
-		const s = typeof f.payload === 'string' ? f.payload : f.payload.toString();
-		if (s.includes('"prepare_plan.draft"')) drafts.push(s);
-	}));
+	carol.on('websocket', (ws) =>
+		ws.on('framereceived', (f) => {
+			const s = typeof f.payload === 'string' ? f.payload : f.payload.toString();
+			if (s.includes('"prepare_plan.draft"')) drafts.push(s);
+		}),
+	);
 	await alice.goto(`/table/${g.gameID}`);
 	await carol.goto(`/table/${g.gameID}`);
 
@@ -66,8 +68,14 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 	await alice.waitForTimeout(800);
 
 	// Every draft carol was sent, in every state, is free of the rumor. The flag still flows.
-	expect(drafts.some(f => f.includes('"keep_secret":true')), 'a draft saying the rumor is secret').toBe(true);
-	expect(drafts.some(f => f.includes('"keep_secret":false')), 'a draft saying it is not').toBe(true);
+	expect(
+		drafts.some((f) => f.includes('"keep_secret":true')),
+		'a draft saying the rumor is secret',
+	).toBe(true);
+	expect(
+		drafts.some((f) => f.includes('"keep_secret":false')),
+		'a draft saying it is not',
+	).toBe(true);
 	for (const frame of drafts) {
 		expect(frame).not.toContain('hemlock');
 		expect(frame).not.toContain('cellar');

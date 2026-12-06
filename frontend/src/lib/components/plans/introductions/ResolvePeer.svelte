@@ -19,7 +19,12 @@
 	import type { PlanContext } from '../types';
 	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;
@@ -39,20 +44,20 @@
 	// also moves the selection off a just-used default.
 	let marPicked = $state('other_retinue');
 	const marOutcome = $derived(
-		usedOutcomes.has(marPicked)
-			? (MI_MAR_OPTIONS.find(o => !usedOutcomes.has(o.key))?.key ?? marPicked)
-			: marPicked,
+		usedOutcomes.has(marPicked) ? (MI_MAR_OPTIONS.find((o) => !usedOutcomes.has(o.key))?.key ?? marPicked) : marPicked,
 	);
 	const resolveEndsPlan = $derived(
-		scene.unresolvedDrafts.length === 1 && scene.outcomesAwaitingWriting === 0
-			&& marOutcome !== 'other_retinue' && marOutcome !== 'broken_arrival',
+		scene.unresolvedDrafts.length === 1 &&
+			scene.outcomesAwaitingWriting === 0 &&
+			marOutcome !== 'other_retinue' &&
+			marOutcome !== 'broken_arrival',
 	);
 	// Why the last tapped, already-used chip is unavailable (aria-disabled chips
 	// stay tappable so the reason shows on touch — style guide).
 	let usedNotice = $state('');
 	function pickOutcome(key: string) {
 		if (usedOutcomes.has(key)) {
-			const label = MI_MAR_OPTIONS.find(o => o.key === key)?.label ?? key;
+			const label = MI_MAR_OPTIONS.find((o) => o.key === key)?.label ?? key;
 			usedNotice = `${label} is already taken by another peer — each new peer gets a different outcome.`;
 			return;
 		}
@@ -64,17 +69,21 @@
 	let marJourneyText = $state('');
 	let marBusy = $state(false);
 	const marReady = $derived(
-		((marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') && marTargetPlayer != null)
-		|| marOutcome === 'delayed'
-		|| (marOutcome === 'broken_journey' && !!marText.trim() && !!marJourneyText.trim()),
+		((marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') && marTargetPlayer != null) ||
+			marOutcome === 'delayed' ||
+			(marOutcome === 'broken_journey' && !!marText.trim() && !!marJourneyText.trim()),
 	);
 	async function submitMar(draftID: string) {
 		if (marBusy) return;
-		marBusy = true; error = '';
+		marBusy = true;
+		error = '';
 		try {
 			const params: {
-				draft_id: string; outcome: string;
-				target_player_id?: number; text?: string; journey_text?: string;
+				draft_id: string;
+				outcome: string;
+				target_player_id?: number;
+				text?: string;
+				journey_text?: string;
 			} = { draft_id: draftID, outcome: marOutcome };
 			if (marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') {
 				params.target_player_id = marTargetPlayer ?? undefined;
@@ -84,12 +93,17 @@
 				params.journey_text = marJourneyText.trim();
 			}
 			await introductionsMar(plan.id, params);
-			marPicked = 'other_retinue'; usedNotice = ''; marTargetPlayer = null;
-			marText = ''; marJourneyText = '';
+			marPicked = 'other_retinue';
+			usedNotice = '';
+			marTargetPlayer = null;
+			marText = '';
+			marJourneyText = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not resolve peer.';
-		} finally { marBusy = false; }
+		} finally {
+			marBusy = false;
+		}
 	}
 </script>
 
@@ -105,10 +119,13 @@
 			<!-- Owner ruling 2026-12-03 (Make Introductions): a fate already given is greyed,
 			     with its reason naming the peer who received it. Not struck through: that
 			     means destroyed or cancelled in this app. -->
-			<Chip selected={marOutcome === opt.key}
+			<Chip
+				selected={marOutcome === opt.key}
 				aria-disabled={used ? true : undefined}
 				onclick={() => pickOutcome(opt.key)}
-			>{used && receiver ? `${opt.label} · ${receiver}` : opt.label}</Chip>
+			>
+				{used && receiver ? `${opt.label} · ${receiver}` : opt.label}
+			</Chip>
 		{/each}
 	</div>
 	{#if usedNotice}
@@ -125,8 +142,7 @@
 		<NewcomerMarHint outcome={marOutcome} {players} preparerID={plan.preparer_id} />
 	{:else if marOutcome === 'delayed'}
 		<p class="form-hint">
-			A d6 decides how many rows they spend on the road. Past row 13
-			and they never arrive at all.
+			A d6 decides how many rows they spend on the road. Past row 13 and they never arrive at all.
 		</p>
 	{:else if marOutcome === 'broken_journey'}
 		<!-- The newcomer is a creation, so the shared form draws them with their name fixed
@@ -151,10 +167,8 @@
 			/>
 		</FormField>
 	{/if}
-	<button class="action-btn primary" onclick={() => submitMar(d.id)}
-		disabled={marBusy || !marReady}>
+	<button class="action-btn primary" onclick={() => submitMar(d.id)} disabled={marBusy || !marReady}>
 		{marBusy ? '…' : 'Resolve peer'}
 	</button>
-	<EndsNote show={resolveEndsPlan}
-		text="This is the last newcomer: Make Introductions resolves when you submit." />
+	<EndsNote show={resolveEndsPlan} text="This is the last newcomer: Make Introductions resolves when you submit." />
 </div>

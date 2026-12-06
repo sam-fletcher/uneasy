@@ -14,10 +14,32 @@
 // has a WebSocket that repairs anything stale within a second of connecting.
 
 import type {
-	Game, Player, ToneTopic, Ranking, ProjectedRankings, Asset,
-	Law, Rumor, Treaty, ChatPost, RecordRow, PresenceMember, PlayerActivity,
-	DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
-	Plan, PlanToken, Secret, Scene, ScenePeerView, RowState, MyTable, Account,
+	Game,
+	Player,
+	ToneTopic,
+	Ranking,
+	ProjectedRankings,
+	Asset,
+	Law,
+	Rumor,
+	Treaty,
+	ChatPost,
+	RecordRow,
+	PresenceMember,
+	PlayerActivity,
+	DiceRoll,
+	DiceRollDie,
+	VoteView,
+	RollParticipant,
+	BankedDie,
+	Plan,
+	PlanToken,
+	Secret,
+	Scene,
+	ScenePeerView,
+	RowState,
+	MyTable,
+	Account,
 } from '#lib/api/index.js';
 
 // Beyond this age a snapshot is dropped and the page loads normally. The point
@@ -79,13 +101,19 @@ export interface TableSnapshot {
 	chatInitialReadMarker: number;
 }
 
-interface Entry<T> { at: number; value: T; }
+interface Entry<T> {
+	at: number;
+	value: T;
+}
 
 const tableCache = new Map<string, Entry<TableSnapshot>>();
 // The account rides along with the tables because the profile page renders
 // nothing at all until `me` is set — caching the tables alone still left it
 // waiting a full round trip on getMe before it could paint them.
-export interface ProfileSnapshot { account: Account; tables: MyTable[]; }
+export interface ProfileSnapshot {
+	account: Account;
+	tables: MyTable[];
+}
 
 let profileCache: Entry<ProfileSnapshot> | null = null;
 

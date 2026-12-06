@@ -15,15 +15,17 @@
 	import { safeNext } from '#lib/safeNext.js';
 	import { isJoinPath } from '#lib/joinLink.js';
 	import {
-		passkeysSupported, devicePasskeyAvailable, signUpWithPasskey, logInWithPasskey,
-		passkeyErrorMessage, cancelledByPlayer,
+		passkeysSupported,
+		devicePasskeyAvailable,
+		signUpWithPasskey,
+		logInWithPasskey,
+		passkeyErrorMessage,
+		cancelledByPlayer,
 	} from '#lib/passkey.js';
 
 	type Mode = 'login' | 'signup';
 
-	let mode = $state<Mode>(
-		page.url.searchParams.get('mode') === 'signup' ? 'signup' : 'login'
-	);
+	let mode = $state<Mode>(page.url.searchParams.get('mode') === 'signup' ? 'signup' : 'login');
 	let formReady = $state(false);
 
 	let username = $state('');
@@ -178,8 +180,22 @@
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Buy the book on itch.io (opens in a new tab)"
-		>The Book
-			<svg class="external-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7" /><path d="M8 7h9v9" /></svg>
+		>
+			The Book
+			<svg
+				class="external-icon"
+				viewBox="0 0 24 24"
+				width="14"
+				height="14"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M7 17L17 7" /><path d="M8 7h9v9" />
+			</svg>
 		</a>
 		<a
 			class="top-link"
@@ -187,8 +203,22 @@
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="View source on GitHub (opens in a new tab)"
-		>GitHub
-			<svg class="external-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7" /><path d="M8 7h9v9" /></svg>
+		>
+			GitHub
+			<svg
+				class="external-icon"
+				viewBox="0 0 24 24"
+				width="14"
+				height="14"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M7 17L17 7" /><path d="M8 7h9v9" />
+			</svg>
 		</a>
 		<HelpButton />
 	</div>
@@ -204,7 +234,13 @@
 	</header>
 
 	{#if formReady}
-		<form class="entry" onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
+		<form
+			class="entry"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void submit(); /* catches its own errors */
+			}}
+		>
 			{#if invited}
 				<p class="invited">Sign up or log in to take your seat at the table.</p>
 			{/if}
@@ -217,7 +253,9 @@
 					aria-selected={mode === 'login'}
 					onclick={() => setMode('login')}
 					disabled={loading}
-				>Log in</button>
+				>
+					Log in
+				</button>
 				<button
 					type="button"
 					class="chip"
@@ -226,7 +264,9 @@
 					aria-selected={mode === 'signup'}
 					onclick={() => setMode('signup')}
 					disabled={loading}
-				>Sign up</button>
+				>
+					Sign up
+				</button>
 			</div>
 
 			{#if mode === 'login' && passkeyLogin}
@@ -243,7 +283,14 @@
 			{/if}
 
 			<div class="field">
-				<input id="u" autocomplete="username" placeholder=" " bind:value={username} maxlength={TEXT_LIMITS.USERNAME} disabled={loading} />
+				<input
+					id="u"
+					autocomplete="username"
+					placeholder=" "
+					bind:value={username}
+					maxlength={TEXT_LIMITS.USERNAME}
+					disabled={loading}
+				/>
 				<label for="u">Player name</label>
 				<!-- Sign-up only: on log in the name is already chosen, and a
 				     counter on a remembered credential is just noise. -->
@@ -254,7 +301,14 @@
 
 			{#if !passkeyFirstSignup}
 				<div class="field">
-					<input id="c" type="password" autocomplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder=" " bind:value={password} disabled={loading} />
+					<input
+						id="c"
+						type="password"
+						autocomplete={mode === 'login' ? 'current-password' : 'new-password'}
+						placeholder=" "
+						bind:value={password}
+						disabled={loading}
+					/>
 					<label for="c">Password</label>
 				</div>
 			{/if}
@@ -352,9 +406,16 @@
 		text-decoration: none;
 		border-radius: var(--radius-control);
 	}
-	.top-link:hover { color: var(--color-accent); }
-	.top-link:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.external-icon { flex-shrink: 0; }
+	.top-link:hover {
+		color: var(--color-accent);
+	}
+	.top-link:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
+	.external-icon {
+		flex-shrink: 0;
+	}
 
 	.hero {
 		text-align: center;
@@ -417,7 +478,9 @@
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 	}
-	.toggle button:disabled { cursor: not-allowed; }
+	.toggle button:disabled {
+		cursor: not-allowed;
+	}
 
 	/* Floating-label fields: the label sits inside the input, then shrinks to
 	   the top edge on focus or when filled — saving idle vertical space without
@@ -445,7 +508,11 @@
 		color: var(--color-text-faint);
 		font-size: var(--text-body);
 		pointer-events: none;
-		transition: top 0.15s ease, font-size 0.15s ease, color 0.15s ease, transform 0.15s ease;
+		transition:
+			top 0.15s ease,
+			font-size 0.15s ease,
+			color 0.15s ease,
+			transform 0.15s ease;
 		max-width: calc(100% - var(--space-5));
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -465,10 +532,15 @@
 	   travel here because it is one shorthand; the state it announces is
 	   unaffected. */
 	@media (prefers-reduced-motion: reduce) {
-		.field label { transition: none; }
+		.field label {
+			transition: none;
+		}
 	}
 
-	.entry > .action-btn { margin-top: var(--space-1); align-self: center; }
+	.entry > .action-btn {
+		margin-top: var(--space-1);
+		align-self: center;
+	}
 	/* A passkey button, and its Cancel while it waits, on one centred line. */
 	.passkey-actions {
 		display: flex;
@@ -510,15 +582,23 @@
 		cursor: pointer;
 		border-radius: var(--radius-control);
 	}
-	.switch-link:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.switch-link:disabled { color: var(--color-text-faint); cursor: not-allowed; }
+	.switch-link:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
+	.switch-link:disabled {
+		color: var(--color-text-faint);
+		cursor: not-allowed;
+	}
 
 	.reset-line {
 		text-align: center;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.reset-line a { color: var(--color-accent); }
+	.reset-line a {
+		color: var(--color-accent);
+	}
 
 	.credits {
 		position: absolute;
@@ -534,6 +614,12 @@
 		color: var(--color-accent);
 		text-decoration: none;
 	}
-	.credits a:hover { color: var(--color-accent-hover); }
-	.credits a:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; border-radius: var(--radius-control); }
+	.credits a:hover {
+		color: var(--color-accent-hover);
+	}
+	.credits a:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+		border-radius: var(--radius-control);
+	}
 </style>

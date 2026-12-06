@@ -35,9 +35,7 @@
 	import type { Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
 	import { marksOf } from '#lib/projectedRankings.js';
-	import {
-		afterLabel, afterWarning, shownTab, withBoardIDs, type RankingsTab,
-	} from '#lib/rankingsSheet.js';
+	import { afterLabel, afterWarning, shownTab, withBoardIDs, type RankingsTab } from '#lib/rankingsSheet.js';
 
 	interface Props {
 		players: Player[];
@@ -59,8 +57,14 @@
 	}
 
 	const {
-		players, rankings, projected, currentPlayerID, onOpen,
-		newDot = false, latestUpdate = null, onSeen,
+		players,
+		rankings,
+		projected,
+		currentPlayerID,
+		onOpen,
+		newDot = false,
+		latestUpdate = null,
+		onSeen,
 	}: Props = $props();
 
 	let open = $state(false);
@@ -177,21 +181,39 @@
 		border-radius: var(--radius-control);
 		cursor: pointer;
 	}
-	.podium-button:hover { color: var(--color-text); background: var(--color-surface); }
+	.podium-button:hover {
+		color: var(--color-text);
+		background: var(--color-surface);
+	}
 	/* The dot's ring is the page background, to cut it out of what it lies on; on
 	   hover the button is a surface, so the ring follows or a bg-coloured halo shows. */
-	.podium-button:hover :global(.corner-mark) { box-shadow: 0 0 0 2px var(--color-surface); }
-	.podium-button:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
+	.podium-button:hover :global(.corner-mark) {
+		box-shadow: 0 0 0 2px var(--color-surface);
+	}
+	.podium-button:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
 	/* The house mark at the title bar's icon size, in secondary like Home and Help. */
-	.podium-mark { position: relative; display: inline-flex; width: 20px; height: 20px; }
-	.podium-mark :global(.mark) { width: 100%; height: 100%; }
+	.podium-mark {
+		position: relative;
+		display: inline-flex;
+		width: 20px;
+		height: 20px;
+	}
+	.podium-mark :global(.mark) {
+		width: 100%;
+		height: 100%;
+	}
 
 	.rankings-sheet {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 	}
-	.warning-room { visibility: hidden; }
+	.warning-room {
+		visibility: hidden;
+	}
 	.rankings-tabs {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));

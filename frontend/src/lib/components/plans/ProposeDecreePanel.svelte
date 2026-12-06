@@ -67,7 +67,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = decreeScene(ctx, plan)}
 
@@ -120,20 +119,24 @@
 				<CallRoll {ctx} {plan} {scene} bind:error={resError} />
 			{/if}
 
-		<!-- Passing the decree is automatic (the outcome is whatever the dice say), so
+			<!-- Passing the decree is automatic (the outcome is whatever the dice say), so
 		     there's no gate between the roll and the law-writing sub-flow below: the
 		     server records it as the dice land (pdHandler.AutoApplyChoiceOnRoll). While
 		     they are out the roll is the open step and carries its own heading; the
 		     moment after is too short to say anything about. -->
 
-		<!-- Decree passed: (mar) amendments → addendum (enacts) → complete ──── -->
+			<!-- Decree passed: (mar) amendments → addendum (enacts) → complete ──── -->
 		{:else if scene.outcomeApplied}
 			<div class="complete-section">
 				<!-- The roll's result is a finished line above ("Rolled MAKE"), and the heading
 				     names the step, so neither is said again here. The law is the text the step
 				     is about: centred, live (it reflects each amendment so far). -->
-				<QuotedText text={scene.lawText}
-					then={scene.addendumPlaced && scene.addendum ? { connector: scene.addendumConnector, text: scene.addendum } : null}>
+				<QuotedText
+					text={scene.lawText}
+					then={scene.addendumPlaced && scene.addendum
+						? { connector: scene.addendumConnector, text: scene.addendum }
+						: null}
+				>
 					{#snippet label()}{scene.lawEnacted ? 'The law, enacted' : 'The law'}{/snippet}
 				</QuotedText>
 
@@ -154,6 +157,5 @@
 				{/if}
 			</div>
 		{/if}
-
 	</ResolvingCard>
 {/if}

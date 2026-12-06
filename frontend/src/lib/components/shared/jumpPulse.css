@@ -25,10 +25,16 @@
 }
 
 @keyframes jump-pulse {
-	0%   { background: color-mix(in srgb, var(--color-accent) 45%, transparent); }
-	100% { background: transparent; }
+	0% {
+		background: color-mix(in srgb, var(--color-accent) 45%, transparent);
+	}
+	100% {
+		background: transparent;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.jump-pulse { animation: none; }
+	.jump-pulse {
+		animation: none;
+	}
 }

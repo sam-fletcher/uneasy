@@ -36,9 +36,14 @@ const STEP_FOLDERS: Record<string, string> = {
 };
 const source = (name: string) => {
 	const folder = STEP_FOLDERS[name];
-	const files = [name, ...(folder
-		? readdirSync(join(__dirname, folder)).filter((f) => f.endsWith('.svelte')).map((f) => `${folder}/${f}`)
-		: [])];
+	const files = [
+		name,
+		...(folder
+			? readdirSync(join(__dirname, folder))
+					.filter((f) => f.endsWith('.svelte'))
+					.map((f) => `${folder}/${f}`)
+			: []),
+	];
 	return files.map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n');
 };
 const ownStyle = (s: string) => [...s.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');

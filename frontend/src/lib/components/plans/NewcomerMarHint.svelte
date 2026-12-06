@@ -7,7 +7,11 @@
 	import type { Player } from '#lib/api/index.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
-	let { outcome, players, preparerID }: {
+	let {
+		outcome,
+		players,
+		preparerID,
+	}: {
 		outcome: 'other_retinue' | 'broken_arrival';
 		players: Player[];
 		preparerID: number;
@@ -18,6 +22,7 @@
 	{#if outcome === 'other_retinue'}
 		They write the marginalia, and the newcomer joins them once they have.
 	{:else}
-		They write the marginalia, so the newcomer arrives but isn't who <PlayerName {players} id={preparerID} /> thought they were.
+		They write the marginalia, so the newcomer arrives but isn't who <PlayerName {players} id={preparerID} /> thought they
+		were.
 	{/if}
 </p>

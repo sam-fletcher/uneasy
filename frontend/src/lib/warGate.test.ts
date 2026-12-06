@@ -2,8 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-	activeWarPlans, dedupeWars, keepOpenWar, nameWarInTakeover, PEACE_VOTE_LABEL, peaceVoteLabel,
-	warCanExist, warGateActive, warGatePlans, warPanelHidden,
+	activeWarPlans,
+	dedupeWars,
+	keepOpenWar,
+	nameWarInTakeover,
+	PEACE_VOTE_LABEL,
+	peaceVoteLabel,
+	warCanExist,
+	warGateActive,
+	warGatePlans,
+	warPanelHidden,
 } from './warGate';
 import type { Plan, RowState, WarStateResponse } from '#lib/api/index.js';
 
@@ -46,13 +54,13 @@ describe('warGatePlans', () => {
 	// the plan still resolving (as the plan registry does) shows nothing here.
 	it('routes a RESOLVED plan whose war owes a cost — the original blank play area', () => {
 		const out = warGatePlans(rs('await_battle_cost'), [war(7, { outstanding_costs: owes })], [plan(7)]);
-		expect(out.map(p => p.id)).toEqual([7]);
+		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
 	it('routes a surrender claim, which carries no war_id on the row state', () => {
 		const claims = [{ id: 1, surrendered_id: 1, claimant_id: 2 }];
 		const out = warGatePlans(rs('await_surrender_claim'), [war(7, { open_claims: claims })], [plan(7)]);
-		expect(out.map(p => p.id)).toEqual([7]);
+		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
 	// The nightly e2e failure: GET /wars once listed a war in both its "active" and
@@ -62,7 +70,7 @@ describe('warGatePlans', () => {
 		const claims = [{ id: 1, surrendered_id: 1, claimant_id: 2 }];
 		const wars = [war(7, { open_claims: claims }), war(7, { status: 'ended', open_claims: claims })];
 		const out = warGatePlans(rs('await_surrender_claim'), wars, [plan(7)]);
-		expect(out.map(p => p.id)).toEqual([7]);
+		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
 	// The game waits on one war at a time (RULINGS, Make War): the older war's panel
@@ -70,17 +78,13 @@ describe('warGatePlans', () => {
 	it('surfaces only the war whose turn it is, not a younger war waiting behind it', () => {
 		const wars = [war(7, { outstanding_costs: owes }), war(8, { outstanding_costs: owes, waits_on_older_war: true })];
 		const out = warGatePlans(rs('await_battle_cost'), wars, [plan(7), plan(8)]);
-		expect(out.map(p => p.id)).toEqual([7]);
+		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
 	it('skips a war with nothing outstanding, and an ended war that owes a cost', () => {
-		const wars = [
-			war(7),
-			war(8, { status: 'ended', outstanding_costs: owes }),
-			war(9, { outstanding_costs: owes }),
-		];
+		const wars = [war(7), war(8, { status: 'ended', outstanding_costs: owes }), war(9, { outstanding_costs: owes })];
 		const out = warGatePlans(rs('await_battle_cost'), wars, [plan(7), plan(8), plan(9)]);
-		expect(out.map(p => p.id)).toEqual([9]);
+		expect(out.map((p) => p.id)).toEqual([9]);
 	});
 
 	// A surrender that empties a side ends the war in the same call that opens
@@ -89,12 +93,9 @@ describe('warGatePlans', () => {
 	// and no form to clear it.
 	it('routes an ENDED war that still has an open surrender claim', () => {
 		const claims = [{ id: 1, surrendered_id: 1, claimant_id: 2 }];
-		const wars = [
-			war(7, { status: 'ended', open_claims: claims }),
-			war(8, { status: 'ended' }),
-		];
+		const wars = [war(7, { status: 'ended', open_claims: claims }), war(8, { status: 'ended' })];
 		const out = warGatePlans(rs('await_surrender_claim'), wars, [plan(7), plan(8)]);
-		expect(out.map(p => p.id)).toEqual([7]);
+		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
 	it('returns nothing when no war gate is open', () => {
@@ -115,7 +116,7 @@ describe('warGatePlans', () => {
 describe('activeWarPlans', () => {
 	it('keeps a war that is under way, resolved or still pending', () => {
 		const plans = [plan(7), plan(8, { status: 'pending', row_number: 5 })];
-		expect(activeWarPlans(plans, [war(7), war(8)]).map(p => p.id)).toEqual([7, 8]);
+		expect(activeWarPlans(plans, [war(7), war(8)]).map((p) => p.id)).toEqual([7, 8]);
 	});
 
 	// "Active Wars (1)" over an empty sheet: listWars only returns ACTIVE wars,
@@ -144,12 +145,20 @@ describe('activeWarPlans', () => {
 
 describe('peaceVoteLabel', () => {
 	const proposal = (awaiting: number[]) =>
-		({ id: 1, proposer_id: 1, terms: 'Peace.', status: 'open', votes: [], awaiting }) as unknown as WarStateResponse['open_proposal'];
+		({
+			id: 1,
+			proposer_id: 1,
+			terms: 'Peace.',
+			status: 'open',
+			votes: [],
+			awaiting,
+		}) as unknown as WarStateResponse['open_proposal'];
 	// A war owing a cost: payer 1 pays first. With `awaiting`, a peace proposal is open.
-	const owing = (id: number, payer: number, awaiting?: number[]) => war(id, {
-		outstanding_costs: [{ payer_id: payer, opponent_id: 99 }],
-		open_proposal: awaiting ? proposal(awaiting) : null,
-	});
+	const owing = (id: number, payer: number, awaiting?: number[]) =>
+		war(id, {
+			outstanding_costs: [{ payer_id: payer, opponent_id: 99 }],
+			open_proposal: awaiting ? proposal(awaiting) : null,
+		});
 	const onCost = (warID?: number): RowState => ({ kind: 'await_battle_cost', war_id: warID }) as RowState;
 
 	// A peace vote is the same row state as a payment, so without this the heading
@@ -173,8 +182,8 @@ describe('peaceVoteLabel', () => {
 	// Two wars can owe on one row, but only the older one is the open step, so the
 	// label is read off it alone, whichever order the wars arrive in.
 	it('reads only the war whose turn it is, in whatever order the wars come', () => {
-		const a = owing(7, 1, [2, 3]);                                       // older, at a vote
-		const b = { ...owing(8, 4), waits_on_older_war: true };              // younger, waiting
+		const a = owing(7, 1, [2, 3]); // older, at a vote
+		const b = { ...owing(8, 4), waits_on_older_war: true }; // younger, waiting
 		expect(peaceVoteLabel(onCost(), [a, b])).toBe(PEACE_VOTE_LABEL);
 		expect(peaceVoteLabel(onCost(), [b, a])).toBe(PEACE_VOTE_LABEL);
 		// And the other way about: the older war is at a payment, the younger has a proposal.
@@ -186,7 +195,11 @@ describe('peaceVoteLabel', () => {
 	it('ignores a war that is not blocking the row (nothing owed, or ended)', () => {
 		const idle = war(9, { open_proposal: proposal([2]) } as Partial<WarStateResponse>); // no outstanding costs
 		expect(peaceVoteLabel(onCost(), [owing(7, 1), idle])).toBeNull();
-		const ended = war(9, { status: 'ended', outstanding_costs: owes, open_proposal: proposal([2]) } as Partial<WarStateResponse>);
+		const ended = war(9, {
+			status: 'ended',
+			outstanding_costs: owes,
+			open_proposal: proposal([2]),
+		} as Partial<WarStateResponse>);
 		expect(peaceVoteLabel(onCost(), [owing(7, 1), ended])).toBeNull();
 	});
 });
@@ -207,8 +220,8 @@ describe('keepOpenWar', () => {
 
 	it('does not reopen it when the war comes back: the stored id was cleared', () => {
 		let open: number | null = 7;
-		open = keepOpenWar(open, []);      // the war list failed to load and came back empty
-		open = keepOpenWar(open, [7]);     // the next fetch lists the war again
+		open = keepOpenWar(open, []); // the war list failed to load and came back empty
+		open = keepOpenWar(open, [7]); // the next fetch lists the war again
 		expect(open).toBeNull();
 	});
 });
@@ -301,12 +314,12 @@ describe('MakeWarPanel hide wiring', () => {
 describe('dedupeWars', () => {
 	it('leaves a list with no repeats alone, in order', () => {
 		const wars = [war(8), war(7)];
-		expect(dedupeWars(wars).map(w => w.origin_plan_id)).toEqual([8, 7]);
+		expect(dedupeWars(wars).map((w) => w.origin_plan_id)).toEqual([8, 7]);
 	});
 
 	it('keeps one entry per war, and the later (fresher) one', () => {
 		const out = dedupeWars([war(7, { status: 'active' }), war(8), war(7, { status: 'ended' })]);
-		expect(out.map(w => w.origin_plan_id)).toEqual([7, 8]);
+		expect(out.map((w) => w.origin_plan_id)).toEqual([7, 8]);
 		expect(out[0].status).toBe('ended');
 	});
 });

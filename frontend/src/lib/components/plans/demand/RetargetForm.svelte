@@ -16,7 +16,12 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { OverlayScene } from './overlayScene';
 
-	let { plan, players, assets, scene }: {
+	let {
+		plan,
+		players,
+		assets,
+		scene,
+	}: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
@@ -44,7 +49,7 @@
 
 	const isLiaise = $derived(plan.plan_type === 'clandestinely_liaise');
 	/** Who a liaison can be re-aimed at: anyone but the preparer. */
-	const liaisePartnerChoices = $derived(players.filter(p => p.id !== plan.preparer_id));
+	const liaisePartnerChoices = $derived(players.filter((p) => p.id !== plan.preparer_id));
 	const noPeerToBring = (p: Player) => liaisePeersOf(assets, p.id).length === 0;
 	// Why a liaison can only be kept, when it can: mirrors the server's mdLiaiseReaimAllowed.
 	const NOT_RESOLVING_REASON = 'This liaison can be re-aimed once it is resolving; until then it can only be kept.';
@@ -53,23 +58,19 @@
 		if (!isLiaise) return null;
 		if (plan.status !== 'resolving') return 'not_resolving';
 		const mine = parseLiaiseData(plan).preparer_peer_id;
-		if (mine == null || !liaisePeersOf(assets, plan.preparer_id).some(a => a.id === mine)) {
+		if (mine == null || !liaisePeersOf(assets, plan.preparer_id).some((a) => a.id === mine)) {
 			return 'peer_gone';
 		}
 		return null;
 	});
 	const unavailablePartners = $derived(isLiaise ? liaisePartnerChoices.filter(noPeerToBring) : []);
-	const retargetPeers = $derived(
-		isLiaise && retargetPlayerID != null ? liaisePeersOf(assets, retargetPlayerID) : [],
-	);
+	const retargetPeers = $derived(isLiaise && retargetPlayerID != null ? liaisePeersOf(assets, retargetPlayerID) : []);
 
 	// Filter the asset picker by the currently-chosen target player. If no
 	// player is chosen the asset list is hidden (re-aiming to a null player
 	// means clearing the target entirely).
 	const retargetCandidateAssets = $derived(
-		retargetPlayerID == null
-			? []
-			: assets.filter(a => a.owner_id === retargetPlayerID && !a.is_destroyed),
+		retargetPlayerID == null ? [] : assets.filter((a) => a.owner_id === retargetPlayerID && !a.is_destroyed),
 	);
 
 	function selectRetargetPlayer(p: Player) {
@@ -79,12 +80,11 @@
 			retargetPeerID = null;
 		} else {
 			retargetPlayerID = p.id;
-			retargetPeerID = p.id === parseLiaiseData(plan).partner_id
-				? (parseLiaiseData(plan).partner_peer_id ?? null)
-				: null;
+			retargetPeerID =
+				p.id === parseLiaiseData(plan).partner_id ? (parseLiaiseData(plan).partner_peer_id ?? null) : null;
 			// Clear asset on player change unless it already belongs to them.
 			if (retargetAssetID != null) {
-				const a = assets.find(x => x.id === retargetAssetID);
+				const a = assets.find((x) => x.id === retargetAssetID);
 				if (!a || a.owner_id !== p.id) retargetAssetID = null;
 			}
 		}
@@ -94,16 +94,22 @@
 	// roll is held open until one of them lands (see demandRetarget's doc).
 	async function submitRetarget(keep: boolean) {
 		if (retargetBusy) return;
-		retargetBusy = true; retargetError = '';
+		retargetBusy = true;
+		retargetError = '';
 		try {
-			await demandRetarget(plan.id, keep
-				? { keep: true }
-				: isLiaise
-					? { target_player_id: retargetPlayerID, partner_peer_id: retargetPeerID }
-					: { target_player_id: retargetPlayerID, target_asset_id: retargetAssetID });
+			await demandRetarget(
+				plan.id,
+				keep
+					? { keep: true }
+					: isLiaise
+						? { target_player_id: retargetPlayerID, partner_peer_id: retargetPeerID }
+						: { target_player_id: retargetPlayerID, target_asset_id: retargetAssetID },
+			);
 		} catch (e) {
 			retargetError = e instanceof Error ? e.message : 'Could not settle this plan’s target.';
-		} finally { retargetBusy = false; }
+		} finally {
+			retargetBusy = false;
+		}
 	}
 </script>
 
@@ -111,16 +117,16 @@
 	<p class="choices-header">This plan's target</p>
 	{#if scene.retargetFinalized}
 		<p class="choices-note">
-			You've settled where this plan is aimed{scene.retargetHoldsRoll
-				? ' — the roll is no longer held for you'
-				: ''}. You may still adjust it until {scene.targetRolls
-				? 'the dice land'
-				: 'the plan begins'}.
+			You've settled where this plan is aimed{scene.retargetHoldsRoll ? ' — the roll is no longer held for you' : ''}.
+			You may still adjust it until {scene.targetRolls ? 'the dice land' : 'the plan begins'}.
 		</p>
 	{:else}
 		<p class="choices-note">
-			Keeping the target is as much your call as re-aiming it — but the
-			table needs to hear which{scene.retargetHoldsRoll ? ', so the roll waits on you' : scene.retargetHoldsPlan ? ', so the plan waits on you before its first step' : ' you choose'}.
+			Keeping the target is as much your call as re-aiming it — but the table needs to hear which{scene.retargetHoldsRoll
+				? ', so the roll waits on you'
+				: scene.retargetHoldsPlan
+					? ', so the plan waits on you before its first step'
+					: ' you choose'}.
 		</p>
 	{/if}
 	{#if retargetError}<ErrorText message={retargetError} variant="panel" />{/if}
@@ -171,17 +177,22 @@
 	{/if}
 
 	<div class="step-actions stacking">
-		<button class="action-btn primary" onclick={() => submitRetarget(false)}
-			disabled={retargetBusy || (isLiaise && (liaiseReaimBlocked != null || retargetPlayerID == null || retargetPeerID == null))}>
+		<button
+			class="action-btn primary"
+			onclick={() => submitRetarget(false)}
+			disabled={retargetBusy ||
+				(isLiaise && (liaiseReaimBlocked != null || retargetPlayerID == null || retargetPeerID == null))}
+		>
 			{retargetBusy ? '…' : 'Re-aim this plan'}
 		</button>
-		<button class="action-btn secondary" onclick={() => submitRetarget(true)}
-			disabled={retargetBusy}>
+		<button class="action-btn secondary" onclick={() => submitRetarget(true)} disabled={retargetBusy}>
 			{retargetBusy ? '…' : 'Keep the current target'}
 		</button>
 	</div>
-	<EndsNote show={!scene.retargetFinalized && (scene.retargetHoldsRoll || scene.retargetHoldsPlan)}
+	<EndsNote
+		show={!scene.retargetFinalized && (scene.retargetHoldsRoll || scene.retargetHoldsPlan)}
 		text={scene.retargetHoldsRoll
 			? 'Submitting releases your hold on the roll. You can still adjust the target until the dice land.'
-			: 'Submitting releases your hold: the plan can begin its first step.'} />
+			: 'Submitting releases your hold: the plan can begin its first step.'}
+	/>
 </div>

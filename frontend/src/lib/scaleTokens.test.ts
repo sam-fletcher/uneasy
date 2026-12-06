@@ -25,11 +25,11 @@ const SRC = join(__dirname, '..');
 
 // ── Tokens ────────────────────────────────────────────────────────────────
 
-const TEXT = ['label', 'small', 'body', 'heading', 'title'].map(n => `--text-${n}`);
+const TEXT = ['label', 'small', 'body', 'heading', 'title'].map((n) => `--text-${n}`);
 // The landing page's cover title: the one documented exception to five sizes.
 const TEXT_DISPLAY = '--text-display';
-const SPACE = [1, 2, 3, 4, 5, 6].map(n => `--space-${n}`);
-const RADIUS = ['piece', 'control', 'chip', 'sheet', 'dot'].map(n => `--radius-${n}`);
+const SPACE = [1, 2, 3, 4, 5, 6].map((n) => `--space-${n}`);
+const RADIUS = ['piece', 'control', 'chip', 'sheet', 'dot'].map((n) => `--radius-${n}`);
 type Kind = 'text' | 'space' | 'radius';
 const FAMILY: Record<Kind, string[]> = {
 	text: [...TEXT, TEXT_DISPLAY],
@@ -162,14 +162,15 @@ function expressionEnd(text: string, open: number): number {
 function* styleAttribute(directiveProp: string | undefined, raw: string, line: number): Generator<Decl> {
 	let text = '';
 	const literals: { prop: string | null; value: string }[] = [];
-	for (let i = 0; i < raw.length; ) {
+	for (let i = 0; i < raw.length;) {
 		if (raw[i] !== '{') {
 			text += raw[i++];
 			continue;
 		}
 		const end = expressionEnd(raw, i);
 		const pending = text.slice(text.lastIndexOf(';') + 1).match(/^\s*(--[\w-]+|[a-zA-Z-]+)\s*:/);
-		const prop = directiveProp ?? (pending ? (pending[1].startsWith('--') ? pending[1] : pending[1].toLowerCase()) : null);
+		const prop =
+			directiveProp ?? (pending ? (pending[1].startsWith('--') ? pending[1] : pending[1].toLowerCase()) : null);
 		for (const value of stringLiterals(raw.slice(i + 1, end))) literals.push({ prop, value });
 		text += '__DYN__';
 		i = end + 1;
@@ -198,9 +199,7 @@ function declarationsIn(file: string, text: string): Decl[] {
 		out.push(...declarations(stripCssComments(m[1]), lineAt(bodyStart)));
 	}
 
-	const markup = withoutScripts
-		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, blank)
-		.replace(/<!--[\s\S]*?-->/g, blank);
+	const markup = withoutScripts.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, blank).replace(/<!--[\s\S]*?-->/g, blank);
 	for (const m of markup.matchAll(/\sstyle(?::(--[\w-]+|[a-z-]+)(?:\|important)?)?\s*=\s*/g)) {
 		const open = m.index + m[0].length;
 		const q = markup[open];
@@ -224,7 +223,7 @@ function declarationsIn(file: string, text: string): Decl[] {
 // passes `--chat-strip-height` down, say), but its fallback is judged too.
 function judgeVars(value: string, kind: Kind, why: string[]): string {
 	let out = '';
-	for (let i = 0; i < value.length; ) {
+	for (let i = 0; i < value.length;) {
 		const rest = value.slice(i);
 		const m = rest.match(/^var\(/i);
 		if (!m) {
@@ -247,7 +246,7 @@ function judgeVars(value: string, kind: Kind, why: string[]): string {
 			why.push(
 				[...TEXT, TEXT_DISPLAY, ...SPACE, ...RADIUS].includes(name)
 					? `${name} is not a ${kind === 'space' ? 'gap' : kind === 'text' ? 'text size' : 'radius'} token`
-					: `${name} is not a token (typo? it would silently fall back to the property's default)`
+					: `${name} is not a token (typo? it would silently fall back to the property's default)`,
 			);
 		}
 		if (fallback.trim()) why.push(...judge(kind, fallback));
@@ -258,8 +257,19 @@ function judgeVars(value: string, kind: Kind, why: string[]): string {
 }
 
 const KEYWORDS = new Set([
-	'auto', 'normal', 'inherit', 'initial', 'unset', 'revert', 'revert-layer',
-	'calc', 'min', 'max', 'clamp', '+', '-',
+	'auto',
+	'normal',
+	'inherit',
+	'initial',
+	'unset',
+	'revert',
+	'revert-layer',
+	'calc',
+	'min',
+	'max',
+	'clamp',
+	'+',
+	'-',
 ]);
 const UNITLESS = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const ZERO = /^[+-]?0*\.?0+[a-z%]*$/i;
@@ -332,8 +342,8 @@ function* walk(dir: string): Generator<string> {
 function sourceFiles() {
 	// app.css is where the tokens are defined, so its literals are the point.
 	return [...walk(SRC)]
-		.map(p => ({ rel: relative(SRC, p), text: readFileSync(p, 'utf8') }))
-		.filter(f => f.rel !== 'app.css');
+		.map((p) => ({ rel: relative(SRC, p), text: readFileSync(p, 'utf8') }))
+		.filter((f) => f.rel !== 'app.css');
 }
 
 describe('scale tokens (type, gaps, corners)', () => {
@@ -347,14 +357,14 @@ describe('scale tokens (type, gaps, corners)', () => {
 		}
 		expect(
 			offenders,
-			`font sizes, gaps and radii that aren't tokens (see this file's header):\n${offenders.join('\n')}`
+			`font sizes, gaps and radii that aren't tokens (see this file's header):\n${offenders.join('\n')}`,
 		).toEqual([]);
 	});
 
 	describe('app.css defines exactly the scales that were ruled', () => {
 		const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
 		const defined = (prefix: string) =>
-			[...appCss.matchAll(new RegExp(`^\\s*(--${prefix}-[\\w-]+):\\s*([^;]+);`, 'gm'))].map(m => ({
+			[...appCss.matchAll(new RegExp(`^\\s*(--${prefix}-[\\w-]+):\\s*([^;]+);`, 'gm'))].map((m) => ({
 				name: m[1],
 				value: m[2].trim(),
 			}));
@@ -368,27 +378,27 @@ describe('scale tokens (type, gaps, corners)', () => {
 		// one-line change in app.css, not an edit here. What is held is the
 		// invariant that matters: steps ascend, and nothing is under 12px.
 		it('five text sizes, in rem, none under 12px, each larger than the last', () => {
-			const sizes = defined('text').filter(t => t.name !== TEXT_DISPLAY);
-			expect(sizes.map(t => t.name)).toEqual(TEXT);
-			const rems = sizes.map(t => rem(t.value));
+			const sizes = defined('text').filter((t) => t.name !== TEXT_DISPLAY);
+			expect(sizes.map((t) => t.name)).toEqual(TEXT);
+			const rems = sizes.map((t) => rem(t.value));
 			expect(rems.every(Number.isFinite), 'text sizes must be plain rem values').toBe(true);
 			expect(Math.min(...rems) * 16).toBeGreaterThanOrEqual(12);
 			expect(rems).toEqual([...rems].sort((a, b) => a - b));
 			expect(new Set(rems).size).toBe(rems.length);
-			expect(defined('text').map(t => t.name)).toContain(TEXT_DISPLAY);
+			expect(defined('text').map((t) => t.name)).toContain(TEXT_DISPLAY);
 		});
 
 		it('six gaps, in rem, each larger than the last', () => {
 			const gaps = defined('space');
-			expect(gaps.map(g => g.name)).toEqual(SPACE);
-			const rems = gaps.map(g => rem(g.value));
+			expect(gaps.map((g) => g.name)).toEqual(SPACE);
+			const rems = gaps.map((g) => rem(g.value));
 			expect(rems.every(Number.isFinite), 'gaps must be plain rem values').toBe(true);
 			expect(rems).toEqual([...rems].sort((a, b) => a - b));
 			expect(new Set(rems).size).toBe(rems.length);
 		});
 
 		it('five radii, by kind of thing', () => {
-			expect(defined('radius').map(r => r.name)).toEqual(RADIUS);
+			expect(defined('radius').map((r) => r.name)).toEqual(RADIUS);
 		});
 	});
 });
@@ -485,7 +495,7 @@ describe('the guard itself', () => {
 		});
 		it('in an inline style attribute', () => {
 			const v = evaluate('X.svelte', '<p style="margin:0;padding-left:1.25rem;">hi</p>\n');
-			expect(v.ok === false && v.reason === 'literals' && v.violations.map(x => x.line)).toEqual([1]);
+			expect(v.ok === false && v.reason === 'literals' && v.violations.map((x) => x.line)).toEqual([1]);
 		});
 		it('in a style: directive, but not when the value is an expression', () => {
 			expect(evaluate('X.svelte', '<p style:gap="0.5rem">hi</p>\n').ok).toBe(false);
@@ -501,7 +511,7 @@ describe('the guard itself', () => {
 				"<p style={wide ? 'margin-left: -0.5rem' : ''}>x</p>",
 				'<p style={`gap: ${n}px`}>x</p>',
 				"<p style=\"padding: {wide ? '7px' : 'var(--space-2)'}\">x</p>",
-				"<p style='padding: {wide ? \"7px\" : \"0\"}'>x</p>",
+				'<p style=\'padding: {wide ? "7px" : "0"}\'>x</p>',
 				'<p style="gap: 4px; margin: {m}">x</p>',
 			]) {
 				expect(evaluate('X.svelte', src + '\n').ok, src).toBe(false);
@@ -520,9 +530,9 @@ describe('the guard itself', () => {
 				expect(evaluate('X.svelte', src + '\n'), src).toEqual({ ok: true });
 			}
 		});
-		it('reports a literal inside a style expression on the attribute\'s line', () => {
-			const v = evaluate('X.svelte', '<div>\n<p\n\tstyle:gap={big ? \'12px\' : \'0\'}\n>x</p></div>\n');
-			expect(v.ok === false && v.reason === 'literals' && v.violations.map(x => x.line)).toEqual([3]);
+		it("reports a literal inside a style expression on the attribute's line", () => {
+			const v = evaluate('X.svelte', "<div>\n<p\n\tstyle:gap={big ? '12px' : '0'}\n>x</p></div>\n");
+			expect(v.ok === false && v.reason === 'literals' && v.violations.map((x) => x.line)).toEqual([3]);
 		});
 		it('after an {expression} that gets a unit stuck on it', () => {
 			expect(evaluate('X.svelte', '<p style="gap: {n}px">hi</p>\n').ok).toBe(false);

@@ -35,8 +35,16 @@
 	import WarJoin from './WarJoin.svelte';
 
 	let {
-		war, plan, players, assets = [], currentPlayerID = null, amParticipant, begun,
-		settledInPlay = false, onChanged, setError,
+		war,
+		plan,
+		players,
+		assets = [],
+		currentPlayerID = null,
+		amParticipant,
+		begun,
+		settledInPlay = false,
+		onChanged,
+		setError,
 	}: {
 		war: WarStateResponse;
 		plan: Plan;
@@ -65,26 +73,22 @@
 	// claimant sees their own form (SurrenderClaims); everyone else sees whose
 	// choice the table is waiting on.
 	const othersClaims = $derived(
-		war.status === 'ended'
-			? war.open_claims.filter(c => c.claimant_id !== currentPlayerID)
-			: [],
+		war.status === 'ended' ? war.open_claims.filter((c) => c.claimant_id !== currentPlayerID) : [],
 	);
 
 	const sides = $derived(
-		([1, 2] as const).map(side => ({
+		([1, 2] as const).map((side) => ({
 			side,
 			label: `${sideLeaderSlot(side, plan)}’s side`,
 			members: war.participants
-				.filter(p => p.side === side)
-				.map(p => ({ part: p, player: players.find(pl => pl.id === p.player_id) ?? null })),
+				.filter((p) => p.side === side)
+				.map((p) => ({ part: p, player: players.find((pl) => pl.id === p.player_id) ?? null })),
 		})),
 	);
 
 	// A player outside the war is offered the way in (WarJoin), except in a war's sheet while the play
 	// area is settling its cost, where the way in is.
-	const showChoices = $derived(
-		!amParticipant && war.status === 'active' && !(settledInPlay && war.join_open),
-	);
+	const showChoices = $derived(!amParticipant && war.status === 'active' && !(settledInPlay && war.join_open));
 </script>
 
 <div class="war-sides">
@@ -123,7 +127,8 @@
 			<p class="ended-line">
 				The war is over.
 				{#if war.end_reason}({END_REASON_TEXT[war.end_reason] ?? war.end_reason}){/if}
-				{#if war.ended_at_row != null} Ended on row {war.ended_at_row}.{/if}
+				{#if war.ended_at_row != null}
+					Ended on row {war.ended_at_row}.{/if}
 			</p>
 			{#each othersClaims as c (c.id)}
 				<p class="ended-line">

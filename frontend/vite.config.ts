@@ -12,7 +12,7 @@ export default defineConfig({
 			// SPA-style client-side routing — all unknown paths return index.html
 			// and the client-side router takes over.
 			adapter: adapter({
-				fallback: 'index.html'
+				fallback: 'index.html',
 			}),
 			// Why a tab can go stale: a tab left open across a deploy keeps the OLD
 			// build's chunk hashes baked into its JS. Those files are gone from the
@@ -36,9 +36,9 @@ export default defineConfig({
 			// Dev: `updated.check()` returns false under DEV, so the banner only
 			// ever appears against a real production build.
 			version: {
-				pollInterval: 0
-			}
-		})
+				pollInterval: 0,
+			},
+		}),
 	],
 	test: {
 		// Pure-TS unit tests co-located under src/ (src/lib plus route folders).
@@ -56,7 +56,7 @@ export default defineConfig({
 		// directly to Vite on 5173.
 		hmr: {
 			host: 'localhost',
-			port: 5173
-		}
-	}
+			port: 5173,
+		},
+	},
 });

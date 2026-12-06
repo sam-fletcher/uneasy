@@ -16,7 +16,7 @@ const FRONTEND = join(__dirname, '../..');
 const html = readFileSync(join(__dirname, '../app.html'), 'utf8');
 
 function meta(attr: 'property' | 'name', key: string): string {
-	const m = html.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`));
+	const m = html.match(new RegExp(`<meta\\s+${attr}="${key}"\\s+content="([^"]*)"`));
 	if (!m) throw new Error(`app.html has no <meta ${attr}="${key}">`);
 	return m[1];
 }
@@ -49,7 +49,7 @@ describe('link preview tags in app.html', () => {
 		expect(html).toContain(`<title>${title}</title>`);
 	});
 
-	it('keeps the description within WhatsApp\'s cut, and the same in both tags', () => {
+	it("keeps the description within WhatsApp's cut, and the same in both tags", () => {
 		const description = meta('property', 'og:description');
 		expect(description.length).toBeLessThanOrEqual(80);
 		expect(meta('name', 'description')).toBe(description);

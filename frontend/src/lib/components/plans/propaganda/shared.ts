@@ -12,8 +12,13 @@
 import type { Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
-	MAKE_OPTIONS, MAR_OPTIONS, choicesCommitted, parseResolutionData,
-	breakableAssets, breaksAvailable, resolutionActorID,
+	MAKE_OPTIONS,
+	MAR_OPTIONS,
+	choicesCommitted,
+	parseResolutionData,
+	breakableAssets,
+	breaksAvailable,
+	resolutionActorID,
 } from '../shared';
 import type { PlanContext } from '../types';
 
@@ -22,19 +27,19 @@ import type { PlanContext } from '../types';
 // Read-only "what can happen?" reference (shared Buffet).
 export const BUFFET_TABS: BuffetTab[] = [
 	{
-		key: 'make', label: 'Make',
-		opts: (MAKE_OPTIONS.spread_propaganda ?? []).map(o => ({ key: o.key, label: o.label })),
+		key: 'make',
+		label: 'Make',
+		opts: (MAKE_OPTIONS.spread_propaganda ?? []).map((o) => ({ key: o.key, label: o.label })),
 	},
 	{
-		key: 'mar', label: 'Mar', intro: 'Pick options equal to (difficulty − result), repeatable:',
-		opts: (MAR_OPTIONS.spread_propaganda ?? []).map(o => ({ key: o.key, label: o.summary ?? o.label })),
+		key: 'mar',
+		label: 'Mar',
+		intro: 'Pick options equal to (difficulty − result), repeatable:',
+		opts: (MAR_OPTIONS.spread_propaganda ?? []).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
 	},
 ];
 
-export const SP_ALL_OPTIONS = [
-	...(MAKE_OPTIONS.spread_propaganda ?? []),
-	...(MAR_OPTIONS.spread_propaganda ?? []),
-];
+export const SP_ALL_OPTIONS = [...(MAKE_OPTIONS.spread_propaganda ?? []), ...(MAR_OPTIONS.spread_propaganda ?? [])];
 
 /** Said under the button whose press leaves nothing owed. */
 export const LAST_STEP_TEXT = 'This is the last step: Spread Propaganda resolves when you submit.';
@@ -71,9 +76,9 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	// A counter-propaganda answers a parent plan that may still owe a step (it carries
 	// on) or may already have resolved (nothing left to carry on). Unknown says neither.
 	const parentID = spData.original_plan_id;
-	const parentStatus = parentID == null ? null : (plans.find(p => p.id === parentID)?.status ?? null);
+	const parentStatus = parentID == null ? null : (plans.find((p) => p.id === parentID)?.status ?? null);
 
-	const existingChoices = (parseResolutionData(plan).make_mar_choices ?? []).map(c => c.option);
+	const existingChoices = (parseResolutionData(plan).make_mar_choices ?? []).map((c) => c.option);
 	const choicesDone = hasCommittedChoices;
 
 	// The preparer's retinue and breakables — what give_peer / break_self spend
@@ -81,7 +86,7 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	// A blank asset counts as one break (it is destroyed outright); see
 	// breakableAssets / adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md D3.
 	const preparerPeers = assets.filter(
-		a => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed,
+		(a) => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed,
 	);
 	const preparerBreakable = breakableAssets(assets, plan.preparer_id);
 	const breakSelfCap = preparerBreakable.reduce((n, a) => n + breaksAvailable(a), 0);
@@ -91,10 +96,10 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	// peer/marginalia to hand over or break once per pick. "Owed" comes from
 	// how many times the option was picked (server-authoritative, mirrors
 	// pickedChoiceCount on the backend) versus how many have been performed.
-	const givePeerPicked = existingChoices.filter(c => c === 'give_peer').length;
+	const givePeerPicked = existingChoices.filter((c) => c === 'give_peer').length;
 	const givePeerDone = spData.give_peer_done ?? 0;
 	const needsGivePeer = givePeerDone < givePeerPicked;
-	const breakSelfPicked = existingChoices.filter(c => c === 'break_self').length;
+	const breakSelfPicked = existingChoices.filter((c) => c === 'break_self').length;
 	const breakSelfDone = spData.break_self_done ?? 0;
 	const needsBreakSelf = breakSelfDone < breakSelfPicked;
 	const marEffectsPending = needsGivePeer || needsBreakSelf;
@@ -105,18 +110,34 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	// Steps still owed, in submits: the artifact, each peer to give, each asset to
 	// break. The plan resolves itself when the last one lands (the server
 	// auto-completes it), so the submit that takes this to one is the ending one.
-	const stepsOwed =
-		(artifactPending ? 1 : 0) + (givePeerPicked - givePeerDone) + (breakSelfPicked - breakSelfDone);
+	const stepsOwed = (artifactPending ? 1 : 0) + (givePeerPicked - givePeerDone) + (breakSelfPicked - breakSelfDone);
 	// A made plan's artifact is authored by the choice actor.
 	const needsArtifactCreation = amChoiceActor && artifactPending;
 
 	return {
-		isPreparer, actorID, amChoiceActor, spData,
-		preRollDone, isCounter, parentStatus, existingChoices, choicesDone,
-		preparerPeers, preparerBreakable, breakSelfCap,
-		givePeerPicked, givePeerDone, needsGivePeer,
-		breakSelfPicked, breakSelfDone, needsBreakSelf,
-		marEffectsPending, artifactPending, preparerActionPending, stepsOwed, needsArtifactCreation,
+		isPreparer,
+		actorID,
+		amChoiceActor,
+		spData,
+		preRollDone,
+		isCounter,
+		parentStatus,
+		existingChoices,
+		choicesDone,
+		preparerPeers,
+		preparerBreakable,
+		breakSelfCap,
+		givePeerPicked,
+		givePeerDone,
+		needsGivePeer,
+		breakSelfPicked,
+		breakSelfDone,
+		needsBreakSelf,
+		marEffectsPending,
+		artifactPending,
+		preparerActionPending,
+		stepsOwed,
+		needsArtifactCreation,
 	};
 }
 

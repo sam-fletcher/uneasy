@@ -26,10 +26,7 @@ const DAY = 24 * HOUR;
  * "are they here?" than any timestamp, and it's the one case where the
  * present tense is honest.
  */
-export function lastActiveLabel(
-	input: { lastActiveAt: string | null; online: boolean },
-	now: number
-): string {
+export function lastActiveLabel(input: { lastActiveAt: string | null; online: boolean }, now: number): string {
 	if (input.online) return 'here now';
 	if (!input.lastActiveAt) return 'not arrived yet';
 
@@ -70,7 +67,7 @@ export type ReminderLine = {
  */
 export function reminderLine(
 	input: { reminder: ReminderState; reminderDueAt: string | null },
-	now: number
+	now: number,
 ): ReminderLine | null {
 	switch (input.reminder) {
 		case 'off':
@@ -117,9 +114,6 @@ function duePhrase(dueAt: string | null, now: number): string {
 /** Finds one seat's entry. Returns null when the payload predates this
  *  feature or the fetch hasn't landed, so callers render nothing rather than
  *  guessing. */
-export function activityFor(
-	activity: PlayerActivity[] | undefined,
-	playerID: number
-): PlayerActivity | null {
+export function activityFor(activity: PlayerActivity[] | undefined, playerID: number): PlayerActivity | null {
 	return activity?.find((a) => a.player_id === playerID) ?? null;
 }

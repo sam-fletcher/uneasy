@@ -36,11 +36,9 @@ describe('renderLogBody — asset marks', () => {
 });
 
 describe('renderLogBody — player marks', () => {
-	it('paints a marked name in that player\'s colour', () => {
+	it("paints a marked name in that player's colour", () => {
 		const html = renderLogBody('@@7|alice@@ ends the scene', PLAYERS);
-		expect(html).toBe(
-			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> ends the scene'
-		);
+		expect(html).toBe('<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> ends the scene');
 	});
 
 	it('gives two different players two different colours', () => {
@@ -61,9 +59,7 @@ describe('renderLogBody — player marks', () => {
 		// token_color is a free-text DB column; anything but a hex is refused
 		// and the CSS fallback in .player-name takes over.
 		const hostile = [makePlayer({ id: 7, token_color: 'red; background: url(x)' })];
-		expect(renderLogBody('@@7|alice@@ acted', hostile)).toBe(
-			'<span class="player-name">alice</span> acted'
-		);
+		expect(renderLogBody('@@7|alice@@ acted', hostile)).toBe('<span class="player-name">alice</span> acted');
 	});
 
 	it('mixes with asset marks in one body', () => {
@@ -100,9 +96,7 @@ describe('renderLogBody — user text can never become markup', () => {
 
 describe('stripLogMarkup', () => {
 	it('reduces both marks to their plain words for the collapsed strip', () => {
-		expect(stripLogMarkup('@@7|alice@@ took **The Crown** from @@8|bob@@')).toBe(
-			'alice took The Crown from bob'
-		);
+		expect(stripLogMarkup('@@7|alice@@ took **The Crown** from @@8|bob@@')).toBe('alice took The Crown from bob');
 	});
 
 	it('leaves unmarked text untouched', () => {
@@ -156,7 +150,7 @@ describe('renderLogBody — a quote is never parsed', () => {
 
 	it('handles an empty quote', () => {
 		expect(renderLogBody(`wrote ${quoted('')} to **Old Keep**`, PLAYERS)).toBe(
-			'wrote <span class="log-quote">“”</span> to <em class="asset-name">Old Keep</em>'
+			'wrote <span class="log-quote">“”</span> to <em class="asset-name">Old Keep</em>',
 		);
 	});
 
@@ -191,7 +185,7 @@ describe('renderLogBody — a stray fence', () => {
 describe('stripLogMarkup — a quote is never parsed', () => {
 	it('keeps a quoted **x** and drops the sentinels', () => {
 		expect(stripLogMarkup(`@@7|alice@@ wrote ${quoted('**x**')} on **Old Keep**`)).toBe(
-			'alice wrote “**x**” on Old Keep'
+			'alice wrote “**x**” on Old Keep',
 		);
 	});
 });
@@ -205,12 +199,14 @@ describe('renderLogBody — a fenced span with no marks is never parsed', () => 
 	it('leaves **x** and @@1|name@@ inside it as typed', () => {
 		const html = renderLogBody(`@@7|alice@@ prepared Seek Answers: ${fenced('ask **x** of @@8|bob@@')}`, PLAYERS);
 		expect(html).toBe(
-			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> prepared Seek Answers: <span class="log-quote">ask **x** of @@8|bob@@</span>'
+			'<span class="player-name" style="--player-name-color: #C5AEFE">alice</span> prepared Seek Answers: <span class="log-quote">ask **x** of @@8|bob@@</span>',
 		);
 	});
 
 	it('adds no visible text: the sentinels are removed and nothing else changes', () => {
-		expect(renderLogBody(`wrote ${fenced('hi & bye')}`, PLAYERS)).toBe('wrote <span class="log-quote">hi &amp; bye</span>');
+		expect(renderLogBody(`wrote ${fenced('hi & bye')}`, PLAYERS)).toBe(
+			'wrote <span class="log-quote">hi &amp; bye</span>',
+		);
 	});
 
 	it('shows an empty span as nothing', () => {
@@ -230,35 +226,35 @@ describe('renderLogBody — a fenced span with no marks is never parsed', () => 
 
 	it('strips a marks-less span to its words, keeping the markup as typed', () => {
 		expect(stripLogMarkup(`@@7|alice@@ wrote ${fenced('**x**')} on **Old Keep**`)).toBe(
-			'alice wrote **x** on Old Keep'
+			'alice wrote **x** on Old Keep',
 		);
 	});
 });
 
 // A player's words keep their line breaks (the chat's behaviour). Only a fenced
 // span is marked for it, so the app's own log text still wraps as it always did.
-describe('renderLogBody — a player\'s line breaks are kept', () => {
+describe("renderLogBody — a player's line breaks are kept", () => {
 	it('keeps the break inside a fenced multi-line quote', () => {
 		expect(renderLogBody(`wrote ${quoted('line one\nline two')}`, PLAYERS)).toBe(
-			'wrote <span class="log-quote">“line one\nline two”</span>'
+			'wrote <span class="log-quote">“line one\nline two”</span>',
 		);
 	});
 
 	it('keeps the break inside a marks-less fenced span too', () => {
 		expect(renderLogBody(`wrote ${fenced('line one\nline two')}`, PLAYERS)).toBe(
-			'wrote <span class="log-quote">line one\nline two</span>'
+			'wrote <span class="log-quote">line one\nline two</span>',
 		);
 	});
 
-	it('leaves unfenced text unmarked, so its newline is not a player\'s break', () => {
+	it("leaves unfenced text unmarked, so its newline is not a player's break", () => {
 		const html = renderLogBody('line one\nline two', PLAYERS);
 		expect(html).toBe('line one\nline two');
 		expect(html).not.toContain('log-quote');
 	});
 
-	it('leaves the app\'s own text outside the quote unmarked', () => {
+	it("leaves the app's own text outside the quote unmarked", () => {
 		expect(renderLogBody(`**Old Keep**\n${quoted('a\nb')}`, PLAYERS)).toBe(
-			'<em class="asset-name">Old Keep</em>\n<span class="log-quote">“a\nb”</span>'
+			'<em class="asset-name">Old Keep</em>\n<span class="log-quote">“a\nb”</span>',
 		);
 	});
 

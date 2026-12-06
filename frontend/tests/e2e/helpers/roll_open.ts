@@ -21,7 +21,7 @@ import { expect, type Page } from '@playwright/test';
  */
 export async function expectRollOpen(...pages: Page[]): Promise<void> {
 	await Promise.all(
-		pages.map(page =>
+		pages.map((page) =>
 			expect(page.getByRole('region', { name: 'Dice roll' }).first(), 'the open roll is on screen').toBeVisible({
 				timeout: 10_000,
 			}),

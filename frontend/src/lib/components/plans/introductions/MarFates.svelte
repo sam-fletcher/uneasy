@@ -13,7 +13,12 @@
 	import AuthorMarginalia from './AuthorMarginalia.svelte';
 	import ResolvePeer from './ResolvePeer.svelte';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;

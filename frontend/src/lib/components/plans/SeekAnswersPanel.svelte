@@ -48,7 +48,6 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-
 	// The error line ResolvingCard draws; every resolve step writes it.
 	let resError = $state('');
 
@@ -62,7 +61,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0)}
 
@@ -78,15 +76,12 @@
 		{#if !scene.preRollDone}
 			<PreRoll {ctx} {plan} {scene} bind:error={resError} />
 
-		<!-- While the dice are out the roll is the open step and carries its own
+			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if rollOutcome != null && !scene.choicesDone}
 			<PickOptions {ctx} {plan} {scene} {drafts} bind:error={resError} />
-
 		{:else if scene.pendingQuestion != null && scene.pendingQuestion.target_id === currentPlayerID}
-			<AnswerQuestion {ctx} {plan} {scene} pendingQuestion={scene.pendingQuestion} {drafts}
-				bind:error={resError} />
-
+			<AnswerQuestion {ctx} {plan} {scene} pendingQuestion={scene.pendingQuestion} {drafts} bind:error={resError} />
 		{:else if scene.choicesDone}
 			<AfterChoices {ctx} {plan} {scene} {drafts} bind:error={resError} />
 		{/if}

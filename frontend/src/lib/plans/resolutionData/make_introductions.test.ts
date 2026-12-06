@@ -4,10 +4,7 @@
 // "who still owes an arrival?" is a pure question over resolution_data.
 
 import { describe, it, expect } from 'vitest';
-import {
-	miDrafts, miHasArrived, miPendingArrivals,
-	type MakeIntroductionsResolutionData,
-} from './make_introductions';
+import { miDrafts, miHasArrived, miPendingArrivals, type MakeIntroductionsResolutionData } from './make_introductions';
 
 const draft = (id: string, name: string) => ({ id, name, creator_id: 1 });
 
@@ -17,7 +14,7 @@ describe('miDrafts', () => {
 			peer_count: 2,
 			drafts: [draft('a', 'Ada'), draft('b', 'Bo')],
 		};
-		expect(miDrafts(mi).map(d => d.name)).toEqual(['Ada', 'Bo']);
+		expect(miDrafts(mi).map((d) => d.name)).toEqual(['Ada', 'Bo']);
 	});
 
 	it('reads a synthetic delayed-arrival plan’s single traveller instead', () => {
@@ -28,7 +25,7 @@ describe('miDrafts', () => {
 			// traveller still wins — that is the plan's whole content.
 			drafts: [draft('a', 'Ada')],
 		};
-		expect(miDrafts(mi).map(d => d.name)).toEqual(['Traveller']);
+		expect(miDrafts(mi).map((d) => d.name)).toEqual(['Traveller']);
 	});
 
 	it('is empty for a delayed-arrival plan whose draft is missing', () => {
@@ -60,7 +57,7 @@ describe('miPendingArrivals', () => {
 			drafts: [draft('a', 'Ada'), draft('b', 'Bo'), draft('c', 'Cy')],
 			arrivals: [{ draft_id: 'b', asset_id: 7 }],
 		};
-		expect(miPendingArrivals(mi).map(d => d.name)).toEqual(['Ada', 'Cy']);
+		expect(miPendingArrivals(mi).map((d) => d.name)).toEqual(['Ada', 'Cy']);
 	});
 
 	it('empties once every draft has arrived, which is what unlocks Complete', () => {
@@ -77,9 +74,8 @@ describe('miPendingArrivals', () => {
 			delayed_arrival: true,
 			delayed_draft: draft('t', 'Traveller'),
 		};
-		expect(miPendingArrivals(travelling).map(d => d.name)).toEqual(['Traveller']);
-		expect(miPendingArrivals({ ...travelling, arrivals: [{ draft_id: 't', asset_id: 9 }] }))
-			.toEqual([]);
+		expect(miPendingArrivals(travelling).map((d) => d.name)).toEqual(['Traveller']);
+		expect(miPendingArrivals({ ...travelling, arrivals: [{ draft_id: 't', asset_id: 9 }] })).toEqual([]);
 	});
 
 	it('stays empty on the mar path — those peers arrive through their outcomes', () => {

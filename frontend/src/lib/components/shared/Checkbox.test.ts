@@ -17,7 +17,12 @@ const html = (props: Record<string, unknown>) => render(Checkbox, { props: { lab
 const css = stripComments(readFileSync(join(__dirname, 'checkbox.css'), 'utf8'));
 const decls = declarations(css);
 const rule = (selector: string) =>
-	decls.filter((d) => d.selector.split(',').map((s) => s.trim()).includes(selector));
+	decls.filter((d) =>
+		d.selector
+			.split(',')
+			.map((s) => s.trim())
+			.includes(selector),
+	);
 const prop = (selector: string, p: string) => rule(selector).find((d) => d.prop === p)?.value;
 
 describe('Checkbox markup', () => {
@@ -29,7 +34,7 @@ describe('Checkbox markup', () => {
 		expect(out).toContain('class="check-input"');
 	});
 
-	it('the drawn box is the input\'s next sibling, which is how the recipe sees ticked, locked and focused', () => {
+	it("the drawn box is the input's next sibling, which is how the recipe sees ticked, locked and focused", () => {
 		// checkbox.css styles `.check-input:checked + .check-box`; any wrapper between the two
 		// silently turns every one of those rules off.
 		const out = html({ checked: true });
@@ -91,7 +96,7 @@ describe('Checkbox markup', () => {
 });
 
 describe('the checkbox recipe', () => {
-	it('is the asset card\'s box: 24px, the control border, the raised-twice fill, the control corner', () => {
+	it("is the asset card's box: 24px, the control border, the raised-twice fill, the control corner", () => {
 		expect(prop('.check-box', 'width')).toBe('24px');
 		expect(prop('.check-box', 'height')).toBe('24px');
 		expect(prop('.check-box', 'border')).toBe('1px solid var(--color-border-control)');
@@ -99,8 +104,8 @@ describe('the checkbox recipe', () => {
 		expect(prop('.check-box', 'border-radius')).toBe('var(--radius-control)');
 	});
 
-	it('ticked is the 2px gold border with no fill, for the card\'s attribute and the input alike', () => {
-		for (const sel of ['.check-box[aria-checked=\'true\']', '.check-input:checked + .check-box']) {
+	it("ticked is the 2px gold border with no fill, for the card's attribute and the input alike", () => {
+		for (const sel of [".check-box[aria-checked='true']", '.check-input:checked + .check-box']) {
 			expect(prop(sel, 'border-color'), sel).toBe('var(--color-you)');
 			expect(prop(sel, 'box-shadow'), sel).toBe('inset 0 0 0 1px var(--color-you)');
 			expect(prop(sel, 'background'), sel).toBeUndefined();
@@ -108,7 +113,7 @@ describe('the checkbox recipe', () => {
 	});
 
 	it('locked is a hairline, for both spellings', () => {
-		for (const sel of ['.check-box[aria-disabled=\'true\']', '.check-input:disabled + .check-box']) {
+		for (const sel of [".check-box[aria-disabled='true']", '.check-input:disabled + .check-box']) {
 			expect(prop(sel, 'border-color'), sel).toBe('var(--color-border)');
 		}
 	});
@@ -131,7 +136,7 @@ describe('the checkbox recipe', () => {
 		expect(prop('.check-input', 'clip-path')).toBe('inset(50%)');
 	});
 
-	it('the row is at least a tap target tall: it is a .tap-row, and the words\' line is 44px less the padding', () => {
+	it("the row is at least a tap target tall: it is a .tap-row, and the words' line is 44px less the padding", () => {
 		expect(prop('.check-lead, .check-label', 'min-height')).toBeUndefined();
 		const lead = decls.find((d) => d.prop === 'min-height' && d.selector.includes('.check-lead'));
 		expect(lead?.value).toBe('calc(var(--size-tap) - 2 * var(--space-2))');
@@ -143,16 +148,16 @@ describe('the checkbox recipe', () => {
 	});
 });
 
-describe('Checkbox: someone else\'s tick', () => {
+describe("Checkbox: someone else's tick", () => {
 	const box = (out: string) => out.match(/<span class="check-box[^"]*"/)?.[0] ?? '';
 
-	it('a box ticked by someone else carries theirs; the viewer\'s own tick and an empty box do not', () => {
+	it("a box ticked by someone else carries theirs; the viewer's own tick and an empty box do not", () => {
 		expect(box(html({ checked: true, theirs: true }))).toMatch(/\btheirs\b/);
 		expect(box(html({ checked: true }))).not.toMatch(/\btheirs\b/);
 		expect(box(html({ checked: false, theirs: true }))).not.toMatch(/\btheirs\b/);
 	});
 
-	it('theirs is grey in the frame and the tick, for a disabled watcher\'s ticked box too', () => {
+	it("theirs is grey in the frame and the tick, for a disabled watcher's ticked box too", () => {
 		// The Checkbox is styled from `.check-input:checked + .check-box` and
 		// `.check-input:disabled + .check-box`, which the compound reader can't
 		// evaluate, so the rule's own selector list is what's pinned: it must carry

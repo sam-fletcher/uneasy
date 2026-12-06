@@ -69,7 +69,10 @@
 	// app comes through here — Tones, the war's panel, a player's retinue,
 	// Help and its feedback form. Unlike the chat panel and the Public Record
 	// these are dialogs at every width, so they take part on desktop too.
-	dismissOnBack(() => open, () => onClose());
+	dismissOnBack(
+		() => open,
+		() => onClose(),
+	);
 
 	// Stop the browser's pull-to-refresh taking a downward drag while a sheet is
 	// open. `.sheet-body { overscroll-behavior: contain }` keeps a scrolling body
@@ -166,13 +169,7 @@
 		style:height={hostBox ? `${hostBox.height}px` : undefined}
 	>
 		<div class="modal-backdrop backdrop" onclick={onClose} role="presentation"></div>
-		<div
-				class="sheet"
-				role="dialog"
-				aria-modal="true"
-				bind:this={sheetEl}
-				use:swipeToDismiss={swipeOptions()}
-			>
+		<div class="sheet" role="dialog" aria-modal="true" bind:this={sheetEl} use:swipeToDismiss={swipeOptions()}>
 			<div class="sheet-header">
 				<button class="modal-close close" onclick={onClose} aria-label="Close">
 					<svg
@@ -205,7 +202,9 @@
 		pointer-events: none;
 	}
 	/* A hosted scope has its box set inline, so the viewport inset is dropped. */
-	.scope.hosted { inset: auto; }
+	.scope.hosted {
+		inset: auto;
+	}
 
 	/* modalShell.css gives the scrim `position: fixed; inset: 0`; inside the
 	   scope it covers the scope instead. */
@@ -272,16 +271,30 @@
 	}
 
 	@keyframes fade-in {
-		from { opacity: 0; }
-		to { opacity: 1; }
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
 	}
 	@keyframes slide-up {
-		from { transform: translateY(100%); }
-		to { transform: translateY(0); }
+		from {
+			transform: translateY(100%);
+		}
+		to {
+			transform: translateY(0);
+		}
 	}
 	@keyframes pop-in {
-		from { transform: translate(-50%, 50%) scale(0.96); opacity: 0; }
-		to { transform: translate(-50%, 50%) scale(1); opacity: 1; }
+		from {
+			transform: translate(-50%, 50%) scale(0.96);
+			opacity: 0;
+		}
+		to {
+			transform: translate(-50%, 50%) scale(1);
+			opacity: 1;
+		}
 	}
 
 	/* Reduced motion (docs/STYLE_GUIDE.md "Motion & the deck"): all three of
@@ -295,6 +308,8 @@
 	   order is what lets this override `pop-in`. */
 	@media (prefers-reduced-motion: reduce) {
 		.backdrop,
-		.sheet { animation: none; }
+		.sheet {
+			animation: none;
+		}
 	}
 </style>

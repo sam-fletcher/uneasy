@@ -62,7 +62,13 @@
 					<DifficultyPiece view={item.view} {players} />
 				{:else if item.view.rank}
 					<span class="row-summary">
-						<RankChip {players} playerID={item.view.rank.playerID} category={item.view.rank.category} rank={item.view.rank.rank} small />
+						<RankChip
+							{players}
+							playerID={item.view.rank.playerID}
+							category={item.view.rank.category}
+							rank={item.view.rank.rank}
+							small
+						/>
 						<span class="row-diff-word">Diff.</span>
 						<span class="row-diff">{item.view.value}</span>
 					</span>
@@ -79,7 +85,10 @@
 		gap: var(--space-2);
 		align-items: center;
 	}
-	.difficulty-row.selected, .difficulty-row.theirs { grid-template-columns: 1fr; }
+	.difficulty-row.selected,
+	.difficulty-row.theirs {
+		grid-template-columns: 1fr;
+	}
 	.row-title {
 		display: flex;
 		align-items: center;

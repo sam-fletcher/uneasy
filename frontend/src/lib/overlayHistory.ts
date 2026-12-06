@@ -44,10 +44,7 @@ export interface HistoryAdapter {
 	href(): string;
 }
 
-export type SyncPlan =
-	| { kind: 'push'; count: number }
-	| { kind: 'back'; count: number }
-	| null;
+export type SyncPlan = { kind: 'push'; count: number } | { kind: 'back'; count: number } | null;
 
 /** Reconcile the number of open overlays against the number of history
  *  entries we're holding for them. `null` means the two already agree. */

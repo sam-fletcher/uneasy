@@ -10,7 +10,7 @@ import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 export const spreadPropagandaStepLabel: StepLabelFn = ({ plan, roll }) => {
 	const rd = parseResolutionData(plan);
 	const sp = parseSpreadPropagandaData(plan);
-	const picks = (rd.make_mar_choices ?? []).map(c => c.option);
+	const picks = (rd.make_mar_choices ?? []).map((c) => c.option);
 	const committed = choicesCommitted(rd);
 
 	if (!(sp.pre_roll_done ?? false) && roll == null && !committed) return 'state the message';

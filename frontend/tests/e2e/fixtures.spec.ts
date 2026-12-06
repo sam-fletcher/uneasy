@@ -26,7 +26,7 @@ import { ALLOWED_CONSOLE_ERRORS } from './allowedConsoleErrors';
 /** What the table page's boundary logs: the prefix, where, and the Error. */
 async function logBoundary(page: Page) {
 	await page.evaluate(
-		prefix => console.error(`${prefix} table phase view (canary)`, new Error('canary')),
+		(prefix) => console.error(`${prefix} table phase view (canary)`, new Error('canary')),
 		BOUNDARY_ERROR_PREFIX,
 	);
 }
@@ -34,8 +34,8 @@ async function logBoundary(page: Page) {
 /** Throws `thrown` (JavaScript source) from a timer, so that nothing catches it: Chrome reports an uncaught exception. */
 async function throwUncaught(page: Page, thrown = "new Error('canary: uncaught exception')") {
 	await page.evaluate(
-		source =>
-			new Promise<void>(resolve => {
+		(source) =>
+			new Promise<void>((resolve) => {
 				setTimeout(() => {
 					throw eval(source);
 				}, 0);
@@ -84,7 +84,10 @@ test('a page from browser.newPage() that logs the boundary line fails the test',
 	});
 });
 
-test('a second page in the same context (a popup, a new tab) that logs it fails the test', async ({ page, context }) => {
+test('a second page in the same context (a popup, a new tab) that logs it fails the test', async ({
+	page,
+	context,
+}) => {
 	test.fail();
 	await unlessGuarded(async () => {
 		const second = await context.newPage();
@@ -126,7 +129,7 @@ test('a promise rejection nobody handles fails the test', async ({ page }) => {
 	await unlessGuarded(async () => {
 		await page.evaluate(
 			() =>
-				new Promise<void>(resolve => {
+				new Promise<void>((resolve) => {
 					void Promise.reject(new Error('canary: unhandled rejection')); // deliberately unhandled: this is the canary
 					setTimeout(resolve, 50);
 				}),
@@ -161,20 +164,22 @@ test('a console.error from a page opened with browser.newContext() fails the tes
 // The entry chat.spec.ts's failed-send test relies on. This canary's title carries that test's
 // title, so the only thing that differs from the allowed case is the spec file: a line allowed
 // for one spec must still fail a test in another, even one with the same title.
-const CHAT_ENTRY = ALLOWED_CONSOLE_ERRORS.find(a => a.spec === 'chat.spec.ts' && a.test !== undefined)!;
+const CHAT_ENTRY = ALLOWED_CONSOLE_ERRORS.find((a) => a.spec === 'chat.spec.ts' && a.test !== undefined)!;
 
-test(`${CHAT_ENTRY.test}: chat's faked 500 is allowed in chat.spec.ts, and still fails a test in this spec`, async ({ page }) => {
+test(`${CHAT_ENTRY.test}: chat's faked 500 is allowed in chat.spec.ts, and still fails a test in this spec`, async ({
+	page,
+}) => {
 	test.fail();
 	await unlessGuarded(async () => {
 		// The page is a fake origin, answered by routes, so no server is needed. The 500 is the
 		// line chat.spec.ts allows for its failed-send test; here, in fixtures.spec.ts, it must count.
-		await page.route('http://canary.test/**', route =>
+		await page.route('http://canary.test/**', (route) =>
 			route.request().url().endsWith('/api/tables/999/posts')
 				? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
 				: route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>canary</title>' }),
 		);
 		await page.goto('http://canary.test/');
-		const logged = page.waitForEvent('console', msg => msg.type() === 'error');
+		const logged = page.waitForEvent('console', (msg) => msg.type() === 'error');
 		await page.evaluate(() => fetch('/api/tables/999/posts', { method: 'POST' }).then(() => undefined));
 		await logged;
 	});
@@ -188,7 +193,9 @@ test('a console.error the allow-list names, for this spec, does not fail the tes
 	await ctx.close();
 });
 
-test('once the test has deleted its game, console errors stop counting (the pages are talking to nothing)', async ({ page }) => {
+test('once the test has deleted its game, console errors stop counting (the pages are talking to nothing)', async ({
+	page,
+}) => {
 	tableDeleted();
 	await page.evaluate(() => console.error('canary: a 403 from a table that is gone'));
 	expect(await page.evaluate(() => 1 + 1)).toBe(2);
@@ -200,7 +207,9 @@ test('deleteGame is what ends console.error counting: its teardown 403s pass', a
 	expect(await page.evaluate(() => 1 + 1)).toBe(2);
 });
 
-test('a delete made mid-test with its pages closed (pagesOpen: false) leaves console.error counting', async ({ page }) => {
+test('a delete made mid-test with its pages closed (pagesOpen: false) leaves console.error counting', async ({
+	page,
+}) => {
 	test.fail();
 	await unlessGuarded(async () => {
 		await deleteGame(deleteEndpointStub, 1, { pagesOpen: false });

@@ -17,7 +17,7 @@ describe('styleguide colour helpers', () => {
 		expect(contrast([10, 10, 10], [200, 200, 200])).toBeCloseTo(contrast([200, 200, 200], [10, 10, 10]), 10);
 	});
 
-	it('reproduces the style guide\'s main-text contrast on the page', () => {
+	it("reproduces the style guide's main-text contrast on the page", () => {
 		// --color-text on --color-bg: the guide says 13.7:1.
 		const text = parseRGB('rgb(232, 228, 217)')!;
 		const page = parseRGB('rgb(26, 26, 26)')!;

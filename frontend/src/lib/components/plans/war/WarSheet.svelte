@@ -36,7 +36,15 @@
 	import { warLede } from '#lib/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
-	let { plan, war, players, ctx, onClose, settledInPlay = false, children }: {
+	let {
+		plan,
+		war,
+		players,
+		ctx,
+		onClose,
+		settledInPlay = false,
+		children,
+	}: {
 		plan: Plan | null;
 		war: WarStateResponse | null;
 		players: Player[];

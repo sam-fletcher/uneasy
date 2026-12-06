@@ -44,18 +44,21 @@ const PLANS = [
 ];
 
 function ctxFor(
-	seat: number, prepDraft: Record<string, unknown> | null,
-	assets = ASSETS, plans: unknown[] = [],
+	seat: number,
+	prepDraft: Record<string, unknown> | null,
+	assets = ASSETS,
+	plans: unknown[] = [],
 ): PlanContext {
 	return prepCtx({ viewer: seat, focus: PREPARER, players: PLAYERS, assets, plans, prepDraft });
 }
 
-const text = (html: string) => html
-	.replace(/<!--.*?-->/g, '')
-	.replace(/<[^>]+>/g, '')
-	.replace(/&#39;|&#x27;/g, "'")
-	.replace(/\s+/g, ' ')
-	.trim();
+const text = (html: string) =>
+	html
+		.replace(/<!--.*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/&#39;|&#x27;/g, "'")
+		.replace(/\s+/g, ' ')
+		.trim();
 
 /** The player chips only: the house chip, one per player the form offers. */
 const chipNames = (html: string) =>
@@ -74,7 +77,7 @@ const playerChips = (html: string) => {
 
 /** The target plans of a Make Demands prep form: one option card each, as [title, row line]. */
 const targetOptions = (html: string) =>
-	(html.match(/<button\b[^>]*class="[^"]*\boption-card\b[\s\S]*?<\/button>/g) ?? []).map(card => [
+	(html.match(/<button\b[^>]*class="[^"]*\boption-card\b[\s\S]*?<\/button>/g) ?? []).map((card) => [
 		text(card.match(/option-title[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? ''),
 		text(card.match(/option-desc[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? ''),
 	]);
@@ -91,7 +94,7 @@ describe('Exchange Courtiers: the target list', () => {
 	it.each([
 		['the target (bob)', TARGET],
 		['a bystander (carol)', BYSTANDER],
-	])('a watcher, %s, is shown the preparer\'s chips, not their own', (_, seat) => {
+	])("a watcher, %s, is shown the preparer's chips, not their own", (_, seat) => {
 		const names = rowNames(render_(seat));
 		expect(names).toEqual(['bob', 'carol']);
 		expect(names).not.toContain('alice');
@@ -115,19 +118,22 @@ describe('Clandestinely Liaise: the partner chips and the meeting-peer list', ()
 	it.each([
 		['the partner (bob)', TARGET, 'Tibor'],
 		['a bystander (carol)', BYSTANDER, 'Ines'],
-	])("a watcher, %s, sees the preparer's chips and the preparer's peers, in the preparer's words", (_, seat, ownPeer) => {
-		const html = render_(seat);
-		expect(chipNames(html)).toEqual(['bob', 'carol']);
-		const t = text(html);
-		// A copy is the preparer's own screen, "your" included (round 16), not a watcher's wording.
-		expect(t).toContain('Your meeting peer');
-		expect(t).not.toContain("alice's meeting peer");
-		expect(t).toContain('Mara');
-		expect(t).not.toContain(ownPeer);
-	});
+	])(
+		"a watcher, %s, sees the preparer's chips and the preparer's peers, in the preparer's words",
+		(_, seat, ownPeer) => {
+			const html = render_(seat);
+			expect(chipNames(html)).toEqual(['bob', 'carol']);
+			const t = text(html);
+			// A copy is the preparer's own screen, "your" included (round 16), not a watcher's wording.
+			expect(t).toContain('Your meeting peer');
+			expect(t).not.toContain("alice's meeting peer");
+			expect(t).toContain('Mara');
+			expect(t).not.toContain(ownPeer);
+		},
+	);
 
 	it("the empty meeting-peer list is the preparer's words on every screen", () => {
-		const noAlicePeers = ASSETS.filter(a => a.owner_id !== PREPARER);
+		const noAlicePeers = ASSETS.filter((a) => a.owner_id !== PREPARER);
 		expect(text(render_(TARGET, noAlicePeers))).toContain('You have no peer to bring to the meeting.');
 		expect(text(render_(PREPARER, noAlicePeers))).toContain('You have no peer to bring to the meeting.');
 	});
@@ -135,8 +141,7 @@ describe('Clandestinely Liaise: the partner chips and the meeting-peer list', ()
 
 describe('Propose Duel: the challenger list', () => {
 	const DRAFT = { target_player_id: TARGET, duel_type: 'arms', notes: 'the square' };
-	const render_ = (seat: number) =>
-		render(DuelPrepForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
+	const render_ = (seat: number) => render(DuelPrepForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
 
 	it("the preparer's own list is everyone but the preparer", () => {
 		expect(rowNames(render_(PREPARER))).toEqual(['bob', 'carol']);
@@ -154,8 +159,7 @@ describe('Propose Duel: the challenger list', () => {
 
 describe('Make War: the enemy chips', () => {
 	const DRAFT = { enemy_ids: [TARGET], notes: 'the border' };
-	const render_ = (seat: number) =>
-		render(WarPrepForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
+	const render_ = (seat: number) => render(WarPrepForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
 
 	it("the preparer's own chips are everyone but the preparer", () => {
 		expect(playerChips(render_(PREPARER))).toEqual(['bob', 'carol']);

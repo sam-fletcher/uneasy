@@ -26,20 +26,11 @@
 		// No ordinal (e.g. the Prologue picker, which deliberately omits the live
 		// order) → a generic line-of-succession label rather than "#undefined".
 		if (mark.ordinal == null) return 'In the line of succession';
-		return mark.ordinal === 1
-			? 'Successor — next in line'
-			: `Successor — #${mark.ordinal} in line`;
+		return mark.ordinal === 1 ? 'Successor — next in line' : `Successor — #${mark.ordinal} in line`;
 	});
 </script>
 
-<span
-	class="crown"
-	class:monarch={isMonarch}
-	class:successor={!isMonarch}
-	title={label}
-	aria-label={label}
-	role="img"
->
+<span class="crown" class:monarch={isMonarch} class:successor={!isMonarch} title={label} aria-label={label} role="img">
 	<svg
 		viewBox="0 0 24 24"
 		width={size}
@@ -69,9 +60,15 @@
 	}
 	/* The reigning crown is the dominant gold cue; successors are a quieter,
 	   muted-gold outline — present but visibly secondary. */
-	.crown.monarch { color: var(--color-accent); } /* copy-keeps: glyph */
-	.crown.successor { color: var(--color-accent-dim); } /* copy-keeps: glyph */
-	.crown svg { display: block; }
+	.crown.monarch {
+		color: var(--color-accent);
+	} /* copy-keeps: glyph */
+	.crown.successor {
+		color: var(--color-accent-dim);
+	} /* copy-keeps: glyph */
+	.crown svg {
+		display: block;
+	}
 	.ordinal {
 		font-size: var(--text-label);
 		font-weight: 600;

@@ -59,11 +59,17 @@ export function splitSlots(text: string, ids: Record<string, number | null> = {}
  */
 export function plainSlots(
 	text: string,
-	who: { players: { id: number; display_name: string }[]; assets?: { id: number; name: string }[]; ids?: Record<string, number | null> },
+	who: {
+		players: { id: number; display_name: string }[];
+		assets?: { id: number; name: string }[];
+		ids?: Record<string, number | null>;
+	},
 ): string {
-	return splitSlots(text, who.ids ?? {}).map(part => {
-		if ('text' in part) return part.text;
-		if ('assetID' in part) return who.assets?.find(a => a.id === part.assetID)?.name ?? '?';
-		return who.players.find(p => p.id === part.playerID)?.display_name ?? '?';
-	}).join('');
+	return splitSlots(text, who.ids ?? {})
+		.map((part) => {
+			if ('text' in part) return part.text;
+			if ('assetID' in part) return who.assets?.find((a) => a.id === part.assetID)?.name ?? '?';
+			return who.players.find((p) => p.id === part.playerID)?.display_name ?? '?';
+		})
+		.join('');
 }

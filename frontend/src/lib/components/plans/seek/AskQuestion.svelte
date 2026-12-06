@@ -14,7 +14,13 @@
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, drafts, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		drafts,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -34,19 +40,23 @@
 	// same player, so the chip row collapses to them, pre-selected.
 	const aqTargetID = $derived(askVetoedTargetID ?? drafts.aqPickedID);
 	const aqChoices = $derived(
-		askVetoedTargetID != null ? scene.questionTargets.filter(p => p.id === askVetoedTargetID) : scene.questionTargets
+		askVetoedTargetID != null ? scene.questionTargets.filter((p) => p.id === askVetoedTargetID) : scene.questionTargets,
 	);
 	let aqBusy = $state(false);
 	async function submitAskQuestion(p: Plan) {
 		if (aqBusy || aqTargetID == null || !drafts.aqQuestion.trim()) return;
-		aqBusy = true; error = '';
+		aqBusy = true;
+		error = '';
 		try {
 			await askQuestion(p.id, aqTargetID, drafts.aqQuestion.trim());
-			drafts.aqPickedID = null; drafts.aqQuestion = '';
+			drafts.aqPickedID = null;
+			drafts.aqQuestion = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not ask question.';
-		} finally { aqBusy = false; }
+		} finally {
+			aqBusy = false;
+		}
 	}
 </script>
 
@@ -75,13 +85,19 @@
 		/>
 		<label class="form-label">
 			Your question
-			<textarea rows={2} bind:value={drafts.aqQuestion} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
+			<textarea
+				rows={2}
+				bind:value={drafts.aqQuestion}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Ask a question they must answer truthfully…"></textarea>
 		</label>
 		{#if canSubflow}
-			<button class="action-btn primary"
+			<button
+				class="action-btn primary"
 				onclick={() => submitAskQuestion(plan)}
-				disabled={aqBusy || aqTargetID == null || !drafts.aqQuestion.trim()}>
+				disabled={aqBusy || aqTargetID == null || !drafts.aqQuestion.trim()}
+			>
 				{aqBusy ? '…' : 'Ask question'}
 			</button>
 		{/if}
@@ -92,5 +108,7 @@
 	/* The question put to a player, in quotation marks. Quoted player text is not
 	   styled (the style guide keeps italic for asset names), so it is body text
 	   with no margin of its own: the same as the rumor in Spread Rumors. */
-	.q-quote { margin: 0; }
+	.q-quote {
+		margin: 0;
+	}
 </style>

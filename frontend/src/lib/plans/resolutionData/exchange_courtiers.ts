@@ -25,8 +25,6 @@ export interface ExchangeCourtiersResolutionData {
 	riposte_claim_asset_id?: number | null;
 }
 
-export function parseExchangeCourtiersData(
-	plan: Plan | null | undefined
-): ExchangeCourtiersResolutionData {
+export function parseExchangeCourtiersData(plan: Plan | null | undefined): ExchangeCourtiersResolutionData {
 	return parseResolutionData(plan).exchange_courtiers ?? {};
 }

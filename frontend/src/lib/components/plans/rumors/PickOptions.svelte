@@ -22,7 +22,13 @@
 	import { flatChoices, LAST_STEP_TEXT, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
 
-	let { ctx, plan, scene, picks, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		picks,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -82,13 +88,16 @@
 			picks.takeStep = 'assets';
 			return;
 		}
-		picks.busy = true; error = '';
+		picks.busy = true;
+		error = '';
 		try {
 			await makeChoice(p.id, outcome, flatChoices(scene.options, picks.counts));
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
-		} finally { picks.busy = false; }
+		} finally {
+			picks.busy = false;
+		}
 	}
 </script>
 
@@ -100,36 +109,55 @@
 	</p>
 	<p class="choices-note">
 		{#if rollOutcome === 'mar'}
-			Pick options equal to (difficulty − result) (repeatable){#if requiredPicks != null}: choose <strong>{requiredPicks}</strong>{/if}.
-			They land on <AssetName name={scene.mcName} />, <PlayerName {players} id={plan.preparer_id} />'s main character —
-			the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
+			Pick options equal to (difficulty − result) (repeatable){#if requiredPicks != null}: choose <strong>
+					{requiredPicks}
+				</strong>{/if}. They land on <AssetName name={scene.mcName} />, <PlayerName {players} id={plan.preparer_id} />'s
+			main character — the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
 		{:else}
-			Pick options equal to {isActor && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose <strong>{requiredPicks}</strong>{/if}.
+			Pick options equal to {isActor && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}:
+				choose <strong>{requiredPicks}</strong>{/if}.
 		{/if}
 	</p>
 	{#if takeAssetDenied}
-		<p class="choices-note muted">
-			The owner declined the asset transfer — choose other options.
-		</p>
+		<p class="choices-note muted">The owner declined the asset transfer — choose other options.</p>
 	{/if}
 	{#each scene.options as opt (opt.key)}
 		{@const optDisabled = opt.key === 'take_asset' && takeAssetDenied}
 		{@const atBreakCap = opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap}
-		<Stepper label={plainSlots(optionText(opt), { players, assets: ctx.assets })} count={picks.counts[opt.key] ?? 0} onstep={(d) => bump(opt.key, d)} dimmed={optDisabled}
-			incDisabled={optDisabled || atBreakCap || (requiredPicks != null && picks.total >= requiredPicks)}>
-			<SlotText text={optionText(opt)} {players} assets={ctx.assets} />{#if optDisabled}{' '}(declined){:else if atBreakCap}<span class="choices-note muted"> — no marginalia left</span>{/if}
+		<Stepper
+			label={plainSlots(optionText(opt), { players, assets: ctx.assets })}
+			count={picks.counts[opt.key] ?? 0}
+			onstep={(d) => bump(opt.key, d)}
+			dimmed={optDisabled}
+			incDisabled={optDisabled || atBreakCap || (requiredPicks != null && picks.total >= requiredPicks)}
+		>
+			<SlotText
+				text={optionText(opt)}
+				{players}
+				assets={ctx.assets}
+			/>{#if optDisabled}{' '}(declined){:else if atBreakCap}<span class="choices-note muted">
+					— no marginalia left
+				</span>{/if}
 		</Stepper>
 	{/each}
 	<p class="choices-note">
 		Total picks: <strong>{picks.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
 	</p>
 	<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
-	<button class="action-btn primary"
+	<button
+		class="action-btn primary"
 		onclick={() => onApplyChoices(plan, rollOutcome!)}
-		disabled={!isActor || picks.busy || picks.total === 0 || (requiredPicks != null && picks.total !== requiredPicks)}>
-		{picks.busy ? '…' : ((picks.counts.take_asset ?? 0) > 0 ? 'Next: choose assets' : 'Apply choices')}
+		disabled={!isActor || picks.busy || picks.total === 0 || (requiredPicks != null && picks.total !== requiredPicks)}
+	>
+		{picks.busy ? '…' : (picks.counts.take_asset ?? 0) > 0 ? 'Next: choose assets' : 'Apply choices'}
 	</button>
 	{#if isActor}
-		<EndsNote show={picks.total > 0 && (picks.counts.take_asset ?? 0) === 0 && (picks.counts.break_target ?? 0) === 0 && (picks.counts.hide_source ?? 0) === 0} text={LAST_STEP_TEXT} />
+		<EndsNote
+			show={picks.total > 0 &&
+				(picks.counts.take_asset ?? 0) === 0 &&
+				(picks.counts.break_target ?? 0) === 0 &&
+				(picks.counts.hide_source ?? 0) === 0}
+			text={LAST_STEP_TEXT}
+		/>
 	{/if}
 </fieldset>

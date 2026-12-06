@@ -24,14 +24,20 @@ async function seat(browser: Browser, name: string) {
 	// Count the draft events this tab sends (the app turns each into a WebSocket frame).
 	await ctx.addInitScript((ev) => {
 		(window as unknown as { __drafts: number }).__drafts = 0;
-		window.addEventListener(ev, () => { (window as unknown as { __drafts: number }).__drafts++; });
+		window.addEventListener(ev, () => {
+			(window as unknown as { __drafts: number }).__drafts++;
+		});
 	}, DRAFT_EVENT);
 	return { ctx, page: await ctx.newPage() };
 }
 
-test('a watcher\'s copy of scene setup mirrors the focus player and never emits a draft or begins a scene', async ({ browser }) => {
+test("a watcher's copy of scene setup mirrors the focus player and never emits a draft or begins a scene", async ({
+	browser,
+}) => {
 	const fixture = await pwRequest.newContext({ baseURL: E2E });
-	const res = await fixture.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3 } });
+	const res = await fixture.post('/api/dev/seed', {
+		data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3 },
+	});
 	expect(res.ok(), `seed failed: ${await res.text()}`).toBeTruthy();
 	const gameID = (await res.json()).game_id as number;
 	track(gameID);
@@ -48,9 +54,11 @@ test('a watcher\'s copy of scene setup mirrors the focus player and never emits 
 	await alice.page.getByLabel('Another location').fill('The Orangery');
 	const bobPlace = bob.page.getByLabel('Another location');
 	await expect(bobPlace).toHaveValue('The Orangery', { timeout: 10_000 });
-	await expect(bobPlace, 'a copy\'s text box is readonly, so a tap opens no keyboard').toHaveAttribute('readonly', '');
+	await expect(bobPlace, "a copy's text box is readonly, so a tap opens no keyboard").toHaveAttribute('readonly', '');
 	await expect(bob.page.getByRole('button', { name: 'Days later' })).toHaveAttribute('aria-pressed', 'true');
-	expect(await drafts(alice.page), 'the focus player does emit (so the count below means something)').toBeGreaterThan(0);
+	expect(await drafts(alice.page), 'the focus player does emit (so the count below means something)').toBeGreaterThan(
+		0,
+	);
 
 	// bob pokes every control in the copy. Nothing changes, nothing is sent, no scene begins.
 	const scene = '.scene-setup';

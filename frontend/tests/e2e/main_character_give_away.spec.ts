@@ -1,7 +1,14 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
 import {
-	seedECGame, runScene, prepareEC, resolveEC, openAll, PEER, closeContextsAfterEach, type ECGame,
+	seedECGame,
+	runScene,
+	prepareEC,
+	resolveEC,
+	openAll,
+	PEER,
+	closeContextsAfterEach,
+	type ECGame,
 } from './helpers/exchange_courtiers';
 
 // The line under a picker's button when the peer chosen is a main character (ruled
@@ -21,7 +28,7 @@ async function mainCharacterName(g: ECGame, playerID: number): Promise<string> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/assets`);
 	expect(res.ok(), `assets: ${await res.text()}`).toBeTruthy();
 	const { assets } = (await res.json()) as { assets: { name: string; owner_id: number; is_main_character: boolean }[] };
-	const mc = assets.find(a => a.owner_id === playerID && a.is_main_character);
+	const mc = assets.find((a) => a.owner_id === playerID && a.is_main_character);
 	expect(mc, `player ${playerID} has no main character`).toBeTruthy();
 	return mc!.name;
 }
@@ -31,7 +38,9 @@ async function pickCard(page: Page, name: string) {
 	await page.locator('.card', { hasText: name }).getByRole('checkbox').click();
 }
 
-test('preparation: the target, watching the preparer\'s form, reads the line as the preparer\'s screen does, not as "your"', async ({ browser }) => {
+test('preparation: the target, watching the preparer\'s form, reads the line as the preparer\'s screen does, not as "your"', async ({
+	browser,
+}) => {
 	const g = await seedECGame(browser, { viewport: PHONE });
 	track(g.gameID);
 	await runScene(g);
@@ -42,7 +51,10 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 	const bob = await g.ctx.bob.newPage();
 	await alice.goto(`/table/${g.gameID}`);
 	await bob.goto(`/table/${g.gameID}`);
-	await bob.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
+	await bob
+		.getByRole('button', { name: /Exchange Courtiers/ })
+		.first()
+		.waitFor();
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 	const bobMC = await mainCharacterName(g, g.ids.bob);
 	await pickCard(alice, bobMC);
@@ -50,11 +62,15 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 
 	// Bob is the target. During preparation his copy of alice's form is drawn with bob as the
 	// viewer, so "your" must follow the preparer (alice). The peer is bob's, so the words are "bob's".
-	await expect(bob.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({ timeout: 10_000 });
+	await expect(bob.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({
+		timeout: 10_000,
+	});
 	await expect(bob.getByText('is your main character')).toHaveCount(0);
 });
 
-test('preparation: a main character picked as the target says whose it is, a courtier takes the line away, and a watcher sees it too', async ({ browser }) => {
+test('preparation: a main character picked as the target says whose it is, a courtier takes the line away, and a watcher sees it too', async ({
+	browser,
+}) => {
 	const g = await seedECGame(browser, { viewport: PHONE });
 	track(g.gameID);
 	await runScene(g);
@@ -62,7 +78,10 @@ test('preparation: a main character picked as the target says whose it is, a cou
 	await alice.goto(`/table/${g.gameID}`);
 	// Carol is on the table before alice picks: drafts are live-only (see the first test).
 	await carol.goto(`/table/${g.gameID}`);
-	await carol.getByRole('button', { name: /Exchange Courtiers/ }).first().waitFor();
+	await carol
+		.getByRole('button', { name: /Exchange Courtiers/ })
+		.first()
+		.waitFor();
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 
 	const bobMC = await mainCharacterName(g, g.ids.bob);
@@ -71,14 +90,18 @@ test('preparation: a main character picked as the target says whose it is, a cou
 
 	// A courtier is not a main character: the line goes.
 	await pickCard(alice, PEER.bob);
-	await expect(alice.getByText('main character: they\'ll choose a new one')).toHaveCount(0);
+	await expect(alice.getByText("main character: they'll choose a new one")).toHaveCount(0);
 
 	// Back to the main character; carol's copy of alice's form carries the same words.
 	await pickCard(alice, bobMC);
-	await expect(carol.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({ timeout: 10_000 });
+	await expect(carol.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible({
+		timeout: 10_000,
+	});
 });
 
-test('fair trade: the target offering the preparer\'s main character says whose it is, and a courtier takes the line away', async ({ browser }) => {
+test("fair trade: the target offering the preparer's main character says whose it is, and a courtier takes the line away", async ({
+	browser,
+}) => {
 	const g = await seedECGame(browser, { viewport: PHONE });
 	track(g.gameID);
 	await runScene(g);
@@ -93,5 +116,5 @@ test('fair trade: the target offering the preparer\'s main character says whose 
 
 	// The target's choice changes to a courtier, which is no main character: the line goes.
 	await pickCard(bob, PEER.alice);
-	await expect(bob.getByText('main character: they\'ll choose a new one')).toHaveCount(0);
+	await expect(bob.getByText("main character: they'll choose a new one")).toHaveCount(0);
 });

@@ -13,10 +13,22 @@ import type { PlanContext } from './types';
 const PREPARER = 1;
 const OTHER = 2;
 const BYSTANDER = 3;
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 const artifact = (id: number, owner: number) => ({
-	id, name: `Relic ${id}`, owner_id: owner, asset_type: 'artifact', is_destroyed: false, is_main_character: false,
-	is_leveraged: false, secret_count: 0, marginalia: [] as unknown[],
+	id,
+	name: `Relic ${id}`,
+	owner_id: owner,
+	asset_type: 'artifact',
+	is_destroyed: false,
+	is_main_character: false,
+	is_leveraged: false,
+	secret_count: 0,
+	marginalia: [] as unknown[],
 });
 
 function renderCH(opts: {
@@ -27,8 +39,12 @@ function renderCH(opts: {
 	rank?: number;
 }): string {
 	const plan = {
-		id: 9, plan_type: 'chronicle_histories', status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'x', resolution_data: JSON.stringify({
+		id: 9,
+		plan_type: 'chronicle_histories',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify({
 			chronicle_histories: {
 				invoke_phase_closed: opts.cast ?? false,
 				invoked_artifact_ids: opts.invoked ?? [],
@@ -37,20 +53,44 @@ function renderCH(opts: {
 		}),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never,
-		assets: [artifact(11, PREPARER), artifact(12, OTHER), artifact(13, BYSTANDER), artifact(14, PREPARER), artifact(15, OTHER)] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [
+			artifact(11, PREPARER),
+			artifact(12, OTHER),
+			artifact(13, BYSTANDER),
+			artifact(14, PREPARER),
+			artifact(15, OTHER),
+		] as never,
 		players: [
-			{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }, { id: BYSTANDER, display_name: 'mei' },
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: OTHER, display_name: 'sol' },
+			{ id: BYSTANDER, display_name: 'mei' },
 		] as never,
 		rankings: [{ id: 1, game_id: 1, category: 'knowledge', player_id: PREPARER, rank: opts.rank ?? 2 }] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: opts.outcome ?? null,
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: opts.outcome ?? null,
 		// Once the artifacts are cast the roll exists, at the difficulty the server worked out.
 		activeRoll: (opts.cast
-			? { id: 4, plan_id: 9, status: 'rolling', result: null, difficulty: Math.max(opts.rank ?? 2, (opts.invoked ?? []).length) }
+			? {
+					id: 4,
+					plan_id: 9,
+					status: 'rolling',
+					result: null,
+					difficulty: Math.max(opts.rank ?? 2, (opts.invoked ?? []).length),
+				}
 			: null) as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(ChronicleHistoriesPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
@@ -61,7 +101,14 @@ describe('Chronicle Histories: the difficulty piece', () => {
 
 	it('shows everyone the rank as the stop, filled from the easy end, with no bracket before anything is invoked', () => {
 		for (const seat of SEATS) {
-			expect(pieceIn(renderCH({ seat }))).toMatchObject({ ...KNOWLEDGE, value: 2, base: 2, stop: 2, rank: 2, pushes: [] });
+			expect(pieceIn(renderCH({ seat }))).toMatchObject({
+				...KNOWLEDGE,
+				value: 2,
+				base: 2,
+				stop: 2,
+				rank: 2,
+				pushes: [],
+			});
 		}
 	});
 
@@ -73,11 +120,15 @@ describe('Chronicle Histories: the difficulty piece', () => {
 	});
 
 	it('stays at the rank after the cast when the artifacts invoked do not pass it', () => {
-		expect(pieceIn(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], rank: 3 })))
-			.toMatchObject({ ...KNOWLEDGE, value: 3, base: 3, pushes: [] });
+		expect(pieceIn(renderCH({ seat: BYSTANDER, cast: true, invoked: [11, 12], rank: 3 }))).toMatchObject({
+			...KNOWLEDGE,
+			value: 3,
+			base: 3,
+			pushes: [],
+		});
 	});
 
-	it('draws it in the preparer\'s colour, whoever is looking', () => {
+	it("draws it in the preparer's colour, whoever is looking", () => {
 		// The chip's colour is its player's, not the viewer's.
 		const preparer = /--rank-chip-color: (#[0-9A-Fa-f]{6})/.exec(renderCH({ seat: PREPARER }))?.[1];
 		expect(preparer).toBeDefined();
@@ -94,7 +145,9 @@ describe('Chronicle Histories: the difficulty piece', () => {
 
 	it('leaves the picker to the invoke phase: it is gone after the cast', () => {
 		expect(textOf(renderCH({ seat: PREPARER }))).toContain('Invoke artifacts to shed light on');
-		expect(textOf(renderCH({ seat: PREPARER, cast: true, invoked: [11] }))).not.toContain('Invoke artifacts to shed light on');
+		expect(textOf(renderCH({ seat: PREPARER, cast: true, invoked: [11] }))).not.toContain(
+			'Invoke artifacts to shed light on',
+		);
 	});
 });
 

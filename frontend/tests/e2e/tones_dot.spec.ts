@@ -32,8 +32,7 @@ async function player(browser: Browser, who: string, viewport: { width: number; 
 
 const tonesRow = (page: Page) => page.getByRole('button', { name: /^Tones/ });
 const tonesDot = (page: Page) => tonesRow(page).getByRole('img', { name: 'Tones changed' });
-const chatTab = (page: Page) =>
-	page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
+const chatTab = (page: Page) => page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
 const sheet = (page: Page) => page.getByRole('dialog');
 
 /** Taps the first tone tile in the open sheet and waits for the server to take it. */
@@ -58,7 +57,9 @@ async function setup(browser: Browser) {
 	return { gameID: game.id as number, alice, bob };
 }
 
-test("another player's tone change lights the Tones row, not the Chat tab, and opening the sheet clears it for good", async ({ browser }) => {
+test("another player's tone change lights the Tones row, not the Chat tab, and opening the sheet clears it for good", async ({
+	browser,
+}) => {
 	const { alice, bob } = await setup(browser);
 
 	// Alice is on Chat, where the row lives. Nothing has changed yet.
@@ -104,7 +105,9 @@ test("another player's tone change lights the Tones row, not the Chat tab, and o
 	await expect(tonesDot(alice)).toHaveCount(0);
 });
 
-test('a tone that changes while the sheet is open leaves no dot behind, and a change after it closes lights it again', async ({ browser }) => {
+test('a tone that changes while the sheet is open leaves no dot behind, and a change after it closes lights it again', async ({
+	browser,
+}) => {
 	const { alice, bob } = await setup(browser);
 	await openPane(alice, 'Chat');
 	await openTones(bob);
@@ -129,7 +132,7 @@ test('a tone that changes while the sheet is open leaves no dot behind, and a ch
 	await expect(chatTab(alice).getByRole('img')).toHaveCount(0);
 });
 
-test('Alice\'s own change lights nobody but the other player, and her own dot stays dark', async ({ browser }) => {
+test("Alice's own change lights nobody but the other player, and her own dot stays dark", async ({ browser }) => {
 	const { alice, bob } = await setup(browser);
 	await openPane(alice, 'Chat');
 	await openTones(alice);
@@ -145,7 +148,9 @@ test('Alice\'s own change lights nobody but the other player, and her own dot st
 	await expect(tonesDot(alice)).toHaveCount(0);
 });
 
-test("Alice adds a topic and closes the sheet before the answer comes back: her own add's broadcast does not light her dot", async ({ browser }) => {
+test("Alice adds a topic and closes the sheet before the answer comes back: her own add's broadcast does not light her dot", async ({
+	browser,
+}) => {
 	const { alice, bob } = await setup(browser);
 	await openPane(alice, 'Chat');
 	await openTones(alice);

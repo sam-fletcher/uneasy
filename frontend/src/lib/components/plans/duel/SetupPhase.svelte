@@ -18,7 +18,20 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RankChip from '#lib/components/shared/RankChip.svelte';
 
-	let { plan, duelRes, players, assets, currentPlayerID, amParticipant, amPreparer, amTarget, myEsteemRank, myStakes, onPlansChanged, onRefresh }: {
+	let {
+		plan,
+		duelRes,
+		players,
+		assets,
+		currentPlayerID,
+		amParticipant,
+		amPreparer,
+		amTarget,
+		myEsteemRank,
+		myStakes,
+		onPlansChanged,
+		onRefresh,
+	}: {
 		plan: Plan;
 		duelRes: DuelRes;
 		players: Player[];
@@ -39,8 +52,7 @@
 	const myPeers = $derived(
 		currentPlayerID == null
 			? []
-			: assets.filter(a =>
-				a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_destroyed),
+			: assets.filter((a) => a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_destroyed),
 	);
 	// A player's main character is their default duellist.
 	const myMC = $derived(mainCharacterOf(assets, currentPlayerID));
@@ -55,27 +67,31 @@
 	// Peers I could send in my stead: any but the one already duelling for me. With
 	// none the choice can't be made, and the panel says so instead of dropping the
 	// button: a player should learn what is possible, not wonder where it went.
-	const otherPeers = $derived(myPeers.filter(a => a.id !== myDuelerID));
+	const otherPeers = $derived(myPeers.filter((a) => a.id !== myDuelerID));
 	// Nobody to duel for me at all: only a main character lost mid-resolution gets
 	// here. The duellist is always a peer, so this never reads as the player fighting.
 	const iHaveNoDueler = $derived(duelerOf(assets, currentPlayerID, myChampionID) == null);
 
 	// Duel-type framing carries the narrative weight (arms vs wits).
 	const heading = $derived(
-		duelRes.duelType === 'wits' ? 'Who speaks for you'
-		: duelRes.duelType === 'arms' ? 'Who fights for you'
-		: 'Who duels for you',
+		duelRes.duelType === 'wits'
+			? 'Who speaks for you'
+			: duelRes.duelType === 'arms'
+				? 'Who fights for you'
+				: 'Who duels for you',
 	);
 	const verbPhrase = $derived(
-		myChampionID === null ? (
-			duelRes.duelType === 'wits' ? 'speaks for themselves'
-			: duelRes.duelType === 'arms' ? 'fights for themselves'
-			: 'duels for themselves'
-		) : (
-			duelRes.duelType === 'wits' ? 'speaks for you'
-			: duelRes.duelType === 'arms' ? 'fights for you'
-			: 'duels for you'
-		)
+		myChampionID === null
+			? duelRes.duelType === 'wits'
+				? 'speaks for themselves'
+				: duelRes.duelType === 'arms'
+					? 'fights for themselves'
+					: 'duels for themselves'
+			: duelRes.duelType === 'wits'
+				? 'speaks for you'
+				: duelRes.duelType === 'arms'
+					? 'fights for you'
+					: 'duels for you',
 	);
 
 	// The picker holds a *local* selection while open; nothing is persisted (and
@@ -94,14 +110,17 @@
 		// Selecting the main character (or clearing) returns to the default —
 		// stored as a nil champion.
 		const target = pendingDuelerID == null || pendingDuelerID === myMC?.id ? null : pendingDuelerID;
-		championBusy = true; championError = '';
+		championBusy = true;
+		championError = '';
 		try {
 			await electChampion(plan.id, target);
 			changing = false;
 			onPlansChanged();
 		} catch (e) {
 			championError = e instanceof Error ? e.message : 'Could not set your duellist.';
-		} finally { championBusy = false; }
+		} finally {
+			championBusy = false;
+		}
 	}
 
 	// ── Stakes ─────────────────────────────────────────────────────────────────
@@ -109,16 +128,12 @@
 	// leveraged or not. Count is whatever I select: 1..1+esteem status, capped by
 	// how many I actually own.
 	const myStakeableAssets = $derived(
-		currentPlayerID == null
-			? []
-			: assets.filter(a => a.owner_id === currentPlayerID && !a.is_destroyed),
+		currentPlayerID == null ? [] : assets.filter((a) => a.owner_id === currentPlayerID && !a.is_destroyed),
 	);
 	// The server's cap (game.MaxStakes): 1 + esteem status, where status is 6 − rank.
 	const myMaxStakes = $derived(myEsteemRank == null ? null : 1 + Math.max(6 - myEsteemRank, 0));
 	// Null while the rank is unknown: nothing is capped, shown or picked until it is.
-	const effectiveMaxStakes = $derived(
-		myMaxStakes == null ? 0 : Math.min(myMaxStakes, myStakeableAssets.length),
-	);
+	const effectiveMaxStakes = $derived(myMaxStakes == null ? 0 : Math.min(myMaxStakes, myStakeableAssets.length));
 	function stakeableLabel(a: Asset): string | undefined {
 		return a.is_leveraged ? 'already leveraged' : undefined;
 	}
@@ -130,12 +145,11 @@
 	let stakeSelectionIDs = $state<number[]>([]);
 	let stakeBusy = $state(false);
 	let stakeError = $state('');
-	const stakeCountValid = $derived(
-		stakeSelectionIDs.length >= 1 && stakeSelectionIDs.length <= effectiveMaxStakes,
-	);
+	const stakeCountValid = $derived(stakeSelectionIDs.length >= 1 && stakeSelectionIDs.length <= effectiveMaxStakes);
 	async function commitStakes() {
 		if (stakeBusy || !stakeCountValid) return;
-		stakeBusy = true; stakeError = '';
+		stakeBusy = true;
+		stakeError = '';
 		try {
 			await selectStakes(plan.id, stakeSelectionIDs);
 			stakeSelectionIDs = [];
@@ -143,7 +157,9 @@
 			await onRefresh();
 		} catch (e) {
 			stakeError = e instanceof Error ? e.message : 'Could not commit your stakes.';
-		} finally { stakeBusy = false; }
+		} finally {
+			stakeBusy = false;
+		}
 	}
 </script>
 
@@ -171,20 +187,17 @@
 					<button class="action-btn primary" onclick={confirmDueler} disabled={championBusy}>
 						{championBusy ? '…' : 'Confirm'}
 					</button>
-					<button type="button" class="action-btn secondary" onclick={() => (changing = false)}>
-						Cancel
-					</button>
+					<button type="button" class="action-btn secondary" onclick={() => (changing = false)}> Cancel </button>
 				</div>
 			{:else if iHaveNoDueler}
 				<p class="choices-note">You have no peer to put forward in this duel.</p>
 			{:else}
 				<p class="choices-note">
-					{@render duelerName(currentPlayerID, myChampionID)} {verbPhrase}.
+					{@render duelerName(currentPlayerID, myChampionID)}
+					{verbPhrase}.
 				</p>
 				{#if otherPeers.length > 0}
-					<button type="button" class="action-btn secondary" onclick={openPicker}>
-						Send someone else
-					</button>
+					<button type="button" class="action-btn secondary" onclick={openPicker}> Send someone else </button>
 				{:else}
 					<p class="choices-note muted">You have no other peer to send in your stead.</p>
 				{/if}
@@ -196,9 +209,8 @@
 	<div class="choices-section">
 		<p class="choices-header">The stakes</p>
 		<p class="choices-note">
-			Each staked asset hides a rolled die for the duel and final difficulty result.
-			More dice means more control, but the staked assets could be taken if you lose.
-			All staked assets are leveraged when the duel ends.
+			Each staked asset hides a rolled die for the duel and final difficulty result. More dice means more control, but
+			the staked assets could be taken if you lose. All staked assets are leveraged when the duel ends.
 		</p>
 		{#if amParticipant}
 			{#if iCommitted}
@@ -209,16 +221,15 @@
 				<!-- The rank has not loaded: the stake line and the picker wait for it, so no cap
 				     the server would refuse is ever drawn. -->
 			{:else if effectiveMaxStakes < 1}
-				<Notice tone="warning">
-					You have no assets available to stake, so you cannot answer this duel.
-				</Notice>
+				<Notice tone="warning">You have no assets available to stake, so you cannot answer this duel.</Notice>
 			{:else}
 				<!-- The stake line is the duellist's own words (round 20, 2026-12-02: the chip is the one
 				     way to show a rank; the cap is the esteem rule in game.MaxStakes). A watcher's
 				     copy draws the same ones: a copy is 1:1, so the chip is the duellist's. -->
 				<p class="stake-line">
 					Your <RankChip {players} playerID={currentPlayerID} category="esteem" rank={myEsteemRank} />
-					lets you stake up to {myMaxStakes} {myMaxStakes === 1 ? 'asset' : 'assets'}.
+					lets you stake up to {myMaxStakes}
+					{myMaxStakes === 1 ? 'asset' : 'assets'}.
 				</p>
 				<CardPicker
 					label="Pick 1–{effectiveMaxStakes} of your assets{effectiveMaxStakes < myMaxStakes ? ' (all you own)' : ''}"
@@ -231,9 +242,7 @@
 					onSelectMulti={(ids) => (stakeSelectionIDs = ids)}
 				/>
 				{#if stakeError}<ErrorText message={stakeError} variant="panel" />{/if}
-				<button class="action-btn primary"
-					onclick={commitStakes}
-					disabled={stakeBusy || !stakeCountValid}>
+				<button class="action-btn primary" onclick={commitStakes} disabled={stakeBusy || !stakeCountValid}>
 					{stakeBusy ? '…' : `Commit ${stakeSelectionIDs.length} stake${stakeSelectionIDs.length === 1 ? '' : 's'}`}
 				</button>
 				<EndsNote text="The bouts begin as soon as both duellists have committed their stakes." />

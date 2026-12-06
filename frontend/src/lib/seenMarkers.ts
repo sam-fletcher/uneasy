@@ -64,8 +64,10 @@ export function mergeSeenMarkers(current: SeenMarkers, fresh: SeenMarkersReply):
 	const rankings = advanceRankingsMarker(current.rankings, fresh.rankings);
 	const tones = advanceTonesMarker(current.tones, fresh.tones);
 	const unmoved =
-		laws === current.laws && rumors === current.rumors &&
-		chat === current.chat && rankings === current.rankings &&
+		laws === current.laws &&
+		rumors === current.rumors &&
+		chat === current.chat &&
+		rankings === current.rankings &&
 		tones === current.tones;
 	if (unmoved) return current;
 	return { laws, rumors, chat, rankings, tones };
@@ -97,8 +99,14 @@ export interface DotState {
  *  hasn't loaded yet (null), which only a read can fill. */
 export function rereadCouldClearADot(s: DotState): boolean {
 	return (
-		s.lawsNew || s.rumorsNew || s.unreadChat || !!s.rankingsNew || !!s.tonesNew ||
-		s.laws === null || s.rumors === null || s.tones === null
+		s.lawsNew ||
+		s.rumorsNew ||
+		s.unreadChat ||
+		!!s.rankingsNew ||
+		!!s.tonesNew ||
+		s.laws === null ||
+		s.rumors === null ||
+		s.tones === null
 	);
 }
 

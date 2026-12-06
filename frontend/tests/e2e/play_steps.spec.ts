@@ -27,7 +27,7 @@ async function above(a: Locator, b: Locator) {
 	expect(ba!.y, 'upper element sits above the lower one').toBeLessThan(bb!.y);
 }
 
-test('the play area reads as the plan\'s steps, in order, under one heading', async ({ browser }) => {
+test("the play area reads as the plan's steps, in order, under one heading", async ({ browser }) => {
 	// Alice ranked first on knowledge keeps the difficulty low enough for a make to be reachable.
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	await sa.openTables(t);
@@ -63,8 +63,8 @@ test('the play area reads as the plan\'s steps, in order, under one heading', as
 	await expect(region(bob.page).getByText('Against', { exact: true })).toHaveCount(0); // none yet
 
 	const assets = await sa.listAssets(bob.ctx.request, t.gameID);
-	const bobsHolding = assets.find(a => a.owner_id === t.ids.bob && a.asset_type === 'holding')!;
-	const carolsHolding = assets.find(a => a.owner_id === t.ids.carol && a.asset_type === 'holding')!;
+	const bobsHolding = assets.find((a) => a.owner_id === t.ids.bob && a.asset_type === 'holding')!;
+	const carolsHolding = assets.find((a) => a.owner_id === t.ids.carol && a.asset_type === 'holding')!;
 	const post = (who: typeof alice, path: string, data: object) =>
 		who.ctx.request.post(`/api/rolls/${roll.id}/${path}`, { data });
 	expect((await post(bob, 'intent', { intent: 'interfere' })).ok()).toBeTruthy();
@@ -81,7 +81,10 @@ test('the play area reads as the plan\'s steps, in order, under one heading', as
 	}
 	// The interfering die's edge is bob's colour, and carol's aiding die wears hers.
 	const edge = (p: typeof alice.page, who: RegExp) =>
-		region(p).getByRole('img', { name: who }).first().evaluate(el => getComputedStyle(el).borderTopColor);
+		region(p)
+			.getByRole('img', { name: who })
+			.first()
+			.evaluate((el) => getComputedStyle(el).borderTopColor);
 	const [bobEdge, carolEdge] = [
 		await edge(alice.page, /bob's die, interfering/),
 		await edge(alice.page, /carol's die/),
@@ -131,8 +134,8 @@ test('a roll open before its plan panel loads keeps the draft when it moves into
 	// Hold back the script that holds Seek Answers' panel (found by its words, since chunk
 	// names are hashes) until released, so bob's page has the roll before it has the card.
 	let release!: () => void;
-	const gate = new Promise<void>(r => (release = r));
-	await bob.page.route('**/_app/immutable/**/*.js', async route => {
+	const gate = new Promise<void>((r) => (release = r));
+	await bob.page.route('**/_app/immutable/**/*.js', async (route) => {
 		const res = await route.fetch();
 		const body = await res.text();
 		if (body.includes('What you learned')) await gate;

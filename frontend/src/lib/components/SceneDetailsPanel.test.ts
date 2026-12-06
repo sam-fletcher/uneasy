@@ -24,8 +24,14 @@ const SOURCE = readFileSync(join(__dirname, 'SceneDetailsPanel.svelte'), 'utf8')
 // (flagged); it must not render as a live, claimable card.
 const peerAsset = (id: number, name: string, is_destroyed: boolean, owner_id = 1) =>
 	({
-		id, name, owner_id, asset_type: 'peer', is_main_character: false,
-		is_destroyed, is_leveraged: false, marginalia: [],
+		id,
+		name,
+		owner_id,
+		asset_type: 'peer',
+		is_main_character: false,
+		is_destroyed,
+		is_leveraged: false,
+		marginalia: [],
 	}) as never;
 const scenePeer = (peer_asset_id: number, controller_player_id: number | null = null) =>
 	({ peer_asset_id, controller_player_id }) as never;
@@ -66,11 +72,18 @@ describe('SceneDetailsPanel', () => {
 });
 
 describe('the prompt', () => {
-	it('is a small heading and the prompt\'s words, with no label span or wrapper of its own', () => {
+	it("is a small heading and the prompt's words, with no label span or wrapper of its own", () => {
 		const html = draw({
-			scene: { id: 1, focus_player_id: 2, time_elapsed: 'hours', prompt: 'Set a scene of your character learning something new.' } as never,
+			scene: {
+				id: 1,
+				focus_player_id: 2,
+				time_elapsed: 'hours',
+				prompt: 'Set a scene of your character learning something new.',
+			} as never,
 		});
-		expect(html).toMatch(/<h3 class="choices-header[^"]*">Prompt<\/h3>\s*<p class="prompt[^"]*">Set a scene of your character learning something new\.<\/p>/);
+		expect(html).toMatch(
+			/<h3 class="choices-header[^"]*">Prompt<\/h3>\s*<p class="prompt[^"]*">Set a scene of your character learning something new\.<\/p>/,
+		);
 		expect(html).not.toContain('prompt-label');
 	});
 
@@ -119,11 +132,13 @@ describe('where, when and whose', () => {
 		expect(nowhere).toContain('Unknown');
 	});
 
-	it('writes the time as the chip\'s words, or as the note, in plain type', () => {
+	it("writes the time as the chip's words, or as the note, in plain type", () => {
 		expect(draw({ scene: { id: 1, focus_player_id: 2, time_elapsed: 'weeks' } as never })).toMatch(
 			/<p class="time[^"]*">Weeks later<\/p>/,
 		);
-		const note = draw({ scene: { id: 1, focus_player_id: 2, time_elapsed: null, time_note: 'Past midnight' } as never });
+		const note = draw({
+			scene: { id: 1, focus_player_id: 2, time_elapsed: null, time_note: 'Past midnight' } as never,
+		});
 		expect(note).toMatch(/<p class="time[^"]*">Past midnight<\/p>/);
 		// Never in italics (italic is for asset names).
 		expect(note).not.toContain('<em');
@@ -139,7 +154,7 @@ describe('where, when and whose', () => {
 		expect(both).not.toContain('at night');
 	});
 
-	it('draws a plan-scene\'s missing time as nothing, not an empty slot', () => {
+	it("draws a plan-scene's missing time as nothing, not an empty slot", () => {
 		const html = draw({ scene: { id: 1, focus_player_id: 2, time_elapsed: null, time_note: null } as never });
 		expect(html).not.toContain('class="time');
 	});
@@ -216,12 +231,27 @@ describe('the stylesheet', () => {
 
 	it('boxes nothing of its own: no fill, border, shadow or corner on a group, a heading or a line', () => {
 		for (const sel of [
-			'.scene-details', '.group', '.prompt', '.scene-header', '.place', '.time',
-			'.focus-line', '.peer-list', '.peer-row', '.end-bar',
+			'.scene-details',
+			'.group',
+			'.prompt',
+			'.scene-header',
+			'.place',
+			'.time',
+			'.focus-line',
+			'.peer-list',
+			'.peer-row',
+			'.end-bar',
 		]) {
 			const p = props(sel);
 			for (const banned of [
-				'background', 'background-color', 'border', 'border-top', 'border-left', 'border-radius', 'box-shadow', 'opacity',
+				'background',
+				'background-color',
+				'border',
+				'border-top',
+				'border-left',
+				'border-radius',
+				'box-shadow',
+				'opacity',
 			]) {
 				expect(p, `${sel} must not set ${banned}`).not.toContain(banned);
 			}
@@ -239,7 +269,14 @@ describe('the stylesheet', () => {
 
 	// A declaration for `selector`, whether the rule names it alone or in a list.
 	const value = (selector: string, prop: string) =>
-		decls.find((d) => d.prop === prop && d.selector.split(',').map((s) => s.trim()).includes(selector))?.value;
+		decls.find(
+			(d) =>
+				d.prop === prop &&
+				d.selector
+					.split(',')
+					.map((s) => s.trim())
+					.includes(selector),
+		)?.value;
 
 	it('takes the step sub-heading for its groups, and draws the prompt as step text', () => {
 		// Prompt, Location and Present are planPanel.css's .choices-header (12px

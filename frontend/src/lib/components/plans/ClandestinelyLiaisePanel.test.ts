@@ -16,18 +16,42 @@ const BYSTANDER = 3;
 
 function renderLiaise(seat: number, phase: string, copyOf?: number): string {
 	const plan = {
-		id: 9, plan_type: 'clandestinely_liaise', status: 'resolving', preparer_id: PREPARER, row_number: 5,
-		preparation_notes: 'a quiet word', resolution_data: JSON.stringify({ liaise: { phase, partner_id: PARTNER } }),
+		id: 9,
+		plan_type: 'clandestinely_liaise',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		row_number: 5,
+		preparation_notes: 'a quiet word',
+		resolution_data: JSON.stringify({ liaise: { phase, partner_id: PARTNER } }),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [] as never,
-		players: [{ id: PREPARER, display_name: 'ravi' }, { id: PARTNER, display_name: 'sol' }, { id: BYSTANDER, display_name: 'mei' }] as never,
-		rankings: [], currentPlayerID: seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [] as never,
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: PARTNER, display_name: 'sol' },
+			{ id: BYSTANDER, display_name: 'mei' },
+		] as never,
+		rankings: [],
+		currentPlayerID: seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(ClandestinelyLiaisePanel, { props: { ctx: copyContext(ctx, copyOf ?? null), plan: plan as never, mode: 'resolve' } }).body;
+	return render(ClandestinelyLiaisePanel, {
+		props: { ctx: copyContext(ctx, copyOf ?? null), plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 describe('Clandestinely Liaise: "What can happen"', () => {
@@ -37,9 +61,12 @@ describe('Clandestinely Liaise: "What can happen"', () => {
 		for (const seat of [PREPARER, PARTNER]) expect(renderLiaise(seat, phase)).toMatch(toggle);
 	});
 
-	it.each(['together_at_last', 'secrets_we_keep'])('gives the bystander the first waiting player\'s screen, as a copy, in %s', (phase) => {
-		expect(renderLiaise(BYSTANDER, phase, PREPARER)).toBe(renderLiaise(PREPARER, phase));
-	});
+	it.each(['together_at_last', 'secrets_we_keep'])(
+		"gives the bystander the first waiting player's screen, as a copy, in %s",
+		(phase) => {
+			expect(renderLiaise(BYSTANDER, phase, PREPARER)).toBe(renderLiaise(PREPARER, phase));
+		},
+	);
 
 	it('gives the bystander nothing of their own: with nobody to copy there is no watcher-only screen', () => {
 		for (const phase of ['together_at_last', 'secrets_we_keep', 'things_we_share']) {
@@ -47,7 +74,10 @@ describe('Clandestinely Liaise: "What can happen"', () => {
 		}
 	});
 
-	it.each(['things_we_share', 'when_will_i_see_you_again'])('is not repeated in %s, where the options themselves are on screen', (phase) => {
-		for (const seat of [PREPARER, PARTNER]) expect(renderLiaise(seat, phase)).not.toContain('What can happen');
-	});
+	it.each(['things_we_share', 'when_will_i_see_you_again'])(
+		'is not repeated in %s, where the options themselves are on screen',
+		(phase) => {
+			for (const seat of [PREPARER, PARTNER]) expect(renderLiaise(seat, phase)).not.toContain('What can happen');
+		},
+	);
 });

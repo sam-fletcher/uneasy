@@ -37,10 +37,11 @@ export function failureMessage(caught: Caught[]): string {
 	const sections: string[] = [];
 	for (const kind of Object.keys(HEADLINE) as Kind[]) {
 		const distinct = new Map<string, Caught>();
-		for (const c of caught) if (c.kind === kind && !distinct.has(`${c.url}\n${c.text}`)) distinct.set(`${c.url}\n${c.text}`, c);
+		for (const c of caught)
+			if (c.kind === kind && !distinct.has(`${c.url}\n${c.text}`)) distinct.set(`${c.url}\n${c.text}`, c);
 		const all = [...distinct.values()];
 		if (all.length === 0) continue;
-		const lines = all.slice(0, SHOWN).map(c => `  page: ${c.url}\n  ${c.text.replaceAll('\n', '\n  ')}`);
+		const lines = all.slice(0, SHOWN).map((c) => `  page: ${c.url}\n  ${c.text.replaceAll('\n', '\n  ')}`);
 		if (all.length > SHOWN) lines.push(`  … and ${all.length - SHOWN} more`);
 		sections.push([...HEADLINE[kind], '', ...lines].join('\n'));
 	}

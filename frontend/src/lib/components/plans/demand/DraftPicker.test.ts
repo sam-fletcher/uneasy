@@ -19,31 +19,62 @@ const CYR = 3; // bystander
 
 const TITLES = ['Control leverage', 'Keep or change target', 'Keep assets', 'Perform steps'];
 
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 type Pick = { option: string; player_id: number };
 
 function draftBody(opts: { seat: number; draft: Pick[]; copyOf?: number | null; targetType?: string }): string {
 	const target = {
-		id: 20, plan_type: opts.targetType ?? 'spread_rumors', status: 'pending', preparer_id: BEA, row_number: 5, resolution_data: null,
+		id: 20,
+		plan_type: opts.targetType ?? 'spread_rumors',
+		status: 'pending',
+		preparer_id: BEA,
+		row_number: 5,
+		resolution_data: null,
 	};
 	const demand = {
-		id: 21, plan_type: 'make_demands', status: 'resolving', preparer_id: ADA, targeted_plan_id: 20,
-		row_number: 5, preparation_notes: 'That plan is mine to direct.',
+		id: 21,
+		plan_type: 'make_demands',
+		status: 'resolving',
+		preparer_id: ADA,
+		targeted_plan_id: 20,
+		row_number: 5,
+		preparation_notes: 'That plan is mine to direct.',
 		resolution_data: JSON.stringify({ make_demands: { draft_choices: opts.draft, counter_demand_placed: false } }),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [target, demand] as never, assets: [] as never,
-		players: [{ id: ADA, display_name: 'ada' }, { id: BEA, display_name: 'bea' }, { id: CYR, display_name: 'cyr' }] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [target, demand] as never,
+		assets: [] as never,
+		players: [
+			{ id: ADA, display_name: 'ada' },
+			{ id: BEA, display_name: 'bea' },
+			{ id: CYR, display_name: 'cyr' },
+		] as never,
 		rankings: [
 			{ id: 1, game_id: 1, category: 'power', player_id: BEA, rank: 1 },
 			{ id: 2, game_id: 1, category: 'power', player_id: ADA, rank: 4 },
 		] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: 'make',
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: 'make',
 		activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	const shown = copyContext(ctx, opts.copyOf ?? null);
 	const plan = demand as never;
@@ -52,7 +83,7 @@ function draftBody(opts: { seat: number; draft: Pick[]; copyOf?: number | null; 
 
 /** Each option card, in the order the picker draws them. */
 function cardsOf(html: string) {
-	return [...html.matchAll(/<button\b[^>]*\bclass="[^"]*option-card[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map(m => {
+	return [...html.matchAll(/<button\b[^>]*\bclass="[^"]*option-card[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => {
 		const tag = m[0].slice(0, m[0].indexOf('>') + 1);
 		return {
 			tag,
@@ -70,18 +101,18 @@ const TWO_PICKS: Pick[] = [
 ];
 
 describe('Make Demands draft picker: the taken cards', () => {
-	it('keeps all four cards at 2 of 4, in the draft\'s order, the taken two greyed and disabled', () => {
+	it("keeps all four cards at 2 of 4, in the draft's order, the taken two greyed and disabled", () => {
 		const cards = cardsOf(draftBody({ seat: BEA, draft: TWO_PICKS }));
 		expect(cards).toHaveLength(4);
 		expect(cards.map((c, i) => c.text.startsWith(TITLES[i]))).toEqual([true, true, true, true]);
-		expect(cards.map(c => c.disabled)).toEqual([true, false, false, true]);
-		expect(cards.map(c => c.theirs)).toEqual([true, false, false, true]);
+		expect(cards.map((c) => c.disabled)).toEqual([true, false, false, true]);
+		expect(cards.map((c) => c.theirs)).toEqual([true, false, false, true]);
 	});
 
-	it('draws each taken card\'s description, as the available cards do', () => {
+	it("draws each taken card's description, as the available cards do", () => {
 		const cards = cardsOf(draftBody({ seat: BEA, draft: TWO_PICKS }));
 		// A taken card has its effect line and its "Taken by" line; a live one has its effect line only.
-		expect(cards.map(c => c.descs)).toEqual([2, 1, 1, 2]);
+		expect(cards.map((c) => c.descs)).toEqual([2, 1, 1, 2]);
 	});
 
 	it('says who took each taken option, by name, and "you" for the screen\'s own pick', () => {
@@ -98,7 +129,7 @@ describe('Make Demands draft picker: the taken cards', () => {
 	it('draws four live cards and no taken line before anyone has picked', () => {
 		const cards = cardsOf(draftBody({ seat: BEA, draft: [] }));
 		expect(cards).toHaveLength(4);
-		expect(cards.some(c => c.disabled || c.text.includes('Taken by'))).toBe(false);
+		expect(cards.some((c) => c.disabled || c.text.includes('Taken by'))).toBe(false);
 	});
 
 	it('a watcher\'s copy reads as the copied picker\'s screen, with "you" for the picker', () => {

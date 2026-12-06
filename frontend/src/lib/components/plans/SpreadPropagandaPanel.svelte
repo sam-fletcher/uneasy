@@ -39,7 +39,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = propagandaScene(ctx, plan)}
 
@@ -67,11 +66,10 @@
 		{#if !scene.preRollDone}
 			<PreRoll {ctx} {plan} {scene} bind:error={resError} />
 
-		<!-- While the dice are out the roll is the open step and carries its own
+			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if rollOutcome === 'mar' && !scene.choicesDone}
 			<PickOptions {ctx} {plan} {scene} bind:error={resError} />
-
 		{:else if scene.choicesDone}
 			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
 		{/if}

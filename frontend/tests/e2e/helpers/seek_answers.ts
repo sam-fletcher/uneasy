@@ -1,6 +1,10 @@
 import {
-	expect, request as pwRequest,
-	type APIRequestContext, type Browser, type BrowserContext, type Page,
+	expect,
+	request as pwRequest,
+	type APIRequestContext,
+	type Browser,
+	type BrowserContext,
+	type Page,
 } from '@playwright/test';
 import { E2E } from '../baseUrl';
 import { expectRollOpen } from './roll_open';
@@ -25,7 +29,10 @@ export interface AssetRow {
 	secret_count: number;
 	marginalia: { id: number; text: string; is_torn: boolean }[];
 }
-export interface Player { ctx: BrowserContext; page: Page }
+export interface Player {
+	ctx: BrowserContext;
+	page: Page;
+}
 export interface Table {
 	gameID: number;
 	planID: number;
@@ -60,7 +67,7 @@ export async function setUp(
 	const seeded = await seedRes.json();
 	const game_id = seeded.game_id as number;
 	const ids = Object.fromEntries(
-		(seeded.players as { id: number; display_name: string }[]).map(p => [p.display_name, p.id]),
+		(seeded.players as { id: number; display_name: string }[]).map((p) => [p.display_name, p.id]),
 	);
 	track(game_id);
 	await fixture.dispose();
@@ -76,7 +83,7 @@ export async function setUp(
 
 	const plansRes = await alice.ctx.request.get(`/api/tables/${game_id}/plans`);
 	const { plans } = (await plansRes.json()) as { plans: { id: number; plan_type: string }[] };
-	const planID = plans.find(p => p.plan_type === 'seek_answers')!.id;
+	const planID = plans.find((p) => p.plan_type === 'seek_answers')!.id;
 	const resolveRes = await alice.ctx.request.post(`/api/plans/${planID}/resolve`);
 	expect(resolveRes.ok(), `resolve failed: ${await resolveRes.text()}`).toBeTruthy();
 
@@ -84,7 +91,7 @@ export async function setUp(
 }
 
 export async function openTables(t: Table) {
-	await Promise.all([t.alice, t.bob, t.carol].map(p => p.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([t.alice, t.bob, t.carol].map((p) => p.page.goto(`/table/${t.gameID}`)));
 }
 
 export async function activeRoll(api: APIRequestContext, gameID: number): Promise<RollRow> {
@@ -94,7 +101,11 @@ export async function activeRoll(api: APIRequestContext, gameID: number): Promis
 }
 
 /** Settle the open roll through the real stage machine (POST /api/dev/force-roll). */
-export async function forceRoll(api: APIRequestContext, rollID: number, body: { outcome: 'make' | 'mar'; result?: number }) {
+export async function forceRoll(
+	api: APIRequestContext,
+	rollID: number,
+	body: { outcome: 'make' | 'mar'; result?: number },
+) {
 	const res = await api.post('/api/dev/force-roll', { data: { roll_id: rollID, ...body } });
 	expect(res.ok(), `force-roll failed: ${await res.text()}`).toBeTruthy();
 }
@@ -166,7 +177,7 @@ export async function everythingVisibleTo(api: APIRequestContext, t: Table, asse
 		`/api/tables/${t.gameID}/secrets/visible`,
 		`/api/tables/${t.gameID}/posts`,
 		`/api/tables/${t.gameID}/state`,
-		...assetIDs.map(id => `/api/assets/${id}/secrets`),
+		...assetIDs.map((id) => `/api/assets/${id}/secrets`),
 	];
 	const parts: string[] = [];
 	for (const u of urls) {

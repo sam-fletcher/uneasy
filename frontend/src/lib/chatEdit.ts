@@ -12,13 +12,7 @@
 //   3. COPY TEXT: the message as it is drawn, tokens as names, Says in its quotes.
 
 import type { Asset, ChatPost, Player } from '#lib/api/index.js';
-import {
-	asVoice,
-	parseMentionSegments,
-	saysFrame,
-	type PickedMention,
-	type Voice,
-} from '#lib/chatMentions.js';
+import { asVoice, parseMentionSegments, saysFrame, type PickedMention, type Voice } from '#lib/chatMentions.js';
 
 // ── Which message ────────────────────────────────────────────────────────────
 
@@ -29,12 +23,7 @@ import {
  * which is the authority: this only decides whether to OFFER an edit.
  */
 export function isChatMessage(post: ChatPost): boolean {
-	return (
-		post.author_id != null &&
-		post.system_code == null &&
-		post.plan_id == null &&
-		post.row_number == null
-	);
+	return post.author_id != null && post.system_code == null && post.plan_id == null && post.row_number == null;
 }
 
 /**
@@ -58,11 +47,7 @@ export function editablePostID(posts: ChatPost[], playerID: number | null): numb
 
 /** The name a token stands for right now, with its "@", or null for an id nobody
  *  here knows. */
-function tokenName(
-	seg: { kind: 'player' | 'peer'; id: number },
-	players: Player[],
-	assets: Asset[],
-): string | null {
+function tokenName(seg: { kind: 'player' | 'peer'; id: number }, players: Player[], assets: Asset[]): string | null {
 	const name =
 		seg.kind === 'player'
 			? players.find((p) => p.id === seg.id)?.display_name

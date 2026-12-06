@@ -7,10 +7,18 @@
 	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
 	import { onMount } from 'svelte';
 	import {
-		getMe, listMyTables, updateMe, logout,
-		createTable, joinTable, setReminderMute,
-		listPasskeys, deletePasskey,
-		type Account, type MyTable, type Passkey,
+		getMe,
+		listMyTables,
+		updateMe,
+		logout,
+		createTable,
+		joinTable,
+		setReminderMute,
+		listPasskeys,
+		deletePasskey,
+		type Account,
+		type MyTable,
+		type Passkey,
 	} from '#lib/api/index.js';
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
 	import { groupTables } from '#lib/tableGroups.js';
@@ -109,9 +117,7 @@
 	function withTimeout<T>(p: Promise<T>, ms = 10000): Promise<T> {
 		return Promise.race([
 			p,
-			new Promise<T>((_, reject) =>
-				setTimeout(() => reject(new Error('Timed out loading your profile.')), ms)
-			),
+			new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Timed out loading your profile.')), ms)),
 		]);
 	}
 
@@ -161,13 +167,18 @@
 			// foot of the page and nothing above it waits on this.
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
-			if (!acct) { void goto(resolve('/')); /* navigation: nothing follows it */ return; }
+			if (!acct) {
+				void goto(resolve('/'));
+				/* navigation: nothing follows it */ return;
+			}
 			applyAccount(acct);
 			const res = await tablesPromise;
 			if (!res) throw new Error('Could not load your tables.');
 			tables = res.tables;
 			writeProfileSnapshot({ account: acct, tables: res.tables });
-			void getPushState().then((s) => { pushState = s; }); // the notification row fills in when this lands
+			void getPushState().then((s) => {
+				pushState = s;
+			}); // the notification row fills in when this lands
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
@@ -199,7 +210,8 @@
 
 	async function doAddPasskey() {
 		passkeyBusy = true;
-		passkeyError = ''; notice = '';
+		passkeyError = '';
+		notice = '';
 		const wait = new AbortController();
 		passkeyWait = wait;
 		try {
@@ -218,7 +230,8 @@
 	async function doRemovePasskey(p: Passkey) {
 		if (lastWayIn) return;
 		passkeyBusy = true;
-		passkeyError = ''; notice = '';
+		passkeyError = '';
+		notice = '';
 		try {
 			await deletePasskey(p.id);
 			passkeys = (passkeys ?? []).filter((k) => k.id !== p.id);
@@ -308,7 +321,11 @@
 		// *during* enablePush. That read would see granted-but-not-yet-
 		// subscribed ('off') and could land after togglePush's own 'on'.
 		if (pushBusy) return;
-		void getPushState().then((s) => { pushState = s; }).catch(() => {});
+		void getPushState()
+			.then((s) => {
+				pushState = s;
+			})
+			.catch(() => {});
 	}
 
 	onMount(() => {
@@ -336,9 +353,10 @@
 	});
 
 	async function saveUsername() {
-		error = ''; notice = '';
+		error = '';
+		notice = '';
 		try {
-			me = { ...me, ...await updateMe({ username: usernameDraft.trim() }) };
+			me = { ...me, ...(await updateMe({ username: usernameDraft.trim() })) };
 			editingUsername = false;
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update player name.';
@@ -346,9 +364,10 @@
 	}
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with editingEmail and the commented-out email row (see the TODO there)
 	async function saveEmail() {
-		error = ''; notice = '';
+		error = '';
+		notice = '';
 		try {
-			me = { ...me, ...await updateMe({ email: emailDraft.trim() || null }) };
+			me = { ...me, ...(await updateMe({ email: emailDraft.trim() || null })) };
 			editingEmail = false;
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update email.';
@@ -356,10 +375,11 @@
 	}
 	async function savePassword() {
 		if (!passwordDraft) return;
-		error = ''; notice = '';
+		error = '';
+		notice = '';
 		try {
 			const hadPassword = me?.has_password !== false;
-			me = { ...me, ...await updateMe({ password: passwordDraft }) } as Account;
+			me = { ...me, ...(await updateMe({ password: passwordDraft })) } as Account;
 			passwordDraft = '';
 			editingPassword = false;
 			notice = hadPassword ? 'Password updated.' : 'Password added.';
@@ -368,11 +388,12 @@
 		}
 	}
 	async function saveCadence() {
-		error = ''; notice = '';
+		error = '';
+		notice = '';
 		cadenceSaving = true;
 		try {
 			const hours = cadenceDraft === 'off' ? null : Number(cadenceDraft);
-			me = { ...me, ...await updateMe({ notify_cadence_hours: hours }) };
+			me = { ...me, ...(await updateMe({ notify_cadence_hours: hours })) };
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update reminder cadence.';
 		} finally {
@@ -385,9 +406,7 @@
 		error = '';
 		pushBusy = true;
 		try {
-			pushState = pushState === 'on'
-				? await disablePush()
-				: await enablePush(me.vapid_public_key);
+			pushState = pushState === 'on' ? await disablePush() : await enablePush(me.vapid_public_key);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update push notifications.';
 			// disablePush unsubscribes the browser *before* telling the server,
@@ -416,7 +435,8 @@
 		void goto(resolve('/')); // navigation: nothing follows it
 	}
 	async function doCreate() {
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			const { game } = await createTable();
 			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
@@ -428,7 +448,8 @@
 	async function doJoin() {
 		const code = joinCodeFrom(joinCode);
 		if (!code) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			const { game } = await joinTable(code);
 			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
@@ -438,8 +459,6 @@
 		}
 	}
 </script>
-
-
 
 {#if loading}
 	<p class="muted-text">Loading…</p>
@@ -481,7 +500,9 @@
 					aria-label="Join code or link"
 					placeholder="Join code or link"
 					bind:value={joinCode}
-					oninput={() => { if (joinCode.includes('/join/')) joinCode = joinCodeFrom(joinCode); }}
+					oninput={() => {
+						if (joinCode.includes('/join/')) joinCode = joinCodeFrom(joinCode);
+					}}
 					maxlength={200}
 				/>
 				<button class="action-btn primary" onclick={doJoin} disabled={busy || !joinCode.trim()}>Join</button>
@@ -494,9 +515,7 @@
 
 		<section class="section">
 			<h2 id="notifications">Notifications</h2>
-			<p class="hint">
-				If a table is waiting on you longer than your chosen time, we'll send a reminder.
-			</p>
+			<p class="hint">If a table is waiting on you longer than your chosen time, we'll send a reminder.</p>
 			<div class="row">
 				<span class="label">Remind me</span>
 				<select aria-label="Reminder cadence" bind:value={cadenceDraft} onchange={saveCadence} disabled={cadenceSaving}>
@@ -515,7 +534,9 @@
 				{:else if pushState === 'unsupported'}
 					<span class="muted-text small">Push notifications aren't supported in this browser.</span>
 				{:else if pushState === 'ios-needs-install'}
-					<span class="muted-text small">Add Uneasy to your Home Screen (Share → Add to Home Screen) to enable push on iPhone/iPad.</span>
+					<span class="muted-text small">
+						Add Uneasy to your Home Screen (Share → Add to Home Screen) to enable push on iPhone/iPad.
+					</span>
 				{:else if pushState === 'denied'}
 					<div class="push-blocked-row">
 						<PushBlockedHelp
@@ -530,8 +551,8 @@
 				{/if}
 			</div>
 			<p class="hint push-hint">
-				The cadence applies to your whole account; push must be turned
-				on separately on each device/browser you want reminders on.
+				The cadence applies to your whole account; push must be turned on separately on each device/browser you want
+				reminders on.
 			</p>
 		</section>
 
@@ -543,10 +564,26 @@
 					<input aria-label="Player name" bind:value={usernameDraft} maxlength={TEXT_LIMITS.USERNAME} />
 					<CharCounter value={usernameDraft} max={TEXT_LIMITS.USERNAME} />
 					<button class="action-btn primary" onclick={saveUsername}>Save</button>
-					<button class="action-btn secondary" onclick={() => { editingUsername = false; usernameDraft = me?.username ?? ''; }}>Cancel</button>
+					<button
+						class="action-btn secondary"
+						onclick={() => {
+							editingUsername = false;
+							usernameDraft = me?.username ?? '';
+						}}
+					>
+						Cancel
+					</button>
 				{:else}
 					<span>{me.username}</span>
-					<button class="action-btn secondary" aria-label="Edit player name" onclick={() => { editingUsername = true; }}>Edit</button>
+					<button
+						class="action-btn secondary"
+						aria-label="Edit player name"
+						onclick={() => {
+							editingUsername = true;
+						}}
+					>
+						Edit
+					</button>
 				{/if}
 			</div>
 			<!-- TODO: Hook up backend email handling -->
@@ -564,16 +601,46 @@
 			<div class="row">
 				<span class="label">Password</span>
 				{#if editingPassword}
-					<input type="password" autocomplete="new-password" aria-label="New password" bind:value={passwordDraft} placeholder={me.has_password === false ? 'Choose a password' : 'Enter a new password'} />
+					<input
+						type="password"
+						autocomplete="new-password"
+						aria-label="New password"
+						bind:value={passwordDraft}
+						placeholder={me.has_password === false ? 'Choose a password' : 'Enter a new password'}
+					/>
 					<button class="action-btn primary" onclick={savePassword} disabled={!passwordDraft}>Save</button>
-					<button class="action-btn secondary" onclick={() => { editingPassword = false; passwordDraft = ''; }}>Cancel</button>
+					<button
+						class="action-btn secondary"
+						onclick={() => {
+							editingPassword = false;
+							passwordDraft = '';
+						}}
+					>
+						Cancel
+					</button>
 				{:else if me.has_password === false}
 					<!-- An account made with a passkey (DECISIONS "Sign up can skip the password"). -->
 					<span class="not-set">Not set</span>
-					<button class="action-btn secondary" aria-label="Add a password" onclick={() => { editingPassword = true; }}>Add</button>
+					<button
+						class="action-btn secondary"
+						aria-label="Add a password"
+						onclick={() => {
+							editingPassword = true;
+						}}
+					>
+						Add
+					</button>
 				{:else}
 					<span class="masked">••••••••</span>
-					<button class="action-btn secondary" aria-label="Edit password" onclick={() => { editingPassword = true; }}>Edit</button>
+					<button
+						class="action-btn secondary"
+						aria-label="Edit password"
+						onclick={() => {
+							editingPassword = true;
+						}}
+					>
+						Edit
+					</button>
 				{/if}
 			</div>
 			<div class="row passkey-row">
@@ -591,8 +658,12 @@
 										aria-label="Remove passkey"
 										aria-disabled={lastWayIn || passkeyBusy}
 										aria-describedby={lastWayIn ? 'last-way-in' : undefined}
-										onclick={() => { if (!lastWayIn && !passkeyBusy) void doRemovePasskey(p); /* catches its own errors */ }}
-									>Remove</button>
+										onclick={() => {
+											if (!lastWayIn && !passkeyBusy) void doRemovePasskey(p); /* catches its own errors */
+										}}
+									>
+										Remove
+									</button>
 								</li>
 							{/each}
 						</ul>
@@ -618,12 +689,12 @@
 		</section>
 
 		<div class="footer-actions">
-			<button class="action-btn primary" onclick={() => feedbackOpen = true}>Send feedback</button>
+			<button class="action-btn primary" onclick={() => (feedbackOpen = true)}>Send feedback</button>
 			<button class="action-btn secondary" onclick={doLogout}>Log out</button>
 		</div>
 	</div>
 
-	<RetinueSheet open={feedbackOpen} onClose={() => feedbackOpen = false}>
+	<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>
 		<div class="feedback-sheet">
 			<h3 class="sheet-title">Send feedback</h3>
 			<FeedbackForm />
@@ -656,7 +727,10 @@
 		color: var(--color-accent);
 	}
 	/* The small connecting word is the smallest step that reads at this size. */
-	.wordmark .the { font-size: var(--text-small); letter-spacing: 0.1em; }
+	.wordmark .the {
+		font-size: var(--text-small);
+		letter-spacing: 0.1em;
+	}
 
 	.section {
 		display: flex;
@@ -684,14 +758,19 @@
 		text-transform: uppercase;
 		color: var(--color-text-secondary);
 	}
-	h2 + .group-heading { margin-top: var(--space-1); }
-	.table-list { list-style: none; }
+	h2 + .group-heading {
+		margin-top: var(--space-1);
+	}
+	.table-list {
+		list-style: none;
+	}
 
 	/* ── Controls ───────────────────────────────────────────────────────── */
 	/* A control standing on the page: the raised surface and the neutral control
 	   border. 16px type, because iOS Safari zooms the page when a focused input
 	   is set smaller. */
-	input, select {
+	input,
+	select {
 		min-height: var(--size-tap);
 		padding: 0 var(--space-3);
 		font-family: inherit;
@@ -701,14 +780,26 @@
 		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-control);
 	}
-	input:focus, select:focus {
+	input:focus,
+	select:focus {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	input::placeholder { color: var(--color-text-faint); }
-	.join { display: flex; gap: var(--space-2); }
-	.join input { flex: 1; min-width: 0; }
-	.code-input { letter-spacing: 0.15em; text-transform: uppercase; }
+	input::placeholder {
+		color: var(--color-text-faint);
+	}
+	.join {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.join input {
+		flex: 1;
+		min-width: 0;
+	}
+	.code-input {
+		letter-spacing: 0.15em;
+		text-transform: uppercase;
+	}
 	/* "Create a new table" is a secondary button, set under the join row, so Join
 	   is the only filled button on the page. */
 	.create-row {
@@ -729,7 +820,9 @@
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
 	}
-	.row:last-child { border-bottom: none; }
+	.row:last-child {
+		border-bottom: none;
+	}
 	/* The field label sits on its own line so the value and its buttons get the
 	   full width instead of cramping. */
 	.label {
@@ -737,8 +830,13 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 	}
-	.masked { letter-spacing: 0.15em; color: var(--color-text-secondary); }
-	.not-set { color: var(--color-text-secondary); }
+	.masked {
+		letter-spacing: 0.15em;
+		color: var(--color-text-secondary);
+	}
+	.not-set {
+		color: var(--color-text-secondary);
+	}
 	/* One line per passkey: its dates, then Remove. The list takes the row's
 	   full width, so Add a passkey sits on a line of its own beneath it. */
 	.passkey-list {
@@ -753,15 +851,37 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.passkey-list li span { flex: 1; min-width: 0; }
-	.passkey-row .hint, .passkey-error { flex: 1 1 100%; }
-	.row input, .row select { flex: 1; min-width: 0; }
-	.row span:not(.label) { flex: 1; min-width: 0; }
-	.push-row { border-bottom: none; }
+	.passkey-list li span {
+		flex: 1;
+		min-width: 0;
+	}
+	.passkey-row .hint,
+	.passkey-error {
+		flex: 1 1 100%;
+	}
+	.row input,
+	.row select {
+		flex: 1;
+		min-width: 0;
+	}
+	.row span:not(.label) {
+		flex: 1;
+		min-width: 0;
+	}
+	.push-row {
+		border-bottom: none;
+	}
 	/* The blocked case is a paragraph plus a numbered list, not a value that can
 	   sit inline next to its label like the other rows' controls. */
-	.push-blocked-row { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--space-2); }
-	.push-hint { margin-top: calc(-1 * var(--space-1)); }
+	.push-blocked-row {
+		flex: 1 1 100%;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.push-hint {
+		margin-top: calc(-1 * var(--space-1));
+	}
 
 	/* Renders in place of .profile, so it carries the same gutter: main.flush no
 	   longer supplies one. */

@@ -12,17 +12,33 @@ import type { FestivityAvailability } from '#lib/plans/resolutionData/host_festi
 // `desc` is the one-line effect shown in the read-only buffet reference.
 
 export const MAKE_OPTS = [
-	{ key: 'spread_rumor',     label: 'Spread a new rumor',            	desc: '' },
-	{ key: 'introduce_peer',   label: 'Introduce a new peer',           desc: '— They\'ll join your retinue if not taken during the festivity.' },
-	{ key: 'take_center_peer', label: 'Take an available peer',   		desc: '— A free peer at the festivity joins your retinue.' },
-	{ key: 'challenge_duel',   label: 'Propose a duel',    				desc: '— Challenge a player; if they accept, duel right away.' },
+	{ key: 'spread_rumor', label: 'Spread a new rumor', desc: '' },
+	{
+		key: 'introduce_peer',
+		label: 'Introduce a new peer',
+		desc: "— They'll join your retinue if not taken during the festivity.",
+	},
+	{
+		key: 'take_center_peer',
+		label: 'Take an available peer',
+		desc: '— A free peer at the festivity joins your retinue.',
+	},
+	{ key: 'challenge_duel', label: 'Propose a duel', desc: '— Challenge a player; if they accept, duel right away.' },
 ];
 
 export const MAR_OPTS = [
-	{ key: 'rumor_about_you', label: 'A rumor spreads about you',      	desc: '— Create a rumor targeting your main character.' },
-	{ key: 'disagreement',    label: 'A peer considers leaving', 		desc: '— They\'re available for anyone to take. If not taken, they\'ll rejoin you, broken.' },
-	{ key: 'accept_duels',    label: 'You must accept all duels',  		desc: 'during the festivity.' },
-	{ key: 'break_self',      label: 'Break yourself',                  desc: '— Tear a marginalia on your main character.' },
+	{
+		key: 'rumor_about_you',
+		label: 'A rumor spreads about you',
+		desc: '— Create a rumor targeting your main character.',
+	},
+	{
+		key: 'disagreement',
+		label: 'A peer considers leaving',
+		desc: "— They're available for anyone to take. If not taken, they'll rejoin you, broken.",
+	},
+	{ key: 'accept_duels', label: 'You must accept all duels', desc: 'during the festivity.' },
+	{ key: 'break_self', label: 'Break yourself', desc: '— Tear a marginalia on your main character.' },
 ];
 
 // The Mar list as a Make Demands perform-steps winner reads it. The list is
@@ -35,10 +51,22 @@ export const MAR_OPTS = [
 export { HOST_SLOT };
 export function standInMarOpts(hostName: string): typeof MAR_OPTS {
 	return [
-		{ key: 'rumor_about_you', label: `A rumor spreads about ${hostName}`,    desc: `— Create a rumor targeting ${hostName}'s main character.` },
-		{ key: 'disagreement',    label: 'A peer considers leaving',             desc: `— They're available for anyone to take. If not taken, they'll rejoin ${hostName}, broken.` },
-		{ key: 'accept_duels',    label: `${hostName} must accept all duels`,    desc: 'during the festivity.' },
-		{ key: 'break_self',      label: `${hostName} breaks themselves`,        desc: `— Tear a marginalia on ${hostName}'s main character.` },
+		{
+			key: 'rumor_about_you',
+			label: `A rumor spreads about ${hostName}`,
+			desc: `— Create a rumor targeting ${hostName}'s main character.`,
+		},
+		{
+			key: 'disagreement',
+			label: 'A peer considers leaving',
+			desc: `— They're available for anyone to take. If not taken, they'll rejoin ${hostName}, broken.`,
+		},
+		{ key: 'accept_duels', label: `${hostName} must accept all duels`, desc: 'during the festivity.' },
+		{
+			key: 'break_self',
+			label: `${hostName} breaks themselves`,
+			desc: `— Tear a marginalia on ${hostName}'s main character.`,
+		},
 	];
 }
 
@@ -158,10 +186,18 @@ function draftAsAsset(draft: DraftPeer, gameID: number): Asset {
 		linked_card_suit: null,
 		linked_card_value: null,
 		marginalia: draft.marginalia
-			? [{
-				id: 0, asset_id: id, position: 1, text: draft.marginalia,
-				is_torn: false, torn_at: null, torn_by_id: null, title: null,
-			}]
+			? [
+					{
+						id: 0,
+						asset_id: id,
+						position: 1,
+						text: draft.marginalia,
+						is_torn: false,
+						torn_at: null,
+						torn_by_id: null,
+						title: null,
+					},
+				]
 			: [],
 		secret_count: 0,
 	};
@@ -173,8 +209,8 @@ function draftAsAsset(draft: DraftPeer, gameID: number): Asset {
  *  introduced). */
 export function centeredPeerCards(fest: FestRes, assets: Asset[], gameID: number): Asset[] {
 	return [
-		...assets.filter(a => fest.centeredAssetIDs.includes(a.id) && !a.is_destroyed),
-		...fest.centeredDrafts.map(d => draftAsAsset(d, gameID)),
+		...assets.filter((a) => fest.centeredAssetIDs.includes(a.id) && !a.is_destroyed),
+		...fest.centeredDrafts.map((d) => draftAsAsset(d, gameID)),
 	];
 }
 
@@ -187,20 +223,15 @@ export function isDraftCard(a: Asset): boolean {
 /** Turns a pick from centeredPeerCards into the take_center_peer request
  *  fields: a real peer travels as asset_id, a draft as draft_id. Returns null
  *  when the pick no longer matches anything in the centre. */
-export function centeredPeerPick(
-	fest: FestRes, pickedID: number,
-): { asset_id?: number; draft_id?: string } | null {
+export function centeredPeerPick(fest: FestRes, pickedID: number): { asset_id?: number; draft_id?: string } | null {
 	if (pickedID >= 0) {
 		return fest.centeredAssetIDs.includes(pickedID) ? { asset_id: pickedID } : null;
 	}
-	const draft = fest.centeredDrafts.find(d => draftPickID(d.id) === pickedID);
+	const draft = fest.centeredDrafts.find((d) => draftPickID(d.id) === pickedID);
 	return draft ? { draft_id: draft.id } : null;
 }
 
 /** Names of every peer waiting in the centre, for the read-only roster. */
 export function centeredPeerNames(fest: FestRes, assets: Asset[]): string[] {
-	return [
-		...fest.centeredAssetIDs.map(id => assetName(assets, id)),
-		...fest.centeredDrafts.map(d => d.name),
-	];
+	return [...fest.centeredAssetIDs.map((id) => assetName(assets, id)), ...fest.centeredDrafts.map((d) => d.name)];
 }

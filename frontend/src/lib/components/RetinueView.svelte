@@ -51,7 +51,14 @@
 	import '#lib/components/shared/tapRow.css';
 	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '#lib/api/index.js';
 	import type {
-		Asset, Player, PresenceMember, PlayerActivity, Marginalium, Secret, Ranking, RowState,
+		Asset,
+		Player,
+		PresenceMember,
+		PlayerActivity,
+		Marginalium,
+		Secret,
+		Ranking,
+		RowState,
 	} from '#lib/api/index.js';
 	import { lastActiveLabel, reminderLine, activityFor } from '#lib/playerActivity.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
@@ -63,8 +70,13 @@
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import {
-		cardMarks, lineMarks, mergeLines, newsForAsset, NO_LINES,
-		type AssetNewsItem, type LineMarks,
+		cardMarks,
+		lineMarks,
+		mergeLines,
+		newsForAsset,
+		NO_LINES,
+		type AssetNewsItem,
+		type LineMarks,
 	} from '#lib/assetNews.js';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import LogMark from './LogMark.svelte';
@@ -125,7 +137,7 @@
 	} = $props();
 
 	function rankFor(category: 'power' | 'knowledge' | 'esteem'): number | null {
-		const r = rankings.find(r => r.category === category && r.player_id === playerId);
+		const r = rankings.find((r) => r.category === category && r.player_id === playerId);
 		return r ? r.rank : null;
 	}
 	const playerRanks = $derived({
@@ -136,14 +148,14 @@
 	// The tracks this sheet shows, each as a rank chip (RankChip) for the sheet's
 	// player. A rank is drawn only as the chip: no second number beside it.
 	const rankChips = $derived(
-		(['power', 'knowledge', 'esteem'] as const).flatMap(category => {
+		(['power', 'knowledge', 'esteem'] as const).flatMap((category) => {
 			const rank = playerRanks[category];
 			return rank == null ? [] : [{ category, rank }];
-		})
+		}),
 	);
 
-	const player = $derived(players.find(p => p.id === playerId) ?? null);
-	const presence = $derived(members.find(m => m.id === playerId) ?? null);
+	const player = $derived(players.find((p) => p.id === playerId) ?? null);
+	const presence = $derived(members.find((m) => m.id === playerId) ?? null);
 	const isSelf = $derived(viewerPlayerId === playerId);
 
 	// ── Presence & reminder lines ─────────────────────────────────────────────
@@ -153,10 +165,7 @@
 	const now = Date.now();
 	const activity = $derived(activityFor(playerActivity, playerId));
 	const presenceLabel = $derived(
-		lastActiveLabel(
-			{ lastActiveAt: activity?.last_active_at ?? null, online: presence?.online ?? false },
-			now
-		)
+		lastActiveLabel({ lastActiveAt: activity?.last_active_at ?? null, online: presence?.online ?? false }, now),
 	);
 	// Someone else's reminders show only while the table waits on them: a
 	// permanent "reminders on" label on every seat is noise. Your own are a
@@ -166,30 +175,25 @@
 	// own sheet you can. "Exhausted" is left out: the give-up is nobody's
 	// setting, so Profile can't fix it.
 	const ownRemindersCantReach = $derived(
-		isSelf && activity != null && (activity.reminder === 'off' || activity.reminder === 'no_device')
+		isSelf && activity != null && (activity.reminder === 'off' || activity.reminder === 'no_device'),
 	);
 	const reminder = $derived(
 		isWaitedOn && !isSelf && activity
-			? reminderLine(
-					{ reminder: activity.reminder, reminderDueAt: activity.reminder_due_at },
-					now
-				)
-			: null
+			? reminderLine({ reminder: activity.reminder, reminderDueAt: activity.reminder_due_at }, now)
+			: null,
 	);
 	const isFocusPlayer = $derived(focusPlayerId != null && focusPlayerId === playerId);
 
 	// Live assets only. Every count, MC-swap, and at-risk computation below
 	// reads from this, so destroyed assets never affect gameplay-facing state.
-	const ownedAssets = $derived(
-		assets.filter(a => a.owner_id === playerId && !a.is_destroyed)
-	);
+	const ownedAssets = $derived(assets.filter((a) => a.owner_id === playerId && !a.is_destroyed));
 
 	// Destroyed assets, grouped to the bottom of the list as read-only
 	// "tombstone" cards. Purely visual — they feed nothing but the render loop.
 	const destroyedAssets = $derived(
 		assets
-			.filter(a => a.owner_id === playerId && a.is_destroyed)
-			.sort((a, b) => (a.destroyed_at ?? '').localeCompare(b.destroyed_at ?? ''))
+			.filter((a) => a.owner_id === playerId && a.is_destroyed)
+			.sort((a, b) => (a.destroyed_at ?? '').localeCompare(b.destroyed_at ?? '')),
 	);
 
 	// Render order: live assets first (created order), then tombstones.
@@ -197,7 +201,7 @@
 
 	// X of Y: leveraged live assets out of all live assets, so Y − X is the free
 	// dice (round 18). Destroyed assets count in neither.
-	const leveragedCount = $derived(ownedAssets.filter(a => a.is_leveraged).length);
+	const leveragedCount = $derived(ownedAssets.filter((a) => a.is_leveraged).length);
 
 	// How many live assets are needlessly at risk: one tear from destruction
 	// with a slot still free to fill (see isNeedlesslyAtRisk). This is where the
@@ -219,14 +223,17 @@
 	let wasOpen = new Set<number>();
 	$effect(() => {
 		const nowOpen = new Set(
-			Object.entries(openState).filter(([, v]) => v).map(([k]) => Number(k)),
+			Object.entries(openState)
+				.filter(([, v]) => v)
+				.map(([k]) => Number(k)),
 		);
 		const news = assetNews;
 		untrack(() => {
 			let next = openedLines;
 			const set = (id: number, lines: LineMarks | undefined) => {
 				if (next === openedLines) next = { ...openedLines };
-				if (lines) next[id] = lines; else delete next[id];
+				if (lines) next[id] = lines;
+				else delete next[id];
 			};
 			for (const id of wasOpen) if (!nowOpen.has(id) && id in next) set(id, undefined);
 			for (const id of nowOpen) {
@@ -322,7 +329,7 @@
 	 */
 	function editedNoteLost(asset: Asset): boolean {
 		if (editingNoteID == null) return false;
-		const m = asset.marginalia.find(n => n.id === editingNoteID);
+		const m = asset.marginalia.find((n) => n.id === editingNoteID);
 		return asset.is_destroyed || !m || m.is_torn;
 	}
 
@@ -335,7 +342,7 @@
 			if (editingNoteID == null) {
 				await addMarginalia(asset.id, text);
 			} else {
-				const m = asset.marginalia.find(n => n.id === editingNoteID);
+				const m = asset.marginalia.find((n) => n.id === editingNoteID);
 				if (!m) return;
 				await updateMarginalia(asset.id, m.position, text);
 			}
@@ -372,7 +379,10 @@
 	async function saveRename(asset: Asset) {
 		const text = renameDraft.trim();
 		if (renamingAssetId !== asset.id || !text || renameSaving) return;
-		if (text === asset.name) { cancelRename(); return; }
+		if (text === asset.name) {
+			cancelRename();
+			return;
+		}
 		renameSaving = true;
 		renameError = null;
 		try {
@@ -397,7 +407,7 @@
 	let mcSwapSaving = $state(false);
 	let mcSwapError = $state<string | null>(null);
 
-	const currentMC = $derived(ownedAssets.find(a => a.is_main_character) ?? null);
+	const currentMC = $derived(ownedAssets.find((a) => a.is_main_character) ?? null);
 	// The peer whose button was pressed while the window is shut: its foot shows
 	// the one line. A player with no main character is the forced replacement,
 	// which is a separate gate and never shut.
@@ -405,14 +415,10 @@
 	// The peer whose direct swap (no note to tear) the server refused: the error
 	// shows in its foot, since the picker that carries mcSwapError isn't open.
 	let mcErrorFor = $state<number | null>(null);
-	const mcSwapTarget = $derived(ownedAssets.find(a => a.id === mcSwapTo) ?? null);
-	const mcSwapNote = $derived(
-		currentMC?.marginalia.find(m => m.id === mcSwapPick && !m.is_torn) ?? null
-	);
+	const mcSwapTarget = $derived(ownedAssets.find((a) => a.id === mcSwapTo) ?? null);
+	const mcSwapNote = $derived(currentMC?.marginalia.find((m) => m.id === mcSwapPick && !m.is_torn) ?? null);
 	// The tear is the former main character's last note: it destroys them.
-	const mcSwapDestroys = $derived(
-		currentMC != null && currentMC.marginalia.filter(m => !m.is_torn).length === 1
-	);
+	const mcSwapDestroys = $derived(currentMC != null && currentMC.marginalia.filter((m) => !m.is_torn).length === 1);
 
 	function cancelMcSwap() {
 		mcClosedFor = null;
@@ -447,7 +453,7 @@
 		// Edge case: no current MC, or current MC has no untorn marginalia → no
 		// note to pick, so there is nothing to commit in two steps: fire directly.
 		const old = currentMC;
-		const untorn = old ? old.marginalia.filter(m => !m.is_torn) : [];
+		const untorn = old ? old.marginalia.filter((m) => !m.is_torn) : [];
 		if (!old || untorn.length === 0) {
 			mcSwapSaving = true;
 			try {
@@ -494,7 +500,7 @@
 	let secretError = $state<string | null>(null);
 
 	function secretsForAsset(assetId: number): Secret[] {
-		return secrets.filter(s => s.asset_id === assetId);
+		return secrets.filter((s) => s.asset_id === assetId);
 	}
 
 	// Secrets that exist on the asset but whose content this viewer can't read:
@@ -535,9 +541,7 @@
 	// into the pick-a-note card, which has no room for an editor, and closing the
 	// editor would drop what was typed. So the buttons that start a swap are off
 	// while any field is open (editingBusy), and this is the same check in code.
-	const editingBusy = $derived(
-		editingAssetId != null || renamingAssetId != null || writingSecretFor != null
-	);
+	const editingBusy = $derived(editingAssetId != null || renamingAssetId != null || writingSecretFor != null);
 
 	// A swap whose main character was destroyed or changed under it (another
 	// player's break, another tab) is cancelled: no card is in pick mode any more,
@@ -578,7 +582,9 @@
 					<!-- Whose retinue: their shape, in their colour. The name is right
 					     beside it, so the shape is decoration. -->
 					<PlayerShape {player} size={16} />
-					<span class="title-text">{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}</span>
+					<span class="title-text">
+						{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}
+					</span>
 				</h2>
 				{#if !isSelf}
 					<p class="presence">
@@ -620,7 +626,12 @@
 					<DieMark size={14} />{leveragedCount}/{ownedAssets.length} leveraged assets
 				</span>
 				{#if isFocusPlayer}
-					<span class="status-word sets-next" title="Focus player: they'll set the next scene and then prepare another plan">Sets next scene</span>
+					<span
+						class="status-word sets-next"
+						title="Focus player: they'll set the next scene and then prepare another plan"
+					>
+						Sets next scene
+					</span>
 				{/if}
 			</p>
 			{#if atRiskCount > 0 && isSelf}
@@ -630,7 +641,10 @@
 				     to go. Others see the facts on the cards, not this line. -->
 				<Notice tone="danger">
 					{#snippet mark()}<LogMark family="tear" />{/snippet}
-					{atRiskCount} {atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. One break could destroy {atRiskCount === 1 ? 'it' : 'them'}.
+					{atRiskCount}
+					{atRiskCount === 1 ? 'asset needs' : 'assets need'} marginalia. One break could destroy {atRiskCount === 1
+						? 'it'
+						: 'them'}.
 				</Notice>
 			{/if}
 		</header>
@@ -678,11 +692,16 @@
 								rows={3}
 								maxlength={TEXT_LIMITS.MARGINALIA}
 								onkeydown={(e) => {
-									if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
-									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveEdit(asset); /* catches its own errors */ }
+									if (e.key === 'Escape') {
+										e.preventDefault();
+										e.stopPropagation();
+										cancelEdit();
+									} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+										e.preventDefault();
+										void saveEdit(asset); /* catches its own errors */
+									}
 								}}
-								use:focusOnMount
-							></textarea>
+								use:focusOnMount></textarea>
 							{#if editedNoteLost(asset)}
 								<!-- Torn (or destroyed) under you: the words stay in the field,
 								     so copy them before you cancel. -->
@@ -693,8 +712,15 @@
 							{/if}
 							{#if editError}<ErrorText message={editError} />{/if}
 							<div class="editor-actions">
-								<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
-								<button type="button" class="action-btn primary" onclick={() => saveEdit(asset)} disabled={saving || !draftText.trim() || editedNoteLost(asset)}>
+								<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>
+									Cancel
+								</button>
+								<button
+									type="button"
+									class="action-btn primary"
+									onclick={() => saveEdit(asset)}
+									disabled={saving || !draftText.trim() || editedNoteLost(asset)}
+								>
 									{saving ? '…' : 'Save'}
 								</button>
 							</div>
@@ -725,8 +751,15 @@
 									{/if}
 									{#if editError}<ErrorText message={editError} />{/if}
 									<div class="editor-actions">
-										<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
-										<button type="button" class="action-btn primary" onclick={() => saveEdit(asset)} disabled={saving || !draftText.trim() || asset.is_destroyed}>
+										<button type="button" class="action-btn secondary" onclick={cancelEdit} disabled={saving}>
+											Cancel
+										</button>
+										<button
+											type="button"
+											class="action-btn primary"
+											onclick={() => saveEdit(asset)}
+											disabled={saving || !draftText.trim() || asset.is_destroyed}
+										>
 											{saving ? '…' : 'Save'}
 										</button>
 									</div>
@@ -748,8 +781,15 @@
 						{#if renaming}
 							{#if renameError}<ErrorText message={renameError} />{/if}
 							<div class="editor-actions rename-actions">
-								<button type="button" class="action-btn secondary" onclick={cancelRename} disabled={renameSaving}>Cancel</button>
-								<button type="button" class="action-btn primary" onclick={() => saveRename(asset)} disabled={renameSaving || !renameDraft.trim()}>
+								<button type="button" class="action-btn secondary" onclick={cancelRename} disabled={renameSaving}>
+									Cancel
+								</button>
+								<button
+									type="button"
+									class="action-btn primary"
+									onclick={() => saveRename(asset)}
+									disabled={renameSaving || !renameDraft.trim()}
+								>
 									{renameSaving ? '…' : 'Save'}
 								</button>
 							</div>
@@ -779,8 +819,14 @@
 							disabled={renameSaving}
 							maxlength={TEXT_LIMITS.NAME}
 							onkeydown={(e) => {
-								if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
-								else if (e.key === 'Enter') { e.preventDefault(); void saveRename(asset); /* catches its own errors */ }
+								if (e.key === 'Escape') {
+									e.preventDefault();
+									e.stopPropagation();
+									cancelRename();
+								} else if (e.key === 'Enter') {
+									e.preventDefault();
+									void saveRename(asset); /* catches its own errors */
+								}
 							}}
 							use:focusOnMount
 						/>
@@ -797,7 +843,18 @@
 								{#each known as s (s.id)}
 									<li class="card-line secret">
 										<span class="card-line-glyph" aria-hidden="true">
-											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+											<svg
+												viewBox="0 0 24 24"
+												width="16"
+												height="16"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+											>
+												<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
+											</svg>
 										</span>
 										<span class="secret-text">{s.text}</span>
 										{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
@@ -810,7 +867,23 @@
 								{#if hiddenSecrets > 0}
 									<li class="card-line hidden-secrets">
 										<span class="card-line-glyph" aria-hidden="true">
-											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg>
+											<svg
+												viewBox="0 0 24 24"
+												width="16"
+												height="16"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+											>
+												<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line
+													x1="3"
+													y1="21"
+													x2="21"
+													y2="3"
+												/>
+											</svg>
 										</span>
 										<span>
 											{#if known.length > 0}{hiddenSecrets} more, hidden from you
@@ -830,22 +903,44 @@
 													rows={4}
 													maxlength={TEXT_LIMITS.NARRATIVE}
 													onkeydown={(e) => {
-														if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(); }
-														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveSecret(asset); /* catches its own errors */ }
+														if (e.key === 'Escape') {
+															e.preventDefault();
+															e.stopPropagation();
+															cancelSecret();
+														} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+															e.preventDefault();
+															void saveSecret(asset); /* catches its own errors */
+														}
 													}}
-													use:focusOnMount
-												></textarea>
+													use:focusOnMount></textarea>
 												{#if secretError}<ErrorText message={secretError} />{/if}
 												<!-- The book's three conditions for a secret, as one sentence: they sit
 												     here, not in the placeholder, because a placeholder vanishes as the
 												     player types (owner ruling 2026-12-05, DECISIONS "Writing a secret").
 												     The second line says who can read it: the owner, then whoever takes or
 												     breaks the asset. -->
-												<p class="secret-hint">Anything your character could know or make true, as long as it fits the story so far and decides nothing for another player’s character.</p>
-												<p class="secret-hint faint">Only you can read it. Whoever takes or breaks this asset learns it.</p>
+												<p class="secret-hint">
+													Anything your character could know or make true, as long as it fits the story so far and
+													decides nothing for another player’s character.
+												</p>
+												<p class="secret-hint faint">
+													Only you can read it. Whoever takes or breaks this asset learns it.
+												</p>
 												<div class="editor-actions">
-													<button type="button" class="action-btn secondary" onclick={cancelSecret} disabled={secretSaving}>Cancel</button>
-													<button type="button" class="action-btn primary" onclick={() => saveSecret(asset)} disabled={secretSaving || !newSecretText.trim()}>
+													<button
+														type="button"
+														class="action-btn secondary"
+														onclick={cancelSecret}
+														disabled={secretSaving}
+													>
+														Cancel
+													</button>
+													<button
+														type="button"
+														class="action-btn primary"
+														onclick={() => saveSecret(asset)}
+														disabled={secretSaving || !newSecretText.trim()}
+													>
 														{secretSaving ? '…' : 'Save'}
 													</button>
 												</div>
@@ -871,10 +966,17 @@
 						{#if isSwapCard}
 							<div class="swap-commit">
 								<div class="editor-actions swap-actions">
-									<button type="button" class="action-btn primary" onclick={confirmMcSwap} disabled={mcSwapSaving || mcSwapNote == null}>
+									<button
+										type="button"
+										class="action-btn primary"
+										onclick={confirmMcSwap}
+										disabled={mcSwapSaving || mcSwapNote == null}
+									>
 										{mcSwapSaving ? '…' : 'Swap main character'}
 									</button>
-									<button type="button" class="action-btn secondary" onclick={cancelMcSwap} disabled={mcSwapSaving}>Cancel</button>
+									<button type="button" class="action-btn secondary" onclick={cancelMcSwap} disabled={mcSwapSaving}>
+										Cancel
+									</button>
 								</div>
 								<p class="swap-line">
 									{#if mcSwapNote}
@@ -891,7 +993,12 @@
 							</div>
 						{:else}
 							<div class="card-foot">
-								<button type="button" class="card-line-btn" onclick={() => startRename(asset)} disabled={renaming || mcSwapTo != null}>
+								<button
+									type="button"
+									class="card-line-btn"
+									onclick={() => startRename(asset)}
+									disabled={renaming || mcSwapTo != null}
+								>
 									<span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>
 									Rename
 								</button>
@@ -990,7 +1097,10 @@
 		padding-right: 0;
 		margin-bottom: 0;
 	}
-	.title-row { padding-right: calc(var(--space-5) * 2); margin-bottom: var(--space-2); }
+	.title-row {
+		padding-right: calc(var(--space-5) * 2);
+		margin-bottom: var(--space-2);
+	}
 	.title-text {
 		min-width: 0;
 		overflow: hidden;
@@ -1018,7 +1128,9 @@
 		border-radius: var(--radius-dot);
 		background: var(--color-neutral);
 	}
-	.dot.online { background: var(--color-success); }
+	.dot.online {
+		background: var(--color-success);
+	}
 
 	/* Reminder reachability, rendered only while the table is waiting on this
 	   player (see the `reminder` derivation). Two tiers, because the two cases
@@ -1057,12 +1169,20 @@
 		row-gap: var(--space-1);
 		margin: 0;
 	}
-	.header-status .sets-next { margin-left: auto; }
+	.header-status .sets-next {
+		margin-left: auto;
+	}
 
 	/* Leveraged: orange, beside the die and its words, from 1. At 0 the line
 	   stays in plain secondary text with a grey die (the status-word default). */
-	.status-word { display: inline-flex; align-items: center; gap: var(--space-1); }
-	.lev-word { color: var(--color-leveraged); } /* copy-keeps: own */
+	.status-word {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.lev-word {
+		color: var(--color-leveraged);
+	} /* copy-keeps: own */
 
 	/* Prose placeholders ("No assets yet."), upright and faint. Named -note, not .empty:
 	   a bare state-class name collides with state classes elsewhere (it once
@@ -1097,13 +1217,18 @@
 		color: var(--color-text-secondary);
 		margin: 0;
 	}
-	.secret-hint.faint { color: var(--color-text-faint); }
+	.secret-hint.faint {
+		color: var(--color-text-faint);
+	}
 	.editor-actions {
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	.rename-actions { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+	.rename-actions {
+		padding: var(--space-2) 0;
+		border-bottom: 1px solid var(--color-border);
+	}
 
 	/* An input: the control corner, a neutral border and the raised-twice fill
 	   (it stands on a raised card), at the 16px body size iOS needs to not zoom. */
@@ -1133,11 +1258,17 @@
 		padding: var(--space-1) var(--space-3);
 	}
 	.editor-input:focus,
-	.rename-input:focus { outline: 2px solid var(--color-you); outline-offset: 2px; }
+	.rename-input:focus {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
 
 	/* ── Secrets ─────────────────────────────────────────────────────────── */
 
-	.secrets-heading { padding-top: var(--space-2); margin-top: var(--space-2); }
+	.secrets-heading {
+		padding-top: var(--space-2);
+		margin-top: var(--space-2);
+	}
 	.card-line.secret,
 	.card-line.hidden-secrets {
 		color: var(--color-text-faint);
@@ -1145,10 +1276,20 @@
 		align-items: flex-start;
 	}
 	.card-line.secret .card-line-glyph,
-	.card-line.hidden-secrets .card-line-glyph { padding-top: var(--space-1); }
-	.card-line.hidden-secrets .card-line-glyph { color: var(--color-text-faint); }
-	.card-line.secret { color: var(--color-text); font-size: var(--text-body); }
-	.secret-text { flex: 1; min-width: 0; }
+	.card-line.hidden-secrets .card-line-glyph {
+		padding-top: var(--space-1);
+	}
+	.card-line.hidden-secrets .card-line-glyph {
+		color: var(--color-text-faint);
+	}
+	.card-line.secret {
+		color: var(--color-text);
+		font-size: var(--text-body);
+	}
+	.secret-text {
+		flex: 1;
+		min-width: 0;
+	}
 	/* A newly learned secret's dot, at the line's end on its first line (as the
 	   card's own note lines draw theirs). */
 	.line-new {
@@ -1166,7 +1307,9 @@
 		margin: 0;
 		color: var(--color-text);
 	}
-	.swap-intro { padding: var(--space-2) 0; }
+	.swap-intro {
+		padding: var(--space-2) 0;
+	}
 	.swap-line {
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
@@ -1178,5 +1321,7 @@
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--color-border);
 	}
-	.swap-actions { justify-content: flex-start; }
+	.swap-actions {
+		justify-content: flex-start;
+	}
 </style>

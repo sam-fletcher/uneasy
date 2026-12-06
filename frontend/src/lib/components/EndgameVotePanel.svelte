@@ -34,12 +34,7 @@
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { EventTypes } from '#lib/ws.js';
-	import {
-		ENDING_MODES,
-		applyVoteCast,
-		endingModeLabel,
-		summariseEndingVote,
-	} from '#lib/endgameVote.js';
+	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -125,12 +120,12 @@
 	}
 </script>
 
-{#snippet tieBreak()}{#if facilitatorID != null && facilitatorID === currentPlayerID}If the vote ties, your side wins: ties go to the facilitator.{:else if facilitator == null}If the vote ties, the facilitator's side wins.{:else}If the vote ties, <PlayerName player={facilitator} />'s side wins: ties go to the facilitator.{/if}{/snippet}
+{#snippet tieBreak()}{#if facilitatorID != null && facilitatorID === currentPlayerID}If the vote ties, your side wins:
+		ties go to the facilitator.{:else if facilitator == null}If the vote ties, the facilitator's side wins.{:else}If the
+		vote ties, <PlayerName player={facilitator} />'s side wins: ties go to the facilitator.{/if}{/snippet}
 
 <div class="endgame-vote">
-	<p class="lede">
-		The public record is running out of rows, so it's time to vote on how the game ends.
-	</p>
+	<p class="lede">The public record is running out of rows, so it's time to vote on how the game ends.</p>
 
 	<div class="modes" role="group" aria-label="Ending modes">
 		{#each ENDING_MODES as mode (mode)}
@@ -138,12 +133,9 @@
 			{@const count = summary.counts[mode]}
 			<div class="mode">
 				<div class="mode-head">
-					<Chip
-						selected={mine}
-						disabled={busy}
-						aria-describedby="mode-text-{mode}"
-						onclick={() => vote(mode)}
-					>{endingModeLabel(mode)}</Chip>
+					<Chip selected={mine} disabled={busy} aria-describedby="mode-text-{mode}" onclick={() => vote(mode)}>
+						{endingModeLabel(mode)}
+					</Chip>
 					<span class="mode-count">{count} {count === 1 ? 'vote' : 'votes'}</span>
 					{#if mine}<span class="status-word">Your vote</span>{/if}
 				</div>
@@ -163,7 +155,8 @@
 	<!-- Only the tally is a live region: every vote changes it, and re-reading the
 	     rules after it each time would be noise. -->
 	<p class="standing">
-		<span role="status">{summary.votedCount} of {summary.seatedCount} votes in.</span>{' '}{#if summary.myMode}You may change your vote until the last one lands.{' '}{/if}{@render tieBreak()}
+		<span role="status">{summary.votedCount} of {summary.seatedCount} votes in.</span>{' '}{#if summary.myMode}You may
+			change your vote until the last one lands.{' '}{/if}{@render tieBreak()}
 	</p>
 </div>
 
@@ -222,7 +215,9 @@
 		margin: 0;
 		line-height: 1.4;
 	}
-	.mode-blurb { font-size: var(--text-body); }
+	.mode-blurb {
+		font-size: var(--text-body);
+	}
 	.mode-cost {
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);

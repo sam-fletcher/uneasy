@@ -5,10 +5,7 @@ export function listLaws(gameID: number): Promise<{ laws: Law[]; treaties: Treat
 	return apiFetch(`/tables/${gameID}/laws`);
 }
 
-export function updateLaw(
-	lawID: number,
-	patch: { text: string; addendum?: string | null }
-): Promise<{ law: Law }> {
+export function updateLaw(lawID: number, patch: { text: string; addendum?: string | null }): Promise<{ law: Law }> {
 	return apiFetch(`/laws/${lawID}`, {
 		method: 'PATCH',
 		body: JSON.stringify(patch),

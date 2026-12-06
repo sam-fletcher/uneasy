@@ -19,7 +19,12 @@
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;
@@ -37,47 +42,62 @@
 	let ftOfferBusy = $state(false);
 	let ftDecideBusy = $state(false);
 	// The peer picked for the offer, so the line under its button can say whose main character it is.
-	const offeredPeer = $derived(ftOfferedAssetID == null ? null : assets.find(a => a.id === ftOfferedAssetID));
+	const offeredPeer = $derived(ftOfferedAssetID == null ? null : assets.find((a) => a.id === ftOfferedAssetID));
 
 	async function onFTOffer(p: Plan) {
 		if (!ftOfferedAssetID || ftOfferBusy) return;
-		ftOfferBusy = true; error = '';
+		ftOfferBusy = true;
+		error = '';
 		try {
 			await fairTrade(p.id, { action: 'offer', offered_asset_id: ftOfferedAssetID });
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not make fair trade offer.';
-		} finally { ftOfferBusy = false; }
+		} finally {
+			ftOfferBusy = false;
+		}
 	}
 
 	async function onFTAccept(p: Plan) {
 		if (ftDecideBusy) return;
-		ftDecideBusy = true; error = '';
+		ftDecideBusy = true;
+		error = '';
 		try {
 			await fairTrade(p.id, { action: 'accept' });
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not accept fair trade.';
-		} finally { ftDecideBusy = false; }
+		} finally {
+			ftDecideBusy = false;
+		}
 	}
 
 	async function onFTDecline(p: Plan) {
 		if (ftDecideBusy) return;
-		ftDecideBusy = true; error = '';
+		ftDecideBusy = true;
+		error = '';
 		try {
 			const res = await fairTrade(p.id, { action: 'decline' });
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline fair trade.';
-		} finally { ftDecideBusy = false; }
+		} finally {
+			ftDecideBusy = false;
+		}
 	}
 </script>
 
 <!-- What accepting the fair trade does. "The peers swap" only while the preparer is who receives the
      targeted peer: a keep-assets winner takes that side in their place, and the offered peer still
      goes to the target. Ends with the connective, so both sentences that use it read on. -->
-{#snippet acceptClause()}{#if scene.peerGoesTo === plan.preparer_id}the peers swap and{:else}<AssetName {assets} id={plan.target_asset_id} /> goes to <PlayerName {players} id={scene.peerGoesTo} /> and <AssetName {assets} id={scene.ftAssetID} /> goes to <PlayerName {players} id={plan.target_player_id} />, and{/if}{/snippet}
+{#snippet acceptClause()}{#if scene.peerGoesTo === plan.preparer_id}the peers swap and{:else}<AssetName
+			{assets}
+			id={plan.target_asset_id}
+		/> goes to <PlayerName {players} id={scene.peerGoesTo} /> and <AssetName {assets} id={scene.ftAssetID} /> goes to <PlayerName
+			{players}
+			id={plan.target_player_id}
+		/>, and{/if}{/snippet}
 
 {#if scene.ftAssetID == null}
 	<!-- No offer yet -->
@@ -85,8 +105,8 @@
 		<div class="ft-section">
 			<p class="ft-prompt">
 				<PlayerName {players} id={plan.preparer_id} /> wants
-				<AssetName {assets} id={plan.target_asset_id} />. You may name
-				one of their peers to receive in exchange — a fair trade.
+				<AssetName {assets} id={plan.target_asset_id} />. You may name one of their peers to receive in exchange — a
+				fair trade.
 			</p>
 			<CardPicker
 				label="Peer to receive in trade"
@@ -96,8 +116,7 @@
 				selected={ftOfferedAssetID}
 				onSelect={(id) => (ftOfferedAssetID = id)}
 			/>
-			<button class="action-btn primary" onclick={() => onFTOffer(plan)}
-				disabled={!ftOfferedAssetID || ftOfferBusy}>
+			<button class="action-btn primary" onclick={() => onFTOffer(plan)} disabled={!ftOfferedAssetID || ftOfferBusy}>
 				{ftOfferBusy ? '…' : 'Propose trade'}
 			</button>
 			<MainCharacterNote asset={offeredPeer} {currentPlayerID} {players} />
@@ -106,8 +125,7 @@
 		<!-- The target can't name one of the preparer's peers if there are
 		     none; let the preparer proceed straight to the roll. -->
 		<p class="ft-prompt">
-			You have no peers for <PlayerName {players} id={plan.target_player_id} /> to
-			request in trade.
+			You have no peers for <PlayerName {players} id={plan.target_player_id} /> to request in trade.
 		</p>
 		<button class="action-btn primary" onclick={() => onFTDecline(plan)} disabled={ftDecideBusy}>
 			{ftDecideBusy ? '…' : 'Proceed to dice roll'}
@@ -130,8 +148,10 @@
 					{ftDecideBusy ? '…' : 'Decline — proceed to dice roll'}
 				</button>
 			</div>
-			<EndsNote>Accepting ends the plan with no roll: {@render acceptClause()} Exchange Courtiers resolves. Declining goes on to the dice.</EndsNote>
+			<EndsNote>
+				Accepting ends the plan with no roll: {@render acceptClause()} Exchange Courtiers resolves. Declining goes on to the
+				dice.
+			</EndsNote>
 		</div>
 	{/if}
-
 {/if}

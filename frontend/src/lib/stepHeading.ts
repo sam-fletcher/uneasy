@@ -64,7 +64,12 @@ export interface StepHeading {
  *  were it waiting on the viewer ("the festivity", "pay the cost of battle"). */
 export function whileYouWaitHeading(label: string): StepHeading {
 	return {
-		label: capitalise(label), yours: true, watching: false, copyOf: null, who: [], more: false,
+		label: capitalise(label),
+		yours: true,
+		watching: false,
+		copyOf: null,
+		who: [],
+		more: false,
 		whileYouWait: true,
 	};
 }
@@ -97,20 +102,27 @@ export function stepHeading(
 		// step label still set). Only a state that says so (`alone`: the end's "Final
 		// standings") draws its heading with no who-line.
 		return state.alone && state.stepLabel
-			? { label: capitalise(state.stepLabel), yours: false, watching: false, copyOf: null, who: [], more: false, alone: true }
+			? {
+					label: capitalise(state.stepLabel),
+					yours: false,
+					watching: false,
+					copyOf: null,
+					who: [],
+					more: false,
+					alone: true,
+				}
 			: null;
 	}
 
-	const everyone = waitees.some(w => w.kind === 'everyone');
-	const me = currentPlayerID != null
-		&& waitees.some(w => w.kind === 'player' && w.playerID === currentPlayerID);
+	const everyone = waitees.some((w) => w.kind === 'everyone');
+	const me = currentPlayerID != null && waitees.some((w) => w.kind === 'player' && w.playerID === currentPlayerID);
 	const yours = everyone || me;
 
 	// The other players owed: the viewer is never named on their own line.
 	const owed: WhoPart[] = [];
 	for (const w of waitees as Waitee[]) {
 		if (w.kind !== 'player' || w.playerID === currentPlayerID) continue;
-		const p = players.find(x => x.id === w.playerID);
+		const p = players.find((x) => x.id === w.playerID);
 		owed.push(p ? { player: p } : { text: 'someone' });
 	}
 	const more = owed.length > MAX_NAMED;
@@ -123,8 +135,8 @@ export function stepHeading(
 	if (!yours && who.length === 0) who.push({ text: 'others' });
 
 	const label = capitalise(state.stepLabel ?? '');
-	const watching = !yours && waitees.some(w => w.kind === 'player');
-	const first = waitees.find(w => w.kind === 'player');
+	const watching = !yours && waitees.some((w) => w.kind === 'player');
+	const first = waitees.find((w) => w.kind === 'player');
 	const copyOf = watching && first?.kind === 'player' ? first.playerID : null;
 	return { label, yours, watching, copyOf, who, more };
 }

@@ -47,7 +47,9 @@
 
 <style>
 	/* The dot sits on the label's own corner (CornerMark). */
-	.tab-label { position: relative; }
+	.tab-label {
+		position: relative;
+	}
 
 	/* Three equal chips across the column. */
 	.record-tabs {

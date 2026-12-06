@@ -17,9 +17,7 @@
 
 	const HIDDEN_PATHS = ['/login', '/signup', '/'];
 	let showHeader = $derived(
-		loaded && me !== null
-		&& !HIDDEN_PATHS.includes(page.url.pathname)
-		&& !page.url.pathname.startsWith('/table/')
+		loaded && me !== null && !HIDDEN_PATHS.includes(page.url.pathname) && !page.url.pathname.startsWith('/table/'),
 	);
 	// The shared top bar currently renders only on /profile (the one logged-in
 	// route that isn't an auth page or a full-bleed table). It shows the page
@@ -35,7 +33,11 @@
 	const isFlushRoute = $derived(FLUSH_PATHS.includes(page.url.pathname));
 
 	onMount(async () => {
-		try { me = await getMe(); } catch { /* ignore */ }
+		try {
+			me = await getMe();
+		} catch {
+			/* ignore */
+		}
 		loaded = true;
 		// Register eagerly (not gated on notification opt-in) so the service
 		// worker is already active by the time a player taps "enable" in
@@ -67,8 +69,22 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				aria-label="Buy the book on itch.io (opens in a new tab)"
-			>The Book
-				<svg class="external-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7" /><path d="M8 7h9v9" /></svg>
+			>
+				The Book
+				<svg
+					class="external-icon"
+					viewBox="0 0 24 24"
+					width="14"
+					height="14"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M7 17L17 7" /><path d="M8 7h9v9" />
+				</svg>
 			</a>
 			<a
 				class="top-link"
@@ -76,8 +92,22 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				aria-label="View source on GitHub (opens in a new tab)"
-			>GitHub
-				<svg class="external-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7" /><path d="M8 7h9v9" /></svg>
+			>
+				GitHub
+				<svg
+					class="external-icon"
+					viewBox="0 0 24 24"
+					width="14"
+					height="14"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M7 17L17 7" /><path d="M8 7h9v9" />
+				</svg>
 			</a>
 			<HelpButton />
 		</div>
@@ -224,9 +254,16 @@
 		text-decoration: none;
 		border-radius: var(--radius-control);
 	}
-	.top-link:hover { color: var(--color-accent); }
-	.top-link:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-	.external-icon { flex-shrink: 0; }
+	.top-link:hover {
+		color: var(--color-accent);
+	}
+	.top-link:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
+	.external-icon {
+		flex-shrink: 0;
+	}
 
 	main {
 		max-width: 1500px;

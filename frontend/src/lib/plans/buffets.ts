@@ -14,7 +14,10 @@ import type { PlanType } from '#lib/api/index.js';
 import { DEMANDER_SLOT, TARGET_SLOT } from '#lib/slotText.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
-	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, PLAN_SHORT, demandOptionInertReason,
+	DEMAND_OPTIONS,
+	DEMAND_OPTION_LABELS,
+	PLAN_SHORT,
+	demandOptionInertReason,
 	type DemandOption,
 } from '#lib/components/plans/shared.js';
 
@@ -22,19 +25,33 @@ import {
 
 export const DECREE_BUFFET: BuffetTab[] = [
 	{
-		key: 'make', label: 'Make',
+		key: 'make',
+		label: 'Make',
 		intro: 'The law goes into force once the signatory adds an addendum:',
 		opts: [
-			{ key: 'addendum', label: 'The addendum', desc: '— a simple phrase with “but” or “and”, added by the signatory.' },
+			{
+				key: 'addendum',
+				label: 'The addendum',
+				desc: '— a simple phrase with “but” or “and”, added by the signatory.',
+			},
 			{ key: 'law', label: 'The law', desc: '— its text is written under Laws in the public record.' },
-			{ key: 'resource', label: 'A resource', desc: '— the preparer creates a resource asset for what they gain from it.' },
+			{
+				key: 'resource',
+				label: 'A resource',
+				desc: '— the preparer creates a resource asset for what they gain from it.',
+			},
 		],
 	},
 	{
-		key: 'mar', label: 'Mar',
+		key: 'mar',
+		label: 'Mar',
 		intro: 'The law still goes into force, and the council may change it:',
 		opts: [
-			{ key: 'amend', label: 'Amendments', desc: '— each other council member may amend the law at will, lowest power first.' },
+			{
+				key: 'amend',
+				label: 'Amendments',
+				desc: '— each other council member may amend the law at will, lowest power first.',
+			},
 			{ key: 'addendum', label: 'The addendum', desc: '— the signatory then adds one, as on a make.' },
 			{ key: 'resource', label: 'No resource', desc: '— the preparer gains no new resource asset.' },
 		],
@@ -45,13 +62,16 @@ export const DECREE_BUFFET: BuffetTab[] = [
 
 export const DUEL_BUFFET: BuffetTab[] = [
 	{
-		key: 'make', label: 'Make',
+		key: 'make',
+		label: 'Make',
 		always: 'The preparer takes staked assets from the challenged player: as many as the roll’s result.',
 		opts: [{ key: 'leverage', label: 'Either way', desc: '— both players then leverage every asset they staked.' }],
 	},
 	{
-		key: 'mar', label: 'Mar',
-		always: 'The challenged player may take staked assets from the preparer: as many as the difficulty, or spare them. It is all or nothing.',
+		key: 'mar',
+		label: 'Mar',
+		always:
+			'The challenged player may take staked assets from the preparer: as many as the difficulty, or spare them. It is all or nothing.',
 		opts: [{ key: 'leverage', label: 'Either way', desc: '— both players then leverage every asset they staked.' }],
 	},
 ];
@@ -60,8 +80,10 @@ export const DUEL_BUFFET: BuffetTab[] = [
 
 export const WAR_BUFFET: BuffetTab[] = [
 	{
-		key: 'cost', label: 'Each row',
-		intro: 'Every time the public record advances, each player at war pays the cost of battle, one at a time in reverse power order. For each opponent on the other side, a player chooses one:',
+		key: 'cost',
+		label: 'Each row',
+		intro:
+			'Every time the public record advances, each player at war pays the cost of battle, one at a time in reverse power order. For each opponent on the other side, a player chooses one:',
 		opts: [
 			{ key: 'break', label: 'Break an asset', desc: '— tear one of their own marginalia.' },
 			{ key: 'leverage', label: 'Leverage two', desc: '— leverage two of their own assets.' },
@@ -70,12 +92,16 @@ export const WAR_BUFFET: BuffetTab[] = [
 		],
 	},
 	{
-		key: 'surrender', label: 'Surrender',
-		always: 'A player who surrenders unconditionally loses the war, and each opponent takes one asset of their choice from them.',
+		key: 'surrender',
+		label: 'Surrender',
+		always:
+			'A player who surrenders unconditionally loses the war, and each opponent takes one asset of their choice from them.',
 	},
 	{
-		key: 'peace', label: 'Peace',
-		always: 'Peace terms can be anything everyone at war agrees to: trading assets, mending broken ones, or whatever else makes sense. A player not at war who disagrees may pay the cost of battle to join the talks.',
+		key: 'peace',
+		label: 'Peace',
+		always:
+			'Peace terms can be anything everyone at war agrees to: trading assets, mending broken ones, or whatever else makes sense. A player not at war who disagrees may pay the cost of battle to join the talks.',
 	},
 ];
 
@@ -83,19 +109,30 @@ export const WAR_BUFFET: BuffetTab[] = [
 
 export const LIAISE_BUFFET: BuffetTab[] = [
 	{
-		key: 'share', label: 'Things we share',
+		key: 'share',
+		label: 'Things we share',
 		intro: 'Each of the two picks one, and the picks are revealed together:',
 		opts: [
-			{ key: 'look_at_secret', label: 'Look at secrets', desc: '— at one of the partner’s assets, for the secrets it keeps.' },
+			{
+				key: 'look_at_secret',
+				label: 'Look at secrets',
+				desc: '— at one of the partner’s assets, for the secrets it keeps.',
+			},
 			{ key: 'update_peer', label: 'Update a peer', desc: '— rewrite one marginalia on the partner’s meeting peer.' },
 			{ key: 'break_peer', label: 'Break a peer', desc: '— tear one marginalia on the partner’s meeting peer.' },
 			{ key: 'take_gift', label: 'Take a gift', desc: '— take one of the partner’s non-peer assets.' },
-			{ key: 'leverage_partner', label: 'Leverage, and bank a die', desc: '— leverage one of the partner’s assets and bank a die for any one future roll.' },
+			{
+				key: 'leverage_partner',
+				label: 'Leverage, and bank a die',
+				desc: '— leverage one of the partner’s assets and bank a die for any one future roll.',
+			},
 		],
 	},
 	{
-		key: 'again', label: 'Meeting again',
-		always: 'Both players reveal a face from 1 to 6 again, and the average, rounded up, is the delay until they meet next. If either reveals no die (0), the meeting is called off.',
+		key: 'again',
+		label: 'Meeting again',
+		always:
+			'Both players reveal a face from 1 to 6 again, and the average, rounded up, is the delay until they meet next. If either reveals no die (0), the meeting is called off.',
 	},
 ];
 
@@ -128,7 +165,9 @@ const RE_AIMED: Partial<Record<PlanType, string>> = {
 /** Target plans whose mar is chosen by their own target, not their preparer (the
  *  server fences a perform-steps winner out of it): `planMarIsTargetDriven`. */
 const MAR_STAYS_WITH_TARGET: ReadonlySet<PlanType> = new Set<PlanType>([
-	'exchange_courtiers', 'spread_rumors', 'propose_duel',
+	'exchange_courtiers',
+	'spread_rumors',
+	'propose_duel',
 ]);
 
 // The slots live in lib/slotText.ts; `TARGET_SLOT` is where a target plan's preparer's name goes in
@@ -217,16 +256,18 @@ export function demandOptionLine(opt: DemandOption, planType: PlanType, target: 
 export function demandBuffet(targetPlanType: PlanType, who: { demander: string; target: string }): BuffetTab[] {
 	return [
 		{
-			key: 'make', label: 'Make',
+			key: 'make',
+			label: 'Make',
 			intro: `${who.demander} and ${who.target} take turns choosing one option at a time, whoever is higher on the power track first, until all four are taken. Against ${PLAN_SHORT[targetPlanType]}:`,
-			opts: DEMAND_OPTIONS.map(opt => ({
+			opts: DEMAND_OPTIONS.map((opt) => ({
 				key: opt,
 				label: DEMAND_OPTION_LABELS[opt].split(' — ')[0],
 				desc: `— ${demandOptionLine(opt, targetPlanType, who.target)}`,
 			})),
 		},
 		{
-			key: 'mar', label: 'Mar',
+			key: 'mar',
+			label: 'Mar',
 			always: `${who.target} rebuffs the demand and places one on ${who.demander} in return: a demand against one of ${who.demander}’s plans straight away, or against the next plan ${who.demander} prepares.`,
 		},
 	];

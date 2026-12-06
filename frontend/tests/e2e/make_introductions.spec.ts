@@ -73,7 +73,9 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 
 	await playTurnScene(ctx.alice, gameID);
 	const mi = await api(ctx.alice, 'post', `/api/tables/${gameID}/prepare-plan`, {
-		plan_type: 'make_introductions', peer_count: peerCount, preparation_notes: 'Two useful people.',
+		plan_type: 'make_introductions',
+		peer_count: peerCount,
+		preparation_notes: 'Two useful people.',
 	});
 	const planID: number = mi.plan.id;
 	const row: number = mi.plan.row_number;
@@ -82,7 +84,9 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 	if (performSteps) {
 		await playTurnScene(ctx.bob, gameID);
 		const md = await api(ctx.bob, 'post', `/api/tables/${gameID}/prepare-plan`, {
-			plan_type: 'make_demands', target_plan_id: planID, preparation_notes: 'A demand.',
+			plan_type: 'make_demands',
+			target_plan_id: planID,
+			preparation_notes: 'A demand.',
 		});
 		demandID = md.plan.id;
 	}
@@ -94,7 +98,9 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 		// two prepares) sets a scene and passes, refreshing nothing, and only then does
 		// the table start the next plan.
 		await api(ctx.carol, 'post', `/api/tables/${gameID}/scenes`, {
-			location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [],
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
 		});
 		await api(ctx.carol, 'post', `/api/tables/${gameID}/end-scene`);
 		await api(ctx.carol, 'post', `/api/tables/${gameID}/refresh-assets`, { asset_ids: [] });
@@ -116,7 +122,7 @@ async function winPerformSteps(ctx: Record<Name, APIRequestContext>, gameID: num
 	await api(ctx.bob, 'post', `/api/rolls/${roll.id}/skip-vote`);
 	// The demand's difficulty outruns the two base dice; leverage enough assets.
 	const assets = await api(ctx.bob, 'get', `/api/tables/${gameID}/assets`);
-	const mine = (assets.assets as { id: number; owner_id: number }[]).filter(a => a.owner_id === roll.actor_id);
+	const mine = (assets.assets as { id: number; owner_id: number }[]).filter((a) => a.owner_id === roll.actor_id);
 	for (const a of mine.slice(0, 3)) {
 		await api(ctx.bob, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: a.id });
 	}
@@ -128,11 +134,18 @@ async function winPerformSteps(ctx: Record<Name, APIRequestContext>, gameID: num
 	const aliceWants = ['control_leverage', 'keep_or_change_target'];
 	for (let picks = 0; picks < 4; picks++) {
 		let done = false;
-		for (const [who, wants] of [['bob', bobWants], ['alice', aliceWants]] as const) {
+		for (const [who, wants] of [
+			['bob', bobWants],
+			['alice', aliceWants],
+		] as const) {
 			const opt = wants[0];
 			if (!opt) continue;
 			const res = await ctx[who].post(`/api/plans/${demandID}/draft-choice`, { data: { option: opt } });
-			if (res.ok()) { wants.shift(); done = true; break; }
+			if (res.ok()) {
+				wants.shift();
+				done = true;
+				break;
+			}
 		}
 		expect(done, 'no player could take the next draft pick').toBeTruthy();
 	}
@@ -168,7 +181,7 @@ async function forceRoll(f: Fixture, outcome: 'make' | 'mar') {
 	// nothing; force-roll writes every die's face itself.
 	await f.ctx.alice.post(`/api/rolls/${roll.id}/skip-vote`);
 	const assets = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/assets`);
-	const mine = (assets.assets as { id: number; owner_id: number }[]).filter(a => a.owner_id === f.ids.alice);
+	const mine = (assets.assets as { id: number; owner_id: number }[]).filter((a) => a.owner_id === f.ids.alice);
 	const need = Math.max(0, roll.difficulty - 2);
 	for (const a of mine.slice(0, need)) {
 		await api(f.ctx.alice, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: a.id });
@@ -183,19 +196,26 @@ async function expectNoGates(page: Page) {
 	}
 }
 
-interface Asset { id: number; name: string; owner_id: number; marginalia: { text: string; is_torn: boolean }[] }
+interface Asset {
+	id: number;
+	name: string;
+	owner_id: number;
+	marginalia: { text: string; is_torn: boolean }[];
+}
 async function assetNamed(f: Fixture, name: string): Promise<Asset | undefined> {
 	const { assets } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/assets`);
-	return (assets as Asset[]).find(a => a.name === name);
+	return (assets as Asset[]).find((a) => a.name === name);
 }
-const marginaliaOf = (a: Asset | undefined) => (a?.marginalia ?? []).map(m => m.text);
+const marginaliaOf = (a: Asset | undefined) => (a?.marginalia ?? []).map((m) => m.text);
 
 async function planStatus(f: Fixture, id = f.planID): Promise<string> {
 	const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
 	return plans.find((p: { id: number }) => p.id === id).status;
 }
 
-test('pre-roll: everyone sees the difficulty meter and the buffet; only the preparer names the peers', async ({ browser }) => {
+test('pre-roll: everyone sees the difficulty meter and the buffet; only the preparer names the peers', async ({
+	browser,
+}) => {
 	const f = await setup(2);
 	const pages = await openPages(browser, f);
 	const { alice, bob, carol } = pages;
@@ -211,7 +231,9 @@ test('pre-roll: everyone sees the difficulty meter and the buffet; only the prep
 
 	// The buffet is collapsed until tapped, then previews the make and the mar.
 	await bob.getByRole('button', { name: 'What can happen' }).click();
-	await expect(bob.getByText('Every named peer arrives, and the newcomer is described with a marginalia.')).toBeVisible();
+	await expect(
+		bob.getByText('Every named peer arrives, and the newcomer is described with a marginalia.'),
+	).toBeVisible();
 	await bob.getByRole('tab', { name: 'Mar' }).click();
 	await expect(bob.getByText('Each peer gets a different one of these:')).toBeVisible();
 	await expect(bob.getByText('Broken journey', { exact: false }).first()).toBeVisible();
@@ -238,7 +260,6 @@ test('pre-roll: everyone sees the difficulty meter and the buffet; only the prep
 
 	await nameAndRoll(alice, ['Lady Ashby', 'Sir Oswin']);
 	await expectNoGates(alice);
-
 });
 
 test('make: the preparer describes each arrival; the last arrival ends the plan', async ({ browser }) => {
@@ -275,7 +296,6 @@ test('make: the preparer describes each arrival; the last arrival ends the plan'
 	expect(oswin?.owner_id).toBe(f.ids.alice);
 	expect(marginaliaOf(ashby)).toEqual(['Holds the northern road.']);
 	expect(marginaliaOf(oswin)).toEqual(['Owes everyone money.']);
-
 });
 
 test('mar: each peer gets a different fate, and the people who owe marginalia are asked', async ({ browser }) => {
@@ -326,8 +346,8 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	// The server holds him to it: the writing is refused until every fate is settled.
 	{
 		const { plans: parked } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
-		const first = JSON.parse(parked.find((p: { id: number }) => p.id === f.planID).resolution_data)
-			.make_introductions.mar_outcomes[0];
+		const first = JSON.parse(parked.find((p: { id: number }) => p.id === f.planID).resolution_data).make_introductions
+			.mar_outcomes[0];
 		const early = await f.ctx.bob.post(`/api/plans/${f.planID}/introductions-marginalia`, {
 			data: { draft_id: first.draft_id, text: 'Too early.' },
 		});
@@ -339,12 +359,15 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	await expect(taken).toHaveText(/^Another retinue · \S/);
 	await expect(taken).not.toHaveCSS('text-decoration-line', 'line-through');
 	await taken.click({ force: true }); // aria-disabled reads as not actionable to Playwright
-	await expect(alice.getByText('Another retinue is already taken by another peer — each new peer gets a different outcome.')).toBeVisible();
+	await expect(
+		alice.getByText('Another retinue is already taken by another peer — each new peer gets a different outcome.'),
+	).toBeVisible();
 	// The server refuses a repeat, too.
 	const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
 	const rd = JSON.parse(plans.find((p: { id: number }) => p.id === f.planID).resolution_data);
 	const second = rd.make_introductions.drafts.find(
-		(d: { id: string }) => !rd.make_introductions.mar_outcomes.some((o: { draft_id: string }) => o.draft_id === d.id));
+		(d: { id: string }) => !rd.make_introductions.mar_outcomes.some((o: { draft_id: string }) => o.draft_id === d.id),
+	);
 	const dup = await f.ctx.alice.post(`/api/plans/${f.planID}/introductions-mar`, {
 		data: { draft_id: second.id, outcome: 'other_retinue', target_player_id: f.ids.bob },
 	});
@@ -364,13 +387,19 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	// Bob and carol are each asked for the marginalia they owe; alice is not.
 	// (Both arrive live, with no reload.)
 	await expect(bob.locator('.ft-prompt', { hasText: 'is joining your retinue' })).toBeVisible({ timeout: 10_000 });
-	await expect(carol.locator('.ft-prompt', { hasText: "isn't who alice thought they were" })).toBeVisible({ timeout: 10_000 });
+	await expect(carol.locator('.ft-prompt', { hasText: "isn't who alice thought they were" })).toBeVisible({
+		timeout: 10_000,
+	});
 	// alice is not owed one: she sees the first player who is, as a copy.
 	await expect(alice.locator('.ft-prompt', { hasText: 'Write the marginalia' }).first()).toBeVisible();
 
-	await bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('A cousin with debts.');
+	await bob
+		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
+		.fill('A cousin with debts.');
 	await bob.getByRole('button', { name: 'Write marginalia' }).click();
-	await carol.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('Really a tax assessor.');
+	await carol
+		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
+		.fill('Really a tax assessor.');
 	await carol.getByRole('button', { name: 'Write marginalia' }).click();
 
 	await expect.poll(() => planStatus(f), { timeout: 10_000 }).toBe('resolved');
@@ -383,7 +412,6 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	expect(marginaliaOf(ashby)).toEqual(['A cousin with debts.']);
 	expect(oswin?.owner_id).toBe(f.ids.alice);
 	expect(marginaliaOf(oswin)).toEqual(['Really a tax assessor.']);
-
 });
 
 test('perform_steps winner drives the post-roll steps; the preparer still names and waits', async ({ browser }) => {
@@ -422,7 +450,6 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 	const ashby = await assetNamed(f, 'Lady Ashby');
 	expect(ashby?.owner_id).toBe(f.ids.bob);
 	expect(marginaliaOf(ashby)).toEqual(['Bob vouches for them.']);
-
 });
 
 test('mar: a broken journey arrives torn and a delayed peer is rescheduled', async ({ browser }) => {
@@ -437,7 +464,9 @@ test('mar: a broken journey arrives torn and a delayed peer is rescheduled', asy
 	await alice.getByRole('button', { name: 'Broken journey', exact: true }).click();
 	const resolve = alice.getByRole('button', { name: 'Resolve peer' });
 	await expect(resolve).toBeDisabled();
-	await alice.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('A herald of the old court.');
+	await alice
+		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
+		.fill('A herald of the old court.');
 	await alice.getByPlaceholder('The mark of an arduous journey…').fill('Lamed by a fall on the road.');
 	await resolve.click();
 
@@ -450,11 +479,13 @@ test('mar: a broken journey arrives torn and a delayed peer is rescheduled', asy
 	await expect.poll(async () => (await assetNamed(f, 'Lady Ashby'))?.owner_id).toBe(f.ids.alice);
 	const ashby = await assetNamed(f, 'Lady Ashby');
 	expect(marginaliaOf(ashby)).toContain('A herald of the old court.');
-	expect(ashby!.marginalia.some(m => m.is_torn && m.text === 'Lamed by a fall on the road.')).toBeTruthy();
+	expect(ashby!.marginalia.some((m) => m.is_torn && m.text === 'Lamed by a fall on the road.')).toBeTruthy();
 	expect(await assetNamed(f, 'Sir Oswin')).toBeUndefined();
 	const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
-	const delayed = plans.find((p: { id: number; resolution_data: string | null }) =>
-		p.id !== f.planID && (p.resolution_data ?? '').includes('delayed_arrival'));
+	const delayed = plans.find(
+		(p: { id: number; resolution_data: string | null }) =>
+			p.id !== f.planID && (p.resolution_data ?? '').includes('delayed_arrival'),
+	);
 	expect(delayed, 'no rescheduled arrival plan').toBeTruthy();
 	await expectNoGates(alice);
 });
@@ -466,8 +497,7 @@ test('make: the arrival form appears live when the dice land, without a reload',
 	const pages = await openPages(browser, f);
 	await nameAndRoll(pages.alice, ['Lady Ashby']);
 	await forceRoll(f, 'make');
-	await expect(pages.alice.getByText('Describe each newcomer', { exact: false }))
-		.toBeVisible({ timeout: 10_000 });
+	await expect(pages.alice.getByText('Describe each newcomer', { exact: false })).toBeVisible({ timeout: 10_000 });
 });
 
 // The same on the mar side: introductions-mar saves the fate and moves the
@@ -480,7 +510,9 @@ test('mar: a named marginalia author sees their form live, without a reload', as
 	await pages.alice.getByRole('button', { name: 'Not who you thought', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'bob', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'Resolve peer' }).click();
-	await expect(pages.bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')).toBeVisible({ timeout: 10_000 });
+	await expect(
+		pages.bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…'),
+	).toBeVisible({ timeout: 10_000 });
 });
 
 // The mar's last fate hands the table from the fates to the writing; a bystander's copy follows it live.

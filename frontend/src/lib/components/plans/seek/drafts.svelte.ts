@@ -15,7 +15,10 @@
 export class SeekDrafts {
 	/** How many times each option is picked (repeatable; the total is the dice result). */
 	counts = $state<Record<string, number>>({
-		break_resource: 0, declare_truth: 0, ask_question: 0, reveal_secret: 0,
+		break_resource: 0,
+		declare_truth: 0,
+		ask_question: 0,
+		reveal_secret: 0,
 	});
 	total = $derived(Object.values(this.counts).reduce((a, b) => a + b, 0));
 

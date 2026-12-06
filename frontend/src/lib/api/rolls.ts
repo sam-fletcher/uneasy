@@ -20,11 +20,11 @@ export function getActiveRollForGame(gameID: string | number): Promise<ActiveRol
  */
 export function createRoll(
 	gameID: string | number,
-	params: { actor_id: number; difficulty: number; scene_id?: number; plan_id?: number }
+	params: { actor_id: number; difficulty: number; scene_id?: number; plan_id?: number },
 ): Promise<{ roll: DiceRoll }> {
 	return apiFetch(`/tables/${gameID}/rolls`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
@@ -39,13 +39,10 @@ export function getRoll(rollID: number): Promise<{
 }
 
 /** Leverage one of your assets to add a die to the active roll. */
-export function leverageRoll(
-	rollID: number,
-	assetID: number
-): Promise<{ die: DiceRollDie }> {
+export function leverageRoll(rollID: number, assetID: number): Promise<{ die: DiceRollDie }> {
 	return apiFetch(`/rolls/${rollID}/leverage`, {
 		method: 'POST',
-		body: JSON.stringify({ asset_id: assetID })
+		body: JSON.stringify({ asset_id: assetID }),
 	});
 }
 
@@ -60,13 +57,16 @@ export function skipVote(rollID: number): Promise<{ roll_id: number }> {
 }
 
 /** Submit a difficulty vote: +1 (harder) or -1 (easier). Hidden ballot. */
-export function voteOnRoll(rollID: number, vote: 1 | -1): Promise<{
+export function voteOnRoll(
+	rollID: number,
+	vote: 1 | -1,
+): Promise<{
 	vote: number;
 	adjusted_difficulty?: number;
 }> {
 	return apiFetch(`/rolls/${rollID}/vote`, {
 		method: 'POST',
-		body: JSON.stringify({ vote })
+		body: JSON.stringify({ vote }),
 	});
 }
 
@@ -74,7 +74,7 @@ export function voteOnRoll(rollID: number, vote: 1 | -1): Promise<{
 export function setRollIntent(rollID: number, intent: RollIntent): Promise<{ intent: RollIntent }> {
 	return apiFetch(`/rolls/${rollID}/intent`, {
 		method: 'POST',
-		body: JSON.stringify({ intent })
+		body: JSON.stringify({ intent }),
 	});
 }
 
@@ -82,6 +82,6 @@ export function setRollIntent(rollID: number, intent: RollIntent): Promise<{ int
 export function setRollReady(rollID: number, isReady: boolean): Promise<{ is_ready: boolean }> {
 	return apiFetch(`/rolls/${rollID}/ready`, {
 		method: 'POST',
-		body: JSON.stringify({ is_ready: isReady })
+		body: JSON.stringify({ is_ready: isReady }),
 	});
 }

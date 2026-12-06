@@ -17,7 +17,9 @@ test.afterEach(async () => {
 
 const GREEN = 'Ready ✓ (tap to add dice)';
 
-test('a player with no dice left watches the first waitee\'s grey copy, which moves on live, and the list says why', async ({ browser }) => {
+test("a player with no dice left watches the first waitee's grey copy, which moves on live, and the list says why", async ({
+	browser,
+}) => {
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	await sa.openTables(t);
 	const { alice, bob, carol } = t;
@@ -25,9 +27,13 @@ test('a player with no dice left watches the first waitee\'s grey copy, which mo
 	expect((await alice.ctx.request.post(`/api/rolls/${roll.id}/skip-vote`)).ok()).toBeTruthy();
 
 	// carol interferes with every asset she holds, so nothing is left to add.
-	const mine = (await sa.listAssets(carol.ctx.request, t.gameID)).filter(a => a.owner_id === t.ids.carol && !a.is_destroyed);
+	const mine = (await sa.listAssets(carol.ctx.request, t.gameID)).filter(
+		(a) => a.owner_id === t.ids.carol && !a.is_destroyed,
+	);
 	expect(mine.length).toBeGreaterThan(0);
-	expect((await carol.ctx.request.post(`/api/rolls/${roll.id}/intent`, { data: { intent: 'interfere' } })).ok()).toBeTruthy();
+	expect(
+		(await carol.ctx.request.post(`/api/rolls/${roll.id}/intent`, { data: { intent: 'interfere' } })).ok(),
+	).toBeTruthy();
 	for (const a of mine) {
 		const res = await carol.ctx.request.post(`/api/rolls/${roll.id}/leverage`, { data: { asset_id: a.id } });
 		expect(res.ok(), await res.text()).toBeTruthy();
@@ -61,7 +67,10 @@ test('a player with no dice left watches the first waitee\'s grey copy, which mo
 	await expect(region(alice.page)).not.toContainText('Unready');
 	// bob is now the first waitee: carol's copy is bob's screen (a side still to pick), not alice's.
 	await expect(region(carol.page).getByRole('button', { name: 'Aid', exact: true })).toBeVisible();
-	await expect(region(carol.page).getByRole('button', { name: 'Aid', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await expect(region(carol.page).getByRole('button', { name: 'Aid', exact: true })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+	);
 
 	// ── bob is the last to ready: the line sits right under his button, and says "Pass" ────────────
 	await expect(region(bob.page).getByText('Readying now rolls the dice.')).toBeVisible();
@@ -71,7 +80,7 @@ test('a player with no dice left watches the first waitee\'s grey copy, which mo
 	await expect(region(alice.page).getByRole('button', { name: GREEN })).toHaveCount(0);
 });
 
-test('the roller\'s Ready becomes Roll when it would roll, and flips back when another reopens', async ({ browser }) => {
+test("the roller's Ready becomes Roll when it would roll, and flips back when another reopens", async ({ browser }) => {
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	await sa.openTables(t);
 	const { alice, bob, carol } = t;

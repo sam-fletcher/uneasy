@@ -4,18 +4,7 @@ import { join, relative } from 'node:path';
 import { render } from 'svelte/server';
 import Page from './+page.svelte';
 import { PLAYER_SHAPES } from '#lib/playerShape.js';
-import {
-	BORDERS,
-	GAPS,
-	GOLDS,
-	MEANING,
-	RADII,
-	SURFACES,
-	TEXT_DISPLAY,
-	TEXT_SHADES,
-	TEXT_SIZES,
-	TOUCH,
-} from './tokens';
+import { BORDERS, GAPS, GOLDS, MEANING, RADII, SURFACES, TEXT_DISPLAY, TEXT_SHADES, TEXT_SIZES, TOUCH } from './tokens';
 
 /*
  * /dev/styleguide shows every token and every shared piece, drawn by the real
@@ -75,8 +64,25 @@ describe('the page', () => {
 
 	it('has a section for each thing the brief lists', () => {
 		for (const id of [
-			'type', 'gaps', 'corners', 'surfaces', 'text', 'borders', 'gold', 'meaning', 'players',
-			'marks', 'buttons', 'chips', 'options', 'checkboxes', 'rows', 'status', 'notices', 'sheets', 'pieces',
+			'type',
+			'gaps',
+			'corners',
+			'surfaces',
+			'text',
+			'borders',
+			'gold',
+			'meaning',
+			'players',
+			'marks',
+			'buttons',
+			'chips',
+			'options',
+			'checkboxes',
+			'rows',
+			'status',
+			'notices',
+			'sheets',
+			'pieces',
 		]) {
 			expect(body, `section #${id}`).toContain(`id="${id}"`);
 		}
@@ -86,18 +92,34 @@ describe('the page', () => {
 		// Each of these class names is emitted by a shared component, so seeing
 		// it here means the page imported the component rather than restyling.
 		for (const marker of [
-			'class="clock-mark', 'class="new-dot', 'class="die-mark', 'class="barbute-mark',
-			'class="player-shape', 'class="row-mark', 'class="notice', 'checklist-row',
-			'table-roster', 'class="chip', 'class="option-card', 'class="tap-row check-row', 'class="check-box', 'class="step-actions', 'class="step-groups', 'class="star-mark', 'class="tone-mark', 'class="m-tile', 'class="card ',
+			'class="clock-mark',
+			'class="new-dot',
+			'class="die-mark',
+			'class="barbute-mark',
+			'class="player-shape',
+			'class="row-mark',
+			'class="notice',
+			'checklist-row',
+			'table-roster',
+			'class="chip',
+			'class="option-card',
+			'class="tap-row check-row',
+			'class="check-box',
+			'class="step-actions',
+			'class="step-groups',
+			'class="star-mark',
+			'class="tone-mark',
+			'class="m-tile',
+			'class="card ',
 		]) {
 			expect(body, marker).toContain(marker);
 		}
 	});
 
 	it('holds no game data or rule text: no hex colour literal anywhere in the page source', () => {
-		const sources = [
-			'+page.svelte', 'Section.svelte', 'Cell.svelte', 'tokens.ts',
-		].map((f) => readFileSync(join(__dirname, f), 'utf8'));
+		const sources = ['+page.svelte', 'Section.svelte', 'Cell.svelte', 'tokens.ts'].map((f) =>
+			readFileSync(join(__dirname, f), 'utf8'),
+		);
 		for (const s of sources) expect(s).not.toMatch(/#[0-9a-fA-F]{6}\b/);
 	});
 });

@@ -18,11 +18,11 @@ const players = [
 ] as Player[];
 
 const on = (ids: number[], stepLabel?: string): WaitingOnState => ({
-	waitees: ids.map(playerID => ({ kind: 'player' as const, playerID })),
+	waitees: ids.map((playerID) => ({ kind: 'player' as const, playerID })),
 	stepLabel,
 });
 const named = (h: ReturnType<typeof stepHeading>) =>
-	h?.who.map(w => ('player' in w ? w.player.display_name : w.text));
+	h?.who.map((w) => ('player' in w ? w.player.display_name : w.text));
 
 describe('stepHeading', () => {
 	it('is the viewer’s own when the game waits on them, and the step stands alone', () => {
@@ -70,7 +70,9 @@ describe('stepHeading', () => {
 		expect(three).toMatchObject({ yours: true, more: true });
 		expect(readHeading(three)).toBe('Your move · also otto, Wren and others. How will the game end?');
 		// Exactly two others stay named in full.
-		expect(readHeading(stepHeading(on([2, 1, 3], 'the roll'), 1, players))).toBe('Your move · also otto and Wren. The roll');
+		expect(readHeading(stepHeading(on([2, 1, 3], 'the roll'), 1, players))).toBe(
+			'Your move · also otto and Wren. The roll',
+		);
 	});
 
 	it('treats "everyone" as including the viewer', () => {
@@ -92,7 +94,10 @@ describe('stepHeading', () => {
 	// a lobby's waiting players would read "and others" for a count that is not players.
 	it('does not count a label waitee as a player', () => {
 		const h = stepHeading(
-			{ waitees: [...on([2, 3]).waitees, { kind: 'label', text: '1 more player to join' }], stepLabel: 'gathering players' },
+			{
+				waitees: [...on([2, 3]).waitees, { kind: 'label', text: '1 more player to join' }],
+				stepLabel: 'gathering players',
+			},
 			1,
 			players,
 		);
@@ -162,7 +167,6 @@ const HEADED: Record<RowStateKind, boolean> = {
 };
 
 describe('every row state the bar covered has a heading', () => {
-
 	for (const [kind, headed] of Object.entries(HEADED) as [RowStateKind, boolean][]) {
 		it(`${kind} ${headed ? 'is headed, with a step in it' : 'says nothing, because nobody is owed anything'}`, () => {
 			const state = mainEventWaitingOn({
@@ -206,7 +210,13 @@ describe('a state with nobody owed', () => {
 
 	it('draws its heading alone, with no who-line, only when the state says so', () => {
 		expect(stepHeading({ waitees: [], stepLabel: 'final standings', alone: true }, 1, players)).toEqual({
-			label: 'Final standings', yours: false, watching: false, copyOf: null, who: [], more: false, alone: true,
+			label: 'Final standings',
+			yours: false,
+			watching: false,
+			copyOf: null,
+			who: [],
+			more: false,
+			alone: true,
 		});
 		// `alone` with no label still has nothing to say.
 		expect(stepHeading({ waitees: [], alone: true }, 1, players)).toBeNull();

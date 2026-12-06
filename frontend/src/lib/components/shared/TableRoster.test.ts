@@ -101,18 +101,15 @@ describe('TableRoster — tappable rows', () => {
 				currentPlayerID: 1,
 				waitingPlayerIDs: new Set([2]),
 				onSelect: () => {},
-				rowLabel: (p: Player, stateWords: string) =>
-					`View ${p.display_name}'s retinue — Peers 2${stateWords}`,
+				rowLabel: (p: Player, stateWords: string) => `View ${p.display_name}'s retinue — Peers 2${stateWords}`,
 			},
 		});
-		expect(body).toContain(
-			`aria-label="View bob's retinue — Peers 2, the game is waiting on them"`
-		);
+		expect(body).toContain(`aria-label="View bob's retinue — Peers 2, the game is waiting on them"`);
 	});
 });
 
 describe('TableRoster — shapes and the waiting clock', () => {
-	it('draws each seat\'s shape in place of a colour dot', () => {
+	it("draws each seat's shape in place of a colour dot", () => {
 		const { body } = render(TableRoster, {
 			props: { players: [alice, bob], currentPlayerID: 1 },
 		});
@@ -134,7 +131,7 @@ describe('TableRoster — shapes and the waiting clock', () => {
 		const boxy = decls.filter(
 			(d) =>
 				/^(background|box-shadow|outline|border-radius)/.test(d.prop) ||
-				(/^border/.test(d.prop) && d.prop !== 'border-bottom')
+				(/^border/.test(d.prop) && d.prop !== 'border-bottom'),
 		);
 		expect(boxy).toEqual([]);
 		expect(decls.filter((d) => /\.(waiting|mine)\b/.test(d.selector))).toEqual([]);

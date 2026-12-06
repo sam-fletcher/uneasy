@@ -112,7 +112,7 @@ describe('reportRenderCrash', () => {
 
 		expect(() => reportRenderCrash('somewhere', new Error('x'))).not.toThrow();
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-		await new Promise(resolve => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(err).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe('reportRenderCrash', () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		expect(() => reportRenderCrash('somewhere', new Error('x'))).not.toThrow();
-		await new Promise(resolve => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(err).not.toHaveBeenCalled();

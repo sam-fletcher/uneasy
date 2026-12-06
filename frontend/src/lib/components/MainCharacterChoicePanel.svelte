@@ -44,9 +44,7 @@
 	// My remaining peers — the promote pool. (The lost main character is already
 	// gone from my retinue: taken assets change owner, destroyed ones are flagged.)
 	const myPeers = $derived(
-		assets.filter(
-			(a) => a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_destroyed,
-		),
+		assets.filter((a) => a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_destroyed),
 	);
 
 	let busy = $state(false);
@@ -99,9 +97,8 @@
 <div class="mc-choice">
 	{#if amActing}
 		<p class="lede">
-			Your main character is no longer yours: they were taken, traded away or
-			destroyed. Everyone needs one before play goes on, so the table is waiting
-			on you. The log says what happened to them.
+			Your main character is no longer yours: they were taken, traded away or destroyed. Everyone needs one before play
+			goes on, so the table is waiting on you. The log says what happened to them.
 		</p>
 
 		{#if myPeers.length > 0}
@@ -120,9 +117,8 @@
 			</div>
 		{:else}
 			<Notice tone="warning">
-				You have no peers left to promote. You may conscript a brand new
-				character — but the upheaval costs you: all of your assets,
-				including this new one, will become leveraged.
+				You have no peers left to promote. You may conscript a brand new character — but the upheaval costs you: all of
+				your assets, including this new one, will become leveraged.
 			</Notice>
 			<AssetCreationForm
 				{gameID}
@@ -132,8 +128,11 @@
 				disabled={busy}
 			/>
 			<div class="actions">
-				<button class="action-btn primary" onclick={conscript}
-					disabled={busy || !newName.trim() || !newMarginalia.trim()}>
+				<button
+					class="action-btn primary"
+					onclick={conscript}
+					disabled={busy || !newName.trim() || !newMarginalia.trim()}
+				>
 					{busy ? '…' : 'Conscript new main character'}
 				</button>
 			</div>

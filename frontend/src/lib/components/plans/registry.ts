@@ -28,7 +28,6 @@ import { seekAnswersStepLabel } from '#lib/plans/stepLabels/seek_answers.js';
 import { spreadPropagandaStepLabel } from '#lib/plans/stepLabels/spread_propaganda.js';
 import { spreadRumorsStepLabel } from '#lib/plans/stepLabels/spread_rumors.js';
 
-
 export interface PlanRegistryEntry {
 	/** Dynamic import of the panel. Vite statically analyses these literals to
 	 *  emit one chunk per panel, so the specifier must stay inline — hoisting
@@ -44,12 +43,24 @@ export interface PlanRegistryEntry {
 const C = (m: { default: unknown }) => m.default as Component<PlanPanelProps>;
 
 export const REGISTRY: Record<PlanType, PlanRegistryEntry> = {
-	exchange_courtiers: { load: () => import('./ExchangeCourtiersPanel.svelte').then(C), stepLabel: exchangeCourtiersStepLabel },
-	make_introductions: { load: () => import('./MakeIntroductionsPanel.svelte').then(C), stepLabel: makeIntroductionsStepLabel },
-	spread_propaganda: { load: () => import('./SpreadPropagandaPanel.svelte').then(C), stepLabel: spreadPropagandaStepLabel },
+	exchange_courtiers: {
+		load: () => import('./ExchangeCourtiersPanel.svelte').then(C),
+		stepLabel: exchangeCourtiersStepLabel,
+	},
+	make_introductions: {
+		load: () => import('./MakeIntroductionsPanel.svelte').then(C),
+		stepLabel: makeIntroductionsStepLabel,
+	},
+	spread_propaganda: {
+		load: () => import('./SpreadPropagandaPanel.svelte').then(C),
+		stepLabel: spreadPropagandaStepLabel,
+	},
 	seek_answers: { load: () => import('./SeekAnswersPanel.svelte').then(C), stepLabel: seekAnswersStepLabel },
 	spread_rumors: { load: () => import('./SpreadRumorsPanel.svelte').then(C), stepLabel: spreadRumorsStepLabel },
-	chronicle_histories: { load: () => import('./ChronicleHistoriesPanel.svelte').then(C), stepLabel: chronicleHistoriesStepLabel },
+	chronicle_histories: {
+		load: () => import('./ChronicleHistoriesPanel.svelte').then(C),
+		stepLabel: chronicleHistoriesStepLabel,
+	},
 	propose_decree: { load: () => import('./ProposeDecreePanel.svelte').then(C), stepLabel: proposeDecreeStepLabel },
 	propose_duel: { load: () => import('./ProposeDuelPanel.svelte').then(C), stepLabel: proposeDuelStepLabel },
 	host_festivity: { load: () => import('./HostFestivityPanel.svelte').then(C), stepLabel: hostFestivityStepLabel },
@@ -64,5 +75,8 @@ export const REGISTRY: Record<PlanType, PlanRegistryEntry> = {
 	// of its own to name (the delay vote, a cost of battle and a surrender claim are
 	// all the server's own row-state kinds), hence noStepLabel.
 	make_war: { load: () => import('./MakeWarPanel.svelte').then(C), stepLabel: noStepLabel },
-	clandestinely_liaise: { load: () => import('./ClandestinelyLiaisePanel.svelte').then(C), stepLabel: clandestinelyLiaiseStepLabel },
+	clandestinely_liaise: {
+		load: () => import('./ClandestinelyLiaisePanel.svelte').then(C),
+		stepLabel: clandestinelyLiaiseStepLabel,
+	},
 };

@@ -24,7 +24,11 @@ import { EventTypes } from '#lib/ws.js';
 import { getAssetNews, markAssetSeen, markRetinueSeen } from '#lib/api/index.js';
 import type { GamePhase } from '#lib/api/types.js';
 import {
-	mergeRetinueSeen, newestID, newsForAsset, retinueSeenThrough, unseenNews,
+	mergeRetinueSeen,
+	newestID,
+	newsForAsset,
+	retinueSeenThrough,
+	unseenNews,
 	type AssetNewsItem,
 } from '#lib/assetNews.js';
 

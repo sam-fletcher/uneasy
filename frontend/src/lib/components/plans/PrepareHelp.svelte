@@ -19,19 +19,19 @@
 
 <div class="prepare-help">
 	<p>
-		<strong>Prepare or refresh.</strong> Prepare one plan, or refresh your leveraged assets so they can be used
-		again. The larger the row number, the more you can refresh.
+		<strong>Prepare or refresh.</strong> Prepare one plan, or refresh your leveraged assets so they can be used again. The
+		larger the row number, the more you can refresh.
 	</p>
 	<p>
 		<strong>Delay.</strong> The number beside each plan is how many rows until it resolves.
 	</p>
 	<p>
-		<strong>Blocking.</strong> Once you prepare a plan, players ranked below you in its category can't prepare it.
-		It stays blocked until every plan in that category has been prepared and the ranks update.
+		<strong>Blocking.</strong> Once you prepare a plan, players ranked below you in its category can't prepare it. It stays
+		blocked until every plan in that category has been prepared and the ranks update.
 	</p>
 	<p>
-		<strong>Rank changes.</strong> Ranks update after rows 4, 8 and 12. Each plan you prepare will gain you one rank in
-		its category, but another player who prepares a plan listed higher in that category can still climb past you.
+		<strong>Rank changes.</strong> Ranks update after rows 4, 8 and 12. Each plan you prepare will gain you one rank in its
+		category, but another player who prepares a plan listed higher in that category can still climb past you.
 	</p>
 	<p>
 		Tap <span class="podium" role="img" aria-label="the Rankings button"><LogMark family="ranking" /></span>

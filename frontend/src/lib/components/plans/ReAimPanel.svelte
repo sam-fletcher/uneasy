@@ -20,8 +20,13 @@
 	import './planPanel.css';
 	import '#lib/components/shared/actionButton.css';
 	import {
-		getReAim, reAimPlan,
-		type Plan, type Player, type Asset, type DiceRoll, type ReAimOption,
+		getReAim,
+		reAimPlan,
+		type Plan,
+		type Player,
+		type Asset,
+		type DiceRoll,
+		type ReAimOption,
 	} from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import PlayerChips from './PlayerChips.svelte';
@@ -57,7 +62,12 @@
 		loaded = false;
 		loadError = '';
 		getReAim(id)
-			.then((info) => { if (mine === token) { options = info.options; loaded = true; } })
+			.then((info) => {
+				if (mine === token) {
+					options = info.options;
+					loaded = true;
+				}
+			})
 			.catch((e) => {
 				if (mine !== token) return;
 				loadError = e instanceof Error ? e.message : 'Could not load the choices.';
@@ -71,46 +81,47 @@
 	let pickedPlanID = $state<number | null>(null);
 
 	const picked = $derived.by((): ReAimOption | null => {
-		return options.find((o) =>
-			plan.plan_type === 'make_demands'
-				? o.target_plan_id != null && o.target_plan_id === pickedPlanID
-				: plan.plan_type === 'exchange_courtiers'
-					? o.target_asset_id != null && o.target_asset_id === pickedAssetID
-						&& o.target_player_id === pickedPlayerID
-					: o.target_asset_id != null && o.target_asset_id === pickedAssetID,
-		) ?? null;
+		return (
+			options.find((o) =>
+				plan.plan_type === 'make_demands'
+					? o.target_plan_id != null && o.target_plan_id === pickedPlanID
+					: plan.plan_type === 'exchange_courtiers'
+						? o.target_asset_id != null && o.target_asset_id === pickedAssetID && o.target_player_id === pickedPlayerID
+						: o.target_asset_id != null && o.target_asset_id === pickedAssetID,
+			) ?? null
+		);
 	});
 
 	// Exchange Courtiers: players who still have a peer to take, then their peers.
-	const optionPlayers = $derived(
-		players.filter((p) => options.some((o) => o.target_player_id === p.id)),
-	);
+	const optionPlayers = $derived(players.filter((p) => options.some((o) => o.target_player_id === p.id)));
 	const peerChoices = $derived(
-		assets.filter((a) => !a.is_destroyed && options.some(
-			(o) => o.target_asset_id === a.id && o.target_player_id === pickedPlayerID,
-		)),
+		assets.filter(
+			(a) =>
+				!a.is_destroyed && options.some((o) => o.target_asset_id === a.id && o.target_player_id === pickedPlayerID),
+		),
 	);
 	// Spread Rumors: every living asset the server offered.
 	const assetChoices = $derived(
 		assets.filter((a) => !a.is_destroyed && options.some((o) => o.target_asset_id === a.id)),
 	);
 	// Make Demands: the offered plans, as readable cards.
-	const planChoices = $derived(
-		plans.filter((p) => options.some((o) => o.target_plan_id === p.id)),
-	);
+	const planChoices = $derived(plans.filter((p) => options.some((o) => o.target_plan_id === p.id)));
 
 	let busy = $state(false);
 	let error = $state('');
 	async function submit() {
 		if (!picked || busy) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			const res = await reAimPlan(plan.id, picked);
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not re-aim the plan.';
-		} finally { busy = false; }
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -120,22 +131,21 @@
 		{#if reason}<p class="choices-note">{reason}</p>{/if}
 
 		{#if !isPreparer}
-			<p class="choices-note">
-				A plan may change its target when the original no longer makes sense.
-			</p>
+			<p class="choices-note">A plan may change its target when the original no longer makes sense.</p>
 		{:else if !loaded && !loadError}
 			<p class="choices-note">Loading the choices…</p>
 		{:else if loaded}
-			<p class="ft-prompt">
-				Choose a new target. The plan carries on from the top once you do.
-			</p>
+			<p class="ft-prompt">Choose a new target. The plan carries on from the top once you do.</p>
 
 			{#if plan.plan_type === 'exchange_courtiers'}
 				<FormField label="Target player">
 					<PlayerChips
 						players={optionPlayers}
 						isActive={(p) => pickedPlayerID === p.id}
-						onSelect={(p) => { pickedPlayerID = p.id; pickedAssetID = null; }}
+						onSelect={(p) => {
+							pickedPlayerID = p.id;
+							pickedAssetID = null;
+						}}
 					/>
 				</FormField>
 				{#if pickedPlayerID != null}
@@ -154,7 +164,8 @@
 					items={assetChoices}
 					{players}
 					emptyMessage="Nothing is left to be the subject of a rumor."
-					showOwner ownerVerb="held by"
+					showOwner
+					ownerVerb="held by"
 					selected={pickedAssetID}
 					onSelect={(id) => (pickedAssetID = id)}
 				/>
@@ -163,7 +174,12 @@
 					<div class="option-list">
 						{#each planChoices as p (p.id)}
 							{@const isPicked = pickedPlanID === p.id}
-							<ReAimPlanCard plan={p} {players} picked={isPicked} onPick={() => (pickedPlanID = isPicked ? null : p.id)} />
+							<ReAimPlanCard
+								plan={p}
+								{players}
+								picked={isPicked}
+								onPick={() => (pickedPlanID = isPicked ? null : p.id)}
+							/>
 						{/each}
 					</div>
 				</FormField>

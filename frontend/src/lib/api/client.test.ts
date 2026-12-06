@@ -185,9 +185,7 @@ describe('apiFetch — endgame_choice_required is an ordinary error', () => {
 		expect(dispatched).toHaveLength(0);
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(409);
-		expect(err.message).toBe(
-			'plan would land past row 13, and the table has not settled how the game ends',
-		);
+		expect(err.message).toBe('plan would land past row 13, and the table has not settled how the game ends');
 		// The structured fields still reach a caller that wants them.
 		expect(err.body).toMatchObject({ endgame_choice_required: true });
 	});

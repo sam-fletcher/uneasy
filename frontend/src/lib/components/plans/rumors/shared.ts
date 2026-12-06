@@ -36,23 +36,30 @@ export interface RumorOption {
  * asset slot of the main character (or plain words when there is none), `preparer` and
  * `targetOwner` are player slots.
  */
-function rumorOptions(
-	mar: boolean,
-	names: { mc: string; preparer: string; targetOwner: string },
-): RumorOption[] {
+function rumorOptions(mar: boolean, names: { mc: string; preparer: string; targetOwner: string }): RumorOption[] {
 	const mc = names.mc;
 	return [
-		{ key: 'break_target', label: mar
-			? `Break ${mc} — tear one of its marginalia`
-			: 'Break the target asset — tear a marginalia' },
+		{
+			key: 'break_target',
+			label: mar ? `Break ${mc} — tear one of its marginalia` : 'Break the target asset — tear a marginalia',
+		},
 		{ key: 'leverage_target', label: mar ? `Leverage ${mc}` : 'Leverage the target asset' },
-		{ key: 'take_asset', label: mar
-			? `Take an asset from ${names.preparer} — they must consent`
-			: `Take an asset from ${names.targetOwner} — they must consent` },
-		{ key: 'hide_source', label: 'Hide yourself as the source of the rumor. Add it as a secret to one of your assets.',
-			summary: 'The source of the rumor is hidden — it becomes a secret on one of their assets.' },
-		{ key: 'reveal_source', label: 'Reveal yourself as the source of the rumor. Relish in its glory.',
-			summary: 'The source of the rumor is revealed, and relishes in its glory.' },
+		{
+			key: 'take_asset',
+			label: mar
+				? `Take an asset from ${names.preparer} — they must consent`
+				: `Take an asset from ${names.targetOwner} — they must consent`,
+		},
+		{
+			key: 'hide_source',
+			label: 'Hide yourself as the source of the rumor. Add it as a secret to one of your assets.',
+			summary: 'The source of the rumor is hidden — it becomes a secret on one of their assets.',
+		},
+		{
+			key: 'reveal_source',
+			label: 'Reveal yourself as the source of the rumor. Relish in its glory.',
+			summary: 'The source of the rumor is revealed, and relishes in its glory.',
+		},
 	];
 }
 
@@ -66,43 +73,39 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 	// Post-roll steps belong to the perform_steps winner when one holds the plan,
 	// else the preparer (mirrors the server's actsForPreparer). Pre-roll steps
 	// stay on isPreparer: perform_steps is post-roll only.
-	const amChoiceActor = currentPlayerID != null
-		&& currentPlayerID === resolutionActorID(plan, plans);
+	const amChoiceActor = currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans);
 
 	// ── What the rumor is about ──────────────────────────────────────────────
-	const targetAsset = plan.target_asset_id != null
-		? assets.find(a => a.id === plan.target_asset_id) ?? null
-		: null;
+	const targetAsset = plan.target_asset_id != null ? (assets.find((a) => a.id === plan.target_asset_id) ?? null) : null;
 	const targetAssetOwnerID = targetAsset?.owner_id ?? null;
 
 	// On a mar, the rumor that spreads is about the preparer: its subject is their
 	// main character (pinned server-side once the options apply), and every option
 	// is aimed at it.
-	const liveMainCharacter = assets.find(
-		a => a.owner_id === plan.preparer_id && a.is_main_character && !a.is_destroyed,
-	) ?? null;
-	const mcAsset = srData.counter_target_asset_id != null
-		? assets.find(a => a.id === srData.counter_target_asset_id) ?? null
-		: liveMainCharacter;
+	const liveMainCharacter =
+		assets.find((a) => a.owner_id === plan.preparer_id && a.is_main_character && !a.is_destroyed) ?? null;
+	const mcAsset =
+		srData.counter_target_asset_id != null
+			? (assets.find((a) => a.id === srData.counter_target_asset_id) ?? null)
+			: liveMainCharacter;
 	const mcName = mcAsset?.name ?? 'their main character';
 	const mcSlot = mcAsset ? assetSlot(mcAsset.id) : mcName;
 
 	// ── Actor routing ────────────────────────────────────────────────────────
 	// On make the preparer drives the picker and sub-flows. On mar the
 	// target-asset owner does. `isActor` captures whichever applies.
-	const isActor = currentPlayerID == null
-		? false
-		: mar
-			? currentPlayerID === targetAssetOwnerID
-			// make (or unresolved): preparer drives — or the perform_steps winner
-			// of a demand against this plan, when one applies.
-			: amChoiceActor;
+	const isActor =
+		currentPlayerID == null
+			? false
+			: mar
+				? currentPlayerID === targetAssetOwnerID
+				: // make (or unresolved): preparer drives — or the perform_steps winner
+					// of a demand against this plan, when one applies.
+					amChoiceActor;
 
 	// The player whose deeds these are: the preparer on make, the target-asset
 	// owner driving the counter-rumor on mar.
-	const actorID = mar && targetAssetOwnerID != null
-		? targetAssetOwnerID
-		: resolutionActorID(plan, plans);
+	const actorID = mar && targetAssetOwnerID != null ? targetAssetOwnerID : resolutionActorID(plan, plans);
 	// Whose assets shelter the secret: the preparer's on a make (whoever is acting),
 	// the counter-rumor's author on a mar.
 	const shelterID = mar ? actorID : plan.preparer_id;
@@ -115,10 +118,14 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 	// checkboxes; asset identity is derived from the chosen marginalia (or,
 	// for a blank asset, from the card itself — see breakableAssets).
 	const btMarginaliaAssets = mar
-		// Only the counter-rumor's subject: the actor picks WHICH marginalia, not
-		// which asset (ruling Q2).
-		? (mcAsset ? breakableAssets([mcAsset]) : [])
-		: (targetAsset ? breakableAssets([targetAsset]) : []);
+		? // Only the counter-rumor's subject: the actor picks WHICH marginalia, not
+			// which asset (ruling Q2).
+			mcAsset
+			? breakableAssets([mcAsset])
+			: []
+		: targetAsset
+			? breakableAssets([targetAsset])
+			: [];
 	// Each break_target pick spends one break, so the live cap is the total
 	// available — picking more would commit a pick with nothing left to tear,
 	// which then wedges resolution (CanComplete blocks until every break_target
@@ -127,32 +134,46 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 	const btMarginaliaCap = btMarginaliaAssets.reduce((sum, a) => sum + breaksAvailable(a), 0);
 
 	// ── The options, as this viewer's branch calls them ──────────────────────
-	const optionsFor = (forMar: boolean) => rumorOptions(forMar, {
-		mc: mcSlot,
-		preparer: playerSlot(plan.preparer_id),
-		targetOwner: targetAssetOwnerID != null ? playerSlot(targetAssetOwnerID) : 'the asset’s owner',
-	});
+	const optionsFor = (forMar: boolean) =>
+		rumorOptions(forMar, {
+			mc: mcSlot,
+			preparer: playerSlot(plan.preparer_id),
+			targetOwner: targetAssetOwnerID != null ? playerSlot(targetAssetOwnerID) : 'the asset’s owner',
+		});
 	const options = optionsFor(mar);
 
 	// Read-only "what can happen?" reference (shared Buffet). Viewer-neutral
 	// wording, since everyone at the table reads it.
 	const buffet: BuffetTab[] = [
 		{
-			key: 'make', label: 'Make', intro: 'Pick options equal to the dice result (repeatable):',
-			opts: optionsFor(false).map(o => ({ key: o.key, label: o.summary ?? o.label })),
+			key: 'make',
+			label: 'Make',
+			intro: 'Pick options equal to the dice result (repeatable):',
+			opts: optionsFor(false).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
 		},
 		{
-			key: 'mar', label: 'Mar', intro: 'Pick options equal to (difficulty − result), aimed at the preparer’s main character (repeatable):',
-			opts: optionsFor(true).map(o => ({ key: o.key, label: o.summary ?? o.label })),
+			key: 'mar',
+			label: 'Mar',
+			intro: 'Pick options equal to (difficulty − result), aimed at the preparer’s main character (repeatable):',
+			opts: optionsFor(true).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
 		},
 	];
 
 	return {
-		srData, mar, isPreparer, isActor,
-		targetAsset, targetAssetOwnerID, mcAsset, mcName,
-		actorID, shelterID,
-		btMarginaliaAssets, btMarginaliaCap,
-		options, buffet,
+		srData,
+		mar,
+		isPreparer,
+		isActor,
+		targetAsset,
+		targetAssetOwnerID,
+		mcAsset,
+		mcName,
+		actorID,
+		shelterID,
+		btMarginaliaAssets,
+		btMarginaliaCap,
+		options,
+		buffet,
 	};
 }
 
@@ -160,7 +181,7 @@ export type RumorScene = ReturnType<typeof rumorScene>;
 
 /** How many of the picked choices are `key`. */
 export function countIn(choices: string[], key: string): number {
-	return choices.filter(c => c === key).length;
+	return choices.filter((c) => c === key).length;
 }
 
 /** Said under the button whose press leaves nothing owed. */

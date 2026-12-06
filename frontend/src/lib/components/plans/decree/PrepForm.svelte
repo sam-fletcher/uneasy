@@ -26,8 +26,12 @@
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) { prepError = 'Write the decree.'; return; }
-		prepBusy = true; prepError = '';
+		if (!prepNotes.trim()) {
+			prepError = 'Write the decree.';
+			return;
+		}
+		prepBusy = true;
+		prepError = '';
 		try {
 			await preparePlan(gameID, {
 				plan_type: 'propose_decree',
@@ -37,7 +41,9 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
-		} finally { prepBusy = false; }
+		} finally {
+			prepBusy = false;
+		}
 	}
 
 	// Mirror the focus player's draft into local state when read-only,
@@ -56,7 +62,9 @@
 			ctx.emitPrepDraft({ notes: prepNotes });
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -64,8 +72,13 @@
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<label class="form-label">
 			Decree
-			<textarea rows={3} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What law are you drafting?" required></textarea>
+			<textarea
+				rows={3}
+				bind:value={prepNotes}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="What law are you drafting?"
+				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">

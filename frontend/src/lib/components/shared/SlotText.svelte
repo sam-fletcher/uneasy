@@ -36,4 +36,7 @@
 	const parts = $derived(splitSlots(text, ids));
 </script>
 
-{#each parts as part, i (i)}{#if 'text' in part}{part.text}{:else if 'assetID' in part}<AssetName {assets} id={part.assetID} />{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}
+{#each parts as part, i (i)}{#if 'text' in part}{part.text}{:else if 'assetID' in part}<AssetName
+			{assets}
+			id={part.assetID}
+		/>{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}

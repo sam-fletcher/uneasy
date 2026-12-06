@@ -30,7 +30,9 @@
 	text-decoration: line-through;
 	text-decoration-color: var(--color-danger-muted);
 }
-.m-tile.titled { gap: var(--space-1); }
+.m-tile.titled {
+	gap: var(--space-1);
+}
 .m-tile.empty {
 	background: transparent;
 	border: 1px dashed var(--color-border-piece);

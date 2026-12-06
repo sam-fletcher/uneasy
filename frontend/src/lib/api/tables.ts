@@ -1,7 +1,18 @@
 import { apiFetch } from './client';
 import type {
-	Game, Player, GamePhase, ToneTopic, ToneTopicStatus, Ranking, ProjectedRankings, Law, Rumor, Treaty,
-	PlayerActivity, LawsRumorsSeen, PlanType,
+	Game,
+	Player,
+	GamePhase,
+	ToneTopic,
+	ToneTopicStatus,
+	Ranking,
+	ProjectedRankings,
+	Law,
+	Rumor,
+	Treaty,
+	PlayerActivity,
+	LawsRumorsSeen,
+	PlanType,
 } from './types';
 
 export function createTable(): Promise<{ game: Game; player: Player }> {
@@ -11,7 +22,7 @@ export function createTable(): Promise<{ game: Game; player: Player }> {
 export function joinTable(joinCode: string): Promise<{ game: Game; player: Player }> {
 	return apiFetch('/tables/join', {
 		method: 'POST',
-		body: JSON.stringify({ join_code: joinCode })
+		body: JSON.stringify({ join_code: joinCode }),
 	});
 }
 
@@ -116,10 +127,7 @@ export function touchActivity(gameID: string | number): Promise<void> {
  *  for: with no reminder pending (the table moved on since the card was drawn)
  *  there is nothing to silence, and the server says so rather than claiming a
  *  quiet it isn't keeping. */
-export function setReminderMute(
-	gameID: string | number,
-	muted: boolean
-): Promise<{ muted: boolean }> {
+export function setReminderMute(gameID: string | number, muted: boolean): Promise<{ muted: boolean }> {
 	return apiFetch(`/tables/${gameID}/reminder-mute`, {
 		method: 'POST',
 		body: JSON.stringify({ muted }),
@@ -141,21 +149,18 @@ export function listToneTopics(gameID: string | number): Promise<{ topics: ToneT
 export function updateToneTopic(
 	gameID: string | number,
 	topicID: number,
-	status: ToneTopicStatus
+	status: ToneTopicStatus,
 ): Promise<{ topic_id: number; status: ToneTopicStatus; rev?: number }> {
 	return apiFetch(`/tables/${gameID}/tone/${topicID}`, {
 		method: 'PUT',
-		body: JSON.stringify({ status })
+		body: JSON.stringify({ status }),
 	});
 }
 
-export function addToneTopic(
-	gameID: string | number,
-	topic: string
-): Promise<{ topic: ToneTopic }> {
+export function addToneTopic(gameID: string | number, topic: string): Promise<{ topic: ToneTopic }> {
 	return apiFetch(`/tables/${gameID}/tone`, {
 		method: 'POST',
-		body: JSON.stringify({ topic })
+		body: JSON.stringify({ topic }),
 	});
 }
 
@@ -170,4 +175,3 @@ export function getRankings(gameID: string | number): Promise<{
 }> {
 	return apiFetch(`/tables/${gameID}/rankings`);
 }
-

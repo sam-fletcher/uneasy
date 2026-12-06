@@ -134,11 +134,11 @@ export function shakeUpSpend(
 		target_player_id?: number;
 		target_title_id?: string;
 		title_flavor?: string;
-	}
+	},
 ): Promise<{ spend: ShakeUpSpend }> {
 	return apiFetch(`/tables/${gameID}/shake-up/spend`, {
 		method: 'POST',
-		body: JSON.stringify(body)
+		body: JSON.stringify(body),
 	});
 }
 
@@ -153,7 +153,7 @@ export function shakeUpPick(
 	gameID: string | number,
 	spendID: number,
 	round: number,
-	move: number
+	move: number,
 ): Promise<{
 	pick: ShakeUpPickView;
 	resolved: boolean;
@@ -162,7 +162,7 @@ export function shakeUpPick(
 }> {
 	return apiFetch(`/tables/${gameID}/shake-up/pick`, {
 		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID, round, move })
+		body: JSON.stringify({ spend_id: spendID, round, move }),
 	});
 }
 
@@ -171,11 +171,11 @@ export function shakeUpPick(
 export function shakeUpWithdraw(
 	gameID: string | number,
 	spendID: number,
-	round: number
+	round: number,
 ): Promise<{ withdrawn: boolean }> {
 	return apiFetch(`/tables/${gameID}/shake-up/withdraw`, {
 		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID, round })
+		body: JSON.stringify({ spend_id: spendID, round }),
 	});
 }
 
@@ -188,10 +188,10 @@ export function shakeUpWithdraw(
 export function shakeUpCommit(
 	gameID: string | number,
 	spendID: number,
-	intent?: 'pay' | 'abandon'
+	intent?: 'pay' | 'abandon',
 ): Promise<{ spend_id: number; final_cost: number; outcome: 'committed' | 'abandoned'; forced: boolean }> {
 	return apiFetch(`/tables/${gameID}/shake-up/commit`, {
 		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID, intent })
+		body: JSON.stringify({ spend_id: spendID, intent }),
 	});
 }

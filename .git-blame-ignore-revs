@@ -1,0 +1,8 @@
+# Commits that only reformat code. GitHub's blame skips them automatically;
+# locally, run once: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the frontend with Prettier
+711645c8d1cf56d7095c3219fdecd791348d3c98
+
+# Format frontend/scripts/og-image/render.mjs
+bd5f816b1a5e1010b868948c5dd59b8f8a9fe02f

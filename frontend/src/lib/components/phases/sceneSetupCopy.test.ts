@@ -18,16 +18,29 @@ afterAll(() => vi.unstubAllGlobals());
 const ALICE = 1; // the focus player
 const BOB = 2;
 const CAROL = 3;
-const player = (id: number, name: string) => ({ id, display_name: name, seat_order: id, token_color: null }) as unknown as Player;
+const player = (id: number, name: string) =>
+	({ id, display_name: name, seat_order: id, token_color: null }) as unknown as Player;
 const players = [player(ALICE, 'alice'), player(BOB, 'bob'), player(CAROL, 'carol')];
 const game = {
-	id: 1, phase: 'main_event', current_row: 5, focus_player_id: ALICE, ending_mode: null, facilitator_id: ALICE,
+	id: 1,
+	phase: 'main_event',
+	current_row: 5,
+	focus_player_id: ALICE,
+	ending_mode: null,
+	facilitator_id: ALICE,
 } as Game;
 
 const asset = (id: number, name: string, asset_type: string, owner_id: number, notes: number, extra: object = {}) =>
 	({
-		id, name, asset_type, owner_id, is_main_character: false, is_destroyed: false, is_leveraged: false,
-		secret_count: 0, marginalia: Array.from({ length: notes }, (_, i) => ({ id: id * 10 + i, text: 'a note', is_torn: false })),
+		id,
+		name,
+		asset_type,
+		owner_id,
+		is_main_character: false,
+		is_destroyed: false,
+		is_leveraged: false,
+		secret_count: 0,
+		marginalia: Array.from({ length: notes }, (_, i) => ({ id: id * 10 + i, text: 'a note', is_torn: false })),
 		...extra,
 	}) as unknown as Asset;
 // Alice's and bob's cards are each at risk (one note) and carol's are not: whose red is drawn says whose
@@ -43,15 +56,35 @@ const assets = [
 
 const rowState: RowState = { kind: 'scene_setting', acting_player_ids: [ALICE] };
 const draft = (over: Partial<SceneSetupDraft> = {}): SceneSetupDraft => ({
-	player_id: ALICE, holding_id: null, custom_location: '', time_elapsed: '', time_note: '', present_peer_ids: [], ...over,
+	player_id: ALICE,
+	holding_id: null,
+	custom_location: '',
+	time_elapsed: '',
+	time_note: '',
+	present_peer_ids: [],
+	...over,
 });
 
 function draw(viewer: number, sceneSetupDraft: SceneSetupDraft | null = null): string {
 	return render(MainEventView, {
 		props: {
-			game, players, rankings: [], assets, currentPlayerID: viewer, recordRows: [], rowState,
-			activeRoll: null, activeRollDice: [], activeRollVotes: [], activeRollParticipants: [], bankedDice: [],
-			plans: [], planTokens: [], onPlansChanged: () => {}, waitingOn: { waitees: [] }, sceneSetupDraft,
+			game,
+			players,
+			rankings: [],
+			assets,
+			currentPlayerID: viewer,
+			recordRows: [],
+			rowState,
+			activeRoll: null,
+			activeRollDice: [],
+			activeRollVotes: [],
+			activeRollParticipants: [],
+			bankedDice: [],
+			plans: [],
+			planTokens: [],
+			onPlansChanged: () => {},
+			waitingOn: { waitees: [] },
+			sceneSetupDraft,
 		},
 	}).body;
 }
@@ -60,7 +93,10 @@ function draw(viewer: number, sceneSetupDraft: SceneSetupDraft | null = null): s
 function form(html: string): { on: string | undefined; markup: string } {
 	const at = html.indexOf('<section class="scene-setup');
 	const on = html.slice(0, at).match(/<div data-watching="(true|false)">\s*(?:<!--[\s\S]*?-->\s*)*$/)?.[1];
-	return { on, markup: html.slice(at, html.indexOf('</section>', html.indexOf('Begin Scene', at)) + '</section>'.length) };
+	return {
+		on,
+		markup: html.slice(at, html.indexOf('</section>', html.indexOf('Begin Scene', at)) + '</section>'.length),
+	};
 }
 
 /** What a copy may differ in, taken out of both sides: native disabled and the markers copyGuard sets,
@@ -79,10 +115,15 @@ function normalise(html: string): string {
 		.replace(/\s+/g, ' ')
 		.trim();
 }
-const words = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const words = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 const marks = (html: string) => (html.match(/\bat-risk\b/g) ?? []).length;
 
-describe('a watcher\'s copy of scene setup is the focus player\'s own screen', () => {
+describe("a watcher's copy of scene setup is the focus player's own screen", () => {
 	const own = form(draw(ALICE));
 
 	it('is greyed by the switch for a watcher, and live for the focus player', () => {
@@ -91,16 +132,20 @@ describe('a watcher\'s copy of scene setup is the focus player\'s own screen', (
 		expect(form(draw(CAROL)).on).toBe('true');
 	});
 
-	it.each([['bob', BOB], ['carol', CAROL]])('draws the same markup for %s as for the focus player', (_n, viewer) => {
+	it.each([
+		['bob', BOB],
+		['carol', CAROL],
+	])('draws the same markup for %s as for the focus player', (_n, viewer) => {
 		expect(normalise(form(draw(viewer)).markup)).toBe(normalise(own.markup));
 	});
 
 	it('draws a real form, so the comparison covers something', () => {
 		const t = words(own.markup);
-		for (const w of ['Prompt', 'Where', 'When', 'Who else is here', 'Alice Hall', 'Always present', 'Begin Scene']) expect(t).toContain(w);
+		for (const w of ['Prompt', 'Where', 'When', 'Who else is here', 'Alice Hall', 'Always present', 'Begin Scene'])
+			expect(t).toContain(w);
 	});
 
-	it('draws the red on the focus player\'s at-risk cards for every viewer, and on nobody else\'s', () => {
+	it("draws the red on the focus player's at-risk cards for every viewer, and on nobody else's", () => {
 		const seen = (viewer: number) => form(draw(viewer)).markup;
 		expect(marks(seen(ALICE))).toBeGreaterThan(0);
 		// Bob's own Bob Mill is at risk too: it must not draw red on bob's copy, which is alice's screen.
@@ -112,13 +157,14 @@ describe('a watcher\'s copy of scene setup is the focus player\'s own screen', (
 	it('shows the draft the focus player has broadcast, and the draft only', () => {
 		const copy = form(draw(BOB, draft({ holding_id: 1, time_elapsed: 'days', present_peer_ids: [6] }))).markup;
 		expect(copy).toMatch(/aria-pressed="true"[^>]*>(?:<!---->)?Days later</);
-		const checked = (name: string) => [...copy.slice(0, copy.indexOf(name)).matchAll(/aria-checked="(true|false)"/g)].pop()![1];
+		const checked = (name: string) =>
+			[...copy.slice(0, copy.indexOf(name)).matchAll(/aria-checked="(true|false)"/g)].pop()![1];
 		expect(checked('Alice Hall')).toBe('true');
 		expect(checked('Bob Mill')).toBe('false');
 		expect(checked('Hale')).toBe('true');
 	});
 
-	it('names no one in the first person but the focus player\'s own words, and has no native disabled control but the always-present card', () => {
+	it("names no one in the first person but the focus player's own words, and has no native disabled control but the always-present card", () => {
 		const copy = form(draw(CAROL)).markup;
 		expect(words(copy)).not.toMatch(/\balice['’]s\b/);
 		expect(copy.match(/<(button|input)\b[^>]*\bdisabled\b/g) ?? []).toEqual(

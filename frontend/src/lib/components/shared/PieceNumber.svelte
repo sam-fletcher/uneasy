@@ -15,7 +15,15 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let { left, value = false, ringed = false, white = false, size = 'regular', children, ...rest }: {
+	let {
+		left,
+		value = false,
+		ringed = false,
+		white = false,
+		size = 'regular',
+		children,
+		...rest
+	}: {
 		/** Where it sits along the row: any CSS length (a percentage, a calc). */
 		left: string;
 		value?: boolean;
@@ -30,10 +38,18 @@
 </script>
 
 <span
-	class={['num', value && 'is-value', value && white && 'is-white', ringed && 'is-base', size === 'small' && 'is-small']}
+	class={[
+		'num',
+		value && 'is-value',
+		value && white && 'is-white',
+		ringed && 'is-base',
+		size === 'small' && 'is-small',
+	]}
 	style:left
 	{...rest}
->{@render children()}</span>
+>
+	{@render children()}
+</span>
 
 <style>
 	.num {
@@ -44,14 +60,18 @@
 		line-height: 1;
 		color: var(--color-text-faint);
 	}
-	.num.is-small { font-size: var(--text-small); }
+	.num.is-small {
+		font-size: var(--text-small);
+	}
 	/* The one figure that matters: large and orange. */
 	.num.is-value {
 		font-size: var(--text-title);
 		font-weight: 600;
 		color: var(--color-leveraged); /* copy-keeps: status */
 	}
-	.num.is-value.is-white { color: var(--color-text); }
+	.num.is-value.is-white {
+		color: var(--color-text);
+	}
 	/* Where the plan's own base stops, when something moves it: a ring on its number. When the
 	   changes cancel it is also the large orange number, and keeps its size and colour. */
 	.num.is-base {
@@ -70,11 +90,15 @@
 		font-weight: 600;
 		color: var(--color-leveraged); /* copy-keeps: status */
 	}
-	.num.is-base.is-value.is-white { color: var(--color-text); }
+	.num.is-base.is-value.is-white {
+		color: var(--color-text);
+	}
 	/* A finished round's line is drawn smaller than the live one (board past5): its large figure is
 	   body size, and a ring shrinks with it. After the rules above, so it wins at equal weight. */
 	.num.is-small.is-value,
-	.num.is-base.is-small.is-value { font-size: var(--text-body); }
+	.num.is-base.is-small.is-value {
+		font-size: var(--text-body);
+	}
 	.num.is-base.is-small {
 		width: 22px;
 		height: 22px;
