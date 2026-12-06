@@ -873,12 +873,6 @@
 		return null;
 	});
 
-	const trackRanksHere = $derived.by(() => {
-		const t = currentTrack;
-		if (!t) return [];
-		return rankings.filter(r => r.category === t).sort((a, b) => a.rank - b.rank);
-	});
-
 	const setAsidePlayers = $derived.by(() => {
 		const t = currentTrack;
 		if (!t) return [];
@@ -939,7 +933,7 @@
 		actionError = '';
 		try {
 			await placePrologueSetAsides(gameID, setAsideOrdering);
-		} catch (e) {
+		} catch {
 			// The owner's wording, whatever the cause. The server's own message is
 			// not shown because it uses the retired noun ("set-aside"), which would
 			// bring it back onto the screen.

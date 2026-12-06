@@ -15,7 +15,6 @@ const BEA = 2; // prepared the target plan
 const CYR = 3; // bystander
 // A name in a sentence is its own span (<PlayerName>); fold it into the words around it first, or
 // "bea’s" would read "bea ’s".
-const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
 const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 function renderMD(opts: {

@@ -31,6 +31,7 @@
 
 	let editingUsername = $state(false);
 	let usernameDraft = $state('');
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with saveEmail and the commented-out email row below, until the backend handles email (TODO there)
 	let editingEmail = $state(false);
 	let emailDraft = $state('');
 	let editingPassword = $state(false);
@@ -342,6 +343,7 @@
 			error = e instanceof Error ? e.message : 'Could not update player name.';
 		}
 	}
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with editingEmail and the commented-out email row (see the TODO there)
 	async function saveEmail() {
 		error = ''; notice = '';
 		try {

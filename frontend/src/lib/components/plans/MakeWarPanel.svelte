@@ -54,11 +54,9 @@
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
-	const gameID = $derived(ctx.gameID);
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
-	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
 	// Make War uses a single "war view" for the resolving plan, the
 	// pre-row delay reveal, and the war drawer — anything that isn't
@@ -260,7 +258,6 @@
 				{players}
 				{assets}
 				{currentPlayerID}
-				{myPart}
 				{amFullParticipant}
 				settledInPlay={pointToPlay}
 				onChanged={refreshWar}

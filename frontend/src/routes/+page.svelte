@@ -5,7 +5,6 @@
 	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { getMe, login, createAccount } from '#lib/api/index.js';
 	import HelpButton from '#lib/components/HelpButton.svelte';

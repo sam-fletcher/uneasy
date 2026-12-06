@@ -4,7 +4,7 @@ import { expectRollOpen } from './helpers/roll_open';
 import {
 	seedCHGame, runScene, prepareCH, resolveCH, castCH, forceCH, rolledCH, openAll, artifactOf,
 	assetsOf, addMarginalia, planStatus, chronicleData, expectPlanLog, expectNoHorizontalScroll,
-	closeContextsAfterEach, type CHGame, type Who,
+	closeContextsAfterEach, type Who,
 } from './helpers/chronicle_histories';
 
 // Regression specs for Chronicle Histories, the knowledge plan with a pre-roll

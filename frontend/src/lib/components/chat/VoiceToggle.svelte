@@ -24,7 +24,7 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_interactive_supports_focus -->
+<!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
 	class="voice-toggle"
 	role="radiogroup"

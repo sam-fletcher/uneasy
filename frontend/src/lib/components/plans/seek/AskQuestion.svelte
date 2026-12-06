@@ -9,7 +9,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { askQuestion, type Plan } from '#lib/api/index.js';
 	import PlayerChips from '../PlayerChips.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';

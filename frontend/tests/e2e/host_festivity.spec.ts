@@ -5,7 +5,7 @@ import {
 	seedHFGame, startFestivity, openPages, act, startRoll, forceRoll, choose, rollAndChoose, optOut,
 	festivity, festivityLog, expectLogLine, expectLogContaining, expectStatus, expectLocked,
 	assetsOf, mainCharacter, addPeer, addMarginalia, planStatus, planResult, scoreRow,
-	closeContextsAfterEach, type HFGame, type Name,
+	closeContextsAfterEach, type HFGame,
 } from './helpers/host_festivity';
 
 // Regression specs for what the 12-plan UX audit and the festivity overhaul

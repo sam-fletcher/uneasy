@@ -24,7 +24,6 @@
 		claimScenePeer,
 		endScene,
 		type Asset,
-		type DiceRoll,
 		type Player,
 		type Scene,
 		type ScenePeerView,
@@ -47,10 +46,6 @@
 		isFocusPlayer: boolean;
 		/** Called once End Scene resolves so the parent can refetch state. */
 		onSceneEnded: () => void;
-		/** True when a dice roll is already in flight (hides the start-roll button). */
-		rollActive?: boolean;
-		/** Called when this panel creates a new free dice roll. */
-		onRollCreated?: (roll: DiceRoll) => void;
 	}
 
 	const {
@@ -62,8 +57,6 @@
 		currentPlayerID,
 		isFocusPlayer,
 		onSceneEnded,
-		rollActive = false,
-		onRollCreated = () => {},
 	}: Props = $props();
 
 	// Per-viewer known-secret counts (undefined outside a provider → no eyes).
@@ -266,7 +259,7 @@
 			</button>
 			{#if endError}<ErrorText message={endError} extra="inline" />{/if}
 		</div>
-	<!-- {:else if currentPlayerID != null && !rollActive}
+	<!-- {:else if currentPlayerID != null && no roll in flight}
 		TODO: Decide how to handle scene rolls (heavy social component) -->
 	{/if}
 </section>

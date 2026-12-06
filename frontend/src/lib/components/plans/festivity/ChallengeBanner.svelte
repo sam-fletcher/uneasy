@@ -7,7 +7,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import { respondChallenge, type Player } from '#lib/api/index.js';
-	import { playerName } from '../shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	type Challenge = { challenger_id: number; target_id: number; duel_type?: 'arms' | 'wits'; notes?: string };

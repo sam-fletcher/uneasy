@@ -4,7 +4,7 @@ import { E2E } from './baseUrl';
 import * as H from './helpers/make_demands';
 import {
 	NOTES, SECRET_MARKER, ALICE_SECRET, BOB_SECRET, ALICE_UNDERSIDE, BOB_UNDERSIDE, keepSecretInPanel, closeContextsAfterEach, seedLiaise, prepareLiaison, fetchPlan, fetchPlans, liaiseData,
-	fetchAssets, asset, settleDelay, readableSecrets, openAll, pickCard, section, post, expectLogged, logBodies, currentRow, cap,
+	fetchAssets, asset, readableSecrets, openAll, pickCard, section, post, expectLogged, logBodies, currentRow,
 	type LGame, type Who,
 } from './helpers/clandestinely_liaise';
 import { playTurnScene } from './helpers/turn_scene';
@@ -61,7 +61,6 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 	expect(seedRes.ok(), `seed failed: ${await seedRes.text()}`).toBeTruthy();
 	const { game_id, players } = await seedRes.json();
 	track(game_id);
-	const aliceID: number = players[0].id;
 	const bobID: number = players[1].id;
 	await fixture.dispose();
 

@@ -11,7 +11,6 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import Stepper from '../shared/Stepper.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import { OPTIONS, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';

@@ -32,7 +32,6 @@
 
 	interface Props {
 		mode: 'cost' | 'entry';
-		formKey: string | number;        // disambiguates radio names when multiple forms coexist
 		opponents: number[];
 		players: Player[];
 		/** Assets owned by the current player with at least one intact
@@ -58,7 +57,7 @@
 	}
 
 	let {
-		mode, formKey, opponents, players, marginaliaAssets, unleveraged,
+		mode, opponents, players, marginaliaAssets, unleveraged,
 		allowPeace, allowSurrender, liveAssetCount, submitLabel, onSubmit, fixedOpponentID, onChange,
 	}: Props = $props();
 

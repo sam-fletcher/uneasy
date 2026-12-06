@@ -52,7 +52,6 @@
 	import { useHeadingSlot } from './plans/shared/headingSlot';
 	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 	import { highlightedRow } from '#lib/highlight.js';

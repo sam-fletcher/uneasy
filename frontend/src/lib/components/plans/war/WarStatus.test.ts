@@ -208,7 +208,7 @@ describe('CostOfBattle while an older war pays first', () => {
 	const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 	const draw = (war: WarStateResponse) => render(CostOfBattle, {
 		props: {
-			war, planID: 1, players, assets: [], currentPlayerID: 1, myPart: null, amFullParticipant: true,
+			war, planID: 1, players, assets: [], currentPlayerID: 1, amFullParticipant: true,
 			onChanged: noop, setError: noop,
 		},
 	}).body;

@@ -17,7 +17,7 @@
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
-	import { playerName, ownerIntactAssets } from '../shared';
+	import { ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';

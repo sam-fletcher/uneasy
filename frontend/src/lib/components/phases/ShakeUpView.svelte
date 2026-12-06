@@ -89,7 +89,7 @@
 	import TokenPips, { type PipRow } from '#lib/components/shared/TokenPips.svelte';
 	import ReactControls from './shakeup/ReactControls.svelte';
 	import {
-		announcePips, lineSentence, ownPips, partsOfPick, pastLine, payLine, roundLine, sealedPips, settledPips,
+		announcePips, lineSentence, ownPips, pastLine, payLine, roundLine, sealedPips, settledPips,
 		spentIn, splitMove,
 	} from '#lib/shakeUpReact.js';
 

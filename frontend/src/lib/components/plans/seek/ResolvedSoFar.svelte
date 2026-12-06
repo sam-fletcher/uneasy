@@ -7,7 +7,6 @@
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { playerName } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 

@@ -45,9 +45,9 @@
 		cycleToneStatus, type ToneWrite, type ToneWriteContext,
 	} from '#lib/toneWrites.js';
 	import type {
-		Game, Player, ToneTopic, Ranking, Asset, Marginalium,
+		Game, Player, ToneTopic, Ranking, Asset,
 		Law, Rumor, Treaty,
-		ChatPost, SceneEntry, RecordRow, PresenceMember, PlayerActivity,
+		ChatPost, RecordRow, PresenceMember, PlayerActivity,
 		DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
 		Plan, PlanToken, Secret, ProjectedRankings,
 	} from '#lib/api/index.js';
@@ -1362,8 +1362,6 @@
 							{players}
 							{rankings}
 							{assets}
-							{laws}
-							{rumors}
 							{currentPlayerID}
 							bind:recordRows
 							{rowState}

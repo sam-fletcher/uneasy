@@ -8,7 +8,7 @@
 
 export interface WSMessage {
 	type: string;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- payloads are per-type JSON, read by the typed handlers
 	payload: Record<string, any>;
 }
 

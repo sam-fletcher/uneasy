@@ -11,8 +11,6 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { type Plan, type Player } from '#lib/api/index.js';
-	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import { playerName } from '../shared';
 	import { MAKE_PHRASE, MAR_PHRASE, earnedHostMakes, type FestRes } from './options';
 
 	let { plan, fest, players, currentPlayerID }: {

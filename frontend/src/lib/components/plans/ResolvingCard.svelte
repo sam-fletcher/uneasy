@@ -25,7 +25,7 @@
 	import './planPanel.css';
 	import { untrack, type Snippet } from 'svelte';
 	import type { Plan, Player } from '#lib/api/index.js';
-	import { PLAN_SHORT, playerName, parseResolutionData } from './shared';
+	import { PLAN_SHORT, parseResolutionData } from './shared';
 	import { useStepFrame } from './shared/stepFrame';
 	import { useHeadingSlot } from './shared/headingSlot';
 	import FinishedStep from './shared/FinishedStep.svelte';

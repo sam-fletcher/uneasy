@@ -75,7 +75,6 @@ function roll(opts: {
 			plan, plans: (opts.plans ?? [plan]) as never, duelRes, players, assets: (opts.assets ?? assets) as never,
 			initialPicked: opts.initialPicked,
 			stakes: (opts.stakes ?? stakes) as never,
-			bouts: opts.bouts as never,
 			currentPlayerID: opts.currentPlayerID,
 			activeRoll: { id: 9, result: opts.result ?? 0, difficulty: opts.difficulty ?? 1, adjusted_difficulty: opts.difficulty ?? 1 } as never,
 			rollOutcome: opts.rollOutcome,

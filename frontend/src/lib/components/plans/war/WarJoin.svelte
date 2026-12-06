@@ -139,7 +139,6 @@
 				<div class="join-pay" role="group" aria-label="Your payment against {players.find(p => p.id === opp)?.display_name ?? 'an opponent'}">
 					<BattleCostForm
 						mode="entry"
-						formKey={`${planID}-${opp}`}
 						opponents={[opp]}
 						fixedOpponentID={opp}
 						{players}

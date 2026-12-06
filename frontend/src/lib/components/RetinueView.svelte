@@ -667,7 +667,7 @@
 					{@const lines = openedLines[asset.id] ?? NO_LINES}
 
 					<!-- The note being edited, in place of its line. -->
-					{#snippet noteEditor(m: Marginalium)}
+					{#snippet noteEditor(_m: Marginalium)}
 						<div class="editor">
 							<textarea
 								class="editor-input"

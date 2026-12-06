@@ -32,7 +32,7 @@
 		refreshAssets,
 		listWars,
 	} from '#lib/api/index.js';
-	import type { Game, Player, Asset, Ranking, Law, Rumor, RecordRow, DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie, Plan, PlanToken, Scene, ScenePeerView, SceneSetupDraft, PreparePlanDraft, WarStateResponse, RowState } from '#lib/api/index.js';
+	import type { Game, Player, Asset, Ranking, RecordRow, DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie, Plan, PlanToken, Scene, ScenePeerView, SceneSetupDraft, PreparePlanDraft, WarStateResponse, RowState } from '#lib/api/index.js';
 	import DiceRollPanel from '#lib/components/DiceRollPanel.svelte';
 	import PlanPanel from '#lib/components/PlanPanel.svelte';
 	import SceneSetupForm from '#lib/components/SceneSetupForm.svelte';
@@ -54,8 +54,6 @@
 		game: Game;
 		players: Player[];
 		rankings: Ranking[];
-		laws: Law[];
-		rumors: Rumor[];
 		assets: Asset[];
 		currentPlayerID: number | null;
 		recordRows: RecordRow[];
@@ -108,8 +106,6 @@
 		game,
 		players,
 		rankings,
-		laws,
-		rumors,
 		assets,
 		currentPlayerID,
 		recordRows = $bindable(),
@@ -586,8 +582,6 @@
 					{currentPlayerID}
 					{isFocusPlayer}
 					onSceneEnded={onSceneRefresh}
-					{rollActive}
-					onRollCreated={onPlanRollCreated}
 				/>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
 				<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>

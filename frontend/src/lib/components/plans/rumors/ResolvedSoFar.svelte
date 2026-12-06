@@ -13,7 +13,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import type { Plan } from '#lib/api/index.js';
-	import { parseResolutionData, assetName } from '../shared';
+	import { parseResolutionData } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
 

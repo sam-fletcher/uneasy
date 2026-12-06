@@ -30,7 +30,7 @@
 	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import Buffet from './shared/Buffet.svelte';
 	import { DUEL_BUFFET } from '#lib/plans/buffets.js';
-	import { playerName, parseResolutionData, pendingAimSettler } from './shared';
+	import { parseResolutionData, pendingAimSettler } from './shared';
 
 	import PrepForm from './duel/PrepForm.svelte';
 	import SetupPhase from './duel/SetupPhase.svelte';
@@ -49,7 +49,6 @@
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
-	const gameID = $derived(ctx.gameID);
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
 	const rankings = $derived(ctx.rankings);
@@ -58,7 +57,6 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 	const activeRoll = $derived(ctx.activeRoll);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
-	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 
 	// ── Resolve: parse resolution_data ───────────────────────────────────────
 	const duelRes = $derived.by<DuelRes>(() => {
@@ -242,7 +240,7 @@
 		{:else if duelRes.phase === 'roll'}
 			<RollPhase
 				{plan} {plans} {duelRes} {players} {assets} {currentPlayerID}
-				{stakes} {bouts} {activeRoll} {rollOutcome}
+				{stakes} {activeRoll} {rollOutcome}
 				{onPlansChanged}
 			/>
 
