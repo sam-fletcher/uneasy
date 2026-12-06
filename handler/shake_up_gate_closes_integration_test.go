@@ -196,7 +196,8 @@ func TestShakeUpGateClosed_PickAndWithdrawAreRefused(t *testing.T) {
 		assert.Contains(t, fmt.Sprint(body["error"]), "cost is fixed", c.name)
 	}
 
-	assert.Equal(t, [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}, tokensBefore, "a refusal burns nothing")
+	tokensAfter := [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}
+	assert.Equal(t, tokensBefore, tokensAfter, "a refusal burns nothing")
 	assert.Len(t, g.picks(t), picksBefore)
 	assert.Len(t, g.resolvedRounds(t), roundsBefore)
 	assert.Equal(t, postsBefore, g.postsWith(t, "shake_up.round"), "a refusal posts nothing")

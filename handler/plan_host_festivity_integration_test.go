@@ -498,7 +498,7 @@ func TestHostFestivity_EarnsAMakeLineIsDefaultSeverity(t *testing.T) {
 	for _, p := range posts {
 		if strings.Contains(p.Body, "earns") && strings.Contains(p.Body, "a make") {
 			found = true
-			assert.Equal(t, int32(model.SeverityDefault), p.Severity)
+			assert.Equal(t, model.SeverityDefault, p.Severity)
 		}
 	}
 	require.True(t, found, "the earns-a-make line is posted")

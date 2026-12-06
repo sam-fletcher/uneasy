@@ -298,5 +298,4 @@ func TestPassFocus_ConcurrentCallsMoveTheMarkerOnce(t *testing.T) {
 	g, err := h.q.GetGameByID(context.Background(), h.tg.Game.ID)
 	require.NoError(t, err)
 	assert.Equal(t, startRow+1, g.CurrentRow, "the row advances once")
-	var _ = g
 }

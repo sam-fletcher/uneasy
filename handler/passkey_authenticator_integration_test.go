@@ -122,7 +122,8 @@ func (p *softPasskey) create(begin []byte) map[string]any {
 		YCoord:    p.key.Y.FillBytes(make([]byte, 32)),
 	})
 	require.NoError(p.t, err)
-	attested := make([]byte, 16) // AAGUID: all zeros, as many passkey providers send
+	var attested []byte
+	attested = append(attested, make([]byte, 16)...) // AAGUID: all zeros, as many passkey providers send
 	attested = binary.BigEndian.AppendUint16(attested, uint16(len(p.credID)))
 	attested = append(attested, p.credID...)
 	attested = append(attested, cose...)

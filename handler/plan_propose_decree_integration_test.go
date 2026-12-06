@@ -318,7 +318,7 @@ func TestProposeDecree_Mar_AmendChainThenAddendum(t *testing.T) {
 	// Amendment order should be the two higher-power members, lowest first.
 	pd = pdData(t, h, plan.ID)
 	require.Len(t, pd.AmendmentOrder, 2, "both non-preparer council members amend")
-	require.False(t, h.tg.Players[preparerIdx].ID == pd.AmendmentOrder[0])
+	require.NotEqual(t, h.tg.Players[preparerIdx].ID, pd.AmendmentOrder[0])
 
 	amendPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/amend-decree"
 

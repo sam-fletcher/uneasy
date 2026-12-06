@@ -165,7 +165,7 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 
 	// The game row itself is gone.
 	_, err = q.GetGameByID(ctx, target.Game.ID)
-	assert.ErrorIs(t, err, pgx.ErrNoRows)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
 
 	// Every child table is empty for the deleted game (cascade reached them).
 	for _, tbl := range populated {

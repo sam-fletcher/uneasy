@@ -114,7 +114,7 @@ func TestPlanLifecycle_SpreadPropaganda_Make(t *testing.T) {
 	require.NotNil(t, rd.SpreadPropaganda.ArtifactID, "create-artifact records the asset id")
 	artifact, err := h.q.GetAssetByID(ctx, *rd.SpreadPropaganda.ArtifactID)
 	require.NoError(t, err)
-	assert.Equal(t, model.AssetArtifact, model.AssetType(artifact.AssetType))
+	assert.Equal(t, model.AssetArtifact, artifact.AssetType)
 	assert.Equal(t, plan.PreparerID, artifact.OwnerID)
 	assert.Equal(t, "The New Orthodoxy", artifact.Name, "artifact is created already named")
 	assert.Equal(t, artifactsBefore+1, countArtifacts(t, h, ctx),
@@ -203,7 +203,7 @@ func countArtifacts(t *testing.T, h *planLifecycle, ctx context.Context) int {
 	require.NoError(t, err)
 	n := 0
 	for _, a := range assets {
-		if model.AssetType(a.AssetType) == model.AssetArtifact {
+		if a.AssetType == model.AssetArtifact {
 			n++
 		}
 	}

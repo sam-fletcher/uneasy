@@ -87,7 +87,7 @@ func targetPeerAsset(t *testing.T, q *dbgen.Queries, playerID int64) dbgen.Asset
 			return a
 		}
 	}
-	require.Fail(t, "player %d has no peer asset", playerID)
+	t.Fatalf("player %d has no peer asset", playerID)
 	return dbgen.Asset{}
 }
 
@@ -141,7 +141,7 @@ func TestShakeUpCommit_NoAbandonWhenExtraIsZero(t *testing.T) {
 	h.pass(t, otherIdx, spendID)
 
 	status, body := h.commitWithIntent(t, spenderIdx, spendID, "abandon")
-	require.Equal(t, http.StatusOK, status, body, "extra == 0 must auto-commit regardless of intent")
+	require.Equalf(t, http.StatusOK, status, "extra == 0 must auto-commit regardless of intent: %v", body)
 	assert.Equal(t, "committed", body["outcome"])
 
 	spend, err := h.q.GetShakeUpSpend(ctx, spendID)

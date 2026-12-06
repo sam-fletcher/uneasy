@@ -343,7 +343,7 @@ func TestReAim_SpreadRumors_DestroyedSubject_ReAimsThenRollsAndSpreadsAboutTheNe
 	assert.Contains(t, reason, "the Duchess")
 	h.assertWaitees("re-aim owed", model.RowStateAwaitPlanReAim, prepID)
 	_, err := h.q.GetDiceRollByPlanID(ctx, &plan.ID)
-	assert.Error(t, err, "the roll must not exist until the plan is re-aimed")
+	require.Error(t, err, "the roll must not exist until the plan is re-aimed")
 
 	opts := optionAssetIDs(h.reaimOptions(prepIdx, plan.ID))
 	assert.Contains(t, opts, newSubject)

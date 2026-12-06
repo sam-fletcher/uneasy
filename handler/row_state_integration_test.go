@@ -828,9 +828,9 @@ func TestComputeRowState_AwaitChronicleChoices(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(9)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 	got, err := ComputeRowState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
@@ -1074,9 +1074,9 @@ func TestComputeRowState_AwaitDemandDraftPick(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(10)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 
 	// 0 picks: blocks on first picker (P0, rank 1).
@@ -1141,9 +1141,9 @@ func TestComputeRowState_AwaitDemandCounter_OnlyAfterMar(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(10)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 
 	state, err := ComputeRowState(ctx, q, tg.Game.ID)

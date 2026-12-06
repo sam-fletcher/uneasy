@@ -516,7 +516,7 @@ func TestChatEdit_LaterPostRefusesTheEdit(t *testing.T) {
 	_, err = ps.q.EditPlayerMessage(context.Background(), dbgen.EditPlayerMessageParams{
 		PostID: id, GameID: ps.tg.Game.ID, AuthorID: ps.pid(0), Body: "too late",
 	})
-	assert.Error(t, err, "zero rows: the statement itself refuses")
+	require.Error(t, err, "zero rows: the statement itself refuses")
 
 	// And end to end: posts and edits fired at once never leave an edit on a
 	// message that already had a successor.
@@ -560,14 +560,14 @@ func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
 	priv, pub, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
 	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
-	cap := &pushCapture{}
+	capture := &pushCapture{}
 	old := sendPushFunc
 	sendPushFunc = func(_ context.Context, endpoint, _, _ string, payload []byte) (bool, error) {
 		var p pushPayload
 		require.NoError(t, json.Unmarshal(payload, &p))
-		cap.mu.Lock()
-		cap.sent = append(cap.sent, sentPush{endpoint, p})
-		cap.mu.Unlock()
+		capture.mu.Lock()
+		capture.sent = append(capture.sent, sentPush{endpoint, p})
+		capture.mu.Unlock()
 		return false, nil
 	}
 	t.Cleanup(func() { sendPushFunc = old; SetVAPIDKeys("", "", "") })
@@ -578,7 +578,7 @@ func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
 		})
 		require.NoError(t, err)
 	}
-	return cap
+	return capture
 }
 
 func (ps *pingScene) tick(t *testing.T) {
@@ -812,7 +812,7 @@ func TestPingTick_TwoTicksAtOnceSendOnce(t *testing.T) {
 	ps.age(t, idOf(out))
 	var wg sync.WaitGroup
 	for range 4 {
-		wg.Go(func() { ; ps.tick(t) })
+		wg.Go(func() { ps.tick(t) })
 	}
 	wg.Wait()
 	assert.Len(t, sent.all(), 1, "a mention is claimed by exactly one tick")
