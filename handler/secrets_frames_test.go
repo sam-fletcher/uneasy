@@ -30,7 +30,7 @@ import (
 // reads a stream known to have caught up, and a frame that was never sent
 // fails at once instead of after a timeout. The markers themselves are
 // filtered out. If the hub never delivers the marker (the client was dropped,
-// the hub died) the func fails the test rather than return a short list.
+// the hub died, or its full broadcast buffer dropped the marker) the func fails the test rather than return a short list.
 func captureFrames(t *testing.T, m *hub.Manager, gameID int64, player dbgen.Player) func() []string {
 	t.Helper()
 	h := m.GetOrCreate(gameID)

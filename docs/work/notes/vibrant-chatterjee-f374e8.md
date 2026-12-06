@@ -36,7 +36,8 @@ both checks read a stream known to have caught up. No caller kept a wait.
 | `plan_clandestinely_liaise` keep-secret (906) | expects `secret.created` | never sent |
 | `plan_handlers` hide-source (525), secret prepare (608) | expect `secret.created` | never sent |
 | `plan_handlers` foreign asset (656) | proves none arrived | refused prepare announces |
-| `plan_clandestinely_liaise_secret_text` (237/238, 311) | expect `secret.created`, prove text never arrives | never sent / text broadcast to all |
+| `plan_clandestinely_liaise_secret_text` (237/238) | expect `secret.created`, prove text never arrives | never sent / text broadcast to all |
+| same file, stand-in test (311) | proves the text never arrives at the bystander | text broadcast to all |
 | `reveals_delay_races` | proves a rolled-back face announced nothing | rollback releases frames |
 
 ## How it was verified
@@ -55,6 +56,8 @@ Against this branch, on a private database:
     test fails.
   - `Held.Discard` releases instead of dropping: held-route rollback cases,
     `InTx` rollback, delay-reveal placement failure fail.
+  - a nested `Hold` releases to the real Manager on the inner commit:
+    `TestInTx_NestedReleasesOnlyWithTheOutermostCommit` fails.
   - `endgame.mode_set` broadcast twice: the ending-vote test fails.
   - `presenceInc` never counts: the typing test fails after its 10 s deadline.
 
