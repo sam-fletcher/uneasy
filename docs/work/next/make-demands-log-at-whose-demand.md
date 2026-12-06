@@ -21,8 +21,8 @@ secret lines.
 
 - **Name the stand-in only:**
   - Chronicle Histories: make-step narration.
-  - Seek Answers: "declared", plus break-resource's and reveal's "learned the secrets
-    of" lines.
+  - Seek Answers: "declared", break-resource's "broke", and the reveal's "learned the
+    secrets of".
   - Propose Decree: the addendum ("placed the signatory's addendum").
   - Spread Propaganda: the "changes society undergoes" chat post.
   - Spread Rumors: the break's `EmitMarginaliaTorn(player.ID)`, and hide-source's

@@ -35,24 +35,32 @@ demand, …" is the log item's job (`make-demands-log-at-whose-demand.md`).
 
 ## 2. Breaks and reveals the stand-in performs
 
-The shared break helper `breakAsset(ctx, q, manager, asset, m, tornBy)`
-(`asset_effects.go`; `breakMarginalia` wraps it) uses `tornBy` for three things:
+The shared break helpers (`breakAsset`, `breakAssetWrites` and `announceBreak` in
+`asset_effects.go`; `breakMarginalia` wraps `breakAsset`) take one `tornBy` id and use
+it for several jobs:
 
 - the marginalia's stored `torn_by`
 - who the tear's news skips
 - who is granted the asset's secrets
+- in `announceBreak`, the grant event and the destruction post's severity
 
-Under the ruling these split apart:
+Chronicle calls `breakAssetWrites` and `announceBreak` on their own.
 
-- **`torn_by` and the secrets grant go to the preparer.** `torn_by` is part of the
-  record, and the record stays the preparer's. The preparer's character is the one who
-  breaks.
-- **The tear's news skips whoever submitted the step.** The demander chose it, so it
-  isn't news to them; the preparer didn't, so it is.
+**Ruled: the secrets grant goes to the preparer.**
 
-Give the helper separate parameters, or an options struct, so no caller has to pick
-one id for three jobs. Callers with no stand-in pass the same id twice and behave
-exactly as now.
+**Not ruled; the coordinator's proposal.** `torn_by` goes to the preparer too, as part
+of the record that stays the preparer's. The tear's news skips the stand-in
+(`performStepsWinner(plan)`), because they chose it. The preparer didn't choose it, so
+for them it is news.
+
+`asset_news.go`'s rule ("whose change, never who clicked"; for a tear, the actor is
+`torn_by`) would then need a stand-in exception, as it already has for assets a
+stand-in writes. If that can't be done cleanly, the fallback is to move only the
+grant and leave `torn_by` and the news as they are. Say in the PR which one you built.
+
+Give the helpers separate parameters, or an options struct, so no caller has to pick
+one id for several jobs. Callers with no stand-in pass the same id and behave exactly
+as now.
 
 Every step a stand-in can reach that breaks or reveals and today grants the caller:
 
