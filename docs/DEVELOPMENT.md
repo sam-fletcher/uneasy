@@ -113,10 +113,10 @@ make test-integration   # needs Postgres; see "Test database" below
 make test-frontend-unit # Vitest unit tests for pure-TS lib/* modules
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
-make check-frontend     # svelte-check and ESLint on the frontend
+make check-frontend     # svelte-check, ESLint and the Prettier check on the frontend
 make check-fast         # vet + unit + frontend + workflow/shell/Python lint (no DB needed)
 make lint-repo          # just the actionlint, zizmor, shellcheck and ruff part of that
-make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint); `make vet` fixes Go
+make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint, prettier); `make vet` fixes Go
 make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make check              # everything, including integration and e2e
@@ -152,6 +152,31 @@ bugs agents make silently, so the rule set is small on purpose:
 `frontend/go.mod` holds no Go: it makes `frontend/` a separate Go module so the
 Go tools stop at it. ESLint's dependency `flatted` ships a Go package, and
 without the file `golangci-lint` lints it as ours.
+
+### Formatting the frontend
+
+Prettier ([frontend/.prettierrc.json](../frontend/.prettierrc.json), with
+`prettier-plugin-svelte`) owns the layout of every `.svelte`, `.ts`, `.js`,
+`.css`, `.json` and `.html` file under `frontend/src` and `frontend/tests`, and
+the frontend's config files. `make check-frontend` fails on an unformatted file
+(`npm run format:check`); `make fix` or `npm run format` in `frontend/` rewrites
+them. Run it before you commit, so a diff holds only what you meant to change.
+ESLint's `eslint-config-prettier` keeps the two from fighting: ESLint owns
+bugs, Prettier owns layout. Both are pinned exactly, because formatter output
+shifts between minors.
+
+Whitespace in `.svelte` markup is rendered, so reflowing text around an
+inline element or an `{#if}` can add or drop a visible space. Where a line must
+stay as written (a space-free run of inline elements, say), put
+`<!-- prettier-ignore -->` on the line above it and say why in a comment.
+Check a markup change at 375px, as with any other.
+
+The reformat of the whole frontend is one commit; `.git-blame-ignore-revs`
+names it so GitHub's blame skips it. Locally, point git at the file once:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
 
 ### Test database
 
