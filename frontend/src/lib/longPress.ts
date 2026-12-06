@@ -32,6 +32,8 @@ export interface PressTracker {
 	cancel(): void;
 	/** Whether the tap that follows a fired press should be swallowed; clears itself. */
 	consumeTap(): boolean;
+	/** Whether a press has fired and its closing tap has not been dealt with yet. */
+	readonly fired: boolean;
 	readonly pressing: boolean;
 }
 
@@ -83,6 +85,9 @@ export function createPressTracker(opts: PressTrackerOptions): PressTracker {
 		},
 		get pressing() {
 			return pressing;
+		},
+		get fired() {
+			return fired;
 		},
 	};
 }
@@ -137,9 +142,26 @@ export function longPress(node: HTMLElement, options: LongPressOptions) {
 	function onMove(e: PointerEvent) {
 		if (e.pointerType !== 'mouse') tracker.move(e.clientX, e.clientY);
 	}
+	// The browser took the touch over (a scroll began): no tap will follow.
 	function onCancel() {
 		tracker.cancel();
 		delete node.dataset.pressing;
+	}
+	// On touch the browser sends pointerup, then pointerout and pointerleave, and only
+	// then the click. Leaving must therefore NOT forget a fired press, or the click
+	// that ends it would count as a tap (and toggle the time as the sheet opens). A
+	// touch pointer is captured by the message, so leaving is no reason to stop a
+	// press either; it only tidies up.
+	function onLeave() {
+		tracker.up();
+		delete node.dataset.pressing;
+	}
+	// The finger lifting after a fired press: the sheet is already open under it, so
+	// the click the browser would make must not reach what is there (its scrim, a row).
+	// Cancelling touchend drops that click altogether; the click handler below stays
+	// as the second line for engines that send it anyway.
+	function onTouchEnd(e: TouchEvent) {
+		if (tracker.fired && e.cancelable) e.preventDefault();
 	}
 	// In the capture phase, so it runs before the message's own click handler,
 	// which toggles the time.
@@ -158,7 +180,8 @@ export function longPress(node: HTMLElement, options: LongPressOptions) {
 	node.addEventListener('pointermove', onMove);
 	node.addEventListener('pointerup', end);
 	node.addEventListener('pointercancel', onCancel);
-	node.addEventListener('pointerleave', onCancel);
+	node.addEventListener('pointerleave', onLeave);
+	node.addEventListener('touchend', onTouchEnd, { passive: false });
 	node.addEventListener('click', onClick, true);
 	node.addEventListener('contextmenu', onContext);
 
@@ -172,7 +195,8 @@ export function longPress(node: HTMLElement, options: LongPressOptions) {
 			node.removeEventListener('pointermove', onMove);
 			node.removeEventListener('pointerup', end);
 			node.removeEventListener('pointercancel', onCancel);
-			node.removeEventListener('pointerleave', onCancel);
+			node.removeEventListener('pointerleave', onLeave);
+			node.removeEventListener('touchend', onTouchEnd);
 			node.removeEventListener('click', onClick, true);
 			node.removeEventListener('contextmenu', onContext);
 		},

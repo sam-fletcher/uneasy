@@ -92,4 +92,27 @@ describe('the long-press', () => {
 		h.tracker.up();
 		expect(h.tracker.consumeTap()).toBe(false);
 	});
+
+	// The order a touch really sends: pointerup, then pointerout / pointerleave, then
+	// click. Leaving the element must not drop the fired press (the action calls up(),
+	// never cancel(), for it), or the closing click would pass as a tap.
+	it('keeps a fired press through up() until its tap is consumed', () => {
+		const h = harness();
+		h.tracker.down(0, 0);
+		h.advance(LONG_PRESS_MS);
+		expect(h.tracker.fired).toBe(true);
+		h.tracker.up(); // pointerup
+		h.tracker.up(); // pointerleave
+		expect(h.tracker.fired).toBe(true);
+		expect(h.tracker.consumeTap()).toBe(true); // the click
+		expect(h.tracker.fired).toBe(false);
+	});
+
+	it('cancel() (the browser took the touch over) forgets a fired press: no click follows it', () => {
+		const h = harness();
+		h.tracker.down(0, 0);
+		h.advance(LONG_PRESS_MS);
+		h.tracker.cancel();
+		expect(h.tracker.consumeTap()).toBe(false);
+	});
 });
