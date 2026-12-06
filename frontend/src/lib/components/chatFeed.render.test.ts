@@ -80,6 +80,7 @@ function feedOf(posts: ChatPost[], over: Partial<ChatFeedContext> = {}): ChatFee
 		lastReadPostID: 0,
 		initialReadMarker: 0,
 		loadingOlder: false,
+		syncedAt: null,
 		...over,
 	};
 }

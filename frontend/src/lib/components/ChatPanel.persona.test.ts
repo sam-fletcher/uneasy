@@ -67,6 +67,7 @@ function renderAs(currentPlayerID: number, over: { peers?: ScenePeerView[]; scen
 				lastReadPostID: 0,
 				initialReadMarker: 0,
 				loadingOlder: false,
+				syncedAt: null,
 			},
 			players,
 			currentPlayerID,

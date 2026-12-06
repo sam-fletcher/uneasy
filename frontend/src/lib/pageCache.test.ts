@@ -44,6 +44,7 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		chatHasMoreBefore: false,
 		chatLastReadPostID: 0,
 		chatInitialReadMarker: 0,
+		chatSyncedAt: null,
 		...overrides,
 	};
 }

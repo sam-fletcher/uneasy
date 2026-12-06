@@ -375,6 +375,18 @@ export interface PostWindow {
 	has_more_before: boolean;
 	has_more_after: boolean;
 	last_read_post_id: number;
+	/**
+	 * The server's clock, read before the posts were: the default and `after`
+	 * modes only, and absent from a server that predates it. A client keeps it
+	 * and sends it back as `edited_since` on its next catch-up. It is the
+	 * server's own time, never compared with the client's clock.
+	 */
+	server_time?: string;
+	/** `after` with `edited_since`: the posts from `edited_from` up to `after`
+	 *  that were edited since then (see chatFeed `reconnectResync`). */
+	edited_posts?: ChatPost[];
+	/** True when `edited_posts` was cut short: re-window instead of merging. */
+	edited_has_more?: boolean;
 }
 
 export interface SceneEntry {

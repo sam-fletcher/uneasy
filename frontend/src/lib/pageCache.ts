@@ -99,6 +99,9 @@ export interface TableSnapshot {
 	chatHasMoreBefore: boolean;
 	chatLastReadPostID: number;
 	chatInitialReadMarker: number;
+	// When the cached window was last fetched from "now" (the server's clock), so
+	// a restored window asks for the edits made since, not since the beginning.
+	chatSyncedAt: string | null;
 }
 
 interface Entry<T> {

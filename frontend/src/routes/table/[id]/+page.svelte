@@ -205,6 +205,9 @@
 	let chatHasMoreAfter = $state(false);
 	let chatLastReadPostID = $state(0);
 	let chatInitialReadMarker = $state(0);
+	// The server's clock at the last fetch of the window from "now" (see
+	// ChatFeedContext.syncedAt). Plain `let`: nothing renders from it.
+	let chatSyncedAt: string | null = null;
 	// True once the window has been hidden since the last re-read
 	// (rereadSeenMarkers clears it). A hidden window has nobody reading at the
 	// divider, even when Chat is docked on screen; a return by focus alone never
@@ -255,6 +258,12 @@
 		},
 		set initialReadMarker(v) {
 			chatInitialReadMarker = v;
+		},
+		get syncedAt() {
+			return chatSyncedAt;
+		},
+		set syncedAt(v) {
+			chatSyncedAt = v;
 		},
 		get loadingOlder() {
 			return chatLoadingOlder;
@@ -1039,6 +1048,7 @@
 			chatHasMoreBefore: chatFeedMode === 'live' && chatHasMoreBefore,
 			chatLastReadPostID,
 			chatInitialReadMarker,
+			chatSyncedAt,
 		};
 	}
 
@@ -1072,6 +1082,7 @@
 		chatHasMoreBefore = s.chatHasMoreBefore;
 		chatLastReadPostID = s.chatLastReadPostID;
 		chatInitialReadMarker = s.chatInitialReadMarker;
+		chatSyncedAt = s.chatSyncedAt;
 	}
 
 	// Resolves true when the snapshot landed and false when it didn't. It never

@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -34,6 +37,14 @@ const (
 	// tells the client to re-window instead of merging (chatFeed.ts
 	// reconnectResync).
 	catchUpCap = 500
+	// editedOverlapSeconds is how far before the client's last server_time the
+	// edited-since query looks. An edit's edited_at is its transaction's start, so
+	// one that began just before a list was read but committed after it carries a
+	// time earlier than that list's server_time; without the overlap no later
+	// catch-up would ever return it. Ten seconds is generous for a one-row
+	// transaction. The price is only that a post may come back twice, which the
+	// client absorbs (it keeps the newer copy).
+	editedOverlapSeconds = 10
 )
 
 // ListGamePosts handles GET /api/tables/{id}/posts.
@@ -48,7 +59,23 @@ const (
 //   - ?around=<id>&limit=N: a window centred on <id>, for jump-to-anchor.
 //
 // Every mode returns the same envelope: {posts, has_more_before,
-// has_more_after, last_read_post_id}.
+// has_more_after, last_read_post_id}. The default and ?after= modes also add
+// server_time (the database clock, read before the posts were), which a client
+// keeps and sends back as edited_since.
+//
+// ?after= may carry ?edited_since=<server_time>&edited_from=<id>: the client's
+// window runs from <id> to <after>, and the answer gains edited_posts, the posts
+// in that window edited after <edited_since>, because an edit made while the
+// client was disconnected is announced only by a WebSocket event it never got.
+// edited_has_more=true means more than catchUpCap came back and the client
+// should re-window. Both are additions: a client that sends no edited_since gets
+// the envelope it always did, plus a field it ignores.
+//
+// Visibility is the post list's, unchanged: any member of the game reads the
+// whole feed (there is no per-post filtering to mirror), and the query is scoped
+// to the same game_id. An edit only ever exists on a chat message, and its live
+// event goes to every connection on the table, so nothing here is seen by
+// anyone who couldn't already read the post.
 func ListGamePosts(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -60,19 +87,7 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 
 		switch {
 		case query.Get("after") != "":
-			afterID, err := strconv.ParseInt(query.Get("after"), 10, 64)
-			if err != nil {
-				respondErr(w, http.StatusBadRequest, "invalid after id")
-				return
-			}
-			posts, err := s.Q.ListGamePostsAfterLimited(ctx, dbgen.ListGamePostsAfterLimitedParams{
-				GameID: gameID, ID: afterID, Limit: catchUpCap,
-			})
-			if err != nil {
-				respondInternalErr(w, r, "could not load posts", err)
-				return
-			}
-			writePostWindow(w, r, ctx, s.Q, gameID, player, posts)
+			writeCatchUp(w, r, s.Q, gameID, player)
 
 		case query.Get("before") != "":
 			beforeID, err := strconv.ParseInt(query.Get("before"), 10, 64)
@@ -126,14 +141,82 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 			writePostWindow(w, r, ctx, s.Q, gameID, player, before)
 
 		default:
+			serverTime, err := s.Q.DatabaseNow(ctx)
+			if err != nil {
+				respondInternalErr(w, r, "could not read the clock", err)
+				return
+			}
 			posts, err := buildInitialWindow(ctx, s.Q, gameID, player.LastReadPostID)
 			if err != nil {
 				respondInternalErr(w, r, "could not load posts", err)
 				return
 			}
-			writePostWindow(w, r, ctx, s.Q, gameID, player, posts)
+			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, map[string]any{"server_time": serverTime.Time})
 		}
 	}
+}
+
+// writeCatchUp answers ?after=<id>: the posts newer than it, and, when the client
+// sends edited_since and edited_from, the edits it missed (see ListGamePosts).
+func writeCatchUp(w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID int64, player *dbgen.Player) {
+	ctx := r.Context()
+	query := r.URL.Query()
+	afterID, err := strconv.ParseInt(query.Get("after"), 10, 64)
+	if err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid after id")
+		return
+	}
+	var (
+		editedSince time.Time
+		editedFrom  int64
+		wantEdits   = query.Get("edited_since") != ""
+	)
+	if wantEdits {
+		editedSince, err = time.Parse(time.RFC3339Nano, query.Get("edited_since"))
+		if err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid edited_since")
+			return
+		}
+		editedFrom, err = strconv.ParseInt(query.Get("edited_from"), 10, 64)
+		if err != nil {
+			respondErr(w, http.StatusBadRequest, "edited_from is required with edited_since")
+			return
+		}
+	}
+	// Read the clock BEFORE the posts: an edit that lands in between is
+	// then in this response and returned again by the next catch-up
+	// (harmless), instead of in neither.
+	serverTime, err := q.DatabaseNow(ctx)
+	if err != nil {
+		respondInternalErr(w, r, "could not read the clock", err)
+		return
+	}
+	posts, err := q.ListGamePostsAfterLimited(ctx, dbgen.ListGamePostsAfterLimitedParams{
+		GameID: gameID, ID: afterID, Limit: catchUpCap,
+	})
+	if err != nil {
+		respondInternalErr(w, r, "could not load posts", err)
+		return
+	}
+	extra := map[string]any{"server_time": serverTime.Time}
+	if wantEdits {
+		edited, err := q.ListEditedPostsInRange(ctx, dbgen.ListEditedPostsInRangeParams{
+			GameID: gameID, FromID: editedFrom, ToID: afterID,
+			Since:          pgtype.Timestamptz{Time: editedSince, Valid: true},
+			OverlapSeconds: editedOverlapSeconds,
+			RowLimit:       catchUpCap + 1,
+		})
+		if err != nil {
+			respondInternalErr(w, r, "could not load edited posts", err)
+			return
+		}
+		extra["edited_has_more"] = len(edited) > catchUpCap
+		if len(edited) > catchUpCap {
+			edited = edited[:catchUpCap]
+		}
+		extra["edited_posts"] = edited
+	}
+	writePostWindow(w, r, ctx, q, gameID, player, posts, extra)
 }
 
 // buildInitialWindow implements the Phase 1b initial-window algorithm:
@@ -195,6 +278,7 @@ func writePostWindow(
 	gameID int64,
 	player *dbgen.Player,
 	posts []dbgen.ScenePost,
+	extra ...map[string]any,
 ) {
 	var hasBefore, hasAfter bool
 	if len(posts) > 0 {
@@ -214,12 +298,18 @@ func writePostWindow(
 			return
 		}
 	}
-	respond(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"posts":             posts,
 		"has_more_before":   hasBefore,
 		"has_more_after":    hasAfter,
 		"last_read_post_id": player.LastReadPostID,
-	})
+	}
+	// Fields only some modes add (server_time, edited_posts): additions to the
+	// envelope, never changes to its original four.
+	for _, m := range extra {
+		maps.Copy(out, m)
+	}
+	respond(w, http.StatusOK, out)
 }
 
 // reversePosts reverses a post slice in place (newest-first → oldest-first).

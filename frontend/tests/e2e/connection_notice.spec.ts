@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { createServer } from 'node:net';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // The table says so when its live connection drops, and takes the notice away
@@ -423,4 +423,35 @@ test('going from one table to another does not carry the warning or the old conn
 			),
 		)
 		.toBe(0);
+});
+
+test('a player who was cut off while a message was edited sees the new words once back', async ({ browser }) => {
+	// The edit is announced by a WebSocket event, and a cut-off tab never gets it. The
+	// post is already in bob's window, so the "anything newer than my last post?"
+	// catch-up has nothing to say about it: the reconnect has to ask what was edited.
+	const { page, alice, gameID } = await setUp(browser, 375);
+	await openPane(page, 'Chat');
+	const chat = page.locator('[aria-label="Chat"]');
+
+	const posted = await alice.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'Meet at the old mill' } });
+	expect(posted.ok()).toBeTruthy();
+	const { post } = (await posted.json()) as { post: { id: number } };
+	await expect(chat.locator('.message', { hasText: 'Meet at the old mill' })).toBeVisible();
+
+	await dropUntilNotice(page);
+	const edited = await alice.request.patch(`/api/tables/${gameID}/posts/${post.id}`, {
+		data: { body: 'Meet at the new mill' },
+	});
+	expect(edited.ok()).toBeTruthy();
+	expect(await openSockets(page), 'no socket open, so the edit event cannot reach him').toBe(0);
+	await expect(chat.locator('.message', { hasText: 'old mill' })).toBeVisible();
+
+	await restore(page);
+	await page.clock.runFor(30_000);
+	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
+
+	const message = chat.locator('.message', { hasText: 'new mill' });
+	await expect(message).toBeVisible();
+	await expect(message).toContainText('(edited)');
+	await expect(chat.getByText('old mill')).toHaveCount(0);
 });
