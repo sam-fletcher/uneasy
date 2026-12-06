@@ -70,6 +70,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
@@ -223,11 +224,11 @@ func diffBoards(before, after boardSnapshot) map[int64][]boardChange {
 var guardedRequests atomic.Int64
 
 // boardT is the slice of *testing.T the guard uses, so the guard's own test can
-// watch it fail without failing itself.
+// watch it fail without failing itself. It has no FailNow on purpose: the guard
+// may run on a goroutine, where stopping the test is not allowed.
 type boardT interface {
 	Helper()
 	Errorf(format string, args ...any)
-	FailNow()
 }
 
 // serveGuarded is router.ServeHTTP plus the board guard. Every harness that
@@ -240,20 +241,27 @@ func serveGuarded(t boardT, router http.Handler, rec *httptest.ResponseRecorder,
 		return
 	}
 	// A harness reaches here only after openTestDB, which sets harnessPool. If it
-	// is nil the guard would silently do nothing, so fail instead.
+	// is nil the guard would silently do nothing, so report it. Errorf only, never
+	// FailNow or require: a request may be sent from a goroutine.
 	if harnessPool == nil {
 		t.Errorf(
 			"board guard: harnessPool is nil, so this request would go unchecked; open the database with openTestDB first",
 		)
-		t.FailNow()
+		return
 	}
 	guardedRequests.Add(1)
 	ctx := context.Background()
 	before, err := takeBoardSnapshot(ctx)
-	require.NoError(t, err, "board guard: snapshot before")
+	if err != nil {
+		t.Errorf("board guard: snapshot before: %v", err)
+		return
+	}
 	router.ServeHTTP(rec, req)
 	after, err := takeBoardSnapshot(ctx)
-	require.NoError(t, err, "board guard: snapshot after")
+	if err != nil {
+		t.Errorf("board guard: snapshot after: %v", err)
+		return
+	}
 
 	route := boardRouteKey(req.Method, req.URL.Path)
 	for gameID, changes := range diffBoards(before, after) {
@@ -303,7 +311,7 @@ func TestBoardGuardCatchesASilentChange(t *testing.T) {
 	}
 
 	silent := serve("/silent/1", func(http.ResponseWriter, *http.Request) {
-		require.NoError(t, q.DestroyAsset(t.Context(), peer))
+		assert.NoError(t, q.DestroyAsset(t.Context(), peer))
 	})
 	require.Len(t, silent.errs, 1, "a destroyed asset with no post must fail the guard")
 	require.Contains(t, silent.errs[0], "POST /silent/{id}")
@@ -311,11 +319,11 @@ func TestBoardGuardCatchesASilentChange(t *testing.T) {
 
 	peer = createBoardPeer(t, q, tg)
 	posted := serve("/posted/1", func(http.ResponseWriter, *http.Request) {
-		require.NoError(t, q.DestroyAsset(t.Context(), peer))
+		assert.NoError(t, q.DestroyAsset(t.Context(), peer))
 		_, err := q.CreateSystemPost(t.Context(), dbgen.CreateSystemPostParams{
 			GameID: tg.Game.ID, Body: "destroyed", Severity: 1, SystemCode: new("asset.destroyed"),
 		})
-		require.NoError(t, err)
+		assert.NoError(t, err)
 	})
 	require.Empty(t, posted.errs, "the same change with a log post must pass")
 
@@ -323,13 +331,13 @@ func TestBoardGuardCatchesASilentChange(t *testing.T) {
 	silentBoardRoutes["POST /allowed/{id}"] = silentBoardRoute{reason: "test", kinds: []string{"marginalia"}}
 	defer delete(silentBoardRoutes, "POST /allowed/{id}")
 	wrongKind := serve("/allowed/1", func(http.ResponseWriter, *http.Request) {
-		require.NoError(t, q.DestroyAsset(t.Context(), peer))
+		assert.NoError(t, q.DestroyAsset(t.Context(), peer))
 	})
 	require.Len(t, wrongKind.errs, 1, "an allow-list entry narrowed to marginalia must not excuse an asset change")
 	silentBoardRoutes["POST /allowed/{id}"] = silentBoardRoute{reason: "test"}
 	peer = createBoardPeer(t, q, tg)
 	allowed := serve("/allowed/1", func(http.ResponseWriter, *http.Request) {
-		require.NoError(t, q.DestroyAsset(t.Context(), peer))
+		assert.NoError(t, q.DestroyAsset(t.Context(), peer))
 	})
 	require.Empty(t, allowed.errs, "an allow-listed route may change the board silently")
 }
