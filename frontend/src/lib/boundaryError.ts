@@ -9,7 +9,7 @@
 // This logs locally. A boundary's onerror also calls reportRenderCrash
 // (lib/renderCrash.ts), which files the same crash with the server. The two stay
 // separate: this file is imported by the Playwright suite, which cannot load
-// $app/environment (the build id the report needs), so the report can't live here.
+// $app/env (the build id the report needs), so the report can't live here.
 
 /** Prefix on every line this writes, so a console capture (a Playwright
  *  listener, a bug report) can pick the lines out. */

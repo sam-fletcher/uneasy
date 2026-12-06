@@ -314,13 +314,21 @@
 	// delay reveal) and the scene panels keep the heading at the top: PlanPanel
 	// and the roll are handed none while one is up (`headingHere`), so a card
 	// somewhere below them never takes it from them.
+	//
+	// The count is kept in a plain variable and copied into the $state. Svelte 5.58.1
+	// made a teardown read state as it was before the batch that is destroying it, so
+	// `headingClaims -= 1` in a release function worked from a stale number: when a
+	// roll opened, the preparation step's release and the roll's claim land in one
+	// batch, and the release wrote back the old count minus one, wiping the new claim
+	// (two headings on screen) or, the other way round, leaking one (none).
+	let claimCount = 0;
 	let headingClaims = $state(0);
 	provideHeadingSlot({
 		claim: () => {
-			// untrack: this runs inside the claimer's effect, and reading the count
-			// there would make the effect depend on what it writes.
-			untrack(() => { headingClaims += 1; });
-			return () => untrack(() => { headingClaims -= 1; });
+			// untrack: this runs inside the claimer's effect, and writing the count
+			// there must not make the effect depend on it.
+			untrack(() => { headingClaims = ++claimCount; });
+			return () => untrack(() => { headingClaims = --claimCount; });
 		},
 	});
 	const headingHere = $derived(

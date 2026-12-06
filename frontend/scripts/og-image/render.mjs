@@ -16,6 +16,7 @@ const frontend = path.resolve(here, '../..');
 const ORIGIN = 'http://og-image.local';
 const OUT = path.join(frontend, 'static/og-image.png');
 
+/** @type {Record<string, [string, string]>} */
 const files = {
 	'/': [path.join(here, 'card.html'), 'text/html'],
 	'/app.css': [path.join(frontend, 'src/app.css'), 'text/css']

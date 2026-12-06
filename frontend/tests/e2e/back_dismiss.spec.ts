@@ -27,9 +27,19 @@ async function devLogin(api: APIRequestContext, username: string) {
 }
 
 /** The overlay depth the router is currently holding — the coordinator's one
- *  piece of observable state. 0 means no overlay owns a history entry. */
+ *  piece of observable state. 0 means no overlay owns a history entry.
+ *
+ *  Kit 3 keeps page.state in history.state['sveltekit:metadata'].state as a
+ *  devalue string (kit 2 kept the object under 'sveltekit:states'). devalue's
+ *  format is a flat table: entry 0 is the object and its values are indices
+ *  into the table, so `{ overlayDepth: 1 }` is `[{"overlayDepth":1},1]`. */
 function overlayDepth(page: Page): Promise<number> {
-  return page.evaluate(() => history.state?.['sveltekit:states']?.overlayDepth ?? 0);
+  return page.evaluate(() => {
+    const raw = history.state?.['sveltekit:metadata']?.state;
+    if (!raw) return 0;
+    const table = JSON.parse(raw);
+    return table[table[0]?.overlayDepth] ?? 0;
+  });
 }
 
 const track = cleanupGameAfterEach();

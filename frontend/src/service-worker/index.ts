@@ -53,14 +53,17 @@ sw.addEventListener('push', (event) => {
 			});
 			if (alreadyFocused) return;
 
-			await sw.registration.showNotification(payload.title, {
+			// `renotify` is supported by Chromium but missing from TypeScript's
+			// DOM typings (6.0 dropped it), so the type adds it back.
+			const options: NotificationOptions & { renotify?: boolean } = {
 				body: payload.body,
 				tag: payload.tag,
 				// Repeat pings for the same table replace the old one instead of
 				// stacking (settled decisions table, adr/NOTIFICATIONS_PLAN.md).
 				renotify: true,
 				data: { url: payload.url },
-			});
+			};
+			await sw.registration.showNotification(payload.title, options);
 		})()
 	);
 });

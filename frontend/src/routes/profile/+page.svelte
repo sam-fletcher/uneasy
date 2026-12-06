@@ -233,7 +233,8 @@
 	// tap it, and production's ~400ms request floor plus ~170KB/s transfer
 	// puts the table chunk (~97KB gz) at about a second on the tap path. So
 	// fetch it as soon as we know they have a table, while they read the
-	// rows. One call covers every table: they all share the [id] route.
+	// rows. One call covers every table: they all share the [id] route. Kit 3's
+	// preloadCode takes that route id, not a pathname.
 	//
 	// Programmatic rather than data-sveltekit-preload-code="viewport" on the
 	// links: SvelteKit only registers viewport observers for anchors present
@@ -246,7 +247,7 @@
 	$effect(() => {
 		if (tableCodePreloaded || tables.length === 0) return;
 		tableCodePreloaded = true;
-		void preloadCode(`/table/${tables[0].game_id}`).catch(() => {
+		void preloadCode('/table/[id]').catch(() => {
 			// Best effort: a failed preload just means the tap pays full price.
 		});
 	});
