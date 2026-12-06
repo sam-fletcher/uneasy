@@ -321,7 +321,10 @@ scratch database (never `uneasy_test`); every spec and `playwright.config.ts` re
 #### The nightly run on GitHub Actions
 
 CI (`ci.yml`) gates pull requests on `make check-fast` and the integration
-suite, and does not run Playwright. So
+suite, run as parallel jobs (`lint`, `integration`). A third job, `check`,
+passes only when both did: it is the one status branch protection requires, so
+a new CI job joins its `needs` list and the repository settings stay as they
+are. CI does not run Playwright, so
 [.github/workflows/e2e-nightly.yml](../.github/workflows/e2e-nightly.yml) runs
 the whole e2e suite once a night (06:17 UTC) against the latest commit on
 `main`. It never blocks a merge, and `main` is already live by the time it
