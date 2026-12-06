@@ -285,6 +285,86 @@ class Report(unittest.TestCase):
         self.assertIn("    frontend/src/lib/Solo.svelte", text)
 
 
+TOO_LARGE = ("HTTP 406: Sorry, the diff exceeded the maximum number of files (300). "
+             "Consider using 'List pull requests files' API or locally cloning the repository "
+             "instead.\nPullRequest.diff too_large")
+HEAD = "b" * 40
+MERGE = "c" * 40
+
+
+class PrDiff(unittest.TestCase):
+    """gh pr diff, and the fallback to git when GitHub refuses a diff of over 300 files."""
+
+    def read(self, data, gh_result):
+        """(diff, note, the git commands run) for `data`, with gh pr diff answering gh_result."""
+        git_calls = []
+
+        def fake_run_ok(args, what):
+            git_calls.append(args)
+            return "git diff output\n"
+
+        with mock.patch.object(pc, "sh", return_value=gh_result), \
+                mock.patch.object(pc, "run_ok", side_effect=fake_run_ok):
+            diff, note = pc.pr_diff(data)
+        return diff, note, git_calls
+
+    def test_a_diff_gh_prints_is_used_as_it_is(self):
+        self.assertEqual(self.read(pr(), completed(0, "gh diff\n")), ("gh diff\n", "", []))
+
+    def test_too_large_on_an_open_pr_diffs_the_range_from_git(self):
+        diff, note, git_calls = self.read(pr(head_oid=HEAD), completed(1, "", TOO_LARGE))
+        self.assertEqual(diff, "git diff output\n")
+        self.assertEqual(git_calls, [["git", "diff", "-M", "--no-color", "--no-ext-diff",
+                                      "--src-prefix=a/", "--dst-prefix=b/",
+                                      f"origin/main...{HEAD}"]])
+        self.assertIn("300 files", note)
+
+    def test_too_large_on_a_merged_pr_diffs_from_the_merge_commits_first_parent(self):
+        # The three-dot form against the current base would be empty: the base now holds the head.
+        data = pr(state="MERGED", head_oid=HEAD, merge_oid=MERGE)
+        _, _, git_calls = self.read(data, completed(1, "", TOO_LARGE))
+        self.assertEqual(git_calls[0][-1], f"{MERGE}^1...{HEAD}")
+
+    def test_a_merged_pr_with_no_merge_commit_is_unreadable(self):
+        data = pr(state="MERGED", head_oid=HEAD, merge_oid=None)
+        with self.assertRaisesRegex(pc.PrecheckError, "no merge commit"):
+            self.read(data, completed(1, "", TOO_LARGE))
+
+    def test_any_other_gh_failure_is_an_error_and_git_is_not_asked(self):
+        with mock.patch.object(pc, "sh", return_value=completed(1, "", "HTTP 404: Not Found")), \
+                mock.patch.object(pc, "run_ok") as run_ok:
+            with self.assertRaisesRegex(pc.PrecheckError, "gh pr diff 999 failed: HTTP 404"):
+                pc.pr_diff(pr())
+        run_ok.assert_not_called()
+
+    def test_git_diff_output_parses_like_gh_pr_diff(self):
+        # A rename and a new file, as git prints them with the flags the fallback passes.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                    check=True, capture_output=True, text=True).stdout
+
+            git("init", "-q")
+            (root / "a.txt").write_text("one\ntwo\n")
+            git("add", "a.txt")
+            git("commit", "-q", "-m", "base")
+            git("mv", "a.txt", "b.txt")
+            (root / "c.txt").write_text("new\n")
+            git("add", "c.txt")
+            git("commit", "-q", "-m", "head")
+            diff = git("diff", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/",
+                       "--dst-prefix=b/", "HEAD~1", "HEAD")
+        self.assertEqual(pc.diff_files(diff), [("R", "b.txt"), ("A", "c.txt")])
+        self.assertEqual(pc.added_lines(diff), [("c.txt", 1, "new")])
+
+    def test_the_report_says_the_local_diff_was_used_and_why(self):
+        lines, _ = pc.render(pr(diff_note="local diff: gh pr diff refused a diff over 300 files"))
+        self.assertIn("  local diff: gh pr diff refused a diff over 300 files", lines)
+
+
 class Cli(unittest.TestCase):
     """The exit status, run through the same fixture path as the dry run."""
 
