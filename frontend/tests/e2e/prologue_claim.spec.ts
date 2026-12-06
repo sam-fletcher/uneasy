@@ -14,15 +14,25 @@ import { E2E } from './baseUrl';
 
 const track = cleanupGameAfterEach();
 
-/** Count GETs under the table's API prefix from now on. */
-function countTableGets(page: Page, gameID: number): () => string[] {
-  const seen: string[] = [];
+// The asset-news read (the blue dot on changed assets) is not a refetch. The
+// page asks GET /seen/assets about 300ms after an asset event, debounced so one
+// burst makes one read. The event can't say who a learned secret is news to
+// without leaking it, so the page asks; see frontend/src/lib/assetNewsState.svelte.ts
+// and docs/work/notes/asset-new-dot-c674f3.md (the #304 build). The read is
+// counted apart, and each page may make at most one, so a broken debounce fails
+// this spec.
+const ASSET_NEWS_READ = /\/seen\/assets$/;
+
+/** Count GETs under the table's API prefix from now on. Refetches and news reads are kept apart. */
+function countTableGets(page: Page, gameID: number) {
+  const refetches: string[] = [];
+  const newsReads: string[] = [];
   page.on('request', (req) => {
-    if (req.method() === 'GET' && req.url().includes(`/api/tables/${gameID}/`)) {
-      seen.push(new URL(req.url()).pathname);
-    }
+    if (req.method() !== 'GET' || !req.url().includes(`/api/tables/${gameID}/`)) return;
+    const path = new URL(req.url()).pathname;
+    (ASSET_NEWS_READ.test(path) ? newsReads : refetches).push(path);
   });
-  return () => seen;
+  return { refetches: () => refetches, newsReads: () => newsReads };
 }
 
 test('a claim lands live on both screens with zero follow-up fetches', async ({ browser }) => {
@@ -94,8 +104,10 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 
   // Give any stray reload a moment to fire, then assert none did.
   await alicePage.waitForTimeout(500);
-  expect(aliceGets(), 'alice refetched after her own claim').toEqual([]);
-  expect(bobGets(), 'bob refetched after alice\'s claim').toEqual([]);
+  expect(aliceGets.refetches(), 'alice refetched after her own claim').toEqual([]);
+  expect(bobGets.refetches(), 'bob refetched after alice\'s claim').toEqual([]);
+  expect(aliceGets.newsReads().length, 'alice read the news more than once for one claim').toBeLessThanOrEqual(1);
+  expect(bobGets.newsReads().length, 'bob read the news more than once for one claim').toBeLessThanOrEqual(1);
 
   await aliceCtx.close();
   await bobCtx.close();
