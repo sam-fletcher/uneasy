@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
 import {
 	seedWarGame,
 	runScene,
@@ -964,8 +964,8 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 		data: { proposal_id: await proposal(), accepted: false },
 	});
 	expect(reject.status()).toBe(200);
-	await expect(band()).toBeVisible();
-	await carol.waitForTimeout(500);
+	await expect(band()).toBeVisible(); // the list has landed: this is the fetch whose answer might have reopened it
+	await afterTwoFrames(carol); // and the page has acted on it
 	await expect(sheet, 'the sheet reopened by itself').toHaveCount(0);
 
 	// And a war that really ends, under an open sheet, closes it and its band for good.

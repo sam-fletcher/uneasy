@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, openTones, tableTitle } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, openTones, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue dot on the Tones row of the chat header (migration 068). When one
@@ -176,7 +176,10 @@ test("Alice adds a topic and closes the sheet before the answer comes back: her 
 	await posted;
 
 	await expect(tonesDot(bob)).toBeVisible(); // Bob is told something changed
-	await alice.waitForTimeout(500);
+	// Alice was told too, long ago: the server broadcast before it held her answer for 600ms,
+	// and `posted` (above) waited for that answer. What is left is her page acting on the
+	// answer it has just been handed.
+	await afterTwoFrames(alice);
 	await expect(tonesDot(alice)).toHaveCount(0);
 	await alice.reload();
 	await expect(tableTitle(alice)).toBeVisible();

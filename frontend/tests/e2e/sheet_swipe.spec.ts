@@ -1,5 +1,5 @@
 import { test, expect, type Page, type CDPSession } from './fixtures';
-import { cleanupGameAfterEach, openTones, tableTitle } from './helpers';
+import { animationsDone, cleanupGameAfterEach, openTones, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // Swipe a bottom sheet down to dismiss it (#lib/sheetSwipe, drawn by
@@ -64,7 +64,7 @@ test('a sheet closes when swiped down, and the touch rules hold', async ({ brows
 	// ── 1. A short sheet closes on a swipe down ──────────────────────────────
 	await page.getByRole('button', { name: /How to play/ }).click();
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300); // entrance animation
+	await animationsDone(page); // the entrance animation
 	const top = await sheetTop(page);
 	// The page's own overscroll is shut while the sheet is open.
 	expect(await page.evaluate(() => document.documentElement.style.overscrollBehaviorY)).toBe('none');
@@ -76,7 +76,7 @@ test('a sheet closes when swiped down, and the touch rules hold', async ({ brows
 	// ── 3. A short, slow drag springs back ───────────────────────────────────
 	await page.getByRole('button', { name: /How to play/ }).click();
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	const restTop = await sheetTop(page);
 	await drag(cdp, { x: 187, y: restTop + 30 }, { x: 187, y: restTop + 90 }, { stepMs: 40, hold: true });
 	expect(await sheetTop(page)).toBeGreaterThan(restTop + 40); // it followed the finger
@@ -87,13 +87,13 @@ test('a sheet closes when swiped down, and the touch rules hold', async ({ brows
 	// ── 4. A drag that starts in a text field doesn't move the sheet ─────────
 	// The feedback form is its own sheet, opened from the foot of Help.
 	await page.getByRole('dialog').getByRole('button', { name: 'Send feedback' }).click();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	const field = dialog.locator('textarea').first();
 	await expect(field).toBeVisible();
 	const box = (await field.boundingBox())!;
 	const before = await sheetTop(page);
 	await drag(cdp, { x: box.x + box.width / 2, y: box.y + 10 }, { x: box.x + box.width / 2, y: box.y + 10 + 260 });
-	await page.waitForTimeout(300);
+	await animationsDone(page); // a claimed drag would be springing back or leaving; let it finish before looking
 	expect(await sheetTop(page)).toBeCloseTo(before, 0);
 	await expect(dialog).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -117,7 +117,7 @@ test('a scrolled long sheet scrolls back up first, and closes only from the top'
 
 	await openTones(page);
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	const body = page.locator('.sheet-body');
 	const overflow = await body.evaluate((el) => el.scrollHeight - el.clientHeight);
 	expect(overflow, 'Tones must overflow for this to mean anything').toBeGreaterThan(60);
@@ -176,7 +176,7 @@ test('only a bottom sheet drags: hosted over a column yes, the centred dialog no
 	// On the table, Help opens over a column: a bottom sheet.
 	await page.getByRole('button', { name: /How to play/ }).click();
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	const sheetBox = (await page.locator('.sheet').boundingBox())!;
 	await drag(
 		cdp,
@@ -189,10 +189,10 @@ test('only a bottom sheet drags: hosted over a column yes, the centred dialog no
 	await page.goto('/profile');
 	await page.getByRole('button', { name: /How to play/ }).click();
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	const b = (await page.locator('.sheet').boundingBox())!;
 	await drag(cdp, { x: b.x + b.width / 2, y: b.y + 30 }, { x: b.x + b.width / 2, y: b.y + 330 });
-	await page.waitForTimeout(300);
+	await animationsDone(page); // as above: an exit or spring-back, if there were one, has played out
 	await expect(dialog).toBeVisible();
 	expect((await page.locator('.sheet').boundingBox())!.y).toBeCloseTo(b.y, 0);
 	await ctx.close();
@@ -210,7 +210,7 @@ test("Help's own scrolling tab panel is protected like the sheet body", async ({
 
 	await page.getByRole('button', { name: /How to play/ }).click();
 	await expect(dialog).toBeVisible();
-	await page.waitForTimeout(300);
+	await animationsDone(page);
 	// Goal is short enough to fit without scrolling; Assets (the long tab, which scrolls by
 	// design) is the one with something to scroll.
 	await dialog.getByRole('button', { name: 'Assets', exact: true }).click();

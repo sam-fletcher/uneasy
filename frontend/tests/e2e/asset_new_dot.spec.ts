@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue "new" dot on changed assets (owner, 2026-12-05), seen by alice while
@@ -103,11 +103,17 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 
 	// ── bob writes a secret (alice can't read it: nothing lights), then alice tears
 	// his note ──
+	// The new secret is an event the page answers by asking the server for her news again,
+	// a beat later (assetNewsState's refresh delay). Wait for that answer, not for a guess.
+	const asked = alice.page.waitForResponse(
+		(r) => r.request().method() === 'GET' && r.url().endsWith(`/api/tables/${gameID}/seen/assets`),
+	);
 	const secret = await bob.ctx.request.post(`/api/assets/${mc.id}/secrets`, {
 		data: { text: 'The letters are forged.' },
 	});
 	expect(secret.ok()).toBeTruthy();
-	await alice.page.waitForTimeout(1200);
+	await asked;
+	await afterTwoFrames(alice.page); // and the page has acted on it
 	await expect(chip(alice.page, 'bob')).not.toHaveAccessibleName(/something new/);
 
 	const torn = await alice.ctx.request.post('/api/dev/tear-marginalia', {
