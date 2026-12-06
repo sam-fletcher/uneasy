@@ -9,6 +9,10 @@
 //   - a moment after any event that changes an asset, since the event itself says
 //     nothing about who it is news to (a learned secret is news to one player,
 //     and the broadcast must not say more than secret.visibility_grant already does).
+// The server records news only from the Main Event on, so before it every read
+// comes back empty: `refresh` does not ask while the game is in the lobby or the
+// Prologue (`recordsAssetNews`). The first read of the Main Event comes from the
+// page's next game-state load, which is what a phase change triggers.
 //
 // Opening a card or a retinue moves its marker here at once and tells the server,
 // best effort: a failed write costs only a dot that comes back on the next read.
@@ -18,6 +22,7 @@
 
 import { EventTypes } from '#lib/ws.js';
 import { getAssetNews, markAssetSeen, markRetinueSeen } from '#lib/api/index.js';
+import type { GamePhase } from '#lib/api/types.js';
 import {
 	mergeRetinueSeen, newestID, newsForAsset, retinueSeenThrough, unseenNews,
 	type AssetNewsItem,
@@ -40,6 +45,16 @@ export const ASSET_NEWS_EVENTS: ReadonlySet<string> = new Set<string>([
  *  take and the grant), a resolution several, and one read covers them all. */
 const REFRESH_DELAY_MS = 300;
 
+/** Whether the server can hold news for a game in `phase`. The rule: news is
+ *  recorded only in `main_event` and `shake_up`. The phase check is in three
+ *  queries under db/queries/: `RecordAssetNews` (asset_news.sql), and the
+ *  `AddSecretVisibility` and `GrantSecretVisibilityForAsset` CTEs (assets.sql).
+ *  Before the Main Event a read is always empty, so it is not asked; an unknown
+ *  phase (the game not loaded yet) asks nothing either. */
+export function recordsAssetNews(phase: GamePhase | undefined): boolean {
+	return phase !== undefined && phase !== 'lobby' && phase !== 'prologue';
+}
+
 export class AssetNewsState {
 	/** The server's list of the viewer's unseen changes, as last read. */
 	private news = $state<AssetNewsItem[]>([]);
@@ -51,17 +66,22 @@ export class AssetNewsState {
 	/** The viewer's unseen changes, this device's own openings counted. */
 	readonly visible = $derived(unseenNews(this.news, this.cardSeen));
 
-	/** A getter: the page's table id is derived from the route. */
+	/** Getters: the page's table id and phase are derived from the route and the
+	 *  game it has loaded. */
 	private readonly gameID: () => string | number;
+	private readonly phase: () => GamePhase | undefined;
 	private seq = 0;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 
-	constructor(gameID: () => string | number) {
+	constructor(gameID: () => string | number, phase: () => GamePhase | undefined) {
 		this.gameID = gameID;
+		this.phase = phase;
 	}
 
-	/** Reads the news now. Best effort: a miss keeps what the page has. */
+	/** Reads the news now, unless the game's phase records none yet. Best effort:
+	 *  a miss keeps what the page has. */
 	async refresh(): Promise<void> {
+		if (!recordsAssetNews(this.phase())) return;
 		const mine = ++this.seq;
 		try {
 			const r = await getAssetNews(this.gameID());
