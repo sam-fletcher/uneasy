@@ -33,7 +33,7 @@ const step5Rounds = 4
 // racePost sends one request from a goroutine: it takes no *testing.T, so a
 // failure shows up as the status code the caller checks.
 func (h *planLifecycle) racePost(playerIdx int, path string, body []byte) int {
-	req := httptest.NewRequest("POST", path, bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -161,7 +161,14 @@ func TestStepFive_ConcurrentPrepareAndRefreshOneAction(t *testing.T) {
 
 			ok, refused := countCodes(cPrepare, cRefresh)
 			assert.Equalf(t, 1, ok, "exactly one step-5 action lands: prepare %d, refresh %d", cPrepare, cRefresh)
-			assert.Equalf(t, 1, refused, "the other is refused (409 or 403): prepare %d, refresh %d", cPrepare, cRefresh)
+			assert.Equalf(
+				t,
+				1,
+				refused,
+				"the other is refused (409 or 403): prepare %d, refresh %d",
+				cPrepare,
+				cRefresh,
+			)
 			planned := h.planCount() - before
 			assert.Equal(t, map[bool]int{true: 1, false: 0}[cPrepare == http.StatusCreated], planned,
 				"a plan exists only if the prepare was the one that landed")

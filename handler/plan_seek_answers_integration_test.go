@@ -86,7 +86,12 @@ func saCastRoll(t *testing.T, h *planLifecycle, planID int64) *dbgen.DiceRoll {
 
 // saPrepareToRoll drives a Seek Answers plan to a forced roll and returns the
 // plan and the preparer's index. The plan is left pre make-choice.
-func saPrepareToRoll(t *testing.T, h *planLifecycle, outcome string, resultDelta int16) (dbgen.Plan, int, *dbgen.DiceRoll) {
+func saPrepareToRoll(
+	t *testing.T,
+	h *planLifecycle,
+	outcome string,
+	resultDelta int16,
+) (dbgen.Plan, int, *dbgen.DiceRoll) {
 	t.Helper()
 	notes := "researching the archives"
 	plan := h.prepare(PreparePlanRequest{

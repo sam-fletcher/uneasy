@@ -209,7 +209,11 @@ func TestExtraPeerMonarchClaim_StampsAndTripsGate(t *testing.T) {
 
 	raw, err := json.Marshal(map[string]any{"title_name": "The Monarch", "peer_text": "Lord Vex"})
 	require.NoError(t, err)
-	req := httptest.NewRequest("POST", "/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/prologue/extra-peer", bytes.NewReader(raw))
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/prologue/extra-peer",
+		bytes.NewReader(raw),
+	)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, router, rec, req)

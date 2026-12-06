@@ -134,7 +134,11 @@ func (g *gateRound) postShakeUp(idx int, path string, body any) func() (int, map
 		if err != nil {
 			panic(err)
 		}
-		req := httptest.NewRequest("POST", fmt.Sprintf("/api/tables/%d/shake-up/%s", g.h.gameID(), path), bytes.NewReader(buf))
+		req := httptest.NewRequest(
+			http.MethodPost,
+			fmt.Sprintf("/api/tables/%d/shake-up/%s", g.h.gameID(), path),
+			bytes.NewReader(buf),
+		)
 		req.AddCookie(&http.Cookie{Name: "player_token", Value: g.h.tokens[idx]})
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -192,7 +196,8 @@ func TestShakeUpGateClosed_PickAndWithdrawAreRefused(t *testing.T) {
 		assert.Contains(t, fmt.Sprint(body["error"]), "cost is fixed", c.name)
 	}
 
-	assert.Equal(t, tokensBefore, [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}, "a refusal burns nothing")
+	tokensAfter := [3]int16{g.tokens(t, 0), g.tokens(t, 1), g.tokens(t, 2)}
+	assert.Equal(t, tokensBefore, tokensAfter, "a refusal burns nothing")
 	assert.Len(t, g.picks(t), picksBefore)
 	assert.Len(t, g.resolvedRounds(t), roundsBefore)
 	assert.Equal(t, postsBefore, g.postsWith(t, "shake_up.round"), "a refusal posts nothing")

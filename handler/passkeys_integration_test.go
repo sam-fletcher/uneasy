@@ -261,7 +261,11 @@ func TestPasswordLoginRefusesPasskeyOnlyAccount(t *testing.T) {
 	h.browser().signUp("Gertrude", newSoftPasskey(t))
 
 	b := h.browser()
-	code, raw := b.do(http.MethodPost, "/api/sessions", map[string]string{"username": "Gertrude", "password": "anything"})
+	code, raw := b.do(
+		http.MethodPost,
+		"/api/sessions",
+		map[string]string{"username": "Gertrude", "password": "anything"},
+	)
 	assert.Equal(t, http.StatusUnauthorized, code)
 	assert.Contains(t, b.errorOf(raw), "no password")
 	assert.Zero(t, b.me())
@@ -284,9 +288,17 @@ func TestResetLinkGivesPasskeyOnlyAccountAPassword(t *testing.T) {
 	require.NoError(t, err)
 
 	laptop := h.browser()
-	code, body := laptop.do(http.MethodPost, "/api/password-resets", map[string]string{"token": raw, "new_password": "arras"})
+	code, body := laptop.do(
+		http.MethodPost,
+		"/api/password-resets",
+		map[string]string{"token": raw, "new_password": "arras"},
+	)
 	require.Equal(t, http.StatusOK, code, string(body))
-	code, body = laptop.do(http.MethodPost, "/api/sessions", map[string]string{"username": "Polonius", "password": "arras"})
+	code, body = laptop.do(
+		http.MethodPost,
+		"/api/sessions",
+		map[string]string{"username": "Polonius", "password": "arras"},
+	)
 	require.Equal(t, http.StatusOK, code, string(body))
 	assert.Equal(t, accountID, laptop.me())
 }

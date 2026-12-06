@@ -299,7 +299,7 @@ func TestPlayerHasPeers_MultiplePeers(t *testing.T) {
 	ctx := context.Background()
 
 	// Player 0 creates multiple peers
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		_, err := q.CreateAsset(ctx, dbgen.CreateAssetParams{
 			GameID:          tg.Game.ID,
 			OwnerID:         tg.Players[0].ID,
@@ -398,7 +398,7 @@ func TestHasEsteemLockout_ActiveLockout(t *testing.T) {
 	require.NoError(t, err)
 
 	// Set resolution data with EsteemLockout = true
-	resData := map[string]interface{}{"spread_propaganda": map[string]interface{}{"esteem_lockout": true}}
+	resData := map[string]any{"spread_propaganda": map[string]any{"esteem_lockout": true}}
 	resDataBytes, _ := json.Marshal(resData)
 	resDataStr := string(resDataBytes)
 	err = q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{
@@ -431,7 +431,7 @@ func TestHasEsteemLockout_ClearedByNonEsteemPlan(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	resData1 := map[string]interface{}{"spread_propaganda": map[string]interface{}{"esteem_lockout": true}}
+	resData1 := map[string]any{"spread_propaganda": map[string]any{"esteem_lockout": true}}
 	resDataBytes1, _ := json.Marshal(resData1)
 	resDataStr1 := string(resDataBytes1)
 	err = q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{
@@ -470,7 +470,7 @@ func TestHasEsteemLockout_MultipleEsteemPlans(t *testing.T) {
 	ctx := context.Background()
 
 	// Player 0 prepares two Spread Propaganda plans with lockout
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		plan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
 			GameID:        tg.Game.ID,
 			PlanType:      model.PlanSpreadPropaganda,
@@ -482,7 +482,7 @@ func TestHasEsteemLockout_MultipleEsteemPlans(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		resData := map[string]interface{}{"spread_propaganda": map[string]interface{}{"esteem_lockout": true}}
+		resData := map[string]any{"spread_propaganda": map[string]any{"esteem_lockout": true}}
 		resDataBytes, _ := json.Marshal(resData)
 		resDataStr := string(resDataBytes)
 		err = q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{

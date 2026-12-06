@@ -50,7 +50,7 @@ func TestListPlanTokens(t *testing.T) {
 	r.Use(appMiddleware.EnsureSession(q))
 	r.Get("/api/tables/{id}/plan-tokens", ListPlanTokens(store))
 
-	req := httptest.NewRequest("GET", "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/plan-tokens", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/plan-tokens", nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, r, rec, req)

@@ -9,7 +9,6 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +42,10 @@ func TestReconcileWaitees_TracksWaiteeTransitions(t *testing.T) {
 
 	// Advance focus to players[1] and reconcile again: the old timer clears,
 	// a fresh one starts for the new focus player.
-	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}))
+	require.NoError(
+		t,
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}),
+	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
 	rows, err = q.ListPendingNotificationsByGame(ctx, tg.Game.ID)
 	require.NoError(t, err)
@@ -252,7 +254,7 @@ func TestRunNotificationTick_EndedGameWithLeftoverRowGetsCleared(t *testing.T) {
 
 	assert.Equal(t, 0, hits, "an ended game's leftover due row must never be sent")
 	_, err = q.GetPendingNotification(ctx, waitee.ID)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows), "ended game's leftover row is cleared, not left to fire forever")
+	assert.ErrorIs(t, err, pgx.ErrNoRows, "ended game's leftover row is cleared, not left to fire forever")
 }
 
 // TestSendDueNotifications_DisabledCadenceClearsInsteadOfRebumping: if an
@@ -279,7 +281,11 @@ func TestSendDueNotifications_DisabledCadenceClearsInsteadOfRebumping(t *testing
 	sendDueNotifications(ctx, store, slog.Default())
 
 	_, err = q.GetPendingNotification(ctx, waitee.ID)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows), "disabled cadence at send time clears the row instead of re-bumping it")
+	assert.ErrorIs(
+		t,
+		err, pgx.ErrNoRows,
+		"disabled cadence at send time clears the row instead of re-bumping it",
+	)
 }
 
 // TestSendDueNotifications_BacksOffAsTheWaitAges pins the backoff curve in
@@ -310,7 +316,7 @@ func TestSendDueNotifications_BacksOffAsTheWaitAges(t *testing.T) {
 		{
 			name:     "a wait several days old stretches to half its age",
 			ageHours: 120, wantHours: 60,
-			why:      "the backoff proper: 1.5x the total wait per reminder",
+			why: "the backoff proper: 1.5x the total wait per reminder",
 		},
 		{
 			name: "a long wait is capped rather than stretching without limit",
@@ -320,7 +326,7 @@ func TestSendDueNotifications_BacksOffAsTheWaitAges(t *testing.T) {
 			// fortnight, the gap is still 72h. Backoff never becomes silence
 			// by accident; that is the horizon's job, tested separately.
 			ageHours: 600, wantHours: 72,
-			why:      "capped at 72h",
+			why: "capped at 72h",
 		},
 	}
 
@@ -436,9 +442,15 @@ func TestReconcileWaitees_ActingResetsTheBackoffClock(t *testing.T) {
 	require.NoError(t, execErr)
 
 	// The wait ends (focus passes), then this player blocks the table again.
-	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}))
+	require.NoError(
+		t,
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}),
+	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
-	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[0].ID}))
+	require.NoError(
+		t,
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[0].ID}),
+	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
 
 	row, err := q.GetPendingNotification(ctx, tg.Players[0].ID)
@@ -530,9 +542,15 @@ func TestReconcileWaitees_MuteSurvivesTicksButNotTheWait(t *testing.T) {
 	assert.True(t, row.Muted, "reconciling must not un-mute a wait that is still going")
 
 	// The table moves on, then comes back round to them.
-	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}))
+	require.NoError(
+		t,
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}),
+	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
-	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[0].ID}))
+	require.NoError(
+		t,
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[0].ID}),
+	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
 
 	row, err = q.GetPendingNotification(ctx, tg.Players[0].ID)

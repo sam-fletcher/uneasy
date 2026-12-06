@@ -600,7 +600,12 @@ func TestTearOldMainCharacterMarginalia_LostRaceAnnouncesNothing(t *testing.T) {
 			h.sendMarker()
 			require.Empty(t, watcher.typesUntilMarker(t), "a tear that did not happen announces nothing")
 			require.Equal(t, 0, h.systemPostCount("marginalia.torn"), "no tear post for a tear that did not happen")
-			require.Equal(t, 0, h.systemPostCount("asset.destroyed"), "no destruction post for a destroy that did not happen")
+			require.Equal(
+				t,
+				0,
+				h.systemPostCount("asset.destroyed"),
+				"no destruction post for a destroy that did not happen",
+			)
 		})
 	}
 }

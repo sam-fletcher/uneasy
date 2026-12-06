@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,6 +33,7 @@ import (
 // claimed, one unclaimed, and one the focus player controls themselves.
 type pingScene struct {
 	*postsHarness
+
 	claimed, unclaimed, mine dbgen.Asset // claimed by players[1]; nobody; players[0]
 }
 
@@ -139,11 +141,11 @@ func TestChatMentions_UnknownIdsAreRefused(t *testing.T) {
 	otherAsset := createTestPeer(t, ps.q, other.Game.ID, other.Players[0].ID, "Elsewhere", false)
 
 	for name, body := range map[string]string{
-		"a player who does not exist":           tokP(987654321),
-		"a player at another table":             tokP(other.Players[1].ID),
-		"an asset that does not exist":          tokA(987654321),
-		"an asset at another table":             tokA(otherAsset.ID),
-		"an id too large to be one":             "<@p:99999999999999999999>",
+		"a player who does not exist":            tokP(987654321),
+		"a player at another table":              tokP(other.Players[1].ID),
+		"an asset that does not exist":           tokA(987654321),
+		"an asset at another table":              tokA(otherAsset.ID),
+		"an id too large to be one":              "<@p:99999999999999999999>",
 		"one good token does not save a bad one": tokP(ps.pid(1)) + " " + tokP(987654321),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -194,11 +196,19 @@ func TestChatMentions_PeerPingAgreesWithWhoCanSpeak(t *testing.T) {
 		require.Zero(t, status, msg)
 		var spoken []int64
 		for i := range ps.tg.Players {
-			if code, _ := validateSpeakingAs(ctx, ps.q, ps.tg.Game.ID, ps.pid(i), a.ID, scene); code == 0 && !asset.IsDestroyed {
+			if code, _ := validateSpeakingAs(
+				ctx,
+				ps.q,
+				ps.tg.Game.ID,
+				ps.pid(i),
+				a.ID,
+				scene,
+			); code == 0 &&
+				!asset.IsDestroyed {
 				spoken = append(spoken, ps.pid(i))
 			}
 		}
-		assert.Equal(t, len(spoken), len(pinged), "%s: pinged %v, may speak %v", a.Name, pinged, spoken)
+		assert.Len(t, pinged, len(spoken), "%s: pinged %v, may speak %v", a.Name, pinged, spoken)
 		for i := range pinged {
 			assert.Equal(t, spoken[i], pinged[i], "%s", a.Name)
 		}
@@ -239,7 +249,12 @@ func TestChatMentions_ListAndBroadcastCarryThem(t *testing.T) {
 	for _, p := range list["posts"].([]any) {
 		pm := p.(map[string]any)
 		arr, ok := pm["mentioned_player_ids"].([]any)
-		require.True(t, ok, "every post in the list, system posts included, carries a mentioned_player_ids array: %v", pm)
+		require.True(
+			t,
+			ok,
+			"every post in the list, system posts included, carries a mentioned_player_ids array: %v",
+			pm,
+		)
 		if int64(pm["id"].(float64)) == id {
 			found = true
 			assert.Len(t, arr, 1)
@@ -254,9 +269,7 @@ func TestChatVoice_OptionalForAPeerRefusedOtherwise(t *testing.T) {
 	ps := newPingScene(t, 2)
 	as := func(extra map[string]any) map[string]any {
 		m := map[string]any{"body": "Good evening.", "speaking_as_asset_id": ps.mine.ID}
-		for k, v := range extra {
-			m[k] = v
-		}
+		maps.Copy(m, extra)
 		return m
 	}
 
@@ -276,7 +289,12 @@ func TestChatVoice_OptionalForAPeerRefusedOtherwise(t *testing.T) {
 		require.Equal(t, http.StatusCreated, code, "%v", out)
 		post := out["post"].(map[string]any)
 		assert.Equal(t, v, post["voice"])
-		assert.Equal(t, `"Good evening," I said.`, post["body"], "quotes are the client's job: the body is stored as typed")
+		assert.Equal(
+			t,
+			`"Good evening," I said.`,
+			post["body"],
+			"quotes are the client's job: the body is stored as typed",
+		)
 	}
 
 	code, out := ps.say(0, map[string]any{"body": "plain"})
@@ -382,7 +400,10 @@ func TestChatEdit_MentionsAreRecomputed(t *testing.T) {
 	require.Len(t, ps.mentionRows(id), 1)
 
 	// p2 has read past this message; p3 has not.
-	_, err := ps.q.UpdateReadMarker(ctx, dbgen.UpdateReadMarkerParams{RequestedID: id, GameID: ps.tg.Game.ID, PlayerID: p2})
+	_, err := ps.q.UpdateReadMarker(
+		ctx,
+		dbgen.UpdateReadMarkerParams{RequestedID: id, GameID: ps.tg.Game.ID, PlayerID: p2},
+	)
 	require.NoError(t, err)
 
 	code, out = ps.edit(0, id, map[string]any{"body": "to " + tokP(p2) + " and " + tokP(p3)})
@@ -495,19 +516,22 @@ func TestChatEdit_LaterPostRefusesTheEdit(t *testing.T) {
 	_, err = ps.q.EditPlayerMessage(context.Background(), dbgen.EditPlayerMessageParams{
 		PostID: id, GameID: ps.tg.Game.ID, AuthorID: ps.pid(0), Body: "too late",
 	})
-	assert.Error(t, err, "zero rows: the statement itself refuses")
+	require.Error(t, err, "zero rows: the statement itself refuses")
 
 	// And end to end: posts and edits fired at once never leave an edit on a
 	// message that already had a successor.
 	var wg sync.WaitGroup
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		wg.Add(2)
 		go func() { defer wg.Done(); ps.say(0, map[string]any{"body": "more"}) }()
 		go func() { defer wg.Done(); ps.edit(0, id, map[string]any{"body": "racing"}) }()
 	}
 	wg.Wait()
 	var body string
-	require.NoError(t, ps.pool.QueryRow(context.Background(), `SELECT body FROM scene_posts WHERE id = $1`, id).Scan(&body))
+	require.NoError(
+		t,
+		ps.pool.QueryRow(context.Background(), `SELECT body FROM scene_posts WHERE id = $1`, id).Scan(&body),
+	)
 	assert.Equal(t, "draft", body, "message %d had a successor before any of these edits began", id)
 }
 
@@ -536,14 +560,14 @@ func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
 	priv, pub, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
 	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
-	cap := &pushCapture{}
+	capture := &pushCapture{}
 	old := sendPushFunc
 	sendPushFunc = func(_ context.Context, endpoint, _, _ string, payload []byte) (bool, error) {
 		var p pushPayload
 		require.NoError(t, json.Unmarshal(payload, &p))
-		cap.mu.Lock()
-		cap.sent = append(cap.sent, sentPush{endpoint, p})
-		cap.mu.Unlock()
+		capture.mu.Lock()
+		capture.sent = append(capture.sent, sentPush{endpoint, p})
+		capture.mu.Unlock()
 		return false, nil
 	}
 	t.Cleanup(func() { sendPushFunc = old; SetVAPIDKeys("", "", "") })
@@ -554,7 +578,7 @@ func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
 		})
 		require.NoError(t, err)
 	}
-	return cap
+	return capture
 }
 
 func (ps *pingScene) tick(t *testing.T) {
@@ -596,11 +620,20 @@ func TestPingTick_SendsOnceAtTheTargetsCadence(t *testing.T) {
 	got := sent.all()
 	require.Len(t, got, 1)
 	assert.Equal(t, "Uneasy — you were mentioned", got[0].payload.Title)
-	assert.Equal(t, fmt.Sprintf("game-%d", ps.tg.Game.ID), got[0].payload.Tag, "same tag as the wait reminder: replaces, never stacks")
+	assert.Equal(
+		t,
+		fmt.Sprintf("game-%d", ps.tg.Game.ID),
+		got[0].payload.Tag,
+		"same tag as the wait reminder: replaces, never stacks",
+	)
 	assert.Equal(t, fmt.Sprintf("/table/%d", ps.tg.Game.ID), got[0].payload.URL)
 	assert.NotContains(t, got[0].payload.Body, "psst", "a push never quotes the message")
-	assert.True(t, strings.HasPrefix(got[0].payload.Body, ps.tg.Players[0].DisplayName+" mentioned you at the table with "),
-		"body %q names the pinging player, not a peer", got[0].payload.Body)
+	assert.True(
+		t,
+		strings.HasPrefix(got[0].payload.Body, ps.tg.Players[0].DisplayName+" mentioned you at the table with "),
+		"body %q names the pinging player, not a peer",
+		got[0].payload.Body,
+	)
 	assert.True(t, ps.announced(t, id, ps.pid(1)))
 
 	ps.tick(t)
@@ -618,7 +651,7 @@ func TestPingTick_SendsOnceAtTheTargetsCadence(t *testing.T) {
 func TestPingTick_OnePushForManyPingsAndNamesAtMostTwo(t *testing.T) {
 	ps := newPingScene(t, 5)
 	sent := ps.pingTick(t, 4)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		// Players 0-3 each ping player 4, twice for player 0.
 		_, out := ps.say(i, map[string]any{"body": tokP(ps.pid(4))})
 		ps.age(t, idOf(out))
@@ -654,16 +687,26 @@ func TestPingTick_IgnoresAMutedWaitAndLeavesTheWaitAlone(t *testing.T) {
 	sent := ps.pingTick(t, 1)
 	ctx := context.Background()
 	// players[1] is now the one the game waits on, and has muted that wait.
-	require.NoError(t, ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}))
+	require.NoError(
+		t,
+		ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}),
+	)
 	require.NoError(t, ps.q.EndScene(ctx, mustActiveSceneID(t, ps)))
 	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID))
-	n, err := ps.q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{Muted: true, PlayerID: ps.pid(1)})
+	n, err := ps.q.SetPendingNotificationMuted(
+		ctx,
+		dbgen.SetPendingNotificationMutedParams{Muted: true, PlayerID: ps.pid(1)},
+	)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), n)
 
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
-	_, err = ps.pool.Exec(ctx, `UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, ps.pid(1))
+	_, err = ps.pool.Exec(
+		ctx,
+		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`,
+		ps.pid(1),
+	)
 	require.NoError(t, err)
 	before, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
 	require.NoError(t, err)
@@ -690,13 +733,20 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 	ps := newPingScene(t, 2)
 	sent := ps.pingTick(t, 1)
 	ctx := context.Background()
-	require.NoError(t, ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}))
+	require.NoError(
+		t,
+		ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}),
+	)
 	require.NoError(t, ps.q.EndScene(ctx, mustActiveSceneID(t, ps)))
 	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID))
 
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
-	_, err := ps.pool.Exec(ctx, `UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, ps.pid(1))
+	_, err := ps.pool.Exec(
+		ctx,
+		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`,
+		ps.pid(1),
+	)
 	require.NoError(t, err)
 	before, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
 	require.NoError(t, err)
@@ -706,7 +756,11 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 	require.Len(t, got, 1, "one push, not a wait and a ping")
 	assert.Equal(t, pushTitle, got[0].payload.Title, "the wait's title")
 	name := ps.tg.Players[0].DisplayName
-	assert.Equal(t, "The game is waiting on you at the table with "+name+" · "+name+" mentioned you", got[0].payload.Body)
+	assert.Equal(
+		t,
+		"The game is waiting on you at the table with "+name+" · "+name+" mentioned you",
+		got[0].payload.Body,
+	)
 	assert.True(t, ps.announced(t, idOf(out), ps.pid(1)))
 	after, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
 	require.NoError(t, err)
@@ -717,7 +771,10 @@ func TestPingTick_NullCadenceSendsNothingAndLosesNothing(t *testing.T) {
 	ps := newPingScene(t, 2)
 	sent := ps.pingTick(t, 1)
 	ctx := context.Background()
-	_, err := ps.q.UpdateAccountNotifyCadence(ctx, dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: nil})
+	_, err := ps.q.UpdateAccountNotifyCadence(
+		ctx,
+		dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: nil},
+	)
 	require.NoError(t, err)
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
@@ -726,7 +783,10 @@ func TestPingTick_NullCadenceSendsNothingAndLosesNothing(t *testing.T) {
 	assert.False(t, ps.announced(t, idOf(out), ps.pid(1)))
 
 	three := int16(3)
-	_, err = ps.q.UpdateAccountNotifyCadence(ctx, dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: &three})
+	_, err = ps.q.UpdateAccountNotifyCadence(
+		ctx,
+		dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: &three},
+	)
 	require.NoError(t, err)
 	ps.tick(t)
 	assert.Len(t, sent.all(), 1, "switching reminders back on delivers what was pending")
@@ -737,7 +797,10 @@ func TestPingTick_EndedGameSendsNothing(t *testing.T) {
 	sent := ps.pingTick(t, 1)
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
-	require.NoError(t, ps.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{ID: ps.tg.Game.ID, Phase: "ended"}))
+	require.NoError(
+		t,
+		ps.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{ID: ps.tg.Game.ID, Phase: "ended"}),
+	)
 	ps.tick(t)
 	assert.Empty(t, sent.all())
 }
@@ -748,9 +811,8 @@ func TestPingTick_TwoTicksAtOnceSendOnce(t *testing.T) {
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
 	var wg sync.WaitGroup
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); ps.tick(t) }()
+	for range 4 {
+		wg.Go(func() { ps.tick(t) })
 	}
 	wg.Wait()
 	assert.Len(t, sent.all(), 1, "a mention is claimed by exactly one tick")
@@ -788,7 +850,12 @@ func TestRewindReadMarker(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, "%v", out)
 	assert.Equal(t, float64(posts[2].ID-1), out["last_read_post_id"])
 	assert.Equal(t, posts[2].ID-1, marker())
-	assert.Equal(t, int64(4), unread(), "posts 2..5 count as unread again: the server rule holds with a marker that moved back")
+	assert.Equal(
+		t,
+		int64(4),
+		unread(),
+		"posts 2..5 count as unread again: the server rule holds with a marker that moved back",
+	)
 
 	// The monotonic route still refuses to go back.
 	code, out = h.do("PUT", 1, h.tablePath("/read-marker"), map[string]any{"last_read_post_id": posts[0].ID})

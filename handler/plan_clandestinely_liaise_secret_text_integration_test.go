@@ -94,7 +94,13 @@ func TestLiaise_KeepSecret_StoresEachPlayersOwnText(t *testing.T) {
 		assert.Equal(t, clHeader(h, c.idx)+" — "+c.want, secrets[0].Text,
 			"player %d: the secret is what they wrote, under a header naming who they met", c.idx)
 		assert.Equal(t, h.tg.Players[c.idx].ID, secrets[0].AuthorID, "player %d: authored by their own seat", c.idx)
-		assert.NotContains(t, secrets[0].Text, *m.plan.PreparationNotes, "player %d: the public prep note is not the secret", c.idx)
+		assert.NotContains(
+			t,
+			secrets[0].Text,
+			*m.plan.PreparationNotes,
+			"player %d: the public prep note is not the secret",
+			c.idx,
+		)
 	}
 }
 

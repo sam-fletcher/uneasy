@@ -194,7 +194,7 @@ func (h *planLifecycle) post(playerIdx int, path string, body any) (int, map[str
 		require.NoError(h.t, err)
 		rdr = bytes.NewReader(buf)
 	}
-	req := httptest.NewRequest("POST", path, rdr)
+	req := httptest.NewRequest(http.MethodPost, path, rdr)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -212,7 +212,7 @@ func (h *planLifecycle) post(playerIdx int, path string, body any) (int, map[str
 // decoded JSON body.
 func (h *planLifecycle) get(playerIdx int, path string) (int, map[string]any) {
 	h.t.Helper()
-	req := httptest.NewRequest("GET", path, nil)
+	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	rec := httptest.NewRecorder()
 	h.router.ServeHTTP(rec, req)
@@ -312,7 +312,7 @@ func (h *planLifecycle) castPreRoll(planID int64) *dbgen.DiceRoll {
 	require.NoError(h.t, err)
 	var route string
 	var body map[string]any
-	switch plan.PlanType { //nolint:exhaustive // only the pre-roll plans park without a roll here
+	switch plan.PlanType {
 	case model.PlanSpreadPropaganda:
 		route = "sp-cast-roll"
 		body = map[string]any{"narration": "A message for the whole realm, carried on every tongue."}

@@ -103,11 +103,20 @@ func TestProposeDuel_TwoStakeCommitsAtOnce_ReachBouts(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res[1].code, "round %d, target: %v", round, res[1].body)
 
 		state := game.LoadDuelData(planOf(t, h, planID).ResolutionData)
-		assert.Equalf(t, game.DuelPhaseBouts, state.Phase, "round %d: both sides committed, so the duel is in its bouts", round)
+		assert.Equalf(
+			t,
+			game.DuelPhaseBouts,
+			state.Phase,
+			"round %d: both sides committed, so the duel is in its bouts",
+			round,
+		)
 		assert.EqualValuesf(t, 1, state.PreparerStakeCount, "round %d", round)
 		assert.EqualValuesf(t, 1, state.TargetStakeCount, "round %d", round)
 		for _, idx := range []int{prepIdx, targIdx} {
-			stakes, err := h.q.ListDuelStakesByPlanPlayer(context.Background(), dbgenStakeParams(planID, h.tg.Players[idx].ID))
+			stakes, err := h.q.ListDuelStakesByPlanPlayer(
+				context.Background(),
+				dbgenStakeParams(planID, h.tg.Players[idx].ID),
+			)
 			require.NoError(t, err)
 			assert.Lenf(t, stakes, 1, "round %d: seat %d staked once", round, idx)
 		}
@@ -133,7 +142,10 @@ func TestProposeDuel_SameSeatCommitsTwiceAtOnce_StakesOnce(t *testing.T) {
 		res := fireTogether(stakesCall(h, prepIdx, planID, a1), stakesCall(h, prepIdx, planID, a2))
 		assert.ElementsMatchf(t, []int{http.StatusOK, http.StatusConflict}, []int{res[0].code, res[1].code},
 			"round %d: one commit lands, the other is refused (%v, %v)", round, res[0].body, res[1].body)
-		stakes, err := h.q.ListDuelStakesByPlanPlayer(context.Background(), dbgenStakeParams(planID, h.tg.Players[prepIdx].ID))
+		stakes, err := h.q.ListDuelStakesByPlanPlayer(
+			context.Background(),
+			dbgenStakeParams(planID, h.tg.Players[prepIdx].ID),
+		)
 		require.NoError(t, err)
 		assert.Lenf(t, stakes, 1, "round %d: one stake, not two", round)
 		assert.Equalf(t, game.DuelPhaseSetup, game.LoadDuelData(planOf(t, h, planID).ResolutionData).Phase,

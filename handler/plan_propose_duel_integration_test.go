@@ -278,7 +278,7 @@ func duelStateAs(t *testing.T, h *planLifecycle, idx int, planID int64) (raw str
 	r.Use(appMiddleware.EnsureSession(h.q))
 	r.Get("/api/plans/{planId}/duel-state", GetDuelState(h.store))
 
-	req := httptest.NewRequest("GET", duelRoute(planID, "duel-state"), nil)
+	req := httptest.NewRequest(http.MethodGet, duelRoute(planID, "duel-state"), nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[idx]})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -307,7 +307,7 @@ func planStatusOf(t *testing.T, h *planLifecycle, planID int64) (model.PlanStatu
 // plan's final dice roll.
 func runDuelBouts(t *testing.T, h *planLifecycle, planID int64, prepIdx, targIdx int) {
 	t.Helper()
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		if _, err := h.q.GetDiceRollByPlanID(context.Background(), &planID); err == nil {
 			return
 		}

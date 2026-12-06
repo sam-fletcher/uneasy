@@ -46,7 +46,12 @@ func TestShakeUpRounds_TwoRoundSpendEndToEnd(t *testing.T) {
 	assert.EqualValues(t, 2, asInt64(t, open["round"]))
 	assert.Equal(t, true, open["round_open"])
 	assert.EqualValues(t, 0, asInt64(t, open["extra"]))
-	assert.EqualValues(t, 5, asInt64(t, open["cant_afford"]), "the spender holds 4: 5 is the first extra they can't pay")
+	assert.EqualValues(
+		t,
+		5,
+		asInt64(t, open["cant_afford"]),
+		"the spender holds 4: 5 is the first extra they can't pay",
+	)
 	assert.ElementsMatch(t, []int64{g.id(g.a), g.id(g.b)}, pendingReactorIDs(t, open), "everyone is asked again")
 	rounds := open["rounds"].([]any)
 	require.Len(t, rounds, 1)
@@ -358,7 +363,7 @@ func TestShakeUpRounds_TokensCannotGoNegative(t *testing.T) {
 	before := g.tokens(t, g.a)
 	_, err := g.h.q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{ID: g.id(g.a), ShakeUpTokens: before + 1})
 	require.Error(t, err, "a burn bigger than the pool matches no row")
-	assert.EqualValues(t, before, g.tokens(t, g.a), "the pool is untouched")
+	assert.Equal(t, before, g.tokens(t, g.a), "the pool is untouched")
 	_, err = g.h.q.SubShakeUpTokens(ctx, dbgen.SubShakeUpTokensParams{ID: g.id(g.a), ShakeUpTokens: before})
 	require.NoError(t, err, "burning exactly the pool is fine")
 	assert.EqualValues(t, 0, g.tokens(t, g.a))

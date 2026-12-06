@@ -236,7 +236,12 @@ func TestPlanLifecycle_MakeDemands_ControlLeverage_WinnerLeveragesNone(t *testin
 func TestPlanLifecycle_MakeDemands_Retarget_KeepHoldsThenReleasesTheRoll(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	plan, roll, _, winnerIdx, _ := setupDemandPreRollWindowOn(t, h, game.DemandOptionKeepOrChangeTarget, model.PlanSpreadRumors)
+	plan, roll, _, winnerIdx, _ := setupDemandPreRollWindowOn(
+		t,
+		h,
+		game.DemandOptionKeepOrChangeTarget,
+		model.PlanSpreadRumors,
+	)
 	winnerID := h.tg.Players[winnerIdx].ID
 
 	// Seeded unready despite having no dice of their own — the gate holds.
@@ -446,7 +451,10 @@ func TestPlanLifecycle_MakeDemands_HeldWinnerCannotReadyBeforeDeciding(t *testin
 			assets, err := h.q.ListAssetsByOwner(ctx, winnerID)
 			require.NoError(t, err)
 			for _, a := range assets {
-				require.NoError(t, h.q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{ID: a.ID, IsLeveraged: false}))
+				require.NoError(
+					t,
+					h.q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{ID: a.ID, IsLeveraged: false}),
+				)
 			}
 
 			// Before the decision: refused, still unready, roll still open.

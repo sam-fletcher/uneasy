@@ -44,7 +44,10 @@ func narrationPosts(t *testing.T, h *planLifecycle, text string) int {
 
 // demandParkedAtNarration prepares a demand against someone else's plan, brings the table to its
 // row and starts it. The demand parks with no roll, waiting on its narration.
-func demandParkedAtNarration(t *testing.T, h *planLifecycle) (target, demand dbgen.Plan, demanderIdx, targetPrepIdx, thirdIdx int) {
+func demandParkedAtNarration(
+	t *testing.T,
+	h *planLifecycle,
+) (target, demand dbgen.Plan, demanderIdx, targetPrepIdx, thirdIdx int) {
 	t.Helper()
 	target, demand, demanderIdx, targetPrepIdx, thirdIdx = mdPrepared(t, h)
 	h.jumpToRow(*demand.RowNumber)
@@ -125,17 +128,15 @@ func TestMakeDemandsNarration_ConcurrentTapsPostOnce(t *testing.T) {
 	codes := make([]int, taps)
 	var wg sync.WaitGroup
 	for i := range taps {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			buf, _ := json.Marshal(map[string]any{"narration": demandNarrationText})
-			req := httptest.NewRequest("POST", demandNarratePath(demand.ID), bytes.NewReader(buf))
+			req := httptest.NewRequest(http.MethodPost, demandNarratePath(demand.ID), bytes.NewReader(buf))
 			req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[demanderIdx]})
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			h.router.ServeHTTP(rec, req)
 			codes[i] = rec.Code
-		}()
+		})
 	}
 	wg.Wait()
 
@@ -203,7 +204,9 @@ func TestMakeDemandsNarration_ADemandAlreadyPastItIsNeverPulledBack(t *testing.T
 		}},
 		{"mid-draft with no roll on the table", func(t *testing.T, h *planLifecycle, demand dbgen.Plan) {
 			rd := loadResolutionData(demand.ResolutionData)
-			rd.EnsureMakeDemands().DraftChoices = []game.DraftChoice{{Option: game.DemandOptionKeepAssets, PlayerID: demand.PreparerID}}
+			rd.EnsureMakeDemands().DraftChoices = []game.DraftChoice{
+				{Option: game.DemandOptionKeepAssets, PlayerID: demand.PreparerID},
+			}
 			require.NoError(t, saveResolutionData(ctx, h.q, demand.ID, rd))
 		}},
 		{"a counter-demand placed", func(t *testing.T, h *planLifecycle, demand dbgen.Plan) {
@@ -226,7 +229,11 @@ func TestMakeDemandsNarration_ADemandAlreadyPastItIsNeverPulledBack(t *testing.T
 
 			rd := loadResolutionData(demand.ResolutionData)
 			assert.False(t, mdNarrationOpen(ctx, h.q, &demand, &rd), "past the narration")
-			code, body := h.post(demanderIdx, demandNarratePath(demand.ID), map[string]any{"narration": demandNarrationText})
+			code, body := h.post(
+				demanderIdx,
+				demandNarratePath(demand.ID),
+				map[string]any{"narration": demandNarrationText},
+			)
 			assert.Equalf(t, http.StatusConflict, code, "a narration now is refused: %v", body)
 			assert.Zero(t, narrationPosts(t, h, demandNarrationText))
 			if rs, owed := (mdHandler{}).ResolvingWaitees(ctx, h.q, &demand); owed {

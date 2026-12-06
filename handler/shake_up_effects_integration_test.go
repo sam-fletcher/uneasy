@@ -519,7 +519,12 @@ func TestShakeUpBumpRank_SkipsDummy(t *testing.T) {
 	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
 
 	assert.EqualValues(t, 1, rankOf(t, q, gameID, model.CategoryEsteem, p0), "bumper climbs past the dummy to rank 1")
-	assert.EqualValues(t, 3, rankOf(t, q, gameID, model.CategoryEsteem, p1), "overtaken real player drops to the bumper's old slot")
+	assert.EqualValues(
+		t,
+		3,
+		rankOf(t, q, gameID, model.CategoryEsteem, p1),
+		"overtaken real player drops to the bumper's old slot",
+	)
 
 	// The dummy slot is untouched (still nil at rank 2).
 	rankings, err := q.ListRankingsByGame(ctx, gameID)
@@ -562,7 +567,12 @@ func TestShakeUpBumpRank_DummyAboveIsNoOp(t *testing.T) {
 	spend := &dbgen.ShakeUpSpend{OptionKey: gamepkg.ShakeUpOptBumpEsteem, PlayerID: p0}
 	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
 
-	assert.EqualValues(t, 2, rankOf(t, q, gameID, model.CategoryEsteem, p0), "top real player must not climb into the dummy slot")
+	assert.EqualValues(
+		t,
+		2,
+		rankOf(t, q, gameID, model.CategoryEsteem, p0),
+		"top real player must not climb into the dummy slot",
+	)
 	rankings, err := q.ListRankingsByGame(ctx, gameID)
 	require.NoError(t, err)
 	for _, rk := range rankings {

@@ -237,7 +237,13 @@ func TestSpreadPropaganda_Mar_GivePeer_Repeatable(t *testing.T) {
 		"peer_asset_id": giftC,
 		"to_player_id":  h.tg.Players[recipientIdx].ID,
 	})
-	assert.Equalf(t, http.StatusConflict, code, "a third give-peer beyond the picked count should be rejected: %v", body)
+	assert.Equalf(
+		t,
+		http.StatusConflict,
+		code,
+		"a third give-peer beyond the picked count should be rejected: %v",
+		body,
+	)
 
 	h.requireEnded(plan.ID)
 
@@ -652,7 +658,11 @@ func TestSpreadPropaganda_PreRoll_ParksWithNoRollUntilTheMessageIsSummarised(t *
 	require.Error(t, err)
 	h.assertWaitees("the preparer owes the narration", model.RowStatePlanResolving, h.tg.Players[prepIdx].ID)
 
-	code, body := h.post(prepIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "make", "choices": []string{"create_artifact"}})
+	code, body := h.post(
+		prepIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "make", "choices": []string{"create_artifact"}},
+	)
 	assert.Equalf(t, http.StatusConflict, code, "make-choice before the roll must be refused: %v", body)
 	code, _ = h.post(otherIdx, srPath(plan.ID, "sp-cast-roll"), map[string]any{"narration": "x"})
 	assert.Equal(t, http.StatusForbidden, code, "only the preparer casts")
@@ -661,12 +671,26 @@ func TestSpreadPropaganda_PreRoll_ParksWithNoRollUntilTheMessageIsSummarised(t *
 	_, err = h.q.GetDiceRollByPlanID(ctx, &plan.ID)
 	require.Error(t, err, "a refused cast opens nothing")
 
-	code, body = h.post(prepIdx, srPath(plan.ID, "sp-cast-roll"), map[string]any{"narration": "Bread is a right, not a gift."})
+	code, body = h.post(
+		prepIdx,
+		srPath(plan.ID, "sp-cast-roll"),
+		map[string]any{"narration": "Bread is a right, not a gift."},
+	)
 	require.Equalf(t, http.StatusOK, code, "sp-cast-roll: %v", body)
 	roll, err := h.q.GetDiceRollByPlanID(ctx, &plan.ID)
 	require.NoError(t, err)
-	code, body = h.post(prepIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "make", "choices": []string{"create_artifact"}})
-	assert.Equalf(t, http.StatusConflict, code, "make-choice while the dice are still rolling must be refused: %v", body)
+	code, body = h.post(
+		prepIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "make", "choices": []string{"create_artifact"}},
+	)
+	assert.Equalf(
+		t,
+		http.StatusConflict,
+		code,
+		"make-choice while the dice are still rolling must be refused: %v",
+		body,
+	)
 	code, _ = h.post(prepIdx, srPath(plan.ID, "sp-cast-roll"), map[string]any{"narration": "again"})
 	assert.Equal(t, http.StatusConflict, code, "the dice are cast once")
 
@@ -889,7 +913,9 @@ func TestSpreadPropaganda_Make_NarratesTheChangesWithTheArtifact(t *testing.T) {
 	// step is not done without them.
 	code, body := create(map[string]any{"name": "The Bread Riots", "marginalia": []string{"Born in a queue"}})
 	assert.Equalf(t, http.StatusBadRequest, code, "narration is required: %v", body)
-	code, _ = create(map[string]any{"narration": "  ", "name": "The Bread Riots", "marginalia": []string{"Born in a queue"}})
+	code, _ = create(
+		map[string]any{"narration": "  ", "name": "The Bread Riots", "marginalia": []string{"Born in a queue"}},
+	)
 	assert.Equal(t, http.StatusBadRequest, code)
 	assert.False(t, anyContains(h.playerPosts(), "The changes society undergoes"), "a refused step posts nothing")
 

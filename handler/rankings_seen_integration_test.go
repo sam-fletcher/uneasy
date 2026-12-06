@@ -61,11 +61,15 @@ func (h *lawsRumorsHarness) stateRankingsMarker(idx int) *int16 {
 
 func (h *lawsRumorsHarness) moveTo(phase model.GamePhase, row int16) {
 	h.t.Helper()
-	require.NoError(h.t, h.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{ID: h.tg.Game.ID, Phase: phase}))
-	require.NoError(h.t, h.q.SetCurrentRow(context.Background(), dbgen.SetCurrentRowParams{ID: h.tg.Game.ID, CurrentRow: row}))
+	require.NoError(
+		h.t,
+		h.q.SetGamePhase(context.Background(), dbgen.SetGamePhaseParams{ID: h.tg.Game.ID, Phase: phase}),
+	)
+	require.NoError(
+		h.t,
+		h.q.SetCurrentRow(context.Background(), dbgen.SetCurrentRowParams{ID: h.tg.Game.ID, CurrentRow: row}),
+	)
 }
-
-func i16(n int16) *int16 { return &n }
 
 func TestRankingsSeen_AnUnmarkedSeatReadsNullEverywhere(t *testing.T) {
 	h := newLawsRumorsHarness(t)
@@ -80,19 +84,19 @@ func TestMarkRankingsSeen_MonotonicClampedAndReturnsTheStoredValue(t *testing.T)
 
 	code, stored := h.markRankings(1, 0)
 	require.Equal(t, http.StatusOK, code)
-	require.Equal(t, i16(0), stored, "0 is the Prologue's update, a value and not 'none'")
-	require.Equal(t, i16(0), h.rankingsMarker(1))
+	require.Equal(t, new(int16(0)), stored, "0 is the Prologue's update, a value and not 'none'")
+	require.Equal(t, new(int16(0)), h.rankingsMarker(1))
 
 	_, stored = h.markRankings(1, 4)
-	require.Equal(t, i16(4), stored)
+	require.Equal(t, new(int16(4)), stored)
 
 	_, stored = h.markRankings(1, 0)
-	require.Equal(t, i16(4), stored, "a late or replayed request never moves it back")
+	require.Equal(t, new(int16(4)), stored, "a late or replayed request never moves it back")
 
 	_, stored = h.markRankings(1, 12)
-	require.Equal(t, i16(8), stored, "clamped to the game's latest update: 12 hasn't run")
-	require.Equal(t, i16(8), h.rankingsMarker(1))
-	require.Equal(t, i16(8), h.stateRankingsMarker(1), "GET /state carries the same marker")
+	require.Equal(t, new(int16(8)), stored, "clamped to the game's latest update: 12 hasn't run")
+	require.Equal(t, new(int16(8)), h.rankingsMarker(1))
+	require.Equal(t, new(int16(8)), h.stateRankingsMarker(1), "GET /state carries the same marker")
 
 	code, _ = h.do(http.MethodPut, 1, h.table("/seen/rankings"), map[string]any{"seen_update": -1})
 	require.Equal(t, http.StatusBadRequest, code)
@@ -105,7 +109,7 @@ func TestMarkRankingsSeen_TwoDevicesAtOnceEndAtTheHigher(t *testing.T) {
 		h.moveTo(model.PhaseMainEvent, 12)
 		h.markRankings(1, order[0])
 		h.markRankings(1, order[1])
-		require.Equal(t, i16(8), h.rankingsMarker(1), "order %v", order)
+		require.Equal(t, new(int16(8)), h.rankingsMarker(1), "order %v", order)
 	}
 }
 
@@ -114,15 +118,15 @@ func TestMarkRankingsSeen_OnePlayersMarkerNeverMovesAnothers(t *testing.T) {
 	h.moveTo(model.PhaseMainEvent, 9)
 
 	h.markRankings(1, 8)
-	require.Equal(t, i16(8), h.rankingsMarker(1))
+	require.Equal(t, new(int16(8)), h.rankingsMarker(1))
 	require.Nil(t, h.rankingsMarker(0), "the player whose turn it is has their own marker")
 	require.Nil(t, h.rankingsMarker(2))
 	require.Nil(t, h.stateRankingsMarker(0))
 
 	// Seat 0 marking an older update leaves seat 1's alone, and vice versa.
 	h.markRankings(0, 4)
-	require.Equal(t, i16(4), h.rankingsMarker(0))
-	require.Equal(t, i16(8), h.rankingsMarker(1))
+	require.Equal(t, new(int16(4)), h.rankingsMarker(0))
+	require.Equal(t, new(int16(8)), h.rankingsMarker(1))
 	require.Nil(t, h.rankingsMarker(2))
 
 	// The marker is the viewer's own: it is selected by the viewer's player id and
@@ -168,7 +172,7 @@ func TestMarkRankingsSeen_TheServerReadsTheDerivationsBoundaries(t *testing.T) {
 		h := newLawsRumorsHarness(t)
 		h.moveTo(c.phase, c.row)
 		_, stored := h.markRankings(1, 12)
-		require.Equal(t, i16(c.want), stored, "%s row %d", c.phase, c.row)
+		require.Equal(t, new(c.want), stored, "%s row %d", c.phase, c.row)
 	}
 }
 
@@ -225,7 +229,7 @@ func TestMigration064_BackfillsToEachGamesLatestUpdate(t *testing.T) {
 		require.NoError(t, err)
 		var want *int16
 		if u, ok := latestRankingUpdate(game); ok {
-			want = i16(u)
+			want = new(u)
 		}
 		for _, p := range tg.Players {
 			seats = append(seats, seat{p.ID, want, fmt.Sprintf("%s row %d", c.phase, c.row)})

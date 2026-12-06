@@ -35,9 +35,7 @@ import (
 //
 // monarchAssetID is returned alongside the owner because it is the asset the
 // crown UI (Phase D) and take-vs-tear semantics (ADR-007 §6) key off; Propose
-// Decree only needs the owner, hence the unparam suppression.
-//
-//nolint:unparam // monarchAssetID is part of the role contract (Phase D / §6)
+// Decree only needs the owner; the asset id is part of the role contract.
 func currentMonarch(
 	ctx context.Context,
 	q *dbgen.Queries,

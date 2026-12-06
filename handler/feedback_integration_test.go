@@ -136,7 +136,7 @@ func TestCreateFeedback_RateLimitedAfterFive(t *testing.T) {
 	// Seed 5 prior submissions directly, bypassing the rate-limit check
 	// itself, so the 6th request through the real handler is the one under
 	// test.
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, err := h.q.InsertFeedbackSubmission(context.Background(), dbgen.InsertFeedbackSubmissionParams{
 			Kind: model.FeedbackKindFeedback, AccountID: &acctID, Body: "prior feedback",
 		})
@@ -152,7 +152,7 @@ func TestCreateFeedback_AllowsUpToFive(t *testing.T) {
 	h := newFeedbackHarness(t)
 	acctID := h.tg.Players[0].AccountID
 
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		_, err := h.q.InsertFeedbackSubmission(context.Background(), dbgen.InsertFeedbackSubmissionParams{
 			Kind: model.FeedbackKindFeedback, AccountID: &acctID, Body: "prior feedback",
 		})

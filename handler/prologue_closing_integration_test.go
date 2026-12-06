@@ -91,7 +91,7 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 
 		raw, err := json.Marshal(map[string]any{"track": "esteem", "done": true})
 		require.NoError(t, err)
-		req := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 		req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 		rec := httptest.NewRecorder()
 		serveGuarded(t, router, rec, req)
@@ -106,7 +106,12 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
 	require.NoError(t, err)
 	require.NotNil(t, fresh.PrologueRankingStep)
-	require.Equal(t, gamepkg.PrologueStepDeclareEsteem, *fresh.PrologueRankingStep, "track resolves only once every player is done")
+	require.Equal(
+		t,
+		gamepkg.PrologueStepDeclareEsteem,
+		*fresh.PrologueRankingStep,
+		"track resolves only once every player is done",
+	)
 
 	// The last player's done flag resolves the track. With zero set-asides
 	// this used to leave prologue_ranking_step NULL (the stall) instead of
@@ -116,7 +121,11 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 
 	fresh, err = q.GetGameByID(ctx, tg.Game.ID)
 	require.NoError(t, err)
-	require.NotNilf(t, fresh.PrologueRankingStep, "esteem resolved with zero set-asides must not strand the game at a NULL step")
+	require.NotNilf(
+		t,
+		fresh.PrologueRankingStep,
+		"esteem resolved with zero set-asides must not strand the game at a NULL step",
+	)
 	require.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
 	require.Equal(t, model.PhasePrologue, fresh.Phase, "closing is a gated step, not an instant advance to main_event")
 }
@@ -331,15 +340,27 @@ func postJSON(
 	t *testing.T, q *dbgen.Queries, router http.Handler, path string, actor dbgen.Player, body any,
 ) *httptest.ResponseRecorder {
 	t.Helper()
-	ctx := context.Background()
-	tok, err := db.NewCookieToken()
-	require.NoError(t, err)
-	_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{Token: tok, AccountID: actor.AccountID})
-	require.NoError(t, err)
-
+	tok := sessionCookie(t, q, actor)
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
-	req := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+	return sendJSON(t, router, path, tok, raw)
+}
+
+// sessionCookie creates a fresh session for actor and returns its token. It
+// asserts, so call it on the test goroutine.
+func sessionCookie(t *testing.T, q *dbgen.Queries, actor dbgen.Player) string {
+	t.Helper()
+	tok, err := db.NewCookieToken()
+	require.NoError(t, err)
+	_, err = q.CreateSession(context.Background(), dbgen.CreateSessionParams{Token: tok, AccountID: actor.AccountID})
+	require.NoError(t, err)
+	return tok
+}
+
+// sendJSON POSTs raw as the player holding session token tok. It asserts
+// nothing itself, so a goroutine may call it.
+func sendJSON(t boardT, router http.Handler, path, tok string, raw []byte) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, router, rec, req)
@@ -767,14 +788,17 @@ func TestClosingReady_ConcurrentLastReady_Idempotent(t *testing.T) {
 	}
 
 	last := players[3]
+	// Session and body are set up on the test goroutine: require must not run in the goroutines.
+	lastTok := sessionCookie(t, q, last)
+	raw, err := json.Marshal(map[string]any{"ready": true})
+	require.NoError(t, err)
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
 	for i := range 2 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			rec := postJSON(t, q, router, closingReadyPath(game.ID), last, map[string]any{"ready": true})
-			codes[i] = rec.Code
+			codes[i] = sendJSON(t, router, closingReadyPath(game.ID), lastTok, raw).Code
 		}(i)
 	}
 	wg.Wait()

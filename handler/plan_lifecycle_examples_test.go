@@ -74,15 +74,27 @@ func TestPlanLifecycle_SpreadPropaganda_Make(t *testing.T) {
 
 	// A non-preparer cannot author the artifact.
 	otherIdx := (preparerIdx + 1) % 3
-	code, body = h.post(otherIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "Hijack", "marginalia": []string{"a trait"}})
+	code, body = h.post(
+		otherIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "Hijack", "marginalia": []string{"a trait"}},
+	)
 	require.Equalf(t, http.StatusForbidden, code, "only the preparer may author: %v", body)
 
 	// The make path requires a name.
-	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "", "marginalia": []string{"a trait"}})
+	code, body = h.post(
+		preparerIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "", "marginalia": []string{"a trait"}},
+	)
 	require.Equalf(t, http.StatusBadRequest, code, "authoring needs a name: %v", body)
 
 	// The make path requires exactly one marginalia.
-	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "The New Orthodoxy", "marginalia": []string{}})
+	code, body = h.post(
+		preparerIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "The New Orthodoxy", "marginalia": []string{}},
+	)
 	require.Equalf(t, http.StatusBadRequest, code, "authoring needs one marginalia: %v", body)
 	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.",
 		"name": "The New Orthodoxy", "marginalia": []string{"first", "second"},
@@ -102,7 +114,7 @@ func TestPlanLifecycle_SpreadPropaganda_Make(t *testing.T) {
 	require.NotNil(t, rd.SpreadPropaganda.ArtifactID, "create-artifact records the asset id")
 	artifact, err := h.q.GetAssetByID(ctx, *rd.SpreadPropaganda.ArtifactID)
 	require.NoError(t, err)
-	assert.Equal(t, model.AssetArtifact, model.AssetType(artifact.AssetType))
+	assert.Equal(t, model.AssetArtifact, artifact.AssetType)
 	assert.Equal(t, plan.PreparerID, artifact.OwnerID)
 	assert.Equal(t, "The New Orthodoxy", artifact.Name, "artifact is created already named")
 	assert.Equal(t, artifactsBefore+1, countArtifacts(t, h, ctx),
@@ -191,7 +203,7 @@ func countArtifacts(t *testing.T, h *planLifecycle, ctx context.Context) int {
 	require.NoError(t, err)
 	n := 0
 	for _, a := range assets {
-		if model.AssetType(a.AssetType) == model.AssetArtifact {
+		if a.AssetType == model.AssetArtifact {
 			n++
 		}
 	}

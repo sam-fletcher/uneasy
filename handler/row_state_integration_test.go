@@ -5,7 +5,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"sort"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -290,7 +290,13 @@ func createResolvedPlanOnRow(
 // startFollowScene creates the follow-scene attached to a resolved plan
 // (resolved_plan_id set), mirroring what CreateScene writes after a
 // resolution. Returns the scene so tests can end it.
-func startFollowScene(t *testing.T, q *dbgen.Queries, game *dbgen.Game, focus *dbgen.Player, resolvedPlanID int64) dbgen.Scene {
+func startFollowScene(
+	t *testing.T,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	focus *dbgen.Player,
+	resolvedPlanID int64,
+) dbgen.Scene {
 	t.Helper()
 	custom := "Follow-scene location"
 	scene, err := q.CreateScene(context.Background(), dbgen.CreateSceneParams{
@@ -822,9 +828,9 @@ func TestComputeRowState_AwaitChronicleChoices(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(9)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 	got, err := ComputeRowState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
@@ -1068,9 +1074,9 @@ func TestComputeRowState_AwaitDemandDraftPick(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(10)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 
 	// 0 picks: blocks on first picker (P0, rank 1).
@@ -1135,9 +1141,9 @@ func TestComputeRowState_AwaitDemandCounter_OnlyAfterMar(t *testing.T) {
 	})
 	require.NoError(t, err)
 	res := int16(10)
-	make := makeOutcome
+	makeOut := makeOutcome
 	require.NoError(t, q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &res, Outcome: &make,
+		ID: roll.ID, Result: &res, Outcome: &makeOut,
 	}))
 
 	state, err := ComputeRowState(ctx, q, tg.Game.ID)
@@ -1466,7 +1472,7 @@ func TestGetPlayersByGame_SeatOrder(t *testing.T) {
 	require.NoError(t, err)
 
 	want := []int64{tg.Players[0].ID, tg.Players[1].ID, tg.Players[2].ID}
-	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
+	slices.Sort(want)
 	for range 5 {
 		got, err := q.GetPlayersByGame(ctx, tg.Game.ID)
 		require.NoError(t, err)

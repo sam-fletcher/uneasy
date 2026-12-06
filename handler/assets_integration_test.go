@@ -1195,7 +1195,10 @@ func TestAssets_SecondLiveMainCharacterIsRejected(t *testing.T) {
 	// Taking a main character clears its flag, so the taker keeps exactly one.
 	taker := tg.Players[1]
 	require.NoError(t, q.TransferAsset(ctx, dbgen.TransferAssetParams{ID: replacement.ID, OwnerID: taker.ID}))
-	takerMC, err := q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{GameID: tg.Game.ID, OwnerID: taker.ID})
+	takerMC, err := q.GetMainCharacterByOwner(
+		ctx,
+		dbgen.GetMainCharacterByOwnerParams{GameID: tg.Game.ID, OwnerID: taker.ID},
+	)
 	require.NoError(t, err)
 	assert.NotEqual(t, replacement.ID, takerMC.ID)
 }

@@ -35,7 +35,14 @@ func markers(t *testing.T, q *dbgen.Queries, player dbgen.Player) (laws, rumors 
 
 // wantOnlyWriterCaughtUp asserts the entry's rev is the writer's marker and that
 // every other seat still has it unseen (marker 0: they have seen nothing).
-func wantOnlyWriterCaughtUp(t *testing.T, q *dbgen.Queries, players []dbgen.Player, writer int, rev int64, rumors bool) {
+func wantOnlyWriterCaughtUp(
+	t *testing.T,
+	q *dbgen.Queries,
+	players []dbgen.Player,
+	writer int,
+	rev int64,
+	rumors bool,
+) {
 	t.Helper()
 	for i, p := range players {
 		l, r := markers(t, q, p)
@@ -214,10 +221,26 @@ func TestWritePath_InsideATransaction(t *testing.T) {
 
 	t.Run("the Prologue's law and rumor commit and catch up their writer", func(t *testing.T) {
 		require.NoError(t, store.InTx(ctx, func(tx *dbgen.Queries) error {
-			if err := addLawOrRumor(ctx, tx, hub.NewManager(), tg.Game.ID, tg.Players[0].ID, "Write a law", "No dogs."); err != nil {
+			if err := addLawOrRumor(
+				ctx,
+				tx,
+				hub.NewManager(),
+				tg.Game.ID,
+				tg.Players[0].ID,
+				"Write a law",
+				"No dogs.",
+			); err != nil {
 				return err
 			}
-			return addLawOrRumor(ctx, tx, hub.NewManager(), tg.Game.ID, tg.Players[0].ID, "Spread a rumor", "Dogs talk.")
+			return addLawOrRumor(
+				ctx,
+				tx,
+				hub.NewManager(),
+				tg.Game.ID,
+				tg.Players[0].ID,
+				"Spread a rumor",
+				"Dogs talk.",
+			)
 		}))
 		laws, err := q.ListLaws(ctx, tg.Game.ID)
 		require.NoError(t, err)

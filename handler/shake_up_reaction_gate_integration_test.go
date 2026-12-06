@@ -129,7 +129,7 @@ func (h *shakeUpSpendHarness) playerIdxByID(t *testing.T, id int64) int {
 			return i
 		}
 	}
-	require.Fail(t, "no seeded player with id %d", id)
+	t.Fatalf("no seeded player with id %d", id)
 	return -1
 }
 

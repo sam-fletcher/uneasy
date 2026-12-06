@@ -46,7 +46,7 @@ func TestBackupStatus_RoundTrip(t *testing.T) {
 	q := dbgen.New(pool)
 
 	_, err := q.GetBackupLastSuccess(ctx)
-	assert.ErrorIs(t, err, pgx.ErrNoRows, "no row until the first backup reports")
+	require.ErrorIs(t, err, pgx.ErrNoRows, "no row until the first backup reports")
 
 	_, err = pool.Exec(ctx, backupHeartbeatSQL)
 	require.NoError(t, err)

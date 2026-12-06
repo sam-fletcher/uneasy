@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -305,7 +304,7 @@ func TestChatLog_MainCharacterPromoted(t *testing.T) {
 	require.Equal(t, model.SeverityDefault, p.Severity)
 	require.Contains(t, p.Body, owner)
 	require.Contains(t, p.Body, "Protagonist")
-	require.True(t, strings.Contains(p.Body, "main character"))
+	require.Contains(t, p.Body, "main character")
 }
 
 // TestReplaceMainCharacter_ConscriptLeveragesAllAssets covers the "no peers

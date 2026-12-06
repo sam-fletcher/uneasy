@@ -309,8 +309,14 @@ func TestAnAuthorStaysCaughtUp(t *testing.T) {
 	t.Run("a law or rumor created through the prologue is not news to its writer", func(t *testing.T) {
 		h := newLawsRumorsHarness(t)
 		ctx := context.Background()
-		require.NoError(t, addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Write a law", "No dogs."))
-		require.NoError(t, addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Spread a rumor", "Dogs talk."))
+		require.NoError(
+			t,
+			addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Write a law", "No dogs."),
+		)
+		require.NoError(
+			t,
+			addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Spread a rumor", "Dogs talk."),
+		)
 
 		laws, err := h.q.ListLaws(ctx, h.tg.Game.ID)
 		require.NoError(t, err)

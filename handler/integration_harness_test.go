@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -42,7 +43,7 @@ const testDBURLEnv = "TEST_DATABASE_URL"
 var (
 	harnessOnce sync.Once
 	harnessPool *pgxpool.Pool
-	harnessErr  error
+	errHarness  error
 )
 
 // openTestDB returns a pool pointing at the test database, applying
@@ -57,21 +58,21 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 	harnessOnce.Do(func() {
 		pool, err := pgxpool.New(context.Background(), url)
 		if err != nil {
-			harnessErr = fmt.Errorf("connect: %w", err)
+			errHarness = fmt.Errorf("connect: %w", err)
 			return
 		}
 		if err := pool.Ping(context.Background()); err != nil {
-			harnessErr = fmt.Errorf("ping: %w", err)
+			errHarness = fmt.Errorf("ping: %w", err)
 			return
 		}
 		if err := db.RunMigrations(url); err != nil {
-			harnessErr = fmt.Errorf("migrate: %w", err)
+			errHarness = fmt.Errorf("migrate: %w", err)
 			return
 		}
 		harnessPool = pool
 	})
-	if harnessErr != nil {
-		t.Skipf("test DB unavailable: %v", harnessErr)
+	if errHarness != nil {
+		t.Skipf("test DB unavailable: %v", errHarness)
 	}
 	truncateAll(t, harnessPool)
 	return harnessPool
@@ -112,14 +113,14 @@ func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func joinComma(ss []string) string {
-	out := ""
+	var sb strings.Builder
 	for i, s := range ss {
 		if i > 0 {
-			out += ", "
+			sb.WriteString(", ")
 		}
-		out += s
+		sb.WriteString(s)
 	}
-	return out
+	return sb.String()
 }
 
 // testGame is the return shape of newTestGame. All IDs are fresh — callers
@@ -165,7 +166,13 @@ func destroyPlayerAssets(t *testing.T, q *dbgen.Queries, playerID int64) {
 // session cookie would reach it: a real sessions row, the cookie EnsureSession
 // reads, and EnsureSession itself, so the handler sees the account exactly as
 // it does in production. Returns the recorded response.
-func serveAs(t *testing.T, q *dbgen.Queries, accountID int64, h http.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+func serveAs(
+	t *testing.T,
+	q *dbgen.Queries,
+	accountID int64,
+	h http.HandlerFunc,
+	req *http.Request,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	tok, err := db.NewCookieToken()
 	require.NoError(t, err)

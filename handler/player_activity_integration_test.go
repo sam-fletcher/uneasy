@@ -343,7 +343,11 @@ func TestSetReminderMute_RejectsNonMemberAndBadBody(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), strings.NewReader(`{"muted":true}`))
+	req := httptest.NewRequest(
+		http.MethodPost,
+		tablePath(h.tg.Game.ID, "reminder-mute"),
+		strings.NewReader(`{"muted":true}`),
+	)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec = httptest.NewRecorder()
 	h.router.ServeHTTP(rec, req)

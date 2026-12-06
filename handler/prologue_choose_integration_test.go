@@ -300,7 +300,7 @@ func TestChoosePrologueIntegration(t *testing.T) {
 		}
 
 		// Verify validation passes
-		assert.NoError(t, validateRequestFields(body))
+		require.NoError(t, validateRequestFields(body))
 
 		// Verify card lookup
 		lookup := buildCardTextLookup(body.CardAssets)

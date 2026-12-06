@@ -50,7 +50,7 @@ func miToMar(t *testing.T, h *planLifecycle, peerCount int) (planID int64, prepa
 	require.Nil(t, h.resolve(plan.ID), "MI defers its roll until peers are named")
 
 	createPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/create-peer"
-	for i := 0; i < peerCount; i++ {
+	for i := range peerCount {
 		code, body := h.post(preparerIdx, createPath, map[string]any{"name": "Newcomer " + strconv.Itoa(i)})
 		require.Equalf(t, http.StatusCreated, code, "create-peer[%d]: %v", i, body)
 	}
@@ -718,7 +718,11 @@ func TestMakeIntroductions_Make_MarginaliaRouteKeepsItsOldRefusal(t *testing.T) 
 	drafts := miDraftsOf(t, h, plan.ID)
 	require.Len(t, drafts, 1)
 	other := (preparerIdx + 1) % len(h.tg.Players)
-	code, body = h.post(other, base+"/introductions-marginalia", map[string]any{"draft_id": drafts[0].ID, "text": "nope"})
+	code, body = h.post(
+		other,
+		base+"/introductions-marginalia",
+		map[string]any{"draft_id": drafts[0].ID, "text": "nope"},
+	)
 	require.Equalf(t, http.StatusConflict, code, "marginalia on a make: %v", body)
 	assert.Contains(t, body["error"], "no newcomer awaits a marginalia")
 	assert.NotContains(t, body["error"], "fate")

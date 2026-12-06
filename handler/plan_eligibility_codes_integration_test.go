@@ -72,7 +72,12 @@ func TestPlanEligibility_CodeNoTarget(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 
 	got := ineligibleCodes(t, h, 0)
-	assert.Equal(t, "no_target", got[string(model.PlanMakeDemands)], "an empty public record has nothing to demand against")
+	assert.Equal(
+		t,
+		"no_target",
+		got[string(model.PlanMakeDemands)],
+		"an empty public record has nothing to demand against",
+	)
 }
 
 func TestPlanEligibility_CodeCensured(t *testing.T) {

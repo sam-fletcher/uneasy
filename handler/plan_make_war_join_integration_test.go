@@ -51,7 +51,10 @@ func listedWar(t *testing.T, h *planLifecycle, idx int, warID int64) map[string]
 // warParticipantSide returns the side a player holds in the war, and whether they hold one.
 func warParticipantSide(t *testing.T, h *planLifecycle, warID, playerID int64) (int16, bool) {
 	t.Helper()
-	p, err := h.q.GetWarParticipant(context.Background(), dbgen.GetWarParticipantParams{WarID: warID, PlayerID: playerID})
+	p, err := h.q.GetWarParticipant(
+		context.Background(),
+		dbgen.GetWarParticipantParams{WarID: warID, PlayerID: playerID},
+	)
 	if err != nil {
 		return 0, false
 	}
@@ -125,13 +128,43 @@ func TestMakeWarJoin_InTheCostStep_EachRefusal(t *testing.T) {
 		want string
 	}{
 		{"no payment", joinBody(game.WarSideDeclarer), http.StatusBadRequest, "pay once against each opponent"},
-		{"payment against an ally", joinBody(game.WarSideDeclarer, breakPay(prepID, margA)), http.StatusConflict, "not an active opposing participant"},
-		{"payment against an outsider", joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[(prepIdx+3)%5].ID, margA)), http.StatusConflict, "not an active opposing participant"},
-		{"the same opponent twice", joinBody(game.WarSideDeclarer, breakPay(enemyID, margA), breakPay(enemyID, margA)), http.StatusBadRequest, "pay each opponent once"},
-		{"someone else's marginalia", joinBody(game.WarSideDeclarer, breakPay(enemyID, otherMarg)), http.StatusForbidden, "marginalia must belong"},
-		{"a leverage with one asset", joinBody(game.WarSideDeclarer, leveragePay(enemyID, assetA, 0)), http.StatusBadRequest, "two distinct assets"},
+		{
+			"payment against an ally",
+			joinBody(game.WarSideDeclarer, breakPay(prepID, margA)),
+			http.StatusConflict,
+			"not an active opposing participant",
+		},
+		{
+			"payment against an outsider",
+			joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[(prepIdx+3)%5].ID, margA)),
+			http.StatusConflict,
+			"not an active opposing participant",
+		},
+		{
+			"the same opponent twice",
+			joinBody(game.WarSideDeclarer, breakPay(enemyID, margA), breakPay(enemyID, margA)),
+			http.StatusBadRequest,
+			"pay each opponent once",
+		},
+		{
+			"someone else's marginalia",
+			joinBody(game.WarSideDeclarer, breakPay(enemyID, otherMarg)),
+			http.StatusForbidden,
+			"marginalia must belong",
+		},
+		{
+			"a leverage with one asset",
+			joinBody(game.WarSideDeclarer, leveragePay(enemyID, assetA, 0)),
+			http.StatusBadRequest,
+			"two distinct assets",
+		},
 		{"a bad side", joinBody(3, breakPay(enemyID, margA)), http.StatusBadRequest, "side must be 1 or 2"},
-		{"an unknown choice", joinBody(game.WarSideDeclarer, map[string]any{"opponent_id": enemyID, "choice": "pray"}), http.StatusBadRequest, "choice must be"},
+		{
+			"an unknown choice",
+			joinBody(game.WarSideDeclarer, map[string]any{"opponent_id": enemyID, "choice": "pray"}),
+			http.StatusBadRequest,
+			"choice must be",
+		},
 	}
 	for _, c := range cases {
 		code, body := h.post(outIdx, join, c.body)
@@ -178,12 +211,20 @@ func TestMakeWarJoin_PaymentsThatClashAreRefusedBeforeAnyIsMade(t *testing.T) {
 	require.Contains(t, body["error"], "already destroyed")
 
 	// Leverage one asset in both payments.
-	code, body = h.post(outIdx, join, joinBody(game.WarSideDeclarer, leveragePay(e1, assetB, assetC), leveragePay(e2, assetB, assetA)))
+	code, body = h.post(
+		outIdx,
+		join,
+		joinBody(game.WarSideDeclarer, leveragePay(e1, assetB, assetC), leveragePay(e2, assetB, assetA)),
+	)
 	require.Equalf(t, http.StatusConflict, code, "same asset leveraged twice: %v", body)
 	require.Contains(t, body["error"], "already leveraged")
 
 	// Break the only note on A, then leverage A: the break destroyed it.
-	code, body = h.post(outIdx, join, joinBody(game.WarSideDeclarer, breakPay(e1, margA), leveragePay(e2, assetA, assetB)))
+	code, body = h.post(
+		outIdx,
+		join,
+		joinBody(game.WarSideDeclarer, breakPay(e1, margA), leveragePay(e2, assetA, assetB)),
+	)
 	require.Equalf(t, http.StatusConflict, code, "leverage a destroyed asset: %v", body)
 	require.Contains(t, body["error"], "destroyed")
 
@@ -209,7 +250,12 @@ func TestMakeWarJoin_JoinsAndPaysInOneRequest(t *testing.T) {
 	require.NoError(t, err)
 	h.jumpToRow(warRow + 1)
 
-	require.Equal(t, true, listedWar(t, h, outIdx, war.ID)["join_open"], "the cost step is open at the start of the row")
+	require.Equal(
+		t,
+		true,
+		listedWar(t, h, outIdx, war.ID)["join_open"],
+		"the cost step is open at the start of the row",
+	)
 
 	code, body := h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer, breakPay(enemyID, margA)))
 	require.Equalf(t, http.StatusOK, code, "join and pay: %v", body)
@@ -336,16 +382,28 @@ func TestMakeWarJoin_DuringAnOpenPeaceProposal_JoinerVotes(t *testing.T) {
 	}))
 	h.jumpToRow(warRow + 1)
 
-	code, body := h.post(prepIdx, warRoute(planID, "propose-peace"), map[string]any{"terms": "Withdraw to the old border."})
+	code, body := h.post(
+		prepIdx,
+		warRoute(planID, "propose-peace"),
+		map[string]any{"terms": "Withdraw to the old border."},
+	)
 	require.Equalf(t, http.StatusOK, code, "propose-peace: %v", body)
 	proposalID := int64(body["proposal_id"].(float64))
-	code, body = h.post(enemyIdx, warRoute(planID, "vote-peace"), map[string]any{"proposal_id": proposalID, "accepted": true})
+	code, body = h.post(
+		enemyIdx,
+		warRoute(planID, "vote-peace"),
+		map[string]any{"proposal_id": proposalID, "accepted": true},
+	)
 	require.Equalf(t, http.StatusOK, code, "enemy accepts: %v", body)
 
 	// Joining is open with a proposal on the table: the cost is still unpaid.
 	require.Equal(t, true, listedWar(t, h, outIdx, war.ID)["join_open"])
 
-	code, body = h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer, breakPay(enemyID, outMarg)))
+	code, body = h.post(
+		outIdx,
+		warRoute(planID, "join-war"),
+		joinBody(game.WarSideDeclarer, breakPay(enemyID, outMarg)),
+	)
 	require.Equalf(t, http.StatusOK, code, "join during a proposal: %v", body)
 
 	// The proposal stands, the proposer's and the enemy's votes with it, and the
@@ -359,14 +417,27 @@ func TestMakeWarJoin_DuringAnOpenPeaceProposal_JoinerVotes(t *testing.T) {
 		voted[v.PlayerID] = v.Accepted
 	}
 	require.Equal(t, map[int64]bool{prepID: true, enemyID: true}, voted, "votes already cast stand")
-	h.assertWaitees("proposal open: the ally and the joiner have not voted", model.RowStateAwaitBattleCost, allyID, outID)
+	h.assertWaitees(
+		"proposal open: the ally and the joiner have not voted",
+		model.RowStateAwaitBattleCost,
+		allyID,
+		outID,
+	)
 
 	// The ally's accept leaves the joiner; the joiner's closes it: peace, with the
 	// joiner a party to it.
-	code, body = h.post(allyIdx, warRoute(planID, "vote-peace"), map[string]any{"proposal_id": proposalID, "accepted": true})
+	code, body = h.post(
+		allyIdx,
+		warRoute(planID, "vote-peace"),
+		map[string]any{"proposal_id": proposalID, "accepted": true},
+	)
 	require.Equalf(t, http.StatusOK, code, "ally accepts: %v", body)
 	h.assertWaitees("only the joiner is left", model.RowStateAwaitBattleCost, outID)
-	code, body = h.post(outIdx, warRoute(planID, "vote-peace"), map[string]any{"proposal_id": proposalID, "accepted": true})
+	code, body = h.post(
+		outIdx,
+		warRoute(planID, "vote-peace"),
+		map[string]any{"proposal_id": proposalID, "accepted": true},
+	)
 	require.Equalf(t, http.StatusOK, code, "joiner accepts: %v", body)
 	ended, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)

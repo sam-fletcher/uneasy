@@ -440,7 +440,8 @@ func TestDelayReveal_ClientGoneAfterCommit_PlanStillLands(t *testing.T) {
 			afterDelayFaceCommitHook = cancel
 			t.Cleanup(func() { afterDelayFaceCommitHook = nil })
 
-			req := httptest.NewRequest("POST", revealSubmitPath(s.revealID), strings.NewReader(`{"face": 2}`)).WithContext(ctx)
+			req := httptest.NewRequest(http.MethodPost, revealSubmitPath(s.revealID), strings.NewReader(`{"face": 2}`)).
+				WithContext(ctx)
 			req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[s.otherIdx]})
 			req.Header.Set("Content-Type", "application/json")
 			h.router.ServeHTTP(httptest.NewRecorder(), req)

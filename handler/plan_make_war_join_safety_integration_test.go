@@ -66,11 +66,9 @@ func TestMakeWarJoin_ADoubleSubmitChargesOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
 	for i, m := range []int64{c1, c2} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			codes[i], _ = h.post(out2Idx, join, joinBody(game.WarSideDeclarer, breakPay(enemyID, m)))
-		}()
+		})
 	}
 	wg.Wait()
 	require.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, codes, "one wins, one is refused")
@@ -104,7 +102,11 @@ func TestMakeWarJoin_RefusedWhileSomethingAboveTheCostGateHoldsTheTable(t *testi
 
 	listed := listedWar(t, h, outIdx, war.ID)
 	require.Equal(t, false, listed["join_open"])
-	code, body := h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)))
+	code, body := h.post(
+		outIdx,
+		warRoute(planID, "join-war"),
+		joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)),
+	)
 	require.Equalf(t, http.StatusConflict, code, "join under an open roll: %v", body)
 	require.Contains(t, body["error"], "something else has to be settled first")
 	m, err := h.q.GetMarginaliaByID(ctx, marg)
@@ -154,7 +156,11 @@ func TestMakeWarJoin_ARefusedJoinBroadcastsNothingAndGrantsNoSecret(t *testing.T
 	drain()
 
 	// The same note for two opponents: refused whole.
-	code, body := h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer, breakPay(e1, marg), breakPay(e2, marg)))
+	code, body := h.post(
+		outIdx,
+		warRoute(planID, "join-war"),
+		joinBody(game.WarSideDeclarer, breakPay(e1, marg), breakPay(e2, marg)),
+	)
 	require.Equalf(t, http.StatusConflict, code, "clash: %v", body)
 	sent := drain()
 	for _, ev := range []string{model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed, model.EventWarPlayerJoined} {
@@ -170,7 +176,11 @@ func TestMakeWarJoin_ARefusedJoinBroadcastsNothingAndGrantsNoSecret(t *testing.T
 
 	// A good join does both: the tear is announced and the tearer is granted the secret.
 	a1, a2 := h.seedPeer(outIdx, "Spare one"), h.seedPeer(outIdx, "Spare two")
-	code, body = h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer, breakPay(e1, marg), leveragePay(e2, a1, a2)))
+	code, body = h.post(
+		outIdx,
+		warRoute(planID, "join-war"),
+		joinBody(game.WarSideDeclarer, breakPay(e1, marg), leveragePay(e2, a1, a2)),
+	)
 	require.Equalf(t, http.StatusOK, code, "good join: %v", body)
 	sent = drain()
 	require.Contains(t, sent, model.EventMarginaliaTorn)
@@ -192,7 +202,11 @@ func TestMakeWarJoin_TheProposerOwesAgainstAJoinerOnTheOtherSide(t *testing.T) {
 	require.NoError(t, err)
 	h.jumpToRow(warRow + 1)
 
-	code, body := h.post(prepIdx, warRoute(planID, "propose-peace"), map[string]any{"terms": "Withdraw to the old border."})
+	code, body := h.post(
+		prepIdx,
+		warRoute(planID, "propose-peace"),
+		map[string]any{"terms": "Withdraw to the old border."},
+	)
 	require.Equalf(t, http.StatusOK, code, "propose-peace: %v", body)
 
 	// The joiner takes the enemy's side, so the proposer is their opponent.
@@ -203,5 +217,10 @@ func TestMakeWarJoin_TheProposerOwesAgainstAJoinerOnTheOtherSide(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, owed[war.ID], game.BattleCostKey{PayerID: prepID, OpponentID: outID},
 		"the proposer owes a payment against the joiner")
-	h.assertWaitees("proposal open: the enemy and the joiner have yet to vote", model.RowStateAwaitBattleCost, enemyID, outID)
+	h.assertWaitees(
+		"proposal open: the enemy and the joiner have yet to vote",
+		model.RowStateAwaitBattleCost,
+		enemyID,
+		outID,
+	)
 }

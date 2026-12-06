@@ -150,7 +150,10 @@ func otherPlayersMainCharacters(t *testing.T, h *planLifecycle, idx int) []int64
 		if i == idx {
 			continue
 		}
-		mc, err := h.q.GetMainCharacterByOwner(context.Background(), dbgen.GetMainCharacterByOwnerParams{GameID: h.tg.Game.ID, OwnerID: p.ID})
+		mc, err := h.q.GetMainCharacterByOwner(
+			context.Background(),
+			dbgen.GetMainCharacterByOwnerParams{GameID: h.tg.Game.ID, OwnerID: p.ID},
+		)
 		require.NoError(t, err)
 		ids = append(ids, mc.ID)
 	}

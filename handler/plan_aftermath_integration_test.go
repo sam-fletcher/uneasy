@@ -180,9 +180,15 @@ func TestExchangeCourtiersRiposteSelfBreak_StaysDefault(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 	plan, preparerIdx, targetIdx, _, requestedPeer := ecToMarWithRequest(t, h)
-	marg, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"})
+	marg, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"},
+	)
 	require.NoError(t, err)
-	_, err = h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"})
+	_, err = h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"},
+	)
 	require.NoError(t, err)
 	code, body := ecMakeChoice(t, h, targetIdx, plan.ID, []string{"riposte"})
 	require.Equalf(t, http.StatusOK, code, "riposte: %v", body)
@@ -267,7 +273,10 @@ func TestBattleCostDestroyingAMainCharacterIsNamed(t *testing.T) {
 	h.jumpToRow(warRow + 1)
 	mc := h.mainCharacterID(prepIdx)
 	// A single marginalia, so the break destroys the main character.
-	m, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: mc, Position: 1, Text: "the crown's favourite"})
+	m, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: mc, Position: 1, Text: "the crown's favourite"},
+	)
 	require.NoError(t, err)
 	code, body := h.post(prepIdx, warRoute(planID, "pay-battle-cost"), map[string]any{
 		"opponent_id": h.tg.Players[enemyIdx].ID, "choice": "break_asset", "marginalia_id": m.ID,

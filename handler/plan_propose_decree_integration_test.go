@@ -318,7 +318,7 @@ func TestProposeDecree_Mar_AmendChainThenAddendum(t *testing.T) {
 	// Amendment order should be the two higher-power members, lowest first.
 	pd = pdData(t, h, plan.ID)
 	require.Len(t, pd.AmendmentOrder, 2, "both non-preparer council members amend")
-	require.Equal(t, h.tg.Players[preparerIdx].ID == pd.AmendmentOrder[0], false)
+	require.NotEqual(t, h.tg.Players[preparerIdx].ID, pd.AmendmentOrder[0])
 
 	amendPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/amend-decree"
 
@@ -564,7 +564,11 @@ func TestProposeDecree_SkipAmend_AdvancesChain(t *testing.T) {
 
 	// Chain complete: signatory addenda, preparer enacts (auto-resolves).
 	addPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/set-addendum"
-	code, body = h.post(pdPlayerIdx(t, h, *pd.SignatoryID), addPath, map[string]any{"connector": "and", "addendum": "so be it"})
+	code, body = h.post(
+		pdPlayerIdx(t, h, *pd.SignatoryID),
+		addPath,
+		map[string]any{"connector": "and", "addendum": "so be it"},
+	)
 	require.Equalf(t, http.StatusOK, code, "addendum: %v", body)
 	pdEnact(t, h, plan.ID, "")
 
@@ -1041,7 +1045,11 @@ func TestProposeDecree_Addendum_BlankIsRefused(t *testing.T) {
 			}
 			pd := pdData(t, h, plan.ID)
 			assert.False(t, pd.AddendumPlaced, "a refused addendum places nothing")
-			assert.False(t, anyContains(gamePostBodies(t, h), "placed the signatory's addendum"), "a refused addendum logs nothing")
+			assert.False(
+				t,
+				anyContains(gamePostBodies(t, h), "placed the signatory's addendum"),
+				"a refused addendum logs nothing",
+			)
 
 			// The step is still open: a real addendum goes through and the law is enacted with it.
 			code, body := h.post(sigIdx, planPath(plan.ID, "set-addendum"),
