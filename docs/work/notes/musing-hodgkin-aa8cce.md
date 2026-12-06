@@ -14,7 +14,7 @@ closest to the code today: tabs, single quotes, width 120, `arrowParens: "always
 Scope: `.svelte`, `.ts`, `.js`, `.css`, `.json`, `.html` under `frontend/`. Ignored: build output, `package.json` and
 the lockfile (npm rewrites them with two-space indents), `static/`, `scripts/og-image`, and `*.md`.
 
-Four commits, in this order:
+Commits, in this order (the first four are the PR as first opened; the rest were added on top after review):
 
 1. **Add Prettier and its ESLint presets, not yet applied**: packages, config, `format` / `format:check` scripts,
    `eslint-config-prettier` and the Svelte plugin's prettier preset last in `eslint.config.js`.
@@ -26,15 +26,25 @@ Four commits, in this order:
    `format:check` in `make check-frontend`, `npm run format` in `make fix` (after ESLint's fixes, so layout is always
    Prettier's), docs.
 4. **Teach the source-reading tests the formatted layout**: 14 unit tests in 11 files and one e2e spec read source or rendered HTML
-   with a pattern that depended on layout; eight `/* prettier-ignore */` lines in `app.css` (below).
+   with a pattern that depended on layout; eight `/* prettier-ignore */` lines in `app.css` (replaced in commit 6).
+5. **Hand-over note** (this file) and the deleted tracker item.
+6. **Put app.css's long token comments above their declarations**: replaces those eight ignores, and two more split
+   declarations a reviewer found (`--color-surface-hover`, `--color-border-control-hover`).
+7. **Turn `no-unexpected-multiline` back on after the prettier preset** (a bug rule `eslint-config-prettier` lists as safe).
+8. **Narrow `.prettierignore`**: only `scripts/og-image/card.html` stays ignored; `shots/` and `playwright/.cache/` added
+   (Prettier does not read the root `.gitignore` from `frontend/`).
+9. **Format `scripts/og-image/render.mjs`**: reformat only, SHA `bd5f816b1a5e1010b868948c5dd59b8f8a9fe02f`, also named in
+   `.git-blame-ignore-revs`.
+10. **Self-test the closing-brace `copy-keeps` path** in `watchingColour`'s scanner, and a `docs/DEVELOPMENT.md` line that
+    `format:check` may need a second `format` pass.
 
 ### The one place Prettier's output was bad
 
-A long trailing comment made Prettier split `--color-accent: var(--gold-400); /* ... */` into a three-line `var(`.
-The token tests read that as a different value. Eight declarations in `app.css` (`--color-text-gold`,
-`--color-theirs`, `--color-accent`, `--color-you`, `--color-highlight`, `--color-danger-muted`, `--color-warning`,
-`--color-border-piece`) take `/* prettier-ignore */` and stay on one line. If a future token with a long trailing
-comment does the same, a token test goes red; the fix is the same.
+A long trailing comment made Prettier split `--color-accent: var(--gold-400); /* ... */` into a three-line `var(`
+(ten tokens in `app.css` in all). The token tests read that as a different value. First fixed with
+`/* prettier-ignore */` (commit 4); a review preferred no special cases, so commit 6 moves each long comment onto its
+own line above its declaration, which leaves Prettier nothing to wrap and no ignore in `app.css`. If a future token with
+a long trailing comment does the same, a token test goes red; put the comment above it.
 
 ### Does the reformat change what is drawn?
 
@@ -95,11 +105,21 @@ None intended; the evidence above is that none are visible. The place to look if
 around an inline element or an `{#if}` in `.svelte` markup, where Prettier may add or remove a space between words;
 `<!-- prettier-ignore -->` on the line above keeps a line as written.
 
-**Merge order.** Nearly every frontend file changed, so any open frontend branch conflicts. Each must
-`git fetch && git rebase origin/main`, and for a conflict in a formatted file, take `main`'s side and run
-`cd frontend && npx prettier --write .` over their own edits (re-applying them by hand is the safe route for a
-small diff). #332 edits one line of the Makefile's `vet` target, which may conflict with this branch's Makefile
-lines; whichever merges second rebases.
+**Merge order, and never rewrite this branch.** `.git-blame-ignore-revs` names the reformat commit by SHA.
+
+- The SHA survives onto `main` only because PRs merge with a merge commit, which keeps the branch's commits.
+- **This branch takes `main` by merging (`git merge origin/main`), never by rebasing, squashing or amending.** Any of
+  those changes `711645c8`'s SHA and leaves the blame file pointing at nothing. Add commits on top. (This is the one
+  PR where the usual rebase habit is wrong.)
+- If it is ever rebased anyway: re-run the reproducibility check (`git archive` commit 1 and the reformat commit,
+  run the command over the first, `diff -r` against the second) and re-point `.git-blame-ignore-revs` at the new SHAs.
+- #332 edits one line of the Makefile's `vet` target, which may conflict with this branch's Makefile lines. If it
+  merges first, merge `origin/main` into this branch; if this merges first, #332 rebases as usual.
+
+Every other open frontend branch conflicts with this one (nearly every frontend file changed). Each rebases after it
+lands (`git fetch && git rebase origin/main`), and for a conflict in a formatted file takes `main`'s side and runs
+`cd frontend && npx prettier --write .` over their own edits (re-applying them by hand is the safe route for a small
+diff).
 
 ## Open questions for the owner
 

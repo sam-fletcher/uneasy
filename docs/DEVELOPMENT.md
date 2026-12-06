@@ -161,6 +161,8 @@ Prettier ([frontend/.prettierrc.json](../frontend/.prettierrc.json), with
 the frontend's config files. `make check-frontend` fails on an unformatted file
 (`npm run format:check`); `make fix` or `npm run format` in `frontend/` rewrites
 them. Run it before you commit, so a diff holds only what you meant to change.
+If `format:check` still fails after `npm run format`, run the format again: Prettier is
+not always idempotent in one pass (one return type in the e2e helpers needs two).
 ESLint's `eslint-config-prettier` keeps the two from fighting: ESLint owns
 bugs, Prettier owns layout. Both are pinned exactly, because formatter output
 shifts between minors.
@@ -172,7 +174,10 @@ stay as written (a space-free run of inline elements, say), put
 Check a markup change at 375px, as with any other.
 
 The reformat of the whole frontend is one commit; `.git-blame-ignore-revs`
-names it so GitHub's blame skips it. Locally, point git at the file once:
+names it so GitHub's blame skips it. That SHA only survives onto `main` because
+PRs merge with a merge commit, so never rebase, squash or amend a branch that
+carries one: it would name a commit that no longer exists. Locally, point git at
+the file once:
 
 ```bash
 git config blame.ignoreRevsFile .git-blame-ignore-revs
