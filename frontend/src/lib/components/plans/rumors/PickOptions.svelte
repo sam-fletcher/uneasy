@@ -112,7 +112,7 @@
 			The owner declined the asset transfer — choose other options.
 		</p>
 	{/if}
-	{#each scene.options as opt}
+	{#each scene.options as opt (opt.key)}
 		{@const optDisabled = opt.key === 'take_asset' && takeAssetDenied}
 		{@const atBreakCap = opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap}
 		<Stepper label={plainSlots(optionText(opt), { players, assets: ctx.assets })} count={picks.counts[opt.key] ?? 0} onstep={(d) => bump(opt.key, d)} dimmed={optDisabled}

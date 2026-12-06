@@ -780,7 +780,7 @@
 			<section class="step">
 				<div class="announce-form">
 					<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
-						{#each options as opt}
+						{#each options as opt (opt.Key)}
 							<Chip
 								selected={pickedOption === opt.Key}
 								onclick={() => {

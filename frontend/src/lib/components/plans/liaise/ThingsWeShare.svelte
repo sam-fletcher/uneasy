@@ -192,7 +192,7 @@
 		{/if}
 		<FormField label="Pick one">
 			<div class="chip-row">
-				{#each SHARE_OPTIONS as opt}
+				{#each SHARE_OPTIONS as opt (opt.key)}
 					<Chip
 						selected={shareChoiceKey === opt.key}
 						onclick={() => {

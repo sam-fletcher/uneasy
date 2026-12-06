@@ -52,7 +52,7 @@
 			to whichever plan they prepare next.
 		</p>
 		<div class="option-list">
-			{#each scene.counterTargetablePlans as p}
+			{#each scene.counterTargetablePlans as p (p.id)}
 				<OptionCard
 					title="{PLAN_SHORT[p.plan_type] ?? p.plan_type} (row {p.row_number})"
 					selected={counterChoice === p.id}

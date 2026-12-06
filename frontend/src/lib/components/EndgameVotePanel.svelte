@@ -133,7 +133,7 @@
 	</p>
 
 	<div class="modes" role="group" aria-label="Ending modes">
-		{#each ENDING_MODES as mode}
+		{#each ENDING_MODES as mode (mode)}
 			{@const mine = summary.myMode === mode}
 			{@const count = summary.counts[mode]}
 			<div class="mode">

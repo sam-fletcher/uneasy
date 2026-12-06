@@ -163,7 +163,8 @@
 			</li>
 		{/if}
 
-		{#each Array(TOTAL_ROWS) as _, i}
+		<!-- Keyed by position: a fixed run of rows 1..N, never reordered. -->
+		{#each Array(TOTAL_ROWS) as _, i (i)}
 			{@const n = i + 1}
 			{@const row = rowAt(n)}
 			<li

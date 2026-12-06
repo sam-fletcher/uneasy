@@ -150,7 +150,7 @@
 	</p>
 	{#if myWilds.length > 0}
 		<div class="wild-hand">
-			{#each myWilds as h}
+			{#each myWilds as h (h.id)}
 				{@const onActive = isOnActive(h.id)}
 				{@const locked = isLocked(h.id)}
 				{@const lockedOn = lockedTrack(h.id)}

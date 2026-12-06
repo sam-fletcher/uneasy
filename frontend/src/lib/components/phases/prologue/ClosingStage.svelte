@@ -367,7 +367,7 @@
 							<p class="muted-text small" style="margin:0;">No titles remain.</p>
 						{:else}
 							<div class="title-chip-row">
-								{#each openTitles as t}
+								{#each openTitles as t (t.name)}
 									<button
 										type="button"
 										class="title-chip"

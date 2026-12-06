@@ -87,7 +87,7 @@
 			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you{#if recipientID !== pendingConsent.requested_by}, for{' '}{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}{/if}:
 		</p>
 		<ul class="consent-assets">
-			{#each pendingConsent.asset_ids as aid}
+			{#each pendingConsent.asset_ids as aid (aid)}
 				<li><AssetName {assets} id={aid} /></li>
 			{/each}
 		</ul>

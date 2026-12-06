@@ -1188,7 +1188,7 @@
 													<p class="detail-claimed">Claimed by <PlayerName {players} id={expClaim.player_id} />.</p>
 												{/if}
 												<div class="detail-cards">
-													{#each expChoice.cards as c}
+													{#each expChoice.cards as c (`${c.suit}${c.value}`)}
 														{@const preview = stealPreview(c.suit, c.value, cards, assets, players)}
 														{@const state = stateOf(c.suit, c.value)}
 														{@const track = trackLabel(c.suit)}

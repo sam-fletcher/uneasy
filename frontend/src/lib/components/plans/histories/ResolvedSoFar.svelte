@@ -14,7 +14,8 @@
 <div class="resolved-so-far">
 	<p class="resolved-so-far-label">Resolved so far:</p>
 	<ul class="resolved-so-far-list">
-		{#each scene.steps as s}
+		<!-- Keyed by position: an append-only log of steps, which have no id. -->
+		{#each scene.steps as s, i (i)}
 			{@const verb = stepVerb(s.option)}
 			<li>
 				{#if verb}

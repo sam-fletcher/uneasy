@@ -55,7 +55,8 @@
 		<p class="choices-note muted">None yet.</p>
 	{:else if scene.steps.length > 0}
 		<ul class="resolved-so-far-list">
-			{#each scene.steps.filter(s => s.player_id != null) as s}
+			<!-- Keyed by position: an append-only log of steps, which have no id. -->
+			{#each scene.steps.filter(s => s.player_id != null) as s, i (i)}
 				{@const verb = stepVerb(s.option)}
 				<li>
 					<PlayerName {players} id={s.player_id!} />:
@@ -69,7 +70,8 @@
 		</ul>
 	{:else}
 		<ul class="plan-notes chp-list">
-			{#each scene.marEntries as e}
+			<!-- Keyed by position: an append-only log; a player can appear more than once. -->
+			{#each scene.marEntries as e, i (i)}
 				<li><PlayerName {players} id={e.playerID} />: {optionLabel(e.choice)}</li>
 			{/each}
 		</ul>

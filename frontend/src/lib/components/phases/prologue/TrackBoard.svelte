@@ -408,7 +408,7 @@
 									     track — and the weight inside it breaks a tie between two
 									     equal counts. -->
 									<div class="chip-cards">
-										{#each trackCardsForPlayer(pid, c.t.cardSuit) as card}
+										{#each trackCardsForPlayer(pid, c.t.cardSuit) as card (card.id)}
 											<span class="mark">
 												<WeightMeter value={card.card_value} compact />
 											</span>
@@ -416,7 +416,7 @@
 										<!-- This mark carries no visible text, so the aria-label is
 										     its only label, and it says "any-track card" in plain
 										     language rather than the three letters. -->
-										{#each committedWildsForPlayer(pid, c.t.id) as h}
+										{#each committedWildsForPlayer(pid, c.t.id) as h (h.card_id)}
 											{@const doingWork = c.bright.get(pid)?.has(h.card_id) ?? false}
 											<span
 												class="mark wild"

@@ -102,7 +102,8 @@
 		<!-- Choices you still hold sit gold; a hollow one has moved down to a
 		     category header. -->
 		<span class="pips" role="img" aria-label={`${held} of ${TOTAL_PIPS} choices left`}>
-			{#each Array(TOTAL_PIPS) as _, i}
+			<!-- Keyed by position: a fixed run of pips, never reordered. -->
+			{#each Array(TOTAL_PIPS) as _, i (i)}
 				<span
 					class="choice-pip"
 					class:spent={i >= held}
