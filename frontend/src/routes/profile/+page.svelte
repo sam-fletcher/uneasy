@@ -176,9 +176,12 @@
 			if (!res) throw new Error('Could not load your tables.');
 			tables = res.tables;
 			writeProfileSnapshot({ account: acct, tables: res.tables });
-			void getPushState().then((s) => {
-				pushState = s;
-			}); // the notification row fills in when this lands
+			// A failed read keeps the row's current state; without the catch it is an unhandled rejection.
+			void getPushState()
+				.then((s) => {
+					pushState = s;
+				})
+				.catch(() => {}); // the notification row fills in when this lands
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
