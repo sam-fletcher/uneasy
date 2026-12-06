@@ -452,9 +452,11 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// winner wrapping a Chronicle scene in the preparer's stead is the one
 		// completion not made by the preparer. requirePlanPreparerOrStandIn has
 		// already refused anyone else.
-		wrapper := int64(0)
-		if plan.PlanType == model.PlanChronicleHistories {
-			wrapper = chStandInWrapper(ctx, s.Q, plan)
+		// The line is worded now too, while the plan still reads as it did when they
+		// pressed it: "At bob's demand, alice wrapped the scene."
+		wrapLine := ""
+		if plan.PlanType == model.PlanChronicleHistories && chStandInWrapper(ctx, s.Q, plan) != 0 {
+			wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, s.Q, plan, plan.PreparerID))
 		}
 
 		if err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr); err != nil {
@@ -464,12 +466,10 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		// After the plan has resolved, so a failed finalize leaves no line that is
 		// false and a retry cannot post it twice.
-		if wrapper != 0 {
+		if wrapLine != "" {
 			planID := plan.ID
 			EmitSystemPost(ctx, s.Q, manager, plan.GameID, "plan.chronicle_histories",
-				model.SeverityDefault,
-				fmt.Sprintf("%s, the Make Demands winner, wrapped the scene for %s.",
-					playerDisplayName(ctx, s.Q, wrapper), playerDisplayName(ctx, s.Q, plan.PreparerID)),
+				model.SeverityDefault, wrapLine,
 				logRow(*game), &planID, nil, map[string]any{"plan_id": plan.ID})
 		}
 

@@ -63,7 +63,7 @@ func tearOldMainCharacterMarginalia(
 			oldMC.GameID,
 			*oldMC,
 			*target,
-			player.ID,
+			ownBreak(player.ID),
 			decision.DestroysOldMC,
 			logRow(g),
 		)

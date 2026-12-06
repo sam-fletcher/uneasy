@@ -792,15 +792,12 @@ func hfEndEventInTx(ctx context.Context, tx *hfTx, playerID int64) error {
 		if lapsed == 1 {
 			plural = ""
 		}
-		// Name who pressed End; when a stand-in did, the makes are still the
-		// host's, so say whose they were.
-		whose := ""
-		if playerID != plan.PreparerID {
-			whose = "the host's "
-		}
+		// The host's character ends the event; when a Make Demands winner pressed
+		// End, the line reads "At bob's demand, alice ended the event" (the makes
+		// are still the host's, so the host is who it names).
 		hfLog(ctx, tx.deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s ended the event, leaving %s%d earned make%s unclaimed.",
-			playerDisplayName(ctx, q, playerID), whose, lapsed, plural))
+			"%s ended the event, leaving %d earned make%s unclaimed.",
+			demandActor(ctx, q, plan, plan.PreparerID), lapsed, plural))
 	}
 
 	// Settle the two kinds of peer left in the centre before resolving, so

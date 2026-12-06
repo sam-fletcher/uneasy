@@ -221,7 +221,8 @@ func TestMakeDemandsRulings_StandIn_LiaiseAdvanceIsTheWinners(t *testing.T) {
 	assert.Equalf(t, http.StatusForbidden, code, "a bystander is refused: %v", body)
 	code, body = h.post(2, clPath(m.plan.ID, "advance-liaise"), nil)
 	require.Equalf(t, http.StatusOK, code, "the Make Demands winner advances: %v", body)
-	assert.True(t, anyPostContains(t, h, "the Make Demands winner, moved", "Secrets We Keep"))
+	assert.True(t, anyPostContains(t, h,
+		demandedBy(h, 2, 0)+" moved the liaison on to Secrets We Keep."))
 }
 
 // With no perform win the preparer advances, as before, and no stand-in line is logged.
@@ -232,5 +233,9 @@ func TestMakeDemandsRulings_LiaiseAdvanceStaysThePreparersWithoutAPerformWin(t *
 	assert.Equalf(t, http.StatusForbidden, code, "another option's winner has no say here: %v", body)
 	code, body = h.post(0, clPath(m.plan.ID, "advance-liaise"), nil)
 	require.Equalf(t, http.StatusOK, code, "the preparer advances: %v", body)
-	assert.False(t, anyPostContains(t, h, "the Make Demands winner, moved"))
+	assert.False(
+		t,
+		anyPostContains(t, h, "moved the liaison on"),
+		"the preparer pressing it is the ordinary course: no line",
+	)
 }

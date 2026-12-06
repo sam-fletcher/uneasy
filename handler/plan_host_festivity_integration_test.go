@@ -1361,8 +1361,8 @@ func TestHostFestivity_PerformStepsWinnerEndsTheEvent(t *testing.T) {
 	code, body = h.post(winnerIdx, endPath, nil)
 	require.Equalf(t, http.StatusOK, code, "the winner ends it with makes unclaimed: %v", body)
 	logs := hfAllLogBodies(t, h)
-	assert.Contains(t, logs, playerDisplayName(context.Background(), h.q, winnerID)+
-		" ended the event, leaving the host's 3 earned makes unclaimed")
+	// "At bob's demand, alice ended the event": the host's character, behind the winner.
+	assert.Contains(t, logs, demandedBy(h, winnerIdx, hostIdx)+" ended the event, leaving 3 earned makes unclaimed")
 }
 
 // ── Q9: the host may spend an earned make on a duel ──────────────────────────

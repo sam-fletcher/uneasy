@@ -60,7 +60,7 @@ func TestMakeDemandsRulings_StandIn_HideSourceGoesOnThePreparersAsset(t *testing
 
 	found := false
 	for _, b := range rulingsPosts(t, h, "plan.spread_rumors") {
-		if strings.Contains(b, "the Make Demands winner, hid") {
+		if strings.Contains(b, demandedBy(h, winnerIdx, prepIdx)+" hid themselves as the source") {
 			found = true
 			assert.NotContains(t, b, "northern pass", "the secret's text never reaches the log")
 		}
@@ -121,7 +121,7 @@ func TestMakeDemandsRulings_StandIn_RiposteBreakIsTheWinners(t *testing.T) {
 
 	found := false
 	for _, b := range rulingsPosts(t, h, "plan.exchange_courtiers") {
-		if strings.Contains(b, "the Make Demands winner, damaged") {
+		if strings.Contains(b, demandedBy(h, winnerIdx, preparerIdx)+" damaged their own") {
 			found = true
 		}
 	}
@@ -150,7 +150,7 @@ func TestMakeDemandsRulings_StandIn_WrapTheSceneIsTheWinners(t *testing.T) {
 
 	found := false
 	for _, b := range rulingsPosts(t, h, "plan.chronicle_histories") {
-		if strings.Contains(b, "the Make Demands winner, wrapped the scene") {
+		if b == demandedBy(h, winnerIdx, preparerIdx)+" wrapped the scene." {
 			found = true
 		}
 	}
@@ -379,9 +379,9 @@ func TestMakeDemandsRulings_StandInRiposteSkipIsLogged(t *testing.T) {
 	assert.Equal(t, h.tg.Players[targetIdx].ID, moved.OwnerID)
 	found := false
 	for _, b := range rulingsPosts(t, h, "plan.exchange_courtiers") {
-		if strings.Contains(b, "the Make Demands winner, surrendered") {
+		if strings.Contains(b, demandedBy(h, winnerIdx, preparerIdx)+" surrendered their") {
 			found = true
 		}
 	}
-	assert.True(t, found, "the surrender names the Make Demands winner who decided")
+	assert.True(t, found, "the surrender reads \"At <demander>'s demand\" and names the preparer's character")
 }

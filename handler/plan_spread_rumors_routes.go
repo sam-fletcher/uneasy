@@ -107,7 +107,7 @@ func srForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s had no eligible %s — %d %s forfeited.",
-			playerDisplayName(ctx, deps.Q, player.ID), noun, remaining, picks))
+			srStepActor(ctx, deps.Q, plan, player, onMar), noun, remaining, picks))
 
 		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
 			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
@@ -515,7 +515,7 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 		// post so the break shows in the action log either way. A blank asset had
 		// no marginalia to tear, so the destroyed post is the whole story there.
 		if g, gErr := deps.Q.GetGameByID(ctx, plan.GameID); gErr == nil && m != nil {
-			EmitMarginaliaTorn(ctx, deps.Q, deps.Manager, plan.GameID, asset, *m, player.ID, destroyed, logRow(g))
+			EmitMarginaliaTorn(ctx, deps.Q, deps.Manager, plan.GameID, asset, *m, by, destroyed, logRow(g))
 		}
 
 		sr.BreakTargetDone++
@@ -750,7 +750,7 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 		// trace at either level, and the victim's consent had nothing to answer.
 		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s asked %s's consent to take %s.",
-			playerDisplayName(ctx, deps.Q, req.RequestedBy), playerDisplayName(ctx, deps.Q, req.VictimID),
+			srRequesterActor(ctx, deps.Q, plan, req), playerDisplayName(ctx, deps.Q, req.VictimID),
 			srAssetList(ctx, deps.Q, req.AssetIDs)))
 		broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentRequested,
 			model.RumorTakeConsentPayload{PlanID: plan.ID})
@@ -809,7 +809,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			}
 			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 				"%s refused %s's request to take %s.",
-				playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, req.RequestedBy),
+				playerDisplayName(ctx, deps.Q, player.ID), srRequesterName(ctx, deps.Q, plan, req),
 				srAssetList(ctx, deps.Q, req.AssetIDs)))
 			broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
 				model.RumorTakeConsentPayload{PlanID: plan.ID})
@@ -835,7 +835,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			}
 			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 				"%s's request to take %s lapsed: %s no longer %s's to give. They can choose again.",
-				playerDisplayName(ctx, deps.Q, req.RequestedBy), srAssetListOr(ctx, deps.Q, req.AssetIDs, "assets"),
+				srRequesterName(ctx, deps.Q, plan, req), srAssetListOr(ctx, deps.Q, req.AssetIDs, "assets"),
 				srAssetListOr(ctx, deps.Q, stale, "an asset"), playerDisplayName(ctx, deps.Q, req.VictimID)))
 			broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
 				model.RumorTakeConsentPayload{PlanID: plan.ID})
@@ -855,7 +855,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 		announceConsent := func() {
 			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 				"%s consented to %s's request.",
-				playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, req.RequestedBy)))
+				playerDisplayName(ctx, deps.Q, player.ID), srRequesterName(ctx, deps.Q, plan, req)))
 		}
 		if err := srCommitTakeConsent(ctx, deps, plan, req, announceConsent); err != nil {
 			respondInternalErr(w, r, "could not apply consented choices", err)
@@ -1174,8 +1174,16 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not hide the rumor's source", err)
 			return
 		}
+		// The event carries the typist (the stored author); the line names the
+		// preparer's character behind the demander's prefix when a Make Demands
+		// winner hid it for them. On a mar the actor is the asset's owner in their
+		// own role.
+		by := ownBreak(player.ID)
+		if !onMar {
+			by = breakerFor(ctx, deps.Q, plan, player.ID)
+		}
 		announceSecret(ctx, deps.Q, deps.Manager, secretAsset, player.ID,
-			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
+			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})
 		if shelterOwner != player.ID {
 			broadcastEvent(
 				deps.Manager,
@@ -1194,15 +1202,9 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// so the table sees the gap between what it knows and what the characters
 		// do. The secret line above already names the sheltering asset; this one
 		// says what the hiding means. Secret text never appears.
-		hidMsg := fmt.Sprintf(
+		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s hid themselves as the source — no one at court knows the rumor came from them.",
-			playerDisplayName(ctx, deps.Q, player.ID))
-		if shelterOwner != player.ID {
-			hidMsg = fmt.Sprintf(
-				"%s, the Make Demands winner, hid %s as the source — no one at court knows the rumor came from them.",
-				playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, shelterOwner))
-		}
-		srLog(ctx, deps, plan, model.SeverityDefault, hidMsg)
+			breakerActor(ctx, deps.Q, by)))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":         plan.ID,
@@ -1245,4 +1247,42 @@ func srStoreSourceSecret(
 		}
 		return saveResolutionData(ctx, tx.Q, plan.ID, *resData)
 	})
+}
+
+// srStepActor names who acts in a Spread Rumors step for the log. On a make the
+// actor is whoever acts for the preparer, so the preparer's character, behind a
+// Make Demands winner's prefix when one drove it. On a mar it is the target asset's
+// owner in their own role (srAuthorizeActor): never prefixed, even when that owner
+// happens to be the preparer.
+func srStepActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, player *dbgen.Player, onMar bool) string {
+	if onMar {
+		return playerDisplayName(ctx, q, player.ID)
+	}
+	return demandActor(ctx, q, plan, plan.PreparerID)
+}
+
+// srRequesterSeat is whose character asked for a take: on a make the preparer's
+// (the asker is whoever acts for them, a stand-in included, since a perform_steps
+// stand-in asks on the preparer's behalf), on a mar the asset owner who asked in their own right.
+func srRequesterSeat(plan *dbgen.Plan, req *gamepkg.TakeConsentRequest) int64 {
+	if req.Result == makeOutcome {
+		return plan.PreparerID
+	}
+	return req.RequestedBy
+}
+
+// srRequesterActor opens a take-consent line: the requester's character, behind a
+// Make Demands winner's prefix when they asked in the preparer's place.
+func srRequesterActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, req *gamepkg.TakeConsentRequest) string {
+	if req.Result == makeOutcome {
+		return demandActor(ctx, q, plan, plan.PreparerID)
+	}
+	return playerDisplayName(ctx, q, req.RequestedBy)
+}
+
+// srRequesterName names the requester's character in a line about someone else's
+// answer to the request (the victim refusing or consenting acts in their own
+// role, so the line carries no prefix; the ask line already named the demander).
+func srRequesterName(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, req *gamepkg.TakeConsentRequest) string {
+	return playerDisplayName(ctx, q, srRequesterSeat(plan, req))
 }

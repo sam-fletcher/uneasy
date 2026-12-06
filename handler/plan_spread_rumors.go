@@ -420,7 +420,11 @@ func srLogGloat(
 	times int,
 	hidden, onMar bool,
 ) {
+	// The demander chooses this option for the preparer on a make ("At bob's demand,
+	// alice basks …"); on a mar the gloater is the counter-rumor's author in their own
+	// role, and demandActor leaves them plain. The sentence's second mention is a plain name.
 	name := playerDisplayName(ctx, deps.Q, gloater)
+	lead := demandActor(ctx, deps.Q, plan, gloater)
 	about := playerDisplayName(ctx, deps.Q, plan.PreparerID)
 	if subject != nil {
 		about = assetDisplayName(ctx, deps.Q, *subject)
@@ -429,16 +433,16 @@ func srLogGloat(
 	switch {
 	case onMar && hidden:
 		body = fmt.Sprintf("%s relishes the counter-rumor about %s in private, savouring a triumph "+
-			"the whole court is whispering about and no one can trace back to them.", name, about)
+			"the whole court is whispering about and no one can trace back to them.", lead, about)
 	case onMar:
 		body = fmt.Sprintf("%s relishes the counter-rumor about %s — the whole court is whispering, "+
-			"and %s makes very sure everyone knows whose handiwork it is, basking in every gasp.", name, about, name)
+			"and %s makes very sure everyone knows whose handiwork it is, basking in every gasp.", lead, about, name)
 	case hidden:
 		body = fmt.Sprintf("%s relishes the rumor about %s in private, savouring a triumph "+
-			"the whole court is whispering about and no one can trace back to them.", name, about)
+			"the whole court is whispering about and no one can trace back to them.", lead, about)
 	default:
 		body = fmt.Sprintf("%s basks in the glory of the rumor about %s — it is on every tongue at court, "+
-			"and %s makes very sure everyone knows whose handiwork it is.", name, about, name)
+			"and %s makes very sure everyone knows whose handiwork it is.", lead, about, name)
 	}
 	if times > 1 {
 		body += fmt.Sprintf(" And then they do it %d times over.", times)

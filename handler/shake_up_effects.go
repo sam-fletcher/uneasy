@@ -266,7 +266,7 @@ func shakeUpBreakAsset(
 	// (with the owner re-describe prompt) like every other break. A blank asset
 	// had nothing to tear — its asset.destroyed post carries the whole story.
 	if g, gErr := q.GetGameByID(ctx, gameID); gErr == nil && m != nil {
-		EmitMarginaliaTorn(ctx, q, manager, gameID, asset, *m, spend.PlayerID, destroyed, logRow(g))
+		EmitMarginaliaTorn(ctx, q, manager, gameID, asset, *m, ownBreak(spend.PlayerID), destroyed, logRow(g))
 	}
 
 	spender := playerDisplayName(ctx, q, spend.PlayerID)

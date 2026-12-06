@@ -126,7 +126,7 @@ func applyFestivityRumor(ctx context.Context, fc *festivityOptionContext) error 
 	broadcastEvent(fc.deps.Manager, fc.plan.GameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
 	if fc.IsMake {
 		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s spread a new rumor at the event: %s",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), curlyQuote(rumor.Text)))
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), curlyQuote(rumor.Text)))
 	} else {
 		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("A rumor spread about %s: %s",
 			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), curlyQuote(rumor.Text)))
@@ -165,7 +165,7 @@ func applyFestivityIntroducePeer(ctx context.Context, fc *festivityOptionContext
 		fc.plan,
 		model.SeverityDefault,
 		fmt.Sprintf("%s introduced a new peer, %s, to the festivity, with marginalia: %s.",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(name), curlyQuote(margText)),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(name), curlyQuote(margText)),
 	)
 	return nil
 }
@@ -214,7 +214,7 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 	// disagreement watch-list too.
 	fc.state.DisagreementAssetIDs = removeID(fc.state.DisagreementAssetIDs, fc.AssetID)
 	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(updated.Name)))
+		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(updated.Name)))
 	return nil
 }
 
@@ -242,14 +242,14 @@ func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error
 		fc.plan.GameID,
 		claimed,
 		newOwner,
-		claimed.CreatorID,
+		ownBreak(claimed.CreatorID),
 	)
 	if err != nil {
 		return fmt.Errorf("claim peer: %w", err)
 	}
 	fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(fc.state.CenteredDrafts, claimed.ID)
 	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(asset.Name)))
+		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.Name)))
 	return nil
 }
 
@@ -311,7 +311,7 @@ func applyFestivityDisagreement(ctx context.Context, fc *festivityOptionContext)
 		fc.plan,
 		model.SeverityDefault,
 		fmt.Sprintf("%s fell out with their peer %s, who is now considering changing retinue.",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), assetMark(asset.Name)),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.Name)),
 	)
 	return nil
 }
@@ -326,7 +326,7 @@ func applyFestivityAcceptDuels(ctx context.Context, fc *festivityOptionContext) 
 		fc.plan,
 		model.SeverityDefault,
 		fmt.Sprintf("%s must accept any duel challenge during the event.",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID)),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID)),
 	)
 	return nil
 }
@@ -382,7 +382,7 @@ func applyFestivityBreakSelf(ctx context.Context, fc *festivityOptionContext) er
 		fc.plan,
 		breakSeverity(mc.OwnerID, fc.ActingPlayerID),
 		fmt.Sprintf("%s %s themselves — word of their gaffe gets around.%s",
-			playerDisplayName(ctx, fc.deps.Q, fc.ActingPlayerID), breakVerb(destroyed),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), breakVerb(destroyed),
 			brokenAssetDetail(ctx, fc.deps.Q, mc.OwnerID, m, destroyed)),
 	)
 	return nil
@@ -514,7 +514,7 @@ func hfSettleUnclaimedCenteredDrafts(
 
 	assets := make([]dbgen.Asset, len(centered))
 	for i, d := range centered {
-		a, _, err := materializeDraftPeer(ctx, deps.Q, deps.Manager, plan.GameID, d, owners[i], d.CreatorID)
+		a, _, err := materializeDraftPeer(ctx, deps.Q, deps.Manager, plan.GameID, d, owners[i], ownBreak(d.CreatorID))
 		if err != nil {
 			return fmt.Errorf("settle unclaimed peers: %w", err)
 		}

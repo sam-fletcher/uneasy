@@ -714,12 +714,15 @@ func EmitAssetCreated(
 	marginalia []dbgen.Marginalium,
 	rowNumber *int16,
 ) {
-	EmitAssetCreatedBy(ctx, q, manager, gameID, asset, marginalia, rowNumber, asset.CreatorID)
+	EmitAssetCreatedBy(ctx, q, manager, gameID, asset, marginalia, rowNumber, ownBreak(asset.CreatorID))
 }
 
 // EmitAssetCreatedBy is EmitAssetCreated with the credited player named
 // explicitly, for an asset whose recorded creator isn't the player who made it
 // at the table (a peer another player wrote into being; see materializeDraftPeer).
+// by.Player is the credited creator: the asset's creator stays the preparer's when
+// a Make Demands winner made the step ("At bob's demand, alice created …"), and
+// by.ChosenBy is the winner (demand_log.go).
 func EmitAssetCreatedBy(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -728,9 +731,9 @@ func EmitAssetCreatedBy(
 	asset dbgen.Asset,
 	marginalia []dbgen.Marginalium,
 	rowNumber *int16,
-	creditedTo int64,
+	by breaker,
 ) {
-	creator := playerDisplayName(ctx, q, creditedTo)
+	creator := breakerActor(ctx, q, by)
 	body := fmt.Sprintf("%s created the %s %s", creator, asset.AssetType, assetMark(asset.Name))
 	if len(marginalia) > 0 {
 		quoted := make([]string, 0, len(marginalia))
@@ -742,7 +745,7 @@ func EmitAssetCreatedBy(
 	EmitSystemPost(ctx, q, manager, gameID, "asset.created",
 		model.SeverityDefault, body,
 		rowNumber, nil, nil,
-		map[string]any{"asset_id": asset.ID, "creator_id": creditedTo})
+		map[string]any{"asset_id": asset.ID, "creator_id": by.Player})
 }
 
 // EmitAssetRenamed writes the Trace asset.renamed post naming both the old and
@@ -808,7 +811,10 @@ func EmitMarginaliaEdited(
 }
 
 // EmitMarginaliaTorn writes the marginalia.torn post: Default for a player's own
-// tear, Important when it is another player's asset (breakSeverity). Tearing is often
+// tear, Important when it is another player's asset (breakSeverity, on who chose
+// the tear). A tear a Make Demands winner chose for the preparer reads "At bob's
+// demand, alice tore …" (demand_log.go): the preparer's character tears it, so
+// "their own" and the owner's name follow by.Player. Tearing is often
 // hostile, so the body names whose marginalia was torn as well as who tore it,
 // quotes the torn text, and — unless the tear destroyed the asset — invites the
 // owner to narrate how the asset has changed. Pass destroyed so the prompt is
@@ -820,13 +826,13 @@ func EmitMarginaliaTorn(
 	gameID int64,
 	asset dbgen.Asset,
 	m dbgen.Marginalium,
-	actorID int64,
+	by breaker,
 	destroyed bool,
 	rowNumber *int16,
 ) {
-	actor := playerDisplayName(ctx, q, actorID)
+	actor := breakerActor(ctx, q, by)
 	var body string
-	if actorID == asset.OwnerID {
+	if by.Player == asset.OwnerID {
 		body = fmt.Sprintf("%s tore their own marginalia %s on %s", actor, curlyQuote(m.Text), assetMark(asset.Name))
 	} else {
 		owner := playerDisplayName(ctx, q, asset.OwnerID)
@@ -834,9 +840,9 @@ func EmitMarginaliaTorn(
 	}
 	body += brokenAssetPrompt(ctx, q, asset.OwnerID, destroyed)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.torn",
-		breakSeverity(asset.OwnerID, actorID), body,
+		breakSeverity(asset.OwnerID, by.ChosenBy), body,
 		rowNumber, nil, nil,
-		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "torn_by_id": actorID})
+		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "torn_by_id": by.Player})
 }
 
 // EmitAssetTaken writes the Default asset.taken post for an ownership transfer.
@@ -879,7 +885,11 @@ func EmitSecretWritten(
 	authorID int64,
 	n secretNotice,
 ) {
-	body := fmt.Sprintf("%s wrote a secret on %s", playerDisplayName(ctx, q, authorID), assetMark(asset.Name))
+	by := n.By
+	if by == (breaker{}) {
+		by = ownBreak(authorID)
+	}
+	body := fmt.Sprintf("%s wrote a secret on %s", breakerActor(ctx, q, by), assetMark(asset.Name))
 	data := map[string]any{"asset_id": asset.ID, "author_id": authorID}
 	EmitSystemPost(ctx, q, manager, asset.GameID, "secret.written",
 		model.SeverityDefault, body, n.Row, n.PlanID, nil, data)

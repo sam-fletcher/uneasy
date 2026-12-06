@@ -121,7 +121,7 @@ func DevTearMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if g, err := s.Q.GetGameByID(ctx, asset.GameID); err == nil {
-			EmitMarginaliaTorn(ctx, s.Q, manager, asset.GameID, asset, *m, player.ID, destroyed, logRow(g))
+			EmitMarginaliaTorn(ctx, s.Q, manager, asset.GameID, asset, *m, ownBreak(player.ID), destroyed, logRow(g))
 		}
 		respond(w, http.StatusOK, map[string]any{"torn": true, "destroyed": destroyed})
 	}

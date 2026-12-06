@@ -794,7 +794,10 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		signatoryName := playerDisplayName(ctx, deps.Q, player.ID)
+		// The signatory's seat acts: when that is the preparer and a Make Demands winner
+		// signed for them, the line reads "At bob's demand, alice placed …". A
+		// third-party signatory signs in their own role, so no prefix.
+		signatoryName := demandActor(ctx, deps.Q, plan, *pd.SignatoryID)
 		if rider := pdComposeAddendum(pd); rider != nil {
 			pdLog(
 				ctx,

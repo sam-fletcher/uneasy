@@ -377,7 +377,8 @@ func materializeDraftPeer(
 	manager *hub.Manager,
 	gameID int64,
 	draft game.DraftPeer,
-	ownerID, creditedTo int64,
+	ownerID int64,
+	creditedTo breaker,
 ) (dbgen.Asset, []dbgen.Marginalium, error) {
 	if strings.TrimSpace(draft.Marginalia) == "" {
 		return dbgen.Asset{}, nil, errors.New("a peer needs one marginalia before they arrive")
