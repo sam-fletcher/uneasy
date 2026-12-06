@@ -13,7 +13,12 @@ package.json
 # Prose, not code: Prettier would rewrap it.
 *.md
 
-# Not source: fonts, icons, the web manifest, and the standalone OG-card
-# renderer (its HTML is a rendered design, not app markup).
+# Prettier reads this file, not the repo's .gitignore (it looks for one in the
+# folder it runs from), so these are ignored by git but not by it.
+shots/
+playwright/.cache/
+
+# Not source: fonts, icons and the web manifest, and the OG card's HTML, which is
+# a rendered design, not app markup. (Its render.mjs is code, and is formatted.)
 static/
-scripts/
+scripts/og-image/card.html
