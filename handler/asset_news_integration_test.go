@@ -154,7 +154,12 @@ func (h *assetNewsHarness) createAsset(seat int, name string) dbgen.Asset {
 
 func (h *assetNewsHarness) addNote(seat int, assetID int64, text string) int64 {
 	h.t.Helper()
-	code, body := h.do(http.MethodPost, seat, "/api/assets/"+strconv.FormatInt(assetID, 10)+"/marginalia", map[string]any{"text": text})
+	code, body := h.do(
+		http.MethodPost,
+		seat,
+		"/api/assets/"+strconv.FormatInt(assetID, 10)+"/marginalia",
+		map[string]any{"text": text},
+	)
 	require.Equal(h.t, http.StatusCreated, code, string(body))
 	var out struct {
 		Marginalia struct {
@@ -167,7 +172,12 @@ func (h *assetNewsHarness) addNote(seat int, assetID int64, text string) int64 {
 
 func (h *assetNewsHarness) writeSecret(seat int, assetID int64, text string) {
 	h.t.Helper()
-	code, body := h.do(http.MethodPost, seat, "/api/assets/"+strconv.FormatInt(assetID, 10)+"/secrets", map[string]any{"text": text})
+	code, body := h.do(
+		http.MethodPost,
+		seat,
+		"/api/assets/"+strconv.FormatInt(assetID, 10)+"/secrets",
+		map[string]any{"text": text},
+	)
 	require.Equal(h.t, http.StatusCreated, code, string(body))
 }
 
@@ -190,7 +200,12 @@ func (h *assetNewsHarness) take(seat int, assetID int64) {
 // markAsset opens a card as seat. The route answers 204 with no body.
 func (h *assetNewsHarness) markAsset(seat int, assetID, seenID int64) int {
 	h.t.Helper()
-	code, body := h.do(http.MethodPut, seat, h.table("/seen/assets/"+strconv.FormatInt(assetID, 10)), map[string]any{"seen_id": seenID})
+	code, body := h.do(
+		http.MethodPut,
+		seat,
+		h.table("/seen/assets/"+strconv.FormatInt(assetID, 10)),
+		map[string]any{"seen_id": seenID},
+	)
 	if code == http.StatusNoContent {
 		require.Empty(h.t, body, "the marker routes say nothing back")
 	}
@@ -199,7 +214,12 @@ func (h *assetNewsHarness) markAsset(seat int, assetID, seenID int64) int {
 
 func (h *assetNewsHarness) markRetinue(seat int, ownerID, seenID int64) int {
 	h.t.Helper()
-	code, body := h.do(http.MethodPut, seat, h.table("/seen/retinues/"+strconv.FormatInt(ownerID, 10)), map[string]any{"seen_id": seenID})
+	code, body := h.do(
+		http.MethodPut,
+		seat,
+		h.table("/seen/retinues/"+strconv.FormatInt(ownerID, 10)),
+		map[string]any{"seen_id": seenID},
+	)
 	if code == http.StatusNoContent {
 		require.Empty(h.t, body, "the marker routes say nothing back")
 	}
@@ -219,7 +239,12 @@ func (h *assetNewsHarness) storedCardMarker(seat int, assetID int64) int64 {
 
 func (h *assetNewsHarness) setPhase(phase model.GamePhase) {
 	h.t.Helper()
-	_, err := harnessPool.Exec(context.Background(), `UPDATE games SET phase = $1 WHERE id = $2`, string(phase), h.tg.Game.ID)
+	_, err := harnessPool.Exec(
+		context.Background(),
+		`UPDATE games SET phase = $1 WHERE id = $2`,
+		string(phase),
+		h.tg.Game.ID,
+	)
 	require.NoError(h.t, err)
 }
 
@@ -263,7 +288,12 @@ func TestAssetNews_EditIsNotNews(t *testing.T) {
 	a := h.createAsset(bob, "bob's holding")
 	before := len(h.news(alice).News)
 
-	code, body := h.do(http.MethodPut, bob, "/api/assets/"+strconv.FormatInt(a.ID, 10)+"/marginalia/1", map[string]any{"text": "reworded"})
+	code, body := h.do(
+		http.MethodPut,
+		bob,
+		"/api/assets/"+strconv.FormatInt(a.ID, 10)+"/marginalia/1",
+		map[string]any{"text": "reworded"},
+	)
 	require.Equal(t, http.StatusOK, code, string(body))
 
 	require.Len(t, h.news(alice).News, before)
@@ -287,7 +317,12 @@ func TestAssetNews_TearAndTheSecretItTeaches(t *testing.T) {
 
 	require.Equal(t, []string{"note_torn"}, h.kinds(bob, a.ID))
 	require.Equal(t, []string{"note_torn"}, h.kinds(carol, a.ID), "a learned secret is nobody else's news")
-	require.Equal(t, []string{"secret_learned"}, h.kinds(alice, a.ID), "your own tear isn't news; the secret it taught you is")
+	require.Equal(
+		t,
+		[]string{"secret_learned"},
+		h.kinds(alice, a.ID),
+		"your own tear isn't news; the secret it taught you is",
+	)
 
 	learned := h.news(alice).News[0]
 	require.NotNil(t, learned.SecretID)
@@ -296,7 +331,12 @@ func TestAssetNews_TearAndTheSecretItTeaches(t *testing.T) {
 	// Tearing again teaches nothing new: alice can already read it.
 	h.tear(alice, a.ID, 2)
 	require.Equal(t, []string{"secret_learned"}, h.kinds(alice, a.ID))
-	require.Equal(t, []string{"note_torn", "note_torn"}, h.kinds(bob, a.ID), "the tear that destroys the asset counts too")
+	require.Equal(
+		t,
+		[]string{"note_torn", "note_torn"},
+		h.kinds(bob, a.ID),
+		"the tear that destroys the asset counts too",
+	)
 }
 
 // alice takes bob's asset: it is newly in her retinue, news to everyone, alice
@@ -359,17 +399,35 @@ func TestAssetNews_GrantQueriesRecordTheLearner(t *testing.T) {
 	h.writeSecret(bob, a.ID, "one")
 	h.writeSecret(bob, a.ID, "two")
 
-	require.NoError(t, h.q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)}))
+	require.NoError(
+		t,
+		h.q.GrantSecretVisibilityForAsset(
+			ctx,
+			dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)},
+		),
+	)
 	require.Equal(t, []string{"arrived", "secret_learned", "secret_learned"}, h.kinds(carol, a.ID))
-	require.NoError(t, h.q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)}))
+	require.NoError(
+		t,
+		h.q.GrantSecretVisibilityForAsset(
+			ctx,
+			dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)},
+		),
+	)
 	require.Len(t, h.kinds(carol, a.ID), 3, "a grant that changes nothing is no news")
 	require.Equal(t, []string{"arrived"}, h.kinds(alice, a.ID))
 
 	secrets, err := h.q.ListSecretsByAsset(ctx, a.ID)
 	require.NoError(t, err)
-	require.NoError(t, h.q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{SecretID: secrets[0].ID, PlayerID: h.pid(alice)}))
+	require.NoError(
+		t,
+		h.q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{SecretID: secrets[0].ID, PlayerID: h.pid(alice)}),
+	)
 	require.Equal(t, []string{"arrived", "secret_learned"}, h.kinds(alice, a.ID))
-	require.NoError(t, h.q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{SecretID: secrets[0].ID, PlayerID: h.pid(bob)}))
+	require.NoError(
+		t,
+		h.q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{SecretID: secrets[0].ID, PlayerID: h.pid(bob)}),
+	)
 	require.Empty(t, h.kinds(bob, a.ID), "bob wrote it")
 }
 
@@ -456,7 +514,13 @@ func TestAssetNews_MarkersSayNothingOfOthersSecrets(t *testing.T) {
 	n := h.news(alice).News
 	mine := n[len(n)-1].ID
 
-	require.NoError(t, h.q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)}))
+	require.NoError(
+		t,
+		h.q.GrantSecretVisibilityForAsset(
+			ctx,
+			dbgen.GrantSecretVisibilityForAssetParams{AssetID: a.ID, PlayerID: h.pid(carol)},
+		),
+	)
 	carols := h.news(carol).News
 	require.Greater(t, carols[len(carols)-1].ID, mine, "carol learned something after alice's last change")
 

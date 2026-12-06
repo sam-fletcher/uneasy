@@ -91,7 +91,11 @@ func TestMakeDemandsRulings_DuelWaitsForTheAimThenClosesIt(t *testing.T) {
 
 	// Re-aim: the opponent changes, and who declares first follows the new opponent.
 	pinEsteemRank(t, h, h.tg.Players[newOppIdx].ID, 1)
-	code, body := h.post(winnerIdx, demandRetargetPath(planID), map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID})
+	code, body := h.post(
+		winnerIdx,
+		demandRetargetPath(planID),
+		map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID},
+	)
 	require.Equalf(t, http.StatusOK, code, "re-aim: %v", body)
 	assert.Equal(t, h.tg.Players[newOppIdx].ID, duelInitiative(t, h, planID),
 		"initiative was computed for the old opponent and must follow the new one")
@@ -137,10 +141,18 @@ func TestMakeDemandsRulings_PreparerWinnerIsNeverHeldAndDoingNothingKeeps(t *tes
 
 	plan, err := h.q.GetPlanByID(t.Context(), planID)
 	require.NoError(t, err)
-	assert.Zero(t, pendingDemandRetargetChooser(t.Context(), h.q, &plan), "a preparer winner is never made to wait on themselves")
+	assert.Zero(
+		t,
+		pendingDemandRetargetChooser(t.Context(), h.q, &plan),
+		"a preparer winner is never made to wait on themselves",
+	)
 
 	// Re-aim freely, with no prior finalize.
-	code, body := h.post(prepIdx, demandRetargetPath(planID), map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID})
+	code, body := h.post(
+		prepIdx,
+		demandRetargetPath(planID),
+		map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID},
+	)
 	require.Equalf(t, http.StatusOK, code, "the preparer re-aims freely: %v", body)
 	// Doing nothing means keep: the duel starts without any retarget call.
 	for _, idx := range []int{prepIdx, newOppIdx} {
@@ -158,7 +170,9 @@ func TestMakeDemandsRulings_PreparerWinnerDoesNotHoldARoll(t *testing.T) {
 	preparerIdx := h.focusPlayerIdx()
 	subject := h.mainCharacterID((preparerIdx + 1) % 3)
 	notes := "a rumor"
-	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanSpreadRumors, TargetAssetID: &subject, PreparationNotes: &notes})
+	plan := h.prepare(
+		PreparePlanRequest{PlanType: model.PlanSpreadRumors, TargetAssetID: &subject, PreparationNotes: &notes},
+	)
 	h.seedMadeDemand((preparerIdx+1)%3, plan.ID, game.DemandOptionWinners{
 		game.DemandOptionKeepOrChangeTarget: h.tg.Players[preparerIdx].ID,
 	})
@@ -288,7 +302,11 @@ func TestMakeDemandsRulings_LiaisonUnderWayIsNotHeldHostage(t *testing.T) {
 	h.seedMadeDemand(2, m.plan.ID, game.DemandOptionWinners{game.DemandOptionKeepOrChangeTarget: h.tg.Players[2].ID})
 	plan, err := h.q.GetPlanByID(t.Context(), m.plan.ID)
 	require.NoError(t, err)
-	assert.Zero(t, pendingDemandRetargetChooser(t.Context(), h.q, &plan), "a liaison past its first step waits on nobody's aim")
+	assert.Zero(
+		t,
+		pendingDemandRetargetChooser(t.Context(), h.q, &plan),
+		"a liaison past its first step waits on nobody's aim",
+	)
 	clKeepSecret(t, h, m.plan.ID, 0) // play continues
 }
 
@@ -302,6 +320,10 @@ func TestMakeDemandsRulings_StakesLockTheAim(t *testing.T) {
 	prepPeer := h.seedPeer(prepIdx, "Preparer stake")
 	code, body := h.post(prepIdx, duelRoute(planID, "select-stakes"), map[string]any{"asset_ids": []int64{prepPeer}})
 	require.Equalf(t, http.StatusOK, code, "stake: %v", body)
-	code, body = h.post(prepIdx, demandRetargetPath(planID), map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID})
+	code, body = h.post(
+		prepIdx,
+		demandRetargetPath(planID),
+		map[string]any{"target_player_id": h.tg.Players[newOppIdx].ID},
+	)
 	assert.Equalf(t, http.StatusConflict, code, "re-aim after a stake is down: %v", body)
 }

@@ -31,7 +31,10 @@ import (
 // decline to force the roll. Returns the plan, the preparer/target indices, the
 // targeted peer (the target's), the requested peer (the preparer's), the roll
 // id, and the roll's difficulty.
-func ecToRoll(t *testing.T, h *planLifecycle) (plan dbgen.Plan, preparerIdx, targetIdx int, targetPeer, requestedPeer, rollID, difficulty int64) {
+func ecToRoll(
+	t *testing.T,
+	h *planLifecycle,
+) (plan dbgen.Plan, preparerIdx, targetIdx int, targetPeer, requestedPeer, rollID, difficulty int64) {
 	t.Helper()
 	preparerIdx = h.focusPlayerIdx()
 	targetIdx = (preparerIdx + 1) % len(h.tg.Players)
@@ -63,7 +66,10 @@ func ecToRoll(t *testing.T, h *planLifecycle) (plan dbgen.Plan, preparerIdx, tar
 // ecToMarWithRequest drives EC to a marred roll with the fair-trade offer in
 // place. Returns the plan, indices, the targeted peer (the target's) and the
 // requested peer (the preparer's).
-func ecToMarWithRequest(t *testing.T, h *planLifecycle) (plan dbgen.Plan, preparerIdx, targetIdx int, targetPeer, requestedPeer int64) {
+func ecToMarWithRequest(
+	t *testing.T,
+	h *planLifecycle,
+) (plan dbgen.Plan, preparerIdx, targetIdx int, targetPeer, requestedPeer int64) {
 	t.Helper()
 	plan, preparerIdx, targetIdx, targetPeer, requestedPeer, rollID, _ := ecToRoll(t, h)
 	h.forceRoll(rollID, "mar", 0)

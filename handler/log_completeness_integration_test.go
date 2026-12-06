@@ -126,7 +126,11 @@ func ecMessyBreak(t *testing.T, h *planLifecycle, margs int) (plan dbgen.Plan, a
 	h.jumpToRow(*plan.RowNumber)
 	require.Nil(t, h.resolveAndCast(plan.ID))
 
-	code, body := h.post(1, planPath(plan.ID, "fair-trade"), map[string]any{"action": "offer", "offered_asset_id": asset})
+	code, body := h.post(
+		1,
+		planPath(plan.ID, "fair-trade"),
+		map[string]any{"action": "offer", "offered_asset_id": asset},
+	)
 	require.Equalf(t, http.StatusOK, code, "offer: %v", body)
 	code, body = h.post(0, planPath(plan.ID, "fair-trade"), map[string]any{"action": "decline"})
 	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
@@ -179,9 +183,15 @@ func TestLog_ExchangeCourtiers_RiposteBreakMarksThePreparer(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 	plan, preparerIdx, targetIdx, _, requestedPeer := ecToMarWithRequest(t, h)
-	first, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"})
+	first, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"},
+	)
 	require.NoError(t, err)
-	_, err = h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"})
+	_, err = h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"},
+	)
 	require.NoError(t, err)
 
 	code, body := ecMakeChoice(t, h, targetIdx, plan.ID, []string{"riposte"})
@@ -258,7 +268,12 @@ func TestLog_ExchangeCourtiers_RiposteChoiceIsAnnounced(t *testing.T) {
 			require.Equalf(t, http.StatusOK, code, "riposte: %v", body)
 			line := logWith(t, h, h.mark(targetIdx), "chose a riposte", "**requested peer**",
 				"can't be broken first", "can only be surrendered intact")
-			assert.NotContains(t, line, "may break", "the server would refuse that break, so the line must not offer it")
+			assert.NotContains(
+				t,
+				line,
+				"may break",
+				"the server would refuse that break, so the line must not offer it",
+			)
 			// And the server does refuse it, which is what the line says.
 			if n == 1 {
 				var m dbgen.Marginalium

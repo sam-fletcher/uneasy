@@ -55,7 +55,13 @@ func openCountingPool(t *testing.T) (*pgxpool.Pool, *queryCounter) {
 
 // seedPrologueGame creates a prologue-phase game with n players, each holding
 // a main character, and returns the game plus the players in join order.
-func seedPrologueGame(t *testing.T, ctx context.Context, q *dbgen.Queries, name string, n int) (dbgen.Game, []dbgen.Player) {
+func seedPrologueGame(
+	t *testing.T,
+	ctx context.Context,
+	q *dbgen.Queries,
+	name string,
+	n int,
+) (dbgen.Game, []dbgen.Player) {
 	t.Helper()
 	game, err := q.CreateGame(ctx, name)
 	require.NoError(t, err)
@@ -171,7 +177,10 @@ func TestLoadPrologueTurns_TwoQueries(t *testing.T) {
 	assert.Equal(t, players[3].ID, turns.active.ID, "fourth joiner is on-turn after three first turns")
 	assert.Equal(t, 4, turns.nextTurn)
 	for _, p := range players {
-		n, err := hq.CountPrologueChoicesByPlayer(ctx, dbgen.CountPrologueChoicesByPlayerParams{GameID: game.ID, PlayerID: p.ID})
+		n, err := hq.CountPrologueChoicesByPlayer(
+			ctx,
+			dbgen.CountPrologueChoicesByPlayerParams{GameID: game.ID, PlayerID: p.ID},
+		)
 		require.NoError(t, err)
 		assert.EqualValues(t, n, turns.takenBy(p.ID))
 	}

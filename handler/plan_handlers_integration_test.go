@@ -1217,8 +1217,15 @@ func TestSpreadRumors_TakeConsent_StaleAssetLapsesTheRequest(t *testing.T) {
 
 			// No wedge: the aggressor can ask again, for another of the victim's assets.
 			again := h.seedPeer(otherIdx, "Royal Seal")
-			code, body = h.post(focusIdx, "/api/plans/"+strconv.FormatInt(plan.ID, 10)+"/request-take-consent",
-				map[string]any{"result": makeOutcome, "choices": []string{"take_asset"}, "take_asset_ids": []int64{again}})
+			code, body = h.post(
+				focusIdx,
+				"/api/plans/"+strconv.FormatInt(plan.ID, 10)+"/request-take-consent",
+				map[string]any{
+					"result":         makeOutcome,
+					"choices":        []string{"take_asset"},
+					"take_asset_ids": []int64{again},
+				},
+			)
 			require.Equalf(t, http.StatusOK, code, "re-request after a lapse: %v", body)
 		})
 	}

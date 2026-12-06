@@ -109,7 +109,7 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 
 	duelPlan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
 		GameID: target.Game.ID, PlanType: model.PlanProposeDuel, Category: model.CategoryPower,
-		PreparerID: target.Players[0].ID, RowNumber: intPtr(1), PreparedAtRow: 1,
+		PreparerID: target.Players[0].ID, RowNumber: new(int16(1)), PreparedAtRow: 1,
 	})
 	require.NoError(t, err)
 	stake, err := q.CreateDuelStake(ctx, dbgen.CreateDuelStakeParams{
@@ -125,7 +125,7 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 
 	liaisePlan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
 		GameID: target.Game.ID, PlanType: model.PlanClandestinelyLiaise, Category: model.CategoryKnowledge,
-		PreparerID: target.Players[0].ID, RowNumber: intPtr(1), PreparedAtRow: 1,
+		PreparerID: target.Players[0].ID, RowNumber: new(int16(1)), PreparedAtRow: 1,
 	})
 	require.NoError(t, err)
 	_, err = q.CreateLiaiseChoice(ctx, dbgen.CreateLiaiseChoiceParams{
@@ -193,8 +193,6 @@ func TestDeleteGame_CascadesAndIsolates(t *testing.T) {
 	assert.Positive(t, countByGame(t, pool, "assets", control.Game.ID),
 		"control game's assets must survive deletion of another game")
 }
-
-func intPtr(v int16) *int16 { return &v }
 
 func TestDeleteGame_MissingIDDeletesNothing(t *testing.T) {
 	pool := openTestDB(t)

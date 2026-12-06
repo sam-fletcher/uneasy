@@ -256,7 +256,11 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				require.NotNil(t, plan.RowNumber)
 				h.jumpToRow(*plan.RowNumber)
 				require.Nil(t, h.resolve(plan.ID))
-				code, body := h.post(preparerIdx, clPath(plan.ID, "create-peer"), map[string]any{"name": "Nameless Hopeful"})
+				code, body := h.post(
+					preparerIdx,
+					clPath(plan.ID, "create-peer"),
+					map[string]any{"name": "Nameless Hopeful"},
+				)
 				require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
 				code, body = h.post(preparerIdx, clPath(plan.ID, "finalize-peers"), nil)
 				require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
@@ -265,8 +269,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
 				drafts := miDraftsOf(t, h, plan.ID)
 				return heldRoute{
-					idx: preparerIdx, path: clPath(plan.ID, "introductions-arrival"), okCode: http.StatusCreated,
-					body: map[string]any{"draft_id": drafts[0].ID, "name": drafts[0].Name, "marginalia": "at last, described"},
+					idx:    preparerIdx,
+					path:   clPath(plan.ID, "introductions-arrival"),
+					okCode: http.StatusCreated,
+					body: map[string]any{
+						"draft_id":   drafts[0].ID,
+						"name":       drafts[0].Name,
+						"marginalia": "at last, described",
+					},
 					unchanged: func(t *testing.T) {
 						require.Nil(t, miAssetNamed(t, h, "Nameless Hopeful"), "the rolled-back peer arrived")
 					},

@@ -47,7 +47,13 @@ func TestPlanRoute_RefusesAPlanWhoseSavedStateIsUnreadable(t *testing.T) {
 	code, body := h.post(preparerIdx, path, map[string]any{
 		"narration": "The old order crumbles.", "name": "The New Orthodoxy", "marginalia": []string{"Born of a lie"},
 	})
-	require.Equalf(t, http.StatusInternalServerError, code, "an unreadable plan is refused, not read as empty: %v", body)
+	require.Equalf(
+		t,
+		http.StatusInternalServerError,
+		code,
+		"an unreadable plan is refused, not read as empty: %v",
+		body,
+	)
 	assert.Contains(t, body["error"], "saved state could not be read")
 
 	assert.Equal(t, artifactsBefore, countArtifacts(t, h, ctx), "nothing was created before the refusal")

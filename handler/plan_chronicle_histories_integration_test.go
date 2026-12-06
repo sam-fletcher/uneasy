@@ -85,7 +85,12 @@ func chCastRoll(t *testing.T, h *planLifecycle, planID int64, artifactIDs ...int
 // returns the plan and the preparer's index. Difficulty is pinned via the
 // preparer's knowledge rank so make/mar deltas are deterministic. The plan is
 // left pre make-choice.
-func chPrepareToRoll(t *testing.T, h *planLifecycle, outcome string, resultDelta int16) (dbgen.Plan, int, *dbgen.DiceRoll) {
+func chPrepareToRoll(
+	t *testing.T,
+	h *planLifecycle,
+	outcome string,
+	resultDelta int16,
+) (dbgen.Plan, int, *dbgen.DiceRoll) {
 	t.Helper()
 	notes := "the lost charter"
 	plan := h.prepare(PreparePlanRequest{

@@ -79,7 +79,7 @@ func TestPassFocus_TwoPlansOnRow_DoesNotAdvancePastUnresolvedPlan(t *testing.T) 
 	r.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
 
 	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/pass-focus"
-	req := httptest.NewRequest("POST", path, nil)
+	req := httptest.NewRequest(http.MethodPost, path, nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, r, rec, req)

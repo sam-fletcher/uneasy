@@ -74,15 +74,27 @@ func TestPlanLifecycle_SpreadPropaganda_Make(t *testing.T) {
 
 	// A non-preparer cannot author the artifact.
 	otherIdx := (preparerIdx + 1) % 3
-	code, body = h.post(otherIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "Hijack", "marginalia": []string{"a trait"}})
+	code, body = h.post(
+		otherIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "Hijack", "marginalia": []string{"a trait"}},
+	)
 	require.Equalf(t, http.StatusForbidden, code, "only the preparer may author: %v", body)
 
 	// The make path requires a name.
-	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "", "marginalia": []string{"a trait"}})
+	code, body = h.post(
+		preparerIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "", "marginalia": []string{"a trait"}},
+	)
 	require.Equalf(t, http.StatusBadRequest, code, "authoring needs a name: %v", body)
 
 	// The make path requires exactly one marginalia.
-	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.", "name": "The New Orthodoxy", "marginalia": []string{}})
+	code, body = h.post(
+		preparerIdx,
+		createPath,
+		map[string]any{"narration": "The old order crumbles.", "name": "The New Orthodoxy", "marginalia": []string{}},
+	)
 	require.Equalf(t, http.StatusBadRequest, code, "authoring needs one marginalia: %v", body)
 	code, body = h.post(preparerIdx, createPath, map[string]any{"narration": "The old order crumbles.",
 		"name": "The New Orthodoxy", "marginalia": []string{"first", "second"},

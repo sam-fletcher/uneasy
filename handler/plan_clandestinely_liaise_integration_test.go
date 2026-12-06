@@ -194,7 +194,7 @@ func TestLiaise_KeepSecret_RejectsDuplicateSubmission(t *testing.T) {
 	// Exactly one secret was written on the asset (one more than before).
 	secretsAfter, err := h.q.ListSecretsByAsset(ctx, mc.ID)
 	require.NoError(t, err)
-	assert.Equal(t, len(secretsBefore)+1, len(secretsAfter),
+	assert.Len(t, secretsAfter, len(secretsBefore)+1,
 		"exactly one secret must be written despite the duplicate submission")
 
 	// The pick is announced once, by the generic secret line: the author and the
@@ -801,7 +801,11 @@ func TestLiaise_Redelay_OverflowSaysWhyNoMeetingIsPlanned(t *testing.T) {
 	assert.Len(t, after, len(before), "an overflowing delay must not schedule a follow-up plan")
 
 	lines := h.logBodies("plan.clandestinely_liaise")
-	assert.Contains(t, lines, "The pair parted ways with no future meeting planned: the chosen delay landed past row 13.")
+	assert.Contains(
+		t,
+		lines,
+		"The pair parted ways with no future meeting planned: the chosen delay landed past row 13.",
+	)
 	assert.NotContains(t, lines, "The pair parted ways with no future meeting planned.",
 		"the bare line is for a deliberate zero; an overflow must give its cause")
 }
@@ -933,7 +937,10 @@ func TestLiaise_KeepSecret_PickIsPublicImmediately(t *testing.T) {
 	}
 
 	// The text itself never reaches the partner.
-	secrets, err := h.q.ListVisibleSecrets(ctx, dbgen.ListVisibleSecretsParams{AssetID: mc0.ID, PlayerID: h.tg.Players[1].ID})
+	secrets, err := h.q.ListVisibleSecrets(
+		ctx,
+		dbgen.ListVisibleSecretsParams{AssetID: mc0.ID, PlayerID: h.tg.Players[1].ID},
+	)
 	require.NoError(t, err)
 	assert.Empty(t, secrets, "the secret's text stays gated")
 }
@@ -1073,7 +1080,11 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 	h.assertWaitees("share, nothing in", model.RowStateLiaiseResolving, winnerID, partnerID)
 	code, body = h.post(0, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID})
 	assert.Equalf(t, http.StatusForbidden, code, "the preparer is locked out of share: %v", body)
-	code, body = h.post(winnerIdx, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID})
+	code, body = h.post(
+		winnerIdx,
+		sharePath,
+		map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID},
+	)
 	require.Equalf(t, http.StatusOK, code, "the winner picks for the preparer's seat: %v", body)
 	code, body = h.post(1, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.preparerPeerID})
 	require.Equalf(t, http.StatusOK, code, "the partner picks for their own: %v", body)
@@ -1090,7 +1101,13 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 	// The preparer IS a registered entry on this reveal, but the winner holds that
 	// seat: being keyed by their id must not let them submit past the lock-out.
 	code, body = h.post(0, revealPath, map[string]any{"face": 0})
-	assert.Equalf(t, http.StatusForbidden, code, "the locked-out preparer is refused on the generic route too: %v", body)
+	assert.Equalf(
+		t,
+		http.StatusForbidden,
+		code,
+		"the locked-out preparer is refused on the generic route too: %v",
+		body,
+	)
 
 	code, body = h.post(winnerIdx, revealPath, map[string]any{"face": 0})
 	require.Equalf(t, http.StatusOK, code, "the winner submits the preparer's redelay face: %v", body)
@@ -1124,7 +1141,11 @@ func TestLiaise_PerformStepsWinner_RedelayViaLiaiseRoute(t *testing.T) {
 		game.DemandOptionPerformSteps: h.tg.Players[winnerIdx].ID,
 	})
 	sharePath := clPath(m.plan.ID, "share-choice")
-	code, body := h.post(winnerIdx, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID})
+	code, body := h.post(
+		winnerIdx,
+		sharePath,
+		map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID},
+	)
 	require.Equalf(t, http.StatusOK, code, "winner share: %v", body)
 	code, body = h.post(1, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.preparerPeerID})
 	require.Equalf(t, http.StatusOK, code, "partner share: %v", body)
@@ -1182,10 +1203,18 @@ func TestLiaise_DemanderIsPartner_HoldsBothSeats(t *testing.T) {
 	code, body = h.post(dualIdx, sharePath, map[string]any{"choice": "look_at_secret"})
 	assert.Equalf(t, http.StatusBadRequest, code,
 		"with two seats and no target there is nothing to tell them apart by: %v", body)
-	code, body = h.post(dualIdx, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.preparerPeerID})
+	code, body = h.post(
+		dualIdx,
+		sharePath,
+		map[string]any{"choice": "look_at_secret", "target_asset_id": m.preparerPeerID},
+	)
 	require.Equalf(t, http.StatusOK, code, "as the partner's seat, targeting the preparer: %v", body)
 	assert.EqualValues(t, partnerID, body["player_id"])
-	code, body = h.post(dualIdx, sharePath, map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID})
+	code, body = h.post(
+		dualIdx,
+		sharePath,
+		map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID},
+	)
 	require.Equalf(t, http.StatusOK, code, "as the preparer's seat, targeting the partner: %v", body)
 	assert.EqualValues(t, preparerID, body["player_id"])
 	require.Equal(t, LiaiseWhenWillISeeYouAgain, clLiaiseData(t, h, m.plan.ID).Phase)

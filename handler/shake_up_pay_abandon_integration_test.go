@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,13 +49,13 @@ func lastAbandonedPost(t *testing.T, q *dbgen.Queries, gameID int64) (body strin
 	t.Helper()
 	posts, err := q.ListGamePosts(context.Background(), gameID)
 	require.NoError(t, err)
-	for i := len(posts) - 1; i >= 0; i-- {
-		if posts[i].SystemCode != nil && *posts[i].SystemCode == "shake_up.abandoned" {
+	for _, post := range slices.Backward(posts) {
+		if post.SystemCode != nil && *post.SystemCode == "shake_up.abandoned" {
 			var data struct {
 				Forced bool `json:"forced"`
 			}
-			require.NoError(t, json.Unmarshal(posts[i].SystemData, &data))
-			return posts[i].Body, data.Forced
+			require.NoError(t, json.Unmarshal(post.SystemData, &data))
+			return post.Body, data.Forced
 		}
 	}
 	require.Fail(t, "no shake_up.abandoned post found")

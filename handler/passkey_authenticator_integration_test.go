@@ -115,13 +115,11 @@ func (p *softPasskey) create(begin []byte) map[string]any {
 	p.userHandle = handle
 
 	cose, err := webauthncbor.Marshal(webauthncose.EC2PublicKeyData{
-		PublicKeyData: webauthncose.PublicKeyData{
-			KeyType:   int64(webauthncose.EllipticKey),
-			Algorithm: int64(webauthncose.AlgES256),
-		},
-		Curve:  int64(webauthncose.P256),
-		XCoord: p.key.X.FillBytes(make([]byte, 32)),
-		YCoord: p.key.Y.FillBytes(make([]byte, 32)),
+		KeyType:   int64(webauthncose.EllipticKey),
+		Algorithm: int64(webauthncose.AlgES256),
+		Curve:     int64(webauthncose.P256),
+		XCoord:    p.key.X.FillBytes(make([]byte, 32)),
+		YCoord:    p.key.Y.FillBytes(make([]byte, 32)),
 	})
 	require.NoError(p.t, err)
 	attested := make([]byte, 16) // AAGUID: all zeros, as many passkey providers send

@@ -254,7 +254,10 @@ func TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene(t *testing.T) {
 
 	planA := createPlanOnRow(t, q, &game, &first, model.PlanSeekAnswers, model.CategoryKnowledge, 6)
 	planB := createPlanOnRow(t, q, &game, &second, model.PlanSpreadPropaganda, model.CategoryEsteem, 6)
-	require.NoError(t, q.SetPlanRowAndOrder(ctx, dbgen.SetPlanRowAndOrderParams{ID: planB.ID, RowNumber: new(int16(6)), RowOrder: 1}))
+	require.NoError(
+		t,
+		q.SetPlanRowAndOrder(ctx, dbgen.SetPlanRowAndOrderParams{ID: planB.ID, RowNumber: new(int16(6)), RowOrder: 1}),
+	)
 	require.NoError(t, q.SetPlanResult(ctx, dbgen.SetPlanResultParams{ID: planA.ID, Result: new("make")}))
 
 	both := func(want model.PlanType, why string) {

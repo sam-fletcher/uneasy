@@ -42,12 +42,10 @@ func TestDevSeed_SameNamesInParallel(t *testing.T) {
 		errs := make([]error, parallelSeedWorkers)
 		start := make(chan struct{})
 		for w := range parallelSeedWorkers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				<-start
 				_, errs[w] = gametest.SeedMainEvent(t.Context(), q, cast)
-			}()
+			})
 		}
 		close(start)
 		wg.Wait()
@@ -72,9 +70,7 @@ func TestDevLogin_SameNewNameInParallel(t *testing.T) {
 	codes := make([]int, parallelSeedWorkers)
 	start := make(chan struct{})
 	for w := range parallelSeedWorkers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			// Alternate case: Alice and alice are one account (LOWER index).
 			name := "Newcomer"
@@ -85,7 +81,7 @@ func TestDevLogin_SameNewNameInParallel(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler(rec, req)
 			codes[w] = rec.Code
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

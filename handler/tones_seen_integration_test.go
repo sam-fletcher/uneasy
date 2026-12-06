@@ -75,7 +75,12 @@ func (h *lawsRumorsHarness) stateTonesMarker(idx int) int64 {
 // setTone cycles a topic to `status` as seat idx and returns the rev it came back with.
 func (h *lawsRumorsHarness) setTone(idx int, topicID int64, status string) int64 {
 	h.t.Helper()
-	code, body := h.do(http.MethodPut, idx, h.table("/tone/"+strconv.FormatInt(topicID, 10)), map[string]any{"status": status})
+	code, body := h.do(
+		http.MethodPut,
+		idx,
+		h.table("/tone/"+strconv.FormatInt(topicID, 10)),
+		map[string]any{"status": status},
+	)
 	require.Equal(h.t, http.StatusOK, code, string(body))
 	var out struct {
 		Rev int64 `json:"rev"`
@@ -124,7 +129,7 @@ func TestTonesSeen_ExistingGamesStartWithoutADot(t *testing.T) {
 	sql := string(raw)
 	require.Contains(t, sql, "ADD COLUMN rev BIGINT NOT NULL DEFAULT 0")
 	require.Contains(t, sql, "ADD COLUMN tones_seen_rev BIGINT NOT NULL DEFAULT 0")
-	for _, line := range strings.Split(sql, "\n") {
+	for line := range strings.SplitSeq(sql, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "--") {
 			continue
 		}
@@ -174,7 +179,12 @@ func TestMarkTonesSeen_MonotonicClampedAndReturnsTheStoredValue(t *testing.T) {
 	require.Equal(t, a, stored, "a late or replayed request never moves it back")
 
 	_, stored = h.markTones(0, b+1000)
-	require.Equal(t, b, stored, "clamped to the game's newest tone rev: a client can't mark changes that haven't happened")
+	require.Equal(
+		t,
+		b,
+		stored,
+		"clamped to the game's newest tone rev: a client can't mark changes that haven't happened",
+	)
 	require.Equal(t, b, h.tonesMarker(0))
 	require.Equal(t, b, h.stateTonesMarker(0), "GET /state carries the same marker")
 

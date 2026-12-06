@@ -259,7 +259,7 @@ func TestGetMostRecentResolvedPlanOnRow(t *testing.T) {
 
 	// Mark `resolved` as resolved.
 	require.NoError(t, q.SetPlanResult(ctx, dbgen.SetPlanResultParams{
-		ID: resolved.ID, Result: ptrStr("make"),
+		ID: resolved.ID, Result: new("make"),
 	}))
 
 	got, err := q.GetMostRecentResolvedPlanOnRow(ctx, dbgen.GetMostRecentResolvedPlanOnRowParams{
@@ -273,10 +273,6 @@ func TestGetMostRecentResolvedPlanOnRow(t *testing.T) {
 	// Sanity: the prompt for that plan type is non-empty.
 	assert.NotEmpty(t, game.FollowOnPrompt(got.PlanType))
 }
-
-// ptrStr is a tiny *string helper used by SetPlanResult — sqlc emits *string
-// for nullable text columns in this codebase.
-func ptrStr(s string) *string { return &s }
 
 // ── A turn-scene's When is a chip XOR a note ────────────────────────────────
 

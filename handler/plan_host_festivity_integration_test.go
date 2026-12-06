@@ -12,6 +12,7 @@ package handler
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,9 +60,7 @@ func hfGuestRoll(t *testing.T, h *planLifecycle, planID int64, idx int, outcome,
 	h.forceRoll(rollID, outcome, 0)
 	choicePath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/guest-choice"
 	body := map[string]any{"choice": choice}
-	for k, v := range extra {
-		body[k] = v
-	}
+	maps.Copy(body, extra)
 	code, resp := h.post(idx, choicePath, body)
 	require.Equalf(t, http.StatusOK, code, "guest-choice %s: %v", choice, resp)
 }
@@ -808,7 +807,7 @@ func TestHostFestivity_EndEventGate(t *testing.T) {
 	require.Equalf(t, http.StatusConflict, code, "end before makes/mars settled: %v", body)
 
 	// Host takes both earned makes.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		code, body = h.post(hostIdx, hostChoicePath, map[string]any{
 			"choice": "introduce_peer", "peer_name": "Guest", "peer_marginalia": []string{"a trait"},
 		})
@@ -1405,7 +1404,11 @@ func TestHostFestivity_HostSpendsMakeOnDuel_Accept(t *testing.T) {
 	h.assertWaitees("challenge pending", model.RowStateAwaitFestivityChallengeResponse, targetID)
 
 	// All festivity action pauses until the target answers.
-	code, _ = h.post(hostIdx, hfPath(plan.ID, "host-choice"), map[string]any{"choice": "spread_rumor", "rumor_text": "x"})
+	code, _ = h.post(
+		hostIdx,
+		hfPath(plan.ID, "host-choice"),
+		map[string]any{"choice": "spread_rumor", "rumor_text": "x"},
+	)
 	assert.Equal(t, http.StatusConflict, code, "the table is paused on the challenge")
 
 	// Only the target may answer.
@@ -1441,7 +1444,11 @@ func TestHostFestivity_HostDuel_DeclineStillSpendsMake(t *testing.T) {
 	st := hfChallengeState(t, h, plan.ID)
 	assert.Nil(t, st.PendingChallenge)
 	assert.Equal(t, []string{"challenge_duel"}, st.HostMakesTaken, "a declined challenge is still spent")
-	code, _ = h.post(hostIdx, hfPath(plan.ID, "host-choice"), map[string]any{"choice": "spread_rumor", "rumor_text": "x"})
+	code, _ = h.post(
+		hostIdx,
+		hfPath(plan.ID, "host-choice"),
+		map[string]any{"choice": "spread_rumor", "rumor_text": "x"},
+	)
 	assert.Equal(t, http.StatusConflict, code, "no makes left after the spent challenge")
 }
 

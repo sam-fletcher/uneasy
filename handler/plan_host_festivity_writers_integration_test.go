@@ -149,7 +149,10 @@ func TestHostFestivity_OnResolve_ReadsEveryStoredShape(t *testing.T) {
 				// Name the real guest in the one case that carries an outcome.
 				stored = new(strings.ReplaceAll(*stored, "GUEST", guest))
 			}
-			require.NoError(t, h.q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{ID: plan.ID, ResolutionData: stored}))
+			require.NoError(
+				t,
+				h.q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{ID: plan.ID, ResolutionData: stored}),
+			)
 			p, err := h.q.GetPlanByID(ctx, plan.ID)
 			require.NoError(t, err)
 
@@ -166,7 +169,12 @@ func TestHostFestivity_OnResolve_ReadsEveryStoredShape(t *testing.T) {
 				hfAssertAvailabilityFresh(t, h, plan.ID)
 			}
 			if tc.keepsAv {
-				assert.Equal(t, "kept", st.Availability.ChallengeTarget["7"].Reason, "an earlier save's answers are kept")
+				assert.Equal(
+					t,
+					"kept",
+					st.Availability.ChallengeTarget["7"].Reason,
+					"an earlier save's answers are kept",
+				)
 			}
 			if tc.keepsRoot {
 				after, err := h.q.GetPlanByID(ctx, plan.ID)
@@ -372,8 +380,11 @@ func TestHostFestivity_MidEventAtDeploy_FinishesNormally(t *testing.T) {
 // availability answers existed would have it.
 func stripAvailability(t *testing.T, h *planLifecycle, planID int64) {
 	t.Helper()
-	_, err := h.pool.Exec(context.Background(),
-		`UPDATE plans SET resolution_data = ((resolution_data::jsonb) #- '{festivity,availability}')::text WHERE id = $1`, planID)
+	_, err := h.pool.Exec(
+		context.Background(),
+		`UPDATE plans SET resolution_data = ((resolution_data::jsonb) #- '{festivity,availability}')::text WHERE id = $1`,
+		planID,
+	)
 	require.NoError(t, err)
 }
 
@@ -423,7 +434,12 @@ func TestHostFestivity_DuelResolution_FailedHandOffLeavesNothing(t *testing.T) {
 	again, err := h.q.GetPlanByID(ctx, plan.ID)
 	require.NoError(t, err)
 	assert.Equal(t, before.ResolutionData, again.ResolutionData, "the failed request left nothing")
-	assert.Equal(t, 1, strings.Count(hfAllLogBodies(t, h), "opted out of rolling"), "and no log line (only g2's, from setup)")
+	assert.Equal(
+		t,
+		1,
+		strings.Count(hfAllLogBodies(t, h), "opted out of rolling"),
+		"and no log line (only g2's, from setup)",
+	)
 
 	// With the failure gone the table carries on.
 	_, err = h.pool.Exec(ctx, `DROP TRIGGER writers_test_fail_festivity ON plans`)

@@ -50,7 +50,11 @@ func (h *planLifecycle) playerPosts() []string {
 // srRumorAbout prepares a Spread Rumors by the focus player about a fresh peer of
 // the next player and returns the plan, both indices and the subject. The plan is
 // left pending; resolve with srToPreRoll.
-func srRumorAbout(t *testing.T, h *planLifecycle, secretAsset *int64) (plan dbgen.Plan, prepIdx, ownerIdx int, subject int64) {
+func srRumorAbout(
+	t *testing.T,
+	h *planLifecycle,
+	secretAsset *int64,
+) (plan dbgen.Plan, prepIdx, ownerIdx int, subject int64) {
 	t.Helper()
 	prepIdx = h.focusPlayerIdx()
 	ownerIdx = (prepIdx + 1) % len(h.tg.Players)
@@ -101,7 +105,11 @@ func TestSpreadRumors_PreRoll_ParksWithNoRollUntilTheRumorIsStated(t *testing.T)
 	h.assertWaitees("the preparer owes the narration", model.RowStatePlanResolving, h.tg.Players[prepIdx].ID)
 
 	// Nothing can be chosen past a narration nobody wrote.
-	code, body := h.post(prepIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "make", "choices": []string{}})
+	code, body := h.post(
+		prepIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "make", "choices": []string{}},
+	)
 	assert.Equalf(t, http.StatusConflict, code, "make-choice before the roll must be refused: %v", body)
 
 	// Only the preparer casts; both fields are required.
@@ -117,8 +125,18 @@ func TestSpreadRumors_PreRoll_ParksWithNoRollUntilTheRumorIsStated(t *testing.T)
 	roll := srCast(t, h, plan.ID, "The Duchess was never born at all.")
 	assert.NotZero(t, roll.ID)
 	// With the roll open but unsettled there is still no branch to choose from.
-	code, body = h.post(prepIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "make", "choices": []string{}})
-	assert.Equalf(t, http.StatusConflict, code, "make-choice while the dice are still rolling must be refused: %v", body)
+	code, body = h.post(
+		prepIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "make", "choices": []string{}},
+	)
+	assert.Equalf(
+		t,
+		http.StatusConflict,
+		code,
+		"make-choice while the dice are still rolling must be refused: %v",
+		body,
+	)
 	code, _ = h.post(prepIdx, srPath(plan.ID, "sr-cast-roll"), map[string]any{"rumor": "again", "how": "again"})
 	assert.Equal(t, http.StatusConflict, code, "the dice are cast once")
 
@@ -227,7 +245,11 @@ func TestSpreadRumors_OpenRumorMayBePreparedBlankAndIsStatedAtThePreRoll(t *test
 		require.Nil(t, h.resolve(plan.ID), "the plan parks at its pre-roll")
 
 		// The pre-roll still requires the rumor: a blank draft is no rumor.
-		code, body := h.post(prepIdx, srPath(plan.ID, "sr-cast-roll"), map[string]any{"rumor": "", "how": "In every ear."})
+		code, body := h.post(
+			prepIdx,
+			srPath(plan.ID, "sr-cast-roll"),
+			map[string]any{"rumor": "", "how": "In every ear."},
+		)
 		assert.Equalf(t, http.StatusBadRequest, code, "the rumor is still required before the roll: %v", body)
 		_, err := h.q.GetDiceRollByPlanID(ctx, &plan.ID)
 		require.Error(t, err, "a refused cast opens nothing")
@@ -331,7 +353,10 @@ func TestSpreadRumors_Make_RevealDoesNotUndoHide(t *testing.T) {
 // srMar drives a Spread Rumors to a forced mar with the preparer's rumor stated,
 // returning what the mar tests need. The rumor is about ownerIdx's peer, so
 // ownerIdx is the mar actor.
-func srMar(t *testing.T, h *planLifecycle) (plan dbgen.Plan, prepIdx, actorIdx int, subject int64, roll *dbgen.DiceRoll) {
+func srMar(
+	t *testing.T,
+	h *planLifecycle,
+) (plan dbgen.Plan, prepIdx, actorIdx int, subject int64, roll *dbgen.DiceRoll) {
 	t.Helper()
 	plan, prepIdx, actorIdx, subject = srRumorAbout(t, h, nil)
 	h.jumpToRow(*plan.RowNumber)
@@ -351,16 +376,28 @@ func TestSpreadRumors_Mar_ActorWritesTheCounterRumorFirst(t *testing.T) {
 	h.assertWaitees("the target writes the counter-rumor", model.RowStatePlanResolving, actor.ID)
 
 	// Options wait for the text; the preparer may never choose; only the actor writes.
-	code, body := h.post(actorIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "mar", "choices": []string{"leverage_target"}})
+	code, body := h.post(
+		actorIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "mar", "choices": []string{"leverage_target"}},
+	)
 	assert.Equalf(t, http.StatusConflict, code, "no options before the counter-rumor: %v", body)
-	code, _ = h.post(prepIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "mar", "choices": []string{"leverage_target"}})
+	code, _ = h.post(
+		prepIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "mar", "choices": []string{"leverage_target"}},
+	)
 	assert.Equal(t, http.StatusForbidden, code, "the preparer does not choose on their own failed rumor")
 	code, _ = h.post(prepIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "I wrote it myself"})
 	assert.Equal(t, http.StatusForbidden, code)
 	code, _ = h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "   "})
 	assert.Equal(t, http.StatusBadRequest, code, "no empty counter-rumor, and no placeholder")
 
-	code, body = h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	code, body = h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	require.Equalf(t, http.StatusOK, code, "counter-rumor: %v", body)
 	code, _ = h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Changed my mind."})
 	assert.Equal(t, http.StatusConflict, code, "written once")
@@ -384,7 +421,11 @@ func TestSpreadRumors_Mar_ZeroPickCommitHandsTheWaitToThePreparer(t *testing.T) 
 	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
 	actor, prep := h.tg.Players[actorIdx], h.tg.Players[prepIdx]
 
-	code, body := h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	code, body := h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	require.Equalf(t, http.StatusOK, code, "counter-rumor: %v", body)
 	h.assertWaitees("the actor still owes the options", model.RowStatePlanResolving, actor.ID)
 
@@ -428,7 +469,11 @@ func TestSpreadRumors_Mar_CounterRumorRowIsAboutTheMainCharacterAndSourcedToItsA
 	require.NoError(t, err)
 	require.NotEqual(t, oldMC, newMC)
 
-	code, body := h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	code, body := h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	require.Equalf(t, http.StatusOK, code, "%v", body)
 	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"reveal_source"})
 
@@ -452,7 +497,11 @@ func TestSpreadRumors_Mar_HideSourceHidesTheActorsCharacter(t *testing.T) {
 	ctx := context.Background()
 	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
 	actor := h.tg.Players[actorIdx]
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"hide_source"})
 
 	rumors, err := h.q.ListRumors(ctx, h.tg.Game.ID)
@@ -463,7 +512,11 @@ func TestSpreadRumors_Mar_HideSourceHidesTheActorsCharacter(t *testing.T) {
 	// The preparer may not perform the actor's step; the actor shelters the secret
 	// under THEIR OWN asset.
 	mine := h.seedPeer(actorIdx, "Cassius")
-	code, _ := h.post(prepIdx, srPath(plan.ID, "hide-source"), map[string]any{"secret_asset_id": h.mainCharacterID(prepIdx)})
+	code, _ := h.post(
+		prepIdx,
+		srPath(plan.ID, "hide-source"),
+		map[string]any{"secret_asset_id": h.mainCharacterID(prepIdx)},
+	)
 	assert.Equal(t, http.StatusForbidden, code)
 	code, body := h.post(actorIdx, srPath(plan.ID, "hide-source"), map[string]any{"secret_asset_id": mine})
 	require.Equalf(t, http.StatusOK, code, "%v", body)
@@ -471,7 +524,12 @@ func TestSpreadRumors_Mar_HideSourceHidesTheActorsCharacter(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, secrets, 1)
 	assert.Equal(t, actor.ID, secrets[0].AuthorID)
-	assert.Contains(t, secrets[0].Text, "Her accuser keeps a second set of books.", "the secret records the counter-rumor, not the failed rumor")
+	assert.Contains(
+		t,
+		secrets[0].Text,
+		"Her accuser keeps a second set of books.",
+		"the secret records the counter-rumor, not the failed rumor",
+	)
 	assert.True(t, anyContains(h.logBodies("secret.written"), "wrote a secret on **Cassius**"),
 		"the secret line names the author and the holder")
 	assert.True(t, anyContains(h.logBodies("plan.spread_rumors"), "hid themselves as the source"))
@@ -487,7 +545,11 @@ func TestSpreadRumors_Mar_BreakTearsAMarginaliaOnThePreparersMainCharacter(t *te
 	_, cookMarg := h.seedPeerWithMarginalia(prepIdx, "the cook")
 	_, subjMarg := h.seedPeerWithMarginalia((prepIdx+1)%3, "another of the Duchess's")
 	_ = subject
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"break_target"})
 
 	margs, err := h.q.ListMarginaliaByAsset(ctx, mc)
@@ -500,8 +562,18 @@ func TestSpreadRumors_Mar_BreakTearsAMarginaliaOnThePreparersMainCharacter(t *te
 	assert.Equal(t, http.StatusBadRequest, code, "only the main character's marginalia can be torn")
 	code, _ = h.post(actorIdx, srPath(plan.ID, "break-target"), map[string]any{"marginalia_id": subjMarg})
 	assert.Equal(t, http.StatusBadRequest, code)
-	code, body := h.post(h.preparerIdxFor(plan.ID), srPath(plan.ID, "break-target"), map[string]any{"marginalia_id": margs[0].ID})
-	assert.Equalf(t, http.StatusForbidden, code, "the preparer cannot tear their own marginalia for the actor: %v", body)
+	code, body := h.post(
+		h.preparerIdxFor(plan.ID),
+		srPath(plan.ID, "break-target"),
+		map[string]any{"marginalia_id": margs[0].ID},
+	)
+	assert.Equalf(
+		t,
+		http.StatusForbidden,
+		code,
+		"the preparer cannot tear their own marginalia for the actor: %v",
+		body,
+	)
 
 	code, body = h.post(actorIdx, srPath(plan.ID, "break-target"), map[string]any{"marginalia_id": margs[0].ID})
 	require.Equalf(t, http.StatusOK, code, "%v", body)
@@ -520,7 +592,11 @@ func TestSpreadRumors_Mar_ForfeitFollowsTheMainCharacter(t *testing.T) {
 	mc := h.mainCharacterID(prepIdx)
 	m, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: mc, Position: 1, Text: "a spotless name"})
 	require.NoError(t, err)
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"break_target", "break_target"})
 
 	forfeit := func() int {
@@ -542,7 +618,11 @@ func TestSpreadRumors_Mar_LeverageActuallyLeveragesThePreparersMainCharacter(t *
 	ctx := context.Background()
 	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
 	mc := h.mainCharacterID(prepIdx)
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"leverage_target"})
 
 	a, err := h.q.GetAssetByID(ctx, mc)
@@ -553,9 +633,18 @@ func TestSpreadRumors_Mar_LeverageActuallyLeveragesThePreparersMainCharacter(t *
 	// A second pick on an already-leveraged asset is reported, not silently burnt.
 	h2 := newPlanLifecycle(t, 3)
 	plan2, _, actor2, _, _ := srMar(t, h2)
-	h2.post(actor2, srPath(plan2.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h2.post(
+		actor2,
+		srPath(plan2.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	h2.makeChoiceAs(actor2, plan2.ID, marOutcome, []string{"leverage_target", "leverage_target"})
-	assert.True(t, anyContains(h2.logBodies("plan.spread_rumors"), "already leveraged"), "%v", h2.logBodies("plan.spread_rumors"))
+	assert.True(
+		t,
+		anyContains(h2.logBodies("plan.spread_rumors"), "already leveraged"),
+		"%v",
+		h2.logBodies("plan.spread_rumors"),
+	)
 }
 
 // Take stays "any of the preparer's assets", consent-gated — and the counter-rumor
@@ -569,7 +658,11 @@ func TestSpreadRumors_Mar_TakeNeedsTheCounterRumorToo(t *testing.T) {
 	code, body := h.post(actorIdx, srPath(plan.ID, "request-take-consent"), req)
 	assert.Equalf(t, http.StatusConflict, code, "no take before the counter-rumor: %v", body)
 
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	code, body = h.post(actorIdx, srPath(plan.ID, "request-take-consent"), req)
 	require.Equalf(t, http.StatusOK, code, "%v", body)
 	h.assertWaitees("the preparer is asked to consent", model.RowStateAwaitTakeConsent, h.tg.Players[prepIdx].ID)
@@ -593,8 +686,15 @@ func TestSpreadRumors_TakeConsent_RefusedUntilTheRollIsSettled(t *testing.T) {
 	srCast(t, h, plan.ID, "The Duchess sold the northern pass.") // roll opened, not settled
 	victimAsset := h.seedPeer(ownerIdx, "the Duchess's cook")
 
-	code, body := h.post(prepIdx, srPath(plan.ID, "request-take-consent"),
-		map[string]any{"choices": []string{"take_asset"}, "result": makeOutcome, "take_asset_ids": []int64{victimAsset}})
+	code, body := h.post(
+		prepIdx,
+		srPath(plan.ID, "request-take-consent"),
+		map[string]any{
+			"choices":        []string{"take_asset"},
+			"result":         makeOutcome,
+			"take_asset_ids": []int64{victimAsset},
+		},
+	)
 	assert.Equalf(t, http.StatusConflict, code, "an unsettled roll cannot be taken against: %v", body)
 	assert.Nil(t, loadResolutionData(mustPlan(t, h, plan.ID).ResolutionData).SpreadRumors.PendingTakeConsent)
 }
@@ -635,7 +735,11 @@ func TestSpreadRumors_TakeConsent_SecondRequestOnAMarIsRefused(t *testing.T) {
 	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
 	first := h.seedPeer(prepIdx, "the cook")
 	second := h.seedPeer(prepIdx, "the groom")
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	req := func(id int64) map[string]any {
 		return map[string]any{"choices": []string{"take_asset"}, "result": marOutcome, "take_asset_ids": []int64{id}}
 	}
@@ -659,13 +763,19 @@ func TestSpreadRumors_Mar_RumorAboutOwnAssetIsDrivenByThePreparer(t *testing.T) 
 	prepIdx := h.focusPlayerIdx()
 	own := h.seedPeer(prepIdx, "my own cousin")
 	notes := "a rumor about my own cousin"
-	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanSpreadRumors, TargetAssetID: &own, PreparationNotes: &notes})
+	plan := h.prepare(
+		PreparePlanRequest{PlanType: model.PlanSpreadRumors, TargetAssetID: &own, PreparationNotes: &notes},
+	)
 	h.jumpToRow(*plan.RowNumber)
 	h.resolve(plan.ID)
 	roll := srCast(t, h, plan.ID, "My cousin is a scoundrel.")
 	srForceMar(t, h, roll)
 
-	code, body := h.post(prepIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Rumor has it I am the scoundrel."})
+	code, body := h.post(
+		prepIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Rumor has it I am the scoundrel."},
+	)
 	require.Equalf(t, http.StatusOK, code, "the target player is the preparer: %v", body)
 	h.makeChoiceAs(prepIdx, plan.ID, marOutcome, []string{"leverage_target"})
 }
@@ -738,7 +848,12 @@ func TestSpreadRumors_PerformStepsWinnerDrivesTheMakeSteps(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	plan, prepIdx, ownerIdx, _ := srRumorAbout(t, h, nil)
 	subject, subjMarg := h.seedPeerWithMarginalia(ownerIdx, "the Duchess's steward")
-	_, err0 := h.pool.Exec(context.Background(), `UPDATE plans SET target_asset_id = $2 WHERE id = $1`, plan.ID, subject)
+	_, err0 := h.pool.Exec(
+		context.Background(),
+		`UPDATE plans SET target_asset_id = $2 WHERE id = $1`,
+		plan.ID,
+		subject,
+	)
 	require.NoError(t, err0)
 	demanderIdx := (prepIdx + 2) % 3
 	h.seedMadeDemand(demanderIdx, plan.ID, game.DemandOptionWinners{
@@ -749,7 +864,11 @@ func TestSpreadRumors_PerformStepsWinnerDrivesTheMakeSteps(t *testing.T) {
 	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
 	h.forceRoll(roll.ID, makeOutcome, 1)
 
-	code, body := h.post(demanderIdx, srPath(plan.ID, "make-choice"), map[string]any{"result": "make", "choices": []string{"break_target"}})
+	code, body := h.post(
+		demanderIdx,
+		srPath(plan.ID, "make-choice"),
+		map[string]any{"result": "make", "choices": []string{"break_target"}},
+	)
 	require.Equalf(t, http.StatusOK, code, "the winner chooses: %v", body)
 	h.assertWaitees("the winner owes the break", model.RowStatePlanResolving, h.tg.Players[demanderIdx].ID)
 
@@ -836,7 +955,11 @@ func TestSpreadRumors_TakeConsent_AMarTakeStaysWithTheAsker(t *testing.T) {
 	h.resolve(plan.ID)
 	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
 	srForceMar(t, h, roll)
-	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.post(
+		actorIdx,
+		srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."},
+	)
 	prepAsset := h.seedPeer(prepIdx, "Cassius")
 
 	code, body := h.post(actorIdx, srPath(plan.ID, "request-take-consent"), map[string]any{

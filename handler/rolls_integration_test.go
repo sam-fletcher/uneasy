@@ -277,7 +277,7 @@ func TestRollFlow_HiddenBallot_RevealOnLastVote(t *testing.T) {
 	assert.Equal(t, int16(2), *roll.AdjustedDifficulty)
 
 	// From the reveal on, the same payload carries it, for every player.
-	for seat := 0; seat < 3; seat++ {
+	for seat := range 3 {
 		status, revealed := h.do(t, seat, "GET",
 			fmt.Sprintf("/api/tables/%d/rolls/active", h.tg.Game.ID), nil)
 		require.Equal(t, http.StatusOK, status)
@@ -546,7 +546,7 @@ func TestActiveRoll_ResolvedRollOfResolvingPlan_StillReturned(t *testing.T) {
 	// Resolve the roll (make) and move the plan into resolution.
 	result := int16(3)
 	require.NoError(t, h.q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
-		ID: roll.ID, Result: &result, Outcome: ptrStr(makeOutcome),
+		ID: roll.ID, Result: &result, Outcome: new(makeOutcome),
 	}))
 	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{
 		ID: plan.ID, Status: model.PlanResolving,

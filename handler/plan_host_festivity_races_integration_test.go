@@ -103,13 +103,39 @@ func TestHostFestivity_Race_TwoGuestsOptOutAtOnce(t *testing.T) {
 		g1, g2 := (hostIdx+1)%3, (hostIdx+2)%3
 
 		res := fireTogether(hfOptOutCall(h, g1, plan.ID), hfOptOutCall(h, g2, plan.ID))
-		require.Equalf(t, []int{http.StatusOK, http.StatusOK}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
+		require.Equalf(
+			t,
+			[]int{http.StatusOK, http.StatusOK},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 
 		st := hfChallengeState(t, h, plan.ID)
-		assert.Equalf(t, gamepkg.FestivityOutcomeOptOut, st.Outcomes[idStr(h, g1)], "round %d: first guest's opt-out stands", round)
-		assert.Equalf(t, gamepkg.FestivityOutcomeOptOut, st.Outcomes[idStr(h, g2)], "round %d: second guest's opt-out stands", round)
+		assert.Equalf(
+			t,
+			gamepkg.FestivityOutcomeOptOut,
+			st.Outcomes[idStr(h, g1)],
+			"round %d: first guest's opt-out stands",
+			round,
+		)
+		assert.Equalf(
+			t,
+			gamepkg.FestivityOutcomeOptOut,
+			st.Outcomes[idStr(h, g2)],
+			"round %d: second guest's opt-out stands",
+			round,
+		)
 		assert.Equalf(t, 3, st.RemainingHostMakes(hfRosterIDs(h)), "round %d: hosting + one per opt-out", round)
-		assert.Equalf(t, 2, strings.Count(hfAllLogBodies(t, h), "opted out of rolling"), "round %d: each opt-out logged once", round)
+		assert.Equalf(
+			t,
+			2,
+			strings.Count(hfAllLogBodies(t, h), "opted out of rolling"),
+			"round %d: each opt-out logged once",
+			round,
+		)
 		hfAssertAvailabilityFresh(t, h, plan.ID)
 	}
 }
@@ -123,9 +149,29 @@ func TestHostFestivity_Race_SameGuestOptsOutTwice(t *testing.T) {
 		g1 := (hostIdx + 1) % 3
 
 		res := fireTogether(hfOptOutCall(h, g1, plan.ID), hfOptOutCall(h, g1, plan.ID))
-		assert.ElementsMatchf(t, []int{http.StatusOK, http.StatusConflict}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
-		assert.Equalf(t, 1, strings.Count(hfAllLogBodies(t, h), "opted out of rolling"), "round %d: one log line", round)
-		assert.Equalf(t, 2, hfChallengeState(t, h, plan.ID).RemainingHostMakes(hfRosterIDs(h)), "round %d: one make earned", round)
+		assert.ElementsMatchf(
+			t,
+			[]int{http.StatusOK, http.StatusConflict},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
+		assert.Equalf(
+			t,
+			1,
+			strings.Count(hfAllLogBodies(t, h), "opted out of rolling"),
+			"round %d: one log line",
+			round,
+		)
+		assert.Equalf(
+			t,
+			2,
+			hfChallengeState(t, h, plan.ID).RemainingHostMakes(hfRosterIDs(h)),
+			"round %d: one make earned",
+			round,
+		)
 	}
 }
 
@@ -143,10 +189,24 @@ func TestHostFestivity_Race_GuestOptOutWhileHostTakesMake(t *testing.T) {
 		rumorsBefore := hfRumorCount(t, h)
 
 		res := fireTogether(hfOptOutCall(h, g1, plan.ID), hfRumorMakeCall(h, hostIdx, plan.ID, "a whisper"))
-		require.Equalf(t, []int{http.StatusOK, http.StatusOK}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
+		require.Equalf(
+			t,
+			[]int{http.StatusOK, http.StatusOK},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 
 		st := hfChallengeState(t, h, plan.ID)
-		assert.Equalf(t, gamepkg.FestivityOutcomeOptOut, st.Outcomes[idStr(h, g1)], "round %d: the opt-out stands", round)
+		assert.Equalf(
+			t,
+			gamepkg.FestivityOutcomeOptOut,
+			st.Outcomes[idStr(h, g1)],
+			"round %d: the opt-out stands",
+			round,
+		)
 		assert.Lenf(t, st.HostMakesTaken, 1, "round %d: the host's make is recorded", round)
 		assert.Equalf(t, 1, st.RemainingHostMakes(hfRosterIDs(h)), "round %d: hosting + opt-out − one taken", round)
 		assert.Equalf(t, rumorsBefore+1, hfRumorCount(t, h), "round %d: one rumor", round)
@@ -164,8 +224,19 @@ func TestHostFestivity_Race_GuestInsistsWhileHostTakesMake(t *testing.T) {
 		hfGuestRoll(t, h, plan.ID, g1, "make", "spread_rumor", map[string]any{"rumor_text": "first"})
 		rumorsBefore := hfRumorCount(t, h)
 
-		res := fireTogether(hfCall(h, g1, plan.ID, "insist-host-mar", nil), hfRumorMakeCall(h, hostIdx, plan.ID, "second"))
-		require.Equalf(t, []int{http.StatusOK, http.StatusOK}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
+		res := fireTogether(
+			hfCall(h, g1, plan.ID, "insist-host-mar", nil),
+			hfRumorMakeCall(h, hostIdx, plan.ID, "second"),
+		)
+		require.Equalf(
+			t,
+			[]int{http.StatusOK, http.StatusOK},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 
 		st := hfChallengeState(t, h, plan.ID)
 		assert.Equalf(t, []int64{h.tg.Players[g1].ID}, st.UnchosenHostMars, "round %d: the insist stands", round)
@@ -193,10 +264,24 @@ func TestHostFestivity_Race_GuestRollWhileAnotherOptsOut(t *testing.T) {
 		rolled, opted := res[0].code == http.StatusCreated, res[1].code == http.StatusOK
 		require.Truef(t, rolled || opted, "round %d: neither request landed: %v %v", round, res[0].body, res[1].body)
 		if !rolled {
-			assert.Equalf(t, http.StatusConflict, res[0].code, "round %d: a refused roll is a 409 (%v)", round, res[0].body)
+			assert.Equalf(
+				t,
+				http.StatusConflict,
+				res[0].code,
+				"round %d: a refused roll is a 409 (%v)",
+				round,
+				res[0].body,
+			)
 		}
 		if !opted {
-			assert.Equalf(t, http.StatusConflict, res[1].code, "round %d: a refused opt-out is a 409 (%v)", round, res[1].body)
+			assert.Equalf(
+				t,
+				http.StatusConflict,
+				res[1].code,
+				"round %d: a refused opt-out is a 409 (%v)",
+				round,
+				res[1].body,
+			)
 		}
 
 		st := hfChallengeState(t, h, plan.ID)
@@ -263,7 +348,15 @@ func TestHostFestivity_Race_HostSpendsOneMakeTwice(t *testing.T) {
 		rumorsBefore := hfRumorCount(t, h)
 
 		res := fireTogether(hfRumorMakeCall(h, hostIdx, plan.ID, "one"), hfRumorMakeCall(h, hostIdx, plan.ID, "two"))
-		assert.ElementsMatchf(t, []int{http.StatusOK, http.StatusConflict}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
+		assert.ElementsMatchf(
+			t,
+			[]int{http.StatusOK, http.StatusConflict},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 		assert.Equalf(t, rumorsBefore+1, hfRumorCount(t, h), "round %d: one rumor", round)
 		assert.Lenf(t, hfChallengeState(t, h, plan.ID).HostMakesTaken, 1, "round %d: one make spent", round)
 	}
@@ -286,7 +379,10 @@ func TestHostFestivity_Race_HostClaimsACenteredPeerTwice(t *testing.T) {
 		require.NotNil(t, draft)
 		take := map[string]any{"choice": "take_center_peer", "draft_id": draft.ID}
 
-		res := fireTogether(hfCall(h, hostIdx, plan.ID, "host-choice", take), hfCall(h, hostIdx, plan.ID, "host-choice", take))
+		res := fireTogether(
+			hfCall(h, hostIdx, plan.ID, "host-choice", take),
+			hfCall(h, hostIdx, plan.ID, "host-choice", take),
+		)
 		codes := hfCodes(res)
 		assert.Containsf(t, codes, http.StatusOK, "round %d: one claim lands: %v %v", round, res[0].body, res[1].body)
 		assert.NotEqualf(t, []int{http.StatusOK, http.StatusOK}, codes, "round %d: the second claim is refused", round)
@@ -307,8 +403,19 @@ func TestHostFestivity_Race_ChallengeAcceptedTwice(t *testing.T) {
 		require.Equalf(t, http.StatusCreated, code, "host challenges: %v", body)
 		accept := map[string]any{"accept": true}
 
-		res := fireTogether(hfCall(h, target, plan.ID, "respond-challenge", accept), hfCall(h, target, plan.ID, "respond-challenge", accept))
-		assert.ElementsMatchf(t, []int{http.StatusCreated, http.StatusConflict}, hfCodes(res), "round %d: %v %v", round, res[0].body, res[1].body)
+		res := fireTogether(
+			hfCall(h, target, plan.ID, "respond-challenge", accept),
+			hfCall(h, target, plan.ID, "respond-challenge", accept),
+		)
+		assert.ElementsMatchf(
+			t,
+			[]int{http.StatusCreated, http.StatusConflict},
+			hfCodes(res),
+			"round %d: %v %v",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 
 		plans, err := h.q.ListPlansByGame(context.Background(), h.tg.Game.ID)
 		require.NoError(t, err)
@@ -319,7 +426,12 @@ func TestHostFestivity_Race_ChallengeAcceptedTwice(t *testing.T) {
 			}
 		}
 		assert.Equalf(t, 1, duels, "round %d: one nested duel", round)
-		assert.NotNilf(t, hfChallengeState(t, h, plan.ID).PendingDuelPlanID, "round %d: the festivity is paused on it", round)
+		assert.NotNilf(
+			t,
+			hfChallengeState(t, h, plan.ID).PendingDuelPlanID,
+			"round %d: the festivity is paused on it",
+			round,
+		)
 	}
 }
 
@@ -336,7 +448,15 @@ func TestHostFestivity_Race_EndEventWhileLastGuestOptsOut(t *testing.T) {
 		opted, ended := res[0].code == http.StatusOK, res[1].code == http.StatusOK
 		after, err := h.q.GetPlanByID(context.Background(), plan.ID)
 		require.NoError(t, err)
-		assert.Equalf(t, ended, after.Status == model.PlanResolved, "round %d: resolved iff the end was accepted (%v %v)", round, res[0].body, res[1].body)
+		assert.Equalf(
+			t,
+			ended,
+			after.Status == model.PlanResolved,
+			"round %d: resolved iff the end was accepted (%v %v)",
+			round,
+			res[0].body,
+			res[1].body,
+		)
 		st := hfChallengeState(t, h, plan.ID)
 		assert.Equalf(t, opted, st.Outcomes[idStr(h, g1)] == gamepkg.FestivityOutcomeOptOut,
 			"round %d: the opt-out is recorded iff it was accepted", round)

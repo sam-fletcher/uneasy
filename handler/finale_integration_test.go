@@ -579,7 +579,6 @@ func TestFinaleTerminalAdvance_ConcurrentRunsPostTheRowCompleteLineOnce(t *testi
 		for _, p := range postsWithCode(t, h.q, gameID, "shake_up.category") {
 			require.Lessf(t, complete[0].ID, p.ID, "round %d: nor after the Shake-Up's boundary", round)
 		}
-
 	}
 }
 

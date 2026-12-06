@@ -101,7 +101,7 @@ func (h *renderCrashHarness) countReports(accountID *int64) int {
 // test is the one that meets the limit.
 func (h *renderCrashHarness) seedReports(accountID int64, n int) {
 	h.t.Helper()
-	for i := 0; i < n; i++ {
+	for range n {
 		_, err := h.q.InsertRenderCrashReport(context.Background(), dbgen.InsertRenderCrashReportParams{
 			AccountID: &accountID, Boundary: "seeded", Message: "prior crash", Route: "/", Build: "b",
 		})
@@ -183,7 +183,7 @@ func TestCreateRenderCrashReport_NotCountedAgainstFeedback(t *testing.T) {
 	h := newRenderCrashHarness(t)
 	acctID := h.tg.Players[0].AccountID
 
-	for i := 0; i < feedbackRateLimit; i++ {
+	for range feedbackRateLimit {
 		_, err := h.q.InsertFeedbackSubmission(context.Background(), dbgen.InsertFeedbackSubmissionParams{
 			Kind: model.FeedbackKindFeedback, AccountID: &acctID, Body: "prior feedback",
 		})
@@ -253,7 +253,13 @@ func TestCreateRenderCrashReport_UnseatedGameStoresNull(t *testing.T) {
 	require.NotEqual(t, h.tg.Game.ID, other.Game.ID)
 
 	code, out := h.do(0, validReport(other.Game.ID))
-	require.Equalf(t, http.StatusCreated, code, "report naming a game the account is not seated in is accepted: %v", out)
+	require.Equalf(
+		t,
+		http.StatusCreated,
+		code,
+		"report naming a game the account is not seated in is accepted: %v",
+		out,
+	)
 	assert.Nil(t, h.gameIDStored(), "game_id must be NULL when the account has no seat in that game")
 }
 

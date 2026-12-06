@@ -32,7 +32,11 @@ func (h *shakeUpSpendHarness) announceCall(playerIdx int) func() (int, map[strin
 		if err != nil {
 			panic(err)
 		}
-		req := httptest.NewRequest("POST", fmt.Sprintf("/api/tables/%d/shake-up/spend", h.gameID()), bytes.NewReader(buf))
+		req := httptest.NewRequest(
+			http.MethodPost,
+			fmt.Sprintf("/api/tables/%d/shake-up/spend", h.gameID()),
+			bytes.NewReader(buf),
+		)
 		req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()

@@ -304,7 +304,11 @@ func TestTakeAssetEffect_RefusesADestroyedAsset(t *testing.T) {
 
 // ── Spread Rumors ────────────────────────────────────────────────────────────
 
-func srPrepared(t *testing.T, h *planLifecycle, secretAssetID *int64) (plan dbgen.Plan, prepIdx, otherIdx int, subject int64) {
+func srPrepared(
+	t *testing.T,
+	h *planLifecycle,
+	secretAssetID *int64,
+) (plan dbgen.Plan, prepIdx, otherIdx int, subject int64) {
 	t.Helper()
 	prepIdx = h.focusPlayerIdx()
 	otherIdx = (prepIdx + 1) % len(h.tg.Players)
@@ -362,7 +366,12 @@ func TestReAim_SpreadRumors_DestroyedSubject_ReAimsThenRollsAndSpreadsAboutTheNe
 	require.Len(t, rumors, 1)
 	require.NotNil(t, rumors[0].TargetAssetID)
 	assert.Equal(t, newSubject, *rumors[0].TargetAssetID, "the rumor is about the re-aimed subject")
-	assert.Equal(t, "The rumor, as stated.", rumors[0].Text, "the rumor is the one stated in the pre-roll, after the re-aim")
+	assert.Equal(
+		t,
+		"The rumor, as stated.",
+		rumors[0].Text,
+		"the rumor is the one stated in the pre-roll, after the re-aim",
+	)
 }
 
 // A rumor is about an asset, not about whoever holds it. A change of owner leaves

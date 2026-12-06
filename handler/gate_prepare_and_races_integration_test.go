@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
 
@@ -36,7 +35,11 @@ var turnEndingCalls = []struct {
 	route string
 	body  any
 }{
-	{"prepare-plan", "prepare-plan", map[string]any{"plan_type": model.PlanSeekAnswers, "preparation_notes": "archives"}},
+	{
+		"prepare-plan",
+		"prepare-plan",
+		map[string]any{"plan_type": model.PlanSeekAnswers, "preparation_notes": "archives"},
+	},
 	{"refresh-assets", "refresh-assets", map[string]any{"asset_ids": []int64{}}},
 }
 
@@ -119,7 +122,14 @@ func TestStepFiveRoutes_AllowedAfterScene(t *testing.T) {
 			h.assertWaitees("scene over", model.RowStatePostSceneAction, h.tg.Players[0].ID)
 
 			code, body := h.post(0, stepFivePath(h, call.route), call.body)
-			require.Containsf(t, []int{http.StatusOK, http.StatusCreated}, code, "%s after the scene: %v", call.name, body)
+			require.Containsf(
+				t,
+				[]int{http.StatusOK, http.StatusCreated},
+				code,
+				"%s after the scene: %v",
+				call.name,
+				body,
+			)
 			assert.Equal(t, h.tg.Players[1].ID, h.focusHolder(), "the turn ends: the marker moves on")
 		})
 	}
@@ -194,7 +204,7 @@ func TestResolvePlan_LosingTheKickoffRaceIs409(t *testing.T) {
 	for i := range callers {
 		wg.Go(func() {
 			<-start
-			req := httptest.NewRequest("POST", h.resolvePath(p.ID), nil)
+			req := httptest.NewRequest(http.MethodPost, h.resolvePath(p.ID), nil)
 			req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[1]})
 			rec := httptest.NewRecorder()
 			h.router.ServeHTTP(rec, req)
@@ -232,7 +242,7 @@ func TestAutoPassFocus_StaleHolderIsANoOp(t *testing.T) {
 	require.NoError(t, err)
 	staleCopy := stale
 
-	req := httptest.NewRequest("POST", "/", nil)
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	require.NoError(t, autoPassFocus(req, h.store, h.manager, &stale))
 	after1, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
 	require.NoError(t, err)
@@ -265,7 +275,7 @@ func TestPassFocus_ConcurrentCallsMoveTheMarkerOnce(t *testing.T) {
 	for i := range callers {
 		wg.Go(func() {
 			<-start
-			req := httptest.NewRequest("POST", stepFivePath(h, "pass-focus"), nil)
+			req := httptest.NewRequest(http.MethodPost, stepFivePath(h, "pass-focus"), nil)
 			req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[0]})
 			rec := httptest.NewRecorder()
 			h.router.ServeHTTP(rec, req)
@@ -288,5 +298,5 @@ func TestPassFocus_ConcurrentCallsMoveTheMarkerOnce(t *testing.T) {
 	g, err := h.q.GetGameByID(context.Background(), h.tg.Game.ID)
 	require.NoError(t, err)
 	assert.Equal(t, startRow+1, g.CurrentRow, "the row advances once")
-	var _ dbgen.Game = g
+	var _ = g
 }

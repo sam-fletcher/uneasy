@@ -93,9 +93,15 @@ func TestMakeDemandsRulings_StandIn_RiposteBreakIsTheWinners(t *testing.T) {
 	winnerID := h.tg.Players[winnerIdx].ID
 	h.seedMadeDemand(winnerIdx, plan.ID, game.DemandOptionWinners{game.DemandOptionPerformSteps: winnerID})
 
-	marg, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"})
+	marg, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 1, Text: "note"},
+	)
 	require.NoError(t, err)
-	_, err = h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"})
+	_, err = h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: requestedPeer, Position: 2, Text: "second"},
+	)
 	require.NoError(t, err)
 
 	code, body := ecMakeChoice(t, h, targetIdx, plan.ID, []string{"riposte"})
@@ -130,7 +136,7 @@ func TestMakeDemandsRulings_StandIn_WrapTheSceneIsTheWinners(t *testing.T) {
 	h.seedMadeDemand(winnerIdx, plan.ID, game.DemandOptionWinners{game.DemandOptionPerformSteps: winnerID})
 
 	path := planPath(plan.ID, "make-step")
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		code, body := h.post(winnerIdx, path, map[string]any{"option": "echo_present"})
 		require.Equalf(t, http.StatusOK, code, "make-step %d: %v", i+1, body)
 	}
@@ -162,12 +168,21 @@ func TestMakeDemandsRulings_StandIn_BreakYourselfBreaksThePreparersAsset(t *test
 	h.seedMadeDemand(winnerIdx, plan.ID, game.DemandOptionWinners{game.DemandOptionPerformSteps: winnerID})
 
 	peer := h.seedPeer(preparerIdx, "thin-skinned peer")
-	marg, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: peer, Position: 1, Text: "a cherished note"})
+	marg, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: peer, Position: 1, Text: "a cherished note"},
+	)
 	require.NoError(t, err)
-	secret, err := h.q.CreateSecret(ctx, dbgen.CreateSecretParams{AssetID: peer, AuthorID: h.tg.Players[preparerIdx].ID, Text: "hidden"})
+	secret, err := h.q.CreateSecret(
+		ctx,
+		dbgen.CreateSecretParams{AssetID: peer, AuthorID: h.tg.Players[preparerIdx].ID, Text: "hidden"},
+	)
 	require.NoError(t, err)
 	ownAsset := h.seedPeer(winnerIdx, "the winner's own")
-	ownMarg, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: ownAsset, Position: 1, Text: "mine"})
+	ownMarg, err := h.q.CreateMarginalia(
+		ctx,
+		dbgen.CreateMarginaliaParams{AssetID: ownAsset, Position: 1, Text: "mine"},
+	)
 	require.NoError(t, err)
 
 	code, body := h.post(winnerIdx, planPath(plan.ID, "make-choice"),

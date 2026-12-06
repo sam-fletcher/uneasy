@@ -91,7 +91,7 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 
 		raw, err := json.Marshal(map[string]any{"track": "esteem", "done": true})
 		require.NoError(t, err)
-		req := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 		req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 		rec := httptest.NewRecorder()
 		serveGuarded(t, router, rec, req)
@@ -106,7 +106,12 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
 	require.NoError(t, err)
 	require.NotNil(t, fresh.PrologueRankingStep)
-	require.Equal(t, gamepkg.PrologueStepDeclareEsteem, *fresh.PrologueRankingStep, "track resolves only once every player is done")
+	require.Equal(
+		t,
+		gamepkg.PrologueStepDeclareEsteem,
+		*fresh.PrologueRankingStep,
+		"track resolves only once every player is done",
+	)
 
 	// The last player's done flag resolves the track. With zero set-asides
 	// this used to leave prologue_ranking_step NULL (the stall) instead of
@@ -116,7 +121,11 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 
 	fresh, err = q.GetGameByID(ctx, tg.Game.ID)
 	require.NoError(t, err)
-	require.NotNilf(t, fresh.PrologueRankingStep, "esteem resolved with zero set-asides must not strand the game at a NULL step")
+	require.NotNilf(
+		t,
+		fresh.PrologueRankingStep,
+		"esteem resolved with zero set-asides must not strand the game at a NULL step",
+	)
 	require.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
 	require.Equal(t, model.PhasePrologue, fresh.Phase, "closing is a gated step, not an instant advance to main_event")
 }
@@ -339,7 +348,7 @@ func postJSON(
 
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
-	req := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, router, rec, req)

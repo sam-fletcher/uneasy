@@ -159,7 +159,11 @@ func TestWaitingOn_ProposeDecree_PerformStepsWinnerIsNamed(t *testing.T) {
 
 	h.assertWaitees("the signatory's addendum", model.RowStatePlanResolving, demander)
 	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
-	code, body := h.post(demanderIdx, base+"/set-addendum", map[string]any{"connector": "and", "addendum": "exempting grain"})
+	code, body := h.post(
+		demanderIdx,
+		base+"/set-addendum",
+		map[string]any{"connector": "and", "addendum": "exempting grain"},
+	)
 	require.Equalf(t, http.StatusOK, code, "set-addendum: %v", body)
 	h.assertWaitees("enacting the law", model.RowStatePlanResolving, demander)
 }

@@ -200,7 +200,10 @@ func diffBoards(before, after boardSnapshot) map[int64][]boardChange {
 			case !still:
 				changes = append(changes, boardChange{br.kind, fmt.Sprintf("%s removed (was %q)", key, br.state)})
 			case ar.state != br.state:
-				changes = append(changes, boardChange{br.kind, fmt.Sprintf("%s changed: %q -> %q", key, br.state, ar.state)})
+				changes = append(
+					changes,
+					boardChange{br.kind, fmt.Sprintf("%s changed: %q -> %q", key, br.state, ar.state)},
+				)
 			}
 		}
 		for key, ar := range a.rows {
@@ -239,7 +242,9 @@ func serveGuarded(t boardT, router http.Handler, rec *httptest.ResponseRecorder,
 	// A harness reaches here only after openTestDB, which sets harnessPool. If it
 	// is nil the guard would silently do nothing, so fail instead.
 	if harnessPool == nil {
-		t.Errorf("board guard: harnessPool is nil, so this request would go unchecked; open the database with openTestDB first")
+		t.Errorf(
+			"board guard: harnessPool is nil, so this request would go unchecked; open the database with openTestDB first",
+		)
 		t.FailNow()
 	}
 	guardedRequests.Add(1)

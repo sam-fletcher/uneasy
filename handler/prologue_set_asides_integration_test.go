@@ -89,7 +89,7 @@ func TestPlaceSetAsides_TopPlayerIsNotAlwaysRank1(t *testing.T) {
 
 		raw, err := json.Marshal(map[string]any{"ordering": ordering})
 		require.NoError(t, err)
-		req := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 		req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 		rec := httptest.NewRecorder()
 		serveGuarded(t, router, rec, req)

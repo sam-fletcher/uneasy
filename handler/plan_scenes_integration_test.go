@@ -67,7 +67,12 @@ func TestPlanScene_Liaise_OpensWithPreparerAndPartnerOnly(t *testing.T) {
 	for _, p := range peers {
 		byAsset[p.PeerAssetID] = p
 	}
-	require.Contains(t, byAsset, preparerMC, "preparer's MC must be an explicit peer row (no implicit-MC shortcut in a plan-scene)")
+	require.Contains(
+		t,
+		byAsset,
+		preparerMC,
+		"preparer's MC must be an explicit peer row (no implicit-MC shortcut in a plan-scene)",
+	)
 	require.Contains(t, byAsset, partnerMC, "partner's MC must be a peer")
 	assert.NotContains(t, byAsset, outsiderMC, "a non-participant's MC must not be a peer")
 

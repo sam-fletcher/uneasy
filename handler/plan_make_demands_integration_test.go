@@ -465,7 +465,7 @@ func (h *mdHTTPHarness) post(t *testing.T, playerIdx int, path string, body any)
 		require.NoError(t, err)
 		rdr = bytes.NewReader(buf)
 	}
-	req := httptest.NewRequest("POST", path, rdr)
+	req := httptest.NewRequest(http.MethodPost, path, rdr)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

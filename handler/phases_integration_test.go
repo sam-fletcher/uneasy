@@ -58,7 +58,7 @@ func TestStartPrologue_RejectsOverMaxPlayers(t *testing.T) {
 	game, err := q.CreateGame(ctx, "SixPlayerGame")
 	require.NoError(t, err)
 
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
 			Username: fmt.Sprintf("p%d-%s", i, game.JoinCode), PasswordHash: "x",
 		})
@@ -89,7 +89,7 @@ func TestStartPrologue_AcceptsValidPlayerCounts(t *testing.T) {
 			game, err := q.CreateGame(ctx, fmt.Sprintf("Game%dPlayers", playerCount))
 			require.NoError(t, err)
 
-			for i := 0; i < playerCount; i++ {
+			for i := range playerCount {
 				acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
 					Username: fmt.Sprintf("p%d-%s", i, game.JoinCode), PasswordHash: "x",
 				})
@@ -121,7 +121,7 @@ func TestStartPrologue_SeedsDefaultToneTopics(t *testing.T) {
 	game, err := q.CreateGame(ctx, "ThreePlayerGame")
 	require.NoError(t, err)
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
 			Username: fmt.Sprintf("p%d-%s", i, game.JoinCode), PasswordHash: "x",
 		})
@@ -160,7 +160,7 @@ func TestPrologue_RequiresLobbyPhase(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create some players
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
 			Username: fmt.Sprintf("p%d-%s", i, game.JoinCode), PasswordHash: "x",
 		})
@@ -249,7 +249,7 @@ func TestMainEvent_AllPlayersHaveSeatOrder(t *testing.T) {
 	// Verify all players have seat order set
 	for _, player := range tg.Players {
 		assert.NotNil(t, player.SeatOrder, "player %d should have seat_order", player.ID)
-		assert.Greater(t, *player.SeatOrder, int16(0), "seat order should be > 0")
+		assert.Positive(t, *player.SeatOrder, "seat order should be > 0")
 	}
 }
 
@@ -317,7 +317,7 @@ func seedPrologueComplete(t *testing.T, q *dbgen.Queries) (dbgen.Game, []dbgen.P
 	require.NoError(t, err)
 
 	players := make([]dbgen.Player, 3)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
 			Username:     fmt.Sprintf("prol-p%d-%s", i+1, randSuffix()),
 			PasswordHash: "x",

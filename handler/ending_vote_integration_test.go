@@ -617,7 +617,7 @@ func TestEndingVote_TwoFinalVotesAtOnceAdvanceTheRowOnce(t *testing.T) {
 			wg.Go(func() {
 				<-start
 				raw, _ := json.Marshal(map[string]any{"mode": EndingModeSmoothLanding})
-				req := httptest.NewRequest("POST", h.path("/ending-vote"), bytes.NewReader(raw))
+				req := httptest.NewRequest(http.MethodPost, h.path("/ending-vote"), bytes.NewReader(raw))
 				req.AddCookie(&http.Cookie{Name: "player_token", Value: tokens[i]})
 				rec := httptest.NewRecorder()
 				h.router.ServeHTTP(rec, req)

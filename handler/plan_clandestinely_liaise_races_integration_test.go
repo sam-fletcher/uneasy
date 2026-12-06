@@ -120,8 +120,18 @@ func TestLiaise_TwoShareChoicesAtOnce_RevealRunsOnce(t *testing.T) {
 		m := clDriveToThingsWeShare(t, h)
 
 		res := fireTogether(
-			clShareCall(h, 0, m.plan.ID, map[string]any{"choice": "leverage_partner", "target_asset_id": m.partnerPeerID}),
-			clShareCall(h, 1, m.plan.ID, map[string]any{"choice": "leverage_partner", "target_asset_id": m.preparerPeerID}),
+			clShareCall(
+				h,
+				0,
+				m.plan.ID,
+				map[string]any{"choice": "leverage_partner", "target_asset_id": m.partnerPeerID},
+			),
+			clShareCall(
+				h,
+				1,
+				m.plan.ID,
+				map[string]any{"choice": "leverage_partner", "target_asset_id": m.preparerPeerID},
+			),
 		)
 		require.Equalf(t, http.StatusOK, res[0].code, "round %d, preparer: %v", round, res[0].body)
 		require.Equalf(t, http.StatusOK, res[1].code, "round %d, partner: %v", round, res[1].body)
@@ -156,8 +166,18 @@ func TestLiaise_SameSeatSharesTwiceAtOnce_NothingRevealed(t *testing.T) {
 		m := clDriveToThingsWeShare(t, h)
 
 		res := fireTogether(
-			clShareCall(h, 0, m.plan.ID, map[string]any{"choice": "leverage_partner", "target_asset_id": m.partnerPeerID}),
-			clShareCall(h, 0, m.plan.ID, map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID}),
+			clShareCall(
+				h,
+				0,
+				m.plan.ID,
+				map[string]any{"choice": "leverage_partner", "target_asset_id": m.partnerPeerID},
+			),
+			clShareCall(
+				h,
+				0,
+				m.plan.ID,
+				map[string]any{"choice": "look_at_secret", "target_asset_id": m.partnerPeerID},
+			),
 		)
 		for _, r := range res {
 			assert.Equalf(t, http.StatusOK, r.code, "round %d: %v", round, r.body)

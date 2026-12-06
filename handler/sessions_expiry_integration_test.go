@@ -132,7 +132,7 @@ func TestEnsureSessionThrottlesLastSeenWrites(t *testing.T) {
 
 	// Several more requests in quick succession — still no write. This is the
 	// case that used to cost one write per request.
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		request()
 	}
 	require.Equal(t, before, lastSeen(), "repeated requests inside the interval must not write")

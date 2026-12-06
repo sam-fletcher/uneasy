@@ -5,7 +5,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"sort"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -290,7 +290,13 @@ func createResolvedPlanOnRow(
 // startFollowScene creates the follow-scene attached to a resolved plan
 // (resolved_plan_id set), mirroring what CreateScene writes after a
 // resolution. Returns the scene so tests can end it.
-func startFollowScene(t *testing.T, q *dbgen.Queries, game *dbgen.Game, focus *dbgen.Player, resolvedPlanID int64) dbgen.Scene {
+func startFollowScene(
+	t *testing.T,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	focus *dbgen.Player,
+	resolvedPlanID int64,
+) dbgen.Scene {
 	t.Helper()
 	custom := "Follow-scene location"
 	scene, err := q.CreateScene(context.Background(), dbgen.CreateSceneParams{
@@ -1466,7 +1472,7 @@ func TestGetPlayersByGame_SeatOrder(t *testing.T) {
 	require.NoError(t, err)
 
 	want := []int64{tg.Players[0].ID, tg.Players[1].ID, tg.Players[2].ID}
-	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
+	slices.Sort(want)
 	for range 5 {
 		got, err := q.GetPlayersByGame(ctx, tg.Game.ID)
 		require.NoError(t, err)

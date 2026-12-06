@@ -362,7 +362,7 @@ func TestListMyTablesAcrossTables(t *testing.T) {
 		tbl := resp.Tables[byGame[tg.Game.ID]]
 		require.Equalf(t, seat.ID, tbl.PlayerID, "game %d: wrong seat for the viewer", tg.Game.ID)
 		require.Lenf(t, tbl.Players, wantRoster, "game %d: roster came from another table", tg.Game.ID)
-		require.EqualValuesf(t, wantUnread, tbl.UnreadCount,
+		require.Equalf(t, wantUnread, tbl.UnreadCount,
 			"game %d: unread count came from another table", tg.Game.ID)
 		// Every id on the card belongs to this game — the check a roster
 		// grouped by the wrong key fails even when the size happens to match.

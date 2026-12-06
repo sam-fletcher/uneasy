@@ -31,6 +31,7 @@ import (
 // enemy's face is the last one the two seats owe; everyone else is an outsider.
 type joinDelayScene struct {
 	delayScene
+
 	warID int64
 }
 
@@ -114,7 +115,12 @@ func TestMakeWarJoin_DelayVote_JoinAndLastFaceAtOnce(t *testing.T) {
 		switch res[1].code {
 		case http.StatusOK:
 			sawJoinFirst = true
-			assert.Falsef(t, reveal.IsComplete, "round %d: the joiner joined, so the reveal waits for their face", round)
+			assert.Falsef(
+				t,
+				reveal.IsComplete,
+				"round %d: the joiner joined, so the reveal waits for their face",
+				round,
+			)
 			entries, _ := entryState(t, h, s.revealID)
 			require.Containsf(t, entries, joinerID, "round %d: the joiner has an entry", round)
 			code, body := h.post(joiner, revealSubmitPath(s.revealID), map[string]any{"face": 2})
@@ -149,11 +155,9 @@ func TestMakeWarJoin_DelayVote_JoinParkedOnTheLockIsRefusedWhenTheRevealClosed(t
 	var wg sync.WaitGroup
 	var code int
 	var body map[string]any
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		code, body = joinDelayCall(h, joiner, s.plan.ID)()
-	}()
+	})
 	waitForBlockedWriters(t, h, 1) // the join is waiting on the plan row
 
 	// The last face lands while the join waits.
@@ -186,11 +190,9 @@ func TestMakeWarJoin_DelayVote_JoinBeforeTheLastFace_RevealWaitsForTheJoiner(t *
 	release := holdPlanLock(t, h, s.plan.ID)
 	var wg sync.WaitGroup
 	var joinCode int
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		joinCode, _ = joinDelayCall(h, joiner, s.plan.ID)()
-	}()
+	})
 	waitForBlockedWriters(t, h, 1)
 	release()
 	wg.Wait()

@@ -72,7 +72,7 @@ func TestFocusPassLog_PassFocus_Posts(t *testing.T) {
 	scene := startTurnScene(t, q, &tg.Game, &tg.Players[0])
 	require.NoError(t, q.EndScene(context.Background(), scene.ID))
 
-	req := httptest.NewRequest("POST", "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/pass-focus", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/pass-focus", nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	rec := httptest.NewRecorder()
 	serveGuarded(t, router, rec, req)
@@ -117,7 +117,7 @@ func TestFocusPassLog_PassFocus_NamesSkippedPlayers(t *testing.T) {
 			game, err := q.GetGameByID(ctx, tg.Game.ID)
 			require.NoError(t, err)
 			require.NoError(t, autoPassFocus(
-				httptest.NewRequest("POST", "/", nil), db.NewStore(pool), hub.NewManager(), &game))
+				httptest.NewRequest(http.MethodPost, "/", nil), db.NewStore(pool), hub.NewManager(), &game))
 
 			posts := postsWithCode(t, q, tg.Game.ID, "scene.focus_passed")
 			require.Len(t, posts, 1)
@@ -140,7 +140,7 @@ func TestFocusPassLog_AutoPassFocus_Posts(t *testing.T) {
 	scene := startTurnScene(t, q, &tg.Game, &tg.Players[0])
 	require.NoError(t, q.EndScene(context.Background(), scene.ID))
 
-	req := httptest.NewRequest("POST", "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/refresh-assets",
+	req := httptest.NewRequest(http.MethodPost, "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/refresh-assets",
 		strings.NewReader(`{"asset_ids":[]}`))
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
 	req.Header.Set("Content-Type", "application/json")

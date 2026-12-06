@@ -250,7 +250,9 @@ func TestSeed_EveryPhaseYieldsExactlyOneMainCharacterPerPlayer(t *testing.T) {
 				if marginalia {
 					opts = append(opts, gametest.WithStartingMarginalia())
 				}
-				seeded, err := build([]string{"mc-a-" + randSuffix(), "mc-b-" + randSuffix(), "mc-c-" + randSuffix()}, opts...)
+				seeded, err := build(
+					[]string{"mc-a-" + randSuffix(), "mc-b-" + randSuffix(), "mc-c-" + randSuffix()},
+					opts...)
 				require.NoError(t, err)
 
 				assets, err := q.ListAssetsByGame(ctx, seeded.Game.ID)

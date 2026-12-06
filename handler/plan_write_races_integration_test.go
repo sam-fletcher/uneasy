@@ -46,13 +46,11 @@ func fireTogether(calls ...func() (int, map[string]any)) []raceResult {
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i, call := range calls {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			code, body := call()
 			out[i] = raceResult{code, body}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -74,7 +72,7 @@ func postConcurrently(h *planLifecycle, playerIdx int, path string, body any) (i
 		}
 		rdr = bytes.NewReader(buf)
 	}
-	req := httptest.NewRequest("POST", path, rdr)
+	req := httptest.NewRequest(http.MethodPost, path, rdr)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -133,9 +131,19 @@ func assertPaidIffSeated(t *testing.T, h *planLifecycle, planID int64, playerIdx
 	}
 	if seated {
 		assert.Equalf(t, 1, leveraged, "player %d holds a seat, so exactly one asset paid for it", playerIdx)
-		assert.Equalf(t, int64(1), unspentDice(t, h, playerIdx), "player %d holds a seat, so one council die", playerIdx)
-		assert.Containsf(t, pd.CouncilLeverage, game.CouncilLeverage{PlayerID: id, AssetID: pdPaidAsset(t, h, assetIDs...)},
-			"the seat's asset is on the council list")
+		assert.Equalf(
+			t,
+			int64(1),
+			unspentDice(t, h, playerIdx),
+			"player %d holds a seat, so one council die",
+			playerIdx,
+		)
+		assert.Containsf(
+			t,
+			pd.CouncilLeverage,
+			game.CouncilLeverage{PlayerID: id, AssetID: pdPaidAsset(t, h, assetIDs...)},
+			"the seat's asset is on the council list",
+		)
 		return
 	}
 	assert.Zerof(t, leveraged, "player %d has no seat, so no asset may be leveraged", playerIdx)

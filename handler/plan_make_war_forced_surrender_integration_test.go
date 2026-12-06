@@ -57,7 +57,10 @@ func TestMakeWarForcedSurrender_TheLastAssetBreaksOnlyWithSurrender(t *testing.T
 	require.False(t, a.IsDestroyed, "a refused payment breaks nothing")
 	war, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
-	costs, err := h.q.ListBattleCostsByPayerForRow(ctx, dbgen.ListBattleCostsByPayerForRowParams{WarID: war.ID, RowNumber: warRow + 1, PayerID: prepID})
+	costs, err := h.q.ListBattleCostsByPayerForRow(
+		ctx,
+		dbgen.ListBattleCostsByPayerForRowParams{WarID: war.ID, RowNumber: warRow + 1, PayerID: prepID},
+	)
 	require.NoError(t, err)
 	require.Empty(t, costs, "…and records nothing")
 	h.assertWaitees("still the payer's move", model.RowStateAwaitBattleCost, prepID)
@@ -85,7 +88,10 @@ func TestMakeWarForcedSurrender_ABreakThatLeavesSomethingIsFree(t *testing.T) {
 
 	h.stripOwned(prepIdx)
 	asset, margOne := h.seedPeerWithMarginalia(prepIdx, "Two notes")
-	_, err := h.q.CreateMarginalia(context.Background(), dbgen.CreateMarginaliaParams{AssetID: asset, Position: 2, Text: "another note"})
+	_, err := h.q.CreateMarginalia(
+		context.Background(),
+		dbgen.CreateMarginaliaParams{AssetID: asset, Position: 2, Text: "another note"},
+	)
 	require.NoError(t, err)
 	h.jumpToRow(warRow + 1)
 
@@ -124,7 +130,10 @@ func TestMakeWarForcedSurrender_TwoTapsOnPayPayOnce(t *testing.T) {
 
 		war, err := h.q.GetWarByOriginPlan(context.Background(), planID)
 		require.NoError(t, err)
-		costs, err := h.q.ListBattleCostsByPayerForRow(context.Background(), dbgen.ListBattleCostsByPayerForRowParams{WarID: war.ID, RowNumber: warRow + 1, PayerID: prepID})
+		costs, err := h.q.ListBattleCostsByPayerForRow(
+			context.Background(),
+			dbgen.ListBattleCostsByPayerForRowParams{WarID: war.ID, RowNumber: warRow + 1, PayerID: prepID},
+		)
 		require.NoError(t, err)
 		require.Lenf(t, costs, 1, "round %d: one ledger row", round)
 		torn := 0

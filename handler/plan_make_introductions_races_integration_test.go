@@ -138,8 +138,12 @@ func TestMakeIntroductions_Mar_LastFateWhileAnAuthorWrites_NeverBothOnAnUnsettle
 		authorA := (preparerIdx + 1) % len(h.tg.Players)
 		authorB := (preparerIdx + 2) % len(h.tg.Players)
 
-		code, body := h.post(preparerIdx, "/api/plans/"+strconv.FormatInt(planID, 10)+"/introductions-mar", map[string]any{
-			"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[authorA].ID})
+		code, body := h.post(
+			preparerIdx,
+			"/api/plans/"+strconv.FormatInt(planID, 10)+"/introductions-mar",
+			map[string]any{
+				"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[authorA].ID},
+		)
 		require.Equalf(t, http.StatusOK, code, "round %d, first outcome: %v", round, body)
 
 		res := fireTogether(
@@ -160,7 +164,14 @@ func TestMakeIntroductions_Mar_LastFateWhileAnAuthorWrites_NeverBothOnAnUnsettle
 			assert.Zerof(t, countAssetsNamed(t, h, drafts[0].Name), "round %d: a refused write leaves no peer", round)
 			assert.Emptyf(t, mi.Arrivals, "round %d: no arrival", round)
 			code, body = marginaliaCall(h, authorA, planID, drafts[0].ID, "a useful ally")()
-			require.Equalf(t, http.StatusOK, code, "round %d: the retry lands once every fate is settled: %v", round, body)
+			require.Equalf(
+				t,
+				http.StatusOK,
+				code,
+				"round %d: the retry lands once every fate is settled: %v",
+				round,
+				body,
+			)
 		}
 		mi = loadResolutionData(planOf(t, h, planID).ResolutionData).MakeIntroductions
 		assert.Truef(t, mi.MarOutcomeFor(drafts[0].ID).Done, "round %d: the author's Done flag stands", round)
@@ -184,8 +195,12 @@ func TestMakeIntroductions_Mar_BrokenJourneyLastWhileAnAuthorWrites_BothStand(t 
 		h := newPlanLifecycle(t, 3)
 		planID, preparerIdx, drafts := miToMar(t, h, 2)
 		authorA := (preparerIdx + 1) % len(h.tg.Players)
-		code, body := h.post(preparerIdx, "/api/plans/"+strconv.FormatInt(planID, 10)+"/introductions-mar", map[string]any{
-			"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[authorA].ID})
+		code, body := h.post(
+			preparerIdx,
+			"/api/plans/"+strconv.FormatInt(planID, 10)+"/introductions-mar",
+			map[string]any{
+				"draft_id": drafts[0].ID, "outcome": "other_retinue", "target_player_id": h.tg.Players[authorA].ID},
+		)
 		require.Equalf(t, http.StatusOK, code, "round %d: %v", round, body)
 
 		res := fireTogether(

@@ -109,7 +109,7 @@ func (h *postsHarness) createSystemPosts(n int) []dbgen.ScenePost {
 	h.t.Helper()
 	ctx := context.Background()
 	posts := make([]dbgen.ScenePost, 0, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		code := "test.post"
 		p, err := h.q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 			GameID:     h.tg.Game.ID,
@@ -238,10 +238,7 @@ func TestBuildInitialWindow_ExtendsForUnreadBeforeWindow(t *testing.T) {
 	// -10..19, but only 19 exist before index 19, i.e. posts[0..19]) plus
 	// every post after lastRead (posts[20..149]).
 	// Context is capped by how many actually precede lastRead.
-	wantContextStart := 19 - initialWindowContext
-	if wantContextStart < 0 {
-		wantContextStart = 0
-	}
+	wantContextStart := max(19-initialWindowContext, 0)
 	wantIDs := postIDsOf(posts[wantContextStart:])
 	gotIDs := postIDsOf(got)
 	require.Equal(t, wantIDs, gotIDs)

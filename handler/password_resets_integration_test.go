@@ -250,9 +250,7 @@ func TestPasswordReset_SimultaneousRedemptionsOnlyOneWins(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range racers {
 		password := fmt.Sprintf("racer-password-%d", i)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			payload, _ := json.Marshal(map[string]any{"token": "race-raw-token", "new_password": password})
 			req := httptest.NewRequest(http.MethodPost, "/api/password-resets", bytes.NewReader(payload))
 			req.Header.Set("Content-Type", "application/json")
@@ -260,7 +258,7 @@ func TestPasswordReset_SimultaneousRedemptionsOnlyOneWins(t *testing.T) {
 			<-start
 			h.router.ServeHTTP(rec, req)
 			attempts[i] = attempt{password: password, code: rec.Code}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

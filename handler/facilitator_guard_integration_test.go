@@ -47,9 +47,9 @@ func sessionCookieFor(t *testing.T, q *dbgen.Queries, accountID int64) *http.Coo
 func postAs(r chi.Router, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	var req *http.Request
 	if body == "" {
-		req = httptest.NewRequest("POST", path, nil)
+		req = httptest.NewRequest(http.MethodPost, path, nil)
 	} else {
-		req = httptest.NewRequest("POST", path, strings.NewReader(body))
+		req = httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	}
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()

@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -113,12 +114,14 @@ func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 
 func joinComma(ss []string) string {
 	out := ""
+	var outSb116 strings.Builder
 	for i, s := range ss {
 		if i > 0 {
-			out += ", "
+			outSb116.WriteString(", ")
 		}
-		out += s
+		outSb116.WriteString(s)
 	}
+	out += outSb116.String()
 	return out
 }
 
@@ -165,7 +168,13 @@ func destroyPlayerAssets(t *testing.T, q *dbgen.Queries, playerID int64) {
 // session cookie would reach it: a real sessions row, the cookie EnsureSession
 // reads, and EnsureSession itself, so the handler sees the account exactly as
 // it does in production. Returns the recorded response.
-func serveAs(t *testing.T, q *dbgen.Queries, accountID int64, h http.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+func serveAs(
+	t *testing.T,
+	q *dbgen.Queries,
+	accountID int64,
+	h http.HandlerFunc,
+	req *http.Request,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	tok, err := db.NewCookieToken()
 	require.NoError(t, err)

@@ -4,6 +4,7 @@ package handler
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
@@ -45,7 +46,7 @@ func TestFinishFocusPass_RowMovedSinceTheReadIsNotAdvancedAgain(t *testing.T) {
 
 	watcher := connectTableWS(t, h, 2)
 
-	req := httptest.NewRequest("POST", "/", nil)
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	require.NoError(t, finishFocusPass(req, h.store, h.manager, &stale, &next, nil))
 	sendMarker(h)
 	sent := watcher.typesUntilMarker(t)
@@ -86,7 +87,7 @@ func TestFinishFocusPass_ConcurrentTailsAdvanceTheRowOnce(t *testing.T) {
 		game := stale // each tail holds its own copy of the read
 		wg.Go(func() {
 			<-start
-			req := httptest.NewRequest("POST", "/", nil)
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
 			errs[i] = finishFocusPass(req, h.store, h.manager, &game, &next, nil)
 		})
 	}
