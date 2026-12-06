@@ -28,7 +28,7 @@ the PR description.
    `afterTwoFrames` covers the page acting on an answer it was just handed. Four
    sites outside the brief's 44 stay as real waits, with reasons in the table.
 
-The 44 sites the brief counted are in nine specs. A `git grep` finds 51: seven
+The tracker item counted 43 sites in eight specs, and the brief added `tone_coalescing`'s one: 44 in nine specs. A `git grep` finds 51: seven
 more in `asset_new_dot`, `make_war`, `news_read_main_event`, `page_cache`,
 `prologue_claim`, `resilience` and `spread_rumors_open_blank`. They are sorted too;
 three are converted and four are kept.

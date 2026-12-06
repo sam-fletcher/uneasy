@@ -51,7 +51,7 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	const pages = await openAll(g, async (who, page) => {
 		// The writers' pages run on the fake clock: a draft would go out on a 150ms debounce,
 		// and the specs move that clock instead of sleeping past it.
-		await page.clock.install();
+		if (who !== 'carol') await page.clock.install();
 		page.on('websocket', (ws) => ws.on('framereceived', (f) => frames[who].push(String(f.payload))));
 	});
 	const { alice, bob, carol } = pages;

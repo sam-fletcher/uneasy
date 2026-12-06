@@ -1666,11 +1666,15 @@ test('"Unread from here" holds only until the reader scrolls, and the next time 
 	// A scroll of a few pixels is not reading: the hold stays.
 	const box = (await feed.boundingBox())!;
 	await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-	const bottom = await feed.evaluate((el) => el.scrollTop);
+	// The page's scroll handling is what a read report hangs on, so wait for the scroll event
+	// itself (listening before the wheel turns), not for the position to change.
+	await feed.evaluate((el) => {
+		(window as unknown as { __feedScrolled: Promise<void> }).__feedScrolled = new Promise<void>((done) =>
+			el.addEventListener('scroll', () => done(), { once: true }),
+		);
+	});
 	await alice.page.mouse.wheel(0, -60);
-	await expect
-		.poll(() => feed.evaluate((el) => el.scrollTop), { message: 'the wheel scrolled the feed' })
-		.toBeLessThan(bottom);
+	await alice.page.evaluate(() => (window as unknown as { __feedScrolled: Promise<void> }).__feedScrolled);
 	const reportsBefore = alice.reports();
 	await letReadReportsFire(alice.page);
 	expect(alice.reports() - reportsBefore, 'a report was sent after a few pixels of scrolling').toBe(0);
