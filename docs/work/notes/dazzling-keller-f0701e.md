@@ -30,9 +30,31 @@ The passkey idea (1.61's `browserContext.credentials`) is left out, as the brief
   for `checkbox.spec.ts`, inert elements in `prep_copy`, `checkbox` and
   `host_festivity`, RFC 6265 cookies in `smoke.spec.ts`) did not show up in this
   run.
-- Not run: `make test-integration` (no Go or SQL file changed). The nightly
-  workflow's self-test on this PR is the CI proof for the Ubuntu change; its result
-  is in the PR, not here.
+- The nightly self-test on this PR (run 47595725968, `ubuntu-latest`) failed one
+  spec: `chronicle_histories.spec.ts:397`, "mar: a depleted artifact is gone from
+  the next chooser's picker". It passed locally once the browser was installed, and
+  the install step was not the failure. The spec clicked Submit and read
+  `invoked_artifact_ids` before the server had answered. See the next section.
+
+## The Chronicle Histories flake (found by the self-test)
+
+- **Symptom:** `expect(d.invoked_artifact_ids).toContain(aliceArt.id)` got
+  `[carol's, bob's]`: alice's artifact, which carol had just invoked, was not in the
+  list yet.
+- **Cause:** a race in the spec. After Submit, the test waited only for
+  `expectHeading(carol, /^(Waiting on |Your move)/)`, and carol's screen already
+  said "Your move" before she submitted. So the check passed before the server
+  answered.
+- **Evidence:** on 1.65.2 the unchanged spec failed 9 of 40 runs locally, and the
+  failure had the same shape every time. On 1.60.0 (main's lockfile, a scratch copy)
+  it passed 20 of 20. None of the seven failed nightlies on main I read (2026-11-15
+  to 2026-12-03) failed this spec, so it was not a known failure there.
+- **Fix:** the spec waits for the `mar-choice` POST to return 200 before it reads
+  anything. On 1.65.2 it then passed 40 of 40, and the whole Chronicle Histories
+  file passed 19 of 19.
+- **Not established:** exactly which 1.65 change moved the timing. The race was in
+  the spec all along; 1.65 made it visible. I did not confirm this against the
+  Playwright changelog.
 
 ## Behaviour changes to look at before merging
 
