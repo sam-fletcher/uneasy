@@ -19,8 +19,8 @@ const track = cleanupGameAfterEach();
 // burst makes one read. The event can't say who a learned secret is news to
 // without leaking it, so the page asks; see frontend/src/lib/assetNewsState.svelte.ts
 // and docs/work/notes/asset-new-dot-c674f3.md (the #304 build). The read is
-// counted apart, and each page may make at most one, so a broken debounce fails
-// this spec.
+// counted apart. The server records no news before the Main Event, so the
+// Prologue makes none: a claim must make zero.
 const ASSET_NEWS_READ = /\/seen\/assets$/;
 
 /** Count GETs under the table's API prefix from now on. Refetches and news reads are kept apart. */
@@ -106,8 +106,8 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
   await alicePage.waitForTimeout(500);
   expect(aliceGets.refetches(), 'alice refetched after her own claim').toEqual([]);
   expect(bobGets.refetches(), 'bob refetched after alice\'s claim').toEqual([]);
-  expect(aliceGets.newsReads().length, 'alice read the news more than once for one claim').toBeLessThanOrEqual(1);
-  expect(bobGets.newsReads().length, 'bob read the news more than once for one claim').toBeLessThanOrEqual(1);
+  expect(aliceGets.newsReads(), 'alice read the news during the Prologue, which records none').toEqual([]);
+  expect(bobGets.newsReads(), 'bob read the news during the Prologue, which records none').toEqual([]);
 
   await aliceCtx.close();
   await bobCtx.close();

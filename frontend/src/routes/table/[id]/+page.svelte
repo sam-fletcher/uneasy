@@ -249,7 +249,7 @@
 	// (re)connect, on return to the window, and shortly after any event that
 	// changes an asset. They light a retinue's chip (here), and its shut cards'
 	// marks and the open card's lines (RetinueView), never a picker's card.
-	const assetNews = new AssetNewsState(() => gameID);
+	const assetNews = new AssetNewsState(() => gameID, () => game?.phase);
 	const newByPlayer = $derived(chipDots(assetNews.visible, assets, assetNews.retinueSeen));
 	// An open retinue clears its chip, and keeps it clear as changes land while
 	// it is open (the sheet is over the chip, and its cards show them).
@@ -828,8 +828,6 @@
 				getGameState(gameID),
 				listAssets(gameID),
 				getVisibleSecrets(gameID).catch(() => null),
-				// Best effort and never rejects: the asset dots (#lib/assetNewsState).
-				assetNews.refresh(),
 				// Chat is available in every phase, so it resyncs unconditionally.
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
 				// both the very first load (empty window → full initial fetch) and
@@ -841,6 +839,10 @@
 			]);
 
 			game = data.game;
+			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
+			// a load or a PhaseChanged into the Main Event asks, and the Prologue
+			// does not. Best effort and never rejects, so it is not awaited.
+			void assetNews.refresh();
 			players = data.players;
 			if (data.tone_topics) toneTopics = data.tone_topics;
 			if (data.rankings) rankings = data.rankings;
