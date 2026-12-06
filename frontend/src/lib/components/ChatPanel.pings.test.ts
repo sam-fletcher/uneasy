@@ -76,6 +76,7 @@ function renderFeed(posts: ChatPost[], currentPlayerID: number) {
 					lastReadPostID: 999,
 					initialReadMarker: 999,
 					loadingOlder: false,
+					syncedAt: null,
 				},
 				players,
 				currentPlayerID,

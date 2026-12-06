@@ -6,17 +6,32 @@ import type { ChatPost, PostWindow } from './types';
  * most one of afterID/beforeID/aroundID:
  *
  * - (none): the server's initial catch-up window.
- * - afterID: everything newer — reconnect resync / live catch-up.
+ * - afterID: everything newer — reconnect resync / live catch-up. With
+ *   editedSince (the previous response's `server_time`) and editedFrom (the
+ *   oldest id the caller holds) it also returns `edited_posts`: the loaded posts
+ *   changed by an edit since, which a disconnected client was never told of.
  * - beforeID (+limit): a page of older posts, for scroll-up pagination.
  * - aroundID (+limit): a window centred on a post, for jump-to-anchor.
  */
 export function listGamePosts(
 	gameID: string | number,
-	opts?: { afterID?: number; beforeID?: number; aroundID?: number; limit?: number },
+	opts?: {
+		afterID?: number;
+		beforeID?: number;
+		aroundID?: number;
+		limit?: number;
+		editedSince?: string;
+		editedFrom?: number;
+	},
 ): Promise<PostWindow> {
 	const params = new URLSearchParams();
-	if (opts?.afterID != null) params.set('after', String(opts.afterID));
-	else if (opts?.beforeID != null) params.set('before', String(opts.beforeID));
+	if (opts?.afterID != null) {
+		params.set('after', String(opts.afterID));
+		if (opts.editedSince != null && opts.editedFrom != null) {
+			params.set('edited_since', opts.editedSince);
+			params.set('edited_from', String(opts.editedFrom));
+		}
+	} else if (opts?.beforeID != null) params.set('before', String(opts.beforeID));
 	else if (opts?.aroundID != null) params.set('around', String(opts.aroundID));
 	if (opts?.limit != null) params.set('limit', String(opts.limit));
 	const qs = params.toString();

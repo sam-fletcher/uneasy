@@ -29,7 +29,16 @@ export interface ChatFeedContext {
 	lastReadPostID: number;
 	initialReadMarker: number;
 	loadingOlder: boolean;
+	/** The server's clock as of the last time the window was fetched from "now"
+	 *  (a list response's `server_time`): what the next reconnect asks edits
+	 *  since. The server's own time, never the client's, so a skewed phone clock
+	 *  can't hide an edit. null = unknown (a server that predates it, or a window
+	 *  never loaded), which asks for every edit among the posts held. */
+	syncedAt: string | null;
 }
+
+// "Edited since the beginning": what a window with no known sync time asks for.
+const EDITED_SINCE_EVER = '1970-01-01T00:00:00Z';
 
 // A page fetched for scroll-up pagination. Smaller than the initial window
 // since it's topping up a feed the player is already reading, not catching
@@ -565,12 +574,48 @@ export function isNearBottom(scrollTop: number, scrollHeight: number, clientHeig
 	return scrollHeight - scrollTop - clientHeight <= threshold;
 }
 
+// ── Pure: which copy of a post is newer ────────────────────────────────────
+
+/** Whether `candidate` is a later edit of the post than `held`. An edit is the
+ *  only thing that changes a post, and `edited_at` is the server's stamp, so the
+ *  two copies compare without trusting any clock here. A copy that was never
+ *  edited is never newer. Equal stamps are the same edit: not newer. This is what
+ *  stops a catch-up response that was read before a live edit event arrived from
+ *  overwriting it when the response lands afterwards. */
+export function isNewerCopy(candidate: ChatPost, held: ChatPost): boolean {
+	if (!candidate.edited_at) return false;
+	if (!held.edited_at) return true;
+	return Date.parse(candidate.edited_at) > Date.parse(held.edited_at);
+}
+
+/** Swaps in each of `copies` that is a later edit of a post the window holds.
+ *  A post the window doesn't hold is ignored (an edit can't add a post). */
+function adoptNewerCopies(ctx: ChatFeedContext, copies: ChatPost[]): void {
+	if (copies.length === 0) return;
+	const byID = new Map(copies.map((p) => [p.id, p]));
+	let changed = false;
+	const next = ctx.posts.map((held) => {
+		const copy = byID.get(held.id);
+		if (!copy || !isNewerCopy(copy, held)) return held;
+		changed = true;
+		return copy;
+	});
+	if (changed) ctx.posts = next;
+}
+
 // ── Orchestration ──────────────────────────────────────────────────────────
 
 /** The server's initial catch-up window. Enters (or re-enters) live mode. */
 export async function loadInitialWindow(ctx: ChatFeedContext): Promise<void> {
 	const result = await listGamePosts(ctx.gameID);
-	ctx.posts = result.posts;
+	// A live edit that arrived while this was in flight is newer than the copy
+	// the server read before it; keep it.
+	const held = new Map(ctx.posts.map((p) => [p.id, p]));
+	ctx.posts = result.posts.map((p) => {
+		const mine = held.get(p.id);
+		return mine && isNewerCopy(mine, p) ? mine : p;
+	});
+	ctx.syncedAt = result.server_time ?? null;
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = false;
 	ctx.lastReadPostID = result.last_read_post_id;
@@ -645,6 +690,15 @@ export async function rewindMarkerTo(ctx: ChatFeedContext, postID: number): Prom
  * loaded post; in history mode, does nothing (the window is intentionally
  * not "now"; Return to now handles catching up). Safe on every (re)connect,
  * including the first one — an empty window falls back to the initial load.
+ *
+ * It also asks which posts it already holds were edited since `syncedAt`. An edit
+ * is announced only by a `scene_post.edited` event, which a client that was
+ * offline never received, and a post in the window is not "newer than the last
+ * loaded one", so the plain `after` fetch would leave the old words up until a
+ * reload. The answer is applied post by post only where it is a later edit than
+ * the copy held (`isNewerCopy`), so an edit event that arrives live while this
+ * request is out is never overwritten by the older copy the server read first.
+ * Too many edits to send re-windows, as too many new posts do.
  */
 export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 	if (ctx.mode === 'history') return;
@@ -653,16 +707,25 @@ export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 		return;
 	}
 	const newestID = ctx.posts[ctx.posts.length - 1].id;
-	const result = await listGamePosts(ctx.gameID, { afterID: newestID });
-	if (result.has_more_after) {
+	const result = await listGamePosts(ctx.gameID, {
+		afterID: newestID,
+		editedSince: ctx.syncedAt ?? EDITED_SINCE_EVER,
+		editedFrom: ctx.posts[0].id,
+	});
+	if (result.has_more_after || result.edited_has_more) {
 		// The gap exceeded the server's catch-up cap, so this response is
 		// truncated — merging it would leave a hole between the window and
 		// "now". Re-window from scratch instead, exactly like a first load.
 		await loadInitialWindow(ctx);
 		return;
 	}
+	// The window may have changed while the request was out (live posts and
+	// edits), so merge into what is held now. A post already held that comes
+	// back newer is adopted; an unchanged or older copy is not.
+	adoptNewerCopies(ctx, [...(result.edited_posts ?? []), ...result.posts]);
 	ctx.posts = mergeAppend(ctx.posts, result.posts);
 	ctx.lastReadPostID = Math.max(ctx.lastReadPostID, result.last_read_post_id);
+	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
 }
 
 /** Enters history mode with a window centred on `anchorPostID`. */

@@ -63,6 +63,7 @@ function makeCtx(over: Partial<ChatFeedContext> = {}): ChatFeedContext {
 		lastReadPostID: 0,
 		initialReadMarker: 0,
 		loadingOlder: false,
+		syncedAt: null,
 		...over,
 	};
 }
@@ -973,7 +974,7 @@ describe('reconnectResync', () => {
 		});
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], lastReadPostID: 2 });
 		await reconnectResync(ctx);
-		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 5 });
+		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 5, editedSince: '1970-01-01T00:00:00Z', editedFrom: 5 });
 		expect(ctx.posts.map((p) => p.id)).toEqual([5, 6]);
 		expect(ctx.lastReadPostID).toBe(5); // took the max
 	});
@@ -1002,12 +1003,106 @@ describe('reconnectResync', () => {
 			});
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], lastReadPostID: 2 });
 		await reconnectResync(ctx);
-		expect(listGamePosts).toHaveBeenNthCalledWith(1, 1, { afterID: 5 });
+		expect(listGamePosts).toHaveBeenNthCalledWith(1, 1, {
+			afterID: 5,
+			editedSince: '1970-01-01T00:00:00Z',
+			editedFrom: 5,
+		});
 		expect(listGamePosts).toHaveBeenNthCalledWith(2, 1);
 		// Window replaced wholesale — no hole between 7 and 900.
 		expect(ctx.posts.map((p) => p.id)).toEqual([900, 901]);
 		expect(ctx.hasMoreBefore).toBe(true);
 		expect(ctx.mode).toBe('live');
+	});
+});
+
+describe('reconnectResync: edits made while offline', () => {
+	const T0 = '2026-12-06T10:00:00.000000Z';
+	const T1 = '2026-12-06T10:05:00.000000Z';
+	const T2 = '2026-12-06T10:09:00.000000Z';
+	const reply = (over: Partial<Awaited<ReturnType<typeof listGamePosts>>> = {}) => ({
+		posts: [],
+		has_more_before: false,
+		has_more_after: false,
+		last_read_post_id: 0,
+		...over,
+	});
+
+	it('asks for edits since the last sync, over the window it holds', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(reply({ server_time: T1 }));
+		const ctx = makeCtx({ posts: [makePost({ id: 3 }), makePost({ id: 9 })], syncedAt: T0 });
+		await reconnectResync(ctx);
+		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 9, editedSince: T0, editedFrom: 3 });
+		expect(ctx.syncedAt).toBe(T1);
+	});
+
+	it('shows the new words of a post that was edited while offline, and leaves the others', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(
+			reply({
+				server_time: T1,
+				edited_posts: [makePost({ id: 4, body: 'new words', edited_at: T0 })],
+			}),
+		);
+		const untouched = makePost({ id: 3, body: 'same' });
+		const ctx = makeCtx({ posts: [untouched, makePost({ id: 4, body: 'old words' })], syncedAt: T0 });
+		await reconnectResync(ctx);
+		expect(ctx.posts.map((p) => p.body)).toEqual(['same', 'new words']);
+		expect(ctx.posts[0]).toBe(untouched);
+		expect(ctx.posts[1].edited_at).toBe(T0);
+	});
+
+	it('does not overwrite an edit that arrived live while the request was out', async () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 4, body: 'old' })], syncedAt: T0 });
+		vi.mocked(listGamePosts).mockImplementation(async () => {
+			// The live event lands while the answer (read before it) is in flight.
+			replacePost(ctx, makePost({ id: 4, body: 'second edit', edited_at: T2 }));
+			return reply({ server_time: T1, edited_posts: [makePost({ id: 4, body: 'first edit', edited_at: T1 })] });
+		});
+		await reconnectResync(ctx);
+		expect(ctx.posts[0].body).toBe('second edit');
+		expect(ctx.posts[0].edited_at).toBe(T2);
+	});
+
+	it('takes the response when it is the later edit, and ignores one for a post it does not hold', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(
+			reply({
+				edited_posts: [
+					makePost({ id: 4, body: 'later', edited_at: T2 }),
+					makePost({ id: 1, body: 'not mine', edited_at: T2 }),
+				],
+			}),
+		);
+		const ctx = makeCtx({ posts: [makePost({ id: 4, body: 'earlier', edited_at: T1 })] });
+		await reconnectResync(ctx);
+		expect(ctx.posts.map((p) => [p.id, p.body])).toEqual([[4, 'later']]);
+	});
+
+	it('re-windows when the server says there were too many edits to send', async () => {
+		vi.mocked(listGamePosts)
+			.mockResolvedValueOnce(reply({ server_time: T1, edited_has_more: true }))
+			.mockResolvedValueOnce(reply({ server_time: T2, posts: [makePost({ id: 50, body: 'fresh' })] }));
+		const ctx = makeCtx({ posts: [makePost({ id: 4 })], syncedAt: T0 });
+		await reconnectResync(ctx);
+		expect(ctx.posts.map((p) => p.id)).toEqual([50]);
+		expect(ctx.syncedAt).toBe(T2);
+	});
+
+	it('keeps its last sync time when an older server sends none, and works unchanged', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(reply({ posts: [makePost({ id: 6 })] }));
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })], syncedAt: T0 });
+		await reconnectResync(ctx);
+		expect(ctx.syncedAt).toBe(T0);
+		expect(ctx.posts.map((p) => p.id)).toEqual([5, 6]);
+	});
+
+	it('the first load records the server clock, and keeps a live edit newer than its copy', async () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 4, body: 'live', edited_at: T2 })] });
+		vi.mocked(listGamePosts).mockResolvedValue(
+			reply({ server_time: T1, posts: [makePost({ id: 4, body: 'read earlier', edited_at: T1 })] }),
+		);
+		await loadInitialWindow(ctx);
+		expect(ctx.syncedAt).toBe(T1);
+		expect(ctx.posts[0].body).toBe('live');
 	});
 });
 
