@@ -648,7 +648,9 @@ func clStandInAdvancer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) 
 	return 0
 }
 
-// liaisePhaseLabel names a phase in the rulebook's own words for the log.
+// liaisePhaseLabel names a phase for the log. The first two are the rulebook's own
+// words; the last follows its step heading ("the parting"), per the owner's rulings
+// of 2026-12-03 and 2026-12-05.
 func liaisePhaseLabel(p LiaisePhase) string {
 	// Its only caller passes an advance target, and advancing never lands on the
 	// terminal phases, so they fall through to default.
@@ -659,7 +661,7 @@ func liaisePhaseLabel(p LiaisePhase) string {
 	case LiaiseThingsWeShare:
 		return "Things We Share"
 	case LiaiseWhenWillISeeYouAgain:
-		return "When Will I See You Again"
+		return "the parting"
 	default:
 		return string(p)
 	}
