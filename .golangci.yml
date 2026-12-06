@@ -11,6 +11,13 @@
 
 version: "2"
 
+run:
+  # Lint and format the `//go:build integration` test files too. Without this
+  # tag golangci-lint never sees them, so their findings and formatting drift
+  # went unnoticed.
+  build-tags:
+    - integration
+
 issues:
   # Maximum count of issues with the same text.
   # Set to 0 to disable.
@@ -381,6 +388,9 @@ linters:
     # Excluding configuration per-path, per-linter, per-text and per-source.
     rules:
       - path: '_test\.go'
+        # unparam: test helpers keep parameters that always get the same value,
+        # for readability at the call site. Non-integration tests pass with the
+        # linter on; this drops the noise from integration helpers.
         linters:
           - bodyclose
           - dupl
@@ -390,3 +400,13 @@ linters:
           - gosec
           - noctx
           - exhaustive
+          - unparam
+
+      # float-compare only: the integration suite's float64s are integer JSON
+      # numbers (ids, counts, sentinels) from deterministic code, so exact equality
+      # is the assertion and InEpsilon would hide an off-by-one id. The rest of
+      # testifylint stays on here, and unit tests keep float-compare on.
+      - path: '_integration_test\.go'
+        linters:
+          - testifylint
+        text: 'float-compare'
