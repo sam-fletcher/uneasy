@@ -83,14 +83,14 @@ Not verified: a real phone or old browser; the natural browser-initiated service
 ## Behaviour changes to look at before merging
 
 - **Vite 8's default build target** (Safari 16.4, Chrome 111, Firefox 114; Vite 6's was Safari 14, Chrome 87,
-  Firefox 78). I set no `build.target`. iPhones on iOS 14.0 to 16.3 and Android Chrome 87 to 110 stop loading the app.
-  The owner's question is `questions/vite-8-browser-floor.md`, unanswered.
+  Firefox 78). I set no `build.target`, and the owner has since confirmed that is the choice: every iPhone from the
+  iPhone 8 on can run iOS 16.4 or later, and nothing older needs support. The question file is deleted.
 - Every Vite/Vitest/svelte-check run prints kit's deprecation warning for `alias` until `#lib` lands.
 - `pushState` from `$app/navigation` is deprecated in kit 3 (warns once in dev); the cleanup item deliberately leaves it.
 
 ## Open questions for the owner
 
-- The browser floor above (existing question file, untouched).
+None.
 
 ## Noticed, not fixed
 
