@@ -104,4 +104,11 @@ export default ts.config(
 	// eslint-plugin-svelte rules that fight it.
 	prettier,
 	...svelte.configs.prettier,
+
+	// eslint-config-prettier turns this off, but lists it as safe to turn back on,
+	// and it is a bug rule, not a layout rule: a line starting with `(` or `[` or a
+	// template literal after a line with no semicolon is parsed as a call or an index
+	// into the line above (automatic semicolon insertion). Prettier never writes that,
+	// so this only fires on code that was not formatted.
+	{ rules: { 'no-unexpected-multiline': 'error' } },
 );
