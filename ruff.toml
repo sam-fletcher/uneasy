@@ -1,0 +1,7 @@
+# Lint config for the repo's Python (.claude/hooks, docs/work, scripts), run by
+# `make lint-repo`. Deliberately short: pyflakes (F: unused imports, undefined
+# names) and bugbear (B: likely bugs). Ruff's defaults add style noise (shebang
+# bits, subprocess.run without check=) that catches nothing here. There is no
+# `ruff format`.
+[lint]
+select = ["F", "B"]

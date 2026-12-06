@@ -40,9 +40,12 @@ jobs:
     steps:
       # Depth 2: on a pull request the checkout is GitHub's merge commit, and its
       # first parent is the base branch, so HEAD^1..HEAD is exactly the PR's change.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          # Nothing later in this job talks to git's remote (the diff below is
+          # local, the rest is make/go/npm), so don't leave the token in .git.
+          persist-credentials: false
 
       # A pull request that changes only Markdown under docs/ (tracker items,
       # owner questions, hand-over notes, the guides) skips the Go build, the
@@ -63,17 +66,17 @@ jobs:
         run: |
           changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
           printf '%s\n' "$changed"
-          if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^docs/.*\.md$'; then
+          if [ -n "$changed" ] && ! grep -qvE '^docs/.*\.md$' <<<"$changed"; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
             echo "Only Markdown under docs/ changed: running the docs checks only."
           fi
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.scope.outputs.docs_only != 'true'
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -85,6 +88,11 @@ jobs:
 
       # Pinned linter, from the project's own release binaries (see Makefile).
       - run: make lint-install
+        if: steps.scope.outputs.docs_only != 'true'
+
+      # The pinned workflow, shell and Python linters that `make check-fast`
+      # runs (actionlint, zizmor, shellcheck, ruff), same way.
+      - run: make tools-install
         if: steps.scope.outputs.docs_only != 'true'
 
       # Builds the frontend into cmd/server/frontend_dist, which the
@@ -106,3 +114,25 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         env:
           TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
+
+      # check-fast runs zizmor offline, as it does locally. This is the same
+      # audit with GitHub's API on: it checks, for instance, that each pinned
+      # action SHA is really a commit of that action's repository. The token
+      # is the workflow's read-only one, given to this step alone. After the
+      # integration suite, like govulncheck below: a newly published advisory
+      # against a pinned action fails this step, and must not also skip the
+      # lint-diff check and the integration suite.
+      - name: zizmor online audits
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make zizmor-online
+
+      # Known vulnerabilities reachable from our code, in the Go standard
+      # library and the modules we use. Its own step, not part of check-fast,
+      # because it fetches the vulnerability database over the network. Last
+      # on purpose: a vulnerability published tomorrow fails this step, and
+      # must not also skip the lint-diff check and the integration suite.
+      - name: govulncheck
+        if: steps.scope.outputs.docs_only != 'true'
+        run: make vulncheck

@@ -1,7 +1,8 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck test-tooling
+        tracker tracker-check pr-precheck test-tooling \
+        tools-install tools-check lint-repo zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
 # embeds it. Output: ./server
@@ -193,7 +194,7 @@ test-e2e: frontend-install
 
 check: check-fast test-integration test-e2e
 
-check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check
+check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check lint-repo
 
 # Regenerate sqlc bindings after touching db/queries/*.sql or migrations.
 sqlc:
@@ -211,3 +212,106 @@ sqlc:
 # truly dead helper that still has a lingering test will NOT be reported.
 deadcode:
 	go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...
+
+# ---------------------------------------------------------------------------
+# Repo-tooling linters and checks (workflows, shell, Python, vulnerabilities).
+#
+# Kept in one section at the end of the file on purpose: parallel dependency-
+# upgrade items edit the pins and targets above (GOLANGCI_VERSION, deadcode),
+# and hunks this far apart merge without conflict. Add new tool pins here too.
+#
+# Each tool is pinned to an exact version, installed from the project's own
+# release binary into the same absolute directory as golangci-lint, and run by
+# absolute path, never through PATH — the reasons are the golangci-lint ones
+# above (a package manager's build can differ, and ~/go/bin is not on PATH).
+# The pins are bare versions, without a leading v, as each tool prints them.
+# ---------------------------------------------------------------------------
+ACTIONLINT_VERSION   ?= 1.7.12
+ZIZMOR_VERSION       ?= 1.33.1
+SHELLCHECK_VERSION   ?= 0.12.0
+RUFF_VERSION         ?= 0.17.6
+# govulncheck is not installed: `go run` fetches it at this version.
+GOVULNCHECK_VERSION  ?= v1.10.0
+
+ACTIONLINT := $(GOBIN_DIR)/actionlint
+ZIZMOR     := $(GOBIN_DIR)/zizmor
+SHELLCHECK := $(GOBIN_DIR)/shellcheck
+RUFF       := $(GOBIN_DIR)/ruff
+
+# Release asset names differ per tool: map this machine onto each scheme.
+TOOL_OS     := $(if $(filter Darwin,$(shell uname -s)),darwin,linux)
+TOOL_CPU    := $(if $(filter arm64 aarch64,$(shell uname -m)),aarch64,x86_64)
+TOOL_GOARCH := $(if $(filter aarch64,$(TOOL_CPU)),arm64,amd64)
+TOOL_TRIPLE := $(if $(filter darwin,$(TOOL_OS)),apple-darwin,unknown-linux-gnu)
+
+# $(call fetch_tool,<binary>,<tarball url>,<member path>,<leading dirs to strip>):
+# stream the tarball and extract just that one member into GOBIN_DIR. The
+# archives disagree on layout (binary at the top, or inside a versioned
+# directory), hence the member path and strip count per tool.
+define fetch_tool
+	curl -sSfL "$(2)" | tar -xz -C "$(GOBIN_DIR)" --strip-components=$(4) "$(3)"
+	@echo "installed $(GOBIN_DIR)/$(1)"
+endef
+
+tools-install:
+	mkdir -p $(GOBIN_DIR)
+	$(call fetch_tool,actionlint,https://github.com/rhysd/actionlint/releases/download/v$(ACTIONLINT_VERSION)/actionlint_$(ACTIONLINT_VERSION)_$(TOOL_OS)_$(TOOL_GOARCH).tar.gz,actionlint,0)
+	$(call fetch_tool,zizmor,https://github.com/zizmorcore/zizmor/releases/download/v$(ZIZMOR_VERSION)/zizmor-$(TOOL_CPU)-$(TOOL_TRIPLE).tar.gz,zizmor,0)
+	$(call fetch_tool,shellcheck,https://github.com/koalaman/shellcheck/releases/download/v$(SHELLCHECK_VERSION)/shellcheck-v$(SHELLCHECK_VERSION).$(TOOL_OS).$(TOOL_CPU).tar.gz,shellcheck-v$(SHELLCHECK_VERSION)/shellcheck,1)
+	$(call fetch_tool,ruff,https://github.com/astral-sh/ruff/releases/download/$(RUFF_VERSION)/ruff-$(TOOL_CPU)-$(TOOL_TRIPLE).tar.gz,ruff-$(TOOL_CPU)-$(TOOL_TRIPLE)/ruff,1)
+
+# Offline guard, as lint-check is for golangci-lint: fail early and legibly
+# when an installed tool is missing or has drifted from its pin.
+define guard_tool
+	@$(1) --version 2>/dev/null | grep -q '$(2)' || { \
+		printf '%s is not %s — run: make tools-install\n  have: ' '$(1)' '$(3)'; \
+		$(1) --version 2>/dev/null | head -n 1 || echo 'nothing there'; \
+		exit 1; }
+endef
+
+tools-check:
+	$(call guard_tool,$(ACTIONLINT),^$(ACTIONLINT_VERSION)$$,actionlint $(ACTIONLINT_VERSION))
+	$(call guard_tool,$(ZIZMOR),^zizmor $(ZIZMOR_VERSION)$$,zizmor $(ZIZMOR_VERSION))
+	$(call guard_tool,$(SHELLCHECK),^version: $(SHELLCHECK_VERSION)$$,shellcheck $(SHELLCHECK_VERSION))
+	$(call guard_tool,$(RUFF),^ruff $(RUFF_VERSION)$$,ruff $(RUFF_VERSION))
+
+# What each linter reads:
+#   actionlint  every workflow: expression, shell and syntax errors that
+#               otherwise surface only after a CI round trip. Told which
+#               shellcheck to use for the `run:` scripts, so a runner's own
+#               copy can't change the verdict, and pyflakes is switched off
+#               (ruff covers Python), so nothing it runs comes from PATH.
+#   zizmor      the same files, for security (unpinned actions, credentials
+#               left on disk, template injection), offline here; CI also
+#               runs it online (zizmor-online below).
+#   shellcheck  the shell scripts under .claude/hooks.
+#   ruff        the Python outside the app (hooks, tracker, scripts); rules in
+#               ruff.toml. Lint only: there is deliberately no `ruff format`.
+lint-repo: tools-check
+	$(ACTIONLINT) -shellcheck=$(SHELLCHECK) -pyflakes=
+	$(ZIZMOR) --offline .github/workflows
+	$(SHELLCHECK) .claude/hooks/*.sh
+	$(RUFF) check .claude/hooks docs/work scripts
+
+# zizmor with GitHub's API on, for the audits that ask it (is each pinned action
+# SHA really a commit of that action's repository? is the action known to be
+# vulnerable?). CI runs this as its own step with GH_TOKEN set; locally, give
+# it a token (gh auth token prints one). Only zizmor runs here: the other
+# linters are in lint-repo, and check-fast runs zizmor offline.
+zizmor-online: tools-check
+	@test -n "$$GH_TOKEN" || { echo 'GH_TOKEN is not set: zizmor cannot reach GitHub'; exit 1; }
+	$(ZIZMOR) .github/workflows
+
+# Reachable vulnerabilities in the Go dependencies and standard library. Needs
+# the network (the vulnerability database), so it is not part of check-fast;
+# CI runs it as its own step.
+vulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+# Every autofix the linters above have, so one command replaces fixing their
+# findings by hand. Go's own fixers run in `make vet`. Extend this as linters
+# are added. zizmor's fixes are its "safe" ones only (it calls --fix
+# experimental); shellcheck and actionlint have no autofix.
+fix: tools-check
+	$(RUFF) check --fix .claude/hooks docs/work scripts
+	$(ZIZMOR) --offline --fix=safe .github/workflows
