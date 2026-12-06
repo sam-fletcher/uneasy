@@ -1,9 +1,22 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
 import {
-	seedWarGame, runScene, declareWar, joinWar, revealFaces, advanceTo, warAtCostRow, warState,
-	assetNamed, frontPayer, openAll, expectLogged, postWith, closeContextsAfterEach,
-	type WarGame, type Who,
+	seedWarGame,
+	runScene,
+	declareWar,
+	joinWar,
+	revealFaces,
+	advanceTo,
+	warAtCostRow,
+	warState,
+	assetNamed,
+	frontPayer,
+	openAll,
+	expectLogged,
+	postWith,
+	closeContextsAfterEach,
+	type WarGame,
+	type Who,
 } from './helpers/make_war';
 
 // Regression specs for what the 12-plan UX audit fixed in Make War:
@@ -68,10 +81,12 @@ const warBand = (page: Page, name: string) => page.getByRole('button', { name: n
 async function planRow(g: WarGame): Promise<number | null> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 	const { plans } = (await res.json()) as { plans: { id: number; row_number: number | null }[] };
-	return plans.find(p => p.id === g.planID)!.row_number;
+	return plans.find((p) => p.id === g.planID)!.row_number;
 }
 
-test('declaring war: enemies and a casus belli are both required, and the declaration is public', async ({ browser }) => {
+test('declaring war: enemies and a casus belli are both required, and the declaration is public', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
@@ -87,22 +102,29 @@ test('declaring war: enemies and a casus belli are both required, and the declar
 	await expect(prepare).toBeEnabled();
 	await prepare.click();
 
-	await expect.poll(async () => {
-		const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
-		const { plans } = (await res.json()) as { plans: { plan_type: string; preparer_id: number; resolution_data: string }[] };
-		const war = plans.find(p => p.plan_type === 'make_war');
-		return war ? [war.preparer_id, JSON.parse(war.resolution_data).make_war.enemy_player_ids] : null;
-	}).toEqual([g.ids.alice, [g.ids.bob]]);
+	await expect
+		.poll(async () => {
+			const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
+			const { plans } = (await res.json()) as {
+				plans: { plan_type: string; preparer_id: number; resolution_data: string }[];
+			};
+			const war = plans.find((p) => p.plan_type === 'make_war');
+			return war ? [war.preparer_id, JSON.parse(war.resolution_data).make_war.enemy_player_ids] : null;
+		})
+		.toEqual([g.ids.alice, [g.ids.bob]]);
 
 	await expectLogged(g, 'declaring war on');
 });
 
-test('declaring war: the server refuses a war on nobody, on yourself, or on someone outside the game', async ({ browser }) => {
+test('declaring war: the server refuses a war on nobody, on yourself, or on someone outside the game', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
-	const prep = (enemy_player_ids: number[]) => g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
-		data: { plan_type: 'make_war', enemy_player_ids, preparation_notes: NOTES },
-	});
+	const prep = (enemy_player_ids: number[]) =>
+		g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+			data: { plan_type: 'make_war', enemy_player_ids, preparation_notes: NOTES },
+		});
 	expect((await prep([])).status()).toBe(400);
 	expect((await prep([g.ids.bob, g.ids.bob])).status()).toBe(400);
 	expect((await prep([g.ids.alice])).status()).toBe(400);
@@ -146,7 +168,9 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	}
 });
 
-test('delay vote: joining a side is free before the war begins and puts the joiner in the vote', async ({ browser }) => {
+test('delay vote: joining a side is free before the war begins and puts the joiner in the vote', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
 	await declareWar(g);
@@ -164,10 +188,16 @@ test('delay vote: joining a side is free before the war begins and puts the join
 	expect((await warState(g)).participants, 'picking is not joining').toHaveLength(2);
 	await carol.getByRole('button', { name: 'Join bob’s side' }).click();
 
-	await expect.poll(async () => {
-		const s = await warState(g);
-		return s.participants.map(p => [p.player_id, p.side]);
-	}).toEqual([[g.ids.alice, 1], [g.ids.bob, 2], [g.ids.carol, 2]]);
+	await expect
+		.poll(async () => {
+			const s = await warState(g);
+			return s.participants.map((p) => [p.player_id, p.side]);
+		})
+		.toEqual([
+			[g.ids.alice, 1],
+			[g.ids.bob, 2],
+			[g.ids.carol, 2],
+		]);
 
 	// Carol now owes a face like the other two, and the others see her seated.
 	await expect(carol.getByRole('button', { name: 'Submit' })).toBeVisible();
@@ -177,7 +207,6 @@ test('delay vote: joining a side is free before the war begins and puts the join
 	// Once in, a second join is refused rather than silently moving sides.
 	const again = await g.ctx.carol.request.post(`/api/plans/${g.planID}/join-war`, { data: { side: 1 } });
 	expect(again.status()).toBe(409);
-
 });
 
 // "Stay out" is a client-only note (warStayOuts), not a server state: the war
@@ -205,7 +234,9 @@ test('delay vote: "Stay out" is two taps, becomes a note, and can still be chang
 	await expect(carol.getByText('You’re staying out of this war.')).toHaveCount(0);
 });
 
-test('delay vote: the delay is the average of the faces rounded up, and the vote closes on the last face', async ({ browser }) => {
+test('delay vote: the delay is the average of the faces rounded up, and the vote closes on the last face', async ({
+	browser,
+}) => {
 	// 2 and 3 average 2.5 → 3 rows after the declaration (row 1).
 	const g = await game(browser);
 	await runScene(g);
@@ -225,18 +256,24 @@ test('delay vote: the delay is the average of the faces rounded up, and the vote
 	expect(await planRow(g2)).toBe(3);
 });
 
-test('cost of battle: owed per opponent, shown in the play area to everyone, and the bar names the one payer', async ({ browser }) => {
+test('cost of battle: owed per opponent, shown in the play area to everyone, and the bar names the one payer', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await threeWayWar(g);
 
 	// carol (side 1) owes bob; bob (alone on side 2) owes both alice and carol;
 	// alice owes bob — one cost per opponent on the other side.
 	const s = await warState(g);
-	const owed = s.outstanding_costs.map(c => `${c.payer_id}>${c.opponent_id}`).sort();
-	expect(owed).toEqual([
-		`${g.ids.alice}>${g.ids.bob}`, `${g.ids.bob}>${g.ids.alice}`,
-		`${g.ids.bob}>${g.ids.carol}`, `${g.ids.carol}>${g.ids.bob}`,
-	].sort());
+	const owed = s.outstanding_costs.map((c) => `${c.payer_id}>${c.opponent_id}`).sort();
+	expect(owed).toEqual(
+		[
+			`${g.ids.alice}>${g.ids.bob}`,
+			`${g.ids.bob}>${g.ids.alice}`,
+			`${g.ids.bob}>${g.ids.carol}`,
+			`${g.ids.carol}>${g.ids.bob}`,
+		].sort(),
+	);
 	const payer = await frontPayer(g);
 	expect(payer).toBe('carol');
 
@@ -252,7 +289,10 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 	// Every payer and the opponent each payment is against, in the order they pay: the one thing
 	// the heading cannot carry.
 	await expect(pages.bob.locator('.owed-line')).toHaveText([
-		'carol against bob', 'bob against alice', 'bob against carol', 'alice against bob',
+		'carol against bob',
+		'bob against alice',
+		'bob against carol',
+		'alice against bob',
 	]);
 	// The payer is told it is their turn and given the form; the rest are told who.
 	await expect(stepHeading(pages.carol)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
@@ -262,7 +302,10 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 		await expect(stepHeading(pages[who])).toContainText('Waiting on carol. Pay the cost of battle');
 		// The copy (round 16): carol's own form, drawn and doing nothing, with nothing paid or picked.
 		await expect(costForm(pages[who])).toBeVisible();
-		await expect(costForm(pages[who]).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
+		await expect(costForm(pages[who]).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
+			'aria-disabled',
+			'true',
+		);
 		await expect(costForm(pages[who]).locator('[aria-pressed="true"]')).toHaveCount(1); // the form's resting "Break an asset"
 		await expectWaitingOn(pages[who], ['carol'], who);
 	}
@@ -291,7 +334,9 @@ test('cost of battle: the surrender checkbox is a box with its words beside it o
 	expect(text!.x + text!.width, 'the words are on the phone').toBeLessThanOrEqual(width);
 });
 
-test('cost of battle: paying by breaking tears the marginalia, hands the turn on, and refuses the wrong payer', async ({ browser }) => {
+test('cost of battle: paying by breaking tears the marginalia, hands the turn on, and refuses the wrong payer', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await threeWayWar(g);
 	const { alice, bob, carol } = await openAll(g);
@@ -322,19 +367,28 @@ test('cost of battle: paying by breaking tears the marginalia, hands the turn on
 	await expectWaitingOn(alice, ['bob'], 'alice');
 	// Carol has paid, so she is done: bob's own form is the copy she sees (round 16), drawn and doing nothing.
 	await expect(costForm(carol)).toBeVisible();
-	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+	);
 
 	// The post sits on the row being paid (5), not the war's own row (3).
 	expect((await postWith(g, 'broke')).row_number).toBe(5);
 	// The same payer cannot pay the same opponent twice.
 	const twice = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
-		data: { opponent_id: g.ids.bob, choice: 'break_asset', marginalia_id: (await assetNamed(g, "carol's artifact")).marginalia[0].id },
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "carol's artifact")).marginalia[0].id,
+		},
 	});
 	expect(twice.status()).toBe(409);
 	expect((await assetNamed(g, "carol's artifact")).marginalia[0].is_torn).toBe(false);
 });
 
-test('cost of battle: leverage two pays it, and once every cost is paid the row is unblocked for all', async ({ browser }) => {
+test('cost of battle: leverage two pays it, and once every cost is paid the row is unblocked for all', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await threeWayWar(g);
 	const { alice, bob, carol } = await openAll(g);
@@ -346,18 +400,37 @@ test('cost of battle: leverage two pays it, and once every cost is paid the row 
 	const leverage = async (name: string) => (await assetNamed(g, name)).id;
 
 	// carol → bob by leverage: both named assets end up leveraged.
-	await pay('carol', { opponent_id: g.ids.bob, choice: 'leverage_two', asset_id_1: await leverage("carol's holding"), asset_id_2: await leverage("carol's resource") });
+	await pay('carol', {
+		opponent_id: g.ids.bob,
+		choice: 'leverage_two',
+		asset_id_1: await leverage("carol's holding"),
+		asset_id_2: await leverage("carol's resource"),
+	});
 	expect((await assetNamed(g, "carol's holding")).is_leveraged).toBe(true);
 	expect((await assetNamed(g, "carol's resource")).is_leveraged).toBe(true);
 	expect((await assetNamed(g, "carol's artifact")).is_leveraged).toBe(false);
 
 	// bob owes two costs, one per opponent; paying one leaves him next in line.
-	await pay('bob', { opponent_id: g.ids.alice, choice: 'leverage_two', asset_id_1: await leverage("bob's holding"), asset_id_2: await leverage("bob's resource") });
+	await pay('bob', {
+		opponent_id: g.ids.alice,
+		choice: 'leverage_two',
+		asset_id_1: await leverage("bob's holding"),
+		asset_id_2: await leverage("bob's resource"),
+	});
 	expect(await frontPayer(g)).toBe('bob');
 	await expect(stepHeading(bob)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
-	await pay('bob', { opponent_id: g.ids.carol, choice: 'break_asset', marginalia_id: (await assetNamed(g, "bob's artifact")).marginalia[0].id });
+	await pay('bob', {
+		opponent_id: g.ids.carol,
+		choice: 'break_asset',
+		marginalia_id: (await assetNamed(g, "bob's artifact")).marginalia[0].id,
+	});
 	expect(await frontPayer(g)).toBe('alice');
-	await pay('alice', { opponent_id: g.ids.bob, choice: 'leverage_two', asset_id_1: await leverage("alice's holding"), asset_id_2: await leverage("alice's resource") });
+	await pay('alice', {
+		opponent_id: g.ids.bob,
+		choice: 'leverage_two',
+		asset_id_1: await leverage("alice's holding"),
+		asset_id_2: await leverage("alice's resource"),
+	});
 
 	expect((await warState(g)).outstanding_costs).toEqual([]);
 	for (const p of [alice, bob, carol]) {
@@ -366,12 +439,18 @@ test('cost of battle: leverage two pays it, and once every cost is paid the row 
 	}
 	// An overpayment has nothing left to pay against.
 	const extra = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
-		data: { opponent_id: g.ids.bob, choice: 'break_asset', marginalia_id: (await assetNamed(g, "alice's artifact")).marginalia[0].id },
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "alice's artifact")).marginalia[0].id,
+		},
 	});
 	expect(extra.status()).toBe(409);
 });
 
-test('peace: the bar names the voters, a rejection is announced and returns the gate to the payer', async ({ browser }) => {
+test('peace: the bar names the voters, a rejection is announced and returns the gate to the payer', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await threeWayWar(g);
 	const { alice, bob, carol } = await openAll(g);
@@ -446,7 +525,9 @@ test('peace: unanimous acceptance ends the war and clears the table', async ({ b
 		await expect(stepHeading(p)).not.toContainText('Pay the cost of battle');
 	}
 	// Voting after the war is over is refused.
-	const late = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, { data: { proposal_id: proposalID, accepted: true } });
+	const late = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
+		data: { proposal_id: proposalID, accepted: true },
+	});
 	expect(late.status()).toBe(409);
 });
 
@@ -471,8 +552,8 @@ test('surrender: emptying a side ends the war while the claim stays open for the
 
 	const s = await warState(g);
 	expect(s.end_reason).toBe('surrender');
-	expect(s.participants.find(p => p.player_id === g.ids.bob)!.surrendered_at_row).not.toBeNull();
-	expect(s.open_claims.map(c => [c.claimant_id, c.surrendered_id])).toEqual([[g.ids.alice, g.ids.bob]]);
+	expect(s.participants.find((p) => p.player_id === g.ids.bob)!.surrendered_at_row).not.toBeNull();
+	expect(s.open_claims.map((c) => [c.claimant_id, c.surrendered_id])).toEqual([[g.ids.alice, g.ids.bob]]);
 	// The surrender was paid for: bob's marginalia was torn first.
 	expect((await assetNamed(g, "bob's holding")).marginalia[0].is_torn).toBe(true);
 	await expectLogged(g, 'surrendered unconditionally');
@@ -504,7 +585,9 @@ test('surrender: emptying a side ends the war while the claim stays open for the
 	await expectWaitingOn(carol, ['alice'], 'carol');
 });
 
-test('surrender: the claimant takes an asset of their choice; then the panel and the block lift', async ({ browser }) => {
+test('surrender: the claimant takes an asset of their choice; then the panel and the block lift', async ({
+	browser,
+}) => {
 	const { g, pages } = await surrenderedWar(browser);
 	const { alice, bob, carol } = pages;
 
@@ -547,7 +630,7 @@ test('surrender: a lone side surrendering to two opponents opens two claims, one
 	for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
 		const s = await warState(g);
 		const cost = s.outstanding_costs[0];
-		const who = (['bob', 'carol'] as Who[]).find(w => g.ids[w] === cost.payer_id)!;
+		const who = (['bob', 'carol'] as Who[]).find((w) => g.ids[w] === cost.payer_id)!;
 		const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
 		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
 			data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
@@ -557,7 +640,9 @@ test('surrender: a lone side surrendering to two opponents opens two claims, one
 	expect(await frontPayer(g)).toBe('alice');
 	const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
 		data: {
-			opponent_id: g.ids.bob, choice: 'break_asset', surrender: true,
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
 			marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
 		},
 	});
@@ -565,8 +650,8 @@ test('surrender: a lone side surrendering to two opponents opens two claims, one
 
 	const s = await warState(g);
 	expect(s.status).toBe('ended');
-	expect(s.open_claims.map(c => c.claimant_id).sort()).toEqual([g.ids.bob, g.ids.carol].sort());
-	expect(s.open_claims.every(c => c.surrendered_id === g.ids.alice)).toBe(true);
+	expect(s.open_claims.map((c) => c.claimant_id).sort()).toEqual([g.ids.bob, g.ids.carol].sort());
+	expect(s.open_claims.every((c) => c.surrendered_id === g.ids.alice)).toBe(true);
 
 	const { alice, bob, carol } = await openAll(g);
 	await expectWaitingOn(bob, ['bob', 'carol'], 'bob');
@@ -574,12 +659,14 @@ test('surrender: a lone side surrendering to two opponents opens two claims, one
 	await expectWaitingOn(alice, ['bob', 'carol'], 'alice');
 
 	// Each takes a different asset of alice's; the block holds until both have.
-	const take = (who: Who, name: string) => assetNamed(g, name).then(a =>
-		g.ctx[who].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
-			data: { surrendered_id: g.ids.alice, asset_id: a.id },
-		}));
+	const take = (who: Who, name: string) =>
+		assetNamed(g, name).then((a) =>
+			g.ctx[who].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+				data: { surrendered_id: g.ids.alice, asset_id: a.id },
+			}),
+		);
 	expect((await take('bob', "alice's artifact")).status()).toBe(200);
-	expect((await warState(g)).open_claims.map(c => c.claimant_id)).toEqual([g.ids.carol]);
+	expect((await warState(g)).open_claims.map((c) => c.claimant_id)).toEqual([g.ids.carol]);
 	await expectWaitingOn(alice, ['carol'], 'alice');
 	expect((await take('carol', "alice's resource")).status()).toBe(200);
 
@@ -591,10 +678,12 @@ test('surrender: a lone side surrendering to two opponents opens two claims, one
 
 test('surrender: only the claimant may take, and only from the surrendered player', async ({ browser }) => {
 	const { g } = await surrenderedWar(browser);
-	const take = (who: Who, surrendered: Who, assetName: string) => assetNamed(g, assetName).then(a =>
-		g.ctx[who].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
-			data: { surrendered_id: g.ids[surrendered], asset_id: a.id },
-		}));
+	const take = (who: Who, surrendered: Who, assetName: string) =>
+		assetNamed(g, assetName).then((a) =>
+			g.ctx[who].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+				data: { surrendered_id: g.ids[surrendered], asset_id: a.id },
+			}),
+		);
 
 	// The surrendered player and a bystander have no claim to answer.
 	expect((await take('bob', 'bob', "bob's artifact")).status()).toBe(404);
@@ -606,24 +695,30 @@ test('surrender: only the claimant may take, and only from the surrendered playe
 	expect((await warState(g)).open_claims).toHaveLength(1);
 });
 
-test('surrender: a side with an ally left keeps the war going and the surrendered player stops paying', async ({ browser }) => {
+test('surrender: a side with an ally left keeps the war going and the surrendered player stops paying', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await threeWayWar(g);
 	expect(await frontPayer(g)).toBe('carol');
 	const pay = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
 		data: {
-			opponent_id: g.ids.bob, choice: 'break_asset', surrender: true,
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
 			marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id,
 		},
 	});
 	expect(pay.status(), await pay.text()).toBe(200);
 
 	const s = await warState(g);
-	expect(s.status, 'alice is still on the declarers\' side').toBe('active');
-	expect(s.participants.find(p => p.player_id === g.ids.carol)!.surrendered_at_row).not.toBeNull();
-	expect(s.open_claims.map(c => [c.claimant_id, c.surrendered_id])).toEqual([[g.ids.bob, g.ids.carol]]);
-	expect(s.outstanding_costs.some(c => c.payer_id === g.ids.carol || c.opponent_id === g.ids.carol),
-		'a surrendered player neither pays nor is owed').toBe(false);
+	expect(s.status, "alice is still on the declarers' side").toBe('active');
+	expect(s.participants.find((p) => p.player_id === g.ids.carol)!.surrendered_at_row).not.toBeNull();
+	expect(s.open_claims.map((c) => [c.claimant_id, c.surrendered_id])).toEqual([[g.ids.bob, g.ids.carol]]);
+	expect(
+		s.outstanding_costs.some((c) => c.payer_id === g.ids.carol || c.opponent_id === g.ids.carol),
+		'a surrendered player neither pays nor is owed',
+	).toBe(false);
 
 	const { alice, bob, carol } = await openAll(g);
 	await expect(bob.getByText('Spoils of war', { exact: true })).toBeVisible();
@@ -641,13 +736,20 @@ test('a bystander who never joined sees the whole war but is never asked for any
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	// A copy of bob's own form, drawn and doing nothing: carol is never asked for anything.
 	await expect(costForm(carol)).toBeVisible();
-	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+	);
 	await expectWaitingOn(carol, ['bob'], 'carol');
 	await expect(carol.locator('.owed-line')).toHaveText(['bob against alice', 'alice against bob']);
 
 	// Not being in the war, carol cannot pay, vote or claim.
 	const pay = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
-		data: { opponent_id: g.ids.bob, choice: 'break_asset', marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id },
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id,
+		},
 	});
 	expect(pay.status()).toBe(409);
 	expect((await assetNamed(g, "carol's holding")).marginalia[0].is_torn).toBe(false);
@@ -655,7 +757,9 @@ test('a bystander who never joined sees the whole war but is never asked for any
 
 // The band at the top of Play is the way into a war between payments: one line
 // for each live war, opening the war's panel as a sheet.
-test('the war band: one line at the top of Play for everyone, opening a sheet where a bystander sees when the war can next be joined', async ({ browser }) => {
+test('the war band: one line at the top of Play for everyone, opening a sheet where a bystander sees when the war can next be joined', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
 	await declareWar(g);
@@ -688,13 +792,18 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 	await expect(sheet.getByRole('button', { name: 'Join alice', exact: true })).toBeDisabled();
 	await expect(sheet.getByRole('button', { name: 'Join bob', exact: true })).toBeDisabled();
 	await expect(sheet.getByRole('button', { name: 'Stay out', exact: true })).toBeEnabled();
-	await expect(sheet.getByText(
-		'You can join at the start of row 4, when the cost of battle is next paid. '
-		+ 'Joining then is that row’s cost: one payment against each opponent.')).toBeVisible();
+	await expect(
+		sheet.getByText(
+			'You can join at the start of row 4, when the cost of battle is next paid. ' +
+				'Joining then is that row’s cost: one payment against each opponent.',
+		),
+	).toBeVisible();
 	await expect(sheet.getByRole('button', { name: /Choose an option|’s side/ })).toHaveCount(0);
 
 	// The server says the same: a join now is refused, naming the row.
-	const refused = await g.ctx.carol.request.post(`/api/plans/${g.planID}/join-war`, { data: { side: 1, payments: [] } });
+	const refused = await g.ctx.carol.request.post(`/api/plans/${g.planID}/join-war`, {
+		data: { side: 1, payments: [] },
+	});
 	expect(refused.status()).toBe(409);
 	expect((await refused.json()).error).toContain('start of row 4');
 	expect((await warState(g)).participants, 'a refused join adds no one').toHaveLength(2);
@@ -708,7 +817,9 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 
 // The band exists from the moment the delay vote closes. Until then the war has no
 // row, the play area is the vote itself, and the war is named by a plain label.
-test('the war band: a war still in its delay vote is only named; the band comes when the vote closes, with "and others"', async ({ browser }) => {
+test('the war band: a war still in its delay vote is only named; the band comes when the vote closes, with "and others"', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
 	await declareWar(g, ['bob', 'carol']);
@@ -774,8 +885,10 @@ test('the war band: two wars at once are two bands, and each opens its own war',
 	// A second Make War can only be declared by someone who outranks the first
 	// declarer, so carol (the lowest) declares first and alice (the highest) second,
 	// with the focus passed round to each in turn.
-	await sceneAs(g, 'alice'); await passFocus(g, 'alice');
-	await sceneAs(g, 'bob'); await passFocus(g, 'bob');
+	await sceneAs(g, 'alice');
+	await passFocus(g, 'alice');
+	await sceneAs(g, 'bob');
+	await passFocus(g, 'bob');
 	await sceneAs(g, 'carol');
 	await declareAndReveal(g, 'carol', 3);
 	await sceneAs(g, 'alice');
@@ -798,7 +911,9 @@ test('the war band: two wars at once are two bands, and each opens its own war',
 
 // While the play area is settling a war (a cost is owed), the sheet opened from its
 // band must not hold a second copy of the payment form.
-test('the war band: while a cost is owed the sheet points to the play area instead of repeating the form', async ({ browser }) => {
+test('the war band: while a cost is owed the sheet points to the play area instead of repeating the form', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await warAtCostRow(g); // alice v bob, carol outside; bob pays first at row 5
 	expect(await frontPayer(g)).toBe('bob');
@@ -821,7 +936,9 @@ test('the war band: while a cost is owed the sheet points to the play area inste
 	await expect(alice.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the war band: a war that ends takes an open sheet with it, and a failed refresh never reopens it', async ({ browser }) => {
+test('the war band: a war that ends takes an open sheet with it, and a failed refresh never reopens it', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await warAtCostRow(g); // alice v bob, carol outside; bob pays first at row 5
 	const { carol } = await openAll(g);
@@ -835,7 +952,7 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 
 	// The war list fails to load (a 5xx, or a redeploy) just as a war event arrives:
 	// the band and the sheet go.
-	await carol.route(wars, r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
+	await carol.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	const propose = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
 	expect(propose.status()).toBe(200);
 	await expect(sheet).toHaveCount(0);
@@ -843,7 +960,9 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 
 	// The next fetch succeeds and lists the same war again. The sheet must stay shut.
 	await carol.unroute(wars);
-	const reject = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, { data: { proposal_id: await proposal(), accepted: false } });
+	const reject = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
+		data: { proposal_id: await proposal(), accepted: false },
+	});
 	expect(reject.status()).toBe(200);
 	await expect(band()).toBeVisible();
 	await carol.waitForTimeout(500);
@@ -852,9 +971,13 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	// And a war that really ends, under an open sheet, closes it and its band for good.
 	await band().click();
 	await expect(sheet).toBeVisible();
-	const again = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A white peace.' } });
+	const again = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
+		data: { terms: 'A white peace.' },
+	});
 	expect(again.status()).toBe(200);
-	const accept = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, { data: { proposal_id: await proposal(), accepted: true } });
+	const accept = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
+		data: { proposal_id: await proposal(), accepted: true },
+	});
 	expect(accept.status()).toBe(200);
 	await expect.poll(async () => (await warState(g)).status).toBe('ended');
 	await expect(sheet).toHaveCount(0);
@@ -863,7 +986,7 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 
 // A join during the delay vote adds the joiner to the vote (see the test above),
 // and the other players' open-step heading names them live.
-test('delay vote: a join reaches the other players\' clocks without a reload', async ({ browser }) => {
+test("delay vote: a join reaches the other players' clocks without a reload", async ({ browser }) => {
 	const g = await game(browser);
 	await runScene(g);
 	await declareWar(g);
@@ -880,7 +1003,9 @@ test('delay vote: a join reaches the other players\' clocks without a reload', a
 // small label (like the decree and the rumor), never a finished line: finished lines sit above
 // the open step's heading, and the war's step heading is drawn over the panel (owner ruling,
 // 2026-11-30).
-test('the casus belli is a centred quote under the step heading, in the takeover and in the war sheet', async ({ browser }) => {
+test('the casus belli is a centred quote under the step heading, in the takeover and in the war sheet', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await runScene(g);
 	// A note long enough to take several lines at 375px.
@@ -891,7 +1016,8 @@ test('the casus belli is a centred quote under the step heading, in the takeover
 	expect(res.status(), await res.text()).toBe(201);
 	const { plan } = await res.json();
 	const rd = typeof plan.resolution_data === 'string' ? JSON.parse(plan.resolution_data) : plan.resolution_data;
-	g.planID = plan.id; g.revealID = rd.make_war.delay_reveal_id;
+	g.planID = plan.id;
+	g.revealID = rd.make_war.delay_reveal_id;
 	await revealFaces(g, { alice: 2, bob: 2 });
 	expect((await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: g.planID } })).status()).toBe(200);
 	await advanceTo(g, 5);
@@ -908,7 +1034,10 @@ test('the casus belli is a centred quote under the step heading, in the takeover
 		expect(box!.y, 'the quote sits under the step heading').toBeGreaterThan(heading!.y);
 		// Centred, held to its own width, and never wider than the phone: a long note wraps, it does not scroll.
 		expect(box!.width).toBeLessThanOrEqual(375);
-		expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll').toBe(true);
+		expect(
+			await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+			'no sideways scroll',
+		).toBe(true);
 		const body = await quote.locator('.quoted-body').boundingBox();
 		expect(body!.width).toBeLessThanOrEqual(320);
 		expect(Math.abs(body!.x + body!.width / 2 - 375 / 2), 'centred').toBeLessThan(12);
@@ -931,7 +1060,9 @@ test('the casus belli is a centred quote under the step heading, in the takeover
 // pick a side, pay against each opponent, one button joins and pays. Here carol joins
 // alice's side while bob, who pays first, has already paid alice, so bob owes a payment
 // against carol too. The joiner owes nothing more: the join was her payment.
-test('cost of battle: an outsider joins and pays in one tap, and the opponent who had paid pays again', async ({ browser }) => {
+test('cost of battle: an outsider joins and pays in one tap, and the opponent who had paid pays again', async ({
+	browser,
+}) => {
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } }); // alice v bob, carol outside, row 5
 	const { alice, bob, carol } = await openAll(g);
@@ -939,7 +1070,8 @@ test('cost of battle: an outsider joins and pays in one tap, and the opponent wh
 	expect(await frontPayer(g)).toBe('bob');
 	const paid = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
 		data: {
-			opponent_id: g.ids.alice, choice: 'break_asset',
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
 			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
 		},
 	});
@@ -951,7 +1083,9 @@ test('cost of battle: an outsider joins and pays in one tap, and the opponent wh
 	const join = carol.getByRole('button', { name: 'Join alice', exact: true });
 	await expect(join).toBeEnabled();
 	await join.click();
-	await expect(carol.getByText('Joining now is this row’s cost of battle, paid against each opponent: now bob.')).toBeVisible();
+	await expect(
+		carol.getByText('Joining now is this row’s cost of battle, paid against each opponent: now bob.'),
+	).toBeVisible();
 	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
 	await expect(pay.getByText('How you pay against bob')).toBeVisible();
 	const button = carol.getByRole('button', { name: 'Join alice’s side' });
@@ -964,15 +1098,17 @@ test('cost of battle: an outsider joins and pays in one tap, and the opponent wh
 	await button.click();
 
 	// One request: in, and the note torn.
-	await expect.poll(async () => (await warState(g)).participants.map(p => [p.player_id, p.side]))
+	await expect
+		.poll(async () => (await warState(g)).participants.map((p) => [p.player_id, p.side]))
 		.toContainEqual([g.ids.carol, 1]);
 	expect((await assetNamed(g, "carol's holding")).marginalia[0].is_torn).toBe(true);
 	await expectLogged(g, 'joined the war');
 
 	// Bob pays once more, against carol; carol is not a payer this row.
-	await expect.poll(async () => (await warState(g)).outstanding_costs.map(c => [c.payer_id, c.opponent_id]))
+	await expect
+		.poll(async () => (await warState(g)).outstanding_costs.map((c) => [c.payer_id, c.opponent_id]))
 		.toContainEqual([g.ids.bob, g.ids.carol]);
-	expect((await warState(g)).outstanding_costs.some(c => c.payer_id === g.ids.carol)).toBe(false);
+	expect((await warState(g)).outstanding_costs.some((c) => c.payer_id === g.ids.carol)).toBe(false);
 	await expect(bob.locator('.owed-line', { hasText: 'carol' })).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'Join alice', exact: true })).toHaveCount(0);
 	await expect(alice.locator('.side[data-side="1"]')).toContainText('carol');
@@ -986,20 +1122,29 @@ test('cost of battle: joining during an open peace proposal makes the joiner a v
 	const { carol } = await openAll(g);
 
 	expect(await frontPayer(g)).toBe('bob');
-	const proposed = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'Withdraw to the old border.' } });
+	const proposed = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
+		data: { terms: 'Withdraw to the old border.' },
+	});
 	expect(proposed.status(), await proposed.text()).toBe(200);
-	const awaiting = async () => (await (await g.ctx.alice.request.get(`/api/plans/${g.planID}/war-state`)).json()).open_proposal.awaiting;
+	const awaiting = async () =>
+		(await (await g.ctx.alice.request.get(`/api/plans/${g.planID}/war-state`)).json()).open_proposal.awaiting;
 	expect(await awaiting()).toEqual([g.ids.alice]);
 
 	// Joining is open with terms on the table.
 	await expect(carol.getByText('Peace terms are on the table')).toBeVisible();
 	await carol.getByRole('button', { name: 'Join bob', exact: true }).click();
-	await carol.getByRole('group', { name: 'Your payment against alice' })
-		.locator('.card', { hasText: "carol's holding" }).locator('.m-tap').click();
+	await carol
+		.getByRole('group', { name: 'Your payment against alice' })
+		.locator('.card', { hasText: "carol's holding" })
+		.locator('.m-tap')
+		.click();
 	await carol.getByRole('button', { name: 'Join bob’s side' }).click();
 
 	await expect.poll(async () => (await awaiting()).sort()).toEqual([g.ids.alice, g.ids.carol].sort());
 	const votes = (await (await g.ctx.alice.request.get(`/api/plans/${g.planID}/war-state`)).json()).open_proposal.votes;
-	expect(votes.map((v: { player_id: number }) => v.player_id), 'the proposer’s accept stands').toEqual([g.ids.bob]);
+	expect(
+		votes.map((v: { player_id: number }) => v.player_id),
+		'the proposer’s accept stands',
+	).toEqual([g.ids.bob]);
 	await expect(carol.getByRole('button', { name: 'Accept' })).toBeVisible();
 });

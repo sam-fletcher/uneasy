@@ -1,23 +1,47 @@
 import { describe, expect, it } from 'vitest';
 import type { ShakeUpRoundView } from '#lib/api/index.js';
 import {
-	announcePips, landing, lineSentence, mainLabel, movePhrase, moveArrows, ownPips, pastLine, payLine, roundLine,
-	sealedPips, settledPips, spentIn, splitMove,
+	announcePips,
+	landing,
+	lineSentence,
+	mainLabel,
+	movePhrase,
+	moveArrows,
+	ownPips,
+	pastLine,
+	payLine,
+	roundLine,
+	sealedPips,
+	settledPips,
+	spentIn,
+	splitMove,
 } from './shakeUpReact';
 
 // The reaction screen's arithmetic, pinned before any markup: what a stepper value does (mirroring the
 // server's game.SplitShakeUpMove), what the main button says, and what each line and pip row draws.
 
-describe('splitMove: a raise reaches CAN\'T AFFORD, a lower reaches 0, the rest is a counteract', () => {
+describe("splitMove: a raise reaches CAN'T AFFORD, a lower reaches 0, the rest is a counteract", () => {
 	it.each([
 		['letting it stand', 0, 0, 3, { raise: 0, lower: 0, counterRaises: 0, counterLowers: 0 }],
 		['a raise in the middle of the line', 2, 0, 3, { raise: 2, lower: 0, counterRaises: 0, counterLowers: 0 }],
-		['a raise up to CAN\'T AFFORD, no counteract', 3, 0, 3, { raise: 3, lower: 0, counterRaises: 0, counterLowers: 0 }],
-		['a raise past CAN\'T AFFORD: the rest answers lowers', 4, 0, 3, { raise: 3, lower: 0, counterRaises: 0, counterLowers: 1 }],
+		["a raise up to CAN'T AFFORD, no counteract", 3, 0, 3, { raise: 3, lower: 0, counterRaises: 0, counterLowers: 0 }],
+		[
+			"a raise past CAN'T AFFORD: the rest answers lowers",
+			4,
+			0,
+			3,
+			{ raise: 3, lower: 0, counterRaises: 0, counterLowers: 1 },
+		],
 		['a lower from 0 is wholly a counteract', -2, 0, 3, { raise: 0, lower: 0, counterRaises: 2, counterLowers: 0 }],
 		['a lower in the middle of the line', -1, 2, 3, { raise: 0, lower: 1, counterRaises: 0, counterLowers: 0 }],
 		['a lower that runs on past 0', -3, 1, 3, { raise: 0, lower: 1, counterRaises: 2, counterLowers: 0 }],
-		['a spend already past CAN\'T AFFORD keeps its extra: a raise is all counteract', 1, 5, 3, { raise: 0, lower: 0, counterRaises: 0, counterLowers: 1 }],
+		[
+			"a spend already past CAN'T AFFORD keeps its extra: a raise is all counteract",
+			1,
+			5,
+			3,
+			{ raise: 0, lower: 0, counterRaises: 0, counterLowers: 1 },
+		],
 	])('%s', (_n, move, start, cant, want) => {
 		expect(splitMove(move, start, cant)).toEqual(want);
 	});
@@ -65,17 +89,27 @@ describe('the main button names what the move does, on one line', () => {
 	});
 });
 
-describe('the live round\'s line: centred where the round started, as far as your tokens reach', () => {
+describe("the live round's line: centred where the round started, as far as your tokens reach", () => {
 	const none = splitMove(0, 0, 3);
-	it('is centred on 0 and reaches your tokens either side in round 1; the spender\'s pips sit over what she\'d pay', () => {
+	it("is centred on 0 and reaches your tokens either side in round 1; the spender's pips sit over what she'd pay", () => {
 		const l = roundLine({ start: 0, cantAfford: 3, reach: 3, parts: none, playerID: 7 });
-		expect(l).toMatchObject({ kind: 'round', centre: 0, reach: 3, lo: -3, hi: 3, land: 0, ring: null, pips: [1, 2], cantAfford: 3 });
+		expect(l).toMatchObject({
+			kind: 'round',
+			centre: 0,
+			reach: 3,
+			lo: -3,
+			hi: 3,
+			land: 0,
+			ring: null,
+			pips: [1, 2],
+			cantAfford: 3,
+		});
 	});
 	it('is centred on the extra where a second round started, her pip over the centre', () => {
 		const l = roundLine({ start: 1, cantAfford: 3, reach: 2, parts: splitMove(0, 1, 3), playerID: 7 });
 		expect(l).toMatchObject({ centre: 1, lo: -1, hi: 3, pips: [1, 2], cantAfford: 3 });
 	});
-	it('does not draw CAN\'T AFFORD when your tokens don\'t reach it', () => {
+	it("does not draw CAN'T AFFORD when your tokens don't reach it", () => {
 		const l = roundLine({ start: 1, cantAfford: 3, reach: 1, parts: none, playerID: 7 });
 		expect(l).toMatchObject({ lo: 0, hi: 2, pips: [1, 2], cantAfford: null });
 	});
@@ -89,9 +123,15 @@ describe('the live round\'s line: centred where the round started, as far as you
 		expect(l.arrows).toEqual([{ from: 0, to: 2, dashed: false, playerID: 7, lane: 'on' }]);
 		expect(l).toMatchObject({ land: 2, ring: 0 });
 	});
-	it('draws two heads when a lower runs on into a counteract, and when a raise runs on past CAN\'T AFFORD', () => {
-		expect(moveArrows(1, splitMove(-2, 1, 3), null).map((a) => [a.from, a.to, a.dashed])).toEqual([[1, 0, false], [0, -1, true]]);
-		expect(moveArrows(0, splitMove(4, 0, 3), null).map((a) => [a.from, a.to, a.dashed])).toEqual([[0, 3, false], [3, 4, true]]);
+	it("draws two heads when a lower runs on into a counteract, and when a raise runs on past CAN'T AFFORD", () => {
+		expect(moveArrows(1, splitMove(-2, 1, 3), null).map((a) => [a.from, a.to, a.dashed])).toEqual([
+			[1, 0, false],
+			[0, -1, true],
+		]);
+		expect(moveArrows(0, splitMove(4, 0, 3), null).map((a) => [a.from, a.to, a.dashed])).toEqual([
+			[0, 3, false],
+			[3, 4, true],
+		]);
 	});
 	it('lands where the move puts the cost; a counteract alone moves nothing', () => {
 		expect(landing(1, splitMove(-2, 1, 3))).toBe(0);
@@ -99,17 +139,24 @@ describe('the live round\'s line: centred where the round started, as far as you
 	});
 });
 
-const round = (r: Partial<ShakeUpRoundView> & Pick<ShakeUpRoundView, 'start_extra' | 'end_extra' | 'picks'>): ShakeUpRoundView => ({ round: 1, ...r });
+const round = (
+	r: Partial<ShakeUpRoundView> & Pick<ShakeUpRoundView, 'start_extra' | 'end_extra' | 'picks'>,
+): ShakeUpRoundView => ({ round: 1, ...r });
 const pick = (player_id: number, move: number, start: number, spent: number | null, cant = 3) => {
 	const p = splitMove(move, start, cant);
 	return {
-		player_id, move, raise: p.raise, lower: p.lower, counter: p.counterRaises + p.counterLowers,
+		player_id,
+		move,
+		raise: p.raise,
+		lower: p.lower,
+		counter: p.counterRaises + p.counterLowers,
 		counter_against: (p.counterRaises ? 'raises' : p.counterLowers ? 'lowers' : '') as 'raises' | 'lowers' | '',
-		spent, kept: 0,
+		spent,
+		kept: 0,
 	};
 };
 
-describe('a finished round\'s line: centred where it started, as wide as its arrows', () => {
+describe("a finished round's line: centred where it started, as wide as its arrows", () => {
 	// bob raised 2; alice counteracted 1 of it: the round started at 0 and ended at 1.
 	const r1 = round({ start_extra: 0, end_extra: 1, picks: [pick(2, 2, 0, 2), pick(1, -1, 0, 1)] });
 	it('draws raises above, counteracts below, the start ringed and the end the large figure', () => {
@@ -130,16 +177,20 @@ describe('a finished round\'s line: centred where it started, as wide as its arr
 	});
 });
 
-describe('a finished round\'s chain is held between 0 and CAN\'T AFFORD', () => {
-	it('never draws the cost past CAN\'T AFFORD, however many raises were picked', () => {
+describe("a finished round's chain is held between 0 and CAN'T AFFORD", () => {
+	it("never draws the cost past CAN'T AFFORD, however many raises were picked", () => {
 		// start 2, CAN'T AFFORD 4: two +3 picks (raise 2, counteract 1 each) and one lower of 1. The two
 		// raises would climb 2 -> 4 -> 6 and the lower come back to 5, a stop that can't happen.
 		const r = round({
-			start_extra: 2, end_extra: 3,
+			start_extra: 2,
+			end_extra: 3,
 			picks: [pick(1, 3, 2, 2, 4), pick(2, 3, 2, 2, 4), pick(3, -1, 2, 1, 4)],
 		});
 		const l = pastLine(r, 4);
-		expect(l.arrows.map((a) => [a.playerID, a.from, a.to, a.lane])).toEqual([[1, 2, 4, 'above'], [3, 4, 3, 'below']]);
+		expect(l.arrows.map((a) => [a.playerID, a.from, a.to, a.lane])).toEqual([
+			[1, 2, 4, 'above'],
+			[3, 4, 3, 'below'],
+		]);
 		expect(Math.max(...l.arrows.flatMap((a) => [a.from, a.to]))).toBe(4);
 	});
 	it('never draws the cost below 0', () => {
@@ -149,14 +200,21 @@ describe('a finished round\'s chain is held between 0 and CAN\'T AFFORD', () => 
 	});
 });
 
-describe('the spender\'s pay line: 0 to her tokens, evenly spaced, her pips over what she\'d pay', () => {
+describe("the spender's pay line: 0 to her tokens, evenly spaced, her pips over what she'd pay", () => {
 	it('runs 0 to what she holds, with one pip over the 1', () => {
-		expect(payLine({ extra: 1, pool: 2 })).toMatchObject({ kind: 'pay', lo: 0, hi: 2, land: 1, pips: [1], cantAfford: null });
+		expect(payLine({ extra: 1, pool: 2 })).toMatchObject({
+			kind: 'pay',
+			lo: 0,
+			hi: 2,
+			land: 1,
+			pips: [1],
+			cantAfford: null,
+		});
 	});
 	it('shows both pips when she pays all she has', () => {
 		expect(payLine({ extra: 2, pool: 2 })).toMatchObject({ lo: 0, hi: 2, land: 2, pips: [1, 2], cantAfford: null });
 	});
-	it('runs on to CAN\'T AFFORD when the cost is past what she holds (a forced abandon)', () => {
+	it("runs on to CAN'T AFFORD when the cost is past what she holds (a forced abandon)", () => {
 		expect(payLine({ extra: 3, pool: 2 })).toMatchObject({ lo: 0, hi: 3, land: 3, pips: [1, 2], cantAfford: 3 });
 	});
 	it('is a plain 0 when nothing was raised', () => {
@@ -171,7 +229,7 @@ describe('pip rows empty from the right, in one order', () => {
 		expect(ownPips(2, 1, splitMove(-2, 1, 3))).toEqual(['hold', 'going', 'spent']);
 		expect(ownPips(3, 0, splitMove(0, 0, 3))).toEqual(['full', 'full', 'full']);
 	});
-	it('dots another player\'s unspent pips while a round is sealed', () => {
+	it("dots another player's unspent pips while a round is sealed", () => {
 		expect(sealedPips(3, 0)).toEqual(['unknown', 'unknown', 'unknown']);
 		expect(sealedPips(1, 2)).toEqual(['unknown', 'spent', 'spent']);
 	});
@@ -188,14 +246,16 @@ describe('pip rows empty from the right, in one order', () => {
 	});
 });
 
-describe('the line\'s sentence for a screen reader', () => {
+describe("the line's sentence for a screen reader", () => {
 	it('says the cost, your move and what the spender can pay', () => {
-		expect(lineSentence({ extra: 1, spender: 'carol', spenderPool: 2, start: 1, parts: splitMove(-2, 1, 3) }))
-			.toBe('Cost 1 extra. Your move lowers it to 0 and counteracts up to 1 raise. carol can pay up to 2.');
+		expect(lineSentence({ extra: 1, spender: 'carol', spenderPool: 2, start: 1, parts: splitMove(-2, 1, 3) })).toBe(
+			'Cost 1 extra. Your move lowers it to 0 and counteracts up to 1 raise. carol can pay up to 2.',
+		);
 	});
 	it('names no move when nothing is set, or on a copy', () => {
-		expect(lineSentence({ extra: 0, spender: 'carol', spenderPool: 2, start: 0, parts: splitMove(0, 0, 3) }))
-			.toBe('Cost 0 extra. carol can pay up to 2.');
+		expect(lineSentence({ extra: 0, spender: 'carol', spenderPool: 2, start: 0, parts: splitMove(0, 0, 3) })).toBe(
+			'Cost 0 extra. carol can pay up to 2.',
+		);
 		expect(lineSentence({ extra: 0, spender: 'carol', spenderPool: 2 })).toBe('Cost 0 extra. carol can pay up to 2.');
 	});
 });
@@ -205,7 +265,7 @@ describe('a row on the choice screen, before anything is announced', () => {
 		expect(announcePips(2, 1, false)).toEqual(['full', 'full', 'spent']);
 		expect(announcePips(0, 2, false)).toEqual(['spent', 'spent']);
 	});
-	it('shows the one token announcing spends as going, the same kind a reactor\'s staged spend uses', () => {
+	it("shows the one token announcing spends as going, the same kind a reactor's staged spend uses", () => {
 		expect(announcePips(2, 1, true)).toEqual(['full', 'going', 'spent']);
 		expect(announcePips(1, 0, true)).toEqual(['going']);
 	});

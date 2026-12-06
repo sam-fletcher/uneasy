@@ -9,41 +9,68 @@ import { ACTIVE_ROLL_KEY } from './activeRollContext';
 
 const ALICE = 1; // the target plan's preparer
 const BOB = 2; // the demander
-const players = [{ id: ALICE, display_name: 'alice' }, { id: BOB, display_name: 'bob' }] as never;
+const players = [
+	{ id: ALICE, display_name: 'alice' },
+	{ id: BOB, display_name: 'bob' },
+] as never;
 
 const KEEP = 'Keep the current target';
 const LEVERAGE = 'Leverage none';
 
 function overlay(o: {
-	viewer: number; targetType?: string; status?: string; rolled?: boolean;
-	keepOrChange?: number; leverage?: number; retargetFinalized?: boolean;
-	noRoll?: boolean; otherPlanRoll?: boolean; resolution?: string;
+	viewer: number;
+	targetType?: string;
+	status?: string;
+	rolled?: boolean;
+	keepOrChange?: number;
+	leverage?: number;
+	retargetFinalized?: boolean;
+	noRoll?: boolean;
+	otherPlanRoll?: boolean;
+	resolution?: string;
 }): string {
 	const target = {
-		id: 10, plan_type: o.targetType ?? 'spread_rumors', status: o.status ?? 'resolving',
-		preparer_id: ALICE, target_player_id: BOB, target_asset_id: null,
+		id: 10,
+		plan_type: o.targetType ?? 'spread_rumors',
+		status: o.status ?? 'resolving',
+		preparer_id: ALICE,
+		target_player_id: BOB,
+		target_asset_id: null,
 		resolution_data: JSON.stringify({
 			...(o.resolution ? JSON.parse(o.resolution) : {}),
 			demand_retarget_finalized: o.retargetFinalized ?? false,
 		}),
 	};
 	const demand = {
-		id: 11, plan_type: 'make_demands', status: 'resolved', result: 'make',
-		preparer_id: BOB, targeted_plan_id: 10,
-		resolution_data: JSON.stringify({ make_demands: { draft_choices: [
-			{ option: 'control_leverage', player_id: o.leverage ?? BOB },
-			{ option: 'keep_or_change_target', player_id: o.keepOrChange ?? BOB },
-			{ option: 'keep_assets', player_id: BOB },
-			{ option: 'perform_steps', player_id: BOB },
-		] } }),
+		id: 11,
+		plan_type: 'make_demands',
+		status: 'resolved',
+		result: 'make',
+		preparer_id: BOB,
+		targeted_plan_id: 10,
+		resolution_data: JSON.stringify({
+			make_demands: {
+				draft_choices: [
+					{ option: 'control_leverage', player_id: o.leverage ?? BOB },
+					{ option: 'keep_or_change_target', player_id: o.keepOrChange ?? BOB },
+					{ option: 'keep_assets', player_id: BOB },
+					{ option: 'perform_steps', player_id: BOB },
+				],
+			},
+		}),
 	};
 	// By default the target has an open roll; noRoll / otherPlanRoll vary that.
-	const roll = o.noRoll ? null
-		: o.otherPlanRoll ? { id: 6, plan_id: 99, outcome: null }
-		: { id: 5, plan_id: 10, outcome: o.rolled ? 'make' : null, result: o.rolled ? 4 : null };
+	const roll = o.noRoll
+		? null
+		: o.otherPlanRoll
+			? { id: 6, plan_id: 99, outcome: null }
+			: { id: 5, plan_id: 10, outcome: o.rolled ? 'make' : null, result: o.rolled ? 4 : null };
 	return render(TargetPlanDemandOverlay, {
 		props: {
-			plan: target as never, plans: [target, demand] as never, players, assets: [],
+			plan: target as never,
+			plans: [target, demand] as never,
+			players,
+			assets: [],
 			currentPlayerID: o.viewer,
 		},
 		context: new Map([[ACTIVE_ROLL_KEY, () => roll]]),
@@ -127,7 +154,13 @@ describe('TargetPlanDemandOverlay forms', () => {
 
 	it('closes a duel to a preparer winner once the first step has begun', () => {
 		const started = JSON.stringify({ duel: { phase: 'staking' } });
-		const body = overlay({ viewer: ALICE, keepOrChange: ALICE, targetType: 'propose_duel', noRoll: true, resolution: started });
+		const body = overlay({
+			viewer: ALICE,
+			keepOrChange: ALICE,
+			targetType: 'propose_duel',
+			noRoll: true,
+			resolution: started,
+		});
 		expect(body).not.toContain('Re-aim this plan');
 		const early = overlay({ viewer: ALICE, keepOrChange: ALICE, targetType: 'propose_duel', noRoll: true });
 		expect(early).toContain('Re-aim this plan');
@@ -135,15 +168,24 @@ describe('TargetPlanDemandOverlay forms', () => {
 
 	it('keeps the form open on a duel or liaison that has not started resolving (no phase yet)', () => {
 		for (const t of ['clandestinely_liaise', 'propose_duel']) {
-			const body = overlay({ viewer: BOB, targetType: t, status: 'pending', noRoll: true,
-				resolution: JSON.stringify({ duel: { phase: '' }, liaise: { phase: '' } }) });
+			const body = overlay({
+				viewer: BOB,
+				targetType: t,
+				status: 'pending',
+				noRoll: true,
+				resolution: JSON.stringify({ duel: { phase: '' }, liaise: { phase: '' } }),
+			});
 			expect(body).toContain(KEEP);
 		}
 	});
 
 	it('closes it for no one waiting once the duel is under way', () => {
-		const body = overlay({ viewer: 3, targetType: 'propose_duel', noRoll: true,
-			resolution: JSON.stringify({ duel: { phase: 'bouts' } }) });
+		const body = overlay({
+			viewer: 3,
+			targetType: 'propose_duel',
+			noRoll: true,
+			resolution: JSON.stringify({ duel: { phase: 'bouts' } }),
+		});
 		expect(body).not.toContain('the plan waits until they say');
 	});
 
@@ -159,7 +201,12 @@ describe('TargetPlanDemandOverlay forms', () => {
 
 describe('TargetPlanDemandOverlay keep_assets banner', () => {
 	it('promises spoils from a plan that awards assets', () => {
-		expect(overlay({ viewer: 3 }).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')).toContain('go to bob instead');
+		expect(
+			overlay({ viewer: 3 })
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' '),
+		).toContain('go to bob instead');
 	});
 
 	it.each(['seek_answers', 'chronicle_histories'])('does not on %s, which awards none', (t) => {
@@ -172,49 +219,89 @@ describe('TargetPlanDemandOverlay keep_assets banner', () => {
 // A liaison is a meeting between two specific peers, so re-aiming it also names the
 // new partner's peer; a partner with no peer left can't be picked, and says why.
 // Names are their own spans (<PlayerName>), so read the words with the tags gone.
-const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const plain = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 
 describe('TargetPlanDemandOverlay liaison re-aim', () => {
 	const CAROL = 3;
 	const DAN = 4;
 	const four = [
-		{ id: ALICE, display_name: 'alice' }, { id: BOB, display_name: 'bob' },
-		{ id: CAROL, display_name: 'carol' }, { id: DAN, display_name: 'dan' },
+		{ id: ALICE, display_name: 'alice' },
+		{ id: BOB, display_name: 'bob' },
+		{ id: CAROL, display_name: 'carol' },
+		{ id: DAN, display_name: 'dan' },
 	] as never;
-	const peer = (id: number, owner: number, name: string, destroyed = false) =>
-		({ id, owner_id: owner, name, asset_type: 'peer', is_destroyed: destroyed, marginalia: [] });
+	const peer = (id: number, owner: number, name: string, destroyed = false) => ({
+		id,
+		owner_id: owner,
+		name,
+		asset_type: 'peer',
+		is_destroyed: destroyed,
+		marginalia: [],
+	});
 
 	function liaison(assets: unknown[], viewer = BOB, status = 'resolving'): string {
 		const target = {
-			id: 10, plan_type: 'clandestinely_liaise', status, preparer_id: ALICE,
-			target_player_id: CAROL, target_asset_id: null,
-			resolution_data: JSON.stringify({ liaise: { phase: 'together_at_last', partner_id: CAROL, partner_peer_id: 21, preparer_peer_id: 20 } }),
+			id: 10,
+			plan_type: 'clandestinely_liaise',
+			status,
+			preparer_id: ALICE,
+			target_player_id: CAROL,
+			target_asset_id: null,
+			resolution_data: JSON.stringify({
+				liaise: { phase: 'together_at_last', partner_id: CAROL, partner_peer_id: 21, preparer_peer_id: 20 },
+			}),
 		};
 		const demand = {
-			id: 11, plan_type: 'make_demands', status: 'resolved', result: 'make',
-			preparer_id: BOB, targeted_plan_id: 10,
-			resolution_data: JSON.stringify({ make_demands: { draft_choices: [
-				{ option: 'control_leverage', player_id: BOB },
-				{ option: 'keep_or_change_target', player_id: BOB },
-				{ option: 'keep_assets', player_id: BOB },
-				{ option: 'perform_steps', player_id: BOB },
-			] } }),
+			id: 11,
+			plan_type: 'make_demands',
+			status: 'resolved',
+			result: 'make',
+			preparer_id: BOB,
+			targeted_plan_id: 10,
+			resolution_data: JSON.stringify({
+				make_demands: {
+					draft_choices: [
+						{ option: 'control_leverage', player_id: BOB },
+						{ option: 'keep_or_change_target', player_id: BOB },
+						{ option: 'keep_assets', player_id: BOB },
+						{ option: 'perform_steps', player_id: BOB },
+					],
+				},
+			}),
 		};
 		return render(TargetPlanDemandOverlay, {
-			props: { plan: target as never, plans: [target, demand] as never, players: four, assets: assets as never, currentPlayerID: viewer },
+			props: {
+				plan: target as never,
+				plans: [target, demand] as never,
+				players: four,
+				assets: assets as never,
+				currentPlayerID: viewer,
+			},
 			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
 		}).body;
 	}
 
 	it('asks for the partner and their peer, not a target asset', () => {
-		const body = liaison([peer(20, ALICE, 'Alice Friend'), peer(21, CAROL, 'Carol Confidant'), peer(22, BOB, 'Bob Friend')]);
+		const body = liaison([
+			peer(20, ALICE, 'Alice Friend'),
+			peer(21, CAROL, 'Carol Confidant'),
+			peer(22, BOB, 'Bob Friend'),
+		]);
 		// (The peer picker itself appears once a partner is chosen, which SSR can't do.)
 		expect(body).toContain('Who they meet');
 		expect(body).not.toContain('Target asset');
 	});
 
 	it('shows a partner with no live peer as unavailable, with the reason', () => {
-		const body = liaison([peer(20, ALICE, 'Alice Friend'), peer(21, CAROL, 'Carol Confidant'), peer(31, DAN, 'Dan Lost', true)]);
+		const body = liaison([
+			peer(20, ALICE, 'Alice Friend'),
+			peer(21, CAROL, 'Carol Confidant'),
+			peer(31, DAN, 'Dan Lost', true),
+		]);
 		expect(plain(body)).toContain('dan is unavailable');
 		expect(body).not.toContain('carol is unavailable');
 	});
@@ -224,12 +311,13 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 		expect(body).not.toMatch(/<span class="name">alice<\/span>/);
 	});
 
-	it('says why it can only be kept: pending, or the preparer\'s own meeting peer is gone', () => {
+	it("says why it can only be kept: pending, or the preparer's own meeting peer is gone", () => {
 		const live = [peer(20, ALICE, 'Alice Friend'), peer(21, CAROL, 'Carol Confidant')];
 		expect(liaison(live)).not.toContain('can only be kept');
 		expect(liaison(live, BOB, 'pending')).toContain('once it is resolving');
-		expect(plain(liaison([peer(20, ALICE, 'Alice Friend', true), peer(21, CAROL, 'Carol Confidant')])))
-			.toContain("alice's own meeting peer is gone");
+		expect(plain(liaison([peer(20, ALICE, 'Alice Friend', true), peer(21, CAROL, 'Carol Confidant')]))).toContain(
+			"alice's own meeting peer is gone",
+		);
 	});
 });
 
@@ -239,12 +327,18 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 // The fixture is four seated players: alice prepares the duel's target plan, bob is the Make
 // Demands winner, carol is the duel's target (not the winner), dan is a bystander.
 describe('TargetPlanDemandOverlay perform-steps banner', () => {
-	const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const text = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 	const CAROL = 3;
 	const DAN = 4;
 	const four = [
-		{ id: ALICE, display_name: 'alice' }, { id: BOB, display_name: 'bob' },
-		{ id: CAROL, display_name: 'carol' }, { id: DAN, display_name: 'dan' },
+		{ id: ALICE, display_name: 'alice' },
+		{ id: BOB, display_name: 'bob' },
+		{ id: CAROL, display_name: 'carol' },
+		{ id: DAN, display_name: 'dan' },
 	] as never;
 
 	/** A PlayerName's markup for `name`: the span the component emits, with SSR's hydration comments inside it. */
@@ -253,38 +347,57 @@ describe('TargetPlanDemandOverlay perform-steps banner', () => {
 	const placePinned = (html: string) =>
 		expect(html).toMatch(new RegExp(`${PN('alice')}(?:<!--[^>]*-->)*’s place, once the duel’s roll`));
 	/** The Make Demands winner as the subject in the third person ("<bob> will choose…"), through PlayerName. */
-	const subjectPinned = (html: string) =>
-		expect(html).toMatch(new RegExp(`${PN('bob')}(?:<!--[^>]*-->)* will `));
+	const subjectPinned = (html: string) => expect(html).toMatch(new RegExp(`${PN('bob')}(?:<!--[^>]*-->)* will `));
 
 	function banner(viewer: number, targetType: string): string {
 		const target = {
-			id: 10, plan_type: targetType, status: 'resolving', preparer_id: ALICE,
-			target_player_id: CAROL, target_asset_id: null, resolution_data: '{}',
+			id: 10,
+			plan_type: targetType,
+			status: 'resolving',
+			preparer_id: ALICE,
+			target_player_id: CAROL,
+			target_asset_id: null,
+			resolution_data: '{}',
 		};
 		const demand = {
-			id: 11, plan_type: 'make_demands', status: 'resolved', result: 'make',
-			preparer_id: BOB, targeted_plan_id: 10,
-			resolution_data: JSON.stringify({ make_demands: { draft_choices: [
-				{ option: 'control_leverage', player_id: BOB },
-				{ option: 'keep_or_change_target', player_id: ALICE },
-				{ option: 'keep_assets', player_id: ALICE },
-				{ option: 'perform_steps', player_id: BOB },
-			] } }),
+			id: 11,
+			plan_type: 'make_demands',
+			status: 'resolved',
+			result: 'make',
+			preparer_id: BOB,
+			targeted_plan_id: 10,
+			resolution_data: JSON.stringify({
+				make_demands: {
+					draft_choices: [
+						{ option: 'control_leverage', player_id: BOB },
+						{ option: 'keep_or_change_target', player_id: ALICE },
+						{ option: 'keep_assets', player_id: ALICE },
+						{ option: 'perform_steps', player_id: BOB },
+					],
+				},
+			}),
 		};
 		return render(TargetPlanDemandOverlay, {
-			props: { plan: target as never, plans: [target, demand] as never, players: four, assets: [], currentPlayerID: viewer },
+			props: {
+				plan: target as never,
+				plans: [target, demand] as never,
+				players: four,
+				assets: [],
+				currentPlayerID: viewer,
+			},
 			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
 		}).body;
 	}
 
-	const DUEL_BY_BOB = 'bob will choose which staked assets a make takes, in alice’s place, once the duel’s roll has landed. ' +
+	const DUEL_BY_BOB =
+		'bob will choose which staked assets a make takes, in alice’s place, once the duel’s roll has landed. ' +
 		'alice still stakes and plays the bouts. A mar’s choice stays with the plan’s own target.';
 
 	it('tells the Make Demands winner of a duel what they choose, in the second person', () => {
 		const html = banner(BOB, 'propose_duel');
 		expect(text(html)).toContain(
 			'You will choose which staked assets a make takes, in alice’s place, once the duel’s roll has landed. ' +
-			'alice still stakes and plays the bouts. A mar’s choice stays with the plan’s own target.',
+				'alice still stakes and plays the bouts. A mar’s choice stays with the plan’s own target.',
 		);
 		placePinned(html);
 		expect(text(html)).not.toContain('bob will choose');
@@ -298,7 +411,7 @@ describe('TargetPlanDemandOverlay perform-steps banner', () => {
 		placePinned(html);
 	});
 
-	it('tells the duel\'s target the same, in the third person, with both names through PlayerName', () => {
+	it("tells the duel's target the same, in the third person, with both names through PlayerName", () => {
 		const html = banner(CAROL, 'propose_duel');
 		expect(text(html)).toContain(DUEL_BY_BOB);
 		subjectPinned(html);
@@ -314,10 +427,12 @@ describe('TargetPlanDemandOverlay perform-steps banner', () => {
 	});
 
 	it('gives another plan type its generic line, to the Make Demands winner and to a bystander', () => {
-		expect(text(banner(BOB, 'spread_propaganda')))
-			.toContain('You will pick the make or mar options for alice once alice has rolled.');
-		expect(text(banner(DAN, 'spread_propaganda')))
-			.toContain('bob will pick the make or mar options for alice once alice has rolled.');
+		expect(text(banner(BOB, 'spread_propaganda'))).toContain(
+			'You will pick the make or mar options for alice once alice has rolled.',
+		);
+		expect(text(banner(DAN, 'spread_propaganda'))).toContain(
+			'bob will pick the make or mar options for alice once alice has rolled.',
+		);
 	});
 
 	it('never says "winner" or "make/mar choices" in the banner', () => {

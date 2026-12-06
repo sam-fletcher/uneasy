@@ -15,7 +15,11 @@
 	import { shouldFetchSecretDraft } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		/** The panel's error line (ResolvingCard draws it). */
@@ -40,26 +44,40 @@
 		const secretID = srData.secret_id;
 		// Never in a watcher's copy: the draft is the actor's, and a copy of a text step shows
 		// the box empty (resolution has no live drafts; round 16).
-		if (!shouldFetchSecretDraft(ctx.copy ?? false, isPreparer, srData.is_secret ?? false) || holder == null || secretID == null) return;
+		if (
+			!shouldFetchSecretDraft(ctx.copy ?? false, isPreparer, srData.is_secret ?? false) ||
+			holder == null ||
+			secretID == null
+		)
+			return;
 		let stale = false;
 		getSecrets(holder)
-			.then(r => { if (!stale) secretDraft = r.secrets.find(x => x.id === secretID)?.text ?? null; })
-			.catch(() => { /* no draft to offer: the field simply starts blank */ });
-		return () => { stale = true; };
+			.then((r) => {
+				if (!stale) secretDraft = r.secrets.find((x) => x.id === secretID)?.text ?? null;
+			})
+			.catch(() => {
+				/* no draft to offer: the field simply starts blank */
+			});
+		return () => {
+			stale = true;
+		};
 	});
 	const rumorDraft = $derived(plan.preparation_notes ?? secretDraft);
 
 	let preRollBusy = $state(false);
 	async function submitPreRoll(p: Plan, values: Record<string, string>) {
 		if (preRollBusy) return;
-		preRollBusy = true; error = '';
+		preRollBusy = true;
+		error = '';
 		try {
 			const res = await castSpreadRumorsRoll(p.id, (values.rumor ?? '').trim(), (values.how ?? '').trim());
 			if (res.roll) ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not open the roll.';
-		} finally { preRollBusy = false; }
+		} finally {
+			preRollBusy = false;
+		}
 	}
 </script>
 

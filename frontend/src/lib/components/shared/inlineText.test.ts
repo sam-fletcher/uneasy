@@ -65,7 +65,9 @@ describe('asset names are written by <AssetName>, never by hand', () => {
 		const italic = (d: { prop: string; value: string }) =>
 			(d.prop === 'font-style' && /\b(italic|oblique)\b/.test(d.value)) ||
 			(d.prop === 'font' && /\b(italic|oblique)\b/.test(d.value));
-		const declaring = FILES.filter((f) => declarations(cssOf(f)).some(italic)).map(rel).sort();
+		const declaring = FILES.filter((f) => declarations(cssOf(f)).some(italic))
+			.map(rel)
+			.sort();
 		expect(declaring).toEqual([
 			// the font-face for italic Spectral
 			'app.css',
@@ -121,7 +123,10 @@ describe('one definition each', () => {
 
 	it('names inside a control take the control colour; a player chip and a disabled control are the exceptions', () => {
 		const sheet = declarations(readFileSync(join(__dirname, 'inlineText.css'), 'utf8'));
-		const inherit = sheet.filter((d) => d.prop === 'color' && d.value === 'inherit').map((d) => d.selector).join(' ');
+		const inherit = sheet
+			.filter((d) => d.prop === 'color' && d.value === 'inherit')
+			.map((d) => d.selector)
+			.join(' ');
 		expect(inherit).toContain('.action-btn .player-name');
 		expect(inherit).toContain('.chip .player-name:not(.fixed)');
 		// fixed (a player chip) keeps its colour... until the chip is unavailable
@@ -152,9 +157,7 @@ describe('one definition each', () => {
 	});
 
 	it('the log marks use the same classes as the components', () => {
-		const html = renderLogBody('**Old Keep** goes to @@1|alice@@', [
-			{ id: 1, token_color: null, seat_order: 1 },
-		]);
+		const html = renderLogBody('**Old Keep** goes to @@1|alice@@', [{ id: 1, token_color: null, seat_order: 1 }]);
 		expect(html).toContain('class="asset-name"');
 		expect(html).toContain('class="player-name"');
 		expect(html).toContain('--player-name-color: #C5AEFE');

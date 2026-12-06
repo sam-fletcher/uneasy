@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import HelpContent from './HelpContent.svelte';
 import {
-	EXAMPLE_AGAINST, EXAMPLE_ASSET, EXAMPLE_DIFFICULTY, EXAMPLE_FOR, EXAMPLE_PLAYERS, EXAMPLE_ROLL,
+	EXAMPLE_AGAINST,
+	EXAMPLE_ASSET,
+	EXAMPLE_DIFFICULTY,
+	EXAMPLE_FOR,
+	EXAMPLE_PLAYERS,
+	EXAMPLE_ROLL,
 } from './helpExamples';
 import { rankStop } from '#lib/plans/difficulty.js';
 import { playerColor } from '#lib/playerColor.js';
@@ -22,7 +27,12 @@ const TABS: Tab[] = ['goal', 'record', 'rankings', 'plans', 'assets', 'dice'];
 const help = (tab: Tab) => render(HelpContent as never, { props: { onFeedback: () => {}, tab } } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
 const text = (body: string) =>
-	body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,:'’])/g, '$1').trim();
+	body
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.replace(/ ([.,:'’])/g, '$1')
+		.trim();
 const SOURCE = readFileSync(join(__dirname, 'HelpContent.svelte'), 'utf8');
 
 describe('Help: the whole panel', () => {
@@ -47,8 +57,7 @@ describe('Help: the whole panel', () => {
 		const css = declarations(styleOf(SOURCE));
 		// The tab row is a 3-column grid, and nothing re-lays it out by container width.
 		expect(css.find((d) => d.selector === '.tabs' && d.prop === 'display')?.value).toBe('grid');
-		expect(css.find((d) => d.selector === '.tabs' && d.prop === 'grid-template-columns')?.value)
-			.toBe('repeat(3, 1fr)');
+		expect(css.find((d) => d.selector === '.tabs' && d.prop === 'grid-template-columns')?.value).toBe('repeat(3, 1fr)');
 		expect(styleOf(SOURCE)).not.toContain('@container');
 		expect(css.some((d) => d.selector === '.tabs' && d.prop === 'flex-wrap')).toBe(false);
 	});
@@ -90,8 +99,12 @@ describe('Help: Public Record', () => {
 	});
 	it("says the owner's three sentences", () => {
 		const t = text(body);
-		expect(t).toContain("This is the Public Record, the game's timeline after the Prologue. It will fill up with events as you play, and your laws and rumors will be added alongside it.");
-		expect(t).toContain('We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.');
+		expect(t).toContain(
+			"This is the Public Record, the game's timeline after the Prologue. It will fill up with events as you play, and your laws and rumors will be added alongside it.",
+		);
+		expect(t).toContain(
+			'We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.',
+		);
 		expect(t).toContain("Rankings change at each and in the Shake-Up, the game's last act.");
 		// The podium stands in the sentence, drawn by LogMark: the mark between rows says the same.
 		expect(body).toMatch(/class="podium-inline[ "]/);
@@ -107,7 +120,9 @@ describe('Help: Rankings', () => {
 	it('keeps the first paragraph, rewrites the second, and drops the figures and the rank-change paragraph', () => {
 		const t = text(body);
 		expect(t).toContain('After the prologue, everyone is ranked against each other in Power, Knowledge, and Esteem.');
-		expect(t).toContain('The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending against them).');
+		expect(t).toContain(
+			'The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending against them).',
+		);
 		expect(t).not.toContain('ranks will change');
 		expect(t).not.toContain('podium');
 		expect(body).not.toContain('ex-chip');
@@ -115,7 +130,13 @@ describe('Help: Rankings', () => {
 	});
 	it("draws the app's own difficulty piece: You, Knowledge rank 2, difficulty 2 from the easy end", () => {
 		expect(pieceIn(body)).toMatchObject({
-			value: 2, base: 2, from: 'easy', stop: 2, track: 'knowledge', rank: 2, pushes: [],
+			value: 2,
+			base: 2,
+			from: 'easy',
+			stop: 2,
+			track: 'knowledge',
+			rank: 2,
+			pushes: [],
 		});
 		expect(t(body)).toContain('Your Knowledge rank is 2, so a Knowledge plan you attempt has difficulty 2.');
 		expect(t(body)).not.toContain('Your Power');
@@ -127,15 +148,23 @@ describe('Help: Rankings', () => {
 		expect(rankStop({ rank: 2, from: 'easy' })).toBe(2);
 		expect(EXAMPLE_DIFFICULTY.value).toBe(2);
 	});
-	function t(b: string) { return text(b); }
+	function t(b: string) {
+		return text(b);
+	}
 });
 
 describe('Help: Plans', () => {
-	it('says the owner\'s three sentences and has no 48px floor on a plan cell', () => {
+	it("says the owner's three sentences and has no 48px floor on a plan cell", () => {
 		const t = text(help('plans'));
-		expect(t).toContain('Twelve plans, in three categories. Each blends roleplaying with a dice roll, and resolves a few rows after you prepare it.');
-		expect(t).toContain('The higher your rank in a category, the easier its plans are to attempt, and to defend against.');
-		expect(t).toContain('Each plan you prepare gains you a rank in its category when the ranks update, but a player who prepares a plan listed higher can still climb past you.');
+		expect(t).toContain(
+			'Twelve plans, in three categories. Each blends roleplaying with a dice roll, and resolves a few rows after you prepare it.',
+		);
+		expect(t).toContain(
+			'The higher your rank in a category, the easier its plans are to attempt, and to defend against.',
+		);
+		expect(t).toContain(
+			'Each plan you prepare gains you a rank in its category when the ranks update, but a player who prepares a plan listed higher can still climb past you.',
+		);
 		const css = declarations(styleOf(SOURCE));
 		expect(css.find((d) => d.selector === '.plan-item' && d.prop === 'min-height')).toBeUndefined();
 		expect(css.find((d) => d.selector === '.plan-grid' && d.prop === 'grid-template-rows')?.value).toBe('auto');
@@ -144,7 +173,7 @@ describe('Help: Plans', () => {
 
 describe('Help: Assets', () => {
 	const body = help('assets');
-	it('lists the four types, one line each, in the owner\'s words', () => {
+	it("lists the four types, one line each, in the owner's words", () => {
 		const rows = [...body.matchAll(/<li class="type-row [^"]*">([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
 		expect(rows).toEqual([
 			'Holding Land and buildings.',
@@ -170,7 +199,9 @@ describe('Help: Assets', () => {
 	});
 	it("has a legend in the card's own order, then the crown and the tear", () => {
 		const legend = body.slice(body.indexOf('class="legend '));
-		const marks = [...legend.matchAll(/class="leg-mark ([a-z-]+) svelte|class="leg-mark svelte/g)].map((m) => m[1] ?? 'crown');
+		const marks = [...legend.matchAll(/class="leg-mark ([a-z-]+) svelte|class="leg-mark svelte/g)].map(
+			(m) => m[1] ?? 'crown',
+		);
 		expect(marks).toEqual(['leg-star', 'leg-die', 'leg-eye', 'leg-eye', 'leg-count', 'crown', 'leg-tear']);
 	});
 	it('keeps the two marginalia paragraphs', () => {
@@ -184,8 +215,12 @@ describe('Help: Dice', () => {
 	const body = help('dice');
 	const t = text(body);
 	it('says the two paragraphs, with no difficulty piece', () => {
-		expect(t).toContain('Some plans will require rolling dice — two to start, plus one for each asset you leverage. Other players can leverage their own assets to aid or interfere.');
-		expect(t).toContain('The difficulty is how many distinct faces you need to succeed (a Make). Fewer is a failure (a Mar).');
+		expect(t).toContain(
+			'Some plans will require rolling dice — two to start, plus one for each asset you leverage. Other players can leverage their own assets to aid or interfere.',
+		);
+		expect(t).toContain(
+			'The difficulty is how many distinct faces you need to succeed (a Make). Fewer is a failure (a Mar).',
+		);
 		expect(body).not.toContain('class="piece');
 	});
 	it('draws DieTiles under For and Against, and no pip drawing', () => {
@@ -206,7 +241,9 @@ describe('Help: Dice', () => {
 		expect(SOURCE).not.toMatch(/pips\(|dieFill|w-aid|w-int|chip-green|chip-red/);
 	});
 	it("puts the words before the dice, each name in its player's colour, 'You' in purple", () => {
-		expect(t).toContain("Alice aided You with one die. Bob interfered with two: Bob's 4 cancels your 4, and Bob's 5 matches nothing. That leaves a 1 and a 6: two distinct faces, one short of difficulty 3.");
+		expect(t).toContain(
+			"Alice aided You with one die. Bob interfered with two: Bob's 4 cancels your 4, and Bob's 5 matches nothing. That leaves a 1 and a 6: two distinct faces, one short of difficulty 3.",
+		);
 		expect(t.indexOf('Alice aided')).toBeLessThan(t.indexOf('For'));
 		const [you, alice, bob] = EXAMPLE_PLAYERS.map((p) => playerColor(p));
 		expect(you.toLowerCase()).toBe('#c5aefe'); // seat 1, Lavender: the purple

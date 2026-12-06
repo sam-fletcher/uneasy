@@ -77,10 +77,20 @@
 		width: 16px;
 		height: 16px;
 	}
-	.notice-text { min-width: 0; }
+	.notice-text {
+		min-width: 0;
+	}
 
-	.notice[data-tone='warning'] { color: var(--color-warning); } /* copy-keeps: mark */
-	.notice[data-tone='danger'] { color: var(--color-danger); } /* copy-keeps: mark */
-	.notice[data-tone='success'] { color: var(--color-success); } /* copy-keeps: mark */
-	.notice[data-tone='info'] { color: var(--color-highlight); } /* copy-keeps: mark */
+	.notice[data-tone='warning'] {
+		color: var(--color-warning);
+	} /* copy-keeps: mark */
+	.notice[data-tone='danger'] {
+		color: var(--color-danger);
+	} /* copy-keeps: mark */
+	.notice[data-tone='success'] {
+		color: var(--color-success);
+	} /* copy-keeps: mark */
+	.notice[data-tone='info'] {
+		color: var(--color-highlight);
+	} /* copy-keeps: mark */
 </style>

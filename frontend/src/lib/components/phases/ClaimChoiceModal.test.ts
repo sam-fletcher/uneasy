@@ -33,7 +33,7 @@ describe('a take step wears the done tick', () => {
 		expect(row.indexOf('step-marker')).toBeLessThan(row.indexOf('track-code'));
 	});
 
-	it('the marker is painted by the done step\'s rule alone: no second copy', () => {
+	it("the marker is painted by the done step's rule alone: no second copy", () => {
 		const fills = CSS.filter((d) => d.prop === 'background' && d.selector.includes('step-marker'));
 		expect(fills.map((d) => d.selector)).toEqual(['.step.done .step-marker']);
 		expect(CSS.filter((d) => d.selector.includes('step.take') && d.selector.includes('step-marker'))).toEqual([]);

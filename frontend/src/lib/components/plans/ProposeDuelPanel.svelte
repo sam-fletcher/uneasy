@@ -20,10 +20,7 @@
 	import './planPanel.css';
 	import { onMount } from 'svelte';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import {
-		getDuelState,
-		type DuelStake, type DuelBout, type DuelStateResponse,
-	} from '#lib/api/index.js';
+	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
@@ -75,14 +72,12 @@
 
 	// ── Participant identity helpers ─────────────────────────────────────────
 	const amPreparer = $derived(plan != null && currentPlayerID === plan.preparer_id);
-	const amTarget   = $derived(
-		plan != null && plan.target_player_id != null && currentPlayerID === plan.target_player_id,
-	);
+	const amTarget = $derived(plan != null && plan.target_player_id != null && currentPlayerID === plan.target_player_id);
 	const amParticipant = $derived(amPreparer || amTarget);
 
 	function esteemRank(playerID: number | null): number | null {
 		if (playerID == null) return null;
-		const r = rankings.find(x => x.category === 'esteem' && x.player_id === playerID);
+		const r = rankings.find((x) => x.category === 'esteem' && x.player_id === playerID);
 		return r?.rank ?? null;
 	}
 	// The stake cap is worked out in SetupPhase from this rank. It is null until the rank
@@ -115,13 +110,16 @@
 			void refreshDuelState(); // catches its own errors
 		}
 	});
-	useWindowEvents([
-		'duel.champion_elected',
-		'duel.stakes_selected',
-		'duel.bout_declared',
-		'duel.bout_resolved',
-		'duel.bouts_complete',
-	], onDuelEvent);
+	useWindowEvents(
+		[
+			'duel.champion_elected',
+			'duel.stakes_selected',
+			'duel.bout_declared',
+			'duel.bout_resolved',
+			'duel.bouts_complete',
+		],
+		onDuelEvent,
+	);
 
 	$effect(() => {
 		if (mode === 'resolve' && plan && plan.id !== lastFetchedPlanID) {
@@ -135,16 +133,12 @@
 	});
 
 	const stakes = $derived<DuelStake[]>(duelState?.stakes ?? []);
-	const bouts  = $derived<DuelBout[]>(duelState?.bouts ?? []);
+	const bouts = $derived<DuelBout[]>(duelState?.bouts ?? []);
 
-	const preparerStakes = $derived(
-		plan == null ? [] : stakes.filter(s => s.player_id === plan.preparer_id),
-	);
-	const targetStakes = $derived(
-		plan == null ? [] : stakes.filter(s => s.player_id === plan.target_player_id),
-	);
-	const myStakes = $derived(stakes.filter(s => s.player_id === currentPlayerID));
-	const myUnresolvedStakes = $derived(myStakes.filter(s => !s.is_resolved));
+	const preparerStakes = $derived(plan == null ? [] : stakes.filter((s) => s.player_id === plan.preparer_id));
+	const targetStakes = $derived(plan == null ? [] : stakes.filter((s) => s.player_id === plan.target_player_id));
+	const myStakes = $derived(stakes.filter((s) => s.player_id === currentPlayerID));
+	const myUnresolvedStakes = $derived(myStakes.filter((s) => !s.is_resolved));
 
 	// The Make Demands winner still to settle the opponent: the duel's first step waits.
 	const aimSettler = $derived(plan ? pendingAimSettler(plan, plans) : null);
@@ -161,7 +155,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	<ResolvingCard {plan} {players} error={duelStateError}>
 		<!-- Setup is a finished step once the bouts begin, and carries what it settled: the
@@ -171,7 +164,10 @@
 			{#if setupOver}
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="asset" />{/snippet}
-					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler?.name ?? null)} faces {@render duelSide(plan.target_player_id, targetDueler?.name ?? null)}
+					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler?.name ?? null)} faces {@render duelSide(
+						plan.target_player_id,
+						targetDueler?.name ?? null,
+					)}
 				</FinishedStep>
 			{/if}
 			<!-- Once the bouts end they leave one line in the step's facts, above the roll's: who won
@@ -181,9 +177,13 @@
 				<BoutsLine {players} preparerID={plan.preparer_id} targetID={plan.target_player_id} {bouts} />
 			{/if}
 		{/snippet}
-		{#snippet against()}against <PlayerName {players} id={plan.target_player_id} />{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits' ? 'a trial of wits' : 'a duel of arms'}{/if}{/snippet}
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID}
-			ownStakeLaid={myStakes.length > 0} />
+		{#snippet against()}against <PlayerName
+				{players}
+				id={plan.target_player_id}
+			/>{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits'
+					? 'a trial of wits'
+					: 'a duel of arms'}{/if}{/snippet}
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} ownStakeLaid={myStakes.length > 0} />
 
 		<!-- The pairing is a set piece of the setup step: who faces whom, by the peers who
 		     fight. It is drawn once, before the stakes; later steps name who they mean. The
@@ -192,7 +192,10 @@
 			<SetPiece
 				{players}
 				a={{ playerID: plan.preparer_id, peer: duelerOf(assets, plan.preparer_id, duelRes.prepChampID)?.name ?? null }}
-				b={{ playerID: plan.target_player_id, peer: duelerOf(assets, plan.target_player_id, duelRes.targChampID)?.name ?? null }}
+				b={{
+					playerID: plan.target_player_id,
+					peer: duelerOf(assets, plan.target_player_id, duelRes.targChampID)?.name ?? null,
+				}}
 				connector="faces"
 				label="The pairing"
 			/>
@@ -215,35 +218,56 @@
 				<PlayerName {players} id={aimSettler} />, the Make Demands winner, is settling who
 				<PlayerName {players} id={plan.preparer_id} /> duels. The duel starts once they have.
 			</p>
-
 		{:else if duelRes.phase === 'setup' || duelRes.phase === ''}
-			{@const viewerStakes = ctx.copy ? stakes.filter(s => s.player_id === viewerOf(ctx)) : []}
+			{@const viewerStakes = ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase
-				{plan} {duelRes} {players} {assets} {currentPlayerID}
-				{amParticipant} {amPreparer} {amTarget} {myEsteemRank}
-				{myStakes} {onPlansChanged} onRefresh={refreshDuelState}
+				{plan}
+				{duelRes}
+				{players}
+				{assets}
+				{currentPlayerID}
+				{amParticipant}
+				{amPreparer}
+				{amTarget}
+				{myEsteemRank}
+				{myStakes}
+				{onPlansChanged}
+				onRefresh={refreshDuelState}
 			/>
 			<!-- The viewer's own blind stake, settled, beside the copy of the duellist still to stake (their
 			     own payload: the server shows a stake to its owner only). -->
 			{#if viewerStakes.length > 0}
 				<OwnSettled>You've staked {viewerStakes.length} asset{viewerStakes.length === 1 ? '' : 's'}.</OwnSettled>
 			{/if}
-
 		{:else if duelRes.phase === 'bouts'}
 			<BoutsPhase
-				{plan} {duelRes} {players} {assets} {currentPlayerID} viewerID={viewerOf(ctx)}
+				{plan}
+				{duelRes}
+				{players}
+				{assets}
+				{currentPlayerID}
+				viewerID={viewerOf(ctx)}
 				{amParticipant}
-				{preparerStakes} {targetStakes} {bouts} {myUnresolvedStakes}
-				{onPlansChanged} onRefresh={refreshDuelState}
+				{preparerStakes}
+				{targetStakes}
+				{bouts}
+				{myUnresolvedStakes}
+				{onPlansChanged}
+				onRefresh={refreshDuelState}
 			/>
-
 		{:else if duelRes.phase === 'roll'}
 			<RollPhase
-				{plan} {plans} {duelRes} {players} {assets} {currentPlayerID}
-				{stakes} {activeRoll} {rollOutcome}
+				{plan}
+				{plans}
+				{duelRes}
+				{players}
+				{assets}
+				{currentPlayerID}
+				{stakes}
+				{activeRoll}
+				{rollOutcome}
 				{onPlansChanged}
 			/>
-
 		{:else if duelRes.phase === 'done'}
 			<!-- The duel resolves itself the moment the stakes are claimed
 			     (pduelHandler.AutoCompleteAfterChoice), so this is a brief
@@ -251,15 +275,11 @@
 			     here and it landed on the PREPARER — including when the
 			     preparer was the one who just lost. -->
 			<div class="complete-section">
-				<p class="choices-applied">
-					Duel complete. All staked assets are leveraged.
-				</p>
+				<p class="choices-applied">Duel complete. All staked assets are leveraged.</p>
 			</div>
-
 		{:else}
 			<p class="ft-prompt muted">Phase: {duelRes.phase || '(unknown)'}</p>
 		{/if}
-
 	</ResolvingCard>
 {/if}
 

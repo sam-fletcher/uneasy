@@ -35,7 +35,9 @@
 
 <div class="quoted-text">
 	<p class="choices-header">{@render label()}</p>
-	<p class="quoted-body"><Quote {text} />{#if then}{' '}— {then.connector}{' '}<Quote text={then.text} />{/if}</p>
+	<p class="quoted-body">
+		<Quote {text} />{#if then}{' '}— {then.connector}{' '}<Quote text={then.text} />{/if}
+	</p>
 	{#if note}<p class="quoted-note">{note}</p>{/if}
 </div>
 

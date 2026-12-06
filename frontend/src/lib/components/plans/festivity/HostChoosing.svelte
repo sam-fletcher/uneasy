@@ -28,13 +28,28 @@
 	import PlayerChips from '../PlayerChips.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
 	import {
-		MAKE_OPTS, challengeReady, earnedHostMakes, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf,
+		MAKE_OPTS,
+		challengeReady,
+		earnedHostMakes,
+		centeredPeerCards,
+		centeredPeerPick,
+		isDraftCard,
+		refusalOf,
 		type FestRes,
 	} from './options';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
-	let { plan, fest, players, assets, amHost, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
+	let {
+		plan,
+		fest,
+		players,
+		assets,
+		amHost,
+		blockedByOtherRoll,
+		activeRollerID,
+		onPlansChanged,
+	}: {
 		plan: Plan;
 		fest: FestRes;
 		players: Player[];
@@ -54,7 +69,7 @@
 	const remaining = $derived(earned - taken);
 
 	// Anyone but the host can be challenged.
-	const duelTargets = $derived(players.filter(p => p.id !== plan.preparer_id));
+	const duelTargets = $derived(players.filter((p) => p.id !== plan.preparer_id));
 
 	// Drafts and real centered peers as one list — see options.ts.
 	const centerPeerCandidates = $derived(centeredPeerCards(fest, assets, plan.game_id));
@@ -70,7 +85,7 @@
 	// may have been taken by someone else. Drop a pick that is no longer on offer (the
 	// server would refuse it anyway). Writes only when stale, so it settles at once.
 	$effect(() => {
-		const onOffer = centerPeerCandidates.map(a => a.id);
+		const onOffer = centerPeerCandidates.map((a) => a.id);
 		untrack(() => {
 			if (draft.assetID != null && !onOffer.includes(draft.assetID)) draft.assetID = null;
 		});
@@ -80,8 +95,7 @@
 	// now has nothing to stake, is cleared rather than left selected behind a grey chip.
 	$effect(() => {
 		const refusedMake = draft.picked != null && makeRefusal(draft.picked) != null;
-		const refusedTarget = draft.duelTargetID != null
-			&& refusalOf(fest, 'challenge_target', draft.duelTargetID) != null;
+		const refusedTarget = draft.duelTargetID != null && refusalOf(fest, 'challenge_target', draft.duelTargetID) != null;
 		untrack(() => {
 			if (refusedMake) draft.picked = null;
 			if (refusedTarget) draft.duelTargetID = null;
@@ -104,34 +118,57 @@
 		if (!draft.picked) return false;
 		if (makeRefusal(draft.picked) != null) return false;
 		switch (draft.picked) {
-			case 'spread_rumor': return draft.rumor.trim().length > 0;
-			case 'introduce_peer': return draft.peerName.trim().length > 0 && draft.peerMarginalia.trim().length > 0;
-			case 'take_center_peer': return draft.assetID != null;
-			case 'challenge_duel': return challengeReady(draft.duelTargetID, draft.duelPlace)
-				&& refusalOf(fest, 'challenge_target', draft.duelTargetID) == null;
-			default: return true;
+			case 'spread_rumor':
+				return draft.rumor.trim().length > 0;
+			case 'introduce_peer':
+				return draft.peerName.trim().length > 0 && draft.peerMarginalia.trim().length > 0;
+			case 'take_center_peer':
+				return draft.assetID != null;
+			case 'challenge_duel':
+				return (
+					challengeReady(draft.duelTargetID, draft.duelPlace) &&
+					refusalOf(fest, 'challenge_target', draft.duelTargetID) == null
+				);
+			default:
+				return true;
 		}
 	});
 
 	async function submitHostChoice() {
 		const hostPickedChoice = draft.picked;
 		if (hostPickerBusy || !hostPickedChoice) return;
-		hostPickerBusy = true; hostPickerError = '';
+		hostPickerBusy = true;
+		hostPickerError = '';
 		try {
 			const body: {
-				choice: string; rumor_text?: string; peer_name?: string;
-				peer_marginalia?: string[]; asset_id?: number; draft_id?: string;
-				target_player_id?: number; duel_type?: string; preparation_notes?: string;
+				choice: string;
+				rumor_text?: string;
+				peer_name?: string;
+				peer_marginalia?: string[];
+				asset_id?: number;
+				draft_id?: string;
+				target_player_id?: number;
+				duel_type?: string;
+				preparation_notes?: string;
 			} = { choice: hostPickedChoice };
 			if (draft.picked === 'challenge_duel') {
-				if (draft.duelTargetID == null) { hostPickerError = 'Pick someone to challenge.'; return; }
-				if (!draft.duelPlace.trim()) { hostPickerError = 'Describe the location of the duel.'; return; }
+				if (draft.duelTargetID == null) {
+					hostPickerError = 'Pick someone to challenge.';
+					return;
+				}
+				if (!draft.duelPlace.trim()) {
+					hostPickerError = 'Describe the location of the duel.';
+					return;
+				}
 				body.target_player_id = draft.duelTargetID;
 				body.duel_type = draft.duelType;
 				body.preparation_notes = draft.duelPlace.trim();
 			}
 			if (draft.picked === 'spread_rumor') {
-				if (!draft.rumor.trim()) { hostPickerError = 'Enter the rumor.'; return; }
+				if (!draft.rumor.trim()) {
+					hostPickerError = 'Enter the rumor.';
+					return;
+				}
 				body.rumor_text = draft.rumor.trim();
 			}
 			if (draft.picked === 'introduce_peer') {
@@ -143,10 +180,16 @@
 				body.peer_marginalia = [draft.peerMarginalia.trim()];
 			}
 			if (draft.picked === 'take_center_peer') {
-				if (draft.assetID == null) { hostPickerError = 'Pick a centered peer.'; return; }
+				if (draft.assetID == null) {
+					hostPickerError = 'Pick a centered peer.';
+					return;
+				}
 				// A draft peer travels as draft_id; a real one as asset_id.
 				const pick = centeredPeerPick(fest, draft.assetID);
-				if (pick == null) { hostPickerError = 'That peer is no longer available.'; return; }
+				if (pick == null) {
+					hostPickerError = 'That peer is no longer available.';
+					return;
+				}
 				Object.assign(body, pick);
 			}
 			await hostChoice(plan.id, body);
@@ -154,7 +197,9 @@
 			onPlansChanged();
 		} catch (e) {
 			hostPickerError = e instanceof Error ? e.message : 'Could not take the make.';
-		} finally { hostPickerBusy = false; }
+		} finally {
+			hostPickerBusy = false;
+		}
 	}
 </script>
 
@@ -183,7 +228,9 @@
 							draft.assetID = null;
 							draft.duelTargetID = null;
 						}}
-					>{o.label}</Chip>
+					>
+						{o.label}
+					</Chip>
 				{/each}
 			</div>
 			{#each MAKE_OPTS as o (o.key)}
@@ -210,7 +257,7 @@
 				items={centerPeerCandidates}
 				{players}
 				emptyMessage="No peers in the center."
-				ownerLabel={(a) => isDraftCard(a) ? 'New to court — in nobody\'s retinue' : undefined}
+				ownerLabel={(a) => (isDraftCard(a) ? "New to court — in nobody's retinue" : undefined)}
 				showOwner
 				selected={draft.assetID}
 				onSelect={(id) => (draft.assetID = id)}
@@ -230,17 +277,13 @@
 					{/if}
 				{/each}
 				{#if draft.duelTargetID != null && fest.acceptDuels.includes(draft.duelTargetID)}
-					<p class="choices-note muted">
-						This challenge must be accepted.
-					</p>
+					<p class="choices-note muted">This challenge must be accepted.</p>
 				{/if}
 			</FormField>
 			<DuelTermsFields bind:duelType={draft.duelType} bind:place={draft.duelPlace} />
 		{/if}
 		{#if hostPickerError}<ErrorText message={hostPickerError} variant="panel" />{/if}
-		<button class="action-btn primary"
-			onclick={submitHostChoice}
-			disabled={hostPickerBusy || !hostChoiceReady}>
+		<button class="action-btn primary" onclick={submitHostChoice} disabled={hostPickerBusy || !hostChoiceReady}>
 			{hostPickerBusy ? '…' : `Take this Make (${remaining} left)`}
 		</button>
 	{/if}

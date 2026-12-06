@@ -36,7 +36,17 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
-	let { plan, players, assets, amHost, unchosenHostMars, breakRefusal, blockedByOtherRoll, activeRollerID, onPlansChanged }: {
+	let {
+		plan,
+		players,
+		assets,
+		amHost,
+		unchosenHostMars,
+		breakRefusal,
+		blockedByOtherRoll,
+		activeRollerID,
+		onPlansChanged,
+	}: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
@@ -77,23 +87,25 @@
 	// MC the break destroys outright. Whether a break can land at all is the
 	// server's answer (breakRefusal), not worked out here.
 	const hostMC = $derived(
-		breakableAssets(assets.filter(a => a.owner_id === plan.preparer_id && a.is_main_character)),
+		breakableAssets(assets.filter((a) => a.owner_id === plan.preparer_id && a.is_main_character)),
 	);
 	const breakWarn = $derived(destructionWarning(hostMC[0]));
 
 	// disagreement target: one of the host's own peers — never the main character,
 	// who is the one falling out with them.
 	const hostPeers = $derived(
-		assets.filter(a =>
-			a.owner_id === plan.preparer_id && a.asset_type === 'peer'
-			&& !a.is_main_character && !a.is_destroyed),
+		assets.filter(
+			(a) => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_main_character && !a.is_destroyed,
+		),
 	);
 	// An option the host can't carry out is shown but locked, with the reason. Break
 	// yourself takes the server's reason as it is (it names no one).
 	const lockReason = (key: string): string | undefined => {
 		if (key === 'break_self') return breakRefusal ?? undefined;
 		return key === 'disagreement' && hostPeers.length === 0
-			? (amHost ? 'You have no peers' : `${HOST_SLOT} has no peers`)
+			? amHost
+				? 'You have no peers'
+				: `${HOST_SLOT} has no peers`
 			: undefined;
 	};
 
@@ -102,8 +114,8 @@
 	// longer matches the current lists (the server would refuse it anyway); what is
 	// still valid stays. Writes only when something is stale, so it settles at once.
 	$effect(() => {
-		const peerIDs = hostPeers.map(a => a.id);
-		const marginaliaIDs = hostMC.flatMap(a => (a.marginalia ?? []).filter(m => !m.is_torn).map(m => m.id));
+		const peerIDs = hostPeers.map((a) => a.id);
+		const marginaliaIDs = hostMC.flatMap((a) => (a.marginalia ?? []).filter((m) => !m.is_torn).map((m) => m.id));
 		const lockedPick = draft.picked != null && lockReason(draft.picked) != null;
 		untrack(() => {
 			if (lockedPick) draft.picked = null;
@@ -119,18 +131,24 @@
 	// option has what it needs (the server validates again).
 	const ready = $derived.by(() => {
 		switch (draft.picked) {
-			case 'rumor_about_you': return draft.rumor.trim().length > 0;
-			case 'disagreement': return draft.assetID != null;
-			case 'break_self': return breakRefusal == null && draft.marginaliaID != null;
-			case 'accept_duels': return true;
-			default: return false;
+			case 'rumor_about_you':
+				return draft.rumor.trim().length > 0;
+			case 'disagreement':
+				return draft.assetID != null;
+			case 'break_self':
+				return breakRefusal == null && draft.marginaliaID != null;
+			case 'accept_duels':
+				return true;
+			default:
+				return false;
 		}
 	});
 
 	async function submit() {
 		const picked = draft.picked;
 		if (busy || !picked || !ready || insisterID == null) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			const body: Parameters<typeof resolveHostMar>[1] = {
 				mar_option: picked,
@@ -144,7 +162,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not settle the mar.';
-		} finally { busy = false; }
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -154,7 +174,10 @@
      from options.ts) are `{host}` slots that <SlotText> draws; an emptyMessage is a snippet. -->
 {#snippet them()}{#if amHost}you{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
 {#snippet subject()}{#if amHost}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
-{#snippet choose()}{#if amHost}You choose which one{:else}You choose for <PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
+{#snippet choose()}{#if amHost}You choose which one{:else}You choose for <PlayerName
+			{players}
+			id={plan.preparer_id}
+		/>{/if}{/snippet}
 {#snippet nothingToBreak()}{@render subject()} {amHost ? 'have' : 'has'} nothing left to break.{/snippet}
 {#snippet noPeersToSet()}{@render subject()} {amHost ? 'have' : 'has'} no peers to set in the center.{/snippet}
 {#snippet owner()}{#if amHost}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if}{/snippet}
@@ -187,7 +210,9 @@
 						reason={reason ? optReason : undefined}
 						selected={draft.picked === o.key}
 						disabled={reason != null}
-						onclick={() => { draft.picked = draft.picked === o.key ? null : o.key; }}
+						onclick={() => {
+							draft.picked = draft.picked === o.key ? null : o.key;
+						}}
 					/>
 				{/each}
 			</div>
@@ -195,8 +220,12 @@
 			{#if draft.picked === 'rumor_about_you'}
 				<label class="form-label">
 					The rumor about {@render them()}
-					<textarea rows={2} bind:value={draft.rumor} class="form-textarea"
-						maxlength={TEXT_LIMITS.LONG_TEXT} placeholder="What does the rumor say?"></textarea>
+					<textarea
+						rows={2}
+						bind:value={draft.rumor}
+						class="form-textarea"
+						maxlength={TEXT_LIMITS.LONG_TEXT}
+						placeholder="What does the rumor say?"></textarea>
 				</label>
 			{:else if draft.picked === 'accept_duels'}
 				<p class="choices-note muted">

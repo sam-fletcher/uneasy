@@ -28,18 +28,27 @@ const ranks = [
 ] as never;
 
 const title = createRawSnippet((id: () => number) => ({ render: () => `<span>row ${id()}</span>` }));
-const items = [2, 3].map(id => {
+const items = [2, 3].map((id) => {
 	const source = targetPlayerRank('exchange_courtiers', id, ranks);
 	return { id, view: source && viewAtStop(source) };
 });
 const draw = (over: Record<string, unknown> = {}) =>
-	render(DifficultyList, { props: { items, players, selected: null, onSelect: () => {}, title, ...over } as never }).body;
-const text = (h: string) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	render(DifficultyList, { props: { items, players, selected: null, onSelect: () => {}, title, ...over } as never })
+		.body;
+const text = (h: string) =>
+	h
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 describe('DifficultyList', () => {
 	it('is one button per row, each closed to its chip and "Diff." and the number when nothing is chosen', () => {
 		const html = draw();
-		expect(listRowsIn(html)).toEqual([{ value: 4, open: false }, { value: 2, open: false }]);
+		expect(listRowsIn(html)).toEqual([
+			{ value: 4, open: false },
+			{ value: 2, open: false },
+		]);
 		expect(piecesIn(html)).toEqual([]);
 		expect(text(html)).toContain('POW 2');
 		expect(text(html)).toContain('POW 4');
@@ -48,16 +57,28 @@ describe('DifficultyList', () => {
 
 	it('opens the chosen row to the same piece the open step draws, and leaves the others one line', () => {
 		const html = draw({ selected: 2 });
-		expect(listRowsIn(html)).toEqual([{ value: 4, open: true }, { value: 2, open: false }]);
+		expect(listRowsIn(html)).toEqual([
+			{ value: 4, open: true },
+			{ value: 2, open: false },
+		]);
 		// bob is power rank 2, from the hard end: the chip stops at 4.
-		expect(piecesIn(html)).toEqual([expect.objectContaining({
-			value: 4, base: 4, from: 'hard', stop: 4, track: 'power', rank: 2, rankPlayer: 2, pushes: [],
-		})]);
+		expect(piecesIn(html)).toEqual([
+			expect.objectContaining({
+				value: 4,
+				base: 4,
+				from: 'hard',
+				stop: 4,
+				track: 'power',
+				rank: 2,
+				rankPlayer: 2,
+				pushes: [],
+			}),
+		]);
 		expect(text(html)).toMatch(/Diff\. 2/);
 		expect(text(html)).not.toMatch(/Diff\. 4/);
 	});
 
-	it('draws a watcher\'s copy the same, the chosen row grey (theirs) and every row inert', () => {
+	it("draws a watcher's copy the same, the chosen row grey (theirs) and every row inert", () => {
 		const html = draw({ selected: 2, readOnly: true });
 		expect(html).toMatch(/<button[^>]*class="[^"]*theirs[^"]*"/);
 		expect(html).not.toMatch(/<button[^>]*class="[^"]*\bselected\b/);
@@ -80,32 +101,54 @@ describe('DifficultyList', () => {
 // The forms build their rows from the table's rankings: the difficulty each player would be.
 function ctxFor(over: Partial<PlanContext> = {}): PlanContext {
 	return {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [], assets: [], players, rankings: ranks,
-		currentPlayerID: 1, focusPlayerID: 1, isFocusPlayer: true, rollActive: false, rollOutcome: null,
-		activeRoll: null, onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {}, ...over,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [],
+		assets: [],
+		players,
+		rankings: ranks,
+		currentPlayerID: 1,
+		focusPlayerID: 1,
+		isFocusPlayer: true,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
+		...over,
 	} as PlanContext;
 }
 
-describe('the target pickers\' rows', () => {
-	it('Exchange Courtiers: a row per other player, each the target\'s power from the hard end', () => {
+describe("the target pickers' rows", () => {
+	it("Exchange Courtiers: a row per other player, each the target's power from the hard end", () => {
 		const html = render(ExchangeCourtiersPanel, { props: { ctx: ctxFor(), plan: null, mode: 'prep' } }).body;
 		// bob is power 2 -> 4; carol power 4 -> 2.
-		expect(listRowsIn(html)).toEqual([{ value: 4, open: false }, { value: 2, open: false }]);
+		expect(listRowsIn(html)).toEqual([
+			{ value: 4, open: false },
+			{ value: 2, open: false },
+		]);
 	});
 
-	it('Propose Duel: a row per other player, each the challenged player\'s esteem from the hard end', () => {
+	it("Propose Duel: a row per other player, each the challenged player's esteem from the hard end", () => {
 		const html = render(DuelPrepForm, { props: { ctx: ctxFor() } }).body;
 		// bob is esteem 2 -> 4; carol has no esteem rank on this client, so her row is her name alone.
-		expect(listRowsIn(html)).toEqual([{ value: 4, open: false }, { value: null, open: false }]);
+		expect(listRowsIn(html)).toEqual([
+			{ value: 4, open: false },
+			{ value: null, open: false },
+		]);
 	});
 });
 
-describe('Spread Rumors\' rows: the piece turns round between two of one owner\'s assets', () => {
+describe("Spread Rumors' rows: the piece turns round between two of one owner's assets", () => {
 	const mc = { is_main_character: true, owner_id: 2 };
 	const other = { is_main_character: false, owner_id: 2 };
 
-	it('a main character is its owner\'s esteem from the hard end; any other asset is the preparer\'s from the easy end', () => {
+	it("a main character is its owner's esteem from the hard end; any other asset is the preparer's from the easy end", () => {
 		expect(rumorRank(mc, 1, ranks)).toEqual({ playerID: 2, category: 'esteem', rank: 2, from: 'hard' });
 		expect(rumorRank(other, 1, ranks)).toEqual({ playerID: 1, category: 'esteem', rank: 3, from: 'easy' });
 	});
@@ -117,7 +160,7 @@ describe('Spread Rumors\' rows: the piece turns round between two of one owner\'
 		expect([a.rank?.playerID, b.rank?.playerID]).toEqual([2, 1]);
 	});
 
-	it('reads the PREPARER\'s esteem for another asset: a watcher\'s mirror passes the focus player, not itself', () => {
+	it("reads the PREPARER's esteem for another asset: a watcher's mirror passes the focus player, not itself", () => {
 		expect(rumorRank(other, 3, ranks)).toBeNull(); // carol has no esteem rank here, so nothing is claimed
 	});
 

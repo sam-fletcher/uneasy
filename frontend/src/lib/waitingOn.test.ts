@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { DiceRoll, Plan, RowState, RowStateKind } from '#lib/api/index.js';
 import {
-	mainEventWaitingOn, type MainEventWaitingOnInput, type Waitee,
-	shakeUpWaitingOn, type ShakeUpWaitingOnInput,
+	mainEventWaitingOn,
+	type MainEventWaitingOnInput,
+	type Waitee,
+	shakeUpWaitingOn,
+	type ShakeUpWaitingOnInput,
 } from './waitingOn';
 
 // ── Fixtures ───────────────────────────────────────────────────────────────
@@ -51,16 +54,12 @@ describe('plan_resolving — the founding regression', () => {
 	it('does NOT fall back to a focus player when the acting set is empty', () => {
 		// The old client-side proxy used focus as a fallback — that was the bug.
 		// With no acting set, the honest answer is "no one named", not "focus".
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('plan_resolving', { acting_player_ids: [] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('plan_resolving', { acting_player_ids: [] }) }));
 		expect(got.waitees).toEqual([]);
 	});
 
 	it('plan_pending names the preparer the same way', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('plan_pending', { acting_player_ids: [3] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('plan_pending', { acting_player_ids: [3] }) }));
 		expect(playerIDs(got.waitees)).toEqual([3]);
 		expect(got.stepLabel).toBe('the next step');
 	});
@@ -70,16 +69,25 @@ describe('plan_resolving — the founding regression', () => {
 // The demander alone owes it (the server names them: handler.mdNarrationOpen). The step reads
 // "state the demand", and the leverage/keep-or-change windows on the TARGET plan keep their own
 // row kinds: nothing here is "pre-roll".
-describe('plan_resolving — the demand\'s narration', () => {
+describe("plan_resolving — the demand's narration", () => {
 	const DEMANDER = 3;
-	const demand = (resolution: Record<string, unknown> = {}) => ({
-		id: 21, plan_type: 'make_demands', status: 'resolving', preparer_id: DEMANDER, targeted_plan_id: 20,
-		resolution_data: JSON.stringify(resolution),
-	}) as unknown as Plan;
+	const demand = (resolution: Record<string, unknown> = {}) =>
+		({
+			id: 21,
+			plan_type: 'make_demands',
+			status: 'resolving',
+			preparer_id: DEMANDER,
+			targeted_plan_id: 20,
+			resolution_data: JSON.stringify(resolution),
+		}) as unknown as Plan;
 	const waiting = (plan: Plan, activeRoll: DiceRoll | null = null) =>
-		mainEventWaitingOn(input({
-			rowState: rowState('plan_resolving', { plan_id: 21, acting_player_ids: [DEMANDER] }), plans: [plan], activeRoll,
-		}));
+		mainEventWaitingOn(
+			input({
+				rowState: rowState('plan_resolving', { plan_id: 21, acting_player_ids: [DEMANDER] }),
+				plans: [plan],
+				activeRoll,
+			}),
+		);
 
 	it('names the demander alone and the step by what they owe', () => {
 		const got = waiting(demand());
@@ -128,9 +136,7 @@ describe('actor-naming sub-phase kinds', () => {
 	});
 
 	it('multi-actor kinds list every named player (duel staking)', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('await_duel_staking', { acting_player_ids: [3, 4] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('await_duel_staking', { acting_player_ids: [3, 4] }) }));
 		expect(playerIDs(got.waitees)).toEqual([3, 4]);
 		expect(got.stepLabel).toBe('stake for the duel');
 	});
@@ -138,16 +144,13 @@ describe('actor-naming sub-phase kinds', () => {
 	it('liaise_resolving and await_chronicle_choices list every named player', () => {
 		expect(
 			playerIDs(
-				mainEventWaitingOn(
-					input({ rowState: rowState('liaise_resolving', { acting_player_ids: [1, 2] }) }),
-				).waitees,
+				mainEventWaitingOn(input({ rowState: rowState('liaise_resolving', { acting_player_ids: [1, 2] }) })).waitees,
 			),
 		).toEqual([1, 2]);
 		expect(
 			playerIDs(
-				mainEventWaitingOn(
-					input({ rowState: rowState('await_chronicle_choices', { acting_player_ids: [2, 9] }) }),
-				).waitees,
+				mainEventWaitingOn(input({ rowState: rowState('await_chronicle_choices', { acting_player_ids: [2, 9] }) }))
+					.waitees,
 			),
 		).toEqual([2, 9]);
 	});
@@ -273,16 +276,12 @@ describe('await_delay_reveal', () => {
 	});
 
 	it('labels clandestinely_liaise the same way', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('await_delay_reveal') }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('await_delay_reveal') }));
 		expect(got.stepLabel).toBe('the delay reveal');
 	});
 
 	it('needs no plan type to label the reveal', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('await_delay_reveal') }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('await_delay_reveal') }));
 		expect(got.stepLabel).toBe('the delay reveal');
 	});
 });
@@ -291,17 +290,13 @@ describe('await_delay_reveal', () => {
 
 describe('await_battle_cost / await_surrender_claim', () => {
 	it('await_battle_cost names acting_player_ids and the cost of battle', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('await_battle_cost', { acting_player_ids: [1, 2] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('await_battle_cost', { acting_player_ids: [1, 2] }) }));
 		expect(playerIDs(got.waitees).sort()).toEqual([1, 2]);
 		expect(got.stepLabel).toBe('pay the cost of battle');
 	});
 
 	it('await_surrender_claim names acting_player_ids and the surrender claims', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('await_surrender_claim', { acting_player_ids: [3] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('await_surrender_claim', { acting_player_ids: [3] }) }));
 		expect(playerIDs(got.waitees)).toEqual([3]);
 		expect(got.stepLabel).toBe('take the spoils of war');
 	});
@@ -315,16 +310,10 @@ describe('await_battle_cost / await_surrender_claim', () => {
 describe('focus-player kinds', () => {
 	it('scene_active / scene_setting name acting_player_ids', () => {
 		expect(
-			playerIDs(
-				mainEventWaitingOn(input({ rowState: rowState('scene_active', { acting_player_ids: [4] }) }))
-					.waitees,
-			),
+			playerIDs(mainEventWaitingOn(input({ rowState: rowState('scene_active', { acting_player_ids: [4] }) })).waitees),
 		).toEqual([4]);
 		expect(
-			playerIDs(
-				mainEventWaitingOn(input({ rowState: rowState('scene_setting', { acting_player_ids: [4] }) }))
-					.waitees,
-			),
+			playerIDs(mainEventWaitingOn(input({ rowState: rowState('scene_setting', { acting_player_ids: [4] }) })).waitees),
 		).toEqual([4]);
 	});
 
@@ -342,8 +331,7 @@ describe('focus-player kinds', () => {
 
 	it('names no one when the backend sends an empty acting set (no focus player yet)', () => {
 		expect(
-			mainEventWaitingOn(input({ rowState: rowState('scene_setting', { acting_player_ids: [] }) }))
-				.waitees,
+			mainEventWaitingOn(input({ rowState: rowState('scene_setting', { acting_player_ids: [] }) })).waitees,
 		).toEqual([]);
 	});
 });
@@ -429,32 +417,34 @@ describe('shakeUpWaitingOn', () => {
 // makes it the one main-event kind the bar stays silent through.
 describe('finale_row_complete', () => {
 	it('names nobody — the row is over, not waiting on anyone', () => {
-		const got = mainEventWaitingOn(
-			input({ rowState: rowState('finale_row_complete', { acting_player_ids: [] }) }),
-		);
+		const got = mainEventWaitingOn(input({ rowState: rowState('finale_row_complete', { acting_player_ids: [] }) }));
 		expect(got.waitees).toEqual([]);
 		expect(got.stepLabel).toBeUndefined();
 	});
 });
-
 
 // ── A resolving plan names its own open step ─────────────────────────────────
 // The server only knows a plan is resolving. The row state names the plan
 // (plan_id), and the plan says which of its steps is open (plans/stepLabels), so
 // the heading reads "Your move", "Place the addendum", not "the next step".
 
-describe('a plan\'s own step', () => {
+describe("a plan's own step", () => {
 	const decree = (data: Record<string, unknown>): Plan =>
 		({
-			id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: 3,
+			id: 9,
+			plan_type: 'propose_decree',
+			status: 'resolving',
+			preparer_id: 3,
 			resolution_data: JSON.stringify({ propose_decree: data }),
 		}) as Plan;
 
 	it('plan_resolving takes its label from the plan the row names', () => {
-		const got = mainEventWaitingOn(input({
-			rowState: rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] }),
-			plans: [decree({ outcome: 'make', debate_started: true })],
-		}));
+		const got = mainEventWaitingOn(
+			input({
+				rowState: rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] }),
+				plans: [decree({ outcome: 'make', debate_started: true })],
+			}),
+		);
 		expect(playerIDs(got.waitees)).toEqual([3]);
 		expect(got.stepLabel).toBe('place the addendum');
 	});
@@ -462,45 +452,65 @@ describe('a plan\'s own step', () => {
 	it('reads the acting set where one phase has two asks', () => {
 		const plans = [decree({ signatory_id: 4, debate_started: true })];
 		const open = (acting: number[]) =>
-			mainEventWaitingOn(input({ rowState: rowState('plan_resolving', { plan_id: 9, acting_player_ids: acting }), plans })).stepLabel;
+			mainEventWaitingOn(
+				input({ rowState: rowState('plan_resolving', { plan_id: 9, acting_player_ids: acting }), plans }),
+			).stepLabel;
 		expect(open([5])).toBe('join or decline the council');
 		expect(open([4])).toBe('end the debate');
 	});
 
-	it('reads only the plan\'s own roll, not another plan\'s', () => {
+	it("reads only the plan's own roll, not another plan's", () => {
 		const duel = {
-			id: 9, plan_type: 'propose_duel', status: 'resolving', preparer_id: 3, target_player_id: 4,
+			id: 9,
+			plan_type: 'propose_duel',
+			status: 'resolving',
+			preparer_id: 3,
+			target_player_id: 4,
 			resolution_data: JSON.stringify({ duel: { phase: 'roll' } }),
 		} as Plan;
 		const rowStateFor = rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] });
 		const own = roll({ plan_id: 9, outcome: 'mar', stage: 'resolved' });
 		const other = roll({ plan_id: 12, outcome: 'mar', stage: 'resolved' });
-		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: own })).stepLabel)
-			.toBe('take staked assets or spare them');
-		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: other })).stepLabel)
-			.toBe('the next step');
+		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: own })).stepLabel).toBe(
+			'take staked assets or spare them',
+		);
+		expect(mainEventWaitingOn(input({ rowState: rowStateFor, plans: [duel], activeRoll: other })).stepLabel).toBe(
+			'the next step',
+		);
 	});
 
 	it('a plan still pending has no step yet, whatever its data says', () => {
 		const rs = rowState('plan_pending', { plan_id: 9, acting_player_ids: [3] });
-		expect(mainEventWaitingOn(input({ rowState: rs, plans: [{ ...decree({}), status: 'pending' } as Plan] })).stepLabel)
-			.toBe('the next step');
+		expect(
+			mainEventWaitingOn(input({ rowState: rs, plans: [{ ...decree({}), status: 'pending' } as Plan] })).stepLabel,
+		).toBe('the next step');
 	});
 
 	it('falls back to "the next step" when the plan cannot say', () => {
 		const rs = rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] });
 		// Not loaded yet, or not the one the row names.
 		expect(mainEventWaitingOn(input({ rowState: rs })).stepLabel).toBe('the next step');
-		expect(mainEventWaitingOn(input({ rowState: rs, plans: [{ ...decree({}), id: 10 }] })).stepLabel).toBe('the next step');
+		expect(mainEventWaitingOn(input({ rowState: rs, plans: [{ ...decree({}), id: 10 }] })).stepLabel).toBe(
+			'the next step',
+		);
 		// A moment with no step for a player (the dice landed, the result is not recorded yet).
-		expect(mainEventWaitingOn(input({
-			rowState: rs, plans: [decree({ debate_started: true })], activeRoll: roll({ plan_id: 9, outcome: 'make', stage: 'resolved' }),
-		})).stepLabel).toBe('the next step');
+		expect(
+			mainEventWaitingOn(
+				input({
+					rowState: rs,
+					plans: [decree({ debate_started: true })],
+					activeRoll: roll({ plan_id: 9, outcome: 'make', stage: 'resolved' }),
+				}),
+			).stepLabel,
+		).toBe('the next step');
 	});
 
 	it('a Liaise phase kind names the phase, and keeps "the liaison" without the plan', () => {
 		const liaise = {
-			id: 9, plan_type: 'clandestinely_liaise', status: 'resolving', preparer_id: 3,
+			id: 9,
+			plan_type: 'clandestinely_liaise',
+			status: 'resolving',
+			preparer_id: 3,
 			resolution_data: JSON.stringify({ liaise: { phase: 'things_we_share' } }),
 		} as Plan;
 		const rs = rowState('liaise_resolving', { plan_id: 9, acting_player_ids: [3, 4] });
@@ -508,9 +518,13 @@ describe('a plan\'s own step', () => {
 		expect(mainEventWaitingOn(input({ rowState: rs })).stepLabel).toBe('the liaison');
 	});
 
-	it('an Exchange Courtiers target\'s kind names the ask, and keeps its own label without the plan', () => {
+	it("an Exchange Courtiers target's kind names the ask, and keeps its own label without the plan", () => {
 		const courtiers = {
-			id: 9, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: 3, target_player_id: 4,
+			id: 9,
+			plan_type: 'exchange_courtiers',
+			status: 'resolving',
+			preparer_id: 3,
+			target_player_id: 4,
 			resolution_data: JSON.stringify({ exchange_courtiers: { phase: 'messy_break' } }),
 		} as Plan;
 		const rs = rowState('await_courtier_response', { plan_id: 9, acting_player_ids: [4] });
@@ -518,49 +532,70 @@ describe('a plan\'s own step', () => {
 		expect(mainEventWaitingOn(input({ rowState: rs })).stepLabel).toBe('respond to the exchange');
 	});
 
-	it('a Seek Answers question is the target\'s alone to answer: the actor\'s picks wait behind it', () => {
+	it("a Seek Answers question is the target's alone to answer: the actor's picks wait behind it", () => {
 		const seek = {
-			id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: 3,
+			id: 9,
+			plan_type: 'seek_answers',
+			status: 'resolving',
+			preparer_id: 3,
 			resolution_data: JSON.stringify({
 				make_mar_choices: [{ option: 'ask_question' }, { option: 'declare_truth' }],
 				seek_answers: { pre_roll_done: true, pending_question: { target_id: 4, question: 'Why?', vetoable: false } },
 			}),
 		} as Plan;
 		const at = (acting: number[]) =>
-			mainEventWaitingOn(input({ rowState: rowState('await_question_answer', { plan_id: 9, acting_player_ids: acting }), plans: [seek] })).stepLabel;
+			mainEventWaitingOn(
+				input({
+					rowState: rowState('await_question_answer', { plan_id: 9, acting_player_ids: acting }),
+					plans: [seek],
+				}),
+			).stepLabel;
 		expect(at([4])).toBe('answer the question');
 		// The server names the target alone while a question is out, so there is one ask.
 		// Not loaded yet: the kind's own label.
-		expect(mainEventWaitingOn(input({ rowState: rowState('await_question_answer', { acting_player_ids: [4, 3] }) })).stepLabel)
-			.toBe('answer the question');
+		expect(
+			mainEventWaitingOn(input({ rowState: rowState('await_question_answer', { acting_player_ids: [4, 3] }) }))
+				.stepLabel,
+		).toBe('answer the question');
 	});
 
 	it('a Make Introductions mar asks one thing at a time: the fates, then the writing', () => {
-		const mi = (outcomes: unknown[]) => ({
-			id: 9, plan_type: 'make_introductions', status: 'resolving', preparer_id: 3,
-			resolution_data: JSON.stringify({
-				choice_auto_applied: true,
-				make_introductions: { peer_count: 2, mar_pending: true, mar_outcomes: outcomes },
-			}),
-		}) as Plan;
+		const mi = (outcomes: unknown[]) =>
+			({
+				id: 9,
+				plan_type: 'make_introductions',
+				status: 'resolving',
+				preparer_id: 3,
+				resolution_data: JSON.stringify({
+					choice_auto_applied: true,
+					make_introductions: { peer_count: 2, mar_pending: true, mar_outcomes: outcomes },
+				}),
+			}) as Plan;
 		const author = { draft_id: 'a', outcome: 'other_retinue', author_player_id: 4, done: false };
 		// A fate still to settle: the server names the actor alone (plan_resolving), even
 		// with a recipient already assigned.
 		const fates = rowState('plan_resolving', { plan_id: 9, acting_player_ids: [3] });
-		expect(mainEventWaitingOn(input({ rowState: fates, plans: [mi([author])] })).stepLabel).toBe('settle each newcomer');
+		expect(mainEventWaitingOn(input({ rowState: fates, plans: [mi([author])] })).stepLabel).toBe(
+			'settle each newcomer',
+		);
 		// Every fate settled: the writers alone.
 		const writing = rowState('await_introductions_marginalia', { plan_id: 9, acting_player_ids: [4, 5] });
-		expect(mainEventWaitingOn(input({ rowState: writing, plans: [mi([author, { ...author, draft_id: 'b', author_player_id: 5 }])] })).stepLabel)
-			.toBe('describe a newcomer');
+		expect(
+			mainEventWaitingOn(
+				input({ rowState: writing, plans: [mi([author, { ...author, draft_id: 'b', author_player_id: 5 }])] }),
+			).stepLabel,
+		).toBe('describe a newcomer');
 		expect(mainEventWaitingOn(input({ rowState: writing })).stepLabel).toBe('describe a newcomer');
 	});
 
-	it('leaves every kind that is not a plan\'s own umbrella to its own label', () => {
+	it("leaves every kind that is not a plan's own umbrella to its own label", () => {
 		// The plan is named but is not asked: these kinds already say one thing each.
-		const got = mainEventWaitingOn(input({
-			rowState: rowState('await_duel_bout', { plan_id: 9, acting_player_ids: [4] }),
-			plans: [decree({ outcome: 'make', debate_started: true })],
-		}));
+		const got = mainEventWaitingOn(
+			input({
+				rowState: rowState('await_duel_bout', { plan_id: 9, acting_player_ids: [4] }),
+				plans: [decree({ outcome: 'make', debate_started: true })],
+			}),
+		);
 		expect(got.stepLabel).toBe('the bout');
 	});
 });

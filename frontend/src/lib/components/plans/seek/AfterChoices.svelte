@@ -23,7 +23,13 @@
 	import AskQuestion from './AskQuestion.svelte';
 	import MarPenalty from './MarPenalty.svelte';
 
-	let { ctx, plan, scene, drafts, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		drafts,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -43,7 +49,6 @@
 	<ResolvedSoFar {ctx} {scene} />
 
 	<fieldset class="resolve-mirror-wrap">
-
 		<!-- A question out pauses the plan until it is answered or vetoed: the other picks
 		     wait behind it, one step at a time (the server refuses them,
 		     saRefuseWhileQuestionOut), so only the question is drawn. -->
@@ -74,9 +79,7 @@
 		<!-- Completion is always the preparer's (the server's CompletePlan
 		     is preparer-only), even when a perform_steps winner drove the steps. -->
 		{#if scene.subflowsDone && scene.isPreparer}
-			<p class="complete-note">
-				Bring the scene to a close, then complete the plan.
-			</p>
+			<p class="complete-note">Bring the scene to a close, then complete the plan.</p>
 			<CompleteButton {ctx} {plan} bind:error />
 		{/if}
 	</fieldset>

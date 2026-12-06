@@ -23,12 +23,25 @@ const plan = { id: 30, plan_type: 'seek_answers', preparer_id: PREPARER, status:
 
 function draw(seat: number) {
 	const ctx = {
-		gameID: 1, currentRow: 6, endingMode: null, plans: [plan] as never, assets: [] as never,
-		players: PLAYERS as never, rankings: [] as never,
-		currentPlayerID: seat, focusPlayerID: PREPARER, isFocusPlayer: seat === PREPARER,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: seat !== PREPARER, prepDraft: null, emitPrepDraft: () => {},
+		gameID: 1,
+		currentRow: 6,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [] as never,
+		players: PLAYERS as never,
+		rankings: [] as never,
+		currentPlayerID: seat,
+		focusPlayerID: PREPARER,
+		isFocusPlayer: seat === PREPARER,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: seat !== PREPARER,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as unknown as PlanContext;
 	// The scene's veto: the asker must ask the vetoer again, so the only choice is the vetoer.
 	const scene = {
@@ -43,10 +56,15 @@ function draw(seat: number) {
 
 /** The opening tag of the chip for one player, whole. */
 const chipFor = (html: string, name: string) =>
-	html.match(new RegExp(`<button\\b[^>]*class="[^"]*\\bchip\\b[^"]*"[^>]*>(?:(?!</button>)[\\s\\S])*?${name}[\\s\\S]*?</button>`))?.[0]
+	html
+		.match(
+			new RegExp(
+				`<button\\b[^>]*class="[^"]*\\bchip\\b[^"]*"[^>]*>(?:(?!</button>)[\\s\\S])*?${name}[\\s\\S]*?</button>`,
+			),
+		)?.[0]
 		.match(/^<button[^>]*>/)?.[0] ?? '';
 
-describe('a veto-locked question: the asker\'s own forced target', () => {
+describe("a veto-locked question: the asker's own forced target", () => {
 	it('is gold for the asker: selected, not theirs, and still inert', () => {
 		const tag = chipFor(draw(ASKER), 'carol');
 		expect(tag, 'the vetoer chip').not.toBe('');

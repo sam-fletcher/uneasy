@@ -21,25 +21,48 @@ const players = [
 let nextDie = 1;
 const die = (player_id: number, extra: Partial<DiceRollDie> = {}): DiceRollDie =>
 	({
-		id: nextDie++, roll_id: 9, player_id, is_interference: false,
-		leveraged_asset_id: null, face: null, is_cancelled: false,
-		cancelled_by_die_id: null, ...extra,
+		id: nextDie++,
+		roll_id: 9,
+		player_id,
+		is_interference: false,
+		leveraged_asset_id: null,
+		face: null,
+		is_cancelled: false,
+		cancelled_by_die_id: null,
+		...extra,
 	}) as DiceRollDie;
 const baseDice = () => [die(ACTOR), die(ACTOR)];
 
 const participant = (player_id: number, intent: RollIntent | null, is_ready = false) =>
 	({ roll_id: 9, player_id, intent, is_ready }) as RollParticipant;
 /** An asset `owner` could still leverage (or one already leveraged, so spent). */
-const mine = (id: number, owner: number, over: Record<string, unknown> = {}) =>
-	({ id, name: `asset ${id}`, owner_id: owner, asset_type: 'resource', is_leveraged: false, is_destroyed: false, is_main_character: false, marginalia: [], ...over });
+const mine = (id: number, owner: number, over: Record<string, unknown> = {}) => ({
+	id,
+	name: `asset ${id}`,
+	owner_id: owner,
+	asset_type: 'resource',
+	is_leveraged: false,
+	is_destroyed: false,
+	is_main_character: false,
+	marginalia: [],
+	...over,
+});
 
 function footer(participants: RollParticipant[], dice: DiceRollDie[]): string {
 	const { body } = render(DiceRollPanel, {
 		props: {
 			roll: {
-				id: 9, game_id: 1, plan_id: 1, row_number: 5, is_shake_up: false,
-				actor_id: ACTOR, difficulty: 2, adjusted_difficulty: null,
-				result: null, outcome: null, stage: 'leverage',
+				id: 9,
+				game_id: 1,
+				plan_id: 1,
+				row_number: 5,
+				is_shake_up: false,
+				actor_id: ACTOR,
+				difficulty: 2,
+				adjusted_difficulty: null,
+				result: null,
+				outcome: null,
+				stage: 'leverage',
 			} as never,
 			dice,
 			votes: [],
@@ -52,7 +75,10 @@ function footer(participants: RollParticipant[], dice: DiceRollDie[]): string {
 	});
 	const m = body.match(/<p class="footer-summary[^"]*">([\s\S]*?)<\/p>/);
 	if (!m) throw new Error('no footer summary rendered');
-	return m[1].replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim();
+	return m[1]
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
 describe('DiceRollPanel footer tally', () => {
@@ -69,7 +95,8 @@ describe('DiceRollPanel footer tally', () => {
 			[participant(1, 'interfere', true), participant(ACTOR, 'aid'), participant(3, 'aid')],
 			[
 				...baseDice(),
-				die(3, { leveraged_asset_id: 50 }), die(3, { leveraged_asset_id: 51 }),
+				die(3, { leveraged_asset_id: 50 }),
+				die(3, { leveraged_asset_id: 51 }),
 				die(1, { is_interference: true, leveraged_asset_id: 60 }),
 				die(1, { is_interference: true, leveraged_asset_id: 61 }),
 				die(1, { is_interference: true, leveraged_asset_id: 62 }),
@@ -79,10 +106,7 @@ describe('DiceRollPanel footer tally', () => {
 	});
 
 	it('counts the actor as aid and an undecided player on neither side', () => {
-		const text = footer(
-			[participant(1, null), participant(ACTOR, null), participant(3, null, true)],
-			baseDice(),
-		);
+		const text = footer([participant(1, null), participant(ACTOR, null), participant(3, null, true)], baseDice());
 		expect(text).toBe('1 aid · 0 interfere');
 	});
 });
@@ -93,52 +117,64 @@ describe('DiceRollPanel: "Readying now rolls the dice."', () => {
 	const SENTENCE = 'Readying now rolls the dice.';
 
 	it('says it to the last player still to ready', () => {
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+			}),
+		);
 		expect(html).toContain(SENTENCE);
 	});
 
 	it('says nothing to a player who is not the last to ready', () => {
 		// Pia has not readied either, so otto is not the last.
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, null, false)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, null, false)],
+			}),
+		);
 		expect(html).not.toContain(SENTENCE);
 	});
 
 	it('says nothing to a watcher, even when everyone else has readied', () => {
-		const html = plain(panel({
-			currentPlayerID: 4,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null, true), participant(3, 'aid', true)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 4,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null, true), participant(3, 'aid', true)],
+			}),
+		);
 		expect(html).not.toContain(SENTENCE);
 	});
 
 	it('says nothing once the viewer has readied: the way back is the green Ready ✓', () => {
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, 'aid', true), participant(3, 'aid', true)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, 'aid', true), participant(3, 'aid', true)],
+			}),
+		);
 		expect(html).not.toContain(SENTENCE);
 	});
 
 	it('says nothing while the viewer owes a Make Demands decision, as there is no Ready to press', () => {
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
-			heldDecisions: ['how many of {p2}’s assets go onto the roll'],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+				heldDecisions: ['how many of {p2}’s assets go onto the roll'],
+			}),
+		);
 		expect(html).not.toContain(SENTENCE);
 	});
 
 	it('keeps the Opposing leverages line under the Ready button', () => {
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null, false), participant(3, 'aid', true)],
+			}),
+		);
 		expect(html).toContain('Opposing leverages will unready you.');
 	});
 });
@@ -154,14 +190,32 @@ import { join } from 'node:path';
 type Stage = 'decide_vote' | 'voting' | 'leverage' | 'resolved';
 
 function panel(
-	over: { stage?: Stage; currentPlayerID?: number; dice?: DiceRollDie[]; participants?: RollParticipant[]; outcome?: 'make' | 'mar' | null; heading?: StepHeading | null; heldDecisions?: string[]; assets?: unknown[]; bankedDice?: unknown[]; copy?: boolean } = {},
+	over: {
+		stage?: Stage;
+		currentPlayerID?: number;
+		dice?: DiceRollDie[];
+		participants?: RollParticipant[];
+		outcome?: 'make' | 'mar' | null;
+		heading?: StepHeading | null;
+		heldDecisions?: string[];
+		assets?: unknown[];
+		bankedDice?: unknown[];
+		copy?: boolean;
+	} = {},
 ): string {
 	const { body } = render(DiceRollPanel, {
 		props: {
 			roll: {
-				id: 9, game_id: 1, plan_id: 1, row_number: 5, is_shake_up: false,
-				actor_id: ACTOR, difficulty: 3, adjusted_difficulty: null,
-				result: over.stage === 'resolved' ? 2 : null, outcome: over.outcome ?? null,
+				id: 9,
+				game_id: 1,
+				plan_id: 1,
+				row_number: 5,
+				is_shake_up: false,
+				actor_id: ACTOR,
+				difficulty: 3,
+				adjusted_difficulty: null,
+				result: over.stage === 'resolved' ? 2 : null,
+				outcome: over.outcome ?? null,
 				stage: over.stage ?? 'leverage',
 			} as never,
 			dice: over.dice ?? baseDice(),
@@ -181,7 +235,11 @@ function panel(
 
 /** The words, with each player's name span unwrapped: the name is drawn in its colour (a span of
  *  its own), and these tests read the sentence around it. */
-const plain = (html: string) => html.replace(/<span class="player-name[^"]*"[^>]*>(?:<svg[\s\S]*?<\/svg>)?(?:<span class="player-name-text">)?([^<]*)(?:<\/span>)?<\/span>/g, '$1');
+const plain = (html: string) =>
+	html.replace(
+		/<span class="player-name[^"]*"[^>]*>(?:<svg[\s\S]*?<\/svg>)?(?:<span class="player-name-text">)?([^<]*)(?:<\/span>)?<\/span>/g,
+		'$1',
+	);
 const coloured = (name: string) =>
 	new RegExp(`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>${name}</span>`);
 
@@ -189,14 +247,16 @@ describe('DiceRollPanel as a step', () => {
 	it('open, it is a region named for the roll with the heading first', () => {
 		const html = panel({ heading: aHeading('the roll', { yours: false }) });
 		expect(html).toContain('aria-label="Dice roll"');
-		expect(html.indexOf('The roll</span>')).toBeLessThan(plain(html).indexOf('wren rolls two dice against difficulty 3'));
+		expect(html.indexOf('The roll</span>')).toBeLessThan(
+			plain(html).indexOf('wren rolls two dice against difficulty 3'),
+		);
 	});
 
 	it('says what is being rolled in a sentence', () => {
 		expect(plain(panel())).toContain('wren rolls two dice against difficulty 3.');
 	});
 
-	it('draws the actor\'s name in their colour, in the sentence and in the roster', () => {
+	it("draws the actor's name in their colour, in the sentence and in the roster", () => {
 		const html = panel();
 		expect(html).toMatch(coloured('wren'));
 		// The roster names everyone with their shape; the sentence names the actor without one.
@@ -208,12 +268,26 @@ describe('DiceRollPanel as a step', () => {
 		const { body } = render(DiceRollPanel, {
 			props: {
 				roll: {
-					id: 9, game_id: 1, plan_id: null, row_number: 14, is_shake_up: true, shake_up_category: 'esteem',
-					actor_id: ACTOR, difficulty: 0, adjusted_difficulty: null,
-					result: null, outcome: null, stage: 'leverage',
+					id: 9,
+					game_id: 1,
+					plan_id: null,
+					row_number: 14,
+					is_shake_up: true,
+					shake_up_category: 'esteem',
+					actor_id: ACTOR,
+					difficulty: 0,
+					adjusted_difficulty: null,
+					result: null,
+					outcome: null,
+					stage: 'leverage',
 				} as never,
-				dice: baseDice(), votes: [], participants: [participant(ACTOR, null)], bankedDice: [],
-				assets: [], currentPlayerID: 1, players,
+				dice: baseDice(),
+				votes: [],
+				participants: [participant(ACTOR, null)],
+				bankedDice: [],
+				assets: [],
+				currentPlayerID: 1,
+				players,
 			},
 		});
 		expect(body).not.toContain('roll-brief');
@@ -264,7 +338,7 @@ describe('DiceRollPanel as a step', () => {
 
 	// Round 16: a copy is 1:1. The step "call a difficulty vote?" is the roller's, so everyone else
 	// sees the roller's two buttons, greyed out, in place of the old blank under the heading.
-	it('draws the roller\'s vote buttons to everyone, live for the roller and greyed out for the rest', () => {
+	it("draws the roller's vote buttons to everyone, live for the roller and greyed out for the rest", () => {
 		const own = panel({ stage: 'decide_vote', currentPlayerID: ACTOR });
 		const watcher = panel({ stage: 'decide_vote', currentPlayerID: 1 });
 		for (const html of [own, watcher]) {
@@ -298,15 +372,20 @@ describe('DiceRollPanel as a step', () => {
 	// The who-line and the clocks on the chips already say who the roll waits on, so a line
 	// per player says each one's side, never whether they have pressed Ready (DECISIONS,
 	// Screen anatomy, "Several players acting").
-	it('says each player\'s side and dice, and not whether they are ready', () => {
-		const html = plain(panel({
-			participants: [
-				participant(ACTOR, null, true), participant(1, 'interfere', false),
-				participant(3, 'aid', true), participant(4, null, true), participant(5, null, false),
-			],
-			// Everyone has an asset still to leverage, so a readied one has simply readied.
-			assets: [1, 2, 3, 4, 5].map(o => mine(100 + o, o)),
-		}));
+	it("says each player's side and dice, and not whether they are ready", () => {
+		const html = plain(
+			panel({
+				participants: [
+					participant(ACTOR, null, true),
+					participant(1, 'interfere', false),
+					participant(3, 'aid', true),
+					participant(4, null, true),
+					participant(5, null, false),
+				],
+				// Everyone has an asset still to leverage, so a readied one has simply readied.
+				assets: [1, 2, 3, 4, 5].map((o) => mine(100 + o, o)),
+			}),
+		);
 		const roster = html.slice(html.indexOf('plain-list roster'), html.indexOf('footer-summary'));
 		expect(roster).toContain('wren · actor');
 		expect(roster).toContain('· interfere');
@@ -319,13 +398,22 @@ describe('DiceRollPanel as a step', () => {
 
 describe('DiceRollPanel: the notice naming the assets a draft will leverage', () => {
 	it('draws each asset italic, joined as a list', () => {
-		const mine = (id: number, name: string) =>
-			({ id, name, owner_id: 1, asset_type: 'resource', is_leveraged: false, is_destroyed: false, is_main_character: false });
+		const mine = (id: number, name: string) => ({
+			id,
+			name,
+			owner_id: 1,
+			asset_type: 'resource',
+			is_leveraged: false,
+			is_destroyed: false,
+			is_main_character: false,
+		});
 		rollDraft.begin(9);
 		rollDraft.assetIds = new Set([70, 71]);
 		try {
 			const html = panel({ currentPlayerID: 1, assets: [mine(70, 'Lady Merrow'), mine(71, 'The Old Mill')] });
-			expect(html).toMatch(/<em class="asset-name">Lady Merrow<\/em> and <em class="asset-name">The Old Mill<\/em> will be leveraged/);
+			expect(html).toMatch(
+				/<em class="asset-name">Lady Merrow<\/em> and <em class="asset-name">The Old Mill<\/em> will be leveraged/,
+			);
 		} finally {
 			rollDraft.clearPicks();
 		}
@@ -341,7 +429,9 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 
 	it('shows the decision they owe in place of Ready and Pass', () => {
 		const html = panel({ currentPlayerID: 1, heldDecisions: held });
-		expect(plain(html)).toContain('The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it in the Demand section; Ready comes after.');
+		expect(plain(html)).toContain(
+			'The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it in the Demand section; Ready comes after.',
+		);
 		expect(html).toMatch(coloured('wren'));
 		expect(html).not.toMatch(/action-btn primary/);
 		expect(html).not.toMatch(/>\s*Pass\s*</);
@@ -351,7 +441,9 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 
 	it('joins two decisions held by one winner', () => {
 		const html = panel({ currentPlayerID: 1, heldDecisions: [...held, 'keep or change who the plan is aimed at'] });
-		expect(plain(html)).toContain('how many of wren’s assets go onto the roll and keep or change who the plan is aimed at');
+		expect(plain(html)).toContain(
+			'how many of wren’s assets go onto the roll and keep or change who the plan is aimed at',
+		);
 	});
 
 	it('leaves everyone else their Pass button', () => {
@@ -366,15 +458,18 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 // viewer once drew another (retro 2026-11-23).
 describe('DiceRollPanel: the green Ready ✓ for a player readied with dice left', () => {
 	// otto (1) readied and still holds an asset; wren (the actor) and pia have not readied.
-	const ottoReady = () => panel({
-		currentPlayerID: 1,
-		participants: [participant(ACTOR, null), participant(1, 'aid', true), participant(3, null)],
-		assets: [mine(70, 1)],
-	});
+	const ottoReady = () =>
+		panel({
+			currentPlayerID: 1,
+			participants: [participant(ACTOR, null), participant(1, 'aid', true), participant(3, null)],
+			assets: [mine(70, 1)],
+		});
 
-	it('is the green done button, in the roll\'s full-width row, saying what a tap does', () => {
+	it("is the green done button, in the roll's full-width row, saying what a tap does", () => {
 		const html = ottoReady();
-		expect(html).toMatch(/<div class="step-actions"><button class="action-btn primary done-btn active"[^>]*>\s*Ready ✓ \(tap to add dice\)\s*<\/button>/);
+		expect(html).toMatch(
+			/<div class="step-actions"><button class="action-btn primary done-btn active"[^>]*>\s*Ready ✓ \(tap to add dice\)\s*<\/button>/,
+		);
 		// Commitments are one-way, so never "undo", and the old grey state word is gone.
 		expect(html).not.toContain('tap to undo');
 		expect(html).not.toContain('Unready<');
@@ -384,7 +479,7 @@ describe('DiceRollPanel: the green Ready ✓ for a player readied with dice left
 		expect(ottoReady()).not.toMatch(/done-btn active"[^>]*disabled/);
 	});
 
-	it('is the actor\'s too: the roller readied with dice left gets the same button', () => {
+	it("is the actor's too: the roller readied with dice left gets the same button", () => {
 		const html = panel({
 			currentPlayerID: ACTOR,
 			participants: [participant(ACTOR, null, true), participant(1, null), participant(3, null)],
@@ -404,9 +499,12 @@ describe('DiceRollPanel: the green Ready ✓ for a player readied with dice left
 	});
 });
 
-describe('DiceRollPanel: the roller\'s button says what it will do', () => {
+describe("DiceRollPanel: the roller's button says what it will do", () => {
 	const label = (html: string) => html.match(/action-btn primary"[^>]*>\s*([^<]*?)\s*</)?.[1];
-	const draft = () => { rollDraft.begin(9); rollDraft.assetIds = new Set([71]); };
+	const draft = () => {
+		rollDraft.begin(9);
+		rollDraft.assetIds = new Set([71]);
+	};
 
 	it('says Ready while others still owe, and Roll only when theirs is the last Ready', () => {
 		expect(label(panel({ currentPlayerID: ACTOR, assets: [mine(71, ACTOR)] }))).toBe('Ready');
@@ -422,11 +520,14 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 		try {
 			expect(label(panel({ currentPlayerID: ACTOR, assets: [mine(71, ACTOR)] }))).toBe('Commit and ready');
 			const last = panel({
-				currentPlayerID: ACTOR, assets: [mine(71, ACTOR)],
+				currentPlayerID: ACTOR,
+				assets: [mine(71, ACTOR)],
 				participants: [participant(ACTOR, null), participant(1, null, true), participant(3, 'aid', true)],
 			});
 			expect(label(last)).toBe('Commit and roll');
-		} finally { rollDraft.clearPicks(); }
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 
 	// The roller's commit is an aid die, which flips a readied interferer who could still commit back to
@@ -436,12 +537,15 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 		try {
 			const readied = [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true)];
 			const html = panel({
-				currentPlayerID: ACTOR, participants: readied,
+				currentPlayerID: ACTOR,
+				participants: readied,
 				assets: [mine(71, ACTOR), mine(72, 1)], // otto holds an asset he could still add
 			});
 			expect(label(html)).toBe('Commit and ready');
 			expect(plain(html)).not.toContain('Readying now');
-		} finally { rollDraft.clearPicks(); }
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 
 	it('still says Commit and roll when no readied interferer could commit, or the readied ones are aiders', () => {
@@ -449,12 +553,28 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 		try {
 			const readied = [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true)];
 			// otto is readied but has spent everything: nothing to flip.
-			expect(label(panel({ currentPlayerID: ACTOR, participants: readied,
-				assets: [mine(71, ACTOR), mine(72, 1, { is_leveraged: true }), mine(73, 3)] }))).toBe('Commit and roll');
+			expect(
+				label(
+					panel({
+						currentPlayerID: ACTOR,
+						participants: readied,
+						assets: [mine(71, ACTOR), mine(72, 1, { is_leveraged: true }), mine(73, 3)],
+					}),
+				),
+			).toBe('Commit and roll');
 			// an aider with dice is not opposed to an aid commit
-			expect(label(panel({ currentPlayerID: ACTOR, participants: [participant(ACTOR, null), participant(3, 'aid', true)],
-				assets: [mine(71, ACTOR), mine(73, 3)] }))).toBe('Commit and roll');
-		} finally { rollDraft.clearPicks(); }
+			expect(
+				label(
+					panel({
+						currentPlayerID: ACTOR,
+						participants: [participant(ACTOR, null), participant(3, 'aid', true)],
+						assets: [mine(71, ACTOR), mine(73, 3)],
+					}),
+				),
+			).toBe('Commit and roll');
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 
 	it('leaves a bare Roll as it is: nothing committed unreadies no one', () => {
@@ -483,10 +603,12 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 	});
 
 	it('puts the line for a last aider right under the button, not under the tally', () => {
-		const html = plain(panel({
-			currentPlayerID: 1,
-			participants: [participant(ACTOR, 'aid', true), participant(1, null), participant(3, 'aid', true)],
-		}));
+		const html = plain(
+			panel({
+				currentPlayerID: 1,
+				participants: [participant(ACTOR, 'aid', true), participant(1, null), participant(3, 'aid', true)],
+			}),
+		);
 		const at = html.indexOf('Readying now rolls the dice.');
 		expect(at).toBeGreaterThan(html.indexOf('action-btn primary'));
 		expect(at).toBeLessThan(html.indexOf('Opposing leverages'));
@@ -495,11 +617,17 @@ describe('DiceRollPanel: the roller\'s button says what it will do', () => {
 });
 
 describe('DiceRollPanel: "no dice left" in the list of players', () => {
-	const rosterOf = (html: string) => plain(html).slice(plain(html).indexOf('plain-list roster'), plain(html).indexOf('footer-summary'));
+	const rosterOf = (html: string) =>
+		plain(html).slice(plain(html).indexOf('plain-list roster'), plain(html).indexOf('footer-summary'));
 	// Everyone but pia has nothing left to leverage: their only assets are spent.
 	const spent = (o: number) => mine(200 + o, o, { is_leveraged: true });
 	const base = {
-		participants: [participant(ACTOR, null), participant(1, 'interfere', true), participant(3, 'aid', true), participant(4, null, true)],
+		participants: [
+			participant(ACTOR, null),
+			participant(1, 'interfere', true),
+			participant(3, 'aid', true),
+			participant(4, null, true),
+		],
 		assets: [spent(ACTOR), spent(1), mine(90, 3), spent(4)],
 	};
 
@@ -510,8 +638,8 @@ describe('DiceRollPanel: "no dice left" in the list of players', () => {
 		expect(roster).not.toContain('no dice<');
 	});
 
-	it('says the same line on every screen, the actor\'s own included', () => {
-		const lines = [3, ACTOR, 1].map(v => rosterOf(panel({ ...base, currentPlayerID: v })).match(/otto[^<]*/)?.[0]);
+	it("says the same line on every screen, the actor's own included", () => {
+		const lines = [3, ACTOR, 1].map((v) => rosterOf(panel({ ...base, currentPlayerID: v })).match(/otto[^<]*/)?.[0]);
 		expect(new Set(lines).size).toBe(1);
 		expect(lines[0]).toBe('otto · interfere · no dice left');
 	});
@@ -519,47 +647,60 @@ describe('DiceRollPanel: "no dice left" in the list of players', () => {
 	it('does not say it of a player who readied with dice left, or who has not readied', () => {
 		const roster = rosterOf(panel({ ...base, currentPlayerID: 3 }));
 		expect(roster).toContain('pia · aid<'); // pia holds an asset: just her side
-		const owing = rosterOf(panel({
-			currentPlayerID: 3,
-			participants: [participant(ACTOR, null), participant(1, 'interfere', false)],
-			assets: [spent(1)],
-		}));
+		const owing = rosterOf(
+			panel({
+				currentPlayerID: 3,
+				participants: [participant(ACTOR, null), participant(1, 'interfere', false)],
+				assets: [spent(1)],
+			}),
+		);
 		expect(owing).toContain('otto · interfere<'); // empty-handed but not readied yet
 	});
 
 	it('does not call a passer "no dice left" when they still hold an asset', () => {
-		const roster = rosterOf(panel({
-			currentPlayerID: 3,
-			participants: [participant(ACTOR, null), participant(4, null, true)],
-			assets: [mine(91, 4)],
-		}));
+		const roster = rosterOf(
+			panel({
+				currentPlayerID: 3,
+				participants: [participant(ACTOR, null), participant(4, null, true)],
+				assets: [mine(91, 4)],
+			}),
+		);
 		expect(roster).toContain('quin · passed');
 		expect(roster).not.toContain('no dice left');
 	});
 
 	it('has no exemption for the actor', () => {
-		const roster = rosterOf(panel({
-			currentPlayerID: 3,
-			participants: [participant(ACTOR, null, true), participant(3, null)],
-			assets: [spent(ACTOR), mine(90, 3)],
-		}));
+		const roster = rosterOf(
+			panel({
+				currentPlayerID: 3,
+				participants: [participant(ACTOR, null, true), participant(3, null)],
+				assets: [spent(ACTOR), mine(90, 3)],
+			}),
+		);
 		expect(roster).toContain('wren · actor · no dice left');
 	});
 });
 
-describe('DiceRollPanel as a copy of another player\'s screen (a plan roll, for a player with no dice left)', () => {
+describe("DiceRollPanel as a copy of another player's screen (a plan roll, for a player with no dice left)", () => {
 	// otto (1) is the waitee, drawn AS otto. The viewer, quin, holds a draft and a banked die of their own:
 	// neither may appear on otto's screen.
 	const viewerBanked = [{ id: 5, game_id: 1, player_id: 4, source: 'x', used_at: null, used_roll_id: null }];
-	const copyOfOtto = (over: Parameters<typeof panel>[0] = {}) => panel({
-		currentPlayerID: 1, copy: true,
-		participants: [participant(ACTOR, null), participant(1, null), participant(3, 'interfere', true), participant(4, null, true)],
-		assets: [mine(70, 1), mine(80, 4)],
-		bankedDice: viewerBanked,
-		...over,
-	});
+	const copyOfOtto = (over: Parameters<typeof panel>[0] = {}) =>
+		panel({
+			currentPlayerID: 1,
+			copy: true,
+			participants: [
+				participant(ACTOR, null),
+				participant(1, null),
+				participant(3, 'interfere', true),
+				participant(4, null, true),
+			],
+			assets: [mine(70, 1), mine(80, 4)],
+			bankedDice: viewerBanked,
+			...over,
+		});
 
-	it('shows no pick of the viewer\'s: not their drafted side, assets or banked die', () => {
+	it("shows no pick of the viewer's: not their drafted side, assets or banked die", () => {
 		rollDraft.begin(9);
 		rollDraft.intent = 'interfere';
 		rollDraft.assetIds = new Set([70, 80]);
@@ -572,10 +713,12 @@ describe('DiceRollPanel as a copy of another player\'s screen (a plan roll, for 
 			expect(html).not.toContain('will be spent');
 			expect(html).not.toContain('Commit interference');
 			expect(html).not.toContain('Spend a banked die');
-		} finally { rollDraft.clearPicks(); }
+		} finally {
+			rollDraft.clearPicks();
+		}
 	});
 
-	it('draws the waitee\'s main button, greyed by the caller, and never the green', () => {
+	it("draws the waitee's main button, greyed by the caller, and never the green", () => {
 		const html = copyOfOtto();
 		expect(html).toMatch(/action-btn primary"[^>]*>\s*Pass\s*</);
 		expect(html).not.toContain('done-btn');
@@ -598,15 +741,38 @@ describe('DiceRollPanel as a copy of another player\'s screen (a plan roll, for 
 });
 
 describe('DiceRollPanel: the Shake-Up roll', () => {
-	const shake = (category: 'esteem' | 'knowledge' | 'power', over: { ready?: boolean } = {}) => render(DiceRollPanel, { props: {
-		roll: { id: 9, game_id: 1, plan_id: null, row_number: 14, is_shake_up: true, shake_up_category: category,
-			actor_id: ACTOR, difficulty: 0, adjusted_difficulty: null, result: null, outcome: null, stage: 'leverage' } as never,
-		dice: baseDice(), votes: [], participants: [participant(ACTOR, null, over.ready ?? false)], bankedDice: [],
-		assets: [mine(60, ACTOR)] as never, currentPlayerID: ACTOR, players,
-	} }).body.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
+	const shake = (category: 'esteem' | 'knowledge' | 'power', over: { ready?: boolean } = {}) =>
+		render(DiceRollPanel, {
+			props: {
+				roll: {
+					id: 9,
+					game_id: 1,
+					plan_id: null,
+					row_number: 14,
+					is_shake_up: true,
+					shake_up_category: category,
+					actor_id: ACTOR,
+					difficulty: 0,
+					adjusted_difficulty: null,
+					result: null,
+					outcome: null,
+					stage: 'leverage',
+				} as never,
+				dice: baseDice(),
+				votes: [],
+				participants: [participant(ACTOR, null, over.ready ?? false)],
+				bankedDice: [],
+				assets: [mine(60, ACTOR)] as never,
+				currentPlayerID: ACTOR,
+				players,
+			},
+		})
+			.body.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/\s+/g, ' ');
 
 	it('says that leverage lasts the whole Shake-Up, under the retinue heading: Esteem, then Knowledge, never Power', () => {
-		const line = (c: 'esteem' | 'knowledge' | 'power') => shake(c).match(/Leverage from your retinue<\/span>(?: <span class="section-note[^"]*">([^<]*)<\/span>)?/)?.[1];
+		const line = (c: 'esteem' | 'knowledge' | 'power') =>
+			shake(c).match(/Leverage from your retinue<\/span>(?: <span class="section-note[^"]*">([^<]*)<\/span>)?/)?.[1];
 		expect(line('esteem')).toBe('A leveraged asset stays leveraged for Knowledge and Power.');
 		expect(line('knowledge')).toBe('A leveraged asset stays leveraged for Power.');
 		expect(line('power')).toBeUndefined();

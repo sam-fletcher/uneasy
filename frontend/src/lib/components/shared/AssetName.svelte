@@ -30,9 +30,7 @@
 
 	const { name, assets, id, setPiece = false }: Props = $props();
 
-	const text = $derived(
-		name ?? (id != null && assets ? assets.find((a) => a.id === id)?.name : undefined) ?? '?',
-	);
+	const text = $derived(name ?? (id != null && assets ? assets.find((a) => a.id === id)?.name : undefined) ?? '?');
 </script>
 
-<em class={["asset-name", setPiece && "set-piece-peer"]}>{text}</em>
+<em class={['asset-name', setPiece && 'set-piece-peer']}>{text}</em>

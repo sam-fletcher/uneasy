@@ -49,8 +49,17 @@
 <div class="buffet-body">
 	<div class="buffet-tabs" role="tablist">
 		{#each tabs as t (t.key)}
-			<button type="button" class="chip compact buffet-tab" class:selected={active === t.key}
-				role="tab" data-reads aria-selected={active === t.key} onclick={() => (active = t.key)}>{t.label}</button>
+			<button
+				type="button"
+				class="chip compact buffet-tab"
+				class:selected={active === t.key}
+				role="tab"
+				data-reads
+				aria-selected={active === t.key}
+				onclick={() => (active = t.key)}
+			>
+				{t.label}
+			</button>
 		{/each}
 	</div>
 
@@ -64,7 +73,9 @@
 			{/if}
 			<ul class="buffet-list">
 				{#each current.opts as o (o.key)}
-					<li>{@render words(o.label)}{#if o.desc}{' '}<span class="muted">{@render words(o.desc)}</span>{/if}</li>
+					<li>
+						{@render words(o.label)}{#if o.desc}{' '}<span class="muted">{@render words(o.desc)}</span>{/if}
+					</li>
 				{/each}
 			</ul>
 		{/if}
@@ -84,7 +95,9 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.buffet-tab { flex: 1 1 0; }
+	.buffet-tab {
+		flex: 1 1 0;
+	}
 	.buffet-pane {
 		display: flex;
 		flex-direction: column;

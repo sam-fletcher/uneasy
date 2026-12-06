@@ -8,7 +8,7 @@
 export function latestOnly<T>(
 	load: () => Promise<T>,
 	onResult: (value: T) => void,
-	onError: (error: unknown) => void
+	onError: (error: unknown) => void,
 ): () => Promise<void> {
 	let seq = 0;
 	return async () => {

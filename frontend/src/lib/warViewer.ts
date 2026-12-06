@@ -30,15 +30,20 @@ export function warViewerView(
 ): WarViewerView {
 	const viewerID = viewerOf(ctx);
 	const inCopy = !!ctx.copy;
-	const part = war && viewerID != null ? war.participants.find(p => p.player_id === viewerID) ?? null : null;
+	const part = war && viewerID != null ? (war.participants.find((p) => p.player_id === viewerID) ?? null) : null;
 	const proposal = war?.open_proposal ?? null;
 	return {
 		viewerID,
 		viewerSeats: inCopy ? (part ? [part.player_id] : []) : undefined,
-		viewerVote: inCopy && proposal && viewerID != null
-			? proposal.votes.find(v => v.player_id === viewerID) ?? null
-			: null,
-		mayJoin: inCopy && war != null && plan != null && viewerID != null && part == null
-			&& war.status === 'active' && (plan.row_number == null || war.join_open),
+		viewerVote:
+			inCopy && proposal && viewerID != null ? (proposal.votes.find((v) => v.player_id === viewerID) ?? null) : null,
+		mayJoin:
+			inCopy &&
+			war != null &&
+			plan != null &&
+			viewerID != null &&
+			part == null &&
+			war.status === 'active' &&
+			(plan.row_number == null || war.join_open),
 	};
 }

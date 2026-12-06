@@ -15,7 +15,12 @@ import type { PlanContext } from '#lib/components/plans/types.js';
  *  null (the viewer's own screen). */
 export function copyContext(ctx: PlanContext, copyOf: number | null): PlanContext {
 	if (copyOf == null) return ctx;
-	return { ...ctx, currentPlayerID: copyOf, viewerID: ctx.viewerID !== undefined ? ctx.viewerID : ctx.currentPlayerID, copy: true };
+	return {
+		...ctx,
+		currentPlayerID: copyOf,
+		viewerID: ctx.viewerID !== undefined ? ctx.viewerID : ctx.currentPlayerID,
+		copy: true,
+	};
 }
 
 /** Whose screen a plan panel draws for this viewer, or null for the viewer's own (round 16: every

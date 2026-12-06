@@ -12,12 +12,5 @@
 	},
 	// Kit 3's base config no longer lists what to check, so TypeScript would walk
 	// build output and Playwright reports. The service worker has its own tsconfig.
-	"exclude": [
-		"node_modules",
-		"build",
-		".svelte-kit/output",
-		"test-results",
-		"playwright-report",
-		"src/service-worker"
-	]
+	"exclude": ["node_modules", "build", ".svelte-kit/output", "test-results", "playwright-report", "src/service-worker"]
 }

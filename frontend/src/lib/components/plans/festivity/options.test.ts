@@ -9,8 +9,15 @@
 import { describe, it, expect } from 'vitest';
 import type { Asset } from '#lib/api/index.js';
 import {
-	centeredPeerCards, centeredPeerNames, centeredPeerPick, challengeReady, draftPickID, isDraftCard,
-	earnedHostMakes, festivityEndable, type FestRes,
+	centeredPeerCards,
+	centeredPeerNames,
+	centeredPeerPick,
+	challengeReady,
+	draftPickID,
+	isDraftCard,
+	earnedHostMakes,
+	festivityEndable,
+	type FestRes,
 } from './options';
 
 describe('challengeReady', () => {
@@ -29,16 +36,28 @@ describe('challengeReady', () => {
 });
 
 const asset = (id: number, name: string, ownerID = 7): Asset => ({
-	id, game_id: 1, owner_id: ownerID, creator_id: ownerID,
-	asset_type: 'peer', name,
-	is_main_character: false, is_leveraged: false, is_destroyed: false,
-	created_at: '', destroyed_at: null,
-	linked_card_suit: null, linked_card_value: null,
-	marginalia: [], secret_count: 0,
+	id,
+	game_id: 1,
+	owner_id: ownerID,
+	creator_id: ownerID,
+	asset_type: 'peer',
+	name,
+	is_main_character: false,
+	is_leveraged: false,
+	is_destroyed: false,
+	created_at: '',
+	destroyed_at: null,
+	linked_card_suit: null,
+	linked_card_value: null,
+	marginalia: [],
+	secret_count: 0,
 });
 
 const draft = (id: string, name: string, marginalia?: string) => ({
-	id, name, marginalia, creator_id: 7,
+	id,
+	name,
+	marginalia,
+	creator_id: 7,
 });
 
 function fest(over: Partial<FestRes> = {}): FestRes {
@@ -89,19 +108,19 @@ describe('centeredPeerCards', () => {
 			centeredDrafts: [draft('a', 'Ada', 'keeps a hawk')],
 		});
 		const cards = centeredPeerCards(f, [asset(11, 'Cousin'), asset(12, 'Elsewhere')], 1);
-		expect(cards.map(c => c.name)).toEqual(['Cousin', 'Ada']);
+		expect(cards.map((c) => c.name)).toEqual(['Cousin', 'Ada']);
 	});
 
 	it('skips destroyed centered assets but keeps every draft', () => {
 		const gone = { ...asset(11, 'Cousin'), is_destroyed: true };
 		const f = fest({ centeredAssetIDs: [11], centeredDrafts: [draft('a', 'Ada')] });
-		expect(centeredPeerCards(f, [gone], 1).map(c => c.name)).toEqual(['Ada']);
+		expect(centeredPeerCards(f, [gone], 1).map((c) => c.name)).toEqual(['Ada']);
 	});
 
 	it('renders a draft’s marginalia on its card, and none when it has no note', () => {
 		const f = fest({ centeredDrafts: [draft('a', 'Ada', 'keeps a hawk'), draft('b', 'Bo')] });
 		const [ada, bo] = centeredPeerCards(f, [], 1);
-		expect(ada.marginalia.map(m => m.text)).toEqual(['keeps a hawk']);
+		expect(ada.marginalia.map((m) => m.text)).toEqual(['keeps a hawk']);
 		expect(bo.marginalia).toEqual([]);
 	});
 
@@ -159,7 +178,7 @@ describe('festivityEndable', () => {
 		expect(festivityEndable(fest({ guests: [1, 2], outcomes: { 1: 'host', 2: 'make' }, guestIOUs: [2] }))).toBe(false);
 	});
 
-	it('stays open while a guest\'s insisted mar is unchosen or unsettled', () => {
+	it("stays open while a guest's insisted mar is unchosen or unsettled", () => {
 		const settled = {
 			guests: [1, 2],
 			outcomes: { 1: 'host', 2: 'make' },

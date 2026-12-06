@@ -45,22 +45,35 @@
 	}
 
 	let {
-		plan, plans, players, assets, currentPlayerID, ownStakeLaid = false,
+		plan,
+		plans,
+		players,
+		assets,
+		currentPlayerID,
+		ownStakeLaid = false,
 		controlLeverageWinnerID = $bindable(null),
 	}: Props = $props();
 
 	// The page's active roll, from context: the forms go with the roll once it has landed.
 	const activeRoll = useActiveRoll();
-	const scene = $derived(overlayScene({
-		plan, plans, currentPlayerID, ownStakeLaid, activeRoll: activeRoll(),
-	}));
+	const scene = $derived(
+		overlayScene({
+			plan,
+			plans,
+			currentPlayerID,
+			ownStakeLaid,
+			activeRoll: activeRoll(),
+		}),
+	);
 
 	// The leverage picks live here, not in LeverageForm: the form is mounted only while the
 	// plan's roll is open, and a roll that drops out of context for a moment must not lose them.
 	let selectedLeverageIDs = $state<number[]>([]);
 
 	// Sync bindables out to the parent.
-	$effect(() => { controlLeverageWinnerID = scene.winners.control_leverage ?? null; });
+	$effect(() => {
+		controlLeverageWinnerID = scene.winners.control_leverage ?? null;
+	});
 </script>
 
 {#if scene.demand && scene.draftComplete}

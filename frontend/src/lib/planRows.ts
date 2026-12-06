@@ -15,7 +15,14 @@
 // only exist while a plan resolves, never at preparation.
 
 import type {
-	IneligibleCode, IneligiblePlan, Plan, PlanToken, PlanType, RankMark, Ranking, RankingCategory,
+	IneligibleCode,
+	IneligiblePlan,
+	Plan,
+	PlanToken,
+	PlanType,
+	RankMark,
+	Ranking,
+	RankingCategory,
 } from '#lib/api/index.js';
 import { PLAN_DELAY, PLAN_SHORT, FINAL_ROW } from '#lib/components/plans/shared.js';
 
@@ -128,7 +135,8 @@ export function reasonParts(input: ReasonInput, track: RankingCategory): ReasonP
 			}
 			return sentence(
 				'No plan on the record can take a demand right now. Every plan still to resolve is ',
-				whose, ' own, a war, a demand, or already has one.',
+				whose,
+				' own, a war, a demand, or already has one.',
 			);
 
 		case 'prepared': {
@@ -136,8 +144,10 @@ export function reasonParts(input: ReasonInput, track: RankingCategory): ReasonP
 				.filter((p) => p.preparer_id === subjectID && p.plan_type === planType && p.status !== 'cancelled')
 				.sort((a, b) => b.prepared_at_row - a.prepared_at_row)[0];
 			return sentence(
-				Who, mine ? ` prepared this plan on row ${mine.prepared_at_row}. ` : ' already prepared this plan. ',
-				Who, ` can prepare it again once every ${trackName} plan has been prepared.`,
+				Who,
+				mine ? ` prepared this plan on row ${mine.prepared_at_row}. ` : ' already prepared this plan. ',
+				Who,
+				` can prepare it again once every ${trackName} plan has been prepared.`,
 			);
 		}
 
@@ -149,11 +159,16 @@ export function reasonParts(input: ReasonInput, track: RankingCategory): ReasonP
 			for (const t of tokens) {
 				if (t.plan_type !== planType) continue;
 				const r = rankOf(rankings, track, t.player_id);
-				if (r != null && (mine == null || r < mine) && r < best) { best = r; holder = t.player_id; }
+				if (r != null && (mine == null || r < mine) && r < best) {
+					best = r;
+					holder = t.player_id;
+				}
 			}
 			return sentence(
 				holder != null ? { playerID: holder } : 'A higher-ranked player',
-				` prepared it first and outranks `, who, ` on ${trackName}. `,
+				` prepared it first and outranks `,
+				who,
+				` on ${trackName}. `,
 				`It frees up once every ${trackName} plan has been prepared.`,
 			);
 		}
@@ -174,13 +189,12 @@ export function reasonParts(input: ReasonInput, track: RankingCategory): ReasonP
 		}
 
 		case 'censured':
-			return sentence(
-				Whose, ' Spread Propaganda was censured, so ', their, " next plan can't be an Esteem plan.",
-			);
+			return sentence(Whose, ' Spread Propaganda was censured, so ', their, " next plan can't be an Esteem plan.");
 
 		case 'attempted':
 			return sentence(
-				Whose, ` ${name} fell through on this row: its delay vote put it past the end of the record. `,
+				Whose,
+				` ${name} fell through on this row: its delay vote put it past the end of the record. `,
 				isYou
 					? 'Try it again on a later row, or prepare a different plan.'
 					: [Who, ' can try it again on a later row, or prepare a different plan.'],

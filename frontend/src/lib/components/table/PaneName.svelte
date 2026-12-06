@@ -40,5 +40,7 @@
 		color: var(--color-text-secondary);
 	}
 	/* The marks sit on the label's own corner (CornerMark). */
-	.pane-label { position: relative; }
+	.pane-label {
+		position: relative;
+	}
 </style>

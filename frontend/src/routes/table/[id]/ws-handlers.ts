@@ -4,12 +4,44 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { getRoll, listBankedDice, getVisibleSecrets, getPlan, listPlans, listPlanTokens, getRankings } from '#lib/api/index.js';
+import {
+	getRoll,
+	listBankedDice,
+	getVisibleSecrets,
+	getPlan,
+	listPlans,
+	listPlanTokens,
+	getRankings,
+} from '#lib/api/index.js';
 import type {
-	Game, Player, PresenceMember, ToneTopic, Ranking, Asset, Marginalium,
-	Law, Rumor, Treaty, Secret, ChatPost, SceneEntry, RecordRow, RowState, Scene,
-	ScenePeerView, SceneSetupDraft, PreparePlanDraft, DiceRoll, DiceRollDie,
-	VoteView, RollParticipant, BankedDie, Plan, PlanToken, ActiveRollPayload, ProjectedRankings,
+	Game,
+	Player,
+	PresenceMember,
+	ToneTopic,
+	Ranking,
+	Asset,
+	Marginalium,
+	Law,
+	Rumor,
+	Treaty,
+	Secret,
+	ChatPost,
+	SceneEntry,
+	RecordRow,
+	RowState,
+	Scene,
+	ScenePeerView,
+	SceneSetupDraft,
+	PreparePlanDraft,
+	DiceRoll,
+	DiceRollDie,
+	VoteView,
+	RollParticipant,
+	BankedDie,
+	Plan,
+	PlanToken,
+	ActiveRollPayload,
+	ProjectedRankings,
 } from '#lib/api/index.js';
 import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
 import type { TypingWho } from '#lib/tableHeader.js';
@@ -76,7 +108,7 @@ export interface WSContext {
 // crown UI live without a refetch; monotonic, so re-seeing the title is a no-op.
 function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 	if (!ctx.game || ctx.game.throne_established) return;
-	if (marginalia.some(m => m.title === 'monarch')) {
+	if (marginalia.some((m) => m.title === 'monarch')) {
 		ctx.game = { ...ctx.game, throne_established: true };
 	}
 }
@@ -91,7 +123,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.PlayerJoined: {
 			const player = msg.payload.player as Player;
-			if (!ctx.players.find(p => p.id === player.id)) {
+			if (!ctx.players.find((p) => p.id === player.id)) {
 				ctx.players = [...ctx.players, player];
 				ctx.members = [...ctx.members, { id: player.id, display_name: player.display_name, online: false }];
 			}
@@ -99,25 +131,30 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.PresenceSnapshot: {
 			const snap = msg.payload.members as PresenceMember[];
-			ctx.members = ctx.members.map(m => ({
+			ctx.members = ctx.members.map((m) => ({
 				...m,
-				online: snap.some(s => s.id === m.id)
+				online: snap.some((s) => s.id === m.id),
 			}));
 			break;
 		}
 		case EventTypes.TypingUpdate: {
 			const { player_id, display_name, typing, speaking_as_asset_id } = msg.payload as {
-				player_id: number; display_name: string; typing: boolean;
+				player_id: number;
+				display_name: string;
+				typing: boolean;
 				speaking_as_asset_id?: number | null;
 			};
 			const t = ctx.typingTimeouts.get(player_id);
 			if (t) clearTimeout(t);
 			if (typing) {
 				ctx.typingMap.set(player_id, { name: display_name, assetID: speaking_as_asset_id ?? null });
-				ctx.typingTimeouts.set(player_id, setTimeout(() => {
-					ctx.typingMap.delete(player_id);
-					ctx.typingWho = [...ctx.typingMap.values()];
-				}, 4000));
+				ctx.typingTimeouts.set(
+					player_id,
+					setTimeout(() => {
+						ctx.typingMap.delete(player_id);
+						ctx.typingWho = [...ctx.typingMap.values()];
+					}, 4000),
+				);
 			} else {
 				ctx.typingMap.delete(player_id);
 				ctx.typingTimeouts.delete(player_id);
@@ -127,27 +164,34 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.ToneUpdated: {
 			const { topic_id, topic, status, rev } = msg.payload as {
-				topic_id: number; topic: string; status: string; rev?: number;
+				topic_id: number;
+				topic: string;
+				status: string;
+				rev?: number;
 			};
 			// Applying our own echoes made a rapidly-cycled tile replay the
 			// cycle one step per round trip. A topic with no write in flight
 			// — every other player's edit, and every freshly added topic —
 			// falls straight through.
 			if (!acceptToneEcho(ctx.toneWrites, topic_id, status as ToneTopic['status'])) break;
-			const idx = ctx.toneTopics.findIndex(t => t.id === topic_id);
+			const idx = ctx.toneTopics.findIndex((t) => t.id === topic_id);
 			if (idx >= 0) {
-				ctx.toneTopics = ctx.toneTopics.map(t =>
+				ctx.toneTopics = ctx.toneTopics.map((t) =>
 					// rev moves forward only: a slow echo of an older write must not
 					// walk it back (and so must not relight a dot already cleared).
-					t.id === topic_id
-						? { ...t, status: status as ToneTopic['status'], rev: Math.max(t.rev ?? 0, rev ?? 0) }
-						: t
+					t.id === topic_id ? { ...t, status: status as ToneTopic['status'], rev: Math.max(t.rev ?? 0, rev ?? 0) } : t,
 				);
 			} else {
-				ctx.toneTopics = [...ctx.toneTopics, {
-					id: topic_id, game_id: Number(ctx.gameID), topic,
-					status: status as ToneTopic['status'], rev: rev ?? 0
-				}];
+				ctx.toneTopics = [
+					...ctx.toneTopics,
+					{
+						id: topic_id,
+						game_id: Number(ctx.gameID),
+						topic,
+						status: status as ToneTopic['status'],
+						rev: rev ?? 0,
+					},
+				];
 			}
 			break;
 		}
@@ -209,13 +253,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.ScenePeerClaimed: {
 			const { scene_id, peer_asset_id, controller_id } = msg.payload as {
-				scene_id: number; peer_asset_id: number; controller_id: number;
+				scene_id: number;
+				peer_asset_id: number;
+				controller_id: number;
 			};
 			if (ctx.activeScene && ctx.activeScene.id === scene_id) {
-				ctx.activeScenePeers = ctx.activeScenePeers.map(p =>
-					p.peer_asset_id === peer_asset_id
-						? { ...p, controller_player_id: controller_id }
-						: p
+				ctx.activeScenePeers = ctx.activeScenePeers.map((p) =>
+					p.peer_asset_id === peer_asset_id ? { ...p, controller_player_id: controller_id } : p,
 				);
 			}
 			break;
@@ -232,19 +276,17 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.SceneEntryCreated: {
 			const entry = msg.payload.entry as SceneEntry;
-			ctx.recordRows = ctx.recordRows.map(row =>
+			ctx.recordRows = ctx.recordRows.map((row) =>
 				row.row_number === entry.row_number
-					? { ...row, entries: row.entries.find(e => e.id === entry.id)
-						? row.entries
-						: [...row.entries, entry] }
-					: row
+					? { ...row, entries: row.entries.find((e) => e.id === entry.id) ? row.entries : [...row.entries, entry] }
+					: row,
 			);
 			break;
 		}
 		// Asset events
 		case EventTypes.AssetCreated: {
 			const asset = msg.payload.asset as Asset;
-			if (!ctx.assets.find(a => a.id === asset.id)) {
+			if (!ctx.assets.find((a) => a.id === asset.id)) {
 				ctx.assets = [...ctx.assets, asset];
 			}
 			// Extra-peer monarch claim (≤3-player games) arrives as a new asset
@@ -254,7 +296,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.AssetUpdated: {
 			const asset = msg.payload.asset as Asset;
-			ctx.assets = ctx.assets.map(a => a.id === asset.id ? asset : a);
+			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? asset : a));
 			break;
 		}
 		case EventTypes.AssetTaken: {
@@ -266,21 +308,17 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// that reads it (isNeedlesslyAtRisk, AssetCardSelectable, the header
 			// at-risk count), which throws inside a derived and freezes reactivity.
 			const asset = msg.payload.asset as Asset;
-			ctx.assets = ctx.assets.map(a => a.id === asset.id ? { ...a, ...asset } : a);
+			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
 			break;
 		}
 		case EventTypes.AssetLeveraged: {
 			const { asset_id } = msg.payload as { asset_id: number };
-			ctx.assets = ctx.assets.map(a =>
-				a.id === asset_id ? { ...a, is_leveraged: true } : a
-			);
+			ctx.assets = ctx.assets.map((a) => (a.id === asset_id ? { ...a, is_leveraged: true } : a));
 			break;
 		}
 		case EventTypes.AssetRefreshed: {
 			const { asset_id } = msg.payload as { asset_id: number };
-			ctx.assets = ctx.assets.map(a =>
-				a.id === asset_id ? { ...a, is_leveraged: false } : a
-			);
+			ctx.assets = ctx.assets.map((a) => (a.id === asset_id ? { ...a, is_leveraged: false } : a));
 			break;
 		}
 		case EventTypes.AssetDestroyed: {
@@ -292,16 +330,14 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// includes destroyed assets). Panels look names up by id — "Broke bob's
 			// resource" — and the retinue shows a tombstone. Every picker already
 			// filters is_destroyed; dropping the row made live and reload disagree.
-			ctx.assets = ctx.assets.map(a =>
-				a.id === asset_id ? { ...a, is_destroyed: true, destroyed_at: stamp } : a
-			);
+			ctx.assets = ctx.assets.map((a) => (a.id === asset_id ? { ...a, is_destroyed: true, destroyed_at: stamp } : a));
 			break;
 		}
 		case EventTypes.MarginaliaAdded: {
 			const { asset_id, marginalia } = msg.payload as { asset_id: number; marginalia: Marginalium };
-			ctx.assets = ctx.assets.map(a => {
+			ctx.assets = ctx.assets.map((a) => {
 				if (a.id !== asset_id) return a;
-				const already = a.marginalia.find(m => m.id === marginalia.id);
+				const already = a.marginalia.find((m) => m.id === marginalia.id);
 				return already ? a : { ...a, marginalia: [...a.marginalia, marginalia] };
 			});
 			// Main-character monarch claim establishes the throne (ADR-007).
@@ -310,21 +346,19 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.MarginaliaUpdated: {
 			const { asset_id, marginalia } = msg.payload as { asset_id: number; marginalia: Marginalium };
-			ctx.assets = ctx.assets.map(a => {
+			ctx.assets = ctx.assets.map((a) => {
 				if (a.id !== asset_id) return a;
-				return { ...a, marginalia: a.marginalia.map(m => m.id === marginalia.id ? marginalia : m) };
+				return { ...a, marginalia: a.marginalia.map((m) => (m.id === marginalia.id ? marginalia : m)) };
 			});
 			break;
 		}
 		case EventTypes.MarginaliaTorn: {
 			const { asset_id, position } = msg.payload as { asset_id: number; position: number };
-			ctx.assets = ctx.assets.map(a => {
+			ctx.assets = ctx.assets.map((a) => {
 				if (a.id !== asset_id) return a;
 				return {
 					...a,
-					marginalia: a.marginalia.map(m =>
-						m.position === position ? { ...m, is_torn: true } : m
-					)
+					marginalia: a.marginalia.map((m) => (m.position === position ? { ...m, is_torn: true } : m)),
 				};
 			});
 			break;
@@ -350,12 +384,16 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// getRoll calls, and an older response landing last clobbered the
 			// newer dice list, so a die went missing until a manual refresh.
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
-				if (!ctx.activeRollDice.some(d => d.id === die.id)) {
+				if (!ctx.activeRollDice.some((d) => d.id === die.id)) {
 					ctx.activeRollDice = [...ctx.activeRollDice, die];
 				}
 				// Banked-die spend or asset leverage may have changed our
 				// unspent-banked list; refresh.
-				listBankedDice(ctx.gameID).then(d => { ctx.bankedDice = d.dice; }).catch(() => {});
+				listBankedDice(ctx.gameID)
+					.then((d) => {
+						ctx.bankedDice = d.dice;
+					})
+					.catch(() => {});
 			}
 			break;
 		}
@@ -369,45 +407,52 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.RollIntentSet: {
 			const { roll_id, player_id, intent } = msg.payload as {
-				roll_id: number; player_id: number; intent: 'aid' | 'interfere';
+				roll_id: number;
+				player_id: number;
+				intent: 'aid' | 'interfere';
 			};
 			supersedeRollFetch(ctx, roll_id);
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
-				ctx.activeRollParticipants = ctx.activeRollParticipants.map(p =>
-					p.player_id === player_id ? { ...p, intent } : p
+				ctx.activeRollParticipants = ctx.activeRollParticipants.map((p) =>
+					p.player_id === player_id ? { ...p, intent } : p,
 				);
 			}
 			break;
 		}
 		case EventTypes.RollReadyChanged: {
 			const { roll_id, player_id, is_ready } = msg.payload as {
-				roll_id: number; player_id: number; is_ready: boolean;
+				roll_id: number;
+				player_id: number;
+				is_ready: boolean;
 			};
 			supersedeRollFetch(ctx, roll_id);
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
-				ctx.activeRollParticipants = ctx.activeRollParticipants.map(p =>
-					p.player_id === player_id ? { ...p, is_ready } : p
+				ctx.activeRollParticipants = ctx.activeRollParticipants.map((p) =>
+					p.player_id === player_id ? { ...p, is_ready } : p,
 				);
 			}
 			break;
 		}
 		case EventTypes.RollVoteCast: {
 			const { roll_id, player_id } = msg.payload as {
-				roll_id: number; player_id: number;
+				roll_id: number;
+				player_id: number;
 			};
 			supersedeRollFetch(ctx, roll_id);
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
 				// Hidden ballot: only that the player voted.
 				ctx.activeRollVotes = [
-					...ctx.activeRollVotes.filter(v => v.player_id !== player_id),
-					{ roll_id, player_id, voted: true }
+					...ctx.activeRollVotes.filter((v) => v.player_id !== player_id),
+					{ roll_id, player_id, voted: true },
 				];
 			}
 			break;
 		}
 		case EventTypes.RollVoteResolved: {
 			const { roll_id, adjusted_difficulty, ballot } = msg.payload as {
-				roll_id: number; adjusted_difficulty: number; ballot: VoteView[];
+				roll_id: number;
+				adjusted_difficulty: number;
+				ballot: VoteView[];
 			};
 			supersedeRollFetch(ctx, roll_id);
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
@@ -446,10 +491,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		// Plan events
 		case EventTypes.PlanPrepared: {
 			const prepared = msg.payload.plan as Plan;
-			const idx = ctx.plans.findIndex(p => p.id === prepared.id);
-			ctx.plans = idx >= 0
-				? ctx.plans.map(p => p.id === prepared.id ? prepared : p)
-				: [...ctx.plans, prepared];
+			const idx = ctx.plans.findIndex((p) => p.id === prepared.id);
+			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === prepared.id ? prepared : p)) : [...ctx.plans, prepared];
 			// Mirror the plan onto the public record so its chip appears
 			// without a full reload. row_number is null while a variable-delay
 			// plan awaits its reveal; this event re-broadcasts once the real
@@ -464,7 +507,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// text). Refetch visible secrets so the preparer sees their new note;
 			// the per-viewer endpoint keeps it hidden from everyone else.
 			if (prepared.plan_type === 'spread_rumors') {
-				getVisibleSecrets(ctx.gameID).then(d => { ctx.secrets = d.secrets; }).catch(() => {});
+				getVisibleSecrets(ctx.gameID)
+					.then((d) => {
+						ctx.secrets = d.secrets;
+					})
+					.catch(() => {});
 			}
 			// Plan was committed; clear the highlight broadcast.
 			ctx.preparePlanDraft = null;
@@ -481,7 +528,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PlanResolving: {
 			const resolving = msg.payload.plan as Plan;
 			nextPlanSeq(resolving.id);
-			ctx.plans = ctx.plans.map(p => p.id === resolving.id ? resolving : p);
+			ctx.plans = ctx.plans.map((p) => (p.id === resolving.id ? resolving : p));
 			upsertPlanIntoRecord(ctx, resolving);
 			break;
 		}
@@ -499,12 +546,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// check across the UI (chip styling, scene prompts, demand/war
 			// filters) fires.
 			const patch = (p: Plan): Plan =>
-				p.id === plan_id
-					? { ...p, status: 'resolved', result: result as Plan['result'] }
-					: p;
+				p.id === plan_id ? { ...p, status: 'resolved', result: result as Plan['result'] } : p;
 			ctx.plans = ctx.plans.map(patch);
-			ctx.recordRows = ctx.recordRows.map(row => {
-				if (!row.plans.some(p => p.id === plan_id)) return row;
+			ctx.recordRows = ctx.recordRows.map((row) => {
+				if (!row.plans.some((p) => p.id === plan_id)) return row;
 				return { ...row, plans: row.plans.map(patch) };
 			});
 			// The plan's dice roll is kept visible through the resolving sub-flow
@@ -573,7 +618,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// Joining the council mints an ephemeral 'decree' banked die for the
 			// roll. Refresh the unspent-banked list so the +1 die shows up the
 			// moment the roll opens, rather than only after a manual page refresh.
-			listBankedDice(ctx.gameID).then(d => { ctx.bankedDice = d.dice; }).catch(() => {});
+			listBankedDice(ctx.gameID)
+				.then((d) => {
+					ctx.bankedDice = d.dice;
+				})
+				.catch(() => {});
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
@@ -609,8 +658,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.LawEnacted: {
 			const { law } = msg.payload as { law: Law };
 			if (law) {
-				const idx = ctx.laws.findIndex(l => l.id === law.id);
-				ctx.laws = idx >= 0 ? ctx.laws.map(l => l.id === law.id ? law : l) : [...ctx.laws, law];
+				const idx = ctx.laws.findIndex((l) => l.id === law.id);
+				ctx.laws = idx >= 0 ? ctx.laws.map((l) => (l.id === law.id ? law : l)) : [...ctx.laws, law];
 			}
 			break;
 		}
@@ -619,27 +668,28 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// so every client gets the frame; replacing by id keeps a replay harmless.
 			const { treaty } = msg.payload as { treaty: Treaty };
 			if (treaty) {
-				const idx = ctx.treaties.findIndex(t => t.id === treaty.id);
-				ctx.treaties = idx >= 0 ? ctx.treaties.map(t => t.id === treaty.id ? treaty : t) : [...ctx.treaties, treaty];
+				const idx = ctx.treaties.findIndex((t) => t.id === treaty.id);
+				ctx.treaties =
+					idx >= 0 ? ctx.treaties.map((t) => (t.id === treaty.id ? treaty : t)) : [...ctx.treaties, treaty];
 			}
 			break;
 		}
 		case EventTypes.LawUpdated: {
 			const { law } = msg.payload as { law: Law };
-			if (law) ctx.laws = ctx.laws.map(l => l.id === law.id ? law : l);
+			if (law) ctx.laws = ctx.laws.map((l) => (l.id === law.id ? law : l));
 			break;
 		}
 		case EventTypes.RumorCreated: {
 			const { rumor } = msg.payload as { rumor: Rumor };
 			if (rumor) {
-				const idx = ctx.rumors.findIndex(r => r.id === rumor.id);
-				ctx.rumors = idx >= 0 ? ctx.rumors.map(r => r.id === rumor.id ? rumor : r) : [...ctx.rumors, rumor];
+				const idx = ctx.rumors.findIndex((r) => r.id === rumor.id);
+				ctx.rumors = idx >= 0 ? ctx.rumors.map((r) => (r.id === rumor.id ? rumor : r)) : [...ctx.rumors, rumor];
 			}
 			break;
 		}
 		case EventTypes.RumorUpdated: {
 			const { rumor } = msg.payload as { rumor: Rumor };
-			if (rumor) ctx.rumors = ctx.rumors.map(r => r.id === rumor.id ? rumor : r);
+			if (rumor) ctx.rumors = ctx.rumors.map((r) => (r.id === rumor.id ? rumor : r));
 			break;
 		}
 		case EventTypes.SecretCreated: {
@@ -648,16 +698,22 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// without an asset refetch). The text stays gated — refetch visible
 			// secrets so anyone with visibility picks up the content.
 			const { asset_id } = msg.payload as { asset_id: number };
-			ctx.assets = ctx.assets.map(a =>
-				a.id === asset_id ? { ...a, secret_count: a.secret_count + 1 } : a
-			);
-			getVisibleSecrets(ctx.gameID).then(d => { ctx.secrets = d.secrets; }).catch(() => {});
+			ctx.assets = ctx.assets.map((a) => (a.id === asset_id ? { ...a, secret_count: a.secret_count + 1 } : a));
+			getVisibleSecrets(ctx.gameID)
+				.then((d) => {
+					ctx.secrets = d.secrets;
+				})
+				.catch(() => {});
 			break;
 		}
 		case EventTypes.SecretVisibilityGrant: {
 			// No new secret — only the viewer's readable set may grow. Refetch
 			// visible secrets; secret_count (existence) is unchanged.
-			getVisibleSecrets(ctx.gameID).then(d => { ctx.secrets = d.secrets; }).catch(() => {});
+			getVisibleSecrets(ctx.gameID)
+				.then((d) => {
+					ctx.secrets = d.secrets;
+				})
+				.catch(() => {});
 			break;
 		}
 		case EventTypes.RevealSubmitted:
@@ -727,8 +783,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 function upsertPlanIntoRecord(ctx: WSContext, plan: Plan) {
 	if (plan.row_number == null) return;
 	const targetRow = plan.row_number;
-	ctx.recordRows = ctx.recordRows.map(row => {
-		const without = row.plans.filter(p => p.id !== plan.id);
+	ctx.recordRows = ctx.recordRows.map((row) => {
+		const without = row.plans.filter((p) => p.id !== plan.id);
 		if (row.row_number === targetRow) {
 			// Insert by row_order so the live record matches resolution order
 			// (and a reload, which sorts by row_order). Appending instead would
@@ -749,8 +805,12 @@ function upsertPlanIntoRecord(ctx: WSContext, plan: Plan) {
  */
 function refreshPlanTokens(ctx: WSContext) {
 	listPlanTokens(ctx.gameID)
-		.then(d => { ctx.planTokens = d.tokens; })
-		.catch(() => { /* ignore — resync keeps us in sync */ });
+		.then((d) => {
+			ctx.planTokens = d.tokens;
+		})
+		.catch(() => {
+			/* ignore — resync keeps us in sync */
+		});
 }
 
 /**
@@ -764,9 +824,15 @@ function refreshPlanTokens(ctx: WSContext) {
  */
 export function refreshProjectedRankings(ctx: WSContext) {
 	const seq = ctx.projectedGuard.next();
-	getRankings(ctx.gameID).then(d => {
-		adoptProjected(ctx.projectedGuard, seq, d.projected_rankings, board => { ctx.projectedRankings = board; });
-	}).catch(() => { /* the next event or resync refills it */ });
+	getRankings(ctx.gameID)
+		.then((d) => {
+			adoptProjected(ctx.projectedGuard, seq, d.projected_rankings, (board) => {
+				ctx.projectedRankings = board;
+			});
+		})
+		.catch(() => {
+			/* the next event or resync refills it */
+		});
 }
 
 // Latest-wins guard for single-plan refetches. A fetch answers with the plan as
@@ -786,20 +852,20 @@ function nextPlanSeq(planID: number): number {
 
 function refreshPlan(ctx: WSContext, planID: number) {
 	const seq = nextPlanSeq(planID);
-	getPlan(planID).then(detail => {
-		if (planSeq.get(planID) !== seq) return;
-		const next = detail.plan;
-		const idx = ctx.plans.findIndex(p => p.id === planID);
-		ctx.plans = idx >= 0
-			? ctx.plans.map(p => p.id === planID ? next : p)
-			: [...ctx.plans, next];
-	}).catch(() => {
-		// A dropped single-plan refetch would otherwise leave this client stuck
-		// on stale plan state — e.g. a resolved take-consent that never advances
-		// to "hide source" until a manual page refresh. Fall back to a full
-		// plans reload (the same path a manual refresh takes) so we self-heal.
-		refreshAllPlans(ctx);
-	});
+	getPlan(planID)
+		.then((detail) => {
+			if (planSeq.get(planID) !== seq) return;
+			const next = detail.plan;
+			const idx = ctx.plans.findIndex((p) => p.id === planID);
+			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === planID ? next : p)) : [...ctx.plans, next];
+		})
+		.catch(() => {
+			// A dropped single-plan refetch would otherwise leave this client stuck
+			// on stale plan state — e.g. a resolved take-consent that never advances
+			// to "hide source" until a manual page refresh. Fall back to a full
+			// plans reload (the same path a manual refresh takes) so we self-heal.
+			refreshAllPlans(ctx);
+		});
 }
 
 // Latest-wins guard for the active roll's fetch — the same shape as planSeq
@@ -945,22 +1011,24 @@ function fetchRoll(ctx: WSContext, roll: DiceRoll) {
 		state.inFlight = null;
 		return true;
 	};
-	getRoll(roll.id).then(data => {
-		if (!claimLatest()) return;
-		ctx.activeRoll = data.roll;
-		ctx.activeRollDice = data.dice;
-		ctx.activeRollVotes = data.votes;
-		ctx.activeRollParticipants = data.participants;
-	}).catch(() => {
-		if (!claimLatest()) return;
-		// A resolution that got here first has already put the roll on screen;
-		// the announced roll predates it, so only fill an empty screen.
-		if (ctx.activeRoll?.id === roll.id) return;
-		ctx.activeRoll = roll;
-		ctx.activeRollDice = [];
-		ctx.activeRollVotes = [];
-		ctx.activeRollParticipants = [];
-	});
+	getRoll(roll.id)
+		.then((data) => {
+			if (!claimLatest()) return;
+			ctx.activeRoll = data.roll;
+			ctx.activeRollDice = data.dice;
+			ctx.activeRollVotes = data.votes;
+			ctx.activeRollParticipants = data.participants;
+		})
+		.catch(() => {
+			if (!claimLatest()) return;
+			// A resolution that got here first has already put the roll on screen;
+			// the announced roll predates it, so only fill an empty screen.
+			if (ctx.activeRoll?.id === roll.id) return;
+			ctx.activeRoll = roll;
+			ctx.activeRollDice = [];
+			ctx.activeRollVotes = [];
+			ctx.activeRollParticipants = [];
+		});
 }
 
 /**
@@ -992,5 +1060,9 @@ function dropRollFetchOfPlan(ctx: WSContext, planID: number) {
 }
 
 function refreshAllPlans(ctx: WSContext) {
-	listPlans(ctx.gameID).then(data => { ctx.plans = data.plans; }).catch(() => {});
+	listPlans(ctx.gameID)
+		.then((data) => {
+			ctx.plans = data.plans;
+		})
+		.catch(() => {});
 }

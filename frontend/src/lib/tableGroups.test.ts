@@ -24,10 +24,8 @@ function table(id: number, over: Partial<MyTable> = {}): MyTable {
 	};
 }
 
-const yours = (id: number, over: Partial<MyTable> = {}) =>
-	table(id, { waiting_on_player_ids: [100 + id], ...over });
-const theirs = (id: number, over: Partial<MyTable> = {}) =>
-	table(id, { waiting_on_player_ids: [999], ...over });
+const yours = (id: number, over: Partial<MyTable> = {}) => table(id, { waiting_on_player_ids: [100 + id], ...over });
+const theirs = (id: number, over: Partial<MyTable> = {}) => table(id, { waiting_on_player_ids: [999], ...over });
 const finished = (id: number) => table(id, { phase: 'ended' });
 
 describe('groupTables', () => {

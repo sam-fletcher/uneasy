@@ -12,7 +12,13 @@
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 
-	let { ctx, plan, scene, delayed = false, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		delayed = false,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;
@@ -47,7 +53,8 @@
 	async function submitArrival() {
 		if (arrivalBusy || !arrivingDraft) return;
 		if (!arrivalName.trim() || !arrivalMarginalia.trim()) return;
-		arrivalBusy = true; error = '';
+		arrivalBusy = true;
+		error = '';
 		try {
 			await introductionsArrival(plan.id, {
 				draft_id: arrivingDraft.id,
@@ -55,11 +62,14 @@
 				marginalia: arrivalMarginalia.trim(),
 			});
 			arrivalSeededFor = null;
-			arrivalName = ''; arrivalMarginalia = '';
+			arrivalName = '';
+			arrivalMarginalia = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not bring them to court.';
-		} finally { arrivalBusy = false; }
+		} finally {
+			arrivalBusy = false;
+		}
 	}
 </script>
 
@@ -84,9 +94,18 @@
 			disabled={arrivalBusy}
 		/>
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitArrival}
-				disabled={arrivalBusy || !arrivalName.trim() || !arrivalMarginalia.trim()}>
-				{arrivalBusy ? '…' : (delayed ? 'They arrive' : (scene.arrivalsOwed === 1 ? 'They arrive — the plan resolves' : 'They arrive'))}
+			<button
+				class="action-btn primary"
+				onclick={submitArrival}
+				disabled={arrivalBusy || !arrivalName.trim() || !arrivalMarginalia.trim()}
+			>
+				{arrivalBusy
+					? '…'
+					: delayed
+						? 'They arrive'
+						: scene.arrivalsOwed === 1
+							? 'They arrive — the plan resolves'
+							: 'They arrive'}
 			</button>
 		</div>
 	</div>

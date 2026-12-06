@@ -13,7 +13,12 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -35,7 +40,8 @@
 			error = `Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`;
 			return;
 		}
-		enactBusy = true; error = '';
+		enactBusy = true;
+		error = '';
 		try {
 			await enactLaw(
 				p.id,
@@ -47,7 +53,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not enact the law.';
-		} finally { enactBusy = false; }
+		} finally {
+			enactBusy = false;
+		}
 	}
 </script>
 
@@ -69,9 +77,11 @@
 			disabled={enactBusy}
 		/>
 	{/if}
-	<button class="action-btn primary"
+	<button
+		class="action-btn primary"
 		onclick={() => submitEnact(plan)}
-		disabled={enactBusy || (scene.isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim()))}>
+		disabled={enactBusy || (scene.isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim()))}
+	>
 		{enactBusy ? '…' : 'Enact the law'}
 	</button>
 	<EndsNote text="This is the last step: Propose Decree resolves when you enact the law." />

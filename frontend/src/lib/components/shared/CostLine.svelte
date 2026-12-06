@@ -26,7 +26,14 @@
 	import PieceNumber from './PieceNumber.svelte';
 	import type { LineModel } from '#lib/shakeUpReact.js';
 
-	let { model, label, colourOf, spenderColour, ownColour, grey = false }: {
+	let {
+		model,
+		label,
+		colourOf,
+		spenderColour,
+		ownColour,
+		grey = false,
+	}: {
 		model: LineModel;
 		/** The one-sentence text equivalent, for a screen reader (shakeUpReact.lineSentence). */
 		label: string;
@@ -63,7 +70,9 @@
 	// inline, so the grey has to be passed in: a stylesheet rule would lose to it.
 	const pipColour = $derived(grey ? 'var(--color-text-faint)' : spenderColour);
 
-	const movesAttr = $derived(model.arrows.map((a) => `${a.dashed ? 'dashed' : 'solid'}:${a.from}..${a.to}`).join(',') || undefined);
+	const movesAttr = $derived(
+		model.arrows.map((a) => `${a.dashed ? 'dashed' : 'solid'}:${a.from}..${a.to}`).join(',') || undefined,
+	);
 </script>
 
 <div
@@ -89,7 +98,8 @@
 		<span class="line-pip full" style:left={x(v)} style:top="{lineY - 20}px" style:--pip={pipColour}></span>
 	{/each}
 	{#if model.cantAfford != null}
-		<span class="line-pip empty" style:left={x(model.cantAfford)} style:top="{lineY - 20}px" style:--pip={pipColour}></span>
+		<span class="line-pip empty" style:left={x(model.cantAfford)} style:top="{lineY - 20}px" style:--pip={pipColour}
+		></span>
 		<span class="cant" style:left={x(model.cantAfford)}><span>CAN’T</span><span>AFFORD</span></span>
 	{/if}
 
@@ -103,7 +113,9 @@
 			style:top="{laneY(a.lane) - 7}px"
 			style:color={colourOf(a.playerID) || ownColour}
 			style:--thick="{thick}px"
-		><span class="bar"></span><span class="head"></span></span>
+		>
+			<span class="bar"></span><span class="head"></span>
+		</span>
 	{/each}
 
 	<span class="numbers" style:top="{numbersTop}px">
@@ -115,7 +127,9 @@
 				white={model.kind !== 'round'}
 				size={model.kind === 'past' ? 'small' : 'regular'}
 				data-stop={v}
-			>{signed(v)}</PieceNumber>
+			>
+				{signed(v)}
+			</PieceNumber>
 		{/each}
 	</span>
 </div>
@@ -147,8 +161,12 @@
 		border-radius: var(--radius-dot);
 		transform: translateX(-50%);
 	}
-	.line-pip.full { background: var(--pip); }
-	.line-pip.empty { border: 1.5px solid var(--pip); }
+	.line-pip.full {
+		background: var(--pip);
+	}
+	.line-pip.empty {
+		border: 1.5px solid var(--pip);
+	}
 	.cant {
 		position: absolute;
 		top: 0;
@@ -171,7 +189,9 @@
 		align-items: center;
 		height: 14px;
 	}
-	.arrow.left { flex-direction: row-reverse; }
+	.arrow.left {
+		flex-direction: row-reverse;
+	}
 	.arrow .bar {
 		flex: 1;
 		height: var(--thick);
@@ -187,6 +207,12 @@
 		border-top: 6.5px solid transparent;
 		border-bottom: 6.5px solid transparent;
 	}
-	.arrow.right .head { border-left: 11px solid currentColor; margin-left: calc(var(--space-1) * -1); }
-	.arrow.left .head { border-right: 11px solid currentColor; margin-right: calc(var(--space-1) * -1); }
+	.arrow.right .head {
+		border-left: 11px solid currentColor;
+		margin-left: calc(var(--space-1) * -1);
+	}
+	.arrow.left .head {
+		border-right: 11px solid currentColor;
+		margin-right: calc(var(--space-1) * -1);
+	}
 </style>

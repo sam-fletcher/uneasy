@@ -54,7 +54,14 @@
 		onSelect: (playerID: number) => void;
 	}
 
-	const { players, currentPlayerID, waitingPlayerIDs, atRiskByPlayer, newByPlayer = new Set(), onSelect }: Props = $props();
+	const {
+		players,
+		currentPlayerID,
+		waitingPlayerIDs,
+		atRiskByPlayer,
+		newByPlayer = new Set(),
+		onSelect,
+	}: Props = $props();
 
 	// ── Sideways scroll, with a fade on the edge that is clipped ───────────
 	// A few px of tolerance absorbs sub-pixel rounding between scrollWidth and
@@ -144,14 +151,26 @@
 		transition: opacity 0.15s ease;
 		z-index: 1;
 	}
-	.player-row::before { left: 0; background: linear-gradient(to right, var(--color-bg), transparent); }
-	.player-row::after { right: 0; background: linear-gradient(to left, var(--color-bg), transparent); }
-	.player-row.fade-left::before { opacity: 1; }
-	.player-row.fade-right::after { opacity: 1; }
+	.player-row::before {
+		left: 0;
+		background: linear-gradient(to right, var(--color-bg), transparent);
+	}
+	.player-row::after {
+		right: 0;
+		background: linear-gradient(to left, var(--color-bg), transparent);
+	}
+	.player-row.fade-left::before {
+		opacity: 1;
+	}
+	.player-row.fade-right::after {
+		opacity: 1;
+	}
 	/* The hint still appears; it just doesn't ease in. */
 	@media (prefers-reduced-motion: reduce) {
 		.player-row::before,
-		.player-row::after { transition: none; }
+		.player-row::after {
+			transition: none;
+		}
 	}
 
 	.players {
@@ -162,12 +181,16 @@
 		-webkit-overflow-scrolling: touch;
 		padding: var(--space-1) var(--space-4) var(--space-3);
 	}
-	.players::-webkit-scrollbar { display: none; }
+	.players::-webkit-scrollbar {
+		display: none;
+	}
 
 	/* From two columns up every chip normally fits, so the row centres under
 	   the centred columns; when it does overflow it starts at the left edge. */
 	@media (min-width: 744px) {
-		.players { justify-content: safe center; }
+		.players {
+			justify-content: safe center;
+		}
 	}
 
 	/* chip.css gives the shape of a chip; the name inside is a fixed
@@ -193,6 +216,8 @@
 		text-overflow: ellipsis;
 	}
 	@media (min-width: 744px) {
-		.row-chip :global(.player-name-text) { max-width: 20ch; }
+		.row-chip :global(.player-name-text) {
+			max-width: 20ch;
+		}
 	}
 </style>

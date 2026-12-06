@@ -102,7 +102,10 @@
 		const words = new MutationObserver(measure);
 		words.observe(el, { childList: true, characterData: true, subtree: true });
 		void document.fonts?.ready.then(measure);
-		return () => { size.disconnect(); words.disconnect(); };
+		return () => {
+			size.disconnect();
+			words.disconnect();
+		};
 	});
 
 	// A line that stops being pressable (the window grew until it fits) shuts. The
@@ -116,17 +119,14 @@
 		open = false;
 	});
 	$effect(() => {
-		if (!pressable && refocus) { refocus = false; stepEl?.focus(); }
+		if (!pressable && refocus) {
+			refocus = false;
+			stepEl?.focus();
+		}
 	});
 </script>
 
-<div
-	class="done-step"
-	class:disclosure={pressable}
-	class:has-body={!!detail && open}
-	tabindex="-1"
-	bind:this={stepEl}
->
+<div class="done-step" class:disclosure={pressable} class:has-body={!!detail && open} tabindex="-1" bind:this={stepEl}>
 	{#if pressable}
 		<button
 			type="button"
@@ -165,7 +165,9 @@
 		color: var(--color-text-secondary);
 	}
 	/* The pressable line is the shared tappable row; it keeps its 44px floor. */
-	.done-line.tap-row { min-height: var(--size-tap); }
+	.done-line.tap-row {
+		min-height: var(--size-tap);
+	}
 
 	/* The mark is faint: it names the kind of step, it isn't the content. */
 	.done-mark {
@@ -215,7 +217,9 @@
 	}
 
 	/* Focus lands here only when an open line closes under the window growing. */
-	.done-step:focus { outline: none; }
+	.done-step:focus {
+		outline: none;
+	}
 	.done-step:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;

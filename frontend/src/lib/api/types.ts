@@ -438,10 +438,19 @@ export interface RollParticipant {
 	is_ready: boolean;
 }
 
-export type PlanType = 'exchange_courtiers' | 'make_introductions' | 'spread_propaganda'
-	| 'make_demands' | 'propose_decree' | 'make_war' | 'seek_answers'
-	| 'chronicle_histories' | 'clandestinely_liaise' | 'spread_rumors'
-	| 'propose_duel' | 'host_festivity';
+export type PlanType =
+	| 'exchange_courtiers'
+	| 'make_introductions'
+	| 'spread_propaganda'
+	| 'make_demands'
+	| 'propose_decree'
+	| 'make_war'
+	| 'seek_answers'
+	| 'chronicle_histories'
+	| 'clandestinely_liaise'
+	| 'spread_rumors'
+	| 'propose_duel'
+	| 'host_festivity';
 
 export interface Plan {
 	id: number;
@@ -513,7 +522,10 @@ import type { MakeDemandsResolutionData } from '#lib/plans/resolutionData/make_d
 export type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
 import type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
 export type {
-	MakeIntroductionsResolutionData, DraftPeer, MIArrival, MIMarOutcome,
+	MakeIntroductionsResolutionData,
+	DraftPeer,
+	MIArrival,
+	MIMarOutcome,
 } from '#lib/plans/resolutionData/make_introductions.js';
 import type { MakeIntroductionsResolutionData } from '#lib/plans/resolutionData/make_introductions.js';
 export type { ExchangeCourtiersResolutionData } from '#lib/plans/resolutionData/exchange_courtiers.js';
@@ -658,8 +670,7 @@ export type RankMark = '' | 'up' | 'down' | 'hold';
 
 /** Why a plan can't be picked. The client words each one (planRows.ts). */
 export type IneligibleCode =
-	| 'cant_fit' | 'blocked' | 'prepared' | 'no_target' | 'censured' | 'attempted'
-	| 'no_peers' | 'unranked';
+	'cant_fit' | 'blocked' | 'prepared' | 'no_target' | 'censured' | 'attempted' | 'no_peers' | 'unranked';
 
 export interface IneligiblePlan {
 	plan_type: PlanType;

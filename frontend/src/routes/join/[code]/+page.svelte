@@ -79,9 +79,19 @@
 		font-size: var(--text-title);
 		color: var(--color-accent);
 	}
-	.wordmark .the { font-size: var(--text-small); letter-spacing: 0.1em; }
-	.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+	.wordmark .the {
+		font-size: var(--text-small);
+		letter-spacing: 0.1em;
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+		justify-content: center;
+	}
 	/* "Your tables" is a link (it goes to a page) drawn as a button; the shared
 	   button style doesn't cover an <a>'s underline. */
-	.actions a.action-btn { text-decoration: none; }
+	.actions a.action-btn {
+		text-decoration: none;
+	}
 </style>

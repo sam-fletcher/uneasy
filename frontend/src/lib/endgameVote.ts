@@ -39,10 +39,7 @@ export function endingModeLabel(mode: string): string {
  *
  * Returns a new array; the input is never mutated.
  */
-export function applyVoteCast(
-	votes: EndingVoteEntry[],
-	cast: EndingVoteEntry
-): EndingVoteEntry[] {
+export function applyVoteCast(votes: EndingVoteEntry[], cast: EndingVoteEntry): EndingVoteEntry[] {
 	const idx = votes.findIndex((v) => v.player_id === cast.player_id);
 	if (idx < 0) return [...votes, cast];
 	return votes.map((v, i) => (i === idx ? cast : v));
@@ -93,7 +90,7 @@ export function summariseEndingVote(input: EndingVoteSummaryInput): EndingVoteSu
 		counts[mode] = (counts[mode] ?? 0) + 1;
 	}
 
-	const myMode = currentPlayerID == null ? null : byPlayer.get(currentPlayerID) ?? null;
+	const myMode = currentPlayerID == null ? null : (byPlayer.get(currentPlayerID) ?? null);
 
 	return {
 		myMode,

@@ -13,12 +13,22 @@ const PLAYERS = [
 	{ id: TARGET, display_name: 'sol' },
 ];
 const peer = (over: Record<string, unknown> = {}) => ({
-	id: 6, name: 'Dame Orr', owner_id: PREPARER, asset_type: 'peer', is_destroyed: false,
-	is_main_character: true, ...over,
+	id: 6,
+	name: 'Dame Orr',
+	owner_id: PREPARER,
+	asset_type: 'peer',
+	is_destroyed: false,
+	is_main_character: true,
+	...over,
 });
 const renderNote = (asset: unknown, currentPlayerID: number | null) =>
 	render(MainCharacterNote, { props: { asset: asset as never, currentPlayerID, players: PLAYERS as never } }).body;
-const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const said = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 describe('the main-character line', () => {
 	it("says the screen's own main character is yours, and that you choose its replacement", () => {

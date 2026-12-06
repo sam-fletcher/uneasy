@@ -70,7 +70,9 @@ export function destructionWarning(asset: Asset | null | undefined): string {
 		return 'Heads up: this asset has no marginalia — breaking it destroys it outright.';
 	}
 	if (!isNeedlesslyAtRisk(asset)) return '';
-	return "Heads up: this is the asset's last marginalia, but there are empty slots."
-		+ ' Tearing it will destroy the asset.'
-		+ ' The owner should add another marginalia before you tear it.';
+	return (
+		"Heads up: this is the asset's last marginalia, but there are empty slots." +
+		' Tearing it will destroy the asset.' +
+		' The owner should add another marginalia before you tear it.'
+	);
 }

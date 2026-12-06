@@ -29,7 +29,9 @@ describe('sheetClosesOnEscape', () => {
 	});
 
 	it('ignores Escape from a contenteditable element', () => {
-		expect(sheetClosesOnEscape({ defaultPrevented: false, target: el('DIV', { isContentEditable: true }) })).toBe(false);
+		expect(sheetClosesOnEscape({ defaultPrevented: false, target: el('DIV', { isContentEditable: true }) })).toBe(
+			false,
+		);
 	});
 
 	it('closes on Escape from a checkbox (not a text field)', () => {

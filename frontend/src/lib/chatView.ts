@@ -38,10 +38,7 @@ const NO_MAKE_OR_MAR: ReadonlySet<PlanType> = new Set(['make_war', 'clandestinel
  * because nothing was won or lost. `planType` may be null (the plan list hasn't
  * loaded): then Make and Mar are shown as they come.
  */
-export function resolutionStatus(
-	outcome: PlanOutcome | null,
-	planType: PlanType | null
-): ResolutionStatus | null {
+export function resolutionStatus(outcome: PlanOutcome | null, planType: PlanType | null): ResolutionStatus | null {
 	if (outcome == null) return { word: 'Resolving', tone: 'neutral' };
 	const noMakeMar = planType != null && NO_MAKE_OR_MAR.has(planType);
 	switch (outcome) {

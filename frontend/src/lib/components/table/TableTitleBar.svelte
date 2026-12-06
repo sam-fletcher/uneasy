@@ -44,9 +44,19 @@
 	}
 
 	const {
-		title, gameId, route, phase,
-		game = null, players = [], rankings = [], projected = null, currentPlayerID = null,
-		onRankingsOpen, rankingsNew = false, latestRankingUpdate = null, onRankingsSeen,
+		title,
+		gameId,
+		route,
+		phase,
+		game = null,
+		players = [],
+		rankings = [],
+		projected = null,
+		currentPlayerID = null,
+		onRankingsOpen,
+		rankingsNew = false,
+		latestRankingUpdate = null,
+		onRankingsSeen,
 	}: Props = $props();
 
 	const showPodium = $derived(podiumShown(game));
@@ -54,7 +64,17 @@
 
 <header class="title-bar" class:with-podium={showPodium}>
 	<a class="home" href={resolve('/profile')} aria-label="Home">
-		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<svg
+			viewBox="0 0 24 24"
+			width="20"
+			height="20"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
 			<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" />
 		</svg>
 	</a>
@@ -62,7 +82,10 @@
 	<h1 class="title">{title}</h1>
 	{#if showPodium}
 		<RankingsSheet
-			{players} {rankings} {projected} {currentPlayerID}
+			{players}
+			{rankings}
+			{projected}
+			{currentPlayerID}
 			onOpen={onRankingsOpen}
 			newDot={rankingsNew}
 			latestUpdate={latestRankingUpdate}
@@ -98,14 +121,25 @@
 	   the spacer make the width of the podium and Help. It is the only item that
 	   shrinks (the title's shrink factor is 0), so when the title overflows, the
 	   spacer gives up all of the overflow and the title moves left into the room. */
-	.balance { flex: 0 1 auto; min-width: 0; width: var(--size-tap); height: var(--size-tap); }
+	.balance {
+		flex: 0 1 auto;
+		min-width: 0;
+		width: var(--size-tap);
+		height: var(--size-tap);
+	}
 	/* With the podium there is one more button on the right, so one more tap
 	   target comes off the room the title can take. */
 	.title-bar.with-podium .title {
 		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-2));
 	}
-	.home:hover { color: var(--color-text); background: var(--color-surface); }
-	.home:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
+	.home:hover {
+		color: var(--color-text);
+		background: var(--color-surface);
+	}
+	.home:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
 
 	/* The game's colour, at the heading size. It takes the room between the two
 	   groups, so while it fits it sits centred over the bar. It never shrinks

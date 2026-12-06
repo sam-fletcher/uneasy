@@ -10,8 +10,13 @@
 
 import type { Plan } from '#lib/api/index.js';
 import {
-	parseResolutionData, demandedPlanIDs,
-	DEMAND_OPTIONS, DEMAND_OPTION_LABELS, draftOptionViews, type DemandOption, type DraftOptionView,
+	parseResolutionData,
+	demandedPlanIDs,
+	DEMAND_OPTIONS,
+	DEMAND_OPTION_LABELS,
+	draftOptionViews,
+	type DemandOption,
+	type DraftOptionView,
 } from '../shared';
 import { TARGET_SLOT, demandOptionLine } from '#lib/plans/buffets.js';
 import type { PlanContext } from '../types';
@@ -37,12 +42,11 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 	const counterPlaced = rd.counter_demand_placed ?? false;
 	const draftComplete = draftChoices.length === 4;
 
-	const targetPlan = plan.targeted_plan_id == null ? null
-		: (plans.find(p => p.id === plan.targeted_plan_id) ?? null);
+	const targetPlan = plan.targeted_plan_id == null ? null : (plans.find((p) => p.id === plan.targeted_plan_id) ?? null);
 
 	function powerRank(playerID: number | null | undefined): number | null {
 		if (playerID == null) return null;
-		return rankings.find(r => r.category === 'power' && r.player_id === playerID)?.rank ?? null;
+		return rankings.find((r) => r.category === 'power' && r.player_id === playerID)?.rank ?? null;
 	}
 
 	// Higher power rank (lower rank number) picks first.
@@ -52,20 +56,21 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 		const tID = targetPlan.preparer_id;
 		const dRank = powerRank(dID);
 		const tRank = powerRank(tID);
-		draftOrder = dRank == null || tRank == null ? [dID, tID] : (dRank < tRank ? [dID, tID] : [tID, dID]);
+		draftOrder = dRank == null || tRank == null ? [dID, tID] : dRank < tRank ? [dID, tID] : [tID, dID];
 	}
 
 	const nextPickerID = draftComplete ? null : (draftOrder[draftChoices.length % 2] ?? null);
 	const amNextPicker = currentPlayerID != null && currentPlayerID === nextPickerID;
 
-	const taken = new Set(draftChoices.map(c => c.option));
-	const remainingOptions: DemandOption[] = DEMAND_OPTIONS.filter(o => !taken.has(o));
+	const taken = new Set(draftChoices.map((c) => c.option));
+	const remainingOptions: DemandOption[] = DEMAND_OPTIONS.filter((o) => !taken.has(o));
 
 	// Options that would do nothing against this target are shown, greyed, with
 	// the reason — see draftOptionViews for when they stay pickable.
-	const optionViews = targetPlan ? draftOptionViews(remainingOptions, targetPlan.plan_type)
-		: remainingOptions.map(option => ({ option, reason: null, disabled: false }));
-	const allRemainingInert = optionViews.length > 0 && optionViews.every(v => v.reason != null);
+	const optionViews = targetPlan
+		? draftOptionViews(remainingOptions, targetPlan.plan_type)
+		: remainingOptions.map((option) => ({ option, reason: null, disabled: false }));
+	const allRemainingInert = optionViews.length > 0 && optionViews.every((v) => v.reason != null);
 
 	const winners: Partial<Record<DemandOption, number>> = {};
 	for (const c of draftChoices) {
@@ -76,10 +81,10 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 
 	// All four options in the draft's fixed order, so a taken one keeps its place: greyed and
 	// disabled, with who holds it. An untaken one is the view `optionViews` gives it.
-	const draftCards: DraftCard[] = DEMAND_OPTIONS.map(option => {
+	const draftCards: DraftCard[] = DEMAND_OPTIONS.map((option) => {
 		const holder = winners[option];
 		if (holder != null) return { option, reason: null, disabled: true, takenBy: holder };
-		const view = optionViews.find(v => v.option === option);
+		const view = optionViews.find((v) => v.option === option);
 		return { option, reason: view?.reason ?? null, disabled: view?.disabled ?? false, takenBy: null };
 	});
 
@@ -88,9 +93,7 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 	// is not on this client. The picker and a watcher's mirror both say it with this. The target's
 	// name is a `{target}` slot, which <SlotText> draws as a <PlayerName> (`slotIDs` fills it).
 	function optionLine(opt: DemandOption): string {
-		return targetPlan
-			? demandOptionLine(opt, targetPlan.plan_type, TARGET_SLOT)
-			: optionParts(opt).effect;
+		return targetPlan ? demandOptionLine(opt, targetPlan.plan_type, TARGET_SLOT) : optionParts(opt).effect;
 	}
 	const slotIDs = {
 		demander: plan.preparer_id ?? null,
@@ -105,12 +108,14 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 	let counterTargetablePlans: Plan[] = [];
 	if (targetPlan) {
 		const targetedSet = demandedPlanIDs(plans);
-		counterTargetablePlans = plans.filter(p =>
-			p.preparer_id === plan.preparer_id &&  // original demander's plans only
-			p.plan_type !== 'make_war' &&
-			p.plan_type !== 'make_demands' &&
-			p.status !== 'resolved' && p.status !== 'cancelled' &&
-			!targetedSet.has(p.id),
+		counterTargetablePlans = plans.filter(
+			(p) =>
+				p.preparer_id === plan.preparer_id && // original demander's plans only
+				p.plan_type !== 'make_war' &&
+				p.plan_type !== 'make_demands' &&
+				p.status !== 'resolved' &&
+				p.status !== 'cancelled' &&
+				!targetedSet.has(p.id),
 		);
 	}
 	const amCounterTarget = targetPlan != null && currentPlayerID === targetPlan.preparer_id;
@@ -121,14 +126,23 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 	// never rendered and the demand could never be completed. The backend's
 	// CanComplete had the same bug and now reads the outcome recorded in
 	// resolution_data — see adr/MAKE_DEMANDS_AUDIT.md, D1.
-	const canComplete = rollOutcome === 'make' ? draftComplete
-		: rollOutcome === 'mar' ? counterPlaced
-		: false;
+	const canComplete = rollOutcome === 'make' ? draftComplete : rollOutcome === 'mar' ? counterPlaced : false;
 
 	return {
-		draftChoices, counterPlaced, draftComplete, targetPlan, amNextPicker,
-		optionViews, draftCards, allRemainingInert, winners, optionLine, slotIDs,
-		counterTargetablePlans, amCounterTarget, canComplete,
+		draftChoices,
+		counterPlaced,
+		draftComplete,
+		targetPlan,
+		amNextPicker,
+		optionViews,
+		draftCards,
+		allRemainingInert,
+		winners,
+		optionLine,
+		slotIDs,
+		counterTargetablePlans,
+		amCounterTarget,
+		canComplete,
 	};
 }
 

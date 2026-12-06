@@ -64,7 +64,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = chronicleScene(ctx, plan)}
 	<!-- The piece (shared/PlanDifficulty) works out max(knowledge rank, #invoked), clamped
@@ -103,7 +102,6 @@
 		     heading, so there is nothing to say here until it lands. -->
 		{#if rollOutcome === 'make'}
 			<MakeStep {ctx} {plan} {scene} bind:error={resError} />
-
 		{:else if rollOutcome === 'mar'}
 			<MarStep {ctx} {plan} {scene} bind:error={resError} />
 		{/if}

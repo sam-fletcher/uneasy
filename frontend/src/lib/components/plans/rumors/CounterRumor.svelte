@@ -14,7 +14,12 @@
 	import type { RumorScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -29,14 +34,17 @@
 	let counterBusy = $state(false);
 	async function submitCounterRumor(p: Plan) {
 		if (counterBusy || !counterText.trim()) return;
-		counterBusy = true; error = '';
+		counterBusy = true;
+		error = '';
 		try {
 			await writeCounterRumor(p.id, counterText.trim());
 			counterText = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not write the counter-rumor.';
-		} finally { counterBusy = false; }
+		} finally {
+			counterBusy = false;
+		}
 	}
 </script>
 
@@ -51,13 +59,20 @@
 		</p>
 		<label class="form-label">
 			<span class="form-label-text">The rumor that spreads instead</span>
-			<textarea rows={3} bind:value={counterText} class="form-textarea"
-				maxlength={TEXT_LIMITS.NARRATIVE} disabled={counterBusy}
+			<textarea
+				rows={3}
+				bind:value={counterText}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				disabled={counterBusy}
 				placeholder="What is the court whispering about them now?"></textarea>
 		</label>
 		<p class="choices-note muted">The table reads this before you choose what it does.</p>
-		<button class="action-btn primary" onclick={() => submitCounterRumor(plan)}
-			disabled={counterBusy || !counterText.trim()}>
+		<button
+			class="action-btn primary"
+			onclick={() => submitCounterRumor(plan)}
+			disabled={counterBusy || !counterText.trim()}
+		>
 			{counterBusy ? '…' : 'Spread it'}
 		</button>
 	</div>

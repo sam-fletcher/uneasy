@@ -99,8 +99,7 @@ describe('ChecklistRow — row furniture', () => {
 	it('renders the house glyphs', () => {
 		// Drawn marks, not typed characters (✓ ○ ? came from a different font on
 		// every platform): each is an svg inside the glyph slot.
-		const slot = (glyph: 'tick' | 'circle' | 'help') =>
-			render(ChecklistRow, { props: { title: 'x', glyph } }).body;
+		const slot = (glyph: 'tick' | 'circle' | 'help') => render(ChecklistRow, { props: { title: 'x', glyph } }).body;
 		expect(slot('tick')).toContain('M5 12.5l4.5 4.5L19 7.5');
 		expect(slot('circle')).toContain('<circle');
 		// The help mark is HelpGlyph's circled question mark.
@@ -171,7 +170,7 @@ describe('ChecklistRow — house rules that are easy to lose', () => {
 			(d) =>
 				/^(background|box-shadow|outline|border-radius)/.test(d.prop) ||
 				// Only the rule beneath a row (or beneath its body) may be drawn.
-				(/^border/.test(d.prop) && !/^border-bottom(-color)?$/.test(d.prop))
+				(/^border/.test(d.prop) && !/^border-bottom(-color)?$/.test(d.prop)),
 		);
 		expect(boxy).toEqual([]);
 	});
@@ -199,6 +198,6 @@ describe('ChecklistRow — house rules that are easy to lose', () => {
 			props: { title: 'x', tone: 'warn', state: { text: 'last chance', tone: 'warn' } },
 		}).body;
 		expect(body).toMatch(/class="row-state status-word warning/);
-		expect(source).toMatch(/\.checklist-row\[data-tone='warn'\] \.row-title \{ color: var\(--color-warning\); \}/);
+		expect(source).toMatch(/\.checklist-row\[data-tone='warn'\] \.row-title \{\s*color: var\(--color-warning\);\s*\}/);
 	});
 });

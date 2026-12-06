@@ -12,7 +12,12 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -34,13 +39,16 @@
 	let debateBusy = $state(false);
 	async function submitStartDebate(p: Plan) {
 		if (debateBusy || !debateDraft.trim()) return;
-		debateBusy = true; error = '';
+		debateBusy = true;
+		error = '';
 		try {
 			await startDebate(p.id, debateDraft.trim());
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not open the debate.';
-		} finally { debateBusy = false; }
+		} finally {
+			debateBusy = false;
+		}
 	}
 </script>
 
@@ -48,17 +56,21 @@
 	<div class="plan-form">
 		<div class="decree-title-block">
 			<p class="choices-header">The decree</p>
-			<p class="ft-prompt">
-				Decide the text of the law you're proposing, then open the debate.
-			</p>
+			<p class="ft-prompt">Decide the text of the law you're proposing, then open the debate.</p>
 		</div>
 		<label class="form-label">
-			<textarea rows={4} bind:value={debateDraft} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+			<textarea
+				rows={4}
+				bind:value={debateDraft}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
 				placeholder="The decree's text…"></textarea>
 		</label>
-		<button class="action-btn primary"
+		<button
+			class="action-btn primary"
 			onclick={() => submitStartDebate(plan)}
-			disabled={debateBusy || !debateDraft.trim()}>
+			disabled={debateBusy || !debateDraft.trim()}
+		>
 			{debateBusy ? '…' : 'Open the debate'}
 		</button>
 	</div>

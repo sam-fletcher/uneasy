@@ -79,7 +79,7 @@ describe('isUnreadPost / countUnread', () => {
 		expect(isUnreadPost(post, 4, 1)).toBe(true);
 	});
 
-	it('never counts the viewer\'s own post as unread', () => {
+	it("never counts the viewer's own post as unread", () => {
 		const post = makePost({ id: 5, author_id: 1 });
 		expect(isUnreadPost(post, 4, 1)).toBe(false);
 	});
@@ -150,9 +150,7 @@ describe('buildFeedItems', () => {
 		const items = buildFeedItems(posts, { unreadAfterID: 999, currentPlayerID: 1 });
 		const dividers = items.filter((i) => i.kind === 'day-divider');
 		expect(dividers).toHaveLength(2);
-		expect(items.map((i) => i.kind)).toEqual([
-			'day-divider', 'post', 'post', 'day-divider', 'post',
-		]);
+		expect(items.map((i) => i.kind)).toEqual(['day-divider', 'post', 'post', 'day-divider', 'post']);
 	});
 
 	it('places the unread divider right before the first unread post', () => {
@@ -372,9 +370,7 @@ describe('buildFeedItems — scene grouping (Phase 4b)', () => {
 		const items = buildFeedItems(posts, { unreadAfterID: 999, currentPlayerID: 1 });
 		const group = items.find((i) => i.kind === 'scene-group');
 		if (group?.kind !== 'scene-group') throw new Error('expected a scene-group');
-		const innerPostIDs = group.items
-			.filter((i) => i.kind === 'post')
-			.map((i) => i.kind === 'post' && i.post.id);
+		const innerPostIDs = group.items.filter((i) => i.kind === 'post').map((i) => i.kind === 'post' && i.post.id);
 		expect(innerPostIDs).toEqual([2, 3, 4]);
 	});
 
@@ -703,10 +699,7 @@ describe('buildFeedItems — plan-resolution spans (hierarchy-plan S3)', () => {
 	it('does not fold a scene belonging to a different plan', () => {
 		// Defensive: scenes are exclusive, so this shouldn't arise — but a
 		// mismatched plan_id must never quietly reparent the span.
-		const posts = [
-			planResolving({ id: 10, plan_id: 4 }),
-			planSceneStarted({ id: 11, plan_id: 9, scene_id: 12 }),
-		];
+		const posts = [planResolving({ id: 10, plan_id: 4 }), planSceneStarted({ id: 11, plan_id: 9, scene_id: 12 })];
 		const items = buildFeedItems(posts, { unreadAfterID: 999, currentPlayerID: 1 });
 		expect(items.map((i) => i.kind)).toEqual(['day-divider', 'plan-group']);
 		const group = items[1];
@@ -1120,7 +1113,6 @@ describe('reportReadMarker', () => {
 		expect(updateReadMarker).toHaveBeenCalledWith(1, 42);
 	});
 });
-
 
 describe('replacePost (an edited message)', () => {
 	it('replaces the post with its id and keeps its place', () => {

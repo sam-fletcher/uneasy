@@ -12,7 +12,11 @@ describe('which panes are on screen', () => {
 	it('a phone shows only the chosen pane', () => {
 		for (const pane of PANES) {
 			const shown = panesShown('phone', pane);
-			expect(Object.entries(shown).filter(([, on]) => on).map(([p]) => p)).toEqual([pane]);
+			expect(
+				Object.entries(shown)
+					.filter(([, on]) => on)
+					.map(([p]) => p),
+			).toEqual([pane]);
 		}
 	});
 

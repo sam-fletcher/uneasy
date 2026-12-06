@@ -22,7 +22,11 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		/** The panel's error line (ResolvingCard draws it). */
@@ -35,27 +39,32 @@
 	async function submit(values: Record<string, string>) {
 		const narration = (values.narration ?? '').trim();
 		if (busy || !narration) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			const res = await narrateDemand(plan.id, narration);
 			if (res.roll) ctx.onRollCreated(res.roll);
 			ctx.onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not open the roll.';
-		} finally { busy = false; }
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
 <PreRollStep
 	title="Make your demand"
 	prompt="Demand that the target player allows you to take charge of their upcoming plan. Explain why your character wants this and what they're doing to try to take control."
-	fields={[{
-		key: 'narration',
-		label: 'Your demand',
-		placeholder: 'Why your character wants control, and what they are doing to take it.',
-		rows: 4,
-		max: TEXT_LIMITS.LONG_TEXT,
-	}]}
+	fields={[
+		{
+			key: 'narration',
+			label: 'Your demand',
+			placeholder: 'Why your character wants control, and what they are doing to take it.',
+			rows: 4,
+			max: TEXT_LIMITS.LONG_TEXT,
+		},
+	]}
 	{canAct}
 	{busy}
 	onSubmit={submit}

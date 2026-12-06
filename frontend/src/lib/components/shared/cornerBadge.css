@@ -21,7 +21,13 @@
 	line-height: 16px;
 	text-align: center;
 }
-.corner-badge.known { background: var(--color-accent); color: var(--color-bg); } /* copy-keeps: ink */
+.corner-badge.known {
+	background: var(--color-accent);
+	color: var(--color-bg);
+} /* copy-keeps: ink */
 /* .hidden's fill is deliberately the neutral border grey, not the warm
    ledger border — a dim cool chip that recedes next to .known's gold. */
-.corner-badge.hidden { background: var(--color-border); color: var(--color-text-secondary); }
+.corner-badge.hidden {
+	background: var(--color-border);
+	color: var(--color-text-secondary);
+}

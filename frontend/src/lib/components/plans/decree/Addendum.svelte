@@ -14,7 +14,12 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -39,38 +44,45 @@
 	});
 	async function submitAddendum(p: Plan) {
 		if (addendumBusy || !addendumDraft.trim()) return;
-		addendumBusy = true; error = '';
+		addendumBusy = true;
+		error = '';
 		try {
 			const text = addendumDraft.trim();
 			await setAddendum(p.id, text, addendumConnector);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not place addendum.';
-		} finally { addendumBusy = false; }
+		} finally {
+			addendumBusy = false;
+		}
 	}
 </script>
 
 <div class="plan-form">
 	<div class="decree-title-block">
 		<p class="choices-header">The addendum</p>
-		<p class="ft-prompt">
-			Add your rider to the final law's text.
-		</p>
+		<p class="ft-prompt">Add your rider to the final law's text.</p>
 	</div>
 	<div class="chip-row">
-		<Chip selected={addendumConnector === 'and'}
-			onclick={() => (addendumConnector = 'and')}>and</Chip>
-		<Chip selected={addendumConnector === 'but'}
-			onclick={() => (addendumConnector = 'but')}>but</Chip>
+		<Chip selected={addendumConnector === 'and'} onclick={() => (addendumConnector = 'and')}>and</Chip>
+		<Chip selected={addendumConnector === 'but'} onclick={() => (addendumConnector = 'but')}>but</Chip>
 	</div>
 	<label class="form-label">
-		<textarea rows={2} bind:value={addendumDraft} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
-			placeholder='a simple phrase.'></textarea>
+		<textarea
+			rows={2}
+			bind:value={addendumDraft}
+			class="form-textarea"
+			maxlength={TEXT_LIMITS.LONG_TEXT}
+			placeholder="a simple phrase."></textarea>
 	</label>
-	<button class="action-btn primary"
+	<button
+		class="action-btn primary"
 		onclick={() => submitAddendum(plan)}
-		disabled={addendumBusy || !addendumDraft.trim()}>
+		disabled={addendumBusy || !addendumDraft.trim()}
+	>
 		{addendumBusy ? '…' : 'Place addendum'}
 	</button>
-	<EndsNote>This places the addendum. <PlayerName {players} id={resolutionActorID(plan, plans)} /> enacts the law next.</EndsNote>
+	<EndsNote>
+		This places the addendum. <PlayerName {players} id={resolutionActorID(plan, plans)} /> enacts the law next.
+	</EndsNote>
 </div>

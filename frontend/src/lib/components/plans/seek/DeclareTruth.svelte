@@ -10,7 +10,13 @@
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, drafts, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		drafts,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -26,32 +32,39 @@
 	let dtBusy = $state(false);
 	async function submitDeclareTruth(p: Plan) {
 		if (dtBusy || !drafts.dtText.trim()) return;
-		dtBusy = true; error = '';
+		dtBusy = true;
+		error = '';
 		try {
 			await declareTruth(p.id, drafts.dtText.trim());
 			drafts.dtText = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not declare truth.';
-		} finally { dtBusy = false; }
+		} finally {
+			dtBusy = false;
+		}
 	}
 </script>
 
 <div class="plan-form">
 	<p class="choices-header">Declare something true</p>
 	<p class="choices-note">{scene.dtRemaining} remaining.</p>
-	<p class="choices-note">
-		It can't contradict any truth already known to the table.
-	</p>
+	<p class="choices-note">It can't contradict any truth already known to the table.</p>
 	<label class="form-label">
 		The truth you declare
-		<textarea rows={2} bind:value={drafts.dtText} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
+		<textarea
+			rows={2}
+			bind:value={drafts.dtText}
+			class="form-textarea"
+			maxlength={TEXT_LIMITS.NARRATIVE}
 			placeholder="Declare something true about the world…"></textarea>
 	</label>
 	{#if canSubflow}
-		<button class="action-btn primary"
+		<button
+			class="action-btn primary"
 			onclick={() => submitDeclareTruth(plan)}
-			disabled={dtBusy || !drafts.dtText.trim()}>
+			disabled={dtBusy || !drafts.dtText.trim()}
+		>
 			{dtBusy ? '…' : 'Declare truth'}
 		</button>
 		<EndsNote show={scene.totalOwed === 1} text={lastText} />

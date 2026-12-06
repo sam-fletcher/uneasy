@@ -17,8 +17,14 @@ import { playerColor } from '#lib/playerColor.js';
 
 function player(id: number, name: string): Player {
 	return {
-		id, game_id: 0, account_id: 0, display_name: name, joined_at: '',
-		is_facilitator: false, token_color: null, seat_order: id,
+		id,
+		game_id: 0,
+		account_id: 0,
+		display_name: name,
+		joined_at: '',
+		is_facilitator: false,
+		token_color: null,
+		seat_order: id,
 	};
 }
 
@@ -37,15 +43,24 @@ export const EXAMPLE_PLAYERS: Player[] = [YOU, ALICE, BOB];
  *  it off the rank's stop, so there is no bracket. Built with viewAtStop, the function the plans
  *  themselves use, so the difficulty is the real computation and not a number typed beside it. */
 export const EXAMPLE_DIFFICULTY: DifficultyView = viewAtStop({
-	playerID: YOU.id, category: 'knowledge', rank: 2, from: 'easy',
+	playerID: YOU.id,
+	category: 'knowledge',
+	rank: 2,
+	from: 'easy',
 });
 
 // ── Assets: one shut card ──────────────────────────────────────────────────
 
 function note(id: number, position: number, text: string): Marginalium {
 	return {
-		id, asset_id: 1, position, text, is_torn: false,
-		torn_at: null, torn_by_id: null, title: null,
+		id,
+		asset_id: 1,
+		position,
+		text,
+		is_torn: false,
+		torn_at: null,
+		torn_by_id: null,
+		title: null,
 	};
 }
 
@@ -65,11 +80,7 @@ export const EXAMPLE_ASSET: Asset = {
 	destroyed_at: null,
 	linked_card_suit: null,
 	linked_card_value: null,
-	marginalia: [
-		note(1, 0, 'Silver-tongued'),
-		note(2, 1, 'Second heir'),
-		note(3, 2, 'Old war wound'),
-	],
+	marginalia: [note(1, 0, 'Silver-tongued'), note(2, 1, 'Second heir'), note(3, 2, 'Old war wound')],
 	secret_count: 3,
 };
 /** How many of the asset's secrets you can read; the rest show as hidden from you. */
@@ -92,8 +103,8 @@ export interface ExampleDie {
  *  intact), so Bob's 4 strikes your 4 and Bob's 5 matches nothing and stays plain.
  *  The surviving faces are 1 and 6: two distinct faces, one short of 3, a Mar. */
 export const EXAMPLE_FOR: ExampleDie[] = [
-	{ face: 4, owner: YOU, cancelled: true, label: "Your die (base or banked die), cancelled by interference" },
-	{ face: 1, owner: YOU, cancelled: false, label: "Your die (base or banked die)" },
+	{ face: 4, owner: YOU, cancelled: true, label: 'Your die (base or banked die), cancelled by interference' },
+	{ face: 1, owner: YOU, cancelled: false, label: 'Your die (base or banked die)' },
 	{ face: 6, owner: ALICE, cancelled: false, label: "Alice's die (base or banked die)" },
 ];
 export const EXAMPLE_AGAINST: ExampleDie[] = [

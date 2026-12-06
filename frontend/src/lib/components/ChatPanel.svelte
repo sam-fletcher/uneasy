@@ -44,7 +44,7 @@
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import { SEVERITY } from '#lib/severity.js';
-		import {
+	import {
 		type ChatFeedContext,
 		type FeedItem,
 		type SceneGroupItem,
@@ -183,9 +183,8 @@
 	const posts = $derived(feed.posts);
 
 	const playerName = (id: number | null) =>
-		id == null ? '' : players.find(p => p.id === id)?.display_name ?? 'Unknown';
-	const assetName = (id: number | null) =>
-		id == null ? '' : assets.find(a => a.id === id)?.name ?? '';
+		id == null ? '' : (players.find((p) => p.id === id)?.display_name ?? 'Unknown');
+	const assetName = (id: number | null) => (id == null ? '' : (assets.find((a) => a.id === id)?.name ?? ''));
 
 	// ── Persona picker ────────────────────────────────────────────────────────
 	// Per the rules, players speak as characters only during a Scene. The set
@@ -198,9 +197,7 @@
 	// Plus a constant "self" option (posts with no character attribution),
 	// labelled with the player's own name.
 
-	type Persona =
-		| { kind: 'self'; label: string }
-		| { kind: 'asset'; assetID: number; ownerID: number; label: string };
+	type Persona = { kind: 'self'; label: string } | { kind: 'asset'; assetID: number; ownerID: number; label: string };
 
 	const selfName = $derived(playerName(currentPlayerID) || 'You');
 
@@ -214,17 +211,17 @@
 		activeScene != null &&
 			activeScene.kind === 'turn' &&
 			currentPlayerID != null &&
-			activeScene.focus_player_id === currentPlayerID
+			activeScene.focus_player_id === currentPlayerID,
 	);
 
 	const ownMainCharacter = $derived(
 		currentPlayerID == null
 			? null
-			: assets.find(a => a.is_main_character && a.owner_id === currentPlayerID && !a.is_destroyed) ?? null
+			: (assets.find((a) => a.is_main_character && a.owner_id === currentPlayerID && !a.is_destroyed) ?? null),
 	);
 
 	const myControlledPeers = $derived(
-		activeScene == null ? [] : controlledPeers(activeScenePeers, assets, currentPlayerID)
+		activeScene == null ? [] : controlledPeers(activeScenePeers, assets, currentPlayerID),
 	);
 
 	const personae = $derived.by<Persona[]>(() => {
@@ -243,7 +240,7 @@
 				// Don't list a character twice. Only the focus player's own MC is
 				// pushed above, so a non-focus player whose MC the focus player
 				// added to the scene reaches it here and must keep it.
-				if (list.some(p => p.kind === 'asset' && p.assetID === peer.id)) continue;
+				if (list.some((p) => p.kind === 'asset' && p.assetID === peer.id)) continue;
 				list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
 			}
 		}
@@ -256,28 +253,28 @@
 	// the character options disappear.
 	let selectedPersonaID = $state<number | 'self'>('self');
 	$effect(() => {
-		const valid = personae.some(p =>
-			(p.kind === 'self' && selectedPersonaID === 'self') ||
-			(p.kind === 'asset' && p.assetID === selectedPersonaID)
+		const valid = personae.some(
+			(p) =>
+				(p.kind === 'self' && selectedPersonaID === 'self') || (p.kind === 'asset' && p.assetID === selectedPersonaID),
 		);
 		if (!valid) {
-			const main = personae.find(p => p.kind === 'asset');
+			const main = personae.find((p) => p.kind === 'asset');
 			selectedPersonaID = main ? (main as { assetID: number }).assetID : 'self';
 		}
 	});
 
 	const selectedPersona = $derived(
-		personae.find(p =>
-			(p.kind === 'self' && selectedPersonaID === 'self') ||
-			(p.kind === 'asset' && p.assetID === selectedPersonaID)
-		) ?? personae[personae.length - 1]
+		personae.find(
+			(p) =>
+				(p.kind === 'self' && selectedPersonaID === 'self') || (p.kind === 'asset' && p.assetID === selectedPersonaID),
+		) ?? personae[personae.length - 1],
 	);
 
 	// Who the box speaks as, as an asset id: null as yourself. A peer's post says or
 	// does (owner, 2026-12-05): the toggle shows only while you speak as a peer,
 	// starts on Says, and stays as chosen until changed.
 	const speakingAsAssetID = $derived(
-		selectedPersona && selectedPersona.kind === 'asset' ? selectedPersona.assetID : null
+		selectedPersona && selectedPersona.kind === 'asset' ? selectedPersona.assetID : null,
 	);
 	let voice = $state<Voice>('says');
 
@@ -353,38 +350,31 @@
 	}
 	const severityThreshold = $derived(hideEdits ? SEVERITY.DEFAULT : SEVERITY.TRACE);
 
-	const visiblePosts = $derived(
-		posts.filter(p => p.author_id != null || p.severity >= severityThreshold)
-	);
+	const visiblePosts = $derived(posts.filter((p) => p.author_id != null || p.severity >= severityThreshold));
 
 	// The unread divider says how many are new ("4 new"). The count lives here
 	// rather than on the tab: it is counted from the same frozen marker the divider
 	// sits at, so the figure and the line agree even as the live marker moves.
-	const unreadSinceDivider = $derived(
-		countUnread(visiblePosts, feed.initialReadMarker, currentPlayerID)
-	);
+	const unreadSinceDivider = $derived(countUnread(visiblePosts, feed.initialReadMarker, currentPlayerID));
 
 	// A plan's header row names who prepared it and, for war, wears war's mark;
 	// both come from the plan list, by the id the span carries. Null while the list
 	// hasn't loaded (or the plan isn't in it): the header then falls back to what
 	// the posts say.
 	function planInfoFor(planID: number | null): { planType: PlanType | null; preparer: Player | null } {
-		const plan = planID == null ? undefined : plans.find(p => p.id === planID);
+		const plan = planID == null ? undefined : plans.find((p) => p.id === planID);
 		if (!plan) return { planType: null, preparer: null };
-		return { planType: plan.plan_type, preparer: players.find(p => p.id === plan.preparer_id) ?? null };
+		return { planType: plan.plan_type, preparer: players.find((p) => p.id === plan.preparer_id) ?? null };
 	}
 	// Whose shape stands beside a message's byline: the speaker's, or, for a
 	// character, its owning retinue's (a character always wears its owner's colour).
-	const playerByID = (id: number | null) =>
-		id == null ? null : players.find(p => p.id === id) ?? null;
+	const playerByID = (id: number | null) => (id == null ? null : (players.find((p) => p.id === id) ?? null));
 
 	// Render list: day dividers + the "New messages" divider (Phase 2a).
 	// `feed.initialReadMarker` is a snapshot taken when the window was last
 	// (re)loaded from scratch, so the divider holds still while the live
 	// marker (`feed.lastReadPostID`) advances underneath it.
-	const feedItems = $derived(
-		buildFeedItems(visiblePosts, { unreadAfterID: feed.initialReadMarker, currentPlayerID })
-	);
+	const feedItems = $derived(buildFeedItems(visiblePosts, { unreadAfterID: feed.initialReadMarker, currentPlayerID }));
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -484,7 +474,7 @@
 	// (no pill to show).
 	let bottomBaselineID = $state<number | null>(null);
 	const pendingNewCount = $derived(
-		bottomBaselineID == null ? 0 : visiblePosts.filter(p => p.id > bottomBaselineID!).length
+		bottomBaselineID == null ? 0 : visiblePosts.filter((p) => p.id > bottomBaselineID!).length,
 	);
 
 	// Every scroll the APP makes goes through here: following the tail as a post
@@ -501,7 +491,9 @@
 	function scrollToBottomNow() {
 		stickToBottom = true;
 		bottomBaselineID = null;
-		void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
+		void tick().then(() => {
+			if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
+		});
 	}
 
 	async function handleReturnToNow() {
@@ -552,7 +544,9 @@
 			return;
 		}
 		if (stickToBottom) {
-			void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
+			void tick().then(() => {
+				if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
+			});
 		}
 	});
 
@@ -696,8 +690,8 @@
 		composeAffix(
 			speakingAsAssetID != null ? voice : null,
 			selectedPersona?.kind === 'asset' ? selectedPersona.label : null,
-			newBody
-		)
+			newBody,
+		),
 	);
 	let sending = $state(false);
 	let error = $state('');
@@ -707,9 +701,7 @@
 	function onInput() {
 		const now = Date.now();
 		if (now - lastTypingSent > 2500) {
-			window.dispatchEvent(
-				new CustomEvent('uneasy:typing', { detail: { typing: true, speakingAsAssetID } })
-			);
+			window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: true, speakingAsAssetID } }));
 			lastTypingSent = now;
 		}
 		if (typingStopTimeout) clearTimeout(typingStopTimeout);
@@ -770,8 +762,14 @@
 			return;
 		}
 		if (
-			e.key === 'ArrowUp' && newBody === '' && editableID != null &&
-			!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing
+			e.key === 'ArrowUp' &&
+			newBody === '' &&
+			editableID != null &&
+			!e.shiftKey &&
+			!e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.isComposing
 		) {
 			e.preventDefault();
 			startEdit(editableID);
@@ -815,7 +813,7 @@
 		return post?.speaking_as_asset_id != null ? assetName(post.speaking_as_asset_id) : null;
 	});
 	const editAffix = $derived(
-		editing && editing.hasVoice ? composeAffix(editing.voice, editPeerName, editing.body) : null
+		editing && editing.hasVoice ? composeAffix(editing.voice, editPeerName, editing.body) : null,
 	);
 
 	function startEdit(postID: number) {
@@ -827,9 +825,15 @@
 		const { text, picks: names } = namesForEdit(post.body, players, assets);
 		const v = post.speaking_as_asset_id != null ? asVoice(post.voice) : null;
 		editing = {
-			postID, body: text, picks: names, hasVoice: v != null, voice: v ?? 'says',
-			origBody: text.trim(), origVoice: v ?? 'says',
-			saving: false, error: '',
+			postID,
+			body: text,
+			picks: names,
+			hasVoice: v != null,
+			voice: v ?? 'says',
+			origBody: text.trim(),
+			origVoice: v ?? 'says',
+			saving: false,
+			error: '',
 		};
 		sheetPostID = null;
 		// Focus the field, then bring the whole edit (field and its buttons) into view: a
@@ -901,7 +905,7 @@
 	// its author, in another tab) shows its new words here at once; it closes if the
 	// post leaves the window.
 	let sheetPostID = $state<number | null>(null);
-	const sheetPost = $derived(sheetPostID == null ? null : posts.find((p) => p.id === sheetPostID) ?? null);
+	const sheetPost = $derived(sheetPostID == null ? null : (posts.find((p) => p.id === sheetPostID) ?? null));
 	$effect(() => {
 		if (sheetPostID != null && sheetPost == null) sheetPostID = null;
 	});
@@ -923,7 +927,7 @@
 	const sheetHeading = $derived(
 		sheetPost
 			? `${sheetPost.author_id === currentPlayerID ? 'Your message' : speakerName(sheetPost)} · ${fmtTime(sheetPost.created_at)}`
-			: ''
+			: '',
 	);
 	// The message as it is drawn: what the sheet shows and Copy text copies.
 	function shownText(post: ChatPost): string {
@@ -995,17 +999,16 @@
 		     when none are set): the row said "Tones · 0 set" until the owner
 		     ruled the word out (2026-12-04, after 2026-11-26's wording). -->
 		<label class="hide-edits-toggle" title="Hide edits and no-op notices">
-			<input
-				type="checkbox"
-				role="switch"
-				checked={hideEdits}
-				onchange={toggleHideEdits}
-			/>
+			<input type="checkbox" role="switch" checked={hideEdits} onchange={toggleHideEdits} />
 			<span>Hide edits</span>
 		</label>
 		<button type="button" class="tap-row tones-row" aria-haspopup="dialog" onclick={onOpenTones}>
 			<span class="tones-mark" aria-hidden="true"><FlagGlyph size={18} /></span>
-			<span class="tones-word"><span class="tones-label">Tones{#if tonesNew}<NewDot corner label="Tones changed" />{/if}</span></span>
+			<span class="tones-word">
+				<span class="tones-label">
+					Tones{#if tonesNew}<NewDot corner label="Tones changed" />{/if}
+				</span>
+			</span>
 			<span class="tones-count">{tonesSetCount}</span>
 			<RowMark kind="arrow" />
 		</button>
@@ -1020,12 +1023,7 @@
 		behind it, so it does not say the word a second time.
 	-->
 	{#snippet planOutcome(post: ChatPost)}
-		<div
-			class="plan-outcome"
-			data-post-id={post.id}
-			data-code={post.system_code}
-			title={fmtFullTime(post.created_at)}
-		>
+		<div class="plan-outcome" data-post-id={post.id} data-code={post.system_code} title={fmtFullTime(post.created_at)}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 			{@html renderBody(post.body)}
 		</div>
@@ -1057,11 +1055,7 @@
 		{#if item.kind === 'day-divider'}
 			<FeedDivider kind="day">{item.label}</FeedDivider>
 		{:else if item.kind === 'unread-divider'}
-			<FeedDivider
-				kind="unread"
-				data-feed-unread-divider
-				aria-label={unreadDividerAria(unreadSinceDivider)}
-			>
+			<FeedDivider kind="unread" data-feed-unread-divider aria-label={unreadDividerAria(unreadSinceDivider)}>
 				{unreadDividerLabel(unreadSinceDivider)}
 			</FeedDivider>
 		{:else if item.kind === 'ranking-group'}
@@ -1125,9 +1119,7 @@
 					data-scene-id={item.sceneID}
 					family={plan ? planMarkFamily(plan.planType) : 'scene'}
 					markColor={plan ? undefined : focusColor}
-					title={plan && item.resolvingPost
-						? planHeaderName(plan.planType, item.resolvingPost.body)
-						: banner}
+					title={plan && item.resolvingPost ? planHeaderName(plan.planType, item.resolvingPost.body) : banner}
 					preparer={plan?.preparer}
 					status={plan
 						? resolutionStatus(item.outcome, plan.planType)
@@ -1143,11 +1135,7 @@
 				{#if plan || data?.prompt || (data && data.participants.length > 0) || isExpanded || item.outcomePost}
 					<div class="span-body" id={`span-body-scene-${item.sceneID}`}>
 						{#if plan && item.resolvingPost}
-							<div
-								class="scene-banner"
-								data-post-id={item.resolvingPost.id}
-								data-code={item.resolvingPost.system_code}
-							>
+							<div class="scene-banner" data-post-id={item.resolvingPost.id} data-code={item.resolvingPost.system_code}>
 								<span class="scene-banner-mark" style:color={focusColor} aria-hidden="true">
 									<LogMark family="scene" />
 								</span>
@@ -1244,9 +1232,7 @@
 				</div>
 			{:else}
 				{@const inCharacter = post.speaking_as_asset_id != null}
-				{@const speakingAsset = inCharacter
-					? assets.find(a => a.id === post.speaking_as_asset_id)
-					: undefined}
+				{@const speakingAsset = inCharacter ? assets.find((a) => a.id === post.speaking_as_asset_id) : undefined}
 				{@const color = speakingAsset
 					? playerColorByID(speakingAsset.owner_id, players)
 					: playerColorByID(post.author_id, players)}
@@ -1301,7 +1287,11 @@
 						{#if shownVoice !== 'does'}
 							<span class="msg-byline">
 								{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-								<span class="msg-author">{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
+								<span class="msg-author">
+									{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName
+											name={personaName}
+										/>{:else}{personaName}{/if}
+								</span>
 								{#if borrowed}
 									<span class="msg-player-tag">({playerName(post.author_id)})</span>
 								{/if}
@@ -1340,7 +1330,9 @@
 									aria-busy={ed.saving ? 'true' : 'false'}
 									disabled={ed.saving || !ed.body.trim()}
 									onclick={saveEdit}
-								>Save</button>
+								>
+									Save
+								</button>
 							</div>
 						</div>
 					{:else if voice === 'does'}
@@ -1348,13 +1340,29 @@
 						     one paragraph. The "mentions you" mark has no byline to sit in, so it
 						     takes its own line above. -->
 						{#if mentionsMe}
-							<span class="msg-byline"><span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span></span>
+							<span class="msg-byline">
+								<span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span>
+							</span>
 						{/if}
-						<span class="msg-body msg-does">{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author"><AssetName name={personaName} /></span>{#if borrowed}{' '}<span class="msg-player-tag">({playerName(post.author_id)})</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} />{#if post.edited_at}{' '}<span class="msg-edited">(edited)</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span></span>
+						<span class="msg-body msg-does">
+							{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author">
+								<AssetName name={personaName} />
+							</span>{#if borrowed}{' '}<span class="msg-player-tag">
+									({playerName(post.author_id)})
+								</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} />{#if post.edited_at}{' '}<span
+									class="msg-edited"
+								>
+									(edited)
+								</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span>
+						</span>
 					{:else}
 						<span class="msg-byline">
 							{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-							<span class="msg-author">{#if voice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
+							<span class="msg-author">
+								{#if voice === 'says' || (inScene && inCharacter)}<AssetName
+										name={personaName}
+									/>{:else}{personaName}{/if}
+							</span>
 							{#if borrowed}
 								<span class="msg-player-tag">({playerName(post.author_id)})</span>
 							{/if}
@@ -1363,7 +1371,15 @@
 							{/if}
 							<span class="msg-time">{fmtTime(post.created_at)}</span>
 						</span>
-						<span class="msg-body">{#if voice === 'says'}{frame.open}{/if}<MentionedText body={post.body} {players} {assets} />{#if voice === 'says'}{frame.close}{/if}{#if post.edited_at}{' '}<span class="msg-edited">(edited)</span>{/if}</span>
+						<span class="msg-body">
+							{#if voice === 'says'}{frame.open}{/if}<MentionedText
+								body={post.body}
+								{players}
+								{assets}
+							/>{#if voice === 'says'}{frame.close}{/if}{#if post.edited_at}{' '}<span class="msg-edited">
+									(edited)
+								</span>{/if}
+						</span>
 					{/if}
 					{#if !editingThis}
 						<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
@@ -1374,7 +1390,10 @@
 							class="msg-more"
 							aria-label="Message actions"
 							aria-haspopup="dialog"
-							onclick={(e) => { e.stopPropagation(); openSheet(post.id); }}
+							onclick={(e) => {
+								e.stopPropagation();
+								openSheet(post.id);
+							}}
 						>
 							<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
 								<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
@@ -1437,12 +1456,9 @@
 			     owner's, for a peer), with no muting: a peer's name is in italics,
 			     the way it reads everywhere else; yourself is upright. The visible
 			     label is gone, so the button names itself "Speaking as …". -->
-			{@const personaOwner = selectedPersona?.kind === 'asset'
-				? playerByID(selectedPersona.ownerID)
-				: selfPlayer}
-			{@const personaColor = selectedPersona?.kind === 'asset'
-				? playerColorByID(selectedPersona.ownerID, players)
-				: selfColor}
+			{@const personaOwner = selectedPersona?.kind === 'asset' ? playerByID(selectedPersona.ownerID) : selfPlayer}
+			{@const personaColor =
+				selectedPersona?.kind === 'asset' ? playerColorByID(selectedPersona.ownerID, players) : selfColor}
 			<div class="persona-row">
 				<div class="persona-bar">
 					<button
@@ -1450,13 +1466,19 @@
 						class="persona-btn"
 						bind:this={personaBtn}
 						style:--player-color={personaColor}
-						onclick={() => { pickerOpen = !pickerOpen; }}
+						onclick={() => {
+							pickerOpen = !pickerOpen;
+						}}
 						aria-haspopup="listbox"
 						aria-expanded={pickerOpen}
 						aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
 					>
 						{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
-						<span class="persona-value">{#if selectedPersona?.kind === 'asset'}<AssetName name={selectedPersona.label} />{:else}{selectedPersona?.label ?? selfName}{/if}</span>
+						<span class="persona-value">
+							{#if selectedPersona?.kind === 'asset'}<AssetName
+									name={selectedPersona.label}
+								/>{:else}{selectedPersona?.label ?? selfName}{/if}
+						</span>
 						<RowMark kind="caret" open={pickerOpen} />
 					</button>
 					{#if pickerOpen}
@@ -1471,9 +1493,7 @@
 										type="button"
 										class="persona-option"
 										class:selected={isSelected}
-										style:--player-color={p.kind === 'asset'
-											? playerColorByID(p.ownerID, players)
-											: selfColor}
+										style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
 										onclick={() => {
 											selectedPersonaID = p.kind === 'self' ? 'self' : p.assetID;
 											pickerOpen = false;
@@ -1482,7 +1502,9 @@
 										aria-selected={isSelected}
 									>
 										{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
-										<span class="persona-option-name">{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}</span>
+										<span class="persona-option-name">
+											{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}
+										</span>
 										{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
 									</button>
 								</li>
@@ -1656,7 +1678,9 @@
 		outline-offset: 2px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.hide-edits-toggle input::before { transition: none; }
+		.hide-edits-toggle input::before {
+			transition: none;
+		}
 	}
 
 	/* ── Feed ─────────────────────────────────────────────────────────────── */
@@ -1755,17 +1779,23 @@
 	.msg-more:focus-visible {
 		opacity: 1;
 	}
-	.msg-more:hover { color: var(--color-text); }
+	.msg-more:hover {
+		color: var(--color-text);
+	}
 	.msg-more:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
 	@media (hover: none) {
-		.msg-more { display: none; }
+		.msg-more {
+			display: none;
+		}
 	}
 	/* The time sits at the byline's right edge on hover; keep it clear of the "⋯". */
 	@media (hover: hover) {
-		.message:not(.editing) .msg-byline .msg-time { margin-right: calc(var(--size-tap) - var(--space-2)); }
+		.message:not(.editing) .msg-byline .msg-time {
+			margin-right: calc(var(--size-tap) - var(--space-2));
+		}
 	}
 
 	/* "(edited)": faint, 12px, after the words, for everyone (owner, 2026-12-05). */
@@ -1805,8 +1835,12 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	.edit-actions .action-btn { align-self: auto; }
-	.edit-actions .action-btn[aria-busy='true'] { opacity: 0.6; }
+	.edit-actions .action-btn {
+		align-self: auto;
+	}
+	.edit-actions .action-btn[aria-busy='true'] {
+		opacity: 0.6;
+	}
 
 	.msg-byline {
 		display: flex;
@@ -1904,7 +1938,9 @@
 		flex-shrink: 0;
 		color: var(--color-text-faint);
 	}
-	.log.important .log-mark { color: var(--color-accent); }
+	.log.important .log-mark {
+		color: var(--color-accent);
+	}
 
 	/* Player-name and asset-name marks (hierarchy-plan S4). A log body that
 	   names a player paints the name in that player's own colour, and one that
@@ -1921,9 +1957,16 @@
 	   always has. Set on the span, not the row, so nothing else changes. */
 	/* A long unbroken run (a URL) breaks at the edge rather than overflowing a phone
 	   column: the same as inlineText.css's names. */
-	.log-body :global(.log-quote) { white-space: pre-wrap; overflow-wrap: anywhere; }
+	.log-body :global(.log-quote) {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
 
-	.log-time { font-size: var(--text-label); color: var(--color-text-faint); white-space: nowrap; }
+	.log-time {
+		font-size: var(--text-label);
+		color: var(--color-text-faint);
+		white-space: nowrap;
+	}
 
 	/* Timestamp diet (hierarchy-plan S1): per-line times are metadata, not
 	   content — hidden until hover (pointer devices) or tap (one row at a
@@ -1974,8 +2017,12 @@
 	}
 	/* Gold like the headline it leads — `.log-mark`'s faint default targets the
 	   mark element directly, so the parent's `color` alone can't reach it. */
-	.ranking-headline .log-mark { color: var(--color-accent); }
-	.ranking-headline .log-time { margin-left: auto; }
+	.ranking-headline .log-mark {
+		color: var(--color-accent);
+	}
+	.ranking-headline .log-time {
+		margin-left: auto;
+	}
 	.ranking-category {
 		margin: var(--space-2) 0 0;
 		font-size: var(--text-label);
@@ -1983,7 +2030,9 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.ranking-line { padding-left: var(--space-4); }
+	.ranking-line {
+		padding-left: var(--space-4);
+	}
 	.ranking-standing {
 		padding-left: var(--space-4);
 		color: var(--color-text);
@@ -2105,8 +2154,12 @@
 		min-width: var(--size-tap);
 		padding: 0;
 	}
-	.send-glyph { display: flex; }
-	.send[aria-busy='true'] .send-glyph { opacity: 0.5; }
+	.send-glyph {
+		display: flex;
+	}
+	.send[aria-busy='true'] .send-glyph {
+		opacity: 0.5;
+	}
 
 	/* ── Player tag in messages ──────────────────────────────────────────── */
 	.msg-player-tag {
@@ -2118,11 +2171,18 @@
 
 	/* A peer's post as a Does: one paragraph. Its name is the peer's, in italics in
 	   the owner's colour, running into the words. */
-	.msg-does .msg-author { font-size: inherit; }
+	.msg-does .msg-author {
+		font-size: inherit;
+	}
 	/* The shape is a block everywhere else (it must not add height to a row); inside
 	   the paragraph it is a word-sized mark that runs on with the name. */
-	.msg-does :global(.player-shape) { display: inline-block; vertical-align: -1px; }
-	.msg-does .msg-time { margin-left: var(--space-2); }
+	.msg-does :global(.player-shape) {
+		display: inline-block;
+		vertical-align: -1px;
+	}
+	.msg-does .msg-time {
+		margin-left: var(--space-2);
+	}
 
 	/* A post that pings you, marked for you alone and always (owner, 2026-12-05):
 	   on a raised ground, with a small red dot and "mentions you" at the byline's
@@ -2149,7 +2209,9 @@
 		border-radius: var(--radius-dot);
 		background: var(--color-danger);
 	}
-	.msg-mention + .msg-time { margin-left: 0; }
+	.msg-mention + .msg-time {
+		margin-left: 0;
+	}
 
 	/* ── "Speaking as" ───────────────────────────────────────────────────── */
 
@@ -2161,7 +2223,10 @@
 		gap: var(--space-2);
 		min-width: 0;
 	}
-	.persona-row .persona-bar { flex: 0 1 auto; min-width: 0; }
+	.persona-row .persona-bar {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
 
 	.persona-bar {
 		position: relative;
@@ -2188,7 +2253,9 @@
 		font-size: var(--text-small);
 		cursor: pointer;
 	}
-	.persona-btn:hover { border-color: var(--color-border-control-hover); }
+	.persona-btn:hover {
+		border-color: var(--color-border-control-hover);
+	}
 	.persona-btn:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -2236,12 +2303,17 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.persona-option:hover { background: var(--color-surface-2); }
+	.persona-option:hover {
+		background: var(--color-surface-2);
+	}
 	.persona-option:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
-	.persona-option-name { flex: 1; white-space: nowrap; }
+	.persona-option-name {
+		flex: 1;
+		white-space: nowrap;
+	}
 	/* The chosen option wears the pick's tick, in bright gold: the tick says it
 	   without colour. */
 	.persona-tick {

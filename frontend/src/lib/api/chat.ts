@@ -12,7 +12,7 @@ import type { ChatPost, PostWindow } from './types';
  */
 export function listGamePosts(
 	gameID: string | number,
-	opts?: { afterID?: number; beforeID?: number; aroundID?: number; limit?: number }
+	opts?: { afterID?: number; beforeID?: number; aroundID?: number; limit?: number },
 ): Promise<PostWindow> {
 	const params = new URLSearchParams();
 	if (opts?.afterID != null) params.set('after', String(opts.afterID));
@@ -26,7 +26,7 @@ export function listGamePosts(
 export function createPlayerPost(
 	gameID: string | number,
 	body: string,
-	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null }
+	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null },
 ): Promise<{ post: ChatPost }> {
 	const payload: Record<string, unknown> = { body };
 	if (opts?.speakingAsAssetID) {
@@ -36,7 +36,7 @@ export function createPlayerPost(
 	}
 	return apiFetch(`/tables/${gameID}/posts`, {
 		method: 'POST',
-		body: JSON.stringify(payload)
+		body: JSON.stringify(payload),
 	});
 }
 
@@ -51,13 +51,13 @@ export function editPlayerPost(
 	gameID: string | number,
 	postID: number,
 	body: string,
-	opts?: { voice?: 'says' | 'does' | null }
+	opts?: { voice?: 'says' | 'does' | null },
 ): Promise<{ post: ChatPost }> {
 	const payload: Record<string, unknown> = { body };
 	if (opts?.voice) payload.voice = opts.voice;
 	return apiFetch(`/tables/${gameID}/posts/${postID}`, {
 		method: 'PATCH',
-		body: JSON.stringify(payload)
+		body: JSON.stringify(payload),
 	});
 }
 
@@ -65,13 +65,10 @@ export function editPlayerPost(
  *  to just before `postID` when that is lower than it is now, and answers with the
  *  stored marker either way. The ordinary PUT never goes back, so this is its own
  *  route; the caller must ASSIGN the answer, not merge it with Math.max. */
-export function rewindReadMarker(
-	gameID: string | number,
-	postID: number
-): Promise<{ last_read_post_id: number }> {
+export function rewindReadMarker(gameID: string | number, postID: number): Promise<{ last_read_post_id: number }> {
 	return apiFetch(`/tables/${gameID}/read-marker/rewind`, {
 		method: 'POST',
-		body: JSON.stringify({ post_id: postID })
+		body: JSON.stringify({ post_id: postID }),
 	});
 }
 
@@ -80,29 +77,24 @@ export function rewindReadMarker(
  *  device already advanced it further. */
 export function updateReadMarker(
 	gameID: string | number,
-	lastReadPostID: number
+	lastReadPostID: number,
 ): Promise<{ last_read_post_id: number }> {
 	return apiFetch(`/tables/${gameID}/read-marker`, {
 		method: 'PUT',
-		body: JSON.stringify({ last_read_post_id: lastReadPostID })
+		body: JSON.stringify({ last_read_post_id: lastReadPostID }),
 	});
 }
 
 /** One of row/planID/sceneID, alongside the system_code that anchors the
  *  jump gesture (see PublicRecord.svelte's onRowJump/onPlanJump/onSceneJump). */
 export type AnchorRequest =
-	| { code: string; row: number }
-	| { code: string; planID: number }
-	| { code: string; sceneID: number };
+	{ code: string; row: number } | { code: string; planID: number } | { code: string; sceneID: number };
 
 /** GET /tables/{id}/posts/anchor (Chat Overhaul Phase 1d). Resolves a
  *  Public Record jump gesture to the post id that anchors it, for a
  *  window that doesn't have it loaded. Throws (404) if no matching post
  *  exists — callers should catch and treat that as "nothing to jump to". */
-export function getPostAnchor(
-	gameID: string | number,
-	req: AnchorRequest
-): Promise<{ post_id: number }> {
+export function getPostAnchor(gameID: string | number, req: AnchorRequest): Promise<{ post_id: number }> {
 	const params = new URLSearchParams({ code: req.code });
 	if ('row' in req) params.set('row', String(req.row));
 	else if ('planID' in req) params.set('plan_id', String(req.planID));

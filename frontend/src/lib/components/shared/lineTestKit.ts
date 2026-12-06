@@ -27,8 +27,7 @@ export interface LineRead {
 	stops: number[];
 }
 
-const attr = (tag: string, name: string): string | undefined =>
-	new RegExp(`\\sdata-${name}="([^"]*)"`).exec(tag)?.[1];
+const attr = (tag: string, name: string): string | undefined => new RegExp(`\\sdata-${name}="([^"]*)"`).exec(tag)?.[1];
 const num = (tag: string, name: string): number | undefined => {
 	const v = attr(tag, name);
 	return v == null ? undefined : Number(v);

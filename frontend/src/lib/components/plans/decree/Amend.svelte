@@ -9,7 +9,12 @@
 	import type { PlanContext } from '../types';
 	import { amendSeedKey, type DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -34,50 +39,56 @@
 	});
 	async function submitAmend(p: Plan) {
 		if (amendBusy || !amendDraft.trim()) return;
-		amendBusy = true; error = '';
+		amendBusy = true;
+		error = '';
 		try {
 			await amendDecree(p.id, amendDraft.trim());
 			amendSeededFor = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not amend the decree.';
-		} finally { amendBusy = false; }
+		} finally {
+			amendBusy = false;
+		}
 	}
 	async function submitSkipAmend(p: Plan) {
 		if (amendBusy) return;
-		amendBusy = true; error = '';
+		amendBusy = true;
+		error = '';
 		try {
 			await skipAmend(p.id);
 			amendSeededFor = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip your amendment.';
-		} finally { amendBusy = false; }
+		} finally {
+			amendBusy = false;
+		}
 	}
 </script>
 
 {#if scene.myAmendTurn}
 	<div class="plan-form">
-		<p class="ft-prompt">
-			Rewrite the law's text. The next council member amends your version.
-		</p>
+		<p class="ft-prompt">Rewrite the law's text. The next council member amends your version.</p>
 		<label class="form-label">
-			<textarea rows={3} bind:value={amendDraft} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+			<textarea
+				rows={3}
+				bind:value={amendDraft}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
 				placeholder="The amended law…"></textarea>
 		</label>
 		<div class="form-actions">
-			<button class="action-btn primary"
-				onclick={() => submitAmend(plan)}
-				disabled={amendBusy || !amendDraft.trim()}>
+			<button class="action-btn primary" onclick={() => submitAmend(plan)} disabled={amendBusy || !amendDraft.trim()}>
 				{amendBusy ? '…' : 'Submit amendment'}
 			</button>
-			<button class="action-btn secondary"
-				onclick={() => submitSkipAmend(plan)}
-				disabled={amendBusy}>
+			<button class="action-btn secondary" onclick={() => submitSkipAmend(plan)} disabled={amendBusy}>
 				{amendBusy ? '…' : 'Leave unchanged'}
 			</button>
 		</div>
-		<EndsNote show={scene.amendmentsRemaining === 1}
-			text="You are the last amender: amending or leaving it unchanged ends the amendments, and the signatory's addendum comes next." />
+		<EndsNote
+			show={scene.amendmentsRemaining === 1}
+			text="You are the last amender: amending or leaving it unchanged ends the amendments, and the signatory's addendum comes next."
+		/>
 	</div>
 {/if}

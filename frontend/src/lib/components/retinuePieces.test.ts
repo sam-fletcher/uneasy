@@ -27,20 +27,42 @@ const html = (component: unknown, props: Record<string, unknown> = {}) =>
 	render(component as never, { props } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
 const text = (body: string) =>
-	body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	body
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
 function asset(id: number, over: Partial<Asset> = {}, notes: string[] = ['a note'], tornAt: number[] = []): Asset {
 	const marginalia: Marginalium[] = notes.map((t, i) => ({
-		id: id * 10 + i, asset_id: id, position: i + 1, text: t,
-		is_torn: tornAt.includes(i + 1), torn_at: null, torn_by_id: null, title: null,
+		id: id * 10 + i,
+		asset_id: id,
+		position: i + 1,
+		text: t,
+		is_torn: tornAt.includes(i + 1),
+		torn_at: null,
+		torn_by_id: null,
+		title: null,
 	}));
 	return {
-		id, game_id: 1, owner_id: 2, creator_id: 2, asset_type: 'holding', name: `Asset ${id}`,
-		is_main_character: false, is_leveraged: false, is_destroyed: false,
-		created_at: '', destroyed_at: null, linked_card_suit: null, linked_card_value: null,
-		marginalia, secret_count: 0, ...over,
+		id,
+		game_id: 1,
+		owner_id: 2,
+		creator_id: 2,
+		asset_type: 'holding',
+		name: `Asset ${id}`,
+		is_main_character: false,
+		is_leveraged: false,
+		is_destroyed: false,
+		created_at: '',
+		destroyed_at: null,
+		linked_card_suit: null,
+		linked_card_value: null,
+		marginalia,
+		secret_count: 0,
+		...over,
 	};
 }
 
@@ -51,7 +73,12 @@ const players = [
 
 function retinue(assets: Asset[], over: Record<string, unknown> = {}): string {
 	return html(RetinueView, {
-		playerId: 2, players, members: [], assets, viewerPlayerId: 1, ...over,
+		playerId: 2,
+		players,
+		members: [],
+		assets,
+		viewerPlayerId: 1,
+		...over,
 	});
 }
 
@@ -142,13 +169,21 @@ describe('AssetCardSelectable', () => {
 		const editor = createRawSnippet(() => ({ render: () => '<div class="the-editor">typed words</div>' }));
 		const torn = asset(7, {}, ['kept', 'being edited'], [2]);
 		const body = card({
-			asset: torn, defaultExpanded: true, onEditNote: () => {}, editingNoteID: torn.marginalia[1].id, noteEditor: editor,
+			asset: torn,
+			defaultExpanded: true,
+			onEditNote: () => {},
+			editingNoteID: torn.marginalia[1].id,
+			noteEditor: editor,
 		});
 		expect(body).toContain('the-editor');
 		expect(body).toMatch(/card-line torn[\s\S]*being edited[\s\S]*the-editor/);
 		const live = asset(7, {}, ['kept', 'being edited']);
 		const open = card({
-			asset: live, defaultExpanded: true, onEditNote: () => {}, editingNoteID: live.marginalia[1].id, noteEditor: editor,
+			asset: live,
+			defaultExpanded: true,
+			onEditNote: () => {},
+			editingNoteID: live.marginalia[1].id,
+			noteEditor: editor,
 		});
 		expect(open).toContain('the-editor');
 		expect(open).not.toContain('Edit marginalia 2');
@@ -162,7 +197,9 @@ describe('AssetCardSelectable', () => {
 
 	it('draws a note you own as a line you tap to edit it, with no edit mark', () => {
 		const body = card({
-			asset: asset(7, {}, ['keeps the ledgers']), defaultExpanded: true, onEditNote: () => {},
+			asset: asset(7, {}, ['keeps the ledgers']),
+			defaultExpanded: true,
+			onEditNote: () => {},
 		});
 		expect(body).toMatch(/<button[^>]*class="card-line-btn[^"]*"[^>]*aria-label="Edit marginalia 1"/);
 		expect(body).not.toContain('✎');
@@ -229,7 +266,10 @@ describe('ToneMark', () => {
 
 	it('is the tick a selected card shows, the same drawing as a success notice', () => {
 		const card = html(AssetCardSelectable, {
-			asset: asset(7), ownerColor: PERIDOT, selectable: true, selected: true,
+			asset: asset(7),
+			ownerColor: PERIDOT,
+			selectable: true,
+			selected: true,
 		});
 		expect(card).toContain(PATHS.success);
 		expect(card).toMatch(/class="tone-mark[ "][^>]*data-tone="success"/);
@@ -266,16 +306,20 @@ describe('RetinueView: the at-risk count lives here', () => {
 	it('says how many assets need marginalia, to their owner, in words', () => {
 		// Fixture assets belong to player 2; make them player 1's and look as player 1.
 		const mine = text(
-			retinue([atRisk(1), atRisk(2), safe(3)].map((a) => ({ ...a, owner_id: 1 })), {
-				playerId: 1, viewerPlayerId: 1,
-			}),
+			retinue(
+				[atRisk(1), atRisk(2), safe(3)].map((a) => ({ ...a, owner_id: 1 })),
+				{
+					playerId: 1,
+					viewerPlayerId: 1,
+				},
+			),
 		);
 		expect(mine).toContain('2 assets need marginalia');
 		expect(mine).toContain('One break could destroy them');
 		expect(mine).not.toContain('Fill an empty slot');
 	});
 
-	it("says nothing to another player: a warning appears only where they can act on it", () => {
+	it('says nothing to another player: a warning appears only where they can act on it', () => {
 		// wren (2) owns the at-risk asset; otto (1) is looking at it. otto can't fill
 		// the slot, so no notice, no "shore it up", and no red "+" on the tile.
 		const body = retinue([atRisk(1), safe(2)]);
@@ -424,7 +468,9 @@ describe('the pieces are drawn from the piece tokens', () => {
 		}
 		// The picked marginalia line in pick mode has its own selected rule: the
 		// card holding it takes the same border.
-		expect(card.some((d) => d.selector.includes(':has(.marginalia li.picked)') && d.prop === 'border-color')).toBe(true);
+		expect(card.some((d) => d.selector.includes(':has(.marginalia li.picked)') && d.prop === 'border-color')).toBe(
+			true,
+		);
 	});
 
 	it("the owner's colour never reaches a card's border or its selected state", () => {
@@ -438,7 +484,10 @@ describe('the pieces are drawn from the piece tokens', () => {
 			['AssetCardSelectable', card],
 			['RetinueView', retinueCss],
 		] as const) {
-			expect(decls.filter((d) => d.prop === 'opacity' || (d.prop === 'filter' && /grayscale/.test(d.value))), name).toEqual([]);
+			expect(
+				decls.filter((d) => d.prop === 'opacity' || (d.prop === 'filter' && /grayscale/.test(d.value))),
+				name,
+			).toEqual([]);
 		}
 	});
 
@@ -450,14 +499,29 @@ describe('the pieces are drawn from the piece tokens', () => {
 
 	it('none of these files reaches for a retiring token', () => {
 		const retiring = [
-			'--color-surface-sunken', '--color-surface-active', '--color-border-warm', '--color-border-strong',
-			'--color-border-warm-hover', '--color-border-warm-strong', '--color-text-muted',
-			'--color-text-tertiary-warm', '--color-text-faint-warm', '--color-accent-bright',
-			'--radius-sm', '--radius-md', '--radius-lg',
+			'--color-surface-sunken',
+			'--color-surface-active',
+			'--color-border-warm',
+			'--color-border-strong',
+			'--color-border-warm-hover',
+			'--color-border-warm-strong',
+			'--color-text-muted',
+			'--color-text-tertiary-warm',
+			'--color-text-faint-warm',
+			'--color-accent-bright',
+			'--radius-sm',
+			'--radius-md',
+			'--radius-lg',
 		];
 		const files = [
-			'shared/marginaliaTile.css', 'shared/cardLines.css', 'shared/rankStrip.css', 'AssetCardSelectable.svelte', 'RetinueView.svelte',
-			'AssetCreationForm.svelte', 'MainCharacterChoicePanel.svelte', 'SuggestionPicker.svelte',
+			'shared/marginaliaTile.css',
+			'shared/cardLines.css',
+			'shared/rankStrip.css',
+			'AssetCardSelectable.svelte',
+			'RetinueView.svelte',
+			'AssetCreationForm.svelte',
+			'MainCharacterChoicePanel.svelte',
+			'SuggestionPicker.svelte',
 		];
 		for (const f of files) {
 			const source = stripComments(read(f));
@@ -479,15 +543,20 @@ describe('the pieces are drawn from the piece tokens', () => {
 
 	it('the checkbox is a control, so it takes the control corner; the card itself keeps the piece corner', () => {
 		// The card's box wears the shared recipe (checkbox.css), which has the corner.
-		expect(value(declarations(read('shared/checkbox.css')), '.check-box', 'border-radius')).toBe('var(--radius-control)');
-		expect(html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, selectable: true })).toMatch(/class="select-tap check-box[ "]/);
+		expect(value(declarations(read('shared/checkbox.css')), '.check-box', 'border-radius')).toBe(
+			'var(--radius-control)',
+		);
+		expect(html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, selectable: true })).toMatch(
+			/class="select-tap check-box[ "]/,
+		);
 		expect(value(card, '.card', 'border-radius')).toBe('var(--radius-piece)');
 	});
 
 	it('the placeholder prose class is .empty-note, never a bare .empty that collides with the tile slot', () => {
 		expect(card.filter((d) => /(^|[\s.])\.empty(\s|\{|$)/.test(d.selector))).toEqual([]);
-		expect(html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, defaultExpanded: true }))
-			.toMatch(/class="empty-note[ "]/);
+		expect(html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, defaultExpanded: true })).toMatch(
+			/class="empty-note[ "]/,
+		);
 	});
 
 	it('the retinue counts at-risk assets with the helper the player row uses, so they cannot disagree', () => {
@@ -500,8 +569,12 @@ describe('the pieces are drawn from the piece tokens', () => {
 	it('the eyes are secondary, the hidden-secrets line faint, and the foot star deep gold (the boards)', () => {
 		expect(value(card, '.sec-badge.known', 'color')).toBe('var(--color-text-secondary)');
 		expect(value(card, '.sec-badge.hidden', 'color')).toBe('var(--color-text-secondary)');
-		expect(retinueCss.find((d) => d.selector.includes('.card-line.hidden-secrets') && d.prop === 'color')?.value).toBe('var(--color-text-faint)');
-		expect(value(declarations(read('shared/cardLines.css')), '.card-line-glyph.accent', 'color')).toBe('var(--color-accent)');
+		expect(retinueCss.find((d) => d.selector.includes('.card-line.hidden-secrets') && d.prop === 'color')?.value).toBe(
+			'var(--color-text-faint)',
+		);
+		expect(value(declarations(read('shared/cardLines.css')), '.card-line-glyph.accent', 'color')).toBe(
+			'var(--color-accent)',
+		);
 		expect(stripComments(read('RetinueView.svelte'))).toMatch(/card-line-glyph accent[^>]*><StarMark/);
 	});
 
@@ -520,7 +593,7 @@ describe('the pieces are drawn from the piece tokens', () => {
 	});
 });
 
-describe('RetinueView: the rank strip is the rank chip, in the sheet\'s player\'s colour', () => {
+describe("RetinueView: the rank strip is the rank chip, in the sheet's player's colour", () => {
 	const ranks = [
 		{ id: 1, game_id: 1, category: 'power', player_id: 2, rank: 3 },
 		{ id: 2, game_id: 1, category: 'knowledge', player_id: 2, rank: 2 },

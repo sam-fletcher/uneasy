@@ -58,7 +58,9 @@ test('the first Main Event row reads the news on the live phase change, not the 
 	await expect(tableTitle(alicePage)).toHaveText(/^Row \d+/);
 
 	// The page asked on the change: its first row's news is read.
-	await expect.poll(() => newsReads().length, { message: 'no news read on the Main Event transition' }).toBeGreaterThanOrEqual(1);
+	await expect
+		.poll(() => newsReads().length, { message: 'no news read on the Main Event transition' })
+		.toBeGreaterThanOrEqual(1);
 
 	await aliceCtx.close();
 	await bobCtx.close();

@@ -78,11 +78,7 @@ describe('summariseEndingVote', () => {
 	it('tallies a complete ballot', () => {
 		const got = summariseEndingVote(
 			input({
-				votes: [
-					vote(1, 'smooth_landing'),
-					vote(2, 'explosive_finale'),
-					vote(3, 'explosive_finale'),
-				],
+				votes: [vote(1, 'smooth_landing'), vote(2, 'explosive_finale'), vote(3, 'explosive_finale')],
 			}),
 		);
 		expect(got.votedCount).toBe(3);

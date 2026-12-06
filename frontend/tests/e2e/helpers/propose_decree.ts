@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIResponse, type Browser, type BrowserContext, type Page } from '../fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIResponse,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from '../fixtures';
 import { E2E } from '../baseUrl';
 
 // Setup shared by the Propose Decree specs: a three-player main-event game where
@@ -28,7 +36,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedPD opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -127,11 +135,14 @@ interface PlanRow {
 export async function getPlan(g: PDGame, planID: number): Promise<PlanRow> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 	const { plans } = (await res.json()) as { plans: PlanRow[] };
-	return plans.find(p => p.id === planID)!;
+	return plans.find((p) => p.id === planID)!;
 }
 
 /** The decree's own slice of resolution_data (the API ships it as a JSON string or an object). */
-export async function decreeState(g: PDGame, planID: number): Promise<{
+export async function decreeState(
+	g: PDGame,
+	planID: number,
+): Promise<{
 	signatory_id: number;
 	signatory_player_ids: number[];
 	declined_player_ids?: number[];
@@ -175,9 +186,9 @@ export async function assets(g: PDGame, who: Who = 'alice'): Promise<AssetRow[]>
 
 /** An un-leveraged peer that `who` can offer to join the council. */
 export async function spareAsset(g: PDGame, who: Who): Promise<AssetRow> {
-	const mine = (await assets(g, who)).filter(a => a.owner_id === g.ids[who] && !a.is_leveraged && !a.is_destroyed);
+	const mine = (await assets(g, who)).filter((a) => a.owner_id === g.ids[who] && !a.is_leveraged && !a.is_destroyed);
 	expect(mine.length, `${who} has no spare asset`).toBeGreaterThan(0);
-	return mine.find(a => a.asset_type === 'peer') ?? mine[0];
+	return mine.find((a) => a.asset_type === 'peer') ?? mine[0];
 }
 
 /** Crown `who` through the dev shortcut, which does what the prologue's title claim does. */
@@ -217,7 +228,7 @@ export async function expectLog(page: Page, snippets: string[]) {
 			{ timeout: 10_000, message: 'chat should show the log entries in order' },
 		)
 		.toBeNull()
-		.catch(err => {
+		.catch((err) => {
 			throw new Error(`${err.message}\nfeed was:\n${last}`);
 		});
 }

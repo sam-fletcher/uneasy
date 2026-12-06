@@ -1,8 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
-import {
-	seedWarGame, warAtCostRow, frontPayer, openAll, runScene, closeContextsAfterEach,
-} from './helpers/make_war';
+import { seedWarGame, warAtCostRow, frontPayer, openAll, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // The house checkbox (shared/Checkbox.svelte): a drawn box over a real, hidden
 // <input type="checkbox">, its words beside it, and what ticking does in words
@@ -20,17 +18,24 @@ const PHONE = { width: 375, height: 1500 };
 const drawnBox = (page: Page, name: string) =>
 	page.getByRole('checkbox', { name, exact: true }).locator('xpath=following-sibling::*[1]');
 
-test('surrender: tapping the words ticks it; the explanation is on screen; peace locks it and says why', async ({ browser }) => {
+test('surrender: tapping the words ticks it; the explanation is on screen; peace locks it and says why', async ({
+	browser,
+}) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await warAtCostRow(g);
 	expect(await frontPayer(g)).toBe('bob');
 	const bob = (await openAll(g)).bob;
-	await bob.getByRole('group', { name: 'Your cost of battle' }).getByRole('button', { name: 'alice', exact: true }).click();
+	await bob
+		.getByRole('group', { name: 'Your cost of battle' })
+		.getByRole('button', { name: 'alice', exact: true })
+		.click();
 	await bob.getByRole('button', { name: 'Break an asset' }).click();
 
 	const surrender = bob.getByRole('checkbox', { name: 'Surrender after this payment' });
-	const explanation = bob.getByText(/After this payment you surrender: each opponent who hasn't surrendered takes one asset/);
+	const explanation = bob.getByText(
+		/After this payment you surrender: each opponent who hasn't surrendered takes one asset/,
+	);
 	const reason = bob.getByText("Doesn't apply when proposing peace.");
 
 	// What it does is words on the screen, not a tooltip a phone can't show.
@@ -45,7 +50,9 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	const resting = await box.evaluate((el) => getComputedStyle(el).boxShadow);
 	await bob.getByText('Surrender after this payment').click();
 	await expect(surrender).toBeChecked();
-	expect(await box.evaluate((el) => getComputedStyle(el).boxShadow), 'a ticked box takes the gold ring').not.toBe(resting);
+	expect(await box.evaluate((el) => getComputedStyle(el).boxShadow), 'a ticked box takes the gold ring').not.toBe(
+		resting,
+	);
 	await expect(box.locator('svg')).toBeVisible(); // the tick
 
 	// Space toggles it from the keyboard, too.
@@ -62,7 +69,11 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await expect(reason).toBeVisible();
 	await expect(surrender).toHaveAccessibleDescription(/Doesn't apply when proposing peace/);
 	await expect(bob.getByText('Surrender after this payment')).toHaveCSS('color', 'rgb(153, 150, 137)'); // faint, not faded
-	expect(await bob.getByText('Surrender after this payment').evaluate((el) => getComputedStyle(el.closest('label')!).opacity)).toBe('1');
+	expect(
+		await bob
+			.getByText('Surrender after this payment')
+			.evaluate((el) => getComputedStyle(el.closest('label')!).opacity),
+	).toBe('1');
 
 	// Back to a payment: unlocked, and the reason goes.
 	await bob.getByRole('button', { name: 'Break an asset' }).click();
@@ -70,7 +81,9 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await expect(reason).toHaveCount(0);
 });
 
-test('keep it secret: the preparer ticks it by its words; a watcher\'s copy shows it ticked and does not respond', async ({ browser }) => {
+test("keep it secret: the preparer ticks it by its words; a watcher's copy shows it ticked and does not respond", async ({
+	browser,
+}) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await runScene(g);

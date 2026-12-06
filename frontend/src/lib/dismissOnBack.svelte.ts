@@ -22,16 +22,14 @@ import { createOverlayHistory, type OverlayHandle } from './overlayHistory';
 // its back, which would break real navigation, not just overlays.
 const overlayHistory = createOverlayHistory({
 	// The adapter's push is synchronous, and nothing waits on the router's promise.
-	push: (depth) => { void pushState('', { overlayDepth: depth }); },
+	push: (depth) => {
+		void pushState('', { overlayDepth: depth });
+	},
 	back: (count) => history.go(-count),
 	href: () => location.href,
 });
 
-export function dismissOnBack(
-	isOpen: () => boolean,
-	close: () => void,
-	enabled: () => boolean = () => true,
-) {
+export function dismissOnBack(isOpen: () => boolean, close: () => void, enabled: () => boolean = () => true) {
 	let handle: OverlayHandle | null = null;
 
 	$effect(() => {

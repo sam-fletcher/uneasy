@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
 import {
-	joinChoices, joinClosedLine, joinOpponents, joinPaymentsClash, nameList, sideLeader, sideLeaderSlot, warLede, warLeaders, warName, warStatusWord,
+	joinChoices,
+	joinClosedLine,
+	joinOpponents,
+	joinPaymentsClash,
+	nameList,
+	sideLeader,
+	sideLeaderSlot,
+	warLede,
+	warLeaders,
+	warName,
+	warStatusWord,
 } from './warText';
 
 // The war band and the war's panel say the same few things in many places, so
@@ -14,24 +24,43 @@ const players = [
 	{ id: 4, display_name: 'Ash' },
 ] as Player[];
 
-const plan = (over: Partial<Plan> = {}, enemies: number[] = [2]) => ({
-	id: 9,
-	plan_type: 'make_war',
-	preparer_id: 1,
-	status: 'resolved',
-	row_number: 4,
-	resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
-	...over,
-}) as Plan;
+const plan = (over: Partial<Plan> = {}, enemies: number[] = [2]) =>
+	({
+		id: 9,
+		plan_type: 'make_war',
+		preparer_id: 1,
+		status: 'resolved',
+		row_number: 4,
+		resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
+		...over,
+	}) as Plan;
 
 const part = (player_id: number, side: 1 | 2, over: Record<string, unknown> = {}) => ({
-	player_id, side, joined_at_row: 1, surrendered_at_row: null, ...over,
+	player_id,
+	side,
+	joined_at_row: 1,
+	surrendered_at_row: null,
+	...over,
 });
-const war = (participants: ReturnType<typeof part>[], over: Partial<WarStateResponse> = {}) => ({
-	war_id: 1, origin_plan_id: 9, status: 'active', started_at_row: 4, ended_at_row: null,
-	end_reason: null, current_row: 5, participants, battle_costs: [], outstanding_costs: [], waits_on_older_war: false,
-	open_proposal: null, open_claims: [], join_open: true, next_join_row: 6, ...over,
-}) as unknown as WarStateResponse;
+const war = (participants: ReturnType<typeof part>[], over: Partial<WarStateResponse> = {}) =>
+	({
+		war_id: 1,
+		origin_plan_id: 9,
+		status: 'active',
+		started_at_row: 4,
+		ended_at_row: null,
+		end_reason: null,
+		current_row: 5,
+		participants,
+		battle_costs: [],
+		outstanding_costs: [],
+		waits_on_older_war: false,
+		open_proposal: null,
+		open_claims: [],
+		join_open: true,
+		next_join_row: 6,
+		...over,
+	}) as unknown as WarStateResponse;
 
 describe('a war is named for its declarer and the first player they named', () => {
 	it('"otto’s war on Wren"', () => {
@@ -75,9 +104,11 @@ describe('where the war stands', () => {
 
 	it('the lede says when it began, or when it is planned for, and what being in it costs', () => {
 		expect(warLede(plan(), war([]))).toBe(
-			'Under way since row 4. Everyone in it pays the cost of battle each time the record advances.');
+			'Under way since row 4. Everyone in it pays the cost of battle each time the record advances.',
+		);
 		expect(warLede(plan({ status: 'pending', row_number: 7 }), war([]))).toBe(
-			'Planned for row 7. Once it begins, everyone in it pays the cost of battle each time the record advances.');
+			'Planned for row 7. Once it begins, everyone in it pays the cost of battle each time the record advances.',
+		);
 		// It began on its plan's row, not on the row it was declared (the war record's).
 		expect(warLede(plan({ row_number: 6 }), war([], { started_at_row: 2 }))).toMatch(/^Under way since row 6\./);
 		// Before the war state arrives the lede still says something true.
@@ -104,8 +135,9 @@ describe('the cost of joining', () => {
 describe('the line when a war under way cannot be joined now', () => {
 	it('names the row, from the server, and what joining then costs', () => {
 		expect(joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: 6 }))).toBe(
-			'You can join at the start of row 6, when the cost of battle is next paid. '
-			+ 'Joining then is that row’s cost: one payment against each opponent.');
+			'You can join at the start of row 6, when the cost of battle is next paid. ' +
+				'Joining then is that row’s cost: one payment against each opponent.',
+		);
 	});
 
 	it('says the step is shut for the moment when something comes first in a row that still owes', () => {
@@ -144,9 +176,9 @@ describe('the three choices a bystander has', () => {
 
 	it('are named after the leaders (as slots the panel draws in their colours), with a button that names the commitment', () => {
 		const c = joinChoices(w, plan(), true);
-		expect(c.map(x => x.label)).toEqual(['Join {p1}', 'Join {p2}', 'Stay out']);
-		expect(c.map(x => x.button)).toEqual(['Join {p1}’s side', 'Join {p2}’s side', 'Stay out']);
-		expect(c.map(x => x.side)).toEqual([1, 2, null]);
+		expect(c.map((x) => x.label)).toEqual(['Join {p1}', 'Join {p2}', 'Stay out']);
+		expect(c.map((x) => x.button)).toEqual(['Join {p1}’s side', 'Join {p2}’s side', 'Stay out']);
+		expect(c.map((x) => x.side)).toEqual([1, 2, null]);
 	});
 
 	it('never say "Side 1" or "Side 2"', () => {
@@ -179,6 +211,8 @@ describe('the three choices a bystander has', () => {
 
 	it('say staying out is only a note, and that the war can still be joined', () => {
 		const stay = joinChoices(w, plan(), true)[2];
-		expect(stay.cost).toBe('Staying out tells the table you won’t join. You can still join later, while the war lasts.');
+		expect(stay.cost).toBe(
+			'Staying out tells the table you won’t join. You can still join later, while the war lasts.',
+		);
 	});
 });

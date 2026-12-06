@@ -16,14 +16,10 @@ import type { StepHeading } from '#lib/stepHeading.js';
  *  caller's own, and only Clandestinely Liaise's leverage_partner option makes one), so pass them
  *  for the viewer's own row and `null` for anyone else's: another player's banked die is then
  *  unknown, and counts as none. */
-export function canAddDice(
-	playerID: number | null,
-	assets: Asset[],
-	bankedDice: BankedDie[] | null,
-): boolean {
+export function canAddDice(playerID: number | null, assets: Asset[], bankedDice: BankedDie[] | null): boolean {
 	if (playerID == null) return false;
-	if (assets.some(a => a.owner_id === playerID && !a.is_destroyed && !a.is_leveraged)) return true;
-	return (bankedDice ?? []).some(b => b.used_at == null);
+	if (assets.some((a) => a.owner_id === playerID && !a.is_destroyed && !a.is_leveraged)) return true;
+	return (bankedDice ?? []).some((b) => b.used_at == null);
 }
 
 /** A readied participant who can add nothing: the one who watches a copy, and the one the roll's list
@@ -84,8 +80,8 @@ export function rollCopyOf(args: {
 	const { roll, rowKind, heading, participants, viewerID, assets, bankedDice } = args;
 	if (!roll || roll.is_shake_up || roll.stage !== 'leverage' || rowKind !== 'await_dice_roll') return null;
 	const copyOf = heading?.watching ? heading.copyOf : null;
-	if (copyOf == null || !participants.some(p => p.player_id === copyOf)) return null;
-	const me = participants.find(p => p.player_id === viewerID);
+	if (copyOf == null || !participants.some((p) => p.player_id === copyOf)) return null;
+	const me = participants.find((p) => p.player_id === viewerID);
 	return isDoneWithNoWayBack(me, assets, bankedDice) ? copyOf : null;
 }
 
@@ -94,11 +90,8 @@ export function rollCopyOf(args: {
  *  (`runAutoUnreadySweep` in handler/rolls_stage.go: readied, opposing side, `playerCanCommit`), so the
  *  roller's commit then does not roll even when everyone else was readied. Banked dice are private, so an
  *  interferer whose only die is banked is missed (accepted: owner, 2026-12-04). The roller always aids. */
-export function aidCommitWouldUnready(
-	participants: RollParticipant[],
-	actorID: number,
-	assets: Asset[],
-): boolean {
-	return participants.some(p =>
-		p.player_id !== actorID && p.is_ready && p.intent === 'interfere' && canAddDice(p.player_id, assets, null));
+export function aidCommitWouldUnready(participants: RollParticipant[], actorID: number, assets: Asset[]): boolean {
+	return participants.some(
+		(p) => p.player_id !== actorID && p.is_ready && p.intent === 'interfere' && canAddDice(p.player_id, assets, null),
+	);
 }

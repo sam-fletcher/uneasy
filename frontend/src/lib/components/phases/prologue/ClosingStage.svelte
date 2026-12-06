@@ -172,12 +172,7 @@
 		creatingExtra = true;
 		error = '';
 		try {
-			const result = await createExtraPeer(
-				gameID,
-				extraTitleName,
-				extraPeerText.trim(),
-				extraTitleText.trim()
-			);
+			const result = await createExtraPeer(gameID, extraTitleName, extraPeerText.trim(), extraTitleText.trim());
 			// The asset.created WS event may already have appended this peer (its
 			// handler dedups by id); only append if it hasn't, so we don't end up
 			// with two rows for one peer. See [[optimistic-append-ws-dup]].
@@ -203,9 +198,7 @@
 	// it is actually vouching for (D6 — a finished item spends its line on the
 	// answer). Same live-assets rule as blankAssets, so the two can't disagree.
 	const myAssetCount = $derived(
-		currentPlayerID == null
-			? 0
-			: assets.filter((a) => a.owner_id === currentPlayerID && !a.is_destroyed).length
+		currentPlayerID == null ? 0 : assets.filter((a) => a.owner_id === currentPlayerID && !a.is_destroyed).length,
 	);
 
 	// ── Shore up at-risk assets (soft) ────────────────────────────────────────
@@ -216,7 +209,7 @@
 
 	// ── Ready toggle ─────────────────────────────────────────────────────────
 	const blockedReason = $derived(
-		readyBlockedReason(mcNamed, players.length, myExtraPeer != null, myBlankAssets.length)
+		readyBlockedReason(mcNamed, players.length, myExtraPeer != null, myBlankAssets.length),
 	);
 	const myReady = $derived(isReady(closingReady, currentPlayerID));
 	const notReadyIDs = $derived(new Set(notReadyPlayerIDs(players, closingReady)));
@@ -245,9 +238,7 @@
 		const blank = myBlankAssets.length;
 		if (blank > 0) {
 			out.push(
-				blank === 1
-					? 'one asset still carries no marginalia'
-					: `${blank} of your assets still carry no marginalia`
+				blank === 1 ? 'one asset still carries no marginalia' : `${blank} of your assets still carry no marginalia`,
 			);
 		}
 		return out;
@@ -255,9 +246,7 @@
 
 	// "both of you" beats "all two of you"; nothing else in the range 2–5 needs
 	// a special case.
-	const everyoneClause = $derived(
-		players.length === 2 ? 'both of you' : `all ${numberWord(players.length)} of you`
-	);
+	const everyoneClause = $derived(players.length === 2 ? 'both of you' : `all ${numberWord(players.length)} of you`);
 
 	let savingReady = $state(false);
 	async function toggleReady() {
@@ -315,12 +304,7 @@
 		     RISK") take a colour, so no tone is passed for the blockers or the two
 		     nudges. -->
 		{#if mcNamed}
-			<ChecklistRow
-				title="Name your main character"
-				subtitle={myMainCharacter?.name}
-				tone="done"
-				glyph="tick"
-			/>
+			<ChecklistRow title="Name your main character" subtitle={myMainCharacter?.name} tone="done" glyph="tick" />
 		{:else}
 			<ChecklistRow title="Name your main character" glyph="circle">
 				<p class="item-copy">Currently: {myMainCharacter?.name ?? '—'}</p>
@@ -345,18 +329,10 @@
 
 		{#if needsPeer}
 			{#if myExtraPeer}
-				<ChecklistRow
-					title="Create an extra peer"
-					subtitle={extraPeerAnswer}
-					tone="done"
-					glyph="tick"
-				/>
+				<ChecklistRow title="Create an extra peer" subtitle={extraPeerAnswer} tone="done" glyph="tick" />
 			{:else}
 				<ChecklistRow title="Create an extra peer" glyph="circle">
-					<p class="item-copy">
-						A court this small is a thin cast. Take one title nobody claimed and give
-						it a face.
-					</p>
+					<p class="item-copy">A court this small is a thin cast. Take one title nobody claimed and give it a face.</p>
 					<!-- Title first, then the authoring form: the description under the
 					     chosen chip is the prompt the peer is written from, so there is
 					     nothing to write until a title is picked. The sub-heading names
@@ -374,7 +350,9 @@
 										class:active={extraTitleName === t.name}
 										aria-pressed={extraTitleName === t.name}
 										onclick={() => pickTitle(t.name)}
-									>{t.name}</button>
+									>
+										{t.name}
+									</button>
 								{/each}
 							</div>
 						{/if}
@@ -410,9 +388,7 @@
 		{#if myBlankAssets.length === 0}
 			<ChecklistRow
 				title="Give every asset a marginalia"
-				subtitle={myAssetCount === 1
-					? 'Your one asset carries a note.'
-					: `All ${myAssetCount} carry a note.`}
+				subtitle={myAssetCount === 1 ? 'Your one asset carries a note.' : `All ${myAssetCount} carry a note.`}
 				tone="done"
 				glyph="tick"
 			/>
@@ -421,8 +397,7 @@
 				<p class="item-copy">
 					{myBlankAssets.length}
 					{myBlankAssets.length === 1 ? 'asset has' : 'assets have'} nothing written on
-					{myBlankAssets.length === 1 ? 'it' : 'them'} yet. An asset with no marginalia can never be
-					broken — or lost.
+					{myBlankAssets.length === 1 ? 'it' : 'them'} yet. An asset with no marginalia can never be broken — or lost.
 				</p>
 				<ul class="blank-list">
 					{#each myBlankAssets as a (a.id)}
@@ -486,8 +461,8 @@
 			{players}
 			{rankings}
 			{assets}
-			laws={laws}
-			rumors={rumors}
+			{laws}
+			{rumors}
 			{currentPlayerID}
 			{onOpenRetinue}
 			{onOpenLaws}

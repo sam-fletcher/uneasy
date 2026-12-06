@@ -21,7 +21,11 @@
 	import { warStatusWord } from '#lib/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
-	let { plan, players, onOpen }: {
+	let {
+		plan,
+		players,
+		onOpen,
+	}: {
 		plan: Plan;
 		players: Player[];
 		onOpen: () => void;
@@ -52,7 +56,9 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.war-band:hover { background: var(--color-surface-2); }
+	.war-band:hover {
+		background: var(--color-surface-2);
+	}
 	.war-band:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;

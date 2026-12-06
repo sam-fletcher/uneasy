@@ -41,13 +41,15 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = courtiersScene(ctx, plan)}
 
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
 	<ResolvingCard {plan} {players} error={resError}>
-		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName {assets} id={plan.target_asset_id} />{/snippet}
+		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName
+				{assets}
+				id={plan.target_asset_id}
+			/>{/snippet}
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- Reference the full make/mar options only up to the roll. Once an
 		     outcome is in, the picker carries those descriptions, so showing the
@@ -59,13 +61,10 @@
 		{/if}
 		{#if scene.ftAccepted == null && !rollActive}
 			<FairTrade {ctx} {plan} {scene} bind:error={resError} />
-
 		{:else if rollActive && !scene.choicesDone}
 			<RollStakes {ctx} {plan} {scene} />
-
 		{:else if rollOutcome != null && !scene.choicesDone}
 			<PickChoice {ctx} {plan} {scene} outcome={rollOutcome} bind:error={resError} />
-
 		{:else if scene.choicesDone || (rollOutcome == null && scene.ftAccepted === true)}
 			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
 		{/if}

@@ -29,16 +29,20 @@ function makeCtx(topics: ToneTopic[] = [topic(1, 'default')]) {
 	const ctx: ToneWriteContext = {
 		gameID: 7,
 		setStatus: (topicID, status) => {
-			state.topics = state.topics.map(t => (t.id === topicID ? { ...t, status } : t));
+			state.topics = state.topics.map((t) => (t.id === topicID ? { ...t, status } : t));
 		},
-		replaceTopics: (next) => { state.topics = next; },
-		setError: (message) => { state.error = message; },
+		replaceTopics: (next) => {
+			state.topics = next;
+		},
+		setError: (message) => {
+			state.error = message;
+		},
 		inFlight: state.inFlight,
 	};
 	return {
 		ctx,
 		state,
-		statusOf: (id: number) => state.topics.find(t => t.id === id)?.status,
+		statusOf: (id: number) => state.topics.find((t) => t.id === id)?.status,
 	};
 }
 
@@ -50,7 +54,10 @@ function topic(id: number, status: ToneTopicStatus): ToneTopic {
 function deferred<T>() {
 	let resolve!: (v: T) => void;
 	let reject!: (e: unknown) => void;
-	const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
 	return { promise, resolve, reject };
 }
 
@@ -111,7 +118,7 @@ describe('cycleToneStatus — coalescing', () => {
 		// Two requests total for three taps: the one already on the wire, then
 		// the value cycled to since. 'avoid_detail' is never sent.
 		expect(mockUpdate).toHaveBeenCalledTimes(2);
-		expect(mockUpdate.mock.calls.map(c => c[2])).toEqual(['include', 'never']);
+		expect(mockUpdate.mock.calls.map((c) => c[2])).toEqual(['include', 'never']);
 		expect(statusOf(1)).toBe('never');
 	});
 
@@ -141,12 +148,12 @@ describe('acceptToneEcho', () => {
 		expect(acceptToneEcho(inFlight, 1, 'never')).toBe(true);
 	});
 
-	it('drops this client\'s own echo, including a coalesced earlier step', () => {
+	it("drops this client's own echo, including a coalesced earlier step", () => {
 		const inFlight = new Map<number, ToneWrite>([
 			[1, { sent: 'never', seen: new Set<ToneTopicStatus>(['include', 'never']) }],
 		]);
 		expect(acceptToneEcho(inFlight, 1, 'include')).toBe(false); // stale step
-		expect(acceptToneEcho(inFlight, 1, 'never')).toBe(false);   // current step
+		expect(acceptToneEcho(inFlight, 1, 'never')).toBe(false); // current step
 		expect(inFlight.get(1)?.sawForeignEcho).toBeUndefined();
 	});
 
@@ -165,8 +172,8 @@ describe('cycleToneStatus — echo suppression end to end', () => {
 		const first = deferred<{ topic_id: number; status: ToneTopicStatus }>();
 		mockUpdate.mockReturnValueOnce(first.promise);
 
-		const run = cycleToneStatus(ctx, 1, 'default');   // sends 'include'
-		await cycleToneStatus(ctx, 1, 'include');          // queues 'avoid_detail'
+		const run = cycleToneStatus(ctx, 1, 'default'); // sends 'include'
+		await cycleToneStatus(ctx, 1, 'include'); // queues 'avoid_detail'
 		expect(statusOf(1)).toBe('avoid_detail');
 
 		// The broadcast for tap 1 arrives while tap 2 is still queued. This is
@@ -259,7 +266,9 @@ describe('cycleToneStatus reports the revision a write came back with', () => {
 		mockUpdate.mockResolvedValueOnce({ topic_id: 1, status: 'include', rev: 41 });
 		const { ctx } = makeCtx();
 		const noted: Array<[number, number | undefined]> = [];
-		ctx.noteWritten = (id, rev) => { noted.push([id, rev]); };
+		ctx.noteWritten = (id, rev) => {
+			noted.push([id, rev]);
+		};
 		await cycleToneStatus(ctx, 1, 'default');
 		expect(noted).toEqual([[1, 41]]);
 	});
@@ -268,7 +277,9 @@ describe('cycleToneStatus reports the revision a write came back with', () => {
 		mockUpdate.mockRejectedValueOnce(new Error('tones are locked once the main event begins'));
 		const { ctx } = makeCtx();
 		let noted = 0;
-		ctx.noteWritten = () => { noted++; };
+		ctx.noteWritten = () => {
+			noted++;
+		};
 		await cycleToneStatus(ctx, 1, 'default');
 		expect(noted).toBe(0);
 	});

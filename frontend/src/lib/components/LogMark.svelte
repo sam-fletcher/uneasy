@@ -50,7 +50,9 @@
 			<!-- manicule: the index runs to the edge of the box, the remaining
 			     fingers step down beneath it -->
 			<path d="M2.5 9h3.2v6.6H2.5z" />
-			<path d="M5.7 10.3c0-.7.6-1.3 1.3-1.3h1.3c.7 0 1.3.6 1.3 1.3v.5h9.3a1.3 1.3 0 0 1 0 2.6h-6.2a1.1 1.1 0 0 1 0 2.2h-1.6a1.1 1.1 0 0 1 0 2.2H7c-.7 0-1.3-.6-1.3-1.3z" />
+			<path
+				d="M5.7 10.3c0-.7.6-1.3 1.3-1.3h1.3c.7 0 1.3.6 1.3 1.3v.5h9.3a1.3 1.3 0 0 1 0 2.6h-6.2a1.1 1.1 0 0 1 0 2.2h-1.6a1.1 1.1 0 0 1 0 2.2H7c-.7 0-1.3-.6-1.3-1.3z"
+			/>
 		{:else if family === 'asset'}
 			<!-- crest -->
 			<path d="M12 3l8 3v6.5c0 5-4.6 7.8-8 9.2-3.4-1.4-8-4.2-8-9.2V6z" />
@@ -121,8 +123,12 @@
 			     swap: it is the more detailed of the two, and rumor is the one
 			     that can afford detail (log slot only, always 16px), where
 			     `chat` has to survive 14px on the profile chip. -->
-			<path d="M4 3h7.5a2.5 2.5 0 0 1 2.5 2.5v3.5a2.5 2.5 0 0 1-2.5 2.5H8l-3.5 3v-3H4a2.5 2.5 0 0 1-2.5-2.5V5.5A2.5 2.5 0 0 1 4 3z" />
-			<path d="M15.5 11.5H20a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5h-.5V22l-3-2.5h-1a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5z" />
+			<path
+				d="M4 3h7.5a2.5 2.5 0 0 1 2.5 2.5v3.5a2.5 2.5 0 0 1-2.5 2.5H8l-3.5 3v-3H4a2.5 2.5 0 0 1-2.5-2.5V5.5A2.5 2.5 0 0 1 4 3z"
+			/>
+			<path
+				d="M15.5 11.5H20a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5h-.5V22l-3-2.5h-1a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5z"
+			/>
 		{:else if family === 'secret'}
 			<!-- eye, echoing the open/struck-eye counters on asset cards -->
 			<path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12z" />

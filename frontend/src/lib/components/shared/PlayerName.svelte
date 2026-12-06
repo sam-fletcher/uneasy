@@ -49,11 +49,7 @@
 	const { player, players, id, name, label = false, fixed = false, size = 12 }: Props = $props();
 
 	const who = $derived<Who | null>(
-		player !== undefined
-			? player
-			: id != null && players
-				? (players.find((p) => p.id === id) ?? null)
-				: null,
+		player !== undefined ? player : id != null && players ? (players.find((p) => p.id === id) ?? null) : null,
 	);
 	const text = $derived(name ?? who?.display_name ?? '?');
 	// Only a resolved player has a colour; anyone else falls to the CSS grey.
@@ -63,4 +59,6 @@
 <span
 	class={['player-name', label && who && 'labelled', fixed && 'fixed', !who && 'unknown']}
 	style:--player-name-color={color}
->{#if label && who}<PlayerShape player={who} {size} /><span class="player-name-text">{text}</span>{:else}{text}{/if}</span>
+>
+	{#if label && who}<PlayerShape player={who} {size} /><span class="player-name-text">{text}</span>{:else}{text}{/if}
+</span>

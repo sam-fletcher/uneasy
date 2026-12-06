@@ -62,5 +62,7 @@
 		background: var(--color-surface);
 		border-bottom: 1px solid var(--color-border);
 	}
-	.words { min-width: 0; }
+	.words {
+		min-width: 0;
+	}
 </style>

@@ -68,13 +68,7 @@
 	}: Props = $props();
 </script>
 
-<button
-	type="button"
-	class={['tap-row', 'span-header', extra]}
-	aria-expanded={expanded}
-	disabled={locked}
-	{...rest}
->
+<button type="button" class={['tap-row', 'span-header', extra]} aria-expanded={expanded} disabled={locked} {...rest}>
 	<span class="span-mark" style:color={markColor} aria-hidden="true">
 		{#if family === 'war'}
 			<BarbuteMark />

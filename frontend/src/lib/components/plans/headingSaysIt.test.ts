@@ -39,8 +39,8 @@ const REPEATS: Array<[string, RegExp]> = [
 	['the decree\'s "Recording the result" wait', /Recording the result/],
 ];
 
-describe('no plan panel repeats what the open step\'s heading says', () => {
-	const files = svelteFiles(HERE).map(f => relative(HERE, f));
+describe("no plan panel repeats what the open step's heading says", () => {
+	const files = svelteFiles(HERE).map((f) => relative(HERE, f));
 
 	it('finds the panels (the guard is not vacuous)', () => {
 		expect(files.length).toBeGreaterThan(30);
@@ -50,7 +50,7 @@ describe('no plan panel repeats what the open step\'s heading says', () => {
 	});
 
 	it.each(REPEATS)('%s is printed nowhere', (_what, pattern) => {
-		const offenders = files.filter(f => pattern.test(markupOf(join(HERE, f))));
+		const offenders = files.filter((f) => pattern.test(markupOf(join(HERE, f))));
 		expect(offenders).toEqual([]);
 	});
 });

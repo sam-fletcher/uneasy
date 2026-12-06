@@ -13,7 +13,10 @@ import { forfeitSeekStep, type Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import { hiddenCount } from '#lib/secretCounts.js';
 import {
-	choicesCommitted, parseResolutionData, breakableAssets, resolutionActorID,
+	choicesCommitted,
+	parseResolutionData,
+	breakableAssets,
+	resolutionActorID,
 	seekAnswersMarPenalty,
 } from '../shared';
 import type { PlanContext } from '../types';
@@ -21,22 +24,26 @@ import type { SeekDrafts } from './drafts.svelte';
 
 export const OPTIONS = [
 	{ key: 'break_resource', label: 'Break a resource (describe a flaw)' },
-	{ key: 'declare_truth',  label: 'Declare something true about the world' },
-	{ key: 'ask_question',   label: 'Ask a player a question (they must be truthful)' },
-	{ key: 'reveal_secret',  label: "Learn the secrets of an asset" },
+	{ key: 'declare_truth', label: 'Declare something true about the world' },
+	{ key: 'ask_question', label: 'Ask a player a question (they must be truthful)' },
+	{ key: 'reveal_secret', label: 'Learn the secrets of an asset' },
 ] as const;
 
 // Read-only "what can happen?" reference (shared Buffet), shown until the
 // picks are made so the others can weigh them before aiding or interfering.
 export const BUFFET_TABS: BuffetTab[] = [
 	{
-		key: 'make', label: 'Make', intro: 'Pick options equal to the dice result (repeatable):',
-		opts: OPTIONS.map(o => ({ key: o.key, label: o.label })),
+		key: 'make',
+		label: 'Make',
+		intro: 'Pick options equal to the dice result (repeatable):',
+		opts: OPTIONS.map((o) => ({ key: o.key, label: o.label })),
 	},
 	{
-		key: 'mar', label: 'Mar',
-		always: 'The same picks — and the preparer also breaks one of their own resource assets for each point the roll fell short of the difficulty.',
-		opts: OPTIONS.map(o => ({ key: o.key, label: o.label })),
+		key: 'mar',
+		label: 'Mar',
+		always:
+			'The same picks — and the preparer also breaks one of their own resource assets for each point the roll fell short of the difficulty.',
+		opts: OPTIONS.map((o) => ({ key: o.key, label: o.label })),
 	},
 ];
 
@@ -45,7 +52,7 @@ export const LAST_STEP_TEXT = 'This is the last step: Seek Answers resolves when
 
 /** How many of the picked choices are `key`. */
 export function countIn(choices: string[], key: string): number {
-	return choices.filter(c => c === key).length;
+	return choices.filter((c) => c === key).length;
 }
 
 /**
@@ -62,13 +69,16 @@ export async function forfeitStep(
 	setError: (message: string) => void,
 ) {
 	if (drafts.forfeitBusy) return;
-	drafts.forfeitBusy = true; setError('');
+	drafts.forfeitBusy = true;
+	setError('');
 	try {
 		await forfeitSeekStep(planID, step);
 		onDone();
 	} catch (e) {
 		setError(e instanceof Error ? e.message : 'Could not skip step.');
-	} finally { drafts.forfeitBusy = false; }
+	} finally {
+		drafts.forfeitBusy = false;
+	}
 }
 
 /**
@@ -84,8 +94,7 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	// Post-roll steps belong to the perform_steps winner when one holds the plan,
 	// else the preparer (mirrors the server's actsForPreparer). Pre-roll steps
 	// stay on isPreparer: perform_steps is post-roll only.
-	const amChoiceActor = currentPlayerID != null
-		&& currentPlayerID === resolutionActorID(plan, plans);
+	const amChoiceActor = currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans);
 
 	// Seek Answers resolution state: which resources have been flawed (each may
 	// be flawed at most once) and the mar self-flaw penalty progress.
@@ -99,7 +108,7 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	const hasCommittedChoices = choicesCommitted(parseResolutionData(plan));
 	const preRollDone = (saData.pre_roll_done ?? false) || rollForThisPlan || hasCommittedChoices;
 
-	const existingChoices = (parseResolutionData(plan).make_mar_choices ?? []).map(c => c.option);
+	const existingChoices = (parseResolutionData(plan).make_mar_choices ?? []).map((c) => c.option);
 	const choicesDone = existingChoices.length > 0 || hasCommittedChoices;
 
 	const flawedIDs = new Set(saData.flawed_resource_ids ?? []);
@@ -125,32 +134,30 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	// choice that was made persists in the panel instead of vanishing when its
 	// picker commits. flawed_resource_ids splits by owner: on a mar the preparer's
 	// own flaws are the penalty, everything else is a make-list break.
-	const assetName = (id: number): string =>
-		assets.find(a => a.id === id)?.name ?? 'an asset';
+	const assetName = (id: number): string => assets.find((a) => a.id === id)?.name ?? 'an asset';
 	const revealedAssetIDs = saData.revealed_asset_ids ?? [];
 	const declaredTruths = saData.declared_truths ?? [];
 	const answeredQuestions = saData.answered_questions ?? [];
 	const flawedList = saData.flawed_resource_ids ?? [];
-	const penaltyBrokenIDs = flawedList.filter(
-		id => isMar && assets.find(a => a.id === id)?.owner_id === preparerID,
-	);
-	const makeBrokenIDs = flawedList.filter(
-		id => !(isMar && assets.find(a => a.id === id)?.owner_id === preparerID),
-	);
-	const anyResolved = makeBrokenIDs.length > 0 || revealedAssetIDs.length > 0
-		|| declaredTruths.length > 0 || answeredQuestions.length > 0 || penaltyBrokenIDs.length > 0;
+	const penaltyBrokenIDs = flawedList.filter((id) => isMar && assets.find((a) => a.id === id)?.owner_id === preparerID);
+	const makeBrokenIDs = flawedList.filter((id) => !(isMar && assets.find((a) => a.id === id)?.owner_id === preparerID));
+	const anyResolved =
+		makeBrokenIDs.length > 0 ||
+		revealedAssetIDs.length > 0 ||
+		declaredTruths.length > 0 ||
+		answeredQuestions.length > 0 ||
+		penaltyBrokenIDs.length > 0;
 
 	// Make-list "break a resource" picker: any breakable resource not yet flawed
 	// this plan — one with intact marginalia, or a blank one, whose break
 	// destroys it outright. On a mar, exclude the preparer's own resources —
 	// those go through the penalty flow (the server attributes a break by owner).
-	const resourcesWithMarginalia = breakableAssets(assets.filter(a => a.asset_type === 'resource'));
+	const resourcesWithMarginalia = breakableAssets(assets.filter((a) => a.asset_type === 'resource'));
 	const brResourcesWithMarginalia = resourcesWithMarginalia
-		.filter(a => !flawedIDs.has(a.id))
-		.filter(a => !isMar || a.owner_id !== preparerID);
+		.filter((a) => !flawedIDs.has(a.id))
+		.filter((a) => !isMar || a.owner_id !== preparerID);
 	// Mar penalty picker: the preparer's own resources, not yet flawed.
-	const penaltyResources = resourcesWithMarginalia
-		.filter(a => a.owner_id === preparerID && !flawedIDs.has(a.id));
+	const penaltyResources = resourcesWithMarginalia.filter((a) => a.owner_id === preparerID && !flawedIDs.has(a.id));
 	// What a mar will cost the preparer, known as soon as the dice land: the
 	// shortfall, capped at the resources they can still flaw (the server fixes the
 	// same number when the choices are applied). Null on a make, or before the dice.
@@ -172,13 +179,15 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	// existence (any secret at all), identical for every viewer; the lists differ
 	// only for an asset the preparer already knows fully, which is rare and
 	// harmless to show greyed.
-	const revealableAssets = assets.filter(a =>
-		!a.is_destroyed && a.owner_id !== preparerID
-		&& (isPreparer && !ctx.copy ? hiddenCount(a, known(a.id)) > 0 : a.secret_count > 0),
+	const revealableAssets = assets.filter(
+		(a) =>
+			!a.is_destroyed &&
+			a.owner_id !== preparerID &&
+			(isPreparer && !ctx.copy ? hiddenCount(a, known(a.id)) > 0 : a.secret_count > 0),
 	);
 
 	// Other players the preparer can question.
-	const questionTargets = players.filter(p => p.id !== plan.preparer_id);
+	const questionTargets = players.filter((p) => p.id !== plan.preparer_id);
 
 	// Per-option availability for the counts picker: an option with no valid
 	// target can't be picked, so we disable it. declare_truth is always possible;
@@ -208,21 +217,50 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 	const rsRemaining = Math.max(0, countIn(existingChoices, 'reveal_secret') - revealDone);
 	const dtRemaining = Math.max(0, countIn(existingChoices, 'declare_truth') - declareTruthDone);
 	const aqRemaining = Math.max(0, countIn(existingChoices, 'ask_question') - askQuestionDone);
-	const subflowsDone = brRemaining === 0 && rsRemaining === 0 && marRemaining === 0
-		&& dtRemaining === 0 && aqRemaining === 0 && pendingQuestion == null;
+	const subflowsDone =
+		brRemaining === 0 &&
+		rsRemaining === 0 &&
+		marRemaining === 0 &&
+		dtRemaining === 0 &&
+		aqRemaining === 0 &&
+		pendingQuestion == null;
 	// Submits still owed. The server resolves the plan the moment the last lands, so
 	// the submit that takes this to one is the one that ends Seek Answers. A pending
 	// question counts as one (its answer), and asking a question never ends it.
 	const totalOwed = brRemaining + rsRemaining + dtRemaining + aqRemaining + marRemaining;
 
 	return {
-		isPreparer, amChoiceActor, saData, preRollDone, existingChoices, choicesDone,
-		marRequired, marRemaining, pendingQuestion, askVetoedTargetID, isMar,
-		assetName, revealedAssetIDs, declaredTruths, answeredQuestions,
-		penaltyBrokenIDs, makeBrokenIDs, anyResolved,
-		brResourcesWithMarginalia, penaltyResources, marPenalty, revealableAssets,
-		questionTargets, optionAvailable, optionCap,
-		brRemaining, rsRemaining, dtRemaining, aqRemaining, subflowsDone, totalOwed,
+		isPreparer,
+		amChoiceActor,
+		saData,
+		preRollDone,
+		existingChoices,
+		choicesDone,
+		marRequired,
+		marRemaining,
+		pendingQuestion,
+		askVetoedTargetID,
+		isMar,
+		assetName,
+		revealedAssetIDs,
+		declaredTruths,
+		answeredQuestions,
+		penaltyBrokenIDs,
+		makeBrokenIDs,
+		anyResolved,
+		brResourcesWithMarginalia,
+		penaltyResources,
+		marPenalty,
+		revealableAssets,
+		questionTargets,
+		optionAvailable,
+		optionCap,
+		brRemaining,
+		rsRemaining,
+		dtRemaining,
+		aqRemaining,
+		subflowsDone,
+		totalOwed,
 	};
 }
 

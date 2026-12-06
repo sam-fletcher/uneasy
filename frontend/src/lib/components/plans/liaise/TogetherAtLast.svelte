@@ -11,7 +11,12 @@
 	import type { PlanContext } from '../types';
 	import { clStateOf, type Seats } from './shared';
 
-	let { ctx, plan, seats, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		seats,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		seats: Seats;
@@ -27,42 +32,44 @@
 	let advanceBusy = $state(false);
 	async function onAdvance(p: Plan) {
 		if (advanceBusy) return;
-		advanceBusy = true; error = '';
+		advanceBusy = true;
+		error = '';
 		try {
 			await advanceLiaise(p.id);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not advance phase.';
-		} finally { advanceBusy = false; }
+		} finally {
+			advanceBusy = false;
+		}
 	}
 </script>
 
 <div class="choices-section">
 	<p class="ft-prompt">
 		<PlayerName {players} id={plan.preparer_id} /> and
-		<PlayerName {players} id={clState.partnerID} /> — set the scene of your
-		meeting together in the chat. Where are you? What are you doing?
-		Are you sharing a meal, meeting under a bridge under the cover
-		of night, or perhaps something more intimate?
+		<PlayerName {players} id={clState.partnerID} /> — set the scene of your meeting together in the chat. Where are you? What
+		are you doing? Are you sharing a meal, meeting under a bridge under the cover of night, or perhaps something more intimate?
 	</p>
 	{#if seats.canAdvance}
 		<p class="choices-note muted">
 			{#if seats.standingIn}
-				As the Make Demands winner, moving the meeting on is yours.
-				When <PlayerName {players} id={plan.preparer_id} /> and
+				As the Make Demands winner, moving the meeting on is yours. When <PlayerName {players} id={plan.preparer_id} /> and
 				<PlayerName {players} id={clState.partnerID} /> are ready, advance the liaison.
 			{:else}
 				When you're both ready, advance the liaison.
 			{/if}
 		</p>
-		<button class="action-btn primary"
-			onclick={() => onAdvance(plan)} disabled={advanceBusy}>
+		<button class="action-btn primary" onclick={() => onAdvance(plan)} disabled={advanceBusy}>
 			{advanceBusy ? '…' : 'Advance to Secrets We Keep'}
 		</button>
 		<EndsNote text="Advancing ends the meeting scene. Secrets We Keep begins." />
 	{:else}
 		<p class="choices-note muted">
-			Once you're both ready, <PlayerName {players} id={seats.preparerSeatHolder} />{#if seats.preparerSeatHolder !== plan.preparer_id}, the Make Demands winner,{/if} will advance the liaison.
+			Once you're both ready, <PlayerName
+				{players}
+				id={seats.preparerSeatHolder}
+			/>{#if seats.preparerSeatHolder !== plan.preparer_id}, the Make Demands winner,{/if} will advance the liaison.
 		</p>
 	{/if}
 </div>

@@ -5,12 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let {
-		id,
-		title,
-		blurb,
-		children,
-	}: { id: string; title: string; blurb?: string; children: Snippet } = $props();
+	let { id, title, blurb, children }: { id: string; title: string; blurb?: string; children: Snippet } = $props();
 </script>
 
 <section {id} class="section" aria-labelledby="{id}-title">

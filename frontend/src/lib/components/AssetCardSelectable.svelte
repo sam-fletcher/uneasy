@@ -309,7 +309,7 @@
 		onMarginaliaToggle?.(marginaliaID, asset);
 	}
 
-	const liveMarginalia = $derived(asset.marginalia.filter(m => !m.is_torn));
+	const liveMarginalia = $derived(asset.marginalia.filter((m) => !m.is_torn));
 	const dead = $derived(asset.is_destroyed);
 
 	// A blank asset has no marginalia line to pick, so in pick mode it offers a
@@ -317,24 +317,21 @@
 	// id 0, disambiguated by selectedAssetID (see the prop doc).
 	const blank = $derived(isBlankAsset(asset));
 	const blankPickable = $derived(marginaliaSelectable && blank);
-	const blankPicked = $derived(
-		blankPickable && selectedMarginaliaID === 0 && selectedAssetID === asset.id,
-	);
+	const blankPicked = $derived(blankPickable && selectedMarginaliaID === 0 && selectedAssetID === asset.id);
 	// A marginalia pick on this card that someone else made (a watcher's view of
 	// the actor's break). It draws THEIRS: the card's frame in grey, its tick in
 	// grey, no line in gold.
 	const marginaliaTheirs = $derived(
-		theirs && marginaliaSelectable &&
-		(blankPicked || (selectedMarginaliaID != null && liveMarginalia.some(m => m.id === selectedMarginaliaID))),
+		theirs &&
+			marginaliaSelectable &&
+			(blankPicked || (selectedMarginaliaID != null && liveMarginalia.some((m) => m.id === selectedMarginaliaID))),
 	);
 
 	// One tear from destruction but a slot is still fillable — tint the count
 	// and caret red so the fragility reads at a glance. See isNeedlesslyAtRisk.
 	// Only on the screen player's own card: a warning about someone else's asset is
 	// one the viewer can't act on (they can't add a note to it).
-	const atRisk = $derived(
-		atRiskMark && viewerID != null && asset.owner_id === viewerID && isNeedlesslyAtRisk(asset),
-	);
+	const atRisk = $derived(atRiskMark && viewerID != null && asset.owner_id === viewerID && isNeedlesslyAtRisk(asset));
 
 	// The owner's shape. Null for a colour that isn't one of the five seat
 	// colours, in which case no mark is drawn rather than a wrong one.
@@ -387,137 +384,170 @@
 			</span>
 		</div>
 	{:else}
-	<button
-		type="button"
-		class="header"
-		onclick={toggleExpand}
-		aria-expanded={expanded}
-	>
-		{#if selectable}
-			<span
-				class="select-tap check-box"
-				class:theirs={selected && theirs}
-				role="checkbox"
-				tabindex={disabled ? -1 : 0}
-				aria-checked={selected}
-				aria-disabled={disabled}
-				onclick={(e) => { e.stopPropagation(); handleSelect(); }}
-				onkeydown={(e) => {
-					if (e.key === ' ' || e.key === 'Enter') {
-						e.preventDefault();
+		<button type="button" class="header" onclick={toggleExpand} aria-expanded={expanded}>
+			{#if selectable}
+				<span
+					class="select-tap check-box"
+					class:theirs={selected && theirs}
+					role="checkbox"
+					tabindex={disabled ? -1 : 0}
+					aria-checked={selected}
+					aria-disabled={disabled}
+					onclick={(e) => {
+						e.stopPropagation();
 						handleSelect();
-					}
-				}}
-			>
-				{#if selected}<ToneMark tone="success" />{/if}
-			</span>
-		{:else if marginaliaSelectable && actSlot}
-			<!-- Placeholder keeps the header grid columns aligned with the
+					}}
+					onkeydown={(e) => {
+						if (e.key === ' ' || e.key === 'Enter') {
+							e.preventDefault();
+							handleSelect();
+						}
+					}}
+				>
+					{#if selected}<ToneMark tone="success" />{/if}
+				</span>
+			{:else if marginaliaSelectable && actSlot}
+				<!-- Placeholder keeps the header grid columns aligned with the
 			     selectable variant; the actual checkbox lives on each
 			     marginalia line below. -->
-			<span class="select-tap-placeholder" aria-hidden="true"></span>
-		{:else if leverageMode}
-			<!-- Leverage draft toggle. Shares the left "act on this asset"
+				<span class="select-tap-placeholder" aria-hidden="true"></span>
+			{:else if leverageMode}
+				<!-- Leverage draft toggle. Shares the left "act on this asset"
 			     slot with the checkbox; the two modes never appear together.
 			     It is a chip: picked is the bright gold border, locked is the
 			     chip's own disabled look. -->
-			<span
-				class="lev-tap chip"
-				class:selected={leverageFilled}
-				role="button"
-				tabindex={leverageLocked ? -1 : 0}
-				aria-pressed={leverageFilled}
-				aria-disabled={leverageLocked}
-				aria-label="Leverage this asset for +1 die"
-				title={leverageCommitted
-					? 'Committed to this roll'
-					: leverageDisabled
-						? 'Tap Ready ✓ to add dice'
-						: leverageDrafted
-							? 'Selected — commits when you press Ready'
-							: 'Select to leverage (+1 die)'}
-				onclick={(e) => { e.stopPropagation(); handleLeverage(); }}
-				onkeydown={(e) => {
-					if (e.key === ' ' || e.key === 'Enter') {
-						e.preventDefault();
+				<span
+					class="lev-tap chip"
+					class:selected={leverageFilled}
+					role="button"
+					tabindex={leverageLocked ? -1 : 0}
+					aria-pressed={leverageFilled}
+					aria-disabled={leverageLocked}
+					aria-label="Leverage this asset for +1 die"
+					title={leverageCommitted
+						? 'Committed to this roll'
+						: leverageDisabled
+							? 'Tap Ready ✓ to add dice'
+							: leverageDrafted
+								? 'Selected — commits when you press Ready'
+								: 'Select to leverage (+1 die)'}
+					onclick={(e) => {
 						e.stopPropagation();
 						handleLeverage();
-					}
-				}}
-			>+<DieMark size={18} /></span>
-		{/if}
-
-		<span class="name-block">
-			<span class="name">
-				{@render leadMarks()}
-				<span class="name-text">{asset.name}</span>
-			</span>
-			{#if ownerLabel || ownerNote || dead}
-				<span class="sub">
-					{#if ownerNote}
-						<span class="owner-label">{@render ownerNote()}</span>
-					{:else if ownerLabel}
-						<span class="owner-label">{ownerLabel}</span>
-					{/if}
-					{#if dead}
-						<!-- No mark for it, so it stays a word. -->
-						<span class="status-word danger">Destroyed</span>
-					{/if}
+					}}
+					onkeydown={(e) => {
+						if (e.key === ' ' || e.key === 'Enter') {
+							e.preventDefault();
+							e.stopPropagation();
+							handleLeverage();
+						}
+					}}
+				>
+					+<DieMark size={18} />
 				</span>
 			{/if}
-		</span>
 
-		<!-- Status marks in one right-aligned cluster: the filled star, the
+			<span class="name-block">
+				<span class="name">
+					{@render leadMarks()}
+					<span class="name-text">{asset.name}</span>
+				</span>
+				{#if ownerLabel || ownerNote || dead}
+					<span class="sub">
+						{#if ownerNote}
+							<span class="owner-label">{@render ownerNote()}</span>
+						{:else if ownerLabel}
+							<span class="owner-label">{ownerLabel}</span>
+						{/if}
+						{#if dead}
+							<!-- No mark for it, so it stays a word. -->
+							<span class="status-word danger">Destroyed</span>
+						{/if}
+					</span>
+				{/if}
+			</span>
+
+			<!-- Status marks in one right-aligned cluster: the filled star, the
 		     orange die, the eyes, the note mark with its count, the caret. -->
-		<span class="meta">
-			{#if asset.is_main_character}
-				<span class="main-badge" title="Main character"><StarMark size={14} label="Main character" /></span>
-			{/if}
-			{#if asset.is_leveraged && !dead && !leverageMode}
-				<!-- Leveraged: the die alone, orange. A word would say it twice and
+			<span class="meta">
+				{#if asset.is_main_character}
+					<span class="main-badge" title="Main character"><StarMark size={14} label="Main character" /></span>
+				{/if}
+				{#if asset.is_leveraged && !dead && !leverageMode}
+					<!-- Leveraged: the die alone, orange. A word would say it twice and
 				     cost a row; the label says it for a screen reader. In leverage
 				     mode (the dice roll) the locked chip in the left slot already says
 				     it, so the die is dropped there rather than said twice. -->
-				<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed">
-					<DieMark size={16} />
-				</span>
-			{/if}
-			{#if showSecrets && knownSecrets > 0}
-				<!-- Open eye: secrets whose content you can read. -->
-				<span class="sec-badge known" title={`${knownSecrets} secret${knownSecrets === 1 ? '' : 's'} you can read`} aria-label={`${knownSecrets} secrets you can read`}>
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-						<circle cx="12" cy="12" r="3" />
-					</svg><span class="sec-num">{knownSecrets}</span>
-					{#if newMarks?.secrets}<NewDot corner small label="a secret newly yours to read" />{/if}
-				</span>
-			{/if}
-			{#if showSecrets && hiddenSecrets > 0}
-				<!-- Struck eye: secrets that exist but are hidden from you. -->
-				<span class="sec-badge hidden" title={`${hiddenSecrets} secret${hiddenSecrets === 1 ? '' : 's'} hidden from you`} aria-label={`${hiddenSecrets} secrets hidden from you`}>
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-						<circle cx="12" cy="12" r="3" />
-						<line x1="3" y1="21" x2="21" y2="3" />
-					</svg><span class="sec-num">{hiddenSecrets}</span>
-				</span>
-			{/if}
-			<!-- The note mark and the count of INTACT notes: torn ones show in the
+					<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed">
+						<DieMark size={16} />
+					</span>
+				{/if}
+				{#if showSecrets && knownSecrets > 0}
+					<!-- Open eye: secrets whose content you can read. -->
+					<span
+						class="sec-badge known"
+						title={`${knownSecrets} secret${knownSecrets === 1 ? '' : 's'} you can read`}
+						aria-label={`${knownSecrets} secrets you can read`}
+					>
+						<svg
+							viewBox="0 0 24 24"
+							width="15"
+							height="15"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+							<circle cx="12" cy="12" r="3" />
+						</svg><span class="sec-num">{knownSecrets}</span>
+						{#if newMarks?.secrets}<NewDot corner small label="a secret newly yours to read" />{/if}
+					</span>
+				{/if}
+				{#if showSecrets && hiddenSecrets > 0}
+					<!-- Struck eye: secrets that exist but are hidden from you. -->
+					<span
+						class="sec-badge hidden"
+						title={`${hiddenSecrets} secret${hiddenSecrets === 1 ? '' : 's'} hidden from you`}
+						aria-label={`${hiddenSecrets} secrets hidden from you`}
+					>
+						<svg
+							viewBox="0 0 24 24"
+							width="15"
+							height="15"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+							<circle cx="12" cy="12" r="3" />
+							<line x1="3" y1="21" x2="21" y2="3" />
+						</svg><span class="sec-num">{hiddenSecrets}</span>
+					</span>
+				{/if}
+				<!-- The note mark and the count of INTACT notes: torn ones show in the
 			     open list. -->
-			<span
-				class="count"
-				class:at-risk={atRisk}
-				title={atRisk ? 'Too few notes — one break could destroy this asset' : `${liveMarginalia.length} intact ${liveMarginalia.length === 1 ? 'note' : 'notes'}`}
-			>
-				<span class="note-mark"><LogMark family="marginalia" /></span>{liveMarginalia.length}
-				{#if newMarks?.notes}<NewDot corner small label="a note added or torn" />{/if}
+				<span
+					class="count"
+					class:at-risk={atRisk}
+					title={atRisk
+						? 'Too few notes — one break could destroy this asset'
+						: `${liveMarginalia.length} intact ${liveMarginalia.length === 1 ? 'note' : 'notes'}`}
+				>
+					<span class="note-mark"><LogMark family="marginalia" /></span>{liveMarginalia.length}
+					{#if newMarks?.notes}<NewDot corner small label="a note added or torn" />{/if}
+				</span>
+				{#if !marginaliaSelectable}
+					<!-- A caret: tapping the header expands the card in place. -->
+					<span class="caret-slot" class:at-risk={atRisk}><RowMark kind="caret" open={expanded} /></span>
+				{/if}
 			</span>
-			{#if !marginaliaSelectable}
-				<!-- A caret: tapping the header expands the card in place. -->
-				<span class="caret-slot" class:at-risk={atRisk}><RowMark kind="caret" open={expanded} /></span>
-			{/if}
-		</span>
-	</button>
+		</button>
 	{/if}
 
 	{#if expanded}
@@ -536,7 +566,10 @@
 							tabindex={disabled ? -1 : 0}
 							aria-checked={blankPicked}
 							aria-disabled={disabled}
-							onclick={(e) => { e.stopPropagation(); handleMarginaliaSelect(0); }}
+							onclick={(e) => {
+								e.stopPropagation();
+								handleMarginaliaSelect(0);
+							}}
 							onkeydown={(e) => {
 								if (e.key === ' ' || e.key === 'Enter') {
 									e.preventDefault();
@@ -582,7 +615,10 @@
 										tabindex={disabled ? -1 : 0}
 										aria-checked={isPicked}
 										aria-disabled={disabled}
-										onclick={(e) => { e.stopPropagation(); handleMarginaliaSelect(m.id); }}
+										onclick={(e) => {
+											e.stopPropagation();
+											handleMarginaliaSelect(m.id);
+										}}
 										onkeydown={(e) => {
 											if (e.key === ' ' || e.key === 'Enter') {
 												e.preventDefault();
@@ -596,7 +632,12 @@
 								{#if onEditNote && !m.is_torn}
 									<!-- Your own note: the whole line is the button, and it
 									     has no edit mark (a filled note never had one). -->
-									<button type="button" class="card-line-btn" onclick={() => onEditNote(m)} aria-label={`Edit marginalia ${m.position}`}>
+									<button
+										type="button"
+										class="card-line-btn"
+										onclick={() => onEditNote(m)}
+										aria-label={`Edit marginalia ${m.position}`}
+									>
 										<span class="m-text">{m.text}</span>
 										{#if m.title}
 											{@const crown = succession?.crown(m.id)}
@@ -642,17 +683,23 @@
 	/* A card that can't be picked (a peer already claimed, say) drops to the
 	   neutral hairline and faint text. It is not faded with opacity, which would
 	   take the words under the contrast floor. */
-	.card.disabled { border-color: var(--color-border); }
+	.card.disabled {
+		border-color: var(--color-border);
+	}
 	.card.disabled .name,
 	.card.disabled .owner-label,
 	.card.disabled .count,
-	.card.disabled .meta { color: var(--color-text-faint); }
+	.card.disabled .meta {
+		color: var(--color-text-faint);
+	}
 
 	/* A destroyed asset (the retinue's tombstone): faint words, "Destroyed" in
 	   red under the name. The border stays the piece's: it is still a card. */
 	.card.destroyed .name,
 	.card.destroyed .count,
-	.card.destroyed .m-text { color: var(--color-text-faint); }
+	.card.destroyed .m-text {
+		color: var(--color-text-faint);
+	}
 
 	/* SELECTED: the 2px bright gold border with no fill. The second pixel is an
 	   inset shadow so selecting never moves the card or its neighbours. It stays
@@ -696,7 +743,10 @@
 		outline-offset: -2px;
 	}
 	/* Renaming: a row, not a button. */
-	.header.editing { display: block; cursor: default; }
+	.header.editing {
+		display: block;
+		cursor: default;
+	}
 
 	/* select/marginalia/leverage modes all add one left "act" slot, giving 3
 	   children — the base .header layout above already fits that. Plain
@@ -705,8 +755,12 @@
 
 	/* Header click is a no-op in marginalia-pick mode (the card stays open)
 	   so don't suggest a pointer affordance there. */
-	.card.marginalia-selectable .header { cursor: default; }
-	.card:not(.selectable):not(.has-leverage) .header:not(.editing):not(:has(.select-tap-placeholder)) { grid-template-columns: 1fr auto; }
+	.card.marginalia-selectable .header {
+		cursor: default;
+	}
+	.card:not(.selectable):not(.has-leverage) .header:not(.editing):not(:has(.select-tap-placeholder)) {
+		grid-template-columns: 1fr auto;
+	}
 
 	.select-tap-placeholder {
 		width: 24px;
@@ -742,8 +796,14 @@
 	/* Invisible tap target around the header checkbox: extends the 24px box
 	   out to ~44px. Scoped to .header: the per-line marginalia checkboxes
 	   (.m-tap) stretch over their whole 44px row instead (see above). */
-	.header .select-tap { position: relative; }
-	.header .select-tap::after { content: ''; position: absolute; inset: -10px; }
+	.header .select-tap {
+		position: relative;
+	}
+	.header .select-tap::after {
+		content: '';
+		position: absolute;
+		inset: -10px;
+	}
 
 	.name-block {
 		display: flex;
@@ -769,15 +829,21 @@
 		flex: none;
 		height: 1.3em;
 	}
-	.type-glyph { color: var(--color-text-secondary); }
+	.type-glyph {
+		color: var(--color-text-secondary);
+	}
 
 	/* The blue "new" dot on a mark (newMarks): a small corner dot ringed in the
 	   card's own surface, so it reads as pinned to the mark. The marks it can sit
 	   on hold it in place. */
-	.card { --corner-ring: var(--color-surface); }
+	.card {
+		--corner-ring: var(--color-surface);
+	}
 	.type-glyph,
 	.sec-badge.known,
-	.count { position: relative; }
+	.count {
+		position: relative;
+	}
 
 	/* A new line's dot (lineNew): pushed to the line's right end, on its first
 	   line. The box is one line of the words tall, and the dot sits in its middle. */
@@ -830,10 +896,19 @@
 		gap: 0;
 		flex-shrink: 0;
 	}
-	.sec-badge svg { vertical-align: -0.18em; }
-	.sec-badge.known { color: var(--color-text-secondary); }
-	.sec-badge.hidden { color: var(--color-text-secondary); }
-	.sec-num { font-size: var(--text-label); font-weight: 600; }
+	.sec-badge svg {
+		vertical-align: -0.18em;
+	}
+	.sec-badge.known {
+		color: var(--color-text-secondary);
+	}
+	.sec-badge.hidden {
+		color: var(--color-text-secondary);
+	}
+	.sec-num {
+		font-size: var(--text-label);
+		font-weight: 600;
+	}
 
 	.meta {
 		display: flex;
@@ -853,17 +928,31 @@
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text);
 	}
-	.note-mark { display: inline-flex; width: 16px; height: 16px; }
-	.note-mark :global(svg) { width: 100%; height: 100%; }
+	.note-mark {
+		display: inline-flex;
+		width: 16px;
+		height: 16px;
+	}
+	.note-mark :global(svg) {
+		width: 100%;
+		height: 100%;
+	}
 
-	.caret-slot { display: inline-flex; }
+	.caret-slot {
+		display: inline-flex;
+	}
 
 	/* Needlessly-at-risk: red count, mark and caret. Red is "something could be
 	   lost"; the title on .count carries the meaning for non-colour users, and the
 	   retinue says it in words. RowMark sets its own colour, so the override
 	   reaches in with :global. */
-	.count.at-risk { color: var(--color-danger); font-weight: 600; } /* copy-keeps: status */
-	.caret-slot.at-risk :global(.row-mark) { color: var(--color-danger); } /* copy-keeps: glyph */
+	.count.at-risk {
+		color: var(--color-danger);
+		font-weight: 600;
+	} /* copy-keeps: status */
+	.caret-slot.at-risk :global(.row-mark) {
+		color: var(--color-danger);
+	} /* copy-keeps: glyph */
 
 	/* Narrow columns (small phones; any record-phase column): claw back a few
 	   px from the meta cluster's gaps so more of the name survives before it
@@ -871,7 +960,9 @@
 	   requirement. Container query, not viewport (docs/STYLE_GUIDE.md
 	   "Layout widths"). */
 	@container column (max-width: 400px) {
-		.meta { gap: var(--space-1); }
+		.meta {
+			gap: var(--space-1);
+		}
 	}
 
 	/* Leverage draft toggle: the house chip, drawn 36px tall inside a 44px
@@ -886,17 +977,28 @@
 		line-height: 1;
 	}
 	/* Invisible tap target: extends the 36px chip out to ~44px on all sides. */
-	.lev-tap::after { content: ''; position: absolute; inset: -4px; }
+	.lev-tap::after {
+		content: '';
+		position: absolute;
+		inset: -4px;
+	}
 
 	.body {
 		padding: var(--space-1) var(--space-3) var(--space-3);
 		border-top: 1px solid var(--color-border);
 	}
-	.body > .sub-heading { padding-top: var(--space-2); }
-	.body > .sub-heading:not(:first-child) { margin-top: var(--space-2); }
+	.body > .sub-heading {
+		padding-top: var(--space-2);
+	}
+	.body > .sub-heading:not(:first-child) {
+		margin-top: var(--space-2);
+	}
 
 	/* A torn note: faint words with a line through them. The red is the tear mark. */
-	.card-line.torn { color: var(--color-text-faint); text-decoration: line-through; }
+	.card-line.torn {
+		color: var(--color-text-faint);
+		text-decoration: line-through;
+	}
 
 	/* Text + trailing crown on one centred line. align-items:center keeps the
 	   glyph on the text's vertical middle even when the words wrap. */
@@ -919,7 +1021,9 @@
 	/* Blank-asset pick row: picking it destroys the asset, so the line reads in
 	   the danger colour rather than as ordinary marginalia text. Upright: italic
 	   means an asset and nothing else. */
-	.m-text.destroys { color: var(--color-danger); } /* copy-keeps: status */
+	.m-text.destroys {
+		color: var(--color-danger);
+	} /* copy-keeps: status */
 
 	/* Named -note, not .empty: a bare state-class name collides with the
 	   marginalia tile's .empty slot (see RetinueView's .empty-note). */

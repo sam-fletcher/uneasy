@@ -214,19 +214,30 @@ describe('tableLayout', () => {
 		const matchMedia = (query: string) => {
 			const min = Number(query.match(/min-width:\s*(\d+)px/)?.[1] ?? 0);
 			return {
-				get matches() { return width >= min; },
+				get matches() {
+					return width >= min;
+				},
 				addEventListener: (_: string, fn: () => void) => listeners.add(fn),
 				removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
 			};
 		};
 		vi.stubGlobal('window', { matchMedia });
 		return {
-			resize(next: number) { width = next; listeners.forEach((fn) => fn()); },
+			resize(next: number) {
+				width = next;
+				listeners.forEach((fn) => fn());
+			},
 		};
 	}
 
 	it('reads one, two or three columns from the breakpoints', async () => {
-		for (const [width, mode] of [[375, 'phone'], [743, 'phone'], [744, 'two'], [1111, 'two'], [1112, 'three']] as const) {
+		for (const [width, mode] of [
+			[375, 'phone'],
+			[743, 'phone'],
+			[744, 'two'],
+			[1111, 'two'],
+			[1112, 'three'],
+		] as const) {
 			vi.resetModules();
 			stubWindow(width);
 			const { tableLayout } = await import('#lib/tableLayout.svelte.js');

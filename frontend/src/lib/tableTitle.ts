@@ -106,9 +106,7 @@ export function tableTitle(t: TableTitleInput): string {
 			return t.plan_type ? [row, PLAN_SHORT[t.plan_type] ?? t.plan_type].join(SEPARATOR) : row;
 		}
 		case 'shake_up':
-			return t.shake_up_category
-				? ['Shake-Up', trackName(t.shake_up_category)].join(SEPARATOR)
-				: 'Shake-Up';
+			return t.shake_up_category ? ['Shake-Up', trackName(t.shake_up_category)].join(SEPARATOR) : 'Shake-Up';
 		case 'ended':
 			return 'Game over';
 	}

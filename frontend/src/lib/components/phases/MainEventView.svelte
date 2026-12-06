@@ -14,7 +14,12 @@
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { WAR_EVENTS } from '#lib/ws.js';
 	import {
-		activeWarPlans, dedupeWars, nameWarInTakeover, peaceVoteLabel, warGateActive, warGatePlans,
+		activeWarPlans,
+		dedupeWars,
+		nameWarInTakeover,
+		peaceVoteLabel,
+		warGateActive,
+		warGatePlans,
 	} from '#lib/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
@@ -28,11 +33,27 @@
 	import { copyContext } from '#lib/plans/copyContext.js';
 	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '#lib/components/plans/shared.js';
 	import { playerSlot } from '#lib/slotText.js';
-	import {
-		refreshAssets,
-		listWars,
+	import { refreshAssets, listWars } from '#lib/api/index.js';
+	import type {
+		Game,
+		Player,
+		Asset,
+		Ranking,
+		RecordRow,
+		DiceRoll,
+		DiceRollDie,
+		VoteView,
+		RollParticipant,
+		BankedDie,
+		Plan,
+		PlanToken,
+		Scene,
+		ScenePeerView,
+		SceneSetupDraft,
+		PreparePlanDraft,
+		WarStateResponse,
+		RowState,
 	} from '#lib/api/index.js';
-	import type { Game, Player, Asset, Ranking, RecordRow, DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie, Plan, PlanToken, Scene, ScenePeerView, SceneSetupDraft, PreparePlanDraft, WarStateResponse, RowState } from '#lib/api/index.js';
 	import DiceRollPanel from '#lib/components/DiceRollPanel.svelte';
 	import PlanPanel from '#lib/components/PlanPanel.svelte';
 	import SceneSetupForm from '#lib/components/SceneSetupForm.svelte';
@@ -136,9 +157,13 @@
 		try {
 			const data = await listWars(game.id);
 			wars = dedupeWars(data.wars);
-		} catch { wars = []; }
+		} catch {
+			wars = [];
+		}
 	}
-	function onWarEvent() { void refreshWars(); /* catches its own errors */ }
+	function onWarEvent() {
+		void refreshWars(); /* catches its own errors */
+	}
 	useWindowEvents(WAR_EVENTS, onWarEvent);
 	// Refresh when the row changes — outstanding-cost computation is per-row.
 	// This effect also covers the initial mount, so there is no onMount fetch
@@ -179,12 +204,13 @@
 		const peace = peaceVoteLabel(rowState, wars);
 		return peace ? { ...state, stepLabel: peace } : state;
 	});
-	$effect(() => { waitingOn = waitingOnState; });
+	$effect(() => {
+		waitingOn = waitingOnState;
+	});
 
 	// The open step's heading: the current ask, in words. Drawn by whichever
 	// surface holds the open step (see the template); null when nothing is asked.
 	const heading = $derived(stepHeading(waitingOnState, currentPlayerID, players));
-
 
 	// Local error string for non-chat actions (refresh, pass focus).
 	// Chat errors live inside ChatPanel now.
@@ -192,16 +218,12 @@
 
 	// ── Focus-player action bar ───────────────────────────────────────────────
 
-	const isFocusPlayer = $derived(
-		currentPlayerID != null && game.focus_player_id === currentPlayerID
-	);
+	const isFocusPlayer = $derived(currentPlayerID != null && game.focus_player_id === currentPlayerID);
 
 	// Scene setup, as a copy: the viewer isn't among the waitees the heading's who-line
 	// names (stepHeading.watching), so they see the focus player's form grey (app.css,
 	// [data-watching]) and inert (copyGuard). Only while setting a scene: other states' headings stay as they are.
-	const sceneCopy = $derived(
-		rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer),
-	);
+	const sceneCopy = $derived(rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer));
 	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
 	// alone sets the scene, on their own screen and on every copy of it. The form decides what the
 	// real viewer alone may do (read the draft, emit one, submit) from `readOnly`.
@@ -216,7 +238,9 @@
 	// selected. Keyed on focus_player_id (not currentPlayerID) so the
 	// derived `maxRefresh` count is meaningful for every observer — the
 	// picker itself is still gated behind `isFocusPlayer` below.
-	let refreshable = $derived(assets.filter(a => a.owner_id === game.focus_player_id && a.is_leveraged && !a.is_destroyed));
+	let refreshable = $derived(
+		assets.filter((a) => a.owner_id === game.focus_player_id && a.is_leveraged && !a.is_destroyed),
+	);
 	let selectedRefreshIDs = $state<number[]>([]);
 	// Refresh cap: smaller of the current row number (per rules) and how many
 	// leveraged assets the focus player actually has.
@@ -276,7 +300,7 @@
 	// every player; inputs are gated per-panel by participant identity.
 	const delayRevealPlan = $derived(
 		rowState?.kind === 'await_delay_reveal' && rowState.plan_id != null
-			? plans.find(p => p.id === rowState.plan_id) ?? null
+			? (plans.find((p) => p.id === rowState.plan_id) ?? null)
 			: null,
 	);
 	const delayRevealActive = $derived(delayRevealPlan != null);
@@ -291,7 +315,7 @@
 	const warGate = $derived(warGateActive(rowState));
 	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
-	const takeoverPlanIDs = $derived(warGateWarPlans.map(p => p.id));
+	const takeoverPlanIDs = $derived(warGateWarPlans.map((p) => p.id));
 
 	// A war's cost of battle or claim, and a delay reveal, are the page's own takeovers outside any
 	// plan's card: the same copy, drawn as the same first waiting player (`takeoverCtx`, below).
@@ -323,26 +347,38 @@
 		claim: () => {
 			// untrack: this runs inside the claimer's effect, and writing the count
 			// there must not make the effect depend on it.
-			untrack(() => { headingClaims = ++claimCount; });
-			return () => untrack(() => { headingClaims = --claimCount; });
+			untrack(() => {
+				headingClaims = ++claimCount;
+			});
+			return () =>
+				untrack(() => {
+					headingClaims = --claimCount;
+				});
 		},
 	});
 	const headingHere = $derived(
-		endgameVoteActive
-		|| mcChoiceActive
-		|| warGateTakeover
-		|| delayRevealActive
-		|| (activeScene != null && activeScene.kind === 'turn')
-		|| (rowState?.kind === 'scene_setting' && game.focus_player_id != null),
+		endgameVoteActive ||
+			mcChoiceActive ||
+			warGateTakeover ||
+			delayRevealActive ||
+			(activeScene != null && activeScene.kind === 'turn') ||
+			(rowState?.kind === 'scene_setting' && game.focus_player_id != null),
 	);
 	const planHeading = $derived(headingHere ? null : heading);
 
 	// The roll, as a copy for a participant who is readied with no dice left: whose screen, and why,
 	// is lib/rollFooter.ts's `rollCopyOf`. (DECISIONS, Screen anatomy, "Done, but you can still change it".)
-	const rollCopyOfID = $derived(rollCopyOf({
-		roll: activeRoll, rowKind: rowState?.kind, heading: planHeading,
-		participants: activeRollParticipants, viewerID: currentPlayerID, assets, bankedDice,
-	}));
+	const rollCopyOfID = $derived(
+		rollCopyOf({
+			roll: activeRoll,
+			rowKind: rowState?.kind,
+			heading: planHeading,
+			participants: activeRollParticipants,
+			viewerID: currentPlayerID,
+			assets,
+			bankedDice,
+		}),
+	);
 	const rollCopy = $derived(rollCopyOfID != null);
 
 	// The roll is one of the plan's steps, so while a plan is on screen its card
@@ -358,7 +394,7 @@
 	const actorLeverageBlocked = $derived.by(() => {
 		const planID = activeRoll?.plan_id;
 		if (planID == null) return false;
-		const targetPlan = plans.find(p => p.id === planID);
+		const targetPlan = plans.find((p) => p.id === planID);
 		if (!targetPlan) return false;
 		const demand = activeDemandAgainst(targetPlan, plans);
 		if (!demand) return false;
@@ -374,14 +410,15 @@
 	const heldDecisionsFor = (playerID: number | null): string[] => {
 		const planID = activeRoll?.plan_id;
 		if (planID == null || activeRoll?.outcome != null) return [];
-		const targetPlan = plans.find(p => p.id === planID);
+		const targetPlan = plans.find((p) => p.id === planID);
 		if (!targetPlan) return [];
 		// Slot text: the roll panel draws the name in the player's colour (lib/slotText.ts).
 		const preparer = playerSlot(targetPlan.preparer_id);
-		return heldRollDecisions(targetPlan, plans, playerID).map(option =>
+		return heldRollDecisions(targetPlan, plans, playerID).map((option) =>
 			option === 'control_leverage'
 				? `how many of ${preparer}’s assets go onto the roll`
-				: 'keep or change who the plan is aimed at');
+				: 'keep or change who the plan is aimed at',
+		);
 	};
 	const heldDecisions = $derived(heldDecisionsFor(rollCopyOfID ?? currentPlayerID));
 
@@ -391,9 +428,7 @@
 	 * don't drive the plan resolution flow.
 	 */
 	const rollOutcome = $derived(
-		(activeRoll?.plan_id != null && activeRoll.outcome != null)
-			? (activeRoll.outcome as 'make' | 'mar')
-			: null
+		activeRoll?.plan_id != null && activeRoll.outcome != null ? (activeRoll.outcome as 'make' | 'mar') : null,
 	);
 
 	/** Called by PlanPanel when it creates a plan-linked dice roll. */
@@ -425,13 +460,16 @@
 	// already shows its sides and the way in.
 	const warPlans = $derived(activeWarPlans(plans, wars));
 	// The wars a band already names, so the takeover only names the rest.
-	const bandPlanIDs = $derived(new Set(warPlans.map(p => p.id)));
+	const bandPlanIDs = $derived(new Set(warPlans.map((p) => p.id)));
 
 	const warCtx = $derived<PlanContext>({
 		gameID: game.id,
 		currentRow: game.current_row,
 		endingMode: game.ending_mode,
-		plans, assets, players, rankings,
+		plans,
+		assets,
+		players,
+		rankings,
 		currentPlayerID,
 		focusPlayerID: game.focus_player_id,
 		isFocusPlayer,
@@ -517,12 +555,7 @@
 				identity; non-participants watch.
 			-->
 			{#if endgameVoteActive}
-				<EndgameVotePanel
-					gameID={game.id}
-					{players}
-					{currentPlayerID}
-					facilitatorID={game.facilitator_id}
-				/>
+				<EndgameVotePanel gameID={game.id} {players} {currentPlayerID} facilitatorID={game.facilitator_id} />
 			{:else if mcChoiceActive}
 				<div data-watching={mcCopy} use:copyGuard={mcCopy}>
 					<MainCharacterChoicePanel
@@ -542,35 +575,40 @@
 					whole play area, not a card under one.
 				-->
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-				<!-- Keyed on whose copy it is, so when the first payer pays and the copy moves to the next, the
+					<!-- Keyed on whose copy it is, so when the first payer pays and the copy moves to the next, the
 				     step is drawn fresh (as ResolvingCard does). -->
-				{#key takeoverCopyOf}
-				{#each warGateWarPlans as p (p.id)}
-					<div class="war-area">
-						<!-- One band above one panel already names the war. Name it here
+					{#key takeoverCopyOf}
+						{#each warGateWarPlans as p (p.id)}
+							<div class="war-area">
+								<!-- One band above one panel already names the war. Name it here
 						     when two owe at once, or when its band is gone (a war that
 						     has just ended and left a surrender claim). -->
-						{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
-							<WarName plan={p} {players} />
-						{/if}
-						<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
-					</div>
-				{/each}
-				{/key}
+								{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
+									<WarName plan={p} {players} />
+								{/if}
+								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
+							</div>
+						{/each}
+					{/key}
 				</div>
 			{:else if delayRevealActive && delayRevealPlan}
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-				{#key takeoverCopyOf}
-				{#if delayRevealPlan.plan_type === 'make_war'}
-					<div class="war-area">
-						<!-- No band yet: the war has no row until this vote closes. -->
-						<WarName plan={delayRevealPlan} {players} />
-						<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
-					</div>
-				{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
-					<LazyPlanPanel planType="clandestinely_liaise" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
-				{/if}
-				{/key}
+					{#key takeoverCopyOf}
+						{#if delayRevealPlan.plan_type === 'make_war'}
+							<div class="war-area">
+								<!-- No band yet: the war has no row until this vote closes. -->
+								<WarName plan={delayRevealPlan} {players} />
+								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
+							</div>
+						{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
+							<LazyPlanPanel
+								planType="clandestinely_liaise"
+								ctx={takeoverCtx}
+								plan={delayRevealPlan}
+								mode="delayReveal"
+							/>
+						{/if}
+					{/key}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
 				<SceneDetailsPanel
@@ -606,39 +644,39 @@
 				2. The focus player is in their post-scene action step (prep enabled).
 			-->
 			{#if !mcChoiceActive && !endgameVoteActive}
-			<PlanPanel
-				gameID={game.id}
-				currentRow={game.current_row}
-				endingMode={game.ending_mode}
-				{plans}
-				{planTokens}
-				{assets}
-				{players}
-				{rankings}
-				{currentPlayerID}
-				{isFocusPlayer}
-				focusPlayerID={game.focus_player_id}
-				prepEnabled={rowState?.kind === 'post_scene_action'}
-				suppressPrep={delayRevealActive}
-				{rollActive}
-				{rollOutcome}
-				{activeRoll}
-				onRollCreated={onPlanRollCreated}
-				{onPlansChanged}
-				{onPlanPrepared}
-				{preparePlanDraft}
-				heading={planHeading}
-				roll={activeRoll ? rollStep : null}
-				{rollOpen}
-				bind:rollClaimed
-				refresh={{
-					count: refreshButtonCount,
-					max: maxRefresh,
-					busy: actionBusy,
-					onRefresh: onRefreshAssets,
-					picker: refreshPicker,
-				}}
-			/>
+				<PlanPanel
+					gameID={game.id}
+					currentRow={game.current_row}
+					endingMode={game.ending_mode}
+					{plans}
+					{planTokens}
+					{assets}
+					{players}
+					{rankings}
+					{currentPlayerID}
+					{isFocusPlayer}
+					focusPlayerID={game.focus_player_id}
+					prepEnabled={rowState?.kind === 'post_scene_action'}
+					suppressPrep={delayRevealActive}
+					{rollActive}
+					{rollOutcome}
+					{activeRoll}
+					onRollCreated={onPlanRollCreated}
+					{onPlansChanged}
+					{onPlanPrepared}
+					{preparePlanDraft}
+					heading={planHeading}
+					roll={activeRoll ? rollStep : null}
+					{rollOpen}
+					bind:rollClaimed
+					refresh={{
+						count: refreshButtonCount,
+						max: maxRefresh,
+						busy: actionBusy,
+						onRefresh: onRefreshAssets,
+						picker: refreshPicker,
+					}}
+				/>
 			{/if}
 
 			<!-- ── Dice roll step ───────────────────────────────────────────────
@@ -647,9 +685,7 @@
 			{#if activeRoll && !rollClaimed}
 				{@render rollStep()}
 			{/if}
-
 		</div>
-
 	</div>
 </div>
 
@@ -664,7 +700,7 @@
 			multi
 			max={maxRefresh}
 			selectedMulti={selectedRefreshIDs}
-			onSelectMulti={(ids) => selectedRefreshIDs = ids}
+			onSelectMulti={(ids) => (selectedRefreshIDs = ids)}
 		/>
 	{/if}
 {/snippet}

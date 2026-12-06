@@ -89,8 +89,7 @@ const lawsChip = (page: Page) => chips(page).getByRole('button', { name: /Laws/ 
 const rumorsChip = (page: Page) => chips(page).getByRole('button', { name: /Rumors/ });
 const recordTab = (page: Page) =>
 	page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: /Public Record/ });
-const chatTab = (page: Page) =>
-	page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
+const chatTab = (page: Page) => page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
 
 /** A seeded main-event table: alice and bob, with one law and one rumor that
  *  neither has seen. */
@@ -105,7 +104,9 @@ async function seed(browser: Browser) {
 	return { phone: first, gameID };
 }
 
-test('Laws and Rumors: reading them on the laptop clears their dots on the phone when you pick it up', async ({ browser }) => {
+test('Laws and Rumors: reading them on the laptop clears their dots on the phone when you pick it up', async ({
+	browser,
+}) => {
 	const { phone, gameID } = await seed(browser);
 	await openPhone(phone.page, gameID);
 
@@ -124,7 +125,10 @@ test('Laws and Rumors: reading them on the laptop clears their dots on the phone
 	// The server has it. (Asked through the list endpoint, which is not what the
 	// phone will use.)
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev,
+		)
 		.toBeGreaterThan(0);
 
 	// Nothing tells the phone: it is not told, it has to look.
@@ -142,7 +146,11 @@ test('Laws and Rumors: reading them on the laptop clears their dots on the phone
 	await openRecordTab(laptop.page, 'Rumors');
 	await expect(laptop.page.locator('.laws-rumors .lr-item').first()).toBeVisible();
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/rumors`)).json()) as { seen_rev: number }).seen_rev)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/rumors`)).json()) as { seen_rev: number })
+					.seen_rev,
+		)
 		.toBeGreaterThan(0);
 	await phone.page.waitForTimeout(BETWEEN_RETURNS_MS);
 	await comeBack(phone.page);
@@ -163,7 +171,10 @@ test('Laws: a second window that was already visible catches up when it gains fo
 	await openRecordTab(wide.page, 'Laws');
 	await expect(wide.page.locator('.laws-rumors .lr-item').first()).toBeVisible();
 	await expect
-		.poll(async () => ((await (await wide.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev)
+		.poll(
+			async () =>
+				((await (await wide.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev,
+		)
 		.toBeGreaterThan(0);
 
 	await focusWindow(phone.page);
@@ -184,7 +195,10 @@ test("someone else's reading never clears my dot", async ({ browser }) => {
 	await expect(bob.page.locator('.laws-rumors .lr-item').first()).toBeVisible();
 	await expect(lawsChip(bob.page).getByRole('img')).toHaveCount(0);
 	await expect
-		.poll(async () => ((await (await bob.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev)
+		.poll(
+			async () =>
+				((await (await bob.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev,
+		)
 		.toBeGreaterThan(0);
 
 	const asked = phone.page.waitForResponse((r) => r.url().endsWith(`/api/tables/${gameID}/seen`) && r.ok());
@@ -194,7 +208,9 @@ test("someone else's reading never clears my dot", async ({ browser }) => {
 	await expect(lawsChip(phone.page).getByRole('img', { name: 'new laws' })).toBeVisible();
 });
 
-test('Chat: reading on the laptop clears the dot on the Chat tab on the phone when you pick it up', async ({ browser }) => {
+test('Chat: reading on the laptop clears the dot on the Chat tab on the phone when you pick it up', async ({
+	browser,
+}) => {
 	const { phone, gameID } = await seed(browser);
 	const bob = await device(browser, 'bob', PHONE);
 
@@ -210,9 +226,15 @@ test('Chat: reading on the laptop clears the dot on the Chat tab on the phone wh
 	await open(laptop.page, gameID);
 	const column = laptop.page.getByRole('complementary', { name: 'Chat' });
 	await expect(column.getByText('are you there?')).toBeVisible();
-	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 10_000 });
+	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toHaveCount(0, {
+		timeout: 10_000,
+	});
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number })
+					.last_read_post_id,
+		)
 		.toBeGreaterThan(0);
 
 	// Nothing tells the phone.
@@ -231,7 +253,9 @@ test('Chat: reading on the laptop clears the dot on the Chat tab on the phone wh
 	await expect(chat.getByRole('separator', { name: /new message/ })).toHaveCount(0);
 });
 
-test('a message that arrives after the laptop read still lights the phone: only what was read goes', async ({ browser }) => {
+test('a message that arrives after the laptop read still lights the phone: only what was read goes', async ({
+	browser,
+}) => {
 	const { phone, gameID } = await seed(browser);
 	const bob = await device(browser, 'bob', PHONE);
 	await open(phone.page, gameID);
@@ -242,7 +266,11 @@ test('a message that arrives after the laptop read still lights the phone: only 
 	await open(laptop.page, gameID);
 	await expect(laptop.page.getByRole('complementary', { name: 'Chat' }).getByText('first')).toBeVisible();
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number })
+					.last_read_post_id,
+		)
 		.toBeGreaterThan(0);
 
 	// Bob writes again, and only the phone is open to hear it (the laptop is
@@ -318,7 +346,10 @@ test("a divider this device's own reading left behind survives a return that onl
 	await openRecordTab(laptop.page, 'Laws');
 	await expect(laptop.page.locator('.laws-rumors .lr-item').first()).toBeVisible();
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/laws`)).json()) as { seen_rev: number }).seen_rev,
+		)
 		.toBeGreaterThan(0);
 
 	await phone.page.waitForTimeout(BETWEEN_RETURNS_MS);
@@ -333,7 +364,9 @@ test("a divider this device's own reading left behind survives a return that onl
 	await expect(chat.getByRole('separator', { name: /new message/ })).toBeVisible();
 });
 
-test('a docked Chat whose window was hidden: a read on another device moves the divider when you come back', async ({ browser }) => {
+test('a docked Chat whose window was hidden: a read on another device moves the divider when you come back', async ({
+	browser,
+}) => {
 	// On the laptop, Chat is a column, so it is on screen all the time. But the window
 	// was hidden the whole while, so nobody was reading at the divider. The phone reads
 	// the three messages; when the laptop comes back, its dot goes and the "3 new"
@@ -362,13 +395,19 @@ test('a docked Chat whose window was hidden: a read on another device moves the 
 	await chatTab(phone.page).click();
 	await expect(phone.page.locator('[aria-label="Chat"]').getByText('three')).toBeVisible();
 	await expect
-		.poll(async () => ((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id)
+		.poll(
+			async () =>
+				((await (await laptop.ctx.request.get(`/api/tables/${gameID}/posts`)).json()) as { last_read_post_id: number })
+					.last_read_post_id,
+		)
 		.toBeGreaterThan(0);
 
 	// The laptop comes back to the foreground. Its dot goes, and the divider moves
 	// with it: nothing is left above the messages it has now read.
 	await comeBack(laptop.page);
-	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 3000 });
+	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toHaveCount(0, {
+		timeout: 3000,
+	});
 	await expect(column.getByRole('separator', { name: /new message/ })).toHaveCount(0);
 	await expect(column.getByText('three')).toBeVisible();
 });

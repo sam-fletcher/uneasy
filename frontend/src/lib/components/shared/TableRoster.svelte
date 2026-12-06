@@ -76,19 +76,9 @@
 		rowLabel?: (player: Player, stateWords: string) => string;
 	}
 
-	const {
-		players,
-		members,
-		currentPlayerID,
-		waitingPlayerIDs,
-		trailing,
-		onSelect,
-		rowLabel,
-	}: Props = $props();
+	const { players, members, currentPlayerID, waitingPlayerIDs, trailing, onSelect, rowLabel }: Props = $props();
 
-	const onlineIDs = $derived(
-		new Set((members ?? []).filter((m) => m.online).map((m) => m.id))
-	);
+	const onlineIDs = $derived(new Set((members ?? []).filter((m) => m.online).map((m) => m.id)));
 
 	// The clock is a picture, so it needs words somewhere. A tappable
 	// row spends them on its aria-label (which replaces the row's text for a
@@ -138,10 +128,7 @@
 					<RowMark kind="arrow" />
 				</button>
 			{:else}
-				<div
-					class="seat"
-					class:mine={p.id === currentPlayerID}
-				>
+				<div class="seat" class:mine={p.id === currentPlayerID}>
 					{@render seatBody(p, waiting)}
 					<span class="sr-state">{stateWords(p, online, waiting)}</span>
 				</div>

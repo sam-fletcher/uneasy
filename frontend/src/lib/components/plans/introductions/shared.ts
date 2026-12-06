@@ -19,9 +19,9 @@ import { parseMakeIntroductionsData, miPendingArrivals } from '#lib/plans/resolu
 import type { PlanContext } from '../types';
 
 export const MI_MAR_OPTIONS = [
-	{ key: 'other_retinue',  label: 'Another retinue' },
+	{ key: 'other_retinue', label: 'Another retinue' },
 	{ key: 'broken_arrival', label: 'Not who you thought' },
-	{ key: 'delayed',        label: 'Delayed' },
+	{ key: 'delayed', label: 'Delayed' },
 	{ key: 'broken_journey', label: 'Broken journey' },
 ];
 
@@ -29,16 +29,30 @@ export const MI_MAR_OPTIONS = [
 // player, so whoever might be named recipient or author can see it coming.
 export const MI_BUFFET_TABS: BuffetTab[] = [
 	{
-		key: 'make', label: 'Make',
+		key: 'make',
+		label: 'Make',
 		always: 'Every named peer arrives, and the newcomer is described with a marginalia.',
 	},
 	{
-		key: 'mar', label: 'Mar',
+		key: 'mar',
+		label: 'Mar',
 		intro: 'Each peer gets a different one of these:',
 		opts: [
-			{ key: 'other_retinue', label: 'Another retinue', desc: 'The peer joins another player’s retinue; that player writes their marginalia.' },
-			{ key: 'broken_arrival', label: 'Not who you thought', desc: 'They arrive, but another player writes who they really are.' },
-			{ key: 'delayed', label: 'Delayed', desc: 'A d6 sets how many rows they spend on the road; past row 13 they never arrive.' },
+			{
+				key: 'other_retinue',
+				label: 'Another retinue',
+				desc: 'The peer joins another player’s retinue; that player writes their marginalia.',
+			},
+			{
+				key: 'broken_arrival',
+				label: 'Not who you thought',
+				desc: 'They arrive, but another player writes who they really are.',
+			},
+			{
+				key: 'delayed',
+				label: 'Delayed',
+				desc: 'A d6 sets how many rows they spend on the road; past row 13 they never arrive.',
+			},
 			{ key: 'broken_journey', label: 'Broken journey', desc: 'They arrive torn, marked by the journey.' },
 		],
 	},
@@ -73,11 +87,8 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	const peersNamingDone = miPeerCountTarget > 0 && drafts.length >= miPeerCountTarget;
 	// True only while we're in the pre-roll naming window: plan resolving,
 	// no dice roll yet, preparer hasn't finalized.
-	const needsPeerNaming = !isDelayedArrival
-		&& !rollActive
-		&& rollOutcome == null
-		&& miPeerCountTarget > 0
-		&& !peersNamingDone;
+	const needsPeerNaming =
+		!isDelayedArrival && !rollActive && rollOutcome == null && miPeerCountTarget > 0 && !peersNamingDone;
 
 	// ── Arrival: the crossing from draft to asset ─────────────────────────────
 	// One peer at a time, in naming order.
@@ -88,30 +99,40 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	// ── Per-peer mar resolution ───────────────────────────────────────────────
 	const marPending = !!miData.mar_pending;
 	const marOutcomes = miData.mar_outcomes ?? [];
-	const outcomeFor = (draftID: string) => marOutcomes.find(o => o.draft_id === draftID) ?? null;
-	const unresolvedDrafts = drafts.filter(d => !outcomeFor(d.id));
+	const outcomeFor = (draftID: string) => marOutcomes.find((o) => o.draft_id === draftID) ?? null;
+	const unresolvedDrafts = drafts.filter((d) => !outcomeFor(d.id));
 	// Peers whose marginalia this player owes — both the broken_arrival author
 	// and the other_retinue recipient, since D6 hands the note to the new owner.
-	const myAuthorDrafts = drafts.filter(d => {
+	const myAuthorDrafts = drafts.filter((d) => {
 		const o = outcomeFor(d.id);
 		return o != null && !o.done && o.author_player_id === currentPlayerID;
 	});
 	// Each peer gets a different outcome (rulebook p.52), so the ones already
 	// handed out are greyed. Each maps to the peer it went to, so the chip can say who.
 	const usedOutcomes = new Map<string, string>(
-		marOutcomes.map(o => [o.outcome, drafts.find(d => d.id === o.draft_id)?.name ?? ''])
+		marOutcomes.map((o) => [o.outcome, drafts.find((d) => d.id === o.draft_id)?.name ?? '']),
 	);
 	// Outcomes still waiting on someone's marginalia. The plan resolves the moment
 	// every peer has an outcome and none of these remain, so the submit that takes
 	// both to zero is the ending one (and the line under it says so).
-	const outcomesAwaitingWriting = marOutcomes.filter(o => !o.done).length;
+	const outcomesAwaitingWriting = marOutcomes.filter((o) => !o.done).length;
 
 	return {
-		isPreparer, isActor, choicesDone,
-		miPeerCountTarget, drafts, isDelayedArrival, needsPeerNaming,
-		arrivingDraft, arrivalsOwed,
-		marPending, outcomeFor, unresolvedDrafts, myAuthorDrafts,
-		usedOutcomes, outcomesAwaitingWriting,
+		isPreparer,
+		isActor,
+		choicesDone,
+		miPeerCountTarget,
+		drafts,
+		isDelayedArrival,
+		needsPeerNaming,
+		arrivingDraft,
+		arrivalsOwed,
+		marPending,
+		outcomeFor,
+		unresolvedDrafts,
+		myAuthorDrafts,
+		usedOutcomes,
+		outcomesAwaitingWriting,
 	};
 }
 

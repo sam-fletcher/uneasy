@@ -9,21 +9,40 @@ import CardPicker from './CardPicker.svelte';
 // always did; the marginalia rows ignored `readOnly`.
 
 const players = [{ id: 1, display_name: 'ravi' }];
-const note = (id: number, assetID: number) => ({ id, asset_id: assetID, position: id, text: `note ${id}`, is_torn: false });
+const note = (id: number, assetID: number) => ({
+	id,
+	asset_id: assetID,
+	position: id,
+	text: `note ${id}`,
+	is_torn: false,
+});
 const asset = {
-	id: 5, name: 'Courtier', owner_id: 1, asset_type: 'peer', is_destroyed: false,
-	is_main_character: false, is_leveraged: false, secret_count: 0, marginalia: [note(50, 5), note(51, 5)],
+	id: 5,
+	name: 'Courtier',
+	owner_id: 1,
+	asset_type: 'peer',
+	is_destroyed: false,
+	is_main_character: false,
+	is_leveraged: false,
+	secret_count: 0,
+	marginalia: [note(50, 5), note(51, 5)],
 };
 
-const rows = (html: string) => [...html.matchAll(/<[^>]*role="checkbox"[^>]*>/g)].map(m => m[0]);
+const rows = (html: string) => [...html.matchAll(/<[^>]*role="checkbox"[^>]*>/g)].map((m) => m[0]);
 
 describe('CardPicker in marginalia mode', () => {
-	const draw = (readOnly: boolean) => render(CardPicker, {
-		props: {
-			label: 'Marginalium to tear', items: [asset] as never, players: players as never,
-			marginaliaMode: true, selectedMarginaliaID: null, onSelectMarginalia: () => {}, readOnly,
-		},
-	}).body;
+	const draw = (readOnly: boolean) =>
+		render(CardPicker, {
+			props: {
+				label: 'Marginalium to tear',
+				items: [asset] as never,
+				players: players as never,
+				marginaliaMode: true,
+				selectedMarginaliaID: null,
+				onSelectMarginalia: () => {},
+				readOnly,
+			},
+		}).body;
 
 	it('leaves the rows operable for the player who picks', () => {
 		const r = rows(draw(false));
@@ -43,4 +62,3 @@ describe('CardPicker in marginalia mode', () => {
 		}
 	});
 });
-

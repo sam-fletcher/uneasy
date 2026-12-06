@@ -50,7 +50,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedWarGame opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -96,7 +96,7 @@ export async function declareWar(g: WarGame, enemies: Who[] = ['bob']) {
 	const res = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
 		data: {
 			plan_type: 'make_war',
-			enemy_player_ids: enemies.map(e => g.ids[e]),
+			enemy_player_ids: enemies.map((e) => g.ids[e]),
 			preparation_notes: 'The border has been insulted once too often.',
 		},
 	});
@@ -156,7 +156,7 @@ export async function assetsOf(g: WarGame): Promise<ApiAsset[]> {
 }
 
 export async function assetNamed(g: WarGame, name: string): Promise<ApiAsset> {
-	const a = (await assetsOf(g)).find(x => x.name === name);
+	const a = (await assetsOf(g)).find((x) => x.name === name);
 	expect(a, `asset "${name}" not found`).toBeTruthy();
 	return a!;
 }
@@ -165,7 +165,7 @@ export async function assetNamed(g: WarGame, name: string): Promise<ApiAsset> {
 export async function frontPayer(g: WarGame): Promise<Who> {
 	const s = await warState(g);
 	const id = s.outstanding_costs[0]?.payer_id;
-	const who = WHO.find(w => g.ids[w] === id);
+	const who = WHO.find((w) => g.ids[w] === id);
 	expect(who, `no front payer in ${JSON.stringify(s.outstanding_costs)}`).toBeTruthy();
 	return who!;
 }
@@ -205,7 +205,7 @@ export async function postWith(g: WarGame, snippet: string): Promise<{ body: str
 				const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/posts`);
 				if (res.status() !== 200) return false;
 				const { posts } = (await res.json()) as { posts: { body: string; row_number: number | null }[] };
-				found = posts.find(p => p.body.includes(snippet));
+				found = posts.find((p) => p.body.includes(snippet));
 				return found !== undefined;
 			},
 			{ timeout: 10_000, message: `a post containing "${snippet}"` },

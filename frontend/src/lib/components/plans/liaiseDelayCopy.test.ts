@@ -15,22 +15,49 @@ vi.mock('./SimultaneousRevealInput.svelte', async () => ({
 	default: (await import('../RevealInputProbe.svelte')).default,
 }));
 
-const A = 1, V = 2, C = 3; // A prepared the liaison, V is the partner, C is a bystander
-const PLAYERS = [{ id: A, display_name: 'ravi' }, { id: V, display_name: 'sol' }, { id: C, display_name: 'mei' }];
-const plan = (phase: string, extra: object = {}) => ({
-	id: 9, plan_type: 'clandestinely_liaise', status: 'pending', preparer_id: A, preparation_notes: 'x',
-	resolution_data: JSON.stringify({ liaise: { phase, partner_id: V, delay_reveal_id: 5, redelay_reveal_id: 6, ...extra } }),
-}) as unknown as Plan;
-const ctxFor = (p: Plan, viewer: number): PlanContext => ({
-	gameID: 1, currentRow: 5, endingMode: null, plans: [p], assets: [], players: PLAYERS as never, rankings: [],
-	currentPlayerID: viewer, focusPlayerID: null, isFocusPlayer: false,
-	rollActive: false, rollOutcome: null, activeRoll: null,
-	onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-	readOnly: false, prepDraft: null, emitPrepDraft: () => {},
-} as PlanContext);
-const probe = (html: string) => Object.fromEntries(
-	[...html.matchAll(/<p>(\w+)=([^<]*)<\/p>/g)].map(m => [m[1], m[2]]),
-) as Record<string, string>;
+const A = 1,
+	V = 2,
+	C = 3; // A prepared the liaison, V is the partner, C is a bystander
+const PLAYERS = [
+	{ id: A, display_name: 'ravi' },
+	{ id: V, display_name: 'sol' },
+	{ id: C, display_name: 'mei' },
+];
+const plan = (phase: string, extra: object = {}) =>
+	({
+		id: 9,
+		plan_type: 'clandestinely_liaise',
+		status: 'pending',
+		preparer_id: A,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify({
+			liaise: { phase, partner_id: V, delay_reveal_id: 5, redelay_reveal_id: 6, ...extra },
+		}),
+	}) as unknown as Plan;
+const ctxFor = (p: Plan, viewer: number): PlanContext =>
+	({
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [p],
+		assets: [],
+		players: PLAYERS as never,
+		rankings: [],
+		currentPlayerID: viewer,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
+	}) as PlanContext;
+const probe = (html: string) =>
+	Object.fromEntries([...html.matchAll(/<p>(\w+)=([^<]*)<\/p>/g)].map((m) => [m[1], m[2]])) as Record<string, string>;
 
 describe('the delay reveal, drawn as the first waiting seat', () => {
 	const p = plan('delay_reveal');

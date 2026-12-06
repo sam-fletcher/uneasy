@@ -69,9 +69,15 @@
 >
 	{#if badge}<span class="option-badge">{badge}</span>{/if}
 	<span class="option-text">
-		<span class="option-title">{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}</span>
-		{#if description}<span class="option-desc">{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}</span>{/if}
-		{#if reason}<span class="option-desc">{#if typeof reason === 'string'}{reason}{:else}{@render reason()}{/if}</span>{/if}
+		<span class="option-title">
+			{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
+		</span>
+		{#if description}<span class="option-desc">
+				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
+			</span>{/if}
+		{#if reason}<span class="option-desc">
+				{#if typeof reason === 'string'}{reason}{:else}{@render reason()}{/if}
+			</span>{/if}
 	</span>
 	{#if aside}<span class="option-aside">{@render aside()}</span>{/if}
 	{#if selected && tick}

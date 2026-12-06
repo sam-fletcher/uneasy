@@ -22,8 +22,8 @@ import { E2E } from './baseUrl';
 const PHONE = { width: 390, height: 844 };
 
 async function devLogin(api: APIRequestContext, username: string) {
-  const res = await api.post(`/api/dev/login?username=${encodeURIComponent(username)}`);
-  expect(res.ok(), `dev-login for ${username} failed`).toBeTruthy();
+	const res = await api.post(`/api/dev/login?username=${encodeURIComponent(username)}`);
+	expect(res.ok(), `dev-login for ${username} failed`).toBeTruthy();
 }
 
 /** The overlay depth the router is currently holding — the coordinator's one
@@ -34,12 +34,12 @@ async function devLogin(api: APIRequestContext, username: string) {
  *  format is a flat table: entry 0 is the object and its values are indices
  *  into the table, so `{ overlayDepth: 1 }` is `[{"overlayDepth":1},1]`. */
 function overlayDepth(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const raw = history.state?.['sveltekit:metadata']?.state;
-    if (!raw) return 0;
-    const table = JSON.parse(raw);
-    return table[table[0]?.overlayDepth] ?? 0;
-  });
+	return page.evaluate(() => {
+		const raw = history.state?.['sveltekit:metadata']?.state;
+		if (!raw) return 0;
+		const table = JSON.parse(raw);
+		return table[table[0]?.overlayDepth] ?? 0;
+	});
 }
 
 const track = cleanupGameAfterEach();
@@ -47,72 +47,72 @@ const track = cleanupGameAfterEach();
 test.use({ viewport: PHONE });
 
 test('phone Back dismisses sheets instead of leaving the table', async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
-  await devLogin(ctx.request, 'alice');
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await devLogin(ctx.request, 'alice');
 
-  const seedRes = await ctx.request.post('/api/dev/seed', {
-    data: { phase: 'main_event', players: ['alice', 'bob'] },
-  });
-  expect(seedRes.ok()).toBeTruthy();
-  const { game_id: tableId } = await seedRes.json();
-  track(tableId);
+	const seedRes = await ctx.request.post('/api/dev/seed', {
+		data: { phase: 'main_event', players: ['alice', 'bob'] },
+	});
+	expect(seedRes.ok()).toBeTruthy();
+	const { game_id: tableId } = await seedRes.json();
+	track(tableId);
 
-  const page = await ctx.newPage();
-  // Land on /profile first so the table has somewhere to go back *to* — that
-  // navigation is exactly what these entries are protecting against.
-  await page.goto('/profile');
-  await page.goto(`/table/${tableId}`);
-  await expect(tableTitle(page)).toHaveText(/^Row \d+/);
-  expect(await overlayDepth(page)).toBe(0);
+	const page = await ctx.newPage();
+	// Land on /profile first so the table has somewhere to go back *to* — that
+	// navigation is exactly what these entries are protecting against.
+	await page.goto('/profile');
+	await page.goto(`/table/${tableId}`);
+	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	expect(await overlayDepth(page)).toBe(0);
 
-  // ── 0. A tab is not an overlay ───────────────────────────────────────────
-  await openPane(page, 'Chat');
-  await openPane(page, 'Public Record');
-  await openPane(page, 'Play');
-  expect(await overlayDepth(page)).toBe(0);
+	// ── 0. A tab is not an overlay ───────────────────────────────────────────
+	await openPane(page, 'Chat');
+	await openPane(page, 'Public Record');
+	await openPane(page, 'Play');
+	expect(await overlayDepth(page)).toBe(0);
 
-  // ── 1. Back closes the sheet, and the table survives ─────────────────────
-  await openPane(page, 'Chat');
-  await page.getByRole('button', { name: /^Tones/ }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await overlayDepth(page)).toBe(1);
+	// ── 1. Back closes the sheet, and the table survives ─────────────────────
+	await openPane(page, 'Chat');
+	await page.getByRole('button', { name: /^Tones/ }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	expect(await overlayDepth(page)).toBe(1);
 
-  await page.goBack();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/table/${tableId}$`));
-  expect(await overlayDepth(page)).toBe(0);
+	await page.goBack();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/table/${tableId}$`));
+	expect(await overlayDepth(page)).toBe(0);
 
-  // ── 2. Closing by the × spends the entry ─────────────────────────────────
-  await page.getByRole('button', { name: /How to play/ }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await overlayDepth(page)).toBe(1);
+	// ── 2. Closing by the × spends the entry ─────────────────────────────────
+	await page.getByRole('button', { name: /How to play/ }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	expect(await overlayDepth(page)).toBe(1);
 
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(() => overlayDepth(page)).toBe(0);
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect.poll(() => overlayDepth(page)).toBe(0);
 
-  // No stale entry left behind: Back now means what it always meant.
-  await page.goBack();
-  await expect(page).toHaveURL(/\/profile$/);
-  await page.goForward();
-  await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	// No stale entry left behind: Back now means what it always meant.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/profile$/);
+	await page.goForward();
+	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
 
-  // ── 3. A hand-off costs no extra entry ───────────────────────────────────
-  // Help's "Send feedback" closes Help and opens the feedback sheet in one
-  // click (sheets never nest).
-  await page.getByRole('button', { name: /How to play/ }).click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'How to play' })).toBeVisible();
-  expect(await overlayDepth(page)).toBe(1);
+	// ── 3. A hand-off costs no extra entry ───────────────────────────────────
+	// Help's "Send feedback" closes Help and opens the feedback sheet in one
+	// click (sheets never nest).
+	await page.getByRole('button', { name: /How to play/ }).click();
+	await expect(page.getByRole('dialog').getByRole('heading', { name: 'How to play' })).toBeVisible();
+	expect(await overlayDepth(page)).toBe(1);
 
-  await page.getByRole('dialog').getByRole('button', { name: 'Send feedback' }).click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Send feedback' })).toBeVisible();
-  expect(await overlayDepth(page)).toBe(1);
+	await page.getByRole('dialog').getByRole('button', { name: 'Send feedback' }).click();
+	await expect(page.getByRole('dialog').getByRole('heading', { name: 'Send feedback' })).toBeVisible();
+	expect(await overlayDepth(page)).toBe(1);
 
-  // One Back returns to the table — it must not reopen the Help it replaced.
-  await page.goBack();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/table/${tableId}$`));
-  expect(await overlayDepth(page)).toBe(0);
+	// One Back returns to the table — it must not reopen the Help it replaced.
+	await page.goBack();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/table/${tableId}$`));
+	expect(await overlayDepth(page)).toBe(0);
 
-  await ctx.close();
+	await ctx.close();
 });

@@ -10,4 +10,5 @@
 	let { players, id, verb = 'Owned by' }: { players: Player[]; id: number | null; verb?: string } = $props();
 </script>
 
-{verb} <PlayerName {players} {id} />
+{verb}
+<PlayerName {players} {id} />

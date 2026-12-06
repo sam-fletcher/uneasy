@@ -19,7 +19,7 @@ const OUT = path.join(frontend, 'static/og-image.png');
 /** @type {Record<string, [string, string]>} */
 const files = {
 	'/': [path.join(here, 'card.html'), 'text/html'],
-	'/app.css': [path.join(frontend, 'src/app.css'), 'text/css']
+	'/app.css': [path.join(frontend, 'src/app.css'), 'text/css'],
 };
 
 const browser = await chromium.launch();
@@ -39,7 +39,7 @@ try {
 	// Fonts load after the first paint; shooting before they land renders Georgia.
 	await page.evaluate(() => document.fonts.ready);
 	const loaded = await page.evaluate(() =>
-		[...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'IM Fell English' && f.status === 'loaded')
+		[...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'IM Fell English' && f.status === 'loaded'),
 	);
 	if (!loaded) throw new Error('IM Fell English did not load; the card would render in a fallback face');
 	await page.locator('#card').screenshot({ path: OUT });

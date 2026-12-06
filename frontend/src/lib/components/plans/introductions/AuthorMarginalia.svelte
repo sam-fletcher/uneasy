@@ -14,7 +14,12 @@
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;
@@ -27,22 +32,23 @@
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	// The submit that takes the outcomes still owed on writing to zero is the ending one.
-	const authorEndsPlan = $derived(
-		scene.unresolvedDrafts.length === 0 && scene.outcomesAwaitingWriting === 1,
-	);
+	const authorEndsPlan = $derived(scene.unresolvedDrafts.length === 0 && scene.outcomesAwaitingWriting === 1);
 
 	let authorText = $state('');
 	let authorBusy = $state(false);
 	async function submitAuthor(draftID: string) {
 		if (authorBusy || !authorText.trim()) return;
-		authorBusy = true; error = '';
+		authorBusy = true;
+		error = '';
 		try {
 			await introductionsMarginalia(plan.id, draftID, authorText.trim());
 			authorText = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not write marginalia.';
-		} finally { authorBusy = false; }
+		} finally {
+			authorBusy = false;
+		}
 	}
 </script>
 
@@ -51,8 +57,7 @@
 	<div class="plan-form">
 		<p class="ft-prompt">
 			{#if o?.outcome === 'other_retinue'}
-				<AssetName name={d.name} /> is joining your retinue. Write the marginalia
-				that defines them.
+				<AssetName name={d.name} /> is joining your retinue. Write the marginalia that defines them.
 			{:else}
 				<AssetName name={d.name} /> arrives, but isn't who <PlayerName {players} id={plan.preparer_id} />
 				thought they were. Write the marginalia that says who they really are.
@@ -67,12 +72,13 @@
 			disabled={authorBusy}
 		/>
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={() => submitAuthor(d.id)}
-				disabled={authorBusy || !authorText.trim()}>
+			<button class="action-btn primary" onclick={() => submitAuthor(d.id)} disabled={authorBusy || !authorText.trim()}>
 				{authorBusy ? '…' : 'Write marginalia'}
 			</button>
 		</div>
-		<EndsNote show={authorEndsPlan}
-			text="You are the last one the plan is waiting on: Make Introductions resolves when you submit." />
+		<EndsNote
+			show={authorEndsPlan}
+			text="You are the last one the plan is waiting on: Make Introductions resolves when you submit."
+		/>
 	</div>
 {/each}

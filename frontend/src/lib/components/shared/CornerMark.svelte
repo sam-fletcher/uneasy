@@ -74,6 +74,10 @@
 		width: 8px;
 		height: 8px;
 	}
-	.corner-mark[data-tone='act'] { background: var(--color-danger); }
-	.corner-mark[data-tone='new'] { background: var(--color-highlight); }
+	.corner-mark[data-tone='act'] {
+		background: var(--color-danger);
+	}
+	.corner-mark[data-tone='new'] {
+		background: var(--color-highlight);
+	}
 </style>

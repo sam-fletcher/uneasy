@@ -17,8 +17,14 @@ function rank(playerID: number, category: 'power' | 'knowledge' | 'esteem', r: n
 
 function input(over: Partial<ReasonInput> & { code: IneligibleCode; planType: PlanType }): ReasonInput {
 	return {
-		subjectID: 1, isYou: true, currentRow: 6, endingMode: 'smooth_landing',
-		tokens: [], rankings: [], plans: [], ...over,
+		subjectID: 1,
+		isYou: true,
+		currentRow: 6,
+		endingMode: 'smooth_landing',
+		tokens: [],
+		rankings: [],
+		plans: [],
+		...over,
 	};
 }
 const text = (i: ReasonInput, track: 'power' | 'knowledge' | 'esteem') => reasonText(reasonParts(i, track), nameOf);
@@ -38,9 +44,14 @@ describe('the delay beside the chevron', () => {
 
 describe('the reason words', () => {
 	it('are the six the owner ruled, one per code', () => {
-		expect([REASON_WORD.cant_fit, REASON_WORD.blocked, REASON_WORD.prepared,
-			REASON_WORD.no_target, REASON_WORD.censured, REASON_WORD.attempted])
-			.toEqual(["Can't fit", 'Blocked', 'Prepared', 'No target', 'Censured', 'Attempted']);
+		expect([
+			REASON_WORD.cant_fit,
+			REASON_WORD.blocked,
+			REASON_WORD.prepared,
+			REASON_WORD.no_target,
+			REASON_WORD.censured,
+			REASON_WORD.attempted,
+		]).toEqual(["Can't fit", 'Blocked', 'Prepared', 'No target', 'Censured', 'Attempted']);
 	});
 });
 
@@ -51,16 +62,25 @@ describe('the one plain sentence', () => {
 	it('never says "token"', () => {
 		for (const code of Object.keys(REASON_WORD) as IneligibleCode[]) {
 			for (const isYou of [true, false]) {
-				expect(text(input({ code, planType: 'seek_answers', isYou, tokens, rankings }), 'knowledge')).not.toMatch(/token/i);
+				expect(text(input({ code, planType: 'seek_answers', isYou, tokens, rankings }), 'knowledge')).not.toMatch(
+					/token/i,
+				);
 			}
 		}
 	});
 
 	it('blocked names the player who outranks the subject, for the focus player and for a watcher', () => {
 		const mine = text(input({ code: 'blocked', planType: 'seek_answers', tokens, rankings }), 'knowledge');
-		expect(mine).toBe('carol prepared it first and outranks you on Knowledge. It frees up once every Knowledge plan has been prepared.');
-		const watcher = text(input({ code: 'blocked', planType: 'seek_answers', tokens, rankings, isYou: false }), 'knowledge');
-		expect(watcher).toBe('carol prepared it first and outranks alice on Knowledge. It frees up once every Knowledge plan has been prepared.');
+		expect(mine).toBe(
+			'carol prepared it first and outranks you on Knowledge. It frees up once every Knowledge plan has been prepared.',
+		);
+		const watcher = text(
+			input({ code: 'blocked', planType: 'seek_answers', tokens, rankings, isYou: false }),
+			'knowledge',
+		);
+		expect(watcher).toBe(
+			'carol prepared it first and outranks alice on Knowledge. It frees up once every Knowledge plan has been prepared.',
+		);
 	});
 
 	it('blocked ignores a holder the subject outranks', () => {
@@ -70,41 +90,67 @@ describe('the one plain sentence', () => {
 	});
 
 	it('prepared gives the row it was prepared on', () => {
-		const plans = [{ preparer_id: 1, plan_type: 'propose_decree', status: 'pending', prepared_at_row: 3 }] as unknown as Plan[];
-		expect(text(input({ code: 'prepared', planType: 'propose_decree', plans }), 'power'))
-			.toBe('You prepared this plan on row 3. You can prepare it again once every Power plan has been prepared.');
-		expect(text(input({ code: 'prepared', planType: 'propose_decree', plans, isYou: false }), 'power'))
-			.toBe('alice prepared this plan on row 3. alice can prepare it again once every Power plan has been prepared.');
+		const plans = [
+			{ preparer_id: 1, plan_type: 'propose_decree', status: 'pending', prepared_at_row: 3 },
+		] as unknown as Plan[];
+		expect(text(input({ code: 'prepared', planType: 'propose_decree', plans }), 'power')).toBe(
+			'You prepared this plan on row 3. You can prepare it again once every Power plan has been prepared.',
+		);
+		expect(text(input({ code: 'prepared', planType: 'propose_decree', plans, isYou: false }), 'power')).toBe(
+			'alice prepared this plan on row 3. alice can prepare it again once every Power plan has been prepared.',
+		);
 	});
 
 	it('cant_fit says where it lands and which ending refuses it', () => {
-		expect(text(input({ code: 'cant_fit', planType: 'host_festivity', currentRow: 8 }), 'esteem'))
-			.toBe('Lands on row 14, past the end of the record. Under a Smooth Landing no plan may land there.');
-		expect(text(input({ code: 'cant_fit', planType: 'host_festivity', currentRow: 8, endingMode: 'explosive_finale' }), 'esteem'))
-			.toBe('Lands on row 14, past the end of the record. Your one Explosive Finale plan is already spent.');
-		expect(text(input({ code: 'cant_fit', planType: 'host_festivity', currentRow: 8, endingMode: 'explosive_finale', isYou: false }), 'esteem'))
-			.toBe('Lands on row 14, past the end of the record. alice’s one Explosive Finale plan is already spent.');
-		expect(text(input({ code: 'cant_fit', planType: 'make_war', endingMode: null }), 'power'))
-			.toBe('Its delay would land it past the end of the record. The table hasn’t settled how the game ends yet.');
+		expect(text(input({ code: 'cant_fit', planType: 'host_festivity', currentRow: 8 }), 'esteem')).toBe(
+			'Lands on row 14, past the end of the record. Under a Smooth Landing no plan may land there.',
+		);
+		expect(
+			text(
+				input({ code: 'cant_fit', planType: 'host_festivity', currentRow: 8, endingMode: 'explosive_finale' }),
+				'esteem',
+			),
+		).toBe('Lands on row 14, past the end of the record. Your one Explosive Finale plan is already spent.');
+		expect(
+			text(
+				input({
+					code: 'cant_fit',
+					planType: 'host_festivity',
+					currentRow: 8,
+					endingMode: 'explosive_finale',
+					isYou: false,
+				}),
+				'esteem',
+			),
+		).toBe('Lands on row 14, past the end of the record. alice’s one Explosive Finale plan is already spent.');
+		expect(text(input({ code: 'cant_fit', planType: 'make_war', endingMode: null }), 'power')).toBe(
+			'Its delay would land it past the end of the record. The table hasn’t settled how the game ends yet.',
+		);
 	});
 
 	it('censured and attempted speak of the subject, for either viewer', () => {
-		expect(text(input({ code: 'censured', planType: 'spread_rumors' }), 'esteem'))
-			.toBe("Your Spread Propaganda was censured, so your next plan can't be an Esteem plan.");
-		expect(text(input({ code: 'censured', planType: 'spread_rumors', isYou: false }), 'esteem'))
-			.toBe("alice’s Spread Propaganda was censured, so their next plan can't be an Esteem plan.");
-		expect(text(input({ code: 'attempted', planType: 'make_war' }), 'power'))
-			.toContain('Your Make War fell through on this row');
-		expect(text(input({ code: 'attempted', planType: 'make_war', isYou: false }), 'power'))
-			.toContain('alice can try it again on a later row');
+		expect(text(input({ code: 'censured', planType: 'spread_rumors' }), 'esteem')).toBe(
+			"Your Spread Propaganda was censured, so your next plan can't be an Esteem plan.",
+		);
+		expect(text(input({ code: 'censured', planType: 'spread_rumors', isYou: false }), 'esteem')).toBe(
+			"alice’s Spread Propaganda was censured, so their next plan can't be an Esteem plan.",
+		);
+		expect(text(input({ code: 'attempted', planType: 'make_war' }), 'power')).toContain(
+			'Your Make War fell through on this row',
+		);
+		expect(text(input({ code: 'attempted', planType: 'make_war', isYou: false }), 'power')).toContain(
+			'alice can try it again on a later row',
+		);
 	});
 
 	it('no target says so plainly when nothing has been prepared', () => {
-		expect(text(input({ code: 'no_target', planType: 'make_demands' }), 'power'))
-			.toBe('Nothing has been prepared yet, so there is no plan to demand against.');
+		expect(text(input({ code: 'no_target', planType: 'make_demands' }), 'power')).toBe(
+			'Nothing has been prepared yet, so there is no plan to demand against.',
+		);
 		const plans = [{ preparer_id: 3, plan_type: 'seek_answers', status: 'pending' }] as unknown as Plan[];
-		expect(text(input({ code: 'no_target', planType: 'make_demands', plans }), 'power'))
-			.toContain('Every plan still to resolve is your own');
+		expect(text(input({ code: 'no_target', planType: 'make_demands', plans }), 'power')).toContain(
+			'Every plan still to resolve is your own',
+		);
 	});
 
 	it('an unknown or missing code still says something', () => {
@@ -115,8 +161,9 @@ describe('the one plain sentence', () => {
 
 	it('no target reads right for a watcher', () => {
 		const plans = [{ preparer_id: 3, plan_type: 'seek_answers', status: 'pending' }] as unknown as Plan[];
-		expect(text(input({ code: 'no_target', planType: 'make_demands', isYou: false, plans }), 'power'))
-			.toContain('is alice’s own, a war, a demand');
+		expect(text(input({ code: 'no_target', planType: 'make_demands', isYou: false, plans }), 'power')).toContain(
+			'is alice’s own, a war, a demand',
+		);
 	});
 });
 
@@ -141,7 +188,9 @@ describe('the rank mark', () => {
 
 describe('a plan row', () => {
 	const row = (over: Record<string, unknown> = {}) =>
-		render(PlanRow, { props: { id: 'r', title: 'Spread Rumors', word: '4 rows', open: false, onToggle: () => {}, ...over } }).body;
+		render(PlanRow, {
+			props: { id: 'r', title: 'Spread Rumors', word: '4 rows', open: false, onToggle: () => {}, ...over },
+		}).body;
 
 	it('has a 44px-tall pressable head that says whether it is open', () => {
 		expect(row()).toContain('aria-expanded="false"');
@@ -158,7 +207,7 @@ describe('a plan row', () => {
 	});
 });
 
-describe('every preparation form\'s main button names its plan', () => {
+describe("every preparation form's main button names its plan", () => {
 	const FORMS: [PlanType, string][] = [
 		['chronicle_histories', 'plans/histories/PrepForm.svelte'],
 		['exchange_courtiers', 'plans/courtiers/PrepForm.svelte'],

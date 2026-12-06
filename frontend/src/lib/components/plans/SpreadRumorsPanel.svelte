@@ -57,7 +57,6 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 	const activeRoll = $derived(ctx.activeRoll);
 
-
 	// The error line ResolvingCard draws; every resolve step writes it.
 	let resError = $state('');
 
@@ -69,9 +68,7 @@
 	// does the roll open. Plans that rolled before the step existed carry no flag, so
 	// "a roll exists for this plan" counts as done too.
 	const rollForThisPlan = $derived(plan != null && activeRoll != null && activeRoll.plan_id === plan.id);
-	const hasCommittedChoices = $derived(
-		plan != null && choicesCommitted(parseResolutionData(plan)),
-	);
+	const hasCommittedChoices = $derived(plan != null && choicesCommitted(parseResolutionData(plan)));
 	const preRollDone = $derived((srData.pre_roll_done ?? false) || rollForThisPlan || hasCommittedChoices);
 
 	// ── The picks, held here ─────────────────────────────────────────────────
@@ -90,14 +87,14 @@
 	$effect(() => {
 		if (plan && plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
-			picks.takeStep = 'options'; picks.takeSelected = [];
+			picks.takeStep = 'options';
+			picks.takeSelected = [];
 		}
 	});
 </script>
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = rumorScene(ctx, plan, srData)}
 	{@const pendingConsent = srData.pending_take_consent ?? null}
@@ -107,8 +104,13 @@
 	<!-- What the rumor was prepared about stays in the preparation line in a mar too: it is a fact
 	     of preparation, and public (the plan list shows the target); the mar only changes whom
 	     the rumor that spreads is about, which the counter-rumor's own label says. -->
-	<ResolvingCard {plan} {players} error={resError} showNotes={false}
-		against={plan.target_asset_id ? aboutTarget : undefined}>
+	<ResolvingCard
+		{plan}
+		{players}
+		error={resError}
+		showNotes={false}
+		against={plan.target_asset_id ? aboutTarget : undefined}
+	>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		<!-- How hard the roll is, for everyone, until the dice land: a rumor about a main
 		     character reads the owner's esteem status, any other the preparer's own rank. -->
@@ -131,7 +133,8 @@
 			<div class="rumor-secret">
 				<p class="choices-header">A secret rumor</p>
 				<p class="choices-note">
-					Kept under {#if srData.secret_asset_id != null}<AssetName {assets} id={srData.secret_asset_id} />{:else}an asset{/if}
+					Kept under {#if srData.secret_asset_id != null}<AssetName {assets} id={srData.secret_asset_id} />{:else}an
+						asset{/if}
 					until it is stated before the roll.
 				</p>
 			</div>
@@ -151,20 +154,16 @@
 		{#if !preRollDone}
 			<StateRumor {ctx} {plan} bind:error={resError} />
 
-		<!-- While the dice are out the roll is the open step and carries its own
+			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if scene.mar && !choicesDone && !srData.counter_rumor_text && pendingConsent == null}
 			<CounterRumor {ctx} {plan} {scene} bind:error={resError} />
-
 		{:else if pendingConsent != null}
 			<TakeConsent {ctx} {plan} {scene} {pendingConsent} {picks} bind:error={resError} />
-
 		{:else if rollOutcome != null && !choicesDone && scene.isActor && picks.takeStep === 'assets'}
 			<TakeAssets {ctx} {plan} {scene} {picks} bind:error={resError} />
-
 		{:else if rollOutcome != null && !choicesDone}
 			<PickOptions {ctx} {plan} {scene} {picks} bind:error={resError} />
-
 		{:else if choicesDone}
 			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
 		{/if}
@@ -172,5 +171,9 @@
 {/if}
 
 <style>
-	.rumor-secret { display: flex; flex-direction: column; gap: var(--space-2); }
+	.rumor-secret {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
 </style>

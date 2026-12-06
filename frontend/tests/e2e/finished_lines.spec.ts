@@ -23,7 +23,9 @@ async function demandAfterRoll(browser: Parameters<typeof H.openPages>[0], notes
 		// prepareDemand fixes its own short note; a given one is sized (noteInTheBand) to fit a desktop column and not a phone's.
 		await H.runScene(f, 'bob');
 		const md = await H.call(f.api.bob, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
-			plan_type: 'make_demands', target_plan_id: f.targetID, preparation_notes: notes,
+			plan_type: 'make_demands',
+			target_plan_id: f.targetID,
+			preparation_notes: notes,
 		});
 		f.demandID = md.plan.id;
 	} else {
@@ -58,7 +60,9 @@ function noteInTheBand(browser: Parameters<typeof H.openPages>[0]) {
 		// At 375px the preparation line is cut: its chevron and the gap beside it are what a cut line pays.
 		const chevron = await prep.evaluate((el) => {
 			const row = el.querySelector<HTMLElement>('.done-line')!;
-			return el.querySelector<HTMLElement>('.row-mark')!.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0);
+			return (
+				el.querySelector<HTMLElement>('.row-mark')!.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0)
+			);
 		});
 		await page.setViewportSize({ width: 1400, height: 900 });
 		const note = page.locator('.done-step', { hasText: 'Hand it over' });
@@ -68,7 +72,13 @@ function noteInTheBand(browser: Parameters<typeof H.openPages>[0]) {
 			const plain = text.clientWidth;
 			// A copy of the line to measure candidates in, out of the row's flow.
 			const copy = text.cloneNode(true) as HTMLElement;
-			Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', flex: 'none', width: 'max-content', overflow: 'visible' });
+			Object.assign(copy.style, {
+				position: 'absolute',
+				visibility: 'hidden',
+				flex: 'none',
+				width: 'max-content',
+				overflow: 'visible',
+			});
 			text.parentElement!.append(copy);
 			const copyQuote = copy.querySelector<HTMLElement>('.quote')!;
 			const width = (words: string) => {
@@ -76,7 +86,8 @@ function noteInTheBand(browser: Parameters<typeof H.openPages>[0]) {
 				return copy.getBoundingClientRect().width;
 			};
 			const aim = plain - chevron / 2;
-			const pool = 'Hand it over, or else, and be quick about it, my lord. I shall not ask a second time, nor a third.'.split(' ');
+			const pool =
+				'Hand it over, or else, and be quick about it, my lord. I shall not ask a second time, nor a third.'.split(' ');
 			let words = '';
 			for (const w of pool) {
 				const next = words ? `${words} ${w}` : w;
@@ -136,7 +147,10 @@ async function expectRuleHolds(page: Page) {
 			await expect(text, `${what} still carries its whole text`).toHaveText(line.words);
 			expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth), `${what} no longer cuts`).toBe(true);
 			expect((await describeLine(step)).lines, `${what} wraps to show all of it`).toBeGreaterThan(1);
-			expect(await step.evaluate((el, words) => el.textContent!.replace(/\s+/g, ' ').split(words).length - 1, line.words), `${what} is drawn once`).toBe(1);
+			expect(
+				await step.evaluate((el, words) => el.textContent!.replace(/\s+/g, ' ').split(words).length - 1, line.words),
+				`${what} is drawn once`,
+			).toBe(1);
 		} else {
 			const body = step.locator('.done-detail');
 			await expect(body, `${what} opens its detail`).toBeVisible();
@@ -147,10 +161,14 @@ async function expectRuleHolds(page: Page) {
 	}
 }
 
-test('375px: every finished line is one line; the cut ones and those with a detail have a chevron, the rest press nothing', async ({ browser }) => {
+test('375px: every finished line is one line; the cut ones and those with a detail have a chevron, the rest press nothing', async ({
+	browser,
+}) => {
 	const { pages } = await demandAfterRoll(browser);
 	for (const who of ['bob', 'alice', 'carol'] as const) {
-		await expect(pages[who].locator('.done-step', { hasText: 'bob prepared Make Demands' })).toBeVisible({ timeout: 10_000 });
+		await expect(pages[who].locator('.done-step', { hasText: 'bob prepared Make Demands' })).toBeVisible({
+			timeout: 10_000,
+		});
 		await expectRuleHolds(pages[who]);
 	}
 });
@@ -182,7 +200,9 @@ test('375px: the preparation line is cut, opens to the whole of it, and shuts ag
 	expect((await describeLine(prep)).lines, 'shut, it is one line again').toBe(1);
 });
 
-test('375px: a preparation note keeps its own line breaks once its line is opened, and runs them together shut', async ({ browser }) => {
+test('375px: a preparation note keeps its own line breaks once its line is opened, and runs them together shut', async ({
+	browser,
+}) => {
 	// Owner ruling 2026-12-03: a player's words keep their line breaks wherever their whole text is shown.
 	// The shut line is one line (nowrap), so the breaks show only once it is opened.
 	const notes = 'Hand it over, or else.\nBe quick about it, my lord.\nI shall not ask a second time.';
@@ -204,7 +224,9 @@ test('375px: a preparation note keeps its own line breaks once its line is opene
 	await expect(note.locator('.prep-notes')).toContainText('I shall not ask a second time.');
 });
 
-test('a line that is cut on a phone is plain on a wide screen, and follows the window as it is resized', async ({ browser }) => {
+test('a line that is cut on a phone is plain on a wide screen, and follows the window as it is resized', async ({
+	browser,
+}) => {
 	// The play column stops growing at about 424px, so the preparation line is cut there too;
 	// bob's note is measured (noteInTheBand) to run past a phone's column and fit a desktop one.
 	const words = await noteInTheBand(browser);

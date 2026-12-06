@@ -30,7 +30,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedCHGame opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -77,7 +77,7 @@ export async function assetsOf(g: CHGame): Promise<ApiAsset[]> {
 
 /** The seeded artifact of `who`. */
 export async function artifactOf(g: CHGame, who: Who): Promise<ApiAsset> {
-	const a = (await assetsOf(g)).find(x => x.asset_type === 'artifact' && x.owner_id === g.ids[who]);
+	const a = (await assetsOf(g)).find((x) => x.asset_type === 'artifact' && x.owner_id === g.ids[who]);
 	expect(a, `${who} has no artifact`).toBeTruthy();
 	return a!;
 }
@@ -128,8 +128,12 @@ export async function rolledCH(g: CHGame, invoke: Who[], outcome: 'make' | 'mar'
 	await runScene(g);
 	const planID = await prepareCH(g);
 	await resolveCH(g, planID);
-	const artifacts = await Promise.all(invoke.map(w => artifactOf(g, w)));
-	const rollID = await castCH(g, planID, artifacts.map(a => a.id));
+	const artifacts = await Promise.all(invoke.map((w) => artifactOf(g, w)));
+	const rollID = await castCH(
+		g,
+		planID,
+		artifacts.map((a) => a.id),
+	);
 	const roll = await forceCH(g, rollID, outcome);
 	return { planID, rollID, roll, artifacts };
 }
@@ -146,14 +150,14 @@ export async function openAll(g: CHGame): Promise<Record<Who, Page>> {
 export async function planStatus(g: CHGame, planID: number): Promise<string> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 	const { plans } = (await res.json()) as { plans: { id: number; status: string }[] };
-	return plans.find(p => p.id === planID)!.status;
+	return plans.find((p) => p.id === planID)!.status;
 }
 
 /** The chronicle slice of the plan's resolution_data. */
 export async function chronicleData(g: CHGame, planID: number) {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 	const { plans } = (await res.json()) as { plans: { id: number; resolution_data: unknown }[] };
-	const raw = plans.find(p => p.id === planID)!.resolution_data;
+	const raw = plans.find((p) => p.id === planID)!.resolution_data;
 	const rd = typeof raw === 'string' ? JSON.parse(raw) : raw;
 	return (rd?.chronicle_histories ?? {}) as {
 		invoked_artifact_ids?: number[];
@@ -202,7 +206,7 @@ export async function expectPlanLog(page: Page, snippets: string[]) {
 			{ timeout: 10_000, message: 'plan log should show the entries in order' },
 		)
 		.toBeNull()
-		.catch(err => {
+		.catch((err) => {
 			throw new Error(`${err.message}\nlog was:\n${last}`);
 		});
 }

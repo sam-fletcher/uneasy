@@ -79,14 +79,22 @@
 	font-weight: 600;
 	color: var(--color-text-secondary);
 }
-.option-card.selected .option-badge { color: var(--color-you); } /* copy-keeps: pick */
+.option-card.selected .option-badge {
+	color: var(--color-you);
+} /* copy-keeps: pick */
 .option-card:disabled .option-badge,
-.option-card[aria-disabled='true'] .option-badge { color: var(--color-text-faint); }
+.option-card[aria-disabled='true'] .option-badge {
+	color: var(--color-text-faint);
+}
 /* THEIRS badge and tick. They come AFTER the disabled badge rule above: at the
    same weight, the later one wins, and a watcher's disabled card would otherwise
    take its badge faint instead of secondary. */
-.option-card.theirs .option-badge { color: var(--color-theirs); } /* copy-keeps: pick */
-.option-card.theirs .option-picked { color: var(--color-theirs); } /* copy-keeps: pick */
+.option-card.theirs .option-badge {
+	color: var(--color-theirs);
+} /* copy-keeps: pick */
+.option-card.theirs .option-picked {
+	color: var(--color-theirs);
+} /* copy-keeps: pick */
 
 .option-text {
 	display: flex;
@@ -105,7 +113,9 @@
 	line-height: 1.4;
 }
 .option-card:disabled .option-desc,
-.option-card[aria-disabled='true'] .option-desc { color: var(--color-text-faint); }
+.option-card[aria-disabled='true'] .option-desc {
+	color: var(--color-text-faint);
+}
 
 /* Whatever sits at the end of the row before the tick (the duel's die). */
 .option-aside {

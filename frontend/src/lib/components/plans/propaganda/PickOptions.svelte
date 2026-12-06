@@ -20,7 +20,12 @@
 	import type { PlanContext } from '../types';
 	import type { PropagandaScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -54,7 +59,10 @@
 	// peer, after which /complete refused forever ("2 of 3 give-peer pick(s)
 	// still to resolve") with nothing at the table able to satisfy them.
 	let marCounts = $state<Record<string, number>>({
-		give_peer: 0, lay_low: 0, break_self: 0, counter_prop: 0,
+		give_peer: 0,
+		lay_low: 0,
+		break_self: 0,
+		counter_prop: 0,
 	});
 	const marTotalPicked = $derived(Object.values(marCounts).reduce((a, b) => a + b, 0));
 	const marRequiredPicks = $derived.by(() => {
@@ -81,16 +89,22 @@
 		if (rollID == null || rollOutcome !== 'mar' || choicesDone) return;
 		let stale = false;
 		getRoll(rollID)
-			.then(d => { if (!stale) rollDice = { rollID, dice: d.dice }; })
-			.catch(() => { if (!stale) rollDice = { rollID, dice: null }; });
-		return () => { stale = true; };
+			.then((d) => {
+				if (!stale) rollDice = { rollID, dice: d.dice };
+			})
+			.catch(() => {
+				if (!stale) rollDice = { rollID, dice: null };
+			});
+		return () => {
+			stale = true;
+		};
 	});
 	/** Why counter_prop can't be picked right now, or null when it can. */
 	const coOptBlocker = $derived.by((): string | null => {
 		if (originalPlanID != null) return 'not available on counter-propaganda';
 		if (rollDice == null || rollDice.rollID !== activeRoll?.id) return 'checking who interfered…';
 		if (rollDice.dice == null) return null;
-		return rollDice.dice.some(d => d.is_interference) ? null : 'nobody interfered with this roll';
+		return rollDice.dice.some((d) => d.is_interference) ? null : 'nobody interfered with this roll';
 	});
 
 	// Who the counter-propaganda option would go to, for the line under it. Empty
@@ -115,15 +129,14 @@
 	// "Choose options equal to (difficulty − result)" — but if fewer picks have a
 	// valid target than that, the preparer takes every one they can. Requiring the
 	// full count would leave Apply disabled for good once the caps bind.
-	const marPicksNeeded = $derived(
-		marRequiredPicks == null ? null : Math.min(marRequiredPicks, marCapacity),
-	);
+	const marPicksNeeded = $derived(marRequiredPicks == null ? null : Math.min(marRequiredPicks, marCapacity));
 	function marNote(key: string): string | null {
 		const cap = marCap[key] ?? 0;
 		if (cap === 0) {
 			if (key === 'give_peer') return 'no peers to give';
 			// "yours" is the preparer's own word; anyone else reads whose it is.
-			if (key === 'break_self') return scene.isPreparer ? 'nothing of yours left to break' : 'nothing of the preparer’s left to break';
+			if (key === 'break_self')
+				return scene.isPreparer ? 'nothing of yours left to break' : 'nothing of the preparer’s left to break';
 			if (key === 'counter_prop') return coOptBlocker;
 			return null;
 		}
@@ -148,13 +161,16 @@
 
 	async function onApplyChoices(p: Plan, outcome: 'mar') {
 		if (choicesBusy) return;
-		choicesBusy = true; error = '';
+		choicesBusy = true;
+		error = '';
 		try {
 			await makeChoice(p.id, outcome, marFlatChoices());
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
-		} finally { choicesBusy = false; }
+		} finally {
+			choicesBusy = false;
+		}
 	}
 </script>
 
@@ -164,11 +180,14 @@
 	</p>
 	<!-- The player choosing is told what to do; everyone else, what the actor is doing. -->
 	<p class="choices-note">
-		{#if amChoiceActor}Pick options{:else}<PlayerName {players} id={scene.actorID} /> picks options{/if} equal to (difficulty − result) (repeatable){#if marPicksNeeded != null}: {amChoiceActor ? 'choose exactly' : 'exactly'} {marPicksNeeded}{/if}.
+		{#if amChoiceActor}Pick options{:else}<PlayerName {players} id={scene.actorID} /> picks options{/if} equal to (difficulty
+		− result) (repeatable){#if marPicksNeeded != null}: {amChoiceActor ? 'choose exactly' : 'exactly'}
+			{marPicksNeeded}{/if}.
 	</p>
 	{#if marRequiredPicks != null && marPicksNeeded != null && marPicksNeeded < marRequiredPicks}
 		<p class="choices-note muted">
-			Only {marPicksNeeded} of the {marRequiredPicks} picks have a valid target, so {#if amChoiceActor}take every one you can{:else}<PlayerName {players} id={scene.actorID} /> takes every one that can be{/if}.
+			Only {marPicksNeeded} of the {marRequiredPicks} picks have a valid target, so {#if amChoiceActor}take every one
+				you can{:else}<PlayerName {players} id={scene.actorID} /> takes every one that can be{/if}.
 		</p>
 	{/if}
 	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt (opt.key)}
@@ -176,8 +195,14 @@
 		<!-- The label is second person ("your retinue") for the player choosing; a
 		     watcher reads the same option in the neutral words the Buffet uses. -->
 		{@const optLabel = amChoiceActor ? opt.label : (opt.summary ?? opt.label)}
-		<Stepper label={optLabel} count={marCounts[opt.key] ?? 0} onstep={(d) => bumpMar(opt.key, d)} dimmed={(marCap[opt.key] ?? 0) === 0}
-			incDisabled={(marCounts[opt.key] ?? 0) >= (marCap[opt.key] ?? 0) || (marPicksNeeded != null && marTotalPicked >= marPicksNeeded)}>
+		<Stepper
+			label={optLabel}
+			count={marCounts[opt.key] ?? 0}
+			onstep={(d) => bumpMar(opt.key, d)}
+			dimmed={(marCap[opt.key] ?? 0) === 0}
+			incDisabled={(marCounts[opt.key] ?? 0) >= (marCap[opt.key] ?? 0) ||
+				(marPicksNeeded != null && marTotalPicked >= marPicksNeeded)}
+		>
 			{optLabel}{#if note}<span class="choices-note muted">{' '}— {note}</span>{/if}
 		</Stepper>
 		{#if opt.key === 'counter_prop' && topInterfererLine}
@@ -188,14 +213,20 @@
 		Total picks: <strong>{marTotalPicked}</strong>{#if marPicksNeeded != null}{' '}/ {marPicksNeeded}{/if}
 	</p>
 	<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
-	<button class="action-btn primary"
+	<button
+		class="action-btn primary"
 		onclick={() => onApplyChoices(plan, 'mar')}
-		disabled={!amChoiceActor || choicesBusy || marTotalPicked === 0 || (marPicksNeeded != null && marTotalPicked !== marPicksNeeded)}>
+		disabled={!amChoiceActor ||
+			choicesBusy ||
+			marTotalPicked === 0 ||
+			(marPicksNeeded != null && marTotalPicked !== marPicksNeeded)}
+	>
 		{choicesBusy ? '…' : 'Apply choices'}
 	</button>
 	{#if amChoiceActor}
 		<EndsNote
 			show={marTotalPicked > 0 && (marCounts.give_peer ?? 0) === 0 && (marCounts.break_self ?? 0) === 0}
-			text="No step is left after these picks, so Spread Propaganda resolves when you apply them." />
+			text="No step is left after these picks, so Spread Propaganda resolves when you apply them."
+		/>
 	{/if}
 </fieldset>

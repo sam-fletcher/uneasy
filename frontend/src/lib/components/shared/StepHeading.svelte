@@ -43,7 +43,31 @@
 	<h2 class="step-heading" data-yours={heading.yours}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
 		     element, and "alice, bob and others" has to keep every one of them. -->
-		{#if heading.whileYouWait}<span class="who-line"><span class="who-you">While you wait</span></span>{:else if !heading.alone}<span class="who-line">{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span class="who-faint" aria-hidden="true">·</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">Waiting on</span>{/if}{#each heading.who as part, i (i)}{#if i > 0}{#if i === last && !heading.more}{' '}<span class="who-faint">and</span>{:else}<span class="who-faint">,</span>{/if}{/if}{' '}{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">{part.text}</span>{/if}{/each}{#if heading.more}{' '}<span class="who-faint">and others</span>{/if}</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">{'. '}</span>{/if}<span class="step-label">{heading.label}</span>{/if}
+		{#if heading.whileYouWait}<span class="who-line">
+				<span class="who-you">While you wait</span>
+			</span>{:else if !heading.alone}<span class="who-line">
+				{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span
+							class="who-faint"
+							aria-hidden="true"
+						>
+							·
+						</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">
+						Waiting on
+					</span>{/if}{#each heading.who as part, i (i)}{#if i > 0}{#if i === last && !heading.more}{' '}<span
+								class="who-faint"
+							>
+								and
+							</span>{:else}<span class="who-faint">,</span>{/if}{/if}{' '}{#if 'player' in part}<PlayerName
+							player={part.player}
+							label
+						/>{:else}<span class="who-faint">{part.text}</span>{/if}{/each}{#if heading.more}{' '}<span
+						class="who-faint"
+					>
+						and others
+					</span>{/if}
+			</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">
+					{'. '}
+				</span>{/if}<span class="step-label">{heading.label}</span>{/if}
 	</h2>
 {/if}
 
@@ -65,8 +89,12 @@
 		font-size: var(--text-small);
 		line-height: 1.4;
 	}
-	.who-you { color: var(--color-you); } /* copy-keeps: own */
-	.who-faint { color: var(--color-text-faint); }
+	.who-you {
+		color: var(--color-you);
+	} /* copy-keeps: own */
+	.who-faint {
+		color: var(--color-text-faint);
+	}
 	.sr-only {
 		position: absolute;
 		width: 1px;

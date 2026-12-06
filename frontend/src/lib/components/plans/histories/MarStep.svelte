@@ -14,7 +14,12 @@
 	import { optionLabel, stepVerb, type ChronicleScene } from './shared';
 	import PickMar from './PickMar.svelte';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: ChronicleScene;
@@ -32,8 +37,7 @@
 		<span class="outcome-mar">Mar</span> options
 	</p>
 	<p class="choices-note">
-		Each player (including the preparer) chooses one option from the
-		make list during the scene.
+		Each player (including the preparer) chooses one option from the make list during the scene.
 	</p>
 
 	{#if !scene.myMarSubmitted && currentPlayerID != null}
@@ -43,7 +47,7 @@
 	{/if}
 	<!-- Inside a copy the screen is drawn as the next chooser, so the viewer's own settled pick is
 	     drawn from the viewer. -->
-	{#if ctx.copy && scene.marEntries.some(e => e.playerID === viewerOf(ctx))}
+	{#if ctx.copy && scene.marEntries.some((e) => e.playerID === viewerOf(ctx))}
 		<OwnSettled>Your choice has been submitted.</OwnSettled>
 	{/if}
 
@@ -56,7 +60,7 @@
 	{:else if scene.steps.length > 0}
 		<ul class="resolved-so-far-list">
 			<!-- Keyed by position: an append-only log of steps, which have no id. -->
-			{#each scene.steps.filter(s => s.player_id != null) as s, i (i)}
+			{#each scene.steps.filter((s) => s.player_id != null) as s, i (i)}
 				{@const verb = stepVerb(s.option)}
 				<li>
 					<PlayerName {players} id={s.player_id!} />:
@@ -80,10 +84,11 @@
 	{#if scene.amChoiceActor}
 		<p class="complete-note chp-after">
 			{#if scene.allMarSubmitted}
-				Every player has chosen. The scene stays open — play it out in the chat, and
-				when it has found its ending, wrap it.
+				Every player has chosen. The scene stays open — play it out in the chat, and when it has found its ending, wrap
+				it.
 			{:else}
-				{#if scene.marRequired > 0}{scene.marEntries.length} of {scene.marRequired} have chosen.{:else}Everyone chooses one option.{/if}
+				{#if scene.marRequired > 0}{scene.marEntries.length} of {scene.marRequired} have chosen.{:else}Everyone chooses
+					one option.{/if}
 			{/if}
 		</p>
 		<CompleteButton {ctx} {plan} label="Wrap the scene" disabled={!scene.allMarSubmitted} bind:error />
@@ -93,5 +98,7 @@
 
 <style>
 	/* A note after a list sits a step lower, so it reads as the list's own line. */
-	.complete-note.chp-after { margin-top: var(--space-2); }
+	.complete-note.chp-after {
+		margin-top: var(--space-2);
+	}
 </style>

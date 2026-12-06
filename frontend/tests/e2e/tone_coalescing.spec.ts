@@ -104,7 +104,7 @@ test('rapid tone taps coalesce and never replay the cycle', async ({ browser }) 
 	await ctx.close();
 });
 
-test('another player\'s tone edit still lands live', async ({ browser }) => {
+test("another player's tone edit still lands live", async ({ browser }) => {
 	// The echo filter drops broadcasts for topics this client has in flight.
 	// This is the other side of that: with nothing in flight, a peer's edit
 	// must still repaint the tile through the WebSocket alone.

@@ -20,7 +20,12 @@
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: ChronicleScene;
@@ -43,40 +48,51 @@
 	// Another player's tear can use up the last marginalia while Break is selected.
 	$effect(() => {
 		if (canBreak) return;
-		if (makeOption === 'break_artifact') { makeOption = ''; makeAssetID = null; makeMargID = null; }
+		if (makeOption === 'break_artifact') {
+			makeOption = '';
+			makeAssetID = null;
+			makeMargID = null;
+		}
 	});
 	const makeNeedsAsset = $derived(makeOption === 'break_artifact' || makeOption === 'invoke_another');
 	const makeNeedsMarg = $derived(makeOption === 'break_artifact');
 	const makeReady = $derived(
-		!!makeOption
-		&& (!makeNeedsAsset || makeAssetID != null)
-		&& (!makeNeedsMarg || makeMargID != null),
+		!!makeOption && (!makeNeedsAsset || makeAssetID != null) && (!makeNeedsMarg || makeMargID != null),
 	);
-	const makeBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find(a => a.id === makeAssetID)));
+	const makeBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find((a) => a.id === makeAssetID)));
 
 	// A different plan starts with nothing picked.
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
-			makeOption = ''; makeNarration = ''; makeAssetID = null; makeMargID = null;
+			makeOption = '';
+			makeNarration = '';
+			makeAssetID = null;
+			makeMargID = null;
 		}
 	});
 
 	async function submitMakeStep(p: Plan) {
 		if (makeBusy || !makeReady) return;
-		makeBusy = true; error = '';
+		makeBusy = true;
+		error = '';
 		try {
 			await makeStep(p.id, makeOption, {
 				narration: makeNarration.trim() || undefined,
-				assetID: makeNeedsAsset ? makeAssetID ?? undefined : undefined,
-				marginaliaID: makeNeedsMarg ? makeMargID ?? undefined : undefined,
+				assetID: makeNeedsAsset ? (makeAssetID ?? undefined) : undefined,
+				marginaliaID: makeNeedsMarg ? (makeMargID ?? undefined) : undefined,
 			});
-			makeOption = ''; makeNarration = ''; makeAssetID = null; makeMargID = null;
+			makeOption = '';
+			makeNarration = '';
+			makeAssetID = null;
+			makeMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
-		} finally { makeBusy = false; }
+		} finally {
+			makeBusy = false;
+		}
 	}
 </script>
 
@@ -100,7 +116,9 @@
 							makeAssetID = null;
 							makeMargID = null;
 						}}
-					>{opt.label}</Chip>
+					>
+						{opt.label}
+					</Chip>
 				{/each}
 			</div>
 		</FormField>
@@ -132,17 +150,26 @@
 			/>
 		{/if}
 		<FormField label="Summary (optional, you can expand in the chat)">
-			<textarea rows={2} bind:value={makeNarration} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
+			<textarea
+				rows={2}
+				bind:value={makeNarration}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Describe this beat of the scene (optional)"></textarea>
 		</FormField>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
-		<button class="action-btn primary"
+		<button
+			class="action-btn primary"
 			onclick={() => submitMakeStep(plan)}
-			disabled={!amChoiceActor || makeBusy || !makeReady}>
+			disabled={!amChoiceActor || makeBusy || !makeReady}
+		>
 			{makeBusy ? '…' : 'Submit choice'}
 		</button>
 		{#if amChoiceActor}
-			<EndsNote show={scene.makeRemaining === 1} text="This is the last choice. The scene stays open for you to play out; the plan ends when you wrap it." />
+			<EndsNote
+				show={scene.makeRemaining === 1}
+				text="This is the last choice. The scene stays open for you to play out; the plan ends when you wrap it."
+			/>
 		{/if}
 	</div>
 </fieldset>

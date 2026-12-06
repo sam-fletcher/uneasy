@@ -31,7 +31,9 @@ export function rollDrawnOn(roll: DiceRoll | null | undefined, plan: Plan | null
 	if (roll.plan_id == null) return false;
 	if (roll.plan_id === plan.id) return true;
 	const rolling = plans.find((p) => p.id === roll.plan_id);
-	return rolling != null
-		&& rolling.plan_type === 'spread_propaganda'
-		&& parseResolutionData(rolling).spread_propaganda?.original_plan_id === plan.id;
+	return (
+		rolling != null &&
+		rolling.plan_type === 'spread_propaganda' &&
+		parseResolutionData(rolling).spread_propaganda?.original_plan_id === plan.id
+	);
 }

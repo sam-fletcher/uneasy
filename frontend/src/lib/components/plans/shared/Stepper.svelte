@@ -36,9 +36,25 @@
 </script>
 
 <div class="stepper-row" class:dimmed>
-	<button type="button" class="action-btn secondary" aria-label={label ? `Fewer ${label}` : 'Fewer'} onclick={() => onstep(-1)} disabled={decDisabled}>−</button>
+	<button
+		type="button"
+		class="action-btn secondary"
+		aria-label={label ? `Fewer ${label}` : 'Fewer'}
+		onclick={() => onstep(-1)}
+		disabled={decDisabled}
+	>
+		−
+	</button>
 	<strong class="stepper-count">{count}</strong>
-	<button type="button" class="action-btn secondary" aria-label={label ? `More ${label}` : 'More'} onclick={() => onstep(1)} disabled={incDisabled}>+</button>
+	<button
+		type="button"
+		class="action-btn secondary"
+		aria-label={label ? `More ${label}` : 'More'}
+		onclick={() => onstep(1)}
+		disabled={incDisabled}
+	>
+		+
+	</button>
 	<span>{@render children()}</span>
 </div>
 
@@ -53,10 +69,17 @@
 	}
 	/* The −/+ buttons are .action-btn (44px tall); a bare glyph is only ~39px
 	   wide, so give them a square 44px target too. */
-	.stepper-row :global(.action-btn) { min-width: var(--size-tap); }
+	.stepper-row :global(.action-btn) {
+		min-width: var(--size-tap);
+	}
 	/* An option that can't be taken at all: its words go faint, but the row is not
 	   faded (a fade would take them under the contrast floor), and its buttons
 	   already look unavailable. */
-	.stepper-row.dimmed { color: var(--color-text-faint); }
-	.stepper-count { min-width: var(--space-5); text-align: center; }
+	.stepper-row.dimmed {
+		color: var(--color-text-faint);
+	}
+	.stepper-count {
+		min-width: var(--space-5);
+		text-align: center;
+	}
 </style>

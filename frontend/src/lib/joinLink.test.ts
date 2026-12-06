@@ -7,15 +7,18 @@ describe('joinRefusal', () => {
 	// The server's words, as handler/tables.go JoinTable sends them.
 	const refused = (status: number, message: string) => joinRefusal(new ApiError(message, status));
 
-	it('says why in the player\'s terms, with no Try again, when the table turns the join down', () => {
+	it("says why in the player's terms, with no Try again, when the table turns the join down", () => {
 		expect(refused(404, 'join code not found')).toEqual({
-			message: 'No table has this code. Check the link, or ask for a new one.', retry: false,
+			message: 'No table has this code. Check the link, or ask for a new one.',
+			retry: false,
 		});
 		expect(refused(409, 'this table has already started')).toEqual({
-			message: 'This game has already started, so no one new can join.', retry: false,
+			message: 'This game has already started, so no one new can join.',
+			retry: false,
 		});
 		expect(refused(409, 'table is full')).toEqual({
-			message: 'This table is full: it seats five players.', retry: false,
+			message: 'This table is full: it seats five players.',
+			retry: false,
 		});
 	});
 

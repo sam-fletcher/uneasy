@@ -7,6 +7,7 @@
 // (next/deps-typescript-7.md).
 import js from '@eslint/js';
 import comments from '@eslint-community/eslint-plugin-eslint-comments';
+import prettier from 'eslint-config-prettier';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -14,7 +15,7 @@ import ts from 'typescript-eslint';
 export default ts.config(
 	// Generated or vendored output: none of it is ours to lint.
 	{
-		ignores: ['build/', '.svelte-kit/', 'test-results/', 'playwright-report/', 'node_modules/']
+		ignores: ['build/', '.svelte-kit/', 'test-results/', 'playwright-report/', 'node_modules/'],
 	},
 
 	js.configs.recommended,
@@ -23,13 +24,13 @@ export default ts.config(
 
 	{
 		languageOptions: {
-			globals: { ...globals.browser, ...globals.node }
+			globals: { ...globals.browser, ...globals.node },
 		},
 		rules: {
 			// A parameter that is deliberately unused starts with an underscore.
 			'@typescript-eslint/no-unused-vars': [
 				'error',
-				{ argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }
+				{ argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
 			],
 			// Mutating a plain Map or Set and expecting the screen to follow is the
 			// commonest Svelte 5 agent bug. Where a plain one is right, say why.
@@ -40,8 +41,8 @@ export default ts.config(
 			'svelte/no-useless-mustaches': 'off',
 			// Its hits are deliberate `cond ? a() : b()` statements.
 			'@typescript-eslint/no-unused-expressions': 'off',
-			'no-unused-expressions': 'off'
-		}
+			'no-unused-expressions': 'off',
+		},
 	},
 
 	// Svelte files are parsed by svelte-eslint-parser; the <script lang="ts">
@@ -49,8 +50,8 @@ export default ts.config(
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: {
-			parserOptions: { parser: ts.parser }
-		}
+			parserOptions: { parser: ts.parser },
+		},
 	},
 
 	// Three type-aware rules only. The full strictTypeChecked set gave ~4,100
@@ -61,28 +62,28 @@ export default ts.config(
 			parserOptions: {
 				projectService: true,
 				tsconfigRootDir: import.meta.dirname,
-				extraFileExtensions: ['.svelte']
-			}
+				extraFileExtensions: ['.svelte'],
+			},
 		},
 		rules: {
 			'@typescript-eslint/no-floating-promises': 'error',
 			'@typescript-eslint/no-misused-promises': 'error',
-			'@typescript-eslint/await-thenable': 'error'
-		}
+			'@typescript-eslint/await-thenable': 'error',
+		},
 	},
 
 	// Tests and Playwright helpers cast around the types on purpose: untyped
 	// res.json() bodies, and Component<any> to take any plan panel.
 	{
 		files: ['**/*.test.ts', 'tests/**/*.ts'],
-		rules: { '@typescript-eslint/no-explicit-any': 'off' }
+		rules: { '@typescript-eslint/no-explicit-any': 'off' },
 	},
 
 	// The *Probe.svelte stand-ins take the props of the component they replace,
 	// whether or not they draw them, so the real component's callers type-check.
 	{
 		files: ['**/*Probe.svelte'],
-		rules: { 'svelte/no-unused-props': 'off' }
+		rules: { 'svelte/no-unused-props': 'off' },
 	},
 
 	// Every disable comment says why, so the next agent knows whether the
@@ -93,8 +94,21 @@ export default ts.config(
 			'@eslint-community/eslint-comments/require-description': 'error',
 			// Off because reportUnusedDisableDirectives below already reports a stale
 			// disable, and with the better message.
-			'@eslint-community/eslint-comments/no-unused-disable': 'off'
+			'@eslint-community/eslint-comments/no-unused-disable': 'off',
 		},
-		linterOptions: { reportUnusedDisableDirectives: 'error' }
-	}
+		linterOptions: { reportUnusedDisableDirectives: 'error' },
+	},
+
+	// Last, so nothing above can switch a formatting rule back on: Prettier owns
+	// layout, ESLint owns bugs. These turn off the core, typescript-eslint and
+	// eslint-plugin-svelte rules that fight it.
+	prettier,
+	...svelte.configs.prettier,
+
+	// eslint-config-prettier turns this off, but lists it as safe to turn back on,
+	// and it is a bug rule, not a layout rule: a line starting with `(` or `[` or a
+	// template literal after a line with no semicolon is parsed as a call or an index
+	// into the line above (automatic semicolon insertion). Prettier never writes that,
+	// so this only fires on code that was not formatted.
+	{ rules: { 'no-unexpected-multiline': 'error' } },
 );

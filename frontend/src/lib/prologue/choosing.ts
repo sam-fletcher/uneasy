@@ -194,10 +194,7 @@ export interface SpentChoices {
  * A viewer with no player row (spectator, or not yet resolved) has spent
  * nothing — and the caller draws no pips at all for them.
  */
-export function spentByCategory(
-	claims: PrologueClaim[],
-	playerID: number | null
-): SpentChoices {
+export function spentByCategory(claims: PrologueClaim[], playerID: number | null): SpentChoices {
 	const bySheet = new Map<PrologueSheetType, number>();
 	let total = 0;
 	if (playerID == null) return { bySheet, total };
@@ -257,15 +254,12 @@ export type CardHoldState = 'fresh' | 'steal' | 'mine';
 
 /** Held cards keyed "suit::value" → what claiming them means for the viewer.
  *  Absent from the map means 'fresh'. */
-export function cardHoldStates(
-	cards: PlayerCardRow[],
-	currentPlayerID: number | null
-): Map<string, CardHoldState> {
+export function cardHoldStates(cards: PlayerCardRow[], currentPlayerID: number | null): Map<string, CardHoldState> {
 	const out = new Map<string, CardHoldState>();
 	for (const c of cards) {
 		out.set(
 			`${c.card_suit}::${c.card_value}`,
-			currentPlayerID != null && c.player_id === currentPlayerID ? 'mine' : 'steal'
+			currentPlayerID != null && c.player_id === currentPlayerID ? 'mine' : 'steal',
 		);
 	}
 	return out;
@@ -274,10 +268,7 @@ export function cardHoldStates(
 /** How many of a tile's two cards the viewer already holds — i.e. how much of
  *  the tile a claim would silently waste. 2 means the tile grants the viewer
  *  no card assets whatsoever. */
-export function ownedCardCount(
-	choice: PrologueChoice,
-	states: Map<string, CardHoldState>
-): number {
+export function ownedCardCount(choice: PrologueChoice, states: Map<string, CardHoldState>): number {
 	return choice.cards.filter((c) => states.get(`${c.suit}::${c.value}`) === 'mine').length;
 }
 
@@ -304,13 +295,11 @@ export function stealPreview(
 	value: string,
 	cards: PlayerCardRow[],
 	assets: Asset[],
-	players: Player[]
+	players: Player[],
 ): StealPreview | null {
 	const holder = cards.find((c) => c.card_suit === suit && c.card_value === value);
 	if (!holder) return null;
 	const ownerName = players.find((p) => p.id === holder.player_id)?.display_name ?? '?';
-	const asset = assets.find(
-		(a) => a.linked_card_suit === suit && a.linked_card_value === value && !a.is_destroyed
-	);
+	const asset = assets.find((a) => a.linked_card_suit === suit && a.linked_card_value === value && !a.is_destroyed);
 	return { ownerID: holder.player_id, ownerName, assetName: asset?.name ?? null };
 }

@@ -54,11 +54,12 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
  *  needed", which hides the condition. */
 export function movePhrase(p: Parts): string {
 	const certain = p.raise > 0 ? `raise by ${p.raise}` : p.lower > 0 ? `lower by ${p.lower}` : '';
-	const counter = p.counterRaises > 0
-		? `counteract up to ${p.counterRaises} ${plural(p.counterRaises, 'raise', 'raises')}`
-		: p.counterLowers > 0
-			? `counteract up to ${p.counterLowers} ${plural(p.counterLowers, 'lower', 'lowers')}`
-			: '';
+	const counter =
+		p.counterRaises > 0
+			? `counteract up to ${p.counterRaises} ${plural(p.counterRaises, 'raise', 'raises')}`
+			: p.counterLowers > 0
+				? `counteract up to ${p.counterLowers} ${plural(p.counterLowers, 'lower', 'lowers')}`
+				: '';
 	if (certain && counter) return `${certain} & ${counter}`;
 	return certain || counter || 'let it stand';
 }
@@ -209,10 +210,15 @@ export function roundLine(o: {
 	const pips: number[] = [];
 	for (let v = Math.max(lo, 1); v <= Math.min(hi, o.cantAfford - 1); v++) pips.push(v);
 	return {
-		kind: 'round', centre: o.start, reach, lo, hi,
+		kind: 'round',
+		centre: o.start,
+		reach,
+		lo,
+		hi,
 		arrows: moveArrows(o.start, o.parts, o.playerID),
 		ring: land !== o.start ? o.start : null,
-		land, pips,
+		land,
+		pips,
 		cantAfford: within(o.cantAfford, lo, hi) && o.cantAfford >= 1 ? o.cantAfford : null,
 	};
 }
@@ -223,10 +229,16 @@ export function pastLine(r: ShakeUpRoundView, cantAfford: number): LineModel {
 	let reach = Math.max(1, Math.abs(r.end_extra - r.start_extra));
 	for (const a of arrows) reach = Math.max(reach, Math.abs(a.from - r.start_extra), Math.abs(a.to - r.start_extra));
 	return {
-		kind: 'past', centre: r.start_extra, reach, lo: r.start_extra - reach, hi: r.start_extra + reach,
+		kind: 'past',
+		centre: r.start_extra,
+		reach,
+		lo: r.start_extra - reach,
+		hi: r.start_extra + reach,
 		arrows,
 		ring: r.end_extra !== r.start_extra ? r.start_extra : null,
-		land: r.end_extra, pips: [], cantAfford: null,
+		land: r.end_extra,
+		pips: [],
+		cantAfford: null,
 	};
 }
 
@@ -238,8 +250,15 @@ export function payLine(o: { extra: number; pool: number }): LineModel {
 	const pips: number[] = [];
 	for (let v = 1; v <= Math.min(o.extra, o.pool); v++) pips.push(v);
 	return {
-		kind: 'pay', centre: hi / 2, reach: hi / 2, lo: 0, hi,
-		arrows: [], ring: null, land: o.extra, pips,
+		kind: 'pay',
+		centre: hi / 2,
+		reach: hi / 2,
+		lo: 0,
+		hi,
+		arrows: [],
+		ring: null,
+		land: o.extra,
+		pips,
 		cantAfford: o.extra > o.pool ? o.pool + 1 : null,
 	};
 }
@@ -261,8 +280,10 @@ export function lineSentence(o: {
 		const land = landing(o.start, p);
 		if (p.raise > 0) acts.push(`raises it to ${land}`);
 		if (p.lower > 0) acts.push(`lowers it to ${land}`);
-		if (p.counterRaises > 0) acts.push(`counteracts up to ${p.counterRaises} ${plural(p.counterRaises, 'raise', 'raises')}`);
-		if (p.counterLowers > 0) acts.push(`counteracts up to ${p.counterLowers} ${plural(p.counterLowers, 'lower', 'lowers')}`);
+		if (p.counterRaises > 0)
+			acts.push(`counteracts up to ${p.counterRaises} ${plural(p.counterRaises, 'raise', 'raises')}`);
+		if (p.counterLowers > 0)
+			acts.push(`counteracts up to ${p.counterLowers} ${plural(p.counterLowers, 'lower', 'lowers')}`);
 		bits.push(`Your move ${acts.join(' and ')}.`);
 	}
 	bits.push(`${o.spender} can pay up to ${o.spenderPool}.`);

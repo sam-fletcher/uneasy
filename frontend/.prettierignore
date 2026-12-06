@@ -1,0 +1,24 @@
+# Generated or vendored output: none of it is ours to format.
+build/
+.svelte-kit/
+test-results/
+playwright-report/
+node_modules/
+
+# npm writes these itself, with two-space indents. Formatting them would only
+# make the next `npm install` undo it.
+package-lock.json
+package.json
+
+# Prose, not code: Prettier would rewrap it.
+*.md
+
+# Prettier reads this file, not the repo's .gitignore (it looks for one in the
+# folder it runs from), so these are ignored by git but not by it.
+shots/
+playwright/.cache/
+
+# Not source: fonts, icons and the web manifest, and the OG card's HTML, which is
+# a rendered design, not app markup. (Its render.mjs is code, and is formatted.)
+static/
+scripts/og-image/card.html

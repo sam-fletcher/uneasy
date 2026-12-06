@@ -70,7 +70,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedLiaise opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -132,12 +132,26 @@ export async function seedLiaise(
 	await post(g, 'bob', `/api/plans/${g.planID}/keep-secret`, { asset_id: g.peers.bob, text: BOB_SECRET }, 200);
 	if (drive === 'share') return g;
 
-	await post(g, 'alice', `/api/plans/${g.planID}/share-choice`, {
-		choice: 'leverage_partner', target_asset_id: g.peers.bob,
-	}, 200);
-	await post(g, 'bob', `/api/plans/${g.planID}/share-choice`, {
-		choice: 'leverage_partner', target_asset_id: g.peers.alice,
-	}, 200);
+	await post(
+		g,
+		'alice',
+		`/api/plans/${g.planID}/share-choice`,
+		{
+			choice: 'leverage_partner',
+			target_asset_id: g.peers.bob,
+		},
+		200,
+	);
+	await post(
+		g,
+		'bob',
+		`/api/plans/${g.planID}/share-choice`,
+		{
+			choice: 'leverage_partner',
+			target_asset_id: g.peers.alice,
+		},
+		200,
+	);
 	return g;
 }
 
@@ -147,7 +161,11 @@ export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export async function post(g: LGame, who: Who, url: string, data: unknown, status: number) {
 	const res = await g.ctx[who].request.post(url, { data });
 	expect(res.status(), `${who} POST ${url} → ${await res.text()}`).toBe(status);
-	try { return await res.json(); } catch { return {}; }
+	try {
+		return await res.json();
+	} catch {
+		return {};
+	}
 }
 
 /** Alice prepares the liaison with bob, naming both Confidants. */
@@ -174,7 +192,7 @@ export async function fetchPlans(g: LGame, who: Who = 'alice'): Promise<PlanRow[
 }
 
 export async function fetchPlan(g: LGame, who: Who = 'alice', id = g.planID): Promise<PlanRow> {
-	const p = (await fetchPlans(g, who)).find(x => x.id === id);
+	const p = (await fetchPlans(g, who)).find((x) => x.id === id);
 	expect(p, `plan ${id} not found`).toBeTruthy();
 	return p!;
 }
@@ -192,7 +210,7 @@ export async function fetchAssets(g: LGame, who: Who = 'alice'): Promise<AssetRo
 }
 
 export async function asset(g: LGame, id: number, who: Who = 'alice'): Promise<AssetRow> {
-	const a = (await fetchAssets(g, who)).find(x => x.id === id);
+	const a = (await fetchAssets(g, who)).find((x) => x.id === id);
 	expect(a, `asset ${id} not found`).toBeTruthy();
 	return a!;
 }
@@ -201,7 +219,7 @@ export async function asset(g: LGame, id: number, who: Who = 'alice'): Promise<A
 export async function readableSecrets(g: LGame, who: Who, assetID: number): Promise<string[]> {
 	const res = await g.ctx[who].request.get(`/api/assets/${assetID}/secrets`);
 	expect(res.status(), `${who} GET secrets of ${assetID}`).toBe(200);
-	return ((await res.json()).secrets as { text: string }[]).map(s => s.text);
+	return ((await res.json()).secrets as { text: string }[]).map((s) => s.text);
 }
 
 /** Both players submit a delay face (alice first), setting the plan's row. */
@@ -224,15 +242,10 @@ export async function resolveLiaison(g: LGame) {
 	// Advancing onto the row may already have kicked resolution off (409 then).
 	const res = await g.ctx.alice.request.post(`/api/plans/${g.planID}/resolve`);
 	if (!res.ok()) expect(await res.text()).toContain('not in pending status');
-	await expect
-		.poll(async () => (await fetchPlan(g)).status, { message: 'plan should be resolving' })
-		.toBe('resolving');
+	await expect.poll(async () => (await fetchPlan(g)).status, { message: 'plan should be resolving' }).toBe('resolving');
 }
 
-export async function openAll(
-	g: LGame,
-	beforeGoto?: (who: Who, page: Page) => void,
-): Promise<Record<Who, Page>> {
+export async function openAll(g: LGame, beforeGoto?: (who: Who, page: Page) => void): Promise<Record<Who, Page>> {
 	const out = {} as Record<Who, Page>;
 	for (const n of NAMES) {
 		out[n] = await g.ctx[n].newPage();
@@ -285,7 +298,7 @@ export async function pickCard(sec: ReturnType<typeof section>, assetName: strin
 export async function logBodies(g: LGame, who: Who = 'alice'): Promise<string[]> {
 	const res = await g.ctx[who].request.get(`/api/tables/${g.gameID}/posts`);
 	if (res.status() !== 200) return [];
-	return ((await res.json()) as { posts: { body: string }[] }).posts.map(p => p.body);
+	return ((await res.json()) as { posts: { body: string }[] }).posts.map((p) => p.body);
 }
 
 /** Waits until an action-log post contains `snippet`; returns that post's body. */
@@ -294,7 +307,7 @@ export async function expectLogged(g: LGame, snippet: string, who: Who = 'alice'
 	await expect
 		.poll(
 			async () => {
-				found = (await logBodies(g, who)).find(b => b.includes(snippet)) ?? '';
+				found = (await logBodies(g, who)).find((b) => b.includes(snippet)) ?? '';
 				return found !== '';
 			},
 			{ timeout: 10_000, message: `action log should contain "${snippet}"` },
@@ -308,4 +321,3 @@ export async function currentRow(g: LGame): Promise<number> {
 	expect(res.ok(), `GET table failed: ${await res.text()}`).toBeTruthy();
 	return (await res.json()).game.current_row as number;
 }
-

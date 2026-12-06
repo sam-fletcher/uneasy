@@ -50,6 +50,10 @@
 		display: inline-flex;
 		flex: none;
 	}
-	.clock-mark[data-tone='you'] { color: var(--color-you); } /* copy-keeps: glyph */
-	.clock-mark[data-tone='other'] { color: var(--color-text-secondary); }
+	.clock-mark[data-tone='you'] {
+		color: var(--color-you);
+	} /* copy-keeps: glyph */
+	.clock-mark[data-tone='other'] {
+		color: var(--color-text-secondary);
+	}
 </style>

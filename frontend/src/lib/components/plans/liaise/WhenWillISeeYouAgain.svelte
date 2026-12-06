@@ -10,7 +10,11 @@
 	import { viewerOf, type PlanContext } from '../types';
 	import { clStateOf, liaiseSeats, type Seats } from './shared';
 
-	let { ctx, plan, seats }: {
+	let {
+		ctx,
+		plan,
+		seats,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		seats: Seats;
@@ -28,8 +32,8 @@
 
 <div class="choices-section">
 	<p class="ft-prompt">
-		Each of you reveals a die for how many rows until you meet again.
-		If either of you parts ways, there is no next meeting.
+		Each of you reveals a die for how many rows until you meet again. If either of you parts ways, there is no next
+		meeting.
 	</p>
 	{#if clState.redelayRevealID != null && currentPlayerID != null}
 		<!-- actingAs: the reveal's entries are keyed by seat, so a stand-in

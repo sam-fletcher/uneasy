@@ -49,6 +49,12 @@
 	color: var(--color-text-secondary);
 	white-space: nowrap;
 }
-.status-word.success { color: var(--color-success); } /* copy-keeps: status */
-.status-word.danger { color: var(--color-danger); } /* copy-keeps: status */
-.status-word.warning { color: var(--color-warning); } /* copy-keeps: status */
+.status-word.success {
+	color: var(--color-success);
+} /* copy-keeps: status */
+.status-word.danger {
+	color: var(--color-danger);
+} /* copy-keeps: status */
+.status-word.warning {
+	color: var(--color-warning);
+} /* copy-keeps: status */

@@ -13,7 +13,14 @@
 	import { countIn, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
 
-	let { ctx, plan, scene, pendingConsent, picks, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		pendingConsent,
+		picks,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -43,13 +50,16 @@
 
 	async function onRespondConsent(p: Plan, agree: boolean) {
 		if (picks.busy) return;
-		picks.busy = true; error = '';
+		picks.busy = true;
+		error = '';
 		try {
 			await respondTakeConsent(p.id, agree);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not respond.';
-		} finally { picks.busy = false; }
+		} finally {
+			picks.busy = false;
+		}
 	}
 </script>
 
@@ -59,7 +69,9 @@
 	{@const leverageCount = countIn(pendingConsent.choices, 'leverage_target')}
 	{@const aboutName = scene.mar
 		? (scene.mcAsset?.name ?? null)
-		: plan.target_asset_id != null ? assetName(assets, plan.target_asset_id) : null}
+		: plan.target_asset_id != null
+			? assetName(assets, plan.target_asset_id)
+			: null}
 
 	<!-- Secondary effects hit the rumor's subject (the target asset on a make,
 	     the preparer's main character on a mar) but need no
@@ -70,8 +82,12 @@
 			also hits <AssetName name={aboutName} />:
 		</p>
 		<ul class="effect-fyi">
-			{#if breakCount > 0}<li>Tears a marginalia{#if breakCount > 1}{' '}(×{breakCount}){/if}</li>{/if}
-			{#if leverageCount > 0}<li>Leverages it{#if leverageCount > 1}{' '}(×{leverageCount}){/if}</li>{/if}
+			{#if breakCount > 0}<li>
+					Tears a marginalia{#if breakCount > 1}{' '}(×{breakCount}){/if}
+				</li>{/if}
+			{#if leverageCount > 0}<li>
+					Leverages it{#if leverageCount > 1}{' '}(×{leverageCount}){/if}
+				</li>{/if}
 		</ul>
 	{/if}
 
@@ -84,7 +100,8 @@
 			{:else}
 				<PlayerName {players} id={pendingConsent.requested_by} /> asks to take
 			{/if}
-			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you{#if recipientID !== pendingConsent.requested_by}, for{' '}{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}{/if}:
+			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you{#if recipientID !== pendingConsent.requested_by},
+				for{' '}{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}{/if}:
 		</p>
 		<ul class="consent-assets">
 			{#each pendingConsent.asset_ids as aid (aid)}
@@ -92,24 +109,30 @@
 			{/each}
 		</ul>
 		<div class="form-actions start">
-			<button class="action-btn primary"
-				onclick={() => onRespondConsent(plan, true)} disabled={picks.busy}>
+			<button class="action-btn primary" onclick={() => onRespondConsent(plan, true)} disabled={picks.busy}>
 				{picks.busy ? '…' : 'Agree'}
 			</button>
-			<button class="action-btn secondary"
-				onclick={() => onRespondConsent(plan, false)} disabled={picks.busy}>
+			<button class="action-btn secondary" onclick={() => onRespondConsent(plan, false)} disabled={picks.busy}>
 				Disagree
 			</button>
 		</div>
 		<EndsNote
-			show={countIn(pendingConsent.choices, 'break_target') === 0 && countIn(pendingConsent.choices, 'hide_source') === 0}>
-			If you agree, that is the last step: Spread Rumors resolves. If you disagree, <PlayerName {players} id={pendingConsent.requested_by} /> picks again.
+			show={countIn(pendingConsent.choices, 'break_target') === 0 &&
+				countIn(pendingConsent.choices, 'hide_source') === 0}
+		>
+			If you agree, that is the last step: Spread Rumors resolves. If you disagree, <PlayerName
+				{players}
+				id={pendingConsent.requested_by}
+			/> picks again.
 		</EndsNote>
 	</div>
 {:else}
 	<p class="ft-prompt muted">
 		Asking <PlayerName {players} id={pendingConsent.victim_id} /> to give up
-		{#if pendingConsent.asset_ids.length === 1}<AssetName {assets} id={pendingConsent.asset_ids[0]} />{:else}{pendingConsent.asset_ids.length} assets{/if}.
+		{#if pendingConsent.asset_ids.length === 1}<AssetName
+				{assets}
+				id={pendingConsent.asset_ids[0]}
+			/>{:else}{pendingConsent.asset_ids.length} assets{/if}.
 	</p>
 {/if}
 

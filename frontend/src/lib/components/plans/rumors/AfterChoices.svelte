@@ -14,10 +14,7 @@
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import {
-		breakTarget, hideSource, forfeitSpreadRumorsStep,
-		type Plan,
-	} from '#lib/api/index.js';
+	import { breakTarget, hideSource, forfeitSpreadRumorsStep, type Plan } from '#lib/api/index.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import CardPicker from '../CardPicker.svelte';
@@ -29,7 +26,12 @@
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 	import { countIn, LAST_STEP_TEXT as lastText, type RumorScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -46,7 +48,7 @@
 	const isActor = $derived(scene.isActor);
 	const srData = $derived(scene.srData);
 
-	const existingChoices = $derived((parseResolutionData(plan).make_mar_choices ?? []).map(c => c.option));
+	const existingChoices = $derived((parseResolutionData(plan).make_mar_choices ?? []).map((c) => c.option));
 	const btDone = $derived(srData.break_target_done ?? 0);
 	const hsDone = $derived(srData.hide_source_done ?? 0);
 	const btRemaining = $derived(Math.max(0, countIn(existingChoices, 'break_target') - btDone));
@@ -62,22 +64,24 @@
 	let btAssetID = $state<number | null>(null);
 	let btMargID = $state<number | null>(null);
 	let btBusy = $state(false);
-	const preparerAssets = $derived(
-		assets.filter(a => a.owner_id === plan.preparer_id && !a.is_destroyed),
-	);
+	const preparerAssets = $derived(assets.filter((a) => a.owner_id === plan.preparer_id && !a.is_destroyed));
 	// Pre-tear warning for the currently-selected break target.
-	const btWarn = $derived(destructionWarning(assets.find(a => a.id === btAssetID)));
+	const btWarn = $derived(destructionWarning(assets.find((a) => a.id === btAssetID)));
 
 	async function submitBreakTarget(p: Plan) {
 		if (btBusy || btMargID == null) return;
-		btBusy = true; error = '';
+		btBusy = true;
+		error = '';
 		try {
 			await breakTarget(p.id, btMargID);
-			btMargID = null; btAssetID = null;
+			btMargID = null;
+			btAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break target.';
-		} finally { btBusy = false; }
+		} finally {
+			btBusy = false;
+		}
 	}
 
 	// hide_source: actor hides their own role as source on one of their own
@@ -86,24 +90,23 @@
 	let hsBusy = $state(false);
 	// A Make Demands winner standing in for the preparer on a make picks one of the
 	// PREPARER's assets, not their own (design principle 9).
-	const standingIn = $derived(
-		isActor && rollOutcome !== 'mar' && currentPlayerID !== plan.preparer_id,
-	);
+	const standingIn = $derived(isActor && rollOutcome !== 'mar' && currentPlayerID !== plan.preparer_id);
 	const hsAssetOptions = $derived(
-		scene.mar
-			? assets.filter(a => a.owner_id === scene.targetAssetOwnerID && !a.is_destroyed)
-			: preparerAssets
+		scene.mar ? assets.filter((a) => a.owner_id === scene.targetAssetOwnerID && !a.is_destroyed) : preparerAssets,
 	);
 	async function submitHideSource(p: Plan) {
 		if (hsBusy || hsAssetID == null) return;
-		hsBusy = true; error = '';
+		hsBusy = true;
+		error = '';
 		try {
 			await hideSource(p.id, hsAssetID);
 			hsAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not hide source.';
-		} finally { hsBusy = false; }
+		} finally {
+			hsBusy = false;
+		}
 	}
 
 	// Discharge a depletable step that has remaining picks but no live target —
@@ -113,18 +116,23 @@
 	let forfeitBusy = $state(false);
 	async function forfeitStep(p: Plan, step: 'break_target' | 'hide_source') {
 		if (forfeitBusy) return;
-		forfeitBusy = true; error = '';
+		forfeitBusy = true;
+		error = '';
 		try {
 			await forfeitSpreadRumorsStep(p.id, step);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip step.';
-		} finally { forfeitBusy = false; }
+		} finally {
+			forfeitBusy = false;
+		}
 	}
-
 </script>
 
-{#snippet hideLabel()}{#if isActor && !standingIn}Hide on one of your assets{:else}Hide on one of <PlayerName {players} id={scene.shelterID} />'s assets{/if}{/snippet}
+{#snippet hideLabel()}{#if isActor && !standingIn}Hide on one of your assets{:else}Hide on one of <PlayerName
+			{players}
+			id={scene.shelterID}
+		/>'s assets{/if}{/snippet}
 
 <div class="complete-section">
 	<!-- Committed state (Tier-1, ADR-006): the picked options and what each
@@ -134,103 +142,105 @@
 	<ResolvedSoFar {ctx} {plan} {scene} />
 
 	<fieldset class="resolve-mirror-wrap">
-
-	{#if btRemaining > 0}
-		<div class="plan-form">
-			<p class="choices-header">{#if scene.mar}Break <AssetName name={scene.mcName} />{:else}Break the target asset{/if}</p>
-			<p class="choices-note">{btRemaining} remaining.</p>
-			<CardPicker
-				label="Marginalium to tear"
-				items={scene.btMarginaliaAssets}
-				{players}
-				emptyMessage="Nothing left to break."
-				marginaliaMode
-				selectedMarginaliaID={btMargID}
-				selectedAssetID={btAssetID}
-				onSelectMarginalia={(mID, parent) => {
-					btMargID = mID;
-					btAssetID = parent?.id ?? null;
-				}}
-			/>
-			{#if btWarn}<Notice>{btWarn}</Notice>{/if}
-			{#if isActor}
-				{#if scene.btMarginaliaAssets.length === 0}
-					<p class="choices-note muted">Nothing left to break — this pick has no valid target.</p>
-					<button class="action-btn primary"
-						onclick={() => forfeitStep(plan, 'break_target')} disabled={forfeitBusy}>
-						{forfeitBusy ? '…' : 'Skip — no valid targets'}
-					</button>
-					<EndsNote show={subflowsOwed === btRemaining} text={lastText} />
-				{:else}
-					<button class="action-btn primary"
-						onclick={() => submitBreakTarget(plan)}
-						disabled={btBusy || btMargID == null}>
-						{btBusy ? '…' : 'Tear marginalia'}
-					</button>
-					<EndsNote show={subflowsOwed === 1} text={lastText} />
+		{#if btRemaining > 0}
+			<div class="plan-form">
+				<p class="choices-header">
+					{#if scene.mar}Break <AssetName name={scene.mcName} />{:else}Break the target asset{/if}
+				</p>
+				<p class="choices-note">{btRemaining} remaining.</p>
+				<CardPicker
+					label="Marginalium to tear"
+					items={scene.btMarginaliaAssets}
+					{players}
+					emptyMessage="Nothing left to break."
+					marginaliaMode
+					selectedMarginaliaID={btMargID}
+					selectedAssetID={btAssetID}
+					onSelectMarginalia={(mID, parent) => {
+						btMargID = mID;
+						btAssetID = parent?.id ?? null;
+					}}
+				/>
+				{#if btWarn}<Notice>{btWarn}</Notice>{/if}
+				{#if isActor}
+					{#if scene.btMarginaliaAssets.length === 0}
+						<p class="choices-note muted">Nothing left to break — this pick has no valid target.</p>
+						<button class="action-btn primary" onclick={() => forfeitStep(plan, 'break_target')} disabled={forfeitBusy}>
+							{forfeitBusy ? '…' : 'Skip — no valid targets'}
+						</button>
+						<EndsNote show={subflowsOwed === btRemaining} text={lastText} />
+					{:else}
+						<button
+							class="action-btn primary"
+							onclick={() => submitBreakTarget(plan)}
+							disabled={btBusy || btMargID == null}
+						>
+							{btBusy ? '…' : 'Tear marginalia'}
+						</button>
+						<EndsNote show={subflowsOwed === 1} text={lastText} />
+					{/if}
 				{/if}
-			{/if}
-		</div>
-	{/if}
+			</div>
+		{/if}
 
-	{#if hsRemaining > 0}
-		<div class="plan-form">
-			<p class="choices-header">Hide the source</p>
-			<p class="choices-note">{hsRemaining} remaining.</p>
-			<p class="choices-note muted">
-				{#if standingIn}
-					As the Make Demands winner you choose which of <PlayerName {players} id={scene.shelterID} />'s assets hides
-					the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor.
-				{:else if isActor}
-					An asset of your choice will hide the Secret that you spread the rumor.
-				{:else if scene.shelterID !== scene.actorID}
-					<PlayerName {players} id={scene.actorID} />, the Make Demands winner, chooses which of <PlayerName {players} id={scene.shelterID} />'s assets
-					hides the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor — their character stays
-					unnamed at court, but the table sees it.
-				{:else}
-					An asset of <PlayerName {players} id={scene.actorID} />'s choice will hide the Secret that they spread
-					the rumor — their character stays unnamed at court, but the table sees it.
+		{#if hsRemaining > 0}
+			<div class="plan-form">
+				<p class="choices-header">Hide the source</p>
+				<p class="choices-note">{hsRemaining} remaining.</p>
+				<p class="choices-note muted">
+					{#if standingIn}
+						As the Make Demands winner you choose which of <PlayerName {players} id={scene.shelterID} />'s assets hides
+						the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor.
+					{:else if isActor}
+						An asset of your choice will hide the Secret that you spread the rumor.
+					{:else if scene.shelterID !== scene.actorID}
+						<PlayerName {players} id={scene.actorID} />, the Make Demands winner, chooses which of <PlayerName
+							{players}
+							id={scene.shelterID}
+						/>'s assets hides the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor — their character
+						stays unnamed at court, but the table sees it.
+					{:else}
+						An asset of <PlayerName {players} id={scene.actorID} />'s choice will hide the Secret that they spread the
+						rumor — their character stays unnamed at court, but the table sees it.
+					{/if}
+				</p>
+				<CardPicker
+					label={hideLabel}
+					items={hsAssetOptions}
+					{players}
+					selected={hsAssetID}
+					onSelect={(id) => (hsAssetID = id)}
+				/>
+				{#if isActor}
+					{#if hsAssetOptions.length === 0}
+						<p class="choices-note muted">
+							{#if standingIn}<PlayerName {players} id={scene.shelterID} /> has{:else}You have{/if}
+							no asset to hide the source under — this pick has no valid target.
+						</p>
+						<button class="action-btn primary" onclick={() => forfeitStep(plan, 'hide_source')} disabled={forfeitBusy}>
+							{forfeitBusy ? '…' : 'Skip — no valid targets'}
+						</button>
+						<EndsNote show={subflowsOwed === hsRemaining} text={lastText} />
+					{:else}
+						<button
+							class="action-btn primary"
+							onclick={() => submitHideSource(plan)}
+							disabled={hsBusy || hsAssetID == null}
+						>
+							{hsBusy ? '…' : 'Hide source'}
+						</button>
+						<EndsNote show={subflowsOwed === 1} text={lastText} />
+					{/if}
 				{/if}
-			</p>
-			<CardPicker
-				label={hideLabel}
-				items={hsAssetOptions}
-				{players}
-				selected={hsAssetID}
-				onSelect={(id) => (hsAssetID = id)}
-			/>
-			{#if isActor}
-				{#if hsAssetOptions.length === 0}
-					<p class="choices-note muted">
-						{#if standingIn}<PlayerName {players} id={scene.shelterID} /> has{:else}You have{/if}
-						no asset to hide the source under — this pick has no valid target.
-					</p>
-					<button class="action-btn primary"
-						onclick={() => forfeitStep(plan, 'hide_source')} disabled={forfeitBusy}>
-						{forfeitBusy ? '…' : 'Skip — no valid targets'}
-					</button>
-					<EndsNote show={subflowsOwed === hsRemaining} text={lastText} />
-				{:else}
-					<button class="action-btn primary"
-						onclick={() => submitHideSource(plan)}
-						disabled={hsBusy || hsAssetID == null}>
-						{hsBusy ? '…' : 'Hide source'}
-					</button>
-					<EndsNote show={subflowsOwed === 1} text={lastText} />
-				{/if}
-			{/if}
-		</div>
-	{/if}
-
+			</div>
+		{/if}
 	</fieldset>
 
 	<!-- Completion is always the preparer's, even on a mar where the
 	     target-asset owner drove the sub-flows. -->
 	{#if subflowsDone}
 		{#if scene.isPreparer}
-			<p class="complete-note">
-				Post any follow-scene narration in the chat, then complete.
-			</p>
+			<p class="complete-note">Post any follow-scene narration in the chat, then complete.</p>
 			<CompleteButton {ctx} {plan} bind:error />
 		{/if}
 	{/if}

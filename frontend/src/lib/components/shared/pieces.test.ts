@@ -156,7 +156,7 @@ describe('OptionCard', () => {
 		expect(bare).toContain('option-title');
 	});
 
-	it('puts an aside (the duel\'s die) at the end of the row, before the tick', () => {
+	it("puts an aside (the duel's die) at the end of the row, before the tick", () => {
 		const html = card({ selected: true, aside });
 		expect(html.indexOf('option-text')).toBeLessThan(html.indexOf('the-die'));
 		expect(html.indexOf('the-die')).toBeLessThan(html.indexOf('option-picked'));
@@ -188,7 +188,9 @@ describe('OptionCard', () => {
 describe('optionCard.css', () => {
 	const sheet = css('optionCard.css');
 	const el = (classes: string[] = [], pseudos: string[] = [], attrs: Record<string, string> = {}): El => ({
-		classes: ['option-card', ...classes], pseudos, attrs,
+		classes: ['option-card', ...classes],
+		pseudos,
+		attrs,
 	});
 	const border = (e: El) => winning(sheet, 'border-color', e);
 
@@ -206,7 +208,11 @@ describe('optionCard.css', () => {
 			expect(winning(sheet, 'box-shadow', el(['selected'], pseudos))).toBe('inset 0 0 0 1px var(--color-you)');
 		}
 		// No fill for a pick: only the base paints a background.
-		expect(declarations(sheet).filter((d) => /^background/.test(d.prop)).map((d) => d.selector)).toEqual(['.option-card']);
+		expect(
+			declarations(sheet)
+				.filter((d) => /^background/.test(d.prop))
+				.map((d) => d.selector),
+		).toEqual(['.option-card']);
 	});
 
 	it('an unselected card lightens its border on hover, and a locked one is a hairline with faint words', () => {
@@ -236,9 +242,10 @@ describe('optionCard.css', () => {
 	});
 });
 
-describe('the step\'s button row (actionButton.css)', () => {
+describe("the step's button row (actionButton.css)", () => {
 	const sheet = css('actionButton.css');
-	const flexOf = (selector: string) => declarations(sheet).find((d) => d.selector === selector && d.prop === 'flex')?.value;
+	const flexOf = (selector: string) =>
+		declarations(sheet).find((d) => d.selector === selector && d.prop === 'flex')?.value;
 
 	it('is a wrapping row with the small gap, and the main button takes twice the room', () => {
 		const row = rule(sheet, '.step-actions');
@@ -258,8 +265,10 @@ describe('the step\'s button row (actionButton.css)', () => {
 		expect(10 * 16 + 6 * 16 + 8).toBeLessThan(344);
 	});
 
-	it('stretches both buttons to the row\'s height, so a long label never leaves its neighbour short', () => {
-		expect(declarations(sheet).find((d) => d.selector === '.step-actions > .action-btn' && d.prop === 'align-self')?.value).toBe('stretch');
+	it("stretches both buttons to the row's height, so a long label never leaves its neighbour short", () => {
+		expect(
+			declarations(sheet).find((d) => d.selector === '.step-actions > .action-btn' && d.prop === 'align-self')?.value,
+		).toBe('stretch');
 	});
 });
 
@@ -293,11 +302,11 @@ describe('actionButton.css', () => {
 	it('hover lightens the secondary through the shared token, not a copy of the recipe', () => {
 		expect(btn).not.toContain('color-mix');
 		expect(rule(btn, ".action-btn.secondary:hover:not(:disabled):not([aria-disabled='true'])")).toContain(
-			'var(--color-accent-hover)'
+			'var(--color-accent-hover)',
 		);
 	});
 
-	it('a watcher\'s copy greys a secondary: its border goes, its fill is the greyed-out one', () => {
+	it("a watcher's copy greys a secondary: its border goes, its fill is the greyed-out one", () => {
 		const copy = btn.match(/\[data-watching='true'\] \.action-btn:not[\s\S]*?\{([^}]*)\}/)![1];
 		expect(copy).toContain('background: var(--color-surface-2)');
 		expect(copy).toContain('border-color: transparent');
@@ -387,7 +396,7 @@ describe('tapRow.css', () => {
 	it('draws no border but the rule beneath, and fills only on hover', () => {
 		// The disclosure recipe (below) moves that same rule; it adds no new border.
 		const props = declarations(tap).filter(
-			(d) => /^border/.test(d.prop) && d.prop !== 'border-radius' && !d.selector.includes('.disclosure')
+			(d) => /^border/.test(d.prop) && d.prop !== 'border-radius' && !d.selector.includes('.disclosure'),
 		);
 		expect(props.map((d) => d.prop).sort()).toEqual(['border', 'border-bottom']);
 		expect(props.find((d) => d.prop === 'border')!.value).toBe('0');
@@ -406,15 +415,13 @@ describe('Notice', () => {
 
 	it('draws no box: no border, fill, shadow, outline or corner', () => {
 		const style = styleOf(readFileSync(join(__dirname, 'Notice.svelte'), 'utf8'));
-		const boxy = declarations(style).filter((d) =>
-			/^(border|background|box-shadow|outline)/.test(d.prop)
-		);
+		const boxy = declarations(style).filter((d) => /^(border|background|box-shadow|outline)/.test(d.prop));
 		expect(boxy).toEqual([]);
 	});
 
 	it('draws a different default mark for each tone', () => {
 		const marks = (['warning', 'danger', 'success', 'info'] as const).map(
-			(tone) => render(Notice, { props: { tone, children: text('x') } }).body.match(/<path d="([^"]+)"/)![1]
+			(tone) => render(Notice, { props: { tone, children: text('x') } }).body.match(/<path d="([^"]+)"/)![1],
 		);
 		expect(new Set(marks).size).toBe(4);
 	});

@@ -46,8 +46,14 @@
 	align-self: flex-start;
 }
 
-.action-btn.primary { background: var(--color-accent); color: var(--color-bg); font-weight: 600; } /* copy-keeps: ink */
-.action-btn.primary:hover:not(:disabled):not([aria-disabled='true']) { background: var(--color-accent-hover); }
+.action-btn.primary {
+	background: var(--color-accent);
+	color: var(--color-bg);
+	font-weight: 600;
+} /* copy-keeps: ink */
+.action-btn.primary:hover:not(:disabled):not([aria-disabled='true']) {
+	background: var(--color-accent-hover);
+}
 
 .action-btn.secondary {
 	background: transparent;
@@ -102,8 +108,18 @@
 	flex-wrap: wrap;
 	gap: var(--space-2);
 }
-.step-actions > .action-btn { align-self: stretch; }
-.step-actions > .action-btn.primary { flex: 2 1 10rem; }
-.step-actions > .action-btn.secondary { flex: 1 1 6rem; }
-.step-actions.stacking > .action-btn.primary { flex: 2 1 12rem; }
-.step-actions.stacking > .action-btn.secondary { flex: 1 1 12rem; }
+.step-actions > .action-btn {
+	align-self: stretch;
+}
+.step-actions > .action-btn.primary {
+	flex: 2 1 10rem;
+}
+.step-actions > .action-btn.secondary {
+	flex: 1 1 6rem;
+}
+.step-actions.stacking > .action-btn.primary {
+	flex: 2 1 12rem;
+}
+.step-actions.stacking > .action-btn.secondary {
+	flex: 1 1 12rem;
+}

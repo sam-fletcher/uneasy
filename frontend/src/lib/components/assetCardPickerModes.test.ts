@@ -25,14 +25,32 @@ import type { Asset, Marginalium, Player } from '#lib/api/index.js';
 
 function asset(id: number, owner_id: number, over: Partial<Asset> = {}, notes: string[] = ['a note']): Asset {
 	const marginalia: Marginalium[] = notes.map((t, i) => ({
-		id: id * 10 + i, asset_id: id, position: i + 1, text: t,
-		is_torn: false, torn_at: null, torn_by_id: null, title: null,
+		id: id * 10 + i,
+		asset_id: id,
+		position: i + 1,
+		text: t,
+		is_torn: false,
+		torn_at: null,
+		torn_by_id: null,
+		title: null,
 	}));
 	return {
-		id, game_id: 1, owner_id, creator_id: owner_id, asset_type: 'holding', name: `Asset ${id}`,
-		is_main_character: false, is_leveraged: false, is_destroyed: false,
-		created_at: '', destroyed_at: null, linked_card_suit: null, linked_card_value: null,
-		marginalia, secret_count: 0, ...over,
+		id,
+		game_id: 1,
+		owner_id,
+		creator_id: owner_id,
+		asset_type: 'holding',
+		name: `Asset ${id}`,
+		is_main_character: false,
+		is_leveraged: false,
+		is_destroyed: false,
+		created_at: '',
+		destroyed_at: null,
+		linked_card_suit: null,
+		linked_card_value: null,
+		marginalia,
+		secret_count: 0,
+		...over,
 	};
 }
 
@@ -46,8 +64,7 @@ const players = [
 	{ id: 2, display_name: 'wren', seat_order: 2, token_color: null },
 ] as unknown as Player[];
 
-const colorOf = (owner_id: number | null) =>
-	playerColor(players.find(p => p.id === owner_id));
+const colorOf = (owner_id: number | null) => playerColor(players.find((p) => p.id === owner_id));
 
 const card = (props: Record<string, unknown>) =>
 	render(AssetCardSelectable, { props: { ownerColor: colorOf(1), ...props } as never }).body;
@@ -61,11 +78,11 @@ const redMarks = (body: string) => body.match(/\bat-risk\b/g)?.length ?? 0;
 // ── 1. at-risk red: the screen player's own cards only ──────────────────────
 
 describe('the at-risk red follows ownership', () => {
-	it('draws the red on the viewer\'s own at-risk card', () => {
+	it("draws the red on the viewer's own at-risk card", () => {
 		expect(redMarks(card({ asset: atRisk(1, 1), viewerID: 1 }))).toBeGreaterThan(0);
 	});
 
-	it('draws no red on someone else\'s at-risk card', () => {
+	it("draws no red on someone else's at-risk card", () => {
 		expect(redMarks(card({ asset: atRisk(1, 2), viewerID: 1 }))).toBe(0);
 	});
 
@@ -73,11 +90,11 @@ describe('the at-risk red follows ownership', () => {
 		expect(redMarks(card({ asset: atRisk(1, 1) }))).toBe(0);
 	});
 
-	it('draws no red on the viewer\'s own card that is not at risk', () => {
+	it("draws no red on the viewer's own card that is not at risk", () => {
 		expect(redMarks(card({ asset: healthy(1, 1), viewerID: 1 }))).toBe(0);
 	});
 
-	it('atRiskMark off still turns the red off on the viewer\'s own card', () => {
+	it("atRiskMark off still turns the red off on the viewer's own card", () => {
 		expect(redMarks(card({ asset: atRisk(1, 1), viewerID: 1, atRiskMark: false }))).toBe(0);
 	});
 });
@@ -87,18 +104,23 @@ describe('the at-risk red in a picker', () => {
 	const picker = (props: Record<string, unknown> = {}, context?: Map<symbol, unknown>) =>
 		render(CardPicker, {
 			props: {
-				label: 'Pick a peer', items, players, selected: null, onSelect: () => {}, ...props,
+				label: 'Pick a peer',
+				items,
+				players,
+				selected: null,
+				onSelect: () => {},
+				...props,
 			} as never,
 			...(context ? { context } : {}),
 		}).body;
 
-	it('draws the red on the picker\'s own card and not on another player\'s, given the viewer', () => {
+	it("draws the red on the picker's own card and not on another player's, given the viewer", () => {
 		// Two at-risk cards: the count and the caret of one card each carry the red, so
 		// one card's red is two marks. Only the viewer's card (asset 1) draws any.
 		expect(redMarks(picker({ viewerID: 1 }))).toBe(2);
 	});
 
-	it('takes the screen player from the plan root when no viewer is passed (a watcher\'s copy draws the copied player\'s)', () => {
+	it("takes the screen player from the plan root when no viewer is passed (a watcher's copy draws the copied player's)", () => {
 		// The context is the copied player: their card is red, the watcher's own is not.
 		const body = picker({}, new Map([[SCREEN_PLAYER_KEY, () => 2]]));
 		expect(redMarks(body)).toBe(2);
@@ -110,7 +132,7 @@ describe('the at-risk red in a picker', () => {
 	});
 });
 
-describe('the scene setup\'s Where picker', () => {
+describe("the scene setup's Where picker", () => {
 	const holding = (id: number, owner_id: number, over: Partial<Asset> = {}) =>
 		asset(id, owner_id, { asset_type: 'holding', ...over }, []);
 	// Both holdings are at risk (no notes), so the red's ownership is what decides it.
@@ -129,14 +151,14 @@ describe('the scene setup\'s Where picker', () => {
 			context,
 		}).body;
 
-	it('draws the red on the focus player\'s own holding only', () => {
+	it("draws the red on the focus player's own holding only", () => {
 		expect(redMarks(where(new Map()))).toBe(2);
 	});
 
 	it('draws the secret eyes on a holding with secrets: the open eye for the ones the viewer reads, the struck eye for the rest', () => {
 		const body = where(new Map([[SECRET_COUNTS_KEY, { known: (id: number) => (id === 1 ? 1 : 0) }]]));
-		expect(hasClass(body, "sec-badge known")).toBe(true);
-		expect(hasClass(body, "sec-badge hidden")).toBe(true);
+		expect(hasClass(body, 'sec-badge known')).toBe(true);
+		expect(hasClass(body, 'sec-badge hidden')).toBe(true);
 	});
 });
 
@@ -149,18 +171,18 @@ describe('a card in leverage mode (the dice roll)', () => {
 	it('a card already committed shows the locked chip, filled, and no orange die beside it', () => {
 		const body = lev({ is_leveraged: true });
 		expect(body).toContain('aria-pressed="true"');
-		expect(hasClass(body, "lev-die")).toBe(false);
+		expect(hasClass(body, 'lev-die')).toBe(false);
 	});
 
 	it('an uncommitted card keeps its die, on the outlined chip', () => {
 		const body = lev({ is_leveraged: false });
 		expect(body).toContain('aria-pressed="false"');
 		expect(body).toContain('aria-label="Leverage this asset for +1 die"');
-		expect(hasClass(body, "lev-die")).toBe(false);
+		expect(hasClass(body, 'lev-die')).toBe(false);
 	});
 
 	it('outside leverage mode a leveraged card still shows its orange die', () => {
 		const body = card({ asset: asset(5, 1, { is_leveraged: true }) });
-		expect(hasClass(body, "lev-die")).toBe(true);
+		expect(hasClass(body, 'lev-die')).toBe(true);
 	});
 });

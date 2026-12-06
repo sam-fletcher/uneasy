@@ -43,21 +43,13 @@ const PAGE_LIMIT = 50;
 // the "Hide edits" bar. This is also mirrored server-side once
 // profile-page badges land (Phase 6).
 
-export function isUnreadPost(
-	post: ChatPost,
-	lastReadPostID: number,
-	currentPlayerID: number | null
-): boolean {
+export function isUnreadPost(post: ChatPost, lastReadPostID: number, currentPlayerID: number | null): boolean {
 	if (post.id <= lastReadPostID) return false;
 	if (post.author_id === currentPlayerID) return false;
 	return post.author_id != null || post.severity >= SEVERITY.DEFAULT;
 }
 
-export function countUnread(
-	posts: ChatPost[],
-	lastReadPostID: number,
-	currentPlayerID: number | null
-): number {
+export function countUnread(posts: ChatPost[], lastReadPostID: number, currentPlayerID: number | null): number {
 	let n = 0;
 	for (const post of posts) {
 		if (isUnreadPost(post, lastReadPostID, currentPlayerID)) n++;
@@ -73,16 +65,11 @@ export function countUnread(
  * stays. Nothing else follows from being pinged (the header's waiting marks are
  * the game's, and a ping isn't the game waiting).
  */
-export function hasUnreadMention(
-	posts: ChatPost[],
-	lastReadPostID: number,
-	currentPlayerID: number | null
-): boolean {
+export function hasUnreadMention(posts: ChatPost[], lastReadPostID: number, currentPlayerID: number | null): boolean {
 	if (currentPlayerID == null) return false;
 	return posts.some(
 		(post) =>
-			isUnreadPost(post, lastReadPostID, currentPlayerID) &&
-			!!post.mentioned_player_ids?.includes(currentPlayerID)
+			isUnreadPost(post, lastReadPostID, currentPlayerID) && !!post.mentioned_player_ids?.includes(currentPlayerID),
 	);
 }
 
@@ -163,9 +150,7 @@ export function parseSceneStartedData(data: unknown): SceneStartedData | null {
 		location: typeof d.location === 'string' ? d.location : '',
 		time_label: typeof d.time_label === 'string' ? d.time_label : '',
 		prompt: typeof d.prompt === 'string' ? d.prompt : '',
-		participants: Array.isArray(d.participants)
-			? d.participants.filter((p): p is string => typeof p === 'string')
-			: [],
+		participants: Array.isArray(d.participants) ? d.participants.filter((p): p is string => typeof p === 'string') : [],
 	};
 }
 
@@ -347,7 +332,7 @@ function formatDayLabel(iso: string, now: Date): string {
  */
 export function buildFeedItems(
 	posts: ChatPost[],
-	opts: { unreadAfterID: number; currentPlayerID: number | null; now?: Date }
+	opts: { unreadAfterID: number; currentPlayerID: number | null; now?: Date },
 ): FeedItem[] {
 	const now = opts.now ?? new Date();
 	const top: FeedItem[] = [];
@@ -455,12 +440,7 @@ export function buildFeedItems(
 		// Plan-resolution span opens (S3). Same treatment as scene.started
 		// below: retarget `sink`, swallow the post — it becomes the container
 		// header, not a rendered log line.
-		if (
-			unit.length === 1 &&
-			first.system_code === 'plan.resolving' &&
-			first.plan_id != null &&
-			!activePlan
-		) {
+		if (unit.length === 1 && first.system_code === 'plan.resolving' && first.plan_id != null && !activePlan) {
 			planParent = sink;
 			activePlan = openPlanGroup(sink, first.plan_id, first);
 			sink = activePlan.items;
@@ -512,11 +492,7 @@ export function buildFeedItems(
 				prevWasSystemPost = false;
 				continue;
 			}
-			if (
-				activeScene != null &&
-				activeScene.planID === first.plan_id &&
-				activeScene.outcomePost == null
-			) {
+			if (activeScene != null && activeScene.planID === first.plan_id && activeScene.outcomePost == null) {
 				// The folded case: the terminal post always lands *inside* the
 				// plan-scene, just before scene.ended (EmitPlanResolved writes
 				// it, then calls closePlanSceneIfAny last), so it becomes the
@@ -719,7 +695,7 @@ function matchesAnchor(post: ChatPost, req: AnchorRequest): boolean {
  */
 export async function resolveAnchor(
 	ctx: ChatFeedContext,
-	req: AnchorRequest
+	req: AnchorRequest,
 ): Promise<{ postID: number; inWindow: boolean } | null> {
 	const match = ctx.posts.find((p) => matchesAnchor(p, req));
 	if (match) return { postID: match.id, inWindow: true };

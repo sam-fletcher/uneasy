@@ -13,7 +13,14 @@
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import CardPicker from './CardPicker.svelte';
 
-	let { label, items, players, emptyMessage, selectedMarginaliaID, onSelect }: {
+	let {
+		label,
+		items,
+		players,
+		emptyMessage,
+		selectedMarginaliaID,
+		onSelect,
+	}: {
 		label: string;
 		/** Assets with an intact marginalia to tear (shared.ts:assetsWithIntactMarginalia). */
 		items: Asset[];
@@ -26,7 +33,7 @@
 	const picked = $derived(
 		selectedMarginaliaID == null
 			? null
-			: (items.find(a => (a.marginalia ?? []).some(m => m.id === selectedMarginaliaID)) ?? null),
+			: (items.find((a) => (a.marginalia ?? []).some((m) => m.id === selectedMarginaliaID)) ?? null),
 	);
 	const warning = $derived(destructionWarning(picked));
 </script>

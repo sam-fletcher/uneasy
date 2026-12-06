@@ -8,7 +8,11 @@
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
-	let { ctx, plan, scene }: {
+	let {
+		ctx,
+		plan,
+		scene,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;

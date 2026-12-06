@@ -21,12 +21,8 @@ function asset(owner_id: number, marginalia: Marginalium[], is_destroyed = false
 }
 
 describe('rankTriplesByPlayer', () => {
-	it('groups a player\'s three ranks into one triple', () => {
-		const triples = rankTriplesByPlayer([
-			rank(1, 'power', 2),
-			rank(1, 'knowledge', 4),
-			rank(1, 'esteem', 1),
-		]);
+	it("groups a player's three ranks into one triple", () => {
+		const triples = rankTriplesByPlayer([rank(1, 'power', 2), rank(1, 'knowledge', 4), rank(1, 'esteem', 1)]);
 		expect(triples.get(1)).toEqual({ power: 2, knowledge: 4, esteem: 1 });
 	});
 
@@ -44,11 +40,7 @@ describe('rankTriplesByPlayer', () => {
 
 describe('topRanks', () => {
 	it('returns the lowest-numbered rank held by any player per track', () => {
-		const triples = rankTriplesByPlayer([
-			rank(1, 'power', 3),
-			rank(2, 'power', 2),
-			rank(1, 'esteem', 5),
-		]);
+		const triples = rankTriplesByPlayer([rank(1, 'power', 3), rank(2, 'power', 2), rank(1, 'esteem', 5)]);
 		expect(topRanks(triples)).toEqual({ power: 2, knowledge: null, esteem: 5 });
 	});
 
@@ -115,7 +107,13 @@ describe('typingNames', () => {
 
 	it('keeps the order of who started typing', () => {
 		expect(
-			typingNames([{ name: 'ada', assetID: null }, { name: 'bob', assetID: 20 }], peerName),
+			typingNames(
+				[
+					{ name: 'ada', assetID: null },
+					{ name: 'bob', assetID: 20 },
+				],
+				peerName,
+			),
 		).toEqual(['ada', 'Lord Bram']);
 	});
 });

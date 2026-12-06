@@ -22,7 +22,9 @@
 }
 /* A player nobody can see or find: explicitly grey, so it can't pick up an
    enclosing name's --player-name-color (custom properties inherit). */
-.player-name.unknown { color: var(--player-unknown); }
+.player-name.unknown {
+	color: var(--player-unknown);
+}
 /* A name that stands alone as a label (a byline, the who-line, a chip): the
    shape first, then the name. */
 .player-name.labelled {
@@ -32,7 +34,10 @@
 	min-width: 0;
 }
 /* The words of a labelled name still wrap like text when the room is short. */
-.player-name.labelled > .player-name-text { min-width: 0; overflow-wrap: anywhere; }
+.player-name.labelled > .player-name-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
 
 /* INSIDE A CONTROL THE CONTROL'S TEXT COLOUR WINS. A player colour fails
    contrast on the gold main button, and on a choice chip the whole label
@@ -56,9 +61,13 @@
 .chip.unavailable .player-name {
 	color: inherit;
 }
-.chip.unavailable .player-shape path { fill: currentColor; }
+.chip.unavailable .player-shape path {
+	fill: currentColor;
+}
 
-.asset-name { font-style: italic; }
+.asset-name {
+	font-style: italic;
+}
 /* A set piece's peers (plans/shared/SetPiece.svelte): the one place an asset takes
    a colour of its own, deep gold at the heading size, because the game is staging
    the moment two named pieces meet. */
@@ -67,4 +76,6 @@
 	font-size: var(--text-heading);
 }
 
-.quote { font-style: normal; }
+.quote {
+	font-style: normal;
+}

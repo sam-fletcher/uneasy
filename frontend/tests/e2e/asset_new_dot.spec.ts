@@ -31,8 +31,7 @@ const chip = (page: Page, name: string) => page.getByRole('button', { name: new 
 const sheet = (page: Page) => page.getByRole('dialog');
 const closeSheet = (page: Page) => sheet(page).getByRole('button', { name: 'Close' }).click();
 /** A card's shut row, found by the asset's name. */
-const cardHeader = (page: Page, name: string) =>
-	sheet(page).locator('button.header', { hasText: name });
+const cardHeader = (page: Page, name: string) => sheet(page).locator('button.header', { hasText: name });
 
 test("alice sees bob's added note, then the secret she learns by tearing his note", async ({ browser }) => {
 	const alice = await seat(browser, 'alice');
@@ -50,7 +49,13 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	const bobID = players.find((p) => p.display_name === 'bob')!.id;
 
 	const assets = (await (await bob.ctx.request.get(`/api/tables/${gameID}/assets`)).json()) as {
-		assets: { id: number; owner_id: number; name: string; is_main_character: boolean; marginalia: { position: number }[] }[];
+		assets: {
+			id: number;
+			owner_id: number;
+			name: string;
+			is_main_character: boolean;
+			marginalia: { position: number }[];
+		}[];
 	};
 	const mc = assets.assets.find((a) => a.owner_id === bobID && a.is_main_character)!;
 	expect(mc, "bob's main character").toBeTruthy();
@@ -61,7 +66,9 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	await expect(chip(alice.page, 'bob')).not.toHaveAccessibleName(/something new/);
 
 	// ── bob adds a note ──
-	const added = await bob.ctx.request.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'The cellars flood each spring.' } });
+	const added = await bob.ctx.request.post(`/api/assets/${mc.id}/marginalia`, {
+		data: { text: 'The cellars flood each spring.' },
+	});
 	expect(added.ok()).toBeTruthy();
 
 	// Layer 1: bob's chip.
@@ -96,7 +103,9 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 
 	// ── bob writes a secret (alice can't read it: nothing lights), then alice tears
 	// his note ──
-	const secret = await bob.ctx.request.post(`/api/assets/${mc.id}/secrets`, { data: { text: 'The letters are forged.' } });
+	const secret = await bob.ctx.request.post(`/api/assets/${mc.id}/secrets`, {
+		data: { text: 'The letters are forged.' },
+	});
 	expect(secret.ok()).toBeTruthy();
 	await alice.page.waitForTimeout(1200);
 	await expect(chip(alice.page, 'bob')).not.toHaveAccessibleName(/something new/);

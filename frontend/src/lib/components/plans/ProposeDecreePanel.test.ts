@@ -13,52 +13,101 @@ import { copyContext } from '#lib/plans/copyContext.js';
 const PREPARER = 1;
 const OTHER = 2;
 const BYSTANDER = 3;
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
-function renderPD(opts: { seat: number; phase: 'council' | 'rolling' | 'passed'; outcome?: 'make' | 'mar' | null; adjusted?: number }): string {
+function renderPD(opts: {
+	seat: number;
+	phase: 'council' | 'rolling' | 'passed';
+	outcome?: 'make' | 'mar' | null;
+	adjusted?: number;
+}): string {
 	const pd: Record<string, unknown> = {
-		signatory_id: PREPARER, signatory_player_ids: [PREPARER, OTHER], debate_started: true, law_text: 'No private armies.',
+		signatory_id: PREPARER,
+		signatory_player_ids: [PREPARER, OTHER],
+		debate_started: true,
+		law_text: 'No private armies.',
 	};
 	if (opts.phase === 'passed') pd.outcome = opts.outcome ?? 'make';
 	const plan = {
-		id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'No private armies.', resolution_data: JSON.stringify({ propose_decree: pd }),
+		id: 9,
+		plan_type: 'propose_decree',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'No private armies.',
+		resolution_data: JSON.stringify({ propose_decree: pd }),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [] as never,
-		players: [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }, { id: BYSTANDER, display_name: 'mei' }] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [] as never,
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: OTHER, display_name: 'sol' },
+			{ id: BYSTANDER, display_name: 'mei' },
+		] as never,
 		rankings: [
 			{ id: 1, game_id: 1, category: 'power', player_id: PREPARER, rank: 3 },
 			{ id: 2, game_id: 1, category: 'power', player_id: OTHER, rank: 2 },
 			{ id: 3, game_id: 1, category: 'power', player_id: BYSTANDER, rank: 4 },
 		] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: opts.phase === 'rolling', rollOutcome: opts.phase === 'passed' ? (opts.outcome ?? 'make') : null,
-		activeRoll: (opts.phase === 'rolling' ? { id: 4, plan_id: 9, difficulty: 3, adjusted_difficulty: opts.adjusted ?? null, result: null } : null) as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: opts.phase === 'rolling',
+		rollOutcome: opts.phase === 'passed' ? (opts.outcome ?? 'make') : null,
+		activeRoll: (opts.phase === 'rolling'
+			? { id: 4, plan_id: 9, difficulty: 3, adjusted_difficulty: opts.adjusted ?? null, result: null }
+			: null) as never,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(ProposeDecreePanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
 
 describe('Propose Decree: the difficulty before the dice', () => {
-	it.each(['council', 'rolling'] as const)('shows everyone the preparer\'s power rank in the %s step', (phase) => {
+	it.each(['council', 'rolling'] as const)("shows everyone the preparer's power rank in the %s step", (phase) => {
 		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
 			expect(pieceIn(renderPD({ seat, phase }))).toMatchObject({
-				value: 3, base: 3, from: 'easy', track: 'power', rank: 3, rankPlayer: PREPARER, pushes: [],
+				value: 3,
+				base: 3,
+				from: 'easy',
+				track: 'power',
+				rank: 3,
+				rankPlayer: PREPARER,
+				pushes: [],
 			});
 		}
 	});
 
 	// The vote's reveal replaces "The vote moved it from 3 to 5": the rank stays ringed and the
 	// vote is the bracket (R20-94). It can lower a difficulty too.
-	it('shows the vote as a push off the preparer\'s rank once it has revealed, for everyone', () => {
+	it("shows the vote as a push off the preparer's rank once it has revealed, for everyone", () => {
 		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
 			expect(pieceIn(renderPD({ seat, phase: 'rolling', adjusted: 5 }))).toMatchObject({
-				value: 5, base: 3, from: 'easy', rank: 3, pushes: ['vote:2'],
+				value: 5,
+				base: 3,
+				from: 'easy',
+				rank: 3,
+				pushes: ['vote:2'],
 			});
 		}
-		expect(pieceIn(renderPD({ seat: OTHER, phase: 'rolling', adjusted: 1 }))).toMatchObject({ value: 1, base: 3, pushes: ['vote:-2'] });
+		expect(pieceIn(renderPD({ seat: OTHER, phase: 'rolling', adjusted: 1 }))).toMatchObject({
+			value: 1,
+			base: 3,
+			pushes: ['vote:-2'],
+		});
 	});
 
 	it('is gone once the dice have landed and the law is being written', () => {
@@ -76,7 +125,8 @@ describe('Propose Decree: "What can happen"', () => {
 	});
 
 	it('is gone once the dice have landed: the law-writing steps say what is happening', () => {
-		for (const o of ['make', 'mar'] as const) expect(renderPD({ seat: OTHER, phase: 'passed', outcome: o })).not.toContain('What can happen');
+		for (const o of ['make', 'mar'] as const)
+			expect(renderPD({ seat: OTHER, phase: 'passed', outcome: o })).not.toContain('What can happen');
 	});
 });
 
@@ -93,13 +143,24 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 	const SOL = 2;
 	const MEI = 3;
 	const asset = (id: number, name: string, owner_id: number, extra: Record<string, unknown> = {}) => ({
-		id, name, owner_id, asset_type: 'resource', is_destroyed: false, is_main_character: false,
-		is_leveraged: false, secret_count: 0, marginalia: [] as unknown[], ...extra,
+		id,
+		name,
+		owner_id,
+		asset_type: 'resource',
+		is_destroyed: false,
+		is_main_character: false,
+		is_leveraged: false,
+		secret_count: 0,
+		marginalia: [] as unknown[],
+		...extra,
 	});
 	const ASSETS = [
 		asset(10, 'The Old Charter', RAVI),
-		asset(20, 'Sol Hold', SOL), asset(21, 'Sol Seal', SOL, { is_leveraged: true }),
-		asset(30, 'Mei Ledger', MEI), asset(31, 'Mei Cloak', MEI), asset(32, 'Mei Wreck', MEI, { is_destroyed: true }),
+		asset(20, 'Sol Hold', SOL),
+		asset(21, 'Sol Seal', SOL, { is_leveraged: true }),
+		asset(30, 'Mei Ledger', MEI),
+		asset(31, 'Mei Cloak', MEI),
+		asset(32, 'Mei Wreck', MEI, { is_destroyed: true }),
 	];
 
 	function renderCouncil(opts: {
@@ -113,26 +174,50 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		assets?: unknown[];
 	}): string {
 		const pd = {
-			signatory_id: RAVI, signatory_player_ids: opts.council ?? [RAVI], declined_player_ids: opts.declined ?? [],
-			debate_started: opts.debateStarted ?? true, law_text: 'No private armies.',
+			signatory_id: RAVI,
+			signatory_player_ids: opts.council ?? [RAVI],
+			declined_player_ids: opts.declined ?? [],
+			debate_started: opts.debateStarted ?? true,
+			law_text: 'No private armies.',
 		};
 		const plan = {
-			id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: RAVI,
-			preparation_notes: 'No private armies.', resolution_data: JSON.stringify({ propose_decree: pd }),
+			id: 9,
+			plan_type: 'propose_decree',
+			status: 'resolving',
+			preparer_id: RAVI,
+			preparation_notes: 'No private armies.',
+			resolution_data: JSON.stringify({ propose_decree: pd }),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: (opts.assets ?? ASSETS) as never,
-			players: [{ id: RAVI, display_name: 'ravi' }, { id: SOL, display_name: 'sol' }, { id: MEI, display_name: 'mei' }] as never,
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: (opts.assets ?? ASSETS) as never,
+			players: [
+				{ id: RAVI, display_name: 'ravi' },
+				{ id: SOL, display_name: 'sol' },
+				{ id: MEI, display_name: 'mei' },
+			] as never,
 			rankings: [
 				{ id: 1, game_id: 1, category: 'power', player_id: RAVI, rank: 1 },
 				{ id: 2, game_id: 1, category: 'power', player_id: SOL, rank: 2 },
 				{ id: 3, game_id: 1, category: 'power', player_id: MEI, rank: 3 },
 			] as never,
-			currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: opts.rolling ?? false, rollOutcome: null,
-			activeRoll: (opts.rolling ? { id: 4, plan_id: 9, difficulty: 1, adjusted_difficulty: null, result: null } : null) as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			currentPlayerID: opts.seat,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: opts.rolling ?? false,
+			rollOutcome: null,
+			activeRoll: (opts.rolling
+				? { id: 4, plan_id: 9, difficulty: 1, adjusted_difficulty: null, result: null }
+				: null) as never,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
 		return render(ProposeDecreePanel, {
 			props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: plan as never, mode: 'resolve' },
@@ -146,7 +231,7 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		for (const viewer of [RAVI, null]) expect(renderCouncil({ seat: viewer, copyOf: SOL })).toBe(own);
 	});
 
-	it('is ONE joiner\'s screen, not one per undecided player', () => {
+	it("is ONE joiner's screen, not one per undecided player", () => {
 		const t = textOf(renderCouncil({ seat: RAVI, copyOf: SOL }));
 		expect(t.match(/Join the council/g)).toHaveLength(1);
 		// sol's own assets, not mei's: the picker is sol's.
@@ -159,7 +244,14 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		const t = textOf(renderCouncil({ seat: RAVI, copyOf: SOL }));
 		expect(t).toContain('Leverage one of your assets to join the debate.');
 		expect(joinButtons(renderCouncil({ seat: RAVI, copyOf: SOL }))).toBe(2);
-		for (const gone of ['may join', 'Their un-leveraged', 'You declined', 'already seated', 'is finalizing', 'is amending']) {
+		for (const gone of [
+			'may join',
+			'Their un-leveraged',
+			'You declined',
+			'already seated',
+			'is finalizing',
+			'is amending',
+		]) {
 			expect(t).not.toContain(gone);
 		}
 	});
@@ -171,7 +263,7 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		expect(textOf(renderCouncil({ seat: MEI, council: [RAVI, MEI], copyOf: SOL }))).not.toContain('End the debate');
 	});
 
-	it('is the signatory\'s own screen once everyone has decided', () => {
+	it("is the signatory's own screen once everyone has decided", () => {
 		const own = renderCouncil({ seat: RAVI, council: [RAVI, SOL], declined: [MEI] });
 		expect(textOf(own)).toContain('End the debate');
 		expect(renderCouncil({ seat: SOL, council: [RAVI, SOL], declined: [MEI], copyOf: RAVI })).toBe(own);
@@ -185,7 +277,7 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		expect(after).toBe(renderCouncil({ seat: MEI, council: [RAVI, SOL] }));
 	});
 
-	it('is the preparer\'s screen before the debate opens, with no word about who may join', () => {
+	it("is the preparer's screen before the debate opens, with no word about who may join", () => {
 		const own = renderCouncil({ seat: RAVI, debateStarted: false });
 		const copy = renderCouncil({ seat: SOL, debateStarted: false, copyOf: RAVI });
 		expect(copy).toBe(own);
@@ -194,7 +286,7 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 	});
 
 	it('says when the actor has nothing to leverage, so can only decline, as their own screen does', () => {
-		const t = textOf(renderCouncil({ seat: RAVI, copyOf: MEI, assets: ASSETS.filter(a => a.owner_id !== MEI) }));
+		const t = textOf(renderCouncil({ seat: RAVI, copyOf: MEI, assets: ASSETS.filter((a) => a.owner_id !== MEI) }));
 		expect(t).toContain('You have no un-leveraged assets to offer');
 	});
 
@@ -202,21 +294,48 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		expect(textOf(renderCouncil({ seat: RAVI, rolling: true, copyOf: SOL }))).not.toContain('Join the council');
 	});
 
-	it('shows the amender\'s screen on a mar, and the addendum actor\'s after it', () => {
+	it("shows the amender's screen on a mar, and the addendum actor's after it", () => {
 		const pd = (extra: Record<string, unknown>) => ({
-			signatory_id: RAVI, signatory_player_ids: [RAVI, SOL, MEI], outcome: 'mar', law_text: 'No private armies.',
-			amendment_order: [SOL, MEI], ...extra,
+			signatory_id: RAVI,
+			signatory_player_ids: [RAVI, SOL, MEI],
+			outcome: 'mar',
+			law_text: 'No private armies.',
+			amendment_order: [SOL, MEI],
+			...extra,
 		});
 		const draw = (pdv: object, seat: number, copyOf?: number) => {
-			const plan = { id: 9, plan_type: 'propose_decree', status: 'resolving', preparer_id: RAVI,
-				preparation_notes: 'x', resolution_data: JSON.stringify({ propose_decree: pdv }) };
+			const plan = {
+				id: 9,
+				plan_type: 'propose_decree',
+				status: 'resolving',
+				preparer_id: RAVI,
+				preparation_notes: 'x',
+				resolution_data: JSON.stringify({ propose_decree: pdv }),
+			};
 			const ctx = {
-				gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: ASSETS as never,
-				players: [{ id: RAVI, display_name: 'ravi' }, { id: SOL, display_name: 'sol' }, { id: MEI, display_name: 'mei' }] as never,
-				rankings: [] as never, currentPlayerID: seat, focusPlayerID: null, isFocusPlayer: false,
-				rollActive: false, rollOutcome: 'mar', activeRoll: null as never,
-				onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-				readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+				gameID: 1,
+				currentRow: 5,
+				endingMode: null,
+				plans: [plan] as never,
+				assets: ASSETS as never,
+				players: [
+					{ id: RAVI, display_name: 'ravi' },
+					{ id: SOL, display_name: 'sol' },
+					{ id: MEI, display_name: 'mei' },
+				] as never,
+				rankings: [] as never,
+				currentPlayerID: seat,
+				focusPlayerID: null,
+				isFocusPlayer: false,
+				rollActive: false,
+				rollOutcome: 'mar',
+				activeRoll: null as never,
+				onRollCreated: () => {},
+				onPlansChanged: () => {},
+				onPlanPrepared: () => {},
+				readOnly: false,
+				prepDraft: null,
+				emitPrepDraft: () => {},
 			} as PlanContext;
 			return render(ProposeDecreePanel, {
 				props: { ctx: copyContext(ctx, copyOf ?? null), plan: plan as never, mode: 'resolve' },

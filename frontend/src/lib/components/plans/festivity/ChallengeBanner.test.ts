@@ -16,15 +16,24 @@ const players = [
 ] as never;
 
 const plain = (html: string) =>
-	html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 
-const banner = (challenge: { duel_type?: 'arms' | 'wits'; notes?: string }) => plain(render(ChallengeBanner, {
-	props: {
-		planID: 5,
-		challenge: { challenger_id: ALICE, target_id: BOB, ...challenge },
-		players, currentPlayerID: ALICE, mustAccept: false, onPlansChanged: () => {},
-	},
-}).body);
+const banner = (challenge: { duel_type?: 'arms' | 'wits'; notes?: string }) =>
+	plain(
+		render(ChallengeBanner, {
+			props: {
+				planID: 5,
+				challenge: { challenger_id: ALICE, target_id: BOB, ...challenge },
+				players,
+				currentPlayerID: ALICE,
+				mustAccept: false,
+				onPlansChanged: () => {},
+			},
+		}).body,
+	);
 
 describe('a festivity duel challenge names its terms', () => {
 	it('says the duel is one of wits, and gives the place the challenger named', () => {

@@ -67,7 +67,9 @@ async function openRetinue(page: Page, name: string) {
 	return sheet;
 }
 
-test("your retinue: one shut card per asset, the die for 'Leveraged', X/Y, the at-risk count, 44px lines", async ({ browser }) => {
+test("your retinue: one shut card per asset, the die for 'Leveraged', X/Y, the at-risk count, 44px lines", async ({
+	browser,
+}) => {
 	const g = await seed(['ret_alice', 'ret_bob']);
 	const { ctx, page } = await playerPage(browser, 'ret_alice', g.game_id);
 	try {
@@ -171,7 +173,9 @@ test('the swap is pick, then commit: picking a note tears nothing, the main butt
 			assets: { id: number; owner_id: number; is_main_character: boolean; name: string }[];
 		};
 		const mc = all.assets.find((a) => a.owner_id === ivy && a.is_main_character)!;
-		expect((await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'Loyal, for now.' } })).ok()).toBeTruthy();
+		expect(
+			(await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'Loyal, for now.' } })).ok(),
+		).toBeTruthy();
 		await page.reload();
 
 		const sheet = await openRetinue(page, 'ret_ivy');
@@ -182,7 +186,10 @@ test('the swap is pick, then commit: picking a note tears nothing, the main butt
 		// The main character's card opens in its pick-a-note mode; the peer's shuts.
 		const old = sheet.locator('.card', { hasText: mc.name });
 		await expect(old.getByRole('checkbox')).toHaveCount(2);
-		await expect(sheet.locator('button.header', { hasText: 'Sister Agathe' })).toHaveAttribute('aria-expanded', 'false');
+		await expect(sheet.locator('button.header', { hasText: 'Sister Agathe' })).toHaveAttribute(
+			'aria-expanded',
+			'false',
+		);
 		const commit = sheet.getByRole('button', { name: 'Swap main character' });
 		await expect(commit).toBeDisabled();
 
@@ -203,14 +210,20 @@ test('the swap is pick, then commit: picking a note tears nothing, the main butt
 		// Counted on the wire: take the client guard out and two requests go out.
 		const swapRequests: string[] = [];
 		page.on('request', (r) => {
-			if (r.method() === 'PUT' && /\/api\/assets\/\d+$/.test(new URL(r.url()).pathname)) swapRequests.push(r.postData() ?? '');
+			if (r.method() === 'PUT' && /\/api\/assets\/\d+$/.test(new URL(r.url()).pathname))
+				swapRequests.push(r.postData() ?? '');
 		});
 		// Two taps in one task, the worst case: the button's `disabled` has not been
 		// repainted between them, so only the handler's own guard can drop the second.
-		await commit.evaluate((el: HTMLElement) => { el.click(); el.click(); });
+		await commit.evaluate((el: HTMLElement) => {
+			el.click();
+			el.click();
+		});
 		await expect.poll(intact).toBe(1);
 		expect(swapRequests, 'a double tap sends one swap request').toHaveLength(1);
-		await expect(sheet.locator('button.header', { hasText: 'Sister Agathe' }).getByRole('img', { name: 'Main character' })).toBeVisible();
+		await expect(
+			sheet.locator('button.header', { hasText: 'Sister Agathe' }).getByRole('img', { name: 'Main character' }),
+		).toBeVisible();
 	} finally {
 		await ctx.close();
 	}
@@ -237,7 +250,9 @@ test('a selected card is a bright gold border and a tick, with no fill, and does
 		const mc = list.find((a) => a.owner_id === eve && a.is_main_character)!;
 		const fixture = await pwRequest.newContext({ baseURL: E2E });
 		const fay = g.players.find((p) => p.display_name === 'ret_fay')!.id;
-		expect((await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: fay } })).ok()).toBeTruthy();
+		expect(
+			(await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: fay } })).ok(),
+		).toBeTruthy();
 		await fixture.dispose();
 		await page.reload();
 
@@ -279,7 +294,9 @@ test('a selected card is a bright gold border and a tick, with no fill, and does
 	}
 });
 
-test('conscripting a character: no preview card, the form is headed in gold, the inputs are 16px', async ({ browser }) => {
+test('conscripting a character: no preview card, the form is headed in gold, the inputs are 16px', async ({
+	browser,
+}) => {
 	const g = await seed(['ret_gus', 'ret_hal']);
 	const gus = g.players.find((p) => p.display_name === 'ret_gus')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_gus', g.game_id);
@@ -291,7 +308,9 @@ test('conscripting a character: no preview card, the form is headed in gold, the
 		const mc = list.find((a) => a.owner_id === gus && a.is_main_character)!;
 		const hal = g.players.find((p) => p.display_name === 'ret_hal')!.id;
 		const fixture = await pwRequest.newContext({ baseURL: E2E });
-		expect((await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: hal } })).ok()).toBeTruthy();
+		expect(
+			(await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: hal } })).ok(),
+		).toBeTruthy();
 		await fixture.dispose();
 		await page.reload();
 
@@ -324,12 +343,22 @@ test('conscripting a character: no preview card, the form is headed in gold, the
 type Api = import('@playwright/test').APIRequestContext;
 async function assetsOf(api: Api, gameID: number) {
 	const r = (await (await api.get(`/api/tables/${gameID}/assets`)).json()) as {
-		assets: { id: number; owner_id: number; name: string; is_main_character: boolean; is_destroyed: boolean; asset_type: string; marginalia: { id: number; position: number; text: string; is_torn: boolean }[] }[];
+		assets: {
+			id: number;
+			owner_id: number;
+			name: string;
+			is_main_character: boolean;
+			is_destroyed: boolean;
+			asset_type: string;
+			marginalia: { id: number; position: number; text: string; is_torn: boolean }[];
+		}[];
 	};
 	return r.assets;
 }
 
-test('a note is edited in place and saved; a break that tears it keeps the field, the words and a notice', async ({ browser }) => {
+test('a note is edited in place and saved; a break that tears it keeps the field, the words and a notice', async ({
+	browser,
+}) => {
 	const g = await seed(['ret_kim', 'ret_lou']);
 	const kim = g.players.find((p) => p.display_name === 'ret_kim')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_kim', g.game_id);
@@ -346,13 +375,19 @@ test('a note is edited in place and saved; a break that tears it keeps the field
 		await card.getByRole('button', { name: 'Edit marginalia 2' }).click();
 		await card.locator('textarea').fill('Second note, edited.');
 		await card.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(async () => (await assetsOf(api, g.game_id)).find((a) => a.id === mc.id)!.marginalia[1].text).toBe('Second note, edited.');
+		await expect
+			.poll(async () => (await assetsOf(api, g.game_id)).find((a) => a.id === mc.id)!.marginalia[1].text)
+			.toBe('Second note, edited.');
 		await expect(card).toContainText('Second note, edited.');
 
 		// Edit it again, and a break lands on that note while the words are typed.
 		await card.getByRole('button', { name: 'Edit marginalia 2' }).click();
 		await card.locator('textarea').fill('Words I do not want to lose.');
-		expect((await page.request.post('/api/dev/tear-marginalia', { data: { asset_id: mc.id, position: 2, player_id: kim } })).ok()).toBeTruthy();
+		expect(
+			(
+				await page.request.post('/api/dev/tear-marginalia', { data: { asset_id: mc.id, position: 2, player_id: kim } })
+			).ok(),
+		).toBeTruthy();
 		await expect(card).toContainText('torn while you were editing it');
 		await expect(card.locator('textarea')).toHaveValue('Words I do not want to lose.');
 		await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -367,7 +402,9 @@ test('a note is edited in place and saved; a break that tears it keeps the field
 	}
 });
 
-test('renaming does not save on blur; Escape cancels the note, secret and rename editors and leaves the sheet open', async ({ browser }) => {
+test('renaming does not save on blur; Escape cancels the note, secret and rename editors and leaves the sheet open', async ({
+	browser,
+}) => {
 	const g = await seed(['ret_max', 'ret_nia']);
 	const max = g.players.find((p) => p.display_name === 'ret_max')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_max', g.game_id);
@@ -411,7 +448,9 @@ test('renaming does not save on blur; Escape cancels the note, secret and rename
 	}
 });
 
-test('Escape in the "+ Add a marginalia" field leaves the sheet and the words; Escape outside a field closes it', async ({ browser }) => {
+test('Escape in the "+ Add a marginalia" field leaves the sheet and the words; Escape outside a field closes it', async ({
+	browser,
+}) => {
 	const g = await seed(['ret_eve', 'ret_fay']);
 	const eve = g.players.find((p) => p.display_name === 'ret_eve')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_eve', g.game_id);
@@ -464,15 +503,21 @@ test('writing a secret: it appears on the card with its eye, and the shut row co
 
 // ── the swap, around the edges ──────────────────────────────────────────────
 
-test('the swap and an open field do not mix; a swap whose main character is destroyed under it is cancelled', async ({ browser }) => {
+test('the swap and an open field do not mix; a swap whose main character is destroyed under it is cancelled', async ({
+	browser,
+}) => {
 	const g = await seed(['ret_quin', 'ret_rae']);
 	const quin = g.players.find((p) => p.display_name === 'ret_quin')!.id;
 	const { ctx, page } = await playerPage(browser, 'ret_quin', g.game_id);
 	try {
 		const api = ctx.request;
-		expect((await api.post(`/api/dev/tables/${g.game_id}/assets`, {
-			data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
-		})).ok()).toBeTruthy();
+		expect(
+			(
+				await api.post(`/api/dev/tables/${g.game_id}/assets`, {
+					data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
+				})
+			).ok(),
+		).toBeTruthy();
 		const mc = (await assetsOf(api, g.game_id)).find((a) => a.owner_id === quin && a.is_main_character)!;
 		expect((await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'A second note.' } })).ok()).toBeTruthy();
 		await page.reload();
@@ -492,7 +537,11 @@ test('the swap and an open field do not mix; a swap whose main character is dest
 		await agathe.getByRole('button', { name: 'Make main character' }).click();
 		await expect(sheet.getByRole('button', { name: 'Swap main character' })).toBeVisible();
 		for (const position of [1, 2]) {
-			expect((await page.request.post('/api/dev/tear-marginalia', { data: { asset_id: mc.id, position, player_id: quin } })).ok()).toBeTruthy();
+			expect(
+				(
+					await page.request.post('/api/dev/tear-marginalia', { data: { asset_id: mc.id, position, player_id: quin } })
+				).ok(),
+			).toBeTruthy();
 		}
 		// No card is in pick mode any more, so the swap is cancelled rather than stuck.
 		await expect(sheet.getByRole('button', { name: 'Swap main character' })).toHaveCount(0);
@@ -508,9 +557,13 @@ test('outside the swap window "Make main character" states the rule in the foot'
 	const g = await seed(['ret_sol', 'ret_tia'], { phase: 'shake_up' });
 	const { ctx, page } = await playerPage(browser, 'ret_sol', g.game_id);
 	try {
-		expect((await ctx.request.post(`/api/dev/tables/${g.game_id}/assets`, {
-			data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
-		})).ok()).toBeTruthy();
+		expect(
+			(
+				await ctx.request.post(`/api/dev/tables/${g.game_id}/assets`, {
+					data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
+				})
+			).ok(),
+		).toBeTruthy();
 		await page.reload();
 		const sheet = await openRetinue(page, 'ret_sol');
 		const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });

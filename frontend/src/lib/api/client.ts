@@ -36,8 +36,7 @@ export class ApiError extends Error {
 
 /** The request never reached the server: offline, a dead pooled connection
  *  after a redeploy, or the server mid-restart. */
-export const OFFLINE_MESSAGE =
-	'Could not reach the server — check your connection and try again.';
+export const OFFLINE_MESSAGE = 'Could not reach the server — check your connection and try again.';
 
 /** Fallback copy for a failure whose body carried no {"error": …} to show.
  *  Deliberately generic about "the server", not "the table" — apiFetch serves
@@ -58,7 +57,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 	try {
 		res = await fetch(`/api${path}`, {
 			headers: { 'Content-Type': 'application/json' },
-			...init
+			...init,
 		});
 		// Read the body as text before deciding anything about it. A body that
 		// dies mid-read is a transport failure like any other, so it belongs in
@@ -92,10 +91,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 		// §7). With the row 7 → 8 vote settling the mode before row 8 begins, the
 		// 409 is a never-in-normal-play backstop, so it falls through to the
 		// ordinary path below and reaches the player as its own error text.
-		const msg =
-			typeof parsed?.error === 'string' && parsed.error !== ''
-				? parsed.error
-				: messageForStatus(res.status);
+		const msg = typeof parsed?.error === 'string' && parsed.error !== '' ? parsed.error : messageForStatus(res.status);
 		throw new ApiError(msg, res.status, body);
 	}
 

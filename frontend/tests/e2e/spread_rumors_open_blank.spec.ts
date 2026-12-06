@@ -13,7 +13,9 @@ closeContextsAfterEach();
 const PHONE = { width: 375, height: 2200 };
 const shots = process.env.SHOTS;
 
-test('an open rumor is prepared blank and stated at the pre-roll; a secret one still needs its text', async ({ browser }) => {
+test('an open rumor is prepared blank and stated at the pre-roll; a secret one still needs its text', async ({
+	browser,
+}) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await runScene(g);
@@ -58,7 +60,7 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	// the row, and the pass then advances it once more, past the plan, which stays pending on a row
 	// that is over (the pre-roll never opens). The response arrives after that tail has run.
 	const prepared = alice.waitForResponse(
-		res => res.request().method() === 'POST' && res.url().endsWith(`/api/tables/${g.gameID}/prepare-plan`),
+		(res) => res.request().method() === 'POST' && res.url().endsWith(`/api/tables/${g.gameID}/prepare-plan`),
 	);
 	await prepare.click();
 	const preparedRes = await prepared;

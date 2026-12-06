@@ -12,7 +12,11 @@
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
-	let { ctx, plan, scene }: {
+	let {
+		ctx,
+		plan,
+		scene,
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;
@@ -28,14 +32,17 @@
 
 	async function onMessyBreak(p: Plan) {
 		if (!messyMarginaliaID || messyBusy) return;
-		messyBusy = true; messyError = '';
+		messyBusy = true;
+		messyError = '';
 		try {
 			await messyBreak(p.id, messyMarginaliaID);
 			messyMarginaliaID = null;
 			onPlansChanged();
 		} catch (e) {
 			messyError = e instanceof Error ? e.message : 'Could not complete messy break.';
-		} finally { messyBusy = false; }
+		} finally {
+			messyBusy = false;
+		}
 	}
 </script>
 
@@ -43,8 +50,7 @@
 	<div class="messy-break-section">
 		<p class="ft-prompt">
 			The exchange was messy. You may break one of
-			<PlayerName {players} id={plan.preparer_id} />'s marginalia
-			before this plan completes.
+			<PlayerName {players} id={plan.preparer_id} />'s marginalia before this plan completes.
 		</p>
 		{#if messyError}<ErrorText message={messyError} variant="panel" />{/if}
 		<!-- Tearing a courtier's last marginalia destroys it, which the owner can
@@ -58,8 +64,7 @@
 			selectedMarginaliaID={messyMarginaliaID}
 			onSelect={(mID) => (messyMarginaliaID = mID)}
 		/>
-		<button class="action-btn primary" onclick={() => onMessyBreak(plan)}
-			disabled={!messyMarginaliaID || messyBusy}>
+		<button class="action-btn primary" onclick={() => onMessyBreak(plan)} disabled={!messyMarginaliaID || messyBusy}>
 			{messyBusy ? '…' : 'Break marginalia'}
 		</button>
 		<EndsNote text="This is the last step: Exchange Courtiers resolves when you submit." />

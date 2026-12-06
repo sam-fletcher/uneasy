@@ -7,7 +7,9 @@ import { activeResolvingPlan } from './host_festivity';
 
 const plan = (id: number, plan_type: string, status: string, resolution_data?: object): Plan =>
 	({
-		id, plan_type, status,
+		id,
+		plan_type,
+		status,
 		resolution_data: resolution_data ? JSON.stringify(resolution_data) : null,
 	}) as unknown as Plan;
 
@@ -53,7 +55,10 @@ describe('activeResolvingPlan', () => {
 		expect(activeResolvingPlan([parentDone, counter], 20)?.id).toBe(2);
 		expect(activeResolvingPlan([parentDone, counter], 10)?.id).toBe(2);
 		expect(activeResolvingPlan([parentDone, counter], null)?.id).toBe(2);
-		const done = { ...counter, resolution_data: JSON.stringify({ spread_propaganda: { original_plan_id: 1, pre_roll_done: true } }) } as Plan;
+		const done = {
+			...counter,
+			resolution_data: JSON.stringify({ spread_propaganda: { original_plan_id: 1, pre_roll_done: true } }),
+		} as Plan;
 		expect(activeResolvingPlan([parentDone, done], 20)?.id).toBe(2);
 	});
 });

@@ -63,8 +63,7 @@ const rumor = (id: number, rev: number, over: Partial<Rumor> = {}): Rumor => ({
 	rev,
 	...over,
 });
-const plan = (id: number, preparer_id: number): Plan =>
-	({ id, preparer_id, plan_type: 'propose_decree' }) as Plan;
+const plan = (id: number, preparer_id: number): Plan => ({ id, preparer_id, plan_type: 'propose_decree' }) as Plan;
 const asset = (id: number, owner_id: number, name: string): Asset =>
 	({ id, owner_id, name, is_destroyed: false }) as Asset;
 
@@ -84,8 +83,7 @@ function draw(over: Record<string, unknown> = {}) {
 	return body;
 }
 
-const count = (html: string, cls: string) =>
-	html.match(new RegExp(`class="${cls}(?: [^"]*)?"`, 'g'))?.length ?? 0;
+const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}(?: [^"]*)?"`, 'g'))?.length ?? 0;
 /** The entries (`<li class="lr-item">`) of the markup. */
 const items = (html: string) => html.match(/<li class="lr-item[\s\S]*?<\/li>/g) ?? [];
 
@@ -144,7 +142,7 @@ describe('the "new" dot', () => {
 });
 
 describe('a byline', () => {
-	it('carries each name\'s shape: the proposer and the signatory on a law', () => {
+	it("carries each name's shape: the proposer and the signatory on a law", () => {
 		const html = draw({
 			laws: [law(1, 1, { origin_plan_id: 10, signatory_id: 3 })],
 			plans: [plan(10, 2)],
@@ -164,7 +162,7 @@ describe('a byline', () => {
 		expect(html).toContain('Signed by');
 	});
 
-	it('names a rumor\'s known source with their shape', () => {
+	it("names a rumor's known source with their shape", () => {
 		const html = draw({ kind: 'rumors', rumors: [rumor(1, 1, { source_player_id: 2 })] });
 		expect(html).toContain('Spread by');
 		expect(html).toContain('data-shape="triangle"');
@@ -180,9 +178,14 @@ describe('a byline', () => {
 		// A player you can't see: no colour of its own, so the sheet's fallback (the
 		// unknown-player grey) paints it, upright. The panel adds no look of its own.
 		expect(byline).not.toContain('--player-name-color');
-		const sheet = declarations(readFileSync(join(__dirname, 'shared/inlineText.css'), 'utf8'))
-			.filter((d) => d.selector === '.player-name');
-		expect(sheet).toContainEqual({ selector: '.player-name', prop: 'color', value: 'var(--player-name-color, var(--player-unknown))' });
+		const sheet = declarations(readFileSync(join(__dirname, 'shared/inlineText.css'), 'utf8')).filter(
+			(d) => d.selector === '.player-name',
+		);
+		expect(sheet).toContainEqual({
+			selector: '.player-name',
+			prop: 'color',
+			value: 'var(--player-name-color, var(--player-unknown))',
+		});
 		expect(sheet).toContainEqual({ selector: '.player-name', prop: 'font-style', value: 'normal' });
 		expect(declarations(styleOf(SOURCE)).some((d) => d.selector.includes('lr-unknown'))).toBe(false);
 	});
@@ -206,7 +209,7 @@ describe('a rumor\'s "About" line', () => {
 	it('is left out when the rumor is about nothing, or its asset is not known', () => {
 		expect(draw({ kind: 'rumors', rumors: [rumor(1, 1)], assets: [asset(50, 3, 'x')] })).not.toContain('About');
 		expect(
-			draw({ kind: 'rumors', rumors: [rumor(1, 1, { target_asset_id: 99 })], assets: [asset(50, 3, 'x')] })
+			draw({ kind: 'rumors', rumors: [rumor(1, 1, { target_asset_id: 99 })], assets: [asset(50, 3, 'x')] }),
 		).not.toContain('About');
 	});
 });
@@ -217,7 +220,7 @@ describe('Edit', () => {
 		expect(html).toMatch(/<button class="action-btn secondary lr-edit[^"]*"[^>]*>Edit<\/button>/);
 	});
 
-	it('is on a law you proposed (its origin plan\'s preparer) as well as one you signed', () => {
+	it("is on a law you proposed (its origin plan's preparer) as well as one you signed", () => {
 		const html = draw({
 			laws: [law(1, 1, { origin_plan_id: 10, signatory_id: 3 })],
 			plans: [plan(10, 1)],
@@ -278,7 +281,7 @@ describe('what the list says', () => {
 		expect(draw({ kind: 'rumors' })).toContain('No rumors yet.');
 	});
 
-	it('puts a law\'s addendum under its text, in italics, after an ellipsis', () => {
+	it("puts a law's addendum under its text, in italics, after an ellipsis", () => {
 		const html = draw({ laws: [law(1, 1, { addendum: 'unless it flies the crown’s colours' })] });
 		expect(html).toMatch(/class="lr-addendum[^"]*">…unless it flies the crown’s colours</);
 	});
@@ -341,10 +344,19 @@ describe('Treaties', () => {
 	it('names the war and everyone who agreed, each with their shape', () => {
 		const html = draw({ treaties: [treaty(1, 2, { agreed_by: [1, 2, 3] })], plans: [warPlan()] });
 		const [entry] = items(html);
-		expect(entry?.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')).toContain('Ash’s war on Wren');
+		expect(
+			entry
+				?.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' '),
+		).toContain('Ash’s war on Wren');
 		expect(entry).toContain('Agreed by');
 		// Ash is the diamond, Wren the triangle, otto the square.
-		for (const [name, shape] of [['Ash', 'diamond'], ['Wren', 'triangle'], ['otto', 'square']]) {
+		for (const [name, shape] of [
+			['Ash', 'diamond'],
+			['Wren', 'triangle'],
+			['otto', 'square'],
+		]) {
 			expect(entry).toMatch(new RegExp(`${shape}[\\s\\S]*?${name}`));
 		}
 	});

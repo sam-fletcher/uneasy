@@ -117,7 +117,14 @@ afterEach(() => {
 });
 
 function connect() {
-	return createConnection(7, () => {}, async () => { resyncCalls++; return true; });
+	return createConnection(
+		7,
+		() => {},
+		async () => {
+			resyncCalls++;
+			return true;
+		},
+	);
 }
 
 describe('createConnection reconnect backoff', () => {
@@ -647,8 +654,7 @@ function steered(results: Array<boolean | Error | Promise<boolean>>) {
 	return { conn, statuses, received };
 }
 
-const sendEvent = (type: string) =>
-	latestSocket().onmessage?.({ data: JSON.stringify({ type, payload: {} }) });
+const sendEvent = (type: string) => latestSocket().onmessage?.({ data: JSON.stringify({ type, payload: {} }) });
 
 describe('createConnection: a resync that does not land', () => {
 	it('does not report live, and closes the socket so the loop resyncs again', async () => {
@@ -876,7 +882,16 @@ describe('createConnection: the page returns to the foreground', () => {
 		let release!: (landed: boolean) => void;
 		const gate = new Promise<boolean>((resolve) => (release = resolve));
 		let calls = 0;
-		const conn = createConnection(7, () => {}, () => gate, { onForeground: () => { calls++; } });
+		const conn = createConnection(
+			7,
+			() => {},
+			() => gate,
+			{
+				onForeground: () => {
+					calls++;
+				},
+			},
+		);
 		latestSocket().open(); // open, but the snapshot is still in flight
 		await vi.advanceTimersByTimeAsync(0);
 
@@ -984,7 +999,11 @@ describe('createConnection: the page returns to the foreground', () => {
 	});
 
 	it('works without a callback: the option is optional', async () => {
-		const conn = createConnection(7, () => {}, async () => true);
+		const conn = createConnection(
+			7,
+			() => {},
+			async () => true,
+		);
 		await openAndSettle();
 		expect(() => fireVisibility('visible')).not.toThrow();
 		expect(() => pressFocus()).not.toThrow();
@@ -1042,7 +1061,11 @@ describe('createConnection: a silent socket', () => {
 
 	it('counts the heartbeat as a message, without passing it on', async () => {
 		const seen: string[] = [];
-		const conn = createConnection(7, (m) => seen.push(m.type), async () => true);
+		const conn = createConnection(
+			7,
+			(m) => seen.push(m.type),
+			async () => true,
+		);
 		await openAndSettle();
 		const sock = latestSocket();
 
@@ -1066,7 +1089,10 @@ describe('createConnection: a silent socket', () => {
 		const conn = createConnection(
 			7,
 			(m) => seen.push(m.type),
-			() => new Promise<boolean>((resolve) => { finishResync = resolve; }),
+			() =>
+				new Promise<boolean>((resolve) => {
+					finishResync = resolve;
+				}),
 		);
 		latestSocket().open();
 		hear(latestSocket(), 'heartbeat');

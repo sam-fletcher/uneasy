@@ -33,8 +33,17 @@
 	import type { Asset } from '#lib/api/index.js';
 	import { playerColor } from '#lib/playerColor.js';
 	import {
-		ALICE, BOB, EXAMPLE_AGAINST, EXAMPLE_ASSET, EXAMPLE_ASSET_COLOR, EXAMPLE_ASSET_KNOWN_SECRETS,
-		EXAMPLE_DIFFICULTY, EXAMPLE_FOR, EXAMPLE_PLAYERS, EXAMPLE_ROLL, YOU,
+		ALICE,
+		BOB,
+		EXAMPLE_AGAINST,
+		EXAMPLE_ASSET,
+		EXAMPLE_ASSET_COLOR,
+		EXAMPLE_ASSET_KNOWN_SECRETS,
+		EXAMPLE_DIFFICULTY,
+		EXAMPLE_FOR,
+		EXAMPLE_PLAYERS,
+		EXAMPLE_ROLL,
+		YOU,
 		type ExampleDie,
 	} from './helpExamples';
 
@@ -126,9 +135,13 @@
 
 	<div class="body" bind:this={bodyEl}>
 		{#if active === 'goal'}
-			<p><em>Uneasy Lies the Head</em> is a story game for 2-5 players in a royal court.
-				You each play a noble and the retinue around them, scheming for Power, Knowledge, and Esteem.</p>
-			<p>There's no winner, but the game works best if everyone embraces the competitive, political nature of the game.</p>
+			<p>
+				<em>Uneasy Lies the Head</em> is a story game for 2-5 players in a royal court. You each play a noble and the retinue
+				around them, scheming for Power, Knowledge, and Esteem.
+			</p>
+			<p>
+				There's no winner, but the game works best if everyone embraces the competitive, political nature of the game.
+			</p>
 
 			<p>Play at any pace:</p>
 			<div class="pace-pair">
@@ -150,12 +163,19 @@
 				     Shake-Up's house burst stands under row 13. The pattern is drawn once
 				     and not display:none: some browsers won't paint a pattern whose svg
 				     isn't rendered. -->
-				<figure class="diagram-record" aria-label="The 13 rows of the Public Record, played top to bottom, with a ranking mark after rows 4, 8 and 12 and the Shake-Up after the last row.">
+				<figure
+					class="diagram-record"
+					aria-label="The 13 rows of the Public Record, played top to bottom, with a ranking mark after rows 4, 8 and 12 and the Shake-Up after the last row."
+				>
 					<svg class="rec-defs" width="0" height="0" aria-hidden="true" focusable="false">
 						<defs>
 							<pattern id="help-engrailed" width="10" height="6" patternUnits="userSpaceOnUse">
-								<path d="M0 0.5A5 5 0 0 0 10 0.5" fill="none" stroke-width="1"
-									style="stroke: var(--color-border-warm-antique)" />
+								<path
+									d="M0 0.5A5 5 0 0 0 10 0.5"
+									fill="none"
+									stroke-width="1"
+									style="stroke: var(--color-border-warm-antique)"
+								/>
 							</pattern>
 						</defs>
 					</svg>
@@ -164,9 +184,13 @@
 							<li class="rec-row"><span class="rec-num">{n}</span><span class="rec-line"></span></li>
 							{#if RANKING_AFTER.has(n)}
 								<li class="rec-rank">
-									<svg class="engrailed-line" height="6"><rect width="100%" height="6" fill="url(#help-engrailed)" /></svg>
+									<svg class="engrailed-line" height="6">
+										<rect width="100%" height="6" fill="url(#help-engrailed)" />
+									</svg>
 									<span class="rec-podium"><LogMark family="ranking" /></span>
-									<svg class="engrailed-line" height="6"><rect width="100%" height="6" fill="url(#help-engrailed)" /></svg>
+									<svg class="engrailed-line" height="6">
+										<rect width="100%" height="6" fill="url(#help-engrailed)" />
+									</svg>
 								</li>
 							{/if}
 						{/each}
@@ -177,11 +201,15 @@
 					<figcaption class="rec-cap">The Shake-Up</figcaption>
 				</figure>
 				<div class="record-text">
-					<p>This is the Public Record, the game's timeline after the Prologue. It will fill up with events as
-						you play, and your laws and rumors will be added alongside it.</p>
+					<p>
+						This is the Public Record, the game's timeline after the Prologue. It will fill up with events as you play,
+						and your laws and rumors will be added alongside it.
+					</p>
 					<p>We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.</p>
-					<p>Rankings change at each <span class="podium-inline"><LogMark family="ranking" /></span> and in the
-						Shake-Up, the game's last act.</p>
+					<p>
+						Rankings change at each <span class="podium-inline"><LogMark family="ranking" /></span> and in the Shake-Up, the
+						game's last act.
+					</p>
 				</div>
 			</div>
 			<!-- Deliberately no endgame-mode section here (owner ruling,
@@ -194,13 +222,19 @@
 		{/if}
 
 		{#if active === 'plans'}
-			<p>Twelve plans, in three categories. Each blends roleplaying with a dice roll, and resolves a few rows after you prepare it.</p>
+			<p>
+				Twelve plans, in three categories. Each blends roleplaying with a dice roll, and resolves a few rows after you
+				prepare it.
+			</p>
 			<p>The higher your rank in a category, the easier its plans are to attempt, and to defend against.</p>
 			<!-- The owner's words (2026-12-04), the same claim as PrepareHelp.svelte's "Rank
 			     changes" paragraph (ruled 2026-12-01): ranks update after rows 4, 8 and 12, and
 			     the server blocks players ranked below the preparer from a prepared plan
 			     (eligibility.go). -->
-			<p>Each plan you prepare gains you a rank in its category when the ranks update, but a player who prepares a plan listed higher can still climb past you.</p>
+			<p>
+				Each plan you prepare gains you a rank in its category when the ranks update, but a player who prepares a plan
+				listed higher can still climb past you.
+			</p>
 
 			<!-- One grid rather than three stacked columns: the cells are placed
 			     into shared rows so tier N of Power sits level with tier N of
@@ -218,7 +252,10 @@
 
 		{#if active === 'rankings'}
 			<p>After the prologue, everyone is ranked against each other in Power, Knowledge, and Esteem.</p>
-			<p>The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending against them).</p>
+			<p>
+				The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending
+				against them).
+			</p>
 
 			<!-- The real piece, fed a made-up view (helpExamples.ts). Rank 2 and not 3: at 3,
 			     attempting and defending both give 3, which would hide that they count from
@@ -231,7 +268,10 @@
 		{/if}
 
 		{#if active === 'dice'}
-			<p>Some plans will require rolling dice — two to start, plus one for each asset you leverage. Other players can leverage their own assets to aid or interfere.</p>
+			<p>
+				Some plans will require rolling dice — two to start, plus one for each asset you leverage. Other players can
+				leverage their own assets to aid or interfere.
+			</p>
 			<p>The difficulty is how many distinct faces you need to succeed (a Make). Fewer is a failure (a Mar).</p>
 
 			<!-- Checked against the game: the dice that count are the For pool's, less any an
@@ -243,9 +283,9 @@
 				<h5 class="fig-head">Example</h5>
 				<p class="dice-story">
 					<PlayerName player={ALICE} /> aided <PlayerName player={YOU} name="You" /> with one die.
-					<PlayerName player={BOB} /> interfered with two: <PlayerName player={BOB} />'s 4 cancels your 4,
-					and <PlayerName player={BOB} />'s 5 matches nothing. That leaves a 1 and a 6: two distinct faces,
-					one short of difficulty 3.
+					<PlayerName player={BOB} /> interfered with two: <PlayerName player={BOB} />'s 4 cancels your 4, and <PlayerName
+						player={BOB}
+					/>'s 5 matches nothing. That leaves a 1 and a 6: two distinct faces, one short of difficulty 3.
 				</p>
 				<div class="dice-groups">
 					{@render diceGroup('For', EXAMPLE_FOR)}
@@ -276,13 +316,12 @@
 			</ul>
 
 			<p>
-				Each asset has up to four marginalia — descriptive words or phrases that flesh out the asset.
-				Writing marginalia is one of the best tools you have to set the stakes of the story.
+				Each asset has up to four marginalia — descriptive words or phrases that flesh out the asset. Writing marginalia
+				is one of the best tools you have to set the stakes of the story.
 			</p>
 			<p>
-				Adding and removing marginalia fundamentally changes the asset in the fiction.
-				If a flaw gets torn off, that might represent character growth.
-				If a belief or a utility is broken, it might be a tragedy.
+				Adding and removing marginalia fundamentally changes the asset in the fiction. If a flaw gets torn off, that
+				might represent character growth. If a belief or a utility is broken, it might be a tragedy.
 			</p>
 
 			<figure class="diagram">
@@ -312,11 +351,44 @@
 						<span class="leg-text">Leveraged for a roll, until you refresh it.</span>
 					</li>
 					<li class="leg-row">
-						<span class="leg-mark leg-eye"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></span>
+						<span class="leg-mark leg-eye">
+							<svg
+								viewBox="0 0 24 24"
+								width="15"
+								height="15"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
+							</svg>
+						</span>
 						<span class="leg-text">Secrets held by the asset that are known to you.</span>
 					</li>
 					<li class="leg-row">
-						<span class="leg-mark leg-eye"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line x1="3" y1="21" x2="21" y2="3" /></svg></span>
+						<span class="leg-mark leg-eye">
+							<svg
+								viewBox="0 0 24 24"
+								width="15"
+								height="15"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /><line
+									x1="3"
+									y1="21"
+									x2="21"
+									y2="3"
+								/>
+							</svg>
+						</span>
 						<span class="leg-text">Secrets hidden from you. To learn them, you must take or break the asset.</span>
 					</li>
 					<li class="leg-row">
@@ -325,11 +397,15 @@
 					</li>
 					<li class="leg-row">
 						<span class="leg-mark"><CrownGlyph mark={{ role: 'successor', ordinal: 2 }} size={14} /></span>
-						<span class="leg-text">A crown on a peer's marginalia means they are in the line of succession for the throne.</span>
+						<span class="leg-text">
+							A crown on a peer's marginalia means they are in the line of succession for the throne.
+						</span>
 					</li>
 					<li class="leg-row">
 						<span class="leg-mark leg-tear">torn</span>
-						<span class="leg-text">A torn marginalia, caused by breaking the asset. Tear them all and the asset is destroyed.</span>
+						<span class="leg-text">
+							A torn marginalia, caused by breaking the asset. Tear them all and the asset is destroyed.
+						</span>
 					</li>
 				</ul>
 			</figure>
@@ -368,7 +444,10 @@
 		margin-bottom: var(--space-5);
 	}
 
-	.body { color: var(--color-text); line-height: 1.55; }
+	.body {
+		color: var(--color-text);
+		line-height: 1.55;
+	}
 
 	/* The ? sheet on a phone: the help is a fixed height that fills the sheet, and
 	   the BODY is the only scroll region. The feedback row is the last thing in it,
@@ -376,14 +455,24 @@
 	   it. The 130px allowance covers the sheet header, its padding, and the "How to
 	   play" title above this component. */
 	@media (max-width: 743px) {
-		.help { height: calc(85dvh - 130px); }
-		.help .tabs { flex-shrink: 0; }
-		.help .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+		.help {
+			height: calc(85dvh - 130px);
+		}
+		.help .tabs {
+			flex-shrink: 0;
+		}
+		.help .body {
+			flex: 1 1 auto;
+			min-height: 0;
+			overflow-y: auto;
+		}
 	}
 	/* No list rules here on purpose: every tab teaches with a grid or a
 	   figure rather than a bulleted list. Add them back alongside the markup
 	   if a list ever returns. */
-	.body :global(p) { margin: 0 0 var(--space-2); }
+	.body :global(p) {
+		margin: 0 0 var(--space-2);
+	}
 
 	/* A figure is drawn rather than touched, so it takes no box: its space and
 	   its caption set it apart from the prose. */
@@ -411,11 +500,30 @@
 	/* The timeline sits to the LEFT of the prose, mirroring where the Public Record
 	   rail lives during play. It is drawn from the record's own marks at their real
 	   size (100px wide, owner 2026-12-04), so its numbers share the screen's text sizes. */
-	.record-intro { display: flex; gap: var(--space-4); align-items: flex-start; }
-	.diagram-record { flex: 0 0 auto; width: 100px; margin: 0; }
-	.rec-defs { position: absolute; }
-	.rec { list-style: none; margin: 0; padding: 0; }
-	.rec-row { display: flex; align-items: center; gap: var(--space-2); height: 18px; }
+	.record-intro {
+		display: flex;
+		gap: var(--space-4);
+		align-items: flex-start;
+	}
+	.diagram-record {
+		flex: 0 0 auto;
+		width: 100px;
+		margin: 0;
+	}
+	.rec-defs {
+		position: absolute;
+	}
+	.rec {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.rec-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		height: 18px;
+	}
 	.rec-num {
 		flex: none;
 		width: 1.25rem;
@@ -424,24 +532,59 @@
 		line-height: 1;
 		color: var(--color-text-secondary);
 	}
-	.rec-line { flex: 1; min-width: 0; border-top: 1px solid var(--color-border-quiet); }
+	.rec-line {
+		flex: 1;
+		min-width: 0;
+		border-top: 1px solid var(--color-border-quiet);
+	}
 	/* The ranking divider, as PublicRecord draws it: scallops, the podium, scallops. */
-	.rec-rank { display: flex; align-items: center; gap: var(--space-1); height: 20px; }
-	.engrailed-line { flex: 1; min-width: 0; }
-	.rec-podium { display: flex; flex: none; width: 16px; height: 16px; color: var(--color-accent); }
+	.rec-rank {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		height: 20px;
+	}
+	.engrailed-line {
+		flex: 1;
+		min-width: 0;
+	}
+	.rec-podium {
+		display: flex;
+		flex: none;
+		width: 16px;
+		height: 16px;
+		color: var(--color-accent);
+	}
 	/* The Shake-Up's burst takes the number's place on a dashed deep-gold line. */
-	.rec-shake { margin-top: var(--space-1); }
-	.rec-burst { display: flex; justify-content: flex-end; height: 16px; color: var(--color-accent); }
-	.rec-burst :global(svg) { width: 16px; height: 16px; }
-	.rec-shake .rec-line { border-top: 2px dashed var(--color-accent); }
+	.rec-shake {
+		margin-top: var(--space-1);
+	}
+	.rec-burst {
+		display: flex;
+		justify-content: flex-end;
+		height: 16px;
+		color: var(--color-accent);
+	}
+	.rec-burst :global(svg) {
+		width: 16px;
+		height: 16px;
+	}
+	.rec-shake .rec-line {
+		border-top: 2px dashed var(--color-accent);
+	}
 	.rec-cap {
 		margin-top: var(--space-1);
 		text-align: right;
 		font-size: var(--text-small);
 		color: var(--color-accent);
 	}
-	.record-text { flex: 1 1 auto; min-width: 0; }
-	.record-text :global(p):first-child { margin-top: 0; }
+	.record-text {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.record-text :global(p):first-child {
+		margin-top: 0;
+	}
 	/* The podium inside a sentence, on the text's baseline. */
 	.podium-inline {
 		display: inline-flex;
@@ -450,16 +593,39 @@
 		vertical-align: -0.2em;
 		color: var(--color-accent);
 	}
-	.podium-inline :global(svg) { width: 100%; height: 100%; }
+	.podium-inline :global(svg) {
+		width: 100%;
+		height: 100%;
+	}
 
 	/* ── Dice example (Dice tab) ─────────────────────────────────────────── */
-	.dice-story { margin: 0 0 var(--space-3); }
+	.dice-story {
+		margin: 0 0 var(--space-3);
+	}
 	/* Two labelled groups side by side, as the roll draws its For and Against. */
-	.dice-groups { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
-	.dice-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-	.dice-label { font-size: var(--text-label); color: var(--color-text-faint); }
-	.dice-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-	.roll-line { margin-top: var(--space-3); }
+	.dice-groups {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3) var(--space-5);
+	}
+	.dice-group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.dice-label {
+		font-size: var(--text-label);
+		color: var(--color-text-faint);
+	}
+	.dice-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.roll-line {
+		margin-top: var(--space-3);
+	}
 
 	/* ── Pace pair (Goal tab) ────────────────────────────────────────────── */
 	/* Two columns rather than a sentence each: the whole point is that the two
@@ -556,7 +722,10 @@
 	}
 
 	/* ── Example asset card (Assets tab) ─────────────────────────────────── */
-	.ex-card { max-width: 340px; margin: 0 auto; }
+	.ex-card {
+		max-width: 340px;
+		margin: 0 auto;
+	}
 	/* The legend under it: the card's marks in the card's order, then the crown and the
 	   tear, which sit inside an open card. Each mark takes the colour the card gives it. */
 	.legend {
@@ -570,14 +739,41 @@
 		line-height: 1.45;
 		color: var(--color-text-secondary);
 	}
-	.leg-row { display: flex; align-items: flex-start; gap: var(--space-2); }
-	.leg-mark { flex: none; display: inline-flex; align-items: center; min-width: 20px; justify-content: center; }
-	.leg-star { color: var(--color-accent); }
-	.leg-die { color: var(--color-leveraged); }
-	.leg-eye { color: var(--color-text-secondary); }
-	.leg-count { gap: var(--space-1); font-size: var(--text-label); color: var(--color-text); }
-	.leg-note { display: inline-flex; width: 16px; height: 16px; }
-	.leg-note :global(svg) { width: 100%; height: 100%; }
+	.leg-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+	}
+	.leg-mark {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		min-width: 20px;
+		justify-content: center;
+	}
+	.leg-star {
+		color: var(--color-accent);
+	}
+	.leg-die {
+		color: var(--color-leveraged);
+	}
+	.leg-eye {
+		color: var(--color-text-secondary);
+	}
+	.leg-count {
+		gap: var(--space-1);
+		font-size: var(--text-label);
+		color: var(--color-text);
+	}
+	.leg-note {
+		display: inline-flex;
+		width: 16px;
+		height: 16px;
+	}
+	.leg-note :global(svg) {
+		width: 100%;
+		height: 100%;
+	}
 	/* A torn marginalia, drawn as the piece draws it: faint words with a red line
 	   through them. */
 	.leg-tear {
@@ -602,6 +798,12 @@
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.feedback-text { flex: 1 1 auto; min-width: 0; }
-	.feedback .action-btn { flex: none; align-self: center; }
+	.feedback-text {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.feedback .action-btn {
+		flex: none;
+		align-self: center;
+	}
 </style>

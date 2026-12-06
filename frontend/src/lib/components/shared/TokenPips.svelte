@@ -32,7 +32,10 @@
 		waiting: boolean;
 	}
 
-	let { rows, screenPlayerID }: {
+	let {
+		rows,
+		screenPlayerID,
+	}: {
 		rows: PipRow[];
 		/** Whose screen this is drawn as: their row says "You". */
 		screenPlayerID: number | null;
@@ -59,7 +62,12 @@
 					<span class="none">none</span>
 				{/each}
 			</span>
-			<span class="sr-only">{held(row.kinds)} {held(row.kinds) === 1 ? 'token' : 'tokens'}{row.waiting ? ', the game is waiting on ' + (mine ? 'you' : 'them') : ''}</span>
+			<span class="sr-only">
+				{held(row.kinds)}
+				{held(row.kinds) === 1 ? 'token' : 'tokens'}{row.waiting
+					? ', the game is waiting on ' + (mine ? 'you' : 'them')
+					: ''}
+			</span>
 		</li>
 	{/each}
 </ul>
@@ -101,7 +109,9 @@
 		gap: var(--space-2);
 		flex-wrap: wrap;
 	}
-	.none { color: var(--color-text-faint); }
+	.none {
+		color: var(--color-text-faint);
+	}
 
 	.pip {
 		display: inline-block;
@@ -110,9 +120,16 @@
 		box-sizing: border-box;
 		border-radius: var(--radius-dot);
 	}
-	.pip.full { background: var(--pip); }
-	.pip.going { border: 2px solid var(--pip); }
-	.pip.spent { border: 1.5px solid var(--pip); opacity: 0.6; }
+	.pip.full {
+		background: var(--pip);
+	}
+	.pip.going {
+		border: 2px solid var(--pip);
+	}
+	.pip.spent {
+		border: 1.5px solid var(--pip);
+		opacity: 0.6;
+	}
 	.pip.unknown {
 		border: 2px dotted var(--pip);
 		background: color-mix(in srgb, var(--pip) 25%, transparent);

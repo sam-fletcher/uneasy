@@ -124,11 +124,15 @@ function compoundMatches(compound: string, el: El): boolean {
 }
 
 function specOf(compound: string): Spec {
-	let a = 0, b = 0, c = 0;
+	let a = 0,
+		b = 0,
+		c = 0;
 	for (const t of tokens(compound)) {
 		if (t.startsWith(':not(')) {
 			const [x, y, z] = specOf(t.slice(5, -1));
-			a += x; b += y; c += z;
+			a += x;
+			b += y;
+			c += z;
 		} else if (t.startsWith('.') || t.startsWith('[') || t.startsWith(':')) b += 1;
 		else c += 1;
 	}

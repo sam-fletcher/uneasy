@@ -35,9 +35,7 @@ export function podiumShown(game: Pick<Game, 'phase'> | null): boolean {
  *  current_row is above L: row 4 is still the Prologue's board, row 5 the first
  *  update's, and row 13 the third's. The Shake-Up and the end hold at 12: its
  *  bumps move ranks but never count (ruled with the Rankings sheet). */
-export function latestRankingUpdate(
-	game: Pick<Game, 'phase' | 'current_row'> | null,
-): number | null {
+export function latestRankingUpdate(game: Pick<Game, 'phase' | 'current_row'> | null): number | null {
 	if (!game) return null;
 	switch (game.phase) {
 		case 'main_event': {

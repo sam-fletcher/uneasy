@@ -8,7 +8,12 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -22,26 +27,29 @@
 	let callBusy = $state(false);
 	async function submitCallRoll(p: Plan) {
 		if (callBusy) return;
-		callBusy = true; error = '';
+		callBusy = true;
+		error = '';
 		try {
 			const res = await callRoll(p.id);
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not call the roll.';
-		} finally { callBusy = false; }
+		} finally {
+			callBusy = false;
+		}
 	}
 </script>
 
 <div class="plan-form">
 	{#if scene.pendingDeciderIDs.length === 0}
-		<p class="ft-prompt">
-			The council is final. Discuss the decree in the chat, then call for the roll.
-		</p>
+		<p class="ft-prompt">The council is final. Discuss the decree in the chat, then call for the roll.</p>
 	{/if}
-	<button class="action-btn primary"
+	<button
+		class="action-btn primary"
 		onclick={() => submitCallRoll(plan)}
-		disabled={callBusy || scene.pendingDeciderIDs.length > 0}>
+		disabled={callBusy || scene.pendingDeciderIDs.length > 0}
+	>
 		{callBusy ? '…' : 'End the debate'}
 	</button>
 	<EndsNote text="This ends the debate and opens the dice roll for the council." />

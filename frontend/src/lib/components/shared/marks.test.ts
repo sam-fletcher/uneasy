@@ -74,7 +74,7 @@ describe('BarbuteMark', () => {
 });
 
 describe('DieMark', () => {
-	it('is the log\'s die, borrowed by noun: a rounded square with two pips', () => {
+	it("is the log's die, borrowed by noun: a rounded square with two pips", () => {
 		const body = html(DieMark);
 		expect(body).toContain('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"');
 		expect(body.match(/<circle/g)).toHaveLength(2);

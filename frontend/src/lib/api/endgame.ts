@@ -37,12 +37,9 @@ export function getEndingVote(gameID: string | number): Promise<EndingVoteState>
 
 /** Upsert this player's vote. A player may change their vote freely while the
  *  window is open; 409 once it has closed. */
-export function castEndingVote(
-	gameID: string | number,
-	mode: EndgameMode
-): Promise<EndingVoteState> {
+export function castEndingVote(gameID: string | number, mode: EndgameMode): Promise<EndingVoteState> {
 	return apiFetch(`/tables/${gameID}/ending-vote`, {
 		method: 'POST',
-		body: JSON.stringify({ mode })
+		body: JSON.stringify({ mode }),
 	});
 }
