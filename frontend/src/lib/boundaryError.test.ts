@@ -133,8 +133,8 @@ function boundariesIn(src: string, name: string) {
 		unreported: [] as string[],
 	};
 	const ast = parse(src, { modern: true });
-	const logFn = importedName(ast, /(^|\/)boundaryError$/, 'logBoundaryError');
-	const reportFn = importedName(ast, /(^|\/)renderCrash$/, 'reportRenderCrash');
+	const logFn = importedName(ast, /(^|\/)boundaryError(\.js)?$/, 'logBoundaryError');
+	const reportFn = importedName(ast, /(^|\/)renderCrash(\.js)?$/, 'reportRenderCrash');
 	for (const b of nodesOf(ast.fragment, 'SvelteBoundary')) {
 		const at = `${name}:${src.slice(0, b.start).split('\n').length}`;
 		const attrs = (b.attributes as AstNode[] | undefined) ?? [];

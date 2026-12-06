@@ -13,14 +13,11 @@ export default defineConfig({
 			// and the client-side router takes over.
 			adapter: adapter({
 				fallback: 'index.html'
-			}),
-			// Kit 3 dropped the built-in $lib alias. Kept here so no import has to
-			// change in this PR; next/deps-lib-subpath-imports.md replaces it.
-			alias: { $lib: 'src/lib' }
+			})
 		})
 	],
 	test: {
-		// Pure-TS unit tests co-located under src/ ($lib plus route folders).
+		// Pure-TS unit tests co-located under src/ (src/lib plus route folders).
 		// The Playwright suite lives under tests/e2e/ (outside src/) and is
 		// excluded here.
 		include: ['src/lib/**/*.{test,spec}.ts', 'src/routes/**/*.{test,spec}.ts'],
