@@ -93,6 +93,63 @@ export async function openTones(page: Page): Promise<void> {
 }
 
 /**
+ * Resolves once every finite CSS animation and transition on the page has
+ * finished: a sheet sliding up, a spring-back, a fade. It waits for the
+ * animation itself, not for a time long enough to cover it. Endless ones (a
+ * spinner) are not waited for. A page with nothing running returns at once, so
+ * it is also the way to say "whatever this triggered has played out".
+ */
+export async function animationsDone(page: Page): Promise<void> {
+	await page.evaluate(async () => {
+		const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+		await Promise.all(finite.map((a) => a.finished.catch(() => {}))); // cancelled: gone, which is done
+	});
+}
+
+/**
+ * Everything the server sends one page's sockets, as text, from the first
+ * frame. Call it before the page's first navigation.
+ */
+export function watchFrames(page: Page): string[] {
+	const frames: string[] = [];
+	page.on('websocket', (ws) => ws.on('framereceived', (f) => frames.push(String(f.payload))));
+	return frames;
+}
+
+/**
+ * Lets a test say "the server did NOT push this to the page" without sleeping
+ * for a time that should be long enough. It has `author` post a chat message
+ * and waits for that message to reach the page's socket. A socket delivers in
+ * order, so whatever the server pushed before the message has arrived by then.
+ * Returns the frames that came before it. `author` should be a seat whose own
+ * post is no news to the page: the page's own player, usually.
+ */
+export async function serverHasCaughtUp(
+	frames: string[],
+	author: APIRequestContext,
+	gameID: number,
+): Promise<string[]> {
+	const from = frames.length;
+	const marker = `caught-up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+	const res = await author.post(`/api/tables/${gameID}/posts`, { data: { body: marker } });
+	expect(res.ok(), 'the message that marks the end of what the server said').toBeTruthy();
+	const arrivedAt = () => frames.findIndex((f, i) => i >= from && f.includes(marker));
+	await expect.poll(arrivedAt, { message: 'the marker message reached the page' }).toBeGreaterThanOrEqual(0);
+	return frames.slice(from, arrivedAt());
+}
+
+/**
+ * Two painted frames: whatever the page was handed a moment ago (a response, a
+ * dispatched event) has been run and drawn. For checking that something did NOT
+ * change, right after the thing that would have changed it.
+ */
+export async function afterTwoFrames(page: Page): Promise<void> {
+	await page.evaluate(
+		() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+	);
+}
+
+/**
  * The open step's heading: where the game says, in words, what it asks of whom
  * (a who-line, "Your move" or "Waiting on otto", over the step alone: "The roll",
  * "Aid or interfere"). It replaced

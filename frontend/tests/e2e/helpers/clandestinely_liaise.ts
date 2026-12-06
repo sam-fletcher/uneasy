@@ -245,11 +245,14 @@ export async function resolveLiaison(g: LGame) {
 	await expect.poll(async () => (await fetchPlan(g)).status, { message: 'plan should be resolving' }).toBe('resolving');
 }
 
-export async function openAll(g: LGame, beforeGoto?: (who: Who, page: Page) => void): Promise<Record<Who, Page>> {
+export async function openAll(
+	g: LGame,
+	beforeGoto?: (who: Who, page: Page) => void | Promise<void>,
+): Promise<Record<Who, Page>> {
 	const out = {} as Record<Who, Page>;
 	for (const n of NAMES) {
 		out[n] = await g.ctx[n].newPage();
-		beforeGoto?.(n, out[n]);
+		await beforeGoto?.(n, out[n]);
 		await out[n].goto(`/table/${g.gameID}`);
 	}
 	return out;
