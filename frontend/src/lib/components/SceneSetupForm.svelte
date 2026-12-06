@@ -233,7 +233,6 @@
 		// Kept from the real viewer: only the focus player emits a draft, so a copy sends nothing.
 		if (readOnly) return;
 		// Touch every field so $effect re-runs on any change.
-		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		selectedHoldingID; customLocation; timeElapsed; timeNote; selectedPeerIDs;
 		if (draftTimer) clearTimeout(draftTimer);
 		draftTimer = setTimeout(flushDraft, 150);
