@@ -285,7 +285,7 @@ test('cost of battle: the surrender checkbox is a box with its words beside it o
 	await expect(words).toBeVisible();
 	const box = await surrender.boundingBox();
 	const text = await words.boundingBox();
-	const { width } = (await bob.viewportSize())!;
+	const { width } = bob.viewportSize()!;
 	expect(box!.width, 'the checkbox is a box, not the full row').toBeLessThanOrEqual(24);
 	expect(text!.x, 'the words sit beside the box').toBeGreaterThan(box!.x + box!.width);
 	expect(text!.x + text!.width, 'the words are on the phone').toBeLessThanOrEqual(width);

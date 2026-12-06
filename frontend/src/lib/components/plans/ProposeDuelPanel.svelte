@@ -106,13 +106,13 @@
 
 	function onDuelEvent(e: Event) {
 		const detail = (e as CustomEvent<{ plan_id: number }>).detail;
-		if (plan && detail?.plan_id === plan.id) refreshDuelState();
+		if (plan && detail?.plan_id === plan.id) void refreshDuelState(); // catches its own errors
 	}
 
 	onMount(() => {
 		if (mode === 'resolve' && plan) {
 			lastFetchedPlanID = plan.id;
-			refreshDuelState();
+			void refreshDuelState(); // catches its own errors
 		}
 	});
 	useWindowEvents([
@@ -126,12 +126,12 @@
 	$effect(() => {
 		if (mode === 'resolve' && plan && plan.id !== lastFetchedPlanID) {
 			lastFetchedPlanID = plan.id;
-			refreshDuelState();
+			void refreshDuelState(); // catches its own errors
 		}
 	});
 	$effect(() => {
 		void duelRes.phase;
-		if (mode === 'resolve' && plan) refreshDuelState();
+		if (mode === 'resolve' && plan) void refreshDuelState(); // catches its own errors
 	});
 
 	const stakes = $derived<DuelStake[]>(duelState?.stakes ?? []);

@@ -170,7 +170,7 @@
 
 	onMount(refresh);
 
-	function onShakeUpEvent() { refresh(); }
+	function onShakeUpEvent() { void refresh(); /* catches its own errors */ }
 	onMount(() => {
 		for (const t of [
 			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',

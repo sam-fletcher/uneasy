@@ -57,7 +57,7 @@
 			<ErrorText message="Link invalid or expired — request a new one." />
 			<a class="action-btn secondary" href={resolve('/locked-out')}>Request a reset</a>
 		{:else}
-			<form onsubmit={(e) => { e.preventDefault(); submit(); }}>
+			<form onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 				<label class="field-label" for="rp-new">New password</label>
 				<input
 					id="rp-new"

@@ -62,7 +62,7 @@
 		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
-			goto(dest(), { replace: true });
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} else {
 			passkeyLogin = passkeysSupported();
 			passkeySignup = deviceKeeps;
@@ -102,7 +102,7 @@
 		try {
 			await ceremony(wait.signal);
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
-			goto(dest(), { replace: true });
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} catch (e) {
 			if (!cancelledByPlayer(e, wait.signal)) {
 				errorFrom = 'passkey';
@@ -152,7 +152,7 @@
 				});
 			}
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
-			goto(dest(), { replace: true });
+			void goto(dest(), { replace: true }); // navigation: nothing follows it
 		} catch (e) {
 			error = e instanceof Error ? e.message : `${mode === 'login' ? 'Login' : 'Sign up'} failed.`;
 		} finally {
@@ -204,7 +204,7 @@
 	</header>
 
 	{#if formReady}
-		<form class="entry" onsubmit={(e) => { e.preventDefault(); submit(); }}>
+		<form class="entry" onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 			{#if invited}
 				<p class="invited">Sign up or log in to take your seat at the table.</p>
 			{/if}

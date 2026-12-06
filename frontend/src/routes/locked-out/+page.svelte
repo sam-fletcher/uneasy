@@ -58,7 +58,7 @@
 				over that same channel.
 			</p>
 
-			<form onsubmit={(e) => { e.preventDefault(); submit(); }}>
+			<form onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
 				<label class="field-label" for="lo-username">Player name</label>
 				<input
 					id="lo-username"

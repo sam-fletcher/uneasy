@@ -9,6 +9,6 @@
 		const next = page.url.searchParams.get('next');
 		const params = new URLSearchParams({ mode: 'signup' });
 		if (next) params.set('next', next);
-		goto(resolve(`/?${params.toString()}`), { replace: true });
+		void goto(resolve(`/?${params.toString()}`), { replace: true }); // navigation: nothing follows it
 	});
 </script>

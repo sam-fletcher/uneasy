@@ -1060,7 +1060,7 @@
 				// the upgrade for a signed-out visitor, and without this the backoff
 				// would keep reconnecting after the redirect.
 				disconnect();
-				goto(resolve(`/?next=/table/${gameID}`));
+				void goto(resolve(`/?next=/table/${gameID}`)); // navigation: nothing follows it
 				return;
 			}
 			// Independent of the roster — a table we end up staying on after a
@@ -1087,7 +1087,7 @@
 			if (!gameStateLoaded) return;
 
 			if (currentPlayerID === null) {
-				goto(resolve('/profile'));
+				void goto(resolve('/profile')); // navigation: nothing follows it
 				return;
 			}
 

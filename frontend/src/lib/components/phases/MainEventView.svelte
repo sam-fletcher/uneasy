@@ -138,7 +138,7 @@
 			wars = dedupeWars(data.wars);
 		} catch { wars = []; }
 	}
-	function onWarEvent() { refreshWars(); }
+	function onWarEvent() { void refreshWars(); /* catches its own errors */ }
 	useWindowEvents(WAR_EVENTS, onWarEvent);
 	// Refresh when the row changes — outstanding-cost computation is per-row.
 	// This effect also covers the initial mount, so there is no onMount fetch
@@ -158,7 +158,7 @@
 		if (phase !== 'main_event') return;
 		if (row === lastWarsRow) return;
 		lastWarsRow = row;
-		refreshWars();
+		void refreshWars(); // catches its own errors
 	});
 
 	// Waiting-on derivation. The pure logic lives in #lib/waitingOn (unit-tested

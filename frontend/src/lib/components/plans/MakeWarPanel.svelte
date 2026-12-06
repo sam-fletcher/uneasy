@@ -106,7 +106,7 @@
 		}
 	}
 
-	useWindowEvents(WAR_EVENTS, () => { refreshWar(); });
+	useWindowEvents(WAR_EVENTS, () => { void refreshWar(); /* catches its own errors */ });
 
 	// Fetch on mount and whenever the plan, or the war id on it, changes. The id
 	// is part of the key because a plan can be shown a moment before its
@@ -120,7 +120,7 @@
 		const key = `${plan.id}:${warID ?? ''}`;
 		if (key !== lastKey) {
 			lastKey = key;
-			refreshWar();
+			void refreshWar(); // catches its own errors
 		}
 	});
 

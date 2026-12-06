@@ -23,7 +23,8 @@ import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
  */
 export interface WSContext {
 	readonly gameID: string;
-	loadGameState: () => void;
+	/** The page's resync; it swallows its own failures, so callers need not wait on it. */
+	loadGameState: () => void | Promise<unknown>;
 	game: Game | null;
 	players: Player[];
 	members: PresenceMember[];
@@ -85,7 +86,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PhaseChanged: {
 			const newPhase = msg.payload.phase as Game['phase'];
 			if (ctx.game) ctx.game = { ...ctx.game, phase: newPhase };
-			ctx.loadGameState();
+			void ctx.loadGameState();
 			break;
 		}
 		case EventTypes.PlayerJoined: {

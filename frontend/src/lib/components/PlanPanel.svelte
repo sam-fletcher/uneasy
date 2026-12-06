@@ -304,7 +304,7 @@
 		void inputsKey;
 		if (!prepEnabled || needsResolution) return;
 		if (untrack(() => eligibilityError)) return;
-		untrack(() => loader.load());
+		void untrack(() => loader.load()); // load() reports its own failures to the panel
 	});
 
 	// What the rows show as open: the focus player reads their own state; a

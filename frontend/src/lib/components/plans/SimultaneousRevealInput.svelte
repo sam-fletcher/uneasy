@@ -151,7 +151,7 @@
 
 	function onRevealEvent(e: Event) {
 		const detail = (e as CustomEvent<{ reveal_id: number }>).detail;
-		if (detail.reveal_id === revealID) refresh();
+		if (detail.reveal_id === revealID) void refresh(); // catches its own errors
 	}
 
 	useWindowEvents(REVEAL_EVENTS, onRevealEvent);

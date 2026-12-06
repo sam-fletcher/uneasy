@@ -285,8 +285,8 @@
 
 	// ── decide_vote actions ───────────────────────────────────────────────────
 	// Only the roller's own: the buttons are drawn for everyone (a copy), and do nothing for the rest.
-	const onCallVote = () => { if (isActor) run(() => callVote(roll.id)); };
-	const onSkipVote = () => { if (isActor) run(() => skipVote(roll.id)); };
+	const onCallVote = () => { if (isActor) void run(() => callVote(roll.id)); /* catches its own errors */ };
+	const onSkipVote = () => { if (isActor) void run(() => skipVote(roll.id)); /* catches its own errors */ };
 
 	// ── voting actions ────────────────────────────────────────────────────────
 	const myVote = $derived(votes.find(v => v.player_id === currentPlayerID));

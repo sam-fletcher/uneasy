@@ -197,8 +197,8 @@
 	onMount(reload);
 
 	// ── WebSocket-driven refresh ─────────────────────────────────────────────
-	function onClaimEvent() { reload(); }
-	function onStepChanged() { reload(); }
+	function onClaimEvent() { void reload(); /* catches its own errors */ }
+	function onStepChanged() { void reload(); /* catches its own errors */ }
 
 	/**
 	 * A claim, applied in place instead of refetched — for every client.
@@ -226,13 +226,13 @@
 	}
 
 	function onChoiceClaimed(e: Event) {
-		if (!applyClaimOutcome((e as CustomEvent<unknown>).detail)) reload();
+		if (!applyClaimOutcome((e as CustomEvent<unknown>).detail)) void reload(); // catches its own errors
 	}
 
 	function onTurnAdvanced(e: Event) {
 		const d = (e as CustomEvent<{ current_player_id?: number | null }>).detail;
 		if (!d || d.current_player_id === undefined) {
-			reload();
+			void reload(); // catches its own errors
 			return;
 		}
 		activePlayerID = d.current_player_id;
@@ -311,14 +311,14 @@
 	function onCommittedHeartsChanged(e: Event) {
 		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[] }>)
 			.detail;
-		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) reload();
+		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) void reload(); // catches its own errors
 	}
 
 	function onDoneChanged(e: Event) {
 		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; done: boolean }>)
 			.detail;
 		if (!d) {
-			reload();
+			void reload(); // catches its own errors
 			return;
 		}
 		setDoneFlag(d.player_id, d.track, d.done);
@@ -789,7 +789,7 @@
 			// Server rejected — our view of the step may be stale. Pull fresh
 			// state so the UI catches up.
 			onResync?.();
-			reload();
+			void reload(); // catches its own errors
 		} finally {
 			flushingHearts = false;
 		}
@@ -859,7 +859,7 @@
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not update done.';
 			onResync?.();
-			reload();
+			void reload(); // catches its own errors
 		} finally {
 			savingDone = false;
 		}

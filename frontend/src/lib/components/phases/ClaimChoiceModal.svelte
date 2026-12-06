@@ -174,7 +174,7 @@
 	}
 
 	$effect(() => {
-		loadSuggestions();
+		void loadSuggestions(); // catches its own errors
 	});
 
 	// Reroll is per-slot: two card steps of the same suit draw on one pool but
@@ -309,7 +309,7 @@
 			claimBlockedReason = `Still need: ${missing.join(', ')}.`;
 			return;
 		}
-		submit();
+		void submit(); // catches its own errors
 	}
 </script>
 

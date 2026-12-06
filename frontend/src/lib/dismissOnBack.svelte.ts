@@ -21,7 +21,8 @@ import { createOverlayHistory, type OverlayHandle } from './overlayHistory';
 // its own index in history.state and gets confused if entries appear behind
 // its back, which would break real navigation, not just overlays.
 const overlayHistory = createOverlayHistory({
-	push: (depth) => pushState('', { overlayDepth: depth }),
+	// The adapter's push is synchronous, and nothing waits on the router's promise.
+	push: (depth) => { void pushState('', { overlayDepth: depth }); },
 	back: (count) => history.go(-count),
 	href: () => location.href,
 });

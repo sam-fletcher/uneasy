@@ -679,7 +679,7 @@
 								maxlength={TEXT_LIMITS.MARGINALIA}
 								onkeydown={(e) => {
 									if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
-									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveEdit(asset); }
+									else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveEdit(asset); /* catches its own errors */ }
 								}}
 								use:focusOnMount
 							></textarea>
@@ -780,7 +780,7 @@
 							maxlength={TEXT_LIMITS.NAME}
 							onkeydown={(e) => {
 								if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
-								else if (e.key === 'Enter') { e.preventDefault(); saveRename(asset); }
+								else if (e.key === 'Enter') { e.preventDefault(); void saveRename(asset); /* catches its own errors */ }
 							}}
 							use:focusOnMount
 						/>
@@ -831,7 +831,7 @@
 													maxlength={TEXT_LIMITS.NARRATIVE}
 													onkeydown={(e) => {
 														if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(); }
-														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveSecret(asset); }
+														else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveSecret(asset); /* catches its own errors */ }
 													}}
 													use:focusOnMount
 												></textarea>

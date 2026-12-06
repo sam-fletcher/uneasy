@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 // $app/env is SvelteKit runtime, stubbed here so the build id is known.
 // The vitest env is `node`, so there is no window: `location` is stubbed per test.
@@ -7,13 +7,13 @@ vi.mock('$app/env', () => ({ version: 'build-42' }));
 import { RENDER_CRASH_LIMITS, reportRenderCrash } from './renderCrash';
 
 /** The JSON body of the Nth fetch call. */
-function sentBody(fetchMock: ReturnType<typeof vi.fn>, n = 0): Record<string, unknown> {
+function sentBody(fetchMock: Mock<typeof fetch>, n = 0): Record<string, unknown> {
 	const init = fetchMock.mock.calls[n][1] as RequestInit;
 	return JSON.parse(init.body as string);
 }
 
 describe('reportRenderCrash', () => {
-	let fetchMock: ReturnType<typeof vi.fn>;
+	let fetchMock: Mock<typeof fetch>;
 
 	beforeEach(() => {
 		fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 1 }), { status: 201 }));

@@ -14,7 +14,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 // so the new worker should take over immediately rather than waiting for
 // every open tab to close.
 sw.addEventListener('install', () => {
-	sw.skipWaiting();
+	void sw.skipWaiting(); // install needs no wait on it
 });
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(sw.clients.claim());
