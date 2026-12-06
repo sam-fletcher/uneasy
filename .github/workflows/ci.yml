@@ -1,6 +1,9 @@
 # The pre-merge gate: the same `make check-fast` and integration suite that
-# run locally, on every pull request and on every push to main. Playwright
-# e2e is not here yet — it needs a running server, and runs locally via
+# run locally, on every pull request and on every push to main. They run as two
+# parallel jobs, `lint` and `integration`, so a run takes as long as the slower
+# one (integration) rather than the sum. A third job, `check`, waits for both
+# and is the one status that branch protection requires (see its comment).
+# Playwright e2e is not here yet — it needs a running server, and runs locally via
 # `make test-e2e` (or against a worktree with E2E_BASE_URL; see
 # docs/DEVELOPMENT.md).
 name: ci
@@ -18,24 +21,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # `make check-fast` (build, vet, lint, unit tests, tracker) plus the online
+  # audits. Needs no database.
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: uneasy
-          POSTGRES_PASSWORD: uneasy
-          POSTGRES_DB: uneasy_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U uneasy -d uneasy_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     steps:
       # Depth 2: on a pull request the checkout is GitHub's merge commit, and its
@@ -50,16 +40,21 @@ jobs:
       # A pull request that changes only Markdown under docs/ (tracker items,
       # owner questions, hand-over notes, the guides) skips the Go build, the
       # linter and the integration suite, which can't be affected by it and take
-      # most of the run. The job still runs and reports, because branch
-      # protection requires `check` to pass: a workflow skipped by `paths-ignore`
-      # never reports, and the PR would wait on it forever.
+      # most of the run. Both jobs still run and report, and so does `check`,
+      # because branch protection requires `check` to pass: a workflow skipped
+      # by `paths-ignore` never reports, and the PR would wait on it forever.
       #
       # Not everything is skipped: the tracker check reads docs/work, and some
       # frontend unit tests read docs/ too (the style guide, and the tracker items
-      # e2e specs name), so the fast path runs both. Anything outside docs/, or any
+      # e2e specs name), so the fast path runs both (in this job; the
+      # integration job has nothing to do). Anything outside docs/, or any
       # non-Markdown file inside it (tracker.py), takes the full run, and so does
       # every push to main. --no-renames lists both sides of a move, so a file
       # moved out of the code into docs/ can't pass as docs-only.
+      #
+      # This step is repeated, word for word, in the integration job: each job
+      # works it out for itself, so neither waits on a third job to start.
+      # Change both together.
       - name: Docs-only change?
         id: scope
         if: github.event_name == 'pull_request'
@@ -110,18 +105,13 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: git diff --exit-code
 
-      - run: make test-integration
-        if: steps.scope.outputs.docs_only != 'true'
-        env:
-          TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
-
       # check-fast runs zizmor offline, as it does locally. This is the same
       # audit with GitHub's API on: it checks, for instance, that each pinned
       # action SHA is really a commit of that action's repository. The token
       # is the workflow's read-only one, given to this step alone. After the
-      # integration suite, like govulncheck below: a newly published advisory
-      # against a pinned action fails this step, and must not also skip the
-      # lint-diff check and the integration suite.
+      # lint-diff check, like govulncheck below: a newly published advisory
+      # against a pinned action fails this step, and must not also skip that
+      # check.
       - name: zizmor online audits
         if: steps.scope.outputs.docs_only != 'true'
         env:
@@ -132,7 +122,92 @@ jobs:
       # library and the modules we use. Its own step, not part of check-fast,
       # because it fetches the vulnerability database over the network. Last
       # on purpose: a vulnerability published tomorrow fails this step, and
-      # must not also skip the lint-diff check and the integration suite.
+      # must not also skip the lint-diff check.
       - name: govulncheck
         if: steps.scope.outputs.docs_only != 'true'
         run: make vulncheck
+
+  # The integration suite, against a Postgres service container. It is the
+  # long pole (a few minutes to ten), so nothing else lives here: anything that
+  # fits in `lint` finishes while this is still running.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: uneasy
+          POSTGRES_PASSWORD: uneasy
+          POSTGRES_DB: uneasy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uneasy -d uneasy_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The same step as in `lint`, repeated so this job needn't wait for it.
+      # The explanation is there. Change both together.
+      - name: Docs-only change?
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          printf '%s\n' "$changed"
+          if [ -n "$changed" ] && ! grep -qvE '^docs/.*\.md$' <<<"$changed"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Only Markdown under docs/ changed: nothing for the integration suite."
+          fi
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.scope.outputs.docs_only != 'true'
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.scope.outputs.docs_only != 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Not for the integration tests themselves: the cmd/server package's
+      # ordinary tests read the embedded frontend and fail with no build, and
+      # `go test -tags=integration ./...` runs them too.
+      - run: make frontend
+        if: steps.scope.outputs.docs_only != 'true'
+
+      - run: make test-integration
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
+
+  # The one status branch protection requires. It reports once `lint` and
+  # `integration` have, and fails unless both passed, so the required check
+  # stays a single, stable name whatever jobs sit behind it: adding a job means
+  # adding it to `needs` here, not editing the repository's settings. `always()`
+  # matters: without it a failed job would leave this one skipped, and a
+  # skipped required check counts as passing.
+  check:
+    needs: [lint, integration]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both jobs passed?
+        env:
+          LINT: ${{ needs.lint.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+        run: |
+          echo "lint: $LINT"
+          echo "integration: $INTEGRATION"
+          [ "$LINT" = success ] && [ "$INTEGRATION" = success ]
