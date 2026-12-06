@@ -245,10 +245,17 @@ func chDistinctMarChoosers(resData *ResolutionData) int16 {
 
 // chLogSuccess announces a made Chronicle Histories roll. Both make paths (the
 // generic ApplyChoice and the first make-step) say it, so the wording lives here.
+//
+// A perform-steps winner takes the steps after the dice land, so when there is one
+// the line says they made the preparer's character shape it.
 func chLogSuccess(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) {
+	clause := ""
+	if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+		clause = demandClause(ctx, deps.Q, winner)
+	}
 	chLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
-		"Chronicle Histories succeeded — %s shapes the scene from history.",
-		playerDisplayName(ctx, deps.Q, plan.PreparerID)))
+		"Chronicle Histories succeeded — %s%s shapes the scene from history.",
+		clause, playerDisplayName(ctx, deps.Q, plan.PreparerID)))
 }
 
 // chLogMar announces a marred Chronicle Histories roll, from the same once-only

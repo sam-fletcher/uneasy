@@ -130,6 +130,49 @@ func TestDemandLog_Chronicle_AMarPickIsTheirOwnRole(t *testing.T) {
 	requireNoDemandPrefix(t, h)
 }
 
+// chRollBeforeDemand is chPrepareToRoll with the made demand seeded before the dice
+// land. The success line is written as they land, so the demander must already hold
+// the perform-steps option then. It returns the preparer's seat and the seat the
+// demander would take (the next one round).
+func chRollBeforeDemand(t *testing.T, h *planLifecycle, withDemand bool) (dbgen.Plan, int, int) {
+	t.Helper()
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{
+		PlanType:         model.PlanChronicleHistories,
+		PreparationNotes: &notes,
+	})
+	require.NotNil(t, plan.RowNumber)
+	saPinKnowledgeRank(t, h, plan.PreparerID, 3)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID), "Chronicle Histories opens the invoke phase with no roll")
+
+	prepIdx := h.preparerIdxFor(plan.ID)
+	standIdx := (prepIdx + 1) % 3
+	if withDemand {
+		demanderWins(h, plan.ID, standIdx)
+	}
+	roll := chCastRoll(t, h, plan.ID)
+	h.forceRoll(roll.ID, "make", roll.Difficulty)
+	return plan, prepIdx, standIdx
+}
+
+// The make's success line names the demander as the reason the preparer's character
+// shapes the scene. With no demand it is unchanged.
+func TestDemandLog_Chronicle_SuccessLine(t *testing.T) {
+	t.Run("a perform-steps winner is named", func(t *testing.T) {
+		h := newPlanLifecycle(t, 3)
+		_, prepIdx, standIdx := chRollBeforeDemand(t, h, true)
+		requireLogLine(t, h, "Chronicle Histories succeeded — at "+h.mark(standIdx)+"'s demand, "+
+			h.mark(prepIdx)+" shapes the scene from history.")
+	})
+	t.Run("without a demand it is unchanged", func(t *testing.T) {
+		h := newPlanLifecycle(t, 3)
+		_, prepIdx, _ := chRollBeforeDemand(t, h, false)
+		requireLogLine(t, h, "Chronicle Histories succeeded — "+h.mark(prepIdx)+" shapes the scene from history.")
+		requireNoDemandPrefix(t, h)
+	})
+}
+
 // ── Seek Answers ─────────────────────────────────────────────────────────────
 
 // Declaring a truth, the reveal and the asked line each read behind the prefix.
@@ -278,6 +321,49 @@ func TestDemandLog_ProposeDecree_AThirdPartySignatoryIsTheirOwnRole(t *testing.T
 
 	requireLogContaining(t, h, h.mark(sigIdx)+" placed the signatory's addendum")
 	requireNoDemandPrefix(t, h)
+}
+
+// A made decree's enactment and its resource are two halves of one post. The
+// enactment stays plain (signing is the signatory's own act); the resource half
+// names the demander when one stood in for the preparer, and is unchanged otherwise.
+func TestDemandLog_ProposeDecree_ResourceLine(t *testing.T) {
+	const resourceName, marginalia = "The Royal Granary", "a trait"
+	for _, withDemand := range []bool{true, false} {
+		h := newPlanLifecycle(t, 3)
+		plan := pdPrepareAndResolve(t, h, 0) // a Monarch preparer is their own signatory
+		prepIdx := h.preparerIdxFor(plan.ID)
+		demanderIdx := (prepIdx + 1) % 3
+		pdDeclineRemaining(t, h, plan.ID)
+		roll := pdCallRoll(t, h, plan.ID, prepIdx)
+		h.forceRoll(roll.ID, "make", roll.Difficulty)
+
+		enactIdx := prepIdx
+		if withDemand {
+			demanderWins(h, plan.ID, demanderIdx)
+			enactIdx = demanderIdx
+		}
+		code, body := h.post(enactIdx, planPath(plan.ID, "set-addendum"),
+			map[string]any{"connector": "and", "addendum": "exempting grain"})
+		require.Equalf(t, http.StatusOK, code, "withDemand=%v set-addendum: %v", withDemand, body)
+		code, body = h.post(enactIdx, planPath(plan.ID, "enact-law"),
+			map[string]any{"resource_name": resourceName, "resource_marginalia": []string{marginalia}})
+		require.Equalf(t, http.StatusOK, code, "withDemand=%v enact-law: %v", withDemand, body)
+
+		enacted := requireLogContaining(t, h, "The decree was enacted, signed by ")
+		enactment, _, _ := strings.Cut(enacted, "\n\n")
+		assert.NotContains(t, enactment, "demand", "the enactment half is the signatory's own act")
+		resource := assetMark(resourceName) + ", with marginalia: " + curlyQuote(marginalia) + "."
+		if withDemand {
+			assert.Contains(t, enacted, demandedBy(h, demanderIdx, prepIdx)+" created a new resource, "+resource,
+				"the resource half names the demander")
+			assert.Less(t, strings.Index(enacted, "The decree was enacted"),
+				strings.Index(enacted, "created a new resource"), "the enactment half comes first")
+		} else {
+			assert.Contains(t, enacted, "A new resource, "+assetMark(resourceName)+", was created, with marginalia: "+
+				curlyQuote(marginalia)+".", "unchanged without a demand")
+			requireNoDemandPrefix(t, h)
+		}
+	}
 }
 
 // ── Spread Propaganda ────────────────────────────────────────────────────────
