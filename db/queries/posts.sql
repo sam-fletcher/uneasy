@@ -106,6 +106,31 @@ WHERE game_id = $1 AND id > $2
 ORDER BY id ASC
 LIMIT $3;
 
+-- name: ListEditedPostsInRange :many
+-- The posts a reconnecting client already holds that were edited after it last
+-- synced: ids in [from_id, to_id], edited_at later than `since`. The window is
+-- the caller's own (its oldest post up to the newest it had), so a long-ago edit
+-- outside it is never returned, and the posts after to_id come from the ordinary
+-- catch-up, already carrying their edits. `since` is a time this server's
+-- database gave out earlier (the list's server_time), minus `overlap_seconds`:
+-- an edit's edited_at is its transaction's START, so one that began just before
+-- that reading but committed after the list query would otherwise be skipped by
+-- every later catch-up. The overlap only ever returns a post twice, which is
+-- harmless (the client keeps whichever copy is newer). One row over the limit is
+-- asked for by the caller to learn the answer was cut short.
+SELECT * FROM scene_posts
+WHERE game_id = $1
+  AND id >= sqlc.arg(from_id)::BIGINT
+  AND id <= sqlc.arg(to_id)::BIGINT
+  AND edited_at > sqlc.arg(since)::TIMESTAMPTZ - make_interval(secs => sqlc.arg(overlap_seconds)::INT)
+ORDER BY id ASC
+LIMIT sqlc.arg(row_limit)::INT;
+
+-- name: DatabaseNow :one
+-- The database's own clock (the one that stamps edited_at), read before a post
+-- list is queried so a later catch-up can ask what was edited since.
+SELECT clock_timestamp()::TIMESTAMPTZ;
+
 -- name: ListGamePostsBefore :many
 -- Newest `limit` posts before `id`, returned newest-first — callers reverse
 -- to ascending order themselves before merging into a window.

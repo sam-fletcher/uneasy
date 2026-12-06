@@ -8,6 +8,8 @@ package dbgen
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countUnreadPostsByAccount = `-- name: CountUnreadPostsByAccount :many
@@ -223,6 +225,19 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 		&i.MentionedPlayerIds,
 	)
 	return i, err
+}
+
+const databaseNow = `-- name: DatabaseNow :one
+SELECT clock_timestamp()::TIMESTAMPTZ
+`
+
+// The database's own clock (the one that stamps edited_at), read before a post
+// list is queried so a later catch-up can ask what was edited since.
+func (q *Queries) DatabaseNow(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, databaseNow)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteUnannouncedPostMentionsExcept = `-- name: DeleteUnannouncedPostMentionsExcept :exec
@@ -465,6 +480,79 @@ type InsertPostMentionsParams struct {
 func (q *Queries) InsertPostMentions(ctx context.Context, arg InsertPostMentionsParams) error {
 	_, err := q.db.Exec(ctx, insertPostMentions, arg.PostID, arg.PlayerIds)
 	return err
+}
+
+const listEditedPostsInRange = `-- name: ListEditedPostsInRange :many
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+WHERE game_id = $1
+  AND id >= $2::BIGINT
+  AND id <= $3::BIGINT
+  AND edited_at > $4::TIMESTAMPTZ - make_interval(secs => $5::INT)
+ORDER BY id ASC
+LIMIT $6::INT
+`
+
+type ListEditedPostsInRangeParams struct {
+	GameID         int64              `db:"game_id" json:"game_id"`
+	FromID         int64              `db:"from_id" json:"from_id"`
+	ToID           int64              `db:"to_id" json:"to_id"`
+	Since          pgtype.Timestamptz `db:"since" json:"since"`
+	OverlapSeconds int32              `db:"overlap_seconds" json:"overlap_seconds"`
+	RowLimit       int32              `db:"row_limit" json:"row_limit"`
+}
+
+// The posts a reconnecting client already holds that were edited after it last
+// synced: ids in [from_id, to_id], edited_at later than `since`. The window is
+// the caller's own (its oldest post up to the newest it had), so a long-ago edit
+// outside it is never returned, and the posts after to_id come from the ordinary
+// catch-up, already carrying their edits. `since` is a time this server's
+// database gave out earlier (the list's server_time), minus `overlap_seconds`:
+// an edit's edited_at is its transaction's START, so one that began just before
+// that reading but committed after the list query would otherwise be skipped by
+// every later catch-up. The overlap only ever returns a post twice, which is
+// harmless (the client keeps whichever copy is newer). One row over the limit is
+// asked for by the caller to learn the answer was cut short.
+func (q *Queries) ListEditedPostsInRange(ctx context.Context, arg ListEditedPostsInRangeParams) ([]ScenePost, error) {
+	rows, err := q.db.Query(ctx, listEditedPostsInRange,
+		arg.GameID,
+		arg.FromID,
+		arg.ToID,
+		arg.Since,
+		arg.OverlapSeconds,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ScenePost{}
+	for rows.Next() {
+		var i ScenePost
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.RowNumber,
+			&i.PlanID,
+			&i.AuthorID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.SystemCode,
+			&i.SystemData,
+			&i.SpeakingAsAssetID,
+			&i.Severity,
+			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGamePosts = `-- name: ListGamePosts :many
