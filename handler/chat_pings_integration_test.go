@@ -912,7 +912,13 @@ func TestTyping_RelaysTheSpeakingAsAsset(t *testing.T) {
 	}
 	typer, _ := dial(0)
 	_, seen := dial(1)
-	time.Sleep(300 * time.Millisecond) // both registered; nothing else to wait on
+	// Dial returns at the handshake, before the server registers the client with
+	// the hub; a frame typed in that gap would go to nobody. Online presence is
+	// counted at registration, so both seats showing online is the signal.
+	for _, p := range ps.tg.Players {
+		require.Eventually(t, func() bool { return ps.manager.IsAccountOnline(p.AccountID) },
+			10*time.Second, 5*time.Millisecond, "player %d's socket was never registered with the hub", p.ID)
+	}
 
 	send := func(msg string) {
 		require.NoError(t, typer.Write(context.Background(), websocket.MessageText, []byte(msg)))
