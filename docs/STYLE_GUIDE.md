@@ -1569,7 +1569,10 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   one); ↑ in an empty box starts it, Enter saves, Escape cancels. The persona is never
   shown as a choice. "(edited)" follows the words, faint and 12px, for everyone.
   **Unread from here** assigns the marker the rewind route returns and holds the feed's
-  own read reports until the reader scrolls more than 120px away or leaves the pane.
+  own read reports. Only the reader ends the hold: a scroll of more than 120px from where
+  they were, a jump from the Public Record, or leaving the pane (the Chat tab's `visible`
+  going false). The app's own scrolls (following a new post, a send, loading older posts)
+  move the reference point by what they scroll, so a new message never ends it.
 - **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The

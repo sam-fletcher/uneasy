@@ -11,15 +11,17 @@ editing, on the server half in #307. Also the owner's copy fix: a peer is "them"
   still decides: a 409 comes back into the field as its words.
 - **Starting an edit.** ↑ in an empty box with no @ list open; the sheet's Edit; the "⋯".
 - **The sheet** (`chat/MessageSheet.svelte`, on the house `RetinueSheet`, so Escape, a tap
-  outside, swipe and phone Back close it as every sheet does). Title "Your message · 9:40" or
-  the speaker's name; the message as drawn; Edit (your own latest only), Copy text,
+  outside, swipe and phone Back close it as every sheet does). Heading "Your message · 9:40"
+  or "<the speaker's name> · 9:40" (clock time only); the message as drawn; Edit (your own latest only), Copy text,
   Unread from here. It holds the post's **id**, not a copy, so see "Choices" for the
   edited-while-open case.
 - **Long-press** (`lib/longPress.ts`): touch and pen only, 500ms, cancelled by a move over
   10px or by the browser taking the touch (a scroll). `-webkit-touch-callout: none` on
   messages; text selection off only while a touch is held (`data-pressing`); Android's
   context menu is stopped; the tap that ends a fired press is swallowed in the capture
-  phase so it can't toggle the time. A mouse gets the "⋯" (44px, shown on hover or
+  phase so it can't toggle the time. That swallow outlives `pointerleave` (on touch it fires
+  between `pointerup` and the click) and the touch's own `touchend` is cancelled, so no click
+  is synthesized at all. A mouse gets the "⋯" (44px, shown on hover or
   focus, hidden on touch screens, `aria-label="Message actions"`).
 - **Editing in place.** The message's words become a field under an "EDITING" label with
   Cancel (secondary) and Save (main); it takes focus and is scrolled fully into view. Enter
@@ -54,10 +56,15 @@ editing, on the server half in #307. Also the owner's copy fix: a peer is "them"
 ## Choices (my calls, in case you disagree)
 
 - **The rewind's rule: hold the feed's read reports until new reading.** After a rewind
-  nothing is reported (`readHold`) until the reader scrolls more than 120px from where they
-  were, or leaves the pane (a tab switch, a hidden window). Not a timer. A bare "any scroll
-  event" would have released it at once, because inserting the divider can shift the scroll
-  by a few lines. A read report already in flight when the rewind began can't carry the
+  nothing is reported (`readHold`) until one of three signals, and only these: the reader
+  scrolls more than 120px from where they were; the reader jumps to a post from the Public
+  Record; or the pane is left (the Chat tab's `visible` prop going false: a tab switch to
+  Play. A hidden browser window does not count). Not a timer. A bare "any scroll event"
+  would have released it at once, because inserting the divider can shift the scroll by a
+  few lines. The app's own scrolls (the feed following a new post, a send, the landing on
+  the divider, restoring the place after older posts load, scrolling an edit into view) all
+  go through `setFeedScrollTop`, which moves the hold's reference point by what it scrolled,
+  so a new message or several tall ones never end the hold. A read report already in flight when the rewind began can't carry the
   marker forward again (`rewinds` counter in `chatFeed.ts`). Cost: after "Unread from here",
   coming back to the pane marks the run read again, as any return does.
 - **A message edited while it is open in someone's sheet: the sheet shows the new text.** It
@@ -69,6 +76,10 @@ editing, on the server half in #307. Also the owner's copy fix: a peer is "them"
 - **The @ list while editing** lists the *active* scene's peers (as a peer) or the players
   (as yourself). The server resolves peer tokens against the scene the post was written in, so
   after that scene ends the list is empty, but tokens already in the text keep working.
+- **Saving an edit that changes nothing** (same words, same voice) closes it like Cancel and
+  doesn't stamp "(edited)". ↑ or the sheet's Edit on a message already being edited leaves
+  the field as it is. The edit field's @ list is the post's own scene, if that is the live
+  one; its byline follows the Says | Does toggle.
 - **A long-press anywhere on a message**, not on its byline only; buttons inside (the "⋯",
   the edit field) keep their own press.
 - **Copy text of a Does includes the peer's name**, as shown.
@@ -84,8 +95,12 @@ All against **this worktree's own code**, own server on :8163, own database:
   31 passed. New specs: ↑ and the sheet edit (Cancel, Escape, Enter, "(edited)" on bob's
   screen, an older message has no Edit, Copy text reaches the clipboard); a long-press opens
   the sheet and doesn't toggle the time, a tap still does, and a long-press whose tap never
-  comes doesn't eat the next tap; Unread from here moves the marker, the divider and the dot
-  and the reading (including a new arrival) doesn't undo it; editing a peer's Says (grey
+  comes doesn't eat the next tap, and a tap whose browser click arrives after `pointerleave`
+  (or ignores the cancelled `touchend`) is still swallowed; Unread from here moves the marker, the divider and the dot
+  and the reading doesn't undo it, even through several and one very tall arrival (the feed
+  follows them well past 120px); the hold ends after a reader's scroll and after leaving
+  for Play; an edit opened on a message ending in a ping doesn't open the @ list, ↑ again
+  keeps the typed words, and an unchanged Save is a Cancel; editing a peer's Says (grey
   frame, Save in view, switch to Does, persona unchanged on the server); a ping shows as its
   name and Save restores or drops it; the 409 keeps the field; another player's open sheet
   follows an edit.
@@ -95,11 +110,16 @@ All against **this worktree's own code**, own server on :8163, own database:
   "(edited)" and "⋯".
 - **Each new test bites**: I disabled in turn the tap swallow (long-press spec failed), the
   read hold (Unread-from-here spec failed), the stale-tap guard (long-press spec failed),
+  the `pointerleave` fix (long-press spec failed), the `touchend` cancel (failed), the
+  scroll adjustment (tall-arrivals spec failed), each of the hold's two releases (the
+  scroll and leave-the-pane specs failed), the @-list dismissal and the unchanged-Save
+  check (the edit spec failed),
   `Math.max` in the rewind (2 unit tests failed) and the reducer case (1 failed), then restored.
 - 375px screenshots (and 1280px for the "⋯"), before and after, in the PR.
 - **Not run:** `make test-integration` (no Go changed); a real device's long-press, iOS
-  Safari's callout and selection (the pointer events were dispatched by Playwright, and
-  Chromium doesn't have WebKit's callout): belongs on `real-device-checklist`; the other
+  Safari's callout and selection (the pointer and touch events were dispatched by
+  Playwright in the order a phone sends them, and Chromium doesn't have WebKit's callout):
+  on `real-device-checklist`; the other
   e2e specs.
 
 ## Behaviour changes to look at before merging
@@ -116,6 +136,13 @@ All against **this worktree's own code**, own server on :8163, own database:
 - None filed.
 
 ## Noticed, not fixed
+
+- A read report already on its way to the server when "Unread from here" is pressed can
+  still be applied there after the rewind (the client ignores its answer, the server moved
+  the marker). The marker then reads newer on the next fetch. Narrow: one 2s window.
+- The "⋯" is hidden on touch screens, so a screen-reader user on a phone reaches the sheet
+  only by long-press. Every "⋯" is also a tab stop for a keyboard user.
+- A window swap (Return to now) silently drops an open edit.
 
 - A token directly followed by a letter (`<@p:2>s`) becomes "@Wrens" in the edit field, which
   is not a whole-name match, so Save drops that ping. Pings are normally followed by a space
