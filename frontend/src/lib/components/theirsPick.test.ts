@@ -29,8 +29,15 @@ const players = [player(1, 'ravi', 1), player(2, 'sol', 2)];
 
 const asset = (id: number, name: string, asset_type: string, owner_id: number, is_main_character = false) =>
 	({
-		id, name, asset_type, owner_id, is_main_character,
-		is_destroyed: false, is_leveraged: false, marginalia: [], secret_count: 0,
+		id,
+		name,
+		asset_type,
+		owner_id,
+		is_main_character,
+		is_destroyed: false,
+		is_leveraged: false,
+		marginalia: [],
+		secret_count: 0,
 	}) as unknown as Asset;
 
 const assets = [
@@ -82,7 +89,9 @@ describe('scene setup, as a watcher: every pick is theirs, never selected', () =
 
 	it('the picked chip, the picked holding, the picked peer and the always-present card are theirs', () => {
 		const html = watched();
-		const daysChip = tags(html, 'button').find((t) => t.includes('aria-pressed="true"') && classAttr(t).includes('chip'));
+		const daysChip = tags(html, 'button').find(
+			(t) => t.includes('aria-pressed="true"') && classAttr(t).includes('chip'),
+		);
 		expect(daysChip, 'a pressed chip').toBeDefined();
 		expect(classAttr(daysChip!)).toMatch(/\btheirs\b/);
 		// Cards: the holding (1), the always-present main character, the peer (4).
@@ -138,7 +147,7 @@ describe('scene setup, as the focus player: a typed answer wears the selected bo
 	});
 });
 
-describe('the preparation rows\' watcher mirror', () => {
+describe("the preparation rows' watcher mirror", () => {
 	const PLAN_PANEL = readFileSync(join(__dirname, 'PlanPanel.svelte'), 'utf8');
 	const PLAN_ROW = readFileSync(join(__dirname, 'plans', 'PlanRow.svelte'), 'utf8');
 
@@ -154,7 +163,7 @@ describe('the preparation rows\' watcher mirror', () => {
 		expect(PLAN_PANEL).not.toContain('mirrored');
 	});
 
-	it('a watcher\'s copy of the open form is the read-only mirror of the focus player\'s', () => {
+	it("a watcher's copy of the open form is the read-only mirror of the focus player's", () => {
 		expect(PLAN_PANEL).toContain('readOnly: !isFocusPlayer');
 		expect(PLAN_PANEL).toContain('<LazyPlanPanel planType={pt} {ctx} mode="prep" />');
 	});

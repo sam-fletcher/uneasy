@@ -13,7 +13,7 @@ import type { PrologueTrack, CommittedHeart, PlayerCardRow } from '#lib/api/inde
 const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
 	power: 'C',
 	knowledge: 'D',
-	esteem: 'S'
+	esteem: 'S',
 };
 
 const VALUE_RANK: Record<string, number> = {
@@ -29,7 +29,7 @@ const VALUE_RANK: Record<string, number> = {
 	'5': 5,
 	'4': 4,
 	'3': 3,
-	'2': 2
+	'2': 2,
 };
 
 export function cardRank(value: string): number {
@@ -52,7 +52,7 @@ export function computeTrackRanking(
 	track: PrologueTrack,
 	allPlayerIDs: number[],
 	cards: PlayerCardRow[],
-	committed: CommittedHeart[]
+	committed: CommittedHeart[],
 ): TrackResult {
 	const suit = SUIT_FOR_TRACK[track];
 	const natural = new Map<number, string[]>();
@@ -80,7 +80,7 @@ interface RankItem {
 function rankFromContributions(
 	allPlayerIDs: number[],
 	natural: Map<number, string[]>,
-	hearts: Map<number, string[]>
+	hearts: Map<number, string[]>,
 ): TrackResult {
 	const items: RankItem[] = [];
 	const setAside: number[] = [];
@@ -114,7 +114,7 @@ function rankFromContributions(
 			playerID: pid,
 			count: combined.length,
 			valSorted: idx.map((i) => combined[i]),
-			isHeart: idx.map((i) => flags[i])
+			isHeart: idx.map((i) => flags[i]),
 		});
 	}
 
@@ -156,7 +156,7 @@ export function computeBrightHearts(
 	track: PrologueTrack,
 	allPlayerIDs: number[],
 	cards: PlayerCardRow[],
-	committed: CommittedHeart[]
+	committed: CommittedHeart[],
 ): Map<number, Set<number>> {
 	const baseline = computeFinalSlots(track, allPlayerIDs, cards, committed);
 
@@ -174,9 +174,7 @@ export function computeBrightHearts(
 	for (const [pid, hs] of perPlayer) {
 		const greyed = new Set<number>();
 		for (const h of hs) {
-			const trial = committed.filter(
-				(c) => c.card_id !== h.card_id && !greyed.has(c.card_id)
-			);
+			const trial = committed.filter((c) => c.card_id !== h.card_id && !greyed.has(c.card_id));
 			const trialSlots = computeFinalSlots(track, allPlayerIDs, cards, trial);
 			if (trialSlots.get(pid) === baseline.get(pid)) {
 				greyed.add(h.card_id);
@@ -199,7 +197,7 @@ export function computeFinalSlots(
 	track: PrologueTrack,
 	allPlayerIDs: number[],
 	cards: PlayerCardRow[],
-	committed: CommittedHeart[]
+	committed: CommittedHeart[],
 ): Map<number, number> {
 	const r = computeTrackRanking(track, allPlayerIDs, cards, committed);
 	const sortedSetAside = [...r.setAside].sort((a, b) => a - b);
@@ -223,9 +221,7 @@ const TRACK_SEQUENCE: PrologueTrack[] = ['power', 'knowledge', 'esteem'];
  * Mirrors `TrackResolved` in game/prologue_placeable.go.
  */
 export function trackResolved(track: PrologueTrack, step: string): boolean {
-	const idx = TRACK_SEQUENCE.findIndex(
-		(t) => step === `declare_${t}` || step === `place_set_asides_${t}`
-	);
+	const idx = TRACK_SEQUENCE.findIndex((t) => step === `declare_${t}` || step === `place_set_asides_${t}`);
 	if (idx === -1) return true; // past all tracks (closing / done)
 	return TRACK_SEQUENCE.indexOf(track) < idx;
 }
@@ -251,7 +247,7 @@ export function placeableHeartCount(
 	track: PrologueTrack,
 	step: string,
 	cards: PlayerCardRow[],
-	committed: CommittedHeart[]
+	committed: CommittedHeart[],
 ): number {
 	let held = 0;
 	for (const c of cards) {
@@ -268,9 +264,15 @@ export function placeableHeartCount(
 export function openRanksForCount(n: number): number[] {
 	let dummies: number[] = [];
 	switch (n) {
-		case 4: dummies = [3]; break;
-		case 3: dummies = [1, 5]; break;
-		case 2: dummies = [1, 3, 5]; break;
+		case 4:
+			dummies = [3];
+			break;
+		case 3:
+			dummies = [1, 5];
+			break;
+		case 2:
+			dummies = [1, 3, 5];
+			break;
 	}
 	const out: number[] = [];
 	for (let r = 1; r <= 5; r++) {

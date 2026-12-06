@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { adoptProjected, createLatestWins, marksOf, markKey } from './projectedRankings';
 import {
-	afterLabel, afterWarning, latestRankingUpdate, podiumShown, rankingsDot, shownTab, withBoardIDs,
+	afterLabel,
+	afterWarning,
+	latestRankingUpdate,
+	podiumShown,
+	rankingsDot,
+	shownTab,
+	withBoardIDs,
 } from './rankingsSheet';
 import type { ProjectedRankings } from '#lib/api/index.js';
 
@@ -33,7 +39,7 @@ describe('latestRankingUpdate', () => {
 		expect(at('prologue', 1)).toBeNull();
 	});
 
-	it('is the Prologue\'s (0) once the main event has begun, until the advance past row 4', () => {
+	it("is the Prologue's (0) once the main event has begun, until the advance past row 4", () => {
 		expect(at('main_event', 1)).toBe(0);
 		expect(at('main_event', 4)).toBe(0);
 	});
@@ -63,7 +69,7 @@ describe('rankingsDot', () => {
 		expect(rankingsDot(0, 0)).toBe(false);
 	});
 
-	it('lights on row 1 for a new player: the Prologue\'s update has landed and they have seen none', () => {
+	it("lights on row 1 for a new player: the Prologue's update has landed and they have seen none", () => {
 		// The podium's first appearance. The owner welcomed the dot there: it draws
 		// attention to a new permanent button.
 		const latest = latestRankingUpdate({ phase: 'main_event', current_row: 1 });
@@ -99,7 +105,7 @@ describe('which board the sheet shows', () => {
 	});
 });
 
-describe('the After board\'s words', () => {
+describe("the After board's words", () => {
 	it('names the update, and warns until the row after it', () => {
 		expect(afterLabel(4)).toBe('After row 4');
 		expect(afterWarning(4)).toBe('This can change if anyone prepares another plan before row 5.');
@@ -124,7 +130,7 @@ describe('marks and ids', () => {
 			{ id: 0, game_id: 1, player_id: 1, category: 'power', rank: 1 },
 			{ id: 0, game_id: 1, player_id: null, category: 'power', rank: 2 },
 		]);
-		expect(rows.map(r => r.id)).toEqual([-1, -2]);
+		expect(rows.map((r) => r.id)).toEqual([-1, -2]);
 	});
 });
 
@@ -144,7 +150,9 @@ describe('adopting a response (the resync and the WS refetch both go through it)
 	it('a resync read before a plan was prepared does not roll back the refetch that followed it', () => {
 		const guard = createLatestWins();
 		let shown: ProjectedRankings | null = null;
-		const apply = (b: ProjectedRankings | null) => { shown = b; };
+		const apply = (b: ProjectedRankings | null) => {
+			shown = b;
+		};
 
 		const resync = guard.next(); // GET /state goes out…
 		const refetch = guard.next(); // …plan.prepared asks again…
@@ -156,7 +164,9 @@ describe('adopting a response (the resync and the WS refetch both go through it)
 	it('null clears the board; undefined (a failed read, an older server) changes nothing', () => {
 		const guard = createLatestWins();
 		let shown: ProjectedRankings | null = board(4);
-		const apply = (b: ProjectedRankings | null) => { shown = b; };
+		const apply = (b: ProjectedRankings | null) => {
+			shown = b;
+		};
 		expect(adoptProjected(guard, guard.next(), undefined, apply)).toBe(false);
 		expect(shown).toEqual(board(4));
 		expect(adoptProjected(guard, guard.next(), null, apply)).toBe(true);

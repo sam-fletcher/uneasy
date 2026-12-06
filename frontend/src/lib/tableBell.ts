@@ -53,7 +53,7 @@ export function tableBell(t: MyTable): TableBell | null {
 		return {
 			struck: true,
 			label: `Reminders have stopped for ${name}`,
-			title: "This table has been waiting so long that reminders stopped on their own",
+			title: 'This table has been waiting so long that reminders stopped on their own',
 			setMutedTo: null,
 		};
 	}

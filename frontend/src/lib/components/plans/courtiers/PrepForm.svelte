@@ -29,11 +29,13 @@
 
 	// A watcher draws the broadcast draft and owns no state: see `readOnly` in types.ts.
 	const readOnly = $derived(ctx.readOnly);
-	const prepDraft = $derived(ctx.prepDraft as {
-		target_player_id?: number | null;
-		target_asset_id?: number | null;
-		notes?: string;
-	} | null);
+	const prepDraft = $derived(
+		ctx.prepDraft as {
+			target_player_id?: number | null;
+			target_asset_id?: number | null;
+			notes?: string;
+		} | null,
+	);
 
 	let ecTargetPlayerID = $state<number | null>(null);
 	let ecTargetAssetID = $state<number | null>(null);
@@ -41,21 +43,23 @@
 	let prepBusy = $state(false);
 	let prepError = $state('');
 	// The target peer picked, so the line under the button can say whose main character it is.
-	const targetPeer = $derived(ecTargetAssetID == null ? null : assets.find(a => a.id === ecTargetAssetID));
+	const targetPeer = $derived(ecTargetAssetID == null ? null : assets.find((a) => a.id === ecTargetAssetID));
 	// The chips are the ones the preparer chooses from. `currentPlayerID` is the preparer on
 	// every screen, a watcher's copy included (PlanPanel draws it AS them), so there is
 	// nothing to pick between.
 	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 	// One row per player the preparer can aim at, each with the difficulty it would be:
 	// the target's power from the hard end (the piece opens on the chosen one).
-	const targetRows = $derived(otherPlayers.map(p => {
-		const source = targetPlayerRank('exchange_courtiers', p.id, ctx.rankings);
-		return { id: p.id, view: source && viewAtStop(source) };
-	}));
+	const targetRows = $derived(
+		otherPlayers.map((p) => {
+			const source = targetPlayerRank('exchange_courtiers', p.id, ctx.rankings);
+			return { id: p.id, view: source && viewAtStop(source) };
+		}),
+	);
 	const ecTargetPlayerAssets = $derived(
 		ecTargetPlayerID != null
-			? assets.filter(a => a.owner_id === ecTargetPlayerID && a.asset_type === 'peer' && !a.is_destroyed)
-			: []
+			? assets.filter((a) => a.owner_id === ecTargetPlayerID && a.asset_type === 'peer' && !a.is_destroyed)
+			: [],
 	);
 
 	// Pre-select the first other player so peer cards appear without an extra
@@ -77,7 +81,10 @@
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) { prepError = 'Preparation notes are required.'; return; }
+		if (!prepNotes.trim()) {
+			prepError = 'Preparation notes are required.';
+			return;
+		}
 		prepBusy = true;
 		prepError = '';
 		try {
@@ -107,7 +114,9 @@
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
-		void ecTargetPlayerID; void ecTargetAssetID; void prepNotes;
+		void ecTargetPlayerID;
+		void ecTargetAssetID;
+		void prepNotes;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
@@ -118,7 +127,9 @@
 			});
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -151,14 +162,22 @@
 
 		<label class="form-label">
 			Preparation
-			<textarea rows={2} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="How are you planning to take them into your retinue?" required></textarea>
+			<textarea
+				rows={2}
+				bind:value={prepNotes}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="How are you planning to take them into your retinue?"
+				required></textarea>
 		</label>
 
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitPrep}
-				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}>
+			<button
+				class="action-btn primary"
+				onclick={submitPrep}
+				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}
+			>
 				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 			</button>
 			<MainCharacterNote asset={targetPeer} {currentPlayerID} {players} />

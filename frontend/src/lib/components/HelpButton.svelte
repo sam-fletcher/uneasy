@@ -36,21 +36,26 @@
 	});
 </script>
 
-<button type="button" class="help-button" onclick={() => open = true} aria-label="How to play & feedback">
+<button type="button" class="help-button" onclick={() => (open = true)} aria-label="How to play & feedback">
 	<HelpGlyph size={20} />
 </button>
 
-<RetinueSheet open={open} onClose={() => open = false}>
+<RetinueSheet {open} onClose={() => (open = false)}>
 	<div class="help-sheet">
 		<h3 class="sheet-title">How to play</h3>
-		<HelpContent onFeedback={() => { open = false; feedbackOpen = true; }} />
+		<HelpContent
+			onFeedback={() => {
+				open = false;
+				feedbackOpen = true;
+			}}
+		/>
 	</div>
 </RetinueSheet>
 
 <!-- Separate sheet, not nested inside the one above (see decision 10 in
      adr/FEEDBACK_AND_RESET_PLAN.md) — HelpContent's trigger closes `open`
      before this one opens. -->
-<RetinueSheet open={feedbackOpen} onClose={() => feedbackOpen = false}>
+<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>
 	<div class="help-sheet">
 		<h3 class="sheet-title">Send feedback</h3>
 		<FeedbackForm {gameId} {route} {phase} />
@@ -72,7 +77,12 @@
 		border-radius: var(--radius-control);
 		cursor: pointer;
 	}
-	.help-button:hover { color: var(--color-text); background: var(--color-surface); }
-	.help-button:focus-visible { outline: 2px solid var(--color-you); outline-offset: 2px; }
-
+	.help-button:hover {
+		color: var(--color-text);
+		background: var(--color-surface);
+	}
+	.help-button:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
+	}
 </style>

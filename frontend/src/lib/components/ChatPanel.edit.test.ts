@@ -14,29 +14,70 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
  */
 
 const player = (id: number, name: string): Player =>
-	({ id, game_id: 1, account_id: id, display_name: name, is_facilitator: id === 1, token_color: null, seat_order: id }) as Player;
+	({
+		id,
+		game_id: 1,
+		account_id: id,
+		display_name: name,
+		is_facilitator: id === 1,
+		token_color: null,
+		seat_order: id,
+	}) as Player;
 const players = [player(1, 'Ash'), player(2, 'Wren')];
-const bram = { id: 20, game_id: 1, owner_id: 2, asset_type: 'peer', name: 'Lord Bram', is_main_character: false, is_destroyed: false, marginalia: [] } as unknown as Asset;
+const bram = {
+	id: 20,
+	game_id: 1,
+	owner_id: 2,
+	asset_type: 'peer',
+	name: 'Lord Bram',
+	is_main_character: false,
+	is_destroyed: false,
+	marginalia: [],
+} as unknown as Asset;
 
 let nextID = 1;
 const post = (over: Partial<ChatPost>): ChatPost => ({
-	id: nextID++, game_id: 1, row_number: null, plan_id: null, scene_id: null, author_id: 1, body: 'x',
-	created_at: new Date().toISOString(), severity: 0, system_code: null, system_data: null,
-	speaking_as_asset_id: null, voice: null, mentioned_player_ids: [], ...over,
+	id: nextID++,
+	game_id: 1,
+	row_number: null,
+	plan_id: null,
+	scene_id: null,
+	author_id: 1,
+	body: 'x',
+	created_at: new Date().toISOString(),
+	severity: 0,
+	system_code: null,
+	system_data: null,
+	speaking_as_asset_id: null,
+	voice: null,
+	mentioned_player_ids: [],
+	...over,
 });
 const bare = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
 
 function renderFeed(posts: ChatPost[]) {
-	return bare(render(ChatPanel, {
-		props: {
-			gameID: 1,
-			feed: {
-				gameID: 1, posts, mode: 'live', hasMoreBefore: false, hasMoreAfter: false,
-				lastReadPostID: 999, initialReadMarker: 999, loadingOlder: false,
+	return bare(
+		render(ChatPanel, {
+			props: {
+				gameID: 1,
+				feed: {
+					gameID: 1,
+					posts,
+					mode: 'live',
+					hasMoreBefore: false,
+					hasMoreAfter: false,
+					lastReadPostID: 999,
+					initialReadMarker: 999,
+					loadingOlder: false,
+				},
+				players,
+				currentPlayerID: 1,
+				typingLabel: '',
+				plans: [],
+				assets: [bram],
 			},
-			players, currentPlayerID: 1, typingLabel: '', plans: [], assets: [bram],
-		},
-	}).body);
+		}).body,
+	);
 }
 
 describe('"(edited)"', () => {
@@ -54,22 +95,28 @@ describe('"(edited)"', () => {
 		expect(html).not.toContain('(edited)');
 	});
 
-	it('comes after a Says\' closing quote and in a Does paragraph', () => {
-		const says = renderFeed([post({ body: 'Well met', speaking_as_asset_id: 20, voice: 'says', edited_at: '2026-12-05T10:00:00Z' })]);
+	it("comes after a Says' closing quote and in a Does paragraph", () => {
+		const says = renderFeed([
+			post({ body: 'Well met', speaking_as_asset_id: 20, voice: 'says', edited_at: '2026-12-05T10:00:00Z' }),
+		]);
 		expect(says).toMatch(/“[\s\S]*Well met[\s\S]*”[\s\S]*\(edited\)/);
-		const does = renderFeed([post({ body: 'bows low.', speaking_as_asset_id: 20, voice: 'does', edited_at: '2026-12-05T10:00:00Z' })]);
+		const does = renderFeed([
+			post({ body: 'bows low.', speaking_as_asset_id: 20, voice: 'does', edited_at: '2026-12-05T10:00:00Z' }),
+		]);
 		expect(does).toMatch(/msg-does[\s\S]*bows low\.[\s\S]*\(edited\)/);
 	});
 });
 
-describe('the way into a message\'s sheet', () => {
+describe("the way into a message's sheet", () => {
 	it('is a labelled "⋯" button on every player message, yours and not', () => {
 		const html = renderFeed([post({ body: 'a' }), post({ body: 'b', author_id: 2 })]);
 		expect(html.match(/aria-label="Message actions"/g)).toHaveLength(2);
 	});
 
 	it('is not on a system line', () => {
-		const html = renderFeed([post({ body: 'The scene began', author_id: null, system_code: 'scene.started', severity: 75 })]);
+		const html = renderFeed([
+			post({ body: 'The scene began', author_id: null, system_code: 'scene.started', severity: 75 }),
+		]);
 		expect(html).not.toContain('Message actions');
 	});
 });

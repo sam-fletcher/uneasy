@@ -15,13 +15,24 @@
 	import { resolve } from '$app/paths';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
-		getGameState, getMe, touchActivity,
+		getGameState,
+		getMe,
+		touchActivity,
 		addToneTopic,
-		listAssets, getFullRecord,
-		getActiveRollForGame, listBankedDice,
-		listPlans, listPlanTokens,
+		listAssets,
+		getFullRecord,
+		getActiveRollForGame,
+		listBankedDice,
+		listPlans,
+		listPlanTokens,
 		getVisibleSecrets,
-		markLawsSeen, markRumorsSeen, markRankingsSeen, markTonesSeen, listLaws, listRumors, getSeenMarkers,
+		markLawsSeen,
+		markRumorsSeen,
+		markRankingsSeen,
+		markTonesSeen,
+		listLaws,
+		listRumors,
+		getSeenMarkers,
 		getActiveScene,
 		type Scene,
 		type ScenePeerView,
@@ -37,20 +48,42 @@
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
-		handleWSMessage as runWSMessage, syncActiveRoll, refreshProjectedRankings, type WSContext,
+		handleWSMessage as runWSMessage,
+		syncActiveRoll,
+		refreshProjectedRankings,
+		type WSContext,
 	} from './ws-handlers';
 	import {
-		reconnectResync, resolveAnchor, enterHistoryMode, countUnread, hasUnreadMention, type ChatFeedContext,
+		reconnectResync,
+		resolveAnchor,
+		enterHistoryMode,
+		countUnread,
+		hasUnreadMention,
+		type ChatFeedContext,
 	} from '#lib/chatFeed.js';
-	import {
-		cycleToneStatus, type ToneWrite, type ToneWriteContext,
-	} from '#lib/toneWrites.js';
+	import { cycleToneStatus, type ToneWrite, type ToneWriteContext } from '#lib/toneWrites.js';
 	import type {
-		Game, Player, ToneTopic, Ranking, Asset,
-		Law, Rumor, Treaty,
-		ChatPost, RecordRow, PresenceMember, PlayerActivity,
-		DiceRoll, DiceRollDie, VoteView, RollParticipant, BankedDie,
-		Plan, PlanToken, Secret, ProjectedRankings,
+		Game,
+		Player,
+		ToneTopic,
+		Ranking,
+		Asset,
+		Law,
+		Rumor,
+		Treaty,
+		ChatPost,
+		RecordRow,
+		PresenceMember,
+		PlayerActivity,
+		DiceRoll,
+		DiceRollDie,
+		VoteView,
+		RollParticipant,
+		BankedDie,
+		Plan,
+		PlanToken,
+		Secret,
+		ProjectedRankings,
 	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
@@ -62,8 +95,13 @@
 	import RecordTabs from '#lib/components/table/RecordTabs.svelte';
 	import TonesSheet from '#lib/components/table/TonesSheet.svelte';
 	import {
-		leftPaneOf, panesShown, tabBarFor, paneMarksFor,
-		type PaneId, type PaneMarkState, type RecordTab,
+		leftPaneOf,
+		panesShown,
+		tabBarFor,
+		paneMarksFor,
+		type PaneId,
+		type PaneMarkState,
+		type RecordTab,
 	} from '#lib/components/table/panes.js';
 	import LobbyView from '#lib/components/phases/LobbyView.svelte';
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
@@ -83,7 +121,12 @@
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
-		advanceRankingsMarker, advanceTonesMarker, mergeSeenMarkers, rereadCouldClearADot, dividerMarkerAfterReread, chatOnScreenForDivider,
+		advanceRankingsMarker,
+		advanceTonesMarker,
+		mergeSeenMarkers,
+		rereadCouldClearADot,
+		dividerMarkerAfterReread,
+		chatOnScreenForDivider,
 	} from '#lib/seenMarkers.js';
 	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
 	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
@@ -139,14 +182,13 @@
 	// prose where it matters (the lobby verdict, the ending vote's tie-break)
 	// rather than tagging their seat (owner, 2026-08-16).
 	const isFacilitator = $derived(
-		currentPlayerID != null && players.some(p => p.id === currentPlayerID && p.is_facilitator)
+		currentPlayerID != null && players.some((p) => p.id === currentPlayerID && p.is_facilitator),
 	);
 
 	// ── Typing indicators ─────────────────────────────────────────────────────
 	let typingWho = $state<TypingWho[]>([]);
 	let typingMap = new Map<number, TypingWho>();
 	let typingTimeouts = new Map<number, ReturnType<typeof setTimeout>>();
-
 
 	// ── Public record + unified chat feed ─────────────────────────────────────
 	let recordRows = $state<RecordRow[]>([]);
@@ -175,14 +217,51 @@
 	let chatReadWhenHidden = 0;
 	let chatLoadingOlder = $state(false);
 	const chatFeed: ChatFeedContext = {
-		get gameID() { return gameID; },
-		get posts() { return chatFeedPosts; }, set posts(v) { chatFeedPosts = v; },
-		get mode() { return chatFeedMode; }, set mode(v) { chatFeedMode = v; },
-		get hasMoreBefore() { return chatHasMoreBefore; }, set hasMoreBefore(v) { chatHasMoreBefore = v; },
-		get hasMoreAfter() { return chatHasMoreAfter; }, set hasMoreAfter(v) { chatHasMoreAfter = v; },
-		get lastReadPostID() { return chatLastReadPostID; }, set lastReadPostID(v) { chatLastReadPostID = v; },
-		get initialReadMarker() { return chatInitialReadMarker; }, set initialReadMarker(v) { chatInitialReadMarker = v; },
-		get loadingOlder() { return chatLoadingOlder; }, set loadingOlder(v) { chatLoadingOlder = v; },
+		get gameID() {
+			return gameID;
+		},
+		get posts() {
+			return chatFeedPosts;
+		},
+		set posts(v) {
+			chatFeedPosts = v;
+		},
+		get mode() {
+			return chatFeedMode;
+		},
+		set mode(v) {
+			chatFeedMode = v;
+		},
+		get hasMoreBefore() {
+			return chatHasMoreBefore;
+		},
+		set hasMoreBefore(v) {
+			chatHasMoreBefore = v;
+		},
+		get hasMoreAfter() {
+			return chatHasMoreAfter;
+		},
+		set hasMoreAfter(v) {
+			chatHasMoreAfter = v;
+		},
+		get lastReadPostID() {
+			return chatLastReadPostID;
+		},
+		set lastReadPostID(v) {
+			chatLastReadPostID = v;
+		},
+		get initialReadMarker() {
+			return chatInitialReadMarker;
+		},
+		set initialReadMarker(v) {
+			chatInitialReadMarker = v;
+		},
+		get loadingOlder() {
+			return chatLoadingOlder;
+		},
+		set loadingOlder(v) {
+			chatLoadingOlder = v;
+		},
 	};
 
 	// ── Row state ─────────────────────────────────────────────────────────────
@@ -202,9 +281,7 @@
 	// A writer speaking as a peer that is in the active scene is named by the peer.
 	const scenePeersNamed = $derived(scenePeerAssets(activeScene, activeScenePeers, assets));
 	const typingLabel = $derived(
-		typingIndicatorLabel(
-			typingNames(typingWho, (id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null),
-		),
+		typingIndicatorLabel(typingNames(typingWho, (id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null)),
 	);
 
 	// Ephemeral mirror of the focus player's in-flight scene-setup
@@ -250,7 +327,10 @@
 	// (re)connect, on return to the window, and shortly after any event that
 	// changes an asset. They light a retinue's chip (here), and its shut cards'
 	// marks and the open card's lines (RetinueView), never a picker's card.
-	const assetNews = new AssetNewsState(() => gameID, () => game?.phase);
+	const assetNews = new AssetNewsState(
+		() => gameID,
+		() => game?.phase,
+	);
 	const newByPlayer = $derived(chipDots(assetNews.visible, assets, assetNews.retinueSeen));
 	// An open retinue clears its chip, and keeps it clear as changes land while
 	// it is open (the sheet is over the chip, and its cards show them).
@@ -295,7 +375,7 @@
 				stepLabel: 'gather the table',
 			};
 		}
-		const facilitator = players.find(p => p.is_facilitator);
+		const facilitator = players.find((p) => p.is_facilitator);
 		return {
 			waitees: facilitator ? [{ kind: 'player', playerID: facilitator.id }] : [],
 			stepLabel: 'start the Prologue',
@@ -321,15 +401,15 @@
 	//   'label' waitees (e.g. "facilitator to start") name no player → mark none.
 	const waitingPlayerIDs = $derived.by<Set<number>>(() => {
 		const ws = waitingOn.waitees;
-		if (ws.some(w => w.kind === 'everyone')) return new Set(players.map(p => p.id));
-		return new Set(ws.flatMap(w => (w.kind === 'player' ? [w.playerID] : [])));
+		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
+		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
 	const tonesLocked = $derived(
-		game != null && (game.phase === 'main_event' || game.phase === 'shake_up' || game.phase === 'ended')
+		game != null && (game.phase === 'main_event' || game.phase === 'shake_up' || game.phase === 'ended'),
 	);
 	// Topics the table has actually taken a position on — the lobby's "N set"
 	// chip. 'default' is the untouched state, so it doesn't count.
-	const tonesSetCount = $derived(toneTopics.filter(t => t.status !== 'default').length);
+	const tonesSetCount = $derived(toneTopics.filter((t) => t.status !== 'default').length);
 	// ── Panes ─────────────────────────────────────────────────────────────────
 	// The table's three panes show as one, two or three columns, by viewport
 	// width (lib/tableLayout). Below two columns a pane is a tab and `activePane`
@@ -362,9 +442,7 @@
 		// same tab in the new bar, or a keyboard or screen-reader user is dropped
 		// back to the top of the page on every switch.
 		await tick();
-		document
-			.querySelector<HTMLElement>(`.panes nav[aria-label="Panes"] [data-pane="${pane}"]`)
-			?.focus();
+		document.querySelector<HTMLElement>(`.panes nav[aria-label="Panes"] [data-pane="${pane}"]`)?.focus();
 	}
 	function showRecordTab(tab: RecordTab) {
 		activePane = 'record';
@@ -378,9 +456,13 @@
 	let playColumn = $state<HTMLElement | null>(null);
 	let chatColumn = $state<HTMLElement | null>(null);
 	provideSheetHost(() =>
-		layoutMode === 'three' ? playColumn
-		: layoutMode === 'two' ? (leftPane === 'record' ? recordColumn : playColumn)
-		: null
+		layoutMode === 'three'
+			? playColumn
+			: layoutMode === 'two'
+				? leftPane === 'record'
+					? recordColumn
+					: playColumn
+				: null,
 	);
 
 	// ── Marks on the tabs and column names ────────────────────────────────────
@@ -407,7 +489,13 @@
 	const lawsNew = $derived(lawsSeenRev != null && hasNewEntries(lawsTabEntries, lawsSeenRev));
 	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumors, rumorsSeenRev));
 	const paneMarks = $derived<PaneMarkState>(
-		paneMarksFor({ lawsNew, rumorsNew, yourMove: isMyMove, unreadChat: hasUnreadChat, unreadMention: hasUnreadChatMention })
+		paneMarksFor({
+			lawsNew,
+			rumorsNew,
+			yourMove: isMyMove,
+			unreadChat: hasUnreadChat,
+			unreadMention: hasUnreadChatMention,
+		}),
 	);
 
 	// The podium's dot (migration 064): the last rank update this player has
@@ -429,8 +517,12 @@
 		if (rankingsSeenUpdate !== null && update <= rankingsSeenUpdate) return;
 		rankingsSeenUpdate = update;
 		markRankingsSeen(gameID, update)
-			.then((r) => { rankingsSeenUpdate = advanceRankingsMarker(rankingsSeenUpdate, r.seen_update); })
-			.catch(() => { /* best effort */ });
+			.then((r) => {
+				rankingsSeenUpdate = advanceRankingsMarker(rankingsSeenUpdate, r.seen_update);
+			})
+			.catch(() => {
+				/* best effort */
+			});
 	}
 
 	// The Tones row's dot (migration 068): a tone changed since the player last had
@@ -454,8 +546,12 @@
 		reportedTones = rev;
 		tonesSeenRev = rev;
 		markTonesSeen(gameID, rev)
-			.then((r) => { tonesSeenRev = advanceTonesMarker(tonesSeenRev, r.seen_rev); })
-			.catch(() => { reportedTones = 0; /* best effort: the next change tries again */ });
+			.then((r) => {
+				tonesSeenRev = advanceTonesMarker(tonesSeenRev, r.seen_rev);
+			})
+			.catch(() => {
+				reportedTones = 0; /* best effort: the next change tries again */
+			});
 	}
 	$effect(() => {
 		if (!tonesOpen) return;
@@ -495,7 +591,9 @@
 			})
 			// Best effort: a miss only leaves a dot up. Forget the attempt so the
 			// next change to the list tries again.
-			.catch(() => { reportedSeen[kind] = 0; });
+			.catch(() => {
+				reportedSeen[kind] = 0;
+			});
 	});
 
 	// Your own writing isn't new to you: the server moves the writer's marker
@@ -523,7 +621,9 @@
 						if (kind === 'laws') lawsSeenRev = Math.max(lawsSeenRev ?? 0, r.seen_rev);
 						else rumorsSeenRev = Math.max(rumorsSeenRev ?? 0, r.seen_rev);
 					})
-					.catch(() => { /* best effort */ });
+					.catch(() => {
+						/* best effort */
+					});
 			}, 500);
 		}
 	});
@@ -550,18 +650,27 @@
 		// hidden (see chatReadWhenHidden). The return itself may already have read
 		// the messages on this device, so the dot now can be off while the news was
 		// there to be re-read.
-		const chatUnread = hasUnreadChat
-			|| (hidden && countUnread(chatFeedPosts, chatReadWhenHidden, currentPlayerID) > 0);
-		if (!rereadCouldClearADot({
-			lawsNew, rumorsNew, unreadChat: chatUnread, rankingsNew,
-			tonesNew, tones: tonesSeenRev,
-			laws: lawsSeenRev, rumors: rumorsSeenRev,
-		})) return;
+		const chatUnread = hasUnreadChat || (hidden && countUnread(chatFeedPosts, chatReadWhenHidden, currentPlayerID) > 0);
+		if (
+			!rereadCouldClearADot({
+				lawsNew,
+				rumorsNew,
+				unreadChat: chatUnread,
+				rankingsNew,
+				tonesNew,
+				tones: tonesSeenRev,
+				laws: lawsSeenRev,
+				rumors: rumorsSeenRev,
+			})
+		)
+			return;
 		try {
 			const fresh = await getSeenMarkers(gameID);
 			const chatRead = hidden ? chatReadWhenHidden : chatLastReadPostID;
 			const current = {
-				laws: lawsSeenRev, rumors: rumorsSeenRev, chat: chatLastReadPostID,
+				laws: lawsSeenRev,
+				rumors: rumorsSeenRev,
+				chat: chatLastReadPostID,
 				rankings: rankingsSeenUpdate,
 				tones: tonesSeenRev,
 			};
@@ -604,7 +713,7 @@
 					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,
 				})
-			: ''
+			: '',
 	);
 
 	// ── Plan state ────────────────────────────────────────────────────────────
@@ -615,7 +724,7 @@
 	let planTokens = $state<PlanToken[]>([]);
 
 	// Player name map passed to MainEventView for attribution.
-	const playerNameMap = $derived(new Map(players.map(p => [p.id, p.display_name])));
+	const playerNameMap = $derived(new Map(players.map((p) => [p.id, p.display_name])));
 
 	// Publish the per-viewer "known secret" lookup to the asset-card seams
 	// (CardPicker, scene + dice panels) via context, so they don't each thread
@@ -626,7 +735,10 @@
 	// Publish the line-of-succession crown lookup to the same asset-card + retinue
 	// surfaces (ADR-007, Phase D). Crown role is a whole-game computation over all
 	// live title marginalia, so the surfaces can't derive it from their own props.
-	provideSuccession(() => assets, () => game?.throne_established ?? false);
+	provideSuccession(
+		() => assets,
+		() => game?.throne_established ?? false,
+	);
 
 	// Per-player count of "needlessly at-risk" assets — the red badge on your
 	// own chip (the avoidable case; see isNeedlesslyAtRisk). Only whether
@@ -691,41 +803,176 @@
 	// assignments stay reactive here. typingMap/typingTimeouts are shared by
 	// reference (mutated in place).
 	const wsCtx: WSContext = {
-		get gameID() { return gameID; },
+		get gameID() {
+			return gameID;
+		},
 		loadGameState,
-		typingMap, typingTimeouts,
-		get game() { return game; }, set game(v) { game = v; },
-		get players() { return players; }, set players(v) { players = v; },
-		get members() { return members; }, set members(v) { members = v; },
-		get toneTopics() { return toneTopics; }, set toneTopics(v) { toneTopics = v; },
+		typingMap,
+		typingTimeouts,
+		get game() {
+			return game;
+		},
+		set game(v) {
+			game = v;
+		},
+		get players() {
+			return players;
+		},
+		set players(v) {
+			players = v;
+		},
+		get members() {
+			return members;
+		},
+		set members(v) {
+			members = v;
+		},
+		get toneTopics() {
+			return toneTopics;
+		},
+		set toneTopics(v) {
+			toneTopics = v;
+		},
 		// A getter, not a by-reference share like typingMap above: the Map is
 		// declared down in the tone-setting section, after this object literal
 		// is built. Nothing reads it until a message arrives, so laziness is free.
-		get toneWrites() { return toneWrites; },
-		get rankings() { return rankings; }, set rankings(v) { rankings = v; },
-		get projectedRankings() { return projectedRankings; }, set projectedRankings(v) { projectedRankings = v; },
+		get toneWrites() {
+			return toneWrites;
+		},
+		get rankings() {
+			return rankings;
+		},
+		set rankings(v) {
+			rankings = v;
+		},
+		get projectedRankings() {
+			return projectedRankings;
+		},
+		set projectedRankings(v) {
+			projectedRankings = v;
+		},
 		projectedGuard,
-		get assets() { return assets; }, set assets(v) { assets = v; },
-		get laws() { return laws; }, set laws(v) { laws = v; },
-		get treaties() { return treaties; }, set treaties(v) { treaties = v; },
-		get rumors() { return rumors; }, set rumors(v) { rumors = v; },
-		get secrets() { return secrets; }, set secrets(v) { secrets = v; },
+		get assets() {
+			return assets;
+		},
+		set assets(v) {
+			assets = v;
+		},
+		get laws() {
+			return laws;
+		},
+		set laws(v) {
+			laws = v;
+		},
+		get treaties() {
+			return treaties;
+		},
+		set treaties(v) {
+			treaties = v;
+		},
+		get rumors() {
+			return rumors;
+		},
+		set rumors(v) {
+			rumors = v;
+		},
+		get secrets() {
+			return secrets;
+		},
+		set secrets(v) {
+			secrets = v;
+		},
 		chatFeed,
-		get recordRows() { return recordRows; }, set recordRows(v) { recordRows = v; },
-		get rowState() { return rowState; }, set rowState(v) { rowState = v; },
-		get activeScene() { return activeScene; }, set activeScene(v) { activeScene = v; },
-		get activeScenePeers() { return activeScenePeers; }, set activeScenePeers(v) { activeScenePeers = v; },
-		get sceneSetupDraft() { return sceneSetupDraft; }, set sceneSetupDraft(v) { sceneSetupDraft = v; },
-		get preparePlanDraft() { return preparePlanDraft; }, set preparePlanDraft(v) { preparePlanDraft = v; },
-		get activeRoll() { return activeRoll; }, set activeRoll(v) { activeRoll = v; },
-		get activeRollDice() { return activeRollDice; }, set activeRollDice(v) { activeRollDice = v; },
-		get activeRollVotes() { return activeRollVotes; }, set activeRollVotes(v) { activeRollVotes = v; },
-		get activeRollParticipants() { return activeRollParticipants; }, set activeRollParticipants(v) { activeRollParticipants = v; },
-		get bankedDice() { return bankedDice; }, set bankedDice(v) { bankedDice = v; },
-		get plans() { return plans; }, set plans(v) { plans = v; },
-		get planTokens() { return planTokens; }, set planTokens(v) { planTokens = v; },
-		get prologueActivePlayerID() { return prologueActivePlayerID; }, set prologueActivePlayerID(v) { prologueActivePlayerID = v; },
-		get typingWho() { return typingWho; }, set typingWho(v) { typingWho = v; },
+		get recordRows() {
+			return recordRows;
+		},
+		set recordRows(v) {
+			recordRows = v;
+		},
+		get rowState() {
+			return rowState;
+		},
+		set rowState(v) {
+			rowState = v;
+		},
+		get activeScene() {
+			return activeScene;
+		},
+		set activeScene(v) {
+			activeScene = v;
+		},
+		get activeScenePeers() {
+			return activeScenePeers;
+		},
+		set activeScenePeers(v) {
+			activeScenePeers = v;
+		},
+		get sceneSetupDraft() {
+			return sceneSetupDraft;
+		},
+		set sceneSetupDraft(v) {
+			sceneSetupDraft = v;
+		},
+		get preparePlanDraft() {
+			return preparePlanDraft;
+		},
+		set preparePlanDraft(v) {
+			preparePlanDraft = v;
+		},
+		get activeRoll() {
+			return activeRoll;
+		},
+		set activeRoll(v) {
+			activeRoll = v;
+		},
+		get activeRollDice() {
+			return activeRollDice;
+		},
+		set activeRollDice(v) {
+			activeRollDice = v;
+		},
+		get activeRollVotes() {
+			return activeRollVotes;
+		},
+		set activeRollVotes(v) {
+			activeRollVotes = v;
+		},
+		get activeRollParticipants() {
+			return activeRollParticipants;
+		},
+		set activeRollParticipants(v) {
+			activeRollParticipants = v;
+		},
+		get bankedDice() {
+			return bankedDice;
+		},
+		set bankedDice(v) {
+			bankedDice = v;
+		},
+		get plans() {
+			return plans;
+		},
+		set plans(v) {
+			plans = v;
+		},
+		get planTokens() {
+			return planTokens;
+		},
+		set planTokens(v) {
+			planTokens = v;
+		},
+		get prologueActivePlayerID() {
+			return prologueActivePlayerID;
+		},
+		set prologueActivePlayerID(v) {
+			prologueActivePlayerID = v;
+		},
+		get typingWho() {
+			return typingWho;
+		},
+		set typingWho(v) {
+			typingWho = v;
+		},
 	};
 
 	function handleWSMessage(msg: WSMessage) {
@@ -760,30 +1007,65 @@
 	// produced. If you add server-owned state above, add it to both.
 	function captureSnapshot(): TableSnapshot {
 		return {
-			game, players, toneTopics, rankings, projectedRankings, assets, laws, treaties, rumors, members,
-			playerActivity, secrets, currentPlayerID, prologueActivePlayerID,
-			recordRows, plans, planTokens, activeScene, activeScenePeers, rowState,
-			bankedDice, activeRoll, activeRollDice, activeRollVotes,
+			game,
+			players,
+			toneTopics,
+			rankings,
+			projectedRankings,
+			assets,
+			laws,
+			treaties,
+			rumors,
+			members,
+			playerActivity,
+			secrets,
+			currentPlayerID,
+			prologueActivePlayerID,
+			recordRows,
+			plans,
+			planTokens,
+			activeScene,
+			activeScenePeers,
+			rowState,
+			bankedDice,
+			activeRoll,
+			activeRollDice,
+			activeRollVotes,
 			activeRollParticipants,
 			// A history window is not restorable (see the note on TableSnapshot),
 			// so snapshot an empty feed instead and let the next mount load a
 			// fresh one.
 			chatPosts: chatFeedMode === 'live' ? chatFeedPosts : [],
 			chatHasMoreBefore: chatFeedMode === 'live' && chatHasMoreBefore,
-			chatLastReadPostID, chatInitialReadMarker,
+			chatLastReadPostID,
+			chatInitialReadMarker,
 		};
 	}
 
 	function applySnapshot(s: TableSnapshot) {
-		game = s.game; players = s.players; toneTopics = s.toneTopics;
-		rankings = s.rankings; projectedRankings = s.projectedRankings; assets = s.assets; laws = s.laws; treaties = s.treaties; rumors = s.rumors;
-		members = s.members; playerActivity = s.playerActivity; secrets = s.secrets;
+		game = s.game;
+		players = s.players;
+		toneTopics = s.toneTopics;
+		rankings = s.rankings;
+		projectedRankings = s.projectedRankings;
+		assets = s.assets;
+		laws = s.laws;
+		treaties = s.treaties;
+		rumors = s.rumors;
+		members = s.members;
+		playerActivity = s.playerActivity;
+		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
 		prologueActivePlayerID = s.prologueActivePlayerID;
-		recordRows = s.recordRows; plans = s.plans; planTokens = s.planTokens;
-		activeScene = s.activeScene; activeScenePeers = s.activeScenePeers;
-		rowState = s.rowState; bankedDice = s.bankedDice;
-		activeRoll = s.activeRoll; activeRollDice = s.activeRollDice;
+		recordRows = s.recordRows;
+		plans = s.plans;
+		planTokens = s.planTokens;
+		activeScene = s.activeScene;
+		activeScenePeers = s.activeScenePeers;
+		rowState = s.rowState;
+		bankedDice = s.bankedDice;
+		activeRoll = s.activeRoll;
+		activeRollDice = s.activeRollDice;
 		activeRollVotes = s.activeRollVotes;
 		activeRollParticipants = s.activeRollParticipants;
 		chatFeedPosts = s.chatPosts;
@@ -836,7 +1118,9 @@
 				// history mode: no-op — "Return to now" catches that window up on
 				// demand). This runs on every (re)connect per createConnection's
 				// contract, so it must never refetch the whole feed.
-				reconnectResync(chatFeed).catch(() => { /* tolerate; WS events + the next resync keep us eventually consistent */ }),
+				reconnectResync(chatFeed).catch(() => {
+					/* tolerate; WS events + the next resync keep us eventually consistent */
+				}),
 			]);
 
 			game = data.game;
@@ -849,7 +1133,9 @@
 			if (data.rankings) rankings = data.rankings;
 			// undefined = that read failed or the server predates the field: keep
 			// what we have. null = no update is ahead.
-			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, board => { projectedRankings = board; });
+			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
+				projectedRankings = board;
+			});
 			if (data.current_prologue_player_id !== undefined) prologueActivePlayerID = data.current_prologue_player_id;
 			if (data.laws) laws = data.laws;
 			if (data.treaties) treaties = data.treaties;
@@ -867,10 +1153,10 @@
 				// Same, for the Tones row's dot (migration 068).
 				tonesSeenRev = advanceTonesMarker(tonesSeenRev, data.laws_rumors_seen.tones);
 			}
-			members = data.players.map(p => ({
+			members = data.players.map((p) => ({
 				id: p.id,
 				display_name: p.display_name,
-				online: false
+				online: false,
 			}));
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
@@ -938,8 +1224,12 @@
 				// endgame. Each stays individually tolerated, so one failing still
 				// leaves the other's result on screen.
 				const [, endRecord] = await Promise.all([
-					syncActiveRoll(wsCtx, getActiveRollForGame(gameID).catch(() => null), { votes: false }), /* tolerate; RollCreated/RollResolved WS events keep this in sync */
-					getFullRecord(gameID).catch(() => null), /* tolerate; the sidebar just shows what's already loaded */
+					syncActiveRoll(
+						wsCtx,
+						getActiveRollForGame(gameID).catch(() => null),
+						{ votes: false },
+					) /* tolerate; RollCreated/RollResolved WS events keep this in sync */,
+					getFullRecord(gameID).catch(() => null) /* tolerate; the sidebar just shows what's already loaded */,
 				]);
 				if (endRecord) recordRows = endRecord.rows;
 			}
@@ -1140,7 +1430,9 @@
 			plans = data.plans;
 			planTokens = tokensData.tokens;
 			assets = assetData.assets;
-		} catch { /* ignore — WS events will keep us in sync */ }
+		} catch {
+			/* ignore — WS events will keep us in sync */
+		}
 	}
 
 	// ── Tone-setting ──────────────────────────────────────────────────────────
@@ -1164,20 +1456,26 @@
 	const toneWrites = new Map<number, ToneWrite>();
 
 	const toneWriteCtx: ToneWriteContext = {
-		get gameID() { return gameID; },
+		get gameID() {
+			return gameID;
+		},
 		setStatus: (topicID, status) => {
-			toneTopics = toneTopics.map(t => (t.id === topicID ? { ...t, status } : t));
+			toneTopics = toneTopics.map((t) => (t.id === topicID ? { ...t, status } : t));
 		},
 		noteWritten: noteOwnToneWrite,
-		replaceTopics: (topics) => { toneTopics = topics; },
-		setError: (message) => { toneError = message; },
+		replaceTopics: (topics) => {
+			toneTopics = topics;
+		},
+		setError: (message) => {
+			toneError = message;
+		},
 		inFlight: toneWrites,
 	};
 
 	function cycleTopicStatus(topic: ToneTopic) {
 		// Read the status off the live array rather than the `topic` argument.
 		// The argument is a snapshot from render, and taps can outrun it.
-		const current = toneTopics.find(t => t.id === topic.id)?.status ?? topic.status;
+		const current = toneTopics.find((t) => t.id === topic.id)?.status ?? topic.status;
 		void cycleToneStatus(toneWriteCtx, topic.id, current);
 	}
 
@@ -1194,7 +1492,6 @@
 			return false;
 		}
 	}
-
 </script>
 
 <div class="table-page" data-layout={layoutMode}>
@@ -1236,7 +1533,6 @@
 		the breakpoints are read.
 	-->
 	<div class="panes" data-layout={layoutMode}>
-
 		<!-- Public Record ───────────────────────────────────────────────────────
 		     Events, Laws or Rumors, chosen by the chips at its foot. Shown in
 		     every phase: in the Prologue Events is the thirteen blank rows while
@@ -1299,7 +1595,11 @@
 					{#if game.phase !== 'main_event' && phaseHeading}
 						<!-- The Shake-Up's heading is part of its copy: grey with it for a viewer the game
 						     isn't waiting on (ShakeUpView draws the copy; it publishes the same waitingOn). -->
-						<div class="phase-heading"><div data-watching={game.phase === 'shake_up' && phaseHeading.watching}><StepHeading heading={phaseHeading} /></div></div>
+						<div class="phase-heading">
+							<div data-watching={game.phase === 'shake_up' && phaseHeading.watching}>
+								<StepHeading heading={phaseHeading} />
+							</div>
+						</div>
 					{/if}
 				{/if}
 
@@ -1314,15 +1614,17 @@
 					worth offering first, since a bad payload is usually repaired by the next
 					resync.
 				-->
-				<svelte:boundary onerror={(error) => {
-					const where = `table phase view (${game?.phase ?? 'no game'})`;
-					logBoundaryError(where, error);
-					reportRenderCrash(where, error, game?.id);
-				}}>
+				<svelte:boundary
+					onerror={(error) => {
+						const where = `table phase view (${game?.phase ?? 'no game'})`;
+						logBoundaryError(where, error);
+						reportRenderCrash(where, error, game?.id);
+					}}
+				>
 					{#if loading}
 						<div class="center-message">Loading…</div>
 
-					<!-- ── Lobby ──────────────────────────────────────────────────────────── -->
+						<!-- ── Lobby ──────────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'lobby'}
 						<LobbyView
 							{gameID}
@@ -1338,7 +1640,7 @@
 							onOpenHelp={openHelp}
 						/>
 
-					<!-- ── Prologue ───────────────────────────────────────────────────────── -->
+						<!-- ── Prologue ───────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'prologue'}
 						<PrologueView
 							{gameID}
@@ -1353,12 +1655,12 @@
 							{tonesSetCount}
 							onResync={loadGameState}
 							onOpenTones={openTones}
-							onOpenRetinue={(playerID) => retinueOpenForPlayer = playerID ?? currentPlayerID}
+							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}
 							onOpenRumors={() => showRecordTab('rumors')}
 						/>
 
-					<!-- ── Main Event ─────────────────────────────────────────────────────── -->
+						<!-- ── Main Event ─────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'main_event'}
 						<MainEventView
 							{game}
@@ -1384,7 +1686,7 @@
 							bind:waitingOn
 						/>
 
-					<!-- ── Shake-Up ───────────────────────────────────────────────────────── -->
+						<!-- ── Shake-Up ───────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'shake_up'}
 						<ShakeUpView
 							{gameID}
@@ -1399,7 +1701,7 @@
 							bind:waitingOn
 						/>
 
-					<!-- ── Ended ──────────────────────────────────────────────────────────── -->
+						<!-- ── Ended ──────────────────────────────────────────────────────────── -->
 					{:else if game?.phase === 'ended'}
 						<EndedView
 							{rankings}
@@ -1408,11 +1710,10 @@
 							{laws}
 							{rumors}
 							{currentPlayerID}
-							onOpenRetinue={(playerID) => retinueOpenForPlayer = playerID}
+							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID)}
 							onOpenLaws={() => showRecordTab('laws')}
 							onOpenRumors={() => showRecordTab('rumors')}
 						/>
-
 					{:else}
 						<div class="center-message">Unknown phase.</div>
 					{/if}
@@ -1427,18 +1728,13 @@
 						</div>
 					{/snippet}
 				</svelte:boundary>
-			</div><!-- /.phase-column -->
+			</div>
+			<!-- /.phase-column -->
 		</ShellColumn>
 
 		<!-- Chat ────────────────────────────────────────────────────────────────
 		     Tones open from the chat header and rise over this column. -->
-		<ShellColumn
-			pane="chat"
-			label="Chat"
-			shown={paneShown.chat}
-			bind:el={chatColumn}
-			foot={chatFoot}
-		>
+		<ShellColumn pane="chat" label="Chat" shown={paneShown.chat} bind:el={chatColumn} foot={chatFoot}>
 			{#if !loading && currentPlayerID != null && game}
 				<ChatPanel
 					{gameID}
@@ -1461,7 +1757,7 @@
 
 			<TonesSheet
 				open={tonesOpen}
-				onClose={() => tonesOpen = false}
+				onClose={() => (tonesOpen = false)}
 				topics={toneTopics}
 				locked={tonesLocked}
 				error={toneError}
@@ -1471,7 +1767,7 @@
 		</ShellColumn>
 	</div>
 
-	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => retinueOpenForPlayer = null}>
+	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => (retinueOpenForPlayer = null)}>
 		{#if retinueOpenForPlayer !== null}
 			<RetinueView
 				playerId={retinueOpenForPlayer}
@@ -1487,7 +1783,12 @@
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
-				onSecretsChanged={() => getVisibleSecrets(gameID).then(d => { secrets = d.secrets; }).catch(() => {})}
+				onSecretsChanged={() =>
+					getVisibleSecrets(gameID)
+						.then((d) => {
+							secrets = d.secrets;
+						})
+						.catch(() => {})}
 			/>
 		{/if}
 	</RetinueSheet>

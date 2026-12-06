@@ -18,12 +18,33 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
  */
 
 const player = (id: number, name: string): Player =>
-	({ id, game_id: 1, account_id: id, display_name: name, is_facilitator: id === 1, token_color: null, seat_order: id }) as Player;
+	({
+		id,
+		game_id: 1,
+		account_id: id,
+		display_name: name,
+		is_facilitator: id === 1,
+		token_color: null,
+		seat_order: id,
+	}) as Player;
 const players = [player(1, 'Ash'), player(2, 'Wren'), player(3, 'otto')];
 
 const mc = (id: number, owner: number, name: string): Asset =>
-	({ id, game_id: 1, owner_id: owner, asset_type: 'peer', name, is_main_character: true, is_destroyed: false, marginalia: [] }) as unknown as Asset;
-const assets = [mc(11, 1, "Ash's main character"), mc(12, 2, "Wren's main character"), mc(13, 3, "otto's main character")];
+	({
+		id,
+		game_id: 1,
+		owner_id: owner,
+		asset_type: 'peer',
+		name,
+		is_main_character: true,
+		is_destroyed: false,
+		marginalia: [],
+	}) as unknown as Asset;
+const assets = [
+	mc(11, 1, "Ash's main character"),
+	mc(12, 2, "Wren's main character"),
+	mc(13, 3, "otto's main character"),
+];
 
 // A turn-scene Ash (player 1) is focusing; she added Wren's and otto's main
 // characters, each handed to its own player.
@@ -38,8 +59,14 @@ function renderAs(currentPlayerID: number, over: { peers?: ScenePeerView[]; scen
 		props: {
 			gameID: 1,
 			feed: {
-				gameID: 1, posts: [], mode: 'live', hasMoreBefore: false, hasMoreAfter: false,
-				lastReadPostID: 0, initialReadMarker: 0, loadingOlder: false,
+				gameID: 1,
+				posts: [],
+				mode: 'live',
+				hasMoreBefore: false,
+				hasMoreAfter: false,
+				lastReadPostID: 0,
+				initialReadMarker: 0,
+				loadingOlder: false,
 			},
 			players,
 			currentPlayerID,
@@ -58,13 +85,13 @@ describe('the "Speaking as" picker', () => {
 		expect(body).toContain('persona-bar');
 	});
 
-	it("is offered to a non-focus player who controls their own main character in the scene", () => {
+	it('is offered to a non-focus player who controls their own main character in the scene', () => {
 		const body = renderAs(2);
 		expect(body).toContain('persona-bar');
 		expect(body).toContain('Speaking as');
 	});
 
-	it('is offered to a non-focus player who controls someone else\'s peer', () => {
+	it("is offered to a non-focus player who controls someone else's peer", () => {
 		const body = renderAs(2, { peers: [{ peer_asset_id: 11, controller_player_id: 2 }] });
 		expect(body).toContain('persona-bar');
 	});

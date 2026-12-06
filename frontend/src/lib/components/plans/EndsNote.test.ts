@@ -21,20 +21,39 @@ const LAST_SPREAD = 'Spread Propaganda resolves when you submit';
 
 function ctxFor(plan: object, currentPlayerID: number, extra: Partial<PlanContext> = {}): PlanContext {
 	return {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [],
-		players: [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID, isFocusPlayer: false,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
+		assets: [],
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: OTHER, display_name: 'sol' },
+		] as never,
+		rankings: [],
+		currentPlayerID,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: null,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 		...extra,
 	} as PlanContext;
 }
 
 function spPlan(resolution: Record<string, unknown>) {
 	return {
-		id: 9, plan_type: 'spread_propaganda', status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+		id: 9,
+		plan_type: 'spread_propaganda',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify(resolution),
 	};
 }
 
@@ -48,12 +67,13 @@ function renderSP(resolution: Record<string, unknown>, rollOutcome: 'make' | 'ma
 }
 
 describe('Spread Propaganda says when a submit is the last step', () => {
-	const picks = (...opts: string[]) => opts.map(option => ({ option, player_id: PREPARER }));
+	const picks = (...opts: string[]) => opts.map((option) => ({ option, player_id: PREPARER }));
 
 	it('on the last peer to give up', () => {
 		const body = renderSP({
 			spread_propaganda: { pre_roll_done: true, give_peer_done: 1 },
-			make_mar_choices: picks('give_peer', 'give_peer'), choice_submitted: true,
+			make_mar_choices: picks('give_peer', 'give_peer'),
+			choice_submitted: true,
 		});
 		expect(body).toContain(LAST_SPREAD);
 	});
@@ -61,16 +81,21 @@ describe('Spread Propaganda says when a submit is the last step', () => {
 	it('not while more than one step is owed', () => {
 		const body = renderSP({
 			spread_propaganda: { pre_roll_done: true },
-			make_mar_choices: picks('give_peer', 'break_self'), choice_submitted: true,
+			make_mar_choices: picks('give_peer', 'break_self'),
+			choice_submitted: true,
 		});
 		expect(body).not.toContain(LAST_SPREAD);
 	});
 
 	it('on the artifact when it is the only thing left', () => {
-		const body = renderSP({
-			spread_propaganda: { pre_roll_done: true, artifact_required: true },
-			make_mar_choices: picks('create_artifact'), choice_submitted: true,
-		}, 'make');
+		const body = renderSP(
+			{
+				spread_propaganda: { pre_roll_done: true, artifact_required: true },
+				make_mar_choices: picks('create_artifact'),
+				choice_submitted: true,
+			},
+			'make',
+		);
 		expect(body).toContain(LAST_SPREAD);
 	});
 });
@@ -78,17 +103,26 @@ describe('Spread Propaganda says when a submit is the last step', () => {
 describe('Make Introductions mar says when a submit is the last', () => {
 	function renderMI(currentPlayerID: number, mi: Record<string, unknown>): string {
 		const plan = {
-			id: 9, plan_type: 'make_introductions', status: 'resolving', preparer_id: PREPARER,
-			preparation_notes: 'x', resolution_data: JSON.stringify({ make_introductions: mi }),
+			id: 9,
+			plan_type: 'make_introductions',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify({ make_introductions: mi }),
 		};
 		const ctx = ctxFor(plan, currentPlayerID, { rollOutcome: 'mar' });
 		return render(MakeIntroductionsPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 	}
-	const drafts = [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Sir Orrin' }];
+	const drafts = [
+		{ id: 'd1', name: 'Lady Vane' },
+		{ id: 'd2', name: 'Sir Orrin' },
+	];
 
 	it('tells the last author they are the one the plan waits on', () => {
 		const body = renderMI(OTHER, {
-			peer_count: 2, mar_pending: true, drafts,
+			peer_count: 2,
+			mar_pending: true,
+			drafts,
 			mar_outcomes: [
 				{ draft_id: 'd1', outcome: 'broken_journey', done: true },
 				{ draft_id: 'd2', outcome: 'other_retinue', author_player_id: OTHER, done: false },
@@ -99,7 +133,9 @@ describe('Make Introductions mar says when a submit is the last', () => {
 
 	it('does not say so while another newcomer is still unresolved', () => {
 		const body = renderMI(OTHER, {
-			peer_count: 2, mar_pending: true, drafts,
+			peer_count: 2,
+			mar_pending: true,
+			drafts,
 			mar_outcomes: [{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: OTHER, done: false }],
 		});
 		expect(body).not.toContain('You are the last one');
@@ -108,11 +144,17 @@ describe('Make Introductions mar says when a submit is the last', () => {
 
 describe('the main-character-lost screen says why and who is waited on', () => {
 	const props = (currentPlayerID: number) => ({
-		gameID: 1, assets: [], players: [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }] as never,
-		currentPlayerID, actingPlayerIDs: [OTHER],
+		gameID: 1,
+		assets: [],
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: OTHER, display_name: 'sol' },
+		] as never,
+		currentPlayerID,
+		actingPlayerIDs: [OTHER],
 	});
 
-	it('draws no heading of its own: the step heading above it is the screen\'s one heading', () => {
+	it("draws no heading of its own: the step heading above it is the screen's one heading", () => {
 		for (const seat of [PREPARER, OTHER]) {
 			const body = render(MainCharacterChoicePanel, { props: props(seat) }).body;
 			expect(body).not.toMatch(/<h[1-6]/);
@@ -128,7 +170,7 @@ describe('the main-character-lost screen says why and who is waited on', () => {
 
 	// Round 16: no watcher-only lede. MainEventView draws the panel AS the first player who owes the
 	// choice (heading.copyOf), so a watcher reads that player's own words, greyed.
-	it("is the same screen for a watcher, drawn as the chooser: their words, and no line about who lost", () => {
+	it('is the same screen for a watcher, drawn as the chooser: their words, and no line about who lost', () => {
 		const own = render(MainCharacterChoicePanel, { props: props(OTHER) }).body;
 		expect(own).toContain('waiting');
 		const body = render(MainCharacterChoicePanel, { props: props(PREPARER) }).body.replace(/\s+/g, ' ');
@@ -149,7 +191,9 @@ describe('Spread Propaganda counter-propaganda Decline tells the truth about the
 	}
 	it('says only the ending when the parent is not known', () => {
 		const child = spPlan({ spread_propaganda: { original_plan_id: 3 } });
-		const body = render(SpreadPropagandaPanel, { props: { ctx: ctxFor(child, PREPARER), plan: child as never, mode: 'resolve' } }).body;
+		const body = render(SpreadPropagandaPanel, {
+			props: { ctx: ctxFor(child, PREPARER), plan: child as never, mode: 'resolve' },
+		}).body;
 		expect(body).toContain('Declining ends this counter-propaganda');
 		expect(body).not.toContain('carries on');
 		expect(body).not.toContain('has already ended');
@@ -164,29 +208,41 @@ describe('Spread Propaganda counter-propaganda Decline tells the truth about the
 describe('Seek Answers says when a submit is the last step', () => {
 	function renderSA(currentPlayerID: number, resolution: Record<string, unknown>): string {
 		const plan = {
-			id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: PREPARER,
-			preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+			id: 9,
+			plan_type: 'seek_answers',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify(resolution),
 		};
-		const ctx = ctxFor(plan, currentPlayerID, { rollOutcome: 'make', activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never });
+		const ctx = ctxFor(plan, currentPlayerID, {
+			rollOutcome: 'make',
+			activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
+		});
 		return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 	}
-	const picks = (...o: string[]) => o.map(option => ({ option, player_id: PREPARER }));
+	const picks = (...o: string[]) => o.map((option) => ({ option, player_id: PREPARER }));
 	it('on the last declaration', () => {
 		const body = renderSA(PREPARER, {
-			seek_answers: { pre_roll_done: true }, make_mar_choices: picks('declare_truth'), choice_submitted: true,
+			seek_answers: { pre_roll_done: true },
+			make_mar_choices: picks('declare_truth'),
+			choice_submitted: true,
 		});
 		expect(body).toContain('Seek Answers resolves when you submit');
 	});
 	it('not while two steps are owed', () => {
 		const body = renderSA(PREPARER, {
-			seek_answers: { pre_roll_done: true }, make_mar_choices: picks('declare_truth', 'declare_truth'), choice_submitted: true,
+			seek_answers: { pre_roll_done: true },
+			make_mar_choices: picks('declare_truth', 'declare_truth'),
+			choice_submitted: true,
 		});
 		expect(body).not.toContain('Seek Answers resolves when you submit');
 	});
 	it('names Answer, not Veto, for the questioned player on the last question', () => {
 		const body = renderSA(OTHER, {
 			seek_answers: { pre_roll_done: true, pending_question: { target_id: OTHER, question: 'Why?', vetoable: true } },
-			make_mar_choices: picks('ask_question'), choice_submitted: true,
+			make_mar_choices: picks('ask_question'),
+			choice_submitted: true,
 		});
 		expect(body).toContain('Answering is the last step');
 		expect(body).toContain('A veto ends nothing');
@@ -196,8 +252,13 @@ describe('Seek Answers says when a submit is the last step', () => {
 describe('Exchange Courtiers says what accepting the trade does', () => {
 	it('tells the preparer an accepted trade ends the plan and a decline goes to the dice', () => {
 		const plan = {
-			id: 9, plan_type: 'exchange_courtiers', status: 'resolving', preparer_id: PREPARER,
-			target_player_id: OTHER, target_asset_id: 31, preparation_notes: 'x',
+			id: 9,
+			plan_type: 'exchange_courtiers',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			target_player_id: OTHER,
+			target_asset_id: 31,
+			preparation_notes: 'x',
 			resolution_data: JSON.stringify({ exchange_courtiers: { fair_trade_asset_id: 32 } }),
 		};
 		const ctx = ctxFor(plan, PREPARER);
@@ -209,11 +270,20 @@ describe('Exchange Courtiers says what accepting the trade does', () => {
 describe('Make Demands says when a pick or counter ends the plan', () => {
 	function renderMD(resolution: Record<string, unknown>, rollOutcome: 'make' | 'mar', who = PREPARER): string {
 		const plan = {
-			id: 9, plan_type: 'make_demands', status: 'resolving', preparer_id: PREPARER,
-			targeted_plan_id: 3, preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+			id: 9,
+			plan_type: 'make_demands',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			targeted_plan_id: 3,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify(resolution),
 		};
 		const target = { id: 3, plan_type: 'spread_propaganda', status: 'pending', preparer_id: OTHER, row_number: 6 };
-		const ctx = ctxFor(plan, who, { plans: [plan, target] as never, rollOutcome, activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never });
+		const ctx = ctxFor(plan, who, {
+			plans: [plan, target] as never,
+			rollOutcome,
+			activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
+		});
 		return render(MakeDemandsPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 	}
 	it('says the counter-demand is the last step', () => {
@@ -223,13 +293,30 @@ describe('Make Demands says when a pick or counter ends the plan', () => {
 });
 
 describe('Make War lines', () => {
-	const players = [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }] as never;
-	const proposal = (votes: object[], awaiting: number[]) => ({
-		id: 1, proposer_id: PREPARER, terms: 'a truce', votes, awaiting,
-	}) as never;
-	const peace = (p: never) => render(PeaceFlow, {
-		props: { proposal: p, planID: 9, players, currentPlayerID: OTHER, amFullParticipant: true, onChanged: () => {}, setError: () => {} },
-	}).body;
+	const players = [
+		{ id: PREPARER, display_name: 'ravi' },
+		{ id: OTHER, display_name: 'sol' },
+	] as never;
+	const proposal = (votes: object[], awaiting: number[]) =>
+		({
+			id: 1,
+			proposer_id: PREPARER,
+			terms: 'a truce',
+			votes,
+			awaiting,
+		}) as never;
+	const peace = (p: never) =>
+		render(PeaceFlow, {
+			props: {
+				proposal: p,
+				planID: 9,
+				players,
+				currentPlayerID: OTHER,
+				amFullParticipant: true,
+				onChanged: () => {},
+				setError: () => {},
+			},
+		}).body;
 	it('says accepting ends the war only when everyone else has accepted', () => {
 		expect(peace(proposal([{ player_id: 3, accepted: true }], [OTHER]))).toContain('the war ends in peace');
 	});
@@ -239,7 +326,14 @@ describe('Make War lines', () => {
 	});
 	it('claims only what is true on a surrender claim: play goes on once all are settled', () => {
 		const body = render(SurrenderClaims, {
-			props: { claims: [{ id: 1, surrendered_id: PREPARER }] as never, planID: 9, players, assets: [], onChanged: () => {}, setError: () => {} },
+			props: {
+				claims: [{ id: 1, surrendered_id: PREPARER }] as never,
+				planID: 9,
+				players,
+				assets: [],
+				onChanged: () => {},
+				setError: () => {},
+			},
 		}).body;
 		expect(body).toContain('Play goes on once every battle cost is paid and every surrender');
 		expect(body).not.toContain('row moves on');

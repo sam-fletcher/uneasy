@@ -29,46 +29,28 @@ describe('lastActiveLabel', () => {
 	it('stays vague inside the throttle window rather than inventing precision', () => {
 		// The server writes at most hourly, so anything under ~1.5h could be
 		// off by most of its own value. "recently" is the honest width.
-		expect(lastActiveLabel({ lastActiveAt: ago(2 * MINUTE), online: false }, NOW)).toBe(
-			'last here recently'
-		);
-		expect(lastActiveLabel({ lastActiveAt: ago(70 * MINUTE), online: false }, NOW)).toBe(
-			'last here recently'
-		);
+		expect(lastActiveLabel({ lastActiveAt: ago(2 * MINUTE), online: false }, NOW)).toBe('last here recently');
+		expect(lastActiveLabel({ lastActiveAt: ago(70 * MINUTE), online: false }, NOW)).toBe('last here recently');
 	});
 
 	it('reports hours within the first day', () => {
-		expect(lastActiveLabel({ lastActiveAt: ago(3 * HOUR), online: false }, NOW)).toBe(
-			'last here 3h ago'
-		);
-		expect(lastActiveLabel({ lastActiveAt: ago(23 * HOUR), online: false }, NOW)).toBe(
-			'last here 23h ago'
-		);
+		expect(lastActiveLabel({ lastActiveAt: ago(3 * HOUR), online: false }, NOW)).toBe('last here 3h ago');
+		expect(lastActiveLabel({ lastActiveAt: ago(23 * HOUR), online: false }, NOW)).toBe('last here 23h ago');
 	});
 
 	it('reports yesterday, then whole days, then gives up at a week', () => {
-		expect(lastActiveLabel({ lastActiveAt: ago(30 * HOUR), online: false }, NOW)).toBe(
-			'last here yesterday'
-		);
-		expect(lastActiveLabel({ lastActiveAt: ago(3 * DAY), online: false }, NOW)).toBe(
-			'last here 3 days ago'
-		);
-		expect(lastActiveLabel({ lastActiveAt: ago(30 * DAY), online: false }, NOW)).toBe(
-			'last here over a week ago'
-		);
+		expect(lastActiveLabel({ lastActiveAt: ago(30 * HOUR), online: false }, NOW)).toBe('last here yesterday');
+		expect(lastActiveLabel({ lastActiveAt: ago(3 * DAY), online: false }, NOW)).toBe('last here 3 days ago');
+		expect(lastActiveLabel({ lastActiveAt: ago(30 * DAY), online: false }, NOW)).toBe('last here over a week ago');
 	});
 
 	it('clamps a future timestamp instead of rendering negative time', () => {
 		// Server/browser clock skew, not a bug worth crashing a header over.
-		expect(lastActiveLabel({ lastActiveAt: ahead(HOUR), online: false }, NOW)).toBe(
-			'last here recently'
-		);
+		expect(lastActiveLabel({ lastActiveAt: ahead(HOUR), online: false }, NOW)).toBe('last here recently');
 	});
 
 	it('treats an unparseable timestamp as no record', () => {
-		expect(lastActiveLabel({ lastActiveAt: 'not-a-date', online: false }, NOW)).toBe(
-			'not arrived yet'
-		);
+		expect(lastActiveLabel({ lastActiveAt: 'not-a-date', online: false }, NOW)).toBe('not arrived yet');
 	});
 });
 
@@ -77,7 +59,7 @@ describe('reminderLine', () => {
 		const line = reminderLine({ reminder: 'off', reminderDueAt: null }, NOW);
 		expect(line).toEqual({
 			text: 'Reminders off — reach them another way',
-			unreachable: true
+			unreachable: true,
 		});
 	});
 
@@ -91,7 +73,7 @@ describe('reminderLine', () => {
 		const line = reminderLine({ reminder: 'exhausted', reminderDueAt: null }, NOW);
 		expect(line).toEqual({
 			text: 'Reminders have stopped — reach them another way',
-			unreachable: true
+			unreachable: true,
 		});
 	});
 
@@ -103,28 +85,25 @@ describe('reminderLine', () => {
 	});
 
 	it('reports a pending timer without claiming delivery', () => {
-		const line = reminderLine(
-			{ reminder: 'scheduled', reminderDueAt: ahead(6 * HOUR) },
-			NOW
-		);
+		const line = reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(6 * HOUR) }, NOW);
 		expect(line).toEqual({ text: 'Reminder due in ~6h', unreachable: false });
 	});
 
 	it('uses minutes under an hour and days beyond one', () => {
-		expect(
-			reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(40 * MINUTE) }, NOW)?.text
-		).toBe('Reminder due in ~40m');
-		expect(
-			reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(3 * DAY) }, NOW)?.text
-		).toBe('Reminder due in ~3d');
+		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(40 * MINUTE) }, NOW)?.text).toBe(
+			'Reminder due in ~40m',
+		);
+		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(3 * DAY) }, NOW)?.text).toBe(
+			'Reminder due in ~3d',
+		);
 	});
 
 	it('says "shortly" for an already-due timer rather than a negative one', () => {
 		// The reconcile ticker runs each minute, so past-due means "about to
 		// send", not "overdue".
-		expect(
-			reminderLine({ reminder: 'scheduled', reminderDueAt: ago(10 * MINUTE) }, NOW)?.text
-		).toBe('Reminder due shortly');
+		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ago(10 * MINUTE) }, NOW)?.text).toBe(
+			'Reminder due shortly',
+		);
 	});
 
 	it('reads as fine, not broken, in the gap before the ticker inserts a row', () => {
@@ -136,7 +115,7 @@ describe('reminderLine', () => {
 describe('activityFor', () => {
 	const rows: PlayerActivity[] = [
 		{ player_id: 1, last_active_at: null, reminder: 'off', reminder_due_at: null },
-		{ player_id: 2, last_active_at: ago(HOUR), reminder: 'ready', reminder_due_at: null }
+		{ player_id: 2, last_active_at: ago(HOUR), reminder: 'ready', reminder_due_at: null },
 	];
 
 	it('finds a seat by id', () => {

@@ -8,9 +8,7 @@
 // script body keeps reading bare names (gameID, assets, …) — the contract
 // only changes the top of each file, not its internals.
 
-import type {
-	Plan, Asset, Player, Ranking, DiceRoll,
-} from '#lib/api/index.js';
+import type { Plan, Asset, Player, Ranking, DiceRoll } from '#lib/api/index.js';
 
 // 'prep' — preparation form (post-scene action).
 // 'resolve' — currently resolving plan (also reused for read-only views

@@ -15,7 +15,13 @@
 	import { OPTIONS, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 
-	let { ctx, plan, scene, drafts, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		drafts,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -52,7 +58,8 @@
 	async function onApplyChoices(p: Plan, outcome: 'make' | 'mar') {
 		if (choicesBusy || drafts.total === 0) return;
 		if (requiredPicks != null && drafts.total !== requiredPicks) return;
-		choicesBusy = true; error = '';
+		choicesBusy = true;
+		error = '';
 		try {
 			const flat: string[] = [];
 			for (const opt of OPTIONS) {
@@ -62,7 +69,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
-		} finally { choicesBusy = false; }
+		} finally {
+			choicesBusy = false;
+		}
 	}
 
 	// The choice actor (preparer, or a perform_steps demand winner acting in their
@@ -79,30 +88,50 @@
 			</span> options
 		</p>
 		<p class="choices-note">
-			Pick options equal to {canPick && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
+			Pick options equal to {canPick && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}:
+				choose exactly {requiredPicks}{/if}.
 			{#if marPenalty && marPenalty.owed > 0}
-				{#if canPick && scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} must also describe a flaw in (break) {marPenalty.owed} of {canPick && scene.isPreparer ? 'your' : 'their'} own resource assets, after this step.
+				{#if canPick && scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} must also describe
+				a flaw in (break) {marPenalty.owed} of {canPick && scene.isPreparer ? 'your' : 'their'} own resource assets, after
+				this step.
 				{#if marPenalty.owed < marPenalty.shortfall}
-					{' '}The plan marred by {marPenalty.shortfall}, but only {marPenalty.owed} of {canPick && scene.isPreparer ? 'your' : 'their'} resources can still be flawed.
+					{' '}The plan marred by {marPenalty.shortfall}, but only {marPenalty.owed} of {canPick && scene.isPreparer
+						? 'your'
+						: 'their'} resources can still be flawed.
 				{/if}
 			{:else if marPenalty && marPenalty.shortfall > 0}
-				The plan marred by {marPenalty.shortfall}, but {#if canPick && scene.isPreparer}you have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no resource left to flaw, so {canPick && scene.isPreparer ? 'you owe' : 'owes'} none.
+				The plan marred by {marPenalty.shortfall}, but {#if canPick && scene.isPreparer}you have{:else}<PlayerName
+						{players}
+						id={plan.preparer_id}
+					/> has{/if} no resource left to flaw, so {canPick && scene.isPreparer ? 'you owe' : 'owes'} none.
 			{/if}
 		</p>
 		{#each OPTIONS as opt (opt.key)}
 			{@const available = scene.optionAvailable[opt.key]}
-			<Stepper label={opt.label} count={drafts.counts[opt.key] ?? 0} onstep={(d) => bump(opt.key, d)} dimmed={!available}
-				incDisabled={!available || atCap(opt.key) || (requiredPicks != null && drafts.total >= requiredPicks)}>
-				{opt.label}{#if !available}{' '}<span class="choices-note muted">— no valid targets</span>{:else if atCap(opt.key)}{' '}<span class="choices-note muted">— all targets picked</span>{/if}
+			<Stepper
+				label={opt.label}
+				count={drafts.counts[opt.key] ?? 0}
+				onstep={(d) => bump(opt.key, d)}
+				dimmed={!available}
+				incDisabled={!available || atCap(opt.key) || (requiredPicks != null && drafts.total >= requiredPicks)}
+			>
+				{opt.label}{#if !available}{' '}<span class="choices-note muted">
+						— no valid targets
+					</span>{:else if atCap(opt.key)}{' '}<span class="choices-note muted">— all targets picked</span>{/if}
 			</Stepper>
 		{/each}
 		<p class="choices-note">
 			Total picks: <strong>{drafts.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
 		</p>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
-		<button class="action-btn primary"
+		<button
+			class="action-btn primary"
 			onclick={() => onApplyChoices(plan, rollOutcome!)}
-			disabled={!canPick || choicesBusy || drafts.total === 0 || (requiredPicks != null && drafts.total !== requiredPicks)}>
+			disabled={!canPick ||
+				choicesBusy ||
+				drafts.total === 0 ||
+				(requiredPicks != null && drafts.total !== requiredPicks)}
+		>
 			{choicesBusy ? '…' : 'Apply choices'}
 		</button>
 	</div>

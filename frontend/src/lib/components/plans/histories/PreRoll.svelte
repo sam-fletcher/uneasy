@@ -15,7 +15,13 @@
 	import type { InvokePicks } from './picks.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, picks, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		picks,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: ChronicleScene;
@@ -33,7 +39,8 @@
 
 	async function submitPreRoll(p: Plan) {
 		if (preRollBusy) return;
-		preRollBusy = true; error = '';
+		preRollBusy = true;
+		error = '';
 		try {
 			const res = await castChronicleRoll(p.id, picks.selected, sceneText.trim());
 			if (res.roll) onRollCreated(res.roll);
@@ -42,7 +49,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not set the scene.';
-		} finally { preRollBusy = false; }
+		} finally {
+			preRollBusy = false;
+		}
 	}
 </script>
 
@@ -58,14 +67,17 @@
 		onSelectMulti={(ids) => (picks.selected = ids)}
 	/>
 	<FormField label="Set the scene (this goes to the chat)">
-		<textarea rows={3} bind:value={sceneText} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+		<textarea
+			rows={3}
+			bind:value={sceneText}
+			class="form-textarea"
+			maxlength={TEXT_LIMITS.LONG_TEXT}
 			placeholder="Describe the moment from the past you're shedding light on…"
-			disabled={!scene.isPreparer} required></textarea>
+			disabled={!scene.isPreparer}
+			required></textarea>
 	</FormField>
 	{#if scene.isPreparer}
-		<button class="action-btn primary"
-			onclick={() => submitPreRoll(plan)}
-			disabled={preRollBusy || !sceneText.trim()}>
+		<button class="action-btn primary" onclick={() => submitPreRoll(plan)} disabled={preRollBusy || !sceneText.trim()}>
 			{preRollBusy ? '…' : 'Set the scene & gather your dice'}
 		</button>
 	{/if}

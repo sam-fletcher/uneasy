@@ -21,32 +21,50 @@ const PLAYERS = [
 	{ id: WATCHER, display_name: 'carol' },
 ];
 const ASSETS = [
-	{ id: 10, name: 'Mara', owner_id: PREPARER, asset_type: 'peer', is_destroyed: false, is_main_character: false, marginalia: [] },
-	{ id: 11, name: 'Tibor', owner_id: 2, asset_type: 'peer', is_destroyed: false, is_main_character: false, marginalia: [] },
+	{
+		id: 10,
+		name: 'Mara',
+		owner_id: PREPARER,
+		asset_type: 'peer',
+		is_destroyed: false,
+		is_main_character: false,
+		marginalia: [],
+	},
+	{
+		id: 11,
+		name: 'Tibor',
+		owner_id: 2,
+		asset_type: 'peer',
+		is_destroyed: false,
+		is_main_character: false,
+		marginalia: [],
+	},
 ];
 
 function ctxFor(seat: number): PlanContext {
 	return prepCtx({
-		viewer: seat, focus: PREPARER, players: PLAYERS, assets: ASSETS,
+		viewer: seat,
+		focus: PREPARER,
+		players: PLAYERS,
+		assets: ASSETS,
 		plans: [{ id: 20, plan_type: 'clandestinely_liaise', preparer_id: PREPARER, status: 'pending', row_number: 5 }],
 		prepDraft: { partner_id: 2, preparer_peer_id: 10, partner_peer_id: 11, notes: '' },
 	});
 }
 
 /** The opening tag of every role=checkbox in the markup (the cards' boxes). */
-const checkboxes = (html: string) =>
-	(html.match(/<span\b[^>]*role="checkbox"[^>]*>/g) ?? []);
+const checkboxes = (html: string) => html.match(/<span\b[^>]*role="checkbox"[^>]*>/g) ?? [];
 
 describe('Liaise prep, as a watcher: the meeting-peer pickers are the preparer’s cards, guarded', () => {
 	it('draws the same peer cards as the preparer, each one a control the copy guard blocks', () => {
 		const own = checkboxes(render(PrepForm, { props: { ctx: ctxFor(PREPARER) } }).body);
 		const copy = checkboxes(render(PrepForm, { props: { ctx: ctxFor(WATCHER) } }).body);
-		expect(own.length, 'the preparer\'s peer cards are drawn').toBeGreaterThan(0);
+		expect(own.length, "the preparer's peer cards are drawn").toBeGreaterThan(0);
 		expect(copy).toHaveLength(own.length);
 		for (const box of copy) expect(box).toContain('role="checkbox"');
 	});
 
-	it('the preparer\'s own peer cards are live', () => {
+	it("the preparer's own peer cards are live", () => {
 		const boxes = checkboxes(render(PrepForm, { props: { ctx: ctxFor(PREPARER) } }).body);
 		expect(boxes.length).toBeGreaterThan(0);
 		for (const box of boxes) {

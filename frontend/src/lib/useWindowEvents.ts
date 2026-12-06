@@ -3,7 +3,7 @@
 import { onMount, onDestroy } from 'svelte';
 
 export function useWindowEvents(events: readonly string[], handler: (e: Event) => void) {
-	const fullNames = events.map(e => `uneasy:${e}`);
+	const fullNames = events.map((e) => `uneasy:${e}`);
 	onMount(() => {
 		for (const name of fullNames) window.addEventListener(name, handler);
 	});

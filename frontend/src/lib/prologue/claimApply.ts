@@ -38,8 +38,7 @@ export function isApplicableClaim(d: unknown): d is PrologueClaimOutcome & { car
 /** Upsert one claim, keyed by sheet+choice. Re-seeing a claim (the WS echo
  *  and the HTTP reply both carry it) is a no-op rather than a duplicate. */
 export function applyClaim(claims: PrologueClaim[], claim: PrologueClaim): PrologueClaim[] {
-	const same = (c: PrologueClaim) =>
-		c.sheet_type === claim.sheet_type && c.choice_name === claim.choice_name;
+	const same = (c: PrologueClaim) => c.sheet_type === claim.sheet_type && c.choice_name === claim.choice_name;
 	const idx = claims.findIndex(same);
 	if (idx === -1) return [...claims, claim];
 	const next = claims.slice();

@@ -1,14 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type {
-	PrologueSheet,
-	PrologueClaim,
-	PrologueTrack,
-	PlayerCardRow,
-	Asset,
-	Player,
-} from '#lib/api/index.js';
+import type { PrologueSheet, PrologueClaim, PrologueTrack, PlayerCardRow, Asset, Player } from '#lib/api/index.js';
 import {
 	cardHoldStates,
 	cardHolders,
@@ -34,7 +27,7 @@ function sheet(
 	cards: PrologueSheet['choices'][number]['cards'] = [
 		{ suit: 'H', value: 'A' },
 		{ suit: 'D', value: 'K' },
-	]
+	],
 ): PrologueSheet {
 	return {
 		type,
@@ -64,11 +57,7 @@ describe('spentByCategory', () => {
 	// checklist, one pick per category. Three pips on one sheet is a legal
 	// character ("if you want three titles, take three titles").
 	it('lets all three land on one category', () => {
-		const claims = [
-			claim('titles', 'A'),
-			claim('titles', 'B'),
-			claim('titles', 'C'),
-		];
+		const claims = [claim('titles', 'A'), claim('titles', 'B'), claim('titles', 'C')];
 		const s = spentByCategory(claims, 1);
 		expect(s.total).toBe(3);
 		expect(s.bySheet.get('titles')).toBe(3);
@@ -76,11 +65,7 @@ describe('spentByCategory', () => {
 	});
 
 	it('splits across categories and always adds back to the total', () => {
-		const claims = [
-			claim('titles', 'A'),
-			claim('laws_rumors', 'B'),
-			claim('titles', 'C', 2),
-		];
+		const claims = [claim('titles', 'A'), claim('laws_rumors', 'B'), claim('titles', 'C', 2)];
 		const s = spentByCategory(claims, 1);
 		expect(s.bySheet.get('titles')).toBe(1);
 		expect(s.bySheet.get('laws_rumors')).toBe(1);
@@ -165,34 +150,50 @@ describe('ownedCardCount', () => {
 
 describe('sheetTrackProfile', () => {
 	it('reports the tracks a sheet feeds, in track order', () => {
-		const s = sheet('titles', ['A', 'B'], [
-			{ suit: 'D', value: 'K' },
-			{ suit: 'C', value: 'A' },
-		]);
+		const s = sheet(
+			'titles',
+			['A', 'B'],
+			[
+				{ suit: 'D', value: 'K' },
+				{ suit: 'C', value: 'A' },
+			],
+		);
 		expect(sheetTrackProfile(s).tracks).toEqual(['C', 'D']);
 	});
 
 	// The headline fact this helper exists for: every real sheet has a hole.
 	it('reports the ranked suit no box on the sheet supplies', () => {
-		const s = sheet('titles', ['A'], [
-			{ suit: 'C', value: 'K' },
-			{ suit: 'D', value: 'K' },
-		]);
+		const s = sheet(
+			'titles',
+			['A'],
+			[
+				{ suit: 'C', value: 'K' },
+				{ suit: 'D', value: 'K' },
+			],
+		);
 		expect(sheetTrackProfile(s).missing).toEqual(['S']);
 	});
 
 	it('flags a wild heart separately from the ranked tracks', () => {
-		const withHeart = sheet('laws_rumors', ['A'], [
-			{ suit: 'H', value: 'A' },
-			{ suit: 'S', value: '2' },
-		]);
+		const withHeart = sheet(
+			'laws_rumors',
+			['A'],
+			[
+				{ suit: 'H', value: 'A' },
+				{ suit: 'S', value: '2' },
+			],
+		);
 		expect(sheetTrackProfile(withHeart).wild).toBe(true);
 		expect(sheetTrackProfile(withHeart).tracks).toEqual(['S']);
 
-		const noHeart = sheet('titles', ['A'], [
-			{ suit: 'C', value: 'K' },
-			{ suit: 'D', value: 'K' },
-		]);
+		const noHeart = sheet(
+			'titles',
+			['A'],
+			[
+				{ suit: 'C', value: 'K' },
+				{ suit: 'D', value: 'K' },
+			],
+		);
 		expect(sheetTrackProfile(noHeart).wild).toBe(false);
 	});
 
@@ -202,8 +203,22 @@ describe('sheetTrackProfile', () => {
 			display_name: 'Hailing From',
 			choice_asset_type: 'Holding',
 			choices: [
-				{ name: 'A', description: '', cards: [{ suit: 'S', value: '2' }, { suit: 'S', value: '3' }] },
-				{ name: 'B', description: '', cards: [{ suit: 'D', value: '4' }, { suit: 'H', value: '5' }] },
+				{
+					name: 'A',
+					description: '',
+					cards: [
+						{ suit: 'S', value: '2' },
+						{ suit: 'S', value: '3' },
+					],
+				},
+				{
+					name: 'B',
+					description: '',
+					cards: [
+						{ suit: 'D', value: '4' },
+						{ suit: 'H', value: '5' },
+					],
+				},
 			],
 		};
 		const p = sheetTrackProfile(s);
@@ -411,9 +426,7 @@ describe('stealPreview', () => {
 	});
 
 	it('resolves the owner and the linked asset for a held card', () => {
-		const cards: PlayerCardRow[] = [
-			{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' },
-		];
+		const cards: PlayerCardRow[] = [{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' }];
 		const assets = [asset({ linked_card_suit: 'H', linked_card_value: 'K' })];
 		expect(stealPreview('H', 'K', cards, assets, players)).toEqual({
 			ownerID: 2,
@@ -423,12 +436,8 @@ describe('stealPreview', () => {
 	});
 
 	it('falls back to owner-only wording when the linked asset is destroyed', () => {
-		const cards: PlayerCardRow[] = [
-			{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' },
-		];
-		const assets = [
-			asset({ linked_card_suit: 'H', linked_card_value: 'K', is_destroyed: true }),
-		];
+		const cards: PlayerCardRow[] = [{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' }];
+		const assets = [asset({ linked_card_suit: 'H', linked_card_value: 'K', is_destroyed: true })];
 		expect(stealPreview('H', 'K', cards, assets, players)).toEqual({
 			ownerID: 2,
 			ownerName: 'carol',
@@ -440,9 +449,7 @@ describe('stealPreview', () => {
 	// up on tiles that are still open. Callers key off ownerID to avoid
 	// offering a take from yourself.
 	it('reports the viewer as the owner for a card they already hold', () => {
-		const cards: PlayerCardRow[] = [
-			{ id: 1, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'K' },
-		];
+		const cards: PlayerCardRow[] = [{ id: 1, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'K' }];
 		const assets = [asset({ linked_card_suit: 'H', linked_card_value: 'K' })];
 		expect(stealPreview('H', 'K', cards, assets, players)).toEqual({
 			ownerID: 1,
@@ -452,9 +459,7 @@ describe('stealPreview', () => {
 	});
 
 	it('falls back to owner-only wording when no matching asset exists at all', () => {
-		const cards: PlayerCardRow[] = [
-			{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' },
-		];
+		const cards: PlayerCardRow[] = [{ id: 1, game_id: 1, player_id: 2, card_suit: 'H', card_value: 'K' }];
 		expect(stealPreview('H', 'K', cards, [], players)).toEqual({
 			ownerID: 2,
 			ownerName: 'carol',

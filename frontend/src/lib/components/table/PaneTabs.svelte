@@ -74,7 +74,9 @@
 
 	/* The marks sit on the label's own corner (CornerMark), so they take no
 	   width from the tab. */
-	.pane-label { position: relative; }
+	.pane-label {
+		position: relative;
+	}
 
 	/* The line is an inset shadow, so choosing a tab never moves the bar's
 	   own 1px rule or the text below it. */

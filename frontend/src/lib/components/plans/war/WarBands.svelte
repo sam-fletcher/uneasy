@@ -21,7 +21,13 @@
 	import WarBand from './WarBand.svelte';
 	import WarSheet from './WarSheet.svelte';
 
-	let { plans, wars, players, ctx, takeoverPlanIDs = [] }: {
+	let {
+		plans,
+		wars,
+		players,
+		ctx,
+		takeoverPlanIDs = [],
+	}: {
 		plans: Plan[];
 		wars: WarStateResponse[];
 		players: Player[];
@@ -31,11 +37,14 @@
 
 	let openID = $state<number | null>(null);
 	$effect(() => {
-		const keep = keepOpenWar(openID, plans.map(p => p.id));
+		const keep = keepOpenWar(
+			openID,
+			plans.map((p) => p.id),
+		);
 		if (keep !== openID) openID = keep;
 	});
-	const openPlan = $derived(plans.find(p => p.id === openID) ?? null);
-	const openWar = $derived(wars.find(w => w.origin_plan_id === openID) ?? null);
+	const openPlan = $derived(plans.find((p) => p.id === openID) ?? null);
+	const openWar = $derived(wars.find((w) => w.origin_plan_id === openID) ?? null);
 </script>
 
 {#if plans.length > 0}

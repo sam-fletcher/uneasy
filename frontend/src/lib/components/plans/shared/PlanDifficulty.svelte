@@ -14,21 +14,29 @@
 	import type { PlanContext } from '../types';
 	import DifficultyPiece from './DifficultyPiece.svelte';
 
-	let { plan, ctx, invokedCount }: {
+	let {
+		plan,
+		ctx,
+		invokedCount,
+	}: {
 		plan: Plan;
 		ctx: PlanContext;
 		/** Chronicle Histories: the artifacts the preparer has ticked so far. */
 		invokedCount?: number;
 	} = $props();
 
-	const view = $derived(planDifficulty(
-		plan,
-		{
-			plans: ctx.plans, assets: ctx.assets,
-			rankings: ctx.rankings, activeRoll: ctx.activeRoll,
-		},
-		{ invokedCount },
-	));
+	const view = $derived(
+		planDifficulty(
+			plan,
+			{
+				plans: ctx.plans,
+				assets: ctx.assets,
+				rankings: ctx.rankings,
+				activeRoll: ctx.activeRoll,
+			},
+			{ invokedCount },
+		),
+	);
 </script>
 
 {#if view}

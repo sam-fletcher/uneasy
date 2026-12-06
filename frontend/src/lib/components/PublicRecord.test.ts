@@ -68,7 +68,7 @@ const row = (n: number, plans: Plan[] = [], entries: SceneEntry[] = []): RecordR
 
 function draw(
 	rows: RecordRow[],
-	over: { currentRow?: number; phase?: GamePhase; shakeUpCategory?: string | null } = {}
+	over: { currentRow?: number; phase?: GamePhase; shakeUpCategory?: string | null } = {},
 ) {
 	const { body } = render(PublicRecord, {
 		props: {
@@ -140,7 +140,7 @@ describe('what can be tapped', () => {
 		expect(html).toContain('aria-label="Scene by otto: A quiet word in the stables. Open in Chat"');
 	});
 
-	it('draws the preparer\'s shape on a plan line and the author\'s on a scene line', () => {
+	it("draws the preparer's shape on a plan line and the author's on a scene line", () => {
 		const html = draw(rows);
 		const [planLine, sceneLine] = buttons(html);
 		expect(planLine).toContain('data-shape="diamond"'); // Ash, seat 1
@@ -188,9 +188,7 @@ describe('the status word on a plan line', () => {
 	// The server stores "make" when a war or a liaison ends. The record must not
 	// show it: the book gives neither a Make or a Mar.
 	it('never shows Make on a Make War line, though the server stored "make"', () => {
-		const html = draw([
-			row(4, [plan({ plan_type: 'make_war', row_number: 4, status: 'resolved', result: 'make' })]),
-		]);
+		const html = draw([row(4, [plan({ plan_type: 'make_war', row_number: 4, status: 'resolved', result: 'make' })])]);
 		expect(html).toContain('Make War');
 		expect(statusWords(html)).toEqual([]);
 		expect(html).not.toMatch(/status-word[^>]*>\s*Make\b/);
@@ -236,7 +234,7 @@ describe('the current row', () => {
 
 		it('draws the bar as an inset deep gold shadow', () => {
 			const bars = decls.filter(
-				(d) => d.prop === 'box-shadow' && d.selector.includes(".record-row[data-state='current']")
+				(d) => d.prop === 'box-shadow' && d.selector.includes(".record-row[data-state='current']"),
 			);
 			expect(bars.map((d) => d.value)).toEqual(['inset 2px 0 0 var(--color-accent)']);
 		});
@@ -247,7 +245,9 @@ describe('the current row', () => {
 		});
 
 		it('gives no row a background', () => {
-			const fills = decls.filter((d) => /^background(-color)?$/.test(d.prop) && /record-row|row-num|lines/.test(d.selector));
+			const fills = decls.filter(
+				(d) => /^background(-color)?$/.test(d.prop) && /record-row|row-num|lines/.test(d.selector),
+			);
 			expect(fills).toEqual([]);
 		});
 	});

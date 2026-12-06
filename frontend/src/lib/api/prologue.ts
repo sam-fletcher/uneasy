@@ -1,13 +1,16 @@
 import { apiFetch } from './client';
 import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
 import type {
-	PrologueSheet, PrologueClaim, PlayerCardRow, PrologueSheetType, AssetType,
-	PrologueRankingStep, Asset,
+	PrologueSheet,
+	PrologueClaim,
+	PlayerCardRow,
+	PrologueSheetType,
+	AssetType,
+	PrologueRankingStep,
+	Asset,
 } from './types';
 
-export function getPrologueSheets(
-	gameID: string | number
-): Promise<{
+export function getPrologueSheets(gameID: string | number): Promise<{
 	sheets: PrologueSheet[];
 	claims: PrologueClaim[];
 	current_player_id: number | null;
@@ -16,9 +19,7 @@ export function getPrologueSheets(
 	return apiFetch(`/tables/${gameID}/prologue/sheets`);
 }
 
-export function getPrologueCards(
-	gameID: string | number
-): Promise<{ cards: PlayerCardRow[] }> {
+export function getPrologueCards(gameID: string | number): Promise<{ cards: PlayerCardRow[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/cards`);
 }
 
@@ -38,11 +39,11 @@ export function choosePrologue(
 		marginalia_text?: string;
 		law_or_rumor_text?: string;
 		card_assets: PrologueCardAssetText[];
-	}
+	},
 ): Promise<PrologueClaimOutcome> {
 	return apiFetch(`/tables/${gameID}/prologue/choose`, {
 		method: 'POST',
-		body: JSON.stringify(body)
+		body: JSON.stringify(body),
 	});
 }
 
@@ -63,18 +64,16 @@ export function getAssetSuggestions(
 	assetType: AssetType,
 	kind: 'name' | 'marginalia',
 ): Promise<{ suggestions: string[]; asset_type: string }> {
-	return apiFetch(
-		`/tables/${gameID}/asset-suggestions?asset_type=${encodeURIComponent(assetType)}&kind=${kind}`,
-	);
+	return apiFetch(`/tables/${gameID}/asset-suggestions?asset_type=${encodeURIComponent(assetType)}&kind=${kind}`);
 }
 
 export function placePrologueSetAsides(
 	gameID: string | number,
-	ordering: number[]
+	ordering: number[],
 ): Promise<{ track: string; next_step: PrologueRankingStep | '' }> {
 	return apiFetch(`/tables/${gameID}/prologue/place-set-asides`, {
 		method: 'POST',
-		body: JSON.stringify({ ordering })
+		body: JSON.stringify({ ordering }),
 	});
 }
 
@@ -92,7 +91,7 @@ export function createExtraPeer(
 ): Promise<{ asset: Asset }> {
 	return apiFetch(`/tables/${gameID}/prologue/extra-peer`, {
 		method: 'POST',
-		body: JSON.stringify({ title_name: titleName, peer_text: peerText, title_text: titleText })
+		body: JSON.stringify({ title_name: titleName, peer_text: peerText, title_text: titleText }),
 	});
 }
 
@@ -132,40 +131,35 @@ export interface PrologueRankingState {
 	closing_ready: ClosingReady[];
 }
 
-export function getPrologueRankingState(
-	gameID: string | number
-): Promise<PrologueRankingState> {
+export function getPrologueRankingState(gameID: string | number): Promise<PrologueRankingState> {
 	return apiFetch(`/tables/${gameID}/prologue/ranking-state`);
 }
 
 export function commitTrackHearts(
 	gameID: string | number,
 	track: PrologueTrack,
-	cardIDs: number[]
+	cardIDs: number[],
 ): Promise<{ track: PrologueTrack; card_ids: number[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/committed-hearts`, {
 		method: 'POST',
-		body: JSON.stringify({ track, card_ids: cardIDs })
+		body: JSON.stringify({ track, card_ids: cardIDs }),
 	});
 }
 
 export function setPrologueDone(
 	gameID: string | number,
 	track: PrologueTrack,
-	done: boolean
+	done: boolean,
 ): Promise<{ track: PrologueTrack; done: boolean }> {
 	return apiFetch(`/tables/${gameID}/prologue/done`, {
 		method: 'POST',
-		body: JSON.stringify({ track, done })
+		body: JSON.stringify({ track, done }),
 	});
 }
 
-export function setClosingReady(
-	gameID: string | number,
-	ready: boolean
-): Promise<{ ready: boolean }> {
+export function setClosingReady(gameID: string | number, ready: boolean): Promise<{ ready: boolean }> {
 	return apiFetch(`/tables/${gameID}/prologue/closing-ready`, {
 		method: 'POST',
-		body: JSON.stringify({ ready })
+		body: JSON.stringify({ ready }),
 	});
 }

@@ -96,7 +96,8 @@
 	<div class="done-steps">
 		<FinishedStep>
 			{#snippet mark()}<LogMark family="plan" />{/snippet}
-			<PlayerName {players} id={plan.preparer_id} /> prepared {PLAN_SHORT[plan.plan_type] ?? plan.plan_type}{#if against}{#if aimMoved},{' '}now{/if}{' '}{@render against()}{/if}
+			<PlayerName {players} id={plan.preparer_id} /> prepared {PLAN_SHORT[plan.plan_type] ??
+				plan.plan_type}{#if against}{#if aimMoved},{' '}now{/if}{' '}{@render against()}{/if}
 		</FinishedStep>
 
 		{#if notes}

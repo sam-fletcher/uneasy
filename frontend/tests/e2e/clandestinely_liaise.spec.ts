@@ -3,9 +3,31 @@ import { cleanupGameAfterEach, expectWaitingOn, stepHeading } from './helpers';
 import { E2E } from './baseUrl';
 import * as H from './helpers/make_demands';
 import {
-	NOTES, SECRET_MARKER, ALICE_SECRET, BOB_SECRET, ALICE_UNDERSIDE, BOB_UNDERSIDE, keepSecretInPanel, closeContextsAfterEach, seedLiaise, prepareLiaison, fetchPlan, fetchPlans, liaiseData,
-	fetchAssets, asset, readableSecrets, openAll, pickCard, section, post, expectLogged, logBodies, currentRow,
-	type LGame, type Who,
+	NOTES,
+	SECRET_MARKER,
+	ALICE_SECRET,
+	BOB_SECRET,
+	ALICE_UNDERSIDE,
+	BOB_UNDERSIDE,
+	keepSecretInPanel,
+	closeContextsAfterEach,
+	seedLiaise,
+	prepareLiaison,
+	fetchPlan,
+	fetchPlans,
+	liaiseData,
+	fetchAssets,
+	asset,
+	readableSecrets,
+	openAll,
+	pickCard,
+	section,
+	post,
+	expectLogged,
+	logBodies,
+	currentRow,
+	type LGame,
+	type Who,
 } from './helpers/clandestinely_liaise';
 import { playTurnScene } from './helpers/turn_scene';
 
@@ -33,7 +55,7 @@ async function fetchLiaisePlan(ctx: BrowserContext, gameID: number): Promise<Pla
 	const res = await ctx.request.get(`/api/tables/${gameID}/plans`);
 	expect(res.ok(), `GET plans failed: ${await res.text()}`).toBeTruthy();
 	const { plans } = (await res.json()) as { plans: PlanRow[] };
-	const cl = plans.find(p => p.plan_type === 'clandestinely_liaise');
+	const cl = plans.find((p) => p.plan_type === 'clandestinely_liaise');
 	expect(cl, 'liaise plan not found').toBeTruthy();
 	return cl!;
 }
@@ -48,7 +70,6 @@ async function advanceToRow(gameID: number, targetRow: number, ctx: BrowserConte
 	});
 	expect(res.ok(), `advance-row failed: ${await res.text()}`).toBeTruthy();
 }
-
 
 const track = cleanupGameAfterEach();
 
@@ -124,10 +145,7 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 	// ── Open both players' tables; the resolving liaise panel auto-renders ───
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([
-		alice.goto(`/table/${game_id}`),
-		bob.goto(`/table/${game_id}`),
-	]);
+	await Promise.all([alice.goto(`/table/${game_id}`), bob.goto(`/table/${game_id}`)]);
 
 	// Both land in the Secrets We Keep phase.
 	await expect(section(alice, 'Secrets we keep')).toBeVisible({ timeout: 10_000 });
@@ -161,29 +179,41 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 
 closeContextsAfterEach();
 
-test('prep: bad meeting peers are refused, then the delay reveal is shared with the bystander and sets the row', async ({ browser }) => {
+test('prep: bad meeting peers are refused, then the delay reveal is shared with the bystander and sets the row', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'none');
 	track(g.gameID);
 	const assets = await fetchAssets(g);
-	const aliceArtifact = assets.find(a => a.name === "alice's artifact")!.id;
-	const carolPeer = assets.find(a => a.name === "carol's main character")!.id;
+	const aliceArtifact = assets.find((a) => a.name === "alice's artifact")!.id;
+	const carolPeer = assets.find((a) => a.name === "carol's main character")!.id;
 	await playTurnScene(g.ctx.alice.request, g.gameID);
-	const prep = (data: Record<string, unknown>) => g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
-		data: {
-			plan_type: 'clandestinely_liaise', target_player_id: g.ids.bob,
-			preparer_peer_id: g.peers.alice, partner_peer_id: g.peers.bob, preparation_notes: NOTES, ...data,
-		},
-	});
+	const prep = (data: Record<string, unknown>) =>
+		g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+			data: {
+				plan_type: 'clandestinely_liaise',
+				target_player_id: g.ids.bob,
+				preparer_peer_id: g.peers.alice,
+				partner_peer_id: g.peers.bob,
+				preparation_notes: NOTES,
+				...data,
+			},
+		});
 
 	const REFUSED = 400;
 	expect((await prep({ target_player_id: g.ids.alice })).status(), 'liaising with yourself').toBe(REFUSED);
 	expect((await prep({ target_player_id: null })).status(), 'no partner').toBe(REFUSED);
 	expect((await prep({ preparer_peer_id: null })).status(), 'no own meeting peer').toBe(REFUSED);
 	expect((await prep({ partner_peer_id: null })).status(), 'no partner meeting peer').toBe(REFUSED);
-	expect((await prep({ partner_peer_id: g.peers.alice })).status(), "partner's peer must be the partner's").toBe(REFUSED);
+	expect((await prep({ partner_peer_id: g.peers.alice })).status(), "partner's peer must be the partner's").toBe(
+		REFUSED,
+	);
 	expect((await prep({ partner_peer_id: carolPeer })).status(), "a third player's peer").toBe(REFUSED);
 	expect((await prep({ preparer_peer_id: aliceArtifact })).status(), 'a non-peer asset').toBe(REFUSED);
-	expect((await fetchPlans(g)).filter(p => p.plan_type === 'clandestinely_liaise'), 'no refused attempt left a plan behind').toHaveLength(0);
+	expect(
+		(await fetchPlans(g)).filter((p) => p.plan_type === 'clandestinely_liaise'),
+		'no refused attempt left a plan behind',
+	).toHaveLength(0);
 
 	const startRow = await currentRow(g);
 	g.planID = await prepareLiaison(g);
@@ -219,7 +249,10 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	await expect(locked.getByRole('button', { name: 'Your pick 2' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(locked.getByRole('button', { name: 'Your pick 2' })).toBeDisabled();
 	await expect(locked.locator('[aria-pressed="true"]')).toHaveCount(1);
-	await expect(pages.alice.getByRole('button', { name: 'Pick 2', exact: true })).toHaveAttribute('aria-disabled', 'true');
+	await expect(pages.alice.getByRole('button', { name: 'Pick 2', exact: true })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+	);
 	await expect(pages.alice.locator('[aria-pressed="true"]')).toHaveCount(1); // only the locked one
 	// Nobody else is shown alice's face.
 	await expect(pages.carol.getByRole('group', { name: 'Your locked ballot' })).toHaveCount(0);
@@ -245,20 +278,23 @@ async function logText(g: LGame, who: Who) {
 	return (await logBodies(g, who)).join('\n');
 }
 
-test('secret meeting: the secret text never reaches a bystander, even written after their page opened', async ({ browser }) => {
+test('secret meeting: the secret text never reaches a bystander, even written after their page opened', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'keep');
 	track(g.gameID);
 	// Everything carol's open page receives over the WebSocket, so a leak by broadcast
 	// is caught as well as one in a response.
 	const carolFrames: string[] = [];
 	const pages = await openAll(g, (who, page) => {
-		if (who === 'carol') page.on('websocket', ws => ws.on('framereceived', f => carolFrames.push(String(f.payload))));
+		if (who === 'carol')
+			page.on('websocket', (ws) => ws.on('framereceived', (f) => carolFrames.push(String(f.payload))));
 	});
 	const { alice, bob, carol } = pages;
 	const assets = await fetchAssets(g, 'carol');
 	const aliceConfidant = g.peers.alice;
 	const bobConfidant = g.peers.bob;
-	expect(assets.find(a => a.id === aliceConfidant)!.secret_count).toBe(0);
+	expect(assets.find((a) => a.id === aliceConfidant)!.secret_count).toBe(0);
 
 	// Positive first: the bystander's table is live, and the heading says what the pair is on.
 	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Secrets we keep$/, { timeout: 10_000 });
@@ -280,8 +316,9 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 		.toBe(1);
 	// ...and the live socket carried the submission to carol's page (so the leak checks below can bite).
 	await expect
-		.poll(() => carolFrames.slice(framesBefore).some(f => f.includes('liaise.keep_secret_submitted')),
-			{ message: 'carol received the keep-secret event live' })
+		.poll(() => carolFrames.slice(framesBefore).some((f) => f.includes('liaise.keep_secret_submitted')), {
+			message: 'carol received the keep-secret event live',
+		})
 		.toBe(true);
 	// The wait moved to the one pick still owed, on the actor's page and the bystander's.
 	await expectWaitingOn(carol, ['bob'], 'carol');
@@ -316,11 +353,12 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 			};
 			walk(await res.json());
 			expect(found.length, 'the liaison is on the record').toBeGreaterThan(0);
-			const rd = typeof found[0].resolution_data === 'string' ? JSON.parse(found[0].resolution_data) : found[0].resolution_data;
+			const rd =
+				typeof found[0].resolution_data === 'string' ? JSON.parse(found[0].resolution_data) : found[0].resolution_data;
 			liaise = rd.liaise;
 		}
-		return (liaise.kept_secrets as { player_id: number; asset_id: number }[])
-			.find(k => k.player_id === g.ids.alice)?.asset_id;
+		return (liaise.kept_secrets as { player_id: number; asset_id: number }[]).find((k) => k.player_id === g.ids.alice)
+			?.asset_id;
 	};
 	for (const site of ['list', 'one', 'record'] as const) {
 		expect(await pickAt(site, 'alice'), `${site}: the picker sees her own pick`).toBe(aliceConfidant);
@@ -348,7 +386,10 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 
 	// Alice may now read bob's secret; bob still cannot read hers, and carol reads nothing.
 	await expect.poll(async () => (await readableSecrets(g, 'alice', bobConfidant)).length).toBe(1);
-	expect((await readableSecrets(g, 'alice', bobConfidant))[0], 'what bob wrote, behind the line naming who he met').toBe(BOB_UNDERSIDE);
+	expect(
+		(await readableSecrets(g, 'alice', bobConfidant))[0],
+		'what bob wrote, behind the line naming who he met',
+	).toBe(BOB_UNDERSIDE);
 	expect(await readableSecrets(g, 'bob', aliceConfidant), 'bob did not choose to look').toEqual([]);
 	expect(await readableSecrets(g, 'carol', aliceConfidant)).toEqual([]);
 	expect(await readableSecrets(g, 'carol', bobConfidant)).toEqual([]);
@@ -363,11 +404,13 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 	await expect(carol.locator('body')).not.toContainText(SECRET_MARKER);
 });
 
-test('outcomes: break and gift land, both parting 0 resolves a make, and the bystander only watches', async ({ browser }) => {
+test('outcomes: break and gift land, both parting 0 resolves a make, and the bystander only watches', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'share');
 	track(g.gameID);
 	const { alice, bob, carol } = await openAll(g);
-	const artifact = (await fetchAssets(g)).find(a => a.name === "alice's artifact")!;
+	const artifact = (await fetchAssets(g)).find((a) => a.name === "alice's artifact")!;
 	expect(artifact.owner_id).toBe(g.ids.alice);
 
 	// The bystander watches: the heading says what the pair is on.
@@ -414,23 +457,31 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	const plan = await fetchPlan(g, 'carol');
 	expect(plan.result).toBe('make');
 	expect((await liaiseData(g, 'carol')).phase).toBe('done');
-	expect((await fetchPlans(g)).filter(p => p.plan_type === 'clandestinely_liaise'), 'no follow-up scheduled').toHaveLength(1);
+	expect(
+		(await fetchPlans(g)).filter((p) => p.plan_type === 'clandestinely_liaise'),
+		'no follow-up scheduled',
+	).toHaveLength(1);
 
 	// The log tells it in order: parting, then the shared resolution line.
 	await expectLogged(g, 'The clandestine meeting came to an end.', 'carol');
 	const log = await logBodies(g, 'carol');
-	const parted = log.findIndex(b => b.includes('The pair parted ways with no future meeting planned.'));
-	const ended = log.findIndex(b => b.includes('The clandestine meeting came to an end.'));
+	const parted = log.findIndex((b) => b.includes('The pair parted ways with no future meeting planned.'));
+	const ended = log.findIndex((b) => b.includes('The clandestine meeting came to an end.'));
 	expect(parted, 'the parting line is logged').toBeGreaterThanOrEqual(0);
 	expect(ended, 'the resolution line follows it').toBeGreaterThan(parted);
-	expect(log.some(b => b.includes('Clandestinely Liaise succeeded')), 'the custom line replaces the tautology').toBe(false);
+	expect(
+		log.some((b) => b.includes('Clandestinely Liaise succeeded')),
+		'the custom line replaces the tautology',
+	).toBe(false);
 
 	// Nobody is left owing the liaison anything; the heading no longer names its last phase.
 	await expect(stepHeading(carol)).not.toContainText('The parting');
 	await expect(stepHeading(alice)).not.toContainText('The parting');
 });
 
-test('outcomes: update rewrites the meeting peer, and a parting delay schedules the next meeting', async ({ browser }) => {
+test('outcomes: update rewrites the meeting peer, and a parting delay schedules the next meeting', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'share');
 	track(g.gameID);
 	const { alice, carol } = await openAll(g);
@@ -442,13 +493,20 @@ test('outcomes: update rewrites the meeting peer, and a parting delay schedules 
 	await expect(aliceShare.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
 	await aliceShare.getByPlaceholder('The rewritten marginalia…').fill('owes the crown a favour');
 	await submitShare(aliceShare);
-	await post(g, 'bob', `/api/plans/${g.planID}/share-choice`, {
-		choice: 'look_at_secret', target_asset_id: g.peers.alice,
-	}, 200);
+	await post(
+		g,
+		'bob',
+		`/api/plans/${g.planID}/share-choice`,
+		{
+			choice: 'look_at_secret',
+			target_asset_id: g.peers.alice,
+		},
+		200,
+	);
 
 	await expect(section(alice, 'When will I see you again?')).toBeVisible({ timeout: 10_000 });
 	const bobPeer = await asset(g, g.peers.bob, 'carol');
-	expect(bobPeer.marginalia.map(m => m.text)).toEqual(['owes the crown a favour']);
+	expect(bobPeer.marginalia.map((m) => m.text)).toEqual(['owes the crown a favour']);
 	expect(bobPeer.is_destroyed).toBe(false);
 	await expectLogged(g, "rewrote a marginalia on their partner's peer", 'carol');
 
@@ -460,10 +518,10 @@ test('outcomes: update rewrites the meeting peer, and a parting delay schedules 
 	await expect.poll(async () => (await fetchPlan(g, 'carol')).status, { timeout: 10_000 }).toBe('resolved');
 	expect((await fetchPlan(g, 'carol')).result).toBe('make');
 
-	const liaisons = (await fetchPlans(g, 'carol')).filter(p => p.plan_type === 'clandestinely_liaise');
-	expect(planBefore.filter(p => p.plan_type === 'clandestinely_liaise')).toHaveLength(1);
+	const liaisons = (await fetchPlans(g, 'carol')).filter((p) => p.plan_type === 'clandestinely_liaise');
+	expect(planBefore.filter((p) => p.plan_type === 'clandestinely_liaise')).toHaveLength(1);
 	expect(liaisons, 'a second meeting is on the record').toHaveLength(2);
-	const next = liaisons.find(p => p.id !== g.planID)!;
+	const next = liaisons.find((p) => p.id !== g.planID)!;
 	expect(next.status).toBe('pending');
 	expect(next.row_number).toBe(row + 2);
 	await expectLogged(g, 'The pair arranged to meet again.', 'carol');
@@ -475,7 +533,7 @@ test('guards: only the pair act, in order, once, and only on each other', async 
 	track(g.gameID);
 	const url = (route: string) => `/api/plans/${g.planID}/${route}`;
 	const assets = await fetchAssets(g);
-	const idOf = (name: string) => assets.find(a => a.name === name)!.id;
+	const idOf = (name: string) => assets.find((a) => a.name === name)!.id;
 
 	// Together at Last: later steps are not open yet; only the preparer advances.
 	await post(g, 'alice', url('keep-secret'), { asset_id: g.peers.alice }, 409);
@@ -507,10 +565,18 @@ test('guards: only the pair act, in order, once, and only on each other', async 
 	await share('alice', { choice: 'leverage_partner', target_asset_id: idOf("carol's artifact") }, 403);
 	await share('alice', { choice: 'take_gift', target_asset_id: g.peers.bob }, 400); // a gift is not a peer
 	await share('alice', { choice: 'break_peer', target_asset_id: idOf("bob's artifact") }, 400); // not a peer
-	await share('alice', { choice: 'break_peer', target_asset_id: idOf("bob's main character"), target_marginalia_id: 1 }, 400); // not the meeting peer
+	await share(
+		'alice',
+		{ choice: 'break_peer', target_asset_id: idOf("bob's main character"), target_marginalia_id: 1 },
+		400,
+	); // not the meeting peer
 	await share('alice', { choice: 'break_peer', target_asset_id: g.peers.bob }, 400); // needs a marginalia
 	const bobConfidantMarg = (await asset(g, g.peers.bob)).marginalia[0].id;
-	await share('alice', { choice: 'update_peer', target_asset_id: g.peers.bob, target_marginalia_id: bobConfidantMarg }, 400); // needs text
+	await share(
+		'alice',
+		{ choice: 'update_peer', target_asset_id: g.peers.bob, target_marginalia_id: bobConfidantMarg },
+		400,
+	); // needs text
 	await share('alice', { choice: 'leverage_partner', target_asset_id: idOf("bob's holding") }, 200);
 
 	// The pair's second pick completes the phase; the picks are final from then on, and
@@ -554,7 +620,10 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 
 	await expect.poll(async () => (await fetchPlan(g, 'carol')).status, { timeout: 10_000 }).toBe('resolved');
 	expect((await fetchPlan(g, 'carol')).result).toBe('make');
-	expect((await fetchPlans(g)).filter(p => p.plan_type === 'clandestinely_liaise'), 'no follow-up').toHaveLength(1);
+	expect(
+		(await fetchPlans(g)).filter((p) => p.plan_type === 'clandestinely_liaise'),
+		'no follow-up',
+	).toHaveLength(1);
 	await expectLogged(g, 'The pair parted ways with no future meeting planned.', 'carol');
 	expect(await logText(g, 'carol')).not.toContain('The pair arranged to meet again.');
 	await expectLogged(g, 'The clandestine meeting came to an end.', 'carol');
@@ -571,7 +640,10 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 test('perform_steps: the demand winner acts for the preparer, who is locked out of every step', async ({ browser }) => {
 	// Alice outranks bob on the power track, as in the Make Demands specs. A liaison's own
 	// difficulty is 0, so the demand's is clamped up to 1.
-	const g = await seedLiaise(browser, 'none', undefined, { current_row: 1, rankings: { power: [1, 0, 2], knowledge: [0, 1, 2] } });
+	const g = await seedLiaise(browser, 'none', undefined, {
+		current_row: 1,
+		rankings: { power: [1, 0, 2], knowledge: [0, 1, 2] },
+	});
 	track(g.gameID);
 	// The partner is carol this time, so she needs a meeting peer (bob's is unused).
 	const res = await g.ctx.carol.request.post(`/api/dev/tables/${g.gameID}/assets`, {
@@ -596,7 +668,10 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	await H.prepareDemand(f);
 	await H.reachRow(f).catch(() => {});
 	await H.rollDemand(f, 'make');
-	await H.draftWants(f, { bob: ['perform_steps', 'control_leverage'], alice: ['keep_assets', 'keep_or_change_target'] });
+	await H.draftWants(f, {
+		bob: ['perform_steps', 'control_leverage'],
+		alice: ['keep_assets', 'keep_or_change_target'],
+	});
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	await expect.poll(async () => (await fetchPlan(g)).status, { message: 'the liaison is resolving' }).toBe('resolving');
@@ -625,8 +700,9 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	// Bob nominates one of alice's assets, recorded under alice's seat.
 	await keepSecretInPanel(bob, 'Alice Confidant', ALICE_SECRET);
 	await expect(section(alice, 'Things we share')).toBeVisible({ timeout: 10_000 });
-	expect((await liaiseData(g, 'alice')).kept_secrets.map((k: { player_id: number }) => k.player_id).sort())
-		.toEqual([g.ids.alice, g.ids.carol].sort());
+	expect((await liaiseData(g, 'alice')).kept_secrets.map((k: { player_id: number }) => k.player_id).sort()).toEqual(
+		[g.ids.alice, g.ids.carol].sort(),
+	);
 	expect((await asset(g, g.peers.alice, 'carol')).secret_count, "the secret sits on alice's asset").toBe(1);
 
 	// Things We Share: the winner picks for alice's seat, aimed at alice's partner; alice cannot.

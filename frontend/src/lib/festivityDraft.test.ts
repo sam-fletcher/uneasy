@@ -44,7 +44,7 @@ describe('hostMakeDraft', () => {
 		expect(hostMakeDraft.assetID).toBeNull();
 	});
 
-	it('keeps a duel\'s terms until it is sent, and clear resets them', () => {
+	it("keeps a duel's terms until it is sent, and clear resets them", () => {
 		hostMakeDraft.begin(7);
 		hostMakeDraft.picked = 'challenge_duel';
 		hostMakeDraft.duelTargetID = 3;
@@ -74,7 +74,7 @@ describe('hostMarDraft', () => {
 		expect(hostMarDraft.rumor).toBe('It is said the host watered the wine.');
 	});
 
-	it('starts clean for the next guest\'s insistence, and for a different plan', () => {
+	it("starts clean for the next guest's insistence, and for a different plan", () => {
 		hostMarDraft.begin(7, 21);
 		hostMarDraft.picked = 'break_self';
 		hostMarDraft.marginaliaID = 5;

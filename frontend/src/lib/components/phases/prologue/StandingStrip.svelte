@@ -129,15 +129,7 @@
 		<!-- The board's own header row names the three tracks in words, so the
 		     strip above can stay codes. -->
 		<div id="standing-board" class="disclosure-body standing-board">
-			<TrackBoard
-				{players}
-				{cards}
-				{rankings}
-				{committed}
-				{doneFlags}
-				activeTrack={null}
-				{currentPlayerID}
-			/>
+			<TrackBoard {players} {cards} {rankings} {committed} {doneFlags} activeTrack={null} {currentPlayerID} />
 		</div>
 	{/if}
 </section>

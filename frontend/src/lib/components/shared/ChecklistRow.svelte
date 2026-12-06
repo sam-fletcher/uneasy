@@ -115,7 +115,16 @@
 			{:else if glyph === 'help'}
 				<HelpGlyph size={16} />
 			{:else if glyph === 'tick'}
-				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg
+					viewBox="0 0 24 24"
+					width="16"
+					height="16"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
 					<path d="M5 12.5l4.5 4.5L19 7.5" />
 				</svg>
 			{:else}
@@ -132,8 +141,10 @@
 	{#if stateChip}
 		<span
 			class="row-state status-word {STATE_CLASS[stateChip.tone ?? 'neutral']}"
-			data-tone={stateChip.tone ?? 'neutral'}>{stateChip.text}</span
+			data-tone={stateChip.tone ?? 'neutral'}
 		>
+			{stateChip.text}
+		</span>
 	{/if}
 {/snippet}
 
@@ -192,9 +203,15 @@
 	.checklist-row[data-tone='blocker'] .row-title {
 		color: var(--color-text-gold);
 	}
-	.checklist-row[data-tone='done'] .row-glyph { color: var(--color-success); } /* copy-keeps: glyph */
-	.checklist-row[data-tone='warn'] .row-title { color: var(--color-warning); } /* copy-keeps: status */
-	.checklist-row[data-tone='risk'] .row-title { color: var(--color-danger); } /* copy-keeps: status */
+	.checklist-row[data-tone='done'] .row-glyph {
+		color: var(--color-success);
+	} /* copy-keeps: glyph */
+	.checklist-row[data-tone='warn'] .row-title {
+		color: var(--color-warning);
+	} /* copy-keeps: status */
+	.checklist-row[data-tone='risk'] .row-title {
+		color: var(--color-danger);
+	} /* copy-keeps: status */
 
 	/* ── Pieces ───────────────────────────────────────────────────────────── */
 	.row-glyph {
@@ -207,7 +224,9 @@
 		flex: none;
 	}
 	/* The circled "?" in deep gold — the explainer's mark (HelpDisclosure). */
-	.row-glyph.help { color: var(--color-accent); } /* copy-keeps: glyph */
+	.row-glyph.help {
+		color: var(--color-accent);
+	} /* copy-keeps: glyph */
 	.row-text {
 		flex: 1;
 		min-width: 0;
@@ -225,7 +244,9 @@
 		font-size: var(--text-small);
 		line-height: 1.35;
 	}
-	.row-state { flex: none; }
+	.row-state {
+		flex: none;
+	}
 
 	.row-body {
 		display: flex;
@@ -239,5 +260,7 @@
 	   HelpContent inside one) owns its own internal rhythm, and reaching into
 	   it flattened HelpContent's `margin: 0 0 0.6rem` — the primer's
 	   paragraphs all ran together. */
-	.row-body > :global(p) { margin: 0; }
+	.row-body > :global(p) {
+		margin: 0;
+	}
 </style>

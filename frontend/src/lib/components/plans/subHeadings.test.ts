@@ -30,7 +30,8 @@ const markupOf = (path: string) =>
 
 describe('a sub-heading is a small deep-gold label', () => {
 	const css = declarations(readFileSync(join(HERE, 'planPanel.css'), 'utf8'));
-	const of = (selector: string) => Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
+	const of = (selector: string) =>
+		Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
 
 	it('is 12px, uppercase, letter-spaced and deep gold', () => {
 		expect(of('.choices-header')).toMatchObject({
@@ -41,7 +42,7 @@ describe('a sub-heading is a small deep-gold label', () => {
 		});
 	});
 
-	it('leaves a field\'s prompt a 14px secondary label, not a heading', () => {
+	it("leaves a field's prompt a 14px secondary label, not a heading", () => {
 		expect(of('.picker-label')).toMatchObject({
 			'font-size': 'var(--text-small)',
 			color: 'var(--color-text-secondary)',
@@ -51,7 +52,9 @@ describe('a sub-heading is a small deep-gold label', () => {
 	it('draws no hairline between the sub-steps of an open step', () => {
 		// The step's groups are told apart by space (the group gap) and these labels.
 		expect(of('.step-groups')).toMatchObject({ gap: 'var(--space-5)' });
-		for (const d of css.filter((d) => /^\.(step-groups|choices-section|plan-form|complete-section)\b/.test(d.selector))) {
+		for (const d of css.filter((d) =>
+			/^\.(step-groups|choices-section|plan-form|complete-section)\b/.test(d.selector),
+		)) {
 			expect(d.prop, `${d.selector} must not draw a rule`).not.toMatch(/^border-(top|bottom)/);
 		}
 	});
@@ -62,8 +65,14 @@ describe('no plan panel writes a sub-heading the old way', () => {
 	// <p class="choices-header">…</p>: the text between, tags dropped and each {expression}
 	// reduced to {} (a ternary's ? is not a question mark).
 	const headings = (file: string) =>
-		[...markupOf(file).matchAll(/<(p|span)\b[^>]*class="[^"]*\bchoices-header\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)]
-			.map((m) => m[2].replace(/<[^>]+>/g, '').replace(/\{[^}]*\}/g, '{}').replace(/\s+/g, ' ').trim());
+		[...markupOf(file).matchAll(/<(p|span)\b[^>]*class="[^"]*\bchoices-header\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)].map(
+			(m) =>
+				m[2]
+					.replace(/<[^>]+>/g, '')
+					.replace(/\{[^}]*\}/g, '{}')
+					.replace(/\s+/g, ' ')
+					.trim(),
+		);
 
 	it('finds the sub-headings (the guard is not vacuous)', () => {
 		const all = files.flatMap(headings);
@@ -77,19 +86,25 @@ describe('no plan panel writes a sub-heading the old way', () => {
 		['a count in parentheses', /\([^)]*(?:\{\}|\d)[^)]*\)/],
 		['a separator dot or dash', /·| — /],
 	])('has no heading with %s', (_what, bad) => {
-		const offenders = files.flatMap((f) => headings(f).filter((h) => bad.test(h)).map((h) => `${relative(HERE, f)}: ${h}`));
+		const offenders = files.flatMap((f) =>
+			headings(f)
+				.filter((h) => bad.test(h))
+				.map((h) => `${relative(HERE, f)}: ${h}`),
+		);
 		expect(offenders).toEqual([]);
 	});
 });
 
-describe('a field\'s label carries no trailing colon', () => {
+describe("a field's label carries no trailing colon", () => {
 	// The label over a field names what it takes; punctuation is for sentences. This reads
 	// <FormField label="…"> and the first line of a <label class="form-label">.
 	const files = svelteFiles(HERE);
 	const labels = (file: string) => {
 		const src = markupOf(file);
 		const fromField = [...src.matchAll(/<FormField label="([^"]*)"/g)].map((m) => m[1]);
-		const fromLabel = [...src.matchAll(/<label class="form-label[^"]*"[^>]*>\s*(?:<span class="form-label-text">)?([^<{]*)/g)].map((m) => m[1].trim());
+		const fromLabel = [
+			...src.matchAll(/<label class="form-label[^"]*"[^>]*>\s*(?:<span class="form-label-text">)?([^<{]*)/g),
+		].map((m) => m[1].trim());
 		return [...fromField, ...fromLabel].filter(Boolean);
 	};
 
@@ -97,8 +112,15 @@ describe('a field\'s label carries no trailing colon', () => {
 		expect(files.flatMap(labels).length).toBeGreaterThan(40);
 	});
 
-	it.each([['a colon', /:$/], ['a question mark', /\?$/]])('has none ending with %s', (_what, bad) => {
-		const offenders = files.flatMap((f) => labels(f).filter((l) => bad.test(l)).map((l) => `${relative(HERE, f)}: ${l}`));
+	it.each([
+		['a colon', /:$/],
+		['a question mark', /\?$/],
+	])('has none ending with %s', (_what, bad) => {
+		const offenders = files.flatMap((f) =>
+			labels(f)
+				.filter((l) => bad.test(l))
+				.map((l) => `${relative(HERE, f)}: ${l}`),
+		);
 		expect(offenders).toEqual([]);
 	});
 });
@@ -107,13 +129,22 @@ const players = [
 	{ id: 1, display_name: 'alice', token_color: null, seat_order: 1 },
 	{ id: 2, display_name: 'bob', token_color: null, seat_order: 2 },
 ] as Player[];
-const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const text = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 describe('SetPiece', () => {
 	const piece = (props: Record<string, unknown> = {}) =>
 		render(SetPiece, {
 			props: {
-				players, a: { playerID: 1, peer: 'Lady Vey' }, b: { playerID: 2, peer: 'Ser Ott' }, connector: 'meets', ...props,
+				players,
+				a: { playerID: 1, peer: 'Lady Vey' },
+				b: { playerID: 2, peer: 'Ser Ott' },
+				connector: 'meets',
+				...props,
 			},
 		}).body;
 
@@ -136,8 +167,13 @@ describe('SetPiece', () => {
 	});
 
 	it('is centred, with the connector a small faint uppercase label', () => {
-		const css = declarations(stripComments(readFileSync(join(HERE, 'shared', 'SetPiece.svelte'), 'utf8').match(/<style>([\s\S]*)<\/style>/)![1]));
-		const of = (selector: string) => Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
+		const css = declarations(
+			stripComments(
+				readFileSync(join(HERE, 'shared', 'SetPiece.svelte'), 'utf8').match(/<style>([\s\S]*)<\/style>/)![1],
+			),
+		);
+		const of = (selector: string) =>
+			Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
 		expect(of('.set-piece')).toMatchObject({ 'align-items': 'center', 'text-align': 'center' });
 		expect(of('.set-piece-connector')).toMatchObject({
 			'font-size': 'var(--text-label)',
@@ -145,8 +181,16 @@ describe('SetPiece', () => {
 			color: 'var(--color-text-faint)',
 		});
 		const inline = declarations(readFileSync(join(HERE, '..', 'shared', 'inlineText.css'), 'utf8'));
-		expect(inline).toContainEqual({ selector: '.asset-name.set-piece-peer', prop: 'color', value: 'var(--color-text-gold)' });
-		expect(inline).toContainEqual({ selector: '.asset-name.set-piece-peer', prop: 'font-size', value: 'var(--text-heading)' });
+		expect(inline).toContainEqual({
+			selector: '.asset-name.set-piece-peer',
+			prop: 'color',
+			value: 'var(--color-text-gold)',
+		});
+		expect(inline).toContainEqual({
+			selector: '.asset-name.set-piece-peer',
+			prop: 'font-size',
+			value: 'var(--text-heading)',
+		});
 	});
 });
 
@@ -160,7 +204,7 @@ describe('QuotedText', () => {
 			},
 		}).body;
 
-	it('sets the label over the player\'s words, in their own quotation marks', () => {
+	it("sets the label over the player's words, in their own quotation marks", () => {
 		const html = quoted();
 		expect(html).toMatch(/<p class="choices-header">[\s\S]*alice proposes[\s\S]*<\/p>/);
 		expect(html).toContain('<span class="quote">“No private armies.”</span>');
@@ -169,7 +213,8 @@ describe('QuotedText', () => {
 	it('is 16px, at most 320px wide and centred; a note under it is optional', () => {
 		const src = readFileSync(join(HERE, 'shared', 'QuotedText.svelte'), 'utf8').match(/<style>([\s\S]*)<\/style>/)![1];
 		const css = declarations(stripComments(src));
-		const of = (selector: string) => Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
+		const of = (selector: string) =>
+			Object.fromEntries(css.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
 		expect(of('.quoted-text')).toMatchObject({ 'align-items': 'center', 'text-align': 'center' });
 		expect(of('.quoted-body')).toMatchObject({ 'max-width': '320px', 'font-size': 'var(--text-body)' });
 		expect(quoted()).not.toContain('quoted-note');

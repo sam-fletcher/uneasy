@@ -29,7 +29,11 @@ const players = [player(1, 'otto'), player(2, 'Wren'), player(3, 'Mira')];
 
 const clean = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
 /** The words with every tag gone, so "otto’s" reads as written. */
-const words = (html: string) => clean(html).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const words = (html: string) =>
+	clean(html)
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 /** A name drawn by <PlayerName>: its own span, in the player's colour, with no shape. */
 const nameSpan = (name: string) =>
 	new RegExp(`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>${name}</span>`);
@@ -38,13 +42,19 @@ const snippet = (markup: string) => createRawSnippet(() => ({ render: () => `<sp
 describe('slots: a sentence kept as a string, its players drawn by <PlayerName>', () => {
 	it('cuts a text at its named slots and at {pN} player slots, and leaves any other brace alone', () => {
 		expect(splitSlots('Take {a}’s {x} for {p3}.', { a: 1 })).toEqual([
-			{ text: 'Take ' }, { playerID: 1 }, { text: '’s {x} for ' }, { playerID: 3 }, { text: '.' },
+			{ text: 'Take ' },
+			{ playerID: 1 },
+			{ text: '’s {x} for ' },
+			{ playerID: 3 },
+			{ text: '.' },
 		]);
 		expect(playerSlot(12)).toBe('{p12}');
 	});
 
 	it('draws each slot as a coloured name, whoever fills it', () => {
-		const out = render(SlotText, { props: { text: 'Choose how many of {target}’s assets, {p3}.', players, ids: { target: 2 } } }).body;
+		const out = render(SlotText, {
+			props: { text: 'Choose how many of {target}’s assets, {p3}.', players, ids: { target: 2 } },
+		}).body;
 		expect(clean(out)).toMatch(nameSpan('Wren'));
 		expect(clean(out)).toMatch(nameSpan('Mira'));
 		expect(words(out)).toBe('Choose how many of Wren’s assets, Mira.');
@@ -52,7 +62,10 @@ describe('slots: a sentence kept as a string, its players drawn by <PlayerName>'
 
 	it('an asset slot is drawn italic, and plainSlots gives the same sentence as plain words', () => {
 		expect(splitSlots(`Break ${assetSlot(7)} for ${playerSlot(2)}`)).toEqual([
-			{ text: 'Break ' }, { assetID: 7 }, { text: ' for ' }, { playerID: 2 },
+			{ text: 'Break ' },
+			{ assetID: 7 },
+			{ text: ' for ' },
+			{ playerID: 2 },
 		]);
 		const assets = [{ id: 7, name: 'Dame Orr' }];
 		const text = `Break ${assetSlot(7)} for ${playerSlot(2)}`;
@@ -91,7 +104,9 @@ describe('Make Demands: option lines and the buffet name the target in colour', 
 	it('an option card takes a snippet for its title, description and reason', () => {
 		const out = render(OptionCard, {
 			props: {
-				title: snippet('Defer to <b>X</b>'), description: snippet('— a line'), reason: snippet('why not'),
+				title: snippet('Defer to <b>X</b>'),
+				description: snippet('— a line'),
+				reason: snippet('why not'),
 			},
 		}).body;
 		expect(clean(out)).toContain('option-title"><span>Defer to <b>X</b></span>');
@@ -104,7 +119,7 @@ describe('Make Demands: option lines and the buffet name the target in colour', 
 		expect(words(out)).toBe('Keep assets Take them.');
 	});
 
-	it('a name inside an option card takes the card\'s colour, by inheritance (inlineText.css)', () => {
+	it("a name inside an option card takes the card's colour, by inheritance (inlineText.css)", () => {
 		const css = readFileSync(join(__dirname, '..', 'shared', 'inlineText.css'), 'utf8');
 		expect(css).toMatch(/\.option-card \.player-name[\s\S]*?\{\s*color:\s*inherit/);
 		expect(css).toMatch(/\.war-band \.player-name[\s\S]*?\{\s*color:\s*inherit/);
@@ -120,7 +135,9 @@ describe('EndsNote and DelayThresholdNote', () => {
 
 	it('EndsNote takes its words as markup when they name a player', () => {
 		const out = render(EndsNote, { props: { children: snippet('<i>Wren</i> enacts the law next.') } }).body;
-		expect(clean(out)).toMatch(/<p class="ends-note[^"]*" role="note"><span><i>Wren<\/i> enacts the law next\.<\/span><\/p>/);
+		expect(clean(out)).toMatch(
+			/<p class="ends-note[^"]*" role="note"><span><i>Wren<\/i> enacts the law next\.<\/span><\/p>/,
+		);
 	});
 
 	it('EndsNote draws no empty note when it has neither text nor children', () => {
@@ -136,7 +153,9 @@ describe('EndsNote and DelayThresholdNote', () => {
 		const unspent = render(DelayThresholdNote, { props: { ...base, endingMode: 'explosive_finale' } }).body;
 		expect(clean(unspent)).toMatch(nameSpan('Wren'));
 		expect(words(unspent)).toContain("spends Wren's one Explosive Finale plan.");
-		const spent = render(DelayThresholdNote, { props: { ...base, endingMode: 'explosive_finale', slotSpent: true } }).body;
+		const spent = render(DelayThresholdNote, {
+			props: { ...base, endingMode: 'explosive_finale', slotSpent: true },
+		}).body;
 		expect(words(spent)).toContain("Wren's Explosive Finale plan is already spent");
 		// Nothing to name when there is no finale: the note says it plainly.
 		const smooth = render(DelayThresholdNote, { props: { ...base, endingMode: 'smooth_landing' } }).body;
@@ -146,11 +165,24 @@ describe('EndsNote and DelayThresholdNote', () => {
 });
 
 describe('a picker names whose card each one is', () => {
-	const asset = (id: number, owner: number, name: string): Asset => ({
-		id, game_id: 1, owner_id: owner, creator_id: owner, asset_type: 'peer', name,
-		is_main_character: false, is_leveraged: false, is_destroyed: false, created_at: '', destroyed_at: null,
-		linked_card_suit: null, linked_card_value: null, marginalia: [], secret_count: 0,
-	}) as Asset;
+	const asset = (id: number, owner: number, name: string): Asset =>
+		({
+			id,
+			game_id: 1,
+			owner_id: owner,
+			creator_id: owner,
+			asset_type: 'peer',
+			name,
+			is_main_character: false,
+			is_leveraged: false,
+			is_destroyed: false,
+			created_at: '',
+			destroyed_at: null,
+			linked_card_suit: null,
+			linked_card_value: null,
+			marginalia: [],
+			secret_count: 0,
+		}) as Asset;
 	const items = [asset(10, 2, 'Dame Orr'), asset(11, 1, 'Sir Vale')];
 	const draw = (props: Record<string, unknown>) =>
 		render(CardPicker, { props: { label: 'Pick', items, players, selected: null, onSelect: () => {}, ...props } }).body;
@@ -177,9 +209,11 @@ describe('a picker names whose card each one is', () => {
 		expect(words(draw({}))).not.toContain('Owned by');
 	});
 
-	it('an empty picker\'s message and its label take a snippet when they name someone', () => {
+	it("an empty picker's message and its label take a snippet when they name someone", () => {
 		const out = draw({
-			items: [], emptyMessage: snippet('Wren has no peers.'), label: snippet('The peer Mira brings'),
+			items: [],
+			emptyMessage: snippet('Wren has no peers.'),
+			label: snippet('The peer Mira brings'),
 		});
 		expect(words(out)).toContain('Wren has no peers.');
 		expect(words(out)).toContain('The peer Mira brings');
@@ -192,18 +226,26 @@ describe('a picker names whose card each one is', () => {
 	it('FormField takes a snippet label as well as a string', () => {
 		const children = snippet('body');
 		expect(words(render(FormField, { props: { label: 'Plain label', children } }).body)).toContain('Plain label');
-		expect(words(render(FormField, { props: { label: snippet('Marked label'), children } }).body)).toContain('Marked label');
+		expect(words(render(FormField, { props: { label: snippet('Marked label'), children } }).body)).toContain(
+			'Marked label',
+		);
 	});
 });
 
-describe('a finished reveal lists each seat\'s face under its holder\'s name', () => {
-	it('draws the names in colour, and a stand-in\'s name on the preparer\'s seat', () => {
+describe("a finished reveal lists each seat's face under its holder's name", () => {
+	it("draws the names in colour, and a stand-in's name on the preparer's seat", () => {
 		// Seat 1 is the preparer's, filled by Mira (3): the participant's name_id is who is shown.
 		const out = render(RevealedFaces, {
 			props: {
 				players,
-				participants: [{ player_id: 1, name_id: 3 }, { player_id: 2, name_id: 2 }],
-				entries: [{ player_id: 1, face: 4 }, { player_id: 2, face: 6 }],
+				participants: [
+					{ player_id: 1, name_id: 3 },
+					{ player_id: 2, name_id: 2 },
+				],
+				entries: [
+					{ player_id: 1, face: 4 },
+					{ player_id: 2, face: 6 },
+				],
 			},
 		}).body;
 		expect(clean(out)).toMatch(nameSpan('Mira'));
@@ -220,8 +262,14 @@ describe('a finished reveal lists each seat\'s face under its holder\'s name', (
 		const out = render(RevealedFaces, {
 			props: {
 				players,
-				participants: [{ player_id: 1, name_id: 1 }, { player_id: 2, name_id: 2 }],
-				entries: [{ player_id: 1, face: 0 }, { player_id: 2, face: 6 }],
+				participants: [
+					{ player_id: 1, name_id: 1 },
+					{ player_id: 2, name_id: 2 },
+				],
+				entries: [
+					{ player_id: 1, face: 0 },
+					{ player_id: 2, face: 6 },
+				],
 			},
 		}).body;
 		expect(words(out)).toContain('parted ways');
@@ -230,18 +278,25 @@ describe('a finished reveal lists each seat\'s face under its holder\'s name', (
 	});
 });
 
-describe('a war\'s name', () => {
-	const war = (enemies: number[]) => ({
-		id: 9, plan_type: 'make_war', preparer_id: 1, status: 'resolved', row_number: 4,
-		resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
-	}) as never;
+describe("a war's name", () => {
+	const war = (enemies: number[]) =>
+		({
+			id: 9,
+			plan_type: 'make_war',
+			preparer_id: 1,
+			status: 'resolved',
+			row_number: 4,
+			resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
+		}) as never;
 
 	it('draws the declarer and the first enemy as names, with "and others" when there were more', () => {
 		const one = render(WarNameText, { props: { plan: war([2]), players } }).body;
 		expect(clean(one)).toMatch(nameSpan('otto'));
 		expect(clean(one)).toMatch(nameSpan('Wren'));
 		expect(words(one)).toBe('otto’s war on Wren');
-		expect(words(render(WarNameText, { props: { plan: war([2, 3]), players } }).body)).toBe('otto’s war on Wren and others');
+		expect(words(render(WarNameText, { props: { plan: war([2, 3]), players } }).body)).toBe(
+			'otto’s war on Wren and others',
+		);
 		expect(words(render(WarNameText, { props: { plan: war([]), players } }).body)).toBe('otto’s war');
 	});
 });

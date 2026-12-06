@@ -9,8 +9,7 @@ import LogMark from './LogMark.svelte';
  * svelte/server, like the other shared-mark tests.
  */
 
-const html = (family: string | null) =>
-	render(LogMark as never, { props: { family } } as never).body;
+const html = (family: string | null) => render(LogMark as never, { props: { family } } as never).body;
 
 const SHEET = ['M5 3h10l4 4v14H5z', 'M15 3v4h4', 'M8.5 12h7', 'M8.5 16h5'];
 const PENCIL = ['M4 20h4l10-10a2.83 2.83 0 0 0-4-4L4 16z', 'M13.5 6.5l4 4'];

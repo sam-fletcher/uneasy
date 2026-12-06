@@ -49,10 +49,8 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if mode === 'delayReveal' && plan}
 	<DelayReveal {ctx} {plan} />
-
 {:else if plan}
 	{@const seats = liaiseSeats(ctx, plan, clState)}
 	<!-- The viewer's own seats, for their own settled part inside a copy (drawn from the viewer, not
@@ -68,23 +66,22 @@
 		{:else if !seats.amParticipant && !seats.amPreparer && !seats.amPartner}
 			<!-- A bystander has nothing to do or to read here: the heading says whose
 			     move it is and which phase the liaison is in. -->
-
 		{:else if clState.phase === 'together_at_last'}
 			<TogetherAtLast {ctx} {plan} {seats} bind:error={resError} />
-
 		{:else if clState.phase === 'secrets_we_keep'}
 			<SecretsWeKeep {ctx} {plan} {seats} bind:error={resError} />
 			{#if mine?.iKeptSecret}
-				<OwnSettled>{mine.participants.some(p => !mine.keepSecretSubmittedIDs.has(p.player_id)) ? "You've committed your secret." : 'Both secrets are committed.'}</OwnSettled>
+				<OwnSettled>
+					{mine.participants.some((p) => !mine.keepSecretSubmittedIDs.has(p.player_id))
+						? "You've committed your secret."
+						: 'Both secrets are committed.'}
+				</OwnSettled>
 			{/if}
-
 		{:else if clState.phase === 'things_we_share'}
 			<ThingsWeShare {ctx} {plan} {seats} bind:error={resError} />
 			{#if mine?.iShared}<OwnSettled>You've submitted your pick.</OwnSettled>{/if}
-
 		{:else if clState.phase === 'when_will_i_see_you_again'}
 			<WhenWillISeeYouAgain {ctx} {plan} {seats} />
-
 		{:else if clState.phase === 'done'}
 			<!-- The liaison auto-resolves the moment the redelay reveal finalizes
 			     (no make/mar roll, no decision left), so this is only ever a brief
@@ -93,7 +90,6 @@
 			<div class="complete-section">
 				<p class="choices-applied">The liaison is complete.</p>
 			</div>
-
 		{:else}
 			<p class="ft-prompt muted">Phase: {clState.phase || '(unknown)'}</p>
 		{/if}

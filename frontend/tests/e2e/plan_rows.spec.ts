@@ -37,9 +37,13 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 	});
 	expect(scene.ok()).toBeTruthy();
 	expect((await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
-	const assets = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as
-		{ id: number; owner_id: number; is_leveraged: boolean; is_destroyed: boolean }[];
-	const mine = assets.find(a => a.owner_id === playerIDs[0] && !a.is_leveraged && !a.is_destroyed)!;
+	const assets = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
+		id: number;
+		owner_id: number;
+		is_leveraged: boolean;
+		is_destroyed: boolean;
+	}[];
+	const mine = assets.find((a) => a.owner_id === playerIDs[0] && !a.is_leveraged && !a.is_destroyed)!;
 	expect((await aliceCtx.request.post(`/api/dev/assets/${mine.id}/leverage`)).ok()).toBeTruthy();
 
 	const alice = await aliceCtx.newPage();
@@ -68,15 +72,21 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 	expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await go.click();
 
-	await expect.poll(async () => {
-		const now = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as
-			{ id: number; is_leveraged: boolean }[];
-		return now.find(a => a.id === mine.id)?.is_leveraged;
-	}).toBe(false);
-	await expect.poll(async () => {
-		const state = await (await aliceCtx.request.get(`/api/tables/${gameID}/state`)).json();
-		return state.game.focus_player_id;
-	}).not.toBe(playerIDs[0]);
+	await expect
+		.poll(async () => {
+			const now = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
+				id: number;
+				is_leveraged: boolean;
+			}[];
+			return now.find((a) => a.id === mine.id)?.is_leveraged;
+		})
+		.toBe(false);
+	await expect
+		.poll(async () => {
+			const state = await (await aliceCtx.request.get(`/api/tables/${gameID}/state`)).json();
+			return state.game.focus_player_id;
+		})
+		.not.toBe(playerIDs[0]);
 
 	await aliceCtx.close();
 	await bobCtx.close();
@@ -93,8 +103,9 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 
 	const page = await ctx.newPage();
 	let fail = true;
-	await page.route('**/plan-eligibility', route =>
-		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue());
+	await page.route('**/plan-eligibility', (route) =>
+		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue(),
+	);
 	await page.goto(`/table/${gameID}`);
 
 	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();

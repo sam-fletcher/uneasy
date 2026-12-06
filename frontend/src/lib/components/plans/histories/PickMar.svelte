@@ -13,7 +13,12 @@
 	import type { PlanContext } from '../types';
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: ChronicleScene;
@@ -34,21 +39,24 @@
 	// Another player's tear can use up the last marginalia while Break is selected.
 	$effect(() => {
 		if (canBreak) return;
-		if (marSelected === 'break_artifact') { marSelected = ''; marAssetID = null; marMargID = null; }
+		if (marSelected === 'break_artifact') {
+			marSelected = '';
+			marAssetID = null;
+			marMargID = null;
+		}
 	});
 	const marNeedsAsset = $derived(marSelected === 'break_artifact' || marSelected === 'invoke_another');
 	const marNeedsMarg = $derived(marSelected === 'break_artifact');
 	const marReady = $derived(
-		!!marSelected
-		&& (!marNeedsAsset || marAssetID != null)
-		&& (!marNeedsMarg || marMargID != null),
+		!!marSelected && (!marNeedsAsset || marAssetID != null) && (!marNeedsMarg || marMargID != null),
 	);
 	// Destruction warning for the selected mar break target.
-	const marBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find(a => a.id === marAssetID)));
+	const marBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find((a) => a.id === marAssetID)));
 
 	async function submitMarChoice(p: Plan) {
 		if (marBusy || !marReady) return;
-		marBusy = true; error = '';
+		marBusy = true;
+		error = '';
 		try {
 			await marChoice(
 				p.id,
@@ -56,11 +64,15 @@
 				marNeedsAsset && marAssetID != null ? marAssetID : undefined,
 				marNeedsMarg && marMargID != null ? marMargID : undefined,
 			);
-			marSelected = ''; marAssetID = null; marMargID = null;
+			marSelected = '';
+			marAssetID = null;
+			marMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit mar choice.';
-		} finally { marBusy = false; }
+		} finally {
+			marBusy = false;
+		}
 	}
 </script>
 
@@ -78,7 +90,9 @@
 						marAssetID = null;
 						marMargID = null;
 					}}
-				>{opt.label}</Chip>
+				>
+					{opt.label}
+				</Chip>
 			{/each}
 		</div>
 	</FormField>
@@ -109,10 +123,11 @@
 			onSelect={(id) => (marAssetID = id)}
 		/>
 	{/if}
-	<button class="action-btn primary"
-		onclick={() => submitMarChoice(plan)}
-		disabled={marBusy || !marReady}>
+	<button class="action-btn primary" onclick={() => submitMarChoice(plan)} disabled={marBusy || !marReady}>
 		{marBusy ? '…' : 'Submit choice'}
 	</button>
-	<EndsNote show={scene.marRequired > 0 && scene.marEntries.length === scene.marRequired - 1} text="This is the last choice needed. The scene stays open for the table to play out; the plan ends when it is wrapped." />
+	<EndsNote
+		show={scene.marRequired > 0 && scene.marEntries.length === scene.marRequired - 1}
+		text="This is the last choice needed. The scene stays open for the table to play out; the plan ends when it is wrapped."
+	/>
 </div>

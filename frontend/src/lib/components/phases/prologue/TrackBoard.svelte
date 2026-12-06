@@ -36,14 +36,9 @@
 		CommittedHeart,
 		TrackDone,
 		PrologueTrack,
-		RankingCategory
+		RankingCategory,
 	} from '#lib/api/index.js';
-	import {
-		computeTrackRanking,
-		computeBrightHearts,
-		computeFinalSlots,
-		cardRank
-	} from '#lib/prologue/refund.js';
+	import { computeTrackRanking, computeBrightHearts, computeFinalSlots, cardRank } from '#lib/prologue/refund.js';
 	import { cardWeight, MAX_CARD_WEIGHT, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
@@ -91,7 +86,7 @@
 		showCards = true,
 		showTrackNames = true,
 		placing = null,
-		marks = null
+		marks = null,
 	}: Props = $props();
 
 	// `cardSuit` is a data key now, not a picture: suits are retired from the
@@ -100,7 +95,7 @@
 	const TRACKS: { id: PrologueTrack; label: string; cardSuit: 'C' | 'D' | 'S' }[] = [
 		{ id: 'power', label: 'Power', cardSuit: 'C' },
 		{ id: 'knowledge', label: 'Knowledge', cardSuit: 'D' },
-		{ id: 'esteem', label: 'Esteem', cardSuit: 'S' }
+		{ id: 'esteem', label: 'Esteem', cardSuit: 'S' },
 	];
 
 	/** The literal rank slots, 1–5 at every player count. Dummy tokens hold
@@ -183,16 +178,20 @@
 			dummyRanks: dummyRanksForCount(players.length),
 			setAsideIDs: new Set(r.setAside),
 			resolved: false,
-			tentative
+			tentative,
 		};
 	}
 
 	function dummyRanksForCount(n: number): number[] {
 		switch (n) {
-			case 4: return [3];
-			case 3: return [1, 5];
-			case 2: return [1, 3, 5];
-			default: return [];
+			case 4:
+				return [3];
+			case 3:
+				return [1, 5];
+			case 2:
+				return [1, 3, 5];
+			default:
+				return [];
 		}
 	}
 
@@ -213,7 +212,7 @@
 				playerID: pid,
 				isDummy: false,
 				isSetAside: pid != null && p.setAsideIDs.has(pid),
-				isTentative: pid != null && p.tentative.has(pid)
+				isTentative: pid != null && p.tentative.has(pid),
 			});
 		}
 		return rows;
@@ -246,9 +245,9 @@
 				// so a tick can never appear over a column that is still a forecast.
 				settled: p.resolved,
 				bright: brightForTrack(t.id),
-				doneSet: doneSetForTrack(t.id)
+				doneSet: doneSetForTrack(t.id),
 			};
-		})
+		}),
 	);
 
 	/** Ranks the dummy token holds in EVERY column, and so a band across the
@@ -256,7 +255,7 @@
 	 *  vary by track, so in practice this is all of them — the intersection is
 	 *  what keeps the gutter honest if a persisted ranking ever disagrees. */
 	const dummyBand = $derived(
-		new Set(RANKS.filter((r) => columns.every((c) => c.rows.some((row) => row.rank === r && row.isDummy))))
+		new Set(RANKS.filter((r) => columns.every((c) => c.rows.some((row) => row.rank === r && row.isDummy)))),
 	);
 
 	/** Whether the header row does its stage-tracker job: only while a track is
@@ -376,10 +375,7 @@
 				{#each c.rows as row (row.rank)}
 					<!-- Addressed so PrologueView can flash the viewer's own row when a
 					     commitment moves them. -->
-					<div
-						class="rank-row"
-						data-track-row={row.playerID != null ? `${c.t.id}:${row.playerID}` : undefined}
-					>
+					<div class="rank-row" data-track-row={row.playerID != null ? `${c.t.id}:${row.playerID}` : undefined}>
 						<!-- The visible numeral lives in the gutter, which is one group
 						     up front for a screen reader — so each row still carries its
 						     own rank where the reading order needs it. -->
@@ -391,11 +387,17 @@
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so
 									     it moves nothing. Named by RankMark, never a bare arrow. -->
-									<span class="move-mark"><RankMark
-										mark={move.mark}
-										shift={move.shift}
-										label={moveName(players.find((p) => p.id === pid)?.display_name ?? 'A player', move.mark, move.shift)}
-									/></span>
+									<span class="move-mark">
+										<RankMark
+											mark={move.mark}
+											shift={move.shift}
+											label={moveName(
+												players.find((p) => p.id === pid)?.display_name ?? 'A player',
+												move.mark,
+												move.shift,
+											)}
+										/>
+									</span>
 								{/if}
 								<div class="chip-head">
 									<span class="chip-name"><PlayerName {players} id={pid} label size={12} /></span>
@@ -463,7 +465,9 @@
 		     job, and "mine is heavier than theirs" is unreadable if mine is the
 		     one missing. -->
 		<p class="unspent">
-			Unspent <span class="track-code" aria-hidden="true">{trackCode('H')}</span><span class="sr-only"> any-track</span>:
+			Unspent <span class="track-code" aria-hidden="true">{trackCode('H')}</span><span class="sr-only">
+				any-track
+			</span>:
 			{#each unspentWilds as u, i (u.id)}
 				{#if i > 0}<span class="dot-sep" aria-hidden="true">·</span>{/if}
 				<span class="unspent-who" role="img" aria-label={unspentLabel(u)}>
@@ -518,10 +522,18 @@
 		grid-template-rows: subgrid;
 		min-width: 0;
 	}
-	.board-grid > :nth-child(1) { grid-column: 1; }
-	.board-grid > :nth-child(2) { grid-column: 2; }
-	.board-grid > :nth-child(3) { grid-column: 3; }
-	.board-grid > :nth-child(4) { grid-column: 4; }
+	.board-grid > :nth-child(1) {
+		grid-column: 1;
+	}
+	.board-grid > :nth-child(2) {
+		grid-column: 2;
+	}
+	.board-grid > :nth-child(3) {
+		grid-column: 3;
+	}
+	.board-grid > :nth-child(4) {
+		grid-column: 4;
+	}
 
 	/* The header row: small capitals over a hairline. The live track alone is
 	   deep gold with a 2px gold underline; the rest are faint, and a settled one
@@ -625,8 +637,12 @@
 	/* The After board's arrow lives in a strip at the right edge (the 20px mark and
 	   a 4px gap each side of it), on every piece of the board, so the name has the
 	   same room whether or not its piece moves. */
-	.chip { position: relative; }
-	.chip.marked { padding-right: var(--space-5); }
+	.chip {
+		position: relative;
+	}
+	.chip.marked {
+		padding-right: var(--space-5);
+	}
 	.move-mark {
 		position: absolute;
 		top: 50%;
@@ -662,7 +678,9 @@
 		/* A name that wraps keeps the shape on its first line. */
 		align-self: flex-start;
 	}
-	.done-tick { align-self: flex-start; }
+	.done-tick {
+		align-self: flex-start;
+	}
 
 	/* 6px between marks against 2px between the bars inside one: the marks group by
 	   proximity, which is what lets frames come off. */
@@ -730,5 +748,7 @@
 		gap: var(--space-1) var(--space-2);
 		vertical-align: bottom;
 	}
-	.dot-sep { margin: 0 var(--space-1); }
+	.dot-sep {
+		margin: 0 var(--space-1);
+	}
 </style>

@@ -35,13 +35,25 @@
 		const wanted = planType;
 		const mine = ++token;
 		const entry = REGISTRY[wanted];
-		if (!entry) { Comp = null; failed = true; return; }
+		if (!entry) {
+			Comp = null;
+			failed = true;
+			return;
+		}
 		failed = false;
 		// Keep the previous panel on screen while the next one loads rather than
 		// blanking: swapping straight to a spinner reads as the panel closing.
-		entry.load()
-			.then((c) => { if (mine === token) Comp = c; })
-			.catch(() => { if (mine === token) { Comp = null; failed = true; } });
+		entry
+			.load()
+			.then((c) => {
+				if (mine === token) Comp = c;
+			})
+			.catch(() => {
+				if (mine === token) {
+					Comp = null;
+					failed = true;
+				}
+			});
 	});
 </script>
 
@@ -66,9 +78,7 @@
 	     redeploy, where the hashed asset no longer exists (see
 	     reference_stale_tab_after_redeploy). A reload fixes it. -->
 	<div class="plan-form">
-		<p class="form-hint">
-			This plan's panel could not be loaded. Refresh the page to try again.
-		</p>
+		<p class="form-hint">This plan's panel could not be loaded. Refresh the page to try again.</p>
 	</div>
 {:else}
 	<div class="plan-form">

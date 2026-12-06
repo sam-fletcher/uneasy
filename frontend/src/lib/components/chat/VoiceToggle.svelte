@@ -25,12 +25,7 @@
 </script>
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div
-	class="voice-toggle"
-	role="radiogroup"
-	aria-label="How the peer speaks"
-	onmousedown={(e) => e.preventDefault()}
->
+<div class="voice-toggle" role="radiogroup" aria-label="How the peer speaks" onmousedown={(e) => e.preventDefault()}>
 	{#each ['says', 'does'] as const as v (v)}
 		<button
 			type="button"
@@ -38,10 +33,14 @@
 			role="radio"
 			aria-checked={voice === v}
 			tabindex={voice === v ? 0 : -1}
-			onclick={() => { voice = v; }}
+			onclick={() => {
+				voice = v;
+			}}
 			bind:this={btns[v]}
 			onkeydown={onKey}
-		>{v === 'says' ? 'Says' : 'Does'}</button>
+		>
+			{v === 'says' ? 'Says' : 'Does'}
+		</button>
 	{/each}
 </div>
 
@@ -63,9 +62,14 @@
 		font-size: var(--text-small);
 		cursor: pointer;
 	}
-	.voice-opt:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+	.voice-opt:first-child {
+		border-radius: var(--radius-control) 0 0 var(--radius-control);
+	}
 	/* One shared hairline between the two: the second leaves its left edge to the first. */
-	.voice-opt:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; border-left-width: 0; }
+	.voice-opt:last-child {
+		border-radius: 0 var(--radius-control) var(--radius-control) 0;
+		border-left-width: 0;
+	}
 	.voice-opt[aria-checked='true'] {
 		position: relative;
 		border-color: var(--color-you);

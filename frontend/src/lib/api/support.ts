@@ -67,10 +67,7 @@ export function submitResetRequest(body: {
 
 // POST /api/password-resets — logged-out. On success the caller sends the
 // user to the login page; the server deliberately doesn't set a session.
-export function submitPasswordReset(body: {
-	token: string;
-	new_password: string;
-}): Promise<{ ok: boolean }> {
+export function submitPasswordReset(body: { token: string; new_password: string }): Promise<{ ok: boolean }> {
 	return apiFetch('/password-resets', {
 		method: 'POST',
 		body: JSON.stringify(body),

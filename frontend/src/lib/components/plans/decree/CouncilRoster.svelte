@@ -18,7 +18,7 @@
 	// rather than a "?". Auto-seated members and legacy joiners have no entry at all.
 	function leveragedAssetID(pid: number): number | null {
 		const id = scene.councilAssetByPlayer.get(pid);
-		return id != null && ctx.assets.some(a => a.id === id) ? id : null;
+		return id != null && ctx.assets.some((a) => a.id === id) ? id : null;
 	}
 </script>
 
@@ -30,7 +30,8 @@
 		<ul class="council-list">
 			{#each scene.council as pid (pid)}
 				<li>
-					<PlayerName {players} id={pid} />{#if pid === scene.signatoryID}{' '}· signatory{/if}{#if leveragedAssetID(pid) != null}{' '}· leveraged <AssetName assets={ctx.assets} id={leveragedAssetID(pid)} />{/if}
+					<PlayerName {players} id={pid} />{#if pid === scene.signatoryID}{' '}· signatory{/if}{#if leveragedAssetID(pid) != null}{' '}·
+						leveraged <AssetName assets={ctx.assets} id={leveragedAssetID(pid)} />{/if}
 				</li>
 			{/each}
 		</ul>

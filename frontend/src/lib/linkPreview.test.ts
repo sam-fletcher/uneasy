@@ -49,7 +49,7 @@ describe('link preview tags in app.html', () => {
 		expect(html).toContain(`<title>${title}</title>`);
 	});
 
-	it('keeps the description within WhatsApp\'s cut, and the same in both tags', () => {
+	it("keeps the description within WhatsApp's cut, and the same in both tags", () => {
 		const description = meta('property', 'og:description');
 		expect(description.length).toBeLessThanOrEqual(80);
 		expect(meta('name', 'description')).toBe(description);

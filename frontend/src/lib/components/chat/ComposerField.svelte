@@ -114,19 +114,15 @@
 	let mentionDismissedAt = $state<number | null>(null);
 
 	const mentionTrigger = $derived(findMentionTrigger(value, caret));
-	const mentionAll = $derived(
-		mentionList({ speakingAsAssetID, currentPlayerID, players, assets, scene, scenePeers })
-	);
-	const mentionShown = $derived(
-		mentionTrigger ? filterMentionOptions(mentionAll.options, mentionTrigger.query) : []
-	);
+	const mentionAll = $derived(mentionList({ speakingAsAssetID, currentPlayerID, players, assets, scene, scenePeers }));
+	const mentionShown = $derived(mentionTrigger ? filterMentionOptions(mentionAll.options, mentionTrigger.query) : []);
 	// Open on an "@" being typed: with matches, or, for a bare "@", with a note
 	// saying there is no one to name (the @ button must never seem dead).
 	const mentionOpen = $derived(
 		focused &&
 			mentionTrigger != null &&
 			mentionDismissedAt !== mentionTrigger.start &&
-			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0))
+			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0)),
 	);
 	$effect(() => {
 		const kept = dismissalFor(mentionDismissedAt, mentionTrigger);
@@ -239,7 +235,10 @@
 		t.style.height = `${Math.min(wanted, maxHeight)}px`;
 		t.style.overflowY = wanted > maxHeight ? 'auto' : 'hidden';
 		// A classic scrollbar narrows the text; the ghost must wrap at the same width.
-		scrollbarWidth = Math.max(0, t.offsetWidth - t.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth));
+		scrollbarWidth = Math.max(
+			0,
+			t.offsetWidth - t.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth),
+		);
 		ghostScroll = t.scrollTop;
 	}
 
@@ -297,7 +296,13 @@
 		     screen reader, which reads the box. The markup is on one line because the
 		     ghost keeps its white space, as the box does. -->
 		<div class="ghost" aria-hidden="true" style:--ghost-scrollbar={`${scrollbarWidth}px`}>
-			<div class="ghost-inner" style:transform={`translateY(${-ghostScroll}px)`}><span class="ghost-affix ghost-prefix" bind:this={prefixEl}>{affix.prefix}</span>{#if value === ''}<span class="ghost-affix">{affix.empty}{affix.suffix}</span>{:else}<span class="ghost-words">{value}</span><span class="ghost-affix">{affix.suffix}</span>{/if}</div>
+			<div class="ghost-inner" style:transform={`translateY(${-ghostScroll}px)`}>
+				<span class="ghost-affix ghost-prefix" bind:this={prefixEl}>{affix.prefix}</span>{#if value === ''}<span
+						class="ghost-affix"
+					>
+						{affix.empty}{affix.suffix}
+					</span>{:else}<span class="ghost-words">{value}</span><span class="ghost-affix">{affix.suffix}</span>{/if}
+			</div>
 		</div>
 	{/if}
 	<textarea
@@ -305,9 +310,7 @@
 		aria-label={label}
 		aria-controls={mentionOpen ? menuID : undefined}
 		aria-autocomplete="list"
-		aria-activedescendant={mentionOpen && mentionShown.length > 0
-			? mentionOptionID(menuID, mentionActive)
-			: undefined}
+		aria-activedescendant={mentionOpen && mentionShown.length > 0 ? mentionOptionID(menuID, mentionActive) : undefined}
 		bind:value
 		bind:this={el}
 		oninput={onInput}
@@ -315,14 +318,20 @@
 		onkeyup={syncCaret}
 		onclick={syncCaret}
 		onselect={syncCaret}
-		onfocus={() => { focused = true; syncCaret(); }}
-		onblur={() => { focused = false; }}
-		onscroll={() => { ghostScroll = el?.scrollTop ?? 0; }}
+		onfocus={() => {
+			focused = true;
+			syncCaret();
+		}}
+		onblur={() => {
+			focused = false;
+		}}
+		onscroll={() => {
+			ghostScroll = el?.scrollTop ?? 0;
+		}}
 		style:text-indent={affix && prefixWidth > 0 ? `${prefixWidth}px` : undefined}
 		class:framed={affix != null}
 		rows={1}
-		maxlength={TEXT_LIMITS.LONG_TEXT}
-	></textarea>
+		maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
 	<!-- Tapping @ puts an "@" at the caret and opens the list of who you can
 	     ping. It swallows mousedown, so the box keeps its focus and the keyboard
 	     stays up. -->
@@ -370,7 +379,9 @@
 		resize: none;
 		overflow-y: hidden;
 	}
-	textarea::placeholder { color: var(--color-text-faint); }
+	textarea::placeholder {
+		color: var(--color-text-faint);
+	}
 	/* Over the grey frame: no fill of its own, and above it. The placeholder stays in
 	   the markup (it names the box) but is not drawn: the frame says "“…”" or "Name …"
 	   in its place. */
@@ -379,7 +390,9 @@
 		z-index: 1;
 		background: transparent;
 	}
-	textarea.framed::placeholder { color: transparent; }
+	textarea.framed::placeholder {
+		color: transparent;
+	}
 
 	/* The grey frame (Says' quotes, Does' name): a layer behind the box with the
 	   box's own font, padding, border and wrapping, so what the app adds sits where
@@ -394,7 +407,8 @@
 		border-radius: var(--radius-control);
 		overflow: hidden;
 		pointer-events: none;
-		padding: var(--space-2) calc(var(--size-tap) + var(--space-2) + var(--ghost-scrollbar, 0px)) var(--space-2) var(--space-3);
+		padding: var(--space-2) calc(var(--size-tap) + var(--space-2) + var(--ghost-scrollbar, 0px)) var(--space-2)
+			var(--space-3);
 		font-family: inherit;
 		font-size: var(--text-body);
 		line-height: 1.5;
@@ -402,11 +416,17 @@
 		overflow-wrap: break-word;
 		word-break: normal;
 	}
-	.ghost-affix { color: var(--color-text-faint); }
+	.ghost-affix {
+		color: var(--color-text-faint);
+	}
 	/* The opening mark never wraps (the textarea's indent is its width); its trailing
 	   space, in Does, is kept. */
-	.ghost-prefix { white-space: pre; }
-	.ghost-words { color: transparent; }
+	.ghost-prefix {
+		white-space: pre;
+	}
+	.ghost-words {
+		color: transparent;
+	}
 	textarea:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -432,7 +452,9 @@
 		color: var(--color-text-secondary);
 		cursor: pointer;
 	}
-	.at-btn:hover { color: var(--color-text); }
+	.at-btn:hover {
+		color: var(--color-text);
+	}
 	.at-btn:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;

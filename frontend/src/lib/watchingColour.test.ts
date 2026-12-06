@@ -57,7 +57,7 @@ const NEVER: [string, string][] = [
 	['routes/signup/', 'the sign-up page'],
 	['routes/reset-password/', 'the reset page'],
 	['routes/locked-out/', 'the locked-out page'],
-	['routes/join/', 'the invite link\'s page: it seats you and moves on, outside any table'],
+	['routes/join/', "the invite link's page: it seats you and moves on, outside any table"],
 	['routes/profile/', 'the profile page'],
 	['routes/dev/', 'the style guide: a developer page'],
 	['lib/components/ChatPanel.svelte', 'chat is its own column, never a step'],
@@ -134,7 +134,7 @@ export function paletteColours(source: string, isSvelte: boolean): Finding[] {
 	return out;
 }
 
-describe('a watcher\'s grey copy reaches every word', () => {
+describe("a watcher's grey copy reaches every word", () => {
 	it('no word takes its colour from a palette token without saying what it keeps', () => {
 		const offenders: string[] = [];
 		const badKinds: string[] = [];
@@ -149,7 +149,7 @@ describe('a watcher\'s grey copy reaches every word', () => {
 		}
 		expect(
 			offenders,
-			'a word drawn from a palette token stays coloured inside a watcher\'s copy. A gold word takes ' +
+			"a word drawn from a palette token stays coloured inside a watcher's copy. A gold word takes " +
 				'--color-text-gold (the same gold, but app.css [data-watching] greys it). If the colour is meant to ' +
 				'survive a copy, say why on the line: /* copy-keeps: glyph | name | pick | ink | mark | status | own */ ' +
 				'(the kinds are in watchingColour.test.ts):\n' +
@@ -180,14 +180,14 @@ describe('a watcher\'s grey copy reaches every word', () => {
 			expect(css('.a { color: color-mix(in srgb, var(--color-accent) 50%, red); }')).toHaveLength(1);
 		});
 
-		it('leaves a player\'s colour, inherit and borders alone', () => {
+		it("leaves a player's colour, inherit and borders alone", () => {
 			expect(css('.a { color: var(--player-color, var(--player-unknown)); }')).toEqual([]);
 			expect(css('.a { color: inherit; }')).toEqual([]);
 			expect(css('.a { border-color: var(--color-accent); background-color: var(--color-you); }')).toEqual([]);
 			expect(css('.a { outline: 2px solid var(--color-accent); }')).toEqual([]);
 		});
 
-		it('reads a say on the line, the line above, or the rule\'s opening line', () => {
+		it("reads a say on the line, the line above, or the rule's opening line", () => {
 			expect(css('.a { color: var(--color-you); /* copy-keeps: pick */ }')[0].why).toBe('pick');
 			expect(css('.a {\n\t/* copy-keeps: glyph */\n\tcolor: var(--color-you);\n}')[0].why).toBe('glyph');
 			expect(css('.a { /* copy-keeps: ink */\n\tborder: 0;\n\tcolor: var(--color-bg);\n}')[0].why).toBe('ink');

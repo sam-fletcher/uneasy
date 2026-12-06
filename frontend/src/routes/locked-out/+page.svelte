@@ -46,19 +46,22 @@
 
 		{#if submitted}
 			<Notice tone="success" live>
-				Thanks — a person (not a bot) will verify it's really you over the contact you gave,
-				then send you a link to set a new password. There's no automated email here, so hang
-				tight until you hear back.
+				Thanks — a person (not a bot) will verify it's really you over the contact you gave, then send you a link to set
+				a new password. There's no automated email here, so hang tight until you hear back.
 			</Notice>
 			<a class="action-btn secondary" href={resolve('/')}>Back to login</a>
 		{:else}
 			<p class="muted-text">
-				Password resets here are handled by a person, not a robot. Tell us who you are and
-				where to reach you, and once we've verified it's really you, we'll send a reset link
-				over that same channel.
+				Password resets here are handled by a person, not a robot. Tell us who you are and where to reach you, and once
+				we've verified it's really you, we'll send a reset link over that same channel.
 			</p>
 
-			<form onsubmit={(e) => { e.preventDefault(); void submit(); /* catches its own errors */ }}>
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					void submit(); /* catches its own errors */
+				}}
+			>
 				<label class="field-label" for="lo-username">Player name</label>
 				<input
 					id="lo-username"
@@ -69,9 +72,7 @@
 					required
 				/>
 
-				<label class="field-label" for="lo-contact">
-					Where should I reach you (email or Discord)
-				</label>
+				<label class="field-label" for="lo-contact"> Where should I reach you (email or Discord) </label>
 				<input
 					id="lo-contact"
 					type="text"
@@ -82,12 +83,7 @@
 				/>
 
 				<label class="field-label" for="lo-note">Anything else? (optional)</label>
-				<textarea
-					id="lo-note"
-					rows={3}
-					bind:value={note}
-					maxlength={TEXT_LIMITS.NARRATIVE}
-					disabled={submitting}
+				<textarea id="lo-note" rows={3} bind:value={note} maxlength={TEXT_LIMITS.NARRATIVE} disabled={submitting}
 				></textarea>
 
 				<!-- Honeypot: hidden from sighted and screen-reader users alike; a
@@ -105,11 +101,7 @@
 
 				{#if error}<ErrorText message={error} />{/if}
 
-				<button
-					class="action-btn primary"
-					type="submit"
-					disabled={submitting || !username.trim() || !contact.trim()}
-				>
+				<button class="action-btn primary" type="submit" disabled={submitting || !username.trim() || !contact.trim()}>
 					{submitting ? 'Sending…' : 'Send request'}
 				</button>
 			</form>

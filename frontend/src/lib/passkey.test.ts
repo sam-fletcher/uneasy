@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	fromBase64url, toBase64url, creationOptions, requestOptions, credentialJSON,
-	passkeyErrorMessage, passkeyLine, devicePasskeyAvailable, DEVICE_CHECK_MS,
-	waitForBrowser, cancelledByPlayer,
+	fromBase64url,
+	toBase64url,
+	creationOptions,
+	requestOptions,
+	credentialJSON,
+	passkeyErrorMessage,
+	passkeyLine,
+	devicePasskeyAvailable,
+	DEVICE_CHECK_MS,
+	waitForBrowser,
+	cancelledByPlayer,
 } from './passkey';
 import { ApiError } from './api';
 
@@ -111,13 +119,21 @@ describe('passkeyErrorMessage', () => {
 	});
 
 	it('words a prompt that never answered like any ceremony that ended with no passkey', () => {
-		expect(passkeyErrorMessage(dom('TimeoutError'), 'login')).toBe(passkeyErrorMessage(dom('NotAllowedError'), 'login'));
-		expect(passkeyErrorMessage(dom('TimeoutError'), 'signup')).toBe(passkeyErrorMessage(dom('NotAllowedError'), 'signup'));
+		expect(passkeyErrorMessage(dom('TimeoutError'), 'login')).toBe(
+			passkeyErrorMessage(dom('NotAllowedError'), 'login'),
+		);
+		expect(passkeyErrorMessage(dom('TimeoutError'), 'signup')).toBe(
+			passkeyErrorMessage(dom('NotAllowedError'), 'signup'),
+		);
 	});
 });
 
 describe('cancelledByPlayer', () => {
-	const aborted = () => { const c = new AbortController(); c.abort(); return c.signal; };
+	const aborted = () => {
+		const c = new AbortController();
+		c.abort();
+		return c.signal;
+	};
 	const abortError = new DOMException('The player cancelled.', 'AbortError');
 
 	it('is true for the AbortError of a wait the player cancelled', () => {
@@ -218,8 +234,12 @@ describe('passkeyLine', () => {
 	});
 
 	it('says today and yesterday for recent use', () => {
-		expect(passkeyLine({ id: 1, created_at: iso(2026, 10, 2), last_used_at: iso(2026, 11, 3) }, now)).toMatch(/last used today$/);
-		expect(passkeyLine({ id: 1, created_at: iso(2026, 10, 2), last_used_at: iso(2026, 11, 2) }, now)).toMatch(/last used yesterday$/);
+		expect(passkeyLine({ id: 1, created_at: iso(2026, 10, 2), last_used_at: iso(2026, 11, 3) }, now)).toMatch(
+			/last used today$/,
+		);
+		expect(passkeyLine({ id: 1, created_at: iso(2026, 10, 2), last_used_at: iso(2026, 11, 2) }, now)).toMatch(
+			/last used yesterday$/,
+		);
 	});
 
 	it('adds the year only for another year', () => {

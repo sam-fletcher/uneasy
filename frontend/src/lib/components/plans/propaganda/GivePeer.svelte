@@ -16,7 +16,14 @@
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
-	let { ctx, plan, scene, forfeit, forfeitBusy, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		forfeit,
+		forfeitBusy,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -39,29 +46,36 @@
 	let giveToPlayerID = $state<number | null>(null);
 	let giveBusy = $state(false);
 	// The peer picked, so the line under the button can say whose main character it is.
-	const chosenPeer = $derived(givePeerID == null ? null : assets.find(a => a.id === givePeerID));
+	const chosenPeer = $derived(givePeerID == null ? null : assets.find((a) => a.id === givePeerID));
 	async function submitGivePeer(p: Plan) {
 		if (giveBusy || givePeerID == null || giveToPlayerID == null) return;
-		giveBusy = true; error = '';
+		giveBusy = true;
+		error = '';
 		try {
 			await spGivePeer(p.id, givePeerID, giveToPlayerID);
-			givePeerID = null; giveToPlayerID = null;
+			givePeerID = null;
+			giveToPlayerID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not give up peer.';
-		} finally { giveBusy = false; }
+		} finally {
+			giveBusy = false;
+		}
 	}
 </script>
 
-{#snippet noPeersToGive()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no peers to give.{/snippet}
+{#snippet noPeersToGive()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no
+	peers to give.{/snippet}
 
 <div class="plan-form">
 	<p class="choices-header">Give up a peer</p>
 	<p class="ft-prompt">
 		{#if amChoiceActor}
-			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue. Hand it to another player.
+			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue. Hand it
+			to another player.
 		{:else}
-			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue, to be handed to another player.
+			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue, to be
+			handed to another player.
 		{/if}
 		{#if scene.givePeerPicked > 1}{scene.givePeerPicked - scene.givePeerDone} of {scene.givePeerPicked} remaining.{/if}
 	</p>
@@ -76,8 +90,7 @@
 	{#if scene.preparerPeers.length === 0}
 		<p class="choices-note muted">Nothing left to give — this pick has no valid target.</p>
 		{#if amChoiceActor}
-			<button class="action-btn primary"
-				onclick={() => forfeit('give_peer')} disabled={forfeitBusy}>
+			<button class="action-btn primary" onclick={() => forfeit('give_peer')} disabled={forfeitBusy}>
 				{forfeitBusy ? '…' : 'Skip — no valid targets'}
 			</button>
 			<EndsNote show={scene.stepsOwed === scene.givePeerPicked - scene.givePeerDone} text={LAST_STEP_TEXT} />
@@ -89,8 +102,11 @@
 			onSelect={(pl) => (giveToPlayerID = pl.id)}
 		/>
 		{#if amChoiceActor}
-			<button class="action-btn primary" onclick={() => submitGivePeer(plan)}
-				disabled={giveBusy || givePeerID == null || giveToPlayerID == null}>
+			<button
+				class="action-btn primary"
+				onclick={() => submitGivePeer(plan)}
+				disabled={giveBusy || givePeerID == null || giveToPlayerID == null}
+			>
 				{giveBusy ? '…' : 'Give up peer'}
 			</button>
 			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />

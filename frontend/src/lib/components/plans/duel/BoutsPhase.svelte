@@ -38,16 +38,43 @@
 	import '#lib/components/shared/actionButton.css';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
-	import { boutDeclare, boutRespond, type Asset, type DuelBout, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
+	import {
+		boutDeclare,
+		boutRespond,
+		type Asset,
+		type DuelBout,
+		type DuelStake,
+		type Plan,
+		type Player,
+	} from '#lib/api/index.js';
 	import DieTile from '../shared/DieTile.svelte';
 	import { playerName, assetName } from '../shared';
 	import {
-		computeAccumulated, countWord, playedRows, scoreWords, setAsideDice,
-		type DuelRes, type PlayedDie,
+		computeAccumulated,
+		countWord,
+		playedRows,
+		scoreWords,
+		setAsideDice,
+		type DuelRes,
+		type PlayedDie,
 	} from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
-	let { plan, duelRes, players, assets, currentPlayerID, viewerID, amParticipant, preparerStakes, targetStakes, bouts, myUnresolvedStakes, onPlansChanged, onRefresh }: {
+	let {
+		plan,
+		duelRes,
+		players,
+		assets,
+		currentPlayerID,
+		viewerID,
+		amParticipant,
+		preparerStakes,
+		targetStakes,
+		bouts,
+		myUnresolvedStakes,
+		onPlansChanged,
+		onRefresh,
+	}: {
 		plan: Plan;
 		duelRes: DuelRes;
 		players: Player[];
@@ -82,13 +109,8 @@
 	const isFinalBout = $derived(duelRes.currentBout + (boutInProgress ? 0 : 1) >= totalBouts);
 
 	const viewer = $derived(viewerID === undefined ? currentPlayerID : viewerID);
-	const currentActorID = $derived(
-		boutInProgress ? (latestBout?.responder_id ?? null)
-			: duelRes.initiativeID,
-	);
-	const isMyTurn = $derived(
-		amParticipant && currentPlayerID != null && currentActorID === currentPlayerID,
-	);
+	const currentActorID = $derived(boutInProgress ? (latestBout?.responder_id ?? null) : duelRes.initiativeID);
+	const isMyTurn = $derived(amParticipant && currentPlayerID != null && currentActorID === currentPlayerID);
 
 	// ── The open declaration ─────────────────────────────────────────────────
 	// A declared, unresolved bout is a public call — which stake was opened
@@ -97,11 +119,11 @@
 	const openCall = $derived(
 		boutInProgress && latestBout != null
 			? {
-				declarerID: latestBout.declarer_id,
-				responderID: latestBout.responder_id,
-				stakeID: latestBout.declarer_stake_id,
-				call: (latestBout.declaration ?? 'high') as 'high' | 'low',
-			}
+					declarerID: latestBout.declarer_id,
+					responderID: latestBout.responder_id,
+					stakeID: latestBout.declarer_stake_id,
+					call: (latestBout.declaration ?? 'high') as 'high' | 'low',
+				}
 			: null,
 	);
 	// The UI says higher/lower everywhere (the declarer's own picker, below); the
@@ -181,7 +203,8 @@
 
 	async function submitDeclare() {
 		if (boutBusy || pickedStakeID == null) return;
-		boutBusy = true; boutError = '';
+		boutBusy = true;
+		boutError = '';
 		try {
 			await boutDeclare(plan.id, pickedStakeID, pickedDeclaration);
 			pickedStakeID = null;
@@ -189,11 +212,14 @@
 			await onRefresh();
 		} catch (e) {
 			boutError = e instanceof Error ? e.message : 'Could not declare bout.';
-		} finally { boutBusy = false; }
+		} finally {
+			boutBusy = false;
+		}
 	}
 	async function submitRespond() {
 		if (boutBusy || pickedStakeID == null) return;
-		boutBusy = true; boutError = '';
+		boutBusy = true;
+		boutError = '';
 		try {
 			await boutRespond(plan.id, pickedStakeID);
 			pickedStakeID = null;
@@ -201,7 +227,9 @@
 			await onRefresh();
 		} catch (e) {
 			boutError = e instanceof Error ? e.message : 'Could not respond.';
-		} finally { boutBusy = false; }
+		} finally {
+			boutBusy = false;
+		}
 	}
 </script>
 
@@ -236,8 +264,12 @@
 		     the specs count the stakes and press a pick by. The card is a button that names
 		     an asset, so the name is italic like every other mention (ruled 2026-12-01); only
 		     an asset's own card keeps its name upright. -->
-		<OptionCard class={['stake-line', 'pick', 'bout-card', viewer != null && ownerID === viewer && 'is-mine', right && 'right']}
-			selected={pickedStakeID === v.id} tick={false} onclick={() => togglePick(v.id)}>
+		<OptionCard
+			class={['stake-line', 'pick', 'bout-card', viewer != null && ownerID === viewer && 'is-mine', right && 'right']}
+			selected={pickedStakeID === v.id}
+			tick={false}
+			onclick={() => togglePick(v.id)}
+		>
 			{#snippet title()}<AssetName name={v.name} />{/snippet}
 			{#snippet aside()}
 				<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={cardDieLabel(v)} /></span>
@@ -246,7 +278,9 @@
 	{:else}
 		<div class="cell stake-line" class:right class:is-mine={viewer != null && ownerID === viewer}>
 			<span class="cell-name"><AssetName name={v.name} /></span>
-			<span class="die-col"><DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} /></span>
+			<span class="die-col">
+				<DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} />
+			</span>
 		</div>
 	{/if}
 {/snippet}
@@ -284,11 +318,17 @@
 		<!-- The public call, in one sentence. The responder reads it, then answers; anyone else
 		     reads who answers. (`{' '}`: Svelte trims whitespace at an {#if} edge.) -->
 		<p class="ft-prompt">
-			<PlayerName {players} id={openCall.declarerID} /> calls <CallArrow call={openCall.call} size={16} />{' '}{callWord(openCall.call)} with <AssetName name={stakeName(openCall.stakeID)} />.{#if !isMyTurn}{' '}<PlayerName {players} id={openCall.responderID} /> answers.{/if}
+			<PlayerName {players} id={openCall.declarerID} /> calls <CallArrow
+				call={openCall.call}
+				size={16}
+			/>{' '}{callWord(openCall.call)} with <AssetName
+				name={stakeName(openCall.stakeID)}
+			/>.{#if !isMyTurn}{' '}<PlayerName {players} id={openCall.responderID} /> answers.{/if}
 		</p>
 	{:else if isMyTurn && myUnresolvedStakes.length > 0}
 		<p class="ft-prompt">
-			Open with one of your assets, and call whether its die is higher or lower than the one it faces.{#if waitingDice > 0}{' '}The winner also takes the {countWord(waitingDice)} tied dice.{/if}
+			Open with one of your assets, and call whether its die is higher or lower than the one it faces.{#if waitingDice > 0}{' '}The
+				winner also takes the {countWord(waitingDice)} tied dice.{/if}
 		</p>
 	{/if}
 
@@ -306,9 +346,11 @@
 				</div>
 			{/if}
 			{#if boutError}<ErrorText message={boutError} variant="panel" />{/if}
-			<button class="action-btn primary"
+			<button
+				class="action-btn primary"
 				onclick={boutInProgress ? submitRespond : submitDeclare}
-				disabled={boutBusy || pickedStakeID == null}>
+				disabled={boutBusy || pickedStakeID == null}
+			>
 				{boutBusy ? '…' : boutInProgress ? 'Respond' : 'Declare'}
 			</button>
 		</div>
@@ -325,8 +367,12 @@
 		row-gap: var(--space-2);
 		align-items: stretch;
 	}
-	.span { grid-column: 1 / -1; }
-	.centred { text-align: center; }
+	.span {
+		grid-column: 1 / -1;
+	}
+	.centred {
+		text-align: center;
+	}
 
 	/* Played and Remaining: faint, centred labels. They name a group, not the step. */
 	.grid-label {
@@ -382,9 +428,15 @@
 		font-size: var(--text-body);
 		color: var(--color-text);
 	}
-	.cell.right { flex-direction: row-reverse; }
-	.cell.resolved .cell-name { color: var(--color-text-secondary); }
-	.blank { min-height: 3.75rem; }
+	.cell.right {
+		flex-direction: row-reverse;
+	}
+	.cell.resolved .cell-name {
+		color: var(--color-text-secondary);
+	}
+	.blank {
+		min-height: 3.75rem;
+	}
 
 	/* The name clamps at two lines, with an ellipsis. */
 	.cell-name,
@@ -407,7 +459,9 @@
 		padding: var(--space-1) var(--space-2);
 		gap: var(--space-2);
 	}
-	.bout-grid :global(.bout-card.right) { flex-direction: row-reverse; }
+	.bout-grid :global(.bout-card.right) {
+		flex-direction: row-reverse;
+	}
 
 	/* The die and its word, in a column the width of a tap so every die lines up. */
 	.die-col {
@@ -431,7 +485,13 @@
 		white-space: nowrap;
 		color: var(--color-text);
 	}
-	.die-word[data-status='won'] { color: var(--color-success); } /* copy-keeps: status */
-	.die-word[data-status='lost'] { color: var(--color-danger); } /* copy-keeps: status */
-	.die-word[data-status='tied'] { color: var(--color-text-faint); }
+	.die-word[data-status='won'] {
+		color: var(--color-success);
+	} /* copy-keeps: status */
+	.die-word[data-status='lost'] {
+		color: var(--color-danger);
+	} /* copy-keeps: status */
+	.die-word[data-status='tied'] {
+		color: var(--color-text-faint);
+	}
 </style>

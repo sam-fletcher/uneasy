@@ -46,5 +46,7 @@
 		white-space: nowrap;
 		flex-shrink: 0;
 	}
-	.char-counter.at-limit { color: var(--color-warning); } /* copy-keeps: own */
+	.char-counter.at-limit {
+		color: var(--color-warning);
+	} /* copy-keeps: own */
 </style>

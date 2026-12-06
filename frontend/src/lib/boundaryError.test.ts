@@ -4,7 +4,9 @@ import { join, relative } from 'node:path';
 import { parse } from 'svelte/compiler';
 import { BOUNDARY_ERROR_PREFIX, logBoundaryError } from './boundaryError';
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 describe('logBoundaryError', () => {
 	it('writes the caught error to the console under the recognisable prefix', () => {
@@ -72,7 +74,7 @@ function nodesOf(node: unknown, type: string): AstNode[] {
 	const found = n.type === type ? [n] : [];
 	for (const key of Object.keys(n)) {
 		const v = n[key];
-		if (Array.isArray(v)) found.push(...v.flatMap(c => nodesOf(c, type)));
+		if (Array.isArray(v)) found.push(...v.flatMap((c) => nodesOf(c, type)));
 		else if (v && typeof v === 'object' && 'type' in v) found.push(...nodesOf(v, type));
 	}
 	return found;
@@ -114,7 +116,9 @@ function alwaysCalls(onerror: AstNode | undefined, fn: string | null): boolean {
 	const body = handler.body as AstNode;
 	if (body.type !== 'BlockStatement') return isCall(body);
 	return (body.body as AstNode[]).some(
-		st => (st.type === 'ExpressionStatement' && isCall(st.expression)) || (st.type === 'ReturnStatement' && isCall(st.argument)),
+		(st) =>
+			(st.type === 'ExpressionStatement' && isCall(st.expression)) ||
+			(st.type === 'ReturnStatement' && isCall(st.argument)),
 	);
 }
 
@@ -138,7 +142,7 @@ function boundariesIn(src: string, name: string) {
 	for (const b of nodesOf(ast.fragment, 'SvelteBoundary')) {
 		const at = `${name}:${src.slice(0, b.start).split('\n').length}`;
 		const attrs = (b.attributes as AstNode[] | undefined) ?? [];
-		const onerror = attrs.find(a => a.type === 'Attribute' && a.name === 'onerror');
+		const onerror = attrs.find((a) => a.type === 'Attribute' && a.name === 'onerror');
 		(onerror === undefined ? out.silent : alwaysCalls(onerror, logFn) ? out.logged : out.unlogged).push(at);
 		if (onerror === undefined || !alwaysCalls(onerror, reportFn)) out.unreported.push(at);
 	}
@@ -146,35 +150,35 @@ function boundariesIn(src: string, name: string) {
 }
 
 describe('error boundaries', () => {
-	const all = svelteFiles(SRC).map(f => boundariesIn(readFileSync(f, 'utf8'), relative(SRC, f)));
+	const all = svelteFiles(SRC).map((f) => boundariesIn(readFileSync(f, 'utf8'), relative(SRC, f)));
 
 	it('every <svelte:boundary> has an onerror, so what it catches is not silent', () => {
-		expect(all.flatMap(b => b.silent)).toEqual([]);
+		expect(all.flatMap((b) => b.silent)).toEqual([]);
 	});
 
 	it("every <svelte:boundary>'s onerror calls logBoundaryError, the line the e2e fixture listens for", () => {
 		expect(
-			all.flatMap(b => b.unlogged),
+			all.flatMap((b) => b.unlogged),
 			"write the call inline in the boundary's onerror, importing logBoundaryError from #lib/boundaryError: " +
-			'`onerror={(error) => logBoundaryError(where, error)}`. It must be the arrow\'s expression body or a top-level ' +
-			'statement of its block. A handler named elsewhere is rejected on purpose (the test reads only the attribute), ' +
-			'and so is a call inside an `if`, after a `&&`, or in a function that is only defined. ' +
-			'Any other handler is invisible to tests/e2e/fixtures.ts: a spec would pass over the fallback.',
+				"`onerror={(error) => logBoundaryError(where, error)}`. It must be the arrow's expression body or a top-level " +
+				'statement of its block. A handler named elsewhere is rejected on purpose (the test reads only the attribute), ' +
+				'and so is a call inside an `if`, after a `&&`, or in a function that is only defined. ' +
+				'Any other handler is invisible to tests/e2e/fixtures.ts: a spec would pass over the fallback.',
 		).toEqual([]);
 	});
 
 	it("every <svelte:boundary>'s onerror calls reportRenderCrash, so each render crash it catches reaches the server", () => {
 		expect(
-			all.flatMap(b => b.unreported),
+			all.flatMap((b) => b.unreported),
 			"add the call to the boundary's onerror, importing reportRenderCrash from #lib/renderCrash: " +
-			'`onerror={(error) => { logBoundaryError(where, error); reportRenderCrash(where, error, gameId); }}`. ' +
-			'It has the same placement rules as logBoundaryError (the handler\'s expression body or a top-level statement). ' +
-			'Without it a crash is logged in the console but never filed with the server (handler/render_crash.go).',
+				'`onerror={(error) => { logBoundaryError(where, error); reportRenderCrash(where, error, gameId); }}`. ' +
+				"It has the same placement rules as logBoundaryError (the handler's expression body or a top-level statement). " +
+				'Without it a crash is logged in the console but never filed with the server (handler/render_crash.go).',
 		).toEqual([]);
 	});
 
 	it('finds the boundary it is guarding (a rename of the node type would pass the checks above for nothing)', () => {
-		expect(all.flatMap(b => b.logged).length).toBeGreaterThan(0);
+		expect(all.flatMap((b) => b.logged).length).toBeGreaterThan(0);
 	});
 });
 
@@ -203,8 +207,16 @@ describe('the boundary matcher', () => {
 	});
 
 	it('sorts a report call that may never run as unreported', () => {
-		expect(sort(BOTH + boundary('onerror={(e) => { logBoundaryError("w", e); if (e) reportRenderCrash("w", e); }}')).unreported).toEqual(['T.svelte:1']);
-		expect(sort(BOTH + boundary('onerror={(e) => { logBoundaryError("w", e); const later = () => reportRenderCrash("w", e); }}')).unreported).toEqual(['T.svelte:1']);
+		expect(
+			sort(BOTH + boundary('onerror={(e) => { logBoundaryError("w", e); if (e) reportRenderCrash("w", e); }}'))
+				.unreported,
+		).toEqual(['T.svelte:1']);
+		expect(
+			sort(
+				BOTH +
+					boundary('onerror={(e) => { logBoundaryError("w", e); const later = () => reportRenderCrash("w", e); }}'),
+			).unreported,
+		).toEqual(['T.svelte:1']);
 	});
 
 	it('sorts a call to a reportRenderCrash lookalike not imported from renderCrash as unreported', () => {
@@ -216,7 +228,9 @@ describe('the boundary matcher', () => {
 
 	it('accepts an aliased reportRenderCrash import', () => {
 		const aliased = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; import { reportRenderCrash as report } from '#lib/renderCrash.js';</script>`;
-		expect(sort(aliased + boundary('onerror={(e) => { logBoundaryError("w", e); report("w", e); }}')).unreported).toEqual([]);
+		expect(
+			sort(aliased + boundary('onerror={(e) => { logBoundaryError("w", e); report("w", e); }}')).unreported,
+		).toEqual([]);
 	});
 
 	it('sorts a boundary with no onerror as unreported too', () => {
@@ -249,7 +263,9 @@ describe('the boundary matcher', () => {
 	it('sorts a call that may never run as unlogged: conditional, short-circuited, or only defined', () => {
 		expect(sort(IMPORT + boundary('onerror={(e) => { if (e) logBoundaryError("w", e); }}')).unlogged).toHaveLength(1);
 		expect(sort(IMPORT + boundary('onerror={(e) => e && logBoundaryError("w", e)}')).unlogged).toHaveLength(1);
-		expect(sort(IMPORT + boundary('onerror={(e) => { const later = () => logBoundaryError("w", e); }}')).unlogged).toHaveLength(1);
+		expect(
+			sort(IMPORT + boundary('onerror={(e) => { const later = () => logBoundaryError("w", e); }}')).unlogged,
+		).toHaveLength(1);
 		expect(sort(IMPORT + boundary('onerror={(e) => cond ? logBoundaryError("w", e) : null}')).unlogged).toHaveLength(1);
 	});
 
@@ -261,7 +277,9 @@ describe('the boundary matcher', () => {
 	});
 
 	it('sorts a handler defined elsewhere in the component as unlogged: the call must be in the attribute', () => {
-		const src = `<script>import { logBoundaryError } from '#lib/boundaryError.js'; const h = (e) => logBoundaryError('w', e);</script>` + boundary('onerror={h}');
+		const src =
+			`<script>import { logBoundaryError } from '#lib/boundaryError.js'; const h = (e) => logBoundaryError('w', e);</script>` +
+			boundary('onerror={h}');
 		expect(sort(src).unlogged).toHaveLength(1);
 	});
 
@@ -276,7 +294,8 @@ describe('the boundary matcher', () => {
 
 	it('sorts each boundary on its own, nested ones included', () => {
 		const good = 'onerror={(e) => logBoundaryError("w", e)}';
-		const src = IMPORT + `<svelte:boundary ${good}><svelte:boundary onerror={() => {}}>x</svelte:boundary></svelte:boundary>`;
+		const src =
+			IMPORT + `<svelte:boundary ${good}><svelte:boundary onerror={() => {}}>x</svelte:boundary></svelte:boundary>`;
 		const b = sort(src);
 		expect(b.logged).toHaveLength(1);
 		expect(b.unlogged).toHaveLength(1);

@@ -13,7 +13,13 @@
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 
-	let { ctx, plan, scene, drafts, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		drafts,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -31,18 +37,22 @@
 
 	let brBusy = $state(false);
 	// Destruction warning for the currently-selected break target.
-	const brWarn = $derived(destructionWarning(assets.find(a => a.id === drafts.brAssetID)));
+	const brWarn = $derived(destructionWarning(assets.find((a) => a.id === drafts.brAssetID)));
 
 	async function submitBreakResource(p: Plan) {
 		if (brBusy || drafts.brAssetID == null || drafts.brMargID == null) return;
-		brBusy = true; error = '';
+		brBusy = true;
+		error = '';
 		try {
 			await breakResource(p.id, drafts.brAssetID, drafts.brMargID);
-			drafts.brAssetID = null; drafts.brMargID = null;
+			drafts.brAssetID = null;
+			drafts.brMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break resource.';
-		} finally { brBusy = false; }
+		} finally {
+			brBusy = false;
+		}
 	}
 </script>
 
@@ -68,15 +78,20 @@
 		{#if scene.brResourcesWithMarginalia.length === 0}
 			<!-- The empty picker above already says nothing can be broken. -->
 			<p class="choices-note muted">This pick has no valid target.</p>
-			<button class="action-btn primary"
-				onclick={() => forfeitStep(drafts, plan.id, 'break_resource', onPlansChanged, (m) => (error = m))} disabled={drafts.forfeitBusy}>
+			<button
+				class="action-btn primary"
+				onclick={() => forfeitStep(drafts, plan.id, 'break_resource', onPlansChanged, (m) => (error = m))}
+				disabled={drafts.forfeitBusy}
+			>
 				{drafts.forfeitBusy ? '…' : 'Skip — no valid targets'}
 			</button>
 			<EndsNote show={scene.totalOwed === brRemaining} text={lastText} />
 		{:else}
-			<button class="action-btn primary"
+			<button
+				class="action-btn primary"
 				onclick={() => submitBreakResource(plan)}
-				disabled={brBusy || drafts.brAssetID == null || drafts.brMargID == null}>
+				disabled={brBusy || drafts.brAssetID == null || drafts.brMargID == null}
+			>
 				{brBusy ? '…' : 'Break resource'}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />

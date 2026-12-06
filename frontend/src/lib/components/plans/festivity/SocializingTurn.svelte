@@ -21,14 +21,31 @@
 	import { breakableAssets } from '../shared';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import {
-		MAKE_OPTS, MAR_OPTS, challengeReady, centeredPeerCards, centeredPeerPick, isDraftCard, refusalOf, type FestRes,
+		MAKE_OPTS,
+		MAR_OPTS,
+		challengeReady,
+		centeredPeerCards,
+		centeredPeerPick,
+		isDraftCard,
+		refusalOf,
+		type FestRes,
 	} from './options';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let {
-		plan, fest, players, assets, currentPlayerID, myRollID,
-		myEffectiveOutcome, ctx, blockedByOtherRoll, activeRollerID, hostMarOwedBy, onPlansChanged,
+		plan,
+		fest,
+		players,
+		assets,
+		currentPlayerID,
+		myRollID,
+		myEffectiveOutcome,
+		ctx,
+		blockedByOtherRoll,
+		activeRollerID,
+		hostMarOwedBy,
+		onPlansChanged,
 	}: {
 		plan: Plan;
 		fest: FestRes;
@@ -57,17 +74,29 @@
 
 	async function onRoll() {
 		if (actionBusy) return;
-		actionBusy = true; actionError = '';
-		try { await guestRoll(plan.id, 'roll'); onPlansChanged(); }
-		catch (e) { actionError = e instanceof Error ? e.message : 'Could not roll.'; }
-		finally { actionBusy = false; }
+		actionBusy = true;
+		actionError = '';
+		try {
+			await guestRoll(plan.id, 'roll');
+			onPlansChanged();
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : 'Could not roll.';
+		} finally {
+			actionBusy = false;
+		}
 	}
 	async function onOptOut() {
 		if (actionBusy) return;
-		actionBusy = true; actionError = '';
-		try { await guestRoll(plan.id, 'opt_out'); onPlansChanged(); }
-		catch (e) { actionError = e instanceof Error ? e.message : 'Could not opt out.'; }
-		finally { actionBusy = false; }
+		actionBusy = true;
+		actionError = '';
+		try {
+			await guestRoll(plan.id, 'opt_out');
+			onPlansChanged();
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : 'Could not opt out.';
+		} finally {
+			actionBusy = false;
+		}
 	}
 
 	let pickedChoice = $state<string | null>(null);
@@ -89,11 +118,9 @@
 	const myOwnPeers = $derived(
 		currentPlayerID == null
 			? []
-			: assets.filter(a =>
-				a.owner_id === currentPlayerID
-				&& a.asset_type === 'peer'
-				&& !a.is_main_character
-				&& !a.is_destroyed),
+			: assets.filter(
+					(a) => a.owner_id === currentPlayerID && a.asset_type === 'peer' && !a.is_main_character && !a.is_destroyed,
+				),
 	);
 	// The acting player's main character, if a break can land on it — the
 	// break_self target. The breaker picks which marginalia to tear; a blank
@@ -101,12 +128,10 @@
 	const myMainCharacter = $derived(
 		currentPlayerID == null
 			? []
-			: breakableAssets(assets.filter(a => a.owner_id === currentPlayerID && a.is_main_character)),
+			: breakableAssets(assets.filter((a) => a.owner_id === currentPlayerID && a.is_main_character)),
 	);
-	const breakSelfWarn = $derived(destructionWarning(assets.find(a => a.id === pickedAssetID)));
-	const otherGuests = $derived(
-		fest.guests.filter(id => id !== currentPlayerID),
-	);
+	const breakSelfWarn = $derived(destructionWarning(assets.find((a) => a.id === pickedAssetID)));
+	const otherGuests = $derived(fest.guests.filter((id) => id !== currentPlayerID));
 
 	// The server's refusal of an option for this player, or null when it stands.
 	// Only "break yourself" and a challenge can be refused.
@@ -121,8 +146,7 @@
 	// than left selected behind a grey chip. Writes only when stale.
 	$effect(() => {
 		const refusedChoice = pickedChoice != null && optionRefusal(pickedChoice) != null;
-		const refusedTarget = pickedDuelTargetID != null
-			&& refusalOf(fest, 'challenge_target', pickedDuelTargetID) != null;
+		const refusedTarget = pickedDuelTargetID != null && refusalOf(fest, 'challenge_target', pickedDuelTargetID) != null;
 		untrack(() => {
 			if (refusedChoice) pickedChoice = null;
 			if (refusedTarget) pickedDuelTargetID = null;
@@ -137,8 +161,10 @@
 		if (optionRefusal(pickedChoice) != null) return false;
 		switch (pickedChoice) {
 			case 'challenge_duel':
-				return challengeReady(pickedDuelTargetID, pickedDuelPlace)
-					&& refusalOf(fest, 'challenge_target', pickedDuelTargetID) == null;
+				return (
+					challengeReady(pickedDuelTargetID, pickedDuelPlace) &&
+					refusalOf(fest, 'challenge_target', pickedDuelTargetID) == null
+				);
 			case 'introduce_peer':
 				return peerName.trim().length > 0 && peerMarginalia.trim().length > 0;
 			case 'spread_rumor':
@@ -174,7 +200,8 @@
 
 	async function submitMyChoice() {
 		if (pickerBusy || !pickedChoice) return;
-		pickerBusy = true; pickerError = '';
+		pickerBusy = true;
+		pickerError = '';
 		try {
 			if (myEffectiveOutcome === 'make' && pickedChoice === 'challenge_duel') {
 				if (pickedDuelTargetID == null) {
@@ -188,8 +215,12 @@
 				await challengeDuel(plan.id, pickedDuelTargetID, pickedDuelType, pickedDuelPlace.trim());
 			} else {
 				const body: {
-					choice: string; rumor_text?: string; peer_name?: string;
-					peer_marginalia?: string[]; asset_id?: number; draft_id?: string;
+					choice: string;
+					rumor_text?: string;
+					peer_name?: string;
+					peer_marginalia?: string[];
+					asset_id?: number;
+					draft_id?: string;
 					marginalia_id?: number;
 				} = { choice: pickedChoice };
 				if (pickedChoice === 'spread_rumor' || pickedChoice === 'rumor_about_you') {
@@ -204,18 +235,30 @@
 					body.peer_marginalia = [peerMarginalia.trim()];
 				}
 				if (pickedChoice === 'disagreement') {
-					if (pickedAssetID == null) { pickerError = 'Pick an asset.'; return; }
+					if (pickedAssetID == null) {
+						pickerError = 'Pick an asset.';
+						return;
+					}
 					body.asset_id = pickedAssetID;
 				}
 				if (pickedChoice === 'take_center_peer') {
-					if (pickedAssetID == null) { pickerError = 'Pick an asset.'; return; }
+					if (pickedAssetID == null) {
+						pickerError = 'Pick an asset.';
+						return;
+					}
 					// A draft peer travels as draft_id; a real one as asset_id.
 					const pick = centeredPeerPick(fest, pickedAssetID);
-					if (pick == null) { pickerError = 'That peer is no longer available.'; return; }
+					if (pick == null) {
+						pickerError = 'That peer is no longer available.';
+						return;
+					}
 					Object.assign(body, pick);
 				}
 				if (pickedChoice === 'break_self') {
-					if (pickedMargID == null) { pickerError = 'Pick a marginalia to tear.'; return; }
+					if (pickedMargID == null) {
+						pickerError = 'Pick a marginalia to tear.';
+						return;
+					}
 					body.asset_id = pickedAssetID ?? undefined;
 					body.marginalia_id = pickedMargID;
 				}
@@ -235,7 +278,9 @@
 			onPlansChanged();
 		} catch (e) {
 			pickerError = e instanceof Error ? e.message : 'Could not submit choice.';
-		} finally { pickerBusy = false; }
+		} finally {
+			pickerBusy = false;
+		}
 	}
 </script>
 
@@ -257,18 +302,12 @@
 			</p>
 		{/if}
 		<div class="step-actions">
-			<button
-				class="action-btn primary"
-				onclick={onRoll}
-				disabled={actionBusy || held}
-			>
+			<button class="action-btn primary" onclick={onRoll} disabled={actionBusy || held}>
 				{actionBusy ? '…' : 'Roll'}
 			</button>
-			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || held}>
-				Opt out
-			</button>
+			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || held}> Opt out </button>
 		</div>
-	<!-- Until the dice land the roll is the open step and carries its own heading. -->
+		<!-- Until the dice land the roll is the open step and carries its own heading. -->
 	{:else if myEffectiveOutcome != null}
 		{@const opts = myEffectiveOutcome === 'make' ? MAKE_OPTS : MAR_OPTS}
 		<p class="choices-header">
@@ -290,7 +329,9 @@
 							pickedMargID = null;
 							pickedDuelTargetID = null;
 						}}
-					>{o.label}</Chip>
+					>
+						{o.label}
+					</Chip>
 				{/each}
 			</div>
 			{#each opts as o (o.key)}
@@ -302,7 +343,11 @@
 		{#if pickedChoice === 'spread_rumor' || pickedChoice === 'rumor_about_you'}
 			<label class="form-label">
 				Rumor text
-				<textarea rows={2} bind:value={rumorText} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+				<textarea
+					rows={2}
+					bind:value={rumorText}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.LONG_TEXT}
 					placeholder="What does the rumor say?"></textarea>
 			</label>
 		{:else if pickedChoice === 'introduce_peer'}
@@ -319,7 +364,7 @@
 				items={myCenterPeerCandidates}
 				{players}
 				emptyMessage="No peers looking for a retinue."
-				ownerLabel={(a) => isDraftCard(a) ? 'New to court — in nobody\'s retinue' : undefined}
+				ownerLabel={(a) => (isDraftCard(a) ? "New to court — in nobody's retinue" : undefined)}
 				showOwner
 				selected={pickedAssetID}
 				onSelect={(id) => (pickedAssetID = id)}
@@ -350,8 +395,8 @@
 			{#if breakSelfWarn}<Notice tone="warning">{breakSelfWarn}</Notice>{/if}
 		{:else if pickedChoice === 'challenge_duel'}
 			{@const duelTargetPlayers = otherGuests
-				.map(gid => players.find(p => p.id === gid))
-				.filter((p): p is typeof players[number] => p != null)}
+				.map((gid) => players.find((p) => p.id === gid))
+				.filter((p): p is (typeof players)[number] => p != null)}
 			<FormField label="Challenge">
 				<PlayerChips
 					players={duelTargetPlayers}
@@ -366,18 +411,14 @@
 					{/if}
 				{/each}
 				{#if pickedDuelTargetID != null && fest.acceptDuels.includes(pickedDuelTargetID)}
-					<p class="choices-note muted">
-						This challenge must be accepted.
-					</p>
+					<p class="choices-note muted">This challenge must be accepted.</p>
 				{/if}
 			</FormField>
 			<DuelTermsFields bind:duelType={pickedDuelType} bind:place={pickedDuelPlace} />
 		{/if}
 
 		{#if pickerError}<ErrorText message={pickerError} variant="panel" />{/if}
-		<button class="action-btn primary"
-			onclick={submitMyChoice}
-			disabled={pickerBusy || !choiceReady}>
+		<button class="action-btn primary" onclick={submitMyChoice} disabled={pickerBusy || !choiceReady}>
 			{pickerBusy ? '…' : 'Submit choice'}
 		</button>
 	{/if}

@@ -58,7 +58,7 @@ export function ownRoll(plan: Plan, roll: DiceRoll | null | undefined): DiceRoll
 
 /** How many times `option` appears among a plan's committed picks. */
 export function countOf(options: readonly string[], option: string): number {
-	return options.filter(o => o === option).length;
+	return options.filter((o) => o === option).length;
 }
 
 /**

@@ -93,11 +93,15 @@ export function pushWords(
 	const signed = `${push.change < 0 ? '\u2212' : '+'}${Math.abs(push.change)}`;
 	const who = (id: number | null) => (id == null ? 'a player' : nameOf(id));
 	switch (push.cause.kind) {
-		case 'artifacts': return `${signed} from artifacts invoked`;
-		case 'peers': return `${signed} from peers introduced`;
-		case 'vote': return `${signed} from the vote`;
+		case 'artifacts':
+			return `${signed} from artifacts invoked`;
+		case 'peers':
+			return `${signed} from peers introduced`;
+		case 'vote':
+			return `${signed} from the vote`;
 		case 'gap': {
-			const outranked = push.cause.outranked != null && push.cause.outranked === screenPlayerID ? 'you' : who(push.cause.outranked);
+			const outranked =
+				push.cause.outranked != null && push.cause.outranked === screenPlayerID ? 'you' : who(push.cause.outranked);
 			return `${signed}: ${who(push.cause.outranker)} outranks ${outranked}`;
 		}
 	}
@@ -120,7 +124,7 @@ export interface DifficultyOpts {
 
 function rankOf(rankings: Ranking[], category: RankingCategory, playerID: number | null): number | null {
 	if (playerID == null) return null;
-	return rankings.find(r => r.category === category && r.player_id === playerID)?.rank ?? null;
+	return rankings.find((r) => r.category === category && r.player_id === playerID)?.rank ?? null;
 }
 
 /** A view of a difficulty that is just a rank's stop. */
@@ -182,8 +186,8 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 		case 'seek_answers':
 		case 'spread_propaganda':
 		case 'propose_decree': {
-			const category: RankingCategory = plan.plan_type === 'seek_answers' ? 'knowledge'
-				: plan.plan_type === 'spread_propaganda' ? 'esteem' : 'power';
+			const category: RankingCategory =
+				plan.plan_type === 'seek_answers' ? 'knowledge' : plan.plan_type === 'spread_propaganda' ? 'esteem' : 'power';
 			const rank = rankOf(rankings, category, plan.preparer_id);
 			if (rank == null) return null;
 			return viewAtStop({ playerID: plan.preparer_id, category, rank, from: 'easy' });
@@ -202,7 +206,7 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 		}
 
 		case 'spread_rumors': {
-			const target = env.assets.find(a => a.id === plan.target_asset_id);
+			const target = env.assets.find((a) => a.id === plan.target_asset_id);
 			if (target == null) return null;
 			const source = rumorRank(target, plan.preparer_id, rankings);
 			return source && viewAtStop(source);
@@ -213,8 +217,8 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 			// invocations only count once they pass the rank, so the push is the excess.
 			const rank = rankOf(rankings, 'knowledge', plan.preparer_id);
 			if (rank == null) return null;
-			const invoked = opts.invokedCount
-				?? (parseResolutionData(plan).chronicle_histories?.invoked_artifact_ids ?? []).length;
+			const invoked =
+				opts.invokedCount ?? (parseResolutionData(plan).chronicle_histories?.invoked_artifact_ids ?? []).length;
 			const base = viewAtStop({ playerID: plan.preparer_id, category: 'knowledge', rank, from: 'easy' });
 			return pushed(base, [{ delta: Math.max(invoked - base.value, 0), cause: { kind: 'artifacts' } }]);
 		}
@@ -240,7 +244,7 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
  *  the demander (game.MakeDemandsDifficulty), kept to 1–6. The target plan's own piece is the
  *  base (its rank, and whatever moves it); what the demand adds is the gap. */
 function demandFormula(plan: Plan, env: DifficultyEnv): DifficultyView | null {
-	const target = env.plans.find(p => p.id === plan.targeted_plan_id);
+	const target = env.plans.find((p) => p.id === plan.targeted_plan_id);
 	// A demand can't target a demand (the server refuses it), so there is nothing to read.
 	if (target == null || target.plan_type === 'make_demands') return null;
 
@@ -285,9 +289,8 @@ export function planDifficulty(plan: Plan, env: DifficultyEnv, opts: DifficultyO
 	if (roll == null || roll.plan_id !== plan.id) return view;
 
 	const rolled = clamp(roll.difficulty);
-	const agreed: DifficultyView = view != null && view.value === rolled
-		? view
-		: { value: rolled, base: rolled, rank: null, pushes: [] };
+	const agreed: DifficultyView =
+		view != null && view.value === rolled ? view : { value: rolled, base: rolled, rank: null, pushes: [] };
 	const adjusted = roll.adjusted_difficulty;
 	if (adjusted == null || clamp(adjusted) === rolled) return agreed;
 	return pushed(agreed, [{ delta: clamp(adjusted) - rolled, cause: { kind: 'vote' } }]);

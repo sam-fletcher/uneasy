@@ -62,5 +62,7 @@
 		flex: none;
 		height: 1lh;
 	}
-	.error-words { min-width: 0; }
+	.error-words {
+		min-width: 0;
+	}
 </style>

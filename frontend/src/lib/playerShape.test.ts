@@ -20,9 +20,7 @@ describe('player shapes', () => {
 			expect(playerShapeFor(seat)).toBe(PLAYER_SHAPES[seatIndex(seat)]);
 		}
 		expect(playerShapeFor(6).name).toBe('diamond');
-		expect(playerColor({ token_color: null, seat_order: 6 })).toBe(
-			playerColor({ token_color: null, seat_order: 1 })
-		);
+		expect(playerColor({ token_color: null, seat_order: 6 })).toBe(playerColor({ token_color: null, seat_order: 1 }));
 	});
 
 	it('treats a missing seat as seat 1, like the colour does', () => {

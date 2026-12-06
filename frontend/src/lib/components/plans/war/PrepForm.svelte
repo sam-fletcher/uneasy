@@ -20,10 +20,12 @@
 	const onPlanPrepared = $derived(ctx.onPlanPrepared);
 	// A watcher draws the broadcast draft and owns no state: see `readOnly` in types.ts.
 	const readOnly = $derived(ctx.readOnly);
-	const prepDraft = $derived(ctx.prepDraft as {
-		enemy_ids?: number[];
-		notes?: string;
-	} | null);
+	const prepDraft = $derived(
+		ctx.prepDraft as {
+			enemy_ids?: number[];
+			notes?: string;
+		} | null,
+	);
 
 	let enemyIDs = $state<Set<number>>(new Set());
 	let prepNotes = $state('');
@@ -35,16 +37,24 @@
 	function toggleEnemy(id: number) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
 		const next = new Set(enemyIDs);
-		if (next.has(id)) next.delete(id); else next.add(id);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
 		enemyIDs = next;
 	}
 
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (enemyIDs.size === 0) { prepError = 'Pick at least one enemy.'; return; }
-		if (!prepNotes.trim()) { prepError = 'Preparation notes are required.'; return; }
-		prepBusy = true; prepError = '';
+		if (enemyIDs.size === 0) {
+			prepError = 'Pick at least one enemy.';
+			return;
+		}
+		if (!prepNotes.trim()) {
+			prepError = 'Preparation notes are required.';
+			return;
+		}
+		prepBusy = true;
+		prepError = '';
 		try {
 			await preparePlan(gameID, {
 				plan_type: 'make_war',
@@ -56,7 +66,9 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
-		} finally { prepBusy = false; }
+		} finally {
+			prepBusy = false;
+		}
 	}
 
 	$effect(() => {
@@ -67,14 +79,17 @@
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
-		void enemyIDs; void prepNotes;
+		void enemyIDs;
+		void prepNotes;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
 			ctx.emitPrepDraft({ enemy_ids: [...enemyIDs], notes: prepNotes });
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -90,17 +105,25 @@
 		</FormField>
 		<label class="form-label">
 			Motivation
-				<textarea rows={2} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="Casus belli, opening move, rally cry, et cetera" required></textarea>
+			<textarea
+				rows={2}
+				bind:value={prepNotes}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="Casus belli, opening move, rally cry, et cetera"
+				required></textarea>
 		</label>
 		<p class="choices-note muted">
-			Once declared, all involved players reveal a die face to set the delay (average rounded up).
-			Other players may join either side whenever the Public Record advances.
+			Once declared, all involved players reveal a die face to set the delay (average rounded up). Other players may
+			join either side whenever the Public Record advances.
 		</p>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitPrep}
-				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}>
+			<button
+				class="action-btn primary"
+				onclick={submitPrep}
+				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}
+			>
 				{prepBusy ? '…' : 'Prepare Make War'}
 			</button>
 		</div>

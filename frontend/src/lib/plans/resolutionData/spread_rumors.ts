@@ -64,8 +64,6 @@ export interface SpreadRumorsResolutionData {
 	taken_asset_ids?: number[];
 }
 
-export function parseSpreadRumorsData(
-	plan: Plan | null | undefined
-): SpreadRumorsResolutionData {
+export function parseSpreadRumorsData(plan: Plan | null | undefined): SpreadRumorsResolutionData {
 	return parseResolutionData(plan).spread_rumors ?? {};
 }

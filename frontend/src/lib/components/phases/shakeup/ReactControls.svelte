@@ -21,7 +21,16 @@
 	import { mainLabel, movePhrase, type Parts } from '#lib/shakeUpReact.js';
 
 	let {
-		move, pool, start, cantAfford, parts, locked = false, busy = false, onStep, onPick, onUndo,
+		move,
+		pool,
+		start,
+		cantAfford,
+		parts,
+		locked = false,
+		busy = false,
+		onStep,
+		onPick,
+		onUndo,
 	}: {
 		/** The stepper's value: +n raises, -n lowers or counteracts, 0 lets it stand. */
 		move: number;
@@ -56,7 +65,9 @@
 				aria-label="Decrease the move by 1"
 				disabled={locked || busy || move <= -pool}
 				onclick={() => onStep(-1)}
-			>−</button>
+			>
+				−
+			</button>
 			<strong class="count" aria-live="polite">{shown}</strong>
 			<button
 				type="button"
@@ -64,7 +75,9 @@
 				aria-label="Increase the move by 1"
 				disabled={locked || busy || move >= pool}
 				onclick={() => onStep(1)}
-			>+</button>
+			>
+				+
+			</button>
 		</span>
 		<span class={['word', 'right', move > 0 && 'lit']}>
 			{#if cantAfford > 0 && start >= cantAfford}Counteract<br />any lowers{:else}Raise{/if}
@@ -104,9 +117,13 @@
 		line-height: 1.25;
 		color: var(--color-text-secondary);
 	}
-	.word.left { text-align: right; }
+	.word.left {
+		text-align: right;
+	}
 	/* The word on the side the number is heading: bright gold, as a pick of yours is. */
-	.word.lit { color: var(--color-you); } /* copy-keeps: pick */
+	.word.lit {
+		color: var(--color-you);
+	} /* copy-keeps: pick */
 	.stepper {
 		display: inline-flex;
 		align-items: center;
@@ -124,7 +141,10 @@
 		font-size: var(--text-heading);
 		font-variant-numeric: tabular-nums;
 	}
-	.main { display: flex; justify-content: center; }
+	.main {
+		display: flex;
+		justify-content: center;
+	}
 	/* One line when it fits (a label measured against a 343px body: the longest, "Lower by 5 &
 	   counteract up to 5 raises", is 299px). A 320px phone has a 288px body and the same label
 	   touched both edges, so it may take a second line, balanced, rather than overflow. */

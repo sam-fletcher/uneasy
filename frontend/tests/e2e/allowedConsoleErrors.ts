@@ -39,13 +39,15 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		spec: 'shake_up.spec.ts',
 		test: 'a tab still on round 1',
 		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/shake-up\/pick$/,
-		reason: 'The spec freezes a tab on round 1 and taps its pick after round 2 opened, to check the server refuses it and the screen moves on.',
+		reason:
+			'The spec freezes a tab on round 1 and taps its pick after round 2 opened, to check the server refuses it and the screen moves on.',
 	},
 	{
 		spec: 'chat.spec.ts',
 		test: ['a failed send restores the text', 'a failed save keeps the edit field'],
 		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/posts$|status of 409 .* @ \S+\/api\/tables\/\d+\/posts\/\d+$/,
-		reason: 'One test fulfils POST /posts with a 500 to check that a failed send puts the text back; the other saves an edit of a message that is no longer its author\'s latest, so PATCH answers 409, to check the field keeps its words.',
+		reason:
+			"One test fulfils POST /posts with a 500 to check that a failed send puts the text back; the other saves an edit of a message that is no longer its author's latest, so PATCH answers 409, to check the field keeps its words.",
 	},
 	{
 		spec: 'make_war.spec.ts',
@@ -57,7 +59,8 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		spec: 'plan_rows.spec.ts',
 		test: 'a failed eligibility load still leaves Refresh',
 		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/plan-eligibility$/,
-		reason: 'The spec fulfils GET /plan-eligibility with a 500 to check that Refresh stays and Try again loads the rows.',
+		reason:
+			'The spec fulfils GET /plan-eligibility with a 500 to check that Refresh stays and Try again loads the rows.',
 	},
 	{
 		spec: 'connection_notice.spec.ts',
@@ -73,18 +76,21 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
 		spec: 'styleguide.spec.ts',
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
-		reason: 'The style guide is opened logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
+		reason:
+			'The style guide is opened logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
 	},
 	{
 		spec: 'passkeys.spec.ts',
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
-		reason: 'Each test opens the entry screen logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
+		reason:
+			'Each test opens the entry screen logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
 	},
 	{
 		// One entry for the spec's two expected lines, so the list stays within its cap.
 		spec: 'join_link.spec.ts',
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$|status of (409|404) .* @ \S+\/api\/tables\/join$/,
-		reason: 'A friend opens the invite link logged out (the 401 is how /accounts/me says so), and links to a started table (409) and to no table (404) check the page says why.',
+		reason:
+			'A friend opens the invite link logged out (the 401 is how /accounts/me says so), and links to a started table (409) and to no table (404) check the page says why.',
 	},
 	{
 		// The guard's own canary (tests/e2e/fixtures.spec.ts): an allow-listed line must not fail a test.
@@ -111,9 +117,9 @@ export function isAllowedConsoleError(
 	allowed: readonly AllowedConsoleError[] = ALLOWED_CONSOLE_ERRORS,
 ): boolean {
 	return allowed.some(
-		a =>
+		(a) =>
 			a.spec === from.spec &&
-			(a.test === undefined || [a.test].flat().some(t => from.title.includes(t))) &&
+			(a.test === undefined || [a.test].flat().some((t) => from.title.includes(t))) &&
 			a.match.test(text),
 	);
 }

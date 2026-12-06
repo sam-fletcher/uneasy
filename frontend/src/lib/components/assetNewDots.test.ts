@@ -20,14 +20,32 @@ const html = (component: unknown, props: Record<string, unknown> = {}) =>
 
 function asset(id: number, over: Partial<Asset> = {}, notes: string[] = ['a note'], tornAt: number[] = []): Asset {
 	const marginalia: Marginalium[] = notes.map((t, i) => ({
-		id: id * 10 + i, asset_id: id, position: i + 1, text: t,
-		is_torn: tornAt.includes(i + 1), torn_at: null, torn_by_id: null, title: null,
+		id: id * 10 + i,
+		asset_id: id,
+		position: i + 1,
+		text: t,
+		is_torn: tornAt.includes(i + 1),
+		torn_at: null,
+		torn_by_id: null,
+		title: null,
 	}));
 	return {
-		id, game_id: 1, owner_id: 2, creator_id: 2, asset_type: 'holding', name: `Asset ${id}`,
-		is_main_character: false, is_leveraged: false, is_destroyed: false,
-		created_at: '', destroyed_at: null, linked_card_suit: null, linked_card_value: null,
-		marginalia, secret_count: 0, ...over,
+		id,
+		game_id: 1,
+		owner_id: 2,
+		creator_id: 2,
+		asset_type: 'holding',
+		name: `Asset ${id}`,
+		is_main_character: false,
+		is_leveraged: false,
+		is_destroyed: false,
+		created_at: '',
+		destroyed_at: null,
+		linked_card_suit: null,
+		linked_card_value: null,
+		marginalia,
+		secret_count: 0,
+		...over,
 	};
 }
 
@@ -37,7 +55,9 @@ const players = [
 ] as unknown as Player[];
 
 const news = (id: number, asset_id: number, kind: AssetNewsItem['kind'], ref: number | null = null): AssetNewsItem => ({
-	id, asset_id, kind,
+	id,
+	asset_id,
+	kind,
 	marginalia_id: kind === 'note_added' || kind === 'note_torn' ? ref : null,
 	secret_id: kind === 'secret_learned' ? ref : null,
 });
@@ -56,7 +76,13 @@ describe('the shut card: the dot on the mark that changed (SX4-00)', () => {
 
 	function retinue(items: AssetNewsItem[]) {
 		return html(RetinueView, {
-			playerId: 2, players, members: [], assets: [holding], secrets, viewerPlayerId: 1, assetNews: items,
+			playerId: 2,
+			players,
+			members: [],
+			assets: [holding],
+			secrets,
+			viewerPlayerId: 1,
+			assetNews: items,
 		});
 	}
 
@@ -89,7 +115,10 @@ describe('the open card: a new line wears the dot at its end (SX4-01)', () => {
 
 	it('puts the dot after the words, on the torn note and the added one only', () => {
 		const body = html(AssetCardSelectable, {
-			asset: holding, ownerColor: '#8AD00B', defaultExpanded: true, newNoteIDs: new Set([70, 71]),
+			asset: holding,
+			ownerColor: '#8AD00B',
+			defaultExpanded: true,
+			newNoteIDs: new Set([70, 71]),
 		});
 		for (const words of ['Older than it looks.', 'The cellars flood each spring.']) {
 			const t = body.indexOf(words);
@@ -99,7 +128,10 @@ describe('the open card: a new line wears the dot at its end (SX4-01)', () => {
 		expect(body).toContain('aria-label="newly torn"');
 		expect(body).toContain('aria-label="new note"');
 		const none = html(AssetCardSelectable, {
-			asset: holding, ownerColor: '#8AD00B', defaultExpanded: true, newNoteIDs: new Set([71]),
+			asset: holding,
+			ownerColor: '#8AD00B',
+			defaultExpanded: true,
+			newNoteIDs: new Set([71]),
 		});
 		expect(none.match(/class="line-new/g)?.length).toBe(1);
 	});
@@ -108,7 +140,11 @@ describe('the open card: a new line wears the dot at its end (SX4-01)', () => {
 describe('retinues only', () => {
 	it('draws no dot on a card that is not handed the marks (every picker)', () => {
 		const body = html(AssetCardSelectable, {
-			asset: asset(7, { secret_count: 1 }), ownerColor: '#8AD00B', knownSecretCount: 1, selectable: true, defaultExpanded: true,
+			asset: asset(7, { secret_count: 1 }),
+			ownerColor: '#8AD00B',
+			knownSecretCount: 1,
+			selectable: true,
+			defaultExpanded: true,
 		});
 		expect(body).not.toContain('data-tone="new"');
 		expect(body).not.toContain('new-dot');
@@ -123,7 +159,10 @@ describe('retinues only', () => {
 		const walk = (dir: string) => {
 			for (const name of readdirSync(dir)) {
 				const p = join(dir, name);
-				if (statSync(p).isDirectory()) { walk(p); continue; }
+				if (statSync(p).isDirectory()) {
+					walk(p);
+					continue;
+				}
 				if (!name.endsWith('.svelte')) continue;
 				const src = readFileSync(p, 'utf8');
 				if (/\bnew(Marks|NoteIDs)=/.test(src) && !p.endsWith('RetinueView.svelte')) offenders.push(relative(root, p));
@@ -135,16 +174,22 @@ describe('retinues only', () => {
 });
 
 describe('the chip (SX2-10)', () => {
-	const row = (over: Record<string, unknown>) => html(PlayerRow, {
-		players, currentPlayerID: 1, waitingPlayerIDs: new Set(), atRiskByPlayer: new Map(), onSelect: () => {}, ...over,
-	});
+	const row = (over: Record<string, unknown>) =>
+		html(PlayerRow, {
+			players,
+			currentPlayerID: 1,
+			waitingPlayerIDs: new Set(),
+			atRiskByPlayer: new Map(),
+			onSelect: () => {},
+			...over,
+		});
 	const chip = (body: string, id: number) => {
 		const m = body.match(new RegExp(`<button[^>]*data-player-id="${id}"[\\s\\S]*?</button>`));
 		expect(m).not.toBeNull();
 		return m![0];
 	};
 
-	it("wears the blue corner dot on the retinue that changed, and says so in words", () => {
+	it('wears the blue corner dot on the retinue that changed, and says so in words', () => {
 		const body = row({ newByPlayer: new Set([2]) });
 		expect(chip(body, 2)).toContain('data-tone="new"');
 		expect(chip(body, 2)).toContain('something new');

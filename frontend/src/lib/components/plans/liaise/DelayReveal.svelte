@@ -30,12 +30,8 @@
 	// The two specific peers brought to the meeting (by stored id, seat-agnostic),
 	// for the delay-reveal play-area summary. Looked up from the shared asset list
 	// so every viewer — participant or not — can see who is meeting whom.
-	const preparerMeetingPeer = $derived(
-		assets.find(a => a.id === clState.preparerPeerID) ?? null,
-	);
-	const partnerMeetingPeerAsset = $derived(
-		assets.find(a => a.id === clState.partnerPeerID) ?? null,
-	);
+	const preparerMeetingPeer = $derived(assets.find((a) => a.id === clState.preparerPeerID) ?? null);
+	const partnerMeetingPeerAsset = $derived(assets.find((a) => a.id === clState.partnerPeerID) ?? null);
 
 	// Inside a copy the screen is drawn as the first waiting seat, so the viewer's own seats (for their
 	// own locked ballot, beside the copy) are worked out from the viewer, not from who it is drawn as.

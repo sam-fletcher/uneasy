@@ -46,10 +46,7 @@
 		submitLabel?: string;
 		onSubmit: (values: Record<string, string>) => void;
 	}
-	let {
-		title, prompt, fields, canAct, busy = false,
-		submitLabel = 'Post & open the roll', onSubmit,
-	}: Props = $props();
+	let { title, prompt, fields, canAct, busy = false, submitLabel = 'Post & open the roll', onSubmit }: Props = $props();
 
 	let values = $state<Record<string, string>>({});
 	let touched = $state<Record<string, boolean>>({});
@@ -61,7 +58,7 @@
 		}
 	});
 
-	const complete = $derived(fields.every(f => (values[f.key] ?? '').trim().length > 0));
+	const complete = $derived(fields.every((f) => (values[f.key] ?? '').trim().length > 0));
 </script>
 
 {#if canAct}
@@ -77,19 +74,18 @@
 					maxlength={f.max}
 					placeholder={f.placeholder}
 					value={values[f.key] ?? ''}
-					oninput={(e) => { touched[f.key] = true; values[f.key] = e.currentTarget.value; }}
-				></textarea>
+					oninput={(e) => {
+						touched[f.key] = true;
+						values[f.key] = e.currentTarget.value;
+					}}></textarea>
 			</label>
 			{#if f.draft && !touched[f.key]}
 				<p class="choices-note muted">
-					Starts from your preparation note, which was only a sketch — change whatever
-					the last few rows have changed.
+					Starts from your preparation note, which was only a sketch — change whatever the last few rows have changed.
 				</p>
 			{/if}
 		{/each}
-		<p class="choices-note muted">
-			The table reads this before anyone decides whether to help or interfere.
-		</p>
+		<p class="choices-note muted">The table reads this before anyone decides whether to help or interfere.</p>
 		<button class="action-btn primary" onclick={() => onSubmit({ ...values })} disabled={busy || !complete}>
 			{busy ? '…' : submitLabel}
 		</button>

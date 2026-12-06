@@ -25,14 +25,12 @@ export function interferers(dice: DiceRollDie[], rankings: Ranking[]): Interfere
 	for (const d of dice) {
 		if (d.is_interference) counts.set(d.player_id, (counts.get(d.player_id) ?? 0) + 1);
 	}
-	const rankOf = (id: number) =>
-		rankings.find(r => r.category === 'esteem' && r.player_id === id)?.rank ?? null;
+	const rankOf = (id: number) => rankings.find((r) => r.category === 'esteem' && r.player_id === id)?.rank ?? null;
 	return [...counts]
 		.map(([playerID, n]) => ({ playerID, dice: n, esteemRank: rankOf(playerID) }))
-		.sort((a, b) =>
-			b.dice - a.dice
-			|| (a.esteemRank ?? Infinity) - (b.esteemRank ?? Infinity)
-			|| a.playerID - b.playerID);
+		.sort(
+			(a, b) => b.dice - a.dice || (a.esteemRank ?? Infinity) - (b.esteemRank ?? Infinity) || a.playerID - b.playerID,
+		);
 }
 
 const diceWord = (n: number) => `${n} ${n === 1 ? 'die' : 'dice'}`;
@@ -55,19 +53,19 @@ function joinNames(names: string[]): string {
 export function interferenceLine(list: Interferer[], nameOf: (playerID: number) => string): string {
 	const [top, ...rest] = list;
 	if (!top) return '';
-	const tied = rest.filter(i => i.dice === top.dice);
-	const behind = rest.filter(i => i.dice < top.dice);
+	const tied = rest.filter((i) => i.dice === top.dice);
+	const behind = rest.filter((i) => i.dice < top.dice);
 	let line: string;
 	if (tied.length > 0) {
-		const byRank = top.esteemRank != null
-			&& tied.every(i => i.esteemRank == null || top.esteemRank! < i.esteemRank);
-		line = `Top interferer: ${nameOf(top.playerID)}, who ties ${joinNames(tied.map(i => nameOf(i.playerID)))}`
-			+ ` at ${diceWord(top.dice)} ${byRank ? 'but ranks higher on esteem' : 'and goes first on the tie-break'}.`;
+		const byRank = top.esteemRank != null && tied.every((i) => i.esteemRank == null || top.esteemRank! < i.esteemRank);
+		line =
+			`Top interferer: ${nameOf(top.playerID)}, who ties ${joinNames(tied.map((i) => nameOf(i.playerID)))}` +
+			` at ${diceWord(top.dice)} ${byRank ? 'but ranks higher on esteem' : 'and goes first on the tie-break'}.`;
 	} else {
 		line = `Top interferer: ${nameOf(top.playerID)}, with ${diceWord(top.dice)}.`;
 	}
 	if (behind.length > 0) {
-		line += ` Also interfered: ${behind.map(i => `${nameOf(i.playerID)}, with ${diceWord(i.dice)}`).join('; ')}.`;
+		line += ` Also interfered: ${behind.map((i) => `${nameOf(i.playerID)}, with ${diceWord(i.dice)}`).join('; ')}.`;
 	}
 	return line;
 }

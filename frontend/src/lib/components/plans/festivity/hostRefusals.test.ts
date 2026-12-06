@@ -41,7 +41,10 @@ const fest = (availability: FestRes['availability']): FestRes => ({
 
 // The plain text of a rendered component, without markup or comments.
 const plain = (html: string) =>
-	html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 
 const NOTHING_TO_STAKE = 'Nothing to stake, so no duel can be taken up';
 const NO_CALL = 'Nothing to stake, so no duel can be called';
@@ -53,8 +56,14 @@ const challengePicker = (amHost: boolean, availability: FestRes['availability'])
 	hostMakeDraft.duelTargetID = null;
 	return render(HostChoosing, {
 		props: {
-			plan, fest: fest(availability), players, assets: [], amHost,
-			blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
+			plan,
+			fest: fest(availability),
+			players,
+			assets: [],
+			amHost,
+			blockedByOtherRoll: false,
+			activeRollerID: null,
+			onPlansChanged: () => {},
 		},
 	}).body;
 };
@@ -81,27 +90,38 @@ describe('the host picks a duel target who has nothing to stake', () => {
 	});
 });
 
-describe('a Make Demands stand-in reads the host\'s refusals as the host\'s', () => {
+describe("a Make Demands stand-in reads the host's refusals as the host's", () => {
 	it('shows the duel refusal without "you" about the preparer', () => {
-		const text = plain(challengePicker(false, {
-			challenger: { [HOST]: { unavailable: true, reason: NO_CALL } },
-		}));
+		const text = plain(
+			challengePicker(false, {
+				challenger: { [HOST]: { unavailable: true, reason: NO_CALL } },
+			}),
+		);
 		// The line names the option and the reason, and neither has a pronoun for the
 		// preparer, so the same words serve the host and the stand-in.
 		expect(text).toContain(`Propose a duel — ${NO_CALL}.`);
 	});
 });
 
-describe('the host\'s insisted mar shows break yourself refused, with its reason', () => {
+describe("the host's insisted mar shows break yourself refused, with its reason", () => {
 	const marCard = (breakRefusal: string | null) => {
 		hostMarDraft.begin(PLAN_ID, BOB);
 		hostMarDraft.clear();
-		return plain(render(HostPendingMar, {
-			props: {
-				plan, players, assets: [], amHost: true, unchosenHostMars: [BOB],
-				breakRefusal, blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
-			},
-		}).body);
+		return plain(
+			render(HostPendingMar, {
+				props: {
+					plan,
+					players,
+					assets: [],
+					amHost: true,
+					unchosenHostMars: [BOB],
+					breakRefusal,
+					blockedByOtherRoll: false,
+					activeRollerID: null,
+					onPlansChanged: () => {},
+				},
+			}).body,
+		);
 	};
 
 	it('names the reason under the break option', () => {

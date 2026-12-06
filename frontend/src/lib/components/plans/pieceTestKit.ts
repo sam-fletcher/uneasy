@@ -21,8 +21,7 @@ export interface PieceRead {
 	pushes: string[];
 }
 
-const attr = (tag: string, name: string): string | undefined =>
-	new RegExp(`\\sdata-${name}="([^"]*)"`).exec(tag)?.[1];
+const attr = (tag: string, name: string): string | undefined => new RegExp(`\\sdata-${name}="([^"]*)"`).exec(tag)?.[1];
 
 /** Every piece in the markup, in order. */
 export function piecesIn(html: string): PieceRead[] {
@@ -56,7 +55,7 @@ export function pieceIn(html: string): PieceRead | null {
 /** The closed rows of a DifficultyList: each row's difficulty, in order, with the chosen row's
  *  `open` flag. The row's title is whatever its snippet drew. */
 export function listRowsIn(html: string): { value: number | null; open: boolean }[] {
-	return [...html.matchAll(/<button[^>]*class="[^"]*difficulty-row[^"]*"[^>]*>/g)].map(m => {
+	return [...html.matchAll(/<button[^>]*class="[^"]*difficulty-row[^"]*"[^>]*>/g)].map((m) => {
 		const v = /\sdata-value="(\d+)"/.exec(m[0])?.[1];
 		return { value: v == null ? null : Number(v), open: /aria-pressed="true"/.test(m[0]) };
 	});

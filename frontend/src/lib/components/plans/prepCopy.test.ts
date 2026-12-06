@@ -49,8 +49,16 @@ const note = (id: number) => ({ id, text: 'a note', is_torn: false });
  *  (isNeedlesslyAtRisk). Alice's is at risk and the others' are not, so the red says whose screen
  *  the cards are drawn on. */
 const peer = (id: number, owner_id: number, name: string, notes: number, extra: object = {}) => ({
-	id, name, owner_id, asset_type: 'peer', is_destroyed: false, is_main_character: false, is_leveraged: false,
-	secret_count: 0, marginalia: Array.from({ length: notes }, (_, i) => note(id * 10 + i)), ...extra,
+	id,
+	name,
+	owner_id,
+	asset_type: 'peer',
+	is_destroyed: false,
+	is_main_character: false,
+	is_leveraged: false,
+	secret_count: 0,
+	marginalia: Array.from({ length: notes }, (_, i) => note(id * 10 + i)),
+	...extra,
 });
 const ASSETS = [
 	peer(10, ALICE, 'Mara', 1, { is_main_character: true }),
@@ -79,11 +87,21 @@ const FORMS: Array<[string, Component<{ ctx: PlanContext }>]> = [
 
 /** The preparer's own screen, or a watcher's copy of it, with the screen player published the way
  *  PlanPanel does (a getter of `ctx.currentPlayerID`: its at-risk red follows it). */
-function draw(Form: Component<{ ctx: PlanContext }>, viewer: number, wrap: (c: PlanContext) => PlanContext = c => c): string {
-	const ctx = wrap(prepCtx({
-		viewer, focus: ALICE, players: PLAYERS, assets: ASSETS, plans: PLANS,
-		prepDraft: { notes: 'x' },
-	}));
+function draw(
+	Form: Component<{ ctx: PlanContext }>,
+	viewer: number,
+	wrap: (c: PlanContext) => PlanContext = (c) => c,
+): string {
+	const ctx = wrap(
+		prepCtx({
+			viewer,
+			focus: ALICE,
+			players: PLAYERS,
+			assets: ASSETS,
+			plans: PLANS,
+			prepDraft: { notes: 'x' },
+		}),
+	);
 	return render(Form, {
 		props: { ctx },
 		context: new Map([[SCREEN_PLAYER_KEY, () => ctx.currentPlayerID]]),
@@ -97,7 +115,8 @@ function withoutIdentity(ctx: PlanContext): PlanContext {
 	const banned = new Set<PropertyKey>(['isFocusPlayer', 'viewerID', 'focusPlayerID']);
 	return new Proxy(ctx, {
 		get(target, key, receiver) {
-			if (banned.has(key)) throw new Error(`a prep form read ctx.${String(key)}: a copy is drawn from currentPlayerID and readOnly alone`);
+			if (banned.has(key))
+				throw new Error(`a prep form read ctx.${String(key)}: a copy is drawn from currentPlayerID and readOnly alone`);
 			return Reflect.get(target, key, receiver);
 		},
 	});
@@ -135,7 +154,10 @@ describe('a watcher’s copy of each preparation form is the preparer’s own sc
 		const own = draw(Form, ALICE);
 		const fix = name === 'Spread Rumors' ? withoutRumorText : (h: string) => h;
 
-		it.each([['bob', BOB], ['carol', CAROL]])('draws the same markup for %s as for the preparer', (_, viewer) => {
+		it.each([
+			['bob', BOB],
+			['carol', CAROL],
+		])('draws the same markup for %s as for the preparer', (_, viewer) => {
 			expect(normalise(fix(draw(Form, viewer)))).toBe(normalise(fix(own)));
 		});
 
@@ -170,7 +192,9 @@ describe('a copy is drawn from the screen player and readOnly alone', () => {
 
 	it('the probe bites: a form that read one of them would throw', () => {
 		// Guards the test itself: the proxy must refuse a read, or the test above passes for nothing.
-		expect(() => withoutIdentity(prepCtx({ viewer: BOB, focus: ALICE, players: PLAYERS })).isFocusPlayer).toThrow(/isFocusPlayer/);
+		expect(() => withoutIdentity(prepCtx({ viewer: BOB, focus: ALICE, players: PLAYERS })).isFocusPlayer).toThrow(
+			/isFocusPlayer/,
+		);
 	});
 
 	it.each(FORMS)('%s: nothing a viewer types into is natively disabled in a copy', (_, Form) => {
@@ -208,9 +232,12 @@ describe('the bugs one-off patches fixed, by construction', () => {
 			const ctx = prepCtx({ viewer, focus: ALICE, players: PLAYERS, assets: ASSETS });
 			return render(MainCharacterNote, {
 				props: { asset: mara, currentPlayerID: ctx.currentPlayerID, players: PLAYERS as never },
-			}).body.replace(/<[^>]+>/g, ' ').replace(/<!---->/g, '').replace(/\s+/g, ' ');
+			})
+				.body.replace(/<[^>]+>/g, ' ')
+				.replace(/<!---->/g, '')
+				.replace(/\s+/g, ' ');
 		};
-		expect(lineFor(ALICE)).toContain("is your main character");
+		expect(lineFor(ALICE)).toContain('is your main character');
 		expect(lineFor(CAROL)).toBe(lineFor(ALICE));
 	});
 
@@ -235,7 +262,10 @@ describe('the bugs one-off patches fixed, by construction', () => {
 });
 
 describe('a copy is drawn as the preparer, with the real viewer kept', () => {
-	it.each([['bob', BOB], ['carol', CAROL]])('for %s: currentPlayerID is the preparer, viewerID is the viewer', (_, viewer) => {
+	it.each([
+		['bob', BOB],
+		['carol', CAROL],
+	])('for %s: currentPlayerID is the preparer, viewerID is the viewer', (_, viewer) => {
 		const ctx = prepCtx({ viewer, focus: ALICE, players: PLAYERS });
 		expect(ctx.currentPlayerID).toBe(ALICE);
 		expect(viewerOf(ctx)).toBe(viewer);
@@ -251,7 +281,14 @@ describe('a copy is drawn as the preparer, with the real viewer kept', () => {
 	});
 
 	it('PlanPanel draws a non-preparer’s preparation as the preparer, whatever the heading says', () => {
-		expect(screenCopyOf({ resolving: false, heading: { watching: false, copyOf: null }, isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
+		expect(
+			screenCopyOf({
+				resolving: false,
+				heading: { watching: false, copyOf: null },
+				isFocusPlayer: false,
+				focusPlayerID: ALICE,
+			}),
+		).toBe(ALICE);
 	});
 });
 
@@ -262,8 +299,8 @@ describe('a copy is drawn as the preparer, with the real viewer kept', () => {
 // for those three behaviours; everything a render can see is tested above.
 describe('a watcher never emits a draft or submits (source pins: effects and handlers do not run in svelte/server)', () => {
 	const forms = readdirSync(__dirname, { withFileTypes: true })
-		.filter(d => d.isDirectory() && readdirSync(join(__dirname, d.name)).includes('PrepForm.svelte'))
-		.map(d => d.name);
+		.filter((d) => d.isDirectory() && readdirSync(join(__dirname, d.name)).includes('PrepForm.svelte'))
+		.map((d) => d.name);
 	const src = (dir: string) => readFileSync(join(__dirname, dir, 'PrepForm.svelte'), 'utf8');
 
 	it('finds all twelve forms', () => {
@@ -290,6 +327,8 @@ describe('a watcher never emits a draft or submits (source pins: effects and han
 	it('PlanPanel’s emit is the second guard: it refuses unless the viewer is the focus player', () => {
 		// Pin: a function a render never calls.
 		const panel = readFileSync(join(__dirname, '..', 'PlanPanel.svelte'), 'utf8');
-		expect(panel).toMatch(/function emitPrepDraft\(prep[^)]*\) \{[\s\S]*?if \(!isFocusPlayer \|\| !selectedPlanType\) return;/);
+		expect(panel).toMatch(
+			/function emitPrepDraft\(prep[^)]*\) \{[\s\S]*?if \(!isFocusPlayer \|\| !selectedPlanType\) return;/,
+		);
 	});
 });

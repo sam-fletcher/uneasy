@@ -17,10 +17,7 @@ import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '#lib/plans/stepLabels/make_war.js';
 
 /** A single party the game is waiting on. */
-export type Waitee =
-	| { kind: 'player'; playerID: number }
-	| { kind: 'everyone' }
-	| { kind: 'label'; text: string };
+export type Waitee = { kind: 'player'; playerID: number } | { kind: 'everyone' } | { kind: 'label'; text: string };
 
 /** Who the game is waiting on, and for what. `stepLabel` is the step alone, the
  *  open step's heading under its who-line ("Your move", "Waiting on otto"): a
@@ -64,16 +61,18 @@ const player = (playerID: number): Waitee => ({ kind: 'player', playerID });
  *  the page's heading and the plan's card can't disagree, and it is right before the
  *  plan's panel has loaded. */
 function planStepLabel(rowState: RowState, plans: Plan[], activeRoll: DiceRoll | null): string | null {
-	const plan = plans.find(p => p.id === rowState.plan_id);
+	const plan = plans.find((p) => p.id === rowState.plan_id);
 	// A plan that has not started resolving has no step yet: its data is the prepare-time
 	// draft, which the labels would read as the open step's.
 	if (!plan || plan.status !== 'resolving') return null;
-	return REGISTRY[plan.plan_type]?.stepLabel({
-		plan,
-		plans,
-		roll: ownRoll(plan, activeRoll),
-		acting: rowState.acting_player_ids ?? [],
-	}) ?? null;
+	return (
+		REGISTRY[plan.plan_type]?.stepLabel({
+			plan,
+			plans,
+			roll: ownRoll(plan, activeRoll),
+			acting: rowState.acting_player_ids ?? [],
+		}) ?? null
+	);
 }
 
 /** The roll step's ask. The actor's move is the roll, and everyone else's is
@@ -82,11 +81,7 @@ function planStepLabel(rowState: RowState, plans: Plan[], activeRoll: DiceRoll |
  *  is the only one left. An actor who has readied is no longer owed anything, so
  *  what the table waits on is whatever the others owe (aid or interfere), however
  *  the actor reads it. */
-const rollStepLabel = (
-	roll: DiceRoll | null,
-	acting: number[],
-	viewerID: number | null,
-): string => {
+const rollStepLabel = (roll: DiceRoll | null, acting: number[], viewerID: number | null): string => {
 	switch (roll?.stage) {
 		case 'decide_vote':
 			return 'call a difficulty vote?';
@@ -95,7 +90,7 @@ const rollStepLabel = (
 		case 'leverage': {
 			const actor = roll.actor_id;
 			if (viewerID != null && viewerID === actor && acting.includes(actor)) return 'the roll';
-			if (acting.length > 0 && acting.every(id => id === actor)) return 'the roll';
+			if (acting.length > 0 && acting.every((id) => id === actor)) return 'the roll';
 			return 'aid or interfere';
 		}
 		default:
@@ -128,9 +123,9 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 	switch (rowState?.kind) {
 		case 'await_dice_roll':
 			return {
-					waitees: actingWaitees(),
-					stepLabel: rollStepLabel(activeRoll, rowState?.acting_player_ids ?? [], viewerID),
-				};
+				waitees: actingWaitees(),
+				stepLabel: rollStepLabel(activeRoll, rowState?.acting_player_ids ?? [], viewerID),
+			};
 		case 'plan_resolving':
 		case 'plan_pending':
 			// Resolved by its preparer (named server-side), never the focus
@@ -183,8 +178,8 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 			return {
 				waitees: actingWaitees(),
 				stepLabel: duelBoutLabel(
-					plans.find(p => p.id === rowState.plan_id)
-						?? plans.find(p => p.plan_type === 'propose_duel' && p.status === 'resolving'),
+					plans.find((p) => p.id === rowState.plan_id) ??
+						plans.find((p) => p.plan_type === 'propose_duel' && p.status === 'resolving'),
 					rowState.acting_player_ids ?? [],
 				),
 			};

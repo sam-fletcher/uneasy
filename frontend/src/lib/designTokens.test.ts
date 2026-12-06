@@ -52,7 +52,7 @@ describe('design tokens (ADR-009)', () => {
 	// a transparent box.
 	it('every colour token a component names is defined in app.css', () => {
 		const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
-		const defined = new Set([...appCss.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map(m => m[1]));
+		const defined = new Set([...appCss.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]));
 		const COLOUR = /var\(\s*(--(?:color|neutral|parchment|gold|orange|red|green|blue|violet)-[\w-]+|--white)/g;
 		const offenders: string[] = [];
 		for (const file of walk(SRC)) {
@@ -74,7 +74,7 @@ describe('design tokens (ADR-009)', () => {
 	// that file. Instead app.css carries a reference-only --player-* block
 	// (never consumed via var()) so a colour audit sees every hex in one
 	// place; this test just asserts the two files haven't drifted apart.
-	it('playerColor.ts matches app.css\'s --player-* reference block', () => {
+	it("playerColor.ts matches app.css's --player-* reference block", () => {
 		const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
 		const playerColorTs = readFileSync(join(SRC, 'lib/playerColor.ts'), 'utf8');
 
@@ -85,12 +85,12 @@ describe('design tokens (ADR-009)', () => {
 
 		const paletteMatch = playerColorTs.match(/DEFAULT_PALETTE = \[([\s\S]*?)\];/);
 		const tsPalette = paletteMatch
-			? [...paletteMatch[1].matchAll(/#[0-9a-fA-F]{6}/g)].map(m => m[0].toLowerCase())
+			? [...paletteMatch[1].matchAll(/#[0-9a-fA-F]{6}/g)].map((m) => m[0].toLowerCase())
 			: [];
 		const unknownMatch = playerColorTs.match(/UNKNOWN_PLAYER_COLOR = '(#[0-9a-fA-F]{6})'/);
 		const tsUnknown = unknownMatch ? unknownMatch[1].toLowerCase() : null;
 
-		const cssPalette = ['1', '2', '3', '4', '5'].map(n => cssPlayers[n]);
+		const cssPalette = ['1', '2', '3', '4', '5'].map((n) => cssPlayers[n]);
 		expect(tsPalette, 'playerColor.ts DEFAULT_PALETTE vs app.css --player-1..5').toEqual(cssPalette);
 		expect(tsUnknown, 'playerColor.ts UNKNOWN_PLAYER_COLOR vs app.css --player-unknown').toEqual(cssPlayers['unknown']);
 	});

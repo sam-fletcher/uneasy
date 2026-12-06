@@ -1,8 +1,22 @@
 import { test, expect } from './fixtures';
 import { cleanupGameAfterEach, stepHeading } from './helpers';
 import {
-	NOTES, SECRET_MARKER, ALICE_SECRET, BOB_SECRET, ALICE_UNDERSIDE, BOB_UNDERSIDE, closeContextsAfterEach, seedLiaise,
-	readableSecrets, openAll, pickCard, section, meetingBox, post, logBodies, liaiseData,
+	NOTES,
+	SECRET_MARKER,
+	ALICE_SECRET,
+	BOB_SECRET,
+	ALICE_UNDERSIDE,
+	BOB_UNDERSIDE,
+	closeContextsAfterEach,
+	seedLiaise,
+	readableSecrets,
+	openAll,
+	pickCard,
+	section,
+	meetingBox,
+	post,
+	logBodies,
+	liaiseData,
 	type Who,
 } from './helpers/clandestinely_liaise';
 
@@ -22,7 +36,9 @@ closeContextsAfterEach();
 
 const PHONE = { width: 375, height: 812 };
 
-test('the meeting is written, not defaulted: both boxes start empty, the preparer sees her note above hers, and the words reach no one else', async ({ browser }) => {
+test('the meeting is written, not defaulted: both boxes start empty, the preparer sees her note above hers, and the words reach no one else', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'keep', PHONE);
 	track(g.gameID);
 
@@ -31,7 +47,7 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	// typing player would feed.
 	const frames: Record<Who, string[]> = { alice: [], bob: [], carol: [] };
 	const pages = await openAll(g, (who, page) => {
-		page.on('websocket', ws => ws.on('framereceived', f => frames[who].push(String(f.payload))));
+		page.on('websocket', (ws) => ws.on('framereceived', (f) => frames[who].push(String(f.payload))));
 	});
 	const { alice, bob, carol } = pages;
 	const aliceSec = section(alice, 'Secrets we keep');
@@ -51,7 +67,11 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	await expect(aliceSec.getByText("“Met bob's Bob Confidant —” goes in front of what you write")).toBeVisible();
 	await expect(bobSec.getByText("“Met alice's Alice Confidant —” goes in front of what you write")).toBeVisible();
 	// What the table can and cannot read, said where the player writes.
-	await expect(aliceSec.getByText('Only you can read it, unless someone looks at, takes or breaks this asset. The table sees which asset holds a secret, never what it says.')).toBeVisible();
+	await expect(
+		aliceSec.getByText(
+			'Only you can read it, unless someone looks at, takes or breaks this asset. The table sees which asset holds a secret, never what it says.',
+		),
+	).toBeVisible();
 
 	// Nothing to keep until both halves are there: an asset AND words.
 	await expect(keep(aliceSec)).toBeDisabled();
@@ -74,14 +94,19 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	await alice.waitForTimeout(800);
 	for (const who of ['bob', 'carol'] as const) {
 		expect(frames[who].join('\n'), `${who}'s socket, while alice types`).not.toContain(SECRET_MARKER);
-		expect(frames[who].some(f => f.includes('"prepare_plan.draft"')), `a draft reached ${who}`).toBe(false);
+		expect(
+			frames[who].some((f) => f.includes('"prepare_plan.draft"')),
+			`a draft reached ${who}`,
+		).toBe(false);
 	}
 
 	await keep(aliceSec).click();
 	// Alice is no longer owed, so she watches bob's own screen (a copy: greyed, buttons doing nothing).
 	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
 	await expect
-		.poll(() => frames.carol.some(f => f.includes('liaise.keep_secret_submitted')), { message: 'carol heard of the pick live' })
+		.poll(() => frames.carol.some((f) => f.includes('liaise.keep_secret_submitted')), {
+			message: 'carol heard of the pick live',
+		})
 		.toBe(true);
 
 	// Bob writes, and the phase moves on.
@@ -116,7 +141,9 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 	await expect(bob.locator('body')).not.toContainText(ALICE_SECRET);
 });
 
-test('a tab from before the text box still finishes the liaison, and the prep note it gets sits under the same header', async ({ browser }) => {
+test('a tab from before the text box still finishes the liaison, and the prep note it gets sits under the same header', async ({
+	browser,
+}) => {
 	const g = await seedLiaise(browser, 'keep');
 	track(g.gameID);
 	const url = `/api/plans/${g.planID}/keep-secret`;
@@ -138,7 +165,7 @@ test('a tab from before the text box still finishes the liaison, and the prep no
 	expect((await liaiseData(g)).phase, 'both seats in: the liaison moves on').toBe('things_we_share');
 });
 
-test("a refetch of the plan while a player is typing never wipes the box", async ({ browser }) => {
+test('a refetch of the plan while a player is typing never wipes the box', async ({ browser }) => {
 	const g = await seedLiaise(browser, 'keep', PHONE);
 	track(g.gameID);
 	const { alice } = await openAll(g);
@@ -152,8 +179,9 @@ test("a refetch of the plan while a player is typing never wipes the box", async
 
 	// Bob keeps his secret. The server tells every client, and alice's page fetches the plan
 	// again and swaps in a new plan object, as it does on every liaison event.
-	const refetched = alice.waitForResponse(r =>
-		r.request().method() === 'GET' && r.url().endsWith(`/api/plans/${g.planID}`));
+	const refetched = alice.waitForResponse(
+		(r) => r.request().method() === 'GET' && r.url().endsWith(`/api/plans/${g.planID}`),
+	);
 	await post(g, 'bob', `/api/plans/${g.planID}/keep-secret`, { asset_id: g.peers.bob, text: BOB_SECRET }, 200);
 	await refetched;
 	await alice.waitForTimeout(500); // the new plan reaches the panel

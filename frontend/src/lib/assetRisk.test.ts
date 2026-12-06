@@ -50,9 +50,7 @@ describe('firstEmptySlotIndex', () => {
 
 	it('counts torn slots as occupied (they hold a position)', () => {
 		// 1 intact + 3 torn fills all four positions → no empty slot
-		expect(firstEmptySlotIndex(asset([marg(1), marg(2, true), marg(3, true), marg(4, true)]))).toBe(
-			null,
-		);
+		expect(firstEmptySlotIndex(asset([marg(1), marg(2, true), marg(3, true), marg(4, true)]))).toBe(null);
 	});
 
 	it('treats a marginalia-less asset as empty instead of throwing', () => {
@@ -84,8 +82,8 @@ describe('destructionWarning', () => {
 	it('returns the warning sentence when needlessly at risk', () => {
 		expect(destructionWarning(asset([marg(1)]))).toBe(
 			"Heads up: this is the asset's last marginalia, but there are empty slots." +
-			' Tearing it will destroy the asset.' +
-			' The owner should add another marginalia before you tear it.',
+				' Tearing it will destroy the asset.' +
+				' The owner should add another marginalia before you tear it.',
 		);
 	});
 

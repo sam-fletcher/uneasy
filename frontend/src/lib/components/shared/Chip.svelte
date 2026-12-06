@@ -46,13 +46,7 @@
 
 <button
 	type="button"
-	class={[
-		'chip',
-		compact && 'compact',
-		selected && !theirs && 'selected',
-		selected && theirs && 'theirs',
-		extra,
-	]}
+	class={['chip', compact && 'compact', selected && !theirs && 'selected', selected && theirs && 'theirs', extra]}
 	aria-pressed={kind === 'choice' ? selected : undefined}
 	aria-current={kind === 'tab' && selected ? 'page' : undefined}
 	{...rest}

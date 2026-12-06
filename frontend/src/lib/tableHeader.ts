@@ -73,9 +73,7 @@ export function atRiskCountByPlayer(assets: Asset[]): Map<number, number> {
  * the end, so the warning would point at nothing.
  */
 export function atRiskForPhase(phase: GamePhase | undefined, assets: Asset[]): Map<number, number> {
-	return phase === 'lobby' || phase === 'ended'
-		? new Map<number, number>()
-		: atRiskCountByPlayer(assets);
+	return phase === 'lobby' || phase === 'ended' ? new Map<number, number>() : atRiskCountByPlayer(assets);
 }
 
 /** Someone typing: the player, and the peer they speak as while they do. */
@@ -91,10 +89,7 @@ export interface TypingWho {
  * for an asset id with its name, or null when it isn't a peer in the scene (the
  * scene ended, or the id is unknown), which falls back to the player's own name.
  */
-export function typingNames(
-	who: TypingWho[],
-	peerName: (assetID: number) => string | null,
-): string[] {
+export function typingNames(who: TypingWho[], peerName: (assetID: number) => string | null): string[] {
 	return who.map((w) => (w.assetID != null ? peerName(w.assetID) : null) ?? w.name);
 }
 

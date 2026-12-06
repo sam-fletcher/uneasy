@@ -21,9 +21,7 @@ export interface MakeDemandsResolutionData {
 	counter_demand_placed?: boolean;
 }
 
-export function parseMakeDemandsData(
-	plan: Plan | null | undefined
-): MakeDemandsResolutionData {
+export function parseMakeDemandsData(plan: Plan | null | undefined): MakeDemandsResolutionData {
 	return parseResolutionData(plan).make_demands ?? {};
 }
 

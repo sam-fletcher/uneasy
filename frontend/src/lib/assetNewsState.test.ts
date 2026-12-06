@@ -35,7 +35,10 @@ describe('AssetNewsState.refresh', () => {
 	beforeEach(() => {
 		vi.mocked(getAssetNews).mockClear();
 		phase = undefined;
-		state = new AssetNewsState(() => 7, () => phase);
+		state = new AssetNewsState(
+			() => 7,
+			() => phase,
+		);
 	});
 
 	it('does not read in the lobby or the Prologue', async () => {

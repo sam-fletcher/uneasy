@@ -38,14 +38,7 @@
 	provideSheetHost(() => el);
 </script>
 
-<svelte:element
-	this={tag}
-	class="shell-column"
-	data-pane={pane}
-	data-shown={shown}
-	aria-label={label}
-	bind:this={el}
->
+<svelte:element this={tag} class="shell-column" data-pane={pane} data-shown={shown} aria-label={label} bind:this={el}>
 	{#if head}
 		<div class="column-head">{@render head()}</div>
 	{/if}

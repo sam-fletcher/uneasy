@@ -81,7 +81,9 @@
 				<path d="M5 12.5l4.5 4.5L19 7.5" />
 			</svg>
 			<span class="confirm-text">
-				Claimed {justClaimed.tileName} · {justClaimed.made === 1 ? 'made 1 asset' : `made ${justClaimed.made} assets`}<!--
+				Claimed {justClaimed.tileName} · {justClaimed.made === 1
+					? 'made 1 asset'
+					: `made ${justClaimed.made} assets`}<!--
 				--><!-- Each take is its own span with a CSS margin, not a newline in the
 				     markup: Svelte collapses the whitespace around an each block's
 				     boundaries, which ran the previous clause's name straight into the
@@ -89,7 +91,13 @@
 
 				     The nameless fallback is "an asset", not "a card": what changes
 				     hands is the asset — the card is the pointer to it. -->{#each justClaimed.takes as t, i (i)}<span
-					class="take-clause">· took {#if t.assetName}<AssetName name={t.assetName} />{:else}an asset{/if} from <PlayerName {players} id={t.ownerID} /></span>{/each}
+						class="take-clause"
+					>
+						· took {#if t.assetName}<AssetName name={t.assetName} />{:else}an asset{/if} from <PlayerName
+							{players}
+							id={t.ownerID}
+						/>
+					</span>{/each}
 			</span>
 		</p>
 	{:else}
@@ -104,11 +112,7 @@
 		<span class="pips" role="img" aria-label={`${held} of ${TOTAL_PIPS} choices left`}>
 			<!-- Keyed by position: a fixed run of pips, never reordered. -->
 			{#each Array(TOTAL_PIPS) as _, i (i)}
-				<span
-					class="choice-pip"
-					class:spent={i >= held}
-					class:spending={i === spendingIndex}
-				></span>
+				<span class="choice-pip" class:spent={i >= held} class:spending={i === spendingIndex}></span>
 			{/each}
 		</span>
 	{/if}
@@ -165,7 +169,9 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
-	.take-clause { margin-left: var(--space-1); }
+	.take-clause {
+		margin-left: var(--space-1);
+	}
 
 	/* The pips themselves live in shared/choicePip.css — the category headers draw
 	   the identical object when one is spent, and the spend animation is defined

@@ -4,16 +4,36 @@ import { applyPickedMentions } from '#lib/chatMentions.js';
 import { copyTextOf, editablePostID, isChatMessage, namesForEdit } from './chatEdit';
 
 const player = (id: number, name: string): Player =>
-	({ id, game_id: 1, account_id: id, display_name: name, is_facilitator: id === 1, token_color: null, seat_order: id }) as Player;
+	({
+		id,
+		game_id: 1,
+		account_id: id,
+		display_name: name,
+		is_facilitator: id === 1,
+		token_color: null,
+		seat_order: id,
+	}) as Player;
 const players = [player(1, 'Ash'), player(2, 'Wren'), player(3, 'otto')];
 const bram = { id: 20, owner_id: 3, name: 'Lord Bram' } as unknown as Asset;
 const assets = [bram];
 
 let nextID = 1;
 const post = (over: Partial<ChatPost> = {}): ChatPost => ({
-	id: nextID++, game_id: 1, row_number: null, plan_id: null, scene_id: null, author_id: 1, body: 'x',
-	created_at: '2026-12-05T09:40:00Z', severity: 0, system_code: null, system_data: null,
-	speaking_as_asset_id: null, voice: null, mentioned_player_ids: [], ...over,
+	id: nextID++,
+	game_id: 1,
+	row_number: null,
+	plan_id: null,
+	scene_id: null,
+	author_id: 1,
+	body: 'x',
+	created_at: '2026-12-05T09:40:00Z',
+	severity: 0,
+	system_code: null,
+	system_data: null,
+	speaking_as_asset_id: null,
+	voice: null,
+	mentioned_player_ids: [],
+	...over,
 });
 
 describe('which message can be edited', () => {

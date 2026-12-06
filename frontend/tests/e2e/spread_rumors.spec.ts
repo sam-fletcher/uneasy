@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIRequestContext,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from './fixtures';
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
@@ -54,7 +62,7 @@ const track = cleanupGameAfterEach();
 // Every context a test opens, closed after it whether it passed or not.
 const opened: BrowserContext[] = [];
 test.afterEach(async () => {
-	await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+	await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 });
 
 async function ok(res: { ok(): boolean; text(): Promise<string> }, what: string) {
@@ -70,10 +78,7 @@ async function ok(res: { ok(): boolean; text(): Promise<string> }, what: string)
  * A mar needs a difficulty above 1 and the dice give it a result of 1, so
  * `difficulty: 3` (alice last on the esteem track) buys a mar two picks.
  */
-async function openTable(
-	browser: Browser,
-	opts: { roll?: 'make' | 'mar'; difficulty?: 2 | 3 } = {},
-): Promise<Table> {
+async function openTable(browser: Browser, opts: { roll?: 'make' | 'mar'; difficulty?: 2 | 3 } = {}): Promise<Table> {
 	const fixture = await pwRequest.newContext({ baseURL: E2E });
 	const seedRes = await fixture.post('/api/dev/seed', {
 		data: {
@@ -104,7 +109,7 @@ async function openTable(
 	const assetsRes = await alice.request.get(`/api/tables/${gameID}/assets`);
 	await ok(assetsRes, 'GET assets');
 	const byName = new Map<string, number>(
-		((await assetsRes.json()).assets as { id: number; name: string }[]).map(a => [a.name, a.id]),
+		((await assetsRes.json()).assets as { id: number; name: string }[]).map((a) => [a.name, a.id]),
 	);
 	const asset = (name: string) => {
 		const id = byName.get(name);
@@ -169,7 +174,10 @@ async function getPlan(ctx: APIRequestContext, planID: number) {
 	};
 }
 
-async function rowState(ctx: APIRequestContext, gameID: number): Promise<{ kind: string; acting_player_ids?: number[] }> {
+async function rowState(
+	ctx: APIRequestContext,
+	gameID: number,
+): Promise<{ kind: string; acting_player_ids?: number[] }> {
 	const res = await ctx.get(`/api/tables/${gameID}/state`);
 	await ok(res, 'GET state');
 	return (await res.json()).row_state;
@@ -190,19 +198,23 @@ interface AssetFull {
 async function assetsByID(ctx: APIRequestContext, gameID: number): Promise<Map<number, AssetFull>> {
 	const res = await ctx.get(`/api/tables/${gameID}/assets`);
 	await ok(res, 'GET assets');
-	return new Map(((await res.json()).assets as AssetFull[]).map(a => [a.id, a]));
+	return new Map(((await res.json()).assets as AssetFull[]).map((a) => [a.id, a]));
 }
 
 async function sheetRumors(ctx: APIRequestContext, gameID: number) {
 	const res = await ctx.get(`/api/tables/${gameID}/state`);
 	await ok(res, 'GET state');
-	return (await res.json()).rumors as { text: string; target_asset_id: number | null; source_player_id: number | null }[];
+	return (await res.json()).rumors as {
+		text: string;
+		target_asset_id: number | null;
+		source_player_id: number | null;
+	}[];
 }
 
 async function assetOwner(ctx: APIRequestContext, gameID: number, assetID: number): Promise<number> {
 	const res = await ctx.get(`/api/tables/${gameID}/assets`);
 	await ok(res, 'GET assets');
-	const a = ((await res.json()).assets as { id: number; owner_id: number }[]).find(x => x.id === assetID);
+	const a = ((await res.json()).assets as { id: number; owner_id: number }[]).find((x) => x.id === assetID);
 	return a!.owner_id;
 }
 
@@ -234,7 +246,9 @@ async function requestTake(page: Page, assetName: string) {
 
 // ── Make ─────────────────────────────────────────────────────────────────────
 
-test('make: pre-roll narration opens the roll; a take needs consent, a repeat request is refused, agreeing transfers', async ({ browser }) => {
+test('make: pre-roll narration opens the roll; a take needs consent, a repeat request is refused, agreeing transfers', async ({
+	browser,
+}) => {
 	const t = await openTable(browser); // parks at the pre-roll
 	const alice = await view(t.alice, t.gameID);
 	const bob = await view(t.bob, t.gameID);
@@ -250,10 +264,12 @@ test('make: pre-roll narration opens the roll; a take needs consent, a repeat re
 	await alice.getByLabel('The rumor', { exact: true }).fill(RUMOR);
 	await alice.getByLabel('How you are spreading it').fill(HOW);
 	await alice.getByRole('button', { name: 'Post & open the roll' }).click();
-	await expect.poll(async () => {
-		const r = await t.alice.request.get(`/api/tables/${t.gameID}/rolls/active`);
-		return (await r.json()).roll?.id ?? null;
-	}).not.toBeNull();
+	await expect
+		.poll(async () => {
+			const r = await t.alice.request.get(`/api/tables/${t.gameID}/rolls/active`);
+			return (await r.json()).roll?.id ?? null;
+		})
+		.not.toBeNull();
 	const rollRes = await t.alice.request.get(`/api/tables/${t.gameID}/rolls/active`);
 	await expectRollOpen(alice, bob, cara);
 	await forceRoll(t.alice.request, (await rollRes.json()).roll.id, 'make');
@@ -298,7 +314,6 @@ test('make: pre-roll narration opens the roll; a take needs consent, a repeat re
 
 	await expect.poll(async () => assetOwner(t.alice.request, t.gameID, t.asset("bob's artifact"))).toBe(t.players.alice);
 	await expect.poll(async () => (await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolved');
-
 });
 
 test('make: a refused take locks the option off and the rest of the quota goes elsewhere', async ({ browser }) => {
@@ -331,7 +346,6 @@ test('make: a refused take locks the option off and the rest of the quota goes e
 	await more(alice, 'Leverage').click();
 	await alice.getByRole('button', { name: 'Apply choices' }).click();
 	await expect.poll(async () => (await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolved');
-
 });
 
 // ── Stepper (375px) ──────────────────────────────────────────────────────────
@@ -387,12 +401,13 @@ test('stepper at 375px: named buttons, 44px targets, capped at the quota, no sid
 	await fewer(alice, 'Reveal yourself').click();
 	await expect(alice.getByText('Total picks: 1 / 2')).toBeVisible();
 	await expect(more(alice, 'Reveal yourself')).toBeEnabled();
-
 });
 
 // ── Mar ──────────────────────────────────────────────────────────────────────
 
-test('mar: the target-asset owner is the actor, writes the counter-rumor, and the consent screen names the preparer\'s main character', async ({ browser }) => {
+test("mar: the target-asset owner is the actor, writes the counter-rumor, and the consent screen names the preparer's main character", async ({
+	browser,
+}) => {
 	const t = await openTable(browser, { roll: 'mar', difficulty: 3 });
 	const alice = await view(t.alice, t.gameID);
 	const bob = await view(t.bob, t.gameID);
@@ -408,7 +423,9 @@ test('mar: the target-asset owner is the actor, writes the counter-rumor, and th
 	await expect(bob.getByText("alice's main character", { exact: true }).first()).toBeVisible();
 
 	// The preparer can't write her own counter-rumor, nor pick the options.
-	const forged = await t.alice.request.post(`/api/plans/${t.planID}/sr-counter-rumor`, { data: { text: 'Nothing happened.' } });
+	const forged = await t.alice.request.post(`/api/plans/${t.planID}/sr-counter-rumor`, {
+		data: { text: 'Nothing happened.' },
+	});
 	expect(forged.status()).toBe(403);
 
 	// Options are gated behind the counter-rumor.
@@ -457,10 +474,10 @@ test('mar: the target-asset owner is the actor, writes the counter-rumor, and th
 	// The Rumors sheet carries the counter-rumor — about alice's main character,
 	// sourced to its author bob — and the preparer's failed rumor never reaches it.
 	const rumors = await sheetRumors(t.alice.request, t.gameID);
-	expect(rumors.map(r => r.text)).toContain(COUNTER);
-	expect(rumors.map(r => r.text)).not.toContain(RUMOR);
-	expect(rumors.every(r => r.text !== '(no rumor text)')).toBeTruthy();
-	const row = rumors.find(r => r.text === COUNTER)!;
+	expect(rumors.map((r) => r.text)).toContain(COUNTER);
+	expect(rumors.map((r) => r.text)).not.toContain(RUMOR);
+	expect(rumors.every((r) => r.text !== '(no rumor text)')).toBeTruthy();
+	const row = rumors.find((r) => r.text === COUNTER)!;
 	expect(row.target_asset_id).toBe(t.asset("alice's main character"));
 	expect(row.source_player_id).toBe(t.players.bob);
 
@@ -468,7 +485,6 @@ test('mar: the target-asset owner is the actor, writes the counter-rumor, and th
 	const after = await assetsByID(t.alice.request, t.gameID);
 	expect(after.get(t.asset("alice's main character"))!.is_leveraged).toBe(true);
 	expect(after.get(t.asset("bob's holding"))!.is_leveraged).toBe(false);
-
 });
 
 test('mar: a zero-pick commit closes the counter-rumor and hands the wait on', async ({ browser }) => {
@@ -500,10 +516,11 @@ test('mar: a zero-pick commit closes the counter-rumor and hands the wait on', a
 
 	// The panel no longer asks anyone for options.
 	await expect(alice.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
-
 });
 
-test('mar: break and hide land on the preparer\'s main character and the actor\'s asset, and the rumor is sourced to no one', async ({ browser }) => {
+test("mar: break and hide land on the preparer's main character and the actor's asset, and the rumor is sourced to no one", async ({
+	browser,
+}) => {
 	const t = await openTable(browser, { roll: 'mar', difficulty: 3 });
 	const bob = await view(t.bob, t.gameID);
 	const alice = await view(t.alice, t.gameID);
@@ -534,13 +551,16 @@ test('mar: break and hide land on the preparer\'s main character and the actor\'
 
 	await expect.poll(async () => (await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolved');
 	const assets = await assetsByID(t.alice.request, t.gameID);
-	expect(assets.get(mc)!.marginalia.some(m => m.is_torn), 'a marginalia of alice\'s main character is torn').toBe(true);
-	expect(assets.get(t.asset("bob's holding"))!.marginalia.every(m => !m.is_torn)).toBe(true);
+	expect(
+		assets.get(mc)!.marginalia.some((m) => m.is_torn),
+		"a marginalia of alice's main character is torn",
+	).toBe(true);
+	expect(assets.get(t.asset("bob's holding"))!.marginalia.every((m) => !m.is_torn)).toBe(true);
 	expect(assets.get(t.asset("bob's resource"))!.secret_count).toBe(1);
 	expect(assets.get(t.asset("alice's artifact"))!.secret_count).toBe(0);
 
 	// The sheet's row is about alice's main character, and its source is hidden.
-	const row = (await sheetRumors(t.alice.request, t.gameID)).find(r => r.text === COUNTER)!;
+	const row = (await sheetRumors(t.alice.request, t.gameID)).find((r) => r.text === COUNTER)!;
 	expect(row.target_asset_id).toBe(mc);
 	expect(row.source_player_id).toBeNull();
 });

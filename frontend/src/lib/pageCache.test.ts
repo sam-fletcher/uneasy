@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
-	readTableSnapshot, writeTableSnapshot,
-	readProfileSnapshot, writeProfileSnapshot, clearPageCache,
+	readTableSnapshot,
+	writeTableSnapshot,
+	readProfileSnapshot,
+	writeProfileSnapshot,
+	clearPageCache,
 	type TableSnapshot,
 } from './pageCache';
 import type { MyTable, Account } from '#lib/api/index.js';
@@ -12,15 +15,35 @@ const acct = { id: 1, username: 'alice' } as Account;
 // never partial, so the fixture fills every field.
 function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 	return {
-		game: null, players: [], toneTopics: [], rankings: [], projectedRankings: null, assets: [],
-		laws: [], treaties: [], rumors: [], members: [], playerActivity: [], secrets: [],
-		currentPlayerID: null, prologueActivePlayerID: null,
-		recordRows: [], plans: [], planTokens: [],
-		activeScene: null, activeScenePeers: [], rowState: null, bankedDice: [],
-		activeRoll: null, activeRollDice: [], activeRollVotes: [],
+		game: null,
+		players: [],
+		toneTopics: [],
+		rankings: [],
+		projectedRankings: null,
+		assets: [],
+		laws: [],
+		treaties: [],
+		rumors: [],
+		members: [],
+		playerActivity: [],
+		secrets: [],
+		currentPlayerID: null,
+		prologueActivePlayerID: null,
+		recordRows: [],
+		plans: [],
+		planTokens: [],
+		activeScene: null,
+		activeScenePeers: [],
+		rowState: null,
+		bankedDice: [],
+		activeRoll: null,
+		activeRollDice: [],
+		activeRollVotes: [],
 		activeRollParticipants: [],
-		chatPosts: [], chatHasMoreBefore: false,
-		chatLastReadPostID: 0, chatInitialReadMarker: 0,
+		chatPosts: [],
+		chatHasMoreBefore: false,
+		chatLastReadPostID: 0,
+		chatInitialReadMarker: 0,
 		...overrides,
 	};
 }
@@ -73,7 +96,7 @@ describe('bounded retention', () => {
 		writeTableSnapshot(1, snap({ currentPlayerID: 1 })); // touched again
 		writeTableSnapshot(7, snap({ currentPlayerID: 7 })); // forces one eviction
 		expect(readTableSnapshot(1)?.currentPlayerID).toBe(1); // survived
-		expect(readTableSnapshot(2)).toBeNull();              // evicted instead
+		expect(readTableSnapshot(2)).toBeNull(); // evicted instead
 	});
 
 	it('drops expired entries before evicting live ones', () => {

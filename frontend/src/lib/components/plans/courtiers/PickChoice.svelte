@@ -14,7 +14,13 @@
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
-	let { ctx, plan, scene, outcome, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		outcome,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: CourtiersScene;
@@ -37,13 +43,16 @@
 
 	async function onApplyChoices(p: Plan) {
 		if (choicesBusy) return;
-		choicesBusy = true; error = '';
+		choicesBusy = true;
+		error = '';
 		try {
 			await makeChoice(p.id, outcome, selectedChoices);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
-		} finally { choicesBusy = false; }
+		} finally {
+			choicesBusy = false;
+		}
 	}
 </script>
 
@@ -64,12 +73,17 @@
 	{#snippet header()}
 		{#if outcome === 'make'}
 			<p class="choices-note">
-				{#if scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if} — the targeted peer
-				(<AssetName {assets} id={plan.target_asset_id} />) will be transferred to {#if scene.peerGoesTo === currentPlayerID}you{:else}<PlayerName {players} id={scene.peerGoesTo} />{/if}.
+				{#if scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if scene.choiceMargin != null}{' '}by
+					{scene.choiceMargin}{/if} — the targeted peer (<AssetName {assets} id={plan.target_asset_id} />) will be
+				transferred to {#if scene.peerGoesTo === currentPlayerID}you{:else}<PlayerName
+						{players}
+						id={scene.peerGoesTo}
+					/>{/if}.
 			</p>
 		{:else}
 			<p class="choices-note">
-				<PlayerName {players} id={plan.preparer_id} />'s plan was marred{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if}{#if scene.choiceActor}{' '}— choose how you respond.{:else}.{/if}
+				<PlayerName {players} id={plan.preparer_id} />'s plan was marred{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if}{#if scene.choiceActor}{' '}—
+					choose how you respond.{:else}.{/if}
 			</p>
 		{/if}
 	{/snippet}

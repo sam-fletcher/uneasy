@@ -42,8 +42,17 @@
 	}
 
 	let {
-		outcome, options, selected, busy, onToggle, onSubmit, header,
-		single = false, disabledKeys = [], lockReason, endsText = null,
+		outcome,
+		options,
+		selected,
+		busy,
+		onToggle,
+		onSubmit,
+		header,
+		single = false,
+		disabledKeys = [],
+		lockReason,
+		endsText = null,
 	}: Props = $props();
 
 	const nothingSelected = $derived(selected.length === 0);
@@ -60,7 +69,7 @@
 		{#if header}{@render header()}{/if}
 
 		{#if options.length > 0}
-		<p class="choices-note">{single ? 'Choose one option:' : 'Select options to apply:'}</p>
+			<p class="choices-note">{single ? 'Choose one option:' : 'Select options to apply:'}</p>
 			<div class="option-list">
 				{#each options as opt (opt.key)}
 					{@const isLocked = disabledKeys.includes(opt.key)}

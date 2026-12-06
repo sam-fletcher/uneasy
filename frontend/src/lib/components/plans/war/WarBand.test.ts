@@ -15,19 +15,30 @@ const players = [
 	{ id: 3, display_name: 'Mira' },
 ] as Player[];
 
-const plan = (over: Partial<Plan> = {}, enemies = [2]) => ({
-	id: 9, plan_type: 'make_war', preparer_id: 1, status: 'resolved', row_number: 4,
-	resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
-	...over,
-}) as Plan;
+const plan = (over: Partial<Plan> = {}, enemies = [2]) =>
+	({
+		id: 9,
+		plan_type: 'make_war',
+		preparer_id: 1,
+		status: 'resolved',
+		row_number: 4,
+		resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
+		...over,
+	}) as Plan;
 
 // Names are their own spans (<PlayerName>), so read the words with the tags gone.
-const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const plain = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 const noop = () => {};
 const css = (file: string) => styleOf(readFileSync(join(__dirname, file), 'utf8'));
 const rules = (file: string, selector: string) =>
 	Object.fromEntries(
-		declarations(css(file)).filter(d => d.selector === selector).map(d => [d.prop, d.value]),
+		declarations(css(file))
+			.filter((d) => d.selector === selector)
+			.map((d) => [d.prop, d.value]),
 	);
 
 describe('the war band', () => {

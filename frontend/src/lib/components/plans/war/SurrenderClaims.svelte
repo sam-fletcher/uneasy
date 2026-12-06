@@ -11,7 +11,14 @@
 
 	type Claim = WarStateResponse['open_claims'][number];
 
-	let { claims, planID, players, assets, onChanged, setError }: {
+	let {
+		claims,
+		planID,
+		players,
+		assets,
+		onChanged,
+		setError,
+	}: {
 		claims: Claim[];
 		planID: number;
 		players: Player[];
@@ -24,21 +31,24 @@
 	let claimBusy = $state(false);
 
 	function targetAssetsFor(surrenderedID: number): Asset[] {
-		return assets.filter(a => a.owner_id === surrenderedID && !a.is_destroyed);
+		return assets.filter((a) => a.owner_id === surrenderedID && !a.is_destroyed);
 	}
 
 	async function submitClaim(claimID: number, surrenderedID: number) {
 		if (claimBusy) return;
 		const assetID = claimAssetByClaim[claimID];
 		if (assetID == null) return;
-		claimBusy = true; setError('');
+		claimBusy = true;
+		setError('');
 		try {
 			await takeSurrenderAsset(planID, surrenderedID, assetID);
 			claimAssetByClaim = { ...claimAssetByClaim, [claimID]: null };
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not take the asset.');
-		} finally { claimBusy = false; }
+		} finally {
+			claimBusy = false;
+		}
 	}
 </script>
 
@@ -57,9 +67,11 @@
 				selected={picked ?? null}
 				onSelect={(id) => (claimAssetByClaim = { ...claimAssetByClaim, [c.id]: id })}
 			/>
-			<button class="action-btn primary"
+			<button
+				class="action-btn primary"
 				onclick={() => submitClaim(c.id, c.surrendered_id)}
-				disabled={claimBusy || claimAssetByClaim[c.id] == null}>
+				disabled={claimBusy || claimAssetByClaim[c.id] == null}
+			>
 				{claimBusy ? '…' : 'Take'}
 			</button>
 			<EndsNote text="Play goes on once every battle cost is paid and every surrender's spoils are taken." />

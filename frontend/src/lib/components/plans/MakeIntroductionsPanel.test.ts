@@ -19,7 +19,9 @@ const PREPARER = 1;
 const WINNER = 2;
 
 type Branch = {
-	rollOutcome: 'make' | 'mar' | null; mi: Record<string, unknown>; choices?: unknown[];
+	rollOutcome: 'make' | 'mar' | null;
+	mi: Record<string, unknown>;
+	choices?: unknown[];
 	/** Top-level resolution_data markers (choice_auto_applied, …). */
 	marker?: Record<string, unknown>;
 	rollActive?: boolean;
@@ -45,7 +47,10 @@ const MAR: Branch = {
 /** `copyOf`: the first player the game waits on, when the viewer is not one of them (a copy of their screen). */
 function renderFor(currentPlayerID: number, branch: Branch = MAKE, copyOf?: number): string {
 	const target = {
-		id: 9, plan_type: 'make_introductions', status: 'resolving', preparer_id: PREPARER,
+		id: 9,
+		plan_type: 'make_introductions',
+		status: 'resolving',
+		preparer_id: PREPARER,
 		preparation_notes: 'x',
 		resolution_data: JSON.stringify({
 			make_introductions: branch.mi,
@@ -54,23 +59,43 @@ function renderFor(currentPlayerID: number, branch: Branch = MAKE, copyOf?: numb
 		}),
 	};
 	const demand = {
-		id: 12, plan_type: 'make_demands', status: 'resolved', result: 'make',
-		preparer_id: WINNER, targeted_plan_id: 9,
+		id: 12,
+		plan_type: 'make_demands',
+		status: 'resolved',
+		result: 'make',
+		preparer_id: WINNER,
+		targeted_plan_id: 9,
 		resolution_data: JSON.stringify({
 			make_demands: { draft_choices: [{ option: 'perform_steps', player_id: WINNER }] },
 		}),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
 		plans: (branch.noWinner ? [target] : [target, demand]) as never,
 		assets: [],
-		players: [{ id: PREPARER, display_name: 'ravi' }, { id: WINNER, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: branch.rollActive ?? false, rollOutcome: branch.rollOutcome, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: WINNER, display_name: 'sol' },
+		] as never,
+		rankings: [],
+		currentPlayerID,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: branch.rollActive ?? false,
+		rollOutcome: branch.rollOutcome,
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(MakeIntroductionsPanel, { props: { ctx: copyContext(ctx, copyOf ?? null), plan: target as never, mode: 'resolve' } }).body;
+	return render(MakeIntroductionsPanel, {
+		props: { ctx: copyContext(ctx, copyOf ?? null), plan: target as never, mode: 'resolve' },
+	}).body;
 }
 
 describe('MakeIntroductionsPanel with a perform_steps winner', () => {
@@ -114,7 +139,10 @@ describe('MakeIntroductionsPanel mar fates with a perform_steps winner', () => {
 // commits with no picks, so these pin what each viewer sees on both sides of
 // the commit, and that the mar needs no `mar_pending` crutch to look committed.
 describe('MakeIntroductionsPanel commit marker', () => {
-	const DRAFTS = [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Sir Pell' }];
+	const DRAFTS = [
+		{ id: 'd1', name: 'Lady Vane' },
+		{ id: 'd2', name: 'Sir Pell' },
+	];
 	const MAR_PENDING = { peer_count: 2, mar_pending: true, drafts: DRAFTS };
 	const marAs = (id: number, extra: Partial<Branch> & { copyOf?: number } = {}) => {
 		const { copyOf, ...branch } = extra;
@@ -188,7 +216,13 @@ describe('MakeIntroductionsPanel commit marker', () => {
 
 		it('mar landing, roll on screen: no fate form, and no dice wait (the roll has its own heading)', () => {
 			for (const id of [PREPARER, WINNER]) {
-				const body = renderFor(id, { ...MAR, ...DICE, mi: { peer_count: 2, drafts: DRAFTS }, rollActive: true, noWinner: true });
+				const body = renderFor(id, {
+					...MAR,
+					...DICE,
+					mi: { peer_count: 2, drafts: DRAFTS },
+					rollActive: true,
+					noWinner: true,
+				});
 				expect(body).not.toContain('Dice roll in progress');
 				expect(body).not.toContain('Resolve peer');
 			}
@@ -196,7 +230,11 @@ describe('MakeIntroductionsPanel commit marker', () => {
 
 		it('make landing, roll on screen: no arrival form, and no dice wait', () => {
 			const body = renderFor(PREPARER, {
-				...MAKE, ...DICE, mi: { peer_count: 1, drafts: [DRAFTS[0]] }, rollActive: true, noWinner: true,
+				...MAKE,
+				...DICE,
+				mi: { peer_count: 1, drafts: [DRAFTS[0]] },
+				rollActive: true,
+				noWinner: true,
 			});
 			expect(body).not.toContain('Dice roll in progress');
 			expect(body).not.toContain('They arrive');
@@ -211,7 +249,9 @@ describe('MakeIntroductionsPanel commit marker', () => {
 
 		it('before the roll: the difficulty and what the roll can bring', () => {
 			const body = renderFor(PREPARER, {
-				rollOutcome: null, mi: { peer_count: 2, drafts: DRAFTS }, noWinner: true,
+				rollOutcome: null,
+				mi: { peer_count: 2, drafts: DRAFTS },
+				noWinner: true,
 			});
 			expect(pieceIn(body)?.pushes).toEqual(['peers:2']);
 			expect(body).toContain('What can happen');
@@ -232,7 +272,12 @@ describe('MakeIntroductionsPanel commit marker', () => {
 // through, as the actor does. (The naming, the arrivals and the marginalia are text the
 // player writes, not a pick: they are not mirrored, and nothing is streamed.)
 
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 describe('Make Introductions: the difficulty piece', () => {
 	it('has no rank line: the base 2 is ringed and each peer is a push, for the preparer and for everyone else', () => {
@@ -254,8 +299,12 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 	const TWO: Branch = {
 		rollOutcome: 'mar',
 		mi: {
-			peer_count: 2, mar_pending: true,
-			drafts: [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Ser Oak' }],
+			peer_count: 2,
+			mar_pending: true,
+			drafts: [
+				{ id: 'd1', name: 'Lady Vane' },
+				{ id: 'd2', name: 'Ser Oak' },
+			],
 			mar_outcomes: [{ draft_id: 'd1', outcome: 'delayed', done: true }],
 		},
 		marker: { choice_auto_applied: true },
@@ -281,7 +330,7 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 		expect(copy).toContain('Resolve peer');
 	});
 
-	it('keeps the settler\'s words: the copy is the form, not a neutral list', () => {
+	it("keeps the settler's words: the copy is the form, not a neutral list", () => {
 		const t = textOf(renderFor(WINNER, TWO, PREPARER));
 		expect(t).toContain('Resolve Ser Oak (1 remaining):');
 	});
@@ -289,10 +338,13 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 	it('is gone once every newcomer has a fate', () => {
 		const done: Branch = {
 			...TWO,
-			mi: { ...TWO.mi, mar_outcomes: [
-				{ draft_id: 'd1', outcome: 'delayed', done: true },
-				{ draft_id: 'd2', outcome: 'broken_journey', done: true },
-			] },
+			mi: {
+				...TWO.mi,
+				mar_outcomes: [
+					{ draft_id: 'd1', outcome: 'delayed', done: true },
+					{ draft_id: 'd2', outcome: 'broken_journey', done: true },
+				],
+			},
 		};
 		expect(renderFor(WINNER, done, PREPARER)).not.toContain('Resolve peer');
 	});
@@ -304,11 +356,21 @@ describe("Make Introductions: a watcher's copy of the mar fates", () => {
 // unsettled, the marginalia form once every fate is, and no summary of the fates in
 // between (each is logged as it's settled).
 describe('Make Introductions: the mar in order', () => {
-	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) =>
-		({ draft_id: draft, outcome, done: outcome === 'delayed' || outcome === 'broken_journey', ...over });
-	const DRAFTS = [{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Ser Oak' }, { id: 'd3', name: 'Dame Orr' }];
+	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) => ({
+		draft_id: draft,
+		outcome,
+		done: outcome === 'delayed' || outcome === 'broken_journey',
+		...over,
+	});
+	const DRAFTS = [
+		{ id: 'd1', name: 'Lady Vane' },
+		{ id: 'd2', name: 'Ser Oak' },
+		{ id: 'd3', name: 'Dame Orr' },
+	];
 	const mar = (outcomes: unknown[]): Branch => ({
-		rollOutcome: 'mar', noWinner: true, marker: { choice_auto_applied: true },
+		rollOutcome: 'mar',
+		noWinner: true,
+		marker: { choice_auto_applied: true },
 		mi: { peer_count: 3, mar_pending: true, drafts: DRAFTS, mar_outcomes: outcomes },
 	});
 	const AUTHOR = WINNER;
@@ -360,10 +422,14 @@ describe('Make Introductions: the mar in order', () => {
 	});
 
 	it('the writing step: the author of a "not who you thought" newcomer is asked who they really are', () => {
-		const body = renderFor(AUTHOR, mar([
-			FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
-			FATE('d2', 'delayed'), FATE('d3', 'broken_journey'),
-		]));
+		const body = renderFor(
+			AUTHOR,
+			mar([
+				FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+				FATE('d2', 'delayed'),
+				FATE('d3', 'broken_journey'),
+			]),
+		);
 		expect(textOf(body)).toContain('Write the marginalia that says who they really are.');
 	});
 });
@@ -374,24 +440,37 @@ describe('Make Introductions: the mar in order', () => {
 // draws AssetCreationForm with that name fixed, as the arrival does; the marginalia field is
 // the form's own, with its default placeholder. A bare `form-textarea` is the old look.
 describe('Make Introductions: writing a newcomer with the creation form', () => {
-	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) =>
-		({ draft_id: draft, outcome, done: outcome === 'delayed' || outcome === 'broken_journey', ...over });
+	const FATE = (draft: string, outcome: string, over: Record<string, unknown> = {}) => ({
+		draft_id: draft,
+		outcome,
+		done: outcome === 'delayed' || outcome === 'broken_journey',
+		...over,
+	});
 	const DRAFTS = [
-		{ id: 'd1', name: 'Lady Vane' }, { id: 'd2', name: 'Ser Oak' },
-		{ id: 'd3', name: 'Dame Orr' }, { id: 'd4', name: 'Sir Pell' },
+		{ id: 'd1', name: 'Lady Vane' },
+		{ id: 'd2', name: 'Ser Oak' },
+		{ id: 'd3', name: 'Dame Orr' },
+		{ id: 'd4', name: 'Sir Pell' },
 	];
 	const mar = (outcomes: unknown[]): Branch => ({
-		rollOutcome: 'mar', noWinner: true, marker: { choice_auto_applied: true },
+		rollOutcome: 'mar',
+		noWinner: true,
+		marker: { choice_auto_applied: true },
 		mi: { peer_count: 4, mar_pending: true, drafts: DRAFTS, mar_outcomes: outcomes },
 	});
 	const AUTHOR = WINNER;
 	const ACF_NAME = /<p class="acf-fixed-name[^"]*">Lady Vane<\/p>/;
 
 	it('the recipient of an "another retinue" newcomer writes them through the form, name fixed', () => {
-		const body = renderFor(AUTHOR, mar([
-			FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
-			FATE('d2', 'delayed'), FATE('d3', 'delayed'), FATE('d4', 'broken_journey'),
-		]));
+		const body = renderFor(
+			AUTHOR,
+			mar([
+				FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+				FATE('d2', 'delayed'),
+				FATE('d3', 'delayed'),
+				FATE('d4', 'broken_journey'),
+			]),
+		);
 		expect(body).toContain('Write marginalia');
 		expect(body).toContain('New peer');
 		expect(body).toMatch(ACF_NAME);
@@ -400,10 +479,15 @@ describe('Make Introductions: writing a newcomer with the creation form', () => 
 	});
 
 	it('the author of a "not who you thought" newcomer writes them through the form, name fixed', () => {
-		const body = renderFor(AUTHOR, mar([
-			FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
-			FATE('d2', 'delayed'), FATE('d3', 'delayed'), FATE('d4', 'broken_journey'),
-		]));
+		const body = renderFor(
+			AUTHOR,
+			mar([
+				FATE('d1', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+				FATE('d2', 'delayed'),
+				FATE('d3', 'delayed'),
+				FATE('d4', 'broken_journey'),
+			]),
+		);
 		expect(body).toContain('Write marginalia');
 		expect(body).toMatch(ACF_NAME);
 		expect(body).not.toContain('Who has arrived at court?');
@@ -412,11 +496,14 @@ describe('Make Introductions: writing a newcomer with the creation form', () => 
 
 	it('the broken-journey form draws the creation form with the name fixed, then the torn note as a field', () => {
 		// Three fates taken (the chip falls to the first free one, broken journey), the fourth newcomer unresolved.
-		const body = renderFor(PREPARER, mar([
-			FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
-			FATE('d2', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
-			FATE('d3', 'delayed'),
-		]));
+		const body = renderFor(
+			PREPARER,
+			mar([
+				FATE('d1', 'other_retinue', { author_player_id: AUTHOR, done: false }),
+				FATE('d2', 'broken_arrival', { author_player_id: AUTHOR, done: false }),
+				FATE('d3', 'delayed'),
+			]),
+		);
 		expect(textOf(body)).toContain('Resolve Sir Pell (1 remaining):');
 		expect(body).toContain('acf-fixed-name');
 		expect(body).toContain('Sir Pell');

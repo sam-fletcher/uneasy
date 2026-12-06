@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	DECREE_BUFFET, DUEL_BUFFET, WAR_BUFFET, LIAISE_BUFFET, demandBuffet,
-} from './buffets';
+import { DECREE_BUFFET, DUEL_BUFFET, WAR_BUFFET, LIAISE_BUFFET, demandBuffet } from './buffets';
 import { DEMAND_OPTIONS, demandOptionInertReason } from '#lib/components/plans/shared.js';
 import type { PlanType } from '#lib/api/index.js';
 
@@ -10,14 +8,18 @@ import type { PlanType } from '#lib/api/index.js';
 // the wording beyond the book is the owner's to settle (docs/work/questions).
 
 const flat = (tabs: { label: string; always?: string; intro?: string; opts?: { label: string; desc?: string }[] }[]) =>
-	tabs.map(t => [t.label, t.always, t.intro, ...(t.opts ?? []).flatMap(o => [o.label, o.desc])].filter(Boolean).join(' ')).join(' | ');
-const tab = (tabs: ReturnType<typeof demandBuffet>, key: string) => tabs.find(t => t.key === key)!;
+	tabs
+		.map((t) =>
+			[t.label, t.always, t.intro, ...(t.opts ?? []).flatMap((o) => [o.label, o.desc])].filter(Boolean).join(' '),
+		)
+		.join(' | ');
+const tab = (tabs: ReturnType<typeof demandBuffet>, key: string) => tabs.find((t) => t.key === key)!;
 const text = (t: { always?: string; intro?: string; opts?: { label: string; desc?: string }[] }) =>
 	flat([{ label: '', ...t }]);
 
 describe('Propose Decree', () => {
 	it('has a make and a mar', () => {
-		expect(DECREE_BUFFET.map(t => t.key)).toEqual(['make', 'mar']);
+		expect(DECREE_BUFFET.map((t) => t.key)).toEqual(['make', 'mar']);
 	});
 
 	it('make: an addendum with "but" or "and" puts the law in force, under Laws, and the preparer gains a resource', () => {
@@ -48,7 +50,7 @@ describe('Propose Decree', () => {
 });
 
 describe('Propose Duel', () => {
-	it('make: the preparer takes as many of the challenged player\'s staked assets as the result', () => {
+	it("make: the preparer takes as many of the challenged player's staked assets as the result", () => {
 		const t = text(tab(DUEL_BUFFET, 'make'));
 		expect(t).toMatch(/preparer takes/);
 		expect(t).toMatch(/result/);
@@ -74,8 +76,8 @@ describe('Propose Duel', () => {
 
 describe('Make War', () => {
 	it('has no make or mar: a war rolls nothing', () => {
-		expect(WAR_BUFFET.map(t => t.key)).not.toContain('make');
-		expect(WAR_BUFFET.map(t => t.key)).not.toContain('mar');
+		expect(WAR_BUFFET.map((t) => t.key)).not.toContain('make');
+		expect(WAR_BUFFET.map((t) => t.key)).not.toContain('mar');
 	});
 
 	it('the cost of battle: every row, reverse power order, and the four ways to pay', () => {
@@ -89,10 +91,10 @@ describe('Make War', () => {
 		expect(t).toMatch(/each opponent on the other side/i);
 	});
 
-	it('the cost is paid from the payer\'s OWN assets, not the opponent\'s', () => {
+	it("the cost is paid from the payer's OWN assets, not the opponent's", () => {
 		const opts = tab(WAR_BUFFET, 'cost').opts!;
-		expect(opts.find(o => o.key === 'break')!.desc).toContain('their own marginalia');
-		expect(opts.find(o => o.key === 'leverage')!.desc).toContain('their own assets');
+		expect(opts.find((o) => o.key === 'break')!.desc).toContain('their own marginalia');
+		expect(opts.find((o) => o.key === 'leverage')!.desc).toContain('their own assets');
 	});
 
 	it('surrender: the war is lost and each opponent takes one asset of their choice', () => {
@@ -110,7 +112,7 @@ describe('Make War', () => {
 
 describe('Clandestinely Liaise', () => {
 	it('has no make or mar: it rolls nothing', () => {
-		expect(LIAISE_BUFFET.map(t => t.key)).not.toContain('make');
+		expect(LIAISE_BUFFET.map((t) => t.key)).not.toContain('make');
 	});
 
 	it('the things we share: the five options the book lists, each pick revealed together', () => {
@@ -140,15 +142,23 @@ describe('Clandestinely Liaise', () => {
 describe('Make Demands, against each target', () => {
 	const names = { demander: 'ada', target: 'bea' };
 	const ALL: PlanType[] = [
-		'exchange_courtiers', 'make_introductions', 'spread_propaganda', 'seek_answers', 'spread_rumors',
-		'chronicle_histories', 'propose_decree', 'clandestinely_liaise', 'propose_duel', 'host_festivity',
+		'exchange_courtiers',
+		'make_introductions',
+		'spread_propaganda',
+		'seek_answers',
+		'spread_rumors',
+		'chronicle_histories',
+		'propose_decree',
+		'clandestinely_liaise',
+		'propose_duel',
+		'host_festivity',
 	];
 
 	it('has a make (the four options) and a mar (the counter-demand)', () => {
 		const tabs = demandBuffet('seek_answers', names);
-		expect(tabs.map(t => t.key)).toEqual(['make', 'mar']);
+		expect(tabs.map((t) => t.key)).toEqual(['make', 'mar']);
 		expect(tab(tabs, 'make').opts).toHaveLength(4);
-		expect(tab(tabs, 'make').opts!.map(o => o.key)).toEqual(DEMAND_OPTIONS);
+		expect(tab(tabs, 'make').opts!.map((o) => o.key)).toEqual(DEMAND_OPTIONS);
 	});
 
 	it('make: who picks first, and that the four are shared out one at a time, alternately', () => {
@@ -166,52 +176,63 @@ describe('Make Demands, against each target', () => {
 		expect(t).toMatch(/next plan ada prepares/);
 	});
 
-	it.each(ALL)('against %s: each option that does nothing says so, with the same reason the draft card gives', (planType) => {
-		const opts = tab(demandBuffet(planType, names), 'make').opts!;
-		for (const o of opts) {
-			const inert = demandOptionInertReason(o.key as (typeof DEMAND_OPTIONS)[number], planType);
-			if (inert) {
-				expect(o.desc, `${planType} ${o.key}`).toContain('No effect here');
-				expect(o.desc).toContain(inert);
-			} else {
-				expect(o.desc, `${planType} ${o.key}`).not.toContain('No effect here');
+	it.each(ALL)(
+		'against %s: each option that does nothing says so, with the same reason the draft card gives',
+		(planType) => {
+			const opts = tab(demandBuffet(planType, names), 'make').opts!;
+			for (const o of opts) {
+				const inert = demandOptionInertReason(o.key as (typeof DEMAND_OPTIONS)[number], planType);
+				if (inert) {
+					expect(o.desc, `${planType} ${o.key}`).toContain('No effect here');
+					expect(o.desc).toContain(inert);
+				} else {
+					expect(o.desc, `${planType} ${o.key}`).not.toContain('No effect here');
+				}
 			}
-		}
-	});
+		},
+	);
 
 	it.each(ALL)('against %s: speaks of the people involved by name, never "you"', (planType) => {
 		expect(flat(demandBuffet(planType, names))).not.toMatch(/\byou(r)?\b/i);
 	});
 
 	describe('control leverage', () => {
-		it('lives where the target\'s preparer rolls: the winner chooses how many go onto the roll', () => {
-			const o = tab(demandBuffet('spread_rumors', names), 'make').opts!.find(x => x.key === 'control_leverage')!;
+		it("lives where the target's preparer rolls: the winner chooses how many go onto the roll", () => {
+			const o = tab(demandBuffet('spread_rumors', names), 'make').opts!.find((x) => x.key === 'control_leverage')!;
 			expect(o.desc).toMatch(/how many of bea.s assets go onto their roll/);
 			// The winner chooses how many: all and none are only the most dramatic cases, not the choices.
 			expect(o.desc).not.toMatch(/all of them|or none/);
 		});
 
 		it.each(['host_festivity', 'propose_duel', 'clandestinely_liaise'] as PlanType[])('is a dud against %s', (p) => {
-			const o = tab(demandBuffet(p, names), 'make').opts!.find(x => x.key === 'control_leverage')!;
+			const o = tab(demandBuffet(p, names), 'make').opts!.find((x) => x.key === 'control_leverage')!;
 			expect(o.desc).toContain('No effect here');
 		});
 	});
 
 	describe('keep or change the target: who, never what', () => {
-		const line = (p: PlanType) => tab(demandBuffet(p, names), 'make').opts!.find(x => x.key === 'keep_or_change_target')!.desc!;
+		const line = (p: PlanType) =>
+			tab(demandBuffet(p, names), 'make').opts!.find((x) => x.key === 'keep_or_change_target')!.desc!;
 		it('names what each target plan is aimed at', () => {
 			expect(line('exchange_courtiers')).toMatch(/which peer the exchange asks for/);
 			expect(line('spread_rumors')).toMatch(/which asset the rumor is about/);
 			expect(line('propose_duel')).toMatch(/who is challenged/);
 			expect(line('clandestinely_liaise')).toMatch(/who the meeting is with/);
 		});
-		it.each(['seek_answers', 'spread_propaganda', 'propose_decree', 'chronicle_histories', 'make_introductions', 'host_festivity'] as PlanType[])('is a dud against %s', (p) => {
+		it.each([
+			'seek_answers',
+			'spread_propaganda',
+			'propose_decree',
+			'chronicle_histories',
+			'make_introductions',
+			'host_festivity',
+		] as PlanType[])('is a dud against %s', (p) => {
 			expect(line(p)).toContain('No effect here');
 		});
 	});
 
-	describe('keep assets: what the target\'s preparer would have gained', () => {
-		const line = (p: PlanType) => tab(demandBuffet(p, names), 'make').opts!.find(x => x.key === 'keep_assets')!.desc!;
+	describe("keep assets: what the target's preparer would have gained", () => {
+		const line = (p: PlanType) => tab(demandBuffet(p, names), 'make').opts!.find((x) => x.key === 'keep_assets')!.desc!;
 		it('names the thing each plan hands its preparer, and who it goes to instead', () => {
 			expect(line('exchange_courtiers')).toMatch(/the peer the exchange brings in/);
 			expect(line('make_introductions')).toMatch(/each newcomer who would join the preparer.s retinue/);
@@ -221,7 +242,8 @@ describe('Make Demands, against each target', () => {
 			expect(line('propose_duel')).toMatch(/the staked assets the preparer takes/);
 			expect(line('host_festivity')).toMatch(/what the host gains/);
 			expect(line('clandestinely_liaise')).toMatch(/the gift the preparer takes/);
-			for (const p of ['exchange_courtiers', 'spread_propaganda', 'propose_duel']) expect(line(p as PlanType)).toContain('in place of bea');
+			for (const p of ['exchange_courtiers', 'spread_propaganda', 'propose_duel'])
+				expect(line(p as PlanType)).toContain('in place of bea');
 		});
 		it.each(['seek_answers', 'chronicle_histories'] as PlanType[])('is a dud against %s: it gives no assets', (p) => {
 			expect(line(p)).toContain('No effect here');
@@ -230,7 +252,8 @@ describe('Make Demands, against each target', () => {
 	});
 
 	describe('perform steps: only once the roll is done, and a target-driven mar stays with its target', () => {
-		const line = (p: PlanType) => tab(demandBuffet(p, names), 'make').opts!.find(x => x.key === 'perform_steps')!.desc!;
+		const line = (p: PlanType) =>
+			tab(demandBuffet(p, names), 'make').opts!.find((x) => x.key === 'perform_steps')!.desc!;
 		it('is never a dud, and makes the choices after the roll', () => {
 			for (const p of ['seek_answers', 'spread_propaganda', 'chronicle_histories', 'make_introductions']) {
 				expect(line(p as PlanType)).not.toContain('No effect here');
@@ -253,7 +276,7 @@ describe('Make Demands, against each target', () => {
 			expect(t).not.toMatch(/side of the bouts/i);
 		});
 
-		it('keeps a mar with the plan\'s own target where that target chooses it: exchange, rumors, duel', () => {
+		it("keeps a mar with the plan's own target where that target chooses it: exchange, rumors, duel", () => {
 			for (const p of ['exchange_courtiers', 'spread_rumors', 'propose_duel'] as PlanType[]) {
 				expect(line(p), p).toMatch(/a mar.s choice stays with the plan.s own target/i);
 			}

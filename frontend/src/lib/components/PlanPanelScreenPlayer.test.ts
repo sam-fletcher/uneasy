@@ -25,8 +25,12 @@ vi.mock('./plans/LazyPlanPanel.svelte', async () => ({
 	default: (await import('./ScreenPickerProbe.svelte')).default,
 }));
 
-beforeAll(() => { vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }); });
-afterAll(() => { vi.unstubAllGlobals(); });
+beforeAll(() => {
+	vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} });
+});
+afterAll(() => {
+	vi.unstubAllGlobals();
+});
 
 const ALICE = 1; // the preparer and the first waiting player, whose copy the watcher sees
 const BOB = 2; // the watcher
@@ -39,22 +43,56 @@ const players = [
 /** One intact note and a free slot: one break could destroy it (isNeedlesslyAtRisk). */
 function atRisk(id: number, owner_id: number, name: string): Asset {
 	return {
-		id, game_id: 1, owner_id, creator_id: owner_id, asset_type: 'peer', name,
-		is_main_character: false, is_leveraged: false, is_destroyed: false,
-		created_at: '', destroyed_at: null, linked_card_suit: null, linked_card_value: null,
-		marginalia: [{ id: id * 10, asset_id: id, position: 1, text: 'a note', is_torn: false, torn_at: null, torn_by_id: null, title: null }],
+		id,
+		game_id: 1,
+		owner_id,
+		creator_id: owner_id,
+		asset_type: 'peer',
+		name,
+		is_main_character: false,
+		is_leveraged: false,
+		is_destroyed: false,
+		created_at: '',
+		destroyed_at: null,
+		linked_card_suit: null,
+		linked_card_value: null,
+		marginalia: [
+			{
+				id: id * 10,
+				asset_id: id,
+				position: 1,
+				text: 'a note',
+				is_torn: false,
+				torn_at: null,
+				torn_by_id: null,
+				title: null,
+			},
+		],
 		secret_count: 0,
 	} as unknown as Asset;
 }
 
 const resolving = {
-	id: 2, game_id: 1, plan_type: 'propose_duel', status: 'resolving', preparer_id: ALICE,
-	target_player_id: BOB, row_number: 5, resolution_data: JSON.stringify({ duel: { phase: 'setup', duel_type: 'arms' } }),
+	id: 2,
+	game_id: 1,
+	plan_type: 'propose_duel',
+	status: 'resolving',
+	preparer_id: ALICE,
+	target_player_id: BOB,
+	row_number: 5,
+	resolution_data: JSON.stringify({ duel: { phase: 'setup', duel_type: 'arms' } }),
 } as unknown as Plan;
 
 /** The heading a watcher (bob) gets while alice's step is open: the copy of alice's screen. */
 const copyOfAlice = stepHeading(
-	{ ...mainEventWaitingOn({ rowState: { kind: 'plan_resolving', plan_id: 2, acting_player_ids: [ALICE] } as never, activeRoll: null, maxRefresh: 0 }), stepLabel: 'pick options' },
+	{
+		...mainEventWaitingOn({
+			rowState: { kind: 'plan_resolving', plan_id: 2, acting_player_ids: [ALICE] } as never,
+			activeRoll: null,
+			maxRefresh: 0,
+		}),
+		stepLabel: 'pick options',
+	},
 	BOB,
 	players,
 );
@@ -63,18 +101,33 @@ const copyOfAlice = stepHeading(
 function watcherCopyOf(alicesAsset: Asset, bobsAsset: Asset): string {
 	return render(PlanPanel, {
 		props: {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [resolving], planTokens: [],
-			assets: [alicesAsset, bobsAsset], players, rankings: [],
-			currentPlayerID: BOB, isFocusPlayer: false, focusPlayerID: ALICE,
-			rollActive: false, rollOutcome: null, activeRoll: null, roll: null, rollOpen: false,
-			heading: copyOfAlice, onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [resolving],
+			planTokens: [],
+			assets: [alicesAsset, bobsAsset],
+			players,
+			rankings: [],
+			currentPlayerID: BOB,
+			isFocusPlayer: false,
+			focusPlayerID: ALICE,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			roll: null,
+			rollOpen: false,
+			heading: copyOfAlice,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
 		} as never,
 	}).body;
 }
 
 /** The card's block in the rendered HTML, by its name. */
 function cardNamed(html: string, name: string): string {
-	const block = html.split('<div class="card').find(b => b.includes(`>${name}</span>`));
+	const block = html.split('<div class="card').find((b) => b.includes(`>${name}</span>`));
 	if (block === undefined) throw new Error(`no card named ${name} in the render`);
 	return block;
 }
@@ -83,17 +136,23 @@ describe('the screen a viewer is drawn', () => {
 	const heading = (watching: boolean, copyOf: number | null) => ({ watching, copyOf });
 
 	it('is the first waiting player while a plan resolves: a copy shows its own cards', () => {
-		expect(screenCopyOf({ resolving: true, heading: heading(true, ALICE), isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
+		expect(
+			screenCopyOf({ resolving: true, heading: heading(true, ALICE), isFocusPlayer: false, focusPlayerID: ALICE }),
+		).toBe(ALICE);
 	});
 
 	it("is the viewer's own while the game waits on them", () => {
-		expect(screenCopyOf({ resolving: true, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE })).toBeNull();
+		expect(
+			screenCopyOf({ resolving: true, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE }),
+		).toBeNull();
 	});
 
 	it('is the focus player in preparation and the Refresh row, whoever the watcher is', () => {
 		expect(screenCopyOf({ resolving: false, heading: null, isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
 		// …even when the heading's waitees disagree: a non-focus viewer never gets the form live.
-		expect(screenCopyOf({ resolving: false, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE })).toBe(ALICE);
+		expect(
+			screenCopyOf({ resolving: false, heading: heading(false, null), isFocusPlayer: false, focusPlayerID: ALICE }),
+		).toBe(ALICE);
 	});
 
 	it('is the focus player’s own for their own screen', () => {
@@ -102,7 +161,10 @@ describe('the screen a viewer is drawn', () => {
 
 	it('draws a preparation copy as the preparer and keeps the watcher as the real viewer', () => {
 		const own = { currentPlayerID: BOB, focusPlayerID: ALICE } as never;
-		const c = copyContext(own, screenCopyOf({ resolving: false, heading: null, isFocusPlayer: false, focusPlayerID: ALICE }));
+		const c = copyContext(
+			own,
+			screenCopyOf({ resolving: false, heading: null, isFocusPlayer: false, focusPlayerID: ALICE }),
+		);
 		expect(c.currentPlayerID).toBe(ALICE);
 		expect(c.viewerID).toBe(BOB);
 		expect(c.copy).toBe(true);
@@ -140,7 +202,9 @@ describe('the providers and the viewer passes are wired (source pins)', () => {
 		// Pin: its preparation block and Refresh row sit behind client-loaded eligibility, which a server
 		// render never draws (the resolving branch is tested above: publishing ctx.currentPlayerID as the
 		// screen player is observed there, so that line is no longer pinned).
-		expect(src('PlanPanel.svelte')).toContain('screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID })');
+		expect(src('PlanPanel.svelte')).toContain(
+			'screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID })',
+		);
 	});
 
 	it('LazyPlanPanel publishes it too (takeovers and the war drawer mount panels outside PlanPanel)', () => {

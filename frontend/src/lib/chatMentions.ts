@@ -21,9 +21,7 @@ import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 // ── Tokens: parse ────────────────────────────────────────────────────────────
 
 export type MentionSegment =
-	| { kind: 'text'; text: string }
-	| { kind: 'player'; id: number }
-	| { kind: 'peer'; id: number };
+	{ kind: 'text'; text: string } | { kind: 'player'; id: number } | { kind: 'peer'; id: number };
 
 /** One token. The same shape the server reads (mentionTokenRE): a letter where
  *  the id should be is not a token, so it stays text. */
@@ -49,10 +47,7 @@ export function parseMentionSegments(body: string): MentionSegment[] {
 
 /** Whether a body pings this player: the server's own list, which is the answer
  *  ("mentioned_player_ids"), not a re-read of the tokens. */
-export function mentionsPlayer(
-	post: { mentioned_player_ids?: number[] | null },
-	playerID: number | null,
-): boolean {
+export function mentionsPlayer(post: { mentioned_player_ids?: number[] | null }, playerID: number | null): boolean {
 	return playerID != null && !!post.mentioned_player_ids?.includes(playerID);
 }
 
@@ -82,11 +77,7 @@ export interface MentionList {
  * peer with no controller: nobody can speak for it, its owner included), and
  * for an asset that isn't in the scene at all.
  */
-export function sceneSpeakerOf(
-	scene: Scene | null,
-	scenePeers: ScenePeerView[],
-	asset: Asset,
-): number | null {
+export function sceneSpeakerOf(scene: Scene | null, scenePeers: ScenePeerView[], asset: Asset): number | null {
 	if (scene == null) return null;
 	const row = scenePeers.find((p) => p.peer_asset_id === asset.id);
 	if (row) return row.controller_player_id ?? null;
@@ -102,11 +93,7 @@ export function sceneSpeakerOf(
  * destroyed peer stays in the scene's list, but the server pings nobody through
  * it (resolveMentions skips it), so it isn't offered.
  */
-export function scenePeerAssets(
-	scene: Scene | null,
-	scenePeers: ScenePeerView[],
-	assets: Asset[],
-): Asset[] {
+export function scenePeerAssets(scene: Scene | null, scenePeers: ScenePeerView[], assets: Asset[]): Asset[] {
 	if (scene == null) return [];
 	const out: Asset[] = [];
 	const add = (a: Asset | undefined) => {
@@ -282,10 +269,7 @@ export function applyPickedMentions(body: string, picks: PickedMention[]): strin
 	for (const p of picks) byText.set(p.text, [...(byText.get(p.text) ?? []), p.token]);
 	// Longest first, so "@Lady Wren" is tried before "@Lady".
 	const texts = [...byText.keys()].sort((a, b) => b.length - a.length);
-	const re = new RegExp(
-		`(?<![\\p{L}\\p{N}])(${texts.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}])`,
-		'gu',
-	);
+	const re = new RegExp(`(?<![\\p{L}\\p{N}])(${texts.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
 	const seen = new Map<string, number>();
 	return body.replace(re, (whole, text: string) => {
 		const tokens = byText.get(text)!;
@@ -334,17 +318,11 @@ export interface ComposeAffix {
  * grey “…” while empty, the quotes gone once you have typed your own. Does opens
  * with the peer's name, "Name …" while empty. Yourself: nothing.
  */
-export function composeAffix(
-	voice: Voice | null,
-	peerName: string | null,
-	text: string,
-): ComposeAffix | null {
+export function composeAffix(voice: Voice | null, peerName: string | null, text: string): ComposeAffix | null {
 	if (voice == null || peerName == null) return null;
 	if (voice === 'says') {
 		if (text.trim() === '') return { prefix: '“', suffix: '”', empty: '…' };
-		return hasOwnQuotes(text)
-			? { prefix: '', suffix: '', empty: '' }
-			: { prefix: '“', suffix: '”', empty: '' };
+		return hasOwnQuotes(text) ? { prefix: '', suffix: '', empty: '' } : { prefix: '“', suffix: '”', empty: '' };
 	}
 	return { prefix: `${peerName} `, suffix: '', empty: '…' };
 }

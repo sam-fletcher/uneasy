@@ -66,8 +66,7 @@
 			bind:value={body}
 			maxlength={TEXT_LIMITS.NARRATIVE}
 			placeholder="A bug, something confusing, an idea — whatever it is."
-			disabled={submitting}
-		></textarea>
+			disabled={submitting}></textarea>
 
 		<label class="field-label" for="feedback-contact">How to reach you (optional)</label>
 		<input

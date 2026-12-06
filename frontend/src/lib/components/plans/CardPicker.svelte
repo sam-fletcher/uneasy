@@ -167,20 +167,17 @@
 	function disabledMulti(a: Asset): boolean {
 		// Cap-reached: un-picked cards become disabled until the user
 		// deselects something. Avoids silent rotation.
-		return (
-			multi &&
-			max != null &&
-			(selectedMulti?.length ?? 0) >= max &&
-			!(selectedMulti?.includes(a.id) ?? false)
-		);
+		return multi && max != null && (selectedMulti?.length ?? 0) >= max && !(selectedMulti?.includes(a.id) ?? false);
 	}
 
 	function handleToggle(a: Asset) {
 		if (multi) {
 			const cur = selectedMulti ?? [];
 			const next = cur.includes(a.id)
-				? cur.filter(id => id !== a.id)
-				: (max == null || cur.length < max ? [...cur, a.id] : cur);
+				? cur.filter((id) => id !== a.id)
+				: max == null || cur.length < max
+					? [...cur, a.id]
+					: cur;
 			if (next !== cur) onSelectMulti?.(next);
 			return;
 		}
@@ -202,7 +199,9 @@
 
 <FormField {label} {labelHidden}>
 	{#if items.length === 0}
-		<p class="choices-note muted">{#if typeof emptyMessage === 'string'}{emptyMessage}{:else}{@render emptyMessage()}{/if}</p>
+		<p class="choices-note muted">
+			{#if typeof emptyMessage === 'string'}{emptyMessage}{:else}{@render emptyMessage()}{/if}
+		</p>
 	{:else}
 		<div class="peer-cards">
 			{#each items as a (a.id)}

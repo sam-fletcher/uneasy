@@ -10,7 +10,14 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { Player } from '#lib/api/index.js';
 
-	let { optionKey, base, players, currentPlayerID, seatID, giftRecipientID }: {
+	let {
+		optionKey,
+		base,
+		players,
+		currentPlayerID,
+		seatID,
+		giftRecipientID,
+	}: {
 		optionKey: string;
 		/** The option's own sentence, without the benefit. */
 		base: string;
@@ -23,7 +30,12 @@
 	} = $props();
 </script>
 
-<p class="choices-note muted">{base}{#if optionKey === 'take_gift'}{' '}— it transfers to
-	{#if giftRecipientID === currentPlayerID}you{:else}<PlayerName {players} id={giftRecipientID} />{/if}.{:else if optionKey === 'look_at_secret'}{' '}—
-	{#if seatID === currentPlayerID}you'll learn{:else}<PlayerName {players} id={seatID} /> will learn{/if} its secrets.{:else if optionKey === 'leverage_partner'};
-	{#if seatID === currentPlayerID}you bank{:else}<PlayerName {players} id={seatID} /> banks{/if} a die for a future roll.{/if}</p>
+<p class="choices-note muted">
+	{base}{#if optionKey === 'take_gift'}{' '}— it transfers to
+		{#if giftRecipientID === currentPlayerID}you{:else}<PlayerName
+				{players}
+				id={giftRecipientID}
+			/>{/if}.{:else if optionKey === 'look_at_secret'}{' '}—
+		{#if seatID === currentPlayerID}you'll learn{:else}<PlayerName {players} id={seatID} /> will learn{/if} its secrets.{:else if optionKey === 'leverage_partner'};
+		{#if seatID === currentPlayerID}you bank{:else}<PlayerName {players} id={seatID} /> banks{/if} a die for a future roll.{/if}
+</p>

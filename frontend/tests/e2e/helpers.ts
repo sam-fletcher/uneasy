@@ -15,15 +15,15 @@ import { THREE_COLUMN_PX, TWO_COLUMN_PX } from '../../src/lib/breakpoints';
  * test keeps its console.error check.
  */
 export async function deleteGame(
-  request: APIRequestContext,
-  gameId: number,
-  { pagesOpen = true }: { pagesOpen?: boolean } = {},
+	request: APIRequestContext,
+	gameId: number,
+	{ pagesOpen = true }: { pagesOpen?: boolean } = {},
 ): Promise<void> {
-  if (pagesOpen) tableDeleted();
-  const res = await request.post('/api/dev/delete-game', { data: { game_id: gameId } });
-  if (!res.ok()) {
-    console.warn(`cleanup: delete-game ${gameId} failed: ${res.status()} ${await res.text()}`);
-  }
+	if (pagesOpen) tableDeleted();
+	const res = await request.post('/api/dev/delete-game', { data: { game_id: gameId } });
+	if (!res.ok()) {
+		console.warn(`cleanup: delete-game ${gameId} failed: ${res.status()} ${await res.text()}`);
+	}
 }
 
 /**
@@ -33,15 +33,15 @@ export async function deleteGame(
  * cleanup runs even if the test fails partway through.
  */
 export function cleanupGameAfterEach(): (gameId: number) => void {
-  let gameId: number | undefined;
-  test.afterEach(async ({ request }) => {
-    if (gameId === undefined) return;
-    await deleteGame(request, gameId);
-    gameId = undefined;
-  });
-  return (id: number) => {
-    gameId = id;
-  };
+	let gameId: number | undefined;
+	test.afterEach(async ({ request }) => {
+		if (gameId === undefined) return;
+		await deleteGame(request, gameId);
+		gameId = undefined;
+	});
+	return (id: number) => {
+		gameId = id;
+	};
 }
 
 /** The table page's three panes, by the names on their tabs. */
@@ -62,18 +62,15 @@ export type Pane = 'Public Record' | 'Play' | 'Chat';
  * so it can't mistake a table that is still loading for one with no tabs.
  */
 export async function openPane(page: Page, pane: Pane): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1280;
-  const hasTab = width < TWO_COLUMN_PX || (width < THREE_COLUMN_PX && pane !== 'Chat');
-  if (!hasTab) return;
-  await page
-    .getByRole('navigation', { name: 'Panes' })
-    .getByRole('button', { name: pane })
-    .click();
+	const width = page.viewportSize()?.width ?? 1280;
+	const hasTab = width < TWO_COLUMN_PX || (width < THREE_COLUMN_PX && pane !== 'Chat');
+	if (!hasTab) return;
+	await page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: pane }).click();
 }
 
 /** The table's title in the title bar: "Row 6 · Seek Answers", "Lobby", and so on. */
 export function tableTitle(page: Page) {
-  return page.getByRole('heading', { level: 1 });
+	return page.getByRole('heading', { level: 1 });
 }
 
 /** What the Public Record pane shows: the chips at its foot. */
@@ -85,17 +82,14 @@ export type RecordTab = 'Events' | 'Laws' | 'Rumors';
  * sheets; they are the record's own lists now.
  */
 export async function openRecordTab(page: Page, tab: RecordTab): Promise<void> {
-  await openPane(page, 'Public Record');
-  await page
-    .getByRole('navigation', { name: 'Public Record' })
-    .getByRole('button', { name: tab })
-    .click();
+	await openPane(page, 'Public Record');
+	await page.getByRole('navigation', { name: 'Public Record' }).getByRole('button', { name: tab }).click();
 }
 
 /** Opens the Tones sheet from the chat header's Tones row. */
 export async function openTones(page: Page): Promise<void> {
-  await openPane(page, 'Chat');
-  await page.getByRole('button', { name: /^Tones/ }).click();
+	await openPane(page, 'Chat');
+	await page.getByRole('button', { name: /^Tones/ }).click();
 }
 
 /**
@@ -105,7 +99,7 @@ export async function openTones(page: Page): Promise<void> {
  * the Waiting On bar. Only one is ever on screen at a time.
  */
 export function stepHeading(page: Page) {
-  return page.locator('.step-heading').first();
+	return page.locator('.step-heading').first();
 }
 
 /**
@@ -117,7 +111,7 @@ export function stepHeading(page: Page) {
  * "alice is resolving X…" and "Dice roll in progress…" lines the panels used to print.
  */
 export async function expectHeading(page: Page, text: string | RegExp): Promise<void> {
-  await expect(stepHeading(page)).toHaveText(text);
+	await expect(stepHeading(page)).toHaveText(text);
 }
 
 /**
@@ -129,17 +123,17 @@ export async function expectHeading(page: Page, text: string | RegExp): Promise<
  * Returns display names, sorted, with your own included when it is your move.
  */
 export async function waitingOnNames(page: Page): Promise<string[]> {
-  const labels = await page
-    .getByRole('navigation', { name: 'Players' })
-    .getByRole('button')
-    .evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? ''));
-  const names: string[] = [];
-  for (const label of labels) {
-    if (!/ — (your|their) move/.test(label)) continue;
-    const m = label.match(/^View (.+?)'s retinue/);
-    if (m) names.push(m[1]);
-  }
-  return names.sort();
+	const labels = await page
+		.getByRole('navigation', { name: 'Players' })
+		.getByRole('button')
+		.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+	const names: string[] = [];
+	for (const label of labels) {
+		if (!/ — (your|their) move/.test(label)) continue;
+		const m = label.match(/^View (.+?)'s retinue/);
+		if (m) names.push(m[1]);
+	}
+	return names.sort();
 }
 
 /**
@@ -153,38 +147,41 @@ export async function waitingOnNames(page: Page): Promise<string[]> {
  * beside the signatory).
  */
 export async function expectWaitingOn(
-  page: Page,
-  names: string[],
-  viewer: string,
-  mode: 'exactly' | 'including' = 'exactly',
+	page: Page,
+	names: string[],
+	viewer: string,
+	mode: 'exactly' | 'including' = 'exactly',
 ): Promise<void> {
-  const want = [...names].sort();
-  if (mode === 'exactly') {
-    await expect
-      .poll(() => waitingOnNames(page), { message: `the game should be waiting on exactly ${want.join(', ')}` })
-      .toEqual(want);
-  } else {
-    await expect
-      .poll(async () => {
-        const got = await waitingOnNames(page);
-        return want.every(n => got.includes(n));
-      }, { message: `the game should be waiting on at least ${want.join(', ')}` })
-      .toBe(true);
-  }
-  if (want.length === 0) return;
-  const heading = stepHeading(page);
-  const got = await waitingOnNames(page);
-  if (got.includes(viewer)) {
-    await expect(heading).toContainText('Your move');
-  } else {
-    await expect(heading).toContainText('Waiting on');
-    await expect(heading).not.toContainText('Your move');
-    // The who-line names the others the game waits on, never the viewer, as
-    // lib/stepHeading.ts words it: up to two by name, then "and others".
-    if (got.length > 2) {
-      await expect(heading).toContainText('and others');
-    } else {
-      for (const n of want) await expect(heading).toContainText(n);
-    }
-  }
+	const want = [...names].sort();
+	if (mode === 'exactly') {
+		await expect
+			.poll(() => waitingOnNames(page), { message: `the game should be waiting on exactly ${want.join(', ')}` })
+			.toEqual(want);
+	} else {
+		await expect
+			.poll(
+				async () => {
+					const got = await waitingOnNames(page);
+					return want.every((n) => got.includes(n));
+				},
+				{ message: `the game should be waiting on at least ${want.join(', ')}` },
+			)
+			.toBe(true);
+	}
+	if (want.length === 0) return;
+	const heading = stepHeading(page);
+	const got = await waitingOnNames(page);
+	if (got.includes(viewer)) {
+		await expect(heading).toContainText('Your move');
+	} else {
+		await expect(heading).toContainText('Waiting on');
+		await expect(heading).not.toContainText('Your move');
+		// The who-line names the others the game waits on, never the viewer, as
+		// lib/stepHeading.ts words it: up to two by name, then "and others".
+		if (got.length > 2) {
+			await expect(heading).toContainText('and others');
+		} else {
+			for (const n of want) await expect(heading).toContainText(n);
+		}
+	}
 }

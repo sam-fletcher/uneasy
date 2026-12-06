@@ -26,10 +26,7 @@ import { parseMakeWarData } from '#lib/plans/resolutionData/make_war.js';
  *  (priorities 3 and 4), so when either is open the row is blocked on it and
  *  nothing else in the play area can proceed — which is why the panel takes
  *  the play area over rather than sitting below the scene. */
-const WAR_GATE_KINDS: ReadonlySet<string> = new Set([
-	'await_battle_cost',
-	'await_surrender_claim',
-]);
+const WAR_GATE_KINDS: ReadonlySet<string> = new Set(['await_battle_cost', 'await_surrender_claim']);
 
 /** What the row is waiting for when the war costs are being settled by a vote, in
  *  the same lower-case grammar as lib/waitingOn.ts's step labels. */
@@ -56,10 +53,7 @@ function owesNow(w: WarStateResponse): boolean {
  * Read off the one war that owes now, never the war the row state names: the two are
  * the same war, but this needs no id the row state may not carry.
  */
-export function peaceVoteLabel(
-	rowState: RowState | null | undefined,
-	wars: WarStateResponse[],
-): string | null {
+export function peaceVoteLabel(rowState: RowState | null | undefined, wars: WarStateResponse[]): string | null {
 	if (rowState?.kind !== 'await_battle_cost') return null;
 	const owing = wars.find(owesNow);
 	return owing?.open_proposal != null ? PEACE_VOTE_LABEL : null;
@@ -124,11 +118,7 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
  * the caller then renders its normal play area, which is already gated and
  * carries the WaitingOnBar, rather than a placeholder.
  */
-export function warGatePlans(
-	rowState: RowState | null | undefined,
-	wars: WarStateResponse[],
-	plans: Plan[],
-): Plan[] {
+export function warGatePlans(rowState: RowState | null | undefined, wars: WarStateResponse[], plans: Plan[]): Plan[] {
 	if (!warGateActive(rowState)) return [];
 	const out: Plan[] = [];
 	for (const w of wars) {
@@ -138,7 +128,7 @@ export function warGatePlans(
 		// while a claim is open) precisely so this can surface it.
 		// A war waiting behind an older one owes nothing yet (owesNow).
 		if (!owesNow(w) && w.open_claims.length === 0) continue;
-		const plan = plans.find(p => p.id === w.origin_plan_id);
+		const plan = plans.find((p) => p.id === w.origin_plan_id);
 		// Never the same plan twice, whatever `wars` holds: the caller keys its
 		// {#each} on the plan id (see dedupeWars for what a repeat costs).
 		if (plan && !out.includes(plan)) out.push(plan);
@@ -162,14 +152,9 @@ export function warGatePlans(
  * area on its own, so it is not drawer business.
  */
 export function activeWarPlans(plans: Plan[], wars: WarStateResponse[]): Plan[] {
-	const liveWarPlanIDs = new Set(
-		wars.filter(w => w.status === 'active').map(w => w.origin_plan_id),
-	);
-	return plans.filter(p =>
-		p.plan_type === 'make_war'
-		&& p.status !== 'cancelled'
-		&& p.row_number != null
-		&& liveWarPlanIDs.has(p.id),
+	const liveWarPlanIDs = new Set(wars.filter((w) => w.status === 'active').map((w) => w.origin_plan_id));
+	return plans.filter(
+		(p) => p.plan_type === 'make_war' && p.status !== 'cancelled' && p.row_number != null && liveWarPlanIDs.has(p.id),
 	);
 }
 
@@ -184,11 +169,9 @@ export function activeWarPlans(plans: Plan[], wars: WarStateResponse[]): Plan[] 
  * the panel in this state, and the one-line condition was the whole bug.
  */
 export function warPanelHidden(plan: Plan | null | undefined, war: WarStateResponse | null): boolean {
-	return plan != null
-		&& plan.status === 'resolved'
-		&& war != null
-		&& war.status === 'ended'
-		&& war.open_claims.length === 0;
+	return (
+		plan != null && plan.status === 'resolved' && war != null && war.status === 'ended' && war.open_claims.length === 0
+	);
 }
 
 /**

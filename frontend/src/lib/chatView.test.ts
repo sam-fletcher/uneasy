@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	planHeaderName,
-	planMarkFamily,
-	resolutionStatus,
-	unreadDividerAria,
-	unreadDividerLabel,
-} from './chatView';
+import { planHeaderName, planMarkFamily, resolutionStatus, unreadDividerAria, unreadDividerLabel } from './chatView';
 
 describe('resolutionStatus', () => {
 	it('says Resolving while the span has no terminal post, in plain text', () => {

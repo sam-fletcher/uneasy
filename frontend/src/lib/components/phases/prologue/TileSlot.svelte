@@ -56,8 +56,13 @@
 	}
 	/* AssetTypeIcon paints itself --color-text; in a slot it takes the slot's own
 	   ink in every state. */
-	.tile-slot :global(.type-icon) { color: inherit; display: inline-flex; }
-	.tile-slot.inert { opacity: 0.45; }
+	.tile-slot :global(.type-icon) {
+		color: inherit;
+		display: inline-flex;
+	}
+	.tile-slot.inert {
+		opacity: 0.45;
+	}
 	/* A drawn rule, not `text-decoration: line-through`: half the slot is an inline
 	   <svg> (AssetTypeIcon), an atomic inline-level box that CSS text decorations
 	   are not painted over. */

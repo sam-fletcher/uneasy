@@ -43,7 +43,7 @@ async function fetchSeekPlan(ctx: APIRequestContext, gameID: number): Promise<Pl
 	const res = await ctx.get(`/api/tables/${gameID}/plans`);
 	expect(res.ok(), `GET plans failed: ${await res.text()}`).toBeTruthy();
 	const { plans } = (await res.json()) as { plans: PlanRow[] };
-	const sa = plans.find(p => p.plan_type === 'seek_answers');
+	const sa = plans.find((p) => p.plan_type === 'seek_answers');
 	expect(sa, 'seek_answers plan not found').toBeTruthy();
 	return sa!;
 }
@@ -82,13 +82,11 @@ async function dischargeMarSelfFlaws(ctx: APIRequestContext, gameID: number, pla
 	const assetsRes = await ctx.get(`/api/tables/${gameID}/assets`);
 	expect(assetsRes.ok(), `GET assets failed: ${await assetsRes.text()}`).toBeTruthy();
 	const { assets } = (await assetsRes.json()) as { assets: AssetRow[] };
-	const own = assets.filter(
-		a => a.owner_id === plan.preparer_id && a.asset_type === 'resource' && !a.is_destroyed,
-	);
+	const own = assets.filter((a) => a.owner_id === plan.preparer_id && a.asset_type === 'resource' && !a.is_destroyed);
 	expect(own.length, 'the mar penalty is capped at the eligible count').toBeGreaterThanOrEqual(required);
 
 	for (let i = 0; i < required; i++) {
-		const intact = (own[i].marginalia ?? []).find(m => !m.is_torn);
+		const intact = (own[i].marginalia ?? []).find((m) => !m.is_torn);
 		const res = await ctx.post(`/api/plans/${planID}/break-resource`, {
 			// A blank resource names no marginalia — the break destroys it.
 			data: { asset_id: own[i].id, marginalia_id: intact?.id ?? 0 },
@@ -214,10 +212,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	// ── Open both players' tables; the resolving Seek Answers panel renders ───
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([
-		alice.goto(`/table/${game_id}`),
-		bob.goto(`/table/${game_id}`),
-	]);
+	await Promise.all([alice.goto(`/table/${game_id}`), bob.goto(`/table/${game_id}`)]);
 
 	// Alice sees the ask form; bob waits on her.
 	const askForm = planForm(alice, 'Ask a player a question');
@@ -265,11 +260,12 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	await bob.getByPlaceholder('Answer the question…').fill('My steward, Crane — I never left the hall.');
 	await bobAnswer.click();
 
-	await expect.poll(async () => (await fetchSeekPlan(aliceCtx.request, game_id)).status, {
-		timeout: 10_000,
-	}).toBe('resolved');
+	await expect
+		.poll(async () => (await fetchSeekPlan(aliceCtx.request, game_id)).status, {
+			timeout: 10_000,
+		})
+		.toBe('resolved');
 	await expect(alice.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
-
 });
 
 // ── What the 12-plan UX audit fixed in Seek Answers ──────────────────────────
@@ -290,7 +286,9 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 const SECRET = 'The ledger was burned by the steward, not the fire.';
 const MESSAGE = 'I trace the seal back through three years of ledgers.';
 
-test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previewable by a bystander', async ({ browser }) => {
+test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previewable by a bystander', async ({
+	browser,
+}) => {
 	const t = await sa.setUp(browser, track, openContexts);
 	const { alice, bob, carol } = t;
 	await sa.openTables(t);
@@ -326,8 +324,11 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	}
 	// The mar tab carries the cost: the preparer's own resources, one per point short.
 	await carol.page.getByRole('tab', { name: 'Mar' }).click();
-	await expect(carol.page.getByText('the preparer also breaks one of their own resource assets for each point the roll fell short of the difficulty'))
-		.toBeVisible();
+	await expect(
+		carol.page.getByText(
+			'the preparer also breaks one of their own resource assets for each point the roll fell short of the difficulty',
+		),
+	).toBeVisible();
 	await expect(carol.page.getByRole('tab', { name: 'Mar' })).toHaveAttribute('aria-selected', 'true');
 
 	// ── Alice casts from her panel; the narration reaches the log, the form goes away for all ──
@@ -336,32 +337,36 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	for (const p of [alice, bob, carol]) {
 		await expect(p.page.getByText('What you learned')).toHaveCount(0, { timeout: 10_000 });
 	}
-	await expect.poll(async () =>
-		(await (await bob.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text()).includes(MESSAGE),
-		{ timeout: 10_000 }).toBe(true);
+	await expect
+		.poll(async () => (await (await bob.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text()).includes(MESSAGE), {
+			timeout: 10_000,
+		})
+		.toBe(true);
 	// A second cast is refused once the dice exist.
 	const again = await alice.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, { data: { narration: 'again' } });
 	expect(again.status()).toBe(409);
 });
 
-test('seek answers mar: Stepper picks, the bystander sees the committed state, and no secret reaches them', async ({ browser }) => {
+test('seek answers mar: Stepper picks, the bystander sees the committed state, and no secret reaches them', async ({
+	browser,
+}) => {
 	const t = await sa.setUp(browser, track, openContexts);
 	const { alice, bob, carol } = t;
 
 	// Everything carol's open page receives over the WebSocket, so a secret leaked by a
 	// broadcast is caught as well as one in a response.
 	const carolFrames: string[] = [];
-	carol.page.on('websocket', ws => ws.on('framereceived', f => carolFrames.push(String(f.payload))));
+	carol.page.on('websocket', (ws) => ws.on('framereceived', (f) => carolFrames.push(String(f.payload))));
 	await sa.openTables(t);
 	// Wait for carol's socket to register before bob writes, or secret.created is
 	// broadcast to no one and the bystander check passes vacuously.
-	await expect.poll(() => carolFrames.some(f => f.includes('presence.snapshot'))).toBe(true);
+	await expect.poll(() => carolFrames.some((f) => f.includes('presence.snapshot'))).toBe(true);
 
 	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
-	const bobHolding = assets.find(a => a.asset_type === 'holding' && a.name.startsWith('bob'))!;
-	const bobResource = assets.find(a => a.asset_type === 'resource' && a.name.startsWith('bob'))!;
-	const aliceResource = assets.find(a => a.asset_type === 'resource' && a.name.startsWith('alice'))!;
-	const carolResource = assets.find(a => a.asset_type === 'resource' && a.name.startsWith('carol'))!;
+	const bobHolding = assets.find((a) => a.asset_type === 'holding' && a.name.startsWith('bob'))!;
+	const bobResource = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('bob'))!;
+	const aliceResource = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('alice'))!;
+	const carolResource = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('carol'))!;
 
 	// Bob writes a secret on his holding once every table is open, so the live event has
 	// watchers. Existence is public; the text is not.
@@ -375,7 +380,9 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 
 	await expect(alice.page.getByText('choose exactly 2')).toBeVisible({ timeout: 10_000 });
 	// The line gives the number owed: the shortfall, capped by the resources she can still flaw.
-	await expect(alice.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/)).toBeVisible();
+	await expect(
+		alice.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/),
+	).toBeVisible();
 	// Bystanders see her own screen as a copy: the same options, and a press on one does nothing.
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Choose the options', { timeout: 10_000 });
@@ -386,7 +393,9 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 		await declareMore.click({ force: true });
 		await expect(declareCount).toHaveText(declareBefore!); // a press on a copy counts nothing
 		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
-		await expect(p.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/)).toBeVisible();
+		await expect(
+			p.page.getByText(/You must also describe a flaw in \(break\) \d+ of your own resource assets/),
+		).toBeVisible();
 	}
 
 	// ── The shared Stepper: capped per option, exact total, 44px targets ──
@@ -441,15 +450,20 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	await expect(alice.page.getByRole('button', { name: 'Reveal secrets' })).toBeVisible();
 	const plan = await sa.getPlan(alice.ctx.request, t.planID);
 	// Alice owns one resource, so a penalty of (difficulty − 2) is capped at one (ruled: correct as built).
-	expect(plan.resolution_data?.seek_answers?.mar_self_flaws_required, 'penalty capped at the one eligible resource')
-		.toBe(Math.min(roll.difficulty - 2, 1));
+	expect(
+		plan.resolution_data?.seek_answers?.mar_self_flaws_required,
+		'penalty capped at the one eligible resource',
+	).toBe(Math.min(roll.difficulty - 2, 1));
 
 	// ── The steps, in the order the panel lists them ──
-	const reveal = await alice.ctx.request.post(`/api/plans/${t.planID}/reveal-secret`, { data: { asset_id: bobHolding.id } });
+	const reveal = await alice.ctx.request.post(`/api/plans/${t.planID}/reveal-secret`, {
+		data: { asset_id: bobHolding.id },
+	});
 	expect(reveal.ok(), `reveal-secret: ${await reveal.text()}`).toBeTruthy();
 	// Learned by alice: she can read it now, and the table is told which asset, not what.
-	await expect.poll(async () => (await alice.ctx.request.get(`/api/assets/${bobHolding.id}/secrets`)).text(),
-		{ timeout: 10_000 }).toContain(SECRET);
+	await expect
+		.poll(async () => (await alice.ctx.request.get(`/api/assets/${bobHolding.id}/secrets`)).text(), { timeout: 10_000 })
+		.toContain(SECRET);
 	const brk = await alice.ctx.request.post(`/api/plans/${t.planID}/break-resource`, {
 		data: { asset_id: bobResource.id, marginalia_id: bobResource.marginalia[0].id },
 	});
@@ -480,7 +494,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	await expect(a.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 	const after = await sa.listAssets(alice.ctx.request, t.gameID);
 	const broken = (id: number) => {
-		const x = after.find(y => y.id === id)!;
+		const x = after.find((y) => y.id === id)!;
 		return x.is_destroyed || x.marginalia[0].is_torn;
 	};
 	expect(broken(bobResource.id), "bob's resource broken").toBe(true);
@@ -493,8 +507,14 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	const carolSees = await sa.everythingVisibleTo(carol.ctx.request, t, [bobHolding.id]);
 	// The leak paths were exercised: the secret's creation and the grant to alice both
 	// went out over carol's socket, as events without the text.
-	expect(carolFrames.some(f => f.includes('secret.created')), 'secret.created reached carol').toBe(true);
-	expect(carolFrames.some(f => f.includes('secret.visibility_grant')), 'the grant reached carol').toBe(true);
+	expect(
+		carolFrames.some((f) => f.includes('secret.created')),
+		'secret.created reached carol',
+	).toBe(true);
+	expect(
+		carolFrames.some((f) => f.includes('secret.visibility_grant')),
+		'the grant reached carol',
+	).toBe(true);
 	// carol may read the secrets endpoint but gets none: the exact status and an empty list.
 	const carolRead = await carol.ctx.request.get(`/api/assets/${bobHolding.id}/secrets`);
 	expect(carolRead.status()).toBe(200);
@@ -516,7 +536,9 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	expect(posts).toContain('learned the secrets of');
 });
 
-test('seek answers mar: a zero-pick commit is a committed choice, so the wait moves to the self-flaw', async ({ browser }) => {
+test('seek answers mar: a zero-pick commit is a committed choice, so the wait moves to the self-flaw', async ({
+	browser,
+}) => {
 	const t = await sa.setUp(browser, track, openContexts);
 	const { alice, bob, carol } = t;
 	await sa.openTables(t);
@@ -543,13 +565,14 @@ test('seek answers mar: a zero-pick commit is a committed choice, so the wait mo
 	expect(body.resolution_data?.make_mar_choices ?? []).toHaveLength(0);
 	expect(body.plan.status).toBe('resolving');
 	expect(body.resolution_data?.seek_answers?.mar_self_flaws_required).toBe(1);
-	await expect.poll(() => sa.actingIDs(bob.ctx.request, t.gameID), { timeout: 10_000 })
+	await expect
+		.poll(() => sa.actingIDs(bob.ctx.request, t.gameID), { timeout: 10_000 })
 		.toMatchObject({ ids: [aliceID] });
 
 	// Discharging the penalty is then the last thing owed, and the plan resolves on it. That
 	// only happens because the commit counts (autoCompleteIfDone refuses an uncommitted plan).
 	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
-	const mine = assets.find(a => a.asset_type === 'resource' && a.name.startsWith('alice'))!;
+	const mine = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('alice'))!;
 	const pen = await alice.ctx.request.post(`/api/plans/${t.planID}/break-resource`, {
 		data: { asset_id: mine.id, marginalia_id: mine.marginalia[0].id },
 	});
@@ -557,7 +580,9 @@ test('seek answers mar: a zero-pick commit is a committed choice, so the wait mo
 	await expect.poll(() => sa.planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
 });
 
-test('seek answers make: a question and its answer are told to the whole table, live, not just the target', async ({ browser }) => {
+test('seek answers make: a question and its answer are told to the whole table, live, not just the target', async ({
+	browser,
+}) => {
 	// Unlike a secret, a question's answer is public by design: the log and the panel's
 	// "Resolved so far" give it to every viewer. The bystander's open page hears the
 	// question when it is asked (plan.choice_applied) and the answer when it lands.
@@ -573,7 +598,9 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	expect(commit.ok(), `commit: ${await commit.text()}`).toBeTruthy();
 	const Q = 'Who paid for the forged seal?';
 	const A = "The treasurer, out of the orphans' fund.";
-	const ask = await alice.ctx.request.post(`/api/plans/${t.planID}/ask-question`, { data: { target_id: t.ids.bob, question: Q } });
+	const ask = await alice.ctx.request.post(`/api/plans/${t.planID}/ask-question`, {
+		data: { target_id: t.ids.bob, question: Q },
+	});
 	expect(ask.ok(), `ask: ${await ask.text()}`).toBeTruthy();
 	// The question pauses the plan: the game waits on one step at a time, so only bob is owed, and
 	// alice's declared truth waits behind his answer (RULINGS, Seek Answers).
@@ -581,7 +608,9 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	await expect(stepHeading(alice.page)).toHaveText('Waiting on bob. Answer the question');
 	await expect(stepHeading(bob.page)).toHaveText(/^Your move(?: · also .+)?\. Answer the question$/);
 	await expect(alice.page.getByPlaceholder('Declare something true about the world…')).toHaveCount(0);
-	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, { data: { text: 'The seal is warm.' } });
+	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, {
+		data: { text: 'The seal is warm.' },
+	});
 	expect(early.status()).toBe(409);
 	expect(await early.text()).toContain('a question is out');
 	await expect(carol.page.getByText(Q)).toBeVisible();
@@ -599,16 +628,22 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	expect(ans.ok(), `answer: ${await ans.text()}`).toBeTruthy();
 	// Answered: alice's truth is owed again, and then the plan is done.
 	await expect(stepHeading(carol.page)).toHaveText('Waiting on alice. Declare a truth', { timeout: 10_000 });
-	const dt = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, { data: { text: 'The seal is warm.' } });
+	const dt = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, {
+		data: { text: 'The seal is warm.' },
+	});
 	expect(dt.ok(), `declare-truth: ${await dt.text()}`).toBeTruthy();
 
 	await expect.poll(() => sa.planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
-	await expect.poll(async () =>
-		(await (await carol.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text()).includes(A),
-		{ timeout: 10_000 }).toBe(true);
+	await expect
+		.poll(async () => (await (await carol.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text()).includes(A), {
+			timeout: 10_000,
+		})
+		.toBe(true);
 });
 
-test('seek answers make: a pick with no valid target is carried by the forfeit hatch, and the plan resolves', async ({ browser }) => {
+test('seek answers make: a pick with no valid target is carried by the forfeit hatch, and the plan resolves', async ({
+	browser,
+}) => {
 	// No asset at this table holds a secret, so "learn the secrets" has nothing to act on. The
 	// picker shuts that option ("no valid targets"); a stale client can still commit it, and
 	// then the step offers the way out instead of wedging the row.
@@ -629,14 +664,16 @@ test('seek answers make: a pick with no valid target is carried by the forfeit h
 	expect(commit.ok(), `commit: ${await commit.text()}`).toBeTruthy();
 
 	// The empty picker says why, and the note says what that means for the pick: once each.
-	await expect(alice.page.getByText('No asset\'s secrets remain to learn.')).toBeVisible({ timeout: 10_000 });
+	await expect(alice.page.getByText("No asset's secrets remain to learn.")).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByText('This pick has no valid target.')).toBeVisible();
 	await expect(stepHeading(carol.page)).toHaveText("Waiting on alice. Learn an asset's secrets", { timeout: 10_000 });
 	// carol sees alice's own screen as a copy; pressing her Skip does nothing (the plan stays resolving below).
 	await carol.page.getByRole('button', { name: 'Skip — no valid targets' }).click({ force: true });
 	expect(await sa.planStatus(alice.ctx.request, t.planID)).toBe('resolving');
 	// Only the preparer may forfeit.
-	const stolen = await carol.ctx.request.post(`/api/plans/${t.planID}/seek-forfeit-step`, { data: { step: 'reveal_secret' } });
+	const stolen = await carol.ctx.request.post(`/api/plans/${t.planID}/seek-forfeit-step`, {
+		data: { step: 'reveal_secret' },
+	});
 	expect(stolen.status()).toBe(403);
 	await alice.page.getByRole('button', { name: 'Skip — no valid targets' }).click();
 	await expect.poll(() => sa.planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
@@ -686,7 +723,7 @@ test('seek answers make: a bystander sees each step land live, with no reload', 
 	await sa.forceRoll(alice.ctx.request, roll.id, { outcome: 'make', result: 2 });
 	await expect(alice.page.getByText('choose exactly 2')).toBeVisible({ timeout: 10_000 });
 	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
-	const bobResource = assets.find(a => a.asset_type === 'resource' && a.name.startsWith('bob'))!;
+	const bobResource = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('bob'))!;
 	const commit = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
 		data: { result: 'make', choices: ['break_resource', 'declare_truth'] },
 	});
@@ -697,21 +734,30 @@ test('seek answers make: a bystander sees each step land live, with no reload', 
 		data: { asset_id: bobResource.id, marginalia_id: bobResource.marginalia[0].id },
 	});
 	expect(brk.ok(), `break-resource: ${await brk.text()}`).toBeTruthy();
-	await expect(carol.page.locator('.resolved-so-far').getByText(`Broke ${bobResource.name}`)).toBeVisible({ timeout: 10_000 });
+	await expect(carol.page.locator('.resolved-so-far').getByText(`Broke ${bobResource.name}`)).toBeVisible({
+		timeout: 10_000,
+	});
 	await expect(carol.page.locator('.choices-header', { hasText: 'Break a resource' })).toHaveCount(0);
 });
 
 // Make Demands' perform_steps winner drives the choices in the preparer's stead; the preparer
 // is told who is choosing rather than shown a picker the server would refuse.
-test('seek answers under perform_steps: the preparer sees the picker greyed out, with a wait line in the heading', async ({ browser }) => {
+test('seek answers under perform_steps: the preparer sees the picker greyed out, with a wait line in the heading', async ({
+	browser,
+}) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
 	await H.prepareDemand(f);
 	await H.reachRow(f);
 	await H.rollDemand(f, 'make');
-	await H.draftWants(f, { bob: ['perform_steps', 'keep_assets'], alice: ['control_leverage', 'keep_or_change_target'] });
+	await H.draftWants(f, {
+		bob: ['perform_steps', 'keep_assets'],
+		alice: ['control_leverage', 'keep_or_change_target'],
+	});
 	await H.completeDemand(f);
 	await H.startTarget(f);
-	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, { narration: 'I read the ledgers.' });
+	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
+		narration: 'I read the ledgers.',
+	});
 	await H.call(f.api.alice, 'post', `/api/rolls/${cast.roll.id}/skip-vote`);
 	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, result: 2 });
 	const { alice } = await H.openPages(browser, f);

@@ -15,7 +15,12 @@
 	const { parts, players }: Props = $props();
 </script>
 
-<p class="reason">{#each parts as part, i (i)}{#if typeof part === 'string'}{part}{:else}<PlayerName {players} id={part.playerID} />{/if}{/each}</p>
+<p class="reason">
+	{#each parts as part, i (i)}{#if typeof part === 'string'}{part}{:else}<PlayerName
+				{players}
+				id={part.playerID}
+			/>{/if}{/each}
+</p>
 
 <style>
 	.reason {

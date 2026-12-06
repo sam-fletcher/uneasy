@@ -24,7 +24,11 @@ const html = (component: unknown, props: Record<string, unknown> = {}) =>
 	render(component as never, { props } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
 const text = (body: string) =>
-	body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	body
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -58,9 +62,20 @@ const carol = player(3, 'carol');
 
 function game(over: Partial<Game> = {}): Game {
 	return {
-		id: 1, join_code: 'ABC123', created_at: '', facilitator_id: 1, phase: 'lobby', current_row: 0,
-		focus_player_id: null, ending_mode: null, ending_vote_open: false, dummy_token_mode: 'static',
-		prologue_ranking_step: null, shake_up_category: null, shake_up_step: null, throne_established: false,
+		id: 1,
+		join_code: 'ABC123',
+		created_at: '',
+		facilitator_id: 1,
+		phase: 'lobby',
+		current_row: 0,
+		focus_player_id: null,
+		ending_mode: null,
+		ending_vote_open: false,
+		dummy_token_mode: 'static',
+		prologue_ranking_step: null,
+		shake_up_category: null,
+		shake_up_step: null,
+		throne_established: false,
 		...over,
 	};
 }
@@ -79,8 +94,15 @@ describe('EndedView', () => {
 		{ id: 6, game_id: 1, player_id: 2, category: 'esteem', rank: 2 },
 	] as Ranking[];
 	const props = (over: Record<string, unknown> = {}) => ({
-		rankings, players: [alice, bob, carol], assets: [], laws: [], rumors: [],
-		currentPlayerID: 1, onOpenRetinue: () => {}, onOpenLaws: () => {}, onOpenRumors: () => {},
+		rankings,
+		players: [alice, bob, carol],
+		assets: [],
+		laws: [],
+		rumors: [],
+		currentPlayerID: 1,
+		onOpenRetinue: () => {},
+		onOpenLaws: () => {},
+		onOpenRumors: () => {},
 		...over,
 	});
 	const body = html(EndedView, props());
@@ -92,7 +114,7 @@ describe('EndedView', () => {
 		expect(text(body)).toContain('The public record is sealed. Thank you for playing.');
 	});
 
-	it('is the closing\'s recap: the board, a row per player, and Laws and Rumors', () => {
+	it("is the closing's recap: the board, a row per player, and Laws and Rumors", () => {
 		expect(body).toContain('aria-label="How the table stands"');
 		for (const p of [alice, bob, carol]) {
 			expect(body, `${p.display_name}'s retinue row`).toMatch(
@@ -103,16 +125,23 @@ describe('EndedView', () => {
 		expect(text(body)).toContain('Rumors');
 	});
 
-	it('leaves the dummy\'s rank empty and renumbers nobody', () => {
+	it("leaves the dummy's rank empty and renumbers nobody", () => {
 		// The board has a row per rank 1..5 in each track, announced as "rank N". A
 		// player sits on the row of their real rank: alice is 2nd in Power (a dummy holds
 		// 1st), so a renumbering that closed the gap would put her on rank 1.
 		const rowOf = (track: string, rank: number) => {
-			const column = body.split('<section class="column')
-				.find((c) => c.includes(`aria-label="${track}"`))?.split('</section>')[0] ?? '';
+			const column =
+				body
+					.split('<section class="column')
+					.find((c) => c.includes(`aria-label="${track}"`))
+					?.split('</section>')[0] ?? '';
 			const row = column.split('<div class="rank-row').find((r) => r.includes(`>rank ${rank}`)) ?? '';
 			expect(row, `${track} has a row for rank ${rank}`).not.toBe('');
-			return row.replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+			return row
+				.replace(/^[^>]*>/, '')
+				.replace(/<[^>]+>/g, ' ')
+				.replace(/\s+/g, ' ')
+				.trim();
 		};
 		expect(rowOf('Power', 1)).toBe('rank 1, unclaimed');
 		expect(rowOf('Power', 2)).toContain('alice');
@@ -168,9 +197,13 @@ describe('EndgameVotePanel', () => {
 
 	it('states the tally and the tie-break up front, in plain words', () => {
 		expect(text(body)).toContain('0 of 3 votes in.');
-		expect(body.replace(/<!--[\s\S]*?-->/g, '')).toMatch(/If the vote ties, <span class="player-name"[^>]*>alice<\/span>'s side wins/);
+		expect(body.replace(/<!--[\s\S]*?-->/g, '')).toMatch(
+			/If the vote ties, <span class="player-name"[^>]*>alice<\/span>'s side wins/,
+		);
 		// The facilitator is a <PlayerName> span, which `text` sets off with spaces: close the gap before 's.
-		expect(text(body).replace(" 's side", "'s side")).toContain("If the vote ties, alice's side wins: ties go to the facilitator.");
+		expect(text(body).replace(" 's side", "'s side")).toContain(
+			"If the vote ties, alice's side wins: ties go to the facilitator.",
+		);
 	});
 
 	it('keeps only the tally in the live region, not the rules after it', () => {
@@ -179,7 +212,7 @@ describe('EndgameVotePanel', () => {
 		expect(live).toEqual(['0 of 3 votes in.']);
 	});
 
-	it('says nothing the step\'s heading and who-line already say', () => {
+	it("says nothing the step's heading and who-line already say", () => {
 		// The heading is "How will the game end?" and the who-line names who still
 		// owes a vote; neither is repeated here.
 		expect(body).not.toMatch(/<h[1-6]/);
@@ -198,14 +231,28 @@ describe('ShakeUpView', () => {
 		{ id: 2, game_id: 1, player_id: 2, category: 'knowledge', rank: 2 },
 	] as Ranking[];
 	// The snapshot the table would have fetched: the choice screen's TOKENS FOR rows wait for one.
-	const snapshot = (g: Game) => ({
-		phase: 'shake_up', shake_up_category: g.shake_up_category, shake_up_step: g.shake_up_step,
-		tokens: [{ id: 1, shake_up_tokens: 0, act_tokens: 0 }, { id: 2, shake_up_tokens: 1, act_tokens: 1 }],
-		options: [],
-	}) as never;
+	const snapshot = (g: Game) =>
+		({
+			phase: 'shake_up',
+			shake_up_category: g.shake_up_category,
+			shake_up_step: g.shake_up_step,
+			tokens: [
+				{ id: 1, shake_up_tokens: 0, act_tokens: 0 },
+				{ id: 2, shake_up_tokens: 1, act_tokens: 1 },
+			],
+			options: [],
+		}) as never;
 	const props = (g: Game) => ({
-		gameID: '1', game: g, players: [alice, bob], assets: [], rankings, currentPlayerID: 1, snapshot: snapshot(g),
-		activeRoll: null, activeRollDice: [], activeRollParticipants: [],
+		gameID: '1',
+		game: g,
+		players: [alice, bob],
+		assets: [],
+		rankings,
+		currentPlayerID: 1,
+		snapshot: snapshot(g),
+		activeRoll: null,
+		activeRollDice: [],
+		activeRollParticipants: [],
 		waitingOn: { waitees: [] },
 	});
 	let mid = '';
@@ -216,7 +263,11 @@ describe('ShakeUpView', () => {
 	});
 
 	it('marks the act in play, and only that one; a finished act carries a tick', () => {
-		const acts = mid.slice(mid.indexOf('class="act-tracker')).split('<li').slice(1, 4).map((li) => li.split('</li>')[0]);
+		const acts = mid
+			.slice(mid.indexOf('class="act-tracker'))
+			.split('<li')
+			.slice(1, 4)
+			.map((li) => li.split('</li>')[0]);
 		const current = acts.filter((a) => a.includes('aria-current="step"'));
 		expect(current).toHaveLength(1);
 		expect(current[0]).toContain('Knowledge');
@@ -251,13 +302,15 @@ describe('ShakeUpView', () => {
 			expect(i, `${needle} is drawn`).toBeGreaterThan(-1);
 			return i;
 		};
-		for (const [out, step, tokens] of [[mid, 'Waiting for the next move', 'Tokens for'], [first, 'Each distinct die face', 'Token pools']] as const) {
-			const order = [
-				out.indexOf('class="act-tracker'),
-				out.indexOf('About the Shake-Up'),
-				out.indexOf(tokens),
-			];
-			expect(order.every((i) => i > -1), 'all drawn').toBe(true);
+		for (const [out, step, tokens] of [
+			[mid, 'Waiting for the next move', 'Tokens for'],
+			[first, 'Each distinct die face', 'Token pools'],
+		] as const) {
+			const order = [out.indexOf('class="act-tracker'), out.indexOf('About the Shake-Up'), out.indexOf(tokens)];
+			expect(
+				order.every((i) => i > -1),
+				'all drawn',
+			).toBe(true);
 			expect([...order].sort((x, y) => x - y)).toEqual(order);
 			expect(at(out, tokens)).toBeLessThan(at(out, step));
 		}
@@ -272,13 +325,13 @@ describe('ShakeUpView', () => {
 		}
 	});
 
-	it('draws the rolling step\'s token pools as the shared roster, in turn order, with no chips', () => {
+	it("draws the rolling step's token pools as the shared roster, in turn order, with no chips", () => {
 		expect(first).toContain('class="table-roster');
 		expect(first).not.toContain('roller-chip');
 		expect(text(first)).toContain('Token pools');
 	});
 
-	it('draws the spending step\'s tokens as pips for the act, not a roster of counts', () => {
+	it("draws the spending step's tokens as pips for the act, not a roster of counts", () => {
 		expect(mid).not.toContain('class="table-roster');
 		expect(text(mid)).toContain('Tokens for');
 		expect(mid).toContain('class="pip-rows');
@@ -289,9 +342,17 @@ describe('ShakeUpView', () => {
 
 describe('LobbyView', () => {
 	const props = (players: Player[], me: number, facilitator: boolean) => ({
-		gameID: '1', game: game(), players, members: [], currentPlayerID: me,
-		waitingPlayerIDs: new Set<number>(), isFacilitator: facilitator, vapidPublicKey: '',
-		tonesSetCount: 0, onOpenTones: () => {}, onOpenHelp: () => {},
+		gameID: '1',
+		game: game(),
+		players,
+		members: [],
+		currentPlayerID: me,
+		waitingPlayerIDs: new Set<number>(),
+		isFacilitator: facilitator,
+		vapidPublicKey: '',
+		tonesSetCount: 0,
+		onOpenTones: () => {},
+		onOpenHelp: () => {},
 	});
 
 	it('gives the host a Start Prologue button that waits for a second player', () => {
@@ -301,9 +362,7 @@ describe('LobbyView', () => {
 
 		const two = html(LobbyView, props([alice, bob], 1, true));
 		expect(two).not.toMatch(/action-btn primary[^>]*disabled/);
-		expect(text(two)).toContain(
-			'Once the Prologue starts no one else can join, so make sure everyone is here.',
-		);
+		expect(text(two)).toContain('Once the Prologue starts no one else can join, so make sure everyone is here.');
 		expect(text(two)).not.toContain('once one more player has joined');
 	});
 
@@ -314,7 +373,11 @@ describe('LobbyView', () => {
 	});
 
 	it('draws no heading of its own: the page draws the one heading and the who-line', () => {
-		for (const [players, me, host] of [[[alice], 1, true], [[alice, bob], 1, true], [[alice, bob], 2, false]] as const) {
+		for (const [players, me, host] of [
+			[[alice], 1, true],
+			[[alice, bob], 1, true],
+			[[alice, bob], 2, false],
+		] as const) {
 			const out = html(LobbyView, props([...players], me, host));
 			expect(out).not.toMatch(/<h2/);
 			expect(text(out)).not.toContain('Is everyone here?');
@@ -353,7 +416,7 @@ describe('LobbyView', () => {
 		return tag.match(/class="([^"]*)"/)?.[1] ?? '';
 	};
 
-	it('fills Invite while it is the host\'s next move, and outlines it once Start is', () => {
+	it("fills Invite while it is the host's next move, and outlines it once Start is", () => {
 		// Alone: Invite is filled and comes first; Start is greyed beside it.
 		const alone = html(LobbyView, props([alice], 1, true));
 		expect(inviteClass(alone)).toMatch(/\bprimary\b/);
@@ -379,7 +442,10 @@ describe('LobbyView', () => {
 		expect(open).not.toContain('invite-chair');
 
 		const five = [alice, bob, carol, player(4, 'dave'), player(5, 'erin')];
-		for (const [me, host] of [[1, true], [2, false]] as const) {
+		for (const [me, host] of [
+			[1, true],
+			[2, false],
+		] as const) {
 			const full = html(LobbyView, props(five, me, host));
 			expect(full).not.toContain('Invite friends');
 			expect(full).not.toContain('ABC123');
@@ -411,22 +477,36 @@ describe('the four screens, as styled', () => {
 
 		it(`${file} carries no retired token, no opacity and no migration marker`, () => {
 			for (const retired of [
-				'--color-chip-', '--color-surface-active', '--color-surface-sunken',
-				'--color-border-warm-strong', '--color-border-strong', '--color-accent-bright',
-				'--color-text-muted', 'violet',
+				'--color-chip-',
+				'--color-surface-active',
+				'--color-surface-sunken',
+				'--color-border-warm-strong',
+				'--color-border-strong',
+				'--color-accent-bright',
+				'--color-text-muted',
+				'violet',
 			]) {
 				expect(css, `${retired} is retired`).not.toContain(retired);
 			}
-			expect(decls.filter((d) => d.prop === 'opacity'), 'greyed out is never faded').toEqual([]);
+			expect(
+				decls.filter((d) => d.prop === 'opacity'),
+				'greyed out is never faded',
+			).toEqual([]);
 			expect(source.split('\n')[0], 'the marker is gone').not.toContain('tokens: not migrated');
 		});
 
 		it(`${file}: no group is drawn with an outline or a fill`, () => {
 			for (const sel of groups) {
-				const own = decls.filter((d) => d.selector.split(',').map((s) => s.trim()).includes(sel));
+				const own = decls.filter((d) =>
+					d.selector
+						.split(',')
+						.map((s) => s.trim())
+						.includes(sel),
+				);
 				const boxy = own.filter(
-					(d) => /^(background|border|border-radius|box-shadow)(-color)?$/.test(d.prop)
-						&& !(d.prop === 'background' && d.value === 'none'),
+					(d) =>
+						/^(background|border|border-radius|box-shadow)(-color)?$/.test(d.prop) &&
+						!(d.prop === 'background' && d.value === 'none'),
 				);
 				expect(boxy, `${sel} has an outline or a fill`).toEqual([]);
 			}
@@ -442,8 +522,7 @@ describe('the four screens, as styled', () => {
 	});
 
 	it('the sub-heading is one shared recipe, 12px uppercase deep gold, not redeclared per view', () => {
-		const recipe = declarations(read('shared/subHeading.css'))
-			.filter((d) => d.selector === '.sub-heading');
+		const recipe = declarations(read('shared/subHeading.css')).filter((d) => d.selector === '.sub-heading');
 		const prop = (name: string) => recipe.find((d) => d.prop === name)?.value;
 		expect(prop('font-size')).toBe('var(--text-label)');
 		expect(prop('text-transform')).toBe('uppercase');
@@ -451,12 +530,14 @@ describe('the four screens, as styled', () => {
 		for (const file of ['phases/LobbyView.svelte', 'phases/ShakeUpView.svelte']) {
 			const source = read(file);
 			expect(source, `${file} imports the recipe`).toContain('shared/subHeading.css');
-			expect(declarations(styleOf(source)).filter((d) => d.selector === '.sub-heading'),
-				`${file} redeclares .sub-heading`).toEqual([]);
+			expect(
+				declarations(styleOf(source)).filter((d) => d.selector === '.sub-heading'),
+				`${file} redeclares .sub-heading`,
+			).toEqual([]);
 		}
 	});
 
-	it('none of the four draws an 18px heading: the screen has the page\'s one', () => {
+	it("none of the four draws an 18px heading: the screen has the page's one", () => {
 		for (const file of Object.keys(FILES)) {
 			const decls = declarations(styleOf(read(file)));
 			const big = decls.filter((d) => d.prop === 'font-size' && d.value.includes('--text-heading'));
@@ -475,7 +556,9 @@ describe('the four screens, as styled', () => {
 			['phases/EndedView.svelte', '.phase-view'],
 		] as const) {
 			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
-			expect(pad?.value, `${file} pads 16px from the sides`).toMatch(/^var\(--space-5\) var\(--space-4\) var\(--space-4\)$/);
+			expect(pad?.value, `${file} pads 16px from the sides`).toMatch(
+				/^var\(--space-5\) var\(--space-4\) var\(--space-4\)$/,
+			);
 		}
 	});
 });

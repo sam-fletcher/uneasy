@@ -39,8 +39,14 @@
 	import '#lib/components/shared/statusText.css';
 	import { untrack } from 'svelte';
 	import {
-		updateLaw, updateRumor,
-		type Asset, type Law, type Rumor, type Treaty, type Plan, type Player,
+		updateLaw,
+		updateRumor,
+		type Asset,
+		type Law,
+		type Rumor,
+		type Treaty,
+		type Plan,
+		type Player,
 	} from '#lib/api/index.js';
 	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -71,8 +77,17 @@
 	}
 
 	const {
-		kind, laws, treaties = [], rumors, plans, players, playerNames, currentPlayerID,
-		assets = [], seenLaws = null, seenRumors = null,
+		kind,
+		laws,
+		treaties = [],
+		rumors,
+		plans,
+		players,
+		playerNames,
+		currentPlayerID,
+		assets = [],
+		seenLaws = null,
+		seenRumors = null,
 	}: Props = $props();
 
 	const markerOf = (k: 'laws' | 'rumors') => (k === 'laws' ? seenLaws : seenRumors);
@@ -162,14 +177,17 @@
 		errorMsg = '';
 	}
 	function cancelEdit() {
-		editingLawID = null; editingRumorID = null;
-		draftText = ''; draftAddendum = '';
+		editingLawID = null;
+		editingRumorID = null;
+		draftText = '';
+		draftAddendum = '';
 		errorMsg = '';
 	}
 
 	async function saveLaw() {
 		if (editingLawID == null || saving || !draftText.trim()) return;
-		saving = true; errorMsg = '';
+		saving = true;
+		errorMsg = '';
 		try {
 			const { law } = await updateLaw(editingLawID, {
 				text: draftText.trim(),
@@ -179,19 +197,24 @@
 			cancelEdit();
 		} catch (e) {
 			errorMsg = e instanceof Error ? e.message : 'Could not save.';
-		} finally { saving = false; }
+		} finally {
+			saving = false;
+		}
 	}
 
 	async function saveRumor() {
 		if (editingRumorID == null || saving || !draftText.trim()) return;
-		saving = true; errorMsg = '';
+		saving = true;
+		errorMsg = '';
 		try {
 			const { rumor } = await updateRumor(editingRumorID, draftText.trim());
 			ownEdits[`rumor:${rumor.id}`] = rumor.rev;
 			cancelEdit();
 		} catch (e) {
 			errorMsg = e instanceof Error ? e.message : 'Could not save.';
-		} finally { saving = false; }
+		} finally {
+			saving = false;
+		}
 	}
 
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -217,11 +240,21 @@
 {/snippet}
 
 {#snippet editForm(withAddendum: boolean, save: () => void | Promise<void>)}
-	<textarea rows={3} bind:value={draftText} class="lr-field" maxlength={TEXT_LIMITS.LONG_TEXT}
+	<textarea
+		rows={3}
+		bind:value={draftText}
+		class="lr-field"
+		maxlength={TEXT_LIMITS.LONG_TEXT}
 		aria-label={withAddendum ? 'Law text' : 'Rumor text'}></textarea>
 	{#if withAddendum}
-		<input type="text" bind:value={draftAddendum} class="lr-field"
-			placeholder="Addendum (but/and …)" aria-label="Addendum" maxlength={TEXT_LIMITS.LONG_TEXT} />
+		<input
+			type="text"
+			bind:value={draftAddendum}
+			class="lr-field"
+			placeholder="Addendum (but/and …)"
+			aria-label="Addendum"
+			maxlength={TEXT_LIMITS.LONG_TEXT}
+		/>
 	{/if}
 	<div class="lr-row">
 		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.trim()}>
@@ -269,7 +302,7 @@
 				</ul>
 			{/if}
 		</section>
-			{#if treaties.length > 0}
+		{#if treaties.length > 0}
 			<!-- A group of its own, so a treaty never reads as a law. Plain entries, as
 			     laws are, and no Edit button: everyone agreed to these words. -->
 			<section class="lr-section" aria-label="Treaties">
@@ -359,7 +392,9 @@
 		   it to the same 16px the Events list keeps. */
 		padding: 0 var(--space-2);
 	}
-	.lr-empty { padding: var(--space-3) 0; }
+	.lr-empty {
+		padding: var(--space-3) 0;
+	}
 
 	/* The list's own total ("2 laws"). Totals live here, never on a tab. */
 	.lr-count {
@@ -390,7 +425,9 @@
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
 	}
-	.lr-about-name { color: var(--color-text-secondary); }
+	.lr-about-name {
+		color: var(--color-text-secondary);
+	}
 
 	/* A new entry's dot sits at the END of its text, at the right of the first
 	   line, never before it (owner, 2026-12-05, board SX3-02): covered up, no
@@ -441,7 +478,9 @@
 		gap: var(--space-2);
 		white-space: nowrap;
 	}
-	.lr-byline-label { color: var(--color-text-faint); }
+	.lr-byline-label {
+		color: var(--color-text-faint);
+	}
 	/* A byline that can run long (every player who agreed to a treaty) wraps
 	   rather than pushing the page sideways at 375px. */
 	.lr-byline-wrap {
@@ -480,5 +519,8 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	.lr-row { display: flex; gap: var(--space-2); }
+	.lr-row {
+		display: flex;
+		gap: var(--space-2);
+	}
 </style>

@@ -32,7 +32,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedECGame opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -61,7 +61,12 @@ export async function seedECGame(browser: Browser, opts: ECOptions = {}): Promis
 	const peers = {} as ECGame['peers'];
 	for (const n of names) {
 		const res = await ctx[n].request.post(`/api/dev/tables/${seeded.game_id}/assets`, {
-			data: { asset_type: 'peer', name: PEER[n], is_main_character: false, marginalia: [n === 'alice' ? (opts.aliceMarginalia ?? ['sharp-tongued'])[0] : 'sharp-tongued'] },
+			data: {
+				asset_type: 'peer',
+				name: PEER[n],
+				is_main_character: false,
+				marginalia: [n === 'alice' ? (opts.aliceMarginalia ?? ['sharp-tongued'])[0] : 'sharp-tongued'],
+			},
 		});
 		expect(res.ok(), `create peer failed: ${await res.text()}`).toBeTruthy();
 		peers[n] = (await res.json()).asset.id;
@@ -142,7 +147,7 @@ export async function ownerOf(g: ECGame, assetID: number): Promise<number> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/assets`);
 	expect(res.ok()).toBeTruthy();
 	const { assets } = (await res.json()) as { assets: { id: number; owner_id: number }[] };
-	const a = assets.find(x => x.id === assetID);
+	const a = assets.find((x) => x.id === assetID);
 	expect(a, `asset ${assetID} not found`).toBeTruthy();
 	return a!.owner_id;
 }
@@ -150,7 +155,7 @@ export async function ownerOf(g: ECGame, assetID: number): Promise<number> {
 export async function planStatus(g: ECGame, planID: number): Promise<string> {
 	const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 	const { plans } = (await res.json()) as { plans: { id: number; status: string }[] };
-	return plans.find(p => p.id === planID)!.status;
+	return plans.find((p) => p.id === planID)!.status;
 }
 
 /**
@@ -196,7 +201,7 @@ export async function expectPlanLog(page: Page, planID: number, snippets: string
 			{ timeout: 10_000, message: 'plan log should show the entries in order' },
 		)
 		.toBeNull()
-		.catch(err => {
+		.catch((err) => {
 			throw new Error(`${err.message}\nlog was:\n${last}`);
 		});
 }

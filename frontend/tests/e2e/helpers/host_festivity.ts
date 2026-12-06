@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIResponse, type Browser, type BrowserContext, type Page } from '../fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIResponse,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from '../fixtures';
 import { E2E } from '../baseUrl';
 import { playTurnScene } from './turn_scene';
 
@@ -24,7 +32,7 @@ const opened: BrowserContext[] = [];
 /** Registers an afterEach that closes every context seedHFGame opened. */
 export function closeContextsAfterEach() {
 	test.afterEach(async () => {
-		await Promise.all(opened.splice(0).map(c => c.close().catch(() => {})));
+		await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
 	});
 }
 
@@ -66,7 +74,9 @@ export async function seedHFGame(browser: Browser, viewport = { width: 375, heig
 		await ctx[n].request.post(`/api/dev/login?username=${n}`);
 	}
 	const ids = {} as HFGame['ids'];
-	NAMES.forEach((n, i) => { ids[n] = seeded.players[i].id; });
+	NAMES.forEach((n, i) => {
+		ids[n] = seeded.players[i].id;
+	});
 	return { gameID: seeded.game_id, ids, ctx };
 }
 
@@ -116,9 +126,7 @@ export async function choose(g: HFGame, who: Name, planID: number, body: object)
 }
 
 /** `who` rolls, the dice are forced, and the option is chosen — a whole roll-and-choice. */
-export async function rollAndChoose(
-	g: HFGame, who: Name, planID: number, outcome: 'make' | 'mar', body: object,
-) {
+export async function rollAndChoose(g: HFGame, who: Name, planID: number, outcome: 'make' | 'mar', body: object) {
 	await forceRoll(g, await startRoll(g, who, planID), outcome);
 	await choose(g, who, planID, body);
 }
@@ -146,7 +154,7 @@ async function planRow(g: HFGame, planID: number) {
 	const { plans } = (await res.json()) as {
 		plans: { id: number; status: string; result: string | null; resolution_data: string | null }[];
 	};
-	return plans.find(p => p.id === planID)!;
+	return plans.find((p) => p.id === planID)!;
 }
 
 export async function planStatus(g: HFGame, planID: number): Promise<string> {
@@ -175,8 +183,8 @@ export async function festivityLog(g: HFGame, planID: number, onlyFestivity = tr
 		posts: { plan_id: number | null; system_code: string | null; body: string }[];
 	};
 	return posts
-		.filter(p => p.plan_id === planID && (!onlyFestivity || p.system_code === 'plan.host_festivity'))
-		.map(p => p.body.replace(/@@\d+\|([^@]*)@@/g, '$1'));
+		.filter((p) => p.plan_id === planID && (!onlyFestivity || p.system_code === 'plan.host_festivity'))
+		.map((p) => p.body.replace(/@@\d+\|([^@]*)@@/g, '$1'));
 }
 
 export async function expectLogLine(g: HFGame, planID: number, line: string) {
@@ -190,7 +198,7 @@ export async function expectLogLine(g: HFGame, planID: number, line: string) {
 /** Waits for an action-log line containing `part` (for lines carrying asset marks or quoted text). */
 export async function expectLogContaining(g: HFGame, planID: number, part: string) {
 	await expect
-		.poll(async () => (await festivityLog(g, planID)).some(l => l.includes(part)), {
+		.poll(async () => (await festivityLog(g, planID)).some((l) => l.includes(part)), {
 			message: `action log should contain: ${part}`,
 		})
 		.toBe(true);
@@ -211,7 +219,7 @@ export async function assetsOf(g: HFGame): Promise<TestAsset[]> {
 }
 
 export async function mainCharacter(g: HFGame, who: Name): Promise<TestAsset> {
-	const mc = (await assetsOf(g)).find(a => a.owner_id === g.ids[who] && a.is_main_character);
+	const mc = (await assetsOf(g)).find((a) => a.owner_id === g.ids[who] && a.is_main_character);
 	expect(mc, `${who} has no main character`).toBeTruthy();
 	return mc!;
 }

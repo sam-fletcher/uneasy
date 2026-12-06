@@ -50,9 +50,9 @@ describe('tableTitle: the Prologue', () => {
 	});
 
 	it('ignores a stray row, plan or vote flag: they belong to the Main Event', () => {
-		expect(
-			title({ phase: 'prologue', current_row: 4, plan_type: 'make_war', ending_vote_open: true }),
-		).toBe('Prologue · Choosing');
+		expect(title({ phase: 'prologue', current_row: 4, plan_type: 'make_war', ending_vote_open: true })).toBe(
+			'Prologue · Choosing',
+		);
 	});
 });
 
@@ -70,9 +70,7 @@ describe('tableTitle: the Main Event', () => {
 
 	it('names the vote over the plan: the flag is set only once the row’s business is done', () => {
 		expect(title({ current_row: 7, ending_vote_open: true })).toBe('Row 7 · Ending vote');
-		expect(title({ current_row: 7, plan_type: 'seek_answers', ending_vote_open: true })).toBe(
-			'Row 7 · Ending vote',
-		);
+		expect(title({ current_row: 7, plan_type: 'seek_answers', ending_vote_open: true })).toBe('Row 7 · Ending vote');
 	});
 
 	it('does not let a plan carry over into a Main Event row 0', () => {

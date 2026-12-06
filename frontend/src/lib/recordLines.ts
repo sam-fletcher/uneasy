@@ -45,9 +45,7 @@ const NO_OUTCOME_WORD = new Set<Plan['plan_type']>(['make_war', 'clandestinely_l
  * A cancelled plan never has a row, so it never reaches this; it gets no word
  * here either, rather than a wrong one.
  */
-export function planStatusWord(
-	plan: Pick<Plan, 'plan_type' | 'status' | 'result'>
-): StatusWord | null {
+export function planStatusWord(plan: Pick<Plan, 'plan_type' | 'status' | 'result'>): StatusWord | null {
 	if (plan.status === 'resolving') return { text: 'Resolving', tone: 'plain' };
 	if (plan.status !== 'resolved') return null;
 	if (NO_OUTCOME_WORD.has(plan.plan_type)) return null;

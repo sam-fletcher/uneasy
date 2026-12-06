@@ -24,7 +24,12 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { clStateOf, type Seats } from './shared';
 
-	let { ctx, plan, seats, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		seats,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		seats: Seats;
@@ -63,9 +68,7 @@
 	// seats writes two meetings, one after the other) and only then: a refetch of the
 	// plan must not wipe what is being typed, so this depends on the key, never on the
 	// plan object itself.
-	const keepStartKey = $derived(
-		activeKeepSeat == null ? null : `${plan.id}:${activeKeepSeat}`,
-	);
+	const keepStartKey = $derived(activeKeepSeat == null ? null : `${plan.id}:${activeKeepSeat}`);
 	$effect(() => {
 		void keepStartKey;
 		keepText = '';
@@ -73,30 +76,34 @@
 	// The line the server puts in front of what is written, so the hint can promise it:
 	// the OTHER seat's player and the peer they brought to the meeting.
 	const keepOtherPlayerID = $derived(
-		activeKeepSeat == null ? null
-			: activeKeepSeat === plan.preparer_id ? clState.partnerID : plan.preparer_id,
+		activeKeepSeat == null ? null : activeKeepSeat === plan.preparer_id ? clState.partnerID : plan.preparer_id,
 	);
 	const keepOtherPeerID = $derived(
-		activeKeepSeat == null ? null
-			: activeKeepSeat === plan.preparer_id ? clState.partnerPeerID : clState.preparerPeerID,
+		activeKeepSeat == null
+			? null
+			: activeKeepSeat === plan.preparer_id
+				? clState.partnerPeerID
+				: clState.preparerPeerID,
 	);
 	const keepHeader = $derived(
-		keepOtherPlayerID == null ? '' : liaiseSecretHeader(
-			playerName(players, keepOtherPlayerID),
-			assets.find(a => a.id === keepOtherPeerID)?.name,
-		),
+		keepOtherPlayerID == null
+			? ''
+			: liaiseSecretHeader(playerName(players, keepOtherPlayerID), assets.find((a) => a.id === keepOtherPeerID)?.name),
 	);
 	const keepSubmittable = $derived(keepSecretAssetID != null && keepText.trim().length > 0);
 	async function onKeepSecret(p: Plan) {
 		if (!keepSubmittable || keepSecretAssetID == null || keepBusy) return;
-		keepBusy = true; error = '';
+		keepBusy = true;
+		error = '';
 		try {
 			await keepSecret(p.id, keepSecretAssetID, keepText.trim());
 			keepSecretAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not commit secret.';
-		} finally { keepBusy = false; }
+		} finally {
+			keepBusy = false;
+		}
 	}
 
 	// Reset the pick on a change of plan — and of ACTIVE seat, for a viewer holding both:
@@ -117,26 +124,29 @@
 
 <div class="choices-section">
 	<p class="ft-prompt">
-		Each of you picks one of your own assets to hold the secret of this
-		meeting, and writes the meeting on its underside.
+		Each of you picks one of your own assets to hold the secret of this meeting, and writes the meeting on its
+		underside.
 	</p>
 	<!-- A preparer a demand locked out of their seat is not owed this step: they are a watcher, and see
 	     the first waiting player's own screen (round 16), never a line of their own about it. -->
 	{#if seats.iKeptSecret}
 		<!-- Who is still owed is the step heading's who-line to say. -->
 		<p class="choices-note">
-			{seats.participants.some(p => !seats.keepSecretSubmittedIDs.has(p.player_id))
+			{seats.participants.some((p) => !seats.keepSecretSubmittedIDs.has(p.player_id))
 				? "You've committed your secret."
 				: 'Both secrets are committed.'}
 		</p>
 	{:else}
 		{#if seats.actingForPreparerSeat}
 			<p class="ft-prompt">
-				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting —
-				pick one of <PlayerName {players} id={plan.preparer_id} />'s assets.
+				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting — pick one of <PlayerName
+					{players}
+					id={plan.preparer_id}
+				/>'s assets.
 			</p>
 		{/if}
-		{#snippet noAssets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} /> has{:else}You have{/if} no assets to bear the secret.{/snippet}
+		{#snippet noAssets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} /> has{:else}You
+				have{/if} no assets to bear the secret.{/snippet}
 		<CardPicker
 			label="Assets that can hold it"
 			items={myKeepSecretAssets}
@@ -161,21 +171,17 @@
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
 					placeholder="What happened when you met? Write it as you would on the underside."
-					bind:value={keepText}
-				></textarea>
+					bind:value={keepText}></textarea>
 			</label>
 			<p class="choices-note muted">
-				“{keepHeader} —” goes in front of what you write, so you needn't say who
-				it was with.
+				“{keepHeader} —” goes in front of what you write, so you needn't say who it was with.
 			</p>
 			<p class="choices-note muted">
-				{#if seats.actingForPreparerSeat}Only <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only you can read it{/if},
-				unless someone looks at, takes or breaks this asset.
-				The table sees which asset holds a secret, never what it says.
+				{#if seats.actingForPreparerSeat}Only <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only you
+					can read it{/if}, unless someone looks at, takes or breaks this asset. The table sees which asset holds a
+				secret, never what it says.
 			</p>
-			<button class="action-btn primary"
-				onclick={() => onKeepSecret(plan)}
-				disabled={keepBusy || !keepSubmittable}>
+			<button class="action-btn primary" onclick={() => onKeepSecret(plan)} disabled={keepBusy || !keepSubmittable}>
 				{keepBusy ? '…' : 'Keep this secret'}
 			</button>
 			<EndsNote text="When you have both kept a secret, Things We Share begins." />

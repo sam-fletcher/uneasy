@@ -9,7 +9,12 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
@@ -33,26 +38,32 @@
 
 	async function submitJoin(p: Plan) {
 		if (joinBusy || selectedAssetIDs.length !== 1) return;
-		joinBusy = true; error = '';
+		joinBusy = true;
+		error = '';
 		try {
 			await joinCouncil(p.id, selectedAssetIDs);
 			selectedAssetIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not join council.';
-		} finally { joinBusy = false; }
+		} finally {
+			joinBusy = false;
+		}
 	}
 
 	async function submitDecline(p: Plan) {
 		if (joinBusy) return;
-		joinBusy = true; error = '';
+		joinBusy = true;
+		error = '';
 		try {
 			await declineCouncil(p.id);
 			selectedAssetIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline.';
-		} finally { joinBusy = false; }
+		} finally {
+			joinBusy = false;
+		}
 	}
 </script>
 
@@ -60,8 +71,7 @@
 	<div class="decree-title-block">
 		<p class="choices-header">Join the council</p>
 		<p class="ft-prompt">
-			Leverage one of your assets to join the debate. It becomes a die you can
-			use in the roll, to help or to interfere.
+			Leverage one of your assets to join the debate. It becomes a die you can use in the roll, to help or to interfere.
 		</p>
 	</div>
 	<CardPicker
@@ -76,15 +86,15 @@
 	/>
 	<div class="form-actions">
 		{#if scene.myUnleveragedAssets.length > 0}
-			<button class="action-btn primary"
+			<button
+				class="action-btn primary"
 				onclick={() => submitJoin(plan)}
-				disabled={joinBusy || selectedAssetIDs.length !== 1}>
+				disabled={joinBusy || selectedAssetIDs.length !== 1}
+			>
 				{joinBusy ? '…' : 'Join'}
 			</button>
 		{/if}
-		<button class="action-btn secondary"
-			onclick={() => submitDecline(plan)}
-			disabled={joinBusy}>
+		<button class="action-btn secondary" onclick={() => submitDecline(plan)} disabled={joinBusy}>
 			{joinBusy ? '…' : 'Decline'}
 		</button>
 	</div>

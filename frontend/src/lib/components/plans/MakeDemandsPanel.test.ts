@@ -15,10 +15,18 @@ const BEA = 2; // prepared the target plan
 const CYR = 3; // bystander
 // A name in a sentence is its own span (<PlayerName>); fold it into the words around it first, or
 // "bea’s" would read "bea ’s".
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<span class="player-name[^>]*>([^<]*)<\/span>/g, '$1')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 function renderMD(opts: {
-	seat: number; outcome?: 'make' | 'mar' | null; rolled?: boolean;
+	seat: number;
+	outcome?: 'make' | 'mar' | null;
+	rolled?: boolean;
 	/** The draft picks so far, in order. */
 	draft?: { option: string; player_id: number }[];
 	/** The first player the game waits on, when the viewer is not one of them: the copy is theirs. */
@@ -30,29 +38,64 @@ function renderMD(opts: {
 	data?: object;
 }): string {
 	const target = {
-		id: 20, plan_type: 'seek_answers', status: 'pending', preparer_id: BEA, row_number: 5, resolution_data: null,
+		id: 20,
+		plan_type: 'seek_answers',
+		status: 'pending',
+		preparer_id: BEA,
+		row_number: 5,
+		resolution_data: null,
 	};
 	const demand = {
-		id: 21, plan_type: 'make_demands', status: 'resolving', preparer_id: ADA, targeted_plan_id: 20,
-		row_number: 5, preparation_notes: 'That plan is mine to direct.',
-		resolution_data: opts.data ? JSON.stringify(opts.data) : opts.draft || opts.counterPlaced ? JSON.stringify({ make_demands: { draft_choices: opts.draft ?? [], counter_demand_placed: opts.counterPlaced ?? false } }) : null,
+		id: 21,
+		plan_type: 'make_demands',
+		status: 'resolving',
+		preparer_id: ADA,
+		targeted_plan_id: 20,
+		row_number: 5,
+		preparation_notes: 'That plan is mine to direct.',
+		resolution_data: opts.data
+			? JSON.stringify(opts.data)
+			: opts.draft || opts.counterPlaced
+				? JSON.stringify({
+						make_demands: { draft_choices: opts.draft ?? [], counter_demand_placed: opts.counterPlaced ?? false },
+					})
+				: null,
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [target, demand, ...(opts.morePlans ?? [])] as never, assets: [] as never,
-		players: [{ id: ADA, display_name: 'ada' }, { id: BEA, display_name: 'bea' }, { id: CYR, display_name: 'cyr' }] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [target, demand, ...(opts.morePlans ?? [])] as never,
+		assets: [] as never,
+		players: [
+			{ id: ADA, display_name: 'ada' },
+			{ id: BEA, display_name: 'bea' },
+			{ id: CYR, display_name: 'cyr' },
+		] as never,
 		rankings: [
 			{ id: 1, game_id: 1, category: 'knowledge', player_id: BEA, rank: 2 },
 			{ id: 2, game_id: 1, category: 'power', player_id: BEA, rank: 1 },
 			{ id: 3, game_id: 1, category: 'power', player_id: ADA, rank: 4 },
 		] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: opts.outcome == null, rollOutcome: opts.outcome ?? null,
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: opts.outcome == null,
+		rollOutcome: opts.outcome ?? null,
 		// A demand rolls the moment it starts resolving, at the difficulty the server worked out.
-		activeRoll: (opts.rolled === false ? null : { id: 4, plan_id: 21, difficulty: 5, adjusted_difficulty: null, result: null }) as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		activeRoll: (opts.rolled === false
+			? null
+			: { id: 4, plan_id: 21, difficulty: 5, adjusted_difficulty: null, result: null }) as never,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(MakeDemandsPanel, { props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: demand as never, mode: 'resolve' } }).body;
+	return render(MakeDemandsPanel, {
+		props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: demand as never, mode: 'resolve' },
+	}).body;
 }
 
 // ── The narration, before the roll ──────────────────────────────────────────────────────
@@ -99,22 +142,30 @@ describe('Make Demands: the narration before the roll', () => {
 	});
 
 	it('waits for the re-aim first when the plan is paused for one', () => {
-		expect(renderMD({ seat: ADA, rolled: false, outcome: null, data: { reaim: { owed: true } } })).not.toContain('<textarea');
+		expect(renderMD({ seat: ADA, rolled: false, outcome: null, data: { reaim: { owed: true } } })).not.toContain(
+			'<textarea',
+		);
 	});
 });
 
 describe('Make Demands: the difficulty before the dice', () => {
-	it('shows everyone how hard the roll is: the target plan\'s own piece plus the power gap as a bracket', () => {
+	it("shows everyone how hard the roll is: the target plan's own piece plus the power gap as a bracket", () => {
 		for (const seat of [ADA, BEA, CYR]) {
 			// The base is the target plan's own piece (bea's knowledge rank, from the easy end); the
 			// power gap is the push, and the chip is bea's whoever is looking.
 			expect(pieceIn(renderMD({ seat }))).toMatchObject({
-				value: 5, base: 2, from: 'easy', track: 'knowledge', rank: 2, rankPlayer: BEA, pushes: ['gap:3'],
+				value: 5,
+				base: 2,
+				from: 'easy',
+				track: 'knowledge',
+				rank: 2,
+				rankPlayer: BEA,
+				pushes: ['gap:3'],
 			});
 		}
 	});
 
-	it('is the roll\'s own value once it exists, not the client\'s sum', () => {
+	it("is the roll's own value once it exists, not the client's sum", () => {
 		// A roll made at 6 shows 6, whatever the rankings add up to.
 		expect(pieceIn(renderMD({ seat: CYR }))?.value).toBe(5);
 	});
@@ -139,8 +190,9 @@ describe('Make Demands: "What can happen"', () => {
 		for (const seat of [ADA, BEA, CYR]) expect(renderMD({ seat })).toMatch(toggle);
 	});
 
-	it('is gone once the dice have landed: the draft\'s cards carry the same descriptions', () => {
-		for (const o of ['make', 'mar'] as const) expect(renderMD({ seat: CYR, outcome: o })).not.toContain('What can happen');
+	it("is gone once the dice have landed: the draft's cards carry the same descriptions", () => {
+		for (const o of ['make', 'mar'] as const)
+			expect(renderMD({ seat: CYR, outcome: o })).not.toContain('What can happen');
 	});
 });
 
@@ -166,7 +218,8 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 
 	it('has all four cards, with what each does against this target, and the Pick button', () => {
 		const t = textOf(renderMD({ seat: CYR, ...make({ draft: [], copyOf: BEA }) }));
-		for (const title of ['Control leverage', 'Keep or change target', 'Keep assets', 'Perform steps']) expect(t).toContain(title);
+		for (const title of ['Control leverage', 'Keep or change target', 'Keep assets', 'Perform steps'])
+			expect(t).toContain(title);
 		expect(t).toContain('Choose how many of your assets go onto their roll.'.replace('your', 'bea’s'));
 		expect(t).toContain('Pick option');
 		expect(t).toContain('0 of 4 picked.');
@@ -180,7 +233,10 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 	});
 
 	it('keeps the actor\'s own words: "pick whichever", not a neutral twin', () => {
-		const draft = [{ option: 'control_leverage', player_id: BEA }, { option: 'perform_steps', player_id: ADA }];
+		const draft = [
+			{ option: 'control_leverage', player_id: BEA },
+			{ option: 'perform_steps', player_id: ADA },
+		];
 		const t = textOf(renderMD({ seat: CYR, ...make({ draft, copyOf: BEA }) }));
 		expect(t).toContain('pick whichever');
 		expect(t).not.toContain("None of what's left does anything against this plan.");
@@ -188,8 +244,10 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 
 	it('is gone once the draft is complete: the committed winners are all there is', () => {
 		const draft = [
-			{ option: 'control_leverage', player_id: BEA }, { option: 'perform_steps', player_id: ADA },
-			{ option: 'keep_assets', player_id: BEA }, { option: 'keep_or_change_target', player_id: ADA },
+			{ option: 'control_leverage', player_id: BEA },
+			{ option: 'perform_steps', player_id: ADA },
+			{ option: 'keep_assets', player_id: BEA },
+			{ option: 'keep_or_change_target', player_id: ADA },
 		];
 		for (const seat of [ADA, BEA, CYR]) {
 			const body = renderMD({ seat, ...make({ draft }) });
@@ -204,7 +262,14 @@ describe('Make Demands: the draft, as a watcher sees it', () => {
 });
 
 describe('Make Demands: the counter-demand, as a watcher sees it', () => {
-	const demanderPlan = { id: 30, plan_type: 'seek_answers', status: 'pending', preparer_id: ADA, row_number: 6, resolution_data: null };
+	const demanderPlan = {
+		id: 30,
+		plan_type: 'seek_answers',
+		status: 'pending',
+		preparer_id: ADA,
+		row_number: 6,
+		resolution_data: null,
+	};
 
 	it("is the target plan preparer's own screen, no longer only a heading", () => {
 		const own = renderMD({ seat: BEA, outcome: 'mar', morePlans: [demanderPlan] });
@@ -216,7 +281,7 @@ describe('Make Demands: the counter-demand, as a watcher sees it', () => {
 		expect(t).toContain('Place counter-demand');
 	});
 
-	it('is the demand preparer\'s completion once the counter is placed', () => {
+	it("is the demand preparer's completion once the counter is placed", () => {
 		const t = textOf(renderMD({ seat: CYR, outcome: 'mar', counterPlaced: true, copyOf: ADA }));
 		expect(t).toContain('Counter-demand recorded');
 	});

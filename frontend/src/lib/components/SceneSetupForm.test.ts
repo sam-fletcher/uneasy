@@ -27,8 +27,15 @@ const players = [player(1, 'ravi', 1), player(2, 'sol', 2)];
 
 const asset = (id: number, name: string, asset_type: string, owner_id: number, is_main_character = false) =>
 	({
-		id, name, asset_type, owner_id, is_main_character,
-		is_destroyed: false, is_leveraged: false, marginalia: [], secret_count: 0,
+		id,
+		name,
+		asset_type,
+		owner_id,
+		is_main_character,
+		is_destroyed: false,
+		is_leveraged: false,
+		marginalia: [],
+		secret_count: 0,
 	}) as unknown as Asset;
 
 const assets = [
@@ -95,9 +102,7 @@ describe('the form', () => {
 
 	it('offers the six durations as chips, and none on the opening scene', () => {
 		const labels = [...draw().matchAll(/class="chip compact[^"]*"[^>]*>(?:<!---->)?([^<]*)</g)].map((m) => m[1]);
-		expect(labels).toEqual([
-			'Moments later', 'Hours later', 'Days later', 'Weeks later', 'Flashback', 'Simultaneous',
-		]);
+		expect(labels).toEqual(['Moments later', 'Hours later', 'Days later', 'Weeks later', 'Flashback', 'Simultaneous']);
 
 		const opening = draw({ isFirstScene: true });
 		expect(opening).not.toContain('class="chip');
@@ -106,7 +111,7 @@ describe('the form', () => {
 		expect(opening).toContain('placeholder="At night? At the coronation?"');
 	});
 
-	it('lists the focus player\'s main character as always present, and offers every other live peer', () => {
+	it("lists the focus player's main character as always present, and offers every other live peer", () => {
 		const html = draw();
 		const who = html.slice(html.indexOf('Who else is here'));
 		expect(who).toContain('Ravi Main');
@@ -152,7 +157,7 @@ describe('as a watcher', () => {
 	// inertness are MainEventView's switch and copyGuard, so no control is natively
 	// disabled for the watcher (the always-present card is locked on the focus player's
 	// own screen too).
-	it('has no control natively disabled: the fields, the chips and the cards are drawn as the focus player\'s own', () => {
+	it("has no control natively disabled: the fields, the chips and the cards are drawn as the focus player's own", () => {
 		const html = draw({ readOnly: true });
 		for (const input of tags(html, 'input')) expect(input).not.toContain('disabled');
 		const chips = chipsIn(html);
@@ -164,15 +169,17 @@ describe('as a watcher', () => {
 		expect(boxes.filter((b) => b.includes('aria-disabled="true"'))).toHaveLength(1);
 	});
 
-	it('reads its button from the draft it shows, as the focus player\'s own does from their picks', () => {
+	it("reads its button from the draft it shows, as the focus player's own does from their picks", () => {
 		const ready = draft({ holding_id: 1, time_elapsed: 'days' });
 		const copy = draw({ readOnly: true, draft: ready });
 		expect(copy).toMatch(/<button[^>]*class="action-btn primary"[^>]*>\s*Begin Scene/);
 		expect(copy).not.toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
-		expect(draw({ readOnly: true, draft: draft({ holding_id: 1 }) })).toMatch(/<button[^>]*disabled=""[^>]*>\s*Begin Scene/);
+		expect(draw({ readOnly: true, draft: draft({ holding_id: 1 }) })).toMatch(
+			/<button[^>]*disabled=""[^>]*>\s*Begin Scene/,
+		);
 	});
 
-	it('sees the focus player\'s draft: the chip, the holding and the peer they picked', () => {
+	it("sees the focus player's draft: the chip, the holding and the peer they picked", () => {
 		const html = draw({
 			readOnly: true,
 			draft: draft({ holding_id: 1, time_elapsed: 'days', present_peer_ids: [4] }),
@@ -219,7 +226,15 @@ describe('the stylesheet', () => {
 	it('gives the prompt and the groups no box, no fill and no wash', () => {
 		for (const sel of ['.prompt', '.group', '.scene-setup', '.cards', '.chips', '.hint']) {
 			const p = props(sel);
-			for (const banned of ['background', 'background-color', 'border', 'border-left', 'border-radius', 'box-shadow', 'opacity']) {
+			for (const banned of [
+				'background',
+				'background-color',
+				'border',
+				'border-left',
+				'border-radius',
+				'box-shadow',
+				'opacity',
+			]) {
 				expect(p, `${sel} must not set ${banned}`).not.toContain(banned);
 			}
 		}

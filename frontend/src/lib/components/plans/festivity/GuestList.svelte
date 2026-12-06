@@ -13,7 +13,12 @@
 	import { type Plan, type Player } from '#lib/api/index.js';
 	import { MAKE_PHRASE, MAR_PHRASE, earnedHostMakes, type FestRes } from './options';
 
-	let { plan, fest, players, currentPlayerID }: {
+	let {
+		plan,
+		fest,
+		players,
+		currentPlayerID,
+	}: {
 		plan: Plan;
 		fest: FestRes;
 		players: Player[];
@@ -23,7 +28,7 @@
 	// Stable order: everyone in roster order, the host last (they frame the event).
 	const orderedGuests = $derived.by<number[]>(() => {
 		const hostID = plan.preparer_id;
-		const others = fest.guests.filter(id => id !== hostID);
+		const others = fest.guests.filter((id) => id !== hostID);
 		return fest.guests.includes(hostID) ? [...others, hostID] : others;
 	});
 
@@ -49,9 +54,7 @@
 		if (oc === 'make') {
 			const phrase = MAKE_PHRASE[fest.guestMakes[k]] ?? 'made their play';
 			// A make-roller holds an IOU until they spend it on a host Mar.
-			const note = fest.guestIOUs.includes(pid)
-				? 'still holds something over the host'
-				: 'got the better of the host';
+			const note = fest.guestIOUs.includes(pid) ? 'still holds something over the host' : 'got the better of the host';
 			return { tone: 'make', headline: 'Made a good impression', detail: `${phrase} · ${note}` };
 		}
 		if (oc === 'mar') {
@@ -74,13 +77,16 @@
 				<li>
 					<div class="who">
 						<PlayerName {players} id={gid} label />
-						{#if gid === currentPlayerID}<span class="who-role">(you)</span>{/if}{#if gid === plan.preparer_id}<span class="who-role">(host)</span>{/if}
+						{#if gid === currentPlayerID}<span class="who-role">(you)</span>{/if}{#if gid === plan.preparer_id}<span
+								class="who-role"
+							>
+								(host)
+							</span>{/if}
 					</div>
 					<div class="say">
-						<span class="verdict"
-							class:outcome-make={e.tone === 'make'}
-							class:outcome-mar={e.tone === 'mar'}
-						>{e.headline}</span>{#if e.detail}<span class="detail">&nbsp;—&nbsp;{e.detail}</span>{/if}
+						<span class="verdict" class:outcome-make={e.tone === 'make'} class:outcome-mar={e.tone === 'mar'}>
+							{e.headline}
+						</span>{#if e.detail}<span class="detail">&nbsp;—&nbsp;{e.detail}</span>{/if}
 					</div>
 				</li>
 			{/each}

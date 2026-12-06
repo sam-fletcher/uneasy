@@ -25,7 +25,7 @@ import { writable } from 'svelte/store';
 export const warStayOuts = writable<Set<number>>(new Set());
 
 export function stayOutOfWar(planID: number) {
-	warStayOuts.update(s => {
+	warStayOuts.update((s) => {
 		if (s.has(planID)) return s;
 		const next = new Set(s);
 		next.add(planID);

@@ -48,22 +48,12 @@
 		onRetract: (cardID: number) => void;
 	}
 
-	let {
-		myCards,
-		committed,
-		activeTrack,
-		brightSet,
-		resolvedTracks,
-		onCommit,
-		onRetract
-	}: Props = $props();
+	let { myCards, committed, activeTrack, brightSet, resolvedTracks, onCommit, onRetract }: Props = $props();
 
 	// Heaviest first: weight is the tie-break, so the leftmost card is the one
 	// worth spending first when two players would otherwise tie.
 	const myWilds = $derived(
-		myCards
-			.filter((c) => c.card_suit === 'H')
-			.sort((a, b) => cardRank(b.card_value) - cardRank(a.card_value))
+		myCards.filter((c) => c.card_suit === 'H').sort((a, b) => cardRank(b.card_value) - cardRank(a.card_value)),
 	);
 
 	function committedFor(cardID: number): CommittedHeart | undefined {
@@ -106,9 +96,7 @@
 
 	const availableCount = $derived(myWilds.filter((h) => !isLocked(h.id)).length);
 	const onActiveCount = $derived(myWilds.filter((h) => isOnActive(h.id)).length);
-	const brightOnActive = $derived(
-		myWilds.filter((h) => isOnActive(h.id) && brightSet.has(h.id)).length
-	);
+	const brightOnActive = $derived(myWilds.filter((h) => isOnActive(h.id) && brightSet.has(h.id)).length);
 	/** Is anything currently struck? The caption under the hand explains the
 	 *  strike, so it only earns its two lines while a struck card is on screen. */
 	const anyWasted = $derived(onActiveCount > brightOnActive);
@@ -141,11 +129,10 @@
 			     that nobody is stuck behind them. -->
 			Nothing to place on this track — it resolves without waiting on you.
 		{:else if allSpent}
-			Every card you held is locked into an earlier track — this one resolves
-			without waiting on you.
+			Every card you held is locked into an earlier track — this one resolves without waiting on you.
 		{:else}
-			Tap a card to put it on {trackName}. Place as many as you're willing to spend;
-			any you don't end up needing come back to your hand.
+			Tap a card to put it on {trackName}. Place as many as you're willing to spend; any you don't end up needing come
+			back to your hand.
 		{/if}
 	</p>
 	{#if myWilds.length > 0}
@@ -183,11 +170,7 @@
 					     POW need no key.
 					-->
 					<span class="wild-code">
-						{lockedOn
-							? codeForTrack(lockedOn)
-							: onActive
-								? codeForTrack(activeTrack)
-								: trackCode('H')}
+						{lockedOn ? codeForTrack(lockedOn) : onActive ? codeForTrack(activeTrack) : trackCode('H')}
 					</span>
 					<WeightMeter value={h.card_value} />
 				</button>
@@ -198,8 +181,8 @@
 		     legend for what the reader is looking at rather than a standing rubric. -->
 		{#if anyWasted}
 			<p class="hand-note">
-				A struck-out code means that card isn't changing your rank — it comes
-				back to your hand at resolution, costing you nothing.
+				A struck-out code means that card isn't changing your rank — it comes back to your hand at resolution, costing
+				you nothing.
 			</p>
 		{/if}
 	{/if}
@@ -247,7 +230,9 @@
 		color: var(--color-text);
 		font-family: inherit;
 		cursor: pointer;
-		transition: transform 80ms ease, opacity 120ms ease;
+		transition:
+			transform 80ms ease,
+			opacity 120ms ease;
 	}
 	.wild-code {
 		font-size: var(--text-label);
@@ -281,7 +266,9 @@
 		color: var(--color-text-faint);
 		cursor: not-allowed;
 	}
-	.wild-card:disabled { cursor: not-allowed; }
+	.wild-card:disabled {
+		cursor: not-allowed;
+	}
 	.wild-card:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -289,7 +276,11 @@
 	/* Reduced motion: the lift on hover is decoration on an affordance the border
 	   and the tap target already carry. */
 	@media (prefers-reduced-motion: reduce) {
-		.wild-card { transition: none; }
-		.wild-card:hover:not(:disabled) { transform: none; }
+		.wild-card {
+			transition: none;
+		}
+		.wild-card:hover:not(:disabled) {
+			transform: none;
+		}
 	}
 </style>

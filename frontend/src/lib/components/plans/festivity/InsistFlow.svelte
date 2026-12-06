@@ -11,7 +11,10 @@
 	import { insistHostMar, type Plan } from '#lib/api/index.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
-	let { plan, onPlansChanged }: {
+	let {
+		plan,
+		onPlansChanged,
+	}: {
 		plan: Plan;
 		onPlansChanged: () => void;
 	} = $props();
@@ -21,20 +24,22 @@
 
 	async function insist() {
 		if (busy) return;
-		busy = true; error = '';
+		busy = true;
+		error = '';
 		try {
 			await insistHostMar(plan.id);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not insist.';
-		} finally { busy = false; }
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
 <div class="insist-flow">
 	<p class="choices-note muted">
-		You can insist at any point that the host take a Mar — they choose which.
-		You only get one, so pick your moment.
+		You can insist at any point that the host take a Mar — they choose which. You only get one, so pick your moment.
 	</p>
 	{#if error}<ErrorText message={error} variant="panel" />{/if}
 	<button class="action-btn secondary" onclick={insist} disabled={busy}>

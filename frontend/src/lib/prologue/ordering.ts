@@ -26,11 +26,7 @@ export function orderingKey(track: string | null, playerIDs: number[]): string {
  * track and the same players (so a caller can tell nothing changed), otherwise a
  * fresh draft in the default order.
  */
-export function reseedOrdering(
-	draft: OrderingDraft | null,
-	track: string | null,
-	playerIDs: number[],
-): OrderingDraft {
+export function reseedOrdering(draft: OrderingDraft | null, track: string | null, playerIDs: number[]): OrderingDraft {
 	const key = orderingKey(track, playerIDs);
 	if (draft && draft.key === key) return draft;
 	return { key, order: [...playerIDs] };

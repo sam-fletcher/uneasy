@@ -32,8 +32,6 @@ export interface SpreadPropagandaResolutionData {
 
 /** Read-only convenience parser. Returns a non-nil object (defaults when
  *  the nested key is absent) so callers don't have to nil-check. */
-export function parseSpreadPropagandaData(
-	plan: Plan | null | undefined
-): SpreadPropagandaResolutionData {
+export function parseSpreadPropagandaData(plan: Plan | null | undefined): SpreadPropagandaResolutionData {
 	return parseResolutionData(plan).spread_propaganda ?? {};
 }

@@ -22,7 +22,9 @@
 </script>
 
 {#if show && (children || text)}
-	<p class="ends-note" role="note">{#if children}{@render children()}{:else}{text}{/if}</p>
+	<p class="ends-note" role="note">
+		{#if children}{@render children()}{:else}{text}{/if}
+	</p>
 {/if}
 
 <style>

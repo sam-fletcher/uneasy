@@ -51,7 +51,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = demandScene(ctx, plan)}
 	{@const targetPlan = scene.targetPlan}
@@ -59,7 +58,8 @@
 	<ResolvingCard {plan} {players} error={resError}>
 		{#snippet against()}
 			{#if targetPlan}
-				against <PlayerName {players} id={targetPlan.preparer_id} />'s {PLAN_SHORT[targetPlan.plan_type] ?? targetPlan.plan_type} (row {targetPlan.row_number})
+				against <PlayerName {players} id={targetPlan.preparer_id} />'s {PLAN_SHORT[targetPlan.plan_type] ??
+					targetPlan.plan_type} (row {targetPlan.row_number})
 			{:else}
 				against an unknown plan
 			{/if}
@@ -84,11 +84,10 @@
 		{#if demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll))}
 			<Narrate {ctx} {plan} bind:error={resError} />
 
-		<!-- While the dice are out the roll is the open step and carries its own heading,
+			<!-- While the dice are out the roll is the open step and carries its own heading,
 		     so there is nothing to say until it lands. -->
 		{:else if rollOutcome === 'make'}
 			<DraftPicker {ctx} {plan} {scene} bind:error={resError} />
-
 		{:else if rollOutcome === 'mar'}
 			<CounterDemand {ctx} {plan} {scene} bind:error={resError} />
 		{/if}

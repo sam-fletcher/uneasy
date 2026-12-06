@@ -2,14 +2,24 @@ import { describe, it, expect } from 'vitest';
 import { derivePushState, deriveBlockedHelp, urlBase64ToUint8Array } from './push';
 
 describe('derivePushState', () => {
-	const base = { isIOS: false, isStandalone: false, apiSupported: true, permission: 'default' as NotificationPermission, subscribed: false };
+	const base = {
+		isIOS: false,
+		isStandalone: false,
+		apiSupported: true,
+		permission: 'default' as NotificationPermission,
+		subscribed: false,
+	};
 
 	it('flags un-installed iOS before any feature detection', () => {
-		expect(derivePushState({ ...base, isIOS: true, isStandalone: false, apiSupported: false })).toBe('ios-needs-install');
+		expect(derivePushState({ ...base, isIOS: true, isStandalone: false, apiSupported: false })).toBe(
+			'ios-needs-install',
+		);
 	});
 
 	it('treats an installed iOS PWA like any other supported browser', () => {
-		expect(derivePushState({ ...base, isIOS: true, isStandalone: true, subscribed: true, permission: 'granted' })).toBe('on');
+		expect(derivePushState({ ...base, isIOS: true, isStandalone: true, subscribed: true, permission: 'granted' })).toBe(
+			'on',
+		);
 	});
 
 	it('reports unsupported when the Push API is missing', () => {

@@ -25,8 +25,7 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 export function isIOSDevice(): boolean {
 	if (typeof navigator === 'undefined') return false;
 	return (
-		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+		/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 	);
 }
 
@@ -101,7 +100,7 @@ export function deriveBlockedHelp(input: { ua: string; isIOS: boolean }): Blocke
 		return {
 			steps: [
 				'Tap the icon just left of the web address, then tap Permissions.',
-				'If you don\'t see Notifications in the list, you first need to turn Notifications on for the browser itself.',
+				"If you don't see Notifications in the list, you first need to turn Notifications on for the browser itself.",
 				'Set Notifications to Allow.',
 				retry,
 			],

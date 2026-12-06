@@ -9,7 +9,12 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { PLAN_SHORT } from './shared';
 
-	let { plan, players, picked, onPick }: {
+	let {
+		plan,
+		players,
+		picked,
+		onPick,
+	}: {
 		plan: Plan;
 		players: Player[];
 		picked: boolean;
@@ -17,7 +22,8 @@
 	} = $props();
 </script>
 
-{#snippet title()}<PlayerName {players} id={plan.preparer_id} />'s {PLAN_SHORT[plan.plan_type] ?? plan.plan_type}{/snippet}
+{#snippet title()}<PlayerName {players} id={plan.preparer_id} />'s {PLAN_SHORT[plan.plan_type] ??
+		plan.plan_type}{/snippet}
 <OptionCard
 	{title}
 	description={plan.preparation_notes ? `“${plan.preparation_notes}”` : undefined}

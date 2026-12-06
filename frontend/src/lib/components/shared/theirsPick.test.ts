@@ -18,8 +18,7 @@ import type { Asset } from '#lib/api/index.js';
  */
 
 const label = () => createRawSnippet(() => ({ render: () => '<span>Days later</span>' }));
-const chipHtml = (props: Record<string, unknown>) =>
-	render(Chip, { props: { children: label(), ...props } }).body;
+const chipHtml = (props: Record<string, unknown>) => render(Chip, { props: { children: label(), ...props } }).body;
 const classOf = (html: string) => html.match(/class="([^"]*)"/)?.[1] ?? '';
 
 const chipCss = stripComments(readFileSync(join(__dirname, 'chip.css'), 'utf8'));
@@ -34,7 +33,7 @@ const cardRules = compoundOnly(cardCss);
 const GOLD = 'var(--color-you)';
 const GREY = 'var(--color-theirs)';
 
-describe('Chip: someone else\'s pick', () => {
+describe("Chip: someone else's pick", () => {
 	it('a pick the viewer made carries selected, and not theirs', () => {
 		const cls = classOf(chipHtml({ selected: true }));
 		expect(cls).toMatch(/\bselected\b/);
@@ -73,11 +72,11 @@ describe('Chip: someone else\'s pick', () => {
 	});
 });
 
-describe('OptionCard: someone else\'s pick', () => {
+describe("OptionCard: someone else's pick", () => {
 	const optHtml = (props: Record<string, unknown>) =>
 		render(OptionCard, { props: { title: 'Break an asset', ...props } }).body;
 
-	it('carries theirs, not selected, when the pick is not the viewer\'s', () => {
+	it("carries theirs, not selected, when the pick is not the viewer's", () => {
 		const cls = classOf(optHtml({ selected: true, theirs: true }));
 		expect(cls).toMatch(/\btheirs\b/);
 		expect(cls).not.toMatch(/\bselected\b/);
@@ -95,15 +94,23 @@ describe('OptionCard: someone else\'s pick', () => {
 
 const asset = (over: Partial<Asset> = {}): Asset =>
 	({
-		id: 7, name: 'Captain Vell', asset_type: 'peer', owner_id: 1, owner_name: 'ravi',
-		is_main_character: false, is_destroyed: false, is_leveraged: false,
-		marginalia: [], secret_count: 0, ...over,
+		id: 7,
+		name: 'Captain Vell',
+		asset_type: 'peer',
+		owner_id: 1,
+		owner_name: 'ravi',
+		is_main_character: false,
+		is_destroyed: false,
+		is_leveraged: false,
+		marginalia: [],
+		secret_count: 0,
+		...over,
 	}) as unknown as Asset;
 
 const cardHtml = (props: Record<string, unknown>) =>
 	render(AssetCardSelectable, { props: { asset: asset(), ownerColor: '#ffffff', ...props } }).body;
 
-describe('AssetCardSelectable: someone else\'s pick', () => {
+describe("AssetCardSelectable: someone else's pick", () => {
 	it('a card the viewer picked carries selected, not theirs', () => {
 		const html = cardHtml({ selectable: true, selected: true });
 		const cls = classOf(html);
@@ -118,7 +125,9 @@ describe('AssetCardSelectable: someone else\'s pick', () => {
 		expect(cls).toMatch(/\btheirs\b/);
 		expect(cls).not.toMatch(/\bselected\b/);
 		expect(html).toContain('aria-checked="true"');
-		expect(html).toMatch(/class="[^"]*check-box[^"]*"[^>]*aria-checked="true"|aria-checked="true"[^>]*class="[^"]*check-box/);
+		expect(html).toMatch(
+			/class="[^"]*check-box[^"]*"[^>]*aria-checked="true"|aria-checked="true"[^>]*class="[^"]*check-box/,
+		);
 	});
 
 	it('an unpicked card carries neither', () => {
@@ -127,7 +136,10 @@ describe('AssetCardSelectable: someone else\'s pick', () => {
 	});
 
 	it('theirs draws the grey frame even on a disabled card, which the cascade would otherwise grey', () => {
-		for (const classes of [['card', 'theirs'], ['card', 'disabled', 'theirs']]) {
+		for (const classes of [
+			['card', 'theirs'],
+			['card', 'disabled', 'theirs'],
+		]) {
 			const el: El = { classes };
 			expect(winning(cardRules, 'border-color', el), classes.join('.')).toBe(GREY);
 			expect(winning(cardRules, 'box-shadow', el), classes.join('.')).toBe(`inset 0 0 0 1px ${GREY}`);
@@ -147,7 +159,7 @@ describe('AssetCardSelectable: someone else\'s pick', () => {
 	});
 });
 
-describe('OptionCard: a watcher\'s badge and tick stay secondary, not faint', () => {
+describe("OptionCard: a watcher's badge and tick stay secondary, not faint", () => {
 	// `.option-card.theirs .option-badge` is a descendant rule, which the compound
 	// reader can't evaluate. What decides the badge is the ORDER of the rules that
 	// set it: at the same weight the later one wins, and the disabled rule would

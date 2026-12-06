@@ -18,15 +18,25 @@ const players = [
 // The chip whose words (tags and comments gone) are `label`: a name inside is its own span.
 const chipFor = (body: string, label: string) =>
 	[...body.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)]
-		.map(m => m[0])
-		.find(b => b.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').trim() === label) ?? '';
+		.map((m) => m[0])
+		.find(
+			(b) =>
+				b
+					.replace(/<!--[\s\S]*?-->/g, '')
+					.replace(/<[^>]+>/g, '')
+					.trim() === label,
+		) ?? '';
 
 /** The words, with each name's span unwrapped. */
 const plain = (html: string) =>
 	html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1');
 
 const plan = {
-	id: 1, plan_type: 'make_war', preparer_id: 1, status: 'resolved', row_number: 4,
+	id: 1,
+	plan_type: 'make_war',
+	preparer_id: 1,
+	status: 'resolved',
+	row_number: 4,
 	resolution_data: JSON.stringify({ make_war: { enemy_player_ids: [2] } }),
 } as Plan;
 
@@ -48,20 +58,35 @@ const ended = {
 
 // In the cost of battle, where a war under way can be joined; `between` is the same war outside it.
 const active = {
-	...ended, status: 'active', end_reason: null, ended_at_row: null, open_claims: [], join_open: true,
+	...ended,
+	status: 'active',
+	end_reason: null,
+	ended_at_row: null,
+	open_claims: [],
+	join_open: true,
 } as unknown as WarStateResponse;
 const between = { ...active, join_open: false } as unknown as WarStateResponse;
 
 const noop = () => {};
 const props = (currentPlayerID: number | null, war = ended, over: Record<string, unknown> = {}) => ({
-	war, plan, players, currentPlayerID, amParticipant: currentPlayerID !== 3,
-	begun: true, onChanged: noop, setError: noop, ...over,
+	war,
+	plan,
+	players,
+	currentPlayerID,
+	amParticipant: currentPlayerID !== 3,
+	begun: true,
+	onChanged: noop,
+	setError: noop,
+	...over,
 });
 
 describe('WarStatus after a surrender', () => {
 	it('tells a bystander who is choosing what to take', () => {
 		const { body } = render(WarStatus, { props: props(3) });
-		const said = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+		const said = body
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 		expect(said).toContain('Ana is choosing one of');
 		expect(said).toContain("Ben's assets to take");
 	});
@@ -175,7 +200,10 @@ describe('the way in, outside the cost of battle', () => {
 		expect(chipFor(body, 'Join Ana')).toMatch(/\bdisabled\b/);
 		expect(chipFor(body, 'Join Ben')).toMatch(/\bdisabled\b/);
 		expect(chipFor(body, 'Stay out')).not.toMatch(/\bdisabled\b/);
-		const said = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+		const said = body
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 		expect(said).toContain('You can join at the start of row 5, when the cost of battle is next paid.');
 		expect(said).toContain('one payment against each opponent');
 	});
@@ -203,15 +231,28 @@ describe('the way in, outside the cost of battle', () => {
 // cost of battle waits behind the older one, so its front payer is shown no form.
 describe('CostOfBattle while an older war pays first', () => {
 	const owing = {
-		...active, join_open: false, outstanding_costs: [{ payer_id: 1, opponent_id: 2 }],
+		...active,
+		join_open: false,
+		outstanding_costs: [{ payer_id: 1, opponent_id: 2 }],
 	} as unknown as WarStateResponse;
-	const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-	const draw = (war: WarStateResponse) => render(CostOfBattle, {
-		props: {
-			war, planID: 1, players, assets: [], currentPlayerID: 1, amFullParticipant: true,
-			onChanged: noop, setError: noop,
-		},
-	}).body;
+	const said = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
+	const draw = (war: WarStateResponse) =>
+		render(CostOfBattle, {
+			props: {
+				war,
+				planID: 1,
+				players,
+				assets: [],
+				currentPlayerID: 1,
+				amFullParticipant: true,
+				onChanged: noop,
+				setError: noop,
+			},
+		}).body;
 
 	it("gives the front payer their form when it is this war's turn", () => {
 		const body = draw(owing);

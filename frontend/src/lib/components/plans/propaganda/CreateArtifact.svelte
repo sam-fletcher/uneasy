@@ -13,7 +13,12 @@
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -30,7 +35,8 @@
 	let nameBusy = $state(false);
 	async function submitArtifactName(p: Plan) {
 		if (nameBusy || !changesText.trim() || !artifactName.trim() || !artifactMarginalia.trim()) return;
-		nameBusy = true; error = '';
+		nameBusy = true;
+		error = '';
 		try {
 			await createArtifact(p.id, changesText.trim(), artifactName.trim(), [artifactMarginalia.trim()]);
 			changesText = '';
@@ -39,20 +45,25 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not author the artifact.';
-		} finally { nameBusy = false; }
+		} finally {
+			nameBusy = false;
+		}
 	}
 </script>
 
 <div class="plan-form">
 	<p class="choices-header">Your message sets society ablaze</p>
 	<p class="choices-note">
-		Describe the changes that come from this, and create an artifact that
-		embodies the shift in society.
+		Describe the changes that come from this, and create an artifact that embodies the shift in society.
 	</p>
 	<label class="form-label">
 		<span class="form-label-text">The changes society undergoes</span>
-		<textarea rows={3} bind:value={changesText} class="form-textarea"
-			maxlength={TEXT_LIMITS.LONG_TEXT} disabled={nameBusy}
+		<textarea
+			rows={3}
+			bind:value={changesText}
+			class="form-textarea"
+			maxlength={TEXT_LIMITS.LONG_TEXT}
+			disabled={nameBusy}
 			placeholder="How is the realm different now?"></textarea>
 	</label>
 	<AssetCreationForm
@@ -62,8 +73,11 @@
 		bind:marginalia={artifactMarginalia}
 		disabled={nameBusy}
 	/>
-	<button class="action-btn primary" onclick={() => submitArtifactName(plan)}
-		disabled={nameBusy || !changesText.trim() || !artifactName.trim() || !artifactMarginalia.trim()}>
+	<button
+		class="action-btn primary"
+		onclick={() => submitArtifactName(plan)}
+		disabled={nameBusy || !changesText.trim() || !artifactName.trim() || !artifactMarginalia.trim()}
+	>
 		{nameBusy ? '…' : 'Create artifact'}
 	</button>
 	<EndsNote show={scene.stepsOwed === 1} text={LAST_STEP_TEXT} />

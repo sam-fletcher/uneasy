@@ -13,7 +13,16 @@
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;
 
-	let { proposal, planID, players, currentPlayerID, amFullParticipant, waitsOnOlder = false, onChanged, setError }: {
+	let {
+		proposal,
+		planID,
+		players,
+		currentPlayerID,
+		amFullParticipant,
+		waitsOnOlder = false,
+		onChanged,
+		setError,
+	}: {
 		proposal: Proposal;
 		planID: number;
 		players: Player[];
@@ -25,26 +34,24 @@
 		setError: (msg: string) => void;
 	} = $props();
 
-	const myProposalVote = $derived(
-		proposal.votes.find(v => v.player_id === currentPlayerID) ?? null,
-	);
+	const myProposalVote = $derived(proposal.votes.find((v) => v.player_id === currentPlayerID) ?? null);
 	const canVoteProposal = $derived(
-		amFullParticipant
-		&& !waitsOnOlder
-		&& proposal.proposer_id !== currentPlayerID
-		&& !myProposalVote,
+		amFullParticipant && !waitsOnOlder && proposal.proposer_id !== currentPlayerID && !myProposalVote,
 	);
 
 	let voteBusy = $state(false);
 	async function castVote(accepted: boolean) {
 		if (voteBusy) return;
-		voteBusy = true; setError('');
+		voteBusy = true;
+		setError('');
 		try {
 			await votePeace(planID, proposal.id, accepted);
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not vote.');
-		} finally { voteBusy = false; }
+		} finally {
+			voteBusy = false;
+		}
 	}
 </script>
 
@@ -55,25 +62,25 @@
 	<p class="plan-notes"><Quote text={proposal.terms} /></p>
 	<p class="choices-note">
 		Accepted by:
-		{#if proposal.votes.filter(v => v.accepted).length === 0}
+		{#if proposal.votes.filter((v) => v.accepted).length === 0}
 			nobody yet
 		{:else}
-			<PlayerNames {players} ids={proposal.votes.filter(v => v.accepted).map(v => v.player_id)} />
+			<PlayerNames {players} ids={proposal.votes.filter((v) => v.accepted).map((v) => v.player_id)} />
 		{/if}
 	</p>
 	{#if canVoteProposal}
 		<div class="form-row">
-			<button class="action-btn primary"
-				onclick={() => castVote(true)} disabled={voteBusy}>
+			<button class="action-btn primary" onclick={() => castVote(true)} disabled={voteBusy}>
 				{voteBusy ? '…' : 'Accept'}
 			</button>
-			<button class="action-btn secondary"
-				onclick={() => castVote(false)} disabled={voteBusy}>
+			<button class="action-btn secondary" onclick={() => castVote(false)} disabled={voteBusy}>
 				{voteBusy ? '…' : 'Reject'}
 			</button>
 		</div>
-		<EndsNote show={proposal.awaiting.length === 1 && proposal.votes.every(v => v.accepted)}
-			text="Everyone else has accepted: if you accept, the war ends in peace. A rejection keeps it going." />
+		<EndsNote
+			show={proposal.awaiting.length === 1 && proposal.votes.every((v) => v.accepted)}
+			text="Everyone else has accepted: if you accept, the war ends in peace. A rejection keeps it going."
+		/>
 	{:else if waitsOnOlder}
 		<p class="choices-note muted">The older war pays its cost of battle first. The vote opens once it is settled.</p>
 	{:else if myProposalVote}

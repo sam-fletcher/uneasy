@@ -28,7 +28,7 @@
 
 	const { players, playerID, category, rank, small = false }: Props = $props();
 
-	const player = $derived(players.find(p => p.id === playerID) ?? null);
+	const player = $derived(players.find((p) => p.id === playerID) ?? null);
 	const code = $derived(codeForTrack(category));
 	const label = $derived(`${player ? `${player.display_name}, ` : ''}${category} rank ${rank}`);
 </script>
@@ -39,7 +39,9 @@
 	role="img"
 	aria-label={label}
 >
-	{#if player}<PlayerShape {player} />{/if}<span class="rank-chip-code">{code}</span><span class="rank-chip-rank">{rank}</span>
+	{#if player}<PlayerShape {player} />{/if}<span class="rank-chip-code">{code}</span><span class="rank-chip-rank">
+		{rank}
+	</span>
 </span>
 
 <style>

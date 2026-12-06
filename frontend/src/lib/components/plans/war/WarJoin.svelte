@@ -8,18 +8,29 @@
 <script lang="ts">
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import '#lib/components/shared/actionButton.css';
-	import { joinWar, type Asset, type JoinPayment, type Plan, type Player, type WarStateResponse } from '#lib/api/index.js';
+	import {
+		joinWar,
+		type Asset,
+		type JoinPayment,
+		type Plan,
+		type Player,
+		type WarStateResponse,
+	} from '#lib/api/index.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
 	import { warStayOuts, stayOutOfWar } from '#lib/warStayOuts.js';
-	import {
-		joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash,
-		type JoinChoiceID,
-	} from '#lib/warText.js';
+	import { joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash, type JoinChoiceID } from '#lib/warText.js';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 
 	let {
-		war, plan, players, assets = [], currentPlayerID = null, begun, onChanged, setError,
+		war,
+		plan,
+		players,
+		assets = [],
+		currentPlayerID = null,
+		begun,
+		onChanged,
+		setError,
 	}: {
 		war: WarStateResponse;
 		plan: Plan;
@@ -48,7 +59,7 @@
 	const choices = $derived(joinChoices(war, plan, begun));
 	let pick = $state<JoinChoiceID | null>(null);
 	const picked = $derived(pick ?? (stayedOut ? 'stay' : null));
-	const chosen = $derived(choices.find(c => c.id === picked) ?? null);
+	const chosen = $derived(choices.find((c) => c.id === picked) ?? null);
 	const settledOut = $derived(picked === 'stay' && stayedOut);
 
 	// Joining in the cost of battle is paying it: one payment against each opponent,
@@ -58,9 +69,9 @@
 	const payAgainst = $derived(chosen?.side != null && paying ? joinOpponents(war, chosen.side) : []);
 	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
 	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
-	const picks = $derived(payAgainst.map(id => selections[id] ?? null));
+	const picks = $derived(payAgainst.map((id) => selections[id] ?? null));
 	const clash = $derived(joinPaymentsClash(picks));
-	const payReady = $derived(picks.every(s => s != null) && !clash);
+	const payReady = $derived(picks.every((s) => s != null) && !clash);
 
 	// What the other opponents' payments already leverage, so two forms don't offer one asset.
 	function leverageElsewhere(id: number): Set<number> {
@@ -99,14 +110,17 @@
 			return;
 		}
 		if (paying && !payReady) return;
-		joinBusy = true; setError('');
+		joinBusy = true;
+		setError('');
 		try {
-			const payments = picks.map(s => (s ? toPayment(s) : null)).filter((p): p is JoinPayment => p != null);
+			const payments = picks.map((s) => (s ? toPayment(s) : null)).filter((p): p is JoinPayment => p != null);
 			await joinWar(planID, chosen.side, paying ? payments : []);
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not join war.');
-		} finally { joinBusy = false; }
+		} finally {
+			joinBusy = false;
+		}
 	}
 </script>
 
@@ -137,14 +151,18 @@
 		{:else}
 			<p class="join-cost"><SlotText text={chosen.cost} {players} /></p>
 			{#each payAgainst as opp (opp)}
-				<div class="join-pay" role="group" aria-label="Your payment against {players.find(p => p.id === opp)?.display_name ?? 'an opponent'}">
+				<div
+					class="join-pay"
+					role="group"
+					aria-label="Your payment against {players.find((p) => p.id === opp)?.display_name ?? 'an opponent'}"
+				>
 					<BattleCostForm
 						mode="entry"
 						opponents={[opp]}
 						fixedOpponentID={opp}
 						{players}
 						marginaliaAssets={myMarginaliaAssets}
-						unleveraged={myUnleveraged.filter(a => !leverageElsewhere(opp).has(a.id))}
+						unleveraged={myUnleveraged.filter((a) => !leverageElsewhere(opp).has(a.id))}
 						allowPeace={false}
 						allowSurrender={false}
 						onChange={(s) => (selections[opp] = s)}
@@ -154,8 +172,12 @@
 			{#if clash}
 				<p class="join-cost">Each payment needs its own note, or its own two assets.</p>
 			{/if}
-			<button type="button" class="action-btn primary join-main" onclick={commit}
-				disabled={joinBusy || (paying && !payReady)}>
+			<button
+				type="button"
+				class="action-btn primary join-main"
+				onclick={commit}
+				disabled={joinBusy || (paying && !payReady)}
+			>
 				{#if joinBusy}…{:else}<SlotText text={chosen.button} {players} />{/if}
 			</button>
 		{/if}

@@ -12,7 +12,7 @@ import { countOf, oneOf, type StepLabelFn } from '../stepLabel';
 export const seekAnswersStepLabel: StepLabelFn = ({ plan, roll }) => {
 	const rd = parseResolutionData(plan);
 	const sa = rd.seek_answers ?? {};
-	const picks = (rd.make_mar_choices ?? []).map(c => c.option);
+	const picks = (rd.make_mar_choices ?? []).map((c) => c.option);
 	const committed = choicesCommitted(rd);
 
 	const question = sa.pending_question;

@@ -121,7 +121,12 @@ describe('the three divider weights', () => {
 
 	it('passes attributes through, so the unread divider can be found to scroll to', () => {
 		const body = render(FeedDivider, {
-			props: { kind: 'unread', children: text('4 new'), 'data-feed-unread-divider': '', 'aria-label': '4 new messages' },
+			props: {
+				kind: 'unread',
+				children: text('4 new'),
+				'data-feed-unread-divider': '',
+				'aria-label': '4 new messages',
+			},
 		}).body;
 		expect(body).toContain('data-feed-unread-divider');
 		expect(body).toContain('aria-label="4 new messages"');
@@ -192,7 +197,7 @@ describe("a plan's resolution", () => {
 		expect(open).not.toMatch(/status-word[^>]*\b(success|danger)\b/);
 		const mar = renderChat(
 			planSpan(7, post({ plan_id: 7, system_code: 'plan.resolved.mar', severity: 75, body: 'Seek Answers marred.' })),
-			{ plans }
+			{ plans },
 		);
 		expect(mar).toMatch(/status-word[^"]*\bdanger\b[^>]*>Mar</);
 	});
@@ -363,7 +368,12 @@ describe('speaking in a scene', () => {
 		is_destroyed: false,
 	} as Asset;
 	const sceneFeed = (): ChatPost[] => [
-		post({ scene_id: 7, system_code: 'scene.started', severity: 75, body: "Scene: alice's main character at The Mill" }),
+		post({
+			scene_id: 7,
+			system_code: 'scene.started',
+			severity: 75,
+			body: "Scene: alice's main character at The Mill",
+		}),
 		post({ scene_id: 7, author_id: 1, speaking_as_asset_id: 10, body: 'The wind picks up.' }),
 		post({ scene_id: 7, author_id: 2, speaking_as_asset_id: 11, body: 'Mind the step.' }),
 		post({ scene_id: 7, author_id: 2, body: 'nice weather huh' }),
@@ -434,7 +444,9 @@ describe('the header', () => {
 	it('holds the Hide edits switch and the Tones row, with no heading on a phone', () => {
 		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
 		// The row is a › tap-row wearing the bare count: no "set", no chip.
-		expect(body).toMatch(/class="tap-row tones-row[^"]*"[\s\S]*?tones-word[^"]*"><span class="tones-label[^"]*">Tones<[\s\S]*?tones-count[^"]*">0</);
+		expect(body).toMatch(
+			/class="tap-row tones-row[^"]*"[\s\S]*?tones-word[^"]*"><span class="tones-label[^"]*">Tones<[\s\S]*?tones-count[^"]*">0</,
+		);
 		expect(body).not.toContain('Tones · ');
 		expect(body).toContain('role="switch"');
 		expect(body).toContain('Hide edits');
@@ -450,11 +462,17 @@ describe('the header', () => {
 	// who or what.
 	it('puts the new dot on the Tones label only while a tone is unseen', () => {
 		const props = (tonesNew: boolean) => ({
-			gameID: 1, feed: feedOf([post({ author_id: 2, body: 'hi' })]), players, currentPlayerID: 1,
-			typingLabel: '', tonesNew,
+			gameID: 1,
+			feed: feedOf([post({ author_id: 2, body: 'hi' })]),
+			players,
+			currentPlayerID: 1,
+			typingLabel: '',
+			tonesNew,
 		});
 		const lit = render(ChatPanel, { props: props(true) }).body;
-		expect(lit).toMatch(/tones-label[^"]*">Tones(?:<!--[^>]*-->)*<span class="corner-mark[^"]*" data-tone="new" role="img" aria-label="Tones changed"><\/span>(?:<!--[^>]*-->)*<\/span>/);
+		expect(lit).toMatch(
+			/tones-label[^"]*">Tones(?:<!--[^>]*-->)*<span class="corner-mark[^"]*" data-tone="new" role="img" aria-label="Tones changed"><\/span>(?:<!--[^>]*-->)*<\/span>/,
+		);
 		const dark = render(ChatPanel, { props: props(false) }).body;
 		expect(dark).not.toContain('corner-mark');
 	});
@@ -496,7 +514,13 @@ describe('a span header with a long banner', () => {
 
 	it('shows Live in a scene header, and a caret only when it can fold', () => {
 		const live = render(SpanHeader, {
-			props: { family: 'scene', title: 'Scene at The Mill', status: { word: 'Live', tone: 'neutral' }, expanded: true, locked: true },
+			props: {
+				family: 'scene',
+				title: 'Scene at The Mill',
+				status: { word: 'Live', tone: 'neutral' },
+				expanded: true,
+				locked: true,
+			},
 		}).body;
 		expect(live).toContain('>Live<');
 		expect(live).toContain('disabled');

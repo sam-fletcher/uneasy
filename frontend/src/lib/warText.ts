@@ -93,9 +93,7 @@ export function nameList(names: string[]): string {
  * (handler/plan_make_war_join.go), so the price shown is the price charged.
  */
 export function joinOpponents(war: WarStateResponse, side: 1 | 2): number[] {
-	return war.participants
-		.filter(p => p.surrendered_at_row == null && p.side !== side)
-		.map(p => p.player_id);
+	return war.participants.filter((p) => p.surrendered_at_row == null && p.side !== side).map((p) => p.player_id);
 }
 
 /**
@@ -109,14 +107,18 @@ export function joinClosedLine(war: WarStateResponse): string {
 	if (war.next_join_row != null && war.next_join_row <= war.current_row) {
 		// Its cost is being paid this row, but something comes first (a roll, a vote or a
 		// surrender claim): the same step, shut for the moment.
-		return 'You can join once what comes first this row is settled, while the cost of battle is still being paid. '
-			+ 'Joining then is that row’s cost: one payment against each opponent.';
+		return (
+			'You can join once what comes first this row is settled, while the cost of battle is still being paid. ' +
+			'Joining then is that row’s cost: one payment against each opponent.'
+		);
 	}
 	if (war.next_join_row == null) {
 		return 'This war can’t be joined any more: the record has no later row for the cost of battle to fall on.';
 	}
-	return `You can join at the start of row ${war.next_join_row}, when the cost of battle is next paid. `
-		+ 'Joining then is that row’s cost: one payment against each opponent.';
+	return (
+		`You can join at the start of row ${war.next_join_row}, when the cost of battle is next paid. ` +
+		'Joining then is that row’s cost: one payment against each opponent.'
+	);
 }
 
 export type JoinChoiceID = 'join1' | 'join2' | 'stay';
@@ -141,13 +143,9 @@ export interface JoinChoice {
  * cost, paid against each opponent as the joiner joins. Either way a participant
  * then pays the cost of battle each time the record advances, until the war ends.
  */
-export function joinChoices(
-	war: WarStateResponse,
-	plan: Plan,
-	begun: boolean,
-): JoinChoice[] {
+export function joinChoices(war: WarStateResponse, plan: Plan, begun: boolean): JoinChoice[] {
 	const sides: (1 | 2)[] = [1, 2];
-	const joins = sides.map<JoinChoice>(side => {
+	const joins = sides.map<JoinChoice>((side) => {
 		const leader = sideLeaderSlot(side, plan);
 		const against = nameList(joinOpponents(war, side).map(playerSlot));
 		const after = 'Then you pay the cost of battle each time the record advances, until the war ends.';

@@ -109,12 +109,20 @@
 
 	async function rerollNames() {
 		nameRerolling = true;
-		try { await loadNames(); } finally { nameRerolling = false; }
+		try {
+			await loadNames();
+		} finally {
+			nameRerolling = false;
+		}
 	}
 
 	async function rerollMarginalia() {
 		marginaliaRerolling = true;
-		try { await loadMarginalia(); } finally { marginaliaRerolling = false; }
+		try {
+			await loadMarginalia();
+		} finally {
+			marginaliaRerolling = false;
+		}
 	}
 
 	// Fetched once per mount — an assetType change (rare; callers generally

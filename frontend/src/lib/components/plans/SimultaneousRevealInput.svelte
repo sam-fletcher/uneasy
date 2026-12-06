@@ -76,9 +76,9 @@
 	 *  seats (`viewerSeats`) for the locked ballot told beside a copy. */
 	function submittedEntry(r: SimultaneousReveal | null, seats: number[]) {
 		if (!r) return null;
-		const done = new Set(r.entries.filter(e => e.revealed_at != null).map(e => e.player_id));
-		return seats.every(seat => done.has(seat))
-			? (r.entries.find(e => seats.includes(e.player_id) && e.revealed_at != null) ?? null)
+		const done = new Set(r.entries.filter((e) => e.revealed_at != null).map((e) => e.player_id));
+		return seats.every((seat) => done.has(seat))
+			? (r.entries.find((e) => seats.includes(e.player_id) && e.revealed_at != null) ?? null)
 			: null;
 	}
 
@@ -86,8 +86,11 @@
 	// A live ballot seeds the highlight from the viewer's own submitted face (the server returns a caller's
 	// own face before the reveal). A COPY (`viewerSeats` given) never does: it is another player's empty
 	// ballot, and a face on that player's entry must not become a pick on it.
-	let picked = $state<number | null>(untrack(() =>
-		viewerSeats === undefined ? (submittedEntry(initial, actingAs ?? [currentPlayerID])?.face ?? null) : null));
+	let picked = $state<number | null>(
+		untrack(() =>
+			viewerSeats === undefined ? (submittedEntry(initial, actingAs ?? [currentPlayerID])?.face ?? null) : null,
+		),
+	);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -99,7 +102,7 @@
 	// whole reveal completes, but revealed_at is set the moment a player submits.
 	const mySeats = $derived(actingAs ?? [currentPlayerID]);
 	const submittedIDs = $derived(
-		new Set(reveal?.entries.filter(e => e.revealed_at != null).map(e => e.player_id) ?? [])
+		new Set(reveal?.entries.filter((e) => e.revealed_at != null).map((e) => e.player_id) ?? []),
 	);
 	// The viewer is "done" once every seat they act for is in.
 	const mySubmission = $derived(submittedEntry(reveal, mySeats));
@@ -107,15 +110,12 @@
 	// ever the caller's own entries carry a face before the reveal (the server masks the rest).
 	const viewerFaces = $derived.by(() => {
 		if (!viewerSeats || viewerSeats.length === 0 || !reveal) return null;
-		if (!viewerSeats.every(seat => submittedIDs.has(seat))) return null;
+		if (!viewerSeats.every((seat) => submittedIDs.has(seat))) return null;
 		return viewerSeats
-			.map(seat => reveal!.entries.find(e => e.player_id === seat)?.face)
+			.map((seat) => reveal!.entries.find((e) => e.player_id === seat)?.face)
 			.filter((f): f is number => f != null);
 	});
-	const waitingOn = $derived(
-		participants.filter(p => !submittedIDs.has(p.player_id))
-	);
-
+	const waitingOn = $derived(participants.filter((p) => !submittedIDs.has(p.player_id)));
 
 	async function refresh() {
 		try {
@@ -166,7 +166,7 @@
 		<RevealedFaces {players} {participants} entries={reveal.entries} />
 		<!-- A parting where either player parted ways has no delay to tell: its result_delay is 0, which
 		     would read as "no rows", not as "no next meeting". -->
-		{#if reveal.result_delay != null && !reveal.entries.some(e => e.face === PART_WAYS)}
+		{#if reveal.result_delay != null && !reveal.entries.some((e) => e.face === PART_WAYS)}
 			<p class="choices-note">Result delay: <strong>{reveal.result_delay}</strong></p>
 		{/if}
 	{:else}
@@ -191,11 +191,7 @@
 		</div>
 		{#if allowPartWays}
 			<div class="chip-row face-row">
-				<Chip
-					selected={picked === PART_WAYS}
-					disabled={submitted || busy}
-					onclick={() => (picked = PART_WAYS)}
-				>
+				<Chip selected={picked === PART_WAYS} disabled={submitted || busy} onclick={() => (picked = PART_WAYS)}>
 					Part ways
 				</Chip>
 			</div>
@@ -233,9 +229,7 @@
 				</div>
 				{#if allowPartWays}
 					<div class="chip-row face-row">
-						<Chip selected={viewerFaces.includes(PART_WAYS)} disabled aria-label="Your pick: part ways">
-							Part ways
-						</Chip>
+						<Chip selected={viewerFaces.includes(PART_WAYS)} disabled aria-label="Your pick: part ways">Part ways</Chip>
 					</div>
 				{/if}
 			</div>

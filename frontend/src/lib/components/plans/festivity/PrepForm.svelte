@@ -24,8 +24,12 @@
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) { prepError = 'Describe the event.'; return; }
-		prepBusy = true; prepError = '';
+		if (!prepNotes.trim()) {
+			prepError = 'Describe the event.';
+			return;
+		}
+		prepBusy = true;
+		prepError = '';
 		try {
 			await preparePlan(gameID, {
 				plan_type: 'host_festivity',
@@ -35,10 +39,14 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
-		} finally { prepBusy = false; }
+		} finally {
+			prepBusy = false;
+		}
 	}
 
-	$effect(() => { if (readOnly) prepNotes = prepDraft?.notes ?? ''; });
+	$effect(() => {
+		if (readOnly) prepNotes = prepDraft?.notes ?? '';
+	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
@@ -49,7 +57,9 @@
 			ctx.emitPrepDraft({ notes: prepNotes });
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -57,8 +67,13 @@
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<label class="form-label">
 			Event type
-			<textarea rows={3} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="A gala or a ball? A big feast, a hunting party, a tournament?" required></textarea>
+			<textarea
+				rows={3}
+				bind:value={prepNotes}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="A gala or a ball? A big feast, a hunting party, a tournament?"
+				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">

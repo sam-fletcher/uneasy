@@ -8,29 +8,48 @@ import { copyContext } from '#lib/plans/copyContext.js';
 // lib/plans/difficulty.test.ts; this pins that the wrapper hands it the table's state
 // and draws it for a viewer who is not the preparer (it is the same for everyone).
 
-const ctx = (over: Record<string, unknown> = {}) => ({
-	plans: [], assets: [], activeRoll: null,
-	players: [
-		{ id: 1, display_name: 'ada', seat_order: 1, token_color: null },
-		{ id: 2, display_name: 'bea', seat_order: 2, token_color: null },
-	],
-	rankings: [{ id: 1, game_id: 1, category: 'knowledge', player_id: 1, rank: 3 }],
-	currentPlayerID: 2,
-	...over,
-}) as never;
+const ctx = (over: Record<string, unknown> = {}) =>
+	({
+		plans: [],
+		assets: [],
+		activeRoll: null,
+		players: [
+			{ id: 1, display_name: 'ada', seat_order: 1, token_color: null },
+			{ id: 2, display_name: 'bea', seat_order: 2, token_color: null },
+		],
+		rankings: [{ id: 1, game_id: 1, category: 'knowledge', player_id: 1, rank: 3 }],
+		currentPlayerID: 2,
+		...over,
+	}) as never;
 
-const plan = (over: Record<string, unknown> = {}) => ({
-	id: 10, plan_type: 'seek_answers', status: 'resolving', preparer_id: 1,
-	resolution_data: null, ...over,
-}) as never;
+const plan = (over: Record<string, unknown> = {}) =>
+	({
+		id: 10,
+		plan_type: 'seek_answers',
+		status: 'resolving',
+		preparer_id: 1,
+		resolution_data: null,
+		...over,
+	}) as never;
 
 const html = (props: Record<string, unknown>) => render(PlanDifficulty, { props: props as never }).body;
-const text = (h: string) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (h: string) =>
+	h
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 describe('PlanDifficulty', () => {
-	it('draws the piece for a viewer who is not the preparer: the preparer\'s rank, the number', () => {
+	it("draws the piece for a viewer who is not the preparer: the preparer's rank, the number", () => {
 		expect(pieceIn(html({ plan: plan(), ctx: ctx() }))).toMatchObject({
-			value: 3, base: 3, from: 'easy', track: 'knowledge', rank: 3, rankPlayer: 1, pushes: [],
+			value: 3,
+			base: 3,
+			from: 'easy',
+			track: 'knowledge',
+			rank: 3,
+			rankPlayer: 1,
+			pushes: [],
 		});
 	});
 
@@ -41,8 +60,9 @@ describe('PlanDifficulty', () => {
 		expect(t).not.toMatch(/status|6 minus|lower rank|easy|hard/i);
 	});
 
-	it('draws the chip in the PREPARER\'s colour whoever looks: the same markup for each seat', () => {
-		const colour = (seat: number) => /--rank-chip-color: (#[0-9A-Fa-f]{6})/.exec(html({ plan: plan(), ctx: ctx({ currentPlayerID: seat }) }))?.[1];
+	it("draws the chip in the PREPARER's colour whoever looks: the same markup for each seat", () => {
+		const colour = (seat: number) =>
+			/--rank-chip-color: (#[0-9A-Fa-f]{6})/.exec(html({ plan: plan(), ctx: ctx({ currentPlayerID: seat }) }))?.[1];
 		expect(colour(1)).toBeDefined();
 		expect(colour(2)).toBe(colour(1));
 	});
@@ -70,20 +90,20 @@ describe('PlanDifficulty', () => {
 		expect(screen({ currentPlayerID: 1 })).toContain('+3: bea outranks you');
 	});
 
-	it('says it on a watcher\'s copy of the demander\'s screen too: the copy is the demander\'s, in their words', () => {
+	it("says it on a watcher's copy of the demander's screen too: the copy is the demander's, in their words", () => {
 		const copy = copyContext(ctx({ ...(demand().ctx as object), currentPlayerID: 3 }) as never, 1);
 		expect(copy.currentPlayerID).toBe(1);
 		expect(copy.viewerID).toBe(3);
 		expect(text(html({ plan: demand().plan, ctx: copy }))).toContain('+3: bea outranks you');
 	});
 
-	it('names both players on an aider\'s own screen, where neither name is theirs', () => {
+	it("names both players on an aider's own screen, where neither name is theirs", () => {
 		const t = screen({ currentPlayerID: 3 });
 		expect(t).toContain('+3: bea outranks ada');
 		expect(t).not.toMatch(/outranks you/);
 	});
 
-	it('names both on the outranker\'s own screen too', () => {
+	it("names both on the outranker's own screen too", () => {
 		expect(screen({ currentPlayerID: 2 })).toContain('+3: bea outranks ada');
 	});
 
@@ -94,7 +114,11 @@ describe('PlanDifficulty', () => {
 
 	it('counts the artifacts being invoked for Chronicle Histories, as a bracket past the rank', () => {
 		const p = plan({ plan_type: 'chronicle_histories' });
-		expect(pieceIn(html({ plan: p, ctx: ctx(), invokedCount: 5 }))).toMatchObject({ value: 5, base: 3, pushes: ['artifacts:2'] });
+		expect(pieceIn(html({ plan: p, ctx: ctx(), invokedCount: 5 }))).toMatchObject({
+			value: 5,
+			base: 3,
+			pushes: ['artifacts:2'],
+		});
 	});
 
 	it('draws nothing for a plan that never rolls', () => {
@@ -106,12 +130,12 @@ describe('PlanDifficulty', () => {
 		expect(text(html({ plan: plan(), ctx: ctx({ rankings: [] }) }))).toBe('');
 	});
 
-	it('shows the roll\'s own difficulty once the plan has rolled', () => {
+	it("shows the roll's own difficulty once the plan has rolled", () => {
 		const roll = { id: 4, plan_id: 10, difficulty: 5, adjusted_difficulty: null };
 		expect(pieceIn(html({ plan: plan(), ctx: ctx({ activeRoll: roll }) }))?.value).toBe(5);
 	});
 
-	it('writes the bracket\'s words with the signed change first, naming the player in colour', () => {
+	it("writes the bracket's words with the signed change first, naming the player in colour", () => {
 		const roll = { id: 4, plan_id: 10, difficulty: 3, adjusted_difficulty: 5 };
 		const body = html({ plan: plan(), ctx: ctx({ activeRoll: roll }) });
 		expect(text(body)).toContain('+2 from the vote');
@@ -134,7 +158,13 @@ describe('PlanDifficulty: the bracket, the tick and the ring', () => {
 
 	it('draws one bracket, from the stop to the final number, and rings the stop', () => {
 		const { plan: p, ctx: c } = demandOn(bea(), ranksFor(4));
-		expect(pieceIn(html({ plan: p, ctx: c }))).toMatchObject({ value: 5, base: 2, ring: 2, mark: 'bracket', pushes: ['gap:3'] });
+		expect(pieceIn(html({ plan: p, ctx: c }))).toMatchObject({
+			value: 5,
+			base: 2,
+			ring: 2,
+			mark: 'bracket',
+			pushes: ['gap:3'],
+		});
 	});
 
 	it('lists two causes in ONE bracket, in order, not one bracket each', () => {

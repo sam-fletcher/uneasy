@@ -1,12 +1,6 @@
 import { apiFetch } from './client';
 
-export type TimeElapsed =
-	| 'moments'
-	| 'hours'
-	| 'days'
-	| 'weeks'
-	| 'flashback'
-	| 'simultaneous';
+export type TimeElapsed = 'moments' | 'hours' | 'days' | 'weeks' | 'flashback' | 'simultaneous';
 
 /**
  * kind distinguishes a focus player's turn-scene (location/time setup) from
@@ -93,21 +87,21 @@ export function createScene(
 		time_elapsed?: TimeElapsed;
 		time_note?: string;
 		present_peer_ids: number[];
-	}
+	},
 ): Promise<SceneResponse> {
 	return apiFetch(`/tables/${gameID}/scenes`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
 export function claimScenePeer(
 	gameID: string | number,
 	sceneID: number,
-	peerAssetID: number
+	peerAssetID: number,
 ): Promise<{ scene_id: number; peer_asset_id: number; controller_id: number }> {
 	return apiFetch(`/tables/${gameID}/scenes/${sceneID}/claim-peer`, {
 		method: 'POST',
-		body: JSON.stringify({ peer_asset_id: peerAssetID })
+		body: JSON.stringify({ peer_asset_id: peerAssetID }),
 	});
 }

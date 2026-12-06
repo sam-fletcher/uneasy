@@ -9,7 +9,11 @@
 	import type { Player } from '#lib/api/index.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
-	let { holder, type, title }: {
+	let {
+		holder,
+		type,
+		title,
+	}: {
 		/** Whose asset the step takes; null when there is no one to name. */
 		holder: Player | null;
 		/** The track's asset word ("Artifact"), as `assetTypeLabel` gives it. */

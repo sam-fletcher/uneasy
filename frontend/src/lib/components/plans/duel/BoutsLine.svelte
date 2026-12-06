@@ -21,7 +21,13 @@
 	import FinishedStep from '../shared/FinishedStep.svelte';
 	import { boutsSummary, computeAccumulated } from './shared';
 
-	let { players, preparerID, targetID, bouts, open = false }: {
+	let {
+		players,
+		preparerID,
+		targetID,
+		bouts,
+		open = false,
+	}: {
 		players: Player[];
 		preparerID: number | null;
 		targetID: number | null;
@@ -36,11 +42,14 @@
 </script>
 
 {#snippet tieSentence()}
-	The final bout was a tie, so the {lost} {lost === 1 ? 'die' : 'dice'} set aside
+	The final bout was a tie, so the {lost}
+	{lost === 1 ? 'die' : 'dice'} set aside
 	{lost === 1 ? 'was' : 'were'} won by nobody and {lost === 1 ? 'drops' : 'drop'} out of the roll.
 {/snippet}
 
 <FinishedStep {open} detail={lost > 0 ? tieSentence : undefined}>
 	{#snippet mark()}<LogMark family="roll" />{/snippet}
-	Bouts: <PlayerName {players} id={preparerID} /> {won.prep}, <PlayerName {players} id={targetID} /> {won.targ}{#if won.lost}, {won.lost}{/if}
+	Bouts: <PlayerName {players} id={preparerID} />
+	{won.prep}, <PlayerName {players} id={targetID} />
+	{won.targ}{#if won.lost}, {won.lost}{/if}
 </FinishedStep>

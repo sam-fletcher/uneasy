@@ -10,7 +10,10 @@
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 
-	let { ctx, scene }: {
+	let {
+		ctx,
+		scene,
+	}: {
 		ctx: PlanContext;
 		scene: SeekScene;
 	} = $props();
@@ -37,8 +40,9 @@
 			<!-- Keyed by position: an append-only log with no id. -->
 			{#each scene.answeredQuestions as q, i (i)}
 				<li>
-					Asked <PlayerName {players} id={q.target_id} />: <Quote text={q.question} /> —
-					answered <Quote text={q.answer} />
+					Asked <PlayerName {players} id={q.target_id} />: <Quote text={q.question} /> — answered <Quote
+						text={q.answer}
+					/>
 				</li>
 			{/each}
 			{#each scene.penaltyBrokenIDs as id (id)}

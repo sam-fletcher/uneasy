@@ -11,10 +11,16 @@
 
 import {
 	ApiError,
-	beginPasskeyLogin, finishPasskeyLogin,
-	beginPasskeySignup, finishPasskeySignup,
-	beginPasskeyRegistration, finishPasskeyRegistration,
-	type Account, type Passkey, type PasskeyOptionsJSON, type PasskeyCredentialJSON,
+	beginPasskeyLogin,
+	finishPasskeyLogin,
+	beginPasskeySignup,
+	finishPasskeySignup,
+	beginPasskeyRegistration,
+	finishPasskeyRegistration,
+	type Account,
+	type Passkey,
+	type PasskeyOptionsJSON,
+	type PasskeyCredentialJSON,
 } from './api';
 
 // ── base64url ───────────────────────────────────────────────────────────────
@@ -28,9 +34,8 @@ export function fromBase64url(s: string): ArrayBuffer {
 }
 
 export function toBase64url(buf: ArrayBuffer | ArrayBufferView): string {
-	const bytes = buf instanceof ArrayBuffer
-		? new Uint8Array(buf)
-		: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+	const bytes =
+		buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 	let raw = '';
 	for (const b of bytes) raw += String.fromCharCode(b);
 	return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -127,9 +132,11 @@ export function credentialJSON(cred: CredentialLike): PasskeyCredentialJSON {
 /** The browser speaks WebAuthn at all. Enough for the Log in button: a passkey
  *  on a phone can sign in a laptop that has none of its own. */
 export function passkeysSupported(): boolean {
-	return typeof window !== 'undefined'
-		&& typeof window.PublicKeyCredential === 'function'
-		&& typeof navigator.credentials?.create === 'function';
+	return (
+		typeof window !== 'undefined' &&
+		typeof window.PublicKeyCredential === 'function' &&
+		typeof navigator.credentials?.create === 'function'
+	);
 }
 
 /** This device can make and keep a passkey itself (Face ID, Touch ID, Windows
@@ -143,10 +150,7 @@ export async function devicePasskeyAvailable(): Promise<boolean> {
 		timer = setTimeout(() => resolve(false), DEVICE_CHECK_MS);
 	});
 	try {
-		return await Promise.race([
-			PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
-			gaveUp,
-		]);
+		return await Promise.race([PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), gaveUp]);
 	} catch {
 		return false;
 	} finally {
@@ -207,10 +211,7 @@ export async function waitForBrowser<T>(
 		stop.signal.addEventListener('abort', () => reject(why), { once: true });
 	});
 	const onCancel = () => end(cancelled());
-	const timer = setTimeout(
-		() => end(new DOMException('No answer from the passkey prompt.', 'TimeoutError')),
-		limitMs,
-	);
+	const timer = setTimeout(() => end(new DOMException('No answer from the passkey prompt.', 'TimeoutError')), limitMs);
 	cancel?.addEventListener('abort', onCancel, { once: true });
 	try {
 		return await Promise.race([ask(stop.signal), stopped]);

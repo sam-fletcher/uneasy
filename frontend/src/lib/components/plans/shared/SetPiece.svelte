@@ -48,7 +48,12 @@
 </script>
 
 {#snippet side(s: Side)}
-	<span class="set-piece-side"><PlayerName {players} id={s.playerID} />{#if s.peer != null}<span class="set-piece-poss">'s</span>{' '}<AssetName name={s.peer} setPiece />{/if}</span>
+	<span class="set-piece-side">
+		<PlayerName {players} id={s.playerID} />{#if s.peer != null}<span class="set-piece-poss">'s</span>{' '}<AssetName
+				name={s.peer}
+				setPiece
+			/>{/if}
+	</span>
 {/snippet}
 
 <section class="set-piece" aria-label={label}>
@@ -88,7 +93,9 @@
 		font-size: var(--text-body);
 		overflow-wrap: anywhere;
 	}
-	.set-piece-poss { color: var(--color-text-secondary); }
+	.set-piece-poss {
+		color: var(--color-text-secondary);
+	}
 	.set-piece-connector {
 		font-size: var(--text-label);
 		letter-spacing: 0.1em;

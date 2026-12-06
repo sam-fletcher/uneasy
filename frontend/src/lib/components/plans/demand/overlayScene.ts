@@ -10,9 +10,15 @@
 import type { DiceRoll, Plan } from '#lib/api/index.js';
 import { performStepsWording } from '#lib/plans/buffets.js';
 import {
-	activeDemandAgainst, demandWinnersFromPlan, planActors,
-	parseResolutionData, targetHasPreparerRoll, demandOptionInertReason,
-	targetIsRetargetable, aimSettlesFirst, demandAimLocked,
+	activeDemandAgainst,
+	demandWinnersFromPlan,
+	planActors,
+	parseResolutionData,
+	targetHasPreparerRoll,
+	demandOptionInertReason,
+	targetIsRetargetable,
+	aimSettlesFirst,
+	demandAimLocked,
 } from '../shared';
 
 export function overlayScene(a: {
@@ -28,21 +34,19 @@ export function overlayScene(a: {
 	const demand = activeDemandAgainst(plan, plans);
 	const winners = demand ? demandWinnersFromPlan(demand) : {};
 
-	const amKeepOrChangeTargetWinner =
-		currentPlayerID != null && winners.keep_or_change_target === currentPlayerID;
-	const amControlLeverageWinner =
-		currentPlayerID != null && winners.control_leverage === currentPlayerID;
+	const amKeepOrChangeTargetWinner = currentPlayerID != null && winners.keep_or_change_target === currentPlayerID;
+	const amControlLeverageWinner = currentPlayerID != null && winners.control_leverage === currentPlayerID;
 	// Who makes the preparer's choices and who receives what they would gain: the one
 	// helper every panel uses, so this banner and the panels' own lines cannot disagree.
 	const actors = planActors(plan, plans);
 	const amDecider = currentPlayerID != null && actors.deciderID === currentPlayerID;
 
 	const draftComplete =
-		demand != null
-		&& winners.control_leverage != null
-		&& winners.keep_or_change_target != null
-		&& winners.keep_assets != null
-		&& winners.perform_steps != null;
+		demand != null &&
+		winners.control_leverage != null &&
+		winners.keep_or_change_target != null &&
+		winners.keep_assets != null &&
+		winners.perform_steps != null;
 
 	// Whether this target resolves through a roll of its own preparer's. When it
 	// doesn't (Host Festivity, Propose Duel, Clandestinely Liaise) the
@@ -75,29 +79,27 @@ export function overlayScene(a: {
 	// What the Make Demands winner holds up while they have not decided: the roll on a plan that
 	// has one of the preparer's own, the plan's first step on a duel or liaison.
 	const retargetHoldsRoll =
-		retargetable && !settlesFirst && targetRolls
-		&& !winnerIsPreparer(winners.keep_or_change_target);
-	const retargetHoldsPlan =
-		settlesFirst && !winnerIsPreparer(winners.keep_or_change_target);
+		retargetable && !settlesFirst && targetRolls && !winnerIsPreparer(winners.keep_or_change_target);
+	const retargetHoldsPlan = settlesFirst && !winnerIsPreparer(winners.keep_or_change_target);
 	// A duel or liaison closes its aim for good once the Make Demands winner has settled it (or,
 	// for a preparer who won it, once the first step has begun).
 	const aimClosed =
-		settlesFirst && (demandAimLocked(plan, ownStakeLaid)
-			|| (retargetFinalized && !winnerIsPreparer(winners.keep_or_change_target)));
+		settlesFirst &&
+		(demandAimLocked(plan, ownStakeLaid) || (retargetFinalized && !winnerIsPreparer(winners.keep_or_change_target)));
 	const showRetargetForm =
-		amKeepOrChangeTargetWinner
-		&& retargetable
-		&& (plan.status === 'pending' || plan.status === 'resolving')
-		&& !rollClosed
-		&& !aimClosed;
+		amKeepOrChangeTargetWinner &&
+		retargetable &&
+		(plan.status === 'pending' || plan.status === 'resolving') &&
+		!rollClosed &&
+		!aimClosed;
 	const showLeverageForm =
-		amControlLeverageWinner
-		&& !winnerIsPreparer(winners.control_leverage)
-		&& plan.status === 'resolving'
-		&& !rollClosed
+		amControlLeverageWinner &&
+		!winnerIsPreparer(winners.control_leverage) &&
+		plan.status === 'resolving' &&
+		!rollClosed &&
 		// The route 409s with no open roll; a target with no roll of its own gets
 		// the "dud" note instead of a picker, so it needs none.
-		&& (!targetRolls || rollOpen);
+		(!targetRolls || rollOpen);
 	// Seek Answers and Chronicle Histories give their preparer no assets, so
 	// there is nothing for the keep_assets winner to take.
 	const keepAssetsLive = demandOptionInertReason('keep_assets', plan.plan_type) == null;
@@ -106,10 +108,23 @@ export function overlayScene(a: {
 	const stepsWording = performStepsWording(plan.plan_type);
 
 	return {
-		demand, winners, actors, amDecider, draftComplete, targetRolls,
-		leverageFinalized, retargetFinalized, rollClosed,
-		retargetable, retargetHoldsRoll, retargetHoldsPlan, aimClosed,
-		showRetargetForm, showLeverageForm, keepAssetsLive, stepsWording,
+		demand,
+		winners,
+		actors,
+		amDecider,
+		draftComplete,
+		targetRolls,
+		leverageFinalized,
+		retargetFinalized,
+		rollClosed,
+		retargetable,
+		retargetHoldsRoll,
+		retargetHoldsPlan,
+		aimClosed,
+		showRetargetForm,
+		showLeverageForm,
+		keepAssetsLive,
+		stepsWording,
 	};
 }
 

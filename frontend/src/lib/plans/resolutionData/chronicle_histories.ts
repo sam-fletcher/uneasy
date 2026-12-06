@@ -44,8 +44,6 @@ export interface ChronicleStep {
 	narration?: string;
 }
 
-export function parseChronicleHistoriesData(
-	plan: Plan | null | undefined
-): ChronicleHistoriesResolutionData {
+export function parseChronicleHistoriesData(plan: Plan | null | undefined): ChronicleHistoriesResolutionData {
 	return parseResolutionData(plan).chronicle_histories ?? {};
 }

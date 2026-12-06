@@ -2,8 +2,23 @@ import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, openRecordTab, expectWaitingOn, stepHeading } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
-	seedPD, prepareDecree, resolveDecree, resolvingDecree, openAll, act, actOK, forceRoll, decreeState,
-	laws, assets, spareAsset, crown, expectLog, forceAndSettle, bankedDice, closeContextsAfterEach,
+	seedPD,
+	prepareDecree,
+	resolveDecree,
+	resolvingDecree,
+	openAll,
+	act,
+	actOK,
+	forceRoll,
+	decreeState,
+	laws,
+	assets,
+	spareAsset,
+	crown,
+	expectLog,
+	forceAndSettle,
+	bankedDice,
+	closeContextsAfterEach,
 	type PDGame,
 } from './helpers/propose_decree';
 
@@ -41,7 +56,9 @@ const LAW = 'No private armies within the capital.';
 
 /** The proposed text under debate, as the panel shows it (not the prep note above it). */
 const debated = (page: Page) =>
-	page.locator('.quoted-text', { has: page.locator('.choices-header', { hasText: 'proposes' }) }).locator('.quoted-body');
+	page
+		.locator('.quoted-text', { has: page.locator('.choices-header', { hasText: 'proposes' }) })
+		.locator('.quoted-body');
 
 /** Tick a card in a CardPicker (assets are chosen by checkbox). */
 async function pickCard(page: Page, name: string) {
@@ -93,7 +110,7 @@ test('preparation: the decree is written in the plan form and must not be blank'
 		.poll(async () => {
 			const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
 			const { plans } = (await res.json()) as { plans: { plan_type: string; preparation_notes: string }[] };
-			return plans.find(p => p.plan_type === 'propose_decree')?.preparation_notes ?? null;
+			return plans.find((p) => p.plan_type === 'propose_decree')?.preparation_notes ?? null;
 		})
 		.toBe('Salt may be traded freely.');
 
@@ -112,7 +129,9 @@ test('preparation: the decree is written in the plan form and must not be blank'
 		.toBe(400);
 });
 
-test('council: text is finalized first, lower-ranked players join or decline, then the signatory may close', async ({ browser }) => {
+test('council: text is finalized first, lower-ranked players join or decline, then the signatory may close', async ({
+	browser,
+}) => {
 	const { g, planID } = await resolving(browser);
 	const { alice, bob, carol } = await openAll(g);
 
@@ -139,7 +158,9 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	const early = await act(g, 'bob', planID, 'decline-council');
 	expect(early.status()).toBe(409);
 	expect(await early.text()).toContain('has not stated the decree');
-	expect((await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status()).toBe(409);
+	expect(
+		(await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status(),
+	).toBe(409);
 
 	// Nobody but the preparer opens the debate; a blank text is refused.
 	expect((await act(g, 'bob', planID, 'start-debate', { text: LAW })).status()).toBe(403);
@@ -188,11 +209,9 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	// bob has decided, so alice's copy flips to carol's screen live, and bob watches carol's picker too.
 	await expect(bob.getByText('Join the council')).toBeVisible();
 	await expect(bob.getByRole('button', { name: 'Join', exact: true })).toBeDisabled();
-	await expect
-		.poll(async () => (await assets(g)).find(a => a.id === spare.id)?.is_leveraged)
-		.toBe(true);
+	await expect.poll(async () => (await assets(g)).find((a) => a.id === spare.id)?.is_leveraged).toBe(true);
 	// ...and the asset becomes one die to help or interfere on the decree's roll.
-	expect((await bankedDice(g, 'bob')).map(d => d.source)).toEqual(['decree']);
+	expect((await bankedDice(g, 'bob')).map((d) => d.source)).toEqual(['decree']);
 	await expectWaitingOn(alice, ['carol'], 'alice');
 
 	// carol declines: it buys nothing, but it unblocks the table and is shown.
@@ -233,12 +252,14 @@ test('join-council: exactly one owned, un-leveraged asset; nobody at or above th
 	expect((await act(g, 'bob', planID, 'join-council', { asset_ids: [hers.id] })).status()).toBe(403);
 
 	// Nothing was spent by the refusals.
-	expect((await assets(g)).find(a => a.id === mine.id)?.is_leveraged).toBe(false);
+	expect((await assets(g)).find((a) => a.id === mine.id)?.is_leveraged).toBe(false);
 	await actOK(g, 'bob', planID, 'join-council', { asset_ids: [mine.id] });
 	expect((await decreeState(g, planID)).signatory_player_ids).toContain(g.ids.bob);
 });
 
-test('make: the signatory\'s addendum, then the preparer names the resource; the law lands under Laws', async ({ browser }) => {
+test("make: the signatory's addendum, then the preparer names the resource; the law lands under Laws", async ({
+	browser,
+}) => {
 	const { g, planID, rollID, spare } = await rolledDecree(browser);
 	await forceAndSettle(g, planID, rollID, 'make');
 	// The joiner's unspent council die doesn't outlive the decree's roll.
@@ -255,7 +276,14 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	await expectWaitingOn(bob, ['alice'], 'bob');
 
 	// The steps are ordered, and only the right person may take each.
-	expect((await act(g, 'alice', planID, 'enact-law', { resource_name: 'Salt Tax', resource_marginalia: ['Hated by the guilds'] })).status()).toBe(409);
+	expect(
+		(
+			await act(g, 'alice', planID, 'enact-law', {
+				resource_name: 'Salt Tax',
+				resource_marginalia: ['Hated by the guilds'],
+			})
+		).status(),
+	).toBe(409);
 	expect((await act(g, 'bob', planID, 'set-addendum', { connector: 'and', addendum: 'x' })).status()).toBe(403);
 	expect((await act(g, 'alice', planID, 'set-addendum', { addendum: 'salt is exempt' })).status()).toBe(400);
 	expect((await act(g, 'alice', planID, 'amend-decree', { text: 'x' })).status()).toBe(409);
@@ -282,30 +310,36 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	await expect(enact).toBeDisabled();
 	await expectHeading(bob, 'Waiting on alice. Enact the law');
 	await expect(carol.getByRole('button', { name: 'Enact the law' })).toBeDisabled(); // alice's screen, as a copy
-	expect((await act(g, 'bob', planID, 'enact-law', { resource_name: 'Salt Tax', resource_marginalia: ['x'] })).status()).toBe(403);
+	expect(
+		(await act(g, 'bob', planID, 'enact-law', { resource_name: 'Salt Tax', resource_marginalia: ['x'] })).status(),
+	).toBe(403);
 	expect((await act(g, 'alice', planID, 'enact-law', { resource_marginalia: ['x'] })).status()).toBe(400);
 	expect((await act(g, 'alice', planID, 'enact-law', { resource_name: 'Salt Tax' })).status()).toBe(400);
 	expect(await lawCount(g)).toBe(1);
 
 	await alice.getByPlaceholder('Name your new asset…').fill('The Salt Tax');
-	await alice.getByPlaceholder('A description, a function, a fun fact, or something more poetic…').fill('Hated by the guilds');
+	await alice
+		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
+		.fill('Hated by the guilds');
 	await expect(enact).toBeEnabled();
 	await enact.click();
 
 	// Outcome: the law is on the books with its addendum and the signatory; the
 	// resource exists, and belongs to the preparer — not to the signatory or council.
 	await expect.poll(() => lawCount(g)).toBe(2);
-	const law = (await laws(g)).find(l => l.origin_plan_id === planID)!;
+	const law = (await laws(g)).find((l) => l.origin_plan_id === planID)!;
 	expect(law.text).toBe(LAW);
 	expect(law.addendum).toBe('but salt is exempt');
 	expect(law.signatory_id).toBe(g.ids.alice);
-	const resource = (await assets(g)).find(a => a.name === 'The Salt Tax')!;
+	const resource = (await assets(g)).find((a) => a.name === 'The Salt Tax')!;
 	expect(resource.asset_type).toBe('resource');
 	expect(resource.owner_id).toBe(g.ids.alice);
 	// Joining cost bob his asset; the decree itself took nothing else.
-	expect((await assets(g)).find(a => a.id === spare.id)?.owner_id).toBe(g.ids.bob);
+	expect((await assets(g)).find((a) => a.id === spare.id)?.owner_id).toBe(g.ids.bob);
 	// Re-enacting is refused.
-	expect((await act(g, 'alice', planID, 'enact-law', { resource_name: 'Again', resource_marginalia: ['x'] })).status()).toBe(409);
+	expect(
+		(await act(g, 'alice', planID, 'enact-law', { resource_name: 'Again', resource_marginalia: ['x'] })).status(),
+	).toBe(409);
 	expect(await lawCount(g)).toBe(2);
 
 	// The action log carries the assembled law and the named resource, in order
@@ -313,7 +347,7 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	await expectLog(carol, [
 		'declared the debate over',
 		'The decree passed. It takes effect once alice places the addendum.',
-		'placed the signatory\'s addendum at the end of the law',
+		"placed the signatory's addendum at the end of the law",
 		'but salt is exempt',
 		'The decree was enacted, signed by alice',
 		`${LAW} but salt is exempt`,
@@ -331,7 +365,9 @@ test('make: the signatory\'s addendum, then the preparer names the resource; the
 	await expect(drawer.getByText('Signed by')).toBeVisible();
 });
 
-test('mar: the council amends lowest power first, one at a time; the law is enacted with no resource', async ({ browser }) => {
+test('mar: the council amends lowest power first, one at a time; the law is enacted with no resource', async ({
+	browser,
+}) => {
 	const { g, planID } = await resolving(browser, { powerOrder: 'alice-last' });
 	const { alice, bob, carol } = await openAll(g);
 
@@ -378,7 +414,7 @@ test('mar: the council amends lowest power first, one at a time; the law is enac
 	expect((await act(g, 'alice', planID, 'enact-law', {})).status()).toBe(409);
 
 	// carol rewrites the body (the editor starts from the current text).
-	const AMENDED = 'No private armies within the capital, save the Queen\'s guard.';
+	const AMENDED = "No private armies within the capital, save the Queen's guard.";
 	const editor = carol.getByPlaceholder('The amended law…');
 	await expect(editor).toHaveValue(LAW);
 	await editor.fill(AMENDED);
@@ -398,21 +434,21 @@ test('mar: the council amends lowest power first, one at a time; the law is enac
 
 	// NOTE: "Enact the law" on a mar is a click-to-agree gate that the audit flagged
 	// (high) and that is still open; if it is removed this spec changes here.
-	const resourcesBefore = (await assets(g)).filter(a => a.asset_type === 'resource').length;
+	const resourcesBefore = (await assets(g)).filter((a) => a.asset_type === 'resource').length;
 	await alice.getByRole('button', { name: 'Enact the law' }).click();
 
 	await expect.poll(() => lawCount(g)).toBe(2);
-	const law = (await laws(g)).find(l => l.origin_plan_id === planID)!;
+	const law = (await laws(g)).find((l) => l.origin_plan_id === planID)!;
 	expect(law.text).toBe(AMENDED);
 	expect(law.addendum).toBe('and the Queen consents');
 	expect(law.signatory_id).toBe(g.ids.bob);
-	expect((await assets(g)).filter(a => a.asset_type === 'resource').length).toBe(resourcesBefore);
+	expect((await assets(g)).filter((a) => a.asset_type === 'resource').length).toBe(resourcesBefore);
 
 	// The log has each hand's contribution and the assembled law.
 	await expectLog(bob, [
 		'The decree passed but was marred',
 		AMENDED,
-		'left the decree\'s text unchanged',
+		"left the decree's text unchanged",
 		'the Queen consents',
 		'The amended decree was enacted, signed by bob',
 		`${AMENDED} and the Queen consents`,
@@ -437,7 +473,9 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 	await expect(carol.getByText('carol · signatory')).toBeVisible();
 	await expect(carol.getByText('Join the council')).toHaveCount(0);
 	// A seated monarch can't also leverage in; alice is a higher power but not the signatory.
-	expect((await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status()).toBe(409);
+	expect(
+		(await act(g, 'carol', planID, 'join-council', { asset_ids: [(await spareAsset(g, 'carol')).id] })).status(),
+	).toBe(409);
 
 	await actOK(g, 'alice', planID, 'start-debate', { text: LAW });
 	await expect(bob.getByText('Join the council')).toBeVisible();
@@ -463,17 +501,22 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 	// The monarch signs; the preparer enacts and keeps the resource.
 	await expect(carol.getByText('The addendum', { exact: true })).toBeVisible();
 	await expectHeading(alice, 'Waiting on carol. Place the addendum');
-	expect((await act(g, 'alice', planID, 'set-addendum', { connector: 'and', addendum: 'alice signs' })).status()).toBe(403);
-	await carol.getByPlaceholder('a simple phrase.').fill('by the crown\'s leave');
+	expect((await act(g, 'alice', planID, 'set-addendum', { connector: 'and', addendum: 'alice signs' })).status()).toBe(
+		403,
+	);
+	await carol.getByPlaceholder('a simple phrase.').fill("by the crown's leave");
 	await carol.getByRole('button', { name: 'Place addendum' }).click();
 	await expect(alice.getByRole('button', { name: 'Enact the law' })).toBeVisible();
-	await actOK(g, 'alice', planID, 'enact-law', { resource_name: 'Crown Charter', resource_marginalia: ['Sealed in wax'] });
+	await actOK(g, 'alice', planID, 'enact-law', {
+		resource_name: 'Crown Charter',
+		resource_marginalia: ['Sealed in wax'],
+	});
 
 	await expect.poll(() => lawCount(g)).toBe(2);
-	const law = (await laws(g)).find(l => l.origin_plan_id === planID)!;
+	const law = (await laws(g)).find((l) => l.origin_plan_id === planID)!;
 	expect(law.signatory_id).toBe(g.ids.carol);
-	expect(law.addendum).toBe('and by the crown\'s leave');
-	expect((await assets(g)).find(a => a.name === 'Crown Charter')?.owner_id).toBe(g.ids.alice);
+	expect(law.addendum).toBe("and by the crown's leave");
+	expect((await assets(g)).find((a) => a.name === 'Crown Charter')?.owner_id).toBe(g.ids.alice);
 	await expectLog(bob, ['The decree was enacted, signed by carol']);
 });
 
@@ -486,7 +529,9 @@ test('phone width: the join and decline buttons are real tap targets and nothing
 	expect(box!.height).toBeGreaterThanOrEqual(44);
 	await expect(bob.getByRole('button', { name: 'Open the debate' })).toBeDisabled(); // her screen, as a copy
 	for (const page of [alice, bob, carol]) {
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+		);
 		expect(overflow, 'before the debate').toBeLessThanOrEqual(0);
 	}
 
@@ -499,7 +544,9 @@ test('phone width: the join and decline buttons are real tap targets and nothing
 		expect(box!.height, `${name} is too short to tap`).toBeGreaterThanOrEqual(44);
 	}
 	for (const page of [alice, bob, carol]) {
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+		);
 		expect(overflow, 'after the debate').toBeLessThanOrEqual(0);
 	}
 });
@@ -518,7 +565,9 @@ test('make: the signatory is handed the addendum live, with no reload', async ({
 // The audit found the finalized text vanishing once the roll started, leaving
 // only the stale prep draft. It is on screen through the roll now; pin that,
 // using a finalized text that differs from the prep draft.
-test('roll: the finalized decree text, not the prep draft, is on screen while the dice are open', async ({ browser }) => {
+test('roll: the finalized decree text, not the prep draft, is on screen while the dice are open', async ({
+	browser,
+}) => {
 	const FINAL = 'No private armies, and no sworn banners.';
 	const { g, planID } = await resolving(browser, { notes: 'No private armies.' });
 	await actOK(g, 'alice', planID, 'start-debate', { text: FINAL });

@@ -22,7 +22,11 @@ const read = (...rel: string[]) => readFileSync(join(__dirname, ...rel), 'utf8')
 const html = (component: unknown, props: Record<string, unknown> = {}) =>
 	render(component as never, { props } as never).body;
 const text = (body: string) =>
-	body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	body
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 
 function player(id: number, name: string): Player {
 	return {
@@ -130,7 +134,7 @@ describe('choosing: the status line and the pips', () => {
 describe('a tile slot', () => {
 	const holder = { display_name: 'bob', token_color: null, seat_order: 2 };
 
-	it('a take is the take blue with the holder\'s shape after it, labelled with their name', () => {
+	it("a take is the take blue with the holder's shape after it, labelled with their name", () => {
 		const out = html(TileSlot, { suit: 'D', state: 'steal', holder });
 		expect(out).toMatch(/class="track-code[^"]*take/);
 		expect(text(out)).toContain('KNO');
@@ -170,7 +174,14 @@ describe('track codes are plain small capitals', () => {
 
 describe('ordering the unranked players', () => {
 	const order = [bob.id, carol.id];
-	const props = { players, setAsideOrdering: order, trackName: 'Power', topTrackPlayerID: alice.id, onReorder: () => {}, onConfirm: () => {} };
+	const props = {
+		players,
+		setAsideOrdering: order,
+		trackName: 'Power',
+		topTrackPlayerID: alice.id,
+		onReorder: () => {},
+		onConfirm: () => {},
+	};
 
 	it("on the top player's move: names and arrows, one sentence, and the button 'Confirm order'", () => {
 		const out = html(SetAsidePlacer, { ...props, isMyTurn: true });
@@ -196,7 +207,10 @@ describe('ordering the unranked players', () => {
 	it('the three-name case reads as a list', () => {
 		// Tags removed without a space, so a comma stays against the name before it.
 		const out = html(SetAsidePlacer, { ...props, setAsideOrdering: [alice.id, bob.id, carol.id], isMyTurn: false });
-		const t = out.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+		const t = out
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 		expect(t).toContain('alice, bob and carol put no cards on Power.');
 	});
 });
@@ -205,7 +219,16 @@ describe('the board shows the order being chosen', () => {
 	// Power has its top player and the dummies written; bob and carol are being ordered.
 	const partial: Ranking[] = [ranking(1, 'power', 1, null), ranking(2, 'power', 2, 1), ranking(3, 'power', 5, null)];
 	const board = (placing: { track: 'power'; order: number[]; ranks: number[] } | null) =>
-		html(TrackBoard, { players, rankings: partial, cards: [], committed: [], doneFlags: [], activeTrack: 'power', currentPlayerID: 1, placing });
+		html(TrackBoard, {
+			players,
+			rankings: partial,
+			cards: [],
+			committed: [],
+			doneFlags: [],
+			activeTrack: 'power',
+			currentPlayerID: 1,
+			placing,
+		});
 
 	it('the unranked players are in dashed outlines at the ranks the order gives them', () => {
 		const out = board({ track: 'power', order: [3, 2], ranks: [3, 4] });
@@ -246,7 +269,12 @@ describe('the standings recap (shared with the end screen)', () => {
 	const props = { players, rankings: settled, assets, laws, rumors, currentPlayerID: 1 };
 
 	it('is a board, a row per player and Laws and Rumors, from data alone', () => {
-		const out = html(StandingsRecap, { ...props, onOpenRetinue: () => {}, onOpenLaws: () => {}, onOpenRumors: () => {} });
+		const out = html(StandingsRecap, {
+			...props,
+			onOpenRetinue: () => {},
+			onOpenLaws: () => {},
+			onOpenRumors: () => {},
+		});
 		const t = text(out);
 		// The viewer is "You"; the others by name, each a row that opens their retinue.
 		expect(t).toContain('You');
@@ -273,7 +301,12 @@ describe('the standings recap (shared with the end screen)', () => {
 	});
 
 	it('a row with nothing to open is a plain line: no button, no ›', () => {
-		const open = html(StandingsRecap, { ...props, onOpenRetinue: () => {}, onOpenLaws: () => {}, onOpenRumors: () => {} });
+		const open = html(StandingsRecap, {
+			...props,
+			onOpenRetinue: () => {},
+			onOpenLaws: () => {},
+			onOpenRumors: () => {},
+		});
 		expect(open.match(/<button/g)).toHaveLength(5);
 		expect(open.match(/data-kind="arrow"/g)).toHaveLength(5);
 		const plain = html(StandingsRecap, props);
@@ -297,10 +330,19 @@ describe('the standings recap (shared with the end screen)', () => {
 });
 
 describe('one heading per screen, and the screen is ordered by its decision', () => {
-	const files = ['PrologueView.svelte', 'prologue/ClosingStage.svelte', 'prologue/HandStrip.svelte', 'prologue/SetAsidePlacer.svelte', 'prologue/ChoiceStatus.svelte'];
+	const files = [
+		'PrologueView.svelte',
+		'prologue/ClosingStage.svelte',
+		'prologue/HandStrip.svelte',
+		'prologue/SetAsidePlacer.svelte',
+		'prologue/ChoiceStatus.svelte',
+	];
 	it('the Prologue screens draw no heading element of their own', () => {
 		for (const f of files) {
-			const markup = read('phases', f).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+			const markup = read('phases', f)
+				.replace(/<script[\s\S]*?<\/script>/g, '')
+				.replace(/<style[\s\S]*?<\/style>/g, '')
+				.replace(/<!--[\s\S]*?-->/g, '');
 			expect(markup, f).not.toMatch(/<h[1-6][\s>]/);
 		}
 	});
@@ -313,7 +355,10 @@ describe('one heading per screen, and the screen is ordered by its decision', ()
 		expect(markup).not.toMatch(/Ready roster|The Stage is Set\./);
 
 		const view = read('phases', 'PrologueView.svelte').replace(/<!--[\s\S]*?-->/g, '');
-		const declare = view.slice(view.indexOf("{:else if mode === 'declare'}"), view.indexOf("{:else if mode === 'place'}"));
+		const declare = view.slice(
+			view.indexOf("{:else if mode === 'declare'}"),
+			view.indexOf("{:else if mode === 'place'}"),
+		);
 		expect(declare.indexOf('How the rankings work')).toBeGreaterThan(0);
 		expect(declare.indexOf('How the rankings work')).toBeLessThan(declare.indexOf('<HandStrip'));
 	});
@@ -327,14 +372,22 @@ describe('one heading per screen, and the screen is ordered by its decision', ()
 
 	it('a failed ordering says "Couldn\'t save the order." and never the server\'s own words', () => {
 		const view = read('phases', 'PrologueView.svelte');
-		const submit = view.slice(view.indexOf('async function submitSetAsides'), view.indexOf('// ── Phase classification'));
+		const submit = view.slice(
+			view.indexOf('async function submitSetAsides'),
+			view.indexOf('// ── Phase classification'),
+		);
 		expect(submit).toContain('actionError = "Couldn\'t save the order."');
 		expect(submit).not.toMatch(/e\.message|e instanceof Error/);
 	});
 
 	it('the step labels are the headings the table page draws', () => {
 		const view = read('phases', 'PrologueView.svelte');
-		for (const label of ["'choose a tile'", '`spend ANY cards on ${', '`order the unranked players on ${', "'get ready for the Main Event'"]) {
+		for (const label of [
+			"'choose a tile'",
+			'`spend ANY cards on ${',
+			'`order the unranked players on ${',
+			"'get ready for the Main Event'",
+		]) {
 			expect(view).toContain(label);
 		}
 	});

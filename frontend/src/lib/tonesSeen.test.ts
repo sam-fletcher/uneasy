@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-	topToneRev, tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite,
+	topToneRev,
+	tonesDot,
+	tonesSeenThrough,
+	ownWriteMovesMarker,
+	withToneRev,
+	dotBeforeOwnWrite,
 } from './tonesSeen';
 
 // The Tones row's blue dot: a tone changed since the player last had the sheet
@@ -70,7 +75,7 @@ describe('ownWriteMovesMarker', () => {
 });
 
 describe('withToneRev', () => {
-	it('raises one topic\'s rev', () => {
+	it("raises one topic's rev", () => {
 		expect(withToneRev([t(1, 2), t(2, 3)], 2, 9)).toEqual([t(1, 2), t(2, 9)]);
 	});
 
@@ -92,7 +97,7 @@ describe('dotBeforeOwnWrite', () => {
 		expect(dotBeforeOwnWrite([t(1, 0), t(2, 9)], 2, 4)).toBe(false);
 	});
 
-	it('still counts other topics: those are other players\' unseen changes', () => {
+	it("still counts other topics: those are other players' unseen changes", () => {
 		expect(dotBeforeOwnWrite([t(1, 7), t(2, 9)], 2, 4)).toBe(true);
 	});
 

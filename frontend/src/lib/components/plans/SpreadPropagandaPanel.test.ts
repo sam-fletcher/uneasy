@@ -12,18 +12,36 @@ const PREPARER = 1;
 
 function renderMar(resolution: Record<string, unknown>): string {
 	const plan = {
-		id: 9, plan_type: 'spread_propaganda', status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+		id: 9,
+		plan_type: 'spread_propaganda',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify(resolution),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
 		assets: [],
-		players: [{ id: PREPARER, display_name: 'ravi' }, { id: 2, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID: PREPARER, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: 'mar',
+		players: [
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: 2, display_name: 'sol' },
+		] as never,
+		rankings: [],
+		currentPlayerID: PREPARER,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: 'mar',
 		activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
@@ -44,7 +62,11 @@ describe('Spread Propaganda mar after a zero-pick commit', () => {
 // printed page and nothing on screen: nothing here refers to a letter, so it was a
 // stray prefix on every line of the picker and the summary.
 describe('Spread Propaganda mar option labels', () => {
-	const strip = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const strip = (html: string) =>
+		html
+			.replace(/<!--.*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 
 	it('are written in words, without the letters', () => {
 		const t = strip(renderMar({ spread_propaganda: { pre_roll_done: true } }));
@@ -66,10 +88,26 @@ describe('Spread Propaganda mar option labels', () => {
 
 const OTHER = 2;
 const BYSTANDER = 3;
-const plainText = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const plainText = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<span class="player-name"[^>]*>([^<]*)<\/span>/g, '$1')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 const peer = (id: number, owner: number, name: string) => ({
-	id, name, owner_id: owner, asset_type: 'peer', is_destroyed: false, is_main_character: false, is_leveraged: false,
+	id,
+	name,
+	owner_id: owner,
+	asset_type: 'peer',
+	is_destroyed: false,
+	is_main_character: false,
+	is_leveraged: false,
 	secret_count: 2,
 	marginalia: [{ id: id * 10, asset_id: id, position: 1, text: 'sworn to the crown', is_torn: false }],
 });
@@ -82,23 +120,41 @@ function renderSP(opts: {
 	assets?: unknown[];
 }): string {
 	const plan = {
-		id: 9, plan_type: 'spread_propaganda', status: 'resolving', preparer_id: PREPARER,
-		preparation_notes: 'pamphlets', resolution_data: JSON.stringify({
-			spread_propaganda: { pre_roll_done: true, ...opts.sp }, ...opts.top,
+		id: 9,
+		plan_type: 'spread_propaganda',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'pamphlets',
+		resolution_data: JSON.stringify({
+			spread_propaganda: { pre_roll_done: true, ...opts.sp },
+			...opts.top,
 		}),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan] as never,
 		assets: (opts.assets ?? []) as never,
 		players: [
-			{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }, { id: BYSTANDER, display_name: 'mei' },
+			{ id: PREPARER, display_name: 'ravi' },
+			{ id: OTHER, display_name: 'sol' },
+			{ id: BYSTANDER, display_name: 'mei' },
 		] as never,
 		rankings: [{ id: 1, game_id: 1, category: 'esteem', player_id: PREPARER, rank: 3 }] as never,
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: opts.outcome,
-		activeRoll: opts.outcome == null ? null : { id: 4, plan_id: 9, status: 'resolved', result: 1, difficulty: 3 } as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: opts.outcome,
+		activeRoll:
+			opts.outcome == null ? null : ({ id: 4, plan_id: 9, status: 'resolved', result: 1, difficulty: 3 } as never),
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
@@ -110,7 +166,13 @@ describe('Spread Propaganda: the difficulty before the dice', () => {
 	it('shows everyone how hard the roll is, and why, until the dice land', () => {
 		for (const seat of [PREPARER, OTHER, BYSTANDER]) {
 			expect(pieceIn(renderSP({ seat, outcome: null }))).toMatchObject({
-				value: 3, base: 3, from: 'easy', track: 'esteem', rank: 3, rankPlayer: PREPARER, pushes: [],
+				value: 3,
+				base: 3,
+				from: 'easy',
+				track: 'esteem',
+				rank: 3,
+				rankPlayer: PREPARER,
+				pushes: [],
 			});
 		}
 	});
@@ -145,7 +207,8 @@ describe('Spread Propaganda: a watcher is never addressed', () => {
 	it('the picks owed read as what the preparer is doing, in every sub-step', () => {
 		for (const option of ['give_peer', 'break_self']) {
 			const body = renderSP({
-				seat: BYSTANDER, outcome: 'mar',
+				seat: BYSTANDER,
+				outcome: 'mar',
 				top: { make_mar_choices: [{ option, player_id: PREPARER }], choice_submitted: true },
 				assets: [peer(31, PREPARER, 'Lord Ashe')],
 			});
@@ -155,7 +218,9 @@ describe('Spread Propaganda: a watcher is never addressed', () => {
 
 	it('does not glue "decline" to the dash that opens a note (Svelte trims a span\'s leading space)', () => {
 		// Strip tags WITHOUT putting a space where each was, or the trimmed space cannot be seen.
-		const flat = renderSP({ seat: BYSTANDER, outcome: 'mar' }).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+		const flat = renderSP({ seat: BYSTANDER, outcome: 'mar' })
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '');
 		expect(flat).toContain('or decline — ');
 		expect(flat).not.toMatch(/\w— /);
 	});
@@ -165,20 +230,40 @@ describe('Spread Propaganda: the difficulty when another plan rolls', () => {
 	it('does not come back when a counter-propaganda opens its roll while this plan owes steps', () => {
 		// This plan's mar is committed; `rollOutcome` is null again for the counter-propaganda's new roll.
 		const plan = {
-			id: 9, plan_type: 'spread_propaganda', status: 'resolving', preparer_id: PREPARER, preparation_notes: 'x',
+			id: 9,
+			plan_type: 'spread_propaganda',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			preparation_notes: 'x',
 			resolution_data: JSON.stringify({ spread_propaganda: { pre_roll_done: true }, choice_submitted: true }),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [] as never,
-			players: [{ id: PREPARER, display_name: 'ravi' }, { id: OTHER, display_name: 'sol' }] as never,
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [] as never,
+			players: [
+				{ id: PREPARER, display_name: 'ravi' },
+				{ id: OTHER, display_name: 'sol' },
+			] as never,
 			rankings: [{ id: 1, game_id: 1, category: 'esteem', player_id: PREPARER, rank: 3 }] as never,
-			currentPlayerID: OTHER, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: true, rollOutcome: null,
+			currentPlayerID: OTHER,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: true,
+			rollOutcome: null,
 			activeRoll: { id: 8, plan_id: 77, outcome: null, difficulty: 2, adjusted_difficulty: null } as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
-		expect(pieceIn(render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body)).toBeNull();
+		expect(
+			pieceIn(render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body),
+		).toBeNull();
 	});
 });
 
@@ -191,7 +276,7 @@ describe('Spread Propaganda: what a watcher sees of the mar picks', () => {
 			expect(t).toContain('ravi picks options equal to (difficulty − result)');
 			expect(t).toContain('Total picks: 0');
 			// Every option is on offer, worded for a bystander ("the preparer's", not "your").
-			expect(t).toContain('A peer leaves the preparer\'s retinue');
+			expect(t).toContain("A peer leaves the preparer's retinue");
 			expect(t).toContain('The preparer keeps their head down');
 			expect(t).not.toContain('your retinue');
 		}
@@ -213,12 +298,14 @@ describe('Spread Propaganda: what a watcher sees of the mar picks', () => {
 		// The actor's uncommitted ticks are local state and are never sent anywhere (a
 		// resolution draft channel is not built), so a mirror can only ever show zeros.
 		const body = renderSP({ seat: BYSTANDER, outcome: 'mar' });
-		const counts = [...body.matchAll(/class="stepper-count[^"]*"[^>]*>(\d+)</g)].map(m => m[1]);
+		const counts = [...body.matchAll(/class="stepper-count[^"]*"[^>]*>(\d+)</g)].map((m) => m[1]);
 		expect(counts).toEqual(['0', '0', '0', '0']);
 	});
 
 	it('is the same for every watcher: nothing in it depends on who is looking', () => {
-		expect(textOf(renderSP({ seat: OTHER, outcome: 'mar' }))).toBe(textOf(renderSP({ seat: BYSTANDER, outcome: 'mar' })));
+		expect(textOf(renderSP({ seat: OTHER, outcome: 'mar' }))).toBe(
+			textOf(renderSP({ seat: BYSTANDER, outcome: 'mar' })),
+		);
 	});
 });
 
@@ -228,7 +315,7 @@ describe('Spread Propaganda: a watcher sees the picks the preparer still owes', 
 		assets: [peer(31, PREPARER, 'Lord Ashe'), peer(32, OTHER, 'Dame Orrin')],
 	});
 
-	it('shows a peer being handed over: the preparer\'s peers and who may receive them, inert', () => {
+	it("shows a peer being handed over: the preparer's peers and who may receive them, inert", () => {
 		const body = renderSP({ seat: BYSTANDER, outcome: 'mar', ...owed('give_peer') });
 		const t = textOf(body);
 		// Joined, not spaced: the name is its own element and the 's follows it.
@@ -242,7 +329,7 @@ describe('Spread Propaganda: a watcher sees the picks the preparer still owes', 
 		expect(body).not.toContain('Skip — no valid targets');
 	});
 
-	it('shows an asset being broken: the preparer\'s own, and not the other player\'s', () => {
+	it("shows an asset being broken: the preparer's own, and not the other player's", () => {
 		const body = renderSP({ seat: BYSTANDER, outcome: 'mar', ...owed('break_self') });
 		const t = textOf(body);
 		expect(t).toContain('ravi breaks one of their own assets');
@@ -256,7 +343,7 @@ describe('Spread Propaganda: a watcher sees the picks the preparer still owes', 
 		expect(t).not.toContain('Break yourself');
 	});
 
-	it('leaves the preparer\'s own steps live, with their buttons', () => {
+	it("leaves the preparer's own steps live, with their buttons", () => {
 		const give = renderSP({ seat: PREPARER, outcome: 'mar', ...owed('give_peer') });
 		expect(give).toContain('Give up peer');
 		const brk = renderSP({ seat: PREPARER, outcome: 'mar', ...owed('break_self') });

@@ -8,10 +8,10 @@ export function getFullRecord(gameID: string | number): Promise<{ rows: RecordRo
 export function createSceneEntry(
 	gameID: string | number,
 	rowNumber: number,
-	body: string
+	body: string,
 ): Promise<{ entry: SceneEntry }> {
 	return apiFetch(`/tables/${gameID}/rows/${rowNumber}/summary`, {
 		method: 'POST',
-		body: JSON.stringify({ body })
+		body: JSON.stringify({ body }),
 	});
 }

@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	clearConnection,
-	connectionStatus,
-	publishConnection,
-	setConnectionDown,
-} from './connectionStatus.svelte';
+import { clearConnection, connectionStatus, publishConnection, setConnectionDown } from './connectionStatus.svelte';
 
 /*
  * The state the table page publishes and +layout.svelte draws the top strip

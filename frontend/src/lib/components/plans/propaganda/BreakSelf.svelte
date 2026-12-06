@@ -14,7 +14,14 @@
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
-	let { ctx, plan, scene, forfeit, forfeitBusy, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		forfeit,
+		forfeitBusy,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: PropagandaScene;
@@ -34,21 +41,26 @@
 	let breakMargID = $state<number | null>(null);
 	let breakAssetID = $state<number | null>(null);
 	let breakBusy = $state(false);
-	const breakWarn = $derived(destructionWarning(assets.find(a => a.id === breakAssetID)));
+	const breakWarn = $derived(destructionWarning(assets.find((a) => a.id === breakAssetID)));
 	async function submitBreakSelf(p: Plan) {
 		if (breakBusy || breakMargID == null || breakAssetID == null) return;
-		breakBusy = true; error = '';
+		breakBusy = true;
+		error = '';
 		try {
 			await spBreakSelf(p.id, breakAssetID, breakMargID);
-			breakMargID = null; breakAssetID = null;
+			breakMargID = null;
+			breakAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break asset.';
-		} finally { breakBusy = false; }
+		} finally {
+			breakBusy = false;
+		}
 	}
 </script>
 
-{#snippet nothingToBreak()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} nothing left to break.{/snippet}
+{#snippet nothingToBreak()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} nothing
+	left to break.{/snippet}
 
 <div class="plan-form">
 	<p class="choices-header">Break an asset</p>
@@ -77,15 +89,17 @@
 	{#if scene.preparerBreakable.length === 0}
 		<p class="choices-note muted">Nothing left to break — this pick has no valid target.</p>
 		{#if amChoiceActor}
-			<button class="action-btn primary"
-				onclick={() => forfeit('break_self')} disabled={forfeitBusy}>
+			<button class="action-btn primary" onclick={() => forfeit('break_self')} disabled={forfeitBusy}>
 				{forfeitBusy ? '…' : 'Skip — no valid targets'}
 			</button>
 			<EndsNote show={scene.stepsOwed === scene.breakSelfPicked - scene.breakSelfDone} text={LAST_STEP_TEXT} />
 		{/if}
 	{:else if amChoiceActor}
-		<button class="action-btn primary" onclick={() => submitBreakSelf(plan)}
-			disabled={breakBusy || breakMargID == null}>
+		<button
+			class="action-btn primary"
+			onclick={() => submitBreakSelf(plan)}
+			disabled={breakBusy || breakMargID == null}
+		>
 			{breakBusy ? '…' : 'Break asset'}
 		</button>
 		<EndsNote show={scene.stepsOwed === 1} text={LAST_STEP_TEXT} />

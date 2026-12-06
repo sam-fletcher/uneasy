@@ -25,15 +25,28 @@ export interface PrepCtxOptions {
 
 export function prepCtx(o: PrepCtxOptions): PlanContext {
 	const isFocusPlayer = o.viewer === o.focus;
-	return copyContext({
-		gameID: 1, currentRow: o.currentRow ?? 5, endingMode: null,
-		plans: (o.plans ?? []) as never, assets: (o.assets ?? []) as never,
-		players: o.players as never, rankings: (o.rankings ?? []) as never,
-		currentPlayerID: o.viewer, focusPlayerID: o.focus, isFocusPlayer,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: !isFocusPlayer,
-		prepDraft: isFocusPlayer ? null : (o.prepDraft ?? null),
-		emitPrepDraft: o.emitPrepDraft ?? (() => {}),
-	} as PlanContext, screenCopyOf({ resolving: false, heading: null, isFocusPlayer, focusPlayerID: o.focus }));
+	return copyContext(
+		{
+			gameID: 1,
+			currentRow: o.currentRow ?? 5,
+			endingMode: null,
+			plans: (o.plans ?? []) as never,
+			assets: (o.assets ?? []) as never,
+			players: o.players as never,
+			rankings: (o.rankings ?? []) as never,
+			currentPlayerID: o.viewer,
+			focusPlayerID: o.focus,
+			isFocusPlayer,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: !isFocusPlayer,
+			prepDraft: isFocusPlayer ? null : (o.prepDraft ?? null),
+			emitPrepDraft: o.emitPrepDraft ?? (() => {}),
+		} as PlanContext,
+		screenCopyOf({ resolving: false, heading: null, isFocusPlayer, focusPlayerID: o.focus }),
+	);
 }

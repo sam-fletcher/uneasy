@@ -16,7 +16,12 @@
 	import type { PlanContext } from '../types';
 	import { optionParts, type DemandScene } from './shared';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DemandScene;
@@ -33,14 +38,17 @@
 
 	async function submitDraftPick() {
 		if (pickedOption == null || draftBusy) return;
-		draftBusy = true; error = '';
+		draftBusy = true;
+		error = '';
 		try {
 			await draftChoice(plan.id, pickedOption);
 			pickedOption = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not record draft pick.';
-		} finally { draftBusy = false; }
+		} finally {
+			draftBusy = false;
+		}
 	}
 </script>
 
@@ -65,7 +73,11 @@
 					{#if v.takenBy != null}
 						<!-- Taken: someone else's pick, greyed (theirs) and not tappable. "you" is the
 						     screen's own player, so a watcher's copy reads as the picker's screen does. -->
-						{#snippet takenBy()}Taken by {#if v.takenBy === currentPlayerID}you{:else}<PlayerName {players} id={v.takenBy} label />{/if}{/snippet}
+						{#snippet takenBy()}Taken by {#if v.takenBy === currentPlayerID}you{:else}<PlayerName
+									{players}
+									id={v.takenBy}
+									label
+								/>{/if}{/snippet}
 						<OptionCard
 							title={parts.title}
 							description={line ? effect : undefined}
@@ -80,22 +92,25 @@
 							description={line ? effect : undefined}
 							selected={pickedOption === opt}
 							aria-disabled={v.disabled}
-							onclick={() => { pickedOption = pickAfterTap(pickedOption, v); }}
+							onclick={() => {
+								pickedOption = pickAfterTap(pickedOption, v);
+							}}
 						/>
 					{/if}
 				{/each}
 			</div>
-			<button class="action-btn primary" onclick={submitDraftPick}
-				disabled={draftBusy || pickedOption == null}>
+			<button class="action-btn primary" onclick={submitDraftPick} disabled={draftBusy || pickedOption == null}>
 				{draftBusy ? '…' : 'Pick option'}
 			</button>
-			<EndsNote show={scene.draftChoices.length === 3}
-				text="This is the last pick: the draft ends and Make Demands resolves when you submit." />
+			<EndsNote
+				show={scene.draftChoices.length === 3}
+				text="This is the last pick: the draft ends and Make Demands resolves when you submit."
+			/>
 		{/if}
 	{:else}
 		<p class="choices-note">
-			Draft complete. The cross-cutting effects (leverage,
-			retarget, perform-steps, keep-assets) now apply to the target plan.
+			Draft complete. The cross-cutting effects (leverage, retarget, perform-steps, keep-assets) now apply to the target
+			plan.
 		</p>
 		<ul class="resolved-so-far-list">
 			{#each DEMAND_OPTIONS as opt (opt)}

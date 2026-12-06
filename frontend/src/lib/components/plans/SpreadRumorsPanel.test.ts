@@ -20,25 +20,45 @@ function renderAsPreparer(currentPlayerID = 1, choices = ['take_asset', 'break_t
 			counter_rumor_text: 'The Duke hides a bastard.',
 			pending_take_consent: {
 				choices,
-				result: 'mar', asset_ids: [3], victim_id: 1, requested_by: 2,
+				result: 'mar',
+				asset_ids: [3],
+				victim_id: 1,
+				requested_by: 2,
 			},
 		},
 	};
 	const plan = {
-		id: 9, plan_type: 'spread_rumors', status: 'resolving', preparer_id: 1,
-		target_asset_id: 20, preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+		id: 9,
+		plan_type: 'spread_rumors',
+		status: 'resolving',
+		preparer_id: 1,
+		target_asset_id: 20,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify(resolution),
 	} as never;
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan],
-		assets: [
-			asset(1, 1, 'Preparer Main', true), asset(3, 1, 'Preparer Artifact'),
-			asset(20, 2, 'Target Artifact'),
-		],
-		players: [{ id: 1, display_name: 'ravi' }, { id: 2, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: 'mar', activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan],
+		assets: [asset(1, 1, 'Preparer Main', true), asset(3, 1, 'Preparer Artifact'), asset(20, 2, 'Target Artifact')],
+		players: [
+			{ id: 1, display_name: 'ravi' },
+			{ id: 2, display_name: 'sol' },
+		] as never,
+		rankings: [],
+		currentPlayerID,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: 'mar',
+		activeRoll: null,
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadRumorsPanel, { props: { ctx, plan, mode: 'resolve' } }).body;
 }
@@ -64,18 +84,37 @@ function renderZeroPick(committed: boolean): string {
 		...(committed ? { choice_submitted: true } : {}),
 	};
 	const plan = {
-		id: 9, plan_type: 'spread_rumors', status: 'resolving', preparer_id: 1,
-		target_asset_id: 20, preparation_notes: 'x', resolution_data: JSON.stringify(resolution),
+		id: 9,
+		plan_type: 'spread_rumors',
+		status: 'resolving',
+		preparer_id: 1,
+		target_asset_id: 20,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify(resolution),
 	} as never;
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan],
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan],
 		assets: [asset(1, 1, 'Preparer Main', true), asset(20, 2, 'Target Artifact')],
-		players: [{ id: 1, display_name: 'ravi' }, { id: 2, display_name: 'sol' }] as never,
-		rankings: [], currentPlayerID: 2, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: 'mar',
+		players: [
+			{ id: 1, display_name: 'ravi' },
+			{ id: 2, display_name: 'sol' },
+		] as never,
+		rankings: [],
+		currentPlayerID: 2,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: 'mar',
 		activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadRumorsPanel, { props: { ctx, plan, mode: 'resolve' } }).body;
 }
@@ -96,53 +135,84 @@ describe('SpreadRumorsPanel mar after a zero-pick commit', () => {
 // any other asset as hard as the preparer's own esteem RANK. The two run opposite ways,
 // which is what the number alone could not tell a player.
 describe('SpreadRumorsPanel difficulty, before the dice', () => {
-
 	function renderPreRoll(opts: {
-		seat: number; targetIsMainCharacter: boolean; outcome?: 'make' | 'mar' | null;
+		seat: number;
+		targetIsMainCharacter: boolean;
+		outcome?: 'make' | 'mar' | null;
 		/** This plan's choices are committed and another plan's roll is the one open on the table. */
 		committedWithOtherRoll?: boolean;
 	}): string {
 		const plan = {
-			id: 9, plan_type: 'spread_rumors', status: 'resolving', preparer_id: 1,
-			target_asset_id: 20, preparation_notes: 'a rumor',
+			id: 9,
+			plan_type: 'spread_rumors',
+			status: 'resolving',
+			preparer_id: 1,
+			target_asset_id: 20,
+			preparation_notes: 'a rumor',
 			resolution_data: JSON.stringify({
 				spread_rumors: { pre_roll_done: false },
 				...(opts.committedWithOtherRoll ? { choice_submitted: true } : {}),
 			}),
 		} as never;
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan],
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan],
 			assets: [asset(1, 1, 'Preparer Main', true), asset(20, 2, 'Target', opts.targetIsMainCharacter)],
-			players: [{ id: 1, display_name: 'ravi' }, { id: 2, display_name: 'sol' }, { id: 3, display_name: 'mei' }] as never,
+			players: [
+				{ id: 1, display_name: 'ravi' },
+				{ id: 2, display_name: 'sol' },
+				{ id: 3, display_name: 'mei' },
+			] as never,
 			rankings: [
 				{ id: 1, game_id: 1, category: 'esteem', player_id: 1, rank: 3 },
 				{ id: 2, game_id: 1, category: 'esteem', player_id: 2, rank: 2 },
 			] as never,
-			currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: opts.outcome ?? null,
+			currentPlayerID: opts.seat,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: opts.outcome ?? null,
 			activeRoll: (opts.committedWithOtherRoll ? { id: 8, plan_id: 77, outcome: null, difficulty: 2 } : null) as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
 		return render(SpreadRumorsPanel, { props: { ctx, plan, mode: 'resolve' } }).body;
 	}
 
-	it('does not come back when another plan\'s roll opens after this plan\'s dice have landed', () => {
+	it("does not come back when another plan's roll opens after this plan's dice have landed", () => {
 		expect(pieceIn(renderPreRoll({ seat: 3, targetIsMainCharacter: true, committedWithOtherRoll: true }))).toBeNull();
 	});
 
-	it('about a main character: the OWNER\'s esteem from the hard end, for the preparer and for everyone else', () => {
+	it("about a main character: the OWNER's esteem from the hard end, for the preparer and for everyone else", () => {
 		for (const seat of [1, 2, 3]) {
 			expect(pieceIn(renderPreRoll({ seat, targetIsMainCharacter: true }))).toMatchObject({
-				value: 4, base: 4, from: 'hard', track: 'esteem', rank: 2, rankPlayer: 2, pushes: [],
+				value: 4,
+				base: 4,
+				from: 'hard',
+				track: 'esteem',
+				rank: 2,
+				rankPlayer: 2,
+				pushes: [],
 			});
 		}
 	});
 
-	it('about any other asset: the PREPARER\'s own esteem rank from the easy end, though sol owns it', () => {
+	it("about any other asset: the PREPARER's own esteem rank from the easy end, though sol owns it", () => {
 		for (const seat of [1, 3]) {
 			expect(pieceIn(renderPreRoll({ seat, targetIsMainCharacter: false }))).toMatchObject({
-				value: 3, base: 3, from: 'easy', track: 'esteem', rank: 3, rankPlayer: 1, pushes: [],
+				value: 3,
+				base: 3,
+				from: 'easy',
+				track: 'esteem',
+				rank: 3,
+				rankPlayer: 1,
+				pushes: [],
 			});
 		}
 	});
@@ -156,13 +226,19 @@ describe('SpreadRumorsPanel difficulty, before the dice', () => {
 // screen) used to be built into strings, so they came out plain. They are slots now, drawn by
 // <SlotText>: a player in their colour, an asset italic.
 describe('SpreadRumorsPanel names in its option wording', () => {
-	const words = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	const words = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
 	const playerSpan = (name: string) =>
-		new RegExp(`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</span>`);
+		new RegExp(
+			`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</span>`,
+		);
 	const assetSpan = (name: string) =>
 		new RegExp(`<em class="asset-name"[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</em>`);
 
-	it('the picker draws the preparer in their colour and the main character italic, as the counter-rumor\'s author', () => {
+	it("the picker draws the preparer in their colour and the main character italic, as the counter-rumor's author", () => {
 		const html = renderZeroPick(false);
 		expect(html).toMatch(playerSpan('ravi'));
 		expect(html).toMatch(assetSpan('Preparer Main'));
@@ -180,7 +256,7 @@ describe('SpreadRumorsPanel names in its option wording', () => {
 		expect(words(html)).toContain('Asking ravi to give up Preparer Artifact.');
 	});
 
-	it('the victim\'s consent line names the asker in their colour, inside its note', () => {
+	it("the victim's consent line names the asker in their colour, inside its note", () => {
 		const html = renderAsPreparer(1, ['take_asset']);
 		expect(words(html)).toContain('If you disagree, sol picks again.');
 		expect(html).toMatch(playerSpan('sol'));

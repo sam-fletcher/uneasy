@@ -64,31 +64,28 @@
 		onSceneJump?: (rowNumber: number) => void;
 	}
 
-	const {
-		rows, currentRow, phase, shakeUpCategory, playerNames, players,
-		onPlanJump, onSceneJump,
-	}: Props = $props();
+	const { rows, currentRow, phase, shakeUpCategory, playerNames, players, onPlanJump, onSceneJump }: Props = $props();
 
 	const TOTAL_ROWS = 13;
 	const ENGRAILED_AFTER = new Set([4, 8, 12]);
 
 	// Before the Main Event there is nothing to read here yet, so the list says
 	// when play starts instead of looking broken.
-	const beforePlay = $derived(
-		phase === 'lobby' || phase === 'prologue'
-	);
+	const beforePlay = $derived(phase === 'lobby' || phase === 'prologue');
 
 	// ── The Shake-Up row ──────────────────────────────────────────────────────
 	const SHAKEUP_CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
 	const SHAKEUP_INITIALS: Record<(typeof SHAKEUP_CATEGORIES)[number], string> = {
-		esteem: 'E', knowledge: 'K', power: 'P',
+		esteem: 'E',
+		knowledge: 'K',
+		power: 'P',
 	};
 	// Same 'past' | 'current' | 'future' vocabulary as rowState(), so the same
 	// styling applies, and the scroll-into-view effect below (which looks for
 	// [data-state="current"]) lands here once the Shake-Up starts: every real row
 	// is 'past' by then.
 	const shakeUpRowState = $derived<'past' | 'current' | 'future'>(
-		phase === 'ended' ? 'past' : phase === 'shake_up' ? 'current' : 'future'
+		phase === 'ended' ? 'past' : phase === 'shake_up' ? 'current' : 'future',
 	);
 	// The pips only mean something once the Shake-Up is under way: before it
 	// there is nothing to fill in.
@@ -121,12 +118,11 @@
 
 	// Index incoming rows by row_number so we can render a complete 1–13
 	// list even before the backend has populated every row.
-	const rowMap = $derived(new Map(rows.map(r => [r.row_number, r])));
+	const rowMap = $derived(new Map(rows.map((r) => [r.row_number, r])));
 	const rowAt = (n: number): RecordRow | undefined => rowMap.get(n);
 	const rowState = (n: number): 'past' | 'current' | 'future' =>
 		n < currentRow ? 'past' : n === currentRow ? 'current' : 'future';
-	const hasLines = (row: RecordRow | undefined) =>
-		!!row && (row.plans.length > 0 || row.entries.length > 0);
+	const hasLines = (row: RecordRow | undefined) => !!row && (row.plans.length > 0 || row.entries.length > 0);
 
 	// ── Scroll the current row into view ──────────────────────────────────────
 	// Without this the list opens at row 1 and the focus player has to scroll
@@ -150,8 +146,12 @@
 	<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
 		<defs>
 			<pattern id="record-engrailed" width="10" height="6" patternUnits="userSpaceOnUse">
-				<path d="M0 0.5A5 5 0 0 0 10 0.5" fill="none" stroke-width="1"
-					style="stroke: var(--color-border-warm-antique)" />
+				<path
+					d="M0 0.5A5 5 0 0 0 10 0.5"
+					fill="none"
+					stroke-width="1"
+					style="stroke: var(--color-border-warm-antique)"
+				/>
 			</pattern>
 		</defs>
 	</svg>
@@ -167,11 +167,7 @@
 		{#each Array(TOTAL_ROWS) as _, i (i)}
 			{@const n = i + 1}
 			{@const row = rowAt(n)}
-			<li
-				class="record-row"
-				data-state={rowState(n)}
-				class:highlighted={$highlightedRow === n}
-			>
+			<li class="record-row" data-state={rowState(n)} class:highlighted={$highlightedRow === n}>
 				<span class="row-num" class:with-lines={hasLines(row)}>
 					<span class="sr-only">Row&nbsp;</span>{n}
 				</span>
@@ -191,7 +187,9 @@
 										class="status-word"
 										class:success={word.tone === 'success'}
 										class:danger={word.tone === 'danger'}
-									>{word.text}</span>
+									>
+										{word.text}
+									</span>
 								{/if}
 								<RowMark kind="arrow" />
 							</button>
@@ -218,9 +216,13 @@
 			{#if ENGRAILED_AFTER.has(n)}
 				<li class="engrailed">
 					<span class="sr-only">Ranking update</span>
-					<svg class="engrailed-line" height="6" aria-hidden="true"><rect width="100%" height="6" fill="url(#record-engrailed)" /></svg>
+					<svg class="engrailed-line" height="6" aria-hidden="true">
+						<rect width="100%" height="6" fill="url(#record-engrailed)" />
+					</svg>
 					<span class="engrailed-rank"><LogMark family="ranking" /></span>
-					<svg class="engrailed-line" height="6" aria-hidden="true"><rect width="100%" height="6" fill="url(#record-engrailed)" /></svg>
+					<svg class="engrailed-line" height="6" aria-hidden="true">
+						<rect width="100%" height="6" fill="url(#record-engrailed)" />
+					</svg>
 				</li>
 			{/if}
 		{/each}
@@ -231,7 +233,9 @@
 			{#if showPips}
 				<span class="shakeup-pips" role="group" aria-label="Esteem, Knowledge, Power">
 					{#each SHAKEUP_CATEGORIES as cat (cat)}
-						<span class="pip" data-state={shakeUpPipState(cat)} role="img" aria-label="{cat}: {shakeUpPipState(cat)}">{SHAKEUP_INITIALS[cat]}</span>
+						<span class="pip" data-state={shakeUpPipState(cat)} role="img" aria-label="{cat}: {shakeUpPipState(cat)}">
+							{SHAKEUP_INITIALS[cat]}
+						</span>
 					{/each}
 				</span>
 			{/if}
@@ -265,7 +269,9 @@
 		flex: 1;
 	}
 
-	.starts-note { padding: var(--space-3) 0 var(--space-2); }
+	.starts-note {
+		padding: var(--space-3) 0 var(--space-2);
+	}
 
 	/* ── A row ─────────────────────────────────────────────────────────────── */
 
@@ -277,10 +283,14 @@
 		border-bottom: 1px solid var(--color-border-quiet);
 	}
 	.record-row[data-state='current'],
-	.shakeup-row[data-state='current'] { box-shadow: inset 2px 0 0 var(--color-accent); }
+	.shakeup-row[data-state='current'] {
+		box-shadow: inset 2px 0 0 var(--color-accent);
+	}
 	/* The plan picker is pointing at this row. It wins over "current", so the two
 	   never show as one gold and one blue bar. */
-	.record-row.highlighted { box-shadow: inset 2px 0 0 var(--color-highlight); }
+	.record-row.highlighted {
+		box-shadow: inset 2px 0 0 var(--color-highlight);
+	}
 
 	/* The row's number: faint, except the current row's, which is deep gold (the
 	   game's colour). It lines up with the first line, and an empty row is only as
@@ -296,9 +306,15 @@
 		font-size: var(--text-small);
 		color: var(--color-text-faint);
 	}
-	.row-num.with-lines { height: var(--size-tap); }
-	.record-row[data-state='current'] .row-num { color: var(--color-accent); }
-	.record-row.highlighted .row-num { color: var(--color-highlight); }
+	.row-num.with-lines {
+		height: var(--size-tap);
+	}
+	.record-row[data-state='current'] .row-num {
+		color: var(--color-accent);
+	}
+	.record-row.highlighted .row-num {
+		color: var(--color-highlight);
+	}
 
 	/* Whatever a row holds, plan lines first and then scenes. */
 	.lines {
@@ -346,7 +362,10 @@
 		height: 20px;
 		border-bottom: 1px solid var(--color-border-quiet);
 	}
-	.engrailed-line { flex: 1; min-width: 0; }
+	.engrailed-line {
+		flex: 1;
+		min-width: 0;
+	}
 
 	/* The podium: the app's one ranking symbol, in deep gold, the game's colour. */
 	.engrailed-rank {
@@ -368,12 +387,26 @@
 		min-height: var(--size-tap);
 		color: var(--color-text-faint);
 	}
-	.shakeup-mark { height: auto; }
-	.burst { display: flex; width: 16px; height: 16px; }
-	.shakeup-label { font-size: var(--text-small); }
-	.shakeup-row[data-state='current'] { color: var(--color-accent); }
+	.shakeup-mark {
+		height: auto;
+	}
+	.burst {
+		display: flex;
+		width: 16px;
+		height: 16px;
+	}
+	.shakeup-label {
+		font-size: var(--text-small);
+	}
+	.shakeup-row[data-state='current'] {
+		color: var(--color-accent);
+	}
 
-	.shakeup-pips { display: flex; gap: var(--space-1); margin-left: auto; }
+	.shakeup-pips {
+		display: flex;
+		gap: var(--space-1);
+		margin-left: auto;
+	}
 
 	/* A pip is a small piece with an initial in it: 20px square with a piece's
 	   corner, not a circle, because a filled circle is a status dot and nothing
@@ -399,7 +432,10 @@
 		border-color: var(--color-accent);
 		color: var(--color-bg);
 	}
-	.pip[data-state='current'] { border-color: var(--color-accent); color: var(--color-accent); }
+	.pip[data-state='current'] {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+	}
 
 	/* Words for a screen reader only: off-screen for the eye. */
 	.sr-only {

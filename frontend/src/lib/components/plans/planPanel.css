@@ -51,8 +51,14 @@
 	letter-spacing: 0.06em;
 	color: var(--color-text-secondary);
 }
-.plan-title { font-size: var(--text-body); color: var(--color-text); }
-.plan-preparer { font-size: var(--text-small); color: var(--color-text-secondary); }
+.plan-title {
+	font-size: var(--text-body);
+	color: var(--color-text);
+}
+.plan-preparer {
+	font-size: var(--text-small);
+	color: var(--color-text-secondary);
+}
 
 .plan-notes {
 	font-size: var(--text-small);
@@ -61,7 +67,10 @@
 }
 /* A list of submitted or invoked choices (Chronicle Histories' mar and invoked artifacts):
    the indent a list needs, and no margin, as the plan's other lists have. */
-.plan-notes.chp-list { margin: 0; padding-left: var(--space-4); }
+.plan-notes.chp-list {
+	margin: 0;
+	padding-left: var(--space-4);
+}
 
 /* ── Messages ─────────────────────────────────────────────────────────────── */
 
@@ -78,14 +87,20 @@
 	color: var(--color-text-secondary);
 	font-size: var(--text-small);
 }
-.ft-prompt.muted { font-size: var(--text-small); }
+.ft-prompt.muted {
+	font-size: var(--text-small);
+}
 
 /* The footnote of the finale warning: its first line is the point. */
-.finale-warning-head { display: block; }
+.finale-warning-head {
+	display: block;
+}
 
 /* ── Groups inside a step ─────────────────────────────────────────────────── */
 
-.ft-section, .choices-section, .complete-section {
+.ft-section,
+.choices-section,
+.complete-section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
@@ -115,14 +130,17 @@
 
 /* The label over a field or a row of pickers. Secondary, since a label names
    the field and the game's colour is for the step's heading. */
-.ft-label, .form-label {
+.ft-label,
+.form-label {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
 	font-size: var(--text-small);
 	color: var(--color-text-secondary);
 }
-.form-label-text { color: var(--color-text-secondary); }
+.form-label-text {
+	color: var(--color-text-secondary);
+}
 
 /* A SUB-HEADING names one part of the step ("The decree", "Join the council"): a
    small deep-gold label, 12px, uppercase and letter-spaced. The sentences under
@@ -150,8 +168,12 @@
 	gap: var(--space-1);
 }
 
-.outcome-make { color: var(--color-success); } /* copy-keeps: status */
-.outcome-mar  { color: var(--color-danger); } /* copy-keeps: status */
+.outcome-make {
+	color: var(--color-success);
+} /* copy-keeps: status */
+.outcome-mar {
+	color: var(--color-danger);
+} /* copy-keeps: status */
 
 .choices-note {
 	font-size: var(--text-small);
@@ -194,7 +216,8 @@
 
 /* The prep form inside an open plan row, and any form a panel groups (Make Demands' retarget
    and leverage forms, .demand-form): a column of fields with the step gap, no frame. */
-.plan-form, .demand-form {
+.plan-form,
+.demand-form {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
@@ -231,7 +254,9 @@
 
 /* Committed-state summary (Tier-1): the choices already made, shown plainly to
    every viewer. Shared by Seek Answers, Chronicle Histories and Spread Rumors. */
-.resolved-so-far { margin: 0; }
+.resolved-so-far {
+	margin: 0;
+}
 .resolved-so-far-label {
 	margin: 0;
 	font-size: var(--text-small);
@@ -243,7 +268,9 @@
 	list-style: disc;
 	font-size: var(--text-small);
 }
-.resolved-so-far-list li { margin: var(--space-1) 0; }
+.resolved-so-far-list li {
+	margin: var(--space-1) 0;
+}
 /* The chronicler's / actor's own words, quoted inside a resolved line. */
 .resolved-so-far-list .resolved-note {
 	color: var(--color-text-secondary);
@@ -258,7 +285,9 @@
 }
 /* Left-aligned variant — for sub-form buttons that should sit at the
    start of the row rather than centered. */
-.form-actions.start { justify-content: flex-start; }
+.form-actions.start {
+	justify-content: flex-start;
+}
 
 /* Generic in-form row of inline children (chips, buttons, small inputs)
    with consistent spacing. */
@@ -287,7 +316,10 @@
 	font-size: var(--text-body);
 	padding: var(--space-2) var(--space-3);
 }
-.form-num { width: 5rem; min-height: var(--size-tap); }
+.form-num {
+	width: 5rem;
+	min-height: var(--size-tap);
+}
 .form-textarea {
 	resize: none;
 	width: 100%;
@@ -298,7 +330,8 @@
 	outline: 2px solid var(--color-you);
 	outline-offset: 2px;
 }
-.form-textarea:disabled, .form-num:disabled {
+.form-textarea:disabled,
+.form-num:disabled {
 	color: var(--color-text-faint);
 	border-color: var(--color-border);
 }
@@ -375,8 +408,13 @@
 }
 /* DELAY ends where the delay words end: a slot as wide as the row's caret keeps
    it off the right edge. */
-.column-word.end { text-align: right; }
-.caret-slot { flex: none; width: 20px; }
+.column-word.end {
+	text-align: right;
+}
+.caret-slot {
+	flex: none;
+	width: 20px;
+}
 
 /* "Resolves on row N", under the description of an open row. */
 .resolves-on {
@@ -384,4 +422,3 @@
 	font-size: var(--text-small);
 	color: var(--color-text-secondary);
 }
-

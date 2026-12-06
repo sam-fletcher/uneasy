@@ -58,13 +58,23 @@
 	import '#lib/components/shared/marginaliaTile.css';
 	import '../plans/planPanel.css';
 	import { onMount, onDestroy, untrack } from 'svelte';
-	import {
-		getShakeUp, shakeUpSpend, shakeUpPick, shakeUpWithdraw, shakeUpCommit,
-	} from '#lib/api/index.js';
+	import { getShakeUp, shakeUpSpend, shakeUpPick, shakeUpWithdraw, shakeUpCommit } from '#lib/api/index.js';
 	import type {
-		Game, Player, Asset, AssetType, Ranking, DiceRoll, DiceRollDie, RollParticipant,
-		ShakeUpOptionInfo, ShakeUpSpend, ShakeUpRoundView, ShakeUpPickView, ShakeUpTokensRow,
-		ClaimableTitle, ShakeUpSnapshot,
+		Game,
+		Player,
+		Asset,
+		AssetType,
+		Ranking,
+		DiceRoll,
+		DiceRollDie,
+		RollParticipant,
+		ShakeUpOptionInfo,
+		ShakeUpSpend,
+		ShakeUpRoundView,
+		ShakeUpPickView,
+		ShakeUpTokensRow,
+		ClaimableTitle,
+		ShakeUpSnapshot,
 	} from '#lib/api/index.js';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import CrownGlyph from '../CrownGlyph.svelte';
@@ -89,8 +99,16 @@
 	import TokenPips, { type PipRow } from '#lib/components/shared/TokenPips.svelte';
 	import ReactControls from './shakeup/ReactControls.svelte';
 	import {
-		announcePips, lineSentence, ownPips, pastLine, payLine, roundLine, sealedPips, settledPips,
-		spentIn, splitMove,
+		announcePips,
+		lineSentence,
+		ownPips,
+		pastLine,
+		payLine,
+		roundLine,
+		sealedPips,
+		settledPips,
+		spentIn,
+		splitMove,
 	} from '#lib/shakeUpReact.js';
 
 	interface Props {
@@ -110,9 +128,17 @@
 		snapshot?: ShakeUpSnapshot;
 	}
 	let {
-		gameID, game, players, assets, rankings, currentPlayerID,
-		activeRoll = $bindable(), activeRollDice = $bindable(), activeRollParticipants = $bindable(),
-		waitingOn = $bindable(), snapshot,
+		gameID,
+		game,
+		players,
+		assets,
+		rankings,
+		currentPlayerID,
+		activeRoll = $bindable(),
+		activeRollDice = $bindable(),
+		activeRollParticipants = $bindable(),
+		waitingOn = $bindable(),
+		snapshot,
 	}: Props = $props();
 
 	let tokens = $state<ShakeUpTokensRow[]>([]);
@@ -152,7 +178,9 @@
 		currentActor = data.current_actor ?? null;
 		currentRollerID = data.current_roller_id ?? null;
 	}
-	untrack(() => { if (snapshot) apply(snapshot); });
+	untrack(() => {
+		if (snapshot) apply(snapshot);
+	});
 
 	// Only the newest refresh may land (lib/latestOnly.ts): a pick's own refresh and a WebSocket
 	// event's can be in flight together, and an older GET answering last would put the previous
@@ -165,46 +193,70 @@
 			// last message up rather than blanking it mid-flight.
 			loadError = '';
 		},
-		(e) => { loadError = e instanceof Error ? e.message : 'Could not load shake-up state.'; }
+		(e) => {
+			loadError = e instanceof Error ? e.message : 'Could not load shake-up state.';
+		},
 	);
 
 	onMount(refresh);
 
-	function onShakeUpEvent() { void refresh(); /* catches its own errors */ }
+	function onShakeUpEvent() {
+		void refresh(); /* catches its own errors */
+	}
 	onMount(() => {
 		for (const t of [
-			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',
-			'shake_up.picked', 'shake_up.pick_withdrawn', 'shake_up.round_resolved',
-			'shake_up.spend_committed', 'shake_up.spend_abandoned', 'shake_up.ended',
-		]) window.addEventListener(`uneasy:${t}`, onShakeUpEvent);
+			'shake_up.step_changed',
+			'shake_up.rolled',
+			'shake_up.spend_opened',
+			'shake_up.picked',
+			'shake_up.pick_withdrawn',
+			'shake_up.round_resolved',
+			'shake_up.spend_committed',
+			'shake_up.spend_abandoned',
+			'shake_up.ended',
+		])
+			window.addEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 	onDestroy(() => {
 		for (const t of [
-			'shake_up.step_changed', 'shake_up.rolled', 'shake_up.spend_opened',
-			'shake_up.picked', 'shake_up.pick_withdrawn', 'shake_up.round_resolved',
-			'shake_up.spend_committed', 'shake_up.spend_abandoned', 'shake_up.ended',
-		]) window.removeEventListener(`uneasy:${t}`, onShakeUpEvent);
+			'shake_up.step_changed',
+			'shake_up.rolled',
+			'shake_up.spend_opened',
+			'shake_up.picked',
+			'shake_up.pick_withdrawn',
+			'shake_up.round_resolved',
+			'shake_up.spend_committed',
+			'shake_up.spend_abandoned',
+			'shake_up.ended',
+		])
+			window.removeEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 
 	// ── Waiting-on derivation ────────────────────────────────────────────────
 	// Both steps are strictly sequential turn order, so the pure function
 	// (lib/waitingOn.ts) always names exactly one party (or, mid-reaction-
 	// window, the set of pending reactors) — see its vitest coverage.
-	const computedWaitingOn = $derived(shakeUpWaitingOn({
-		step: game.shake_up_step,
-		currentRollerID,
-		openSpend: openSpend ? {
-			spend: { player_id: openSpend.spend.player_id },
-			pendingReactorIDs: openSpend.pending_reactor_ids,
-			commitReady: openSpend.commit_ready,
-		} : null,
-		currentActor,
-	}));
-	$effect(() => { waitingOn = computedWaitingOn; });
+	const computedWaitingOn = $derived(
+		shakeUpWaitingOn({
+			step: game.shake_up_step,
+			currentRollerID,
+			openSpend: openSpend
+				? {
+						spend: { player_id: openSpend.spend.player_id },
+						pendingReactorIDs: openSpend.pending_reactor_ids,
+						commitReady: openSpend.commit_ready,
+					}
+				: null,
+			currentActor,
+		}),
+	);
+	$effect(() => {
+		waitingOn = computedWaitingOn;
+	});
 	// The clock in the token rows marks whoever the game is waiting on, from the
 	// same derivation as the player row's clocks, so the two can't disagree.
 	const waitingPlayerIDs = $derived(
-		new Set(computedWaitingOn.waitees.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])))
+		new Set(computedWaitingOn.waitees.flatMap((w) => (w.kind === 'player' ? [w.playerID] : []))),
 	);
 
 	// Whose screen this is. The game waits on one step at a time (computedWaitingOn, below):
@@ -216,8 +268,11 @@
 	// A reactor who has picked is no longer one the game waits on, but keeps their own live screen
 	// until the round resolves (R21-155): their pick is sealed and still theirs to take back.
 	const ownPicked = $derived(
-		openSpend != null && openSpend.round_open && currentPlayerID != null
-		&& openSpend.spend.player_id !== currentPlayerID && openSpend.picked_ids.includes(currentPlayerID)
+		openSpend != null &&
+			openSpend.round_open &&
+			currentPlayerID != null &&
+			openSpend.spend.player_id !== currentPlayerID &&
+			openSpend.picked_ids.includes(currentPlayerID),
 	);
 	const copyOf = $derived(!ownPicked && heading?.watching ? heading.copyOf : null);
 	const copy = $derived(copyOf != null);
@@ -225,17 +280,19 @@
 
 	// The screen player's tokens: a copy shows THEIR count and what they could do with it. A
 	// viewer's own tokens appear only in their own reaction under the copy.
-	const screenTokens = $derived(tokens.find(t => t.id === screenPlayerID)?.shake_up_tokens ?? 0);
+	const screenTokens = $derived(tokens.find((t) => t.id === screenPlayerID)?.shake_up_tokens ?? 0);
 	// Whose turn it is to announce a spend (reverse-rank order, server-driven): the screen player's?
 	const isScreenTurn = $derived(currentActor != null && currentActor === screenPlayerID);
 
 	// ── Act tracker ──────────────────────────────────────────────────────────
 	const CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
 	const CATEGORY_LABELS: Record<(typeof CATEGORIES)[number], string> = {
-		esteem: 'Esteem', knowledge: 'Knowledge', power: 'Power',
+		esteem: 'Esteem',
+		knowledge: 'Knowledge',
+		power: 'Power',
 	};
 	const currentCategoryIndex = $derived(
-		CATEGORIES.indexOf((game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number])
+		CATEGORIES.indexOf((game.shake_up_category ?? 'esteem') as (typeof CATEGORIES)[number]),
 	);
 	// The one explainer, "About the Shake-Up", starts shut in every act, the first
 	// included: a shut disclosure costs one row, so the rules are offered above the
@@ -250,7 +307,8 @@
 		'Each option costs 1 token. Others may spend their own tokens to raise or lower the cost by 1 per token. Players take turns making a choice until everyone is out.';
 	const buffetTabs: BuffetTab[] = [
 		{
-			key: 'esteem', label: 'Esteem',
+			key: 'esteem',
+			label: 'Esteem',
 			opts: [
 				{ key: 'take_peer', label: 'Take a peer asset' },
 				{ key: 'take_artifact', label: 'Take an artifact asset' },
@@ -259,7 +317,8 @@
 			],
 		},
 		{
-			key: 'knowledge', label: 'Knowledge',
+			key: 'knowledge',
+			label: 'Knowledge',
 			opts: [
 				{ key: 'take_resource', label: 'Take a resource asset' },
 				{ key: 'break_holding', label: 'Break a holding asset' },
@@ -268,7 +327,8 @@
 			],
 		},
 		{
-			key: 'power', label: 'Power',
+			key: 'power',
+			label: 'Power',
 			opts: [
 				{ key: 'take_holding', label: 'Take a holding asset' },
 				{ key: 'break_artifact', label: 'Break an artifact asset' },
@@ -285,14 +345,12 @@
 		const cat = game.shake_up_category;
 		if (!cat) return [];
 		return rankings
-			.filter(r => r.category === cat && r.player_id !== null)
+			.filter((r) => r.category === cat && r.player_id !== null)
 			.sort((a, b) => b.rank - a.rank)
-			.map(r => r.player_id as number);
+			.map((r) => r.player_id as number);
 	});
 	// The token pools list, in turn order, as the Players the shared roster draws.
-	const turnPlayers = $derived(
-		turnOrder.flatMap((id) => players.find((p) => p.id === id) ?? [])
-	);
+	const turnPlayers = $derived(turnOrder.flatMap((id) => players.find((p) => p.id === id) ?? []));
 	function actTokensOf(id: number): number {
 		return tokens.find((t) => t.id === id)?.act_tokens ?? 0;
 	}
@@ -309,30 +367,36 @@
 	// that receives it + optional freeform marginalia flavor.
 	let pickedTitleID = $state<string>('');
 	let titleFlavor = $state<string>('');
-	const pickedOptionInfo = $derived(options.find(o => o.Key === pickedOption));
+	const pickedOptionInfo = $derived(options.find((o) => o.Key === pickedOption));
 	const isClaimTitle = $derived(pickedOptionInfo?.Key === 'claim_title');
 
 	// Take/break asset-type filters, keyed off the option key (matches the
 	// backend's expectedTakeType/expectedBreakType in handler/shake_up.go).
 	const TAKE_ASSET_TYPE: Record<string, AssetType> = {
-		take_peer: 'peer', take_artifact: 'artifact', take_resource: 'resource', take_holding: 'holding',
+		take_peer: 'peer',
+		take_artifact: 'artifact',
+		take_resource: 'resource',
+		take_holding: 'holding',
 	};
 	const BREAK_ASSET_TYPE: Record<string, AssetType> = {
-		break_resource: 'resource', break_holding: 'holding', break_peer: 'peer', break_artifact: 'artifact',
+		break_resource: 'resource',
+		break_holding: 'holding',
+		break_peer: 'peer',
+		break_artifact: 'artifact',
 	};
 	const isTakeOption = $derived(pickedOption in TAKE_ASSET_TYPE);
 	const targetAssetType = $derived<AssetType | null>(
-		TAKE_ASSET_TYPE[pickedOption] ?? BREAK_ASSET_TYPE[pickedOption] ?? null
+		TAKE_ASSET_TYPE[pickedOption] ?? BREAK_ASSET_TYPE[pickedOption] ?? null,
 	);
 	// Take options exclude the spender's own assets (ruling 8 — a no-op);
 	// break options may target any owner's asset, including the spender's own.
 	const targetableAssets = $derived(
 		targetAssetType == null
 			? []
-			: assets.filter(a =>
-				a.asset_type === targetAssetType &&
-				!a.is_destroyed &&
-				(!isTakeOption || a.owner_id !== screenPlayerID))
+			: assets.filter(
+					(a) =>
+						a.asset_type === targetAssetType && !a.is_destroyed && (!isTakeOption || a.owner_id !== screenPlayerID),
+				),
 	);
 	function selectTargetAsset(id: number | null) {
 		pickedAssetID = id ?? '';
@@ -342,16 +406,13 @@
 	// My own peers with a free marginalia slot (positions 1–4; torn marginalia
 	// still occupy their slot) — the only valid recipients of a new title.
 	const titleablePeers = $derived(
-		assets.filter(a => a.owner_id === screenPlayerID && a.asset_type === 'peer'
-			&& !a.is_destroyed && a.marginalia.length < 4)
+		assets.filter(
+			(a) => a.owner_id === screenPlayerID && a.asset_type === 'peer' && !a.is_destroyed && a.marginalia.length < 4,
+		),
 	);
 	// Intact (un-torn) marginalia on the chosen asset — the breakable choices.
-	const pickedAsset = $derived(
-		pickedAssetID === '' ? null : assets.find(a => a.id === pickedAssetID) ?? null
-	);
-	const breakableMarginalia = $derived(
-		(pickedAsset?.marginalia ?? []).filter(m => !m.is_torn)
-	);
+	const pickedAsset = $derived(pickedAssetID === '' ? null : (assets.find((a) => a.id === pickedAssetID) ?? null));
+	const breakableMarginalia = $derived((pickedAsset?.marginalia ?? []).filter((m) => !m.is_torn));
 	// A blank asset names no marginalia because it has none: the break destroys
 	// it outright (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md, D3), and the announce
 	// omits target_marginalia_id. Since the last tear always destroys, a live
@@ -362,15 +423,16 @@
 	// bear it.
 	const announceReady = $derived(
 		!!pickedOption &&
-		(!pickedOptionInfo?.NeedsAsset || pickedAssetID !== '') &&
-		(!pickedOptionInfo?.NeedsMarginalia || pickedMarginaliaID !== '' || pickedIsBlank) &&
-		(!isClaimTitle || (pickedTitleID !== '' && pickedAssetID !== ''))
+			(!pickedOptionInfo?.NeedsAsset || pickedAssetID !== '') &&
+			(!pickedOptionInfo?.NeedsMarginalia || pickedMarginaliaID !== '' || pickedIsBlank) &&
+			(!isClaimTitle || (pickedTitleID !== '' && pickedAssetID !== '')),
 	);
 
 	async function announce() {
 		// A copy announces nothing, whatever it shows (the belt over copyGuard).
 		if (copy || !announceReady || busy) return;
-		busy = true; actionError = '';
+		busy = true;
+		actionError = '';
 		try {
 			const body: {
 				option_key: string;
@@ -414,7 +476,10 @@
 	let moveKey = '';
 	$effect(() => {
 		const key = `${openSpend?.spend.id}:${openSpend?.round}`;
-		if (key !== moveKey) { moveKey = key; move = 0; }
+		if (key !== moveKey) {
+			moveKey = key;
+			move = 0;
+		}
 	});
 	// The viewer's own pick in the open round, from the server (never anyone else's), and never on a
 	// copy: a copy is drawn as another player, with nothing picked.
@@ -430,7 +495,8 @@
 	// is set before the first await, so a double tap sends one pick.
 	async function pick() {
 		if (copy || !openSpend || busy || myPick) return;
-		busy = true; actionError = '';
+		busy = true;
+		actionError = '';
 		try {
 			await shakeUpPick(gameID, openSpend.spend.id, openSpend.round, move);
 			await refresh();
@@ -444,7 +510,8 @@
 	// Takes the pick back, reopening the controls with what you had set.
 	async function withdraw() {
 		if (copy || !openSpend || !myPick || busy) return;
-		busy = true; actionError = '';
+		busy = true;
+		actionError = '';
 		move = myPick.move;
 		try {
 			await shakeUpWithdraw(gameID, openSpend.spend.id, openSpend.round);
@@ -463,7 +530,8 @@
 	async function commit(intent?: 'pay' | 'abandon') {
 		// Only the spender commits; a copy of their screen never does (the belt over copyGuard).
 		if (copy || !openSpend || busy) return;
-		busy = true; actionError = '';
+		busy = true;
+		actionError = '';
 		try {
 			await shakeUpCommit(gameID, openSpend.spend.id, intent);
 		} catch (e) {
@@ -511,9 +579,11 @@
 			// may know of someone else's tokens, not a move nobody has picked.
 			const kinds = !reacting
 				? settledPips(pool, spent, id === spenderID ? Math.min(extra, pool) : 0)
-				: id === spenderID ? settledPips(pool, spent)
-				: id === screenPlayerID && !copy ? ownPips(pool, spent, parts)
-				: sealedPips(pool, spent);
+				: id === spenderID
+					? settledPips(pool, spent)
+					: id === screenPlayerID && !copy
+						? ownPips(pool, spent, parts)
+						: sealedPips(pool, spent);
 			return [{ player, kinds, waiting: waitingPlayerIDs.has(id) }];
 		});
 	});
@@ -531,34 +601,49 @@
 			if (!player) return [];
 			const pool = tokensOf(id);
 			const staged = id === chooser && !copy && isScreenTurn && pickedOption !== '';
-			return [{ player, kinds: announcePips(pool, Math.max(0, actTokensOf(id) - pool), staged), waiting: waitingPlayerIDs.has(id) }];
+			return [
+				{
+					player,
+					kinds: announcePips(pool, Math.max(0, actTokensOf(id) - pool), staged),
+					waiting: waitingPlayerIDs.has(id),
+				},
+			];
 		});
 	});
-	const reactLine = $derived(roundLine({
-		start: extra, cantAfford: openSpend?.cant_afford ?? 0, reach: screenTokens, parts, playerID: null,
-	}));
+	const reactLine = $derived(
+		roundLine({
+			start: extra,
+			cantAfford: openSpend?.cant_afford ?? 0,
+			reach: screenTokens,
+			parts,
+			playerID: null,
+		}),
+	);
 	const payModel = $derived(payLine({ extra, pool: screenTokens }));
-	const lineWords = $derived(lineSentence({
-		extra, spender: spenderName, spenderPool: tokensOf(openSpend?.spend.player_id ?? -1),
-		start: extra, parts: copy ? undefined : parts,
-	}));
+	const lineWords = $derived(
+		lineSentence({
+			extra,
+			spender: spenderName,
+			spenderPool: tokensOf(openSpend?.spend.player_id ?? -1),
+			start: extra,
+			parts: copy ? undefined : parts,
+		}),
+	);
 	// A finished round stays drawn only once a second round opens: "round" is said nowhere before.
 	const pastRounds = $derived(reacting ? (openSpend?.rounds ?? []) : []);
 
 	const spendOptionInfo = $derived.by(() => {
 		const spend = openSpend;
 		if (!spend) return undefined;
-		return options.find(o => o.Key === spend.spend.option_key);
+		return options.find((o) => o.Key === spend.spend.option_key);
 	});
 	// The option phrase without its trailing period, echoing the backend's
 	// shakeUpOptionPhrase (handler/system_posts.go) used for the chat log.
-	const spendPhrase = $derived(
-		(spendOptionInfo?.Description ?? openSpend?.spend.option_key ?? '').replace(/\.$/, '')
-	);
+	const spendPhrase = $derived((spendOptionInfo?.Description ?? openSpend?.spend.option_key ?? '').replace(/\.$/, ''));
 	const spendTargetAsset = $derived.by(() => {
 		const spend = openSpend;
 		if (!spend || spend.spend.target_asset_id == null) return undefined;
-		return assets.find(a => a.id === spend.spend.target_asset_id);
+		return assets.find((a) => a.id === spend.spend.target_asset_id);
 	});
 </script>
 
@@ -569,334 +654,355 @@
 	     below also carries the copy's inert guard, which the frame doesn't need: its disclosures and tabs
 	     only read. The chips above the page and the who-line stay the viewer's own, outside it. -->
 	<div data-watching={copy}>
-	<!-- The rules: the act track, then the one explainer under it, shut (owner, 2026-12-04).
+		<!-- The rules: the act track, then the one explainer under it, shut (owner, 2026-12-04).
 	     Its sub-heading What can happen? holds the one token line and the act tabs, so the
 	     whole group is one list of rows, 4px apart. -->
-	<div class="rules">
-	<!-- The acts as a track, not three boxes: the one in play is deep gold with a
+		<div class="rules">
+			<!-- The acts as a track, not three boxes: the one in play is deep gold with a
 	     gold line under it; a finished one is faint and carries a tick, so "done"
 	     doesn't rest on colour; the ones to come are plain. The step is the
 	     heading's to say, so the track names none. Nothing here is pressable, so
 	     nothing is outlined. -->
-	<ol class="act-tracker" role="list" aria-label="Shake-Up acts">
-		{#each CATEGORIES as cat (cat)}
-			{@const done = CATEGORIES.indexOf(cat) < currentCategoryIndex}
-			<li
-				class="act"
-				class:current={cat === game.shake_up_category}
-				class:done
-				aria-current={cat === game.shake_up_category ? 'step' : undefined}
-			>
-				<span class="act-name">{CATEGORY_LABELS[cat]}</span>
-				{#if done}
-					<svg class="act-tick" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done">
-						<path d="M5 12.5l4.5 4.5L19 7.5" />
-					</svg>
-				{/if}
-			</li>
-		{/each}
-	</ol>
+			<ol class="act-tracker" role="list" aria-label="Shake-Up acts">
+				{#each CATEGORIES as cat (cat)}
+					{@const done = CATEGORIES.indexOf(cat) < currentCategoryIndex}
+					<li
+						class="act"
+						class:current={cat === game.shake_up_category}
+						class:done
+						aria-current={cat === game.shake_up_category ? 'step' : undefined}
+					>
+						<span class="act-name">{CATEGORY_LABELS[cat]}</span>
+						{#if done}
+							<svg
+								class="act-tick"
+								viewBox="0 0 24 24"
+								width="13"
+								height="13"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								role="img"
+								aria-label="done"
+							>
+								<path d="M5 12.5l4.5 4.5L19 7.5" />
+							</svg>
+						{/if}
+					</li>
+				{/each}
+			</ol>
 
-	<HelpDisclosure title="About the Shake-Up" id="shake-up-intro">
-		<div class="explainer-body">
-			<p class="intro-text">
-				This is the finale. Over three acts — Esteem, then Knowledge, then
-				Power — each player rolls to earn tokens, then spends them in turn
-				to take, break, rise, and claim. Take stock of everything that's
-				happened over the last thirteen rows of the public record, and
-				embrace this last moment: once Power is settled, the game ends.
-			</p>
-			<div class="explainer-rule">
-				<h3 class="sub-heading">What can happen?</h3>
-				<p class="choices-note rule-always">{BUFFET_ALWAYS}</p>
-				<BuffetTabs tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
-			</div>
+			<HelpDisclosure title="About the Shake-Up" id="shake-up-intro">
+				<div class="explainer-body">
+					<p class="intro-text">
+						This is the finale. Over three acts — Esteem, then Knowledge, then Power — each player rolls to earn tokens,
+						then spends them in turn to take, break, rise, and claim. Take stock of everything that's happened over the
+						last thirteen rows of the public record, and embrace this last moment: once Power is settled, the game ends.
+					</p>
+					<div class="explainer-rule">
+						<h3 class="sub-heading">What can happen?</h3>
+						<p class="choices-note rule-always">{BUFFET_ALWAYS}</p>
+						<BuffetTabs tabs={buffetTabs} defaultTab={game.shake_up_category ?? 'esteem'} />
+					</div>
+				</div>
+			</HelpDisclosure>
 		</div>
-	</HelpDisclosure>
 
-	</div>
-
-	<!-- Load errors explain the state below being stale. The action slot is
+		<!-- Load errors explain the state below being stale. The action slot is
 	     further down, under the spend controls. -->
-	{#if loadError}<ErrorText message={loadError} />{/if}
+		{#if loadError}<ErrorText message={loadError} />{/if}
 
-	<!-- The roll still lists the table's tokens as counts. Choosing a spend and reacting to one draw
+		<!-- The roll still lists the table's tokens as counts. Choosing a spend and reacting to one draw
 	     them as TOKENS FOR <the act> pips, the same rows the open spend carries (round 21 and the
 	     owner's ruling of 2026-12-03: the 1-token cost must be plain when choosing). -->
-	{#if !openSpend && game.shake_up_step === 2}
-		<!-- Not before the first snapshot: with no tokens loaded every row would read "none". -->
-		{#if loaded}
+		{#if !openSpend && game.shake_up_step === 2}
+			<!-- Not before the first snapshot: with no tokens loaded every row would read "none". -->
+			{#if loaded}
+				<section class="tokens-panel">
+					<h3 class="sub-heading">Tokens for {actLabel}</h3>
+					<TokenPips rows={announceRows} {screenPlayerID} />
+				</section>
+			{/if}
+		{:else if !openSpend}
 			<section class="tokens-panel">
-				<h3 class="sub-heading">Tokens for {actLabel}</h3>
-				<TokenPips rows={announceRows} {screenPlayerID} />
+				<h3 class="sub-heading">Token pools</h3>
+				<!-- Turn order is reverse rank — lowest-ranked first. The clock is on whoever
+			     the game is waiting on (bright gold on you). -->
+				<TableRoster players={turnPlayers} currentPlayerID={screenPlayerID} {waitingPlayerIDs}>
+					{#snippet trailing(p)}
+						<span class="pool-count">{tokensOf(p.id)}<span class="sr-only"> tokens</span></span>
+					{/snippet}
+				</TableRoster>
 			</section>
 		{/if}
-	{:else if !openSpend}
-		<section class="tokens-panel">
-			<h3 class="sub-heading">Token pools</h3>
-			<!-- Turn order is reverse rank — lowest-ranked first. The clock is on whoever
-			     the game is waiting on (bright gold on you). -->
-			<TableRoster players={turnPlayers} currentPlayerID={screenPlayerID} {waitingPlayerIDs}>
-				{#snippet trailing(p)}
-					<span class="pool-count">{tokensOf(p.id)}<span class="sr-only"> tokens</span></span>
-				{/snippet}
-			</TableRoster>
-		</section>
-	{/if}
 	</div>
 
 	<!-- The open step: the player's own live screen, or a grey inert copy of the first waiting
 	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
 	     above has its own switch, without the guard. -->
 	<div data-watching={copy} use:copyGuard={copy}>
-	{#if game.shake_up_step === 1}
-		<section class="step rolling-section">
-			<p class="muted-text">Each distinct die face earns one token.</p>
-			{#if activeRoll}
-				<DiceRollPanel
-					bind:roll={activeRoll}
-					bind:dice={activeRollDice}
-					votes={[]}
-					bind:participants={activeRollParticipants}
-					bankedDice={[]}
-					{assets}
-					currentPlayerID={screenPlayerID}
-					{copy}
-					{players}
-				/>
-			{:else}
-				<p class="muted-text">Waiting for the next roll to start…</p>
-			{/if}
-		</section>
-
-	{:else if game.shake_up_step === 2}
-		{#if openSpend}
-			<section class="step spend-panel" data-screen={reacting ? 'react' : 'pay'}>
-				<!-- THE CHOICE: what the table is reacting to, under the heading that names it. -->
-				<div class="part choice">
-					<h3 class="sub-heading">The choice</h3>
-					<p class="spend-phrase">
-						<PlayerName {players} id={openSpend.spend.player_id} />
-						announced: {spendPhrase}.
-					</p>
-					{#if spendTargetAsset}
-						{#snippet ownedBy()}<OwnerLine {players} id={spendTargetAsset.owner_id} />{/snippet}
-						<AssetCardSelectable
-							asset={spendTargetAsset}
-							ownerColor={playerColor(players.find(pl => pl.id === spendTargetAsset.owner_id))}
-							viewerID={screenPlayerID}
-							ownerLabel={spendTargetAsset.owner_id === screenPlayerID ? 'Your own' : undefined}
-							ownerNote={spendTargetAsset.owner_id === screenPlayerID ? undefined : ownedBy}
-						/>
-					{/if}
-				</div>
-
-				<!-- TOKENS FOR <the act>: every player's tokens as pips, right above the line that spends them. -->
-				<div class="part tokens">
-					<h3 class="sub-heading">Tokens for {actLabel}</h3>
-					<TokenPips rows={pipRows} screenPlayerID={screenPlayerID} />
-				</div>
-
-				{#if reacting}
-					<!-- CHANGE THE COST: the reactor's screen (live, or the grey copy of the first waiting
-					     reactor's, nothing picked). A finished round is drawn only once a second round opens. -->
-					<div class="part cost">
-						<h3 class="sub-heading">Change the cost</h3>
-						<div class="lines">
-							{#each pastRounds as rd (rd.round)}
-								<div class="round">
-									<p class="round-label">Round {rd.round}</p>
-									<CostLine
-										model={pastLine(rd, openSpend?.cant_afford ?? 0)} label={`Round ${rd.round}: the cost went from ${rd.start_extra} to ${rd.end_extra} extra.`}
-										{colourOf} {spenderColour} ownColour={colourOf(null)} grey={copy}
-									/>
-								</div>
-							{/each}
-							{#if pastRounds.length > 0}<p class="round-label">Round {openSpend.round}</p>{/if}
-							<CostLine
-								model={reactLine} label={lineWords}
-								{colourOf} {spenderColour} ownColour={colourOf(null)} grey={copy}
-							/>
-						</div>
-						<ReactControls
-							move={shownMove}
-							pool={screenTokens}
-							start={extra}
-							cantAfford={openSpend?.cant_afford ?? 0}
-							{parts}
-							locked={myPick != null}
-							{busy}
-							onStep={step}
-							onPick={pick}
-							onUndo={withdraw}
-						/>
-					</div>
-				{:else if isScreenSpend}
-					<!-- THE EXTRA COST: the spender's line from 0 to what she holds, her pips over what she'd pay. -->
-					<div class="part cost">
-						<h3 class="sub-heading">The extra cost</h3>
-						<CostLine
-							model={payModel} label={lineWords}
-							{colourOf} {spenderColour} ownColour={colourOf(null)} grey={copy}
-						/>
-						{#if !commitReady}
-							<!-- Nothing to say: who the table is waiting on is the who-line's. -->
-						{:else if extra === 0}
-							<div class="pay-buttons">
-								<button class="action-btn primary" disabled={busy} onclick={() => commit()}>
-									{busy ? '…' : 'Commit'}
-								</button>
-							</div>
-						{:else if affordable}
-							<!-- ADR-008: the cost was raised and the spender can afford it: Pay or Abandon is
-							     their real choice, not a forced completion. -->
-							<div class="pay-buttons">
-								<button class="action-btn primary" disabled={busy} onclick={() => commit('pay')}>
-									{busy ? '…' : `Pay ${extra} more`}
-								</button>
-								<button class="action-btn secondary" disabled={busy} onclick={() => commit('abandon')}>
-									{busy ? '…' : 'Abandon'}
-								</button>
-							</div>
-						{:else}
-							<!-- Forced abandon: the raise exceeds what's left in the spender's pool, so Pay
-							     isn't offered, only Abandon. The purchase is lost with no say in it, so the
-							     loss (danger) tone. -->
-							<Notice tone="danger">
-								The cost was raised to {runningCost}, {extra} more than you committed to — you only
-								have {screenTokens} token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The
-								spend must be abandoned.
-							</Notice>
-							<div class="pay-buttons">
-								<button class="action-btn primary" disabled={busy} onclick={() => commit('abandon')}>
-									{busy ? '…' : 'Abandon'}
-								</button>
-							</div>
-						{/if}
-					</div>
+		{#if game.shake_up_step === 1}
+			<section class="step rolling-section">
+				<p class="muted-text">Each distinct die face earns one token.</p>
+				{#if activeRoll}
+					<DiceRollPanel
+						bind:roll={activeRoll}
+						bind:dice={activeRollDice}
+						votes={[]}
+						bind:participants={activeRollParticipants}
+						bankedDice={[]}
+						{assets}
+						currentPlayerID={screenPlayerID}
+						{copy}
+						{players}
+					/>
+				{:else}
+					<p class="muted-text">Waiting for the next roll to start…</p>
 				{/if}
 			</section>
-		{:else if isScreenTurn}
-			<section class="step">
-				<div class="announce-form">
-					<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
-						{#each options as opt (opt.Key)}
-							<Chip
-								selected={pickedOption === opt.Key}
-								onclick={() => {
-									pickedOption = pickedOption === opt.Key ? '' : opt.Key;
-									pickedAssetID = '';
-									pickedMarginaliaID = '';
-									pickedTitleID = '';
-									titleFlavor = '';
-								}}
-							>{opt.Description.replace(/\.$/, '')}</Chip>
-						{/each}
+		{:else if game.shake_up_step === 2}
+			{#if openSpend}
+				<section class="step spend-panel" data-screen={reacting ? 'react' : 'pay'}>
+					<!-- THE CHOICE: what the table is reacting to, under the heading that names it. -->
+					<div class="part choice">
+						<h3 class="sub-heading">The choice</h3>
+						<p class="spend-phrase">
+							<PlayerName {players} id={openSpend.spend.player_id} />
+							announced: {spendPhrase}.
+						</p>
+						{#if spendTargetAsset}
+							{#snippet ownedBy()}<OwnerLine {players} id={spendTargetAsset.owner_id} />{/snippet}
+							<AssetCardSelectable
+								asset={spendTargetAsset}
+								ownerColor={playerColor(players.find((pl) => pl.id === spendTargetAsset.owner_id))}
+								viewerID={screenPlayerID}
+								ownerLabel={spendTargetAsset.owner_id === screenPlayerID ? 'Your own' : undefined}
+								ownerNote={spendTargetAsset.owner_id === screenPlayerID ? undefined : ownedBy}
+							/>
+						{/if}
 					</div>
-					{#if pickedOptionInfo?.NeedsAsset}
-						<CardPicker
-							viewerID={screenPlayerID}
-							label="Target asset"
-							items={targetableAssets}
-							{players}
-							ownerLabel={(a) => a.owner_id === screenPlayerID ? 'Your own' : undefined}
-							showOwner
-							selected={pickedAssetID === '' ? null : pickedAssetID}
-							onSelect={selectTargetAsset}
-						/>
-					{/if}
-					{#if pickedOptionInfo?.NeedsMarginalia && pickedAssetID !== ''}
-						<FormField label="Marginalia to tear (breaking tears one)">
-							{#if pickedIsBlank}
-								<Notice tone="warning">
-									This asset has no marginalia — breaking it destroys it outright.
+
+					<!-- TOKENS FOR <the act>: every player's tokens as pips, right above the line that spends them. -->
+					<div class="part tokens">
+						<h3 class="sub-heading">Tokens for {actLabel}</h3>
+						<TokenPips rows={pipRows} {screenPlayerID} />
+					</div>
+
+					{#if reacting}
+						<!-- CHANGE THE COST: the reactor's screen (live, or the grey copy of the first waiting
+					     reactor's, nothing picked). A finished round is drawn only once a second round opens. -->
+						<div class="part cost">
+							<h3 class="sub-heading">Change the cost</h3>
+							<div class="lines">
+								{#each pastRounds as rd (rd.round)}
+									<div class="round">
+										<p class="round-label">Round {rd.round}</p>
+										<CostLine
+											model={pastLine(rd, openSpend?.cant_afford ?? 0)}
+											label={`Round ${rd.round}: the cost went from ${rd.start_extra} to ${rd.end_extra} extra.`}
+											{colourOf}
+											{spenderColour}
+											ownColour={colourOf(null)}
+											grey={copy}
+										/>
+									</div>
+								{/each}
+								{#if pastRounds.length > 0}<p class="round-label">Round {openSpend.round}</p>{/if}
+								<CostLine
+									model={reactLine}
+									label={lineWords}
+									{colourOf}
+									{spenderColour}
+									ownColour={colourOf(null)}
+									grey={copy}
+								/>
+							</div>
+							<ReactControls
+								move={shownMove}
+								pool={screenTokens}
+								start={extra}
+								cantAfford={openSpend?.cant_afford ?? 0}
+								{parts}
+								locked={myPick != null}
+								{busy}
+								onStep={step}
+								onPick={pick}
+								onUndo={withdraw}
+							/>
+						</div>
+					{:else if isScreenSpend}
+						<!-- THE EXTRA COST: the spender's line from 0 to what she holds, her pips over what she'd pay. -->
+						<div class="part cost">
+							<h3 class="sub-heading">The extra cost</h3>
+							<CostLine
+								model={payModel}
+								label={lineWords}
+								{colourOf}
+								{spenderColour}
+								ownColour={colourOf(null)}
+								grey={copy}
+							/>
+							{#if !commitReady}
+								<!-- Nothing to say: who the table is waiting on is the who-line's. -->
+							{:else if extra === 0}
+								<div class="pay-buttons">
+									<button class="action-btn primary" disabled={busy} onclick={() => commit()}>
+										{busy ? '…' : 'Commit'}
+									</button>
+								</div>
+							{:else if affordable}
+								<!-- ADR-008: the cost was raised and the spender can afford it: Pay or Abandon is
+							     their real choice, not a forced completion. -->
+								<div class="pay-buttons">
+									<button class="action-btn primary" disabled={busy} onclick={() => commit('pay')}>
+										{busy ? '…' : `Pay ${extra} more`}
+									</button>
+									<button class="action-btn secondary" disabled={busy} onclick={() => commit('abandon')}>
+										{busy ? '…' : 'Abandon'}
+									</button>
+								</div>
+							{:else}
+								<!-- Forced abandon: the raise exceeds what's left in the spender's pool, so Pay
+							     isn't offered, only Abandon. The purchase is lost with no say in it, so the
+							     loss (danger) tone. -->
+								<Notice tone="danger">
+									The cost was raised to {runningCost}, {extra} more than you committed to — you only have {screenTokens}
+									token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The spend must be abandoned.
 								</Notice>
-							{:else if breakableMarginalia.length === 0}
-								<p class="muted-text">This asset has no intact marginalia to tear.</p>
-							{:else}
-								<!-- A note is a small game piece, so picking one is the piece's
-								     selected state: the bright gold border and a tick. -->
-								<div class="su-notes">
-									{#each breakableMarginalia as m (m.id)}
-										{@const picked = pickedMarginaliaID === m.id}
-										<button
-											type="button"
-											class="m-tile su-note"
-											class:picked
-											aria-pressed={picked}
-											onclick={() => (pickedMarginaliaID = picked ? '' : m.id)}
-										>
-											<span class="su-note-text">{m.text}</span>
-											{#if picked}<span class="su-tick"><ToneMark tone="success" size={14} /></span>{/if}
-										</button>
-									{/each}
+								<div class="pay-buttons">
+									<button class="action-btn primary" disabled={busy} onclick={() => commit('abandon')}>
+										{busy ? '…' : 'Abandon'}
+									</button>
 								</div>
 							{/if}
-						</FormField>
+						</div>
 					{/if}
-					{#if isClaimTitle}
-						<FormField label="Title to claim (unclaimed this game)">
-							{#if claimableTitles.length === 0}
-								<p class="muted-text">Every title has already been claimed.</p>
-							{:else}
-								<div class="su-chip-row">
-									{#each claimableTitles as t (t.id)}
-										<Chip
-											selected={pickedTitleID === t.id}
-											title={t.description}
-											onclick={() => (pickedTitleID = pickedTitleID === t.id ? '' : t.id)}
-										>{t.name}{#if t.in_succession}<CrownGlyph mark={{ role: 'successor' }} size={14} />{/if}</Chip>
-									{/each}
-								</div>
-							{/if}
-						</FormField>
-						{#if pickedTitleID !== ''}
-							<FormField label="Peer to bear the title (must have a free marginalia slot)">
-								{#if titleablePeers.length === 0}
-									<p class="muted-text">You have no peer with a free marginalia slot.</p>
+				</section>
+			{:else if isScreenTurn}
+				<section class="step">
+					<div class="announce-form">
+						<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
+							{#each options as opt (opt.Key)}
+								<Chip
+									selected={pickedOption === opt.Key}
+									onclick={() => {
+										pickedOption = pickedOption === opt.Key ? '' : opt.Key;
+										pickedAssetID = '';
+										pickedMarginaliaID = '';
+										pickedTitleID = '';
+										titleFlavor = '';
+									}}
+								>
+									{opt.Description.replace(/\.$/, '')}
+								</Chip>
+							{/each}
+						</div>
+						{#if pickedOptionInfo?.NeedsAsset}
+							<CardPicker
+								viewerID={screenPlayerID}
+								label="Target asset"
+								items={targetableAssets}
+								{players}
+								ownerLabel={(a) => (a.owner_id === screenPlayerID ? 'Your own' : undefined)}
+								showOwner
+								selected={pickedAssetID === '' ? null : pickedAssetID}
+								onSelect={selectTargetAsset}
+							/>
+						{/if}
+						{#if pickedOptionInfo?.NeedsMarginalia && pickedAssetID !== ''}
+							<FormField label="Marginalia to tear (breaking tears one)">
+								{#if pickedIsBlank}
+									<Notice tone="warning">This asset has no marginalia — breaking it destroys it outright.</Notice>
+								{:else if breakableMarginalia.length === 0}
+									<p class="muted-text">This asset has no intact marginalia to tear.</p>
 								{:else}
-									<div class="su-peer-cards">
-										{#each titleablePeers as a (a.id)}
-											<AssetCardSelectable
-												asset={a}
-												ownerColor={playerColor(players.find(pl => pl.id === a.owner_id))}
-												viewerID={screenPlayerID}
-												selectable
-												selected={pickedAssetID === a.id}
-												onToggle={() => (pickedAssetID = pickedAssetID === a.id ? '' : a.id)}
-											/>
+									<!-- A note is a small game piece, so picking one is the piece's
+								     selected state: the bright gold border and a tick. -->
+									<div class="su-notes">
+										{#each breakableMarginalia as m (m.id)}
+											{@const picked = pickedMarginaliaID === m.id}
+											<button
+												type="button"
+												class="m-tile su-note"
+												class:picked
+												aria-pressed={picked}
+												onclick={() => (pickedMarginaliaID = picked ? '' : m.id)}
+											>
+												<span class="su-note-text">{m.text}</span>
+												{#if picked}<span class="su-tick"><ToneMark tone="success" size={14} /></span>{/if}
+											</button>
 										{/each}
 									</div>
 								{/if}
 							</FormField>
-							<label class="form-label">
-								<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
-								<input
-									type="text"
-									maxlength={TEXT_LIMITS.NAME}
-									placeholder="e.g. crowned at the Midwinter Accord"
-									bind:value={titleFlavor}
-								/>
-							</label>
 						{/if}
-					{/if}
-					<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
-						{busy ? '…' : 'Announce: spend 1 token'}
-					</button>
-				</div>
-			</section>
-		{:else}
-			<!-- Nobody holds a token to announce with, so there is no one's screen to copy: the
-			     step is between acts and the server is moving the table on. -->
-			{#if loaded && tokens.every(t => t.shake_up_tokens === 0)}
-				<p class="muted-text">Nobody has a token left. The category advances once everyone is at zero.</p>
+						{#if isClaimTitle}
+							<FormField label="Title to claim (unclaimed this game)">
+								{#if claimableTitles.length === 0}
+									<p class="muted-text">Every title has already been claimed.</p>
+								{:else}
+									<div class="su-chip-row">
+										{#each claimableTitles as t (t.id)}
+											<Chip
+												selected={pickedTitleID === t.id}
+												title={t.description}
+												onclick={() => (pickedTitleID = pickedTitleID === t.id ? '' : t.id)}
+											>
+												{t.name}{#if t.in_succession}<CrownGlyph mark={{ role: 'successor' }} size={14} />{/if}
+											</Chip>
+										{/each}
+									</div>
+								{/if}
+							</FormField>
+							{#if pickedTitleID !== ''}
+								<FormField label="Peer to bear the title (must have a free marginalia slot)">
+									{#if titleablePeers.length === 0}
+										<p class="muted-text">You have no peer with a free marginalia slot.</p>
+									{:else}
+										<div class="su-peer-cards">
+											{#each titleablePeers as a (a.id)}
+												<AssetCardSelectable
+													asset={a}
+													ownerColor={playerColor(players.find((pl) => pl.id === a.owner_id))}
+													viewerID={screenPlayerID}
+													selectable
+													selected={pickedAssetID === a.id}
+													onToggle={() => (pickedAssetID = pickedAssetID === a.id ? '' : a.id)}
+												/>
+											{/each}
+										</div>
+									{/if}
+								</FormField>
+								<label class="form-label">
+									<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
+									<input
+										type="text"
+										maxlength={TEXT_LIMITS.NAME}
+										placeholder="e.g. crowned at the Midwinter Accord"
+										bind:value={titleFlavor}
+									/>
+								</label>
+							{/if}
+						{/if}
+						<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
+							{busy ? '…' : 'Announce: spend 1 token'}
+						</button>
+					</div>
+				</section>
 			{:else}
-				<p class="muted-text">Waiting for the next move…</p>
+				<!-- Nobody holds a token to announce with, so there is no one's screen to copy: the
+			     step is between acts and the server is moving the table on. -->
+				{#if loaded && tokens.every((t) => t.shake_up_tokens === 0)}
+					<p class="muted-text">Nobody has a token left. The category advances once everyone is at zero.</p>
+				{:else}
+					<p class="muted-text">Waiting for the next move…</p>
+				{/if}
 			{/if}
+		{:else}
+			<p class="muted-text">Shake-Up state unavailable.</p>
 		{/if}
-	{:else}
-		<p class="muted-text">Shake-Up state unavailable.</p>
-	{/if}
 	</div>
 
 	<!-- Below whichever spend branch is showing, so announce / pick / withdraw / pay / abandon all report
@@ -944,12 +1050,16 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 	}
-	.act.done { color: var(--color-text-faint); }
+	.act.done {
+		color: var(--color-text-faint);
+	}
 	.act.current {
 		border-bottom: 2px solid var(--color-accent);
 		color: var(--color-text-gold);
 	}
-	.act-tick { flex: none; }
+	.act-tick {
+		flex: none;
+	}
 
 	/* The one explainer (About the Shake-Up): the finale, then What can happen? as a sub-heading
 	   over the one token line and the act tabs. 12px between the finale and that part, 8 inside it. */
@@ -1009,14 +1119,26 @@
 		flex-direction: column;
 		gap: var(--space-4);
 	}
-	.su-chip-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-	.su-peer-cards { display: flex; flex-direction: column; gap: var(--space-2); }
+	.su-chip-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.su-peer-cards {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
 
 	/* A marginalia to tear is a small game piece you pick, so it takes a piece's
 	   selected state: a 2px bright gold border (the second pixel an inset shadow,
 	   so picking never moves it) and a tick. The tile recipe supplies the warm
 	   border, the corner and the surface. */
-	.su-notes { display: flex; flex-direction: column; gap: var(--space-2); }
+	.su-notes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
 	.su-note {
 		width: 100%;
 		min-height: var(--size-tap);
@@ -1040,7 +1162,9 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	.su-note-text { min-width: 0; }
+	.su-note-text {
+		min-width: 0;
+	}
 	.su-tick {
 		display: inline-flex;
 		flex: none;
@@ -1063,22 +1187,48 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	input::placeholder { color: var(--color-text-faint); }
+	input::placeholder {
+		color: var(--color-text-faint);
+	}
 
 	/* ── Open spend ───────────────────────────────────────────────────────── */
-	.spend-phrase { margin: 0; font-size: var(--text-body); line-height: 1.5; }
+	.spend-phrase {
+		margin: 0;
+		font-size: var(--text-body);
+		line-height: 1.5;
+	}
 	/* The sections of a spend (THE CHOICE, TOKENS, CHANGE THE COST or THE EXTRA COST): the step's own
 	   24px between them; inside, 12 under THE CHOICE, none between pip rows and 16 under the cost's
 	   sub-heading, which is where the line and the controls get their room. */
-	.spend-panel { gap: var(--space-5); }
-	.part { display: flex; flex-direction: column; gap: var(--space-3); }
-	.part.choice { gap: var(--space-3); }
-	.part.tokens { gap: var(--space-1); }
-	.part.cost { gap: var(--space-4); }
+	.spend-panel {
+		gap: var(--space-5);
+	}
+	.part {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.part.choice {
+		gap: var(--space-3);
+	}
+	.part.tokens {
+		gap: var(--space-1);
+	}
+	.part.cost {
+		gap: var(--space-4);
+	}
 	/* The line of a round, and under a second round the ones before it, each under its own grey
 	   ROUND N. A finished line is pulled up under its label: it has no pips above it. */
-	.lines { display: flex; flex-direction: column; gap: var(--space-1); }
-	.round { display: flex; flex-direction: column; gap: var(--space-1); }
+	.lines {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.round {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
 	.round-label {
 		margin: 0;
 		font-size: var(--text-label);
@@ -1087,7 +1237,16 @@
 		color: var(--color-text-faint);
 	}
 	/* Pay and Abandon, centred under the line. */
-	.pay-buttons { display: flex; justify-content: center; gap: var(--space-2); flex-wrap: wrap; }
+	.pay-buttons {
+		display: flex;
+		justify-content: center;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+	}
 	/* The act track and the one explainer under it (About the Shake-Up) are one group, 4px apart. */
-	.rules { display: flex; flex-direction: column; gap: var(--space-1); }
+	.rules {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
 </style>

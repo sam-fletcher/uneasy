@@ -28,8 +28,11 @@ export const SEATS: Seat[] = [SEAT.preparer, SEAT.standIn, SEAT.keeper, SEAT.oth
 /** Names are lower-case and distinct, so a test can search the text for who a line names. */
 export const NAME = { 1: 'ravi', 2: 'sol', 3: 'mel', 4: 'kit' } as const;
 
-export const PLAYERS = SEATS.map(id => ({
-	id, display_name: NAME[id], token_color: 'red', seat_order: id,
+export const PLAYERS = SEATS.map((id) => ({
+	id,
+	display_name: NAME[id],
+	token_color: 'red',
+	seat_order: id,
 }));
 
 /**
@@ -38,28 +41,34 @@ export const PLAYERS = SEATS.map(id => ({
  * to the fourth seat so the draft is complete, as the demand overlay needs.
  * Pass `winners` to hand the two redirects to other seats (say, the preparer keeps one).
  */
-export function withDemand(
-	targetPlanID: number,
-	winners: { performSteps?: Seat; keepAssets?: Seat } = {},
-) {
+export function withDemand(targetPlanID: number, winners: { performSteps?: Seat; keepAssets?: Seat } = {}) {
 	const performSteps = winners.performSteps ?? SEAT.standIn;
 	const keepAssets = winners.keepAssets ?? SEAT.keeper;
-	return [{
-		id: 900 + targetPlanID, plan_type: 'make_demands', status: 'resolved', result: 'make',
-		preparer_id: SEAT.keeper, targeted_plan_id: targetPlanID,
-		resolution_data: JSON.stringify({
-			make_demands: {
-				draft_choices: [
-					{ option: 'perform_steps', player_id: performSteps },
-					{ option: 'keep_assets', player_id: keepAssets },
-					{ option: 'control_leverage', player_id: SEAT.other },
-					{ option: 'keep_or_change_target', player_id: SEAT.other },
-				],
-			},
-		}),
-	}];
+	return [
+		{
+			id: 900 + targetPlanID,
+			plan_type: 'make_demands',
+			status: 'resolved',
+			result: 'make',
+			preparer_id: SEAT.keeper,
+			targeted_plan_id: targetPlanID,
+			resolution_data: JSON.stringify({
+				make_demands: {
+					draft_choices: [
+						{ option: 'perform_steps', player_id: performSteps },
+						{ option: 'keep_assets', player_id: keepAssets },
+						{ option: 'control_leverage', player_id: SEAT.other },
+						{ option: 'keep_or_change_target', player_id: SEAT.other },
+					],
+				},
+			}),
+		},
+	];
 }
 
 /** Rendered markup as the words a player reads. */
 export const textOf = (html: string) =>
-	html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+	html
+		.replace(/<!--.*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');

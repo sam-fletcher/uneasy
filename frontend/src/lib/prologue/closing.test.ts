@@ -66,7 +66,7 @@ describe('findMainCharacter', () => {
 		expect(findMainCharacter([other, mc], 2)).toBe(mc);
 	});
 
-	it('ignores another player\'s main character', () => {
+	it("ignores another player's main character", () => {
 		const mc = asset({ id: 5, owner_id: 3, is_main_character: true });
 		expect(findMainCharacter([mc], 2)).toBeNull();
 	});
@@ -109,7 +109,7 @@ describe('findExtraPeer', () => {
 		expect(findExtraPeer(peers, null)).toBeNull();
 	});
 
-	it('finds the viewer\'s own extra peer', () => {
+	it("finds the viewer's own extra peer", () => {
 		expect(findExtraPeer(peers, 1)).toEqual(peers[0]);
 	});
 
@@ -124,9 +124,30 @@ describe('unclaimedTitles', () => {
 		display_name: 'Titles',
 		choice_asset_type: 'Artifact',
 		choices: [
-			{ name: 'Monarch', description: '', cards: [{ suit: 'H', value: 'A' }, { suit: 'S', value: 'K' }] },
-			{ name: 'Spymaster', description: '', cards: [{ suit: 'H', value: 'Q' }, { suit: 'D', value: 'J' }] },
-			{ name: 'Heretic', description: '', cards: [{ suit: 'H', value: '9' }, { suit: 'C', value: '8' }] },
+			{
+				name: 'Monarch',
+				description: '',
+				cards: [
+					{ suit: 'H', value: 'A' },
+					{ suit: 'S', value: 'K' },
+				],
+			},
+			{
+				name: 'Spymaster',
+				description: '',
+				cards: [
+					{ suit: 'H', value: 'Q' },
+					{ suit: 'D', value: 'J' },
+				],
+			},
+			{
+				name: 'Heretic',
+				description: '',
+				cards: [
+					{ suit: 'H', value: '9' },
+					{ suit: 'C', value: '8' },
+				],
+			},
 		],
 	};
 
@@ -135,9 +156,7 @@ describe('unclaimedTitles', () => {
 	});
 
 	it('excludes titles claimed through ordinary turn-taking', () => {
-		const claims: PrologueClaim[] = [
-			{ sheet_type: 'titles', choice_name: 'Monarch', player_id: 1, turn_number: 1 },
-		];
+		const claims: PrologueClaim[] = [{ sheet_type: 'titles', choice_name: 'Monarch', player_id: 1, turn_number: 1 }];
 		const names = unclaimedTitles(titlesSheet, claims, []).map((c) => c.name);
 		expect(names).toEqual(['Spymaster', 'Heretic']);
 	});
@@ -175,9 +194,7 @@ describe('readyBlockedReason', () => {
 	});
 
 	it('blocks on blank assets once the earlier conditions pass', () => {
-		expect(readyBlockedReason(true, 4, false, 2)).toBe(
-			'Give every asset at least one marginalia first.'
-		);
+		expect(readyBlockedReason(true, 4, false, 2)).toBe('Give every asset at least one marginalia first.');
 	});
 
 	it('reports the main-character reason ahead of blank assets, matching the server order', () => {
@@ -260,19 +277,28 @@ describe('myAtRiskCount', () => {
 		expect(myAtRiskCount([asset({ owner_id: 1 })], null)).toBe(0);
 	});
 
-	it('counts only the viewer\'s own needlessly-at-risk assets', () => {
+	it("counts only the viewer's own needlessly-at-risk assets", () => {
 		const mine = asset({ id: 1, owner_id: 1, marginalia: [] });
 		const alsoMine = asset({
 			id: 2,
 			owner_id: 1,
-			marginalia: [{ id: 1, asset_id: 2, position: 1, text: 'x', is_torn: false, torn_at: null, torn_by_id: null, title: null }],
+			marginalia: [
+				{ id: 1, asset_id: 2, position: 1, text: 'x', is_torn: false, torn_at: null, torn_by_id: null, title: null },
+			],
 		});
 		const theirs = asset({ id: 3, owner_id: 2, marginalia: [] });
 		const mineButSafe = asset({
 			id: 4,
 			owner_id: 1,
 			marginalia: [1, 2, 3, 4].map((position) => ({
-				id: position, asset_id: 4, position, text: 'x', is_torn: false, torn_at: null, torn_by_id: null, title: null,
+				id: position,
+				asset_id: 4,
+				position,
+				text: 'x',
+				is_torn: false,
+				torn_at: null,
+				torn_by_id: null,
+				title: null,
 			})),
 		});
 		expect(myAtRiskCount([mine, alsoMine, theirs, mineButSafe], 1)).toBe(2);
@@ -287,7 +313,7 @@ describe('myAtRiskCount', () => {
 describe('retinueTallies', () => {
 	const players = [{ id: 1 }, { id: 2 }];
 
-	it('tallies each owner\'s live assets by type', () => {
+	it("tallies each owner's live assets by type", () => {
 		const assets = [
 			asset({ id: 1, owner_id: 1, creator_id: 1, asset_type: 'peer', is_main_character: true }),
 			asset({ id: 2, owner_id: 1, creator_id: 1, asset_type: 'artifact' }),
@@ -327,9 +353,7 @@ describe('retinueTallies', () => {
 	});
 
 	it('returns a zeroed tally for a player with no assets', () => {
-		const [one, two] = retinueTallies(players, [
-			asset({ id: 1, owner_id: 1, creator_id: 1, asset_type: 'peer' }),
-		]);
+		const [one, two] = retinueTallies(players, [asset({ id: 1, owner_id: 1, creator_id: 1, asset_type: 'peer' })]);
 		expect(one.total).toBe(1);
 		expect(two).toEqual({
 			playerID: 2,

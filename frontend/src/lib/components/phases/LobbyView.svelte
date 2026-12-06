@@ -82,9 +82,7 @@
 	const MIN_PLAYERS = 2;
 	const seatsLeft = $derived(Math.max(0, MAX_PLAYERS - players.length));
 	const capacityLine = $derived(
-		seatsLeft === 0
-			? `${players.length} seated · table full`
-			: `${players.length} seated · room for ${seatsLeft} more`
+		seatsLeft === 0 ? `${players.length} seated · table full` : `${players.length} seated · room for ${seatsLeft} more`,
 	);
 
 	// ── Inviting ──────────────────────────────────────────────────────────────
@@ -156,11 +154,16 @@
 
 	const pushChip = $derived.by<{ text: string; tone: 'on' | 'off' } | undefined>(() => {
 		switch (pushState) {
-			case 'on': return { text: 'on', tone: 'on' };
-			case 'denied': return { text: 'blocked', tone: 'off' };
-			case 'ios-needs-install': return { text: 'add to home', tone: 'off' };
-			case 'off': return { text: 'off', tone: 'off' };
-			default: return undefined; // 'unsupported' — the row doesn't render
+			case 'on':
+				return { text: 'on', tone: 'on' };
+			case 'denied':
+				return { text: 'blocked', tone: 'off' };
+			case 'ios-needs-install':
+				return { text: 'add to home', tone: 'off' };
+			case 'off':
+				return { text: 'off', tone: 'off' };
+			default:
+				return undefined; // 'unsupported' — the row doesn't render
 		}
 	});
 
@@ -319,14 +322,12 @@
 			>
 				{#if pushState === 'on'}
 					<p class="muted-text">
-						We'll tell you when the table is waiting on you. Change this any time
-						in your Profile.
+						We'll tell you when the table is waiting on you. Change this any time in your Profile.
 					</p>
 				{:else if pushState === 'ios-needs-install'}
 					<p class="muted-text">
-						iPhone and iPad only deliver notifications to installed apps: tap the
-						Share icon, then "Add to Home Screen". Open Uneasy from there and turn
-						them on.
+						iPhone and iPad only deliver notifications to installed apps: tap the Share icon, then "Add to Home Screen".
+						Open Uneasy from there and turn them on.
 					</p>
 				{:else if pushState === 'denied'}
 					<div role="status">
@@ -336,9 +337,8 @@
 					</div>
 				{:else}
 					<p class="muted-text">
-						Turn them on for this device and we'll tell you when it's your turn, so
-						you don't have to keep checking back. You can change this any time in
-						your Profile.
+						Turn them on for this device and we'll tell you when it's your turn, so you don't have to keep checking
+						back. You can change this any time in your Profile.
 					</p>
 					{#if pushError}
 						<ErrorText message={pushError} />
@@ -433,7 +433,9 @@
 		margin: 0;
 		font-size: var(--text-small);
 	}
-	.invite-code { color: var(--color-text-secondary); }
+	.invite-code {
+		color: var(--color-text-secondary);
+	}
 	/* Six letters picked to be read aloud (no 0/O or 1/I/L), so they're spaced
 	   and in the main text colour: the one part of the line to read out. */
 	.invite-code .code {
@@ -448,8 +450,14 @@
 		color: var(--color-text);
 		overflow-wrap: anywhere;
 	}
-	.invite-note.copied { color: var(--color-success); }
+	.invite-note.copied {
+		color: var(--color-success);
+	}
 
 	/* ── Row bodies ───────────────────────────────────────────────────────── */
-	.row-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+	.row-actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+	}
 </style>

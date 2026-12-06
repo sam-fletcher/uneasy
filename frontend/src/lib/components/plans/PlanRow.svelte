@@ -52,8 +52,20 @@
 	}
 
 	const {
-		title, preparedBy = [], mark, markSlot = true, word, warn = false, faint = false,
-		open, pinned = false, onToggle, onHover, onLeave, id, children,
+		title,
+		preparedBy = [],
+		mark,
+		markSlot = true,
+		word,
+		warn = false,
+		faint = false,
+		open,
+		pinned = false,
+		onToggle,
+		onHover,
+		onLeave,
+		id,
+		children,
 	}: Props = $props();
 </script>
 
@@ -64,7 +76,9 @@
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
 		aria-disabled={pinned || undefined}
-		onclick={() => { if (!pinned) onToggle(); }}
+		onclick={() => {
+			if (!pinned) onToggle();
+		}}
 		onmouseenter={onHover}
 		onmouseleave={onLeave}
 		onfocus={onHover}
@@ -74,7 +88,13 @@
 		<span class="row-text">
 			<span class="row-title">{title}</span>
 			{#if preparedBy.length > 0}
-				<span class="row-subtitle">Prepared by{#each preparedBy as p, i (p.id)}{i > 0 ? ', ' : ' '}<PlayerName player={p} label size={12} />{/each}</span>
+				<span class="row-subtitle">
+					Prepared by{#each preparedBy as p, i (p.id)}{i > 0 ? ', ' : ' '}<PlayerName
+							player={p}
+							label
+							size={12}
+						/>{/each}
+				</span>
 			{/if}
 		</span>
 		<span class="row-word status-word" class:warning={warn}>
@@ -95,7 +115,11 @@
 		flex-direction: column;
 		min-width: 0;
 	}
-	.row-rank { display: inline-flex; flex: none; width: 20px; }
+	.row-rank {
+		display: inline-flex;
+		flex: none;
+		width: 20px;
+	}
 	.row-text {
 		flex: 1;
 		min-width: 0;
@@ -123,7 +147,9 @@
 	/* A plan the player can't pick: faint words, never a faded row, because a
 	   fade takes the text under the contrast floor. */
 	.plan-row.faint .row-title,
-	.plan-row.faint .row-word { color: var(--color-text-faint); }
+	.plan-row.faint .row-word {
+		color: var(--color-text-faint);
+	}
 
 	/* One column, a gap of 12px between the description, the form and the button;
 	   the plan's own form owns the rhythm inside itself. */
@@ -132,5 +158,7 @@
 		flex-direction: column;
 		gap: var(--space-3);
 	}
-	.row-body > :global(p) { margin: 0; }
+	.row-body > :global(p) {
+		margin: 0;
+	}
 </style>

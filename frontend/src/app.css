@@ -58,33 +58,33 @@
 	   requires updating ADR-009. Steps: 50 = lightest → 950 = darkest. */
 
 	/* neutral — cool greys: chrome, the elevation ladder, plain text */
-	--neutral-950: #1a1a1a;   /* the page */
-	--neutral-875: #242424;   /* raised: a piece, a chip, a sheet */
-	--neutral-800: #2a2a2a;   /* the quietest rule; was raised-twice */
-	--neutral-750: #2e2e2e;   /* raised twice: a control on a raised thing */
-	--neutral-700: #333333;   /* the faint divider */
+	--neutral-950: #1a1a1a; /* the page */
+	--neutral-875: #242424; /* raised: a piece, a chip, a sheet */
+	--neutral-800: #2a2a2a; /* the quietest rule; was raised-twice */
+	--neutral-750: #2e2e2e; /* raised twice: a control on a raised thing */
+	--neutral-700: #333333; /* the faint divider */
 	--neutral-500: #555555;
-	--neutral-450: #666666;   /* a control's resting border, about 3:1 on the page */
+	--neutral-450: #666666; /* a control's resting border, about 3:1 on the page */
 	--neutral-400: #8a8a8a;
 	--white: #ffffff;
 
 	/* parchment — warm paper & body text */
-	--parchment-100: #e8e4d9;  /* main text */
-	--parchment-250: #bebbb0;  /* secondary text */
-	--parchment-400: #999689;  /* faint text: the dimmest allowed. Clears 4.5:1 on the page, raised and raised twice */
+	--parchment-100: #e8e4d9; /* main text */
+	--parchment-250: #bebbb0; /* secondary text */
+	--parchment-400: #999689; /* faint text: the dimmest allowed. Clears 4.5:1 on the page, raised and raised twice */
 
 	/* gold — the brand gilt: fills, borders, active states */
-	--gold-150: #ffe066;      /* BRIGHT gold: "you" (your selection, focus ring, waiting glyph) */
+	--gold-150: #ffe066; /* BRIGHT gold: "you" (your selection, focus ring, waiting glyph) */
 	--gold-300: #d9bb80;
-	--gold-400: #c8a96e;      /* DEEP gold, the brand colour: "the game" */
+	--gold-400: #c8a96e; /* DEEP gold, the brand colour: "the game" */
 	--gold-450: #b89446;
 	--gold-600: #8a7a52;
-	--gold-650: #71644c;      /* a game piece's border, about 3:1 on the page */
+	--gold-650: #71644c; /* a game piece's border, about 3:1 on the page */
 	--gold-700: #6a5a3a;
 
 	/* orange — the one warning family: leveraged, and the warning trio */
 	--orange-400: #d98b3f;
-	--orange-600: #8a5300;    /* the warning border on dark grounds */
+	--orange-600: #8a5300; /* the warning border on dark grounds */
 
 	/* red — danger (≡ at-risk) and war */
 	--red-300: #e07070;
@@ -97,8 +97,8 @@
 	/* blue — attention & opportunity: activity highlight, calm info, and the
 	   prologue steal marking. Both steps sit on one hue (Lab 235°), ΔE 17.8 from
 	   --player-4 sapphire (ADR-009 "Blue ramp, rev 2"). */
-	--blue-300: #6dbfe0;      /* attention cue on dark grounds (unchanged) */
-	--blue-500: #329cbe;      /* calm informational fill */
+	--blue-300: #6dbfe0; /* attention cue on dark grounds (unchanged) */
+	--blue-500: #329cbe; /* calm informational fill */
 
 	/* ── Player identity colours (reference only, NOT part of the two tiers)
 	   Categorical, not ramped — five hexes in seat order, plus one grey for an
@@ -137,55 +137,79 @@
 	   TWICE, for a control standing on a raised thing (an input inside a
 	   sheet, say). The names below predate this ladder and were kept so no
 	   component had to change when the values did. */
-	--color-bg: var(--neutral-950);             /* the PAGE: the panes, and ink on gold buttons */
-	--color-surface: var(--neutral-875);        /* RAISED: a game piece, a chip, a sheet */
-	--color-surface-2: var(--neutral-750);      /* RAISED TWICE: a control on a raised thing */
+	--color-bg: var(--neutral-950); /* the PAGE: the panes, and ink on gold buttons */
+	--color-surface: var(--neutral-875); /* RAISED: a game piece, a chip, a sheet */
+	--color-surface-2: var(--neutral-750); /* RAISED TWICE: a control on a raised thing */
 
 	/* ── Borders ───────────────────────────────────────────────────────────
 	   Two box borders: warm for a game piece, neutral for a control, each drawn
 	   to reach about 3:1 on the page so the outline of anything touchable can be
 	   seen. --color-border is the faint divider between neighbouring rows, and
 	   --color-border-quiet is quieter still. */
-	--color-border-piece: var(--gold-650);      /* a GAME PIECE: asset and peer cards, marginalia tiles. Warm. (A die is a piece too, but its edge keeps its owner's colour instead) */
+	--color-border-piece: var(
+		--gold-650
+	); /* a GAME PIECE: asset and peer cards, marginalia tiles. Warm. (A die is a piece too, but its edge keeps its owner's colour instead) */
 	--color-border-control: var(--neutral-450); /* a CONTROL: button, chip, input. Neutral */
-	--color-border: var(--neutral-700);         /* the faint divider between rows */
-	--color-border-quiet: var(--neutral-800);   /* quieter still: the rules between the record's rows */
+	--color-border: var(--neutral-700); /* the faint divider between rows */
+	--color-border-quiet: var(--neutral-800); /* quieter still: the rules between the record's rows */
 
 	/* ── Text ──────────────────────────────────────────────────────────────
 	   Three parchment shades: MAIN, SECONDARY and FAINT. Faint is the
 	   dimmest any text gets. Lines that used to be told apart by shade alone
 	   are told apart by size and wording instead. */
-	--color-text: var(--parchment-100);           /* MAIN: primary parchment text */
+	--color-text: var(--parchment-100); /* MAIN: primary parchment text */
 	--color-text-secondary: var(--parchment-250); /* SECONDARY: secondary lines, log lines, tab labels */
-	--color-text-faint: var(--parchment-400);     /* FAINT: timestamps, captions. The dimmest allowed */
-	--color-text-gold: var(--gold-400);           /* DEEP gold as TEXT: a step's heading, a sub-heading, a field label. The same gold as --color-accent; its own name so a watcher's copy can grey the words (see [data-watching] below) without greying the gold fills and borders that share --color-accent */
-	--color-theirs: var(--parchment-250);         /* SOMEONE ELSE'S PICK: its 2px frame, its tick and the words on its chip. Secondary-coloured, and kept off --color-text-secondary so a watcher's copy, which pushes that token down to faint, doesn't wash the pick out */
+	--color-text-faint: var(--parchment-400); /* FAINT: timestamps, captions. The dimmest allowed */
+	--color-text-gold: var(
+		--gold-400
+	); /* DEEP gold as TEXT: a step's heading, a sub-heading, a field label. The same gold as --color-accent; its own name so a watcher's copy can grey the words (see [data-watching] below) without greying the gold fills and borders that share --color-accent */
+	--color-theirs: var(
+		--parchment-250
+	); /* SOMEONE ELSE'S PICK: its 2px frame, its tick and the words on its chip. Secondary-coloured, and kept off --color-text-secondary so a watcher's copy, which pushes that token down to faint, doesn't wash the pick out */
 
 	/* ── Accent + semantic ───────────────────────────────────────────────── */
-	--color-accent: var(--gold-400);         /* DEEP gold: the game itself: the brand, the main button, crowns, top rank, gold borders and fills. Headings' words take --color-text-gold instead */
-	--color-you: var(--gold-150);            /* BRIGHT gold: "you": the border of what you've picked, your focus ring, the waiting glyph on your chip. Kept off headings and off fills */
-	--color-accent-hover: var(--gold-300);   /* lighter gold for hovers */
-	--color-danger: var(--red-300);          /* danger, errors + the at-risk game state (one concept, ruling 3) */
-	--color-success: var(--green-300);       /* confirmations */
-	--color-info: var(--blue-500);           /* informational */
-	--color-neutral: var(--neutral-500);     /* default/offline/unset state — status dots, disabled borders */
-	--color-leveraged: var(--orange-400);    /* spent/committed-but-refreshable: leveraged asset border + retinue badge */
-	--color-highlight: var(--blue-300);      /* "new since you looked" (the blue dot, NewDot / CornerMark); also the prepare/row-activity cue: hover-prepare border + plan-count badge, and the prologue take chip's ink on dark grounds */
-	--color-accent-dim: var(--gold-600);     /* outline/idle gold — MC-toggle idle state, successor crown */
-	--color-danger-muted: var(--red-500);    /* muted red border/fill — at-risk borders (marginalia slot + header risk disc), torn marks, tone "never" swatch, MC-swap hover/focus */
-	--color-tone-include: var(--green-500);  /* tone-setting "include" swatch/tile fill */
-	--color-tone-avoid: var(--gold-450);     /* tone-setting "avoid detail" swatch/tile fill */
-	--color-warning: var(--orange-400);         /* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/STYLE_GUIDE.md */
-	--color-warning-border: var(--orange-600);  /* warning badge/panel border, on DARK grounds */
+	--color-accent: var(
+		--gold-400
+	); /* DEEP gold: the game itself: the brand, the main button, crowns, top rank, gold borders and fills. Headings' words take --color-text-gold instead */
+	--color-you: var(
+		--gold-150
+	); /* BRIGHT gold: "you": the border of what you've picked, your focus ring, the waiting glyph on your chip. Kept off headings and off fills */
+	--color-accent-hover: var(--gold-300); /* lighter gold for hovers */
+	--color-danger: var(--red-300); /* danger, errors + the at-risk game state (one concept, ruling 3) */
+	--color-success: var(--green-300); /* confirmations */
+	--color-info: var(--blue-500); /* informational */
+	--color-neutral: var(--neutral-500); /* default/offline/unset state — status dots, disabled borders */
+	--color-leveraged: var(--orange-400); /* spent/committed-but-refreshable: leveraged asset border + retinue badge */
+	--color-highlight: var(
+		--blue-300
+	); /* "new since you looked" (the blue dot, NewDot / CornerMark); also the prepare/row-activity cue: hover-prepare border + plan-count badge, and the prologue take chip's ink on dark grounds */
+	--color-accent-dim: var(--gold-600); /* outline/idle gold — MC-toggle idle state, successor crown */
+	--color-danger-muted: var(
+		--red-500
+	); /* muted red border/fill — at-risk borders (marginalia slot + header risk disc), torn marks, tone "never" swatch, MC-swap hover/focus */
+	--color-tone-include: var(--green-500); /* tone-setting "include" swatch/tile fill */
+	--color-tone-avoid: var(--gold-450); /* tone-setting "avoid detail" swatch/tile fill */
+	--color-warning: var(
+		--orange-400
+	); /* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/STYLE_GUIDE.md */
+	--color-warning-border: var(--orange-600); /* warning badge/panel border, on DARK grounds */
 
 	/* ── Hover recipes, and the antique rule ───────────────────────────────── */
-	--color-surface-hover: color-mix(in srgb, var(--color-surface) 92%, white); /* standard fill-hover recipe (the old warm hover was DARKER than its base — invisible) */
-	--color-border-control-hover: color-mix(in srgb, var(--color-border-control) 75%, white); /* a control's border on hover (recipe): chips, option cards, the persona picker. Not buttons: a secondary is a gold outline and lightens to --color-accent-hover */
-	--color-border-warm-antique: var(--gold-700);  /* muted antique-gold border/rule — duel die tray, engrailed divider */
+	--color-surface-hover: color-mix(
+		in srgb,
+		var(--color-surface) 92%,
+		white
+	); /* standard fill-hover recipe (the old warm hover was DARKER than its base — invisible) */
+	--color-border-control-hover: color-mix(
+		in srgb,
+		var(--color-border-control) 75%,
+		white
+	); /* a control's border on hover (recipe): chips, option cards, the persona picker. Not buttons: a secondary is a gold outline and lightens to --color-accent-hover */
+	--color-border-warm-antique: var(--gold-700); /* muted antique-gold border/rule — duel die tray, engrailed divider */
 
 	/* ── Typography ──────────────────────────────────────────────────────── */
 	--font-display: 'IM Fell English', Georgia, 'Times New Roman', serif; /* hero only */
-	--font-serif: 'Spectral', Georgia, 'Times New Roman', serif;          /* headings + prose */
+	--font-serif: 'Spectral', Georgia, 'Times New Roman', serif; /* headings + prose */
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
 	/* ── Text sizes ────────────────────────────────────────────────────────
@@ -195,11 +219,11 @@
 	   start to fragment on a phone below 12px. Inputs always use BODY, since
 	   iOS Safari zooms the whole page when a focused input is under 16px.
 	   Adding a step is the owner's decision. */
-	--text-label: 0.75rem;    /* 12: timestamps, uppercase labels */
-	--text-small: 0.875rem;   /* 14: secondary lines, log lines, chip names, tab labels, finished steps */
-	--text-body: 1rem;        /* 16: chat, step text, every input */
+	--text-label: 0.75rem; /* 12: timestamps, uppercase labels */
+	--text-small: 0.875rem; /* 14: secondary lines, log lines, chip names, tab labels, finished steps */
+	--text-body: 1rem; /* 16: chat, step text, every input */
 	--text-heading: 1.125rem; /* 18: the open step's heading, sheet titles, the title bar */
-	--text-title: 1.375rem;   /* 22: page titles */
+	--text-title: 1.375rem; /* 22: page titles */
 	/* The single documented exception, with exactly one user: the landing
 	   page's cover-style title (set in --font-display). */
 	--text-display: clamp(2.8rem, 14vw, 4.25rem);
@@ -210,22 +234,22 @@
 	   which, so spacing alone can show what belongs together, and that is what
 	   makes most boxes unnecessary. A negative margin is
 	   calc(-1 * var(--space-N)). */
-	--space-1: 0.25rem;       /* 4 */
-	--space-2: 0.5rem;        /* 8 */
-	--space-3: 0.75rem;       /* 12 */
-	--space-4: 1rem;          /* 16 */
-	--space-5: 1.5rem;        /* 24 */
-	--space-6: 2rem;          /* 32 */
+	--space-1: 0.25rem; /* 4 */
+	--space-2: 0.5rem; /* 8 */
+	--space-3: 0.75rem; /* 12 */
+	--space-4: 1rem; /* 16 */
+	--space-5: 1.5rem; /* 24 */
+	--space-6: 2rem; /* 32 */
 
 	/* ── Shape ─────────────────────────────────────────────────────────────
 	   A corner radius tells you what sort of object you're looking at, ahead
 	   of its colour or its label. Fixed pixels rather than rem: a paper
 	   corner doesn't grow with the text. */
-	--radius-piece: 4px;      /* game pieces: asset and peer cards, marginalia tiles, dice. Close to square, like paper or a card */
-	--radius-control: 8px;    /* buttons and inputs */
-	--radius-chip: 999px;     /* chips: fully rounded */
-	--radius-sheet: 12px;     /* sheets, on the TOP corners only: var(--radius-sheet) var(--radius-sheet) 0 0 */
-	--radius-dot: 50%;        /* status dots only: a player's mark is a shape, so circles are reserved for status */
+	--radius-piece: 4px; /* game pieces: asset and peer cards, marginalia tiles, dice. Close to square, like paper or a card */
+	--radius-control: 8px; /* buttons and inputs */
+	--radius-chip: 999px; /* chips: fully rounded */
+	--radius-sheet: 12px; /* sheets, on the TOP corners only: var(--radius-sheet) var(--radius-sheet) 0 0 */
+	--radius-dot: 50%; /* status dots only: a player's mark is a shape, so circles are reserved for status */
 
 	/* ── Touch ─────────────────────────────────────────────────────────────
 	   The smallest a thing you press may be, along either side. One token, so
@@ -241,9 +265,9 @@
 	   layoutTokens.test.ts holds the two copies together. */
 	--layout-column-min: 360px;
 	--layout-column-max: 440px;
-	--layout-title-bar: 52px;     /* Home, the title, Help */
-	--layout-column-head: 52px;   /* a column's name bar: the same height as Chat's header, so the three line up */
-	--layout-tab-bar: 56px;       /* the pane tabs at the foot */
+	--layout-title-bar: 52px; /* Home, the title, Help */
+	--layout-column-head: 52px; /* a column's name bar: the same height as Chat's header, so the three line up */
+	--layout-tab-bar: 56px; /* the pane tabs at the foot */
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -294,8 +318,12 @@
    They take the copy's main text, grey like the rest of the step. The MARK is drawn in the tone
    (currentColor) and keeps it. A viewer's own move inside a copy ('off', above) takes the tone back:
    'off' comes second, so it wins where the two meet. */
-[data-watching='true'] .notice-text { color: var(--color-text); }
-[data-watching='off'] .notice-text { color: inherit; }
+[data-watching='true'] .notice-text {
+	color: var(--color-text);
+}
+[data-watching='off'] .notice-text {
+	color: inherit;
+}
 
 /* ──────────────────────────────────────────────────────────────────────────
    Base rules, set once.
@@ -306,7 +334,15 @@
    browser without text-wrap just wraps as it always did, and a single
    stubborn case is fixed by editing the copy.
    ────────────────────────────────────────────────────────────────────────── */
-h1, h2, h3, h4, h5, h6, label, legend, button {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+label,
+legend,
+button {
 	text-wrap: balance;
 }
 p {

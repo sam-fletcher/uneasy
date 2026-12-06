@@ -5,7 +5,10 @@ import { latestOnly } from './latestOnly';
 function deferred<T>() {
 	let resolve!: (v: T) => void;
 	let reject!: (e: unknown) => void;
-	const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
 	return { promise, resolve, reject };
 }
 
@@ -15,7 +18,11 @@ describe('latestOnly: only the newest call may land', () => {
 		const second = deferred<string>();
 		const queue = [first, second];
 		const seen: string[] = [];
-		const run = latestOnly(() => queue.shift()!.promise, (v) => seen.push(v), () => seen.push('error'));
+		const run = latestOnly(
+			() => queue.shift()!.promise,
+			(v) => seen.push(v),
+			() => seen.push('error'),
+		);
 
 		const a = run();
 		const b = run();
@@ -32,7 +39,11 @@ describe('latestOnly: only the newest call may land', () => {
 		const second = deferred<string>();
 		const queue = [first, second];
 		const seen: string[] = [];
-		const run = latestOnly(() => queue.shift()!.promise, (v) => seen.push(v), () => seen.push('error'));
+		const run = latestOnly(
+			() => queue.shift()!.promise,
+			(v) => seen.push(v),
+			() => seen.push('error'),
+		);
 
 		const a = run();
 		const b = run();
@@ -44,12 +55,16 @@ describe('latestOnly: only the newest call may land', () => {
 		expect(seen).toEqual(['round 2']);
 	});
 
-	it('drops the failure of an older call, and reports the newest one\'s', async () => {
+	it("drops the failure of an older call, and reports the newest one's", async () => {
 		const first = deferred<string>();
 		const second = deferred<string>();
 		const queue = [first, second];
 		const errors: unknown[] = [];
-		const run = latestOnly(() => queue.shift()!.promise, () => {}, (e) => errors.push(e));
+		const run = latestOnly(
+			() => queue.shift()!.promise,
+			() => {},
+			(e) => errors.push(e),
+		);
 
 		const a = run();
 		const b = run();
@@ -64,7 +79,11 @@ describe('latestOnly: only the newest call may land', () => {
 
 	it('a lone call applies', async () => {
 		const seen: number[] = [];
-		await latestOnly(async () => 7, (v) => seen.push(v), () => {})();
+		await latestOnly(
+			async () => 7,
+			(v) => seen.push(v),
+			() => {},
+		)();
 		expect(seen).toEqual([7]);
 	});
 });

@@ -15,14 +15,7 @@ import type { Asset } from './api';
 
 // Throne-line title ids, earliest = highest claim. Mirrors game.SuccessionOrder.
 // A title not in this list never confers a place in the succession.
-export const SUCCESSION_ORDER = [
-	'monarch',
-	'true_heir',
-	'favored_heir',
-	'claimant',
-	'consort',
-	'general',
-] as const;
+export const SUCCESSION_ORDER = ['monarch', 'true_heir', 'favored_heir', 'claimant', 'consort', 'general'] as const;
 
 // The general is in the mechanical line of succession (last-ditch heir) but is
 // deliberately hidden from the *successor* UI: narratively they are not in the
@@ -32,9 +25,7 @@ export const SUCCESSION_ORDER = [
 // evocative "the General has seized the throne" reveal.
 const HIDDEN_AS_SUCCESSOR = 'general';
 
-const successionRank = new Map<string, number>(
-	SUCCESSION_ORDER.map((id, i) => [id, i]),
-);
+const successionRank = new Map<string, number>(SUCCESSION_ORDER.map((id, i) => [id, i]));
 
 export type CrownRole = 'monarch' | 'successor';
 
@@ -79,10 +70,7 @@ function collectLiveClaims(assets: Asset[]): LiveClaim[] {
  * successor, numbered by distance from the throne — except the general, which is
  * never marked as a waiting successor.
  */
-export function computeCrowns(
-	assets: Asset[],
-	throneEstablished: boolean,
-): Map<number, CrownMark> {
+export function computeCrowns(assets: Asset[], throneEstablished: boolean): Map<number, CrownMark> {
 	const marks = new Map<number, CrownMark>();
 	if (!throneEstablished) return marks;
 

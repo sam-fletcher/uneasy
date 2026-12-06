@@ -19,7 +19,12 @@ const PLAYERS = [
 	{ id: OTHER, display_name: 'sol' },
 ];
 const resource = (id: number, owner: number) => ({
-	id, name: `Ledger ${id}`, owner_id: owner, asset_type: 'resource', is_destroyed: false, is_leveraged: false,
+	id,
+	name: `Ledger ${id}`,
+	owner_id: owner,
+	asset_type: 'resource',
+	is_destroyed: false,
+	is_leveraged: false,
 	secret_count: 0,
 	marginalia: [{ id: id * 10, asset_id: id, position: 1, text: 'worn', is_torn: false }],
 });
@@ -37,24 +42,48 @@ function renderFor(opts: {
 	plans?: unknown[];
 }): string {
 	const plan = {
-		id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: PREPARER, preparation_notes: 'x',
+		id: 9,
+		plan_type: 'seek_answers',
+		status: 'resolving',
+		preparer_id: PREPARER,
+		preparation_notes: 'x',
 		resolution_data: JSON.stringify({ seek_answers: { pre_roll_done: true, ...opts.seek }, ...opts.top }),
 	};
 	const ctx = {
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan, ...(opts.plans ?? [])] as never,
-		assets: (opts.assets ?? []) as never, players: PLAYERS as never, rankings: [],
-		currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: opts.outcome,
+		gameID: 1,
+		currentRow: 5,
+		endingMode: null,
+		plans: [plan, ...(opts.plans ?? [])] as never,
+		assets: (opts.assets ?? []) as never,
+		players: PLAYERS as never,
+		rankings: [],
+		currentPlayerID: opts.seat,
+		focusPlayerID: null,
+		isFocusPlayer: false,
+		rollActive: false,
+		rollOutcome: opts.outcome,
 		activeRoll: {
-			id: 4, plan_id: 9, status: 'resolved', result: opts.result ?? 1, difficulty: opts.difficulty ?? 3,
+			id: 4,
+			plan_id: 9,
+			status: 'resolved',
+			result: opts.result ?? 1,
+			difficulty: opts.difficulty ?? 3,
 		} as never,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+		onRollCreated: () => {},
+		onPlansChanged: () => {},
+		onPlanPrepared: () => {},
+		readOnly: false,
+		prepDraft: null,
+		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
 
-const text = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const text = (html: string) =>
+	html
+		.replace(/<!--.*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 
 describe('the mar penalty, as the picks are made', () => {
 	const mine = [resource(31, PREPARER), resource(32, PREPARER), resource(33, PREPARER)];
@@ -85,17 +114,29 @@ describe('the mar penalty, as the picks are made', () => {
 	});
 
 	it('is capped by the resources the preparer can still flaw, and says why', () => {
-		const t = text(renderFor({
-			seat: PREPARER, outcome: 'mar', result: 0, difficulty: 3, assets: [resource(31, PREPARER)],
-		}));
+		const t = text(
+			renderFor({
+				seat: PREPARER,
+				outcome: 'mar',
+				result: 0,
+				difficulty: 3,
+				assets: [resource(31, PREPARER)],
+			}),
+		);
 		expect(t).toContain('(break) 1 of your own resource assets');
 		expect(t).toContain('The plan marred by 3, but only 1 of your resources can still be flawed.');
 	});
 
 	it('names the preparer and their resources for everyone else when capped', () => {
-		const t = text(renderFor({
-			seat: OTHER, outcome: 'mar', result: 0, difficulty: 3, assets: [resource(31, PREPARER)],
-		}));
+		const t = text(
+			renderFor({
+				seat: OTHER,
+				outcome: 'mar',
+				result: 0,
+				difficulty: 3,
+				assets: [resource(31, PREPARER)],
+			}),
+		);
 		expect(t).toContain('ravi must also describe a flaw in (break) 1 of their own resource assets');
 		expect(t).toContain('but only 1 of their resources can still be flawed.');
 		expect(t).not.toContain('your');
@@ -103,10 +144,14 @@ describe('the mar penalty, as the picks are made', () => {
 
 	it('explains a count of zero rather than going quiet: nothing is owed, and why', () => {
 		// Another player's resource is not the preparer's to flaw.
-		const own = text(renderFor({ seat: PREPARER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }));
+		const own = text(
+			renderFor({ seat: PREPARER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }),
+		);
 		expect(own).not.toContain('must also describe a flaw');
 		expect(own).toContain('The plan marred by 2, but you have no resource left to flaw, so you owe none.');
-		const other = text(renderFor({ seat: OTHER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }));
+		const other = text(
+			renderFor({ seat: OTHER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }),
+		);
 		expect(other).toContain('The plan marred by 2, but ravi has no resource left to flaw, so owes none.');
 	});
 });
@@ -145,8 +190,10 @@ describe('a break-a-resource pick with nothing to break', () => {
 // pair does: the picker says what is empty, the note says what that means for the pick.
 describe('a reveal-a-secret pick with nothing to learn', () => {
 	const picked = { make_mar_choices: [{ option: 'reveal_secret', player_id: PREPARER }], choice_submitted: true };
-	const forPreparer = () => text(renderFor({ seat: PREPARER, outcome: 'make', result: 1, difficulty: 1, assets: [], top: picked }));
-	const forOther = () => text(renderFor({ seat: OTHER, outcome: 'make', result: 1, difficulty: 1, assets: [], top: picked }));
+	const forPreparer = () =>
+		text(renderFor({ seat: PREPARER, outcome: 'make', result: 1, difficulty: 1, assets: [], top: picked }));
+	const forOther = () =>
+		text(renderFor({ seat: OTHER, outcome: 'make', result: 1, difficulty: 1, assets: [], top: picked }));
 	const count = (t: string, s: string) => t.split(s).length - 1;
 
 	it('says it once, then what it means for the pick: one explanation', () => {
@@ -174,10 +221,19 @@ describe('a reveal-a-secret pick with nothing to learn', () => {
 describe('a mar penalty with nothing to break', () => {
 	const picked = { make_mar_choices: [{ option: 'declare_truth', player_id: PREPARER }], choice_submitted: true };
 	// Nothing left to pick but the penalty: one flaw owed, and no resource of the preparer's to give.
-	const render = (seat: number, plans?: unknown[]) => text(renderFor({
-		seat, outcome: 'mar', result: 0, difficulty: 1, assets: [resource(41, OTHER)], top: picked,
-		seek: { mar_self_flaws_required: 1, declare_truth_done: 1 }, plans,
-	}));
+	const render = (seat: number, plans?: unknown[]) =>
+		text(
+			renderFor({
+				seat,
+				outcome: 'mar',
+				result: 0,
+				difficulty: 1,
+				assets: [resource(41, OTHER)],
+				top: picked,
+				seek: { mar_self_flaws_required: 1, declare_truth_done: 1 },
+				plans,
+			}),
+		);
 	const count = (t: string, s: string) => t.split(s).length - 1;
 
 	it('says it once to the preparer, then what it means for the penalty: one explanation', () => {
@@ -204,11 +260,20 @@ describe('a mar penalty with nothing to break', () => {
 		expect(t).not.toContain('of your own remain');
 	});
 
-	describe('when a Make Demands winner takes the preparer\'s steps', () => {
-		const winner = [{
-			id: 12, plan_type: 'make_demands', status: 'resolved', result: 'make', preparer_id: 3, targeted_plan_id: 9,
-			resolution_data: JSON.stringify({ make_demands: { draft_choices: [{ option: 'perform_steps', player_id: 3 }] } }),
-		}];
+	describe("when a Make Demands winner takes the preparer's steps", () => {
+		const winner = [
+			{
+				id: 12,
+				plan_type: 'make_demands',
+				status: 'resolved',
+				result: 'make',
+				preparer_id: 3,
+				targeted_plan_id: 9,
+				resolution_data: JSON.stringify({
+					make_demands: { draft_choices: [{ option: 'perform_steps', player_id: 3 }] },
+				}),
+			},
+		];
 
 		it('names the preparer, not "your", to the stand-in', () => {
 			const t = render(3, winner);
@@ -235,7 +300,7 @@ describe('a mar penalty with nothing to break', () => {
 // The option stepper's note ("— no valid targets") was glued to the label: a note's leading
 // space is trimmed inside its own span, so it read "Learn the secrets of an asset— no valid
 // targets".
-describe('the option stepper\'s note', () => {
+describe("the option stepper's note", () => {
 	it('is set off from the label by a space', () => {
 		const t = text(renderFor({ seat: PREPARER, outcome: 'make', result: 1, difficulty: 1, assets: [] }));
 		expect(t).toContain('Learn the secrets of an asset — no valid targets');
@@ -252,25 +317,43 @@ describe('the pre-roll, before the dice', () => {
 	const rankings = [{ id: 1, game_id: 1, category: 'knowledge', player_id: PREPARER, rank: 2 }];
 
 	function renderPreRoll(opts: {
-		seat: number; outcome?: 'make' | 'mar' | null; preRollDone?: boolean;
+		seat: number;
+		outcome?: 'make' | 'mar' | null;
+		preRollDone?: boolean;
 		/** The choices are committed, and another plan's roll is the one open on the table. */
 		committedWithOtherRoll?: boolean;
 	}): string {
 		const plan = {
-			id: 9, plan_type: 'seek_answers', status: 'resolving', preparer_id: PREPARER, preparation_notes: 'old ledgers',
+			id: 9,
+			plan_type: 'seek_answers',
+			status: 'resolving',
+			preparer_id: PREPARER,
+			preparation_notes: 'old ledgers',
 			resolution_data: JSON.stringify({
 				seek_answers: { pre_roll_done: opts.preRollDone ?? false },
 				...(opts.committedWithOtherRoll ? { choice_submitted: true } : {}),
 			}),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never,
-			assets: [] as never, players: PLAYERS as never, rankings: rankings as never,
-			currentPlayerID: opts.seat, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: opts.outcome ?? null,
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [] as never,
+			players: PLAYERS as never,
+			rankings: rankings as never,
+			currentPlayerID: opts.seat,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: opts.outcome ?? null,
 			activeRoll: (opts.committedWithOtherRoll ? { id: 8, plan_id: 77, outcome: null, difficulty: 2 } : null) as never,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
 		return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 	}
@@ -298,7 +381,13 @@ describe('the pre-roll, before the dice', () => {
 	it('shows everyone the difficulty, and the rank it comes from, before the dice', () => {
 		for (const seat of [PREPARER, OTHER]) {
 			expect(pieceIn(renderPreRoll({ seat }))).toMatchObject({
-				value: 2, base: 2, from: 'easy', track: 'knowledge', rank: 2, rankPlayer: PREPARER, pushes: [],
+				value: 2,
+				base: 2,
+				from: 'easy',
+				track: 'knowledge',
+				rank: 2,
+				rankPlayer: PREPARER,
+				pushes: [],
 			});
 		}
 	});
@@ -310,7 +399,7 @@ describe('the pre-roll, before the dice', () => {
 		expect(body).not.toMatch(/<button[^>]*>\s*Submit/);
 	});
 
-	it('does not bring the meter back when another plan\'s roll opens after this plan\'s dice have landed', () => {
+	it("does not bring the meter back when another plan's roll opens after this plan's dice have landed", () => {
 		// `rollOutcome` follows whichever roll is on the table: it is null again for the newly opened one.
 		const body = renderPreRoll({ seat: OTHER, preRollDone: true, committedWithOtherRoll: true });
 		const t = text(body);

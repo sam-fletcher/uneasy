@@ -8,11 +8,11 @@ export function listAssets(gameID: string | number): Promise<{ assets: Asset[] }
 
 export function updateAsset(
 	assetID: number,
-	params: { name?: string; is_main_character?: boolean; tear_position?: number }
+	params: { name?: string; is_main_character?: boolean; tear_position?: number },
 ): Promise<{ asset: Asset }> {
 	return apiFetch(`/assets/${assetID}`, {
 		method: 'PUT',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
@@ -21,34 +21,31 @@ export function updateAsset(
 // peer to promote. Costs all your assets becoming leveraged (server-enforced).
 export function replaceMainCharacter(
 	gameID: string | number,
-	params: { name: string; marginalia: string[] }
+	params: { name: string; marginalia: string[] },
 ): Promise<{ asset: Asset }> {
 	return apiFetch(`/tables/${gameID}/replace-main-character`, {
 		method: 'POST',
-		body: JSON.stringify(params)
+		body: JSON.stringify(params),
 	});
 }
 
 // ── Marginalia ────────────────────────────────────────────────────────────────
 
-export function addMarginalia(
-	assetID: number,
-	text: string
-): Promise<{ marginalia: Marginalium }> {
+export function addMarginalia(assetID: number, text: string): Promise<{ marginalia: Marginalium }> {
 	return apiFetch(`/assets/${assetID}/marginalia`, {
 		method: 'POST',
-		body: JSON.stringify({ text })
+		body: JSON.stringify({ text }),
 	});
 }
 
 export function updateMarginalia(
 	assetID: number,
 	position: number,
-	text: string
+	text: string,
 ): Promise<{ marginalia: Marginalium }> {
 	return apiFetch(`/assets/${assetID}/marginalia/${position}`, {
 		method: 'PUT',
-		body: JSON.stringify({ text })
+		body: JSON.stringify({ text }),
 	});
 }
 
@@ -57,7 +54,7 @@ export function updateMarginalia(
 export function writeSecret(assetID: number, text: string): Promise<{ secret: Secret }> {
 	return apiFetch(`/assets/${assetID}/secrets`, {
 		method: 'POST',
-		body: JSON.stringify({ text })
+		body: JSON.stringify({ text }),
 	});
 }
 

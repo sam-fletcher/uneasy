@@ -14,7 +14,12 @@
 	import type { SeekScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
-	let { ctx, plan, scene, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: SeekScene;
@@ -29,27 +34,32 @@
 	async function submitPreRoll(p: Plan, values: Record<string, string>) {
 		const narration = (values.narration ?? '').trim();
 		if (preRollBusy || !narration) return;
-		preRollBusy = true; error = '';
+		preRollBusy = true;
+		error = '';
 		try {
 			const res = await castSeekAnswersRoll(p.id, narration);
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not cast your dice.';
-		} finally { preRollBusy = false; }
+		} finally {
+			preRollBusy = false;
+		}
 	}
 </script>
 
 <PreRollStep
 	title="What you learned"
 	prompt="Restate your methods of research, then describe one thing that you've learned while researching."
-	fields={[{
-		key: 'narration',
-		label: 'Your research',
-		placeholder: 'Where you have been looking, and what turned up.',
-		rows: 4,
-		max: TEXT_LIMITS.LONG_TEXT,
-	}]}
+	fields={[
+		{
+			key: 'narration',
+			label: 'Your research',
+			placeholder: 'Where you have been looking, and what turned up.',
+			rows: 4,
+			max: TEXT_LIMITS.LONG_TEXT,
+		},
+	]}
 	canAct={scene.isPreparer}
 	busy={preRollBusy}
 	onSubmit={(v) => submitPreRoll(plan, v)}

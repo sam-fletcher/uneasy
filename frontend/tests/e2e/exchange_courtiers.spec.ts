@@ -1,8 +1,19 @@
 import { test, expect, type APIResponse, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import {
-	seedECGame, runScene, prepareEC, resolveEC, openAll, offerTrade, declineAndForce,
-	ownerOf, planStatus, expectPlanLog, closeContextsAfterEach, PEER, type ECOptions,
+	seedECGame,
+	runScene,
+	prepareEC,
+	resolveEC,
+	openAll,
+	offerTrade,
+	declineAndForce,
+	ownerOf,
+	planStatus,
+	expectPlanLog,
+	closeContextsAfterEach,
+	PEER,
+	type ECOptions,
 } from './helpers/exchange_courtiers';
 
 // Regression specs for what the 12-plan UX audit fixed in Exchange Courtiers:
@@ -78,7 +89,9 @@ test('preparation: the target peer is picked from the target player', async ({ b
 
 	// Target player defaults to the first other player (bob); pick his courtier.
 	await pickCard(alice, PEER.bob);
-	await alice.getByPlaceholder('How are you planning to take them into your retinue?').fill('Sweet words and a better stipend.');
+	await alice
+		.getByPlaceholder('How are you planning to take them into your retinue?')
+		.fill('Sweet words and a better stipend.');
 	await expect(prepare).toBeEnabled();
 
 	// Switching to carol drops the peer pick: one target overall.
@@ -89,15 +102,19 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	await expect(prepare).toBeEnabled();
 	await prepare.click();
 
-	await expect.poll(async () => {
-		const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
-		const { plans } = (await res.json()) as { plans: { plan_type: string; target_player_id: number; target_asset_id: number }[] };
-		const ec = plans.find(p => p.plan_type === 'exchange_courtiers');
-		return ec ? [ec.target_player_id, ec.target_asset_id] : null;
-	}).toEqual([g.ids.bob, g.peers.bob]);
+	await expect
+		.poll(async () => {
+			const res = await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`);
+			const { plans } = (await res.json()) as {
+				plans: { plan_type: string; target_player_id: number; target_asset_id: number }[];
+			};
+			const ec = plans.find((p) => p.plan_type === 'exchange_courtiers');
+			return ec ? [ec.target_player_id, ec.target_asset_id] : null;
+		})
+		.toEqual([g.ids.bob, g.peers.bob]);
 });
 
-test('preparation: the server refuses a peer that is not the target player\'s', async ({ browser }) => {
+test("preparation: the server refuses a peer that is not the target player's", async ({ browser }) => {
 	const g = await seedECGame(browser);
 	track(g.gameID);
 	await runScene(g);
@@ -141,7 +158,8 @@ test('fair trade accepted: both peers change hands, the log names both, then the
 
 	// The preparation line names the exact peer being angled for.
 	await expect(carol.getByRole('complementary', { name: 'Chat' }).locator('.feed')).toContainText(
-		`alice prepared Exchange Courtiers, angling for the peer ${PEER.bob}`);
+		`alice prepared Exchange Courtiers, angling for the peer ${PEER.bob}`,
+	);
 
 	// The target proposes through the UI.
 	await pickCard(bob, PEER.alice);
@@ -154,7 +172,9 @@ test('fair trade accepted: both peers change hands, the log names both, then the
 	// The players waiting on that answer see alice's own screen as a copy: her note on what accepting
 	// does, and her two buttons greyed out and doing nothing.
 	for (const waiting of [bob, carol]) {
-		await expect(waiting.getByText('Accepting ends the plan with no roll: the peers swap and Exchange Courtiers resolves.')).toBeVisible();
+		await expect(
+			waiting.getByText('Accepting ends the plan with no roll: the peers swap and Exchange Courtiers resolves.'),
+		).toBeVisible();
 		await expect(waiting.getByRole('button', { name: /^Accept/ })).toBeDisabled();
 		await expect(waiting.getByRole('button', { name: /^Decline/ })).toBeDisabled();
 	}
@@ -266,7 +286,9 @@ test('mar by 2: riposte lets the preparer break the requested peer before bob ta
 	]);
 });
 
-test('mar by 2: with a second marginalia on it, alice can tear one before surrendering the peer', async ({ browser }) => {
+test('mar by 2: with a second marginalia on it, alice can tear one before surrendering the peer', async ({
+	browser,
+}) => {
 	const { g, planID } = await resolvingGame(browser, {
 		aliceMarginalia: ['quick with a knife', 'owes the steward money'],
 	});
@@ -289,9 +311,9 @@ test('mar by 2: with a second marginalia on it, alice can tear one before surren
 	const { assets } = (await res.json()) as {
 		assets: { id: number; is_destroyed: boolean; marginalia: { is_torn: boolean }[] }[];
 	};
-	const courtier = assets.find(a => a.id === g.peers.alice)!;
+	const courtier = assets.find((a) => a.id === g.peers.alice)!;
 	expect(courtier.is_destroyed).toBe(false);
-	expect(courtier.marginalia.filter(m => m.is_torn)).toHaveLength(1);
+	expect(courtier.marginalia.filter((m) => m.is_torn)).toHaveLength(1);
 	// With a second note the break is on offer, and the choice's line says who may make it.
 	await expectPlanLog(bob, planID, [
 		`bob chose a riposte — alice may break the requested peer ${PEER.alice} before bob takes it.`,
@@ -330,9 +352,9 @@ test('make: the targeted peer transfers, the target owes a messy break, then it 
 	// courtier's last note with empty slots left, so the picker warns first, as every
 	// other break picker does.
 	await expect(bob.getByRole('button', { name: 'Break marginalia' })).toBeDisabled();
-	await expect(bob.getByText('Heads up: this is the asset\'s last marginalia')).toHaveCount(0);
+	await expect(bob.getByText("Heads up: this is the asset's last marginalia")).toHaveCount(0);
 	await bob.locator('.card', { hasText: PEER.alice }).getByRole('checkbox').click();
-	await expect(bob.getByText('Heads up: this is the asset\'s last marginalia')).toBeVisible();
+	await expect(bob.getByText("Heads up: this is the asset's last marginalia")).toBeVisible();
 	await bob.getByRole('button', { name: 'Break marginalia' }).click();
 
 	// The break was the last step: the plan resolves with no Complete click.
@@ -342,7 +364,7 @@ test('make: the targeted peer transfers, the target owes a messy break, then it 
 	}
 	await expectPlanLog(carol, planID, [
 		`alice took the peer ${PEER.bob} from bob.`,
-		'It got messy — bob may break one of alice\'s assets.',
+		"It got messy — bob may break one of alice's assets.",
 		`bob destroyed alice's ${PEER.alice} in the mess.`,
 		'Exchange Courtiers succeeded.',
 	]);
@@ -360,7 +382,7 @@ test('make: a messy break that only tears (does not destroy) still posts to the 
 
 	await alice.getByText('Messy').click();
 	await alice.getByRole('button', { name: 'Apply choices' }).click();
-	await expect(bob.getByText("The exchange was messy.")).toBeVisible();
+	await expect(bob.getByText('The exchange was messy.')).toBeVisible();
 
 	// Tear the first marginalia on alice's courtier.
 	await bob.locator('.card', { hasText: PEER.alice }).getByRole('checkbox').first().click();
@@ -372,13 +394,10 @@ test('make: a messy break that only tears (does not destroy) still posts to the 
 	const { assets } = (await res.json()) as {
 		assets: { id: number; is_destroyed: boolean; marginalia: { is_torn: boolean }[] }[];
 	};
-	const courtier = assets.find(a => a.id === g.peers.alice)!;
+	const courtier = assets.find((a) => a.id === g.peers.alice)!;
 	expect(courtier.is_destroyed).toBe(false);
-	expect(courtier.marginalia.filter(m => m.is_torn)).toHaveLength(1);
-	await expectPlanLog(bob, planID, [
-		`bob broke alice's ${PEER.alice} in the mess.`,
-		'Exchange Courtiers succeeded.',
-	]);
+	expect(courtier.marginalia.filter((m) => m.is_torn)).toHaveLength(1);
+	await expectPlanLog(bob, planID, [`bob broke alice's ${PEER.alice} in the mess.`, 'Exchange Courtiers succeeded.']);
 });
 
 test('re-aim: a peer destroyed before resolution pauses the plan for the preparer to re-aim', async ({ browser }) => {

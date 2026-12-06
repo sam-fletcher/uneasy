@@ -3,10 +3,17 @@ import { applyCards, applyClaim, isApplicableClaim } from './claimApply';
 import type { PlayerCardRow, PrologueClaim } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
-	id, game_id: 1, player_id, card_suit: suit, card_value: value,
+	id,
+	game_id: 1,
+	player_id,
+	card_suit: suit,
+	card_value: value,
 });
 const claim = (choice_name: string, player_id = 1, turn_number = 1): PrologueClaim => ({
-	sheet_type: 'titles', choice_name, player_id, turn_number,
+	sheet_type: 'titles',
+	choice_name,
+	player_id,
+	turn_number,
 });
 
 describe('applyClaim', () => {
@@ -43,7 +50,9 @@ describe('applyCards', () => {
 
 describe('isApplicableClaim', () => {
 	it('accepts the new payload shape', () => {
-		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', choice_name: 'Lady', turn_number: 1, cards: [] })).toBe(true);
+		expect(
+			isApplicableClaim({ player_id: 1, sheet_type: 'titles', choice_name: 'Lady', turn_number: 1, cards: [] }),
+		).toBe(true);
 	});
 	it('rejects a payload from a server that predates cards, so the caller reloads', () => {
 		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', choice_name: 'Lady', turn_number: 1 })).toBe(false);

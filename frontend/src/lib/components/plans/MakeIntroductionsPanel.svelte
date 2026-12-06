@@ -46,7 +46,6 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-
 {:else if plan}
 	{@const scene = introductionsScene(ctx, plan)}
 
@@ -63,11 +62,10 @@
 			{#if scene.arrivingDraft && scene.isActor}
 				<Arrival {ctx} {plan} {scene} delayed bind:error={resError} />
 			{/if}
-
 		{:else if scene.needsPeerNaming && scene.isPreparer}
 			<NamePeers {ctx} {plan} {scene} />
 
-		<!-- While the dice are out the roll is the open step and carries its own
+			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if rollOutcome === 'make'}
 			<!-- The make has one option, so the server applies it when the dice land and
@@ -75,7 +73,6 @@
 			{#if scene.choicesDone && scene.arrivingDraft && scene.isActor}
 				<Arrival {ctx} {plan} {scene} bind:error={resError} />
 			{/if}
-
 		{:else if rollOutcome === 'mar'}
 			{#if scene.marPending}
 				<MarFates {ctx} {plan} {scene} bind:error={resError} />

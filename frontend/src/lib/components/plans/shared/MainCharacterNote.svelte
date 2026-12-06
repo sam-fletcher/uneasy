@@ -12,7 +12,11 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { Asset, Player } from '#lib/api/index.js';
 
-	let { asset, currentPlayerID, players }: {
+	let {
+		asset,
+		currentPlayerID,
+		players,
+	}: {
 		/** The peer the picker has chosen, or nothing. */
 		asset: Pick<Asset, 'id' | 'name' | 'owner_id' | 'is_main_character'> | null | undefined;
 		/** The screen's own player: "your" when the main character is theirs. */
@@ -25,7 +29,8 @@
 
 {#if asset?.is_main_character}
 	<p class="main-character-note" role="note">
-		<AssetName name={asset.name} /> is {#if mine}your{:else}<PlayerName {players} id={asset.owner_id} />'s{/if} main character: {mine ? "you'll" : "they'll"} choose a new one once this plan ends.
+		<AssetName name={asset.name} /> is {#if mine}your{:else}<PlayerName {players} id={asset.owner_id} />'s{/if} main character:
+		{mine ? "you'll" : "they'll"} choose a new one once this plan ends.
 	</p>
 {/if}
 

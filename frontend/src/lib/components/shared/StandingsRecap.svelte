@@ -53,23 +53,14 @@
 		onOpenRumors?: () => void;
 	}
 
-	const {
-		players,
-		rankings,
-		assets,
-		laws,
-		rumors,
-		currentPlayerID,
-		onOpenRetinue,
-		onOpenLaws,
-		onOpenRumors,
-	}: Props = $props();
+	const { players, rankings, assets, laws, rumors, currentPlayerID, onOpenRetinue, onOpenLaws, onOpenRumors }: Props =
+		$props();
 
 	const tallies = $derived(retinueTallies(players, assets));
 	const rows = $derived(
 		[...players]
 			.sort((a, b) => (a.seat_order ?? Infinity) - (b.seat_order ?? Infinity))
-			.map((p) => ({ player: p, tally: tallies.find((t) => t.playerID === p.id) }))
+			.map((p) => ({ player: p, tally: tallies.find((t) => t.playerID === p.id) })),
 	);
 
 	// The row's aria-label restates the counts, because a labelled button hides its

@@ -11,7 +11,11 @@
 	import { PLAN_SHORT } from '../shared';
 	import type { OverlayScene } from './overlayScene';
 
-	let { plan, players, scene }: {
+	let {
+		plan,
+		players,
+		scene,
+	}: {
 		plan: Plan;
 		players: Player[];
 		scene: OverlayScene;
@@ -26,7 +30,10 @@
 <!-- A target-plan name in a sentence from buffets.ts: the preparer's name is a PlayerName,
      the rest of the text is plain. -->
 {#snippet namedPreparer(text: string)}
-	{#each text.split(TARGET_SLOT) as part, i (i)}{#if i > 0}<PlayerName {players} id={plan.preparer_id} />{/if}{part}{/each}
+	{#each text.split(TARGET_SLOT) as part, i (i)}{#if i > 0}<PlayerName
+				{players}
+				id={plan.preparer_id}
+			/>{/if}{part}{/each}
 {/snippet}
 
 <!-- What the demand does to this plan: plain rules, so no box and no colour. -->
@@ -54,12 +61,10 @@
 			<li>
 				{#if scene.targetRolls}
 					<PlayerName {players} id={winners.control_leverage} />
-					controls leverage of <PlayerName {players} id={plan.preparer_id} />'s
-					assets on this plan's roll.
+					controls leverage of <PlayerName {players} id={plan.preparer_id} />'s assets on this plan's roll.
 				{:else}
 					<PlayerName {players} id={winners.control_leverage} />
-					drew leverage control, but {PLAN_SHORT[plan.plan_type]} has no roll
-					of its own — that option had no effect here.
+					drew leverage control, but {PLAN_SHORT[plan.plan_type]} has no roll of its own — that option had no effect here.
 				{/if}
 			</li>
 		{/if}
@@ -68,12 +73,12 @@
 				{#if !scene.retargetable}
 					<PlayerName {players} id={winners.keep_or_change_target} />
 					drew the choice to keep or change a plan's target, but
-					{PLAN_SHORT[plan.plan_type]} isn't aimed at anything a demand could
-					redirect — that option had no effect here.
+					{PLAN_SHORT[plan.plan_type]} isn't aimed at anything a demand could redirect — that option had no effect here.
 				{:else}
 					<PlayerName {players} id={winners.keep_or_change_target} />
-					decides whether this plan keeps or changes its target{scene.retargetHoldsRoll
-						&& !scene.retargetFinalized && !scene.rollClosed
+					decides whether this plan keeps or changes its target{scene.retargetHoldsRoll &&
+					!scene.retargetFinalized &&
+					!scene.rollClosed
 						? ', and the roll waits until they say'
 						: scene.retargetHoldsPlan && !scene.retargetFinalized && !scene.aimClosed
 							? ', and the plan waits until they say'
@@ -116,5 +121,7 @@
 		line-height: 1.4;
 		color: var(--color-text-secondary);
 	}
-	.demand-winners li + li { margin-top: var(--space-2); }
+	.demand-winners li + li {
+		margin-top: var(--space-2);
+	}
 </style>

@@ -36,12 +36,14 @@
 
 	// A watcher draws the broadcast draft and owns no state: see `readOnly` in types.ts.
 	const readOnly = $derived(ctx.readOnly);
-	const prepDraft = $derived(ctx.prepDraft as {
-		filter_owner_id?: number | null;
-		target_asset_id?: number | null;
-		keep_secret?: boolean;
-		secret_asset_id?: number | null;
-	} | null);
+	const prepDraft = $derived(
+		ctx.prepDraft as {
+			filter_owner_id?: number | null;
+			target_asset_id?: number | null;
+			keep_secret?: boolean;
+			secret_asset_id?: number | null;
+		} | null,
+	);
 
 	// Whether the preparer is keeping the rumor secret, as a watcher's mirror has it. Read
 	// straight from the draft (not from prepKeepSecret, which an effect copies in) so it
@@ -59,24 +61,18 @@
 	let prepKeepSecret = $state(false);
 	let prepSecretAssetID = $state<number | null>(null);
 
-	const intactAssets = $derived(assets.filter(a => !a.is_destroyed));
+	const intactAssets = $derived(assets.filter((a) => !a.is_destroyed));
 
 	// The preparer's own intact assets — candidate holders for the secret.
-	const ownIntactAssets = $derived(
-		intactAssets.filter(a => a.owner_id === currentPlayerID)
-	);
+	const ownIntactAssets = $derived(intactAssets.filter((a) => a.owner_id === currentPlayerID));
 
 	// Owner filter for the asset picker. Rumours about your own assets are
 	// allowed (preserves the dropdown's old behaviour), so every player —
 	// including the current one — appears as a chip.
 	let prepFilterOwnerID = $state<number | null>(null);
-	const ownersWithAssets = $derived(
-		players.filter(p => intactAssets.some(a => a.owner_id === p.id))
-	);
+	const ownersWithAssets = $derived(players.filter((p) => intactAssets.some((a) => a.owner_id === p.id)));
 	const filteredIntactAssets = $derived(
-		prepFilterOwnerID == null
-			? []
-			: intactAssets.filter(a => a.owner_id === prepFilterOwnerID)
+		prepFilterOwnerID == null ? [] : intactAssets.filter((a) => a.owner_id === prepFilterOwnerID),
 	);
 
 	// It matters whose screen this is because any asset that is not a main character is set by
@@ -84,10 +80,12 @@
 	// One row per intact asset of the chosen owner, each with the difficulty it would be: a main
 	// character's is its owner's esteem from the hard end, any other asset's the preparer's own
 	// esteem rank from the easy end (the piece turns round between two of one owner's assets).
-	const assetRows = $derived(filteredIntactAssets.map(a => {
-		const source = rumorRank(a, currentPlayerID, ctx.rankings);
-		return { id: a.id, view: source && viewAtStop(source) };
-	}));
+	const assetRows = $derived(
+		filteredIntactAssets.map((a) => {
+			const source = rumorRank(a, currentPlayerID, ctx.rankings);
+			return { id: a.id, view: source && viewAtStop(source) };
+		}),
+	);
 
 	// Pre-select the first owner so cards appear without an extra tap.
 	// Skip in read-only — the draft sync below is authoritative for viewers.
@@ -104,19 +102,26 @@
 		prepTargetAssetID = null;
 	}
 
-
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (prepTargetAssetID == null) { prepError = 'Pick the asset the rumor is about.'; return; }
+		if (prepTargetAssetID == null) {
+			prepError = 'Pick the asset the rumor is about.';
+			return;
+		}
 		// An open rumor may be left unwritten: it is stated at the pre-roll (book p.59;
 		// rulings, Spread Rumors, 2026-11-26). A secret one always has words, so the
 		// server refuses it blank too.
-		if (prepKeepSecret && !prepNotes.trim()) { prepError = 'Write the rumor you are keeping secret.'; return; }
-		if (prepKeepSecret && prepSecretAssetID == null) {
-			prepError = 'Pick one of your assets to hide the rumor under.'; return;
+		if (prepKeepSecret && !prepNotes.trim()) {
+			prepError = 'Write the rumor you are keeping secret.';
+			return;
 		}
-		prepBusy = true; prepError = '';
+		if (prepKeepSecret && prepSecretAssetID == null) {
+			prepError = 'Pick one of your assets to hide the rumor under.';
+			return;
+		}
+		prepBusy = true;
+		prepError = '';
 		try {
 			await preparePlan(gameID, {
 				plan_type: 'spread_rumors',
@@ -124,12 +129,16 @@
 				preparation_notes: prepNotes.trim(),
 				secret_asset_id: prepKeepSecret ? prepSecretAssetID : undefined,
 			});
-			prepTargetAssetID = null; prepNotes = '';
-			prepKeepSecret = false; prepSecretAssetID = null;
+			prepTargetAssetID = null;
+			prepNotes = '';
+			prepKeepSecret = false;
+			prepSecretAssetID = null;
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
-		} finally { prepBusy = false; }
+		} finally {
+			prepBusy = false;
+		}
 	}
 
 	$effect(() => {
@@ -144,20 +153,26 @@
 		if (readOnly) return;
 		// Not prepNotes: the draft never carries the rumor's text (lib/plans/prepDraft.ts), so
 		// typing it sends nothing.
-		void prepFilterOwnerID; void prepTargetAssetID;
-		void prepKeepSecret; void prepSecretAssetID;
+		void prepFilterOwnerID;
+		void prepTargetAssetID;
+		void prepKeepSecret;
+		void prepSecretAssetID;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
-			ctx.emitPrepDraft(spreadRumorsPrepDraft({
-				filterOwnerID: prepFilterOwnerID,
-				targetAssetID: prepTargetAssetID,
-				keepSecret: prepKeepSecret,
-				secretAssetID: prepSecretAssetID,
-			}));
+			ctx.emitPrepDraft(
+				spreadRumorsPrepDraft({
+					filterOwnerID: prepFilterOwnerID,
+					targetAssetID: prepTargetAssetID,
+					keepSecret: prepKeepSecret,
+					secretAssetID: prepSecretAssetID,
+				}),
+			);
 		}, 150);
 	});
-	onDestroy(() => { if (emitTimer) clearTimeout(emitTimer); });
+	onDestroy(() => {
+		if (emitTimer) clearTimeout(emitTimer);
+	});
 </script>
 
 <fieldset class="plan-form-fieldset">
@@ -185,9 +200,9 @@
 						theirs={readOnly}
 					>
 						{#snippet title(id)}
-							{@const asset = filteredIntactAssets.find(a => a.id === id)}
+							{@const asset = filteredIntactAssets.find((a) => a.id === id)}
 							{#if asset}
-								{@const notes = (asset.marginalia ?? []).filter(m => !m.is_torn).length}
+								{@const notes = (asset.marginalia ?? []).filter((m) => !m.is_torn).length}
 								<AssetTypeIcon type={asset.asset_type} />
 								<!-- The asset card's own marks, after the name on the same line (round 20, R20-121): the
 								     star, the orange die when leveraged, and the count of intact notes. The name and the
@@ -195,11 +210,23 @@
 								     one can't serve the leverage option. A long name wraps rather than squeeze the chip. -->
 								<span class={['asset-name-text', notes === 0 && 'no-notes']}>{asset.name}</span>
 								<span class="asset-marks">
-									{#if asset.is_main_character}<span class="main-star"><StarMark size={14} label="Main character" /></span>{/if}
+									{#if asset.is_main_character}<span class="main-star">
+											<StarMark size={14} label="Main character" />
+										</span>{/if}
 									{#if asset.is_leveraged}
-										<span class="lev-die" role="img" aria-label="Leveraged" title="Leveraged: spent for a roll until refreshed"><DieMark size={16} /></span>
+										<span
+											class="lev-die"
+											role="img"
+											aria-label="Leveraged"
+											title="Leveraged: spent for a roll until refreshed"
+										>
+											<DieMark size={16} />
+										</span>
 									{/if}
-									<span class={['note-count', notes === 0 && 'no-notes']} title={`${notes} intact ${notes === 1 ? 'note' : 'notes'}`}>
+									<span
+										class={['note-count', notes === 0 && 'no-notes']}
+										title={`${notes} intact ${notes === 1 ? 'note' : 'notes'}`}
+									>
 										<span class="note-mark"><LogMark family="marginalia" /></span>{notes}
 									</span>
 								</span>
@@ -224,7 +251,11 @@
 		{:else}
 			<label class="form-label">
 				Rumor
-				<textarea rows={3} bind:value={prepNotes} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
+				<textarea
+					rows={3}
+					bind:value={prepNotes}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.NARRATIVE}
 					placeholder={prepKeepSecret
 						? 'Write the rumor — only you will see it until you spread it.'
 						: 'What are people starting to say? You can leave it until the roll.'}></textarea>
@@ -254,9 +285,13 @@
 
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitPrep}
-				disabled={prepBusy || prepTargetAssetID == null
-					|| (prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}>
+			<button
+				class="action-btn primary"
+				onclick={submitPrep}
+				disabled={prepBusy ||
+					prepTargetAssetID == null ||
+					(prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}
+			>
 				{prepBusy ? '…' : 'Prepare Spread Rumors'}
 			</button>
 		</div>
@@ -266,7 +301,10 @@
 <style>
 	/* The marks beside an asset's name in the list, as the asset card draws them: the star in deep gold,
 	   the die in orange, the note count in text colour. They stay together and the name wraps first. */
-	.asset-name-text { min-width: 0; overflow-wrap: anywhere; }
+	.asset-name-text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 	.asset-marks {
 		display: inline-flex;
 		align-items: center;
@@ -274,11 +312,32 @@
 		flex: none;
 		font-size: var(--text-label);
 	}
-	.main-star { display: inline-flex; color: var(--color-accent); } /* copy-keeps: glyph */
-	.lev-die { display: inline-flex; color: var(--color-leveraged); } /* copy-keeps: glyph */
-	.note-count { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; color: var(--color-text); }
-	.note-mark { display: inline-flex; width: 16px; height: 16px; }
-	.note-mark :global(svg) { width: 100%; height: 100%; }
+	.main-star {
+		display: inline-flex;
+		color: var(--color-accent);
+	} /* copy-keeps: glyph */
+	.lev-die {
+		display: inline-flex;
+		color: var(--color-leveraged);
+	} /* copy-keeps: glyph */
+	.note-count {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-variant-numeric: tabular-nums;
+		color: var(--color-text);
+	}
+	.note-mark {
+		display: inline-flex;
+		width: 16px;
+		height: 16px;
+	}
+	.note-mark :global(svg) {
+		width: 100%;
+		height: 100%;
+	}
 	/* Red at 0: nothing to tear, so one break destroys it. */
-	.no-notes { color: var(--color-danger); } /* copy-keeps: status */
+	.no-notes {
+		color: var(--color-danger);
+	} /* copy-keeps: status */
 </style>

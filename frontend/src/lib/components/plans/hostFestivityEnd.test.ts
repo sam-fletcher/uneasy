@@ -41,24 +41,57 @@ interface Opts {
 	pendingDuelPlanID?: number | null;
 }
 
-function draw({ viewer, copyOf, outcomes = SETTLED, guestRollIDs = {}, guestIOUs = [], unchosenHostMars = [],
-	pendingChallenge = null, pendingDuelPlanID = null }: Opts): string {
+function draw({
+	viewer,
+	copyOf,
+	outcomes = SETTLED,
+	guestRollIDs = {},
+	guestIOUs = [],
+	unchosenHostMars = [],
+	pendingChallenge = null,
+	pendingDuelPlanID = null,
+}: Opts): string {
 	const plan = {
-		id: 5, game_id: 1, plan_type: 'host_festivity', status: 'resolving', preparer_id: HOST,
+		id: 5,
+		game_id: 1,
+		plan_type: 'host_festivity',
+		status: 'resolving',
+		preparer_id: HOST,
 		resolution_data: JSON.stringify({
 			festivity: {
-				outcomes, guest_roll_ids: guestRollIDs, guest_ious: guestIOUs, unchosen_host_mars: unchosenHostMars,
-				pending_challenge: pendingChallenge, pending_duel_plan_id: pendingDuelPlanID,
+				outcomes,
+				guest_roll_ids: guestRollIDs,
+				guest_ious: guestIOUs,
+				unchosen_host_mars: unchosenHostMars,
+				pending_challenge: pendingChallenge,
+				pending_duel_plan_id: pendingDuelPlanID,
 			},
 		}),
 	};
-	const ctx = copyContext({
-		gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [], players: PLAYERS as never,
-		rankings: [], currentPlayerID: viewer, focusPlayerID: null, isFocusPlayer: false,
-		rollActive: false, rollOutcome: null, activeRoll: null,
-		onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-		readOnly: false, prepDraft: null, emitPrepDraft: () => {},
-	} as unknown as PlanContext, copyOf ?? null);
+	const ctx = copyContext(
+		{
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [],
+			players: PLAYERS as never,
+			rankings: [],
+			currentPlayerID: viewer,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
+		} as unknown as PlanContext,
+		copyOf ?? null,
+	);
 	return render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
 
@@ -91,11 +124,13 @@ describe('End the event, for the host, once it is endable', () => {
 	});
 
 	it('is not drawn while a duel challenge or a nested duel pauses the table (the server refuses it then)', () => {
-		expect(draw({ viewer: HOST, pendingChallenge: { challenger_id: CAROL, target_id: BOB } })).not.toContain('End the event');
+		expect(draw({ viewer: HOST, pendingChallenge: { challenger_id: CAROL, target_id: BOB } })).not.toContain(
+			'End the event',
+		);
 		expect(draw({ viewer: HOST, pendingDuelPlanID: 77 })).not.toContain('End the event');
 	});
 
-	it('is never drawn on a guest\'s own live screen', () => {
+	it("is never drawn on a guest's own live screen", () => {
 		expect(draw({ viewer: BOB })).not.toContain('End the event');
 	});
 });
@@ -107,7 +142,7 @@ describe("End the event is the step's main button, in the body of the host's scr
 		expect(ownMoves(html)).toBeNull();
 	});
 
-	it("a guest watching the host's copy sees End in the copy's body, never under \"While you wait\"", () => {
+	it('a guest watching the host\'s copy sees End in the copy\'s body, never under "While you wait"', () => {
 		// Every guest has settled and the game waits on the host alone: the guest's screen is a copy of the host's.
 		const html = draw({ viewer: BOB, copyOf: HOST });
 		expect(endButton(html)).not.toBeNull();

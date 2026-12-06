@@ -28,7 +28,14 @@
 	export type BattleSubmission =
 		| { kind: 'peace'; terms: string }
 		| { kind: 'battle'; opponent_id: number; choice: 'break_asset'; marginalia_id: number; surrender: boolean }
-		| { kind: 'battle'; opponent_id: number; choice: 'leverage_two'; asset_id_1: number; asset_id_2: number; surrender: boolean };
+		| {
+				kind: 'battle';
+				opponent_id: number;
+				choice: 'leverage_two';
+				asset_id_1: number;
+				asset_id_2: number;
+				surrender: boolean;
+		  };
 
 	interface Props {
 		mode: 'cost' | 'entry';
@@ -45,7 +52,7 @@
 		/** Cost mode: how many live (not destroyed) assets the payer owns. Left out in entry
 		 *  mode, where a joiner's payments never carry a surrender. */
 		liveAssetCount?: number;
-		submitLabel?: string;            // defaults inferred from mode/kind
+		submitLabel?: string; // defaults inferred from mode/kind
 		/** Cost mode: the button's action. Unused when `onChange` is given. */
 		onSubmit?: (s: BattleSubmission) => Promise<void>;
 		/** Entry mode: the opponent this form pays against. The opponent row is not
@@ -57,8 +64,18 @@
 	}
 
 	let {
-		mode, opponents, players, marginaliaAssets, unleveraged,
-		allowPeace, allowSurrender, liveAssetCount, submitLabel, onSubmit, fixedOpponentID, onChange,
+		mode,
+		opponents,
+		players,
+		marginaliaAssets,
+		unleveraged,
+		allowPeace,
+		allowSurrender,
+		liveAssetCount,
+		submitLabel,
+		onSubmit,
+		fixedOpponentID,
+		onChange,
 	}: Props = $props();
 
 	type Kind = 'break_asset' | 'leverage_two' | 'propose_peace';
@@ -75,8 +92,8 @@
 	const lastAssetBreak = $derived.by(() => {
 		if (mode !== 'cost' || !allowSurrender || liveAssetCount !== 1) return false;
 		if (kind !== 'break_asset' || marginaliaID == null) return false;
-		const asset = marginaliaAssets.find(a => a.marginalia.some(m => m.id === marginaliaID));
-		return asset != null && asset.marginalia.filter(m => !m.is_torn).length === 1;
+		const asset = marginaliaAssets.find((a) => a.marginalia.some((m) => m.id === marginaliaID));
+		return asset != null && asset.marginalia.filter((m) => !m.is_torn).length === 1;
 	});
 
 	const submittable = $derived.by(() => {
@@ -92,13 +109,19 @@
 		if (kind === 'propose_peace') return { kind: 'peace', terms: peaceTerms.trim() };
 		if (kind === 'break_asset') {
 			return {
-				kind: 'battle', opponent_id: opponentID!, choice: 'break_asset',
-				marginalia_id: marginaliaID!, surrender: allowSurrender && (surrender || lastAssetBreak),
+				kind: 'battle',
+				opponent_id: opponentID!,
+				choice: 'break_asset',
+				marginalia_id: marginaliaID!,
+				surrender: allowSurrender && (surrender || lastAssetBreak),
 			};
 		}
 		return {
-			kind: 'battle', opponent_id: opponentID!, choice: 'leverage_two',
-			asset_id_1: leverageIDs[0], asset_id_2: leverageIDs[1],
+			kind: 'battle',
+			opponent_id: opponentID!,
+			choice: 'leverage_two',
+			asset_id_1: leverageIDs[0],
+			asset_id_2: leverageIDs[1],
 			surrender: allowSurrender && (surrender || lastAssetBreak),
 		};
 	});
@@ -133,13 +156,10 @@
 		}
 	}
 
-	const defaultLabel = $derived(
-		kind === 'propose_peace' ? 'Propose peace'
-			: 'Pay cost',
-	);
+	const defaultLabel = $derived(kind === 'propose_peace' ? 'Propose peace' : 'Pay cost');
 
 	const opponentPlayers = $derived(
-		opponents.map(id => players.find(p => p.id === id)).filter((p): p is Player => p != null),
+		opponents.map((id) => players.find((p) => p.id === id)).filter((p): p is Player => p != null),
 	);
 </script>
 
@@ -172,8 +192,7 @@
 		{:else if kind === 'leverage_two'}
 			Leverage two of your un-leveraged assets.
 		{:else}
-			Open a vote on terms. If it doesn't pass unanimously you'll still
-			need to pay using one of the options above.
+			Open a vote on terms. If it doesn't pass unanimously you'll still need to pay using one of the options above.
 		{/if}
 	</p>
 </FormField>
@@ -207,7 +226,11 @@
 {:else}
 	<label class="form-label">
 		Peace terms
-		<textarea rows={3} bind:value={peaceTerms} class="form-textarea" maxlength={TEXT_LIMITS.NARRATIVE}
+		<textarea
+			rows={3}
+			bind:value={peaceTerms}
+			class="form-textarea"
+			maxlength={TEXT_LIMITS.NARRATIVE}
 			placeholder="Describe the terms you propose…"></textarea>
 	</label>
 {/if}
@@ -221,13 +244,14 @@
 		disabled={lastAssetBreak || kind === 'propose_peace'}
 		label="Surrender after this payment"
 		description="After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."
-		reason={lastAssetBreak ? 'This break destroys your last asset, so you surrender.' : "Doesn't apply when proposing peace."}
+		reason={lastAssetBreak
+			? 'This break destroys your last asset, so you surrender.'
+			: "Doesn't apply when proposing peace."}
 	/>
 {/if}
 
 {#if !onChange}
-	<button class="action-btn primary" onclick={submit}
-		disabled={busy || !submittable}>
+	<button class="action-btn primary" onclick={submit} disabled={busy || !submittable}>
 		{busy ? '…' : (submitLabel ?? defaultLabel)}
 	</button>
 {/if}

@@ -44,7 +44,7 @@
 		isMyTurn,
 		busy = false,
 		onReorder,
-		onConfirm
+		onConfirm,
 	}: Props = $props();
 
 	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'player';
@@ -63,7 +63,9 @@
 	     the player at the top of the track decides their order (the server's
 	     PlaceSetAsides check is the same rule). -->
 	<p class="placer-sentence">
-		{#each setAsideOrdering as pid, i (pid)}{#if i > 0}{i === setAsideOrdering.length - 1 ? ' and ' : ', '}{/if}<PlayerName {players} id={pid} />{/each}
+		{#each setAsideOrdering as pid, i (pid)}{#if i > 0}{i === setAsideOrdering.length - 1
+					? ' and '
+					: ', '}{/if}<PlayerName {players} id={pid} />{/each}
 		put no cards on {trackName}.
 		{#if isMyTurn}
 			You top the track, so you choose their order.
@@ -85,14 +87,18 @@
 							aria-label={`Move ${nameOf(pid)} up`}
 							disabled={i === 0 || busy}
 							onclick={() => move(i, -1)}
-						>↑</button>
+						>
+							↑
+						</button>
 						<button
 							type="button"
 							class="arrow"
 							aria-label={`Move ${nameOf(pid)} down`}
 							disabled={i === setAsideOrdering.length - 1 || busy}
 							onclick={() => move(i, 1)}
-						>↓</button>
+						>
+							↓
+						</button>
 					</div>
 				{/if}
 			</li>

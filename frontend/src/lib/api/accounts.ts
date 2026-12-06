@@ -4,14 +4,10 @@ import type { Account, MyTable } from './types';
 // type imports are erased — so this does not create a runtime cycle.
 import { clearPageCache } from '#lib/pageCache.js';
 
-export function createAccount(body: {
-	username: string;
-	password: string;
-	email?: string | null;
-}): Promise<Account> {
+export function createAccount(body: { username: string; password: string; email?: string | null }): Promise<Account> {
 	return apiFetch<Account>('/accounts', {
 		method: 'POST',
-		body: JSON.stringify(body)
+		body: JSON.stringify(body),
 	});
 }
 
@@ -22,7 +18,7 @@ export async function login(username: string, password: string): Promise<Account
 	clearPageCache();
 	return await apiFetch<Account>('/sessions', {
 		method: 'POST',
-		body: JSON.stringify({ username, password })
+		body: JSON.stringify({ username, password }),
 	});
 }
 
@@ -70,7 +66,9 @@ export function getMe(): Promise<Account | null> {
 	// trailing catch is for this derived promise only — `pending` itself is
 	// returned to the caller, who handles it.
 	pending
-		.finally(() => { if (inFlightMe === pending) inFlightMe = null; })
+		.finally(() => {
+			if (inFlightMe === pending) inFlightMe = null;
+		})
 		.catch(() => {});
 
 	return pending;
@@ -84,7 +82,7 @@ export function updateMe(patch: {
 }): Promise<Account> {
 	return apiFetch<Account>('/accounts/me', {
 		method: 'PATCH',
-		body: JSON.stringify(patch)
+		body: JSON.stringify(patch),
 	});
 }
 

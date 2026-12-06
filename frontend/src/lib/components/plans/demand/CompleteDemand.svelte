@@ -6,7 +6,11 @@
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';
 
-	let { ctx, plan, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		/** The panel's error line (ResolvingCard draws it). */

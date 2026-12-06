@@ -13,7 +13,13 @@
 	import { flatChoices, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
 
-	let { ctx, plan, scene, picks, error = $bindable('') }: {
+	let {
+		ctx,
+		plan,
+		scene,
+		picks,
+		error = $bindable(''),
+	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: RumorScene;
@@ -31,7 +37,7 @@
 	// aggressor selects from this player's intact assets on the consent screen.
 	const victimID = $derived(scene.mar ? plan.preparer_id : scene.targetAssetOwnerID);
 	const victimAssets = $derived(
-		victimID == null ? [] : assets.filter(a => a.owner_id === victimID && !a.is_destroyed),
+		victimID == null ? [] : assets.filter((a) => a.owner_id === victimID && !a.is_destroyed),
 	);
 
 	// Submit the take-asset consent request: the aggressor's full picks plus the
@@ -39,7 +45,8 @@
 	async function onRequestConsent(p: Plan, outcome: 'make' | 'mar') {
 		if (picks.busy) return;
 		if (picks.takeSelected.length !== (picks.counts.take_asset ?? 0)) return;
-		picks.busy = true; error = '';
+		picks.busy = true;
+		error = '';
 		try {
 			await requestTakeConsent(p.id, outcome, flatChoices(scene.options, picks.counts), picks.takeSelected);
 			picks.takeStep = 'options';
@@ -47,7 +54,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not request consent.';
-		} finally { picks.busy = false; }
+		} finally {
+			picks.busy = false;
+		}
 	}
 
 	const k = $derived(picks.counts.take_asset ?? 0);
@@ -72,12 +81,19 @@
 		Selected: <strong>{picks.takeSelected.length}</strong> / {k}
 	</p>
 	<div class="form-actions start">
-		<button class="action-btn primary"
+		<button
+			class="action-btn primary"
 			onclick={() => onRequestConsent(plan, rollOutcome!)}
-			disabled={picks.busy || picks.takeSelected.length !== k}>
+			disabled={picks.busy || picks.takeSelected.length !== k}
+		>
 			{picks.busy ? '…' : 'Request consent'}
 		</button>
-		<button class="action-btn secondary" onclick={() => { picks.takeStep = 'options'; }}>
+		<button
+			class="action-btn secondary"
+			onclick={() => {
+				picks.takeStep = 'options';
+			}}
+		>
 			Back
 		</button>
 	</div>

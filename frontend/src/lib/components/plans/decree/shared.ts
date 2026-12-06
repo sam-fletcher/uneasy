@@ -10,9 +10,7 @@
 // were.
 
 import type { Plan } from '#lib/api/index.js';
-import {
-	parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors,
-} from '../shared';
+import { parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors } from '../shared';
 import type { PlanContext } from '../types';
 
 /** What an amend box was seeded for: the plan and whose turn it is to amend. A copy of the amender after
@@ -28,8 +26,7 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	// Post-roll steps belong to the perform_steps winner when one holds the plan,
 	// else the preparer (mirrors the server's actsForPreparer). Pre-roll steps
 	// stay on isPreparer: perform_steps is post-roll only.
-	const amChoiceActor = currentPlayerID != null
-		&& currentPlayerID === resolutionActorID(plan, plans);
+	const amChoiceActor = currentPlayerID != null && currentPlayerID === resolutionActorID(plan, plans);
 
 	// Who the resource the law creates goes to: the preparer, or a keep_assets winner
 	// in their place (the server's pdCreateLawAsset). The enacting stand-in is not it.
@@ -44,7 +41,8 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	// (the preparer, those above them, the monarch's owner) never leveraged, and a game parked mid-council
 	// before the server recorded this has joiners with none. Both read as "no entry".
 	const councilAssetByPlayer = new Map<number, number>(
-		(rd.council_leverage ?? []).map(l => [l.player_id, l.asset_id]));
+		(rd.council_leverage ?? []).map((l) => [l.player_id, l.asset_id]),
+	);
 	const debateStarted = rd.debate_started ?? false;
 	const outcome = rd.outcome ?? '';
 	const addendum = rd.addendum ?? '';
@@ -56,13 +54,13 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	const lawText = rd.law_text ?? '';
 
 	// Next council member who must amend the marred law (null = none left).
-	const nextAmender = amendmentOrder.find(id => !amendedBy.includes(id)) ?? null;
-	const amendmentsRemaining = amendmentOrder.filter(id => !amendedBy.includes(id)).length;
+	const nextAmender = amendmentOrder.find((id) => !amendedBy.includes(id)) ?? null;
+	const amendmentsRemaining = amendmentOrder.filter((id) => !amendedBy.includes(id)).length;
 	const myAmendTurn = currentPlayerID != null && nextAmender === currentPlayerID;
 
 	function powerRank(playerID: number | null): number | null {
 		if (playerID == null) return null;
-		const r = rankings.find(x => x.category === 'power' && x.player_id === playerID);
+		const r = rankings.find((x) => x.category === 'power' && x.player_id === playerID);
 		return r?.rank ?? null;
 	}
 
@@ -73,16 +71,13 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	// The addendum is a post-roll step: when the signatory is the preparer, a
 	// perform_steps winner places it instead (the server's pdSetAddendumHandler
 	// uses actsForPreparer then); a third-party signatory is unchanged.
-	const addendumActorID = signatoryID === plan.preparer_id
-		? resolutionActorID(plan, plans)
-		: signatoryID;
+	const addendumActorID = signatoryID === plan.preparer_id ? resolutionActorID(plan, plans) : signatoryID;
 	const amAddendumActor = currentPlayerID != null && addendumActorID === currentPlayerID;
 	const amDeclined = currentPlayerID != null && declined.includes(currentPlayerID);
 	// Eligible to decide (join or decline): the "other players" — those ranked
 	// BELOW the preparer on power (higher rank number). The Monarch and everyone
 	// above the preparer are already auto-seated for free, so they never decide.
-	const eligibleToDecide = currentPlayerID != null
-		&& myRank != null && preparerRank != null && myRank > preparerRank;
+	const eligibleToDecide = currentPlayerID != null && myRank != null && preparerRank != null && myRank > preparerRank;
 	// Still owes a decision: eligible, and has neither joined nor declined.
 	const canDecide = eligibleToDecide && !amMember && !amDeclined;
 
@@ -90,14 +85,15 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	// declined — the council can't be closed until this is empty. Auto-seated
 	// members (Monarch, higher-power players) are already in council, so
 	// excluding the council list keeps them out without needing the monarch here.
-	const pendingDeciderIDs: number[] = preparerRank == null ? [] : players
-		.filter(p => {
-			const r = powerRank(p.id);
-			return r != null && r > preparerRank
-				&& !council.includes(p.id)
-				&& !declined.includes(p.id);
-		})
-		.map(p => p.id);
+	const pendingDeciderIDs: number[] =
+		preparerRank == null
+			? []
+			: players
+					.filter((p) => {
+						const r = powerRank(p.id);
+						return r != null && r > preparerRank && !council.includes(p.id) && !declined.includes(p.id);
+					})
+					.map((p) => p.id);
 
 	const myUnleveragedAssets = ownerUnleveragedAssets(assets, currentPlayerID);
 
@@ -118,13 +114,34 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 	const isMakeEnact = rollOutcome === 'make';
 
 	return {
-		isPreparer, amChoiceActor, recipientID,
-		signatoryID, council, councilAssetByPlayer, declined, debateStarted, addendum, addendumConnector, addendumPlaced,
-		lawText, lawEnacted,
-		nextAmender, amendmentsRemaining, amendmentsDone, myAmendTurn,
-		amMember, amSignatory, amAddendumActor, amDeclined, canDecide,
-		pendingDeciderIDs, myUnleveragedAssets,
-		councilClosed, outcomeApplied, awaitingEnact, isMakeEnact,
+		isPreparer,
+		amChoiceActor,
+		recipientID,
+		signatoryID,
+		council,
+		councilAssetByPlayer,
+		declined,
+		debateStarted,
+		addendum,
+		addendumConnector,
+		addendumPlaced,
+		lawText,
+		lawEnacted,
+		nextAmender,
+		amendmentsRemaining,
+		amendmentsDone,
+		myAmendTurn,
+		amMember,
+		amSignatory,
+		amAddendumActor,
+		amDeclined,
+		canDecide,
+		pendingDeciderIDs,
+		myUnleveragedAssets,
+		councilClosed,
+		outcomeApplied,
+		awaitingEnact,
+		isMakeEnact,
 	};
 }
 

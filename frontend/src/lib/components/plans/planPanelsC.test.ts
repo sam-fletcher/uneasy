@@ -28,7 +28,11 @@ import { copyContext } from '#lib/plans/copyContext.js';
  */
 
 const PLANS = join(__dirname);
-const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const plain = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 const read = (rel: string) => readFileSync(join(PLANS, rel), 'utf8');
 
 /** Every .svelte file of the three plans (not their tests). */
@@ -76,9 +80,17 @@ describe('the three plans are on the redesign (source rules)', () => {
 	it.each(files)('%s styles use no retiring token and fade nothing', (rel) => {
 		const css = styleOf(read(rel));
 		for (const retired of [
-			'--color-surface-active', '--color-surface-sunken', '--color-chip-', '--parchment-',
-			'--color-warning-ink', '--color-warning-bg', '--color-warning-border', '--color-text-muted',
-			'--color-text-faint-warm', '--color-border-warm)', '--color-border-warm-strong',
+			'--color-surface-active',
+			'--color-surface-sunken',
+			'--color-chip-',
+			'--parchment-',
+			'--color-warning-ink',
+			'--color-warning-bg',
+			'--color-warning-border',
+			'--color-text-muted',
+			'--color-text-faint-warm',
+			'--color-border-warm)',
+			'--color-border-warm-strong',
 		]) {
 			expect(css, `${retired} in ${rel}`).not.toContain(retired);
 		}
@@ -97,42 +109,83 @@ const players = [
 	{ id: CAROL, display_name: 'carol', seat_order: 3 },
 ] as never;
 const assets = [
-	{ id: 11, name: 'Lady Merrow' }, { id: 12, name: 'Captain Vell' },
-	{ id: 13, name: 'The Orangery' }, { id: 14, name: 'Old Ferris' },
+	{ id: 11, name: 'Lady Merrow' },
+	{ id: 12, name: 'Captain Vell' },
+	{ id: 13, name: 'The Orangery' },
+	{ id: 14, name: 'Old Ferris' },
 ] as never;
 const duelPlan = { id: 7, plan_type: 'propose_duel', preparer_id: ALICE, target_player_id: BOB } as never;
 
-const stake = (id: number, owner: number, asset: number, o: Record<string, unknown> = {}) =>
-	({ id, plan_id: 7, player_id: owner, asset_id: asset, is_resolved: false, is_winner: null, hidden_die: null, ...o });
+const stake = (id: number, owner: number, asset: number, o: Record<string, unknown> = {}) => ({
+	id,
+	plan_id: 7,
+	player_id: owner,
+	asset_id: asset,
+	is_resolved: false,
+	is_winner: null,
+	hidden_die: null,
+	...o,
+});
 const bout = (o: Record<string, unknown>) => ({
-	id: 1, plan_id: 7, bout_number: 1, declarer_id: ALICE, declarer_stake_id: 101, responder_id: BOB,
-	responder_stake_id: null, declaration: 'high', declarer_die: null, responder_die: null,
-	winner_id: null, is_match: false, created_at: '', resolved_at: null, ...o,
+	id: 1,
+	plan_id: 7,
+	bout_number: 1,
+	declarer_id: ALICE,
+	declarer_stake_id: 101,
+	responder_id: BOB,
+	responder_stake_id: null,
+	declaration: 'high',
+	declarer_die: null,
+	responder_die: null,
+	winner_id: null,
+	is_match: false,
+	created_at: '',
+	resolved_at: null,
+	...o,
 });
 
 function bouts(o: {
 	viewer: number;
-	prep: unknown[]; targ: unknown[]; list: unknown[]; mine?: unknown[];
+	prep: unknown[];
+	targ: unknown[];
+	list: unknown[];
+	mine?: unknown[];
 	current?: number;
 }): string {
-	return strip(render(BoutsPhase, {
-		props: {
-			plan: duelPlan, players, assets, currentPlayerID: o.viewer,
-			duelRes: { duelType: 'arms', phase: 'bouts', initiativeID: ALICE, prepChampID: null, targChampID: null,
-				prepChampDeclared: true, targChampDeclared: true, currentBout: o.current ?? 0 },
-			amParticipant: o.viewer === ALICE || o.viewer === BOB,
-			preparerStakes: o.prep as never, targetStakes: o.targ as never, bouts: o.list as never,
-			myUnresolvedStakes: (o.mine ?? []) as never,
-			onPlansChanged: () => {}, onRefresh: () => {},
-		},
-	}).body);
+	return strip(
+		render(BoutsPhase, {
+			props: {
+				plan: duelPlan,
+				players,
+				assets,
+				currentPlayerID: o.viewer,
+				duelRes: {
+					duelType: 'arms',
+					phase: 'bouts',
+					initiativeID: ALICE,
+					prepChampID: null,
+					targChampID: null,
+					prepChampDeclared: true,
+					targChampDeclared: true,
+					currentBout: o.current ?? 0,
+				},
+				amParticipant: o.viewer === ALICE || o.viewer === BOB,
+				preparerStakes: o.prep as never,
+				targetStakes: o.targ as never,
+				bouts: o.list as never,
+				myUnresolvedStakes: (o.mine ?? []) as never,
+				onPlansChanged: () => {},
+				onRefresh: () => {},
+			},
+		}).body,
+	);
 }
 
 // The die tile's face is its own element; a die nobody may read draws the mark and no number.
 const FACE = /class="face[^"]*">(\d)</g;
 const faces = (html: string) => [...html.matchAll(FACE)].map((m) => m[1]);
 
-describe('the duel\'s bouts', () => {
+describe("the duel's bouts", () => {
 	// Bob is to answer alice's open call. He can read his own dice, never hers.
 	const openCall = {
 		viewer: BOB,
@@ -142,24 +195,34 @@ describe('the duel\'s bouts', () => {
 		mine: [stake(102, BOB, 12, { hidden_die: 3 }), stake(104, BOB, 14, { hidden_die: 5 })],
 	};
 	// Bout 1 played (alice's 6 beat bob's 2); bout 2 not begun.
-	const played = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 6, responder_die: 2, winner_id: ALICE });
+	const played = bout({
+		resolved_at: 'x',
+		responder_stake_id: 102,
+		declarer_die: 6,
+		responder_die: 2,
+		winner_id: ALICE,
+	});
 	const afterBout1 = (viewer: number, extra: Record<string, unknown> = {}) => ({
-		viewer, current: 1,
+		viewer,
+		current: 1,
 		prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13)],
 		targ: [stake(102, BOB, 12, { is_resolved: true, is_winner: false }), stake(104, BOB, 14)],
-		list: [played], ...extra,
+		list: [played],
+		...extra,
 	});
 	// Bout 1 tied (4 and 4).
 	const tied = bout({ resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
 	const afterTie = (viewer: number, extra: Record<string, unknown> = {}) => ({
-		viewer, current: 1,
+		viewer,
+		current: 1,
 		prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13)],
 		targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)],
-		list: [tied], ...extra,
+		list: [tied],
+		...extra,
 	});
 	const tiles = (html: string) => (html.match(/class="die-tile/g) ?? []).length;
 
-	it('shows a player their own dice and nobody else\'s, in the DOM', () => {
+	it("shows a player their own dice and nobody else's, in the DOM", () => {
 		const html = bouts(openCall);
 		// Bob's own two faces are on the page; alice's stakes carry no number at all.
 		expect(faces(html).sort()).toEqual(['3', '5']);
@@ -168,22 +231,33 @@ describe('the duel\'s bouts', () => {
 		expect(html).toContain('aria-label="alice\'s die under Lady Merrow, opened the bout calling higher"');
 	});
 
-	it('never draws the other side\'s die, the opener\'s included, even if the server leaked it', () => {
+	it("never draws the other side's die, the opener's included, even if the server leaked it", () => {
 		// The server masks them; the page must not depend on that. Alice's two stakes arrive
 		// carrying their values (101 is her open call, 103 is not): bob still reads only his own.
-		const leaked = { ...openCall,
-			prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })] };
+		const leaked = {
+			...openCall,
+			prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+		};
 		const html = bouts(leaked);
 		expect(faces(html).sort()).toEqual(['3', '5']);
 		expect(html).not.toContain('die 6');
 		expect(html).not.toContain('die 2');
 		// A bystander is handed all four and reads none.
-		const carol = bouts({ ...leaked, viewer: CAROL, mine: [],
-			targ: [stake(102, BOB, 12, { hidden_die: 3 }), stake(104, BOB, 14, { hidden_die: 5 })] });
+		const carol = bouts({
+			...leaked,
+			viewer: CAROL,
+			mine: [],
+			targ: [stake(102, BOB, 12, { hidden_die: 3 }), stake(104, BOB, 14, { hidden_die: 5 })],
+		});
 		expect(faces(carol)).toEqual([]);
 		// And the declarer's own open stake shows the call, not its face, to herself as well.
-		const own = bouts({ viewer: ALICE, prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })],
-			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], list: [bout({})], mine: [] });
+		const own = bouts({
+			viewer: ALICE,
+			prep: [stake(101, ALICE, 11, { hidden_die: 6 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+			targ: [stake(102, BOB, 12), stake(104, BOB, 14)],
+			list: [bout({})],
+			mine: [],
+		});
 		expect(faces(own)).toEqual(['2']);
 	});
 
@@ -196,8 +270,7 @@ describe('the duel\'s bouts', () => {
 	});
 
 	it('shows a bystander no die value at all', () => {
-		const html = bouts({ ...openCall, viewer: CAROL, mine: [],
-			targ: [stake(102, BOB, 12), stake(104, BOB, 14)] });
+		const html = bouts({ ...openCall, viewer: CAROL, mine: [], targ: [stake(102, BOB, 12), stake(104, BOB, 14)] });
 		expect(faces(html)).toEqual([]);
 		// And no stake is pressable for someone who is not a duellist.
 		expect(html).not.toContain('stake-line pick');
@@ -224,22 +297,28 @@ describe('the duel\'s bouts', () => {
 			expect(left, `alice named first for viewer ${viewer}`).toBeGreaterThan(-1);
 			expect(left).toBeLessThan(right);
 			// The right-hand cells are the opponent's: their die comes first.
-			expect(html).toMatch(/stake-line resolved[^"]*\bright\b[^>]*><span class="cell-name[^"]*"><em class="asset-name">Captain Vell/);
+			expect(html).toMatch(
+				/stake-line resolved[^"]*\bright\b[^>]*><span class="cell-name[^"]*"><em class="asset-name">Captain Vell/,
+			);
 		}
 	});
 
 	it('says who answers, to everyone but the one who must', () => {
 		// Alice declared; she waits for bob.
-		const html = bouts({ ...openCall, viewer: ALICE,
+		const html = bouts({
+			...openCall,
+			viewer: ALICE,
 			prep: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
-			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], mine: [
-				stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })] });
+			targ: [stake(102, BOB, 12), stake(104, BOB, 14)],
+			mine: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+		});
 		expect(html).not.toContain('stake-line pick');
 		expect(html).not.toContain('<button');
 		expect(plain(html)).toContain('alice calls higher with Lady Merrow. bob answers.');
 		// A bystander reads the same sentence.
-		expect(plain(bouts({ ...openCall, viewer: CAROL, mine: [], targ: [stake(102, BOB, 12), stake(104, BOB, 14)] })))
-			.toContain('alice calls higher with Lady Merrow. bob answers.');
+		expect(
+			plain(bouts({ ...openCall, viewer: CAROL, mine: [], targ: [stake(102, BOB, 12), stake(104, BOB, 14)] })),
+		).toContain('alice calls higher with Lady Merrow. bob answers.');
 	});
 
 	it('gives the responder the call as one sentence above the button, and no info notice', () => {
@@ -265,9 +344,11 @@ describe('the duel\'s bouts', () => {
 		}
 	});
 
-	it('marks a bout\'s result under each die, in a word and in the same colour', () => {
+	it("marks a bout's result under each die, in a word and in the same colour", () => {
 		const html = bouts(afterBout1(CAROL, { mine: [] }));
-		expect(html).toMatch(/data-status="won" role="img" aria-label="alice's die under Lady Merrow, won, opened the bout calling higher"/);
+		expect(html).toMatch(
+			/data-status="won" role="img" aria-label="alice's die under Lady Merrow, won, opened the bout calling higher"/,
+		);
 		expect(html).toMatch(/data-status="lost" role="img" aria-label="bob's die under Captain Vell, lost"/);
 		expect(html).toMatch(/class="die-word[^"]*" data-status="won">(<svg[^>]*data-call="high"[\s\S]*?<\/svg>)?won</);
 		expect(html).toMatch(/class="die-word[^"]*" data-status="lost">lost</);
@@ -277,13 +358,24 @@ describe('the duel\'s bouts', () => {
 
 	it('marks the die that opened the bout with its call, before its word', () => {
 		// Bob opened bout 1 calling lower, and his 1 beat alice's 4: the arrow explains why.
-		const lower = bout({ declarer_id: BOB, declarer_stake_id: 102, responder_id: ALICE, responder_stake_id: 101,
-			declaration: 'low', declarer_die: 1, responder_die: 4, winner_id: BOB, resolved_at: 'x' });
+		const lower = bout({
+			declarer_id: BOB,
+			declarer_stake_id: 102,
+			responder_id: ALICE,
+			responder_stake_id: 101,
+			declaration: 'low',
+			declarer_die: 1,
+			responder_die: 4,
+			winner_id: BOB,
+			resolved_at: 'x',
+		});
 		const html = bouts({ ...afterBout1(CAROL, { mine: [] }), list: [lower] });
 		expect(html).toMatch(/data-status="won">\s*<svg[^>]*data-call="low"/);
 		expect(html.match(/data-call="low"/g)).toHaveLength(1);
 		// Alice, the preparer, is still the left column: her lost die is first.
-		expect(html.indexOf("alice's die under Lady Merrow, lost")).toBeLessThan(html.indexOf("bob's die under Captain Vell, won"));
+		expect(html.indexOf("alice's die under Lady Merrow, lost")).toBeLessThan(
+			html.indexOf("bob's die under Captain Vell, won"),
+		);
 	});
 
 	it('draws a tie grey and TIED on both dice, with nothing in a tray', () => {
@@ -307,11 +399,30 @@ describe('the duel\'s bouts', () => {
 		expect(html).toContain('2 dice won');
 		expect(html).toContain('no dice won');
 		// A tie then a win: the winner's four counts the two tied dice, though they stay TIED.
-		const tie = bout({ id: 1, resolved_at: 'x', responder_stake_id: 102, declarer_die: 4, responder_die: 4, is_match: true });
-		const win = bout({ id: 2, bout_number: 2, declarer_id: BOB, declarer_stake_id: 104, responder_id: ALICE,
-			responder_stake_id: 103, declaration: 'high', declarer_die: 6, responder_die: 1, winner_id: BOB, resolved_at: 'x' });
+		const tie = bout({
+			id: 1,
+			resolved_at: 'x',
+			responder_stake_id: 102,
+			declarer_die: 4,
+			responder_die: 4,
+			is_match: true,
+		});
+		const win = bout({
+			id: 2,
+			bout_number: 2,
+			declarer_id: BOB,
+			declarer_stake_id: 104,
+			responder_id: ALICE,
+			responder_stake_id: 103,
+			declaration: 'high',
+			declarer_die: 6,
+			responder_die: 1,
+			winner_id: BOB,
+			resolved_at: 'x',
+		});
 		const claimed = bouts({
-			viewer: CAROL, current: 2,
+			viewer: CAROL,
+			current: 2,
 			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13, { is_resolved: true })],
 			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14, { is_resolved: true })],
 			list: [tie, win],
@@ -321,18 +432,31 @@ describe('the duel\'s bouts', () => {
 		expect((claimed.match(/data-status="tied"/g) ?? []).length).toBe(4);
 	});
 
-	it('tells the opener what to do, and that a tie\'s dice wait for the next winner', () => {
+	it("tells the opener what to do, and that a tie's dice wait for the next winner", () => {
 		const mine = [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })];
-		const opening = bouts({ ...afterTie(ALICE), mine, current: 1,
+		const opening = bouts({
+			...afterTie(ALICE),
+			mine,
+			current: 1,
 			prep: [stake(101, ALICE, 11, { is_resolved: true }), stake(103, ALICE, 13, { hidden_die: 2 })],
-			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)] });
+			targ: [stake(102, BOB, 12, { is_resolved: true }), stake(104, BOB, 14)],
+		});
 		// (alice has initiative in this fixture)
 		const text = plain(opening);
-		expect(text).toContain('Open with one of your assets, and call whether its die is higher or lower than the one it faces.');
+		expect(text).toContain(
+			'Open with one of your assets, and call whether its die is higher or lower than the one it faces.',
+		);
 		expect(text).toContain('The winner also takes the two tied dice.');
 		// With nothing tied, no such sentence; and the old field label is gone.
-		const fresh = plain(bouts({ viewer: ALICE, prep: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
-			targ: [stake(102, BOB, 12), stake(104, BOB, 14)], list: [], mine }));
+		const fresh = plain(
+			bouts({
+				viewer: ALICE,
+				prep: [stake(101, ALICE, 11, { hidden_die: 4 }), stake(103, ALICE, 13, { hidden_die: 2 })],
+				targ: [stake(102, BOB, 12), stake(104, BOB, 14)],
+				list: [],
+				mine,
+			}),
+		);
 		expect(fresh).toContain('Open with one of your assets');
 		expect(fresh).not.toContain('tied dice');
 		expect(fresh).not.toContain('Your die against your opponent');
@@ -341,8 +465,13 @@ describe('the duel\'s bouts', () => {
 	});
 
 	it('warns on the last bout that a tie loses its dice, in secondary text', () => {
-		const html = bouts({ ...openCall, current: 1, prep: [stake(101, ALICE, 11)], targ: [stake(102, BOB, 12, { hidden_die: 3 })],
-			mine: [stake(102, BOB, 12, { hidden_die: 3 })] });
+		const html = bouts({
+			...openCall,
+			current: 1,
+			prep: [stake(101, ALICE, 11)],
+			targ: [stake(102, BOB, 12, { hidden_die: 3 })],
+			mine: [stake(102, BOB, 12, { hidden_die: 3 })],
+		});
 		expect(html).toMatch(/<p class="choices-note">This is the last bout\. If it ties, its dice are lost\.<\/p>/);
 		// And not on an earlier one.
 		expect(plain(bouts(openCall))).not.toContain('last bout');
@@ -352,8 +481,13 @@ describe('the duel\'s bouts', () => {
 	it('leaves a blank cell, not a stretched one, when one side has fewer stakes left', () => {
 		// Alice staked three, bob two: after one bout she has two rows left and he has one.
 		const html = bouts({
-			viewer: CAROL, current: 1,
-			prep: [stake(101, ALICE, 11, { is_resolved: true, is_winner: true }), stake(103, ALICE, 13), stake(105, ALICE, 12)],
+			viewer: CAROL,
+			current: 1,
+			prep: [
+				stake(101, ALICE, 11, { is_resolved: true, is_winner: true }),
+				stake(103, ALICE, 13),
+				stake(105, ALICE, 12),
+			],
 			targ: [stake(102, BOB, 12, { is_resolved: true, is_winner: false }), stake(104, BOB, 14)],
 			list: [played],
 		});
@@ -379,26 +513,50 @@ describe('the duel\'s bouts', () => {
 	});
 });
 
-describe('the duel\'s setup: who duels', () => {
-	const peer = (id: number, name: string, owner: number, main = false) =>
-		({ id, name, owner_id: owner, asset_type: 'peer', is_main_character: main, is_destroyed: false, marginalia: [] });
+describe("the duel's setup: who duels", () => {
+	const peer = (id: number, name: string, owner: number, main = false) => ({
+		id,
+		name,
+		owner_id: owner,
+		asset_type: 'peer',
+		is_main_character: main,
+		is_destroyed: false,
+		marginalia: [],
+	});
 	const merrow = peer(11, 'Lady Merrow', ALICE, true);
 	const vell = peer(12, 'Captain Vell', BOB, true);
 	const spare = peer(15, 'Sir Aldous', ALICE);
 	const duelRes = {
-		duelType: 'arms', phase: 'setup', initiativeID: null, prepChampID: null, targChampID: null,
-		prepChampDeclared: false, targChampDeclared: false, currentBout: 0,
+		duelType: 'arms',
+		phase: 'setup',
+		initiativeID: null,
+		prepChampID: null,
+		targChampID: null,
+		prepChampDeclared: false,
+		targChampDeclared: false,
+		currentBout: 0,
 	};
-	const setup = (viewer: number, assetList: unknown[]) => strip(render(SetupPhase, {
-		props: {
-			plan: duelPlan, duelRes, players, assets: assetList as never, currentPlayerID: viewer,
-			amParticipant: viewer !== CAROL, amPreparer: viewer === ALICE, amTarget: viewer === BOB,
-			myEsteemRank: 5, // rank 5 → status 1 → a cap of 2
-			myStakes: [], onPlansChanged: () => {}, onRefresh: () => {},
-		},
-	}).body);
+	const setup = (viewer: number, assetList: unknown[]) =>
+		strip(
+			render(SetupPhase, {
+				props: {
+					plan: duelPlan,
+					duelRes,
+					players,
+					assets: assetList as never,
+					currentPlayerID: viewer,
+					amParticipant: viewer !== CAROL,
+					amPreparer: viewer === ALICE,
+					amTarget: viewer === BOB,
+					myEsteemRank: 5, // rank 5 → status 1 → a cap of 2
+					myStakes: [],
+					onPlansChanged: () => {},
+					onRefresh: () => {},
+				},
+			}).body,
+		);
 
-	it('marks the duellists\' names as assets, as every other line that names one does', () => {
+	it("marks the duellists' names as assets, as every other line that names one does", () => {
 		const body = setup(ALICE, [merrow, vell, spare]);
 		expect(body).toContain('<em class="asset-name">Lady Merrow</em> fights for themselves');
 		// Who faces whom is the panel's set piece, so this step carries no "Facing" or "vs" line of
@@ -440,24 +598,47 @@ describe('the duel\'s setup: who duels', () => {
 // ── Host Festivity ───────────────────────────────────────────────────────────
 
 const fest = (o: Record<string, unknown> = {}) => ({
-	guests: [ALICE, BOB, CAROL], outcomes: {}, guestMakes: {}, guestMars: {}, hostMakesTaken: [],
-	guestRollIDs: {}, guestIOUs: [], hostMarInsists: [], unchosenHostMars: [],
-	acceptDuels: [], pendingDuelPlanID: null, pendingChallenge: null, centeredAssetIDs: [], centeredDrafts: [], ...o,
+	guests: [ALICE, BOB, CAROL],
+	outcomes: {},
+	guestMakes: {},
+	guestMars: {},
+	hostMakesTaken: [],
+	guestRollIDs: {},
+	guestIOUs: [],
+	hostMarInsists: [],
+	unchosenHostMars: [],
+	acceptDuels: [],
+	pendingDuelPlanID: null,
+	pendingChallenge: null,
+	centeredAssetIDs: [],
+	centeredDrafts: [],
+	...o,
 });
 const festPlan = { id: 5, game_id: 1, plan_type: 'host_festivity', preparer_id: ALICE } as never;
 // The difficulty piece reads the host's esteem rank (4, so difficulty 2) from the screen's context.
-const festCtx = () => ({
-	gameID: 1, currentRow: 14, endingMode: null, plans: [], assets: [], players,
-	rankings: [{ category: 'esteem', player_id: ALICE, rank: 4 }], currentPlayerID: BOB,
-	rollOutcome: null, activeRoll: null,
-} as never);
+const festCtx = () =>
+	({
+		gameID: 1,
+		currentRow: 14,
+		endingMode: null,
+		plans: [],
+		assets: [],
+		players,
+		rankings: [{ category: 'esteem', player_id: ALICE, rank: 4 }],
+		currentPlayerID: BOB,
+		rollOutcome: null,
+		activeRoll: null,
+	}) as never;
 
 describe('the festivity guest list', () => {
-	const html = (f: unknown, viewer = BOB) => strip(render(GuestList, {
-		props: { plan: festPlan, fest: f as never, players, currentPlayerID: viewer },
-	}).body);
+	const html = (f: unknown, viewer = BOB) =>
+		strip(
+			render(GuestList, {
+				props: { plan: festPlan, fest: f as never, players, currentPlayerID: viewer },
+			}).body,
+		);
 
-	it('has one row per guest, each with the player\'s shape and name', () => {
+	it("has one row per guest, each with the player's shape and name", () => {
 		const body = html(fest());
 		expect(body.match(/<li[ >]/g)).toHaveLength(3);
 		for (const name of ['alice', 'bob', 'carol']) expect(body).toContain(`>${name}</span>`);
@@ -468,10 +649,13 @@ describe('the festivity guest list', () => {
 	});
 
 	it('colours a verdict only where it is a result, beside its words', () => {
-		const body = html(fest({
-			outcomes: { [BOB]: 'make', [CAROL]: 'mar' },
-			guestMakes: { [BOB]: 'spread_rumor' }, guestMars: { [CAROL]: 'break_self' },
-		}));
+		const body = html(
+			fest({
+				outcomes: { [BOB]: 'make', [CAROL]: 'mar' },
+				guestMakes: { [BOB]: 'spread_rumor' },
+				guestMars: { [CAROL]: 'break_self' },
+			}),
+		);
 		expect(body).toMatch(/outcome-make[^>]*>Made a good impression</);
 		expect(body).toMatch(/outcome-mar[^>]*>Slipped up</);
 		// A guest who has not played yet reads in plain words.
@@ -486,15 +670,31 @@ describe('the festivity guest list', () => {
 	});
 });
 
-describe('a guest\'s turn at the festivity', () => {
-	const turn = (o: { myRollID: number | null; outcome: 'make' | 'mar' | null; blocked?: boolean; marOwedBy?: number }) => strip(render(SocializingTurn, {
-		props: {
-			plan: festPlan, fest: fest() as never, players, assets: [], currentPlayerID: BOB,
-			myRollID: o.myRollID, myEffectiveOutcome: o.outcome, ctx: festCtx(),
-			blockedByOtherRoll: o.blocked ?? false, activeRollerID: null, hostMarOwedBy: o.marOwedBy ?? null,
-			onPlansChanged: () => {},
-		},
-	}).body);
+describe("a guest's turn at the festivity", () => {
+	const turn = (o: {
+		myRollID: number | null;
+		outcome: 'make' | 'mar' | null;
+		blocked?: boolean;
+		marOwedBy?: number;
+	}) =>
+		strip(
+			render(SocializingTurn, {
+				props: {
+					plan: festPlan,
+					fest: fest() as never,
+					players,
+					assets: [],
+					currentPlayerID: BOB,
+					myRollID: o.myRollID,
+					myEffectiveOutcome: o.outcome,
+					ctx: festCtx(),
+					blockedByOtherRoll: o.blocked ?? false,
+					activeRollerID: null,
+					hostMarOwedBy: o.marOwedBy ?? null,
+					onPlansChanged: () => {},
+				},
+			}).body,
+		);
 
 	it('offers Roll as the main button and Opt out as a secondary one beside it', () => {
 		const body = turn({ myRollID: null, outcome: null });
@@ -538,7 +738,7 @@ describe('a guest\'s turn at the festivity', () => {
 	});
 });
 
-describe('the host\'s extra Makes', () => {
+describe("the host's extra Makes", () => {
 	// The panel subscribes to the table's live events, which touches `window` as it
 	// is torn down; a render on the server has none, so give it an inert one.
 	beforeAll(() => vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }));
@@ -548,7 +748,11 @@ describe('the host\'s extra Makes', () => {
 	// for bob), and carol has rolled but not yet chosen.
 	function host(o: { challenge?: boolean; viewer?: number } = {}): string {
 		const plan = {
-			id: 5, game_id: 1, plan_type: 'host_festivity', status: 'resolving', preparer_id: ALICE,
+			id: 5,
+			game_id: 1,
+			plan_type: 'host_festivity',
+			status: 'resolving',
+			preparer_id: ALICE,
 			resolution_data: JSON.stringify({
 				festivity: {
 					outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' },
@@ -558,32 +762,66 @@ describe('the host\'s extra Makes', () => {
 			}),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [], players,
-			rankings: [], currentPlayerID: o.viewer ?? ALICE, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: null, activeRoll: null,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [],
+			players,
+			rankings: [],
+			currentPlayerID: o.viewer ?? ALICE,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as unknown as PlanContext;
 		return strip(render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
 	}
 
 	it('offers the Make picker when nothing is in the way', () => {
-		const body = strip(render(HostFestivityPanel, {
-			props: {
-				ctx: {
-					gameID: 1, currentRow: 5, endingMode: null, assets: [], players, rankings: [],
-					plans: [], currentPlayerID: ALICE, focusPlayerID: null, isFocusPlayer: false,
-					rollActive: false, rollOutcome: null, activeRoll: null,
-					onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-					readOnly: false, prepDraft: null, emitPrepDraft: () => {},
-				} as unknown as PlanContext,
-				plan: {
-					id: 5, game_id: 1, plan_type: 'host_festivity', status: 'resolving', preparer_id: ALICE,
-					resolution_data: JSON.stringify({ festivity: { outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' } } }),
-				} as never,
-				mode: 'resolve',
-			},
-		}).body);
+		const body = strip(
+			render(HostFestivityPanel, {
+				props: {
+					ctx: {
+						gameID: 1,
+						currentRow: 5,
+						endingMode: null,
+						assets: [],
+						players,
+						rankings: [],
+						plans: [],
+						currentPlayerID: ALICE,
+						focusPlayerID: null,
+						isFocusPlayer: false,
+						rollActive: false,
+						rollOutcome: null,
+						activeRoll: null,
+						onRollCreated: () => {},
+						onPlansChanged: () => {},
+						onPlanPrepared: () => {},
+						readOnly: false,
+						prepDraft: null,
+						emitPrepDraft: () => {},
+					} as unknown as PlanContext,
+					plan: {
+						id: 5,
+						game_id: 1,
+						plan_type: 'host_festivity',
+						status: 'resolving',
+						preparer_id: ALICE,
+						resolution_data: JSON.stringify({ festivity: { outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' } } }),
+					} as never,
+					mode: 'resolve',
+				},
+			}).body,
+		);
 		expect(body).toContain('Take a Make');
 		expect(body).toContain('Take this Make (2 left)');
 	});
@@ -604,7 +842,7 @@ describe('the host\'s extra Makes', () => {
 	});
 });
 
-describe('the host\'s pending Mar', () => {
+describe("the host's pending Mar", () => {
 	// As the Make picker above: the panel subscribes to the table's live events,
 	// which a server render has no window for.
 	beforeAll(() => vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }));
@@ -616,7 +854,11 @@ describe('the host\'s pending Mar', () => {
 	function pendingMar(roller: number | null = CAROL): string {
 		const outcomes = roller === ALICE ? { [BOB]: 'make' } : { [ALICE]: 'host', [BOB]: 'make' };
 		const plan = {
-			id: 5, game_id: 1, plan_type: 'host_festivity', status: 'resolving', preparer_id: ALICE,
+			id: 5,
+			game_id: 1,
+			plan_type: 'host_festivity',
+			status: 'resolving',
+			preparer_id: ALICE,
 			resolution_data: JSON.stringify({
 				festivity: {
 					outcomes,
@@ -627,11 +869,25 @@ describe('the host\'s pending Mar', () => {
 			}),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [], players,
-			rankings: [], currentPlayerID: ALICE, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: null, activeRoll: null,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [],
+			players,
+			rankings: [],
+			currentPlayerID: ALICE,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as unknown as PlanContext;
 		return strip(render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
 	}
@@ -663,7 +919,7 @@ describe('the host\'s pending Mar', () => {
 	});
 });
 
-describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in', () => {
+describe("the host's Mar card and Make picker, read by a Make Demands stand-in", () => {
 	// A perform-steps winner answers the host's steps, and the mar lands on the HOST.
 	// The panel learns who the stand-in is from an effect a server render never runs,
 	// so these render the two cards directly with `amHost` set either way.
@@ -672,12 +928,23 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		hostMarDraft.begin(5, BOB);
 		hostMarDraft.clear();
 		hostMarDraft.picked = picked;
-		return plain(strip(render(HostPendingMar, {
-			props: {
-				plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB], breakRefusal: null,
-				blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
-			},
-		}).body));
+		return plain(
+			strip(
+				render(HostPendingMar, {
+					props: {
+						plan: hostPlan,
+						players,
+						assets: [],
+						amHost,
+						unchosenHostMars: [BOB],
+						breakRefusal: null,
+						blockedByOtherRoll: false,
+						activeRollerID: null,
+						onPlansChanged: () => {},
+					},
+				}).body,
+			),
+		);
 	};
 
 	it('names the host in the header and the choice copy, never "you"', () => {
@@ -692,29 +959,37 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		expect(marCard(false, 'accept_duels')).toContain('alice must accept any duel challenge');
 	});
 
-	it('draws the host\'s name with PlayerName in the template text, not by hand', () => {
+	it("draws the host's name with PlayerName in the template text, not by hand", () => {
 		const html = (amHost: boolean, picked: string | null) => {
 			hostMarDraft.begin(5, BOB);
 			hostMarDraft.clear();
 			hostMarDraft.picked = picked;
-			return strip(render(HostPendingMar, {
-				props: {
-					plan: hostPlan, players, assets: [], amHost, unchosenHostMars: [BOB], breakRefusal: null,
-					blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
-				},
-			}).body);
+			return strip(
+				render(HostPendingMar, {
+					props: {
+						plan: hostPlan,
+						players,
+						assets: [],
+						amHost,
+						unchosenHostMars: [BOB],
+						breakRefusal: null,
+						blockedByOtherRoll: false,
+						activeRollerID: null,
+						onPlansChanged: () => {},
+					},
+				}).body,
+			);
 		};
 		// PlayerName draws <span class="player-name" style="--player-name-color: …">alice</span>;
 		// the possessive 's stays outside it.
 		const NAME = '<span class="player-name"[^>]*>alice</span>';
-		const drawn = (body: string, before: string, after = '') =>
-			new RegExp(before + NAME + after).test(body);
+		const drawn = (body: string, before: string, after = '') => new RegExp(before + NAME + after).test(body);
 
 		const standIn = html(false, 'accept_duels');
-		expect(drawn(standIn, 'choices-header[^>]*>', "'s Mar")).toBe(true);        // heading
-		expect(drawn(standIn, 'insists ', ' takes a Mar')).toBe(true);               // sentence
-		expect(drawn(standIn, 'You choose for ', ' — pick')).toBe(true);             // choice copy
-		expect(drawn(standIn, '', ' must accept any duel challenge')).toBe(true);    // note
+		expect(drawn(standIn, 'choices-header[^>]*>', "'s Mar")).toBe(true); // heading
+		expect(drawn(standIn, 'insists ', ' takes a Mar')).toBe(true); // sentence
+		expect(drawn(standIn, 'You choose for ', ' — pick')).toBe(true); // choice copy
+		expect(drawn(standIn, '', ' must accept any duel challenge')).toBe(true); // note
 		expect(drawn(html(false, 'rumor_about_you'), 'The rumor about ')).toBe(true); // label
 		// No bare "alice" is left in those lines.
 		expect(standIn).not.toMatch(/insists alice|for alice —|>alice must accept any duel|>alice's Mar/);
@@ -723,21 +998,30 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		expect(html(true, 'accept_duels')).not.toMatch(/<span class="player-name"[^>]*>alice</);
 	});
 
-	it('keeps the stand-in\'s Mar list in step with the host\'s: same keys, same order', () => {
-		expect(standInMarOpts('alice').map(o => o.key)).toEqual(MAR_OPTS.map(o => o.key));
+	it("keeps the stand-in's Mar list in step with the host's: same keys, same order", () => {
+		expect(standInMarOpts('alice').map((o) => o.key)).toEqual(MAR_OPTS.map((o) => o.key));
 	});
 
-	it('draws the host\'s name in the stand-in\'s option cards, lock reason and empty messages with PlayerName', () => {
+	it("draws the host's name in the stand-in's option cards, lock reason and empty messages with PlayerName", () => {
 		const html = (picked: string | null) => {
 			hostMarDraft.begin(5, BOB);
 			hostMarDraft.clear();
 			hostMarDraft.picked = picked;
-			return strip(render(HostPendingMar, {
-				props: {
-					plan: hostPlan, players, assets: [], amHost: false, unchosenHostMars: [BOB], breakRefusal: null,
-					blockedByOtherRoll: false, activeRollerID: null, onPlansChanged: () => {},
-				},
-			}).body);
+			return strip(
+				render(HostPendingMar, {
+					props: {
+						plan: hostPlan,
+						players,
+						assets: [],
+						amHost: false,
+						unchosenHostMars: [BOB],
+						breakRefusal: null,
+						blockedByOtherRoll: false,
+						activeRollerID: null,
+						onPlansChanged: () => {},
+					},
+				}).body,
+			);
 		};
 		const NAME = '<span class="player-name"[^>]*>alice</span>';
 		// The cards: title and description are strings in options.ts, drawn through <SlotText>.
@@ -761,7 +1045,7 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 		expect(body).toContain('alice breaks themselves');
 	});
 
-	it('leaves the host\'s own wording alone', () => {
+	it("leaves the host's own wording alone", () => {
 		const body = marCard(true, 'rumor_about_you');
 		expect(body).toContain('Your Mar');
 		expect(body).toContain('bob insists you take a Mar');
@@ -772,17 +1056,36 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 
 	it('names the host over the Make picker too', () => {
 		hostMakeDraft.begin(5);
-		const picker = (amHost: boolean) => strip(render(HostChoosing, {
-			props: {
-				plan: hostPlan, fest: {
-					guests: [ALICE, BOB, CAROL], outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' },
-					guestMakes: {}, guestMars: {}, hostMakesTaken: [], guestRollIDs: {}, guestIOUs: [],
-					hostMarInsists: [], unchosenHostMars: [], acceptDuels: [], pendingDuelPlanID: null,
-					pendingChallenge: null, centeredAssetIDs: [], centeredDrafts: [],
-				}, players, assets: [], amHost, blockedByOtherRoll: false, activeRollerID: null,
-				onPlansChanged: () => {},
-			},
-		}).body);
+		const picker = (amHost: boolean) =>
+			strip(
+				render(HostChoosing, {
+					props: {
+						plan: hostPlan,
+						fest: {
+							guests: [ALICE, BOB, CAROL],
+							outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' },
+							guestMakes: {},
+							guestMars: {},
+							hostMakesTaken: [],
+							guestRollIDs: {},
+							guestIOUs: [],
+							hostMarInsists: [],
+							unchosenHostMars: [],
+							acceptDuels: [],
+							pendingDuelPlanID: null,
+							pendingChallenge: null,
+							centeredAssetIDs: [],
+							centeredDrafts: [],
+						},
+						players,
+						assets: [],
+						amHost,
+						blockedByOtherRoll: false,
+						activeRollerID: null,
+						onPlansChanged: () => {},
+					},
+				}).body,
+			);
 		expect(plain(picker(false))).toContain("alice's extra Makes");
 		expect(plain(picker(false))).not.toContain('Your extra Makes');
 		// The name is drawn by PlayerName, in the host's colour; the 's stays outside it.
@@ -792,12 +1095,19 @@ describe('the host\'s Mar card and Make picker, read by a Make Demands stand-in'
 });
 
 describe('a duel challenge that cannot be declined', () => {
-	const banner = (mustAccept: boolean, viewer = BOB) => strip(render(ChallengeBanner, {
-		props: {
-			planID: 5, challenge: { challenger_id: ALICE, target_id: BOB }, players,
-			currentPlayerID: viewer, mustAccept, onPlansChanged: () => {},
-		},
-	}).body);
+	const banner = (mustAccept: boolean, viewer = BOB) =>
+		strip(
+			render(ChallengeBanner, {
+				props: {
+					planID: 5,
+					challenge: { challenger_id: ALICE, target_id: BOB },
+					players,
+					currentPlayerID: viewer,
+					mustAccept,
+					onPlansChanged: () => {},
+				},
+			}).body,
+		);
 
 	it('says in the panel, not only in a tooltip, why Decline is greyed out', () => {
 		const body = banner(true);
@@ -824,20 +1134,45 @@ describe('the Make Demands draft', () => {
 	function draft(viewer: number, targetType = 'seek_answers', copyOf?: number): string {
 		const target = { id: 9, plan_type: targetType, status: 'pending', preparer_id: ALICE, row_number: 5 };
 		const demand = {
-			id: 12, plan_type: 'make_demands', status: 'resolving', preparer_id: BOB, targeted_plan_id: 9,
+			id: 12,
+			plan_type: 'make_demands',
+			status: 'resolving',
+			preparer_id: BOB,
+			targeted_plan_id: 9,
 			preparation_notes: 'Hand it over.',
-			resolution_data: JSON.stringify({ make_demands: { draft_choices: [{ option: 'control_leverage', player_id: ALICE }] } }),
+			resolution_data: JSON.stringify({
+				make_demands: { draft_choices: [{ option: 'control_leverage', player_id: ALICE }] },
+			}),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [target, demand] as never, assets: [], players,
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [target, demand] as never,
+			assets: [],
+			players,
 			rankings: [
-				{ category: 'power', player_id: ALICE, rank: 1 }, { category: 'power', player_id: BOB, rank: 2 },
+				{ category: 'power', player_id: ALICE, rank: 1 },
+				{ category: 'power', player_id: BOB, rank: 2 },
 			] as never,
-			currentPlayerID: viewer, focusPlayerID: null, isFocusPlayer: false, rollActive: false, rollOutcome: 'make', activeRoll: null,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			currentPlayerID: viewer,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: 'make',
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
-		return strip(render(MakeDemandsPanel, { props: { ctx: copyContext(ctx, copyOf ?? null), plan: demand as never, mode: 'resolve' } }).body);
+		return strip(
+			render(MakeDemandsPanel, {
+				props: { ctx: copyContext(ctx, copyOf ?? null), plan: demand as never, mode: 'resolve' },
+			}).body,
+		);
 	}
 
 	it('has no finished line inside the draft: finished steps sit above the heading, never under it', () => {
@@ -853,7 +1188,9 @@ describe('the Make Demands draft', () => {
 	});
 
 	const card = (body: string, title: string) =>
-		body.match(new RegExp(`<button[^>]*option-card[^>]*>(?:(?!<\\/button>).)*${title}(?:(?!<\\/button>).)*<\\/button>`))?.[0] ?? '';
+		body.match(
+			new RegExp(`<button[^>]*option-card[^>]*>(?:(?!<\\/button>).)*${title}(?:(?!<\\/button>).)*<\\/button>`),
+		)?.[0] ?? '';
 
 	it('gives an option card a title and what it does against THIS target on separate lines', () => {
 		const body = draft(BOB);
@@ -887,7 +1224,9 @@ describe('the Make Demands draft', () => {
 		// Once, not twice: the reason is the card's description, not a second line under it.
 		expect(keepAssets.match(/gives its preparer no assets to keep/g)).toHaveLength(1);
 		// A live card is not locked.
-		const perform = body.match(/<button[^>]*option-card[^>]*>(?:(?!<\/button>).)*Perform steps(?:(?!<\/button>).)*<\/button>/)?.[0] ?? '';
+		const perform =
+			body.match(/<button[^>]*option-card[^>]*>(?:(?!<\/button>).)*Perform steps(?:(?!<\/button>).)*<\/button>/)?.[0] ??
+			'';
 		expect(perform).toContain('aria-disabled="false"');
 	});
 
@@ -909,8 +1248,10 @@ describe('the demand overlay', () => {
 	// The overlay is a frame and the banner and two forms it holds; the rules are about what it
 	// draws, so its source is all four.
 	const OVERLAY = [
-		'demand/TargetPlanDemandOverlay.svelte', 'demand/DemandBanner.svelte',
-		'demand/RetargetForm.svelte', 'demand/LeverageForm.svelte',
+		'demand/TargetPlanDemandOverlay.svelte',
+		'demand/DemandBanner.svelte',
+		'demand/RetargetForm.svelte',
+		'demand/LeverageForm.svelte',
 	];
 	const overlaySource = OVERLAY.map(read).join('\n');
 	const overlayStyle = OVERLAY.map((f) => styleOf(read(f))).join('\n');
@@ -919,7 +1260,14 @@ describe('the demand overlay', () => {
 	const sheet = declarations(read('planPanel.css'));
 	const declared = (sel: string) => [
 		...props(css, sel),
-		...sheet.filter((d) => d.selector.split(',').map((x) => x.trim()).includes(sel)).map((d) => d.prop),
+		...sheet
+			.filter((d) =>
+				d.selector
+					.split(',')
+					.map((x) => x.trim())
+					.includes(sel),
+			)
+			.map((d) => d.prop),
 	];
 
 	it('is a group on the page: no box, no fill, no ink of its own', () => {
@@ -949,21 +1297,40 @@ describe('the demand overlay', () => {
 
 // ── Make War ─────────────────────────────────────────────────────────────────
 
-describe('Make War\'s casus belli', () => {
+describe("Make War's casus belli", () => {
 	// The panel subscribes to the war's live events, which a server render has no window for.
 	beforeAll(() => vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }));
 	afterAll(() => vi.unstubAllGlobals());
 	const war = (viewer: number, notes: string) => {
 		const plan = {
-			id: 21, plan_type: 'make_war', status: 'resolving', preparer_id: ALICE, row_number: 5,
-			preparation_notes: notes, resolution_data: JSON.stringify({ make_war: { war_id: 3 } }),
+			id: 21,
+			plan_type: 'make_war',
+			status: 'resolving',
+			preparer_id: ALICE,
+			row_number: 5,
+			preparation_notes: notes,
+			resolution_data: JSON.stringify({ make_war: { war_id: 3 } }),
 		};
 		const ctx = {
-			gameID: 1, currentRow: 5, endingMode: null, plans: [plan] as never, assets: [], players,
-			rankings: [] as never, currentPlayerID: viewer, focusPlayerID: null, isFocusPlayer: false,
-			rollActive: false, rollOutcome: null, activeRoll: null,
-			onRollCreated: () => {}, onPlansChanged: () => {}, onPlanPrepared: () => {},
-			readOnly: false, prepDraft: null, emitPrepDraft: () => {},
+			gameID: 1,
+			currentRow: 5,
+			endingMode: null,
+			plans: [plan] as never,
+			assets: [],
+			players,
+			rankings: [] as never,
+			currentPlayerID: viewer,
+			focusPlayerID: null,
+			isFocusPlayer: false,
+			rollActive: false,
+			rollOutcome: null,
+			activeRoll: null,
+			onRollCreated: () => {},
+			onPlansChanged: () => {},
+			onPlanPrepared: () => {},
+			readOnly: false,
+			prepDraft: null,
+			emitPrepDraft: () => {},
 		} as PlanContext;
 		return strip(render(MakeWarPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
 	};
@@ -985,8 +1352,10 @@ describe('Make War\'s casus belli', () => {
 		expect(war(BOB, '')).not.toContain('quoted-text');
 	});
 
-	it('keeps a very long note inside the quote\'s own width, wrapped in the middle of a word if it must', () => {
-		const long = 'The border has been insulted once too often, and the harbour tolls were the last straw. '.repeat(6).trim();
+	it("keeps a very long note inside the quote's own width, wrapped in the middle of a word if it must", () => {
+		const long = 'The border has been insulted once too often, and the harbour tolls were the last straw. '
+			.repeat(6)
+			.trim();
 		const body = war(BOB, long);
 		expect(plain(body)).toContain(long);
 		const css = declarations(styleOf(readFileSync(join(__dirname, 'shared/QuotedText.svelte'), 'utf8')));

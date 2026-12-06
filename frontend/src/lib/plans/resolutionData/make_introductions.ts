@@ -46,9 +46,7 @@ export interface MakeIntroductionsResolutionData {
 	original_plan_id?: number | null;
 }
 
-export function parseMakeIntroductionsData(
-	plan: Plan | null | undefined
-): MakeIntroductionsResolutionData {
+export function parseMakeIntroductionsData(plan: Plan | null | undefined): MakeIntroductionsResolutionData {
 	return parseResolutionData(plan).make_introductions ?? {};
 }
 
@@ -62,11 +60,11 @@ export function miDrafts(mi: MakeIntroductionsResolutionData): DraftPeer[] {
 
 /** Whether a draft has already materialized into an asset. */
 export function miHasArrived(mi: MakeIntroductionsResolutionData, draftID: string): boolean {
-	return (mi.arrivals ?? []).some(a => a.draft_id === draftID);
+	return (mi.arrivals ?? []).some((a) => a.draft_id === draftID);
 }
 
 /** Drafts still owing an arrival form on this plan, in naming order. */
 export function miPendingArrivals(mi: MakeIntroductionsResolutionData): DraftPeer[] {
 	if (!mi.make_pending && !mi.delayed_arrival) return [];
-	return miDrafts(mi).filter(d => !miHasArrived(mi, d.id));
+	return miDrafts(mi).filter((d) => !miHasArrived(mi, d.id));
 }

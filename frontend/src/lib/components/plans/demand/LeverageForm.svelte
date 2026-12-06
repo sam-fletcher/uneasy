@@ -22,7 +22,13 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { OverlayScene } from './overlayScene';
 
-	let { plan, players, assets, scene, selectedLeverageIDs = $bindable([]) }: {
+	let {
+		plan,
+		players,
+		assets,
+		scene,
+		selectedLeverageIDs = $bindable([]),
+	}: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
@@ -35,19 +41,20 @@
 	let leverageBusy = $state(false);
 	let leverageError = $state('');
 
-	const leverageableTargetAssets = $derived(
-		assets.filter(a => a.owner_id === plan.preparer_id && !a.is_destroyed),
-	);
+	const leverageableTargetAssets = $derived(assets.filter((a) => a.owner_id === plan.preparer_id && !a.is_destroyed));
 
 	async function submitLeverage() {
 		if (leverageBusy) return;
-		leverageBusy = true; leverageError = '';
+		leverageBusy = true;
+		leverageError = '';
 		try {
 			await demandLeverage(plan.id, selectedLeverageIDs);
 			selectedLeverageIDs = [];
 		} catch (e) {
 			leverageError = e instanceof Error ? e.message : 'Could not leverage assets.';
-		} finally { leverageBusy = false; }
+		} finally {
+			leverageBusy = false;
+		}
 	}
 </script>
 
@@ -59,18 +66,16 @@
 		     offering a picker the server would refuse. -->
 		<p class="choices-note">
 			{PLAN_SHORT[plan.plan_type]} resolves without a roll of
-			<PlayerName {players} id={plan.preparer_id} />'s own, so there is nothing
-			here to leverage. This option drew a dud.
+			<PlayerName {players} id={plan.preparer_id} />'s own, so there is nothing here to leverage. This option drew a
+			dud.
 		</p>
 	{:else}
 		{#if scene.leverageFinalized}
-			<p class="choices-note">
-				Your leverage decision is in — the roll is no longer held for you.
-			</p>
+			<p class="choices-note">Your leverage decision is in — the roll is no longer held for you.</p>
 		{:else}
 			<p class="choices-note">
-				Commit as much or as little of <PlayerName {players} id={plan.preparer_id} />'s
-				assets as you like. Leveraging none is a real move: it can guarantee the roll fails.
+				Commit as much or as little of <PlayerName {players} id={plan.preparer_id} />'s assets as you like. Leveraging
+				none is a real move: it can guarantee the roll fails.
 			</p>
 		{/if}
 		{#if leverageError}<ErrorText message={leverageError} variant="panel" />{/if}
@@ -79,7 +84,7 @@
 			items={leverageableTargetAssets}
 			{players}
 			emptyMessage="No leverageable assets on the target preparer."
-			ownerLabel={(a) => a.is_leveraged ? 'already leveraged' : undefined}
+			ownerLabel={(a) => (a.is_leveraged ? 'already leveraged' : undefined)}
 			multi
 			selectedMulti={selectedLeverageIDs}
 			onSelectMulti={(ids) => (selectedLeverageIDs = ids)}
@@ -95,7 +100,9 @@
 				{/if}
 			</button>
 		</div>
-		<EndsNote show={!scene.leverageFinalized}
-			text="Submitting settles your leverage. Any other hold on the roll, and everyone readying, are separate." />
+		<EndsNote
+			show={!scene.leverageFinalized}
+			text="Submitting settles your leverage. Any other hold on the roll, and everyone readying, are separate."
+		/>
 	{/if}
 </div>

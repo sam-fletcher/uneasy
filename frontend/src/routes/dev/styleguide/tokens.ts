@@ -59,7 +59,7 @@ export const BORDERS: TokenRow[] = [
 	{ name: '--color-border-control', job: 'a control: button, chip, input (neutral)' },
 	{ name: '--color-border-control-hover', job: 'a control under the pointer: its border, lightened' },
 	{ name: '--color-border', job: 'the thin divider between rows' },
-	{ name: '--color-border-quiet', job: 'quieter still: the rules between the record\'s rows' },
+	{ name: '--color-border-quiet', job: "quieter still: the rules between the record's rows" },
 ];
 
 export const GOLDS: TokenRow[] = [

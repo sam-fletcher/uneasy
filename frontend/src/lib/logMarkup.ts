@@ -137,7 +137,7 @@ function quotedWords(inside: string): string {
 function mapOutsideQuotes(
 	text: string,
 	fn: (outside: string) => string,
-	wrap: (inside: string) => string = (inside) => inside
+	wrap: (inside: string) => string = (inside) => inside,
 ): string {
 	let out = '';
 	let last = 0;
@@ -154,6 +154,6 @@ function mapOutsideQuotes(
  */
 export function stripLogMarkup(body: string): string {
 	return mapOutsideQuotes(body, (outside) =>
-		outside.replace(STRAY_FENCE, '').replace(ASSET_MARK, '$1').replace(PLAYER_MARK, '$2')
+		outside.replace(STRAY_FENCE, '').replace(ASSET_MARK, '$1').replace(PLAYER_MARK, '$2'),
 	);
 }

@@ -24,7 +24,7 @@ const LAYOUT = readFileSync(join(__dirname, '..', 'routes/+layout.svelte'), 'utf
 
 // Every rule whose selector is `:global(input …)`. The selector may contain
 // parentheses (:not(...)), so the match runs to the `)` that precedes the brace.
-const inputRules = [...LAYOUT.matchAll(/:global\((input[^{]*?)\)\s*\{([^}]*)\}/g)].map(m => ({
+const inputRules = [...LAYOUT.matchAll(/:global\((input[^{]*?)\)\s*\{([^}]*)\}/g)].map((m) => ({
 	selector: m[1],
 	// Comments are prose; only declarations count.
 	body: m[2].replace(/\/\*[\s\S]*?\*\//g, ''),
@@ -35,18 +35,18 @@ const SIZING = /\b(?:width|height|padding|border|font-size)\s*:/;
 
 describe('global input rule', () => {
 	it('has a sizing rule for inputs (so the guard below is not vacuous)', () => {
-		const sizing = inputRules.filter(r => SIZING.test(r.body));
+		const sizing = inputRules.filter((r) => SIZING.test(r.body));
 		expect(sizing.length, 'no `:global(input …)` rule sets size or padding').toBeGreaterThan(0);
 	});
 
 	it('leaves checkboxes and radios out of every sizing input rule', () => {
 		const offenders = inputRules
-			.filter(r => SIZING.test(r.body))
-			.filter(r => !r.selector.includes(":not([type='checkbox'])") || !r.selector.includes(":not([type='radio'])"))
-			.map(r => `:global(${r.selector})`);
+			.filter((r) => SIZING.test(r.body))
+			.filter((r) => !r.selector.includes(":not([type='checkbox'])") || !r.selector.includes(":not([type='radio'])"))
+			.map((r) => `:global(${r.selector})`);
 		expect(
 			offenders,
-			'these input rules would stretch checkboxes or radios; scope them with :not([type=\'checkbox\']):not([type=\'radio\'])',
+			"these input rules would stretch checkboxes or radios; scope them with :not([type='checkbox']):not([type='radio'])",
 		).toEqual([]);
 	});
 });

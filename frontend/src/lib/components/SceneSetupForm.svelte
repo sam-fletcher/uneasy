@@ -113,9 +113,7 @@
 	// ── Where ──────────────────────────────────────────────────────────────────
 	const secretCounts = useSecretCounts();
 
-	const holdings = $derived(
-		assets.filter(a => a.asset_type === 'holding' && !a.is_destroyed)
-	);
+	const holdings = $derived(assets.filter((a) => a.asset_type === 'holding' && !a.is_destroyed));
 	let selectedHoldingID = $state<number | null>(null);
 	let customLocation = $state('');
 
@@ -157,19 +155,14 @@
 	// server treats it as implicitly present and rejects it if listed). The rest
 	// are selectable peers.
 	const focusMainCharacter = $derived(
-		assets.find(a =>
-			a.asset_type === 'peer' &&
-			!a.is_destroyed &&
-			a.is_main_character &&
-			a.owner_id === currentPlayerID
-		) ?? null
+		assets.find(
+			(a) => a.asset_type === 'peer' && !a.is_destroyed && a.is_main_character && a.owner_id === currentPlayerID,
+		) ?? null,
 	);
 	const presentablePeers = $derived(
-		assets.filter(a =>
-			a.asset_type === 'peer' &&
-			!a.is_destroyed &&
-			!(a.is_main_character && a.owner_id === currentPlayerID)
-		)
+		assets.filter(
+			(a) => a.asset_type === 'peer' && !a.is_destroyed && !(a.is_main_character && a.owner_id === currentPlayerID),
+		),
 	);
 	let selectedPeerIDs = $state<Set<number>>(new Set());
 
@@ -182,7 +175,7 @@
 	}
 
 	function colorFor(ownerID: number): string {
-		return playerColor(players.find(p => p.id === ownerID));
+		return playerColor(players.find((p) => p.id === ownerID));
 	}
 
 	// ── Display values ────────────────────────────────────────────────────────
@@ -190,23 +183,13 @@
 	// draft broadcast by the focus player. Draft fields default to "empty"
 	// (null / "") so the form starts blank for late joiners until the first
 	// keystroke arrives.
-	const displayHoldingID = $derived(
-		readOnly ? (draft?.holding_id ?? null) : selectedHoldingID
-	);
-	const displayCustomLocation = $derived(
-		readOnly ? (draft?.custom_location ?? '') : customLocation
-	);
+	const displayHoldingID = $derived(readOnly ? (draft?.holding_id ?? null) : selectedHoldingID);
+	const displayCustomLocation = $derived(readOnly ? (draft?.custom_location ?? '') : customLocation);
 	const displayTimeElapsed = $derived<TimeElapsed | null>(
-		readOnly
-			? ((draft?.time_elapsed ?? '') as TimeElapsed) || null
-			: timeElapsed
+		readOnly ? ((draft?.time_elapsed ?? '') as TimeElapsed) || null : timeElapsed,
 	);
-	const displayTimeNote = $derived(
-		readOnly ? (draft?.time_note ?? '') : timeNote
-	);
-	const displayPeerIDs = $derived<Set<number>>(
-		readOnly ? new Set(draft?.present_peer_ids ?? []) : selectedPeerIDs
-	);
+	const displayTimeNote = $derived(readOnly ? (draft?.time_note ?? '') : timeNote);
+	const displayPeerIDs = $derived<Set<number>>(readOnly ? new Set(draft?.present_peer_ids ?? []) : selectedPeerIDs);
 	// A typed place or time is the pick itself (typing clears the chips and the
 	// holding), so it wears the selected border once it holds text, focused or
 	// not. An empty field shows only its focus ring.
@@ -234,7 +217,11 @@
 		// Kept from the real viewer: only the focus player emits a draft, so a copy sends nothing.
 		if (readOnly) return;
 		// Touch every field so $effect re-runs on any change.
-		selectedHoldingID; customLocation; timeElapsed; timeNote; selectedPeerIDs;
+		selectedHoldingID;
+		customLocation;
+		timeElapsed;
+		timeNote;
+		selectedPeerIDs;
 		if (draftTimer) clearTimeout(draftTimer);
 		draftTimer = setTimeout(flushDraft, 150);
 	});
@@ -318,12 +305,12 @@
 	     focus player. -->
 	<HelpDisclosure title="How to set a good scene" id="scene-setup-help-body">
 		<p class="help-lede">
-			You're choosing the moment the table plays out next. Everyone acts it
-			out in chat with the present characters, in either first or third person.
+			You're choosing the moment the table plays out next. Everyone acts it out in chat with the present characters, in
+			either first or third person.
 		</p>
 		<p class="help-text">
-			Describe a situation that interests you without thinking too hard about what its outcome may be;
-			just drop characters into an interesting scenario and see what happens.
+			Describe a situation that interests you without thinking too hard about what its outcome may be; just drop
+			characters into an interesting scenario and see what happens.
 		</p>
 		<h4>Need ideas?</h4>
 		<ul class="help-list">
@@ -448,12 +435,7 @@
 	<!-- The step's one main button. Greyed out until the form can be
 	     submitted (a place and a time), which is how Send reads before there
 	     is text. A watcher's copy draws it too, always greyed out and inert. -->
-	<button
-		type="button"
-		class="action-btn primary"
-		onclick={submit}
-		disabled={!canSubmit || submitting}
-	>
+	<button type="button" class="action-btn primary" onclick={submit} disabled={!canSubmit || submitting}>
 		{submitting ? '…' : 'Begin Scene'}
 	</button>
 </section>
@@ -524,7 +506,9 @@
 	/* li + li, not a margin on every li: a leading margin on the first item
 	   collapses out through the zero-padding ul and reopens the gap the line
 	   above just closed. */
-	.help-list li + li { margin-top: var(--space-1); }
+	.help-list li + li {
+		margin-top: var(--space-1);
+	}
 
 	/* "Nothing to pick here" lines: what the game is saying, so secondary and
 	   plain (italic is for asset names). */
@@ -555,7 +539,9 @@
 		font: inherit;
 		font-size: var(--text-body);
 	}
-	input[type='text']::placeholder { color: var(--color-text-faint); }
+	input[type='text']::placeholder {
+		color: var(--color-text-faint);
+	}
 	input[type='text']:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;

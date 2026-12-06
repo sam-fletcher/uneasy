@@ -25,7 +25,7 @@ export const makeIntroductionsStepLabel: StepLabelFn = ({ plan, roll }) => {
 		if (outcomes.length < (mi.peer_count ?? 0)) return 'settle each newcomer';
 		// Mirrors PendingArrivalAuthors: a fate that hands a peer's marginalia to another
 		// player, not yet written.
-		return outcomes.some(o => !o.done && o.author_player_id != null) ? 'describe a newcomer' : null;
+		return outcomes.some((o) => !o.done && o.author_player_id != null) ? 'describe a newcomer' : null;
 	}
 
 	// Before the dice: the preparer names every peer, and finalizing casts the roll.

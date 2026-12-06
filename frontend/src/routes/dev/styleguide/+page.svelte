@@ -195,49 +195,96 @@
 	// Placeholder assets for the game-pieces section: made-up names, no game data.
 	function sampleAsset(id: number, over: Partial<Asset>, notes: { text: string; torn?: boolean }[]): Asset {
 		return {
-			id, game_id: 0, owner_id: 0, creator_id: 0, asset_type: 'peer', name: 'Sample',
-			is_main_character: false, is_leveraged: false, is_destroyed: false, created_at: '',
-			destroyed_at: null, linked_card_suit: null, linked_card_value: null, secret_count: 0,
+			id,
+			game_id: 0,
+			owner_id: 0,
+			creator_id: 0,
+			asset_type: 'peer',
+			name: 'Sample',
+			is_main_character: false,
+			is_leveraged: false,
+			is_destroyed: false,
+			created_at: '',
+			destroyed_at: null,
+			linked_card_suit: null,
+			linked_card_value: null,
+			secret_count: 0,
 			marginalia: notes.map((n, i) => ({
-				id: id * 10 + i, asset_id: id, position: i + 1, text: n.text, is_torn: !!n.torn,
-				torn_at: null, torn_by_id: null, title: null,
+				id: id * 10 + i,
+				asset_id: id,
+				position: i + 1,
+				text: n.text,
+				is_torn: !!n.torn,
+				torn_at: null,
+				torn_by_id: null,
+				title: null,
 			})),
 			...over,
 		};
 	}
-	const NOTES = [{ text: 'Keeps the harbour ledgers.' }, { text: 'Owes the crown a ship.' }, { text: 'Never seen to run.' }];
+	const NOTES = [
+		{ text: 'Keeps the harbour ledgers.' },
+		{ text: 'Owes the crown a ship.' },
+		{ text: 'Never seen to run.' },
+	];
 	const cardPlain = sampleAsset(1, { name: 'Lady Merrow' }, NOTES);
 	const cardLeveraged = sampleAsset(2, { name: 'The Old Ledger', asset_type: 'artifact', is_leveraged: true }, NOTES);
 	const cardMain = sampleAsset(3, { name: 'Captain Vell', is_main_character: true }, NOTES);
-	const cardTorn = sampleAsset(
-		4,
-		{ name: 'The Salt Road', asset_type: 'resource' },
-		[NOTES[0], { text: 'A third of it is owed already.', torn: true }, NOTES[2]],
-	);
+	const cardTorn = sampleAsset(4, { name: 'The Salt Road', asset_type: 'resource' }, [
+		NOTES[0],
+		{ text: 'A third of it is owed already.', torn: true },
+		NOTES[2],
+	]);
 	const cardAtRisk = sampleAsset(5, { name: 'Wren’s Tower', asset_type: 'holding', owner_id: 1 }, [NOTES[0]]);
 	const cardMarginalia = sampleAsset(6, { name: 'Lady Merrow' }, NOTES);
 	const cardOwn = sampleAsset(7, { name: 'Sister Agathe', secret_count: 2, owner_id: 1 }, [NOTES[0]]);
-	const cardDestroyed = sampleAsset(8, { name: 'Odo Vane', is_destroyed: true, is_leveraged: true }, [{ text: 'Gone to ground.', torn: true }]);
+	const cardDestroyed = sampleAsset(8, { name: 'Odo Vane', is_destroyed: true, is_leveraged: true }, [
+		{ text: 'Gone to ground.', torn: true },
+	]);
 	let cardPicked = $state(false);
 	let notePicked = $state<number | null>(null);
 
 	// A war made of placeholders. The ids are negative so that pressing a button
 	// in the specimens can never reach a real plan: the server has no such row.
-	const warPlan = (over: Partial<Plan>, enemies: number[]): Plan => ({
-		id: -1, game_id: 0, plan_type: 'make_war', category: 'power', preparer_id: 3,
-		target_player_id: null, target_asset_id: null, row_number: 4, row_order: 0,
-		prepared_at_row: 1, status: 'resolved', result: null, resolved_at: null,
-		preparation_notes: null, targeted_plan_id: null, finale_bonus: false,
-		resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
-		...over,
-	} as Plan);
+	const warPlan = (over: Partial<Plan>, enemies: number[]): Plan =>
+		({
+			id: -1,
+			game_id: 0,
+			plan_type: 'make_war',
+			category: 'power',
+			preparer_id: 3,
+			target_player_id: null,
+			target_asset_id: null,
+			row_number: 4,
+			row_order: 0,
+			prepared_at_row: 1,
+			status: 'resolved',
+			result: null,
+			resolved_at: null,
+			preparation_notes: null,
+			targeted_plan_id: null,
+			finale_bonus: false,
+			resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
+			...over,
+		}) as Plan;
 	const warUnderway = warPlan({}, [2]);
 	const warPlanned = warPlan({ id: -2, preparer_id: 1, status: 'pending', row_number: 8 }, [2, 4]);
 	// otto and Mira are on one side, Wren on the other; Mira joined at row 5.
 	const warState = {
-		war_id: -1, origin_plan_id: -1, status: 'active', started_at_row: 4, ended_at_row: null,
-		end_reason: null, current_row: 6, battle_costs: [], outstanding_costs: [], waits_on_older_war: false,
-		open_proposal: null, open_claims: [], join_open: true, next_join_row: 7,
+		war_id: -1,
+		origin_plan_id: -1,
+		status: 'active',
+		started_at_row: 4,
+		ended_at_row: null,
+		end_reason: null,
+		current_row: 6,
+		battle_costs: [],
+		outstanding_costs: [],
+		waits_on_older_war: false,
+		open_proposal: null,
+		open_claims: [],
+		join_open: true,
+		next_join_row: 7,
 		participants: [
 			{ player_id: 3, side: 1, joined_at_row: 4, surrendered_at_row: null },
 			{ player_id: 4, side: 1, joined_at_row: 5, surrendered_at_row: null },
@@ -273,9 +320,9 @@
 	<header class="masthead">
 		<h1>Style guide</h1>
 		<p class="lede">
-			Every token and shared piece of the visual language, in each state. The pieces below are
-			the real components the app uses, and every number is read from the browser, so this page
-			cannot drift from the app. The written rules are in <code>docs/STYLE_GUIDE.md</code>.
+			Every token and shared piece of the visual language, in each state. The pieces below are the real components the
+			app uses, and every number is read from the browser, so this page cannot drift from the app. The written rules are
+			in <code>docs/STYLE_GUIDE.md</code>.
 		</p>
 		<nav aria-label="Sections">
 			<ul class="jump">
@@ -354,10 +401,7 @@
 						<span class="value">{radiusWord(measured[t.name])}</span>
 					</div>
 					{#if t.name === '--radius-sheet'}
-						<span
-							class="corner-sample"
-							style:border-radius="var({t.name}) var({t.name}) 0 0"
-						></span>
+						<span class="corner-sample" style:border-radius="var({t.name}) var({t.name}) 0 0"></span>
 					{:else}
 						<span class="corner-sample" style:border-radius="var({t.name})"></span>
 					{/if}
@@ -491,7 +535,11 @@
 						<span class="value">{playerRatios[String(i + 1)] ?? ''} on the page</span>
 					</div>
 					<span class="player-sample">
-						<PlayerName player={{ id: i + 1, display_name: shape.colorName, token_color: null, seat_order: i + 1 }} label size={24} />
+						<PlayerName
+							player={{ id: i + 1, display_name: shape.colorName, token_color: null, seat_order: i + 1 }}
+							label
+							size={24}
+						/>
 					</span>
 					<span class="job">
 						{shape.name} · <code>{playerColor({ token_color: null, seat_order: i + 1 })}</code>
@@ -539,7 +587,9 @@
 	>
 		<Cell label="PlayerName in a sentence: colour, no shape. 'You' stays plain">
 			<p class="inline-demo">
-				<PlayerName player={players[1]} /> asked <PlayerName player={players[2]} />'s peer to leave. You told <PlayerName player={players[0]} /> no.
+				<PlayerName player={players[1]} /> asked <PlayerName player={players[2]} />'s peer to leave. You told <PlayerName
+					player={players[0]}
+				/> no.
 			</p>
 		</Cell>
 		<Cell label="PlayerName as a label: the shape comes first">
@@ -547,15 +597,21 @@
 		</Cell>
 		<Cell label="AssetName: italic, the surrounding colour, never the owner's">
 			<p class="inline-demo">
-				<PlayerName player={players[1]} /> takes <AssetName name="the Old Keep" /> from <PlayerName player={players[2]} />.
+				<PlayerName player={players[1]} /> takes <AssetName name="the Old Keep" /> from <PlayerName
+					player={players[2]}
+				/>.
 			</p>
-			<p class="inline-demo muted-text">In faint text: <PlayerName player={players[2]} /> holds <AssetName name="Lady Merrow" />.</p>
+			<p class="inline-demo muted-text">
+				In faint text: <PlayerName player={players[2]} /> holds <AssetName name="Lady Merrow" />.
+			</p>
 		</Cell>
 		<Cell label="Quote: curly marks, upright, never parsed">
 			<p class="inline-demo"><Quote text="Whoever holds **the Keep** holds the river." /></p>
 		</Cell>
 		<Cell label="The filled main button: names take its dark ink">
-			<button class="action-btn primary" type="button">Give <AssetName name="the Old Keep" /> to <PlayerName player={players[1]} /></button>
+			<button class="action-btn primary" type="button">
+				Give <AssetName name="the Old Keep" /> to <PlayerName player={players[1]} />
+			</button>
 		</Cell>
 		<Cell label="A choice chip: the whole label follows the chip. Selected, then plain">
 			<div class="chip-row">
@@ -569,7 +625,9 @@
 			</div>
 		</Cell>
 		<Cell label="A warning: the names keep their colour">
-			<Notice tone="warning"><PlayerName player={players[1]} /> is one tear from losing <AssetName name="the Old Keep" />.</Notice>
+			<Notice tone="warning">
+				<PlayerName player={players[1]} /> is one tear from losing <AssetName name="the Old Keep" />.
+			</Notice>
 		</Cell>
 		<Cell label="A hidden source: the unknown-player grey, upright, no shape">
 			<p class="inline-demo">Spread by <PlayerName player={null} name="Unknown" /></p>
@@ -622,12 +680,16 @@
 				<span class="tone-sample picked"><ToneMark tone="success" size={24} label="picked" /></span>
 				<ToneMark tone="success" />
 			</Cell>
-			<Cell label="Blue dot (NewDot) · new since you looked, clears when you look. Inline beside words; on a door's label it sits on the corner">
+			<Cell
+				label="Blue dot (NewDot) · new since you looked, clears when you look. Inline beside words; on a door's label it sits on the corner"
+			>
 				<span class="with-dot">Chat <NewDot /></span>
 				<span class="corner-label">Chat <NewDot corner label="new messages" /></span>
 				<NewDot />
 			</Cell>
-			<Cell label="Red badge (CornerMark act) · needs you, stays until you act. Play's tab, and your own chip while an asset is at risk">
+			<Cell
+				label="Red badge (CornerMark act) · needs you, stays until you act. Play's tab, and your own chip while an asset is at risk"
+			>
 				<span class="corner-label">Play <CornerMark tone="act" label="your move" /></span>
 				<span class="chip compact corner-chip">You <CornerMark tone="act" /></span>
 				<span class="chip compact corner-chip">carol</span>
@@ -658,10 +720,10 @@
 			</Cell>
 		</div>
 		<p class="note">
-			The new clock and barbute are LogMark families too (the last two above), so the app keeps
-			one place where marks are drawn. The sheet is a note on an asset, the tear is that sheet torn,
-			and the pencil (<code>written</code>) is for words a player wrote that are not a note. <code>PlayerShape</code>, <code>NewDot</code> and <code>CornerMark</code> are
-			filled shapes at small sizes, so they have their own components.
+			The new clock and barbute are LogMark families too (the last two above), so the app keeps one place where marks
+			are drawn. The sheet is a note on an asset, the tear is that sheet torn, and the pencil (<code>written</code>) is
+			for words a player wrote that are not a note. <code>PlayerShape</code>, <code>NewDot</code> and
+			<code>CornerMark</code> are filled shapes at small sizes, so they have their own components.
 		</p>
 	</Section>
 
@@ -690,7 +752,9 @@
 					<ToneMark tone="success" /> Submitted
 				</button>
 			</Cell>
-			<Cell label="the secondary beside a field and an option card: they keep the raised fill and grey border, so only the button is gold">
+			<Cell
+				label="the secondary beside a field and an option card: they keep the raised fill and grey border, so only the button is gold"
+			>
 				<div class="sg-col sg-beside">
 					<input placeholder="Name your peer" aria-label="Name your peer" />
 					<OptionCard title="An option card" description="A choice with a sentence under it." />
@@ -703,13 +767,17 @@
 			<Cell label="greyed out · aria-disabled (still tappable, to explain why)">
 				<button class="action-btn primary" aria-disabled="true">Join</button>
 			</Cell>
-			<Cell label="the step's button row · .step-actions: the main button takes twice the room, and the other sits beside it">
+			<Cell
+				label="the step's button row · .step-actions: the main button takes twice the room, and the other sits beside it"
+			>
 				<div class="step-actions sg-col">
 					<button class="action-btn primary">Commit</button>
 					<button class="action-btn secondary">Pass</button>
 				</div>
 			</Cell>
-			<Cell label="the stacking row · .step-actions.stacking: for labels that are sentences, so the two stack full width on a phone">
+			<Cell
+				label="the stacking row · .step-actions.stacking: for labels that are sentences, so the two stack full width on a phone"
+			>
 				<div class="step-actions stacking sg-col">
 					<button class="action-btn primary">Leverage none — let the roll fail</button>
 					<button class="action-btn secondary">Keep the current target</button>
@@ -717,9 +785,9 @@
 			</Cell>
 		</div>
 		<p class="note">
-			Hover lifts the main button's gold and lightens the secondary's border. Focus draws a 2px
-			bright gold ring, offset from the edge. Tab to any button to see it. A button with no
-			variant at all is a bug (the browser draws its own), and a test fails it.
+			Hover lifts the main button's gold and lightens the secondary's border. Focus draws a 2px bright gold ring, offset
+			from the edge. Tab to any button to see it. A button with no variant at all is a bug (the browser draws its own),
+			and a test fails it.
 		</p>
 	</Section>
 
@@ -731,22 +799,18 @@
 		<div class="specimens">
 			<Cell label="choice · selected, resting (tap to switch)">
 				<Chip selected={choice === 'aid'} onclick={() => (choice = 'aid')}>Aid</Chip>
-				<Chip selected={choice === 'interfere'} onclick={() => (choice = 'interfere')}>
-					Interfere
-				</Chip>
+				<Chip selected={choice === 'interfere'} onclick={() => (choice = 'interfere')}>Interfere</Chip>
 			</Cell>
 			<Cell label="compact tab chips · with the new dot on the label's corner">
-				<Chip compact kind="tab" selected={subTab === 'events'} onclick={() => (subTab = 'events')}>
-					Events
-				</Chip>
+				<Chip compact kind="tab" selected={subTab === 'events'} onclick={() => (subTab = 'events')}>Events</Chip>
 				<Chip compact kind="tab" selected={subTab === 'laws'} onclick={() => (subTab = 'laws')}>
 					<span class="corner-label">Laws <NewDot corner label="new laws" /></span>
 				</Chip>
-				<Chip compact kind="tab" selected={subTab === 'rumors'} onclick={() => (subTab = 'rumors')}>
-					Rumors
-				</Chip>
+				<Chip compact kind="tab" selected={subTab === 'rumors'} onclick={() => (subTab = 'rumors')}>Rumors</Chip>
 			</Cell>
-			<Cell label="someone else's pick · theirs: the same frame, in the secondary text colour, never gold (a watcher's view of the focus player's choice)">
+			<Cell
+				label="someone else's pick · theirs: the same frame, in the secondary text colour, never gold (a watcher's view of the focus player's choice)"
+			>
 				<div class="chip-row">
 					<Chip selected theirs>Aid</Chip>
 					<Chip selected theirs disabled>Interfere</Chip>
@@ -756,26 +820,22 @@
 				<Chip disabled>Unavailable</Chip>
 				<Chip selected disabled>Chosen, locked</Chip>
 			</Cell>
-			<Cell label="player chips · PlayerChips: the player's shape, then their name in their colour; the pick is the border alone, and a locked row keeps the colours">
+			<Cell
+				label="player chips · PlayerChips: the player's shape, then their name in their colour; the pick is the border alone, and a locked row keeps the colours"
+			>
 				<div class="step-col">
 					<PlayerChips
 						players={players.slice(0, 3)}
 						isActive={(p) => pickedPlayer === p.id}
 						onSelect={(p) => (pickedPlayer = pickedPlayer === p.id ? null : p.id)}
 					/>
-					<PlayerChips
-						players={players.slice(0, 3)}
-						isActive={(p) => p.id === 2}
-						onSelect={() => {}}
-						readOnly
-					/>
+					<PlayerChips players={players.slice(0, 3)} isActive={(p) => p.id === 2} onSelect={() => {}} readOnly />
 				</div>
 			</Cell>
 		</div>
 		<p class="note">
-			A choice wears no meaning colour: the two chips above are told apart by their words, and
-			the one picked is the one in bright gold. Hover lightens the border; focus draws the
-			bright gold ring.
+			A choice wears no meaning colour: the two chips above are told apart by their words, and the one picked is the one
+			in bright gold. Hover lightens the border; focus draws the bright gold ring.
 		</p>
 	</Section>
 
@@ -829,13 +889,18 @@
 		</Cell>
 		<Cell label="someone else's pick · theirs: the same frame and badge, in the secondary text colour, never gold">
 			<div class="option-list sg-col">
-				<OptionCard title="Control leverage" description="Leverage the target preparer's assets onto their roll." selected theirs />
+				<OptionCard
+					title="Control leverage"
+					description="Leverage the target preparer's assets onto their roll."
+					selected
+					theirs
+				/>
 				<OptionCard badge="+2" title="Conspiracy" description="The peer was in on it." selected theirs disabled />
 			</div>
 		</Cell>
 		<p class="note">
-			A card wears no meaning colour: its words tell it apart. Hover lightens the border and a
-			selected card keeps its gold. Focus draws the bright gold ring. Lock a card with
+			A card wears no meaning colour: its words tell it apart. Hover lightens the border and a selected card keeps its
+			gold. Focus draws the bright gold ring. Lock a card with
 			<code>disabled</code>, or with <code>aria-disabled</code> where a tap should say why.
 		</p>
 	</Section>
@@ -874,11 +939,10 @@
 			</Cell>
 		</div>
 		<p class="note">
-			There are no plain browser checkboxes in the app, and a test fails on one. The asset cards
-			in Game pieces draw the same box, from the same stylesheet. A setting that acts the moment
-			it is flipped (the chat's "Hide edits") is a switch, and a choice among a few words
-			is a chip. Hover raises the row; focus draws the bright gold ring on the box, so tab to
-			one to see it.
+			There are no plain browser checkboxes in the app, and a test fails on one. The asset cards in Game pieces draw the
+			same box, from the same stylesheet. A setting that acts the moment it is flipped (the chat's "Hide edits") is a
+			switch, and a choice among a few words is a chip. Hover raises the row; focus draws the bright gold ring on the
+			box, so tab to one to see it.
 		</p>
 	</Section>
 
@@ -956,8 +1020,18 @@
 				<div class="list">
 					<ChecklistRow title="Neutral state" state={{ text: '2 of 3' }} />
 					<ChecklistRow title="A switch worth turning on" state={{ text: 'off', tone: 'off' }} action="navigate" />
-					<ChecklistRow title="A deadline" tone="warn" state={{ text: 'last chance', tone: 'warn' }} action="navigate" />
-					<ChecklistRow title="Something at risk" tone="risk" state={{ text: 'at risk', tone: 'risk' }} action="navigate" />
+					<ChecklistRow
+						title="A deadline"
+						tone="warn"
+						state={{ text: 'last chance', tone: 'warn' }}
+						action="navigate"
+					/>
+					<ChecklistRow
+						title="Something at risk"
+						tone="risk"
+						state={{ text: 'at risk', tone: 'risk' }}
+						action="navigate"
+					/>
 					<ChecklistRow title="The primary item" tone="primary" action="navigate" />
 				</div>
 			</Cell>
@@ -968,20 +1042,15 @@
 			</Cell>
 			<Cell label="TableRoster · tappable, with trailing content">
 				<div class="list">
-					<TableRoster
-						players={players.slice(0, 3)}
-						currentPlayerID={1}
-						waitingPlayerIDs={waiting}
-						onSelect={() => {}}
-					>
+					<TableRoster players={players.slice(0, 3)} currentPlayerID={1} waitingPlayerIDs={waiting} onSelect={() => {}}>
 						{#snippet trailing()}<span class="muted-text small">3 peers</span>{/snippet}
 					</TableRoster>
 				</div>
 			</Cell>
 		</div>
 		<p class="note">
-			A row is at least 44px tall. Hover lifts it to the raised surface; focus draws the bright
-			gold ring inside it so a list's edges never clip it.
+			A row is at least 44px tall. Hover lifts it to the raised surface; focus draws the bright gold ring inside it so a
+			list's edges never clip it.
 		</p>
 	</Section>
 
@@ -1011,8 +1080,8 @@
 			<Cell label="info"><Notice tone="info">Sample notice with information or a gain.</Notice></Cell>
 			<Cell label="wrapping">
 				<Notice tone="warning">
-					A longer sample notice that wraps onto a second and a third line, to show the mark
-					staying beside the first line and the words hanging cleanly.
+					A longer sample notice that wraps onto a second and a third line, to show the mark staying beside the first
+					line and the words hanging cleanly.
 				</Notice>
 			</Cell>
 			<Cell label="with a house mark of the noun instead of the default">
@@ -1024,11 +1093,7 @@
 		</div>
 		<Cell label="CharCounter · appears within five of the limit (type in the box)">
 			<div class="counter">
-				<input
-					aria-label="Sample field"
-					maxlength="20"
-					bind:value={counterText}
-				/>
+				<input aria-label="Sample field" maxlength="20" bind:value={counterText} />
 				<CharCounter value={counterText} max={20} />
 			</div>
 		</Cell>
@@ -1145,15 +1210,30 @@
 					{#snippet ownSecrets()}
 						<h3 class="sub-heading">Secrets</h3>
 						<ul class="card-lines">
-							<li class="card-line"><span class="card-line-glyph" aria-hidden="true">·</span><span>Owes bob a life.</span></li>
-							<li class="card-line" style="color: var(--color-text-faint); font-size: var(--text-small)"><span class="card-line-glyph" style="color: var(--color-text-faint)" aria-hidden="true">·</span><span>1 more, hidden from you</span></li>
-							<li class="card-line add"><button type="button" class="card-line-btn"><span class="card-line-glyph" aria-hidden="true">+</span>Write a secret</button></li>
+							<li class="card-line">
+								<span class="card-line-glyph" aria-hidden="true">·</span><span>Owes bob a life.</span>
+							</li>
+							<li class="card-line" style="color: var(--color-text-faint); font-size: var(--text-small)">
+								<span class="card-line-glyph" style="color: var(--color-text-faint)" aria-hidden="true">·</span><span>
+									1 more, hidden from you
+								</span>
+							</li>
+							<li class="card-line add">
+								<button type="button" class="card-line-btn">
+									<span class="card-line-glyph" aria-hidden="true">+</span>Write a secret
+								</button>
+							</li>
 						</ul>
 					{/snippet}
 					{#snippet ownFoot()}
 						<div class="card-foot">
-							<button type="button" class="card-line-btn"><span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>Rename</button>
-							<button type="button" class="card-line-btn"><span class="card-line-glyph accent" aria-hidden="true"><StarMark size={16} outline /></span>Make main character</button>
+							<button type="button" class="card-line-btn">
+								<span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>Rename
+							</button>
+							<button type="button" class="card-line-btn">
+								<span class="card-line-glyph accent" aria-hidden="true"><StarMark size={16} outline /></span>Make main
+								character
+							</button>
 						</div>
 					{/snippet}
 					<AssetCardSelectable
@@ -1210,7 +1290,9 @@
 		title="Play steps"
 		blurb="The Play pane reads as a plan's steps in order. Finished steps are one line each, and only the open step is expanded, under a heading that states the current ask. The roll is one of the steps. There are no boxes: a step is a heading and space, and the only things drawn as objects are what you press."
 	>
-		<Cell label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names the rest (&quot;also&quot;). It reads aloud as &quot;Waiting on Wren and otto. The delay reveal.&quot;">
+		<Cell
+			label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names the rest (&quot;also&quot;). It reads aloud as &quot;Waiting on Wren and otto. The delay reveal.&quot;"
+		>
 			<div class="step-col sg-col">
 				{#each whoStates as [situation, heading] (situation)}
 					<div class="who-state">
@@ -1220,21 +1302,31 @@
 				{/each}
 			</div>
 		</Cell>
-		<Cell label="Sub-heading and field label · a sub-heading names one part of the step: 12px, uppercase, letter-spaced, deep gold, with no colon, question mark or count. The sentences under it stay body size; a field's prompt is a 14px secondary label. Sub-steps are told apart by space alone">
+		<Cell
+			label="Sub-heading and field label · a sub-heading names one part of the step: 12px, uppercase, letter-spaced, deep gold, with no colon, question mark or count. The sentences under it stay body size; a field's prompt is a 14px secondary label. Sub-steps are told apart by space alone"
+		>
 			<div class="step-groups sg-col">
 				<div class="choices-section">
 					<p class="choices-header">Join the council</p>
-					<p class="ft-prompt">Leverage one of your assets to join the debate. It becomes a die you can use in the roll, to help or to interfere.</p>
+					<p class="ft-prompt">
+						Leverage one of your assets to join the debate. It becomes a die you can use in the roll, to help or to
+						interfere.
+					</p>
 					<p class="picker-label">Your un-leveraged assets</p>
 				</div>
 				<div class="choices-section">
 					<p class="choices-header">When will I see you again</p>
-					<p class="ft-prompt">Each of you reveals a die for how many rows until you meet again. If either of you parts ways, there is no next meeting.</p>
+					<p class="ft-prompt">
+						Each of you reveals a die for how many rows until you meet again. If either of you parts ways, there is no
+						next meeting.
+					</p>
 					<p class="picker-label">Rows until you meet again</p>
 				</div>
 			</div>
 		</Cell>
-		<Cell label="Set piece · the game brings two named pieces face to face: centred, the scene in quotes, each player's name in their colour, the peers in italic deep gold at 18px, the connector a small faint uppercase label. It carries no difficulty line (the meter shows it)">
+		<Cell
+			label="Set piece · the game brings two named pieces face to face: centred, the scene in quotes, each player's name in their colour, the peers in italic deep gold at 18px, the connector a small faint uppercase label. It carries no difficulty line (the meter shows it)"
+		>
 			<div class="step-groups sg-col">
 				<SetPiece
 					{players}
@@ -1244,38 +1336,56 @@
 					scene="They meet where the river bends, after vespers."
 					label="The meeting"
 				/>
-				<SetPiece {players} a={{ playerID: 1, peer: 'Ser Ott' }} b={{ playerID: 3, peer: 'Dame Orr' }} connector="faces" />
+				<SetPiece
+					{players}
+					a={{ playerID: 1, peer: 'Ser Ott' }}
+					b={{ playerID: 3, peer: 'Dame Orr' }}
+					connector="faces"
+				/>
 			</div>
 		</Cell>
-		<Cell label="Quoted player text · what the open step is about is centred under a small deep-gold label with the player's name in colour: 16px, at most 320px wide, in its own quotation marks. Typed text stays left-aligned in its field; a finished step keeps it to one line">
+		<Cell
+			label="Quoted player text · what the open step is about is centred under a small deep-gold label with the player's name in colour: 16px, at most 320px wide, in its own quotation marks. Typed text stays left-aligned in its field; a finished step keeps it to one line"
+		>
 			<div class="step-groups sg-col">
 				<QuotedText text="No private armies may be raised within the city walls.">
 					{#snippet label()}<PlayerName {players} id={1} /> proposes{/snippet}
 				</QuotedText>
 				<QuotedText
 					text="The Duke’s heir was seen leaving the chapel at midnight, and the priest who let him in has not been seen since."
-					note="How it's spreading: whispered at the market.">
+					note="How it's spreading: whispered at the market."
+				>
 					{#snippet label()}The rumor{/snippet}
 				</QuotedText>
 			</div>
 		</Cell>
-		<Cell label="The preparation line · carries the facts fixed at preparation, so a resolving plan never points back to a log line (the open step has no &quot;Targeting&quot; line of its own). One line like every finished step: cut where it does not fit, and it opens to the whole of it">
+		<Cell
+			label="The preparation line · carries the facts fixed at preparation, so a resolving plan never points back to a log line (the open step has no &quot;Targeting&quot; line of its own). One line like every finished step: cut where it does not fit, and it opens to the whole of it"
+		>
 			<div class="step-col">
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="plan" />{/snippet}
-					<PlayerName {players} id={3} /> prepared Make Demands against <PlayerName {players} id={1} />'s Seek Answers (row 5)
+					<PlayerName {players} id={3} /> prepared Make Demands against <PlayerName {players} id={1} />'s Seek Answers
+					(row 5)
 				</FinishedStep>
 			</div>
 		</Cell>
-		<Cell label="What a set piece settled · later steps carry it as plain text in the finished line, not the set piece again (Propose Duel's bouts and roll)">
+		<Cell
+			label="What a set piece settled · later steps carry it as plain text in the finished line, not the set piece again (Propose Duel's bouts and roll)"
+		>
 			<div class="step-col">
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="asset" />{/snippet}
-					Stakes set: <PlayerName {players} id={1} />'s <AssetName name="Ser Ott" /> faces <PlayerName {players} id={3} />'s <AssetName name="Dame Orr" />
+					Stakes set: <PlayerName {players} id={1} />'s <AssetName name="Ser Ott" /> faces <PlayerName
+						{players}
+						id={3}
+					/>'s <AssetName name="Dame Orr" />
 				</FinishedStep>
 			</div>
 		</Cell>
-		<Cell label="Finished steps · always one line. A line that fits is plain; one with more to say, or one cut with an ellipsis where it does not fit, opens in place (caret) to the whole text, then the detail">
+		<Cell
+			label="Finished steps · always one line. A line that fits is plain; one with more to say, or one cut with an ellipsis where it does not fit, opens in place (caret) to the whole text, then the detail"
+		>
 			<div class="step-col">
 				<FinishedStep>
 					{#snippet mark()}<LogMark family="plan" />{/snippet}
@@ -1297,22 +1407,41 @@
 				</FinishedStep>
 			</div>
 		</Cell>
-		<Cell label="Dice · unrolled (the house die), rolled, cancelled and a repeat; the edge is the owner's colour, and dice carry no shape yet">
+		<Cell
+			label="Dice · unrolled (the house die), rolled, cancelled and a repeat; the edge is the owner's colour, and dice carry no shape yet"
+		>
 			<div class="tile-run">
 				<DieTile face={null} color={playerColor({ token_color: null, seat_order: 1 })} label="Lavender's die" />
 				<DieTile face={4} color={playerColor({ token_color: null, seat_order: 2 })} label="Peridot's die" />
 				<DieTile face={2} color={playerColor({ token_color: null, seat_order: 3 })} label="Rose's die" cancelled />
-				<DieTile face={4} color={playerColor({ token_color: null, seat_order: 4 })} label="Sapphire's die, repeats a face" duplicate />
+				<DieTile
+					face={4}
+					color={playerColor({ token_color: null, seat_order: 4 })}
+					label="Sapphire's die, repeats a face"
+					duplicate
+				/>
 			</div>
 		</Cell>
-		<Cell label="A finished delay reveal · each player's die is a numbered tile in their colour; someone who parted ways (the parting's own choice, no die) shows the words and no tile">
+		<Cell
+			label="A finished delay reveal · each player's die is a numbered tile in their colour; someone who parted ways (the parting's own choice, no die) shows the words and no tile"
+		>
 			<RevealedFaces
 				{players}
-				participants={[{ player_id: 1, name_id: 1 }, { player_id: 2, name_id: 2 }, { player_id: 3, name_id: 3 }]}
-				entries={[{ player_id: 1, face: 3 }, { player_id: 2, face: 5 }, { player_id: 3, face: 0 }]}
+				participants={[
+					{ player_id: 1, name_id: 1 },
+					{ player_id: 2, name_id: 2 },
+					{ player_id: 3, name_id: 3 },
+				]}
+				entries={[
+					{ player_id: 1, face: 3 },
+					{ player_id: 2, face: 5 },
+					{ player_id: 3, face: 0 },
+				]}
 			/>
 		</Cell>
-		<Cell label="A choice in a step · a roll's choices (aid or interfere, easier or harder) wear no meaning colour; the one picked is bright gold, and the one main button names what it commits">
+		<Cell
+			label="A choice in a step · a roll's choices (aid or interfere, easier or harder) wear no meaning colour; the one picked is bright gold, and the one main button names what it commits"
+		>
 			<div class="step-col">
 				<div class="chip-row">
 					<Chip selected>Easier (−1)</Chip>
@@ -1325,7 +1454,9 @@
 				</div>
 			</div>
 		</Cell>
-		<Cell label="Groups in a step · .step-groups: 24px between groups, 12px between a group's own lines, a count after a sub-heading as a plain note">
+		<Cell
+			label="Groups in a step · .step-groups: 24px between groups, 12px between a group's own lines, a count after a sub-heading as a plain note"
+		>
 			<div class="step-groups sg-col">
 				<div class="choices-section">
 					<p class="choices-header">Your extra Makes</p>
@@ -1348,16 +1479,22 @@
 		title="The war band"
 		blurb="Each war that is planned or under way has a band at the top of Play; pressing it opens the war's panel as a sheet. Red marks the war on the band's border and name, and joining or staying out is chosen with ordinary chips."
 	>
-		<Cell label="Bands · one for each live war: under way, and planned with &quot;and others&quot; (press the first to open its sheet)">
+		<Cell
+			label="Bands · one for each live war: under way, and planned with &quot;and others&quot; (press the first to open its sheet)"
+		>
 			<div class="step-col">
 				<WarBand plan={warUnderway} {players} onOpen={() => (warSheetOpen = true)} />
 				<WarBand plan={warPlanned} {players} onOpen={() => (warSheetOpen = true)} />
 			</div>
 		</Cell>
-		<Cell label="The war's name where no band names it (the delay vote, a claim left by a war that has just ended, two wars owing at once)">
+		<Cell
+			label="The war's name where no band names it (the delay vote, a claim left by a war that has just ended, two wars owing at once)"
+		>
 			<WarName plan={warUnderway} {players} />
 		</Cell>
-		<Cell label="Sides and the way in, in the cost of battle · pick a side, pay against each opponent, and one button joins and pays (this is the panel's body, as Ash)">
+		<Cell
+			label="Sides and the way in, in the cost of battle · pick a side, pay against each opponent, and one button joins and pays (this is the panel's body, as Ash)"
+		>
 			<div class="step-col">
 				<WarStatus
 					war={warState}
@@ -1412,8 +1549,7 @@
 	<h3 class="sheet-title">Example sheet</h3>
 	<div class="sheet-demo">
 		<p class="muted-text">
-			A sheet holds the same pieces as the page: choices as chips, a cost in plain text, and one
-			main button.
+			A sheet holds the same pieces as the page: choices as chips, a cost in plain text, and one main button.
 		</p>
 		<div class="chip-row">
 			<Chip selected={sheetChoice === 'one'} onclick={() => (sheetChoice = 'one')}>Option one</Chip>
@@ -1481,7 +1617,9 @@
 		color: var(--color-text-secondary);
 		text-decoration: none;
 	}
-	.jump a:hover { color: var(--color-text); }
+	.jump a:hover {
+		color: var(--color-text);
+	}
 	.jump a:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -1526,7 +1664,9 @@
 		line-height: 1.2;
 		overflow-wrap: anywhere;
 	}
-	.sample.display { font-family: var(--font-display); }
+	.sample.display {
+		font-family: var(--font-display);
+	}
 
 	.gap .bar {
 		display: block;
@@ -1566,8 +1706,12 @@
 		height: 56px;
 		background: var(--color-surface);
 	}
-	.box-sample.piece { border-radius: var(--radius-piece); }
-	.box-sample:not(.piece) { border-radius: var(--radius-control); }
+	.box-sample.piece {
+		border-radius: var(--radius-piece);
+	}
+	.box-sample:not(.piece) {
+		border-radius: var(--radius-control);
+	}
 	.rule-sample {
 		display: block;
 		height: 0;
@@ -1610,7 +1754,10 @@
 		gap: var(--space-2);
 		font-size: var(--text-body);
 	}
-	.inline-demo { margin: 0; font-size: var(--text-body); }
+	.inline-demo {
+		margin: 0;
+		font-size: var(--text-body);
+	}
 	.player-sample {
 		display: inline-flex;
 		align-items: center;
@@ -1669,7 +1816,9 @@
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.corner-chip { color: var(--color-text); }
+	.corner-chip {
+		color: var(--color-text);
+	}
 	.with-dot {
 		display: inline-flex;
 		align-items: center;
@@ -1705,12 +1854,24 @@
 		gap: var(--space-4);
 		align-items: flex-start;
 	}
-	.tone-sample { display: inline-flex; }
-	.tone-sample.warning { color: var(--color-warning); }
-	.tone-sample.danger { color: var(--color-danger); }
-	.tone-sample.success { color: var(--color-success); }
-	.tone-sample.info { color: var(--color-highlight); }
-	.tone-sample.picked { color: var(--color-you); }
+	.tone-sample {
+		display: inline-flex;
+	}
+	.tone-sample.warning {
+		color: var(--color-warning);
+	}
+	.tone-sample.danger {
+		color: var(--color-danger);
+	}
+	.tone-sample.success {
+		color: var(--color-success);
+	}
+	.tone-sample.info {
+		color: var(--color-highlight);
+	}
+	.tone-sample.picked {
+		color: var(--color-you);
+	}
 	.tile-run {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
@@ -1718,7 +1879,9 @@
 		width: 100%;
 		max-width: 28rem;
 	}
-	.tile-run .m-tile { min-height: var(--size-tap); }
+	.tile-run .m-tile {
+		min-height: var(--size-tap);
+	}
 	/* A run of steps or a column of heading and choices: the width of a play column. */
 	.step-col {
 		display: flex;
@@ -1727,10 +1890,20 @@
 		width: min(100%, var(--layout-column-min));
 	}
 	/* A specimen that is itself a column (the option list, the group gap): the width of a play column. */
-	.sg-col { width: min(100%, var(--layout-column-min)); }
-	.sg-beside { display: flex; flex-direction: column; gap: var(--space-2); }
+	.sg-col {
+		width: min(100%, var(--layout-column-min));
+	}
+	.sg-beside {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
 	/* One state of the who-line, with its name above it in the page's own faint label. */
-	.who-state { display: flex; flex-direction: column; gap: var(--space-1); }
+	.who-state {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
 	.who-state-name {
 		font-size: var(--text-label);
 		letter-spacing: 0.1em;

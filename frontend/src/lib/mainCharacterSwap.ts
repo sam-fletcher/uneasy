@@ -12,8 +12,7 @@ import type { RowState } from '#lib/api/index.js';
 
 /** The one line shown where the window is shut, whatever is under way (R13-20).
  *  Also the server's 409 message. */
-export const MAIN_CHARACTER_SWAP_CLOSED =
-	'You can change main character during scenes and plan preparation.';
+export const MAIN_CHARACTER_SWAP_CLOSED = 'You can change main character during scenes and plan preparation.';
 
 /** True while a main character may be replaced. A table whose row state has
  *  not loaded yet, or an older server that doesn't send the field, counts as
@@ -37,6 +36,6 @@ export function mcSwapStale(
 	liveAssets: { id: number; is_main_character: boolean }[],
 ): boolean {
 	if (swap.to == null) return false;
-	const mc = liveAssets.find(a => a.is_main_character) ?? null;
-	return mc == null || mc.id !== swap.from || !liveAssets.some(a => a.id === swap.to);
+	const mc = liveAssets.find((a) => a.is_main_character) ?? null;
+	return mc == null || mc.id !== swap.from || !liveAssets.some((a) => a.id === swap.to);
 }

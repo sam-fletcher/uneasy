@@ -85,8 +85,8 @@
 
 		{#if locked}
 			<p class="tone-lede">
-				Themes and topics the table set to include or avoid. No one is told who set them. Locked
-				since the Main Event began.
+				Themes and topics the table set to include or avoid. No one is told who set them. Locked since the Main Event
+				began.
 			</p>
 
 			<div class="tone-groups">
@@ -112,8 +112,7 @@
 			</div>
 		{:else}
 			<p class="tone-lede">
-				Themes and topics the table wants to include or avoid. Set as many as you like. No one is
-				told who set each.
+				Themes and topics the table wants to include or avoid. Set as many as you like. No one is told who set each.
 			</p>
 
 			<!-- Sticky, because this is the key to a 41-tile grid and unstuck it was
@@ -148,7 +147,10 @@
 
 			<form
 				class="tone-add-row"
-				onsubmit={(e) => { e.preventDefault(); void submitNewTopic(); }}
+				onsubmit={(e) => {
+					e.preventDefault();
+					void submitNewTopic();
+				}}
 			>
 				<input
 					type="text"
@@ -158,11 +160,7 @@
 					maxlength={TEXT_LIMITS.TONE_TOPIC}
 					aria-label="Add a custom topic"
 				/>
-				<button
-					type="submit"
-					class="action-btn primary tone-add-button"
-					disabled={!newTopicText.trim() || addingTopic}
-				>
+				<button type="submit" class="action-btn primary tone-add-button" disabled={!newTopicText.trim() || addingTopic}>
 					{addingTopic ? '…' : 'Add'}
 				</button>
 			</form>
@@ -188,7 +186,10 @@
 		gap: var(--space-4);
 	}
 
-	.tone-group { display: flex; flex-direction: column; }
+	.tone-group {
+		display: flex;
+		flex-direction: column;
+	}
 
 	/* The group's name in small capitals, led by the tone's own swatch (a picture
 	   of the tile it used to be). The word is always there beside the colour. */
@@ -212,12 +213,22 @@
 		border-radius: var(--radius-piece);
 		background: var(--color-neutral);
 	}
-	.tone-group[data-status='include'] .swatch { background: var(--color-tone-include); }
-	.tone-group[data-status='avoid_detail'] .swatch { background: var(--color-tone-avoid); }
-	.tone-group[data-status='never'] .swatch { background: var(--color-danger-muted); }
+	.tone-group[data-status='include'] .swatch {
+		background: var(--color-tone-include);
+	}
+	.tone-group[data-status='avoid_detail'] .swatch {
+		background: var(--color-tone-avoid);
+	}
+	.tone-group[data-status='never'] .swatch {
+		background: var(--color-danger-muted);
+	}
 
 	/* Not pressed, so not a tap target: a line of text with a hairline above. */
-	.tone-rows { margin: 0; padding: 0; list-style: none; }
+	.tone-rows {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
 	.tone-row {
 		display: flex;
 		align-items: center;
@@ -279,9 +290,15 @@
 		gap: var(--space-1);
 	}
 
-	.tone-legend-item[data-status='include']      .swatch { background: var(--color-tone-include); }
-	.tone-legend-item[data-status='avoid_detail'] .swatch { background: var(--color-tone-avoid); }
-	.tone-legend-item[data-status='never']        .swatch { background: var(--color-danger-muted); }
+	.tone-legend-item[data-status='include'] .swatch {
+		background: var(--color-tone-include);
+	}
+	.tone-legend-item[data-status='avoid_detail'] .swatch {
+		background: var(--color-tone-avoid);
+	}
+	.tone-legend-item[data-status='never'] .swatch {
+		background: var(--color-danger-muted);
+	}
 
 	/* Always 3 across: a column is drawn at phone width, where 4–5 tiles never fit. */
 	.tone-grid {
@@ -307,12 +324,16 @@
 		align-items: center;
 		justify-content: center;
 		cursor: pointer;
-		transition: background-color 120ms ease, transform 80ms ease;
+		transition:
+			background-color 120ms ease,
+			transform 80ms ease;
 		word-break: break-word;
 		hyphens: auto;
 	}
 
-	.tone-tile:active { transform: scale(0.97); }
+	.tone-tile:active {
+		transform: scale(0.97);
+	}
 	.tone-tile:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -321,16 +342,30 @@
 	   press-down squish, keep the colour fade — the background *is* the tone's
 	   status, so it is feedback, not motion. */
 	@media (prefers-reduced-motion: reduce) {
-		.tone-tile { transition: background-color 120ms ease; }
-		.tone-tile:active { transform: none; }
+		.tone-tile {
+			transition: background-color 120ms ease;
+		}
+		.tone-tile:active {
+			transform: none;
+		}
 	}
 
-	.tone-tile[data-status='default']      { background: var(--color-neutral); }
-	.tone-tile[data-status='include']      { background: var(--color-tone-include); }
-	.tone-tile[data-status='avoid_detail'] { background: var(--color-tone-avoid); }
-	.tone-tile[data-status='never']        { background: var(--color-danger-muted); }
+	.tone-tile[data-status='default'] {
+		background: var(--color-neutral);
+	}
+	.tone-tile[data-status='include'] {
+		background: var(--color-tone-include);
+	}
+	.tone-tile[data-status='avoid_detail'] {
+		background: var(--color-tone-avoid);
+	}
+	.tone-tile[data-status='never'] {
+		background: var(--color-danger-muted);
+	}
 
-	.tone-tile-topic { line-height: 1.2; }
+	.tone-tile-topic {
+		line-height: 1.2;
+	}
 
 	.tone-add-row {
 		display: flex;
@@ -352,7 +387,9 @@
 		font-family: inherit;
 		font-size: var(--text-body);
 	}
-	.tone-add-input::placeholder { color: var(--color-text-faint); }
+	.tone-add-input::placeholder {
+		color: var(--color-text-faint);
+	}
 	.tone-add-input:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;

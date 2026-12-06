@@ -34,7 +34,7 @@ describe('ChoicesApplied', () => {
 	it('Spread Propaganda’s mar options never address a non-actor as "you"', () => {
 		const spOptions = MAR_OPTIONS.spread_propaganda ?? [];
 		const { body } = render(ChoicesApplied, {
-			props: { choices: spOptions.map(o => o.key), options: spOptions },
+			props: { choices: spOptions.map((o) => o.key), options: spOptions },
 		});
 		expect(body).not.toMatch(/\byour\b|\byourself\b/i);
 		expect(body).toContain("preparer's retinue");
@@ -48,7 +48,13 @@ describe('Buffet', () => {
 		const { body } = render(Buffet, {
 			props: {
 				open: true,
-				tabs: [{ key: 'make', label: 'Make', opts: [{ key: 'a', label: 'Introduce a new peer —', desc: 'They will join.' }] }],
+				tabs: [
+					{
+						key: 'make',
+						label: 'Make',
+						opts: [{ key: 'a', label: 'Introduce a new peer —', desc: 'They will join.' }],
+					},
+				],
 			},
 		});
 		const text = body.replace(/<!--.*?-->/g, '');

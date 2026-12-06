@@ -77,11 +77,7 @@ export interface ToneWriteContext {
  * which is every echo from every other player at any other time, and every
  * echo for a topic someone just added.
  */
-export function acceptToneEcho(
-	inFlight: Map<number, ToneWrite>,
-	topicID: number,
-	status: ToneTopicStatus
-): boolean {
+export function acceptToneEcho(inFlight: Map<number, ToneWrite>, topicID: number, status: ToneTopicStatus): boolean {
 	const write = inFlight.get(topicID);
 	if (!write) return true;
 	// One of ours coming back. The tile already shows the value the player
@@ -102,11 +98,7 @@ export function acceptToneEcho(
  * `current` is read by the caller off the live topic list rather than off a
  * render snapshot, since taps can outrun the array the tile was rendered from.
  */
-export async function cycleToneStatus(
-	ctx: ToneWriteContext,
-	topicID: number,
-	current: ToneTopicStatus
-): Promise<void> {
+export async function cycleToneStatus(ctx: ToneWriteContext, topicID: number, current: ToneTopicStatus): Promise<void> {
 	const next = nextToneStatus(current);
 
 	// Recolour first, ask the server after. The tile used to change only when
@@ -159,5 +151,7 @@ export async function cycleToneStatus(
 async function resyncTopics(ctx: ToneWriteContext): Promise<void> {
 	try {
 		ctx.replaceTopics((await listToneTopics(ctx.gameID)).topics);
-	} catch { /* keep the optimistic value; the next resync corrects it */ }
+	} catch {
+		/* keep the optimistic value; the next resync corrects it */
+	}
 }

@@ -31,7 +31,7 @@ const read = (...p: string[]) => readFileSync(join(__dirname, ...p), 'utf8');
 describe('the closing line moves under the content when a disclosure opens', () => {
 	const tap = declarations(read('tapRow.css'));
 
-	it('the recipe: the row\'s own line goes transparent, the content carries the line', () => {
+	it("the recipe: the row's own line goes transparent, the content carries the line", () => {
 		const rowLine = tap.find((d) => d.selector === '.disclosure.has-body > .tap-row');
 		expect(rowLine?.prop).toBe('border-bottom-color');
 		expect(rowLine?.value).toBe('transparent');
@@ -65,7 +65,7 @@ describe('the closing line moves under the content when a disclosure opens', () 
 		expect(open).toContain('disclosure-body');
 		// A finished line with nothing to open (and, in a render with no layout, none cut) is plain text: not a disclosure.
 		expect(render(FinishedStep, { props: { mark: text('m'), children: text('Rolled') } }).body).not.toContain(
-			'disclosure'
+			'disclosure',
 		);
 	});
 
@@ -76,9 +76,13 @@ describe('the closing line moves under the content when a disclosure opens', () 
 		const foot = declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'border-bottom');
 		expect(foot?.value).toBe('1px solid var(--color-border)');
 		// The body's hanging rule runs down to that line: no gap is left between them.
-		const pad = declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body > .span-body' && d.prop === 'padding-bottom');
+		const pad = declarations(styleOf(chat)).find(
+			(d) => d.selector === '.span.has-body > .span-body' && d.prop === 'padding-bottom',
+		);
 		expect(pad?.value).toBe('var(--space-3)');
-		expect(declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'padding-bottom')).toBeUndefined();
+		expect(
+			declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'padding-bottom'),
+		).toBeUndefined();
 	});
 
 	it('the claim steps and the Prologue category rows move theirs the same way', () => {
@@ -116,7 +120,7 @@ describe('an explainer is one component with the "?" at its start', () => {
 
 	it('two Buffets on one page have different body ids', () => {
 		const ids = [0, 1].map(
-			() => render(Buffet, { props: { open: true, tabs: [{ key: 'a', label: 'A', always: 'x' }] } }).body
+			() => render(Buffet, { props: { open: true, tabs: [{ key: 'a', label: 'A', always: 'x' }] } }).body,
 		);
 		// Each render is its own app root, so the ids are unique within a page
 		// only through $props.id(): check the markup uses it rather than a literal.
@@ -129,9 +133,7 @@ describe('an explainer is one component with the "?" at its start', () => {
 		// control), in the shared row (ChecklistRow's help glyph) and in its own
 		// file.
 		const users = svelteFiles().filter((f) => /import HelpGlyph/.test(read(f)));
-		expect(users.sort()).toEqual(
-			['../HelpButton.svelte', '../shared/ChecklistRow.svelte'].sort()
-		);
+		expect(users.sort()).toEqual(['../HelpButton.svelte', '../shared/ChecklistRow.svelte'].sort());
 		// And no row asks ChecklistRow for the "?" directly, bar two: HelpDisclosure's
 		// one call (the explainer, so the title and the closing line can't be
 		// styled differently) and the lobby's navigate row that opens the Help
@@ -158,7 +160,10 @@ describe('no disclosure gets a fill, a box or a shadow when it opens', () => {
 		for (const f of svelteFiles()) {
 			for (const d of declarations(styleOf(read(f)))) {
 				if (!OPEN.test(d.selector) || PIECES.test(d.selector)) continue;
-				if (/^(background|box-shadow)/.test(d.prop) && !/^background(-color)?:?\s*(none|transparent)$/.test(`${d.prop}:${d.value}`)) {
+				if (
+					/^(background|box-shadow)/.test(d.prop) &&
+					!/^background(-color)?:?\s*(none|transparent)$/.test(`${d.prop}:${d.value}`)
+				) {
 					found.push(`${f}: ${d.selector} { ${d.prop}: ${d.value} }`);
 				}
 			}
@@ -190,7 +195,8 @@ describe('no disclosure gets a fill, a box or a shadow when it opens', () => {
 					// What the rule paints is its LAST compound: `.step.done .step-marker` is the marker.
 					const sel = full.split(/\s+/).pop()!;
 					if (!classes.some((c) => new RegExp(`\\.${c}(?![\\w-])`).test(sel))) continue;
-					const painted = /^(background|box-shadow|border-radius|outline)/.test(d.prop) && !/^(none|transparent|0)$/.test(d.value);
+					const painted =
+						/^(background|box-shadow|border-radius|outline)/.test(d.prop) && !/^(none|transparent|0)$/.test(d.value);
 					const boxed =
 						/^border/.test(d.prop) &&
 						!/^border-bottom/.test(d.prop) &&

@@ -21,14 +21,26 @@ const slot = (id: number) => `{p${id}}`;
 
 type Cat = 'power' | 'esteem' | 'knowledge';
 function ranks(entries: [Cat, number, number][]) {
-	return entries.map(([category, player_id, rank], i) => ({ id: i + 1, game_id: 1, category, player_id, rank })) as never;
+	return entries.map(([category, player_id, rank], i) => ({
+		id: i + 1,
+		game_id: 1,
+		category,
+		player_id,
+		rank,
+	})) as never;
 }
 
 function plan(over: Record<string, unknown> = {}) {
 	return {
-		id: 10, plan_type: 'seek_answers', status: 'resolving', preparer_id: ADA,
-		target_player_id: null, target_asset_id: null, targeted_plan_id: null,
-		resolution_data: null, ...over,
+		id: 10,
+		plan_type: 'seek_answers',
+		status: 'resolving',
+		preparer_id: ADA,
+		target_player_id: null,
+		target_asset_id: null,
+		targeted_plan_id: null,
+		resolution_data: null,
+		...over,
 	} as never;
 }
 
@@ -36,7 +48,7 @@ function env(over: Partial<DifficultyEnv> = {}): DifficultyEnv {
 	return { plans: [], assets: [], rankings: [], activeRoll: null, ...over };
 }
 
-describe('planDifficulty: the plans whose difficulty is the preparer\'s rank (filled from the easy end)', () => {
+describe("planDifficulty: the plans whose difficulty is the preparer's rank (filled from the easy end)", () => {
 	const cases = [
 		['seek_answers', 'knowledge', 2],
 		['spread_propaganda', 'esteem', 3],
@@ -47,7 +59,9 @@ describe('planDifficulty: the plans whose difficulty is the preparer\'s rank (fi
 		it(`${type} is the preparer's ${category} rank, from the easy end`, () => {
 			const v = planDifficulty(plan({ plan_type: type }), env({ rankings: ranks([[category, ADA, rank]]) }));
 			expect(v).toEqual({
-				value: rank, base: rank, pushes: [],
+				value: rank,
+				base: rank,
+				pushes: [],
 				rank: { playerID: ADA, category, rank, from: 'easy' },
 			});
 		});
@@ -59,27 +73,40 @@ describe('planDifficulty: the plans whose difficulty is the preparer\'s rank (fi
 });
 
 describe('planDifficulty: the plans whose difficulty is 6 minus a rank (filled from the hard end)', () => {
-	it('Exchange Courtiers reads the TARGET player\'s power, not the preparer\'s', () => {
+	it("Exchange Courtiers reads the TARGET player's power, not the preparer's", () => {
 		const p = plan({ plan_type: 'exchange_courtiers', target_player_id: BEA });
-		const v = planDifficulty(p, env({ rankings: ranks([['power', BEA, 2], ['power', ADA, 5]]) }));
+		const v = planDifficulty(
+			p,
+			env({
+				rankings: ranks([
+					['power', BEA, 2],
+					['power', ADA, 5],
+				]),
+			}),
+		);
 		expect(v).toEqual({
-			value: 4, base: 4, pushes: [],
+			value: 4,
+			base: 4,
+			pushes: [],
 			rank: { playerID: BEA, category: 'power', rank: 2, from: 'hard' },
 		});
 		expect(planDifficulty(p, env({ rankings: ranks([['power', BEA, 5]]) }))?.value).toBe(1);
 	});
 
-	it('Propose Duel reads the challenged player\'s esteem', () => {
+	it("Propose Duel reads the challenged player's esteem", () => {
 		const p = plan({ plan_type: 'propose_duel', target_player_id: CYR });
 		expect(planDifficulty(p, env({ rankings: ranks([['esteem', CYR, 1]]) }))).toMatchObject({
-			value: 5, base: 5, rank: { playerID: CYR, category: 'esteem', rank: 1, from: 'hard' },
+			value: 5,
+			base: 5,
+			rank: { playerID: CYR, category: 'esteem', rank: 1, from: 'hard' },
 		});
 	});
 
-	it('Host Festivity reads the HOST\'s own esteem (the preparer)', () => {
+	it("Host Festivity reads the HOST's own esteem (the preparer)", () => {
 		const p = plan({ plan_type: 'host_festivity' });
 		expect(planDifficulty(p, env({ rankings: ranks([['esteem', ADA, 4]]) }))).toMatchObject({
-			value: 2, rank: { playerID: ADA, category: 'esteem', rank: 4, from: 'hard' },
+			value: 2,
+			rank: { playerID: ADA, category: 'esteem', rank: 4, from: 'hard' },
 		});
 	});
 
@@ -93,15 +120,24 @@ describe('planDifficulty: the plans whose difficulty is 6 minus a rank (filled f
 describe('planDifficulty: Spread Rumors, in its two directions', () => {
 	const mc = { id: 50, owner_id: BEA, is_main_character: true };
 	const other = { id: 51, owner_id: BEA, is_main_character: false };
-	const rk = ranks([['esteem', ADA, 3], ['esteem', BEA, 2]]);
+	const rk = ranks([
+		['esteem', ADA, 3],
+		['esteem', BEA, 2],
+	]);
 
-	it('a main character is its OWNER\'s esteem, from the hard end', () => {
-		const v = planDifficulty(plan({ plan_type: 'spread_rumors', target_asset_id: 50 }), env({ assets: [mc] as never, rankings: rk }));
+	it("a main character is its OWNER's esteem, from the hard end", () => {
+		const v = planDifficulty(
+			plan({ plan_type: 'spread_rumors', target_asset_id: 50 }),
+			env({ assets: [mc] as never, rankings: rk }),
+		);
 		expect(v).toMatchObject({ value: 4, base: 4, rank: { playerID: BEA, category: 'esteem', rank: 2, from: 'hard' } });
 	});
 
-	it('any other asset is the PREPARER\'s esteem rank, from the easy end, whoever owns it', () => {
-		const v = planDifficulty(plan({ plan_type: 'spread_rumors', target_asset_id: 51 }), env({ assets: [other] as never, rankings: rk }));
+	it("any other asset is the PREPARER's esteem rank, from the easy end, whoever owns it", () => {
+		const v = planDifficulty(
+			plan({ plan_type: 'spread_rumors', target_asset_id: 51 }),
+			env({ assets: [other] as never, rankings: rk }),
+		);
 		expect(v).toMatchObject({ value: 3, base: 3, rank: { playerID: ADA, category: 'esteem', rank: 3, from: 'easy' } });
 	});
 
@@ -117,8 +153,12 @@ describe('planDifficulty: Chronicle Histories, the higher of rank and artifacts 
 
 	it('has no bracket while the artifacts invoked do not pass the rank', () => {
 		for (const invokedCount of [0, 3]) {
-			expect(planDifficulty(p, env({ rankings: rk }), { invokedCount }))
-				.toEqual({ value: 3, base: 3, pushes: [], rank: knowledge3 });
+			expect(planDifficulty(p, env({ rankings: rk }), { invokedCount })).toEqual({
+				value: 3,
+				base: 3,
+				pushes: [],
+				rank: knowledge3,
+			});
 		}
 	});
 
@@ -146,10 +186,11 @@ describe('planDifficulty: Chronicle Histories, the higher of rank and artifacts 
 });
 
 describe('planDifficulty: Make Introductions, 2 plus one per peer (no rank sets it)', () => {
-	const mi = (peers: number | undefined) => plan({
-		plan_type: 'make_introductions',
-		resolution_data: peers === undefined ? null : JSON.stringify({ make_introductions: { peer_count: peers } }),
-	});
+	const mi = (peers: number | undefined) =>
+		plan({
+			plan_type: 'make_introductions',
+			resolution_data: peers === undefined ? null : JSON.stringify({ make_introductions: { peer_count: peers } }),
+		});
 
 	it('has no rank, its base is 2 and the peers are the push', () => {
 		const v = planDifficulty(mi(2), env());
@@ -167,40 +208,65 @@ describe('planDifficulty: Make Introductions, 2 plus one per peer (no rank sets 
 	});
 });
 
-describe('planDifficulty: Make Demands, the target plan\'s own piece plus the power gap', () => {
-	const target = (over: Record<string, unknown> = {}) => plan({ id: 20, preparer_id: BEA, plan_type: 'seek_answers', ...over });
+describe("planDifficulty: Make Demands, the target plan's own piece plus the power gap", () => {
+	const target = (over: Record<string, unknown> = {}) =>
+		plan({ id: 20, preparer_id: BEA, plan_type: 'seek_answers', ...over });
 	const demand = plan({ id: 21, preparer_id: ADA, plan_type: 'make_demands', targeted_plan_id: 20 });
 	const gap = (outranker: number, outranked: number) => ({ kind: 'gap', outranker, outranked });
 
-	it('keeps the target plan\'s own rank as the base and pushes by the gap when its player outranks the demander', () => {
+	it("keeps the target plan's own rank as the base and pushes by the gap when its player outranks the demander", () => {
 		// seek answers by bea (knowledge 2) -> 2; bea power 1, ada power 4 -> gap 3.
-		const v = planDifficulty(demand, env({
-			plans: [target(), demand],
-			rankings: ranks([['knowledge', BEA, 2], ['power', BEA, 1], ['power', ADA, 4]]),
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [target(), demand],
+				rankings: ranks([
+					['knowledge', BEA, 2],
+					['power', BEA, 1],
+					['power', ADA, 4],
+				]),
+			}),
+		);
 		expect(v).toEqual({
-			value: 5, base: 2,
+			value: 5,
+			base: 2,
 			rank: { playerID: BEA, category: 'knowledge', rank: 2, from: 'easy' },
 			pushes: [{ change: 3, cause: gap(BEA, ADA) }],
 		});
 	});
 
 	it('has no push when the target player does not outrank the demander', () => {
-		const v = planDifficulty(demand, env({
-			plans: [target(), demand],
-			rankings: ranks([['knowledge', BEA, 2], ['power', BEA, 4], ['power', ADA, 1]]),
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [target(), demand],
+				rankings: ranks([
+					['knowledge', BEA, 2],
+					['power', BEA, 4],
+					['power', ADA, 1],
+				]),
+			}),
+		);
 		expect(v).toMatchObject({ value: 2, base: 2, pushes: [] });
 	});
 
-	it('takes the direction from the target plan: a duel is the challenged player\'s esteem from the hard end', () => {
+	it("takes the direction from the target plan: a duel is the challenged player's esteem from the hard end", () => {
 		const duel = target({ plan_type: 'propose_duel', target_player_id: CYR });
-		const v = planDifficulty(demand, env({
-			plans: [duel, demand],
-			rankings: ranks([['esteem', CYR, 3], ['power', BEA, 1], ['power', ADA, 2]]),
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [duel, demand],
+				rankings: ranks([
+					['esteem', CYR, 3],
+					['power', BEA, 1],
+					['power', ADA, 2],
+				]),
+			}),
+		);
 		expect(v).toMatchObject({
-			value: 4, base: 3, rank: { playerID: CYR, category: 'esteem', rank: 3, from: 'hard' },
+			value: 4,
+			base: 3,
+			rank: { playerID: CYR, category: 'esteem', rank: 3, from: 'hard' },
 		});
 		expect(v?.pushes).toEqual([{ change: 1, cause: gap(BEA, ADA) }]);
 	});
@@ -209,23 +275,37 @@ describe('planDifficulty: Make Demands, the target plan\'s own piece plus the po
 		// A duel on a rank-1 esteem target is 5, and a rank-5 demander against a
 		// rank-1 preparer adds 4: 9 on paper, 6 in play.
 		const duel = target({ plan_type: 'propose_duel', target_player_id: CYR });
-		const v = planDifficulty(demand, env({
-			plans: [duel, demand],
-			rankings: ranks([['esteem', CYR, 1], ['power', BEA, 1], ['power', ADA, 5]]),
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [duel, demand],
+				rankings: ranks([
+					['esteem', CYR, 1],
+					['power', BEA, 1],
+					['power', ADA, 5],
+				]),
+			}),
+		);
 		expect(v).toMatchObject({ value: 6, base: 5 });
 		expect(v?.pushes).toEqual([{ change: 1, cause: gap(BEA, ADA) }]);
 	});
 
-	it('carries the target plan\'s own push too: a demand on a Chronicle with artifacts invoked', () => {
+	it("carries the target plan's own push too: a demand on a Chronicle with artifacts invoked", () => {
 		const chronicle = target({
 			plan_type: 'chronicle_histories',
 			resolution_data: JSON.stringify({ chronicle_histories: { invoked_artifact_ids: [1, 2, 3] } }),
 		});
-		const v = planDifficulty(demand, env({
-			plans: [chronicle, demand],
-			rankings: ranks([['knowledge', BEA, 1], ['power', BEA, 1], ['power', ADA, 2]]),
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [chronicle, demand],
+				rankings: ranks([
+					['knowledge', BEA, 1],
+					['power', BEA, 1],
+					['power', ADA, 2],
+				]),
+			}),
+		);
 		expect(v).toMatchObject({ value: 4, base: 1 });
 		expect(v?.pushes).toEqual([
 			{ change: 2, cause: { kind: 'artifacts' } },
@@ -235,25 +315,44 @@ describe('planDifficulty: Make Demands, the target plan\'s own piece plus the po
 
 	it('against a Clandestinely Liaise there is no rank and no base: only the gap counts, never below 1', () => {
 		const liaise = target({ plan_type: 'clandestinely_liaise' });
-		const none = planDifficulty(demand, env({
-			plans: [liaise, demand],
-			rankings: ranks([['power', BEA, 4], ['power', ADA, 1]]),
-		}));
+		const none = planDifficulty(
+			demand,
+			env({
+				plans: [liaise, demand],
+				rankings: ranks([
+					['power', BEA, 4],
+					['power', ADA, 1],
+				]),
+			}),
+		);
 		expect(none).toEqual({ value: 1, base: 1, rank: null, pushes: [] });
-		const withGap = planDifficulty(demand, env({
-			plans: [liaise, demand],
-			rankings: ranks([['power', BEA, 1], ['power', ADA, 3]]),
-		}));
+		const withGap = planDifficulty(
+			demand,
+			env({
+				plans: [liaise, demand],
+				rankings: ranks([
+					['power', BEA, 1],
+					['power', ADA, 3],
+				]),
+			}),
+		);
 		expect(withGap).toEqual({ value: 2, base: 0, rank: null, pushes: [{ change: 2, cause: gap(BEA, ADA) }] });
 	});
 
-	it('shows the roll\'s own value once the demand has rolled, and drops the rank when it disagrees with the formula', () => {
+	it("shows the roll's own value once the demand has rolled, and drops the rank when it disagrees with the formula", () => {
 		const roll = { id: 3, plan_id: 21, difficulty: 6, adjusted_difficulty: null } as never;
-		const v = planDifficulty(demand, env({
-			plans: [target(), demand],
-			rankings: ranks([['knowledge', BEA, 2], ['power', BEA, 1], ['power', ADA, 4]]),
-			activeRoll: roll,
-		}));
+		const v = planDifficulty(
+			demand,
+			env({
+				plans: [target(), demand],
+				rankings: ranks([
+					['knowledge', BEA, 2],
+					['power', BEA, 1],
+					['power', ADA, 4],
+				]),
+				activeRoll: roll,
+			}),
+		);
 		expect(v).toEqual({ value: 6, base: 6, rank: null, pushes: [] });
 	});
 
@@ -266,10 +365,14 @@ describe('planDifficulty: the roll wins once there is one', () => {
 	const rk = ranks([['knowledge', ADA, 2]]);
 	const knowledge2 = { playerID: ADA, category: 'knowledge', rank: 2, from: 'easy' };
 
-	it('uses the roll made for this plan, and keeps the formula\'s rank while they agree', () => {
+	it("uses the roll made for this plan, and keeps the formula's rank while they agree", () => {
 		const roll = { id: 3, plan_id: 10, difficulty: 2, adjusted_difficulty: null } as never;
-		expect(planDifficulty(plan(), env({ rankings: rk, activeRoll: roll })))
-			.toEqual({ value: 2, base: 2, rank: knowledge2, pushes: [] });
+		expect(planDifficulty(plan(), env({ rankings: rk, activeRoll: roll }))).toEqual({
+			value: 2,
+			base: 2,
+			rank: knowledge2,
+			pushes: [],
+		});
 	});
 
 	it('ignores a roll that belongs to another plan', () => {
@@ -280,16 +383,25 @@ describe('planDifficulty: the roll wins once there is one', () => {
 	it('draws no rank when the roll disagrees with the formula: a rank that explains a number not on screen is worse than none', () => {
 		// A Chronicle plan not yet refetched after the cast still counts no artifacts invoked.
 		const roll = { id: 3, plan_id: 10, difficulty: 4, adjusted_difficulty: null } as never;
-		expect(planDifficulty(plan(), env({ rankings: rk, activeRoll: roll })))
-			.toEqual({ value: 4, base: 4, rank: null, pushes: [] });
+		expect(planDifficulty(plan(), env({ rankings: rk, activeRoll: roll }))).toEqual({
+			value: 4,
+			base: 4,
+			rank: null,
+			pushes: [],
+		});
 	});
 
-	it('falls back to the roll\'s own value, with no rank, when the formula cannot be worked out', () => {
+	it("falls back to the roll's own value, with no rank, when the formula cannot be worked out", () => {
 		// A Spread Rumors target that is not among the assets this client holds.
 		const rumor = plan({ plan_type: 'spread_rumors', target_asset_id: 99 });
 		const roll = { id: 3, plan_id: 10, difficulty: 4, adjusted_difficulty: null } as never;
 		expect(planDifficulty(rumor, env({ rankings: rk }))).toBeNull();
-		expect(planDifficulty(rumor, env({ rankings: rk, activeRoll: roll }))).toEqual({ value: 4, base: 4, rank: null, pushes: [] });
+		expect(planDifficulty(rumor, env({ rankings: rk, activeRoll: roll }))).toEqual({
+			value: 4,
+			base: 4,
+			rank: null,
+			pushes: [],
+		});
 	});
 });
 
@@ -301,9 +413,15 @@ describe('planDifficulty: the roll wins once there is one', () => {
 describe('planDifficulty: the difficulty vote', () => {
 	const rk = ranks([['knowledge', ADA, 3]]);
 	const rolled = (difficulty: number, adjusted: number | null) =>
-		({ id: 3, plan_id: 10, difficulty, adjusted_difficulty: adjusted, stage: adjusted == null ? 'voting' : 'leverage' }) as never;
+		({
+			id: 3,
+			plan_id: 10,
+			difficulty,
+			adjusted_difficulty: adjusted,
+			stage: adjusted == null ? 'voting' : 'leverage',
+		}) as never;
 
-	it('shows the vote\'s outcome once it has revealed, as a push off the rank\'s stop', () => {
+	it("shows the vote's outcome once it has revealed, as a push off the rank's stop", () => {
 		const v = planDifficulty(plan(), env({ rankings: rk, activeRoll: rolled(3, 5) }));
 		expect(v).toMatchObject({ value: 5, base: 3, rank: { rank: 3, from: 'easy' } });
 		expect(v?.pushes).toEqual([{ change: 2, cause: { kind: 'vote' } }]);
@@ -315,7 +433,7 @@ describe('planDifficulty: the difficulty vote', () => {
 		expect(v?.pushes).toEqual([{ change: -2, cause: { kind: 'vote' } }]);
 	});
 
-	it('adds the vote after what the plan itself pushed (Chronicle\'s artifacts, then the vote)', () => {
+	it("adds the vote after what the plan itself pushed (Chronicle's artifacts, then the vote)", () => {
 		const chronicle = plan({
 			plan_type: 'chronicle_histories',
 			resolution_data: JSON.stringify({ chronicle_histories: { invoked_artifact_ids: [1, 2, 3, 4] } }),
@@ -365,7 +483,7 @@ describe('pushWords', () => {
 		expect(pushWords(gap, ADA)).toBe(`+1: ${slot(BEA)} outranks you`);
 	});
 
-	it('names both players on any other screen, the outranker\'s included, and on a screen with no player', () => {
+	it("names both players on any other screen, the outranker's included, and on a screen with no player", () => {
 		expect(pushWords(gap, CYR)).toBe(`+1: ${slot(BEA)} outranks ${slot(ADA)}`);
 		expect(pushWords(gap, BEA)).toBe(`+1: ${slot(BEA)} outranks ${slot(ADA)}`);
 		expect(pushWords(gap, null)).toBe(`+1: ${slot(BEA)} outranks ${slot(ADA)}`);
@@ -380,24 +498,24 @@ describe('diceNotYetLanded', () => {
 	const open = (over: Record<string, unknown> = {}) => ({ id: 3, plan_id: 10, outcome: null, ...over }) as never;
 	const ctx = (rollOutcome: 'make' | 'mar' | null, activeRoll: unknown) => ({ rollOutcome, activeRoll }) as never;
 
-	it('is true before any roll, and while this plan\'s roll is out', () => {
+	it("is true before any roll, and while this plan's roll is out", () => {
 		expect(diceNotYetLanded(plan(), ctx(null, null))).toBe(true);
 		expect(diceNotYetLanded(plan(), ctx(null, open()))).toBe(true);
 	});
 
-	it('is false once this plan\'s roll has an outcome, from either source', () => {
+	it("is false once this plan's roll has an outcome, from either source", () => {
 		expect(diceNotYetLanded(plan(), ctx('mar', open()))).toBe(false);
 		expect(diceNotYetLanded(plan(), ctx(null, open({ outcome: 'make' })))).toBe(false);
 		expect(diceNotYetLanded(plan(), ctx('make', null))).toBe(false);
 	});
 
-	it('is false once the plan\'s choices are committed, even though another plan\'s roll is open', () => {
+	it("is false once the plan's choices are committed, even though another plan's roll is open", () => {
 		const done = plan({ resolution_data: JSON.stringify({ choice_submitted: true }) });
 		const other = open({ plan_id: 77 });
 		expect(diceNotYetLanded(done, ctx(null, other))).toBe(false);
 	});
 
-	it('is true for a plan that has not rolled when another plan\'s roll has landed', () => {
+	it("is true for a plan that has not rolled when another plan's roll has landed", () => {
 		expect(diceNotYetLanded(plan(), ctx('make', open({ plan_id: 77, outcome: 'make' })))).toBe(true);
 	});
 });

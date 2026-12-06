@@ -24,7 +24,7 @@ export const proposeDecreeStepLabel: StepLabelFn = ({ plan, roll, acting }) => {
 	}
 
 	const amended = pd.amended_by ?? [];
-	if ((pd.amendment_order ?? []).some(id => !amended.includes(id))) return 'amend the law';
+	if ((pd.amendment_order ?? []).some((id) => !amended.includes(id))) return 'amend the law';
 	if (!pd.addendum_placed) return 'place the addendum';
 	return pd.law_id == null ? 'enact the law' : null;
 };

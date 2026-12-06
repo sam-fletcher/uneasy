@@ -33,7 +33,7 @@ describe('ErrorText', () => {
 		expect(alertText({ variant: 'panel' })).toMatch(/class="[^"]*\bres-error\b/);
 	});
 
-	it('passes the caller\'s extra class through, so the local size still applies', () => {
+	it("passes the caller's extra class through, so the local size still applies", () => {
 		expect(alertText({ extra: 'inline' })).toMatch(/class="[^"]*\binline\b/);
 	});
 });

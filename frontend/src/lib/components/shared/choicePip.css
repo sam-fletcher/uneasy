@@ -46,11 +46,22 @@
 }
 
 @keyframes choice-pip-spend {
-	0%   { background: var(--color-accent); transform: scale(1.5); }
-	60%  { background: var(--color-accent); transform: scale(1); }
-	100% { background: transparent; transform: scale(1); }
+	0% {
+		background: var(--color-accent);
+		transform: scale(1.5);
+	}
+	60% {
+		background: var(--color-accent);
+		transform: scale(1);
+	}
+	100% {
+		background: transparent;
+		transform: scale(1);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.choice-pip.spending { animation: none; }
+	.choice-pip.spending {
+		animation: none;
+	}
 }

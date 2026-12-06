@@ -290,17 +290,17 @@ describe('assetsWithIntactMarginalia', () => {
 
 	it('keeps only non-destroyed assets that still have an untorn marginalia', () => {
 		const result = assetsWithIntactMarginalia([withMarg, allTorn, destroyed]);
-		expect(result.map(a => a.id)).toEqual([1]);
+		expect(result.map((a) => a.id)).toEqual([1]);
 	});
 
 	it('narrows to a single owner when ownerID is given', () => {
 		const result = assetsWithIntactMarginalia([withMarg, otherOwner], 2);
-		expect(result.map(a => a.id)).toEqual([1]);
+		expect(result.map((a) => a.id)).toEqual([1]);
 	});
 
 	it('excludes a blank asset — it has no marginalia line to pick', () => {
 		const blank = asset({ id: 5, owner_id: 2, marginalia: [] });
-		expect(assetsWithIntactMarginalia([withMarg, blank]).map(a => a.id)).toEqual([1]);
+		expect(assetsWithIntactMarginalia([withMarg, blank]).map((a) => a.id)).toEqual([1]);
 	});
 });
 
@@ -313,7 +313,7 @@ describe('breakableAssets', () => {
 
 	it('admits both an asset with intact marginalia and a blank one', () => {
 		const result = breakableAssets([withMarg, blank, allTorn, destroyed]);
-		expect(result.map(a => a.id)).toEqual([1, 2]);
+		expect(result.map((a) => a.id)).toEqual([1, 2]);
 	});
 
 	it('excludes an all-torn (but undestroyed) asset — nothing left to break', () => {
@@ -321,7 +321,7 @@ describe('breakableAssets', () => {
 	});
 
 	it('narrows to a single owner when ownerID is given', () => {
-		expect(breakableAssets([blank, otherOwner], 2).map(a => a.id)).toEqual([2]);
+		expect(breakableAssets([blank, otherOwner], 2).map((a) => a.id)).toEqual([2]);
 	});
 });
 
@@ -372,10 +372,10 @@ describe('survivesABreak', () => {
 describe('playersExcept', () => {
 	const players = [player(1, 'A'), player(2, 'B'), player(3, 'C')];
 	it('drops the excluded player', () => {
-		expect(playersExcept(players, 2).map(p => p.id)).toEqual([1, 3]);
+		expect(playersExcept(players, 2).map((p) => p.id)).toEqual([1, 3]);
 	});
 	it('returns everyone when exclude is null', () => {
-		expect(playersExcept(players, null).map(p => p.id)).toEqual([1, 2, 3]);
+		expect(playersExcept(players, null).map((p) => p.id)).toEqual([1, 2, 3]);
 	});
 });
 
@@ -390,7 +390,7 @@ describe('ownerUnleveragedAssets', () => {
 			asset({ id: 3, owner_id: 2, is_destroyed: true }),
 			asset({ id: 4, owner_id: 9 }),
 		];
-		expect(ownerUnleveragedAssets(assets, 2).map(a => a.id)).toEqual([1]);
+		expect(ownerUnleveragedAssets(assets, 2).map((a) => a.id)).toEqual([1]);
 	});
 });
 
@@ -405,7 +405,7 @@ describe('ownerIntactAssets', () => {
 			asset({ id: 3, owner_id: 2, is_destroyed: true }),
 			asset({ id: 4, owner_id: 9 }),
 		];
-		expect(ownerIntactAssets(assets, 2).map(a => a.id)).toEqual([1, 2]);
+		expect(ownerIntactAssets(assets, 2).map((a) => a.id)).toEqual([1, 2]);
 	});
 });
 
@@ -460,7 +460,7 @@ describe('demandOptionInertReason', () => {
 describe('draftOptionViews', () => {
 	it('disables the inert options while a live one remains', () => {
 		const v = draftOptionViews([...DEMAND_OPTIONS], 'host_festivity');
-		const by = Object.fromEntries(v.map(x => [x.option, x]));
+		const by = Object.fromEntries(v.map((x) => [x.option, x]));
 		expect(by.control_leverage.disabled).toBe(true);
 		expect(by.keep_or_change_target.disabled).toBe(true);
 		expect(by.keep_assets.disabled).toBe(false);
@@ -469,11 +469,11 @@ describe('draftOptionViews', () => {
 	});
 	it('never blocks a pick when everything left is inert', () => {
 		const v = draftOptionViews(['control_leverage', 'keep_or_change_target'], 'host_festivity');
-		expect(v.every(x => !x.disabled)).toBe(true);
-		expect(v.every(x => x.reason != null)).toBe(true);
+		expect(v.every((x) => !x.disabled)).toBe(true);
+		expect(v.every((x) => x.reason != null)).toBe(true);
 	});
 	it('disables nothing against a target where all four do something', () => {
-		expect(draftOptionViews([...DEMAND_OPTIONS], 'spread_rumors').some(x => x.disabled)).toBe(false);
+		expect(draftOptionViews([...DEMAND_OPTIONS], 'spread_rumors').some((x) => x.disabled)).toBe(false);
 	});
 });
 
@@ -504,10 +504,17 @@ describe('choicesCommitted', () => {
 
 describe('resolutionActorID', () => {
 	const target = plan({ id: 100, plan_type: 'make_introductions', preparer_id: 1 });
-	const demand = (winner: number) => plan({
-		id: 5, plan_type: 'make_demands', targeted_plan_id: 100, status: 'resolved', result: 'make',
-		resolution_data: JSON.stringify({ make_demands: { draft_choices: [{ option: 'perform_steps', player_id: winner }] } }),
-	});
+	const demand = (winner: number) =>
+		plan({
+			id: 5,
+			plan_type: 'make_demands',
+			targeted_plan_id: 100,
+			status: 'resolved',
+			result: 'make',
+			resolution_data: JSON.stringify({
+				make_demands: { draft_choices: [{ option: 'perform_steps', player_id: winner }] },
+			}),
+		});
 
 	it('is the preparer when no demand is made against the plan', () => {
 		expect(resolutionActorID(target, [target])).toBe(1);
@@ -521,15 +528,27 @@ describe('resolutionActorID', () => {
 // ── heldRollDecisions ────────────────────────────────────────────────────────
 
 describe('heldRollDecisions', () => {
-	const demandWith = (winners: Record<string, number>) => plan({
-		id: 5, plan_type: 'make_demands', targeted_plan_id: 100, status: 'resolved', result: 'make',
-		resolution_data: JSON.stringify({
-			make_demands: { draft_choices: Object.entries(winners).map(([option, player_id]) => ({ player_id, option })) },
-		}),
-	});
+	const demandWith = (winners: Record<string, number>) =>
+		plan({
+			id: 5,
+			plan_type: 'make_demands',
+			targeted_plan_id: 100,
+			status: 'resolved',
+			result: 'make',
+			resolution_data: JSON.stringify({
+				make_demands: { draft_choices: Object.entries(winners).map(([option, player_id]) => ({ player_id, option })) },
+			}),
+		});
 	const WINNER = 2;
 	const target = (type: Plan['plan_type'], rd: object = {}) =>
-		plan({ id: 100, plan_type: type, preparer_id: 1, status: 'resolving', result: null, resolution_data: JSON.stringify(rd) });
+		plan({
+			id: 100,
+			plan_type: type,
+			preparer_id: 1,
+			status: 'resolving',
+			result: null,
+			resolution_data: JSON.stringify(rd),
+		});
 
 	it('names the leverage decision a control_leverage winner still owes', () => {
 		const t = target('spread_propaganda');

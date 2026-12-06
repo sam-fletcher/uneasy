@@ -111,12 +111,8 @@ describe('layout width tokens', () => {
 		const num = (name: string) => Number(bp.match(new RegExp(`${name} = (\\d+)`))?.[1]);
 		const min = num('COLUMN_MIN_PX');
 		const gutter = num('GUTTER_PX');
-		expect(num('TWO_COLUMN_PX'), 'TWO_COLUMN_PX = gutter, column, gutter, column, gutter').toBe(
-			3 * gutter + 2 * min
-		);
-		expect(num('THREE_COLUMN_PX'), 'THREE_COLUMN_PX = four gutters and three columns').toBe(
-			4 * gutter + 3 * min
-		);
+		expect(num('TWO_COLUMN_PX'), 'TWO_COLUMN_PX = gutter, column, gutter, column, gutter').toBe(3 * gutter + 2 * min);
+		expect(num('THREE_COLUMN_PX'), 'THREE_COLUMN_PX = four gutters and three columns').toBe(4 * gutter + 3 * min);
 	});
 
 	it('app.css carries the same column band and gutter as lib/breakpoints.ts', () => {
@@ -127,9 +123,7 @@ describe('layout width tokens', () => {
 		expect(fromCss('--layout-column-min'), '--layout-column-min vs COLUMN_MIN_PX').toBe(fromTs('COLUMN_MIN_PX'));
 		expect(fromCss('--layout-column-max'), '--layout-column-max vs COLUMN_MAX_PX').toBe(fromTs('COLUMN_MAX_PX'));
 		// The gutter is --space-2, in rem (0.5rem = 8px at the default size).
-		expect(css.match(/--space-2:\s*([\d.]+)rem/)?.[1], '--space-2 vs GUTTER_PX').toBe(
-			String(fromTs('GUTTER_PX') / 16)
-		);
+		expect(css.match(/--space-2:\s*([\d.]+)rem/)?.[1], '--space-2 vs GUTTER_PX').toBe(String(fromTs('GUTTER_PX') / 16));
 	});
 
 	/*
@@ -173,16 +167,21 @@ describe('layout width tokens', () => {
 			// (and 4th, when all four sides are listed), both values of the
 			// -inline pair, or the single value of -left / -right.
 			const inline = !side
-				? (parts.length === 1 ? [parts[0]] : parts.length === 4 ? [parts[1], parts[3]] : [parts[1]])
-				: side === '-inline' ? parts
-				: [parts[0]];
+				? parts.length === 1
+					? [parts[0]]
+					: parts.length === 4
+						? [parts[1], parts[3]]
+						: [parts[1]]
+				: side === '-inline'
+					? parts
+					: [parts[0]];
 			for (const v of inline) {
 				if (v !== '0' && v !== '0px') offenders.push(`${prop}${side ?? ''}: ${raw.trim()}  →  ${v}`);
 			}
 		}
 		expect(
 			offenders,
-			`main.${modifier} must not take horizontal space from the column below it:\n${offenders.join('\n')}`
+			`main.${modifier} must not take horizontal space from the column below it:\n${offenders.join('\n')}`,
 		).toEqual([]);
 	});
 });
