@@ -7,7 +7,7 @@
   table" as yourself). Each row is 44px: the owner's shape, then the name, a
   peer's in italics in its owner's full colour, a player's in theirs. A peer
   nobody speaks for is listed greyed out and cannot be picked ("unclaimed: nobody
-  speaks for it"), because naming it would ping no one (owner, 2026-12-05).
+  speaks for them"), because naming them would ping no one (owner, 2026-12-05).
 
   A listbox for a screen reader: the message box owns it (aria-controls /
   aria-activedescendant) and keeps the focus, so the keyboard never leaves it.
@@ -59,7 +59,7 @@
 				{#if owner}<PlayerShape player={owner} />{/if}
 				<span class="mention-text">
 					<span class="mention-name">{#if o.kind === 'peer'}<AssetName name={o.name} />{:else}{o.name}{/if}</span>
-					{#if o.disabled}<span class="mention-note">unclaimed: nobody speaks for it</span>{/if}
+					{#if o.disabled}<span class="mention-note">unclaimed: nobody speaks for them</span>{/if}
 				</span>
 			</li>
 		{/each}

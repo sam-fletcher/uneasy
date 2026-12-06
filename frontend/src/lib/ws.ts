@@ -49,6 +49,8 @@ export const EventTypes = {
 
 	// Scene posts & entries (replaces post.created)
 	ScenePostCreated: 'scene_post.created',
+	// The author edited their latest message (PATCH /posts/{id}); same payload shape.
+	ScenePostEdited: 'scene_post.edited',
 	SceneEntryCreated: 'scene_entry.created',
 
 	// Assets & marginalia

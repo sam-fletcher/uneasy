@@ -10,7 +10,7 @@
 // unit-testable (construct a fake ctx, call, assert on its fields) while
 // still driving real component reactivity in the app.
 
-import { listGamePosts, getPostAnchor, updateReadMarker } from '$lib/api';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '$lib/api';
 import type { ChatPost, AnchorRequest } from '$lib/api';
 import { SEVERITY } from '$lib/severity';
 
@@ -628,6 +628,42 @@ export function appendLivePost(ctx: ChatFeedContext, post: ChatPost): void {
 }
 
 /**
+ * An edited post replaces the one with its id, wherever it is loaded: the live
+ * window or a history slice (an edit is not a new post, so it can't make a
+ * window discontiguous, and a window that doesn't hold it ignores it). The post
+ * keeps its place in the feed, since its id and time are the same. Everything the
+ * feed derives from a post (its words, its voice, who it pings, "(edited)")
+ * follows the new copy.
+ */
+export function replacePost(ctx: ChatFeedContext, post: ChatPost): void {
+	const at = ctx.posts.findIndex((p) => p.id === post.id);
+	if (at === -1) return;
+	ctx.posts = ctx.posts.map((p, i) => (i === at ? post : p));
+}
+
+// How many rewinds have been asked for. A read report that was already in flight
+// when one began would land after it and carry the marker forward again, so a
+// report only applies its answer if no rewind has begun since it was sent.
+let rewinds = 0;
+
+/**
+ * "Unread from here": moves the read marker back to just before `postID`
+ * (owner, 2026-12-05). The route's answer is ASSIGNED, never merged with
+ * `Math.max` as the normal read does, because the point is that it goes
+ * backwards. The divider's own marker moves with it, so "N new" starts at that
+ * message and the Chat tab's dot follows `lastReadPostID`.
+ */
+export async function rewindMarkerTo(ctx: ChatFeedContext, postID: number): Promise<void> {
+	rewinds++;
+	const { last_read_post_id } = await rewindReadMarker(ctx.gameID, postID);
+	// A message that was already unread leaves the marker where it is, and the
+	// divider with it: it only follows a marker that really moved back.
+	const movedBack = last_read_post_id < ctx.lastReadPostID;
+	ctx.lastReadPostID = last_read_post_id;
+	if (movedBack) ctx.initialReadMarker = last_read_post_id;
+}
+
+/**
  * Reconnect resync (Phase 2b). Replaces the old "refetch the whole feed on
  * every reconnect" — in live mode, fetches only what's newer than the last
  * loaded post; in history mode, does nothing (the window is intentionally
@@ -713,6 +749,8 @@ export async function reportReadMarker(ctx: ChatFeedContext, upTo?: number): Pro
 	const newest = ctx.posts[ctx.posts.length - 1].id;
 	const target = upTo == null ? newest : Math.min(newest, upTo);
 	if (target <= ctx.lastReadPostID) return;
+	const rewindsAtSend = rewinds;
 	const { last_read_post_id } = await updateReadMarker(ctx.gameID, target);
+	if (rewinds !== rewindsAtSend) return;
 	ctx.lastReadPostID = last_read_post_id;
 }

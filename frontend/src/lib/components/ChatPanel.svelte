@@ -30,6 +30,7 @@
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		createPlayerPost,
+		editPlayerPost,
 		type Asset,
 		type ChatPost,
 		type Plan,
@@ -43,8 +44,7 @@
 	import { playerColorByID } from '$lib/playerColor';
 	import { scrollBehavior } from '$lib/reducedMotion';
 	import { SEVERITY } from '$lib/severity';
-	import { TEXT_LIMITS } from '$lib/textLimits';
-	import {
+		import {
 		type ChatFeedContext,
 		type FeedItem,
 		type SceneGroupItem,
@@ -57,9 +57,13 @@
 		fetchOlderPage,
 		markForCode,
 		reportReadMarker,
+		replacePost,
 		returnToNow,
+		rewindMarkerTo,
 		parseSceneStartedData,
 	} from '$lib/chatFeed';
+	import { copyTextOf, editablePostID, namesForEdit } from '$lib/chatEdit';
+	import { longPress } from '$lib/longPress';
 	import {
 		planHeaderName,
 		planMarkFamily,
@@ -71,28 +75,21 @@
 		applyPickedMentions,
 		asVoice,
 		composeAffix,
-		dismissalFor,
-		filterMentionOptions,
-		findMentionTrigger,
-		insertPick,
-		mentionList,
-		mentionOptionID,
 		mentionsPlayer,
-		pickedMention,
 		saysFrame,
-		type MentionOption,
 		type PickedMention,
 		type Voice,
 	} from '$lib/chatMentions';
 	import LogMark from '$lib/components/LogMark.svelte';
 	import FeedDivider from '$lib/components/chat/FeedDivider.svelte';
+	import ComposerField from '$lib/components/chat/ComposerField.svelte';
 	import MentionedText from '$lib/components/chat/MentionedText.svelte';
-	import MentionMenu from '$lib/components/chat/MentionMenu.svelte';
+	import MessageSheet from '$lib/components/chat/MessageSheet.svelte';
+	import VoiceToggle from '$lib/components/chat/VoiceToggle.svelte';
 	import SpanHeader from '$lib/components/chat/SpanHeader.svelte';
 	import BarbuteMark from '$lib/components/shared/BarbuteMark.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import FlagGlyph from '$lib/components/FlagGlyph.svelte';
-	import AtGlyph from '$lib/components/AtGlyph.svelte';
 	import SendGlyph from '$lib/components/SendGlyph.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
 	import PlayerShape from '$lib/components/shared/PlayerShape.svelte';
@@ -285,16 +282,6 @@
 	);
 	let voice = $state<Voice>('says');
 
-	const voiceBtns: Partial<Record<Voice, HTMLButtonElement>> = {};
-	// Arrow keys move between the two radios, as a radiogroup's do, and the focus
-	// follows the choice.
-	function onVoiceKey(e: KeyboardEvent) {
-		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-		e.preventDefault();
-		voice = voice === 'says' ? 'does' : 'says';
-		void tick().then(() => voiceBtns[voice]?.focus());
-	}
-
 	let pickerOpen = $state(false);
 	let personaBtn = $state<HTMLButtonElement | null>(null);
 
@@ -330,7 +317,12 @@
 	$effect(() => {
 		const now = visible;
 		untrack(() => {
-			if (wasVisible && !now) flushReadReport();
+			if (wasVisible && !now) {
+				flushReadReport();
+				// Leaving the pane ends a rewind's hold ("Unread from here"): coming back
+				// is new reading.
+				readHold = false;
+			}
 			wasVisible = now;
 		});
 	});
@@ -496,10 +488,21 @@
 		bottomBaselineID == null ? 0 : visiblePosts.filter(p => p.id > bottomBaselineID!).length
 	);
 
+	// Every scroll the APP makes goes through here: following the tail as a post
+	// arrives, landing on the divider, restoring the place after older posts load, a
+	// send. It moves the read hold's reference point by what it scrolled (see
+	// holdReadReports), so only a scroll the READER makes can carry them past it.
+	function setFeedScrollTop(top: number) {
+		if (!feedEl) return;
+		const before = feedEl.scrollTop;
+		feedEl.scrollTop = top;
+		holdScrollTop += feedEl.scrollTop - before;
+	}
+
 	function scrollToBottomNow() {
 		stickToBottom = true;
 		bottomBaselineID = null;
-		void tick().then(() => { if (feedEl) feedEl.scrollTop = feedEl.scrollHeight; });
+		void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
 	}
 
 	async function handleReturnToNow() {
@@ -513,7 +516,7 @@
 		const oldScrollTop = feedEl.scrollTop;
 		await fetchOlderPage(feed);
 		await tick();
-		if (feedEl) feedEl.scrollTop = oldScrollTop + (feedEl.scrollHeight - oldScrollHeight);
+		if (feedEl) setFeedScrollTop(oldScrollTop + (feedEl.scrollHeight - oldScrollHeight));
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -539,18 +542,18 @@
 				if (!feedEl) return;
 				const divider = feedEl.querySelector('[data-feed-unread-divider]') as HTMLElement | null;
 				if (divider) {
-					feedEl.scrollTop = Math.max(0, divider.offsetTop - feedEl.clientHeight * 0.25);
+					setFeedScrollTop(Math.max(0, divider.offsetTop - feedEl.clientHeight * 0.25));
 					stickToBottom = false;
 					bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
 				} else {
-					feedEl.scrollTop = feedEl.scrollHeight;
+					setFeedScrollTop(feedEl.scrollHeight);
 					stickToBottom = true;
 				}
 			});
 			return;
 		}
 		if (stickToBottom) {
-			void tick().then(() => { if (feedEl) feedEl.scrollTop = feedEl.scrollHeight; });
+			void tick().then(() => { if (feedEl) setFeedScrollTop(feedEl.scrollHeight); });
 		}
 	});
 
@@ -563,6 +566,9 @@
 		} else if (bottomBaselineID == null) {
 			bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
 		}
+		// A reader who has scrolled well away from where "Unread from here" left them
+		// is reading again: the hold ends (see holdReadReports).
+		if (readHold && Math.abs(feedEl.scrollTop - holdScrollTop) > HOLD_RELEASE_PX) readHold = false;
 		if (feedEl.scrollTop < 100 && feed.hasMoreBefore && !feed.loadingOlder) {
 			void loadOlder();
 		}
@@ -586,9 +592,32 @@
 	// nothing otherwise: it never reports the newest post just because the pane
 	// went away, which would mark an unread run as read for a reader who was
 	// parked at the divider and never reached the bottom.
+	//
+	// A rewind ("Unread from here") puts the marker back on purpose, and this would
+	// otherwise move it straight forward again, the message being on screen at the
+	// bottom. So a rewind HOLDS reports: none is scheduled until new reading happens.
+	// Three signals count, and only these:
+	//   - the READER scrolls more than HOLD_RELEASE_PX from where they were (onScroll);
+	//     a scroll the app makes itself (the feed following a new post, a send, loading
+	//     older posts) moves that reference point by the same amount, so it never counts;
+	//   - the reader jumps to a post from the Public Record (the jump effect below);
+	//   - the pane is left (the `visible` prop, in the visibility effect above).
+	// Not a timer: how long they take to look doesn't matter. A new post, or a send,
+	// is not reading. Hold, not forever: scrolling on to the bottom is new reading,
+	// and marks it read as any reading does.
+	const HOLD_RELEASE_PX = 120;
+	let readHold = false;
+	let holdScrollTop = 0;
+	function holdReadReports() {
+		readHold = true;
+		holdScrollTop = feedEl?.scrollTop ?? 0;
+		if (readReportTimer) clearTimeout(readReportTimer);
+		readReportTimer = null;
+	}
 	let readReportTimer: ReturnType<typeof setTimeout> | null = null;
 	let readReportUpTo = 0;
 	function scheduleReadReport() {
+		if (readHold) return;
 		if (feed.mode !== 'live' || !visible) return;
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 		if (!feedEl || !isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX)) return;
@@ -630,6 +659,8 @@
 		if (!jumpRequest) return;
 		const targetID = jumpRequest.postID;
 		untrack(() => {
+			// A jump from the Public Record is the reader going somewhere: new reading.
+			readHold = false;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
@@ -655,11 +686,12 @@
 	});
 
 	// ── Compose box ───────────────────────────────────────────────────────────
-	// The box is one line tall and grows with what is typed, up to this many lines,
-	// then scrolls inside. CSS can't size a textarea to its content, so fitBox does it.
-	const COMPOSE_MAX_LINES = 5;
-	let composeEl = $state<HTMLTextAreaElement | null>(null);
+	// The field itself (the box that grows, the grey frame, the @ list) is
+	// chat/ComposerField, shared with the edit field; this holds what is sent.
+	let composer = $state<ReturnType<typeof ComposerField> | null>(null);
 	let newBody = $state('');
+	// The names picked from the @ list that are still in the box.
+	let picks = $state<PickedMention[]>([]);
 	// What the app adds around the words, in grey (null as yourself).
 	const affix = $derived(
 		composeAffix(
@@ -674,9 +706,6 @@
 	let typingStopTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	function onInput() {
-		syncCaret();
-		// A picked name the player has since edited is just text again.
-		picks = picks.filter((p) => newBody.includes(p.text));
 		const now = Date.now();
 		if (now - lastTypingSent > 2500) {
 			window.dispatchEvent(
@@ -714,7 +743,7 @@
 			picks = [];
 			// A send starts the next message over: an Escape on the last one's "@" must
 			// not keep the list shut for this one's.
-			mentionDismissedAt = null;
+			composer?.resetMentions();
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
 			await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice });
@@ -733,189 +762,202 @@
 		}
 	}
 
-	// ── The @ list ────────────────────────────────────────────────────────────
-	// Typing "@" at the start or after a space opens the list of who you can ping,
-	// and what follows the "@" filters it. As a peer it is the scene's other peers;
-	// as yourself, the other players (lib/chatMentions `mentionList`). A pick puts
-	// the plain name in the box; each picked name still there on send becomes the
-	// server's id token. The list is a layer over the feed, a listbox the message
-	// box points at (aria-activedescendant), so the box keeps the focus and the
-	// phone's keyboard stays up.
-	const MENTION_MENU_ID = 'mention-menu';
-	let caret = $state(0);
-	let composeFocused = $state(false);
-	let mentionActive = $state(0);
-	// Escape closes the list for the "@" it was open on. It lasts only while that "@"
-	// is the one being typed at: a send, the "@" going away or the caret moving to
-	// another one forgets it (dismissalFor), so the next "@" opens the list again,
-	// even at the same index.
-	let mentionDismissedAt = $state<number | null>(null);
-	let picks = $state<PickedMention[]>([]);
-
-	const mentionTrigger = $derived(findMentionTrigger(newBody, caret));
-	const mentionAll = $derived(
-		mentionList({
-			speakingAsAssetID,
-			currentPlayerID,
-			players,
-			assets,
-			scene: activeScene,
-			scenePeers: activeScenePeers,
-		})
-	);
-	const mentionShown = $derived(
-		mentionTrigger ? filterMentionOptions(mentionAll.options, mentionTrigger.query) : []
-	);
-	// Open on an "@" being typed: with matches, or, for a bare "@", with a note
-	// saying there is no one to name (the @ button must never seem dead).
-	const mentionOpen = $derived(
-		composeFocused &&
-			mentionTrigger != null &&
-			mentionDismissedAt !== mentionTrigger.start &&
-			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0))
-	);
-	$effect(() => {
-		const kept = dismissalFor(mentionDismissedAt, mentionTrigger);
-		if (kept !== mentionDismissedAt) mentionDismissedAt = kept;
-	});
-	// Back to the first row when the filter changes or the list itself shrinks or
-	// grows (a peer leaving the scene over the socket): the active row must exist.
-	$effect(() => {
-		void mentionTrigger?.query;
-		void mentionShown.length;
-		mentionActive = 0;
-	});
-
-	function syncCaret() {
-		caret = composeEl?.selectionStart ?? newBody.length;
-	}
-
-	function pickMention(option: MentionOption) {
-		const el = composeEl;
-		const trig = mentionTrigger;
-		if (!el || !trig || !option || option.disabled) return;
-		const pick = pickedMention(option);
-		const next = insertPick(newBody, trig, caret, pick, TEXT_LIMITS.LONG_TEXT);
-		if (!next) return;
-		newBody = next.text;
-		picks = [...picks.filter((p) => p.text !== pick.text || p.token !== pick.token), pick];
-		el.focus();
-		void tick().then(() => {
-			el.setSelectionRange(next.caret, next.caret);
-			caret = next.caret;
-		});
-	}
-
-	// While the list is open it takes the arrows, Enter, Tab and Escape; otherwise
-	// Enter sends, as before. Enter on a greyed-out row does nothing (and does not
-	// send: the list is still open, and the "@…" would go out as typed).
-	function onKeydown(e: KeyboardEvent) {
-		if (mentionOpen) {
-			const n = mentionShown.length;
-			if (e.key === 'ArrowDown' && n > 0) {
-				e.preventDefault();
-				mentionActive = (mentionActive + 1) % n;
-				return;
-			}
-			if (e.key === 'ArrowUp' && n > 0) {
-				e.preventDefault();
-				mentionActive = (mentionActive - 1 + n) % n;
-				return;
-			}
-			if (e.key === 'Escape') {
-				e.preventDefault();
-				mentionDismissedAt = mentionTrigger?.start ?? null;
-				return;
-			}
-			if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-				if (n > 0) {
-					e.preventDefault();
-					pickMention(mentionShown[Math.min(mentionActive, n - 1)]);
-					return;
-				}
-				if (e.key === 'Enter') {
-					e.preventDefault();
-					return;
-				}
-			}
-		}
+	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
+	// your latest message (owner, 2026-12-05: how a keyboard starts one).
+	function onComposeKey(e: KeyboardEvent) {
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();
-			send();
+			void send();
+			return;
+		}
+		if (
+			e.key === 'ArrowUp' && newBody === '' && editableID != null &&
+			!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing
+		) {
+			e.preventDefault();
+			startEdit(editableID);
 		}
 	}
 
-	// ── The grey frame around a peer's words ──────────────────────────────────
-	// What the app adds is grey, what you type is yours (ruling, page p3). The box
-	// is a transparent textarea over a "ghost" with the same font, padding and
-	// wrapping, which holds the grey words and, in transparent ink, your own, so a
-	// closing quote lands right after your last word however it wraps. The first
-	// line starts after the opening mark by the textarea's text-indent, measured
-	// from the ghost's own prefix. The ghost follows the textarea's scroll.
-	let prefixEl = $state<HTMLElement | null>(null);
-	let prefixWidth = $state(0);
-	let ghostScroll = $state(0);
-	let scrollbarWidth = $state(0);
-	$effect(() => {
-		void affix?.prefix;
-		void speakingAsAssetID;
-		prefixWidth = prefixEl ? prefixEl.getBoundingClientRect().width : 0;
-	});
+	// ── Editing your latest message ───────────────────────────────────────────
+	// Ruled 2026-12-05 ("Editing a chat message"): only your own latest message, no
+	// persona change, no delete, "(edited)" afterwards. It happens ON the message,
+	// with Cancel and Save, not in the message box below (Discord's way was rejected).
+	// The field is the message box's own (ComposerField), so the @ list and the grey
+	// frame of a peer's Says / Does work in it the same way; a peer's voice may
+	// change, who spoke may not, so no persona is shown as a choice.
+	//
+	// Only a LIVE window is sure to hold your newest message (a history slice can stop
+	// short of it), so the offer is made there. The server decides in the end: a 409
+	// ("you can only edit your latest message") comes back to the field as its words.
+	const editableID = $derived(feed.mode === 'live' ? editablePostID(posts, currentPlayerID) : null);
 
-	// Size the box to its text: one line at least (min-height in the CSS), growing
-	// to COMPOSE_MAX_LINES, then scrolling. Measured fresh each time: the height is
-	// set to auto first so a shrinking text shrinks the box too. The border is
-	// counted from the difference between offset and client height, which is the
-	// border alone.
-	function fitBox(el: HTMLTextAreaElement) {
-		const style = getComputedStyle(el);
-		const borders = el.offsetHeight - el.clientHeight;
-		const maxHeight =
-			parseFloat(style.lineHeight) * COMPOSE_MAX_LINES +
-			parseFloat(style.paddingTop) +
-			parseFloat(style.paddingBottom) +
-			borders;
-		el.style.height = 'auto';
-		const wanted = el.scrollHeight + borders;
-		el.style.height = `${Math.min(wanted, maxHeight)}px`;
-		el.style.overflowY = wanted > maxHeight ? 'auto' : 'hidden';
-		// A classic scrollbar narrows the text; the ghost must wrap at the same width.
-		scrollbarWidth = Math.max(0, el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth));
-		ghostScroll = el.scrollTop;
+	interface EditState {
+		postID: number;
+		/** The words as the field shows them: each token as its plain name. */
+		body: string;
+		picks: PickedMention[];
+		/** A peer's post with a voice: the toggle and the grey frame. An old post
+		 *  without one has neither, and an edit leaves its voice alone. */
+		hasVoice: boolean;
+		voice: Voice;
+		/** As the edit began: a Save that changes neither is a Cancel (no "(edited)"). */
+		origBody: string;
+		origVoice: Voice;
+		saving: boolean;
+		error: string;
+	}
+	let editing = $state<EditState | null>(null);
+	let editField = $state<ReturnType<typeof ComposerField> | null>(null);
+
+	const editPeerName = $derived.by(() => {
+		if (!editing) return null;
+		const post = posts.find((p) => p.id === editing!.postID);
+		return post?.speaking_as_asset_id != null ? assetName(post.speaking_as_asset_id) : null;
+	});
+	const editAffix = $derived(
+		editing && editing.hasVoice ? composeAffix(editing.voice, editPeerName, editing.body) : null
+	);
+
+	function startEdit(postID: number) {
+		const post = posts.find((p) => p.id === postID);
+		if (!post || postID !== editableID) return;
+		// ↑ again, or the sheet's Edit, while this post is already being edited: leave
+		// the field as it is (reopening would drop what was typed).
+		if (editing?.postID === postID) return;
+		const { text, picks: names } = namesForEdit(post.body, players, assets);
+		const v = post.speaking_as_asset_id != null ? asVoice(post.voice) : null;
+		editing = {
+			postID, body: text, picks: names, hasVoice: v != null, voice: v ?? 'says',
+			origBody: text.trim(), origVoice: v ?? 'says',
+			saving: false, error: '',
+		};
+		sheetPostID = null;
+		// Focus the field, then bring the whole edit (field and its buttons) into view: a
+		// latest message sits at the foot of the feed, and a phone's keyboard and message
+		// box leave little room, so the focus alone can leave Save below the fold.
+		void tick().then(() => {
+			editField?.focus(true);
+			const before = feedEl?.scrollTop ?? 0;
+			feedEl?.querySelector('.message.editing')?.scrollIntoView({ block: 'nearest' });
+			holdScrollTop += (feedEl?.scrollTop ?? 0) - before;
+		});
 	}
 
-	// Every change to the text refits the box: typing, a send clearing it, a failed
-	// send putting it back, and the frame around it changing (the indent moves the
-	// first line's wrapping).
+	function cancelEdit() {
+		editing = null;
+	}
+
+	async function saveEdit() {
+		const ed = editing;
+		if (!ed || ed.saving) return;
+		const body = ed.body.trim();
+		if (!body) return;
+		// Nothing changed: leave as a Cancel would. Saving it would stamp "(edited)" on
+		// words that are the same.
+		if (body === ed.origBody && (!ed.hasVoice || ed.voice === ed.origVoice)) {
+			if (editing?.postID === ed.postID) editing = null;
+			return;
+		}
+		// Guarded: a second tap or Enter while the request is out does nothing.
+		ed.saving = true;
+		ed.error = '';
+		try {
+			// The names go back to tokens exactly as a send does it.
+			const wire = applyPickedMentions(body, ed.picks);
+			const { post } = await editPlayerPost(gameID, ed.postID, wire, {
+				voice: ed.hasVoice ? ed.voice : null,
+			});
+			// The socket carries it to everyone, this tab included; replacing here too
+			// shows it without waiting for it, and is the same post twice.
+			replacePost(feed, post);
+			if (editing?.postID === ed.postID) editing = null;
+		} catch (e) {
+			// A 409 here means a newer message of yours arrived (another tab): the
+			// server's words, the field kept with what was typed, and Cancel to leave.
+			ed.error = e instanceof Error ? e.message : 'Could not save.';
+		} finally {
+			ed.saving = false;
+		}
+	}
+
+	function onEditKey(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			void saveEdit();
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			cancelEdit();
+		}
+	}
+
+	// The post being edited leaving the window (a "Return to now" swap) ends the edit.
 	$effect(() => {
-		void newBody;
-		void prefixWidth;
-		void affix?.prefix;
-		if (composeEl) fitBox(composeEl);
+		if (editing && !posts.some((p) => p.id === editing!.postID)) editing = null;
 	});
 
-	// The @ button: the "@" goes in at the caret (after a space, if the caret
-	// follows a word, so it opens the list) and the list opens. The box has the
-	// focus back.
-	function insertAt() {
-		const el = composeEl;
-		if (!el) return;
-		const start = el.selectionStart ?? newBody.length;
-		const end = el.selectionEnd ?? start;
-		const before = newBody.slice(0, start);
-		const lead = before !== '' && !/\s$/.test(before) ? ' ' : '';
-		const inserted = `${lead}@`;
-		if (newBody.length - (end - start) + inserted.length > TEXT_LIMITS.LONG_TEXT) return;
-		// Focus first: the focus handler reads the caret from the box, whose text isn't
-		// updated until the tick below, and would otherwise move it back.
-		el.focus();
-		newBody = before + inserted + newBody.slice(end);
-		const at = start + inserted.length;
-		mentionDismissedAt = null;
-		void tick().then(() => {
-			el.setSelectionRange(at, at);
-			caret = at;
-		});
+	// ── A message's sheet ─────────────────────────────────────────────────────
+	// A long-press on a phone, the "⋯" for a mouse and a keyboard: the same sheet.
+	// It holds the post's ID, not a copy, so a message edited while it is open (by
+	// its author, in another tab) shows its new words here at once; it closes if the
+	// post leaves the window.
+	let sheetPostID = $state<number | null>(null);
+	const sheetPost = $derived(sheetPostID == null ? null : posts.find((p) => p.id === sheetPostID) ?? null);
+	$effect(() => {
+		if (sheetPostID != null && sheetPost == null) sheetPostID = null;
+	});
+
+	function openSheet(postID: number) {
+		if (editing?.postID === postID) return;
+		sheetPostID = postID;
+	}
+	function closeSheet() {
+		sheetPostID = null;
+	}
+
+	// Who a message is "from": a peer's name when it speaks as a peer.
+	function speakerName(post: ChatPost): string {
+		return post.speaking_as_asset_id != null
+			? assetName(post.speaking_as_asset_id) || playerName(post.author_id)
+			: playerName(post.author_id);
+	}
+	const sheetHeading = $derived(
+		sheetPost
+			? `${sheetPost.author_id === currentPlayerID ? 'Your message' : speakerName(sheetPost)} · ${fmtTime(sheetPost.created_at)}`
+			: ''
+	);
+	// The message as it is drawn: what the sheet shows and Copy text copies.
+	function shownText(post: ChatPost): string {
+		return copyTextOf(post, post.speaking_as_asset_id != null, speakerName(post), players, assets);
+	}
+
+	async function copyText() {
+		const post = sheetPost;
+		closeSheet();
+		if (!post) return;
+		try {
+			await navigator.clipboard.writeText(shownText(post));
+		} catch {
+			error = 'Could not copy the text.';
+		}
+	}
+
+	// "Unread from here" moves the marker back to just before the message. The
+	// feed's own reading must not push it straight forward again while that message
+	// is on screen, so a rewind HOLDS reports (see scheduleReadReport) until new
+	// reading happens: the reader scrolls well away from where they were, or leaves
+	// the pane. It is a rule about the reader, not a timer.
+	async function unreadFromHere() {
+		const post = sheetPost;
+		closeSheet();
+		if (!post) return;
+		holdReadReports();
+		try {
+			await rewindMarkerTo(feed, post.id);
+		} catch (e) {
+			readHold = false;
+			error = e instanceof Error ? e.message : 'Could not mark it unread.';
+		}
 	}
 
 	function fmtTime(iso: string) {
@@ -1220,6 +1262,10 @@
 				{@const voice = inCharacter ? asVoice(post.voice) : null}
 				{@const frame = saysFrame(post.body)}
 				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
+				{@const editingThis = editing != null && editing.postID === post.id}
+				<!-- The edit field's @ list is the scene the post was written in, if that
+				     scene is the one running; the live scene's peers are not its candidates. -->
+				{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
 				<!-- A character always wears its OWNING retinue's colour, no
 				     matter who is roleplaying it right now (owner ruling,
 				     2026-07-19); only the byline tag names the puppeteer, and
@@ -1227,6 +1273,10 @@
 				     oneself keep the author's own colour. The shape beside the
 				     name is that same player's, so the byline reads without
 				     colour. -->
+				<!-- A tap shows the time; a long-press (touch) opens the message's sheet,
+				     and the "⋯" (hover or focus) does the same for a mouse and a keyboard.
+				     While the message is being edited neither applies: the press is the
+				     field's. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 				<div
 					class="message"
@@ -1236,18 +1286,72 @@
 					class:table-talk={inScene && !inCharacter}
 					class:mentions-me={mentionsMe}
 					class:show-time={revealedTimeID === post.id}
+					class:editing={editingThis}
 					style:--player-color={color}
-					title={fmtFullTime(post.created_at)}
-					onclick={() => toggleTimeReveal(post.id)}
+					title={editingThis ? undefined : fmtFullTime(post.created_at)}
+					onclick={editingThis ? undefined : () => toggleTimeReveal(post.id)}
+					use:longPress={{ onLongPress: () => openSheet(post.id), enabled: !editingThis }}
 				>
-					{#if voice === 'does'}
+					{#if editingThis && editing}
+						{@const ed = editing}
+						<!-- Editing in place (ruled 2026-12-05): the words become a field on the
+						     message itself. The persona is not a choice: who spoke is part of
+						     what happened. A Does has no byline in the feed, and its grey frame
+						     already begins with the peer's name. -->
+						{@const shownVoice = ed.hasVoice ? ed.voice : voice}
+						{#if shownVoice !== 'does'}
+							<span class="msg-byline">
+								{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
+								<span class="msg-author">{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName name={personaName} />{:else}{personaName}{/if}</span>
+								{#if borrowed}
+									<span class="msg-player-tag">({playerName(post.author_id)})</span>
+								{/if}
+							</span>
+						{/if}
+						<div class="msg-edit" role="group" aria-label="Editing your message">
+							<div class="edit-head">
+								<span class="edit-label">Editing</span>
+								{#if ed.hasVoice}
+									<VoiceToggle bind:voice={ed.voice} />
+								{/if}
+							</div>
+							<div class="edit-field">
+								<ComposerField
+									bind:this={editField}
+									bind:value={ed.body}
+									bind:picks={ed.picks}
+									affix={editAffix}
+									speakingAsAssetID={post.speaking_as_asset_id}
+									{currentPlayerID}
+									{players}
+									{assets}
+									scene={sceneOfPost}
+									scenePeers={sceneOfPost ? activeScenePeers : []}
+									menuID="mention-menu-edit"
+									label="Edit your message"
+									onkey={onEditKey}
+								/>
+							</div>
+							{#if ed.error}<ErrorText message={ed.error} extra="error" />{/if}
+							<div class="edit-actions">
+								<button type="button" class="action-btn secondary" onclick={cancelEdit}>Cancel</button>
+								<button
+									type="button"
+									class="action-btn primary"
+									aria-busy={ed.saving ? 'true' : 'false'}
+									disabled={ed.saving || !ed.body.trim()}
+									onclick={saveEdit}
+								>Save</button>
+							</div>
+						</div>
+					{:else if voice === 'does'}
 						<!-- Does: the shape and the peer's name in italics run into the words as
 						     one paragraph. The "mentions you" mark has no byline to sit in, so it
 						     takes its own line above. -->
 						{#if mentionsMe}
 							<span class="msg-byline"><span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span></span>
 						{/if}
-						<span class="msg-body msg-does">{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author"><AssetName name={personaName} /></span>{#if borrowed}{' '}<span class="msg-player-tag">({playerName(post.author_id)})</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} /><span class="msg-time">{fmtTime(post.created_at)}</span></span>
+						<span class="msg-body msg-does">{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author"><AssetName name={personaName} /></span>{#if borrowed}{' '}<span class="msg-player-tag">({playerName(post.author_id)})</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} />{#if post.edited_at}{' '}<span class="msg-edited">(edited)</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span></span>
 					{:else}
 						<span class="msg-byline">
 							{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
@@ -1260,7 +1364,23 @@
 							{/if}
 							<span class="msg-time">{fmtTime(post.created_at)}</span>
 						</span>
-						<span class="msg-body">{#if voice === 'says'}{frame.open}{/if}<MentionedText body={post.body} {players} {assets} />{#if voice === 'says'}{frame.close}{/if}</span>
+						<span class="msg-body">{#if voice === 'says'}{frame.open}{/if}<MentionedText body={post.body} {players} {assets} />{#if voice === 'says'}{frame.close}{/if}{#if post.edited_at}{' '}<span class="msg-edited">(edited)</span>{/if}</span>
+					{/if}
+					{#if !editingThis}
+						<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
+						     on hover or focus (never on a touch screen), a 44px tap area. Three
+						     dots drawn, not typed. -->
+						<button
+							type="button"
+							class="msg-more"
+							aria-label="Message actions"
+							aria-haspopup="dialog"
+							onclick={(e) => { e.stopPropagation(); openSheet(post.id); }}
+						>
+							<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+								<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+							</svg>
+						</button>
 					{/if}
 				</div>
 			{/if}
@@ -1374,92 +1494,27 @@
 
 				{#if speakingAsAssetID != null}
 					<!-- Says | Does: how the peer's words read (owner, 2026-12-05). Only while you
-					     speak as a peer; it starts on Says and stays as chosen. A radiogroup of
-					     two, so arrows move between them and one is in the tab order. -->
-					<!-- Says / Does is used mid-sentence, so a tap on it keeps the box's focus too. -->
-					<!-- svelte-ignore a11y_no_static_element_interactions, a11y_interactive_supports_focus -->
-					<div
-						class="voice-toggle"
-						role="radiogroup"
-						aria-label="How the peer speaks"
-						onmousedown={(e) => e.preventDefault()}
-					>
-						{#each ['says', 'does'] as const as v (v)}
-							<button
-								type="button"
-								class="voice-opt"
-								role="radio"
-								aria-checked={voice === v}
-								tabindex={voice === v ? 0 : -1}
-								onclick={() => { voice = v; }}
-								bind:this={voiceBtns[v]}
-								onkeydown={onVoiceKey}
-							>{v === 'says' ? 'Says' : 'Does'}</button>
-						{/each}
-					</div>
+					     speak as a peer; it starts on Says and stays as chosen. -->
+					<VoiceToggle bind:voice />
 				{/if}
 			</div>
 		{/if}
 
 		<div class="compose-row">
-			<!-- One line, the height of Send, growing with its text (fitBox). The @
-			     sits inside its right edge, so the field is what it is placed in. -->
-			<div class="compose-field">
-				{#if mentionOpen}
-					<MentionMenu
-						id={MENTION_MENU_ID}
-						heading={mentionAll.heading}
-						options={mentionShown}
-						activeIndex={mentionActive}
-						{players}
-						onPick={pickMention}
-					/>
-				{/if}
-				{#if affix}
-					<!-- The grey frame (see "The grey frame around a peer's words" in the script):
-					     same font, padding and wrapping as the box, behind it. Hidden from a
-					     screen reader, which reads the box. The markup is on one line because the
-					     ghost keeps its white space, as the box does. -->
-					<div class="ghost" aria-hidden="true" style:--ghost-scrollbar={`${scrollbarWidth}px`}>
-						<div class="ghost-inner" style:transform={`translateY(${-ghostScroll}px)`}><span class="ghost-affix ghost-prefix" bind:this={prefixEl}>{affix.prefix}</span>{#if newBody === ''}<span class="ghost-affix">{affix.empty}{affix.suffix}</span>{:else}<span class="ghost-words">{newBody}</span><span class="ghost-affix">{affix.suffix}</span>{/if}</div>
-					</div>
-				{/if}
-				<textarea
-					placeholder="Write a message…"
-					aria-label="Message"
-					aria-controls={mentionOpen ? MENTION_MENU_ID : undefined}
-					aria-autocomplete="list"
-					aria-activedescendant={mentionOpen && mentionShown.length > 0
-						? mentionOptionID(MENTION_MENU_ID, mentionActive)
-						: undefined}
-					bind:value={newBody}
-					bind:this={composeEl}
-					oninput={onInput}
-					onkeydown={onKeydown}
-					onkeyup={syncCaret}
-					onclick={syncCaret}
-					onselect={syncCaret}
-					onfocus={() => { composeFocused = true; syncCaret(); }}
-					onblur={() => { composeFocused = false; }}
-					onscroll={() => { ghostScroll = composeEl?.scrollTop ?? 0; }}
-					style:text-indent={affix && prefixWidth > 0 ? `${prefixWidth}px` : undefined}
-					class:framed={affix != null}
-					rows={1}
-					maxlength={TEXT_LIMITS.LONG_TEXT}
-				></textarea>
-				<!-- Tapping @ puts an "@" at the caret and opens the list of who you can
-				     ping. It swallows mousedown like Send, so the box keeps its focus and
-				     the keyboard stays up. -->
-				<button
-					type="button"
-					class="at-btn"
-					aria-label="Mention someone"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={insertAt}
-				>
-					<AtGlyph size={20} />
-				</button>
-			</div>
+			<ComposerField
+				bind:this={composer}
+				bind:value={newBody}
+				bind:picks
+				{affix}
+				{speakingAsAssetID}
+				{currentPlayerID}
+				{players}
+				{assets}
+				scene={activeScene}
+				scenePeers={activeScenePeers}
+				oninput={onInput}
+				onkey={onComposeKey}
+			/>
 			<!-- Greyed out (the house button's disabled look) until there is something
 			     to send: it says "nothing to do yet" without spending the main
 			     button's deep gold. While a send is in flight the plane dims in place
@@ -1477,6 +1532,17 @@
 			</button>
 		</div>
 	</div>
+
+	<MessageSheet
+		open={sheetPost != null}
+		onClose={closeSheet}
+		heading={sheetHeading}
+		text={sheetPost ? shownText(sheetPost) : ''}
+		canEdit={sheetPost != null && sheetPost.id === editableID}
+		onEdit={() => sheetPost && startEdit(sheetPost.id)}
+		onCopy={copyText}
+		onUnread={unreadFromHere}
+	/>
 </div>
 
 <style>
@@ -1647,10 +1713,101 @@
 	   rule, never both), and the shape beside it says the same thing without
 	   colour. */
 	.message {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+		/* A long-press opens the message's sheet, so the browser's own callout menu
+		   must not open over it. Text selection is off only while a touch is held
+		   (use:longPress sets data-pressing), so reading, copying by selection with a
+		   mouse, and a drag to scroll all behave as before. */
+		-webkit-touch-callout: none;
 	}
+	/* data-pressing is set by the action, which the compiler can't see. */
+	.message:global([data-pressing]) {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	/* The way in to a message's sheet for a mouse and a keyboard: a "⋯" at the top
+	   right, a 44px tap area, seen on hover or focus and never on a touch screen
+	   (the long-press does it there). Hidden by opacity, not display, so Tab still
+	   reaches it and focus shows it. Its glyph is faint: it is a way in, not
+	   content. */
+	.msg-more {
+		position: absolute;
+		top: calc(-1 * var(--space-2));
+		right: calc(-1 * var(--space-2));
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--size-tap);
+		height: var(--size-tap);
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-control);
+		background: none;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		opacity: 0;
+	}
+	.message:hover .msg-more,
+	.message:focus-within .msg-more,
+	.msg-more:focus-visible {
+		opacity: 1;
+	}
+	.msg-more:hover { color: var(--color-text); }
+	.msg-more:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: -2px;
+	}
+	@media (hover: none) {
+		.msg-more { display: none; }
+	}
+	/* The time sits at the byline's right edge on hover; keep it clear of the "⋯". */
+	@media (hover: hover) {
+		.message:not(.editing) .msg-byline .msg-time { margin-right: calc(var(--size-tap) - var(--space-2)); }
+	}
+
+	/* "(edited)": faint, 12px, after the words, for everyone (owner, 2026-12-05). */
+	.msg-edited {
+		font-size: var(--text-label);
+		color: var(--color-text-faint);
+		white-space: nowrap;
+	}
+
+	/* Editing in place: the words become a field on the message itself. It is the
+	   message box's own field (chat/ComposerField), so it looks and behaves as the
+	   box does; "Editing" says what it is, and Cancel (the secondary look) and Save
+	   (the main one) end it. */
+	.msg-edit {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-top: var(--space-1);
+	}
+	.edit-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+	.edit-label {
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--color-text-secondary);
+	}
+	.edit-field {
+		display: flex;
+	}
+	.edit-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+	.edit-actions .action-btn { align-self: auto; }
+	.edit-actions .action-btn[aria-busy='true'] { opacity: 0.6; }
 
 	.msg-byline {
 		display: flex;
@@ -1935,106 +2092,6 @@
 		align-items: flex-end;
 	}
 
-	/* The field is the box's positioning context: the @ sits in its bottom right,
-	   and the @ list opens over its top edge. It holds the box's own fill, so the
-	   grey frame behind a peer's words (see .ghost) shows through the textarea. */
-	.compose-field {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		background: var(--color-surface);
-		border-radius: var(--radius-control);
-	}
-
-	/* One line, the height of Send (44px, the touch minimum). A line is 1.5 × 16px,
-	   so the padding is one step either side; min-height holds the single line at
-	   44px. Growing past one line is fitBox's job, in the script. The right padding
-	   keeps the text clear of the @ button. */
-	textarea {
-		display: block;
-		width: 100%;
-		min-height: var(--size-tap);
-		box-sizing: border-box;
-		padding: var(--space-2) calc(var(--size-tap) + var(--space-2)) var(--space-2) var(--space-3);
-		border-radius: var(--radius-control);
-		border: 1px solid var(--color-border-control);
-		background: var(--color-surface);
-		color: var(--color-text);
-		font-family: inherit;
-		/* 16px, like every input: iPhone Safari zooms the page for anything less. */
-		font-size: var(--text-body);
-		line-height: 1.5;
-		resize: none;
-		overflow-y: hidden;
-	}
-	textarea::placeholder { color: var(--color-text-faint); }
-	/* Over the grey frame: no fill of its own, and above it. The placeholder stays in
-	   the markup (it names the box) but is not drawn: the frame says "“…”" or "Name …"
-	   in its place. */
-	textarea.framed {
-		position: relative;
-		z-index: 1;
-		background: transparent;
-	}
-	textarea.framed::placeholder { color: transparent; }
-
-	/* The grey frame (Says' quotes, Does' name): a layer behind the box with the
-	   box's own font, padding, border and wrapping, so what the app adds sits where
-	   your words will. Its copy of your words is transparent: the textarea draws
-	   those, and this only makes room for the closing mark right after them. It is
-	   cut off at the box and follows its scroll (ghostScroll). */
-	.ghost {
-		position: absolute;
-		inset: 0;
-		box-sizing: border-box;
-		border: 1px solid transparent;
-		border-radius: var(--radius-control);
-		overflow: hidden;
-		pointer-events: none;
-		padding: var(--space-2) calc(var(--size-tap) + var(--space-2) + var(--ghost-scrollbar, 0px)) var(--space-2) var(--space-3);
-		font-family: inherit;
-		font-size: var(--text-body);
-		line-height: 1.5;
-		white-space: pre-wrap;
-		overflow-wrap: break-word;
-		word-break: normal;
-	}
-	.ghost-affix { color: var(--color-text-faint); }
-	/* The opening mark never wraps (the textarea's indent is its width); its trailing
-	   space, in Does, is kept. */
-	.ghost-prefix { white-space: pre; }
-	.ghost-words { color: transparent; }
-	textarea:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
-	}
-
-	/* @ inside the box at its right edge: a 44px tap area, its glyph in secondary
-	   text. Its own focus ring sits inside the box, the textarea's is outside it. */
-	.at-btn {
-		position: absolute;
-		/* Above the box, which sits over the grey frame while a peer speaks. */
-		z-index: 2;
-		right: 0;
-		bottom: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--size-tap);
-		height: var(--size-tap);
-		padding: 0;
-		border: none;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--color-text-secondary);
-		cursor: pointer;
-	}
-	.at-btn:hover { color: var(--color-text); }
-	.at-btn:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: -2px;
-	}
-
 	/* The house main button, a 44px square with the plane in it. It greys out by
 	   itself while disabled (actionButton.css), which is how Send reads "nothing to
 	   send". While a send is in flight the plane dims in place of a "…". */
@@ -2097,7 +2154,8 @@
 
 	/* ── "Speaking as" ───────────────────────────────────────────────────── */
 
-	/* The picker, and the Says | Does toggle to its right while you speak as a peer. */
+	/* The picker, and the Says | Does toggle to its right while you speak as a peer
+	   (chat/VoiceToggle). */
 	.persona-row {
 		display: flex;
 		align-items: center;
@@ -2105,37 +2163,6 @@
 		min-width: 0;
 	}
 	.persona-row .persona-bar { flex: 0 1 auto; min-width: 0; }
-
-	/* Two radios in one control's frame. The chosen one wears the pick's mark: the
-	   bright gold border (the second pixel an inset shadow) and gold text. */
-	.voice-toggle {
-		display: flex;
-		flex: none;
-	}
-	.voice-opt {
-		min-width: var(--size-tap);
-		min-height: var(--size-tap);
-		padding: 0 var(--space-3);
-		border: 1px solid var(--color-border-control);
-		background: var(--color-surface);
-		color: var(--color-text-secondary);
-		font: inherit;
-		font-size: var(--text-small);
-		cursor: pointer;
-	}
-	.voice-opt:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
-	/* One shared hairline between the two: the second leaves its left edge to the first. */
-	.voice-opt:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; border-left-width: 0; }
-	.voice-opt[aria-checked='true'] {
-		position: relative;
-		border-color: var(--color-you);
-		box-shadow: inset 0 0 0 1px var(--color-you);
-		color: var(--color-you);
-	}
-	.voice-opt:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
-	}
 
 	.persona-bar {
 		position: relative;

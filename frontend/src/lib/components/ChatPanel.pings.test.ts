@@ -183,7 +183,7 @@ describe('the @ list rows', () => {
 	it('shows a peer in italics and greys out one nobody speaks for, saying why', () => {
 		expect(html).toContain('<em class="asset-name">Lord Bram</em>');
 		expect(html).toContain('aria-disabled="true"');
-		expect(html).toContain('unclaimed: nobody speaks for it');
+		expect(html).toContain('unclaimed: nobody speaks for them');
 	});
 });
 

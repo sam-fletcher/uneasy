@@ -1015,3 +1015,34 @@ describe('tone.updated', () => {
 		expect(ctx.toneTopics[0].rev).toBe(20);
 	});
 });
+
+
+describe('scene_post.edited', () => {
+	const chatPost = (id: number, body: string, over: Record<string, unknown> = {}) => ({
+		id, game_id: 1, row_number: null, plan_id: null, scene_id: null, author_id: 1, body,
+		created_at: '2026-12-05T09:40:00Z', severity: 0, system_code: null, system_data: null,
+		speaking_as_asset_id: null, voice: null, mentioned_player_ids: [], ...over,
+	});
+	const feed = (posts: unknown[]) => ({ posts, mode: 'live' }) as unknown as WSContext['chatFeed'];
+	const edited = (post: unknown) => ({ type: EventTypes.ScenePostEdited, payload: { post } }) as never;
+
+	it('replaces the post by id: its words, its voice, who it pings and "(edited)"', () => {
+		const ctx = makeCtx({ chatFeed: feed([chatPost(1, 'a'), chatPost(2, 'old', { voice: 'says', speaking_as_asset_id: 9 })]) });
+		handleWSMessage(ctx, edited(chatPost(2, 'new <@p:3>', {
+			voice: 'does', speaking_as_asset_id: 9, mentioned_player_ids: [3], edited_at: '2026-12-05T10:00:00Z',
+		})));
+		const posts = ctx.chatFeed.posts;
+		expect(posts.map((p) => p.id)).toEqual([1, 2]);
+		expect(posts[1].body).toBe('new <@p:3>');
+		expect(posts[1].voice).toBe('does');
+		expect(posts[1].mentioned_player_ids).toEqual([3]);
+		expect(posts[1].edited_at).toBe('2026-12-05T10:00:00Z');
+		expect(posts[0].body).toBe('a');
+	});
+
+	it('does not append a post it does not hold', () => {
+		const ctx = makeCtx({ chatFeed: feed([chatPost(1, 'a')]) });
+		handleWSMessage(ctx, edited(chatPost(7, 'elsewhere')));
+		expect(ctx.chatFeed.posts.map((p) => p.id)).toEqual([1]);
+	});
+});
