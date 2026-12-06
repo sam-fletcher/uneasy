@@ -25,8 +25,8 @@ export interface AllowedConsoleError {
 	match: RegExp;
 	/** The spec file that makes the line (`chat.spec.ts`). Required: an entry with no spec would allow its line everywhere. */
 	spec: string;
-	/** Part of the title of the one test that makes the line, when it is one test and not the whole spec. */
-	test?: string;
+	/** Part of the title of the one test that makes the line (or of each of the few tests that do), when it is not the whole spec. */
+	test?: string | readonly string[];
 	/** Why the app is meant to log this, or what the bug is. One sentence. */
 	reason: string;
 	/** For a line that is an app bug: the `docs/work/next/<item>.md` that tracks it, without the `.md`.
@@ -43,9 +43,9 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	},
 	{
 		spec: 'chat.spec.ts',
-		test: 'a failed send restores the text',
-		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/posts$/,
-		reason: 'The spec fulfils POST /posts with a 500 to check that a failed send puts the text back.',
+		test: ['a failed send restores the text', 'a failed save keeps the edit field'],
+		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/posts$|status of 409 .* @ \S+\/api\/tables\/\d+\/posts\/\d+$/,
+		reason: 'One test fulfils POST /posts with a 500 to check that a failed send puts the text back; the other saves an edit of a message that is no longer its author\'s latest, so PATCH answers 409, to check the field keeps its words.',
 	},
 	{
 		spec: 'make_war.spec.ts',
@@ -111,6 +111,9 @@ export function isAllowedConsoleError(
 	allowed: readonly AllowedConsoleError[] = ALLOWED_CONSOLE_ERRORS,
 ): boolean {
 	return allowed.some(
-		a => a.spec === from.spec && (a.test === undefined || from.title.includes(a.test)) && a.match.test(text),
+		a =>
+			a.spec === from.spec &&
+			(a.test === undefined || [a.test].flat().some(t => from.title.includes(t))) &&
+			a.match.test(text),
 	);
 }

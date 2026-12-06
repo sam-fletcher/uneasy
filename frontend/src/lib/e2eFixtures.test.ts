@@ -151,7 +151,7 @@ describe('the console.error allow-list', () => {
 
 	it('names, where an entry is scoped to one test, a test the spec still has', () => {
 		const gone = ALLOWED_CONSOLE_ERRORS.filter(
-			a => a.test !== undefined && !readFileSync(join(E2E, a.spec), 'utf8').includes(a.test),
+			a => a.test !== undefined && [a.test].flat().some(t => !readFileSync(join(E2E, a.spec), 'utf8').includes(t)),
 		);
 		expect(gone.map(a => `${a.spec}: "${a.test}"`), 'a renamed test leaves its entry allowing nothing').toEqual([]);
 	});

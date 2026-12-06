@@ -1218,7 +1218,7 @@ test('the @ list as a peer names the scene\'s other peers and greys out one nobo
   await expect(options).toHaveCount(3);
   const wren = options.filter({ hasText: 'Lady Wren' });
   await expect(wren).toHaveAttribute('aria-disabled', 'true');
-  await expect(wren).toContainText('unclaimed: nobody speaks for it');
+  await expect(wren).toContainText('unclaimed: nobody speaks for them');
   await expect(options.filter({ hasText: bobMC.name })).not.toHaveAttribute('aria-disabled', 'true');
 
   // A greyed-out row can't be picked; a tap on a real one inserts the plain name.
@@ -1287,4 +1287,346 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
   await box.press('Backspace');
   await box.pressSequentially('@');
   await expect(menu).toBeVisible();
+});
+
+// ── Editing your latest message, and the long-press sheet ────────────────────
+// Owner, 2026-12-05 ("Editing a chat message"): only your own latest message, in
+// place, with "(edited)"; ↑ on a keyboard, a long-press or the "⋯" for the sheet.
+
+async function seedTable(players: string[]) {
+  const reset = await pwRequest.newContext({ baseURL: E2E });
+  const seedRes = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players } });
+  const { game_id: tableId } = await seedRes.json();
+  track(tableId);
+  await reset.dispose();
+  return tableId as number;
+}
+
+async function chatPage(browser: import('@playwright/test').Browser, who: string, tableId: number) {
+  const ctx = await browser.newContext({ baseURL: E2E, permissions: ['clipboard-read', 'clipboard-write'] });
+  await devLogin(ctx.request, who);
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/table/${tableId}`);
+  await openPane(page, 'Chat');
+  return { ctx, page, chat: page.locator('[aria-label="Chat"]') };
+}
+
+/** Opens a message's sheet by the "⋯" (hover shows it for a mouse). */
+async function openMessageSheet(page: import('@playwright/test').Page, msg: import('@playwright/test').Locator) {
+  await msg.hover();
+  await msg.getByRole('button', { name: 'Message actions' }).click();
+  const sheet = page.locator('.message-sheet');
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** A phone's long-press: the pointer events a held finger sends. */
+async function longPressOn(msg: import('@playwright/test').Locator, holdMs = 650) {
+  const box = (await msg.boundingBox())!;
+  const at = { clientX: box.x + 40, clientY: box.y + box.height - 8, pointerType: 'touch', isPrimary: true, bubbles: true };
+  await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerdown', init)), at);
+  await msg.page().waitForTimeout(holdMs);
+  await msg.evaluate((el, init) => {
+    el.dispatchEvent(new PointerEvent('pointerup', init));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: init.clientX, clientY: init.clientY }));
+  }, at);
+}
+
+test('↑ edits your latest message in place; bob sees it with "(edited)"; an older message has no Edit', async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const alice = await chatPage(browser, 'alice', tableId);
+  const bob = await chatPage(browser, 'bob', tableId);
+  await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'first words' } });
+  await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'second words' } });
+  const box = alice.chat.getByPlaceholder('Write a message…');
+  await expect(alice.chat.locator('.message', { hasText: 'second words' })).toBeVisible();
+
+  // ↑ with something typed is the caret's, not an edit.
+  await box.click();
+  await box.pressSequentially('draft');
+  await box.press('ArrowUp');
+  await expect(alice.chat.locator('.message.editing')).toHaveCount(0);
+  await box.fill('');
+
+  // ↑ in an empty box edits the latest: on the message itself, focused, labelled.
+  await box.press('ArrowUp');
+  const editing = alice.chat.locator('.message.editing');
+  await expect(editing).toBeVisible();
+  await expect(editing).toContainText('Editing');
+  const field = editing.getByRole('textbox', { name: 'Edit your message' });
+  await expect(field).toHaveValue('second words');
+  await expect(field).toBeFocused();
+  // Escape cancels and leaves the message as it was.
+  await field.press('Escape');
+  await expect(editing).toHaveCount(0);
+  await expect(alice.chat.locator('.message', { hasText: 'second words' })).not.toContainText('(edited)');
+
+  // Edit and save with Enter.
+  await box.press('ArrowUp');
+  await field.fill('second words, mended');
+  await field.press('Enter');
+  const mine = alice.chat.locator('.message', { hasText: 'second words, mended' });
+  await expect(mine).toContainText('(edited)');
+  await expect(editing).toHaveCount(0);
+  // Bob sees the new words and the mark, live.
+  const theirs = bob.chat.locator('.message', { hasText: 'second words, mended' });
+  await expect(theirs).toContainText('(edited)');
+  await expect(bob.chat.locator('.message', { hasText: 'first words' })).not.toContainText('(edited)');
+
+  // The older message is not editable: its sheet has Copy text and Unread from here, no Edit.
+  const olderSheet = await openMessageSheet(alice.page, alice.chat.locator('.message', { hasText: 'first words' }));
+  await expect(olderSheet).toContainText('Your message');
+  await expect(olderSheet.getByRole('button', { name: 'Copy text' })).toBeVisible();
+  await expect(olderSheet.getByRole('button', { name: 'Unread from here' })).toBeVisible();
+  await expect(olderSheet.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await alice.page.keyboard.press('Escape');
+  await expect(olderSheet).toHaveCount(0);
+
+  // The latest has Edit in its sheet: it opens the same in-place field, and Cancel closes it.
+  const latestSheet = await openMessageSheet(alice.page, mine);
+  await latestSheet.getByRole('button', { name: 'Edit' }).click();
+  await expect(editing).toBeVisible();
+  await expect(editing.getByRole('textbox', { name: 'Edit your message' })).toBeFocused();
+  await editing.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editing).toHaveCount(0);
+
+  // Bob's own message has no Edit on alice's screen, and Copy text copies it.
+  const bobsSheet = await openMessageSheet(bob.page, theirs);
+  await expect(bobsSheet).not.toContainText('Your message');
+  await expect(bobsSheet).toContainText('alice');
+  await expect(bobsSheet.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await bobsSheet.getByRole('button', { name: 'Copy text' }).click();
+  expect(await bob.page.evaluate(() => navigator.clipboard.readText())).toBe('second words, mended');
+
+  await alice.ctx.close();
+  await bob.ctx.close();
+});
+
+test('a long-press opens the sheet, and does not also toggle the time; a tap still does', async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const alice = await chatPage(browser, 'alice', tableId);
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(bobCtx.request, 'bob');
+  await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'from bob' } });
+  const msg = alice.chat.locator('.message', { hasText: 'from bob' });
+  await expect(msg).toBeVisible();
+
+  // A tap toggles the time.
+  await msg.dispatchEvent('click');
+  await expect(msg).toHaveClass(/show-time/);
+  await msg.dispatchEvent('click');
+  await expect(msg).not.toHaveClass(/show-time/);
+
+  // A held press opens the sheet; the tap that ends it must not toggle the time.
+  await longPressOn(msg);
+  const sheet = alice.page.locator('.message-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('bob');
+  await expect(sheet).toContainText('from bob');
+  await expect(msg).not.toHaveClass(/show-time/);
+  await alice.page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  // A press that is lifted early is a tap, and opens nothing.
+  await longPressOn(msg, 150);
+  await expect(sheet).toHaveCount(0);
+
+  // A long-press whose closing tap never comes (a context menu took it) must not eat the
+  // next real tap on that message.
+  const b = (await msg.boundingBox())!;
+  const at = { clientX: b.x + 40, clientY: b.y + 10, pointerType: 'touch', isPrimary: true, bubbles: true };
+  await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerdown', init)), at);
+  await alice.page.waitForTimeout(650);
+  await msg.evaluate((el, init) => el.dispatchEvent(new PointerEvent('pointerup', init)), at);
+  await expect(sheet).toBeVisible();
+  await alice.page.keyboard.press('Escape');
+  await alice.page.waitForTimeout(600);
+  const shownBefore = await msg.evaluate((el) => el.classList.contains('show-time'));
+  await msg.dispatchEvent('click');
+  await expect(msg).toHaveClass(shownBefore ? /^(?!.*show-time)/ : /show-time/);
+
+  await alice.ctx.close();
+  await bobCtx.close();
+});
+
+test('Unread from here puts the divider and the Chat dot back at that message, and the reading does not undo it', async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const bobCtx = await browser.newContext({ baseURL: E2E });
+  await devLogin(bobCtx.request, 'bob');
+  for (const w of ['one', 'two', 'three']) {
+    await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: `bob says ${w}` } });
+  }
+  const alice = await chatPage(browser, 'alice', tableId);
+  const read = async () =>
+    ((await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as { last_read_post_id: number }).last_read_post_id;
+  const posts = (await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as { posts: { id: number; body: string }[] };
+  const two = posts.posts.find((p) => p.body === 'bob says two')!;
+  const newest = posts.posts[posts.posts.length - 1].id;
+
+  // Alice reads to the bottom: the marker reaches the newest post.
+  await expect.poll(read, { timeout: 15_000 }).toBe(newest);
+  await expect(alice.chat.locator('[data-feed-unread-divider]')).toHaveCount(1); // frozen where she arrived
+
+  // Unread from here on the middle one: the marker is the post before it, and "2 new" starts at it.
+  const sheet = await openMessageSheet(alice.page, alice.chat.locator('.message', { hasText: 'bob says two' }));
+  await sheet.getByRole('button', { name: 'Unread from here' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(read).toBe(two.id - 1);
+  const divider = alice.chat.locator('[data-feed-unread-divider]');
+  await expect(divider).toContainText('2 new');
+  // The divider sits just above "two": the one after it in the feed.
+  const nextAfter = divider.locator('xpath=following::*[contains(@class,"message")][1]');
+  await expect(nextAfter).toContainText('bob says two');
+
+  // The feed's own reading does not push it forward again while she sits there, even
+  // as another message arrives at the bottom she is looking at.
+  await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'bob says four' } });
+  await expect(alice.chat.locator('.message', { hasText: 'bob says four' })).toBeVisible();
+  await alice.page.waitForTimeout(3500);
+  expect(await read()).toBe(two.id - 1);
+
+  // Leaving for Play keeps the Chat tab's dot lit.
+  await openPane(alice.page, 'Play');
+  await expect(alice.page.locator('.pane-tab[data-pane="chat"] .corner-mark[data-tone="new"]')).toBeVisible();
+
+  await alice.ctx.close();
+  await bobCtx.close();
+});
+
+test("editing a peer's Says: the persona stays, the voice may change, the grey frame shows; bob sees a Does", async ({ browser }) => {
+  const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
+  const alicePage = await aliceCtx.newPage();
+  await alicePage.setViewportSize({ width: 375, height: 812 });
+  await alicePage.goto(`/table/${tableId}`);
+  await openPane(alicePage, 'Chat');
+  const chat = alicePage.locator('[aria-label="Chat"]');
+  const box = chat.getByPlaceholder('Write a message…');
+  const bobPage = await bobCtx.newPage();
+  await bobPage.setViewportSize({ width: 375, height: 812 });
+  await bobPage.goto(`/table/${tableId}`);
+  await openPane(bobPage, 'Chat');
+  const bobChat = bobPage.locator('[aria-label="Chat"]');
+
+  await speakAs(chat, aliceMC.name);
+  await box.click();
+  await box.pressSequentially('Well met');
+  await box.press('Enter');
+  await expect(bobChat.locator('.message', { hasText: 'Well met' })).toContainText('“Well met”');
+
+  // The edit field: the Says / Does toggle and the grey quotes, and no persona picker in it.
+  await box.press('ArrowUp');
+  const editing = chat.locator('.message.editing');
+  await expect(editing).toBeVisible();
+  await expect(editing.getByRole('radio', { name: 'Says' })).toHaveAttribute('aria-checked', 'true');
+  // The whole edit is on screen, Save included, though it sits at the foot of a short feed.
+  await expect(editing.getByRole('button', { name: 'Save' })).toBeInViewport();
+  await expect(editing.locator('.ghost-affix').first()).toHaveText('“');
+  await expect(editing.getByRole('button', { name: /Speaking as/ })).toHaveCount(0);
+  // Switch to Does: the grey frame becomes the peer's name; Save.
+  await editing.getByRole('radio', { name: 'Does' }).click();
+  await expect(editing.locator('.ghost')).toContainText(`${aliceMC.name} `);
+  const field = editing.getByRole('textbox', { name: 'Edit your message' });
+  await field.fill('bows low.');
+  await editing.getByRole('button', { name: 'Save' }).click();
+
+  const does = bobChat.locator('.message .msg-does', { hasText: 'bows low.' });
+  await expect(does).toBeVisible();
+  await expect(does).toContainText('(edited)');
+  await expect(does.locator('em.asset-name')).toHaveText(aliceMC.name);
+
+  // The persona did not change; the voice did.
+  const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+    posts: { body: string; voice: string | null; speaking_as_asset_id: number | null; edited_at: string | null }[];
+  };
+  const stored = posts.posts.find((p) => p.body === 'bows low.')!;
+  expect(stored.voice).toBe('does');
+  expect(stored.speaking_as_asset_id).toBe(aliceMC.id);
+  expect(stored.edited_at).not.toBeNull();
+
+  await aliceCtx.close();
+  await bobCtx.close();
+});
+
+test('the edit field shows a ping as its plain name, and saving turns it back, or drops it when the name is changed', async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const alice = await chatPage(browser, 'alice', tableId);
+  const box = alice.chat.getByPlaceholder('Write a message…');
+  await box.click();
+  await box.pressSequentially('Over to you, @bo');
+  await box.press('Enter'); // picks bob
+  await box.pressSequentially('now');
+  await box.press('Enter');
+  await expect(alice.chat.locator('.message', { hasText: 'now' })).toBeVisible();
+  const stored = async () =>
+    ((await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
+      posts: { body: string; mentioned_player_ids: number[] }[];
+    }).posts.filter((p) => p.body.includes('Over to you') || p.body.includes('Over to'))[0];
+  const before = await stored();
+  expect(before.body).toMatch(/<@p:\d+>/);
+  expect(before.mentioned_player_ids).toHaveLength(1);
+
+  // The field shows the name, not the token; saving with it untouched keeps the ping.
+  await box.press('ArrowUp');
+  const field = alice.chat.locator('.message.editing').getByRole('textbox', { name: 'Edit your message' });
+  await expect(field).toHaveValue('Over to you, @bob now');
+  await field.pressSequentially('!');
+  await field.press('Enter');
+  await expect(alice.chat.locator('.message', { hasText: 'now!' })).toContainText('(edited)');
+  const kept = await stored();
+  expect(kept.body).toMatch(/^Over to you, <@p:\d+> now!$/);
+  expect(kept.mentioned_player_ids).toHaveLength(1);
+
+  // Changing the name makes it plain text: the ping goes.
+  await box.press('ArrowUp');
+  await field.fill('Over to you, @bobby now!');
+  await field.press('Enter');
+  await expect(alice.chat.locator('.message', { hasText: '@bobby' })).toBeVisible();
+  const dropped = await stored();
+  expect(dropped.body).toBe('Over to you, @bobby now!');
+  expect(dropped.mentioned_player_ids).toHaveLength(0);
+
+  await alice.ctx.close();
+});
+
+test('a failed save keeps the edit field: a newer message of yours from another tab shows the server\'s words', async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const alice = await chatPage(browser, 'alice', tableId);
+  await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'the older one' } });
+  const box = alice.chat.getByPlaceholder('Write a message…');
+  await expect(alice.chat.locator('.message', { hasText: 'the older one' })).toBeVisible();
+
+  await box.press('ArrowUp');
+  const editing = alice.chat.locator('.message.editing');
+  const field = editing.getByRole('textbox', { name: 'Edit your message' });
+  await field.fill('the older one, changed');
+  // Another tab of alice's posts: this message is no longer her latest.
+  await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'the newer one' } });
+  await editing.getByRole('button', { name: 'Save' }).click();
+  await expect(editing).toContainText('you can only edit your latest message');
+  await expect(field).toHaveValue('the older one, changed');
+  await editing.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editing).toHaveCount(0);
+  await expect(alice.chat.locator('.message', { hasText: 'the older one' })).not.toContainText('(edited)');
+
+  await alice.ctx.close();
+});
+
+test("a message edited while another player's sheet is open shows the new words in it", async ({ browser }) => {
+  const tableId = await seedTable(['alice', 'bob']);
+  const alice = await chatPage(browser, 'alice', tableId);
+  const bob = await chatPage(browser, 'bob', tableId);
+  const res = await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'as first written' } });
+  const { post } = (await res.json()) as { post: { id: number } };
+  const msg = bob.chat.locator('.message', { hasText: 'as first written' });
+  const sheet = await openMessageSheet(bob.page, msg);
+  await expect(sheet).toContainText('as first written');
+
+  const patch = await alice.ctx.request.patch(`/api/tables/${tableId}/posts/${post.id}`, { data: { body: 'as rewritten' } });
+  expect(patch.ok()).toBeTruthy();
+  await expect(sheet).toContainText('as rewritten');
+  await expect(sheet).not.toContainText('as first written');
+
+  await alice.ctx.close();
+  await bob.ctx.close();
 });

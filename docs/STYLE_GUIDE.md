@@ -1554,6 +1554,22 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   is the opening mark's measured width. A picked @name is plain text in the box and
   becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
   current name (`MentionedText`), never as HTML.
+- **A message has a sheet, and your latest can be edited in place** (owner, 2026-12-05).
+  A long-press (about 500ms, still within 10px; touch and pen only) on a player message
+  opens `chat/MessageSheet`, the house sheet (`RetinueSheet`); a mouse and a keyboard reach
+  the same sheet by the "⋯" at the message's top right, a 44px area seen on hover or
+  focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
+  name, then the message as drawn, then Edit (your own latest only), Copy text and Unread
+  from here, each a 44px row. `-webkit-touch-callout: none` stops the browser's own menu,
+  text selection is off only while a touch is held (`data-pressing`), and the tap that
+  ends a long-press is swallowed so it can't also toggle the time (`lib/longPress.ts`).
+  **Editing happens on the message**: it becomes the box's own field (`chat/ComposerField`,
+  shared with the message box, so the @ list and a peer's grey Says / Does frame work in
+  it) under a small "EDITING" label, with Cancel (the secondary look) and Save (the main
+  one); ↑ in an empty box starts it, Enter saves, Escape cancels. The persona is never
+  shown as a choice. "(edited)" follows the words, faint and 12px, for everyone.
+  **Unread from here** assigns the marker the rewind route returns and holds the feed's
+  own read reports until the reader scrolls more than 120px away or leaves the pane.
 - **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The
