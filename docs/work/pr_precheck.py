@@ -29,7 +29,7 @@ E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
 ENTRY_FOLDERS = {"next": "an item", "questions": "a question", "notes": "a note"}
-VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits"
+VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit"
 CHECK_FIELDS = "name,bucket,link"
 SHOW_CHARS = 160
 MAX_SPECS_SHOWN = 4
@@ -53,6 +53,9 @@ PUBLIC_TERMS = (
     ("DESIGN_PRINCIPLES", re.compile(r"DESIGN_PRINCIPLES")),
     ("adr/", re.compile(r"(?<![\w.-])adr/")),
 )
+
+# GitHub's answer when a PR's diff is over 300 files (HTTP 406, PullRequest.diff too_large).
+TOO_LARGE_MARKERS = ("too_large", "maximum number of files")
 
 DIFF_HEADER = re.compile(r"^diff --git a/(.*) b/(.*)$")
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -307,6 +310,35 @@ def head_note(head_branch, head_oid):
     return run_ok(["git", "show", f"{head_oid}:{path}"], f"git show {path}")
 
 
+def pr_diff(data):
+    """(diff text, note) for the PR. `gh pr diff` is the normal path. GitHub's diff
+    API refuses a diff of more than 300 files (HTTP 406, too_large); then the same
+    range is read from git, which has the commits once the fetch has run. The note
+    says so for the report, and is '' when gh gave the diff."""
+    number = data["number"]
+    proc = sh(["gh", "pr", "diff", str(number)])
+    if proc.returncode == 0:
+        return proc.stdout, ""
+    if not any(marker in proc.stdout + proc.stderr for marker in TOO_LARGE_MARKERS):
+        raise PrecheckError(f"gh pr diff {number} failed: "
+                            f"{(proc.stderr or proc.stdout).strip() or 'no output'}")
+    if data["state"] == "MERGED":
+        # The base now holds the head, so the three-dot form against it would be
+        # empty: diff from the merge commit's first parent, the base before the merge.
+        merge = data.get("merge_oid")
+        if not merge:
+            raise PrecheckError(f"PR #{number} is merged but has no merge commit to diff from")
+        base, label = f"{merge}^1", f"{merge[:7]}^1"
+    else:
+        base = label = f"origin/{data['base']}"
+    spec = f"{base}...{data['head_oid']}"
+    diff = run_ok(["git", "diff", "-M", "--no-color", "--no-ext-diff",
+                   "--src-prefix=a/", "--dst-prefix=b/", spec], f"git diff {spec}")
+    note = (f"local diff: gh pr diff refused a diff of more than 300 files (GitHub's "
+            f"limit); read from git as {label}...{data['head_oid'][:7]}")
+    return diff, note
+
+
 def gather(number):
     pr = parse_json(run_ok(["gh", "pr", "view", str(number), "--json", VIEW_FIELDS],
                            f"gh pr view {number}"), "gh pr view")
@@ -315,19 +347,21 @@ def gather(number):
             "number": pr["number"], "title": pr["title"], "state": pr["state"],
             "head": pr["headRefName"], "head_oid": pr["headRefOid"],
             "base": pr["baseRefName"], "body": pr.get("body") or "",
+            "merge_oid": (pr.get("mergeCommit") or {}).get("oid"),
             "commits": [{"oid": c["oid"], "headline": c["messageHeadline"],
                          "body": c.get("messageBody") or ""} for c in pr["commits"]],
         }
     except (KeyError, TypeError) as err:
         raise PrecheckError(f"gh pr view printed no {err} field") from err
 
-    data["diff"] = run_ok(["gh", "pr", "diff", str(number)], f"gh pr diff {number}")
     data["checks"] = gather_checks(number)
     run_ok(["git", "fetch", "-q", "origin"], "git fetch origin")
     if sh(["git", "cat-file", "-e", data["head_oid"] + "^{commit}"]).returncode:
         # A merged PR's branch is often deleted; its head is still on the PR ref.
         run_ok(["git", "fetch", "-q", "origin", f"refs/pull/{number}/head"],
                f"git fetch of PR #{number}'s head")
+    # After the fetch: the git fallback needs the head commit.
+    data["diff"], data["diff_note"] = pr_diff(data)
     data["behind"] = None if data["state"] == "MERGED" else behind_count(data["head_oid"])
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
@@ -339,7 +373,8 @@ def load_fixture(path):
         data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:
         raise PrecheckError(f"cannot read fixture {path}: {err}") from err
-    for key, default in (("specs", {}), ("commits", []), ("body", ""), ("note", "")):
+    for key, default in (("specs", {}), ("commits", []), ("body", ""), ("note", ""),
+                         ("diff_note", "")):
         data.setdefault(key, default)
     return data
 
@@ -358,8 +393,10 @@ def render(data):
     lines = [
         f"PR #{data['number']}: {data['title']}",
         f"  state {data['state']}; {data['head']} ({data['head_oid'][:7]}) into {data['base']}",
-        "",
     ]
+    if data.get("diff_note"):
+        lines.append(f"  {data['diff_note']}")
+    lines.append("")
     failed = False
 
     lines.append("== 1. CI ==")
