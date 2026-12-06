@@ -350,6 +350,36 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 		return clean(render(SecretsWeKeep, { props: { ctx, plan, seats } }).body);
 	}
 
+	/** The same screen when the seat the viewer fills has an asset to pick, so the form (and
+	 *  its privacy line) is drawn. */
+	function keepWithAsset(seat: Seat) {
+		const plan = {
+			id: 9,
+			plan_type: 'clandestinely_liaise',
+			status: 'resolving',
+			preparer_id: SEAT.preparer,
+			resolution_data: JSON.stringify({ liaise: { partner_id: SEAT.other, phase: 'secrets_we_keep' } }),
+		} as never;
+		const owned = (id: number, owner_id: number) => ({
+			id,
+			name: `Asset ${id}`,
+			owner_id,
+			asset_type: 'peer',
+			is_destroyed: false,
+			is_main_character: false,
+			is_leveraged: false,
+			secret_count: 0,
+			marginalia: [{ id: id * 10, asset_id: id, position: 1, text: 'a note', is_torn: false }],
+		});
+		const ctx = ctxFor(plan, seat, {
+			players: PLAYERS as never,
+			plans: [plan, ...withDemand(9)] as never,
+			assets: [owned(1, SEAT.preparer), owned(2, SEAT.other)] as never,
+		});
+		const seats = liaiseSeats(ctx, plan, clStateOf(plan));
+		return clean(render(SecretsWeKeep, { props: { ctx, plan, seats } }).body);
+	}
+
 	it('the stand-in reads "<preparer> has no assets to bear the secret", the preparer in colour', () => {
 		expect(keep(SEAT.standIn)).toMatch(named('ravi', ' has no assets to bear the secret'));
 	});
@@ -357,5 +387,18 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 	it('the preparer\'s own seat says "You have" and names no one', () => {
 		const out = keep(SEAT.other);
 		expect(words(out)).toContain('You have no assets to bear the secret');
+	});
+
+	// A stand-in's keep-secret is their own choice, so they and the preparer can both
+	// read it (owner, 2026-12-06, principle 9). The line used to say only the preparer could.
+	it('tells the stand-in that they and the preparer can both read the secret', () => {
+		const out = keepWithAsset(SEAT.standIn);
+		expect(words(out)).toContain('Only you and');
+		expect(out).toMatch(named('ravi', ' can read it, unless someone looks at, takes or breaks this asset'));
+		expect(words(out)).not.toContain('Only ravi can read it');
+	});
+
+	it('tells a seat writing its own secret that only they can read it', () => {
+		expect(words(keepWithAsset(SEAT.other))).toContain('Only you can read it, unless someone');
 	});
 });

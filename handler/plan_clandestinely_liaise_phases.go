@@ -284,9 +284,14 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// The secret's text is in no announcement: asset and author ids only.
+		// The secret's text is in no announcement: asset and author ids only. The
+		// announcement names the SEAT, not the stand-in who typed it: how the log
+		// words a stand-in's act is the "At whose demand" item's, not this one's.
 		announceSecret(ctx, deps.Q, deps.Manager, res.asset, res.seat,
 			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
+		if res.grantedTo != 0 {
+			announceSecretGrant(deps.Manager, plan.GameID, res.asset.ID, res.grantedTo)
+		}
 
 		// The other participant must refetch the plan to see this submission.
 		// Without this they'd be soft-locked on the secrets-we-keep panel until a
@@ -318,9 +323,12 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 
 // clKeepSecretResult is what a committed keep-secret leaves for the announcements.
 type clKeepSecretResult struct {
-	asset    dbgen.Asset
-	seat     int64
-	bothKept bool
+	asset dbgen.Asset
+	seat  int64
+	// grantedTo is the seat granted a secret its stand-in wrote; 0 when the seat's
+	// own player wrote it.
+	grantedTo int64
+	bothKept  bool
 }
 
 // clKeepSecretInTx is keep-secret's transaction (q is on it): lock the plan, then
@@ -330,9 +338,14 @@ type clKeepSecretResult struct {
 // failed save leaves nothing for a retry to duplicate. A refusal comes back as an
 // *httpError, which rolls everything back, the secret included.
 //
-// The secret is authored by the SEAT, not the caller: a stand-in's keystrokes are the
-// preparer's meeting, and authorship is what lets the asset's own player read the secret
-// on its underside. sent is nil for a tab that sent no text (see clSecretText).
+// The secret is authored by whoever typed it, as Spread Rumors' hidden source is
+// (srStoreSourceSecret). A stand-in who fills the preparer's seat is the author, and
+// the preparer, whose character kept the secret, is granted it: both can read it, and
+// only the preparer is told (the grant's blue dot). The stand-in's own choice made it,
+// so it is no news to them (owner, 2026-12-06, principle 9 "What the demander knows").
+// The grant is in this transaction, so a refused double tap leaves nothing behind.
+// A seat's own player is both author and holder, and no grant is needed.
+// sent is nil for a tab that sent no text (see clSecretText).
 func clKeepSecretInTx(
 	ctx context.Context, q *dbgen.Queries, planID, callerID, assetID int64, sent *string,
 ) (clKeepSecretResult, error) {
@@ -385,8 +398,18 @@ func clKeepSecretInTx(
 	// The secret is what the player wrote, verbatim, under a header naming who
 	// they met. Only a tab that sent no text gets the prep note in its place.
 	secretText := clSecretText(ctx, q, &plan, ld, seat, sent)
-	if _, err = createSecret(ctx, q, asset.ID, seat, secretText); err != nil {
+	secret, err := createSecret(ctx, q, asset.ID, callerID, secretText)
+	if err != nil {
 		return clKeepSecretResult{}, fmt.Errorf("could not save keep-secret choice: %w", err)
+	}
+	var grantedTo int64
+	if seat != callerID {
+		if err = q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{
+			SecretID: secret.ID, PlayerID: seat,
+		}); err != nil {
+			return clKeepSecretResult{}, fmt.Errorf("could not show the preparer their secret: %w", err)
+		}
+		grantedTo = seat
 	}
 	ld.KeptSecrets = append(ld.KeptSecrets, KeptSecret{
 		PlayerID: seat,
@@ -406,7 +429,7 @@ func clKeepSecretInTx(
 	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 		return clKeepSecretResult{}, fmt.Errorf("could not save keep-secret choice: %w", err)
 	}
-	return clKeepSecretResult{asset: asset, seat: seat, bothKept: bothKept}, nil
+	return clKeepSecretResult{asset: asset, seat: seat, grantedTo: grantedTo, bothKept: bothKept}, nil
 }
 
 // ── Share Choice ──────────────────────────────────────────────────────────────

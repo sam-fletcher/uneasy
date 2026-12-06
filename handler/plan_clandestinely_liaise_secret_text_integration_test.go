@@ -291,11 +291,12 @@ func TestLiaise_KeepSecret_TheTextReachesNobodyElse(t *testing.T) {
 }
 
 // A Make Demands winner who stands in for the preparer writes the PREPARER's secret:
-// the words are the winner's, but they sit on the preparer's asset and are authored by
-// the preparer's seat, so the preparer (whose character it is) reads them and the
-// winner who typed them does not. A stand-in's words are also as private as anyone's:
-// the partner and the bystander are sent nothing.
-func TestLiaise_KeepSecret_AStandInsWordsAreThePreparersSecret(t *testing.T) {
+// it sits on the preparer's asset, headed with the preparer's meeting. The winner is
+// its author, so they can read what they typed back, and the preparer, whose character
+// kept it, is granted it. A stand-in's words are as private as anyone's: the partner
+// and the bystander are sent nothing. (The full who-reads-what and who-is-told check
+// is in plan_make_demands_standin_secrets_integration_test.go.)
+func TestLiaise_KeepSecret_AStandInsWordsAreTheirsAndThePreparers(t *testing.T) {
 	h := newPlanLifecycle(t, 4)
 	ctx := context.Background()
 	const winnerIdx = 2
@@ -319,7 +320,7 @@ func TestLiaise_KeepSecret_AStandInsWordsAreThePreparersSecret(t *testing.T) {
 	require.Len(t, secrets, 1)
 	assert.Equal(t, clHeader(h, 0)+" — "+written, secrets[0].Text,
 		"the winner's words are what is stored, headed with the preparer's meeting, not the winner")
-	assert.Equal(t, preparerID, secrets[0].AuthorID, "authored by the preparer's seat, not the winner")
+	assert.Equal(t, winnerID, secrets[0].AuthorID, "authored by the winner who typed it, like a hidden source")
 
 	readable := func(idx int) []dbgen.Secret {
 		rows, err := h.q.ListVisibleSecrets(ctx, dbgen.ListVisibleSecretsParams{
@@ -329,7 +330,7 @@ func TestLiaise_KeepSecret_AStandInsWordsAreThePreparersSecret(t *testing.T) {
 		return rows
 	}
 	assert.Len(t, readable(0), 1, "the preparer reads it: it is their character's secret")
-	assert.Empty(t, readable(winnerIdx), "the winner who typed it does not")
+	assert.Len(t, readable(winnerIdx), 1, "the winner's own choice made it, so they read it back")
 	assert.Empty(t, readable(1), "nor does the partner")
 	assert.NotContains(t, strings.Join(bystanderFrames(), "\n"), "ledger", "nor the bystander's socket")
 }

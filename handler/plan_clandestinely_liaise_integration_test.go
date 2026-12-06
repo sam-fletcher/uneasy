@@ -1061,15 +1061,17 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 	code, body = h.post(winnerIdx, keepPath, map[string]any{"asset_id": preparerMC})
 	assert.Equalf(t, http.StatusConflict, code, "the preparer's seat is already kept: %v", body)
 
-	// Recorded under the SEAT, and the secret authored by it (so the preparer, whose
-	// character it is, can read it) — not under the winner's id.
+	// Recorded under the SEAT (not the winner's id). The secret is authored by the
+	// winner who typed it and granted to the preparer, whose character it is (principle 9:
+	// the winner's own choice made it, so both read it).
 	ld := clLiaiseData(t, h, m.plan.ID)
 	require.Len(t, ld.KeptSecrets, 1)
 	assert.Equal(t, preparerID, ld.KeptSecrets[0].PlayerID)
 	secrets, err := h.q.ListSecretsByAsset(ctx, preparerMC)
 	require.NoError(t, err)
 	require.NotEmpty(t, secrets)
-	assert.Equal(t, preparerID, secrets[len(secrets)-1].AuthorID)
+	assert.Equal(t, winnerID, secrets[len(secrets)-1].AuthorID)
+	h.assertSecretVisible("the preparer reads it", preparerMC, secrets[len(secrets)-1].ID, 0)
 
 	h.assertWaitees("keep-secret, partner owes", model.RowStateLiaiseResolving, partnerID)
 	clKeepSecret(t, h, m.plan.ID, 1)

@@ -263,6 +263,128 @@ func TestStandInSecrets_WithoutADemandTheBreakerLearns(t *testing.T) {
 	assert.NotContains(t, unseenKinds(t, h, prepIdx, peer), "note_torn", "your own tear is never news to you")
 }
 
+// ── Liaise's Secrets We Keep ─────────────────────────────────────────────────
+
+// clStandInKeeps files the stand-in's keep-secret for the preparer's seat and
+// returns the response. The preparer's seat has written nothing yet.
+func clStandInKeeps(t *testing.T, h *planLifecycle, planID int64, standIdx int, text string) (int, map[string]any) {
+	t.Helper()
+	return h.post(standIdx, clPath(planID, "keep-secret"),
+		map[string]any{"asset_id": clMC(t, h, 0), "text": text})
+}
+
+func secretsReadBy(t *testing.T, h *planLifecycle, assetID int64, idx int) []dbgen.Secret {
+	t.Helper()
+	rows, err := h.q.ListVisibleSecrets(t.Context(), dbgen.ListVisibleSecretsParams{
+		AssetID: assetID, PlayerID: h.tg.Players[idx].ID,
+	})
+	require.NoError(t, err)
+	return rows
+}
+
+// The stand-in's keep-secret is their choice, so both they and the preparer can
+// read it, and only the preparer is told. The preparer's seat had written nothing:
+// a game parked mid-Liaise finishes on this code.
+func TestStandInSecrets_Liaise_BothReadAndOnlyThePreparerIsTold(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	const standIdx, bystander = 2, 3
+	m := clAtSecretsWeKeep(t, h)
+	demanderWins(h, m.plan.ID, standIdx)
+	require.Empty(t, clLiaiseData(t, h, m.plan.ID).KeptSecrets, "nothing is written yet")
+	preparerMC := clMC(t, h, 0)
+
+	const written = "She never did say where the ledger went."
+	code, body := clStandInKeeps(t, h, m.plan.ID, standIdx, written)
+	require.Equalf(t, http.StatusOK, code, "the winner fills the preparer's seat: %v", body)
+	assert.EqualValues(t, h.tg.Players[0].ID, body["seat"], "the seat is still the preparer's")
+
+	secrets := clSecretsOn(t, h, preparerMC)
+	require.Len(t, secrets, 1)
+	assert.Equal(t, clHeader(h, 0)+" — "+written, secrets[0].Text)
+	assert.Equal(t, h.tg.Players[standIdx].ID, secrets[0].AuthorID, "the winner wrote it")
+
+	assert.Len(t, secretsReadBy(t, h, preparerMC, 0), 1, "the preparer's character kept it: they read it")
+	assert.Len(t, secretsReadBy(t, h, preparerMC, standIdx), 1, "the winner's own choice made it: they read it back")
+	assert.Empty(t, secretsReadBy(t, h, preparerMC, 1), "the partner does not")
+	assert.Empty(t, secretsReadBy(t, h, preparerMC, bystander), "nor the bystander")
+
+	assert.Equal(t, []string{"secret_learned"}, unseenKinds(t, h, 0, preparerMC), "the preparer gets the blue dot")
+	assert.Empty(t, unseenKinds(t, h, standIdx, preparerMC), "the winner wrote it, so it is not news to them")
+	assert.Empty(t, unseenKinds(t, h, 1, preparerMC))
+	assert.Empty(t, unseenKinds(t, h, bystander, preparerMC))
+
+	// The partner then writes theirs and the liaison moves on: the preparer's
+	// seat, written by the stand-in, counts as submitted.
+	code, body = clKeepSecretWith(t, h, m.plan.ID, 1, new("My own meeting."))
+	require.Equalf(t, http.StatusOK, code, "the partner writes theirs: %v", body)
+	assert.Equal(t, LiaiseThingsWeShare, clLiaiseData(t, h, m.plan.ID).Phase)
+}
+
+// A double tap is a 409 that leaves nothing behind: no second secret, no second
+// grant, no second dot.
+func TestStandInSecrets_Liaise_ADoubleTapLeavesNothingBehind(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const standIdx = 2
+	m := clAtSecretsWeKeep(t, h)
+	demanderWins(h, m.plan.ID, standIdx)
+	preparerMC := clMC(t, h, 0)
+
+	code, body := clStandInKeeps(t, h, m.plan.ID, standIdx, "first")
+	require.Equalf(t, http.StatusOK, code, "first tap: %v", body)
+	code, _ = clStandInKeeps(t, h, m.plan.ID, standIdx, "second")
+	assert.Equal(t, http.StatusConflict, code, "the second tap is refused")
+
+	require.Len(t, clSecretsOn(t, h, preparerMC), 1, "one secret")
+	assert.Len(t, secretsReadBy(t, h, preparerMC, 0), 1)
+	assert.Equal(t, []string{"secret_learned"}, unseenKinds(t, h, 0, preparerMC), "one dot")
+}
+
+// The demander who is also the partner: their own seat writes and reads its own
+// secret as always, and the preparer's seat follows the rule above. The preparer
+// reads the secret written for them and not the partner's own.
+func TestStandInSecrets_Liaise_TheDemanderWhoIsAlsoThePartner(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const partnerIdx = 1
+	m := clAtSecretsWeKeep(t, h)
+	demanderWins(h, m.plan.ID, partnerIdx)
+	preparerMC, partnerMC := clMC(t, h, 0), clMC(t, h, partnerIdx)
+
+	code, body := clStandInKeeps(t, h, m.plan.ID, partnerIdx, "what the preparer's character kept")
+	require.Equalf(t, http.StatusOK, code, "the preparer's seat: %v", body)
+	code, body = clKeepSecretWith(t, h, m.plan.ID, partnerIdx, new("what my own character kept"))
+	require.Equalf(t, http.StatusOK, code, "their own seat: %v", body)
+	assert.EqualValues(t, h.tg.Players[partnerIdx].ID, body["seat"])
+
+	assert.Len(t, secretsReadBy(t, h, preparerMC, 0), 1, "the preparer reads the secret written for them")
+	assert.Len(t, secretsReadBy(t, h, preparerMC, partnerIdx), 1, "and so does the demander")
+	assert.Len(t, secretsReadBy(t, h, partnerMC, partnerIdx), 1, "the demander reads their own seat's secret")
+	assert.Empty(t, secretsReadBy(t, h, partnerMC, 0), "the preparer does not read the partner's own secret")
+	assert.Empty(t, secretsReadBy(t, h, preparerMC, 2), "the bystander reads neither")
+	assert.Empty(t, secretsReadBy(t, h, partnerMC, 2))
+
+	assert.Equal(t, []string{"secret_learned"}, unseenKinds(t, h, 0, preparerMC), "the dot for the preparer")
+	assert.Empty(t, unseenKinds(t, h, 0, partnerMC), "nothing of the partner's own seat reaches the preparer")
+	assert.Empty(t, unseenKinds(t, h, partnerIdx, preparerMC))
+	assert.Empty(t, unseenKinds(t, h, partnerIdx, partnerMC))
+	assert.Equal(t, LiaiseThingsWeShare, clLiaiseData(t, h, m.plan.ID).Phase, "both seats are in")
+}
+
+// A secret written under the old shape (authored by the preparer's seat) stays as
+// it is: this code never rewrites one. A preparer who writes their own is unchanged.
+func TestStandInSecrets_Liaise_ThePreparersOwnSecretIsUnchanged(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	m := clAtSecretsWeKeep(t, h)
+	preparerMC := clMC(t, h, 0)
+	code, body := clKeepSecretWith(t, h, m.plan.ID, 0, new("mine alone"))
+	require.Equalf(t, http.StatusOK, code, "the preparer writes their own: %v", body)
+
+	secrets := clSecretsOn(t, h, preparerMC)
+	require.Len(t, secrets, 1)
+	assert.Equal(t, h.tg.Players[0].ID, secrets[0].AuthorID)
+	assert.Empty(t, unseenKinds(t, h, 0, preparerMC), "you are never news to yourself")
+	assert.Empty(t, secretsReadBy(t, h, preparerMC, 1))
+}
+
 // ── The carve-outs: a player acting in their own role is not a stand-in ──────
 //
 // A mar is picked in each player's own role, so a perform-steps winner who also
