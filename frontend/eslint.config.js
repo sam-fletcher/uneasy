@@ -7,6 +7,7 @@
 // (next/deps-typescript-7.md).
 import js from '@eslint/js';
 import comments from '@eslint-community/eslint-plugin-eslint-comments';
+import prettier from 'eslint-config-prettier';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -96,5 +97,11 @@ export default ts.config(
 			'@eslint-community/eslint-comments/no-unused-disable': 'off'
 		},
 		linterOptions: { reportUnusedDisableDirectives: 'error' }
-	}
+	},
+
+	// Last, so nothing above can switch a formatting rule back on: Prettier owns
+	// layout, ESLint owns bugs. These turn off the core, typescript-eslint and
+	// eslint-plugin-svelte rules that fight it.
+	prettier,
+	...svelte.configs.prettier
 );

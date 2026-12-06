@@ -1,0 +1,19 @@
+# Generated or vendored output: none of it is ours to format.
+build/
+.svelte-kit/
+test-results/
+playwright-report/
+node_modules/
+
+# npm writes these itself, with two-space indents. Formatting them would only
+# make the next `npm install` undo it.
+package-lock.json
+package.json
+
+# Prose, not code: Prettier would rewrap it.
+*.md
+
+# Not source: fonts, icons, the web manifest, and the standalone OG-card
+# renderer (its HTML is a rendered design, not app markup).
+static/
+scripts/
