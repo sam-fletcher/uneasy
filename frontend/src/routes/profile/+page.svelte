@@ -3,6 +3,7 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
 	import { onMount } from 'svelte';
 	import {
@@ -160,7 +161,7 @@
 			// foot of the page and nothing above it waits on this.
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
-			if (!acct) { goto('/'); return; }
+			if (!acct) { goto(resolve('/')); return; }
 			applyAccount(acct);
 			const res = await tablesPromise;
 			if (!res) throw new Error('Could not load your tables.');
@@ -412,13 +413,13 @@
 			error = e instanceof Error ? e.message : 'Could not log out.';
 			return;
 		}
-		goto('/');
+		goto(resolve('/'));
 	}
 	async function doCreate() {
 		busy = true; error = '';
 		try {
 			const { game } = await createTable();
-			goto(`/table/${game.id}`);
+			goto(resolve('/table/[id]', { id: String(game.id) }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create table.';
 			busy = false;
@@ -430,7 +431,7 @@
 		busy = true; error = '';
 		try {
 			const { game } = await joinTable(code);
-			goto(`/table/${game.id}`);
+			goto(resolve('/table/[id]', { id: String(game.id) }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not join table.';
 			busy = false;

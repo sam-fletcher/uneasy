@@ -12,6 +12,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		getGameState, getMe, touchActivity,
@@ -1059,7 +1060,7 @@
 				// the upgrade for a signed-out visitor, and without this the backoff
 				// would keep reconnecting after the redirect.
 				disconnect();
-				goto(`/?next=/table/${gameID}`);
+				goto(resolve(`/?next=/table/${gameID}`));
 				return;
 			}
 			// Independent of the roster — a table we end up staying on after a
@@ -1086,7 +1087,7 @@
 			if (!gameStateLoaded) return;
 
 			if (currentPlayerID === null) {
-				goto('/profile');
+				goto(resolve('/profile'));
 				return;
 			}
 

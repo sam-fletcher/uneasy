@@ -39,6 +39,7 @@
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/rankStrip.css';
@@ -592,7 +593,7 @@
 				     is a tappable row (tapRow.css) with the arrow, since it opens
 				     something elsewhere. The words are the warning orange, with the
 				     warning mark first, on one line. -->
-				<a class="tap-row reminder-row" href="/profile#notifications">
+				<a class="tap-row reminder-row" href={resolve('/profile#notifications')}>
 					<span class="reminder-words">
 						<ToneMark tone="warning" size={16} />
 						<span class="reminder-text">Reminders are off. Enable in your Profile</span>

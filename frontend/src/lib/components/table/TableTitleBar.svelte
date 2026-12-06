@@ -18,6 +18,7 @@
   is about the whole table and not one pane.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import HelpButton from '#lib/components/HelpButton.svelte';
 	import RankingsSheet from '#lib/components/table/RankingsSheet.svelte';
 	import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
@@ -52,7 +53,7 @@
 </script>
 
 <header class="title-bar" class:with-podium={showPodium}>
-	<a class="home" href="/profile" aria-label="Home">
+	<a class="home" href={resolve('/profile')} aria-label="Home">
 		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" />
 		</svg>

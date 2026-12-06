@@ -31,6 +31,7 @@
   arrow is drawn beneath the overlay, so a tap on it opens the table too.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import type { MyTable } from '#lib/api/index.js';
@@ -73,7 +74,7 @@
 </script>
 
 <li class="table-row tap-row">
-	<a class="table-link" href={`/table/${t.game_id}`}>
+	<a class="table-link" href={resolve('/table/[id]', { id: String(t.game_id) })}>
 		<span class="title-line">
 			<span class="title">{tableTitle(t)}</span>
 			{#if unread > 0}

@@ -4,6 +4,7 @@
 	import '#lib/components/shared/chip.css';
 	import '#lib/components/shared/statusText.css';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { getMe, login, createAccount } from '#lib/api/index.js';
@@ -60,6 +61,7 @@
 		// final shape, rather than gaining a button a moment later.
 		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
 			goto(dest(), { replace: true });
 		} else {
 			passkeyLogin = passkeysSupported();
@@ -99,6 +101,7 @@
 		passkeyWait = wait;
 		try {
 			await ceremony(wait.signal);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
 			goto(dest(), { replace: true });
 		} catch (e) {
 			if (!cancelledByPlayer(e, wait.signal)) {
@@ -148,6 +151,7 @@
 					email: email.trim() || null,
 				});
 			}
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
 			goto(dest(), { replace: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : `${mode === 'login' ? 'Login' : 'Sign up'} failed.`;
@@ -299,7 +303,7 @@
 
 			{#if mode === 'login'}
 				<p class="reset-line">
-					Can't log in? <a href="/locked-out">Request a reset</a>.
+					Can't log in? <a href={resolve('/locked-out')}>Request a reset</a>.
 				</p>
 			{/if}
 		</form>
