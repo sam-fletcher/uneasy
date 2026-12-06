@@ -192,11 +192,17 @@ describe("a watcher's grey copy reaches every word", () => {
 			expect(css('.a { outline: 2px solid var(--color-accent); }')).toEqual([]);
 		});
 
-		it("reads a say on the line, the line above, or the rule's opening line", () => {
+		it("reads a say on the line, the line above, the rule's opening line, or the line that closes it", () => {
 			expect(css('.a { color: var(--color-you); /* copy-keeps: pick */ }')[0].why).toBe('pick');
 			expect(css('.a {\n\t/* copy-keeps: glyph */\n\tcolor: var(--color-you);\n}')[0].why).toBe('glyph');
 			expect(css('.a { /* copy-keeps: ink */\n\tborder: 0;\n\tcolor: var(--color-bg);\n}')[0].why).toBe('ink');
 			expect(css('.a {\n\tcolor: var(--color-you);\n}')[0].why).toBe('');
+			// Prettier moves the trailing comment of a one-line rule to after its brace.
+			expect(css('.a {\n\tcolor: var(--color-you);\n} /* copy-keeps: status */')[0].why).toBe('status');
+			// ...but a say on the NEXT rule's closing line is that rule's, not this one's.
+			expect(css('.a {\n\tcolor: var(--color-you);\n}\n.b {\n\tmargin: 0;\n} /* copy-keeps: status */')[0].why).toBe(
+				'',
+			);
 		});
 
 		it('ignores a comment that only mentions a colour, and anything outside <style>', () => {
