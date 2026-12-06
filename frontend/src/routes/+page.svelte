@@ -61,7 +61,7 @@
 		// final shape, rather than gaining a button a moment later.
 		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
 		if (me) {
-			goto(dest(), { replaceState: true });
+			goto(dest(), { replace: true });
 		} else {
 			passkeyLogin = passkeysSupported();
 			passkeySignup = deviceKeeps;
@@ -100,7 +100,7 @@
 		passkeyWait = wait;
 		try {
 			await ceremony(wait.signal);
-			goto(dest(), { replaceState: true });
+			goto(dest(), { replace: true });
 		} catch (e) {
 			if (!cancelledByPlayer(e, wait.signal)) {
 				errorFrom = 'passkey';
@@ -149,7 +149,7 @@
 					email: email.trim() || null,
 				});
 			}
-			goto(dest(), { replaceState: true });
+			goto(dest(), { replace: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : `${mode === 'login' ? 'Login' : 'Sign up'} failed.`;
 		} finally {

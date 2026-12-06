@@ -30,12 +30,12 @@
 			const me = await getMe();
 			if (!me) {
 				const params = new URLSearchParams({ mode: 'signup', next: joinPath(code) });
-				goto(`/?${params.toString()}`, { replaceState: true });
+				goto(`/?${params.toString()}`, { replace: true });
 				return;
 			}
 			const { game } = await joinTable(code);
 			// Replace, so Back from the table doesn't land on this page and join again.
-			goto(`/table/${game.id}`, { replaceState: true });
+			goto(`/table/${game.id}`, { replace: true });
 		} catch (e) {
 			failure = joinRefusal(e);
 		}

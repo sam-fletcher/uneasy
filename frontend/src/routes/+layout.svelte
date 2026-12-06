@@ -3,7 +3,6 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { getMe, type Account } from '#lib/api/index.js';
-	import { watchForNewVersion } from '#lib/appVersion.js';
 	import { connectionStatus } from '#lib/connectionStatus.svelte.js';
 	import ConnectionNotice from '#lib/components/table/ConnectionNotice.svelte';
 	import HelpButton from '#lib/components/HelpButton.svelte';
@@ -43,12 +42,6 @@
 		// Profile or the lobby soft-ask — registration itself never prompts.
 		registerServiceWorker();
 	});
-
-	// Separate from the async onMount above: that one can't return a teardown.
-	// Lives in the layout so every route gets the notice — a tab goes stale
-	// wherever it happens to be sitting, and the table route (which hides the
-	// shared header) is the one most likely to be left open for hours.
-	onMount(() => watchForNewVersion());
 </script>
 
 <svelte:head>
