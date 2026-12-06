@@ -18,11 +18,11 @@
     "og-image": "node scripts/og-image/render.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.60.0",
+    "@playwright/test": "1.65.2",
     "@sveltejs/adapter-static": "3.0.10",
     "@sveltejs/kit": "2.70.3",
     "@sveltejs/vite-plugin-svelte": "5.1.1",
-    "@types/node": "25.5.2",
+    "@types/node": "24.19.4",
     "svelte": "5.57.3",
     "svelte-check": "4.4.6",
     "typescript": "5.9.3",
