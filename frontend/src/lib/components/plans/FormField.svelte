@@ -14,7 +14,7 @@
   association, keep the explicit `<label class="form-label">` pattern.
 
   A label is a label, not a heading, and carries no trailing punctuation: it names
-  what the field takes ("Rows until you meet again, or 0 to part ways") and never
+  what the field takes ("Rows until you meet again") and never
   repeats the sentence above it (Round 6, "Inside a step"). FormField used to append
   a colon; it prints the label as written.
 -->

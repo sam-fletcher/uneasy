@@ -53,6 +53,7 @@
 	import SetPiece from '$lib/components/plans/shared/SetPiece.svelte';
 	import QuotedText from '$lib/components/plans/shared/QuotedText.svelte';
 	import DieTile from '$lib/components/plans/shared/DieTile.svelte';
+	import RevealedFaces from '$lib/components/plans/RevealedFaces.svelte';
 	import PlayerChips from '$lib/components/plans/PlayerChips.svelte';
 	import WarBand from '$lib/components/plans/war/WarBand.svelte';
 	import WarName from '$lib/components/plans/war/WarName.svelte';
@@ -1228,8 +1229,8 @@
 				</div>
 				<div class="choices-section">
 					<p class="choices-header">When will I see you again</p>
-					<p class="ft-prompt">Reveal a die face (1–6) to choose how many rows until the next liaison.</p>
-					<p class="picker-label">Rows until you meet again, or 0 to part ways</p>
+					<p class="ft-prompt">Each of you reveals a die for how many rows until you meet again. If either of you parts ways, there is no next meeting.</p>
+					<p class="picker-label">Rows until you meet again</p>
 				</div>
 			</div>
 		</Cell>
@@ -1303,6 +1304,13 @@
 				<DieTile face={2} color={playerColor({ token_color: null, seat_order: 3 })} label="Rose's die" cancelled />
 				<DieTile face={4} color={playerColor({ token_color: null, seat_order: 4 })} label="Sapphire's die, repeats a face" duplicate />
 			</div>
+		</Cell>
+		<Cell label="A finished delay reveal · each player's die is a numbered tile in their colour; someone who parted ways (the parting's own choice, no die) shows the words and no tile">
+			<RevealedFaces
+				{players}
+				participants={[{ player_id: 1, name_id: 1 }, { player_id: 2, name_id: 2 }, { player_id: 3, name_id: 3 }]}
+				entries={[{ player_id: 1, face: 3 }, { player_id: 2, face: 5 }, { player_id: 3, face: 0 }]}
+			/>
 		</Cell>
 		<Cell label="A choice in a step · a roll's choices (aid or interfere, easier or harder) wear no meaning colour; the one picked is bright gold, and the one main button names what it commits">
 			<div class="step-col">

@@ -408,7 +408,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 
 	// Both reveal 0: no follow-up, and the plan resolves as a make by itself.
 	for (const page of [alice, bob]) {
-		await page.getByRole('button', { name: 'Pick 0' }).click();
+		await page.getByRole('button', { name: 'Part ways' }).click();
 		await page.getByRole('button', { name: 'Submit', exact: true }).click();
 	}
 	await expect.poll(async () => (await fetchPlan(g, 'carol')).status, { timeout: 10_000 }).toBe('resolved');

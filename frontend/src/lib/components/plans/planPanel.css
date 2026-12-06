@@ -170,7 +170,7 @@
 }
 
 /* A FIELD'S PROMPT, or the label over a picker: 14px secondary, a label and not a
-   heading ("Rows until you meet again, or 0 to part ways"). It names what the
+   heading ("Rows until you meet again"). It names what the
    field takes and never repeats the sentence above it. */
 .picker-label {
 	font-size: var(--text-small);

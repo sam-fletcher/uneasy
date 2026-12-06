@@ -66,7 +66,8 @@ describe("the delay ballot: a copy is the first waiting player's own, empty", ()
 		// V's face is 4 and C's 6: for a bystander neither is a pick, a sentence or a locked ballot.
 		const html = ballot({ viewerSeats: [] });
 		expect(pressed(html)).toBe(0);
-		expect(textOf(html)).not.toMatch(/\b[46]\b/);
+		// The picker's own numerals (1–6) are text too; outside the buttons, no number is told.
+		expect(textOf(html.replace(/<button[\s\S]*?<\/button>/g, ''))).not.toMatch(/\b[46]\b/);
 		expect((html.match(/aria-label="Pick \d"/g) ?? []).length).toBe(6); // the faces to pick from, one to six
 	});
 
@@ -95,6 +96,41 @@ describe("the delay ballot: a copy is the first waiting player's own, empty", ()
 		expect(own).toMatch(/<button[^>]*\bdisabled\b[^>]*aria-label="Your pick 4"|<button[^>]*aria-label="Your pick 4"[^>]*\bdisabled\b/);
 		expect(own).not.toMatch(/aria-pressed="true"[^>]*aria-label="Your pick 6"/); // C's planted 6 stays out
 		expect(pressed(html.slice(0, html.indexOf('Your locked ballot')))).toBe(0); // the copy above it stays empty
+	});
+
+	it("part ways is sealed like a face: no one's copy shows it, and only the viewer's own locked ballot may", () => {
+		// V parted ways (0) and C's planted 6 is masked. In a bystander's copy, and in the empty ballot above the
+		// viewer's own, "Part ways" is offered but chosen by no one.
+		const parted = reveal({ entries: [
+			{ player_id: A, face: null, revealed_at: null },
+			{ player_id: V, face: 0, revealed_at: '2026-12-01T10:00:00Z' },
+			{ player_id: C, face: null, revealed_at: '2026-12-01T10:05:00Z' },
+		] });
+		const bystander = ballot({ viewerSeats: [], initial: parted, allowPartWays: true });
+		expect(bystander).toContain('Part ways');
+		expect(pressed(bystander)).toBe(0);
+		expect(bystander).not.toContain('Your locked ballot');
+		const viewer = ballot({ viewerSeats: [V], initial: parted, allowPartWays: true });
+		const above = viewer.slice(0, viewer.indexOf('Your locked ballot'));
+		const own = viewer.slice(viewer.indexOf('Your locked ballot'));
+		expect(pressed(above)).toBe(0); // the copy's own ballot stays empty
+		expect(own).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="Your pick: part ways"/);
+		expect(own).toMatch(/<button[^>]*\bdisabled\b[^>]*aria-label="Your pick: part ways"|<button[^>]*aria-label="Your pick: part ways"[^>]*\bdisabled\b/);
+		expect((own.match(/aria-pressed="true"/g) ?? []).length).toBe(1); // no die is chosen with it
+		// Only where the parting asks for it: the delay ballots offer no "Part ways".
+		expect(ballot({ viewerSeats: [V], initial: parted })).not.toContain('Part ways');
+	});
+
+	it("a finished parting where someone parted ways says no delay, never 'Result delay: 0'", () => {
+		const done = reveal({ is_complete: true, result_delay: 0, entries: [
+			{ player_id: A, face: 3, revealed_at: '2026-12-01T10:00:00Z' },
+			{ player_id: V, face: 0, revealed_at: '2026-12-01T10:00:00Z' },
+			{ player_id: C, face: 5, revealed_at: '2026-12-01T10:00:00Z' },
+		] });
+		const text = textOf(ballot({ viewerSeats: [V], initial: done, allowPartWays: true }));
+		expect(text).toContain('parted ways');
+		expect(text).not.toContain('Result delay');
+		expect(textOf(ballot({ initial: reveal({ is_complete: true, result_delay: 4 }) }))).toContain('Result delay: 4');
 	});
 
 	it("says nothing of the viewer's own while their seat is still open", () => {

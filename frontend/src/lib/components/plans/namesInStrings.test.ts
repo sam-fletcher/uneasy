@@ -211,6 +211,22 @@ describe('a finished reveal lists each seat\'s face under its holder\'s name', (
 		expect(words(out)).toContain('Mira: 4');
 		expect(words(out)).toContain('Wren: 6');
 		expect(out).not.toContain('otto');
+		// Each face is a die tile that says whose it is.
+		expect(out).toContain('aria-label="Mira\'s die"');
+		expect(out).toContain('aria-label="Wren\'s die"');
+	});
+
+	it('shows a 0 as the words "parted ways" and no tile', () => {
+		const out = render(RevealedFaces, {
+			props: {
+				players,
+				participants: [{ player_id: 1, name_id: 1 }, { player_id: 2, name_id: 2 }],
+				entries: [{ player_id: 1, face: 0 }, { player_id: 2, face: 6 }],
+			},
+		}).body;
+		expect(words(out)).toContain('parted ways');
+		expect(words(out)).not.toMatch(/: 0\b/);
+		expect((out.match(/class="die-tile/g) ?? []).length).toBe(1); // only the one who gave a die
 	});
 });
 

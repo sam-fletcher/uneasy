@@ -1,6 +1,7 @@
 <!-- Liaise/WhenWillISeeYouAgain.svelte
-  Phase 4: When Will I See You Again. Each seat reveals a die face (0–6) for how many
-  rows until the next liaison; revealing the last one resolves the plan.
+  Phase 4: When Will I See You Again. Each seat reveals a die (1–6) for how many rows until
+  the next liaison, or parts ways (no die, 0 on the wire); revealing the last one resolves
+  the plan. Any part-ways means no follow-up (the book's rule, as the server applies it).
 -->
 <script lang="ts">
 	import PlayerName from '$lib/components/shared/PlayerName.svelte';
@@ -28,8 +29,8 @@
 
 <div class="choices-section">
 	<p class="ft-prompt">
-		Reveal a die face (1–6) to choose how many rows until the next liaison.
-		If either of you picks 0, no follow-up is scheduled.
+		Each of you reveals a die for how many rows until you meet again.
+		If either of you parts ways, there is no next meeting.
 	</p>
 	{#if clState.redelayRevealID != null && currentPlayerID != null}
 		<!-- actingAs: the reveal's entries are keyed by seat, so a stand-in
@@ -42,8 +43,8 @@
 			{viewerSeats}
 			{players}
 			participants={seats.participants}
-			allowZero={true}
-			prompt="Rows until you meet again, or 0 to part ways"
+			allowPartWays={true}
+			prompt="Rows until you meet again"
 		/>
 		<EndsNote text="This is the last step: Clandestinely Liaise resolves as soon as you have both revealed." />
 	{/if}

@@ -265,7 +265,7 @@ describe('Liaise: "When will I see you again" reveal, drawn as the actor', () =>
 
 	it('draws the actor\'s prompt and no submitted face', () => {
 		const html = render(ClandestinelyLiaisePanel, { props: { ctx: copyContext(ctxFor(plan, 3), ACTOR), plan: plan as never, mode: 'resolve' } }).body;
-		expect(textOf(html)).toContain('Reveal a die face (1–6)');
+		expect(textOf(html)).toContain('Each of you reveals a die');
 		expect(textOf(html)).not.toMatch(/revealed (a )?\d|rolled a \d/i);
 	});
 

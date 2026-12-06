@@ -1,8 +1,11 @@
 <!-- SimultaneousRevealInput.svelte
-  Shared widget for simultaneous die-face reveals (liaise delay/redelay,
-  make war delay, duel stake count). Each participant picks a face; nothing
-  is shown until every expected participant has submitted, at which point
-  all faces are revealed.
+  Shared widget for simultaneous die-face reveals (liaise delay, make war delay,
+  liaise's parting). Each participant picks a face; nothing is shown until every
+  expected participant has submitted, at which point all faces are revealed.
+
+  A face is a numbered tile, never pips (owner, 2026-12-05: pips belong only to the
+  dice icon). Revealing NO die is not a face: where it is allowed (the parting) it is
+  a separate "Part ways" chip under the dice, and goes to the server as 0.
 -->
 <script lang="ts">
 	import './planPanel.css';
@@ -11,7 +14,6 @@
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '$lib/useWindowEvents';
 	import { REVEAL_EVENTS } from '$lib/ws';
-	import D6Face from './D6Face.svelte';
 	import Chip from '$lib/components/shared/Chip.svelte';
 	import ToneMark from '$lib/components/shared/ToneMark.svelte';
 	import ErrorText from '$lib/components/shared/ErrorText.svelte';
@@ -33,8 +35,9 @@
 		/** The roster, so a name in the reveal is drawn by <PlayerName>. */
 		players: Player[];
 		participants: Participant[];
-		/** If true, 0 is a valid face (used by liaise cancel). Default: false. */
-		allowZero?: boolean;
+		/** Offer "Part ways" beside the dice: revealing no die. It goes to the server as 0 (the
+		 *  wire value for "no die"), and the parting's server side reads any 0 as no follow-up. */
+		allowPartWays?: boolean;
 		/** Inclusive upper bound on the face value. Default: 6. */
 		maxFace?: number;
 		/** Label shown above the picker. */
@@ -60,7 +63,7 @@
 		currentPlayerID,
 		players,
 		participants,
-		allowZero = false,
+		allowPartWays = false,
 		maxFace = 6,
 		prompt = 'Pick a face',
 		actingAs,
@@ -88,10 +91,9 @@
 	let busy = $state(false);
 	let error = $state('');
 
-	const minFace = $derived(allowZero ? 0 : 1);
-	const faces = $derived(
-		Array.from({ length: maxFace - minFace + 1 }, (_, i) => minFace + i)
-	);
+	/** The wire value for "revealed no die". */
+	const PART_WAYS = 0;
+	const faces = $derived(Array.from({ length: maxFace }, (_, i) => i + 1));
 
 	// Submission status uses revealed_at, not face: faces stay hidden until the
 	// whole reveal completes, but revealed_at is set the moment a player submits.
@@ -162,7 +164,9 @@
 	{:else if reveal.is_complete}
 		<p class="choices-header">The reveal</p>
 		<RevealedFaces {players} {participants} entries={reveal.entries} />
-		{#if reveal.result_delay != null}
+		<!-- A parting where either player parted ways has no delay to tell: its result_delay is 0, which
+		     would read as "no rows", not as "no next meeting". -->
+		{#if reveal.result_delay != null && !reveal.entries.some(e => e.face === PART_WAYS)}
 			<p class="choices-note">Result delay: <strong>{reveal.result_delay}</strong></p>
 		{/if}
 	{:else}
@@ -170,19 +174,32 @@
 		<p class="picker-label">{prompt}</p>
 		<!-- After submitting, the picker stays visible with the chosen face
 		     highlighted but locked: the faces are disabled and Submit flips to a
-		     non-interactive "Submitted" state. -->
+		     non-interactive "Submitted" state. The faces carry no player's colour: they are
+		     choices, not anyone's die yet. -->
 		<div class="chip-row face-row">
 			{#each faces as face}
 				<Chip
+					class="face-chip"
 					selected={picked === face}
 					aria-label="Pick {face}"
 					disabled={submitted || busy}
 					onclick={() => (picked = face)}
 				>
-					<D6Face value={face} size={28} />
+					{face}
 				</Chip>
 			{/each}
 		</div>
+		{#if allowPartWays}
+			<div class="chip-row face-row">
+				<Chip
+					selected={picked === PART_WAYS}
+					disabled={submitted || busy}
+					onclick={() => (picked = PART_WAYS)}
+				>
+					Part ways
+				</Chip>
+			</div>
+		{/if}
 		<div class="submit-row">
 			{#if submitted}
 				<!-- Greyed out like any button that can't be pressed, with the tick that says it is in. -->
@@ -209,11 +226,18 @@
 				<p class="picker-label">Your ballot</p>
 				<div class="chip-row face-row">
 					{#each faces as face}
-						<Chip selected={viewerFaces.includes(face)} disabled aria-label="Your pick {face}">
-							<D6Face value={face} size={28} />
+						<Chip class="face-chip" selected={viewerFaces.includes(face)} disabled aria-label="Your pick {face}">
+							{face}
 						</Chip>
 					{/each}
 				</div>
+				{#if allowPartWays}
+					<div class="chip-row face-row">
+						<Chip selected={viewerFaces.includes(PART_WAYS)} disabled aria-label="Your pick: part ways">
+							Part ways
+						</Chip>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	{/if}
@@ -234,12 +258,16 @@
 		display: flex;
 		justify-content: center;
 	}
-	/* A face is a chip with a die in it: the pips already carry the meaning, so
-	   the chip trims its padding to the die. Locked faces: the chosen one keeps its
-	   gold border (the chip recipe's chosen-and-locked look); the rest are
-	   hairlines with faint pips. */
-	.face-row :global(.chip) {
-		padding: 0 var(--space-2);
+	/* A face is a chip in the SHAPE of a die tile (DieTile's piece corner, a --size-tap square, the
+	   numeral at body size and weight 600), not a DieTile inside a chip: a tile inside a chip is
+	   wider than the tile, and six no longer fit one row at 375px. The chip recipe still carries
+	   the state (gold when chosen, faint when locked). Locked faces: the chosen one keeps its
+	   gold border (the chip recipe's chosen-and-locked look); the rest are hairlines. */
+	.face-row :global(.chip.face-chip) {
+		width: var(--size-tap);
+		padding: 0;
+		border-radius: var(--radius-piece);
+		font-weight: 600;
 	}
 	.face-row :global(.chip:disabled) {
 		cursor: default;
