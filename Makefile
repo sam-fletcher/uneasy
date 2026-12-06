@@ -151,6 +151,7 @@ vet: lint-check
 
 check-frontend: frontend-install
 	cd frontend && npm run check
+	cd frontend && npm run lint
 
 # Vitest unit tests for pure-TS lib/* modules. Fast, mockless, no DB.
 test-frontend-unit: frontend-install
@@ -311,7 +312,9 @@ vulncheck:
 # Every autofix the linters above have, so one command replaces fixing their
 # findings by hand. Go's own fixers run in `make vet`. Extend this as linters
 # are added. zizmor's fixes are its "safe" ones only (it calls --fix
-# experimental); shellcheck and actionlint have no autofix.
-fix: tools-check
+# experimental); shellcheck and actionlint have no autofix. ESLint's fixes
+# cover only the few rules that have one: most of its findings are by hand.
+fix: tools-check frontend-install
 	$(RUFF) check --fix .claude/hooks docs/work scripts
 	$(ZIZMOR) --offline --fix=safe .github/workflows
+	cd frontend && npm run lint:fix
