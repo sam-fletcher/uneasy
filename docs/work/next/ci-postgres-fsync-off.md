@@ -17,6 +17,6 @@ same for the other two) against `uneasy_test`.
 
 Not done because a local number isn't a CI number, and CI's own times swing
 twofold. Do it once the faster-reset PR has merged and the next 15–20 runs of
-`make test-integration` are in: `docs/work/notes/integration-suite-speed-d8983a.md`
+`make test-integration` are in: `docs/work/notes/nifty-bassi-d8983a.md`
 has the recipe for sampling them. If most still take over about 150 s, add the
 step and re-sample; if they sit near 100 s, drop this item.

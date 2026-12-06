@@ -89,7 +89,7 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 // them at commit: 130-270 ms a test on the dev container, against 3 ms for
 // the DELETEs, and it was most of the handler package's six to nine minutes
 // (1,200 tests, one reset each). Measurements: docs/work/notes/
-// integration-suite-speed-d8983a.md. Deleting a table's rows in an arbitrary
+// nifty-bassi-d8983a.md. Deleting a table's rows in an arbitrary
 // order would trip the foreign keys, so the transaction runs with
 // session_replication_role = replica, which skips FK enforcement (and every
 // trigger) for the whole database being emptied anyway; setval(…, 1, false)
