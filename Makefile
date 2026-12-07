@@ -295,8 +295,9 @@ tools-check:
 #               shellcheck to use for the `run:` scripts, so a runner's own
 #               copy can't change the verdict, and pyflakes is switched off
 #               (ruff covers Python), so nothing it runs comes from PATH.
-#   zizmor      the same files, for security (unpinned actions, credentials
-#               left on disk, template injection), offline here; CI also
+#   zizmor      the workflows and .github/dependabot.yml, for security
+#               (unpinned actions, credentials left on disk, template
+#               injection, a Dependabot cooldown), offline here; CI also
 #               runs it online (zizmor-online below).
 #   shellcheck  the shell scripts under .claude/hooks.
 #   ruff        the Python outside the app (hooks, tracker, scripts); rules in
@@ -305,7 +306,7 @@ tools-check:
 #               .squawk.toml (see lint-migrations).
 lint-repo: tools-check lint-migrations
 	$(ACTIONLINT) -shellcheck=$(SHELLCHECK) -pyflakes=
-	$(ZIZMOR) --offline .github/workflows
+	$(ZIZMOR) --offline .github
 	$(SHELLCHECK) .claude/hooks/*.sh
 	$(RUFF) check .claude/hooks docs/work scripts
 
@@ -335,7 +336,7 @@ lint-migrations: tools-check
 # linters are in lint-repo, and check-fast runs zizmor offline.
 zizmor-online: tools-check
 	@test -n "$$GH_TOKEN" || { echo 'GH_TOKEN is not set: zizmor cannot reach GitHub'; exit 1; }
-	$(ZIZMOR) .github/workflows
+	$(ZIZMOR) .github
 
 # Reachable vulnerabilities in the Go dependencies and standard library. Needs
 # the network (the vulnerability database), so it is not part of check-fast;

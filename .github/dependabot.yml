@@ -1,0 +1,96 @@
+# Dependabot version updates. Minor and patch updates arrive grouped, one pull
+# request per ecosystem and cadence; majors stay ungrouped, one pull request
+# each. Node and Postgres majors, and Go releases from the golang image, are
+# ignored below on purpose: each is pinned in several places that must move
+# together, and a person moves it (docs/DEVELOPMENT.md, "Dependency updates").
+#
+# Every ecosystem waits seven days after a release before proposing it. A
+# compromised release is usually pulled within days; the wait lets that happen
+# before a pull request asks for it.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Tracks the Node major, so it moves with the Node pins.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps(npm)"
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      go-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(gomod)"
+
+  # Reads Dockerfile and Dockerfile.dev.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    ignore:
+      # Node is pinned in several places (see above). Go's releases are 1.x, so
+      # a new Go release is a semver-minor bump here. It changes go.mod's go
+      # line too, so the images and CI move together, by hand: ignore the
+      # golang image's minor and major bumps.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: golang
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: "deps(docker)"
+
+  # Dependabot's docker ecosystem does not read docker-compose.yml, so the
+  # compose file's images get their own entry.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # A Postgres major needs the dump-and-restore by hand.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps(docker-compose)"
+
+  # The workflows' uses: lines are pinned to commit SHAs with a "# vX.Y.Z"
+  # comment; Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(github-actions)"
