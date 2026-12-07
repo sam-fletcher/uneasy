@@ -541,16 +541,17 @@ func clPartnerMeetingPeerID(plan *dbgen.Plan, playerID int64, ld LiaiseResolutio
 //
 //   - look_at_secret / leverage_partner: any partner-owned, non-destroyed asset.
 //   - take_gift:                          a partner-owned, non-destroyed NON-peer.
-//   - update_peer / break_peer:           the partner's MEETING PEER specifically
-//     (meetingPeerID — the peer they brought to this liaison), non-destroyed.
-//     Both require a marginalia on that peer: break_peer tears it; update_peer
-//     rewrites it (and so also requires non-empty updateText).
+//   - update_peer / break_peer:           ANY non-destroyed peer the partner owns, the
+//     main character included — whoever updates or breaks the partner's peer
+//     chooses which (owner, 2026-12-06, rulebook p.69). The meeting peer is no
+//     longer special. Both require an untorn marginalia on the chosen peer:
+//     break_peer tears it; update_peer rewrites it (and so also requires
+//     non-empty updateText).
 func clValidateShareTarget(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	partnerID int64,
-	meetingPeerID *int64,
 	choice string,
 	targetAssetID, targetMargID *int64,
 	updateText string,
@@ -584,18 +585,8 @@ func clValidateShareTarget(
 		if asset.AssetType != model.AssetPeer {
 			return http.StatusBadRequest, fmt.Sprintf("%q targets a peer asset", choice)
 		}
-		// These options must target the partner's MEETING PEER — the specific
-		// peer they brought to the liaison — not an arbitrary partner peer.
-		if meetingPeerID == nil {
-			return http.StatusConflict, fmt.Sprintf(
-				"%q is unavailable — the meeting peer no longer exists", choice)
-		}
-		if *targetAssetID != *meetingPeerID {
-			return http.StatusBadRequest, fmt.Sprintf(
-				"%q must target your partner's meeting peer", choice)
-		}
 		// Both update_peer and break_peer act on a specific marginalia of the
-		// meeting peer. break_peer tears it; update_peer rewrites it.
+		// chosen peer. break_peer tears it; update_peer rewrites it.
 		if targetMargID == nil {
 			verb := "the marginalia to tear"
 			if choice == liaiseChoiceUpdatePeer {

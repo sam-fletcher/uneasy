@@ -599,10 +599,9 @@ func clShareChoiceInTx(
 	// slotID (not callerID) keys the seat: a winner driving the preparer's
 	// slot still targets the preparer's partner.
 	partnerID := clOtherParticipantID(&plan, slotID, *ld)
-	// For update_peer/break_peer the valid target is the partner's MEETING
-	// PEER specifically (the peer they brought to this liaison).
-	meetingPeerID := clPartnerMeetingPeerID(&plan, slotID, *ld)
-	if status, msg := clValidateShareTarget(ctx, q, &plan, partnerID, meetingPeerID,
+	// For update_peer/break_peer the target is any of the partner's live peers: the
+	// chooser picks which (owner, 2026-12-06, p.69), so no meeting peer is passed in.
+	if status, msg := clValidateShareTarget(ctx, q, &plan, partnerID,
 		body.Choice, body.TargetAssetID, body.TargetMargID, body.UpdateText); status != 0 {
 		return clShareChoiceResult{}, httpErr(status, msg)
 	}

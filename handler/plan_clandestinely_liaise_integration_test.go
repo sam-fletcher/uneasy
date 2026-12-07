@@ -30,7 +30,8 @@ import (
 
 // clMeeting bundles a prepared liaison plan with the two meeting peers (one per
 // player) and a tearable marginalia on each — what most Things We Share tests
-// need to drive update_peer / break_peer against the partner's MEETING peer.
+// need to drive update_peer / break_peer. The meeting peers are only the convenient
+// default target: the options take any of the partner's peers (see the tests below).
 type clMeeting struct {
 	plan           dbgen.Plan
 	preparerPeerID int64
@@ -307,7 +308,7 @@ func TestLiaise_ShareChoice_BreakPartnerPeer_AutoDestroys(t *testing.T) {
 	ctx := context.Background()
 	m := clDriveToThingsWeShare(t, h)
 
-	// Preparer (player 0) breaks the PARTNER's (player 1) MEETING peer.
+	// Preparer (player 0) breaks one of the PARTNER's (player 1) peers: here the meeting peer.
 	partnerPeer, partnerMarg := m.partnerPeerID, m.partnerMargID
 	// Partner (player 1) takes a gift from the preparer (player 0) — needs a
 	// non-peer owned by player 0.
@@ -475,29 +476,221 @@ func TestLiaise_ShareChoice_UpdatePeer_RequiresMarginaliaAndText(t *testing.T) {
 	assert.Equalf(t, http.StatusBadRequest, code, "update_peer needs update_text: %v", body)
 }
 
-// TestLiaise_ShareChoice_BreakPeer_RejectsNonMeetingPeer proves break_peer must
-// target the partner's MEETING peer specifically — another partner-owned peer
-// (not the one brought to the liaison) is rejected.
-func TestLiaise_ShareChoice_BreakPeer_RejectsNonMeetingPeer(t *testing.T) {
+// ── Update / break: any of the partner's peers (owner, 2026-12-06, p.69) ─────
+//
+// Whoever updates or breaks their partner's peer chooses which. The meeting peer is
+// only the default a screen starts from; the server accepts any peer the partner
+// owns that is alive and has an untorn note.
+
+// clSharePath is the share-choice route of a plan.
+func clSharePath(planID int64) string { return clPath(planID, "share-choice") }
+
+// clPreparerGift is a gift the preparer's seat can answer with, so a test can fill the
+// partner's seat and reveal both picks.
+func clPreparerGift(t *testing.T, h *planLifecycle) int64 { return clGiftFrom(t, h, 0) }
+
+func TestLiaise_ShareChoice_BreakPeer_AnyPartnerPeer(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
 	m := clDriveToThingsWeShare(t, h)
 
-	// A second peer the partner owns that is NOT the meeting peer.
-	otherPeer, otherMarg := h.seedPeerWithMarginalia(1, "partner's other peer")
+	// A second peer the partner owns that is NOT the meeting peer. It has two notes,
+	// so one tear leaves it alive.
+	other, otherMarg := h.seedPeerWithMarginalia(1, "partner's other peer")
+	clSecondNote(t, h, other)
 
-	sharePath := "/api/plans/" + strconv.FormatInt(m.plan.ID, 10) + "/share-choice"
-	code, body := h.post(0, sharePath, map[string]any{
-		"choice": "break_peer", "target_asset_id": otherPeer, "target_marginalia_id": otherMarg,
+	code, body := h.post(0, clSharePath(m.plan.ID), map[string]any{
+		"choice": "break_peer", "target_asset_id": other, "target_marginalia_id": otherMarg,
 	})
-	assert.Equalf(t, http.StatusBadRequest, code,
-		"break_peer must target the meeting peer, not an arbitrary partner peer: %v", body)
+	require.Equalf(t, http.StatusOK, code, "break a non-meeting partner peer: %v", body)
+	code, body = h.post(1, clSharePath(m.plan.ID), map[string]any{
+		"choice": "take_gift", "target_asset_id": clPreparerGift(t, h),
+	})
+	require.Equalf(t, http.StatusOK, code, "partner take_gift: %v", body)
 
-	// update_peer is likewise pinned to the meeting peer.
-	code, body = h.post(0, sharePath, map[string]any{
-		"choice": "update_peer", "target_asset_id": otherPeer,
+	torn, err := h.q.GetMarginaliaByID(ctx, otherMarg)
+	require.NoError(t, err)
+	assert.True(t, torn.IsTorn, "the chosen peer's note is torn")
+	meeting, err := h.q.GetMarginaliaByID(ctx, m.partnerMargID)
+	require.NoError(t, err)
+	assert.False(t, meeting.IsTorn, "the meeting peer is untouched: the chooser picked another")
+	peer, err := h.q.GetAssetByID(ctx, other)
+	require.NoError(t, err)
+	assert.False(t, peer.IsDestroyed, "a second note keeps the peer alive")
+	requireLogContaining(t, h, "their partner's peer")
+}
+
+func TestLiaise_ShareChoice_UpdatePeer_AnyPartnerPeer(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	m := clDriveToThingsWeShare(t, h)
+	other, otherMarg := h.seedPeerWithMarginalia(1, "partner's other peer")
+
+	code, body := h.post(0, clSharePath(m.plan.ID), map[string]any{
+		"choice": "update_peer", "target_asset_id": other, "target_marginalia_id": otherMarg,
+		"update_text": "now a double agent",
 	})
-	assert.Equalf(t, http.StatusBadRequest, code,
-		"update_peer must target the meeting peer: %v", body)
+	require.Equalf(t, http.StatusOK, code, "update a non-meeting partner peer: %v", body)
+	code, body = h.post(1, clSharePath(m.plan.ID), map[string]any{
+		"choice": "take_gift", "target_asset_id": clPreparerGift(t, h),
+	})
+	require.Equalf(t, http.StatusOK, code, "partner take_gift: %v", body)
+
+	got, err := h.q.GetMarginaliaByID(ctx, otherMarg)
+	require.NoError(t, err)
+	assert.Equal(t, "now a double agent", got.Text)
+	assert.False(t, got.IsTorn, "an update rewrites, never tears")
+	meeting, err := h.q.GetMarginaliaByID(ctx, m.partnerMargID)
+	require.NoError(t, err)
+	assert.Equal(t, "a note", meeting.Text, "the meeting peer is untouched")
+}
+
+// The partner's main character is a peer like any other: breaking its last note
+// destroys it (the owner then replaces it once the plan ends).
+func TestLiaise_ShareChoice_BreakPeer_PartnersMainCharacter(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	m := clDriveToThingsWeShare(t, h)
+	mc := h.mainCharacterID(1)
+	note, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: mc, Position: 1, Text: "the heir"})
+	require.NoError(t, err)
+	mcNote := note.ID
+
+	code, body := h.post(0, clSharePath(m.plan.ID), map[string]any{
+		"choice": "break_peer", "target_asset_id": mc, "target_marginalia_id": mcNote,
+	})
+	require.Equalf(t, http.StatusOK, code, "break the partner's main character: %v", body)
+	code, body = h.post(1, clSharePath(m.plan.ID), map[string]any{
+		"choice": "take_gift", "target_asset_id": clPreparerGift(t, h),
+	})
+	require.Equalf(t, http.StatusOK, code, "partner take_gift: %v", body)
+
+	got, err := h.q.GetAssetByID(ctx, mc)
+	require.NoError(t, err)
+	assert.True(t, got.IsDestroyed, "the last note torn destroys the main character")
+}
+
+// The ruling widens the partner's peers, nothing else: a peer a third player owns, a
+// partner's non-peer asset and a torn note are still refused, and a tab on old code
+// that sends the meeting peer is still accepted.
+func TestLiaise_ShareChoice_UpdateBreak_StillRefuseWhatIsNotThePartnersLivePeer(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	m := clDriveToThingsWeShare(t, h)
+	path := clSharePath(m.plan.ID)
+
+	thirdPeer, thirdMarg := h.seedPeerWithMarginalia(2, "a third player's peer")
+	trinket, err := h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
+		GameID: h.tg.Game.ID, OwnerID: h.tg.Players[1].ID, CreatorID: h.tg.Players[1].ID,
+		AssetType: model.AssetArtifact, Name: "partner's trinket",
+	})
+	require.NoError(t, err)
+	tornPeer, tornMarg := h.seedPeerWithMarginalia(1, "partner's wrecked peer")
+	_, err = h.q.TearMarginalia(ctx, dbgen.TearMarginaliaParams{ID: tornMarg})
+	require.NoError(t, err)
+
+	for _, choice := range []string{"break_peer", "update_peer"} {
+		withText := func(b map[string]any) map[string]any {
+			if choice == "update_peer" {
+				b["update_text"] = "rewritten"
+			}
+			return b
+		}
+		code, body := h.post(0, path, withText(map[string]any{
+			"choice": choice, "target_asset_id": thirdPeer, "target_marginalia_id": thirdMarg}))
+		assert.Equalf(t, http.StatusForbidden, code, "%s: a third player's peer: %v", choice, body)
+		code, body = h.post(0, path, withText(map[string]any{
+			"choice": choice, "target_asset_id": trinket.ID, "target_marginalia_id": nil}))
+		assert.Equalf(t, http.StatusBadRequest, code, "%s: a non-peer: %v", choice, body)
+		code, body = h.post(0, path, withText(map[string]any{
+			"choice": choice, "target_asset_id": tornPeer, "target_marginalia_id": tornMarg}))
+		assert.Equalf(t, http.StatusConflict, code, "%s: a torn note: %v", choice, body)
+		code, body = h.post(0, path, withText(map[string]any{
+			"choice": choice, "target_asset_id": m.partnerPeerID}))
+		assert.Equalf(t, http.StatusBadRequest, code, "%s: a note must be chosen: %v", choice, body)
+	}
+
+	// The old tab's pick, the meeting peer, is still valid.
+	code, body := h.post(0, path, map[string]any{
+		"choice": "break_peer", "target_asset_id": m.partnerPeerID, "target_marginalia_id": m.partnerMargID,
+	})
+	assert.Equalf(t, http.StatusOK, code, "the meeting peer stays a valid pick: %v", body)
+}
+
+// The pick is sealed until both are in: neither the first submitter's response, the
+// partner's plan snapshot nor the table's frames say which peer was chosen.
+func TestLiaise_ShareChoice_ChosenPeerIsSealedUntilBothSubmit(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	m := clDriveToThingsWeShare(t, h)
+	other, otherMarg := h.seedPeerWithMarginalia(1, "partner's other peer")
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[1])
+
+	code, body := h.post(0, clSharePath(m.plan.ID), map[string]any{
+		"choice": "break_peer", "target_asset_id": other, "target_marginalia_id": otherMarg,
+	})
+	require.Equalf(t, http.StatusOK, code, "break: %v", body)
+	assert.NotContains(t, body, "target_asset_id", "the response names no target")
+
+	// The partner's snapshot of the plan: the liaison's own data says who has
+	// submitted and nothing of what they chose.
+	_, snap := h.get(1, "/api/plans/"+strconv.FormatInt(m.plan.ID, 10))
+	liaise := snap["resolution_data"].(map[string]any)["liaise"].(map[string]any)
+	for key := range liaise {
+		assert.NotContainsf(t, key, "target", "the snapshot's liaise data carries no %q", key)
+		assert.NotContainsf(t, key, "choice", "the snapshot's liaise data carries no %q", key)
+	}
+	assert.Contains(t, liaise, "share_submitter_ids", "who has submitted is public")
+	for _, f := range frames() {
+		assert.NotContains(t, f, "target_asset_id", "no frame carries the chosen peer before the reveal")
+		assert.NotContains(t, f, "liaise.choices_revealed", "nothing is revealed with one pick in")
+	}
+	ld := clLiaiseData(t, h, m.plan.ID)
+	assert.Equal(t, []int64{h.tg.Players[0].ID}, ld.ShareSubmitterIDs, "only who has submitted is recorded")
+}
+
+// Two taps at once from one seat, on two different peers: one pick stands, and once
+// the partner is in exactly one of the two peers is touched.
+func TestLiaise_SameSeatBreaksTwoPeersAtOnce_OneStands(t *testing.T) {
+	for round := range raceRounds {
+		h := newPlanLifecycle(t, 3)
+		ctx := context.Background()
+		m := clDriveToThingsWeShare(t, h)
+		other, otherMarg := h.seedPeerWithMarginalia(1, "partner's other peer")
+		clSecondNote(t, h, other)
+		clSecondNote(t, h, m.partnerPeerID)
+
+		res := fireTogether(
+			clShareCall(h, 0, m.plan.ID, map[string]any{
+				"choice": "break_peer", "target_asset_id": m.partnerPeerID, "target_marginalia_id": m.partnerMargID}),
+			clShareCall(h, 0, m.plan.ID, map[string]any{
+				"choice": "break_peer", "target_asset_id": other, "target_marginalia_id": otherMarg}),
+		)
+		for _, r := range res {
+			assert.Equalf(t, http.StatusOK, r.code, "round %d: %v", round, r.body)
+		}
+		assert.Lenf(t, clLiaiseData(t, h, m.plan.ID).ShareSubmitterIDs, 1, "round %d: the seat is recorded once", round)
+		code, body := h.post(1, clSharePath(m.plan.ID), map[string]any{
+			"choice": "take_gift", "target_asset_id": clPreparerGift(t, h),
+		})
+		require.Equalf(t, http.StatusOK, code, "round %d: partner: %v", round, body)
+
+		a, err := h.q.GetMarginaliaByID(ctx, m.partnerMargID)
+		require.NoError(t, err)
+		b, err := h.q.GetMarginaliaByID(ctx, otherMarg)
+		require.NoError(t, err)
+		assert.Equalf(t, 1, boolCount(a.IsTorn, b.IsTorn), "round %d: exactly one peer was broken", round)
+		assert.Equalf(t, 1, clLogCount(t, h, "their partner's peer"), "round %d: one break announced", round)
+	}
+}
+
+func boolCount(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
+		}
+	}
+	return n
 }
 
 // TestLiaise_Prepare_RejectsPeerNotOwned proves prep validates each meeting peer
@@ -656,6 +849,55 @@ func TestLiaise_ShareChoice_MeetingPeerDestroyed_Graceful(t *testing.T) {
 	assert.GreaterOrEqualf(t, code, http.StatusBadRequest, "should reject: %v", body)
 	assert.Lessf(t, code, http.StatusInternalServerError,
 		"a destroyed meeting peer must be handled gracefully, not as a 500: %v", body)
+}
+
+// The update's no-op line is public, so it says what really happened: a note already torn
+// is not "no longer exists" (the peer lives), while a destroyed peer is.
+func TestLiaise_ShareChoice_UpdateNoop_SaysNoteTornOrPeerGone(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		undo    func(t *testing.T, h *planLifecycle, m clMeeting)
+		want    string
+		wantNot string
+	}{
+		{
+			name: "the note was torn first",
+			undo: func(t *testing.T, h *planLifecycle, m clMeeting) {
+				_, err := h.q.TearMarginalia(t.Context(), dbgen.TearMarginaliaParams{ID: m.partnerMargID})
+				require.NoError(t, err)
+			},
+			want:    "that note was already torn.",
+			wantNot: "no longer exists",
+		},
+		{
+			name: "the peer was destroyed first",
+			undo: func(t *testing.T, h *planLifecycle, m clMeeting) {
+				require.NoError(t, h.q.DestroyAsset(t.Context(), m.partnerPeerID))
+			},
+			want:    "it no longer exists.",
+			wantNot: "already torn",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			m := clDriveToThingsWeShare(t, h)
+			clSecondNote(t, h, m.partnerPeerID) // so the peer is alive when only the first note is torn
+
+			code, body := h.post(0, clSharePath(m.plan.ID), map[string]any{
+				"choice": "update_peer", "target_asset_id": m.partnerPeerID,
+				"target_marginalia_id": m.partnerMargID, "update_text": "rewritten",
+			})
+			require.Equalf(t, http.StatusOK, code, "update: %v", body)
+			tc.undo(t, h, m)
+			code, body = h.post(1, clSharePath(m.plan.ID), map[string]any{
+				"choice": "take_gift", "target_asset_id": clPreparerGift(t, h),
+			})
+			require.Equalf(t, http.StatusOK, code, "partner take_gift: %v", body)
+
+			line := requireLogContaining(t, h, "could not update their partner's peer", tc.want)
+			assert.NotContains(t, line, tc.wantNot)
+		})
+	}
 }
 
 // clDriveToRedelay drives a liaison through Things We Share (both players read

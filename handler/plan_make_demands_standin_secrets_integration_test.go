@@ -519,6 +519,40 @@ func TestStandInSecrets_Liaise_DemanderPartnerBreaksPreparersSeatOnTheirPeer(t *
 	requireLogContaining(t, h, demandedBy(h, partnerIdx, prepIdx)+" ", "their partner's peer")
 }
 
+// The demander is also the partner, and from the preparer's seat aims at one of their
+// OWN peers that is not the meeting peer (owner, 2026-12-06: any of the partner's
+// peers). The target's owner puts the pick in the preparer's seat, so the tear is the
+// preparer's and the demander, who owns the peer and chose the tear, gets no dot.
+func TestStandInSecrets_Liaise_DemanderPartnerBreaksAnotherOfTheirOwnPeersFromThePreparersSeat(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	const partnerIdx, prepIdx = 1, 0
+	m := clDriveToThingsWeShare(t, h)
+	demanderWins(h, m.plan.ID, partnerIdx)
+	other, otherMarg := h.seedPeerWithMarginalia(partnerIdx, "the partner's other peer")
+	clSecondNote(t, h, other)
+	sharePath := clPath(m.plan.ID, "share-choice")
+
+	// The preparer's seat, filled as the stand-in, on a peer that is not the meeting peer.
+	code, body := h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "break_peer", "target_asset_id": other, "target_marginalia_id": otherMarg,
+	})
+	require.Equalf(t, http.StatusOK, code, "preparer-seat break_peer on another peer: %v", body)
+	// Their own seat: a gift from the preparer.
+	code, body = h.post(partnerIdx, sharePath, map[string]any{
+		"choice": "take_gift", "target_asset_id": clGiftFrom(t, h, prepIdx),
+	})
+	require.Equalf(t, http.StatusOK, code, "own-seat take_gift: %v", body)
+
+	m2, err := h.q.GetMarginaliaByID(t.Context(), otherMarg)
+	require.NoError(t, err)
+	require.True(t, m2.IsTorn)
+	require.NotNil(t, m2.TornByID)
+	assert.Equal(t, h.tg.Players[prepIdx].ID, *m2.TornByID, "the tear is the preparer's character's")
+	assert.Contains(t, unseenKinds(t, h, prepIdx, other), "note_torn", "the preparer did not choose it")
+	assert.NotContains(t, unseenKinds(t, h, partnerIdx, other), "note_torn", "the demander chose it")
+	requireLogContaining(t, h, demandedBy(h, partnerIdx, prepIdx)+" ", "their partner's peer")
+}
+
 // ── The carve-outs: a player acting in their own role is not a stand-in ──────
 //
 // A mar is picked in each player's own role, so a perform-steps winner who also

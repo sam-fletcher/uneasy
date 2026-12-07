@@ -78,7 +78,7 @@ func applyLookAtSecret(
 	return nil
 }
 
-// applyUpdatePeer rewrites one marginalia on the partner's meeting peer with
+// applyUpdatePeer rewrites one marginalia on the partner's chosen peer with
 // the actor-authored replacement text (recorded on the choice). "Updating" an
 // asset means editing one of its marginalia — tearing is reserved for break.
 // If the peer was destroyed, or the chosen marginalia was torn, before
@@ -92,16 +92,25 @@ func applyUpdatePeer(
 	post *afterWrites,
 ) error {
 	planCopy := *plan
-	noop := func() {
+	// noop logs that nothing changed, and why. A peer is named once it has been loaded;
+	// with no target recorded there is none to name. The note can already be torn while
+	// the peer lives (both players may aim at the same peer), which the log says apart
+	// from a peer that is gone.
+	noop := func(peer *dbgen.Asset, why string) {
 		post.add(func(ctx context.Context, deps *PlanDeps) {
+			which := "their partner's peer"
+			if peer != nil {
+				which += " " + assetMark(peer.Name)
+			}
 			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
-				"%s could not update their partner's meeting peer — it no longer exists.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID)))
+				"%s could not update %s — %s.",
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), which, why))
 		})
 	}
+	const gone = "it no longer exists"
 
 	if choice.TargetAssetID == nil || choice.TargetMarginaliaID == nil || choice.UpdateText == nil {
-		noop()
+		noop(nil, gone)
 		return nil
 	}
 	asset, err := q.GetAssetByID(ctx, *choice.TargetAssetID)
@@ -109,7 +118,7 @@ func applyUpdatePeer(
 		return fmt.Errorf("update_peer: target asset not found: %w", err)
 	}
 	if asset.IsDestroyed {
-		noop()
+		noop(&asset, gone)
 		return nil
 	}
 	m, err := q.GetMarginaliaByID(ctx, *choice.TargetMarginaliaID)
@@ -117,13 +126,13 @@ func applyUpdatePeer(
 		return fmt.Errorf("update_peer: marginalia not found: %w", err)
 	}
 	if m.IsTorn {
-		noop()
+		noop(&asset, "that note was already torn")
 		return nil
 	}
 
 	newText := strings.TrimSpace(*choice.UpdateText)
 	if newText == "" {
-		noop()
+		noop(&asset, gone)
 		return nil
 	}
 	if err := q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
@@ -170,12 +179,12 @@ func applyBreakPeer(
 		return fmt.Errorf("break_peer: target asset not found: %w", err)
 	}
 	if asset.IsDestroyed {
-		// The meeting peer was destroyed before resolution (e.g. broken in
+		// The chosen peer was destroyed before resolution (e.g. broken in
 		// another plan). Nothing left to tear — log a no-op.
 		post.add(func(ctx context.Context, deps *PlanDeps) {
 			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
-				"%s could not break their partner's meeting peer — it was already destroyed.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID)))
+				"%s could not break their partner's peer %s — it was already destroyed.",
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.Name)))
 		})
 		return nil
 	}
