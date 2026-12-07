@@ -255,6 +255,15 @@
 								oninput={(e) => (hsEdit = e.currentTarget.value)}
 								disabled={ctx.copy}></textarea>
 						</label>
+						<!-- Owner ruling, 2026-12-06: the box carries the retinue's who-can-read line, because
+						     splitting the source only works if players know each piece is found by taking or
+						     breaking its asset. A watcher's copy is left out: its "you" is the actor's. -->
+						{#if !ctx.copy}
+							<p class="choices-note muted">
+								{#if standingIn}Only you and <PlayerName {players} id={scene.shelterID} /> can read it{:else}Only you
+									can read it{/if}. Whoever takes or breaks this asset learns it.
+							</p>
+						{/if}
 						<!-- Owner ruling, 2026-12-06, from the book's clarification page (p.69): a player who
 						     hides the source several times may split it between assets. -->
 						{#if hsRemaining >= 2 && !ctx.copy}

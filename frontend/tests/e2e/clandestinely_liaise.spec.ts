@@ -432,7 +432,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 
 	// Alice breaks one of bob's peers (she may choose any, not only the one he brought); its only
 	// marginalia is its last, so she is warned.
-	const aliceShare = await chooseShare(alice, "Break a partner's peer");
+	const aliceShare = await chooseShare(alice, "Break partner's peer");
 	const bobPeers = notePicker(aliceShare, 'break');
 	await expect(bobPeers.locator('.card', { hasText: 'Bob Confidant' })).toBeVisible();
 	await expect(bobPeers.locator('.card', { hasText: 'Alice Confidant' }), "only the partner's peers").toHaveCount(0);
@@ -499,7 +499,7 @@ test("outcomes: a break may aim at the partner's main character, and says so onl
 	const g = await seedLiaise(browser, 'share');
 	track(g.gameID);
 	const { alice } = await openAll(g);
-	const aliceShare = await chooseShare(alice, "Break a partner's peer");
+	const aliceShare = await chooseShare(alice, "Break partner's peer");
 	const peers = notePicker(aliceShare, 'break');
 	// Bob's main character is offered beside the peer he brought, and alice's own peers are not.
 	await expect(peers.locator('.card', { hasText: "bob's main character" })).toBeVisible();
@@ -526,7 +526,7 @@ test('outcomes: update rewrites the chosen peer, and a parting delay schedules t
 	const { alice, carol } = await openAll(g);
 	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/, { timeout: 10_000 });
 
-	const aliceShare = await chooseShare(alice, "Update a partner's peer");
+	const aliceShare = await chooseShare(alice, "Update partner's peer");
 	await pickNote(aliceShare, 'update', 'Bob Confidant');
 	// Submit stays shut until the replacement text is written.
 	await expect(aliceShare.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
