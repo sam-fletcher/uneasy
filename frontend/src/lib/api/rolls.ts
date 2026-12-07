@@ -13,21 +13,6 @@ export function getActiveRollForGame(gameID: string | number): Promise<ActiveRol
 	return apiFetch(`/tables/${gameID}/rolls/active`);
 }
 
-/**
- * Create a new dice roll. The caller specifies the actor explicitly. If a
- * scene_id or plan_id is provided, the server cross-validates the actor
- * against the scene's focus_player_id / plan's preparer_id.
- */
-export function createRoll(
-	gameID: string | number,
-	params: { actor_id: number; difficulty: number; scene_id?: number; plan_id?: number },
-): Promise<{ roll: DiceRoll }> {
-	return apiFetch(`/tables/${gameID}/rolls`, {
-		method: 'POST',
-		body: JSON.stringify(params),
-	});
-}
-
 /** Get full roll state — roll, dice, redacted votes, participants. */
 export function getRoll(rollID: number): Promise<{
 	roll: DiceRoll;

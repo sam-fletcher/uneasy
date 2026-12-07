@@ -696,14 +696,6 @@ export function shareChoice(
 	});
 }
 
-/** Clandestinely Liaise (phase 4) — submit re-delay die face (0 = cancel). */
-export function redelayReveal(planID: number, face: number): Promise<PlanEcho> {
-	return apiFetch(`/plans/${planID}/redelay-reveal`, {
-		method: 'POST',
-		body: JSON.stringify({ face }),
-	});
-}
-
 export interface BankedDie {
 	id: number;
 	game_id: number;

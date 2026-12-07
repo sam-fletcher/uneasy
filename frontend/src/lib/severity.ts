@@ -10,5 +10,3 @@ export const SEVERITY = {
 	IMPORTANT: 75,
 	BOUNDARY: 100,
 } as const;
-
-export type SeverityLevel = (typeof SEVERITY)[keyof typeof SEVERITY];
