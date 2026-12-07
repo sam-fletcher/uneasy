@@ -138,6 +138,36 @@ describe('Spread Rumors hide the source: the split hint', () => {
 	});
 });
 
+// Owner ruling, 2026-12-06: the box carries the retinue's who-can-read line, because splitting
+// the source only works if players know each piece is found by taking or breaking its asset.
+describe('Spread Rumors hide the source: who can read the secret', () => {
+	const PLAIN = 'Only you can read it. Whoever takes or breaks this asset learns it.';
+
+	it('tells the actor on a make that only they can read it', () => {
+		expect(textOf(renderHide({ hides: 2 }))).toContain(PLAIN);
+	});
+
+	it('tells the actor on a mar the same', () => {
+		expect(textOf(renderHide({ hides: 2, mar: true, currentPlayerID: SOL }))).toContain(PLAIN);
+	});
+
+	it('names the preparer for a Make Demands winner standing in for them', () => {
+		expect(textOf(renderHide({ hides: 2, standIn: true, currentPlayerID: SOL }))).toContain(
+			'Only you and ravi can read it. Whoever takes or breaks this asset learns it.',
+		);
+	});
+
+	it('sits under the box and above the split hint', () => {
+		const text = textOf(renderHide({ hides: 2 }));
+		expect(text.indexOf(PLAIN)).toBeGreaterThan(text.indexOf('What the Secret says'));
+		expect(text.indexOf(PLAIN)).toBeLessThan(text.indexOf('You can split the source'));
+	});
+
+	it('is not in a watcher’s copy, where its “you” is the actor’s', () => {
+		expect(textOf(renderHide({ copy: true }))).not.toContain('can read it');
+	});
+});
+
 describe('Spread Rumors hide the source: a watcher’s copy', () => {
 	it('draws the box empty and disabled, with no pre-fill and no hint', () => {
 		const body = renderHide({ copy: true });
