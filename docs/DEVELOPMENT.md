@@ -19,7 +19,7 @@ see [Frontend dependencies and Node](#frontend-dependencies-and-node).
 make lint-install
 
 # Install the pinned workflow, shell and Python linters (actionlint, zizmor,
-# shellcheck, ruff) that `make check-fast` runs. Same reasons, same directory.
+# shellcheck, ruff, squawk) that `make check-fast` runs. Same reasons, same directory.
 make tools-install
 
 # Install Air (Go hot-reload). Only needed to run the server outside
@@ -118,7 +118,8 @@ make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
 make check-frontend     # svelte-check, ESLint and the Prettier check on the frontend
 make check-fast         # vet + unit + frontend + workflow/shell/Python lint (no DB needed)
-make lint-repo          # just the actionlint, zizmor, shellcheck and ruff part of that
+make lint-repo          # just the actionlint, zizmor, shellcheck, ruff and squawk part of that
+make lint-migrations    # squawk on the migrations this change adds or edits (part of lint-repo)
 make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint, prettier); `make vet` fixes Go
 make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
@@ -155,6 +156,26 @@ bugs agents make silently, so the rule set is small on purpose:
 `frontend/go.mod` holds no Go: it makes `frontend/` a separate Go module so the
 Go tools stop at it. ESLint's dependency `flatted` ships a Go package, and
 without the file `golangci-lint` lints it as ours.
+
+### Linting migrations
+
+squawk ([.squawk.toml](../.squawk.toml)) checks the Postgres migrations that a
+change adds or edits: `make lint-migrations`, which `make lint-repo` runs. The
+applied migrations are history and are not linted. Production applies a
+migration when the server starts, with no human step in between, so a lock or a
+breaking change is caught here before it merges. The rules are squawk's
+defaults, less the timeout rules and a few that are noise at this app's size
+(listed in the config). For a deliberate exception, put an inline ignore above
+the statement, with the reason after a second `--`:
+
+```sql
+-- squawk-ignore ban-drop-column -- <why this drop is safe>
+ALTER TABLE ... DROP COLUMN ...;
+```
+
+Locally a migration is compared with `origin/main`, so an uncommitted new file
+is checked too; set `MIGRATIONS_BASE` to compare with another commit. CI
+compares with the pull request's base branch.
 
 ### Formatting the frontend
 
