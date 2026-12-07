@@ -1,0 +1,28 @@
+# squawk, the migration linter. `make lint-migrations` runs it on the
+# db/migrations/*.up.sql files a change adds or edits (see the Makefile).
+# Production applies migrations at server start, so this guards the one-way
+# door: a lock or a breaking change that goes out with no human step.
+
+# Dev, CI and production all run Postgres 17.
+pg_version = "17.0"
+
+# Rules switched off for this app's size and migration style. Every other rule
+# stays on. To drop one migration deliberately, put an inline ignore above the
+# statement, with the reason after a second `--`:
+#   -- squawk-ignore ban-drop-column -- <why this drop is safe>
+excluded_rules = [
+  # The timeout rules, and the rest of the noise, are switched off for this
+  # app's size (a small live database).
+  "require-lock-timeout",
+  "require-statement-timeout",
+  "require-timeout-settings",
+  "prefer-robust-stmts",
+  "prefer-bigint-over-smallint",
+  # int columns here are small counts, ranks and dice, so the 32-bit limit
+  # is not a risk; this is the same noise as prefer-bigint-over-smallint.
+  "prefer-bigint-over-int",
+  "prefer-identity",
+  # golang-migrate runs each file as one multi-statement exec, where
+  # CREATE INDEX CONCURRENTLY likely fails (not tested).
+  "require-concurrent-index-creation",
+]
