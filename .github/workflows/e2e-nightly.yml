@@ -54,7 +54,7 @@ jobs:
       # Same throwaway database as ci.yml's integration job. The server runs
       # its own migrations on startup, so an empty database is all it needs.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: uneasy
           POSTGRES_PASSWORD: uneasy
