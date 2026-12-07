@@ -12,6 +12,10 @@ then come back whenever the next player has made theirs.
 
 **Play it now at [uneasy.up.railway.app](https://uneasy.up.railway.app).**
 
+<p align="center">
+  <img src="frontend/static/share-image.png" width="360" alt="Poster: Adam Bell's Uneasy Lies the Head, royal court intrigue in your pocket. A hand of notecards: Queen Aveline's 'Monarch' margin is being torn away, and the back of her card reads 'I poisoned my sister, the heir.' Below, three rankings (Power, Knowledge, Esteem) and their twelve plans. No book, no GM, no scheduling.">
+</p>
+
 ![Early-on in the Main Event, showing the chat log and a player's retinue](docs/images/screenshot.png)
 
 ## Attribution
