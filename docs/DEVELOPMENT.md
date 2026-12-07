@@ -417,6 +417,42 @@ checkout (against a dedicated `uneasy_test` database). If `make
 test-integration` shows red, treat it as a real failure to investigate —
 there is no longer a list of expected/known-failing tests to discount.
 
+## Dependency updates
+
+[.github/dependabot.yml](../.github/dependabot.yml) makes Dependabot open
+version-update pull requests, so upgrades don't wait for a sweep:
+
+- npm (`frontend/`), Go modules and GitHub Actions: weekly. Minor and patch
+  updates arrive as one grouped pull request per ecosystem; each major is its
+  own pull request.
+- The `Dockerfile`s and `docker-compose.yml`: monthly.
+- Every entry waits seven days after a release before proposing it (`cooldown`),
+  so a compromised release is usually pulled before a pull request asks for it.
+- Commit messages read `deps(<ecosystem>): …`.
+
+Dependabot's pull requests get the same CI as any other, with a read-only token
+and no secrets. `ci.yml` uses no secrets, so nothing is missing for them.
+
+**Stays manual.** Dependabot ignores these on purpose:
+
+- **Node.** `frontend/.nvmrc`, `engines`, `node-version` in the workflows, the
+  `Dockerfile`'s frontend stage, the `frontend` image in `docker-compose.yml`, and
+  `@types/node`. Move them together (see
+  [Frontend dependencies and Node](#frontend-dependencies-and-node)).
+- **Go.** Every Go release, minor as well as major, moves the `go` line in
+  `go.mod`, the `golang` images in `Dockerfile` and `Dockerfile.dev`, and CI's
+  `setup-go` (which reads `go.mod`) together, by hand. Dependabot ignores the
+  `golang` image's minor and major bumps. Go module updates still arrive as usual.
+- **Postgres.** A major needs the dump-and-restore.
+- **The Makefile's tool pins** (actionlint, zizmor, shellcheck, ruff, squawk,
+  govulncheck, golangci-lint, deadcode). Dependabot cannot read a version out of
+  a Makefile. Bump them by hand in the pins at the end of the Makefile.
+
+**A pull request that bumps `@sveltejs/kit`** needs the update-banner check
+that no automated test covers. SvelteKit's version check runs only against a
+production build, so build the app twice (old and new), swap the server under an
+open tab, refocus the tab, and see the banner. This is the deploy check from #325.
+
 ## Generating typed SQL (sqlc)
 
 The `db/queries/*.sql` files define queries that `sqlc` compiles to typed Go.
