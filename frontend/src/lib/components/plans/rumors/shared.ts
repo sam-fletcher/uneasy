@@ -179,6 +179,30 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 
 export type RumorScene = ReturnType<typeof rumorScene>;
 
+/**
+ * The text a hide-the-source box starts from, and what it says if left as it is: "You were
+ * the source of the rumor: “…”", or "<name> was the source of the rumor: “…”" when a Make
+ * Demands winner hides the preparer's source for them. Mirrors the default secret text in
+ * handler/plan_spread_rumors_routes.go (the hide-source route), which writes this sentence
+ * when the request's secret_text is blank. Keep the two in step.
+ */
+export function hideSourcePrefill(rumorText: string, standInName: string | null): string {
+	const quoted = `“${rumorText}”`;
+	return standInName == null
+		? `You were the source of the rumor: ${quoted}`
+		: `${standInName} was the source of the rumor: ${quoted}`;
+}
+
+/**
+ * What the server is sent for a hide-the-source box. An unedited box sends '' so the server
+ * writes its own sentence: the pre-fill can run past the secret cap (1000) when the rumor is
+ * long, and the server's default is never refused. Anything edited is sent trimmed.
+ */
+export function hideSourceSendText(text: string, prefill: string): string {
+	const trimmed = text.trim();
+	return trimmed === prefill ? '' : trimmed;
+}
+
 /** How many of the picked choices are `key`. */
 export function countIn(choices: string[], key: string): number {
 	return choices.filter((c) => c === key).length;

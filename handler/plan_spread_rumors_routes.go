@@ -1138,7 +1138,9 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		// The secret's text: by default it records the rumor it conceals the source
-		// of; secret_text overrides it.
+		// of; secret_text overrides it. The client's hide-source box starts from this
+		// sentence (hideSourcePrefill in frontend/src/lib/components/plans/rumors/shared.ts),
+		// and sends '' while it is unedited; keep the two in step.
 		secretText := strings.TrimSpace(body.SecretText)
 		if secretText == "" {
 			rumor, rErr := deps.Q.GetRumorByID(ctx, *sr.RumorID)
