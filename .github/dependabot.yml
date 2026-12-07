@@ -24,6 +24,10 @@ updates:
       # Tracks the Node major, so it moves with the Node pins.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 waits for svelte-check and typescript-eslint to support it
+      # (docs/work/next/deps-typescript-7.md); that item removes this rule.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps(npm)"
 

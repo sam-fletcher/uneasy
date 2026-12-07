@@ -26,7 +26,7 @@ TypeScript 7 is the compiler ported to Go, with a new programmatic API. On
   the check loop if it proves stable, but don't depend on it.
 
 Done when a released svelte-check declares TS 7 and our type-aware lint has a
-TS 7 path. Then bump, run `npm run check`, and fix the stricter
+TS 7 path. Then remove the `typescript` ignore rule in `.github/dependabot.yml`, bump, run `npm run check`, and fix the stricter
 distributive-conditional-type errors the 7.1 notes describe. TS 7 also
 regenerates its DOM types.
 
