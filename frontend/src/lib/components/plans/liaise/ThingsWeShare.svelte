@@ -93,8 +93,8 @@
 	// The labels say "partner's", never "your partner's": a stand-in reads them for the preparer's seat.
 	const SHARE_OPTIONS: { key: string; label: string; hint: string }[] = [
 		{ key: 'look_at_secret', label: "Look at partner's secrets", hint: 'Pick one of their assets' },
-		{ key: 'update_peer', label: "Update a partner's peer", hint: '' },
-		{ key: 'break_peer', label: "Break a partner's peer", hint: '' },
+		{ key: 'update_peer', label: "Update partner's peer", hint: '' },
+		{ key: 'break_peer', label: "Break partner's peer", hint: '' },
 		{ key: 'take_gift', label: 'Take a gift from partner', hint: 'Pick one of their non-peer assets' },
 		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die", hint: 'Pick one of their assets' },
 	];
