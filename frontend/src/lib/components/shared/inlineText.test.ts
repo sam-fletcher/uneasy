@@ -71,6 +71,9 @@ describe('asset names are written by <AssetName>, never by hand', () => {
 		expect(declaring).toEqual([
 			// the font-face for italic Spectral
 			'app.css',
+			// The "or" between Row 1's two scene ideas: the owner's call (2026-12-07), a joining
+			// word between alternatives rather than a name or a quote.
+			'lib/components/SceneSetupForm.svelte',
 			// The landing page's drawing of the book's paper notecards: italic
 			// there is the handwriting in their margins and on their backs, as on
 			// the share poster. A drawing, not app text: the sentence under it

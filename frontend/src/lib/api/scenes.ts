@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { SceneIdeas } from '../sceneIdeas';
 
 export type TimeElapsed = 'moments' | 'hours' | 'days' | 'weeks' | 'flashback' | 'simultaneous';
 
@@ -20,7 +21,14 @@ export interface Scene {
 	location_custom: string | null;
 	time_elapsed: TimeElapsed | null;
 	time_note: string | null;
+	/** Old scenes only: new ones store "" (scene ideas only inspire, and are never saved). */
 	prompt: string;
+	/**
+	 * What is happening as the scene opens (a new turn-scene always has it). Null on
+	 * every scene that began before it existed, and on plan-scenes: nothing may
+	 * assume it is there.
+	 */
+	situation?: string | null;
 	resolved_plan_id: number | null;
 	started_at: string;
 	ended_at: string | null;
@@ -52,6 +60,16 @@ export interface SceneSetupDraft {
 	time_elapsed: string;
 	time_note: string;
 	present_peer_ids: number[];
+	/** The scene idea the focus player is looking at, one entry per paragraph (Row 1 shows two). [] when none. */
+	idea: string[];
+	/** The asset name inside `idea` that is drawn in italics, or "". */
+	idea_asset: string;
+	/** The player whose name inside `idea` is drawn in their colour, or 0. */
+	idea_player_id: number;
+	/** Whether the focus player has a reroll to press (an open row with more than one idea). */
+	idea_reroll: boolean;
+	/** What the focus player has typed under THE SITUATION so far. Plain public text. */
+	situation: string;
 }
 
 /**
@@ -87,6 +105,8 @@ export function createScene(
 		time_elapsed?: TimeElapsed;
 		time_note?: string;
 		present_peer_ids: number[];
+		/** What is happening as the scene opens. Required: the server refuses a scene without it. */
+		situation: string;
 	},
 ): Promise<SceneResponse> {
 	return apiFetch(`/tables/${gameID}/scenes`, {
@@ -104,4 +124,12 @@ export function claimScenePeer(
 		method: 'POST',
 		body: JSON.stringify({ peer_asset_id: peerAssetID }),
 	});
+}
+
+/**
+ * The ideas the setup form offers under SCENE IDEA, built by the server so the
+ * hidden-information filtering stays there. Focus player only.
+ */
+export function getSceneIdeas(gameID: string | number): Promise<SceneIdeas> {
+	return apiFetch(`/tables/${gameID}/scene-ideas`);
 }

@@ -18,7 +18,12 @@ export async function playTurnScene(request: APIRequestContext, gameID: number) 
 	if (kind === 'post_scene_action') return;
 
 	const scene = await request.post(`/api/tables/${gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.status(), `turn scene: ${await scene.text()}`).toBe(201);
 	const end = await request.post(`/api/tables/${gameID}/end-scene`);

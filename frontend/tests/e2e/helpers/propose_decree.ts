@@ -72,7 +72,12 @@ export async function seedPD(browser: Browser, opts: PDOptions = {}): Promise<PD
 /** Alice prepares Propose Decree (a scene must have run first). Returns the plan id. */
 export async function prepareDecree(g: PDGame, notes: string): Promise<number> {
 	const scene = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
-		data: { location_custom: 'The Council Chamber', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Council Chamber',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.ok(), `scene failed: ${await scene.text()}`).toBeTruthy();
 	const end = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);

@@ -62,6 +62,11 @@ const draft = (over: Partial<SceneSetupDraft> = {}): SceneSetupDraft => ({
 	time_elapsed: '',
 	time_note: '',
 	present_peer_ids: [],
+	idea: [],
+	idea_asset: '',
+	idea_player_id: 0,
+	idea_reroll: false,
+	situation: '',
 	...over,
 });
 
@@ -103,17 +108,23 @@ function form(html: string): { on: string | undefined; markup: string } {
  *  the ids Svelte numbers per render, comments, and the look of a pick (the focus player's own is gold
  *  `selected`, someone else's grey `theirs`; `aria-pressed` and `aria-checked` still say which are picked). */
 function normalise(html: string): string {
-	return html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/ disabled(="[^"]*")?/g, '')
-		.replace(/ aria-disabled="[^"]*"/g, '')
-		.replace(/ tabindex="-?\d+"/g, '')
-		.replace(/ data-copy-inert/g, '')
-		.replace(/\b(id|for|aria-describedby|aria-labelledby)="[^"]*"/g, '$1=""')
-		.replace(/\b(theirs|selected)\b ?/g, '')
-		.replace(/class="([^"]*?) *"/g, 'class="$1"')
-		.replace(/\s+/g, ' ')
-		.trim();
+	return (
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			// The scene idea: the focus player fetches theirs and a copy draws it from the draft, so
+			// a server render (which runs no fetch) shows them differently. SceneSetupForm.test.ts
+			// pins the copy's idea from a draft.
+			.replace(/<div class="group idea-group[\s\S]*?(?=<div class="group )/, '')
+			.replace(/ disabled(="[^"]*")?/g, '')
+			.replace(/ aria-disabled="[^"]*"/g, '')
+			.replace(/ tabindex="-?\d+"/g, '')
+			.replace(/ data-copy-inert/g, '')
+			.replace(/\b(id|for|aria-describedby|aria-labelledby)="[^"]*"/g, '$1=""')
+			.replace(/\b(theirs|selected)\b ?/g, '')
+			.replace(/class="([^"]*?) *"/g, 'class="$1"')
+			.replace(/\s+/g, ' ')
+			.trim()
+	);
 }
 const words = (html: string) =>
 	html
@@ -141,7 +152,15 @@ describe("a watcher's copy of scene setup is the focus player's own screen", () 
 
 	it('draws a real form, so the comparison covers something', () => {
 		const t = words(own.markup);
-		for (const w of ['Prompt', 'Where', 'When', 'Who else is here', 'Alice Hall', 'Always present', 'Begin Scene'])
+		for (const w of [
+			'Where',
+			'When',
+			'Who else is here',
+			'The situation',
+			'Alice Hall',
+			'Always present',
+			'Begin Scene',
+		])
 			expect(t).toContain(w);
 	});
 

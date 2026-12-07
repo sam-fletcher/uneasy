@@ -853,7 +853,12 @@ test('the war band: a war still in its delay vote is only named; the band comes 
 /** A scene and the end of it, as `who`: the table won't offer a plan until the focus player has run one. */
 async function sceneAs(g: WarGame, who: Who) {
 	const scene = await g.ctx[who].request.post(`/api/tables/${g.gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.status(), `scene as ${who}: ${await scene.text()}`).toBe(201);
 	const end = await g.ctx[who].request.post(`/api/tables/${g.gameID}/end-scene`);

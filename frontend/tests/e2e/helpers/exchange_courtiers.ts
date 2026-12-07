@@ -87,7 +87,12 @@ export async function seedECGame(browser: Browser, opts: ECOptions = {}): Promis
 /** Alice opens and ends a scene — the table won't offer a plan until one has run. */
 export async function runScene(g: ECGame) {
 	const sceneRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(sceneRes.ok(), `scene failed: ${await sceneRes.text()}`).toBeTruthy();
 	const endRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);

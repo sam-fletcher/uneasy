@@ -109,20 +109,24 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	await expect(stepHeading(bob.page)).toContainText('Waiting on alice');
 	await expect(stepHeading(bob.page)).toContainText('Set the scene');
 
-	// ── Prompt and groups: small headings and plain text, no box ─────────────
+	// ── Idea and groups: small headings and plain text, no box ───────────────
+	// The seeded table has peers with notes, so an open row offers an idea drawn from them;
+	// a watcher's copy shows the one the focus player is looking at, from their draft.
 	for (const p of [alice.page, bob.page]) {
-		await expect(form(p).getByRole('heading', { level: 3 })).toHaveText([
-			'Prompt',
-			'Where',
-			'When',
-			'Who else is here',
-		]);
-		await expect(form(p).getByText('No plan prompt — set any scene.')).toBeVisible();
-		expect(await boxless(p, '.scene-setup .prompt')).toEqual(NO_BOX);
+		await expect(form(p).getByRole('heading', { level: 3 })).toHaveText(
+			['Scene idea', 'Where', 'When', 'Who else is here', 'The situation'],
+			{ timeout: 10_000 },
+		);
+		await expect(form(p).locator('.idea:not(.ghost)')).toContainText('Set a scene');
+		expect(await boxless(p, '.scene-setup .idea')).toEqual(NO_BOX);
 		expect(await boxless(p, '.scene-setup .group')).toEqual(NO_BOX);
 	}
+	// The watcher reads the same idea as the focus player.
+	await expect(form(bob.page).locator('.idea:not(.ghost)')).toHaveText(
+		(await form(alice.page).locator('.idea:not(.ghost)').innerText()).trim(),
+	);
 
-	// ── The focus player: one main button, grey until a place and a time ─────
+	// ── The focus player: one main button, grey until a place, a time and a situation ─
 	const begin = alice.page.getByRole('button', { name: 'Begin Scene' });
 	await expect(begin).toBeDisabled();
 	await expect(bob.page.getByRole('button', { name: 'Begin Scene' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
@@ -145,15 +149,20 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 
 	const place = alice.page.getByLabel('Another location');
 	await place.fill('The Orangery');
+	await expect(begin).toBeDisabled(); // a place and a time are not yet a scene: the situation is required too
+	const situation = alice.page.getByLabel('The situation');
+	await allAtLeast44(situation);
+	await situation.fill('Rain on the orangery glass.');
 	await expect(begin).toBeEnabled();
 
 	// ── The watcher sees it live, every control greyed and inert ─────────────
 	const daysBob = bob.page.getByRole('button', { name: 'Days later' });
 	await expect(daysBob).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
 	await expect(bob.page.getByLabel('Another location')).toHaveValue('The Orangery');
+	await expect(bob.page.getByLabel('The situation')).toHaveValue('Rain on the orangery glass.');
 	// Round 16: the copy is the focus player's own screen, so no control is natively disabled; copyGuard
 	// marks each one inert (aria-disabled) and makes a text box readonly (scene_setup_copy.spec.ts pokes them).
-	for (const field of ['Another location', 'Another time']) {
+	for (const field of ['Another location', 'Another time', 'The situation']) {
 		await expect(bob.page.getByLabel(field)).toHaveAttribute('aria-disabled', 'true');
 		await expect(bob.page.getByLabel(field)).toHaveAttribute('readonly', '');
 	}
@@ -181,7 +190,7 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	await expect(daysBob).toHaveAttribute('aria-pressed', 'false');
 
 	// ── The help row is the one thing a watcher can still press ──────────────
-	const help = bob.page.getByRole('button', { name: 'How to set a good scene' });
+	const help = bob.page.getByRole('button', { name: 'How scenes work' });
 	await expect(help).toBeEnabled();
 	await help.click();
 	await expect(help).toHaveAttribute('aria-expanded', 'true');
@@ -216,7 +225,46 @@ test('the opening scene asks for a time in words, not chips', async ({ browser }
 	await alice.page.getByLabel('Another location').fill('The throne room');
 	await expect(begin).toBeDisabled();
 	await when.fill('At the coronation');
+	await expect(begin).toBeDisabled(); // and so is the situation
+	await alice.page.getByLabel('The situation').fill('The crown is not yet on the cushion.');
 	await expect(begin).toBeEnabled();
+
+	// Row 1 offers its two fixed ideas, as a plural heading, and no reroll: the record is empty.
+	await expect(form(alice.page).getByRole('heading', { level: 3 }).first()).toHaveText('Scene ideas');
+	// with an "or" between them, since they are alternatives.
+	await expect(form(alice.page).locator('.idea:not(.ghost) p')).toHaveText([
+		"Set a scene that shows what your character wants most, and why it's out of reach.",
+		'or',
+		'Set a scene of your character confronting someone who took something from them.',
+	]);
+	await expect(form(alice.page).getByRole('button', { name: 'Another scene idea' })).toHaveCount(0);
+});
+
+test('an open row rerolls its idea, and a watcher sees each one the focus player lands on', async ({ browser }) => {
+	const t = await setUp(browser);
+	await Promise.all([t.alice, t.bob].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	const shown = (s: Seat) => form(s.page).locator('.idea:not(.ghost)');
+	await expect(shown(t.alice)).toContainText('Set a scene', { timeout: 10_000 });
+	const reroll = form(t.alice.page).getByRole('button', { name: 'Another scene idea' });
+	await expect(reroll).toBeVisible();
+	await allAtLeast44(reroll);
+	// A watcher's copy draws the button too, grey and inert.
+	await expect(form(t.bob.page).getByRole('button', { name: 'Another scene idea' })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+		{ timeout: 10_000 },
+	);
+
+	// The table has two notes (Captain Vell's and Brother Ansel's) and the seed's own peers: reroll
+	// until the idea changes, then check the watcher follows it. Nothing is stored on the scene.
+	const first = (await shown(t.alice).innerText()).trim();
+	let next = first;
+	for (let i = 0; i < 20 && next === first; i++) {
+		await reroll.click();
+		next = (await shown(t.alice).innerText()).trim();
+	}
+	expect(next).not.toBe(first);
+	await expect(shown(t.bob)).toHaveText(next, { timeout: 10_000 });
 });
 
 test('scene details: the focus player ends it; another player takes over a peer nobody holds', async ({ browser }) => {
@@ -229,7 +277,12 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	const vell = assets.find((a) => a.name === 'Captain Vell')!;
 	const ansel = assets.find((a) => a.name === 'Brother Ansel')!;
 	const started = await alice.ctx.request.post(`/api/tables/${t.gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [vell.id, ansel.id] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [vell.id, ansel.id],
+		},
 	});
 	expect(started.status(), `start scene: ${await started.text()}`).toBe(201);
 	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
@@ -286,9 +339,7 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	for (const s of [alice, bob, carol]) await expect(details(s.page)).toHaveCount(0, { timeout: 10_000 });
 });
 
-test("the follow-up scene after a plan carries the plan's prompt, on the form and on the scene", async ({
-	browser,
-}) => {
+test("the follow-up scene after a plan offers the plan's prompt as its idea, and stores none", async ({ browser }) => {
 	// Alice's Seek Answers, played out over the API: ranked first on knowledge, so
 	// the difficulty is low and a make is reachable; the forced roll makes it.
 	const opened2: BrowserContext[] = [];
@@ -316,23 +367,28 @@ test("the follow-up scene after a plan carries the plan's prompt, on the form an
 		await sa.openTables(t);
 		const prompt = 'Set a scene of your character learning something new.';
 
-		// The form, as alice and as a watcher: the plan's prompt, as plain text.
+		// The form, as alice and as a watcher: the plan's follow prompt is the scene idea, as plain
+		// text, with no reroll.
 		for (const s of [t.alice, t.bob]) {
 			await expect(form(s.page)).toBeVisible({ timeout: 10_000 });
-			await expect(form(s.page).locator('.prompt')).toHaveText(prompt);
-			expect(await boxless(s.page, '.scene-setup .prompt')).toEqual(NO_BOX);
+			await expect(form(s.page).locator('.idea:not(.ghost)')).toHaveText(prompt, { timeout: 10_000 });
+			expect(await boxless(s.page, '.scene-setup .idea')).toEqual(NO_BOX);
+			await expect(form(s.page).getByRole('button', { name: 'Another scene idea' })).toHaveCount(0);
 		}
 
-		// The scene, once started: the same prompt, under the same small heading.
+		// The scene, once started, stores no prompt: ideas only inspire.
 		const started = await api.post(`/api/tables/${t.gameID}/scenes`, {
-			data: { location_custom: 'The harbour office at dusk', time_elapsed: 'hours', present_peer_ids: [] },
+			data: {
+				situation: 'Ledgers, and a lamp burning low.',
+				location_custom: 'The harbour office at dusk',
+				time_elapsed: 'hours',
+				present_peer_ids: [],
+			},
 		});
 		expect(started.status(), `start scene: ${await started.text()}`).toBe(201);
 		for (const s of [t.alice, t.bob]) {
 			await expect(details(s.page)).toBeVisible({ timeout: 10_000 });
-			await expect(details(s.page).getByRole('heading', { level: 3 }).first()).toHaveText('Prompt');
-			await expect(details(s.page).locator('.prompt')).toHaveText(prompt);
-			expect(await boxless(s.page, '.scene-details .prompt')).toEqual(NO_BOX);
+			await expect(details(s.page).locator('.prompt')).toHaveCount(0);
 		}
 	} finally {
 		for (const c of opened2) await c.close().catch(() => {});

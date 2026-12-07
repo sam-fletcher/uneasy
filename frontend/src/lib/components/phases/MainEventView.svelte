@@ -61,7 +61,6 @@
 	import CardPicker from '#lib/components/plans/CardPicker.svelte';
 	import MainCharacterChoicePanel from '#lib/components/MainCharacterChoicePanel.svelte';
 	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
-	import { followOnPromptForRow } from '#lib/scenePrompts.js';
 	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { rollCopyOf } from '#lib/rollFooter.js';
 	import { untrack } from 'svelte';
@@ -628,7 +627,6 @@
 						{assets}
 						{players}
 						currentPlayerID={sceneScreenPlayer}
-						prompt={followOnPromptForRow(plans, game.current_row)}
 						onSceneStarted={onSceneRefresh}
 						readOnly={!isFocusPlayer}
 						draft={sceneSetupDraft}

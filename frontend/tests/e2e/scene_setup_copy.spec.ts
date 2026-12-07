@@ -52,8 +52,10 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 	// alice fills in the form; bob sees it, drawn as hers.
 	await alice.page.getByRole('button', { name: 'Days later' }).click();
 	await alice.page.getByLabel('Another location').fill('The Orangery');
+	await alice.page.getByLabel('The situation').fill('Rain on the glass.');
 	const bobPlace = bob.page.getByLabel('Another location');
 	await expect(bobPlace).toHaveValue('The Orangery', { timeout: 10_000 });
+	await expect(bob.page.getByLabel('The situation')).toHaveValue('Rain on the glass.');
 	await expect(bobPlace, "a copy's text box is readonly, so a tap opens no keyboard").toHaveAttribute('readonly', '');
 	await expect(bob.page.getByRole('button', { name: 'Days later' })).toHaveAttribute('aria-pressed', 'true');
 	expect(await drafts(alice.page), 'the focus player does emit (so the count below means something)').toBeGreaterThan(
@@ -67,6 +69,8 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 	await bob.page.keyboard.type('somewhere else', { delay: 5 });
 	await bob.page.getByLabel('Another time').click({ force: true });
 	await bob.page.keyboard.type('later', { delay: 5 });
+	await bob.page.getByLabel('The situation').click({ force: true });
+	await bob.page.keyboard.type('and then', { delay: 5 });
 	const box = bob.page.locator(scene).getByRole('checkbox').nth(1);
 	const before = await box.getAttribute('aria-checked');
 	await box.click({ force: true });
@@ -74,6 +78,7 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 	await bob.page.getByRole('button', { name: 'Begin Scene' }).click({ force: true });
 	await expect(bobPlace).toHaveValue('The Orangery');
 	await expect(bob.page.getByLabel('Another time')).toHaveValue('');
+	await expect(bob.page.getByLabel('The situation')).toHaveValue('Rain on the glass.');
 	await expect(bob.page.getByRole('button', { name: 'Days later' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(bob.page.getByRole('button', { name: 'Hours later' })).toHaveAttribute('aria-pressed', 'false');
 	expect(await drafts(bob.page), 'a watcher emits no draft').toBe(0);
@@ -86,7 +91,7 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 	expect(body?.scene ?? null, 'a watcher begins no scene').toBeNull();
 
 	// The help row only reads, so the copy still opens it.
-	const help = bob.page.getByRole('button', { name: 'How to set a good scene' });
+	const help = bob.page.getByRole('button', { name: 'How scenes work' });
 	await help.click();
 	await expect(help).toHaveAttribute('aria-expanded', 'true');
 });

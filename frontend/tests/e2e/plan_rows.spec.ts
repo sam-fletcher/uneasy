@@ -33,7 +33,12 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 
 	// alice's scene, then one of her assets leveraged so there is something to refresh.
 	const scene = await aliceCtx.request.post(`/api/tables/${gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.ok()).toBeTruthy();
 	expect((await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
@@ -97,7 +102,12 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await ctx.request.post('/api/dev/login?username=alice');
 	await ctx.request.post(`/api/tables/${gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	await ctx.request.post(`/api/tables/${gameID}/end-scene`);
 
@@ -136,7 +146,12 @@ async function seedAtRow(row: number) {
 	track(gameID);
 	expect((await fixture.post('/api/dev/login?username=alice')).ok()).toBeTruthy();
 	const scene = await fixture.post(`/api/tables/${gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.ok(), 'scene').toBeTruthy();
 	expect((await fixture.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
