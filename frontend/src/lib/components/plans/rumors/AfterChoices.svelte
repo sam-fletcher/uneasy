@@ -24,7 +24,14 @@
 	import { parseResolutionData } from '../shared';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
-	import { countIn, LAST_STEP_TEXT as lastText, type RumorScene } from './shared';
+	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import {
+		countIn,
+		hideSourcePrefill,
+		hideSourceSendText,
+		LAST_STEP_TEXT as lastText,
+		type RumorScene,
+	} from './shared';
 
 	let {
 		ctx,
@@ -94,13 +101,27 @@
 	const hsAssetOptions = $derived(
 		scene.mar ? assets.filter((a) => a.owner_id === scene.targetAssetOwnerID && !a.is_destroyed) : preparerAssets,
 	);
+	// The box a hide starts from: the sentence the server writes if it is left alone. The
+	// rumor is the counter-rumor on a mar, the stated rumor on a make (srRumorText on the server).
+	const hsPrefill = $derived(
+		hideSourcePrefill(
+			(scene.mar ? srData.counter_rumor_text : srData.rumor_text) ?? '',
+			standingIn ? (players.find((p) => p.id === scene.shelterID)?.display_name ?? '') : null,
+		),
+	);
+	// Null until the actor types, so the box shows the pre-fill. Local state only: a secret
+	// draft is never sent to the table, the plan snapshot or a live draft.
+	let hsEdit = $state<string | null>(null);
+	const hsText = $derived(hsEdit ?? hsPrefill);
 	async function submitHideSource(p: Plan) {
-		if (hsBusy || hsAssetID == null) return;
+		if (hsBusy || hsAssetID == null || hsText.trim() === '') return;
 		hsBusy = true;
 		error = '';
 		try {
-			await hideSource(p.id, hsAssetID);
+			await hideSource(p.id, hsAssetID, hideSourceSendText(hsText, hsPrefill));
 			hsAssetID = null;
+			// The next hide starts from the full sentence again.
+			hsEdit = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not hide source.';
@@ -222,10 +243,30 @@
 						</button>
 						<EndsNote show={subflowsOwed === hsRemaining} text={lastText} />
 					{:else}
+						<!-- A watcher's copy (ctx.copy) draws this box empty and disabled: the secret's
+						     words are the actor's, and a copy never shows a draft. -->
+						<label class="form-label">
+							What the Secret says
+							<textarea
+								rows={3}
+								class="form-textarea"
+								maxlength={TEXT_LIMITS.NARRATIVE}
+								value={ctx.copy ? '' : hsText}
+								oninput={(e) => (hsEdit = e.currentTarget.value)}
+								disabled={ctx.copy}></textarea>
+						</label>
+						<!-- Owner ruling, 2026-12-06, from the book's clarification page (p.69): a player who
+						     hides the source several times may split it between assets. -->
+						{#if hsRemaining >= 2 && !ctx.copy}
+							<p class="choices-note muted">
+								You can split the source between {#if standingIn}<PlayerName {players} id={scene.shelterID} />'s assets{:else}your
+									assets{/if}, a piece under each.
+							</p>
+						{/if}
 						<button
 							class="action-btn primary"
 							onclick={() => submitHideSource(plan)}
-							disabled={hsBusy || hsAssetID == null}
+							disabled={hsBusy || hsAssetID == null || hsText.trim() === ''}
 						>
 							{hsBusy ? '…' : 'Hide source'}
 						</button>

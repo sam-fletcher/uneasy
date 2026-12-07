@@ -1022,6 +1022,45 @@ func TestSpreadRumors_HideSourceSecretQuotesTheRumorAsTyped(t *testing.T) {
 	}
 }
 
+// A player who hides the source twice may split it between two assets (ruling of
+// 2026-12-06, p.69): each hide stores the text the player typed as its own secret, under
+// the asset it picked. The second hide is the last, so the plan completes on it.
+func TestSpreadRumors_Make_HideSourceSplitsAcrossTwoAssets(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, prepIdx, _, _ := srRumorAbout(t, h, nil)
+	h.jumpToRow(*plan.RowNumber)
+	h.resolve(plan.ID)
+	roll := srCast(t, h, plan.ID, "The Duchess sold the northern pass.")
+	h.forceRoll(roll.ID, makeOutcome, 2)
+	h.makeChoice(plan.ID, makeOutcome, []string{"hide_source", "hide_source"})
+
+	holder := h.mainCharacterID(prepIdx)
+	other := h.seedPeer(prepIdx, "Cassius")
+	const piece1 = "The source is a steward of the household."
+	const piece2 = "The source sleeps under the east stair."
+
+	code, body := h.post(prepIdx, srPath(plan.ID, "hide-source"), map[string]any{
+		"secret_asset_id": holder, "secret_text": piece1,
+	})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	code, body = h.post(prepIdx, srPath(plan.ID, "hide-source"), map[string]any{
+		"secret_asset_id": other, "secret_text": piece2,
+	})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	onHolder, err := h.q.ListSecretsByAsset(ctx, holder)
+	require.NoError(t, err)
+	require.Len(t, onHolder, 1)
+	assert.Equal(t, piece1, onHolder[0].Text)
+
+	onOther, err := h.q.ListSecretsByAsset(ctx, other)
+	require.NoError(t, err)
+	require.Len(t, onOther, 1)
+	assert.Equal(t, piece2, onOther[0].Text)
+}
+
 func mustPlan(t *testing.T, h *planLifecycle, id int64) dbgen.Plan {
 	t.Helper()
 	p, err := h.q.GetPlanByID(context.Background(), id)
