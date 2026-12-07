@@ -41,6 +41,7 @@ func newPingScene(t *testing.T, players int) *pingScene {
 	t.Helper()
 	h := newPostsHarness(t, players)
 	code, out := h.do("POST", 0, h.tablePath("/scenes"), map[string]any{
+		"situation":       "A quiet moment before the storm.",
 		"location_custom": "The Mill", "time_elapsed": "moments",
 	})
 	require.Equal(t, http.StatusCreated, code, "%v", out)

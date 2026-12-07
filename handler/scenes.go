@@ -327,12 +327,47 @@ func validateSceneTiming(
 
 // ── HTTP handlers ────────────────────────────────────────────────────────────
 
+// requireSceneSituation validates a scene's situation: what is happening as the
+// scene opens, the book's step 3, said before play begins (DECISIONS, "Setting a
+// scene"). A tab still on code that predates the field posts none and lands here,
+// so the message is worded for that reader: it shows as-is. Writes the 400 itself.
+func requireSceneSituation(w http.ResponseWriter, raw string) (string, bool) {
+	situation, ok := textField(w, "situation", raw, maxNarrativeLen)
+	if !ok {
+		return "", false
+	}
+	if situation == "" {
+		respondErr(w, http.StatusBadRequest,
+			"Describe the situation to begin. If you can't see that field, reload the page.")
+		return "", false
+	}
+	return situation, true
+}
+
+// respondCreateSceneErr answers a failed scene insert. A double tap (or two tabs)
+// races past the active-scene check; scenes_one_active_per_game (migration 026) is
+// what actually holds, so the loser reads as the same 409 the check gives, never a
+// 500. Before this, it was a 500.
+func respondCreateSceneErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, errSceneAlreadyActive) {
+		respondErr(w, http.StatusConflict, errSceneAlreadyActive.Error())
+		return
+	}
+	respondErr(w, http.StatusInternalServerError, err.Error())
+}
+
+// errSceneAlreadyActive is the 409 for a scene started while one is active, whether
+// the active-scene check or, in a race, scenes_one_active_per_game caught it.
+var errSceneAlreadyActive = errors.New("a scene is already active")
+
 // CreateScene handles POST /api/tables/{id}/scenes.
 //
 // Focus player only; main_event phase only. There must be no active scene
 // in the game and no pending or resolving plans on the current row. The
-// server fills in `prompt` and `resolved_plan_id` based on the most
-// recently resolved plan on this row (if any).
+// server fills in `resolved_plan_id` from the most recently resolved plan on
+// this row (if any). `situation` is required: what is happening as the scene
+// opens. The scene stores no prompt any more (scene ideas only inspire; see
+// GetSceneIdeas), so `scenes.prompt` stays at its default for new scenes.
 //
 //nolint:funlen,gocognit // HTTP handler with extensive validation logic
 func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
@@ -351,6 +386,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			TimeElapsed       model.TimeElapsed `json:"time_elapsed"`
 			TimeNote          string            `json:"time_note"`
 			PresentPeerIDs    []int64           `json:"present_peer_ids"`
+			Situation         string            `json:"situation"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -376,6 +412,11 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+
+		situation, ok := requireSceneSituation(w, body.Situation)
+		if !ok {
+			return
+		}
 
 		// When: one of the six chips XOR a free-text note, mirroring the
 		// location rule above and the scenes_location_by_kind CHECK that now
@@ -404,7 +445,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not check active scene", err)
 			return
 		} else if existing != nil {
-			respondErr(w, http.StatusConflict, "a scene is already active")
+			respondErr(w, http.StatusConflict, errSceneAlreadyActive.Error())
 			return
 		}
 
@@ -427,12 +468,10 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// Carry the follow-on prompt + resolved plan id from the most recent
-		// resolved plan on this row, if any (looked up above as `recent`).
-		prompt := ""
+		// Carry the resolved plan id from the most recent resolved plan on this
+		// row, if any (looked up above as `recent`): it marks the follow-scene.
 		var resolvedPlanID *int64
 		if recent != nil {
-			prompt = game.FollowOnPrompt(recent.PlanType)
 			id := recent.ID
 			resolvedPlanID = &id
 		}
@@ -461,10 +500,13 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				LocationCustom:    customLoc,
 				TimeElapsed:       timeElapsed,
 				TimeNote:          timeNote,
-				Prompt:            prompt,
+				Situation:         &situation,
 				ResolvedPlanID:    resolvedPlanID,
 			})
 			if cErr != nil {
+				if isUniqueViolation(cErr, "scenes_one_active_per_game") {
+					return errSceneAlreadyActive
+				}
 				return errors.New("could not create scene")
 			}
 			scene = sc
@@ -489,7 +531,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return nil
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondCreateSceneErr(w, err)
 			return
 		}
 
@@ -523,7 +565,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				"focus_player_id": scene.FocusPlayerID,
 				"location":        displayLocation,
 				"time_label":      sceneTimeLabel(&scene),
-				"prompt":          scene.Prompt,
+				"situation":       situation,
 				"participants":    participants,
 			})
 		if h, ok := manager.Get(gameRow.ID); ok {

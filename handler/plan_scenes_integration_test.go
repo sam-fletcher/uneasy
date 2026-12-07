@@ -170,6 +170,7 @@ func TestPlanScene_Liaise_ClosesOnResolutionAndAllowsFollowScene(t *testing.T) {
 
 	scenesPath := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/scenes"
 	code, body := h.post(focusIdx, scenesPath, map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holdingAsset.ID,
 		"time_elapsed":        "moments",
 		"present_peer_ids":    []int64{},

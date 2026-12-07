@@ -42,7 +42,7 @@ INSERT INTO scenes (
 ) VALUES (
   $1, $2, $3, 'plan', $4
 )
-RETURNING id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id
+RETURNING id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation
 `
 
 type CreatePlanSceneParams struct {
@@ -78,6 +78,7 @@ func (q *Queries) CreatePlanScene(ctx context.Context, arg CreatePlanSceneParams
 		&i.EndedAt,
 		&i.Kind,
 		&i.PlanID,
+		&i.Situation,
 	)
 	return i, err
 }
@@ -88,14 +89,14 @@ INSERT INTO scenes (
   game_id, row_number, focus_player_id,
   location_holding_id, location_custom,
   time_elapsed, time_note,
-  prompt, resolved_plan_id
+  situation, resolved_plan_id
 ) VALUES (
   $1, $2, $3,
   $4, $5,
   $6, $7,
   $8, $9
 )
-RETURNING id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id
+RETURNING id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation
 `
 
 type CreateSceneParams struct {
@@ -106,12 +107,14 @@ type CreateSceneParams struct {
 	LocationCustom    *string            `db:"location_custom" json:"location_custom"`
 	TimeElapsed       *model.TimeElapsed `db:"time_elapsed" json:"time_elapsed"`
 	TimeNote          *string            `db:"time_note" json:"time_note"`
-	Prompt            string             `db:"prompt" json:"prompt"`
+	Situation         *string            `db:"situation" json:"situation"`
 	ResolvedPlanID    *int64             `db:"resolved_plan_id" json:"resolved_plan_id"`
 }
 
 // sqlc query file for scenes and scene_peers.
 // See SCENES_PLAN.md for the design.
+// `prompt` is no longer written (a new scene stores its column default, ”):
+// scene ideas only inspire. The player's own `situation` is stored instead.
 func (q *Queries) CreateScene(ctx context.Context, arg CreateSceneParams) (Scene, error) {
 	row := q.db.QueryRow(ctx, createScene,
 		arg.GameID,
@@ -121,7 +124,7 @@ func (q *Queries) CreateScene(ctx context.Context, arg CreateSceneParams) (Scene
 		arg.LocationCustom,
 		arg.TimeElapsed,
 		arg.TimeNote,
-		arg.Prompt,
+		arg.Situation,
 		arg.ResolvedPlanID,
 	)
 	var i Scene
@@ -140,6 +143,7 @@ func (q *Queries) CreateScene(ctx context.Context, arg CreateSceneParams) (Scene
 		&i.EndedAt,
 		&i.Kind,
 		&i.PlanID,
+		&i.Situation,
 	)
 	return i, err
 }
@@ -156,7 +160,7 @@ func (q *Queries) EndScene(ctx context.Context, id int64) error {
 }
 
 const getActiveScene = `-- name: GetActiveScene :one
-SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id FROM scenes
+SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes
 WHERE game_id = $1 AND ended_at IS NULL
 LIMIT 1
 `
@@ -180,6 +184,7 @@ func (q *Queries) GetActiveScene(ctx context.Context, gameID int64) (Scene, erro
 		&i.EndedAt,
 		&i.Kind,
 		&i.PlanID,
+		&i.Situation,
 	)
 	return i, err
 }
@@ -227,7 +232,7 @@ func (q *Queries) GetMostRecentResolvedPlanOnRow(ctx context.Context, arg GetMos
 }
 
 const getSceneByID = `-- name: GetSceneByID :one
-SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id FROM scenes WHERE id = $1
+SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes WHERE id = $1
 `
 
 func (q *Queries) GetSceneByID(ctx context.Context, id int64) (Scene, error) {
@@ -248,6 +253,7 @@ func (q *Queries) GetSceneByID(ctx context.Context, id int64) (Scene, error) {
 		&i.EndedAt,
 		&i.Kind,
 		&i.PlanID,
+		&i.Situation,
 	)
 	return i, err
 }
@@ -357,7 +363,7 @@ func (q *Queries) ListScenePeers(ctx context.Context, sceneID int64) ([]ScenePee
 }
 
 const listScenesForRow = `-- name: ListScenesForRow :many
-SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id FROM scenes
+SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes
 WHERE game_id = $1 AND row_number = $2
 ORDER BY started_at
 `
@@ -391,6 +397,7 @@ func (q *Queries) ListScenesForRow(ctx context.Context, arg ListScenesForRowPara
 			&i.EndedAt,
 			&i.Kind,
 			&i.PlanID,
+			&i.Situation,
 		); err != nil {
 			return nil, err
 		}

@@ -2,11 +2,13 @@
 -- See SCENES_PLAN.md for the design.
 
 -- name: CreateScene :one
+-- `prompt` is no longer written (a new scene stores its column default, ''):
+-- scene ideas only inspire. The player's own `situation` is stored instead.
 INSERT INTO scenes (
   game_id, row_number, focus_player_id,
   location_holding_id, location_custom,
   time_elapsed, time_note,
-  prompt, resolved_plan_id
+  situation, resolved_plan_id
 ) VALUES (
   $1, $2, $3,
   $4, $5,

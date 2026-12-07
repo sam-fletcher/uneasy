@@ -506,6 +506,7 @@ func setupRouter(
 			// Scenes (SCENES_PLAN.md)
 			r.Post("/tables/{id}/scenes", handler.CreateScene(store, manager))
 			r.Get("/tables/{id}/scenes/active", handler.GetActiveSceneHandler(store))
+			r.Get("/tables/{id}/scene-ideas", handler.GetSceneIdeas(store))
 			r.Post("/tables/{id}/scenes/{sid}/claim-peer", handler.ClaimScenePeer(store, manager))
 
 			// Turn structure (Phase 2d)

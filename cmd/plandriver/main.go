@@ -289,6 +289,7 @@ func preparePlan(
 // the turn on to the step the driver came for.
 func playTurnScene(focus *client, gameID int64) error {
 	if err := focus.post(fmt.Sprintf("/api/tables/%d/scenes", gameID), map[string]any{
+		"situation":       "A quiet moment before the storm.",
 		"location_custom": "The Orangery", "time_elapsed": "days", "present_peer_ids": []int64{},
 	}, nil); err != nil {
 		return err

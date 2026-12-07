@@ -934,6 +934,21 @@ type SceneSetupDraftPayload struct {
 	TimeElapsed    string  `json:"time_elapsed"`
 	TimeNote       string  `json:"time_note"`
 	PresentPeerIDs []int64 `json:"present_peer_ids"`
+	// Idea is the scene idea the focus player is looking at, one entry per paragraph
+	// (Row 1 shows two; an idea whose own words hold a newline stays one entry).
+	// IdeaAsset is the asset name inside it that is drawn in italics and IdeaPlayerID the
+	// player (0 for none) whose name is drawn in their colour. IdeaReroll is whether the
+	// focus player has a reroll button, so a copy draws it. Situation is what they have
+	// typed so far. A watcher's grey copy draws all of them. All are plain public text:
+	// the idea is built from public table data (handler/scene_ideas.go) and the situation
+	// is said to the whole table the moment the scene begins, so none may ever carry text
+	// that could become a secret. Add a field here AND to the TypeScript SceneSetupDraft,
+	// or watchers silently never see it.
+	Idea         []string `json:"idea"`
+	IdeaAsset    string   `json:"idea_asset"`
+	IdeaPlayerID int64    `json:"idea_player_id"`
+	IdeaReroll   bool     `json:"idea_reroll"`
+	Situation    string   `json:"situation"`
 }
 
 // PreparePlanDraftPayload is for EventPreparePlanDraft (also reused as the

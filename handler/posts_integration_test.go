@@ -302,6 +302,7 @@ func TestGetPostAnchor_BySceneID(t *testing.T) {
 	h := newPostsHarness(t, 2)
 
 	code, sceneOut := h.do("POST", 0, h.tablePath("/scenes"), map[string]any{
+		"situation":       "A quiet moment before the storm.",
 		"location_custom": "The Mill",
 		"time_elapsed":    "moments",
 	})
@@ -325,13 +326,14 @@ func TestGetPostAnchor_BySceneID(t *testing.T) {
 // TestListGamePosts_SystemDataIsJSONObject guards against system_data being
 // serialized as a base64 string. dbgen.ScenePost.SystemData was typed
 // []byte, which encoding/json base64-encodes on marshal; it must stay
-// json.RawMessage so the scene-container header's prompt/participants/
+// json.RawMessage so the scene-container header's situation/participants/
 // focus-player colour survive the wire (chatFeed.ts parseSceneStartedData
 // rejects anything that isn't already a JSON object).
 func TestListGamePosts_SystemDataIsJSONObject(t *testing.T) {
 	h := newPostsHarness(t, 2)
 
 	code, sceneOut := h.do("POST", 0, h.tablePath("/scenes"), map[string]any{
+		"situation":       "A quiet moment before the storm.",
 		"location_custom": "The Mill",
 		"time_elapsed":    "moments",
 	})
@@ -354,7 +356,8 @@ func TestListGamePosts_SystemDataIsJSONObject(t *testing.T) {
 	require.True(t, ok, "system_data must decode as a JSON object, not a base64 string: %#v", started["system_data"])
 	require.Equal(t, float64(sceneID), data["scene_id"])
 	require.Equal(t, "turn", data["kind"])
-	require.Contains(t, data, "prompt")
+	require.Equal(t, "A quiet moment before the storm.", data["situation"])
+	require.NotContains(t, data, "prompt", "a new scene sends no prompt: ideas only inspire")
 	require.Contains(t, data, "participants")
 }
 
@@ -384,6 +387,7 @@ func TestCreatePlayerPost_StampsSceneIDWhileSceneActive(t *testing.T) {
 	require.Nil(t, post["scene_id"])
 
 	_, sceneOut := h.do("POST", 0, h.tablePath("/scenes"), map[string]any{
+		"situation":       "A quiet moment before the storm.",
 		"location_custom": "The Mill",
 		"time_elapsed":    "moments",
 	})
