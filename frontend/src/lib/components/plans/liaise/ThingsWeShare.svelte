@@ -3,27 +3,30 @@
   players have submitted.
 
   Every option targets the PARTNER's assets (the rules are second-person — "your
-  partner's …"). update_peer / break_peer target the partner's MEETING PEER specifically
-  (fixed — the peer they brought to the liaison); take_gift a partner NON-peer; look /
+  partner's …"). update_peer / break_peer target ANY of the partner's live peers, the main
+  character included: one picker lists their notes and the chooser ticks one, which names the peer (owner, 2026-12-06,
+  rulebook p.69; the meeting peer is no longer special). take_gift a partner NON-peer; look /
   leverage any partner asset.
+
+  The chosen peer and note are local state until Submit: the picks are sealed until both players
+  are in, so nothing here is sent anywhere (nor drafted) before then.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { shareChoice, type Asset, type Plan } from '#lib/api/index.js';
-	import { destructionWarning } from '#lib/assetRisk.js';
 	import { hiddenCount } from '#lib/secretCounts.js';
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
+	import BreakPicker from '../BreakPicker.svelte';
 	import { ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
 	import ShareHint from './ShareHint.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
-	import Notice from '#lib/components/shared/Notice.svelte';
+	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { clStateOf, type Seats } from './shared';
 
 	let {
@@ -32,6 +35,8 @@
 		seats,
 		error = $bindable(''),
 		initialChoice = null,
+		initialAssetID = null,
+		initialMargID = null,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
@@ -41,6 +46,9 @@
 		/** The option already picked on first render. Only a test sets it: a pick is a click, which a
 		 *  server render can't make, and the line under it is what the stand-in tests pin. */
 		initialChoice?: string | null;
+		/** The peer / note already picked on first render (a test's, like `initialChoice`). */
+		initialAssetID?: number | null;
+		initialMargID?: number | null;
 	} = $props();
 
 	const assets = $derived(ctx.assets);
@@ -67,45 +75,40 @@
 	// known counts, which would hide assets the actor's list has (round 16, hidden information).
 	const hasUnknownSecret = (a: Asset): boolean =>
 		ctx.copy ? a.secret_count > 0 : hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
-	// update_peer / break_peer target the partner's MEETING PEER specifically —
-	// the peer they brought to this liaison. From the preparer's seat that's
-	// partnerPeerID; from the partner's seat it's preparerPeerID.
-	const partnerMeetingPeerID = $derived(
-		activeShareSeat === plan.preparer_id ? clState.partnerPeerID : clState.preparerPeerID,
-	);
-	const partnerMeetingPeer = $derived(assets.find((a) => a.id === partnerMeetingPeerID) ?? null);
-	// The meeting peer is targetable only if it still exists and isn't destroyed.
-	const meetingPeerLive = $derived(partnerMeetingPeer != null && !partnerMeetingPeer.is_destroyed);
-	// Marginalia on the meeting peer that can still be torn (for break_peer).
-	const meetingPeerBreakableMarginalia = $derived((partnerMeetingPeer?.marginalia ?? []).filter((m) => !m.is_torn));
-
-	// Destruction warning: tearing a peer's last intact marginalia destroys it.
-	const shareBreakWarn = $derived(destructionWarning(partnerMeetingPeer));
+	// update_peer / break_peer take any of the partner's live peers that still has an untorn note:
+	// both options act on one note (break tears it, update rewrites it), so a peer with every note
+	// torn, or no note at all, can't be chosen. A blank peer is left out here as it always was in
+	// Liaise, though elsewhere a blank asset can be broken outright.
+	const partnerPeers = $derived(otherParticipantAssets.filter((a) => a.asset_type === 'peer'));
+	const untornNotes = (a: Asset) => (a.marginalia ?? []).filter((m) => !m.is_torn);
+	const pickablePeers = $derived(partnerPeers.filter((a) => untornNotes(a).length > 0));
+	/** Some of the partner's peers are left out, and why is worth one line. */
+	const someLeftOut = $derived(pickablePeers.length > 0 && pickablePeers.length < partnerPeers.length);
 
 	// Three hints name who gets the pick's benefit, so the template finishes them: the one who
 	// learns a secret, banks the die or receives the gift. The server keys all three on the SEAT the
 	// pick is made for (`choice.PlayerID`), not on who is typing, so a stand-in filling the
 	// preparer's seat gets none of them: the preparer learns and banks, and a keep_assets winner
 	// receives the gift (`seats.giftRecipientID`).
+	// The labels say "partner's", never "your partner's": a stand-in reads them for the preparer's seat.
 	const SHARE_OPTIONS: { key: string; label: string; hint: string }[] = [
 		{ key: 'look_at_secret', label: "Look at partner's secrets", hint: 'Pick one of their assets' },
-		{ key: 'update_peer', label: "Update partner's meeting peer", hint: '' },
-		{ key: 'break_peer', label: "Break partner's meeting peer", hint: '' },
+		{ key: 'update_peer', label: "Update a partner's peer", hint: '' },
+		{ key: 'break_peer', label: "Break a partner's peer", hint: '' },
 		{ key: 'take_gift', label: 'Take a gift from partner', hint: 'Pick one of their non-peer assets' },
 		{ key: 'leverage_partner', label: "Leverage partner's asset, bank a die", hint: 'Pick one of their assets' },
 	];
-	// look / take_gift / leverage pick a partner asset from a list; update_peer /
-	// break_peer have a FIXED target (the meeting peer) so they show no asset
-	// picker — both need a marginalia chosen on that fixed peer (break_peer
-	// tears it; update_peer additionally needs the rewritten text).
+	// Every option but update / break picks its asset from one list; update / break pick a peer from
+	// the live-peer list, then a note on it (break_peer tears it; update_peer additionally needs the
+	// rewritten text).
 	const SHARE_NEEDS_PICKER = new Set(['look_at_secret', 'take_gift', 'leverage_partner']);
-	const SHARE_TARGETS_MEETING_PEER = new Set(['update_peer', 'break_peer']);
+	const SHARE_TARGETS_PEER = new Set(['update_peer', 'break_peer']);
 	const SHARE_NEEDS_MARG = new Set(['update_peer', 'break_peer']);
 	const SHARE_NEEDS_TEXT = new Set(['update_peer']);
 
 	let shareChoiceKey = $state<string | null>(untrack(() => initialChoice));
-	let shareAssetID = $state<number | null>(null);
-	let shareMargID = $state<number | null>(null);
+	let shareAssetID = $state<number | null>(untrack(() => initialAssetID));
+	let shareMargID = $state<number | null>(untrack(() => initialMargID));
 	let shareUpdateText = $state('');
 	let shareBusy = $state(false);
 
@@ -130,16 +133,34 @@
 		shareUpdateText = '';
 	});
 
-	// The asset this choice actually targets: a fixed meeting peer for
-	// update/break, otherwise the player's picked partner asset.
-	const shareEffectiveAssetID = $derived(
-		shareChoiceKey != null && SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey) ? partnerMeetingPeerID : shareAssetID,
+	// The peer picked for update / break: a live peer of the partner with an untorn note. Read from the
+	// pickable list, so a peer that was broken or torn since it was picked stops counting.
+	const chosenPeer = $derived(
+		shareChoiceKey != null && SHARE_TARGETS_PEER.has(shareChoiceKey)
+			? (pickablePeers.find((a) => a.id === shareAssetID) ?? null)
+			: null,
+	);
+	// One picker lists every eligible peer and a note is ticked on any card, as everywhere a note is
+	// picked for a tear; the note's parent is the target peer, so the two are set together.
+	function pickNote(mID: number | null, parent: Asset | null) {
+		shareMargID = mID;
+		shareAssetID = mID == null ? null : (parent?.id ?? null);
+		shareUpdateText = '';
+	}
+	// A break of a main character's last note destroys it, and its owner then names a new one. Said
+	// only then: for an update, or a break that leaves the peer alive, no main character is lost.
+	const breakLosesMainCharacter = $derived(
+		shareChoiceKey === 'break_peer' &&
+			chosenPeer != null &&
+			shareMargID != null &&
+			untornNotes(chosenPeer).length === 1 &&
+			untornNotes(chosenPeer)[0].id === shareMargID,
 	);
 
 	const shareSubmittable = $derived.by(() => {
 		if (shareChoiceKey == null) return false;
 		if (SHARE_NEEDS_PICKER.has(shareChoiceKey) && shareAssetID == null) return false;
-		if (SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey) && !meetingPeerLive) return false;
+		if (SHARE_TARGETS_PEER.has(shareChoiceKey) && chosenPeer == null) return false;
 		if (SHARE_NEEDS_MARG.has(shareChoiceKey) && shareMargID == null) return false;
 		if (SHARE_NEEDS_TEXT.has(shareChoiceKey) && !shareUpdateText.trim()) return false;
 		return true;
@@ -147,13 +168,13 @@
 
 	async function onShare(p: Plan) {
 		if (!shareSubmittable || shareBusy || shareChoiceKey == null) return;
-		const needsAsset = SHARE_NEEDS_PICKER.has(shareChoiceKey) || SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey);
+		const needsAsset = SHARE_NEEDS_PICKER.has(shareChoiceKey) || SHARE_TARGETS_PEER.has(shareChoiceKey);
 		shareBusy = true;
 		error = '';
 		try {
 			await shareChoice(p.id, {
 				choice: shareChoiceKey,
-				target_asset_id: needsAsset ? shareEffectiveAssetID : null,
+				target_asset_id: needsAsset ? shareAssetID : null,
 				target_marginalia_id: SHARE_NEEDS_MARG.has(shareChoiceKey) ? shareMargID : null,
 				update_text: SHARE_NEEDS_TEXT.has(shareChoiceKey) ? shareUpdateText.trim() : undefined,
 			});
@@ -209,44 +230,47 @@
 			{/if}
 		</FormField>
 
-		{#if shareChoiceKey && SHARE_TARGETS_MEETING_PEER.has(shareChoiceKey)}
-			<!-- Target is fixed: the partner's MEETING PEER. No picker. -->
+		{#if shareChoiceKey && SHARE_TARGETS_PEER.has(shareChoiceKey)}
+			<!-- The chooser picks which of the partner's peers by ticking a note on it (owner, 2026-12-06, p.69). -->
 			{@const isUpdate = shareChoiceKey === 'update_peer'}
-			{#if !meetingPeerLive}
+			{#if pickablePeers.length === 0}
 				<p class="choices-note muted">
-					{isUpdate ? 'Update' : 'Break'} is unavailable — your partner's meeting peer no longer exists. Pick another option.
+					{isUpdate ? 'Update' : 'Break'} is unavailable — none of the partner's peers has a note left to {isUpdate
+						? 'rewrite'
+						: 'tear'}. Pick another option.
 				</p>
 			{:else}
-				<p class="ft-prompt">
-					{isUpdate ? 'Update' : 'Break'}
-					<AssetName name={partnerMeetingPeer?.name} /> — choose which marginalia to {isUpdate ? 'rewrite' : 'tear'}:
-				</p>
-				{#if meetingPeerBreakableMarginalia.length === 0}
-					<p class="choices-note muted">
-						This peer has no intact marginalia to {isUpdate ? 'rewrite' : 'tear'}.
-					</p>
-				{:else}
+				{#if isUpdate}
 					<CardPicker
-						label={isUpdate ? 'Marginalia to rewrite' : 'Marginalia to tear'}
-						items={partnerMeetingPeer ? [partnerMeetingPeer] : []}
+						label="Marginalia to rewrite"
+						items={pickablePeers}
 						{players}
-						emptyMessage={isUpdate ? 'No intact marginalia to rewrite.' : 'No intact marginalia to tear.'}
 						marginaliaMode
 						selectedMarginaliaID={shareMargID}
-						onSelectMarginalia={(mID) => {
-							shareMargID = mID;
-						}}
+						onSelectMarginalia={pickNote}
 					/>
-					{#if isUpdate && shareMargID != null}
-						<textarea
-							rows={2}
-							class="form-textarea"
-							bind:value={shareUpdateText}
-							placeholder="The rewritten marginalia…"
-							maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-					{/if}
+				{:else}
+					<BreakPicker
+						label="Marginalia to tear"
+						items={pickablePeers}
+						{players}
+						emptyMessage="No intact marginalia to tear."
+						selectedMarginaliaID={shareMargID}
+						onSelect={(mID) =>
+							pickNote(mID, pickablePeers.find((a) => (a.marginalia ?? []).some((m) => m.id === mID)) ?? null)}
+					/>
 				{/if}
-				{#if !isUpdate && shareBreakWarn}<Notice tone="warning">{shareBreakWarn}</Notice>{/if}
+				{#if someLeftOut}
+					<p class="choices-note muted">Peers with no untorn note can't be updated or broken.</p>
+				{/if}
+				{#if isUpdate && shareMargID != null}
+					<textarea
+						rows={2}
+						class="form-textarea"
+						bind:value={shareUpdateText}
+						placeholder="The rewritten marginalia…"
+						maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+				{/if}
 			{/if}
 		{:else if shareChoiceKey && SHARE_NEEDS_PICKER.has(shareChoiceKey)}
 			{@const candidates = otherParticipantAssets.filter((a) => {
@@ -270,6 +294,11 @@
 		<button class="action-btn primary" onclick={() => onShare(plan)} disabled={shareBusy || !shareSubmittable}>
 			{shareBusy ? '…' : 'Submit share choice'}
 		</button>
+		<!-- Only when this break destroys the main character: its owner then names a new one (owner,
+		     2026-12-02; the coordinator's call that it shows only for this case). -->
+		{#if breakLosesMainCharacter}
+			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
+		{/if}
 		<EndsNote text="When you have both chosen, When Will I See You Again? begins. It is the last step." />
 	{/if}
 </div>

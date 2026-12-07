@@ -766,6 +766,140 @@ describe('Liaise, Things We Share as a whole, from each seat', () => {
 	});
 });
 
+describe("Liaise, Things We Share: update and break take any of the partner's peers", () => {
+	// Owner, 2026-12-06 (p.69): whoever updates or breaks the partner's peer chooses which, the main
+	// character included. The partner here is kit (SEAT.other); sol (SEAT.standIn) fills ravi's seat.
+	const note = (id: number, asset_id: number, is_torn = false) => ({
+		id,
+		asset_id,
+		position: id,
+		text: `note ${id}`,
+		is_torn,
+	});
+	const withNotes = (a: ReturnType<typeof peer>, notes: ReturnType<typeof note>[], main = false) => ({
+		...a,
+		is_main_character: main,
+		marginalia: notes,
+	});
+	const KIT = SEAT.other;
+	const assets = [
+		withNotes(peer(5, 'Lord Vane', KIT), [note(1, 5), note(2, 5)]),
+		withNotes(peer(7, 'Lady Orr', KIT), [note(3, 7)], true), // the main character, one note left
+		withNotes(peer(8, 'Old Wreck', KIT), [note(4, 8, true)]), // every note torn
+		peer(9, 'Blank Page', KIT), // no notes at all
+		withNotes(peer(6, 'Dame Orr', SEAT.preparer), [note(5, 6)]), // the preparer's own
+	];
+	const lp = {
+		id: PLAN_ID,
+		plan_type: 'clandestinely_liaise',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		preparation_notes: 'x',
+		// The meeting peers are not what limits the pick, so name one that is not in the list.
+		resolution_data: JSON.stringify({
+			liaise: { partner_id: KIT, phase: 'things_we_share', preparer_peer_id: 6, partner_peer_id: 5 },
+		}),
+	};
+	const draw = (
+		seat: Seat,
+		key: string,
+		picked: { asset?: number; marg?: number } = {},
+		extra: Record<string, unknown> = {},
+		submitted: number[] = [],
+	) => {
+		const plan = {
+			...lp,
+			resolution_data: JSON.stringify({
+				liaise: { ...JSON.parse(lp.resolution_data).liaise, share_submitter_ids: submitted },
+			}),
+		};
+		const ctx = ctxFor(plan, seat, { assets, ...extra });
+		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+		return textOf(
+			render(ThingsWeShare, {
+				props: {
+					ctx,
+					plan: plan as never,
+					seats,
+					initialChoice: key,
+					initialAssetID: picked.asset ?? null,
+					initialMargID: picked.marg ?? null,
+				},
+			}).body,
+		);
+	};
+
+	it("lists the partner's live peers that have an untorn note, for the stand-in as for the partner's other side", () => {
+		for (const key of ['update_peer', 'break_peer']) {
+			// With no demand the preparer fills their own seat; with one, the stand-in does.
+			for (const [seat, demand] of [
+				[SEAT.standIn, true],
+				[SEAT.preparer, false],
+			] as const) {
+				const t = draw(seat, key, {}, { demand });
+				expect(t).toContain('Lord Vane');
+				expect(t).toContain('Lady Orr');
+				expect(t, 'every note torn').not.toContain('Old Wreck');
+				expect(t, 'no notes at all').not.toContain('Blank Page');
+				expect(t, "the chooser's own peer is not the partner's").not.toContain('Dame Orr');
+			}
+		}
+	});
+
+	it('says why peers are missing, in one line, and only when some are', () => {
+		expect(draw(SEAT.standIn, 'break_peer')).toContain("Peers with no untorn note can't be updated or broken.");
+		const allGood = assets.filter((a) => a.id !== 8 && a.id !== 9);
+		expect(draw(SEAT.standIn, 'break_peer', {}, { assets: allGood })).not.toContain('no untorn note');
+	});
+
+	it('says "unavailable" only when no peer is left to choose', () => {
+		const none = [withNotes(peer(8, 'Old Wreck', KIT), [note(4, 8, true)])];
+		expect(draw(SEAT.standIn, 'break_peer', {}, { assets: none })).toContain('Break is unavailable');
+		expect(draw(SEAT.standIn, 'update_peer', {}, { assets: none })).toContain('Update is unavailable');
+		expect(draw(SEAT.standIn, 'break_peer')).not.toContain('unavailable');
+	});
+
+	it('names no "meeting peer" and no "your partner", whoever reads it', () => {
+		for (const seat of SEATS) {
+			for (const key of ['update_peer', 'break_peer']) {
+				const t = draw(seat, key, { asset: 5 }, { demand: seat === SEAT.preparer ? false : true });
+				expect(t).not.toMatch(/meeting peer|your partner/i);
+			}
+		}
+	});
+
+	it("is one picker of notes over the partner's peers: no separate peer picker, and the label says what it takes", () => {
+		const t = draw(SEAT.standIn, 'break_peer');
+		expect(t).toContain('Marginalia to tear');
+		expect(t).not.toContain('Peer to break');
+		expect(draw(SEAT.standIn, 'update_peer')).toContain('Marginalia to rewrite');
+		expect(t, 'each peer is drawn once').toMatch(/Lord Vane/);
+		expect(t.match(/Lord Vane/g)).toHaveLength(1);
+	});
+
+	it('says the main character goes, only when the break destroys it: its last note, a break, not an update', () => {
+		const mcNote = /main character/;
+		expect(draw(SEAT.standIn, 'break_peer', { asset: 7, marg: 3 })).toMatch(mcNote);
+		expect(draw(SEAT.standIn, 'break_peer', { asset: 7 }), 'no note chosen yet').not.toMatch(mcNote);
+		expect(draw(SEAT.standIn, 'update_peer', { asset: 7, marg: 3 }), 'an update destroys nothing').not.toMatch(mcNote);
+		const twoNotes = assets.map((a) =>
+			a.id === 7 ? withNotes(peer(7, 'Lady Orr', KIT), [note(3, 7), note(6, 7)], true) : a,
+		);
+		expect(draw(SEAT.standIn, 'break_peer', { asset: 7, marg: 3 }, { assets: twoNotes }), 'it survives').not.toMatch(
+			mcNote,
+		);
+		expect(draw(SEAT.standIn, 'break_peer', { asset: 5, marg: 1 }), 'an ordinary peer').not.toMatch(mcNote);
+	});
+
+	it("names the main character's owner to the stand-in and 'your' to the owner who holds both seats", () => {
+		expect(draw(SEAT.standIn, 'break_peer', { asset: 7, marg: 3 })).toContain("kit's main character");
+		// The partner as demander holds both seats. Their own seat (aimed at the preparer's peers) is
+		// done, so the form is the preparer's seat, aimed at their own peers: the main character is "your".
+		const asKit = draw(KIT, 'break_peer', { asset: 7, marg: 3 }, { demand: { performSteps: KIT } }, [KIT]);
+		expect(asKit).toContain('is your main character');
+	});
+});
+
 describe('Propose Duel, the take after the final roll', () => {
 	// The target (kit) staked three assets; the preparer's side made 2 of them. The stand-in (sol)
 	// picks which two, and the keeper (mel) is who receives them.

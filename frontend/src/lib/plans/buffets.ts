@@ -118,8 +118,12 @@ export const LIAISE_BUFFET: BuffetTab[] = [
 				label: 'Look at secrets',
 				desc: '— at one of the partner’s assets, for the secrets it keeps.',
 			},
-			{ key: 'update_peer', label: 'Update a peer', desc: '— rewrite one marginalia on the partner’s meeting peer.' },
-			{ key: 'break_peer', label: 'Break a peer', desc: '— tear one marginalia on the partner’s meeting peer.' },
+			{
+				key: 'update_peer',
+				label: 'Update a peer',
+				desc: '— rewrite one marginalia on any one of the partner’s peers.',
+			},
+			{ key: 'break_peer', label: 'Break a peer', desc: '— tear one marginalia on any one of the partner’s peers.' },
 			{ key: 'take_gift', label: 'Take a gift', desc: '— take one of the partner’s non-peer assets.' },
 			{
 				key: 'leverage_partner',

@@ -271,6 +271,17 @@ async function chooseShare(page: Page, option: string) {
 	return sec;
 }
 
+/**
+ * Update / break take any of the partner's peers: one picker ("Marginalia to tear" / "Marginalia to
+ * rewrite") lists each eligible peer as a card, and ticking a note on one names the peer too.
+ */
+function notePicker(sec: Locator, verb: 'break' | 'update') {
+	return sec.locator('.form-label', { hasText: verb === 'break' ? 'Marginalia to tear' : 'Marginalia to rewrite' });
+}
+async function pickNote(sec: Locator, verb: 'break' | 'update', peerName: string) {
+	await notePicker(sec, verb).locator('.card', { hasText: peerName }).getByRole('checkbox').first().click();
+}
+
 const submitShare = (sec: Locator) => sec.getByRole('button', { name: 'Submit share choice' }).click();
 
 /** Everything in the action log, joined, as `who` reads it. */
@@ -419,10 +430,13 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	await expect(carol.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
 	await expect(section(alice, 'Things we share')).toBeVisible();
 
-	// Alice breaks bob's meeting peer; her only marginalia there is its last, so she is warned.
-	const aliceShare = await chooseShare(alice, "Break partner's meeting peer");
-	await expect(aliceShare.getByText('Break Bob Confidant')).toBeVisible();
-	await pickCard(aliceShare, 'Bob Confidant');
+	// Alice breaks one of bob's peers (she may choose any, not only the one he brought); its only
+	// marginalia is its last, so she is warned.
+	const aliceShare = await chooseShare(alice, "Break a partner's peer");
+	const bobPeers = notePicker(aliceShare, 'break');
+	await expect(bobPeers.locator('.card', { hasText: 'Bob Confidant' })).toBeVisible();
+	await expect(bobPeers.locator('.card', { hasText: 'Alice Confidant' }), "only the partner's peers").toHaveCount(0);
+	await pickNote(aliceShare, 'break', 'Bob Confidant');
 	await expect(aliceShare.locator('.notice')).toBeVisible();
 	await submitShare(aliceShare);
 	await expect(stepHeading(alice)).toHaveText(/^Waiting on /); // done: she watches the next player's screen
@@ -479,7 +493,32 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	await expect(stepHeading(alice)).not.toContainText('The parting');
 });
 
-test('outcomes: update rewrites the meeting peer, and a parting delay schedules the next meeting', async ({
+test("outcomes: a break may aim at the partner's main character, and says so only when it would be lost", async ({
+	browser,
+}) => {
+	const g = await seedLiaise(browser, 'share');
+	track(g.gameID);
+	const { alice } = await openAll(g);
+	const aliceShare = await chooseShare(alice, "Break a partner's peer");
+	const peers = notePicker(aliceShare, 'break');
+	// Bob's main character is offered beside the peer he brought, and alice's own peers are not.
+	await expect(peers.locator('.card', { hasText: "bob's main character" })).toBeVisible();
+	await expect(peers.locator('.card', { hasText: 'Alice Confidant' })).toHaveCount(0);
+
+	const note = aliceShare.locator('.main-character-note');
+	await expect(note, 'no peer chosen yet').toHaveCount(0);
+	await pickNote(aliceShare, 'break', 'Bob Confidant');
+	await expect(note, 'an ordinary peer').toHaveCount(0);
+
+	// Ticking a note on another peer moves the pick: one tick holds across the cards.
+	await pickNote(aliceShare, 'break', "bob's main character");
+	await expect(note).toContainText(
+		"bob's main character is bob's main character: they'll choose a new one once this plan ends.",
+	);
+	await expect(aliceShare.getByRole('button', { name: 'Submit share choice' })).toBeEnabled();
+});
+
+test('outcomes: update rewrites the chosen peer, and a parting delay schedules the next meeting', async ({
 	browser,
 }) => {
 	const g = await seedLiaise(browser, 'share');
@@ -487,8 +526,8 @@ test('outcomes: update rewrites the meeting peer, and a parting delay schedules 
 	const { alice, carol } = await openAll(g);
 	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/, { timeout: 10_000 });
 
-	const aliceShare = await chooseShare(alice, "Update partner's meeting peer");
-	await pickCard(aliceShare, 'Bob Confidant');
+	const aliceShare = await chooseShare(alice, "Update a partner's peer");
+	await pickNote(aliceShare, 'update', 'Bob Confidant');
 	// Submit stays shut until the replacement text is written.
 	await expect(aliceShare.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
 	await aliceShare.getByPlaceholder('The rewritten marginalia…').fill('owes the crown a favour');
@@ -565,13 +604,14 @@ test('guards: only the pair act, in order, once, and only on each other', async 
 	await share('alice', { choice: 'leverage_partner', target_asset_id: idOf("carol's artifact") }, 403);
 	await share('alice', { choice: 'take_gift', target_asset_id: g.peers.bob }, 400); // a gift is not a peer
 	await share('alice', { choice: 'break_peer', target_asset_id: idOf("bob's artifact") }, 400); // not a peer
+	const bobConfidantMarg = (await asset(g, g.peers.bob)).marginalia[0].id;
+	// Any of the partner's peers is a target, the main character too, but the note must be on that peer.
 	await share(
 		'alice',
-		{ choice: 'break_peer', target_asset_id: idOf("bob's main character"), target_marginalia_id: 1 },
+		{ choice: 'break_peer', target_asset_id: idOf("bob's main character"), target_marginalia_id: bobConfidantMarg },
 		400,
-	); // not the meeting peer
+	); // a note of another peer
 	await share('alice', { choice: 'break_peer', target_asset_id: g.peers.bob }, 400); // needs a marginalia
-	const bobConfidantMarg = (await asset(g, g.peers.bob)).marginalia[0].id;
 	await share(
 		'alice',
 		{ choice: 'update_peer', target_asset_id: g.peers.bob, target_marginalia_id: bobConfidantMarg },
