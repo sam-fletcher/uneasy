@@ -149,7 +149,10 @@ describe('the console.error allow-list', () => {
 	});
 
 	it('names, for every entry, a spec that exists (and always a spec: with none, a line is allowed in every spec)', () => {
-		const bad = ALLOWED_CONSOLE_ERRORS.filter((a) => !a.spec || !existsSync(join(E2E, a.spec)));
+		const specs = (a: { spec: string | readonly string[] }) => [a.spec].flat();
+		const bad = ALLOWED_CONSOLE_ERRORS.filter(
+			(a) => specs(a).length === 0 || specs(a).some((s) => !s || !existsSync(join(E2E, s))),
+		);
 		expect(
 			bad.map((a) => `${a.spec}: ${a.match}`),
 			'a renamed or deleted spec leaves its entry allowing nothing',
@@ -158,7 +161,9 @@ describe('the console.error allow-list', () => {
 
 	it('names, where an entry is scoped to one test, a test the spec still has', () => {
 		const gone = ALLOWED_CONSOLE_ERRORS.filter(
-			(a) => a.test !== undefined && [a.test].flat().some((t) => !readFileSync(join(E2E, a.spec), 'utf8').includes(t)),
+			(a) =>
+				a.test !== undefined &&
+				[a.spec].flat().some((s) => [a.test].flat().some((t) => !readFileSync(join(E2E, s), 'utf8').includes(t!))),
 		);
 		expect(
 			gone.map((a) => `${a.spec}: "${a.test}"`),

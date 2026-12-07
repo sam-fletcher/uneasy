@@ -23,8 +23,9 @@
 export interface AllowedConsoleError {
 	/** Matched against the line Chrome logged, with ` @ <url>` appended when it names one. */
 	match: RegExp;
-	/** The spec file that makes the line (`chat.spec.ts`). Required: an entry with no spec would allow its line everywhere. */
-	spec: string;
+	/** The spec file that makes the line (`chat.spec.ts`), or the few that make the same line for the same reason.
+	 *  Required: an entry with no spec would allow its line everywhere. */
+	spec: string | readonly string[];
 	/** Part of the title of the one test that makes the line (or of each of the few tests that do), when it is not the whole spec. */
 	test?: string | readonly string[];
 	/** Why the app is meant to log this, or what the bug is. One sentence. */
@@ -74,23 +75,15 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		reason: 'The spec aborts the first /state fetch after a reconnect to check that the notice stays up.',
 	},
 	{
-		spec: 'styleguide.spec.ts',
+		spec: ['styleguide.spec.ts', 'passkeys.spec.ts', 'join_link.spec.ts', 'home_pitch.spec.ts'],
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
 		reason:
-			'The style guide is opened logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
+			'Each opens a page logged out (the style guide, the entry screen, an invite link), and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
 	},
 	{
-		spec: 'passkeys.spec.ts',
-		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
-		reason:
-			'Each test opens the entry screen logged out, and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
-	},
-	{
-		// One entry for the spec's two expected lines, so the list stays within its cap.
 		spec: 'join_link.spec.ts',
-		match: /status of 401 .* @ \S+\/api\/accounts\/me$|status of (409|404) .* @ \S+\/api\/tables\/join$/,
-		reason:
-			'A friend opens the invite link logged out (the 401 is how /accounts/me says so), and links to a started table (409) and to no table (404) check the page says why.',
+		match: /status of (409|404) .* @ \S+\/api\/tables\/join$/,
+		reason: 'Links to a started table (409) and to no table (404) check the page says why.',
 	},
 	{
 		// The guard's own canary (tests/e2e/fixtures.spec.ts): an allow-listed line must not fail a test.
@@ -118,7 +111,7 @@ export function isAllowedConsoleError(
 ): boolean {
 	return allowed.some(
 		(a) =>
-			a.spec === from.spec &&
+			[a.spec].flat().includes(from.spec) &&
 			(a.test === undefined || [a.test].flat().some((t) => from.title.includes(t))) &&
 			a.match.test(text),
 	);
