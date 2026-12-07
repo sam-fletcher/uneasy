@@ -26,8 +26,9 @@ const (
 // A Clandestinely Liaise is a meeting between two SPECIFIC peers — one from
 // each player's retinue — chosen when the plan is prepared. The meeting "is
 // about" those two peers: PreparerPeerID is the preparer's meeting peer and
-// PartnerPeerID is the partner's. The Things We Share options that touch a peer
-// (update/break) target the OTHER player's meeting peer specifically.
+// PartnerPeerID is the partner's. They name who met whom (the secrets' header); the
+// Things We Share options that touch a peer (update/break) are not tied to them: the
+// chooser picks any of the other player's peers (owner, 2026-12-06).
 type LiaiseResolutionData struct {
 	Phase           LiaisePhase  `json:"phase,omitempty"`
 	PartnerID       *int64       `json:"partner_id,omitempty"`
