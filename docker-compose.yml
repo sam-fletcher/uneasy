@@ -73,7 +73,7 @@ services:
   # ── Vite dev server (hot module replacement) ─────────────────────────────────
   frontend:
     # Same Node major as frontend/.nvmrc, the Dockerfile and CI.
-    image: node:24-alpine
+    image: node:26-alpine
     working_dir: /app
     volumes:
       - ./frontend:/app
