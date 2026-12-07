@@ -431,6 +431,7 @@ type Scene struct {
 	EndedAt           pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
 	Kind              model.SceneKind    `db:"kind" json:"kind"`
 	PlanID            *int64             `db:"plan_id" json:"plan_id"`
+	Situation         *string            `db:"situation" json:"situation"`
 }
 
 type SceneEntry struct {

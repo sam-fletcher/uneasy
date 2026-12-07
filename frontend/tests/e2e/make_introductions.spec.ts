@@ -98,6 +98,7 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 		// two prepares) sets a scene and passes, refreshing nothing, and only then does
 		// the table start the next plan.
 		await api(ctx.carol, 'post', `/api/tables/${gameID}/scenes`, {
+			situation: 'A quiet moment before the storm.',
 			location_custom: 'The Orangery',
 			time_elapsed: 'days',
 			present_peer_ids: [],

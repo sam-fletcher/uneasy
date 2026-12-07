@@ -57,7 +57,7 @@ under `tests/` import with relative paths and never go through this.)
   file's header comment for which one), `push.ts` (web push
   subscription flow), and a handful of small single-purpose helpers
   (`playerColor.ts`, `highlight.ts`, `warGate.ts`,
-  `warStayOuts.ts`, `warText.ts` (the war band's and the war panel's wording), `tableHeader.ts`, `assetRisk.ts`, `scenePrompts.ts`, `useWindowEvents.ts`).
+  `warStayOuts.ts`, `warText.ts` (the war band's and the war panel's wording), `tableHeader.ts`, `assetRisk.ts`, `sceneIdeas.ts`, `useWindowEvents.ts`).
   Most of these exist specifically so their logic is unit-testable
   (`*.test.ts` alongside) without mounting a component — see
   `tableHeader.ts`'s header comment for the pattern.

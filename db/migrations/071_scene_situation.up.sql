@@ -1,0 +1,12 @@
+-- 071_scene_situation.up.sql
+-- A turn-scene now carries the situation its focus player describes as it
+-- opens (the book's "describe the situation" step). It replaces the scene's
+-- stored follow-on prompt: scene ideas only inspire and are never saved
+-- (DECISIONS, "Setting a scene: prompts and suggestions"), so POST /scenes
+-- stops writing `prompt` and writes this instead.
+--
+-- Additive and nullable on purpose. The previous server keeps working while
+-- this runs (it never names the column), and every scene that exists at
+-- deploy, and every older one, simply has no situation: plan-scenes never get
+-- one either. Readers must treat NULL as "none".
+ALTER TABLE scenes ADD COLUMN situation TEXT;

@@ -276,7 +276,7 @@ func TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene(t *testing.T) {
 	scene, err := q.CreateScene(ctx, dbgen.CreateSceneParams{
 		GameID: game.ID, RowNumber: 6, FocusPlayerID: first.ID,
 		LocationCustom: new("the long gallery"), TimeElapsed: new(model.TimeHours),
-		Prompt: "after the inquiry", ResolvedPlanID: &planA.ID,
+		ResolvedPlanID: &planA.ID,
 	})
 	require.NoError(t, err)
 	both(model.PlanSeekAnswers, "the follow-scene is being played")

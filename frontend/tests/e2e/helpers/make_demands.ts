@@ -237,6 +237,7 @@ export async function openPages(
 /** The focus player opens and ends a scene — the table won't offer a plan until one has run. */
 export async function runScene(f: MDFixture, who: Name) {
 	await call(f.api[who], 'post', `/api/tables/${f.gameID}/scenes`, {
+		situation: 'A quiet moment before the storm.',
 		location_custom: 'The Orangery',
 		time_elapsed: 'days',
 		present_peer_ids: [],

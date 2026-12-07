@@ -387,7 +387,12 @@ test('scene container: single chronology, collapses once ended and read, expands
 
 	// Alice (focus player) opens a scene.
 	const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
-		data: { location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Mill',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(sceneRes.ok(), `create scene failed: ${await sceneRes.text()}`).toBeTruthy();
 
@@ -487,7 +492,12 @@ test('scene container renders in the always-open desktop chat column', async ({ 
 	await devLogin(aliceCtx.request, 'alice');
 
 	const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
-		data: { location_custom: 'The Docks', time_elapsed: 'moments', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Docks',
+			time_elapsed: 'moments',
+			present_peer_ids: [],
+		},
 	});
 	expect(sceneRes.ok(), `create scene failed: ${await sceneRes.text()}`).toBeTruthy();
 	await aliceCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'quiet down at the docks' } });
@@ -819,7 +829,12 @@ test('the "Speaking as" list closes on Escape and on a tap outside', async ({ br
 	await devLogin(aliceCtx.request, 'alice');
 	// A scene is what gives alice a character to speak as.
 	const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
-		data: { location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Mill',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(sceneRes.ok(), `create scene failed: ${await sceneRes.text()}`).toBeTruthy();
 
@@ -880,7 +895,12 @@ test('a non-focus player who controls a peer in the scene gets the "Speaking as"
 	expect(bobsMC, 'bob has a main character').toBeTruthy();
 
 	const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
-		data: { location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [bobsMC!.id] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Mill',
+			time_elapsed: 'days',
+			present_peer_ids: [bobsMC!.id],
+		},
 	});
 	expect(sceneRes.ok(), `create scene failed: ${await sceneRes.text()}`).toBeTruthy();
 
@@ -1095,6 +1115,7 @@ async function seedPeerScene(browser: import('@playwright/test').Browser) {
 	const mc = (who: string) => assets.find((a) => a.is_main_character && a.name.startsWith(who))!;
 	const sceneRes = await aliceCtx.request.post(`/api/tables/${tableId}/scenes`, {
 		data: {
+			situation: 'A quiet moment before the storm.',
 			location_custom: 'The Mill',
 			time_elapsed: 'days',
 			present_peer_ids: [mc('bob').id, mc('carol').id, wrenID],

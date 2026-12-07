@@ -62,7 +62,12 @@ export async function seedCHGame(
 /** Alice opens and ends a scene — the table won't offer a plan until one has run. */
 export async function runScene(g: CHGame) {
 	const sceneRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
-		data: { location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(sceneRes.status(), `scene failed: ${await sceneRes.text()}`).toBe(201);
 	const endRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);

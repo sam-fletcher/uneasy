@@ -76,7 +76,6 @@ func TestCreateScene_HoldingLocation(t *testing.T) {
 		LocationCustom:    nil,
 		TimeElapsed:       new(model.TimeHours),
 		TimeNote:          nil,
-		Prompt:            "",
 		ResolvedPlanID:    nil,
 	})
 	require.NoError(t, err)
@@ -298,6 +297,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	// Neither half: the form's submit button is disabled in this state, so a
 	// request that reaches the API without a When is a bug or a hand-rolled call.
 	code, _ := h.post(focusIdx, scenesPath, map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding.ID,
 		"present_peer_ids":    []int64{},
 	})
@@ -306,6 +306,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	// Note alone — the opening scene's only option, since the form hides the
 	// chips there.
 	code, body := h.post(focusIdx, scenesPath, map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding.ID,
 		"time_note":           "at night",
 		"present_peer_ids":    []int64{},
@@ -333,6 +334,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 
 	holding2 := createTestHolding(t, h.q, h.tg.Game.ID, other.ID, "The Long Hall")
 	code, body = h.post(otherIdx, scenesPath, map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding2.ID,
 		"time_elapsed":        "moments",
 		"time_note":           "as the bells ring",
@@ -354,6 +356,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	h.setFocus(focusIdx)
 	h.jumpToRow(3)
 	code, body = h.post(focusIdx, scenesPath, map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding.ID,
 		"time_elapsed":        "days",
 		"present_peer_ids":    []int64{},

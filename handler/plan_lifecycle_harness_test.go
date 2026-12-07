@@ -128,6 +128,7 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
 	r.Get("/api/tables/{id}/scenes/active", GetActiveSceneHandler(store))
 	r.Post("/api/tables/{id}/scenes", CreateScene(store, manager))
+	r.Get("/api/tables/{id}/scene-ideas", GetSceneIdeas(store))
 	r.Post("/api/tables/{id}/end-scene", EndScene(store, manager))
 	// Simultaneous-reveal submit — needed by variable-delay plans (Clandestinely
 	// Liaise, Make War) to assign their row before resolution.

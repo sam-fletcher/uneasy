@@ -476,8 +476,8 @@ func (c *Client) handleCommand(data []byte) {
 		// change) but we do stamp PlayerID from the authenticated client
 		// so peers can trust the source. Like every draft it goes to every
 		// client, so it must never carry text that could become a secret; its
-		// fields (holding, place, time, present peers) are all public the
-		// moment the scene opens.
+		// fields (holding, place, time, present peers, the scene idea shown
+		// and the situation typed) are all public the moment the scene opens.
 		var msg struct {
 			Payload model.SceneSetupDraftPayload `json:"payload"`
 		}

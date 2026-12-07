@@ -169,6 +169,7 @@ func countCreateScene(t *testing.T, n int) int64 {
 	var body map[string]any
 	got := measure(counter, func() {
 		code, body = h.post(focus, budgetPath(h, "/scenes"), map[string]any{
+			"situation":       "A quiet moment before the storm.",
 			"location_custom": "The Long Gallery", "time_elapsed": "days", "present_peer_ids": peers,
 		})
 	})

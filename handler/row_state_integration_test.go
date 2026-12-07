@@ -305,7 +305,6 @@ func startFollowScene(
 		FocusPlayerID:  focus.ID,
 		LocationCustom: &custom,
 		TimeElapsed:    new(model.TimeHours),
-		Prompt:         "follow",
 		ResolvedPlanID: &resolvedPlanID,
 	})
 	require.NoError(t, err)
@@ -1449,7 +1448,6 @@ func startTurnScene(t *testing.T, q *dbgen.Queries, game *dbgen.Game, focus *dbg
 		FocusPlayerID:  focus.ID,
 		LocationCustom: &custom,
 		TimeElapsed:    new(model.TimeHours),
-		Prompt:         "",
 		ResolvedPlanID: nil,
 	})
 	require.NoError(t, err)

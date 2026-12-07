@@ -90,7 +90,12 @@ test('preparation: the decree is written in the plan form and must not be blank'
 	const g = await seedPD(browser, { viewport: { width: 375, height: 812 } });
 	track(g.gameID);
 	const scene = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
-		data: { location_custom: 'The Council Chamber', time_elapsed: 'days', present_peer_ids: [] },
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Council Chamber',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
 	});
 	expect(scene.ok(), await scene.text()).toBeTruthy();
 	const ended = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);

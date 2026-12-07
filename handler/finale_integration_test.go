@@ -464,6 +464,7 @@ func createTurnScene(t *testing.T, h *planLifecycle) (int, map[string]any) {
 	})
 	require.NoError(t, err)
 	return h.post(focus, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/scenes", map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding.ID,
 		"time_elapsed":        "moments",
 		"present_peer_ids":    []int64{},
@@ -727,6 +728,7 @@ func TestFallThrough_TurnReturnsToThePreparer(t *testing.T) {
 	})
 	require.NoError(t, err)
 	code, body := h.post(0, tablePath+"/scenes", map[string]any{
+		"situation":           "A quiet moment before the storm.",
 		"location_holding_id": holding.ID,
 		"time_elapsed":        "moments",
 		"present_peer_ids":    []int64{},

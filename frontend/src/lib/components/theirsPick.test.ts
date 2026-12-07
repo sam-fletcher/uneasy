@@ -55,6 +55,11 @@ const draft = (over: Partial<SceneSetupDraft> = {}): SceneSetupDraft => ({
 	time_elapsed: '',
 	time_note: '',
 	present_peer_ids: [],
+	idea: [],
+	idea_asset: '',
+	idea_player_id: 0,
+	idea_reroll: false,
+	situation: '',
 	...over,
 });
 
@@ -65,7 +70,6 @@ function draw(over: Record<string, unknown> = {}): string {
 			assets,
 			players,
 			currentPlayerID: 1,
-			prompt: 'Set a scene.',
 			onSceneStarted: () => {},
 			...over,
 		},

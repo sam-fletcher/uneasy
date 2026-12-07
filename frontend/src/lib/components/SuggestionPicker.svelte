@@ -20,11 +20,12 @@
   dashed control survives: it is an offer, not something chosen, and the
   outline says "there is nothing here yet". The reroll is a BUTTON, so it is
   the house secondary (deep-gold outline, no fill; shared/actionButton.css)
-  with an icon, and not a third grey box beside the field and the example.
+  with an icon, and not a third grey box beside the field and the example (it
+  is shared/RerollButton.svelte, which the scene setup form draws too).
 -->
 <script lang="ts">
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import '#lib/components/shared/actionButton.css';
+	import RerollButton from '#lib/components/shared/RerollButton.svelte';
 
 	interface Props {
 		/** Example strings to offer, one at a time. Empty hides the example row. */
@@ -151,29 +152,7 @@
 				</span>
 			</button>
 			{#if onReroll}
-				<button
-					type="button"
-					class="action-btn secondary sp-reroll"
-					title="Another suggestion"
-					aria-label="Another suggestion"
-					disabled={disabled || loading || rerolling}
-					onclick={reroll}
-				>
-					<svg
-						viewBox="0 0 24 24"
-						width="18"
-						height="18"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" />
-						<path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" />
-					</svg>
-				</button>
+				<RerollButton disabled={disabled || loading || rerolling} onclick={reroll} />
 			{/if}
 		</div>
 	{/if}
@@ -267,28 +246,10 @@
 		font-size: var(--text-small);
 	}
 
-	/* The reroll is the house secondary (shared/actionButton.css gives it the
-	   outline, the words, the hover, the focus ring and the greyed-out look,
-	   including a watcher's copy), made square at the touch minimum around its
-	   icon. Two classes, to beat .action-btn's own padding and alignment
-	   whichever sheet loads last. */
-	.action-btn.sp-reroll {
-		flex: none;
-		width: var(--size-tap);
-		height: var(--size-tap);
-		padding: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		align-self: auto;
-		transition: border-color 120ms ease;
-	}
-
 	/* Reduced motion removes the travel, not the feedback: the colours still
 	   change, they just don't fade. */
 	@media (prefers-reduced-motion: reduce) {
-		.sp-example,
-		.action-btn.sp-reroll {
+		.sp-example {
 			transition: none;
 		}
 	}
