@@ -71,6 +71,11 @@ describe('asset names are written by <AssetName>, never by hand', () => {
 		expect(declaring).toEqual([
 			// the font-face for italic Spectral
 			'app.css',
+			// The landing page's drawing of the book's paper notecards: italic
+			// there is the handwriting in their margins and on their backs, as on
+			// the share poster. A drawing, not app text: the sentence under it
+			// stays upright.
+			'lib/components/home/HomePitch.svelte',
 			// .asset-name itself
 			'lib/components/shared/inlineText.css',
 		]);

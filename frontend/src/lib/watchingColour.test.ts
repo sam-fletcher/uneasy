@@ -53,6 +53,7 @@ const NEVER: [string, string][] = [
 	// Not the whole of routes/: table/[id]/+page.svelte hosts the Shake-Up heading's own switch, so it is held to the rule.
 	['routes/+layout.svelte', 'the app shell: its title bar and links, outside any step'],
 	['routes/+page.svelte', 'the landing page'],
+	['lib/components/home/', "the landing page's pitch, below its sign-in form"],
 	['routes/login/', 'the sign-in page'],
 	['routes/signup/', 'the sign-up page'],
 	['routes/reset-password/', 'the reset page'],

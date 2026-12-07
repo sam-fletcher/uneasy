@@ -75,7 +75,7 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		reason: 'The spec aborts the first /state fetch after a reconnect to check that the notice stays up.',
 	},
 	{
-		spec: ['styleguide.spec.ts', 'passkeys.spec.ts', 'join_link.spec.ts'],
+		spec: ['styleguide.spec.ts', 'passkeys.spec.ts', 'join_link.spec.ts', 'home_pitch.spec.ts'],
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
 		reason:
 			'Each opens a page logged out (the style guide, the entry screen, an invite link), and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
