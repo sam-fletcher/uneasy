@@ -111,6 +111,13 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    and the Shake-Up.
 5. **e2e:** run any spec covering what you touched against your own server.
 
+Run each suite in the **foreground**, with the Bash `timeout` at its 600000
+maximum, and stay in the turn until it finishes. Every time you end a turn
+the coordinator wakes up and runs its whole loop. A turn that ends on
+"waiting on tests" spends that wake-up on nothing. Background a run only if
+it could pass 10 minutes (the full e2e suite on one worker comes close).
+Long-lived servers still go in the background (`test-worktree`).
+
 ## 5. Record
 
 On your branch, alongside the code:
