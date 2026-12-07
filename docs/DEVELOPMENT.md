@@ -7,7 +7,7 @@ and administering a live instance, see [OPERATIONS.md](OPERATIONS.md).
 
 ## First-time setup
 
-You need: **Go 1.27+**, **Node 24**, **Docker Desktop**, **golangci-lint**, and the repo linters (`make tools-install`).
+You need: **Go 1.27+**, **Node 26**, **Docker Desktop**, **golangci-lint**, and the repo linters (`make tools-install`).
 `frontend/.nvmrc` pins the Node major (`nvm use`, `fnm use` and similar read it);
 see [Frontend dependencies and Node](#frontend-dependencies-and-node).
 
@@ -443,10 +443,10 @@ frontend/     — SvelteKit SPA (Svelte 5, adapter-static, ssr: false)
 
 ## Frontend dependencies and Node
 
-**Node 24 everywhere.** `frontend/.nvmrc` pins it; the production `Dockerfile`'s
+**Node 26 everywhere.** `frontend/.nvmrc` pins it; the production `Dockerfile`'s
 frontend stage, the dev `frontend` container and CI (`node-version` in
 `.github/workflows/ci.yml`) all use the same major, so CI tests the Node that
-ships. `engines` in `frontend/package.json` says `>=24`: npm warns on an older
+ships. `engines` in `frontend/package.json` says `>=26`: npm warns on an older
 Node but does not refuse (`engine-strict` is deliberately not set). A move to a
 new Node major means editing each of those places, plus `engines`, together.
 

@@ -4,7 +4,7 @@
 # Keep the Node major in step with frontend/.nvmrc, the `frontend` service in
 # docker-compose.yml and node-version in .github/workflows/ci.yml, so CI tests
 # the Node that ships.
-FROM node:24-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm ci
