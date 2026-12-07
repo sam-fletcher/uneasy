@@ -26,8 +26,9 @@ and at the start of the session:
    startable. A merged work PR finishes its piece.
 2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
    item that is on `main`, waits on nothing, and touches no files a running
-   session touches (§2). Hold a piece for an owner merge only when it needs
-   that unmerged PR's code or files.
+   session touches (§2). An item that needs an unmerged PR's code starts
+   **stacked** on it once that PR has passed your review (§2); until then it
+   waits.
 3. **Tell the owner what follows.** For each PR waiting on them, say what its
    merge unblocks. For a design PR, that's: merge, then its build items start.
 
@@ -43,6 +44,24 @@ design PR.
 - **The item is on `main` first.** A brief that exists only on an unmerged
   branch gets edited by two PRs at once, and the session builds from a copy
   that may still change.
+- **Stacked: an item waiting on an unmerged PR starts once that PR passes
+  your review.** It gets a **new session** of its own, like any item: the
+  prerequisite's session keeps its own PR and fixes only that. Cut the new
+  session's worktree from the PR's branch (`source_branch`) and tell it to open
+  its draft PR with `--base` set to that branch, so the diff shows only its own
+  commits. Two sessions keep two reviews, two hand-over notes and two contexts
+  apart, and a review's findings go back to the session that wrote the code.
+  The reason for stacking at all: the owner shouldn't pace the queue, and a
+  reviewed branch is stable enough to build on. Before the review passes, the
+  branch can still be rewritten under the build, so the item waits.
+  - **The prerequisite is sent back or rewritten:** the stacked session
+    rebases onto its new head (`git rebase --onto`).
+  - **The prerequisite merges:** retarget at once (`gh pr edit <n> --base
+    main`), and the session rebases onto `origin/main`. Merged branches aren't
+    deleted here, so GitHub doesn't retarget it, and a PR still based on the
+    old branch would merge into that branch instead of `main`.
+  - **A stacked PR stays a draft until it targets `main`.** Review it as
+    usual meanwhile, and name the PR it waits on in the review.
 - **Run in parallel only on disjoint files.** A pass that touches most of the
   plan files runs alone.
 - **Pass the model and the effort in every call**, never rely on what the
