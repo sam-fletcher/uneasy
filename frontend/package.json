@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
     "og-image": "node scripts/og-image/render.mjs",
+    "share-image": "node scripts/share-image/render.mjs",
     "lint": "eslint . && knip",
     "knip": "knip",
     "lint:fix": "eslint . --fix",

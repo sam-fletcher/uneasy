@@ -19,6 +19,8 @@ shots/
 playwright/.cache/
 
 # Not source: fonts, icons and the web manifest, and the OG card's HTML, which is
-# a rendered design, not app markup. (Its render.mjs is code, and is formatted.)
+# a rendered design, not app markup, and the share poster's, for the same reason.
+# (Their render.mjs files are code, and are formatted.)
 static/
 scripts/og-image/card.html
+scripts/share-image/poster.html
