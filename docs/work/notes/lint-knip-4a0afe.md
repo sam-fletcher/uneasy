@@ -36,11 +36,11 @@ The first run was knip with no config at all, on this tree, with the
   `getTable`, `passFocus` in `api/`, `lineIn`, `DEMAND_EVENTS`, `myDice`,
   `planOf` in the duel e2e helpers) and five types (`ScenePost`, `SeverityLevel`,
   and the `MIArrival`, `MIMarOutcome`, `DuelPhase` re-exports in `api/types.ts`).
-  The four re-exports there that nothing imported through (the others stay,
-  because `types.ts` uses the same names in its own file).
+  The other twelve per-plan re-exports in `types.ts` stay, because the file
+  imports the same names for its own `ResolutionData` interface.
 - **Stray `export` (89):** the declaration is used, but only inside its own
-  file, so the `export` keyword is redundant and the code is alive. 21 of the
-  "types" are the `api/types.ts` barrel of per-plan `*ResolutionData` re-exports.
+  file, so the `export` keyword is redundant and the code is alive. 12 of the
+  "types" are the `api/types.ts` per-plan `*ResolutionData` re-exports.
   A true finding, but not dead code, so deleting nothing would fix it. One config
   line (`ignoreExportsUsedInFile`) takes all 89 off the report.
 - **Noise (4):** `tests/shot.mjs` is a hand-run tool (the `drive-plan` skill), so
@@ -89,7 +89,7 @@ None.
 
 ## Noticed, not fixed
 
-- Four `api/` wrappers were dead but their server routes may be too
+- Dead `api/` wrappers may leave their server routes without a client
   (`POST /tables/{id}/rolls`, `POST /plans/{id}/redelay-reveal`,
   `POST /tables/{id}/rows/{n}/summary`); Go's `deadcode` does not see routes
   with no client. Left alone: Go is out of scope here.
