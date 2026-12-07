@@ -564,9 +564,12 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				"kind":            "turn",
 				"focus_player_id": scene.FocusPlayerID,
 				"location":        displayLocation,
-				"time_label":      sceneTimeLabel(&scene),
-				"situation":       situation,
-				"participants":    participants,
+				// Null for a place the setter typed: the chat draws a holding's name as an
+				// asset (italic) and a typed one plain.
+				"location_holding_id": scene.LocationHoldingID,
+				"time_label":          sceneTimeLabel(&scene),
+				"situation":           situation,
+				"participants":        participants,
 			})
 		if h, ok := manager.Get(gameRow.ID); ok {
 			h.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
@@ -668,11 +671,11 @@ func sceneTimeLabel(scene *dbgen.Scene) string {
 	return timeElapsedLabel(*scene.TimeElapsed)
 }
 
-// sceneBannerText builds the banner / public-record text for a scene in the
+// sceneBannerText builds the text of the scene-start chat boundary post in the
 // form "Scene: <main character> at <holding>, <time>", where <time> is the
 // free-text time note when the setter wrote one and the chip label otherwise
-// (sceneTimeLabel picks). Used both for the scene-start chat boundary post and
-// the scene-end public-record summary so the two stay in sync.
+// (sceneTimeLabel picks). The scene's Public Record entry is not built here: it
+// is the line the focus player writes when they end the scene.
 //
 // A plan-scene has no When step at all, so it drops the trailing clause and
 // reads "Scene: <main character> at <holding>" rather than stopping on a
@@ -720,14 +723,6 @@ func resolveSceneNameParts(
 		holdingName = *scene.LocationCustom
 	}
 	return mainName, holdingName
-}
-
-// resolveSceneBannerText looks up the main-character name and holding name
-// for the scene and returns the formatted banner text. Falls back to the
-// focus player's display name if no main character is set.
-func resolveSceneBannerText(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, focusPlayerName string) string {
-	mainName, holdingName := resolveSceneNameParts(ctx, q, scene, focusPlayerName)
-	return sceneBannerText(mainName, holdingName, scene)
 }
 
 // GetActiveSceneHandler handles GET /api/tables/{id}/scenes/active.
@@ -822,10 +817,43 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if n == 0 {
-			// Either not in this scene or already claimed.
-			respondErr(w, http.StatusConflict, "peer is not available to take over")
+			// The UPDATE only matches an unclaimed peer, so this is either a peer who
+			// isn't in the scene, or one somebody got to first. The second is the race
+			// two players tapping the same name make; its message is shown to the loser
+			// as the chat's plain line, so it is worded for them.
+			sp, spErr := s.Q.GetScenePeer(
+				ctx,
+				dbgen.GetScenePeerParams{SceneID: scene.ID, PeerAssetID: body.PeerAssetID},
+			)
+			switch {
+			case spErr != nil:
+				respondErr(w, http.StatusNotFound, "that character is not in this scene")
+			case sp.ControllerPlayerID != nil && *sp.ControllerPlayerID == player.ID:
+				// A double tap by the same player: already theirs, and already announced.
+				respond(w, http.StatusOK, map[string]any{
+					"scene_id":      scene.ID,
+					"peer_asset_id": body.PeerAssetID,
+					"controller_id": player.ID,
+				})
+			default:
+				respondErr(w, http.StatusConflict, "Someone else just claimed them.")
+			}
 			return
 		}
+
+		// A player's notable action, so it is a log line (shown with "Hide edits" on)
+		// and wears the scene's mark, not a shield. Public: it names a player and a
+		// peer already on the table.
+		row := scene.RowNumber
+		EmitSystemPost(ctx, s.Q, manager, gameID, "scene.peer_claimed",
+			model.SeverityDefault,
+			fmt.Sprintf("%s now plays %s", playerMark(player.ID, player.DisplayName), assetMark(asset.Name)),
+			&row, nil, &sceneID,
+			map[string]any{
+				"scene_id":      scene.ID,
+				"peer_asset_id": body.PeerAssetID,
+				"player_id":     player.ID,
+			})
 
 		if h, ok := manager.Get(gameID); ok {
 			h.BroadcastEvent(model.EventScenePeerClaimed, model.ScenePeerClaimedPayload{

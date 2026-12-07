@@ -71,6 +71,12 @@ const (
 	// 2-line tile — the longest, "Distressing medical practices", is 29.
 	// Mirrored in textLimits.ts (TONE_TOPIC).
 	maxToneTopicLen = 65
+	// maxRecordLineLen bounds the line that ends a scene on the Public Record.
+	// Two lines of the record's 14px text hold about 76 characters at 375px, so 75
+	// fits; the record still cuts a longer line after two (a proportional font can
+	// overflow even 75, and plan entries run longer). The owner's ruling, DECISIONS,
+	// "Setting a scene: prompts and suggestions". Mirrored in textLimits.ts (RECORD_LINE).
+	maxRecordLineLen = 75
 	// maxNarrativeLen bounds secrets, scene/record summaries, prep notes, and
 	// other plan-resolution free text (questions, answers, declared truths,
 	// war terms).

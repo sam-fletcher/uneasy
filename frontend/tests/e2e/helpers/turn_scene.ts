@@ -26,6 +26,6 @@ export async function playTurnScene(request: APIRequestContext, gameID: number) 
 		},
 	});
 	expect(scene.status(), `turn scene: ${await scene.text()}`).toBe(201);
-	const end = await request.post(`/api/tables/${gameID}/end-scene`);
+	const end = await request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
 	expect(end.status(), `end turn scene: ${await end.text()}`).toBe(200);
 }

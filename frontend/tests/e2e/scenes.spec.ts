@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
 import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
 
@@ -267,16 +267,13 @@ test('an open row rerolls its idea, and a watcher sees each one the focus player
 	await expect(shown(t.bob)).toHaveText(next, { timeout: 10_000 });
 });
 
-test('scene details: the focus player ends it; another player takes over a peer nobody holds', async ({ browser }) => {
-	const t = await setUp(browser);
-	const { alice, bob, carol } = t;
-
-	// The scene: a place nobody owns, a time, alice's Captain Vell (unclaimed)
-	// and bob's Brother Ansel (locked to bob, as every non-focus player's peer is).
-	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
+/** Starts the scene the details tests share: a place nobody owns, a time, alice's Captain Vell (nobody plays
+ *  him) and bob's Brother Ansel (his own, so bob plays him). */
+async function startScene(t: Table) {
+	const assets = await sa.listAssets(t.alice.ctx.request, t.gameID);
 	const vell = assets.find((a) => a.name === 'Captain Vell')!;
 	const ansel = assets.find((a) => a.name === 'Brother Ansel')!;
-	const started = await alice.ctx.request.post(`/api/tables/${t.gameID}/scenes`, {
+	const started = await t.alice.ctx.request.post(`/api/tables/${t.gameID}/scenes`, {
 		data: {
 			situation: 'A quiet moment before the storm.',
 			location_custom: 'The Orangery',
@@ -285,6 +282,20 @@ test('scene details: the focus player ends it; another player takes over a peer 
 		},
 	});
 	expect(started.status(), `start scene: ${await started.text()}`).toBe(201);
+	const scene = (await (await t.alice.ctx.request.get(`/api/tables/${t.gameID}/scenes/active`)).json()).scene;
+	return { vell, ansel, sceneID: scene.id as number };
+}
+
+const chatOf = (page: Page) => page.getByRole('complementary', { name: 'Chat' });
+const speakingAs = (chat: ReturnType<typeof chatOf>) => chat.getByRole('button', { name: /Speaking as/ });
+const claimPart = (chat: ReturnType<typeof chatOf>) => chat.locator('.persona-menu .persona-part');
+
+test('scene details: everyone reads the scene as a sentence of cards; the focus player ends it with a line', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	const { alice, bob, carol } = t;
+	await startScene(t);
 	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
 
 	// ── The scene, as alice (focus) ──────────────────────────────────────────
@@ -292,51 +303,142 @@ test('scene details: the focus player ends it; another player takes over a peer 
 	await expect(stepHeading(alice.page)).toContainText('The scene');
 	const aliceScene = details(alice.page);
 	await expect(aliceScene).toBeVisible();
-	await expect(aliceScene.locator('.place')).toContainText('The Orangery');
-	await expect(aliceScene.locator('.time')).toHaveText('Days later');
-	await expect(aliceScene.locator('.focus-line')).toContainText('alice');
-	// The place wears the house mark and the focus player a shape, not an emoji.
-	await expect(aliceScene.locator('.place-mark svg')).toHaveCount(1);
-	await expect(aliceScene.locator('.focus-line svg')).toHaveCount(1);
-	await expect(alice.page.locator('body')).not.toContainText('📍');
-	// No box of its own: the only boxes are the cards and the button.
-	expect(await boxless(alice.page, '.scene-details')).toEqual(NO_BOX);
-	expect(await boxless(alice.page, '.scene-details .scene-header')).toEqual(NO_BOX);
-	// The scene's own labels, and Captain Vell is open to be played (alice cannot take over her own).
-	await expect(aliceScene.getByRole('heading', { level: 3 })).toHaveText(['Present']);
-	await expect(aliceScene.getByText('Unclaimed — open to be played')).toBeVisible();
+	// The sentence: the time, AT and the place (a typed place has no card, so its name), WITH and the
+	// cards, then who sets the scene and the situation. No Focus line, no Prompt group.
+	await expect(aliceScene.locator('.when')).toHaveText('Days later');
+	await expect(aliceScene.locator('.custom-place')).toHaveText('The Orangery');
+	await expect(aliceScene.getByRole('heading', { level: 3 })).toHaveText(['At', 'With', 'For the Public Record']);
+	await expect(aliceScene.locator('.quoted-text')).toContainText('alice sets the scene');
+	await expect(aliceScene.locator('.quoted-text')).toContainText('A quiet moment before the storm.');
+	await expect(aliceScene).not.toContainText('Focus:');
+	// Captain Vell is nobody's yet; alice cannot claim, and nothing in Play can.
+	await expect(aliceScene.getByText('Not claimed in chat yet')).toBeVisible();
 	await expect(aliceScene.getByRole('button', { name: 'Take over' })).toHaveCount(0);
-	// One main button, and it ends the scene.
+	// No box of its own: the only boxes are the cards, the field and the button.
+	expect(await boxless(alice.page, '.scene-details')).toEqual(NO_BOX);
+	expect(await boxless(alice.page, '.scene-details .sentence')).toEqual(NO_BOX);
+	// One main button, greyed out until the Public Record has a line.
 	const end = aliceScene.getByRole('button', { name: 'End Scene' });
 	await expect(end).toBeVisible();
+	await expect(end).toBeDisabled();
 	await allAtLeast44(end);
 	await expect(aliceScene.locator('.action-btn.primary')).toHaveCount(1);
+	const line = aliceScene.getByRole('textbox', { name: 'What happened, in a line?' });
+	await expect(line).toHaveAttribute('maxlength', '75');
 
 	// ── As bob (a player in the scene) and carol (a bystander): the same scene ─
 	for (const s of [bob, carol]) {
 		await expect(stepHeading(s.page)).toContainText('Waiting on alice');
-		await expect(details(s.page).locator('.place')).toContainText('The Orangery');
-		await expect(details(s.page).getByRole('button', { name: 'End Scene' })).toHaveCount(0);
-		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(0);
-		// "Take over" is offered for the one peer nobody holds, and only that one.
-		const take = details(s.page).getByRole('button', { name: 'Take over' });
-		await expect(take).toHaveCount(1);
-		await allAtLeast44(take);
+		await expect(details(s.page).locator('.when')).toHaveText('Days later');
+		await expect(details(s.page).locator('.custom-place')).toHaveText('The Orangery');
+		await expect(details(s.page).locator('.quoted-text')).toContainText('A quiet moment before the storm.');
+		await expect(details(s.page).getByText('Not claimed in chat yet')).toBeVisible();
+		// One screen for every player (a watcher's copy): the same field and button as alice's, the
+		// field empty and disabled, End Scene greyed out and doing nothing, no Take over anywhere.
+		await expect(details(s.page).getByRole('button', { name: 'Take over' })).toHaveCount(0);
+		await expect(details(s.page).getByText('For the Public Record')).toBeVisible();
+		const copyLine = details(s.page).getByRole('textbox', { name: 'What happened, in a line?' });
+		await expect(copyLine).toBeVisible();
+		await expect(copyLine).toBeDisabled();
+		await expect(copyLine).toHaveValue('');
+		const copyEnd = details(s.page).getByRole('button', { name: 'End Scene' });
+		await expect(copyEnd).toBeVisible();
+		await expect(copyEnd).toBeDisabled();
+		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(1);
+		// Grey throughout: inside the copy's switch, the deep-gold words are the copy's grey, not alice's gold.
+		await expect(s.page.locator('[data-watching="true"] .scene-details')).toHaveCount(1);
+		const gold = (page: Page) =>
+			details(page)
+				.locator('.when')
+				.evaluate((el) => getComputedStyle(el).color);
+		expect(await gold(s.page)).not.toBe(await gold(alice.page));
 	}
 	await expect(details(bob.page).getByText('Played by you')).toBeVisible(); // his own Brother Ansel
 
-	// ── Bob takes Captain Vell over ──────────────────────────────────────────
-	await details(bob.page).getByRole('button', { name: 'Take over' }).click();
-	await expect(details(bob.page).getByRole('button', { name: 'Take over' })).toHaveCount(0, { timeout: 10_000 });
-	await expect(details(bob.page).getByText('Played by you')).toHaveCount(2);
-	// Everyone sees who plays him, and carol no longer has anything to take.
-	await expect(details(carol.page).getByText('Played by bob')).toHaveCount(2, { timeout: 10_000 });
-	await expect(details(carol.page).getByRole('button', { name: 'Take over' })).toHaveCount(0);
-	await expect(details(alice.page).getByText('Played by bob')).toHaveCount(2);
-
-	// ── Alice ends the scene: the panel goes for everyone ────────────────────
+	// ── Alice ends the scene with a line: the panel goes for everyone, the line is the record ─
+	// A full-length line (75 characters, the cap): it must fit the record's two lines.
+	const record = 'Ysolde learns the missing grain went north, and that Ott knew it all along.';
+	await line.fill(record);
+	await expect(end).toBeEnabled();
 	await end.click();
 	for (const s of [alice, bob, carol]) await expect(details(s.page)).toHaveCount(0, { timeout: 10_000 });
+	await openPane(carol.page, 'Public Record');
+	await expect(carol.page.getByRole('complementary', { name: 'Public Record' })).toContainText(record, {
+		timeout: 10_000,
+	});
+});
+
+test('claiming in chat: the speaker list offers the peers nobody plays; the pick claims them and the box speaks as them', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	const { alice, bob, carol } = t;
+	await startScene(t);
+	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	for (const s of [alice, bob, carol]) await openPane(s.page, 'Chat');
+
+	// The focus player can't claim: her list has no such part (she may not even have a list).
+	await expect(chatOf(alice.page)).toBeVisible();
+	if (await speakingAs(chatOf(alice.page)).count()) {
+		await speakingAs(chatOf(alice.page)).click();
+		await expect(claimPart(chatOf(alice.page))).toHaveCount(0);
+	}
+
+	// Bob's list gains CLAIM AND SPEAK AS, holding Captain Vell, in a 44px option.
+	const bobChat = chatOf(bob.page);
+	await speakingAs(bobChat).click();
+	await expect(claimPart(bobChat)).toHaveText('Claim and speak as');
+	const option = bobChat.locator('.persona-menu').getByRole('option', { name: /Captain Vell/ });
+	await expect(option).toBeVisible();
+	await allAtLeast44(option);
+	await option.click();
+
+	// The box now speaks as him; the feed says so, with the scene's mark and the log's names.
+	await expect(speakingAs(bobChat)).toHaveAccessibleName('Speaking as Captain Vell');
+	const claimed = bobChat.locator('.log[data-code="scene.peer_claimed"]');
+	await expect(claimed).toHaveCount(1, { timeout: 10_000 });
+	await expect(claimed).toContainText('bob now plays Captain Vell');
+	await expect(claimed.locator('svg')).toHaveCount(1);
+	// Everyone sees it in Play, and carol's list no longer offers him.
+	await expect(details(alice.page).getByText('Played by bob')).toHaveCount(2, { timeout: 10_000 });
+	await expect(details(carol.page).getByText('Not claimed in chat yet')).toHaveCount(0, { timeout: 10_000 });
+	await expect(speakingAs(chatOf(carol.page))).toHaveCount(0);
+	// And Play has nothing to press.
+	await expect(details(bob.page).getByRole('button', { name: 'Take over' })).toHaveCount(0);
+});
+
+test('claiming in chat: when two players claim the same peer, the one who loses sees why and their box stays as it was', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	const { alice, bob, carol } = t;
+	const { vell, sceneID } = await startScene(t);
+	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await openPane(carol.page, 'Chat');
+	const carolChat = chatOf(carol.page);
+
+	await speakingAs(carolChat).click();
+	const option = carolChat.locator('.persona-menu').getByRole('option', { name: /Captain Vell/ });
+	await expect(option).toBeVisible();
+	// Bob's claim lands between carol's tap and the server reading it, so her tap is the loser.
+	await carol.page.route(`**/scenes/${sceneID}/claim-peer`, async (route) => {
+		const won = await bob.ctx.request.post(`/api/tables/${t.gameID}/scenes/${sceneID}/claim-peer`, {
+			data: { peer_asset_id: vell.id },
+		});
+		expect(won.ok(), `bob's claim: ${await won.text()}`).toBeTruthy();
+		await route.continue();
+	});
+	await option.click();
+
+	await expect(carolChat.locator('.error-text')).toContainText('Someone else just claimed them.', {
+		timeout: 10_000,
+	});
+	// What the tap changed before the refusal: nothing. She still speaks as herself, and the one claim
+	// in the feed is bob's.
+	await expect(carolChat.getByRole('button', { name: 'Speaking as Captain Vell' })).toHaveCount(0);
+	await expect(carolChat.getByRole('button', { name: /Speaking as/ })).toHaveCount(0); // nothing left to choose
+	await expect(carolChat.locator('.log[data-code="scene.peer_claimed"]')).toHaveCount(1);
+	await expect(carolChat.locator('.log[data-code="scene.peer_claimed"]')).toContainText('bob now plays');
 });
 
 test("the follow-up scene after a plan offers the plan's prompt as its idea, and stores none", async ({ browser }) => {

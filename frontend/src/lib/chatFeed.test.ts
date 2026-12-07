@@ -10,6 +10,7 @@ import {
 	markForCode,
 	planOutcomeOf,
 	parseSceneStartedData,
+	sceneRecordLine,
 	mergeAppend,
 	mergePrepend,
 	isNearBottom,
@@ -733,6 +734,7 @@ describe('parseSceneStartedData', () => {
 			focus_player_id: 3,
 			location: 'The Mill',
 			time_label: 'Days later',
+			situation: '  Rain on the mill roof. ',
 			prompt: 'What do you do?',
 			participants: ['Aldric', 'Lady Wren'],
 		});
@@ -741,10 +743,23 @@ describe('parseSceneStartedData', () => {
 			kind: 'turn',
 			focus_player_id: 3,
 			location: 'The Mill',
+			location_is_asset: false,
 			time_label: 'Days later',
+			situation: 'Rain on the mill roof.',
 			prompt: 'What do you do?',
 			participants: ['Aldric', 'Lady Wren'],
 		});
+	});
+
+	it('reads "Simultaneous" as "Meanwhile", the words a scene opens with in Play too', () => {
+		expect(parseSceneStartedData({ scene_id: 7, time_label: 'Simultaneous' })?.time_label).toBe('Meanwhile');
+		expect(parseSceneStartedData({ scene_id: 7, time_label: 'Hours later' })?.time_label).toBe('Hours later');
+	});
+
+	it('knows a holding from a place the setter typed by the holding id the post carries', () => {
+		expect(parseSceneStartedData({ scene_id: 7, location_holding_id: 5 })?.location_is_asset).toBe(true);
+		expect(parseSceneStartedData({ scene_id: 7, location_holding_id: null })?.location_is_asset).toBe(false);
+		expect(parseSceneStartedData({ scene_id: 7 })?.location_is_asset).toBe(false);
 	});
 
 	it('returns null for missing or malformed data', () => {
@@ -760,10 +775,28 @@ describe('parseSceneStartedData', () => {
 			kind: 'turn',
 			focus_player_id: 0,
 			location: '',
+			location_is_asset: false,
 			time_label: '',
+			situation: '',
 			prompt: '',
 			participants: [],
 		});
+	});
+});
+
+describe('sceneRecordLine', () => {
+	it('reads the line a scene was ended with, trimmed', () => {
+		expect(sceneRecordLine({ system_data: { record_line: '  Ott refuses the crown. ' } })).toBe(
+			'Ott refuses the crown.',
+		);
+	});
+
+	it('is empty for a scene that ended before the line existed, a plan scene, or no end post', () => {
+		expect(sceneRecordLine({ system_data: { row_number: 3, scene_id: 4 } })).toBe('');
+		expect(sceneRecordLine({ system_data: null })).toBe('');
+		expect(sceneRecordLine({ system_data: { record_line: 7 } })).toBe('');
+		expect(sceneRecordLine(null)).toBe('');
+		expect(sceneRecordLine(undefined)).toBe('');
 	});
 });
 
@@ -797,6 +830,8 @@ describe('markForCode', () => {
 		'roll.resolved': 'roll',
 		'law.enacted': 'law',
 		'scene.started': 'scene',
+		// A claim in chat wears the scene's mark (the quotation marks), not a shield.
+		'scene.peer_claimed': 'scene',
 		'ranking.updated': 'ranking',
 		'shake_up.category': 'shake_up',
 		'prologue.closing_entered': 'prologue',

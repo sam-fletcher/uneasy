@@ -71,6 +71,9 @@ describe('asset names are written by <AssetName>, never by hand', () => {
 		expect(declaring).toEqual([
 			// the font-face for italic Spectral
 			'app.css',
+			// The scene sentence's opening words, "Days later": deep gold italic by the owner's
+			// ruling (DECISIONS, "Setting a scene"), the time's own voice. It names no asset.
+			'lib/components/SceneDetailsPanel.svelte',
 			// The "or" between Row 1's two scene ideas: the owner's call (2026-12-07), a joining
 			// word between alternatives rather than a name or a quote.
 			'lib/components/SceneSetupForm.svelte',

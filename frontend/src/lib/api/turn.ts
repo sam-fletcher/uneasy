@@ -1,7 +1,11 @@
 import { apiFetch } from './client';
 
-export function endScene(gameID: string | number): Promise<{ row_number: number }> {
-	return apiFetch(`/tables/${gameID}/end-scene`, { method: 'POST' });
+/** Ends the turn-scene with the line the Public Record keeps for it (required). */
+export function endScene(gameID: string | number, recordLine: string): Promise<{ row_number: number }> {
+	return apiFetch(`/tables/${gameID}/end-scene`, {
+		method: 'POST',
+		body: JSON.stringify({ record_line: recordLine }),
+	});
 }
 
 /**

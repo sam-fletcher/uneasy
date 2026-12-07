@@ -32,7 +32,9 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 		},
 	});
 	expect(scene.status(), `scene: ${await scene.text()}`).toBe(201);
-	const end = await aliceCtx.request.post(`/api/tables/${id}/end-scene`);
+	const end = await aliceCtx.request.post(`/api/tables/${id}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
 	expect(end.status(), `end-scene: ${await end.text()}`).toBe(200);
 	const pass = await aliceCtx.request.post(`/api/tables/${id}/pass-focus`);
 	expect(pass.ok(), 'pass-focus should open the vote').toBeTruthy();

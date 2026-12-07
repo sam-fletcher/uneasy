@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 
@@ -274,11 +275,32 @@ func finishRowAdvance(
 	return newRow, false, nil
 }
 
+// errSceneAlreadyEnded is what a lost race to end a scene reports: another
+// request (a double tap, a second tab) ended it between this one's read and its
+// write.
+var errSceneAlreadyEnded = errors.New("that scene has already ended")
+
+// endSceneNeedsLine is what a request with no record line is told. It is worded
+// for the one reader who can get it: a tab still on code from before the field
+// existed, which sends none and shows the message as-is.
+const endSceneNeedsLine = "Write a line for the Public Record to end the scene. " +
+	"If you can't see that field, reload the page."
+
 // EndScene handles POST /api/tables/{id}/end-scene.
 //
-// Validates the caller is the focus player and broadcasts scene.ended so all
-// clients know the roleplay portion of this turn is complete. No DB write —
-// the event is a coordination signal only.
+// The focus player ends their turn-scene with a line for the Public Record
+// ({"record_line": "..."}, required, at most maxRecordLineLen characters): the
+// book's step 4 of each row, and the scene's whole entry on the record, which
+// the chat also folds the finished scene to (DECISIONS, "Setting a scene:
+// prompts and suggestions"). The entry is "Scene: " + the line, keeping the
+// prefix the client's sceneSummary keys on so new and old entries read alike.
+// A plan's own scene ends when the plan resolves (closePlanSceneIfAny) and keeps
+// its automatic line.
+//
+// Ending is guarded against a second request: the UPDATE only matches a scene
+// that is still active, and the entry is written in the same transaction only
+// when it did, so a double tap makes one entry, one scene.ended post, and a 409
+// for the other.
 func EndScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		game, player, ok := requireFocusPlayer(w, r, s.Q)
@@ -290,39 +312,68 @@ func EndScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// If a scene is active, end it and write a public-record summary
-		// using the same "[main character] at [holding], [time later]" text
-		// as the scene-start banner. This replaces the old manual
-		// "+ Add to public record" button. Only kind='turn' scenes are ended
-		// by the focus player this way — a plan-scene closes on its own when
-		// the plan resolves (closePlanSceneIfAny).
 		ctx := r.Context()
 		activeScene, activeErr := loadActiveScene(ctx, s.Q, game.ID)
-		if activeErr == nil && activeScene != nil && activeScene.Kind == model.SceneKindPlan {
+		if activeErr != nil {
+			respondInternalErr(w, r, "could not load scene", activeErr)
+			return
+		}
+		if activeScene == nil {
+			respondErr(w, http.StatusConflict, "there is no scene to end")
+			return
+		}
+		if activeScene.Kind == model.SceneKindPlan {
 			respondErr(w, http.StatusConflict,
 				"the active scene belongs to a resolving plan and can only end when that plan resolves")
 			return
 		}
 
-		var endedSceneID int64
-		if active := activeScene; activeErr == nil && active != nil {
-			if err := s.Q.EndScene(ctx, active.ID); err == nil {
-				endedSceneID = active.ID
-				summary := resolveSceneBannerText(ctx, s.Q, active, player.DisplayName)
-				if entry, err := s.Q.CreateSceneEntry(ctx, dbgen.CreateSceneEntryParams{
-					GameID:    game.ID,
-					RowNumber: active.RowNumber,
-					AuthorID:  player.ID,
-					Body:      summary,
-				}); err == nil {
-					if h, ok := manager.Get(game.ID); ok {
-						h.BroadcastEvent(model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
-					}
-				}
-			}
+		// A tab from before this field existed sends no body at all.
+		var body struct {
+			RecordLine string `json:"record_line"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		line, ok := textField(w, "record_line", body.RecordLine, maxRecordLineLen)
+		if !ok {
+			return
+		}
+		if line == "" {
+			respondErr(w, http.StatusBadRequest, endSceneNeedsLine)
+			return
 		}
 
+		var entry dbgen.SceneEntry
+		err := s.InTx(ctx, func(q *dbgen.Queries) error {
+			n, err := q.EndSceneOnce(ctx, activeScene.ID)
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return errSceneAlreadyEnded
+			}
+			entry, err = q.CreateSceneEntry(ctx, dbgen.CreateSceneEntryParams{
+				GameID:    game.ID,
+				RowNumber: activeScene.RowNumber,
+				AuthorID:  player.ID,
+				Body:      "Scene: " + line,
+			})
+			return err
+		})
+		if errors.Is(err, errSceneAlreadyEnded) {
+			respondErr(w, http.StatusConflict, "That scene has already ended.")
+			return
+		}
+		if err != nil {
+			respondInternalErr(w, r, "could not end scene", err)
+			return
+		}
+		endedSceneID := activeScene.ID
+
 		if h, ok := manager.Get(game.ID); ok {
+			h.BroadcastEvent(model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
 			h.BroadcastEvent(model.EventSceneEnded, model.SceneEndedPayload{
 				RowNumber: game.CurrentRow,
 				PlayerID:  player.ID,
@@ -330,16 +381,19 @@ func EndScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			})
 		}
 		broadcastRowState(ctx, s.Q, manager, game.ID)
-		row := game.CurrentRow
-		var sceneIDPtr *int64
-		if endedSceneID != 0 {
-			sceneIDPtr = &endedSceneID
-		}
+		// The line is the player's own words, but the record is public and the line
+		// is stored for the chat to fold the scene to, so it rides in system_data
+		// (not the body, which stays the plain "ends the scene").
 		EmitSystemPost(ctx, s.Q, manager, game.ID, "scene.ended",
 			model.SeverityImportant,
 			fmt.Sprintf("%s ends the scene", playerMark(player.ID, player.DisplayName)),
-			&row, nil, sceneIDPtr,
-			map[string]any{"row_number": row, "player_id": player.ID, "scene_id": endedSceneID})
+			logRow(*game), nil, &endedSceneID,
+			map[string]any{
+				"row_number":  game.CurrentRow,
+				"player_id":   player.ID,
+				"scene_id":    endedSceneID,
+				"record_line": line,
+			})
 
 		respond(w, http.StatusOK, map[string]any{
 			"row_number": game.CurrentRow,

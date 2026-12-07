@@ -80,7 +80,9 @@ export async function prepareDecree(g: PDGame, notes: string): Promise<number> {
 		},
 	});
 	expect(scene.ok(), `scene failed: ${await scene.text()}`).toBeTruthy();
-	const end = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);
+	const end = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
 	expect(end.ok(), `end-scene failed: ${await end.text()}`).toBeTruthy();
 	const res = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
 		data: { plan_type: 'propose_decree', preparation_notes: notes },

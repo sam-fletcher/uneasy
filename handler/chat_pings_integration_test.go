@@ -448,7 +448,12 @@ func TestChatEdit_PeerPingSurvivesTheSceneEnding(t *testing.T) {
 	id := idOf(out)
 	require.Equal(t, []int64{p1}, mentionedOf(t, out))
 
-	code, endOut := ps.do("POST", 0, ps.tablePath("/end-scene"), nil)
+	code, endOut := ps.do(
+		"POST",
+		0,
+		ps.tablePath("/end-scene"),
+		map[string]any{"record_line": "The mill is talked over."},
+	)
 	require.Equal(t, http.StatusOK, code, "%v", endOut)
 	// Ending a scene posts a system line, which is not a later message of yours.
 

@@ -41,7 +41,11 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 		},
 	});
 	expect(scene.ok()).toBeTruthy();
-	expect((await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
+	expect(
+		(
+			await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } })
+		).ok(),
+	).toBeTruthy();
 	const assets = (await (await aliceCtx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
 		id: number;
 		owner_id: number;
@@ -109,7 +113,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 			present_peer_ids: [],
 		},
 	});
-	await ctx.request.post(`/api/tables/${gameID}/end-scene`);
+	await ctx.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
 
 	const page = await ctx.newPage();
 	let fail = true;
@@ -154,7 +158,9 @@ async function seedAtRow(row: number) {
 		},
 	});
 	expect(scene.ok(), 'scene').toBeTruthy();
-	expect((await fixture.post(`/api/tables/${gameID}/end-scene`)).ok()).toBeTruthy();
+	expect(
+		(await fixture.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } })).ok(),
+	).toBeTruthy();
 	await fixture.dispose();
 	return gameID as number;
 }

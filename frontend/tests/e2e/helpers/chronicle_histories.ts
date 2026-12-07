@@ -70,7 +70,9 @@ export async function runScene(g: CHGame) {
 		},
 	});
 	expect(sceneRes.status(), `scene failed: ${await sceneRes.text()}`).toBe(201);
-	const endRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);
+	const endRes = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
 	expect(endRes.status(), `end-scene failed: ${await endRes.text()}`).toBe(200);
 }
 

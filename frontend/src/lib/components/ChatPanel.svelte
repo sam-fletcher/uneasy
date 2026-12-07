@@ -29,6 +29,7 @@
 	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
+		claimScenePeer,
 		createPlayerPost,
 		editPlayerPost,
 		type Asset,
@@ -39,7 +40,7 @@
 		type Scene,
 		type ScenePeerView,
 	} from '#lib/api/index.js';
-	import { controlledPeers } from '#lib/controlledPeers.js';
+	import { claimablePeers, controlledPeers } from '#lib/controlledPeers.js';
 	import { renderLogBody } from '#lib/logMarkup.js';
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
@@ -60,6 +61,7 @@
 		returnToNow,
 		rewindMarkerTo,
 		parseSceneStartedData,
+		sceneRecordLine,
 	} from '#lib/chatFeed.js';
 	import { copyTextOf, editablePostID, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
@@ -93,6 +95,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
@@ -224,6 +227,14 @@
 		activeScene == null ? [] : controlledPeers(activeScenePeers, assets, currentPlayerID),
 	);
 
+	// The peers this player may claim by speaking as them (CLAIM AND SPEAK AS in the list).
+	const claimable = $derived(claimablePeers(activeScene, activeScenePeers, assets, currentPlayerID));
+
+	// A claim this tab just won, kept until the scene's peer list catches up: the server's
+	// answer arrives before the refetched list does, and without this the picker would see a
+	// persona the list doesn't hold yet and snap back to yourself.
+	let claimedHere = $state<{ sceneID: number; assetID: number }[]>([]);
+
 	const personae = $derived.by<Persona[]>(() => {
 		const list: Persona[] = [];
 		// Character personae are available only while a scene is active.
@@ -242,6 +253,13 @@
 				// added to the scene reaches it here and must keep it.
 				if (list.some((p) => p.kind === 'asset' && p.assetID === peer.id)) continue;
 				list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
+			}
+			for (const c of claimedHere) {
+				if (c.sceneID !== activeScene.id || list.some((p) => p.kind === 'asset' && p.assetID === c.assetID)) continue;
+				const peer = assets.find((a) => a.id === c.assetID);
+				if (peer && !peer.is_destroyed) {
+					list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
+				}
 			}
 		}
 		list.push({ kind: 'self', label: selfName });
@@ -279,6 +297,28 @@
 	let voice = $state<Voice>('says');
 
 	let pickerOpen = $state(false);
+
+	// Picking a peer from CLAIM AND SPEAK AS claims them at once, and the box then speaks as
+	// them. Nothing about the box changes until the server says yes: if another player got
+	// there first, the refusal shows as the chat's plain error line and the box stays as it
+	// was. There is no unclaim; a mis-pick only changes who speaks for that peer in this scene.
+	let claimingID = $state<number | null>(null);
+	async function claimAndSpeak(peer: Asset) {
+		if (claimingID != null || activeScene == null) return;
+		const sceneID = activeScene.id;
+		claimingID = peer.id;
+		error = '';
+		try {
+			await claimScenePeer(gameID, sceneID, peer.id);
+			claimedHere = [...claimedHere, { sceneID, assetID: peer.id }];
+			selectedPersonaID = peer.id;
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not claim them.';
+		} finally {
+			claimingID = null;
+			pickerOpen = false;
+		}
+	}
 	let personaBtn = $state<HTMLButtonElement | null>(null);
 
 	// The list closes the way any popup does: choosing an option (below), Escape,
@@ -1102,11 +1142,15 @@
 			{@const isExpanded = isSceneExpanded(item)}
 			{@const plan = item.resolvingPost ? planInfoFor(item.planID) : null}
 			{@const banner = item.startPost ? item.startPost.body : 'Scene in progress (earlier posts not loaded)'}
+			<!-- A finished scene folds to the line it was ended with (the Public Record's), under its
+			     title card; one with no line (ended before the line existed) folds as it always has. -->
+			{@const recordLine = plan ? '' : sceneRecordLine(item.endPost)}
+			{@const foldedToLine = !live && !isExpanded && recordLine !== ''}
 			<div
 				class="scene-group span"
 				class:plan-scene={item.resolvingPost != null}
 				class:disclosure={!live}
-				class:has-body={isExpanded && !live}
+				class:has-body={(isExpanded && !live) || foldedToLine}
 			>
 				<!-- A plan-scene folds its resolution span in rather than nesting two
 				     containers (hierarchy-plan S3): the header is the plan's (its mark,
@@ -1119,7 +1163,13 @@
 					data-scene-id={item.sceneID}
 					family={plan ? planMarkFamily(plan.planType) : 'scene'}
 					markColor={plan ? undefined : focusColor}
-					title={plan && item.resolvingPost ? planHeaderName(plan.planType, item.resolvingPost.body) : banner}
+					title={plan && item.resolvingPost
+						? planHeaderName(plan.planType, item.resolvingPost.body)
+						: data?.location
+							? data.location
+							: banner}
+					eyebrow={!plan && data?.location ? data.time_label : ''}
+					placeIsAsset={data?.location_is_asset ?? false}
 					preparer={plan?.preparer}
 					status={plan
 						? resolutionStatus(item.outcome, plan.planType)
@@ -1132,7 +1182,14 @@
 					aria-controls={isExpanded && !live ? `span-body-scene-${item.sceneID}` : undefined}
 					onclick={() => toggleSceneExpanded(item)}
 				/>
-				{#if plan || data?.prompt || (data && data.participants.length > 0) || isExpanded || item.outcomePost}
+				{#if foldedToLine}
+					<p class="scene-summary">
+						{recordLine}{#if item.messageCount > 0}{' '}<span class="scene-count">
+								{`· ${item.messageCount} ${item.messageCount === 1 ? 'message' : 'messages'}`}
+							</span>{/if}
+					</p>
+				{/if}
+				{#if !foldedToLine && (plan || data?.situation || data?.prompt || (data && data.participants.length > 0) || isExpanded || item.outcomePost)}
 					<div class="span-body" id={`span-body-scene-${item.sceneID}`}>
 						{#if plan && item.resolvingPost}
 							<div class="scene-banner" data-post-id={item.resolvingPost.id} data-code={item.resolvingPost.system_code}>
@@ -1142,11 +1199,21 @@
 								<span>{banner}</span>
 							</div>
 						{/if}
-						{#if data?.prompt}
+						<!-- The situation is the scene's first words: no speaker, no mark. It is drawn
+						     here and nowhere else, from the one scene.started post. A scene from before
+						     it was asked for has none, and keeps the prompt it was stored with, which is
+						     where it was always drawn. -->
+						{#if data?.situation}
+							<p class="scene-opening">{data.situation}</p>
+						{:else if data?.prompt}
 							<p class="scene-prompt">{data.prompt}</p>
 						{/if}
 						{#if data && data.participants.length > 0}
-							<p class="scene-participants">With {data.participants.join(', ')}</p>
+							<p class="scene-participants">
+								With {#each data.participants as name, i (i)}{#if i > 0}{i === data.participants.length - 1
+											? ' and '
+											: ', '}{/if}<AssetName {name} />{/each}
+							</p>
 						{/if}
 						{#if isExpanded}
 							{#each item.items as inner (inner.key)}
@@ -1448,7 +1515,7 @@
 	     The keyboard still opens only when the box is tapped, never on arrival
 	     (docs/STYLE_GUIDE.md; the chat design ruling): nothing here focuses the box. -->
 	<div class="compose">
-		{#if currentPlayerID != null && personae.length > 1}
+		{#if currentPlayerID != null && (personae.length > 1 || claimable.length > 0)}
 			{@const selfPlayer = playerByID(currentPlayerID)}
 			{@const selfColor = playerColorByID(currentPlayerID, players)}
 			<!-- Shown only when there is a choice to make: outside a scene you simply
@@ -1509,6 +1576,33 @@
 									</button>
 								</li>
 							{/each}
+							{#if claimable.length > 0}
+								<!-- Peers nobody plays: picking one claims them (above). -->
+								<li role="presentation" class="persona-part">Claim and speak as</li>
+								{#each claimable as peer (peer.id)}
+									{@const owner = playerByID(peer.owner_id)}
+									<li>
+										<button
+											type="button"
+											class="persona-option"
+											style:--player-color={playerColorByID(peer.owner_id, players)}
+											onclick={() => claimAndSpeak(peer)}
+											disabled={claimingID != null}
+											role="option"
+											aria-selected="false"
+										>
+											{#if owner}<PlayerShape player={owner} />{/if}
+											<span class="persona-option-name"><AssetName name={peer.name} /></span>
+											<span class="persona-option-sub">
+												{#if claimingID === peer.id}…{:else}<PlayerName
+														player={owner ?? null}
+														name={owner?.display_name ?? 'Unknown'}
+													/>’s{/if}
+											</span>
+										</button>
+									</li>
+								{/each}
+							{/if}
 						</ul>
 					{/if}
 				</div>
@@ -2090,10 +2184,37 @@
 		font-size: var(--text-small);
 	}
 
+	/* The situation: the scene's first words, in the story's own size and nothing
+	   else (no byline, no mark). */
+	.scene-opening {
+		margin: 0;
+		font-size: var(--text-body);
+		line-height: 1.6;
+		color: var(--color-text);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	/* A finished scene's record line, folded under its header and lined up with the
+	   header's title (past its 16px mark and the gap after it). */
+	.scene-summary {
+		margin: 0 0 0 calc(var(--space-4) + var(--space-2));
+		padding-bottom: var(--space-3);
+		font-size: var(--text-small);
+		line-height: 1.45;
+		color: var(--color-text-secondary);
+		overflow-wrap: anywhere;
+	}
+
+	.scene-count {
+		color: var(--color-text-faint);
+		white-space: nowrap;
+	}
+
 	.scene-participants {
 		margin: 0;
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 	}
 
 	/* The sentence behind the header's status word: what the plan did, and what
@@ -2313,6 +2434,20 @@
 	.persona-option-name {
 		flex: 1;
 		white-space: nowrap;
+	}
+	/* The part heading: the step sub-heading's look, 12px deep-gold capitals. */
+	.persona-part {
+		margin: var(--space-2) var(--space-3) var(--space-1);
+		font-size: var(--text-label);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--color-text-gold);
+	}
+	.persona-option:disabled {
+		cursor: default;
+	}
+	.persona-option-sub {
+		font-size: var(--text-small);
 	}
 	/* The chosen option wears the pick's tick, in bright gold: the tick says it
 	   without colour. */

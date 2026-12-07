@@ -294,7 +294,11 @@ func playTurnScene(focus *client, gameID int64) error {
 	}, nil); err != nil {
 		return err
 	}
-	return focus.post(fmt.Sprintf("/api/tables/%d/end-scene", gameID), nil, nil)
+	return focus.post(
+		fmt.Sprintf("/api/tables/%d/end-scene", gameID),
+		map[string]any{"record_line": "The moment passes."},
+		nil,
+	)
 }
 
 func cmdForce(args []string) error {

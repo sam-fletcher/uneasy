@@ -1,6 +1,6 @@
 // Free-text length caps for `maxlength` attributes. Mirrors the tier
 // constants in handler/helpers.go (maxUsernameLen, maxEmailLen,
-// maxAssetNameLen, maxMarginaliaLen, maxNarrativeLen, maxLongTextLen), plus
+// maxAssetNameLen, maxMarginaliaLen, maxRecordLineLen, maxNarrativeLen, maxLongTextLen), plus
 // PASSWORD which mirrors handler/accounts.go's maxPasswordBytes (bcrypt's
 // 72-byte hard limit — a byte count, not a rune count like the others, but
 // close enough for a `maxlength` hint since honest passwords are ASCII-ish)
@@ -62,6 +62,10 @@ export const TEXT_LIMITS = {
 	// only clamping .entry-line would, and the rail is deliberately left to
 	// wrap so a scene summary stays readable.
 	SCENE_TIME_NOTE: 50,
+	// 75: the line that ends a scene, shown on the Public Record on up to two lines
+	// of 14px text (about 76 characters at 375px) and then cut. Mirrors
+	// handler.maxRecordLineLen.
+	RECORD_LINE: 75,
 	NARRATIVE: 1000,
 	LONG_TEXT: 5000,
 	PASSWORD: 72,

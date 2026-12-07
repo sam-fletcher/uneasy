@@ -98,7 +98,9 @@ test('preparation: the decree is written in the plan form and must not be blank'
 		},
 	});
 	expect(scene.ok(), await scene.text()).toBeTruthy();
-	const ended = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`);
+	const ended = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
 	expect(ended.ok(), await ended.text()).toBeTruthy();
 
 	const alice = await g.ctx.alice.newPage();

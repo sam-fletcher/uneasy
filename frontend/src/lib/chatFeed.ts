@@ -143,9 +143,22 @@ export interface SceneStartedData {
 	kind: 'turn' | 'plan';
 	focus_player_id: number;
 	location: string;
+	/** The place is a holding (an asset, drawn in italics), not a place the setter typed. Absent on
+	 *  scenes that began before it was sent, which draw it plain as they always did. */
+	location_is_asset: boolean;
 	time_label: string;
+	/** What is happening as the scene opens, the focus player's words. Empty on every
+	 *  scene that began before it was asked for. */
+	situation: string;
+	/** Old scenes only: the stored follow-on prompt they began with. New ones have none. */
 	prompt: string;
 	participants: string[];
+}
+
+/** The time as a scene's sentence opens with it: "Simultaneous" reads "Meanwhile" everywhere a scene
+ *  is drawn (Play does the same); the post's own body keeps the chip's name. */
+export function sceneTimeWords(label: string): string {
+	return label === 'Simultaneous' ? 'Meanwhile' : label;
 }
 
 export function parseSceneStartedData(data: unknown): SceneStartedData | null {
@@ -157,10 +170,24 @@ export function parseSceneStartedData(data: unknown): SceneStartedData | null {
 		kind: d.kind === 'plan' ? 'plan' : 'turn',
 		focus_player_id: typeof d.focus_player_id === 'number' ? d.focus_player_id : 0,
 		location: typeof d.location === 'string' ? d.location : '',
-		time_label: typeof d.time_label === 'string' ? d.time_label : '',
+		location_is_asset: typeof d.location_holding_id === 'number',
+		time_label: sceneTimeWords(typeof d.time_label === 'string' ? d.time_label : ''),
+		situation: typeof d.situation === 'string' ? d.situation.trim() : '',
 		prompt: typeof d.prompt === 'string' ? d.prompt : '',
 		participants: Array.isArray(d.participants) ? d.participants.filter((p): p is string => typeof p === 'string') : [],
 	};
+}
+
+/**
+ * The line a finished scene was ended with, from its `scene.ended` post's `system_data`: what
+ * the chat folds the scene to (DECISIONS, "Setting a scene"). '' for a scene that ended before
+ * the line existed, and for a plan's own scene, which keeps the automatic entry.
+ */
+export function sceneRecordLine(endPost: { system_data?: unknown } | null | undefined): string {
+	const d = endPost?.system_data;
+	if (!d || typeof d !== 'object') return '';
+	const line = (d as Record<string, unknown>).record_line;
+	return typeof line === 'string' ? line.trim() : '';
 }
 
 /**
