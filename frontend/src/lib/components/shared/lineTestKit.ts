@@ -60,13 +60,6 @@ export function linesIn(html: string): LineRead[] {
 	return out;
 }
 
-/** The one line in the markup (throws on two: a screen draws one of a kind). */
-export function lineIn(html: string): LineRead {
-	const all = linesIn(html);
-	if (all.length !== 1) throw new Error(`expected one cost line, found ${all.length}`);
-	return all[0];
-}
-
 export interface PipRowRead {
 	player: number;
 	kinds: string[];

@@ -200,16 +200,6 @@ export const WAR_EVENTS = [
 
 export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 
-export const DEMAND_EVENTS = [
-	'demand.prepared',
-	'demand.resolved',
-	'demand.draft_pick',
-	'demand.counter_pending',
-	'demand.counter_placed',
-	'demand.leverage_set',
-	'demand.retargeted',
-] as const;
-
 // createConnection opens a WebSocket to /api/tables/:id/ws.
 //
 // On every (re)connection it calls `onResync`, which should refetch the full

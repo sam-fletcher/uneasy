@@ -361,9 +361,6 @@ export interface ChatPost {
 	mentioned_player_ids?: number[];
 }
 
-/** @deprecated use ChatPost — retained briefly for incremental migration. */
-export type ScenePost = ChatPost;
-
 /**
  * The envelope every GET /tables/{id}/posts mode returns (Chat Overhaul
  * Phase 1b). `posts` is chronological (oldest → newest). `has_more_after`
@@ -533,18 +530,13 @@ export type { MakeDemandsResolutionData } from '#lib/plans/resolutionData/make_d
 import type { MakeDemandsResolutionData } from '#lib/plans/resolutionData/make_demands.js';
 export type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
 import type { ProposeDecreeResolutionData } from '#lib/plans/resolutionData/propose_decree.js';
-export type {
-	MakeIntroductionsResolutionData,
-	DraftPeer,
-	MIArrival,
-	MIMarOutcome,
-} from '#lib/plans/resolutionData/make_introductions.js';
+export type { MakeIntroductionsResolutionData, DraftPeer } from '#lib/plans/resolutionData/make_introductions.js';
 import type { MakeIntroductionsResolutionData } from '#lib/plans/resolutionData/make_introductions.js';
 export type { ExchangeCourtiersResolutionData } from '#lib/plans/resolutionData/exchange_courtiers.js';
 import type { ExchangeCourtiersResolutionData } from '#lib/plans/resolutionData/exchange_courtiers.js';
 export type { ChronicleHistoriesResolutionData } from '#lib/plans/resolutionData/chronicle_histories.js';
 import type { ChronicleHistoriesResolutionData } from '#lib/plans/resolutionData/chronicle_histories.js';
-export type { DuelResolutionData, DuelPhase } from '#lib/plans/resolutionData/propose_duel.js';
+export type { DuelResolutionData } from '#lib/plans/resolutionData/propose_duel.js';
 import type { DuelResolutionData } from '#lib/plans/resolutionData/propose_duel.js';
 export type { MakeWarResolutionData } from '#lib/plans/resolutionData/make_war.js';
 import type { MakeWarResolutionData } from '#lib/plans/resolutionData/make_war.js';

@@ -14,11 +14,3 @@ export function refreshAssets(gameID: string | number, assetIDs: number[]): Prom
 		body: JSON.stringify({ asset_ids: assetIDs }),
 	});
 }
-
-/** Pass the focus marker to the next player by seat order (within-row). */
-export function passFocus(gameID: string | number): Promise<{
-	focus_player_id: number;
-	focus_player_name: string;
-}> {
-	return apiFetch(`/tables/${gameID}/pass-focus`, { method: 'POST' });
-}

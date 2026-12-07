@@ -26,10 +26,6 @@ export function joinTable(joinCode: string): Promise<{ game: Game; player: Playe
 	});
 }
 
-export function getTable(id: string | number): Promise<{ game: Game; players: Player[] }> {
-	return apiFetch(`/tables/${id}`);
-}
-
 // RowStateKind names the rulebook step (or pre-step gate) a main-event row
 // is currently in. Authoritative — computed server-side from plans, scenes,
 // wars, and reveals. See model/row_state.go for the precedence chain.

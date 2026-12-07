@@ -153,6 +153,22 @@ bugs agents make silently, so the rule set is small on purpose:
 - typescript-eslint supports TypeScript below 6.1, so moving to TypeScript 7
   means revisiting the type-aware block of the config.
 
+`npm run lint` also runs [knip](https://knip.dev)
+([frontend/knip.json](../frontend/knip.json)), the frontend's counterpart of the
+Go `deadcode` target: files nothing imports, exports nothing imports, and
+`package.json` dependencies nothing uses or lists. It follows imports across
+the whole frontend (specs and `tests/shot.mjs` count as users), which ESLint's
+`no-unused-vars` cannot do. `npm run knip` runs it alone; delete what it
+reports. It needs `.svelte-kit/` (`npm ci` and `npm run check` create it).
+
+- An export used only inside its own file is not reported
+  (`ignoreExportsUsedInFile`): a stray `export` is harmless; a function nobody
+  calls is the finding. Drop the `export` keyword when you notice one.
+- A false positive is silenced in `knip.json` (`entry` for a file something runs
+  by hand, `ignoreIssues` for an export a test reads as text, as
+  `layoutTokens.test.ts` reads `breakpoints.ts`), never with a comment in the
+  source.
+
 `frontend/go.mod` holds no Go: it makes `frontend/` a separate Go module so the
 Go tools stop at it. ESLint's dependency `flatted` ships a Go package, and
 without the file `golangci-lint` lints it as ours.

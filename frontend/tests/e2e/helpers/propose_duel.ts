@@ -167,14 +167,6 @@ export function selectStakes(g: Duel, who: Who, assetIDs: number[]): Promise<API
 	return g.ctx[who].request.post(`/api/plans/${g.planID}/select-stakes`, { data: { asset_ids: assetIDs } });
 }
 
-/** The caller's own unresolved stake dice, in stake order. Only their own are readable. */
-export async function myDice(g: Duel, who: Who): Promise<{ stakeID: number; die: number }[]> {
-	const { stakes } = await duelState(g, who);
-	return stakes
-		.filter((s) => s.player_id === g.ids[who] && !s.is_resolved && s.hidden_die != null)
-		.map((s) => ({ stakeID: s.id, die: s.hidden_die as number }));
-}
-
 export async function declare(g: Duel, who: Who, stakeID: number, declaration: 'high' | 'low'): Promise<APIResponse> {
 	return g.ctx[who].request.post(`/api/plans/${g.planID}/bout-declare`, {
 		data: { stake_id: stakeID, declaration },
@@ -193,13 +185,6 @@ export function callFor(declarerDie: number, responderDie: number, win: boolean)
 	if (declarerDie === responderDie) return null;
 	const highWins = declarerDie > responderDie;
 	return highWins === win ? 'high' : 'low';
-}
-
-export async function planOf(g: Duel): Promise<{ status: string; result: string | null; resolution_data: unknown }> {
-	const { plans } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/plans`)).json();
-	const p = plans.find((x: { id: number }) => x.id === g.planID);
-	expect(p, 'duel plan missing').toBeTruthy();
-	return p;
 }
 
 /** A log body without its markup: player mentions (@@id|name@@) and **bold** asset marks. */
