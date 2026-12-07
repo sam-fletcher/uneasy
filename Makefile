@@ -2,7 +2,7 @@
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
         tracker tracker-check pr-precheck test-tooling \
-        tools-install tools-check lint-repo zizmor-online vulncheck fix
+        tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
 # embeds it. Output: ./server
@@ -234,6 +234,7 @@ ACTIONLINT_VERSION   ?= 1.7.12
 ZIZMOR_VERSION       ?= 1.33.1
 SHELLCHECK_VERSION   ?= 0.12.0
 RUFF_VERSION         ?= 0.17.6
+SQUAWK_VERSION       ?= 2.74.0
 # govulncheck is not installed: `go run` fetches it at this version.
 GOVULNCHECK_VERSION  ?= v1.10.0
 
@@ -241,12 +242,15 @@ ACTIONLINT := $(GOBIN_DIR)/actionlint
 ZIZMOR     := $(GOBIN_DIR)/zizmor
 SHELLCHECK := $(GOBIN_DIR)/shellcheck
 RUFF       := $(GOBIN_DIR)/ruff
+SQUAWK     := $(GOBIN_DIR)/squawk
 
 # Release asset names differ per tool: map this machine onto each scheme.
 TOOL_OS     := $(if $(filter Darwin,$(shell uname -s)),darwin,linux)
 TOOL_CPU    := $(if $(filter arm64 aarch64,$(shell uname -m)),aarch64,x86_64)
 TOOL_GOARCH := $(if $(filter aarch64,$(TOOL_CPU)),arm64,amd64)
 TOOL_TRIPLE := $(if $(filter darwin,$(TOOL_OS)),apple-darwin,unknown-linux-gnu)
+# squawk's bare-binary assets say x64 where the others say amd64.
+SQUAWK_ARCH := $(if $(filter arm64,$(TOOL_GOARCH)),arm64,x64)
 
 # $(call fetch_tool,<binary>,<tarball url>,<member path>,<leading dirs to strip>):
 # stream the tarball and extract just that one member into GOBIN_DIR. The
@@ -257,12 +261,17 @@ define fetch_tool
 	@echo "installed $(GOBIN_DIR)/$(1)"
 endef
 
+# squawk publishes a bare binary per platform, not a tarball, so it can't use
+# fetch_tool: it is downloaded straight to its path (see tools-install).
 tools-install:
 	mkdir -p $(GOBIN_DIR)
 	$(call fetch_tool,actionlint,https://github.com/rhysd/actionlint/releases/download/v$(ACTIONLINT_VERSION)/actionlint_$(ACTIONLINT_VERSION)_$(TOOL_OS)_$(TOOL_GOARCH).tar.gz,actionlint,0)
 	$(call fetch_tool,zizmor,https://github.com/zizmorcore/zizmor/releases/download/v$(ZIZMOR_VERSION)/zizmor-$(TOOL_CPU)-$(TOOL_TRIPLE).tar.gz,zizmor,0)
 	$(call fetch_tool,shellcheck,https://github.com/koalaman/shellcheck/releases/download/v$(SHELLCHECK_VERSION)/shellcheck-v$(SHELLCHECK_VERSION).$(TOOL_OS).$(TOOL_CPU).tar.gz,shellcheck-v$(SHELLCHECK_VERSION)/shellcheck,1)
 	$(call fetch_tool,ruff,https://github.com/astral-sh/ruff/releases/download/$(RUFF_VERSION)/ruff-$(TOOL_CPU)-$(TOOL_TRIPLE).tar.gz,ruff-$(TOOL_CPU)-$(TOOL_TRIPLE)/ruff,1)
+	curl -sSfL -o "$(SQUAWK)" "https://github.com/sbdchd/squawk/releases/download/v$(SQUAWK_VERSION)/squawk-$(TOOL_OS)-$(SQUAWK_ARCH)"
+	chmod +x "$(SQUAWK)"
+	@echo "installed $(SQUAWK)"
 
 # Offline guard, as lint-check is for golangci-lint: fail early and legibly
 # when an installed tool is missing or has drifted from its pin.
@@ -278,6 +287,7 @@ tools-check:
 	$(call guard_tool,$(ZIZMOR),^zizmor $(ZIZMOR_VERSION)$$,zizmor $(ZIZMOR_VERSION))
 	$(call guard_tool,$(SHELLCHECK),^version: $(SHELLCHECK_VERSION)$$,shellcheck $(SHELLCHECK_VERSION))
 	$(call guard_tool,$(RUFF),^ruff $(RUFF_VERSION)$$,ruff $(RUFF_VERSION))
+	$(call guard_tool,$(SQUAWK),^squawk $(SQUAWK_VERSION)$$,squawk $(SQUAWK_VERSION))
 
 # What each linter reads:
 #   actionlint  every workflow: expression, shell and syntax errors that
@@ -291,11 +301,32 @@ tools-check:
 #   shellcheck  the shell scripts under .claude/hooks.
 #   ruff        the Python outside the app (hooks, tracker, scripts); rules in
 #               ruff.toml. Lint only: there is deliberately no `ruff format`.
-lint-repo: tools-check
+#   squawk      the Postgres migrations this change adds or edits, rules in
+#               .squawk.toml (see lint-migrations).
+lint-repo: tools-check lint-migrations
 	$(ACTIONLINT) -shellcheck=$(SHELLCHECK) -pyflakes=
 	$(ZIZMOR) --offline .github/workflows
 	$(SHELLCHECK) .claude/hooks/*.sh
 	$(RUFF) check .claude/hooks docs/work scripts
+
+# squawk checks the migrations this checkout adds or changes, against
+# MIGRATIONS_BASE: those committed since the base, plus new files not yet
+# committed, so a session's own migration is checked before it is committed.
+# The applied migrations are history, and are not linted. CI sets
+# MIGRATIONS_BASE=HEAD^1: its checkout is GitHub's merge commit, whose first
+# parent is the base branch. Locally the base is origin/main.
+MIGRATIONS_BASE ?= origin/main
+
+lint-migrations: tools-check
+	@git rev-parse --verify --quiet "$(MIGRATIONS_BASE)^{commit}" >/dev/null || { \
+		echo "lint-migrations: $(MIGRATIONS_BASE) is not in this checkout (a shallow clone?)."; \
+		echo "  Fetch it (git fetch origin main), or set MIGRATIONS_BASE to the commit to diff against."; \
+		exit 1; }
+	@changed=$$(git diff --name-only --no-renames --diff-filter=AM "$(MIGRATIONS_BASE)...HEAD" -- 'db/migrations/*.up.sql') || exit 1; \
+	new=$$(git ls-files --others --exclude-standard -- 'db/migrations/*.up.sql') || exit 1; \
+	files=$$(printf '%s\n%s\n' "$$changed" "$$new" | sed '/^$$/d' | sort -u); \
+	if [ -z "$$files" ]; then echo "lint-migrations: no new or changed migrations to lint"; exit 0; fi; \
+	$(SQUAWK) check --config .squawk.toml $$files
 
 # zizmor with GitHub's API on, for the audits that ask it (is each pinned action
 # SHA really a commit of that action's repository? is the action known to be

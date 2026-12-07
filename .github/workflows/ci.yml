@@ -95,8 +95,14 @@ jobs:
       - run: make frontend
         if: steps.scope.outputs.docs_only != 'true'
 
+      # squawk checks the migrations this pull request changes. On a pull
+      # request HEAD^1 is the base branch (see the checkout's comment), and on a
+      # push to main it is the commit before the merge. Locally the default is
+      # origin/main, which this checkout does not have.
       - run: make check-fast
         if: steps.scope.outputs.docs_only != 'true'
+        env:
+          MIGRATIONS_BASE: HEAD^1
 
       # `make vet` runs `go fix` and `golangci-lint --fix`, which rewrite
       # files in place. Locally that's a convenience; here it means someone
