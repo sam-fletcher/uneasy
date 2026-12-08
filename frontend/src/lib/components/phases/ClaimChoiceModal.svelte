@@ -371,6 +371,7 @@
 					</section>
 				{:else}
 					{@const isOpen = openStepKey === step.key}
+					{@const nextStep = nextIncompleteAfter(step.key)}
 					{@const cardSlot =
 						step.kind === 'card' ? cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key) : null}
 					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
@@ -378,7 +379,7 @@
 							type="button"
 							class="tap-row step-header"
 							aria-expanded={isOpen}
-							aria-controls={isOpen ? `step-body-${idx}` : undefined}
+							aria-controls={`step-body-${idx}`}
 							onclick={() => pressStep(step.key)}
 						>
 							<span class="step-marker">{step.complete ? '✓' : idx + 1}</span>
@@ -398,62 +399,64 @@
 							<span class="step-mark"><RowMark kind="caret" open={isOpen} /></span>
 						</button>
 
-						{#if isOpen}
-							{@const nextStep = nextIncompleteAfter(step.key)}
-							<div class="step-body disclosure-body" id={`step-body-${idx}`}>
-								{#if step.kind === 'asset'}
-									<AssetCreationForm
-										{gameID}
-										assetType={choiceAssetType}
-										bind:name={assetText}
-										bind:marginalia={assetMarginalia}
-										disabled={submitting}
-										heading={false}
-									/>
-								{:else if step.kind === 'marginalia' && isTitles}
-									<label class="field">
-										<textarea
-											rows="1"
-											bind:value={marginaliaText}
-											placeholder={choice.name}
-											maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-										<span class="hint">Adds 1 marginalia to your main character.</span>
-									</label>
-								{:else if step.kind === 'marginalia' && isLawsRumors}
-									<label class="field">
-										<textarea
-											rows="2"
-											bind:value={lawOrRumorText}
-											placeholder={isLaw ? 'Describe the law' : 'Describe the rumor'}
-											maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
-										<span class="hint">
-											Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.
-										</span>
-									</label>
-								{:else if step.kind === 'card' && cardSlot}
-									<SuggestionPicker
-										suggestions={cardSlot.suggestions}
-										bind:value={cardSlot.text}
-										loading={loadingSuggestions}
-										placeholder={`Name your ${assetTypeLabel(cardSlot.suit)}`}
-										maxlength={TEXT_LIMITS.NAME}
-										onReroll={() => rerollCardSuggestions(cardSlot)}
-										rerolling={rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}
-										disabled={submitting}
-									/>
-								{/if}
+						<!-- The body is always mounted and only hidden when the step is shut, so a
+						     shut step keeps its state: the suggestion picker's reroll position and
+						     the asset step's fetched pools survive a close and reopen (the owner
+						     reported the reroll resetting when another step was opened). Don't
+						     make this an if block again: that unmounts the body on close. -->
+						<div class="step-body disclosure-body" id={`step-body-${idx}`} hidden={!isOpen}>
+							{#if step.kind === 'asset'}
+								<AssetCreationForm
+									{gameID}
+									assetType={choiceAssetType}
+									bind:name={assetText}
+									bind:marginalia={assetMarginalia}
+									disabled={submitting}
+									heading={false}
+								/>
+							{:else if step.kind === 'marginalia' && isTitles}
+								<label class="field">
+									<textarea
+										rows="1"
+										bind:value={marginaliaText}
+										placeholder={choice.name}
+										maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+									<span class="hint">Adds 1 marginalia to your main character.</span>
+								</label>
+							{:else if step.kind === 'marginalia' && isLawsRumors}
+								<label class="field">
+									<textarea
+										rows="2"
+										bind:value={lawOrRumorText}
+										placeholder={isLaw ? 'Describe the law' : 'Describe the rumor'}
+										maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
+									<span class="hint">
+										Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.
+									</span>
+								</label>
+							{:else if step.kind === 'card' && cardSlot}
+								<SuggestionPicker
+									suggestions={cardSlot.suggestions}
+									bind:value={cardSlot.text}
+									loading={loadingSuggestions}
+									placeholder={`Name your ${assetTypeLabel(cardSlot.suit)}`}
+									maxlength={TEXT_LIMITS.NAME}
+									onReroll={() => rerollCardSuggestions(cardSlot)}
+									rerolling={rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}
+									disabled={submitting}
+								/>
+							{/if}
 
-								<div class="step-next">
-									<button
-										type="button"
-										class="action-btn secondary"
-										onclick={() => (openStepKey = nextStep?.key ?? null)}
-									>
-										{nextStep ? 'Next' : 'Done'}
-									</button>
-								</div>
+							<div class="step-next">
+								<button
+									type="button"
+									class="action-btn secondary"
+									onclick={() => (openStepKey = nextStep?.key ?? null)}
+								>
+									{nextStep ? 'Next' : 'Done'}
+								</button>
 							</div>
-						{/if}
+						</div>
 					</section>
 				{/if}
 			{/each}
