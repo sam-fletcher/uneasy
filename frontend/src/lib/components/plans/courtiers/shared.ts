@@ -26,7 +26,9 @@ import type { PlanContext } from '../types';
 
 // Read-only "what can happen?" reference (shared Buffet), shown across the
 // whole plan so players can weigh the trade / make / mar consequences before
-// they commit. The level numbers and margin caps mirror the handler's
+// they commit. Every player reads it, the stand-in and the keep-assets winner among them,
+// so it never says "you" for the preparer; it also draws on the preparer's own prep form,
+// where the Trade tab already says "the preparer". The level numbers and margin caps mirror the handler's
 // ecMakeLevels/ecMarLevels and ValidateChoices.
 export const EC_BUFFET_TABS: BuffetTab[] = [
 	{
@@ -38,10 +40,10 @@ export const EC_BUFFET_TABS: BuffetTab[] = [
 	{
 		key: 'make',
 		label: 'Make',
-		always: 'You take the targeted peer.',
-		intro: 'Then choose one, based on how much you beat the difficulty by:',
+		always: "The targeted peer goes to the preparer, or to whoever keeps the plan's assets.",
+		intro: 'Then choose one, based on how much the preparer beat the difficulty by:',
 		opts: [
-			{ key: 'messy', label: '+0: Messy', desc: ' — They break one of your assets.' },
+			{ key: 'messy', label: '+0: Messy', desc: " — The target will break one of the preparer's assets." },
 			{ key: 'legal', label: '+1: Legal', desc: ' — Everything went according to plan.' },
 			{ key: 'conspiracy', label: '+2: Conspiracy', desc: ' — The peer was in on it from the start.' },
 		],
@@ -49,7 +51,7 @@ export const EC_BUFFET_TABS: BuffetTab[] = [
 	{
 		key: 'mar',
 		label: 'Mar',
-		intro: 'The target chooses one, based on how much you missed the difficulty by:',
+		intro: 'The target chooses one, based on how much the preparer missed the difficulty by:',
 		opts: [
 			{ key: 'fair_trade', label: '-1: A Fair Trade', desc: ' — The offered trade goes through.' },
 			{

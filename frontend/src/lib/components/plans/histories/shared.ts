@@ -29,7 +29,8 @@ export const BUFFET_TABS: BuffetTab[] = [
 	{
 		key: 'make',
 		label: 'Make',
-		intro: 'Choose X options equal to your result:',
+		// The dice result, as Seek's and Spread Rumors' buffets say: the reader may be the stand-in who picks.
+		intro: 'Choose X options equal to the dice result:',
 		opts: OPTIONS.map((o) => ({ key: o.key, label: o.label, desc: o.desc })),
 	},
 	{
