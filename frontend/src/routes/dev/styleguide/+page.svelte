@@ -47,6 +47,7 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import FloorMark from '#lib/components/shared/FloorMark.svelte';
 	import StarMark from '#lib/components/shared/StarMark.svelte';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -669,6 +670,12 @@
 				<StarMark size={24} label="main character" />
 				<StarMark size={24} outline label="make main character" />
 				<StarMark />
+			</Cell>
+			<Cell
+				label="FloorMark · a Tones tile someone else holds: 16px on a tile (white on the tone fill), 14px on the key's chip"
+			>
+				<span class="tone-sample floor-sample never"><FloorMark label="someone raised it" /></span>
+				<span class="tone-sample floor-sample chip"><FloorMark size={14} label="someone raised it" /></span>
 			</Cell>
 			<Cell label="ToneMark · warning, danger, success, info (a notice's marks; colour comes from the caller)">
 				<span class="tone-sample warning"><ToneMark tone="warning" size={24} label="warning" /></span>
@@ -1871,6 +1878,18 @@
 	}
 	.tone-sample.picked {
 		color: var(--color-you);
+	}
+	/* The floor arrow as it sits: white, on a tone fill or on the key's grey chip. */
+	.tone-sample.floor-sample {
+		padding: var(--space-1);
+		border-radius: var(--radius-piece);
+		color: var(--white); /* copy-keeps: ink */
+	}
+	.tone-sample.floor-sample.never {
+		background: var(--color-danger-muted);
+	}
+	.tone-sample.floor-sample.chip {
+		background: var(--color-neutral);
 	}
 	.tile-run {
 		display: grid;

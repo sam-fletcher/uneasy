@@ -65,6 +65,10 @@ export interface WSContext {
 	 *  written) here, to tell this client's own tone.updated echoes from
 	 *  another player's edit; the payload carries no originating player id. */
 	readonly toneWrites: Map<number, ToneWrite>;
+	/** Fetches this player's own view of one topic, after another player's write
+	 *  to it (their floor may have moved even if the tile did not). Never over the
+	 *  player's own taps: see refreshToneTopic in #lib/toneWrites. */
+	refreshTone: (topicID: number) => void;
 	rankings: Ranking[];
 	/** The Rankings sheet's After board; null while no update is ahead. Written
 	 *  here and by the page's resync, both through `projectedGuard`. */
@@ -171,17 +175,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			};
 			// Applying our own echoes made a rapidly-cycled tile replay the
 			// cycle one step per round trip. A topic with no write in flight
-			// — every other player's edit, and every freshly added topic —
-			// falls straight through.
+			// (every other player's edit, and every freshly added topic) falls
+			// straight through. The payload's status is the TILE, not anyone's
+			// own setting.
 			if (!acceptToneEcho(ctx.toneWrites, topic_id, status as ToneTopic['status'])) break;
-			const idx = ctx.toneTopics.findIndex((t) => t.id === topic_id);
-			if (idx >= 0) {
-				ctx.toneTopics = ctx.toneTopics.map((t) =>
-					// rev moves forward only: a slow echo of an older write must not
-					// walk it back (and so must not relight a dot already cleared).
-					t.id === topic_id ? { ...t, status: status as ToneTopic['status'], rev: Math.max(t.rev ?? 0, rev ?? 0) } : t,
-				);
-			} else {
+			const held = ctx.toneTopics.find((t) => t.id === topic_id);
+			if (!held) {
+				// A topic someone just added: no settings yet, so nothing to fetch.
 				ctx.toneTopics = [
 					...ctx.toneTopics,
 					{
@@ -190,9 +190,21 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 						topic,
 						status: status as ToneTopic['status'],
 						rev: rev ?? 0,
+						own_status: 'default',
+						floor_status: 'default',
 					},
 				];
+				break;
 			}
+			// Revs come in order (the server writes a topic under a lock), so an
+			// echo older than the rev already held is a late one: ignore it. An
+			// equal rev is a write hidden under a stricter setting: the tile stands,
+			// but a floor may have moved.
+			if (rev !== undefined && rev < (held.rev ?? 0)) break;
+			ctx.toneTopics = ctx.toneTopics.map((t) =>
+				t.id === topic_id ? { ...t, status: status as ToneTopic['status'], rev: Math.max(t.rev ?? 0, rev ?? 0) } : t,
+			);
+			ctx.refreshTone(topic_id);
 			break;
 		}
 		case EventTypes.RankingsUpdated: {
