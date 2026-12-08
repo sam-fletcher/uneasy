@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -555,7 +556,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		for _, pw := range peers {
 			participants = append(participants, pw.Name)
 		}
-		EmitSystemPost(ctx, s.Q, manager, gameRow.ID, "scene.started",
+		EmitSystemPostPinging(ctx, s, manager, gameRow.ID, "scene.started",
 			model.SeverityImportant,
 			sceneBannerText(mainName, holdingName, &scene),
 			&row, nil, &sceneID,
@@ -570,7 +571,8 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				"time_label":          sceneTimeLabel(&scene),
 				"situation":           situation,
 				"participants":        participants,
-			})
+			},
+			sceneStartRecipients(ctx, s.Q, gameRow.ID, player.ID, peers))
 		if h, ok := manager.Get(gameRow.ID); ok {
 			h.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
 				Scene: scene,
@@ -581,6 +583,51 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		respond(w, http.StatusCreated, resp)
 	}
+}
+
+// sceneStartRecipients is who a turn scene's start pings (owner, 2026-12-07,
+// DECISIONS "Setting a scene": "A scene's start pings the players it involves").
+//
+//   - every non-focus player who plays a peer in the scene (the peer's
+//     controller, as validateAndProcessScenePeers fixed it); or
+//   - if any peer present is unclaimed, every non-focus player, since any of
+//     them may take it.
+//
+// The focus player never pings themselves. Dummies need no case of their own: a
+// dummy is only a ranking slot with a NULL player_id (migration 004), never a
+// players row, so the roster below holds real seats only.
+//
+// A failed roster read pings nobody, as a dropped post would: the ping is
+// decoration on the scene, never a reason to fail its start.
+func sceneStartRecipients(
+	ctx context.Context, q *dbgen.Queries, gameID, focusPlayerID int64, peers []peerWithController,
+) []int64 {
+	recipients := []int64{}
+	anyUnclaimed := false
+	for _, pw := range peers {
+		switch {
+		case pw.Controller == nil:
+			anyUnclaimed = true
+		case *pw.Controller != focusPlayerID && !slices.Contains(recipients, *pw.Controller):
+			recipients = append(recipients, *pw.Controller)
+		}
+	}
+	if !anyUnclaimed {
+		return recipients
+	}
+	roster, err := q.GetPlayersByGame(ctx, gameID)
+	if err != nil {
+		loggerFromContext(ctx).WarnContext(ctx, "scene start ping dropped: roster read failed",
+			"game_id", gameID, "err", err)
+		return []int64{}
+	}
+	recipients = recipients[:0]
+	for _, pl := range roster {
+		if pl.ID != focusPlayerID {
+			recipients = append(recipients, pl.ID)
+		}
+	}
+	return recipients
 }
 
 // resolveSceneWhen reduces a scene's two When inputs to the one column value

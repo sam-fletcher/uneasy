@@ -764,15 +764,9 @@ func EmitSystemPost(
 	sceneID *int64,
 	data any,
 ) {
-	var raw []byte
-	if data != nil {
-		var err error
-		raw, err = json.Marshal(data)
-		if err != nil {
-			loggerFromContext(ctx).WarnContext(ctx, "chat log post dropped: system_data not JSON-encodable",
-				"system_code", systemCode, "game_id", gameID, "err", err)
-			return
-		}
+	raw, ok := encodeSystemData(ctx, systemCode, gameID, data)
+	if !ok {
+		return
 	}
 	post, err := q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 		GameID:     gameID,
@@ -785,12 +779,96 @@ func EmitSystemPost(
 		SystemData: raw,
 	})
 	if err != nil {
-		loggerFromContext(ctx).WarnContext(ctx, "chat log post dropped: insert failed",
-			"system_code", systemCode, "game_id", gameID,
-			"row_number", rowNumber, "plan_id", planID, "scene_id", sceneID,
-			"err", err)
+		warnSystemPostDropped(ctx, systemCode, gameID, rowNumber, planID, sceneID, err)
 		return
 	}
+	broadcastSystemPost(manager, gameID, post)
+}
+
+// EmitSystemPostPinging is EmitSystemPost for a post that pings players: the
+// post, its mentioned_player_ids and one post_mentions row per recipient land
+// in one transaction, so the reminder can never find a mention whose post is
+// missing or a post that claims a ping nobody will be reminded of. It is the
+// system-post twin of the chat composer's write (CreatePost: CreatePlayerMessage
+// then InsertPostMentions). Its one user is a turn scene's start ("A scene's
+// start pings the players it involves", DECISIONS "Setting a scene").
+//
+// Failure keeps EmitSystemPost's rule: the post (and its pings) are dropped with
+// a warning and the caller's transition is never rolled back.
+func EmitSystemPostPinging(
+	ctx context.Context,
+	s *db.Store,
+	manager *hub.Manager,
+	gameID int64,
+	systemCode string,
+	severity int32,
+	body string,
+	rowNumber *int16,
+	planID *int64,
+	sceneID *int64,
+	data any,
+	recipients []int64,
+) {
+	raw, ok := encodeSystemData(ctx, systemCode, gameID, data)
+	if !ok {
+		return
+	}
+	if recipients == nil {
+		recipients = []int64{} // the column is NOT NULL; the query's COALESCE would cover nil too
+	}
+	var post dbgen.ScenePost
+	err := s.InTx(ctx, func(q *dbgen.Queries) error {
+		var err error
+		post, err = q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
+			GameID:             gameID,
+			Body:               normalizeLogBody(body),
+			RowNumber:          rowNumber,
+			PlanID:             planID,
+			SceneID:            sceneID,
+			Severity:           severity,
+			SystemCode:         &systemCode,
+			SystemData:         raw,
+			MentionedPlayerIds: recipients,
+		})
+		if err != nil {
+			return err
+		}
+		return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+			PostID: post.ID, PlayerIds: recipients,
+		})
+	})
+	if err != nil {
+		warnSystemPostDropped(ctx, systemCode, gameID, rowNumber, planID, sceneID, err)
+		return
+	}
+	broadcastSystemPost(manager, gameID, post)
+}
+
+// encodeSystemData marshals a system post's payload; ok is false (after a
+// warning) when it cannot be encoded, and the post is dropped.
+func encodeSystemData(ctx context.Context, systemCode string, gameID int64, data any) (raw []byte, ok bool) {
+	if data == nil {
+		return nil, true
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		loggerFromContext(ctx).WarnContext(ctx, "chat log post dropped: system_data not JSON-encodable",
+			"system_code", systemCode, "game_id", gameID, "err", err)
+		return nil, false
+	}
+	return raw, true
+}
+
+func warnSystemPostDropped(
+	ctx context.Context, systemCode string, gameID int64, rowNumber *int16, planID, sceneID *int64, err error,
+) {
+	loggerFromContext(ctx).WarnContext(ctx, "chat log post dropped: insert failed",
+		"system_code", systemCode, "game_id", gameID,
+		"row_number", rowNumber, "plan_id", planID, "scene_id", sceneID,
+		"err", err)
+}
+
+func broadcastSystemPost(manager *hub.Manager, gameID int64, post dbgen.ScenePost) {
 	if h, ok := manager.Get(gameID); ok {
 		h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 	}

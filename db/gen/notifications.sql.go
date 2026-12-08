@@ -39,21 +39,25 @@ SELECT
   p.game_id,
   p.account_id,
   sp.author_id,
-  au.display_name AS author_name
+  au.display_name AS author_name,
+  sp.system_code,
+  sp.scene_id
 FROM claimed c
 JOIN scene_posts sp ON sp.id = c.post_id
 JOIN players p ON p.id = c.player_id
-JOIN players au ON au.id = sp.author_id
+LEFT JOIN players au ON au.id = sp.author_id
 ORDER BY c.player_id, c.post_id
 `
 
 type ClaimDueMentionsRow struct {
-	PostID     int64  `db:"post_id" json:"post_id"`
-	PlayerID   int64  `db:"player_id" json:"player_id"`
-	GameID     int64  `db:"game_id" json:"game_id"`
-	AccountID  int64  `db:"account_id" json:"account_id"`
-	AuthorID   *int64 `db:"author_id" json:"author_id"`
-	AuthorName string `db:"author_name" json:"author_name"`
+	PostID     int64   `db:"post_id" json:"post_id"`
+	PlayerID   int64   `db:"player_id" json:"player_id"`
+	GameID     int64   `db:"game_id" json:"game_id"`
+	AccountID  int64   `db:"account_id" json:"account_id"`
+	AuthorID   *int64  `db:"author_id" json:"author_id"`
+	AuthorName *string `db:"author_name" json:"author_name"`
+	SystemCode *string `db:"system_code" json:"system_code"`
+	SceneID    *int64  `db:"scene_id" json:"scene_id"`
 }
 
 // The ping reminder's one query (owner, 2026-12-05: a ping reminds ONCE, at the
@@ -72,6 +76,7 @@ type ClaimDueMentionsRow struct {
 // A row read before it is due is simply not selected, and is never re-armed:
 // once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 // here" moves the marker back, which re-arms it on purpose.
+// LEFT: a system post (a scene's start) has no author, and an inner join would drop its ping.
 func (q *Queries) ClaimDueMentions(ctx context.Context) ([]ClaimDueMentionsRow, error) {
 	rows, err := q.db.Query(ctx, claimDueMentions)
 	if err != nil {
@@ -88,6 +93,8 @@ func (q *Queries) ClaimDueMentions(ctx context.Context) ([]ClaimDueMentionsRow, 
 			&i.AccountID,
 			&i.AuthorID,
 			&i.AuthorName,
+			&i.SystemCode,
+			&i.SceneID,
 		); err != nil {
 			return nil, err
 		}

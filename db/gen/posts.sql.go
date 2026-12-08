@@ -179,22 +179,27 @@ func (q *Queries) CreateSceneEntry(ctx context.Context, arg CreateSceneEntryPara
 
 const createSystemPost = `-- name: CreateSystemPost :one
 INSERT INTO scene_posts (
-  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data,
+  mentioned_player_ids
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::BIGINT[], '{}'))
 RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
 `
 
 type CreateSystemPostParams struct {
-	GameID     int64           `db:"game_id" json:"game_id"`
-	Body       string          `db:"body" json:"body"`
-	RowNumber  *int16          `db:"row_number" json:"row_number"`
-	PlanID     *int64          `db:"plan_id" json:"plan_id"`
-	SceneID    *int64          `db:"scene_id" json:"scene_id"`
-	Severity   int32           `db:"severity" json:"severity"`
-	SystemCode *string         `db:"system_code" json:"system_code"`
-	SystemData json.RawMessage `db:"system_data" json:"system_data"`
+	GameID             int64           `db:"game_id" json:"game_id"`
+	Body               string          `db:"body" json:"body"`
+	RowNumber          *int16          `db:"row_number" json:"row_number"`
+	PlanID             *int64          `db:"plan_id" json:"plan_id"`
+	SceneID            *int64          `db:"scene_id" json:"scene_id"`
+	Severity           int32           `db:"severity" json:"severity"`
+	SystemCode         *string         `db:"system_code" json:"system_code"`
+	SystemData         json.RawMessage `db:"system_data" json:"system_data"`
+	MentionedPlayerIds []int64         `db:"mentioned_player_ids" json:"mentioned_player_ids"`
 }
 
+// mentioned_player_ids is the pinged players of a system post (only a turn scene's
+// scene.started sets it, "A scene's start pings the players it involves"); NULL or an
+// empty list stores '{}', so every other system post is unchanged.
 func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostParams) (ScenePost, error) {
 	row := q.db.QueryRow(ctx, createSystemPost,
 		arg.GameID,
@@ -205,6 +210,7 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 		arg.Severity,
 		arg.SystemCode,
 		arg.SystemData,
+		arg.MentionedPlayerIds,
 	)
 	var i ScenePost
 	err := row.Scan(

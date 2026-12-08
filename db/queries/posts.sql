@@ -85,9 +85,13 @@ WHERE post_id = sqlc.arg(post_id)::BIGINT
 SELECT * FROM post_mentions WHERE post_id = $1 ORDER BY player_id;
 
 -- name: CreateSystemPost :one
+-- mentioned_player_ids is the pinged players of a system post (only a turn scene's
+-- scene.started sets it, "A scene's start pings the players it involves"); NULL or an
+-- empty list stores '{}', so every other system post is unchanged.
 INSERT INTO scene_posts (
-  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data,
+  mentioned_player_ids
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'))
 RETURNING *;
 
 -- name: ListGamePosts :many

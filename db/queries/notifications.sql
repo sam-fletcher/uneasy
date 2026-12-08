@@ -199,9 +199,12 @@ SELECT
   p.game_id,
   p.account_id,
   sp.author_id,
-  au.display_name AS author_name
+  au.display_name AS author_name,
+  sp.system_code,
+  sp.scene_id
 FROM claimed c
 JOIN scene_posts sp ON sp.id = c.post_id
 JOIN players p ON p.id = c.player_id
-JOIN players au ON au.id = sp.author_id
+-- LEFT: a system post (a scene's start) has no author, and an inner join would drop its ping.
+LEFT JOIN players au ON au.id = sp.author_id
 ORDER BY c.player_id, c.post_id;

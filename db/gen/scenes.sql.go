@@ -357,9 +357,10 @@ func (q *Queries) InsertScenePeers(ctx context.Context, arg InsertScenePeersPara
 }
 
 const listScenePeers = `-- name: ListScenePeers :many
-SELECT scene_id, peer_asset_id, controller_player_id FROM scene_peers WHERE scene_id = $1
+SELECT scene_id, peer_asset_id, controller_player_id FROM scene_peers WHERE scene_id = $1 ORDER BY peer_asset_id
 `
 
+// Ordered by asset id so a push that names peers names them in the same order every time.
 func (q *Queries) ListScenePeers(ctx context.Context, sceneID int64) ([]ScenePeer, error) {
 	rows, err := q.db.Query(ctx, listScenePeers, sceneID)
 	if err != nil {
