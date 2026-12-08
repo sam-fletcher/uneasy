@@ -75,7 +75,7 @@ func TestNotifyDiscord_PostsFormattedContentToConfiguredURL(t *testing.T) {
 	t.Cleanup(func() { SetDiscordWebhookURL("") })
 
 	SetDiscordWebhookURL(srv.URL)
-	NotifyDiscord(model.FeedbackKindFeedback, "alice", "game #3", "/route", "hello there", "alice@example.com")
+	<-notifyDiscord(model.FeedbackKindFeedback, "alice", "game #3", "/route", "hello there", "alice@example.com")
 
 	assert.Equal(t, "application/json", gotContentType)
 	require.Contains(t, gotBody, "content")
@@ -87,12 +87,12 @@ func TestNotifyDiscord_NoopWhenURLUnset(t *testing.T) {
 	// Nothing to assert on the network side — this just proves the unset
 	// (dev-default) path doesn't attempt a POST or panic.
 	SetDiscordWebhookURL("")
-	NotifyDiscord(model.FeedbackKindFeedback, "alice", "", "", "hello", "")
+	<-notifyDiscord(model.FeedbackKindFeedback, "alice", "", "", "hello", "")
 }
 
 // captureLog points slog's default logger at a buffer for the test and returns
 // the buffer, restoring the previous default (and the package settings the
-// tests flip) afterwards. NotifyDiscord logs through slog.Default().
+// tests flip) afterwards. notifyDiscord logs through slog.Default().
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -114,7 +114,7 @@ func TestNotifyDiscord_UnsetURLKeepsBodyAndContactOutOfLog(t *testing.T) {
 	SetDiscordWebhookURL("")
 	SetFeedbackLogBodies(false)
 
-	NotifyDiscord(
+	<-notifyDiscord(
 		model.FeedbackKindFeedback,
 		"alice",
 		"game #3",
@@ -137,7 +137,7 @@ func TestNotifyDiscord_UnsetURLLogsFullMessageInDev(t *testing.T) {
 	SetDiscordWebhookURL("")
 	SetFeedbackLogBodies(true)
 
-	NotifyDiscord(model.FeedbackKindFeedback, "alice", "", "", "dev-visible-body", "dev-contact@example.com")
+	<-notifyDiscord(model.FeedbackKindFeedback, "alice", "", "", "dev-visible-body", "dev-contact@example.com")
 
 	out := buf.String()
 	assert.Contains(t, out, "dev-visible-body")

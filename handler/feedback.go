@@ -29,7 +29,9 @@ const feedbackRateLimit = 5
 // Body: {"body": "...", "contact": "..."?, "game_id": ...?, "route": "..."?, "phase": "..."?}
 // Auto-captures the account and User-Agent server-side; route/phase/game_id
 // are client-supplied context for the "where were they" line in Discord.
-func CreateFeedback(s *db.Store) http.HandlerFunc {
+// notify is called once the row is committed and must not block (see
+// FeedbackNotifier); main passes NotifyDiscord.
+func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct := appMiddleware.AccountFromContext(r.Context())
 		if acct == nil {
@@ -108,7 +110,7 @@ func CreateFeedback(s *db.Store) http.HandlerFunc {
 		if sub.GameID != nil {
 			gameLabel = fmt.Sprintf("game #%d", *sub.GameID)
 		}
-		go NotifyDiscord(model.FeedbackKindFeedback, acct.Username, gameLabel, route, body, contact)
+		notify(model.FeedbackKindFeedback, acct.Username, gameLabel, route, body, contact)
 
 		respond(w, http.StatusCreated, map[string]any{"submission": sub})
 	}
@@ -123,7 +125,7 @@ func CreateFeedback(s *db.Store) http.HandlerFunc {
 // only 400s are for missing required fields) so the response never reveals
 // whether the typed username matches a real account; the owner resolves that
 // by hand from the Discord ping.
-func CreateResetRequest(s *db.Store) http.HandlerFunc {
+func CreateResetRequest(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var reqBody struct {
 			Username string `json:"username"`
@@ -172,7 +174,7 @@ func CreateResetRequest(s *db.Store) http.HandlerFunc {
 			return
 		}
 
-		go NotifyDiscord(model.FeedbackKindResetRequest, username, "", "", body, contact)
+		notify(model.FeedbackKindResetRequest, username, "", "", body, contact)
 
 		respond(w, http.StatusOK, map[string]any{"ok": true})
 	}

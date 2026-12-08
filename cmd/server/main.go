@@ -393,8 +393,8 @@ func setupRouter(
 			// like GetMe/UpdateMe above); the reset-request endpoint is logged-out
 			// by design — the requester is precisely the person who can't log in —
 			// so it shares the credential endpoints' IP rate limit instead.
-			r.Post("/feedback", handler.CreateFeedback(store))
-			r.With(credentialLimiter).Post("/reset-requests", handler.CreateResetRequest(store))
+			r.Post("/feedback", handler.CreateFeedback(store, handler.NotifyDiscord))
+			r.With(credentialLimiter).Post("/reset-requests", handler.CreateResetRequest(store, handler.NotifyDiscord))
 			r.With(credentialLimiter).Post("/password-resets", handler.CreatePasswordReset(store))
 
 			// Render-crash reports (handler/render_crash.go). Session-authed like
