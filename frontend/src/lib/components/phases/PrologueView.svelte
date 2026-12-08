@@ -1587,8 +1587,8 @@
 	}
 	/* One line, always: "Claimed by" with a long claimer (a username can run to
 	   20 characters, about 120px) would otherwise wrap and make the tile taller
-	   than its row. The name ends in "…" instead; the tile's accessible name and
-	   its expansion still say it in full. */
+	   than its row. The name ends in "…" instead (owner, 2026-12-07); the tile's
+	   accessible name and its expansion still say it in full. */
 	.choice-note {
 		display: flex;
 		align-items: center;
