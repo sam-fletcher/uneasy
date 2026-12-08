@@ -105,8 +105,10 @@ The suite is split into two layers:
   A mutating request sent through one of the harnesses (`serveGuarded` in
   `handler/log_coverage_board_integration_test.go`) is also checked: if it
   changes the board (assets, marginalia, ranks, laws, rumors, secrets) and
-  writes no action-log post, the test fails and names the change. A
-  legitimately silent route goes in `silentBoardRoutes` with a reason.
+  writes no action-log post *of the matching kind* (`boardKindPosts` says which
+  codes account for which change), the test fails and names the change. A test
+  that calls an effect helper directly brackets the call with `guardEffect`.
+  A legitimately silent route or helper goes in `silentBoardRoutes` with a reason.
 
 Common commands:
 

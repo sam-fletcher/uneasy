@@ -9,7 +9,9 @@
 // itself. Every mutating request an integration test sends through serveGuarded
 // is bracketed by two snapshots of the game's board; if the board moved and the
 // system posts (action-log rows) the game gained don't account for each kind of
-// change, the test fails and names what changed.
+// change, the test fails and names what changed. Tests that apply an effect by
+// calling a helper directly bracket the call with guardEffect, which runs the
+// same check.
 //
 // # What a snapshot holds
 //
@@ -91,7 +93,17 @@ type silentBoardRoute struct {
 // silentBoardRoutes lists the requests that may change the board without a log
 // post, keyed "METHOD /path" with numeric segments written {id} (see
 // boardRouteKey). Every entry says why.
-var silentBoardRoutes = map[string]silentBoardRoute{}
+//
+// Direct-call effects (guardEffect) are keyed "EFFECT name".
+var silentBoardRoutes = map[string]silentBoardRoute{
+	"EFFECT breakAsset": {
+		kinds: []string{"marginalia"},
+		reason: "breakAsset tears the marginalia and posts only the destruction it causes (asset.destroyed). " +
+			"The marginalia.torn post belongs to each caller, which words it for its own plan or spend " +
+			"(EmitMarginaliaTorn in make_war, spread_rumors, shake_up_effects, dev tear), so a test that calls the " +
+			"helper bare sees the tear with no post. The request-level guard covers every caller.",
+	},
+}
 
 // planNarration stands in boardKindPosts for the per-plan outcome posts
 // ("plan.make_war", "plan.spread_rumors", …): the one post a plan writes to say
@@ -360,6 +372,22 @@ func serveGuarded(t boardT, router http.Handler, rec *httptest.ResponseRecorder,
 		router.ServeHTTP(rec, req)
 		return fmt.Sprintf("%s (HTTP %d)", route, rec.Code)
 	})
+}
+
+// guardEffect is the guard for a test that applies a game effect by calling the
+// helper itself, so no request goes through serveGuarded (the Shake-Up, asset and
+// plan-aftermath effect tests). It brackets fn with the same two snapshots and
+// runs the same check, and returns fn's error. name says what fn does; it is the
+// key an allow-list entry in silentBoardRoutes uses ("EFFECT " + name). Errorf
+// only, never FailNow, so a caller on a goroutine stays safe.
+func guardEffect(t boardT, name string, fn func() error) error {
+	t.Helper()
+	var err error
+	guardBoard(t, "EFFECT "+name, func() string {
+		err = fn()
+		return "EFFECT " + name
+	})
+	return err
 }
 
 // guardBoard is the guard core: it
