@@ -436,8 +436,9 @@
 		transition:
 			background-color 120ms ease,
 			transform 80ms ease;
-		word-break: break-word;
-		hyphens: auto;
+		/* Words wrap whole: auto hyphenation split "medical" at a syllable. */
+		overflow-wrap: break-word;
+		hyphens: manual;
 	}
 
 	.tone-tile:active {
@@ -472,7 +473,7 @@
 		background: var(--color-danger-muted);
 	}
 
-	/* Side padding keeps a long name ("Distressing medical practices") clear of
+	/* Side padding keeps a long name ("Distressing medicine") clear of
 	   the floor arrow in the top corner. */
 	.tone-tile-topic {
 		line-height: 1.2;
