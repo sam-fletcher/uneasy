@@ -1006,6 +1006,17 @@ export function getWarState(planID: number): Promise<WarStateResponse> {
 	return apiFetch(`/plans/${planID}/war-state`);
 }
 
+/** Clandestinely Liaise — which assets the preparer's seat already reads in full, asked by whoever
+ *  fills that seat (a Make Demands perform-steps winner). One yes/no per asset: no text, no count. */
+export interface LiaiseLookMarks {
+	seat_id: number;
+	reads_all_asset_ids: number[];
+}
+
+export function getLiaiseLookMarks(planID: number): Promise<LiaiseLookMarks> {
+	return apiFetch(`/plans/${planID}/liaise-look-marks`);
+}
+
 /** List a game's active wars, plus any ended war that still has an open
  * surrender claim (that claim keeps the row blocked). Used by the turn
  * indicator to flag rows blocked on cost-of-battle payments or claims. */

@@ -25,6 +25,7 @@ import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
 // split the two redirects between two different players (`standInFixture.ts`). Each
@@ -1153,7 +1154,7 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 		'When you have both chosen, When Will I See You Again? begins.',
 	];
 	const SHARE_SIDES = [
-		`${NAME[SEAT.other]} has no assets with secrets ${NAME[SEAT.preparer]} can't already read.`,
+		`${NAME[SEAT.other]} has no assets with secrets.`,
 		'When both sides have chosen, When Will I See You Again? begins.',
 	];
 	// For each of the two steps: [who holds the screen, the demand, the screen's words]. A seat that
@@ -1197,5 +1198,108 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 			const t = share(SEAT.other, both, undefined, [SEAT.other]);
 			for (const line of SHARE_SIDES) expect(t).toContain(line);
 		});
+	});
+});
+
+describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" list', () => {
+	// The look grants the secrets to the PREPARER's seat (applyLookAtSecret), so what the stand-in
+	// reads says nothing about the pick. Owner, 2026-12-08: list every asset that holds a secret
+	// (existence), mark the ones the preparer already reads in full, and keep them pickable. The
+	// preparer's own picker, and the partner's for their own seat, keep the filter by what THEY read.
+	const KIT = SEAT.other;
+	const withSecrets = (id: number, name: string, owner: number, secret_count: number) => ({
+		...peer(id, name, owner),
+		secret_count,
+	});
+	const VANE = 5; // kit's; the preparer reads its one secret in full, the stand-in reads none of it
+	const ORR = 7; // kit's; two secrets, the stand-in reads both, the preparer reads neither
+	const assets = [
+		withSecrets(VANE, 'Lord Vane', KIT, 1),
+		withSecrets(ORR, 'Lady Orr', KIT, 2),
+		withSecrets(8, 'Blank Page', KIT, 0),
+		withSecrets(6, 'Dame Orr', SEAT.preparer, 1),
+	];
+	const plan = {
+		id: PLAN_ID,
+		plan_type: 'clandestinely_liaise',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify({ liaise: { partner_id: KIT, phase: 'things_we_share' } }),
+	};
+	const MARK = `${NAME[SEAT.preparer]} already reads every secret here`;
+	/** The picker for `seat`, who reads `known` secrets per asset; `readsAll` is what the server said. */
+	const picker = (
+		seat: Seat,
+		known: Record<number, number>,
+		opts: { demand?: boolean; readsAll?: number[] | null; assets?: typeof assets } = {},
+	) => {
+		const ctx = ctxFor(plan, seat, { demand: opts.demand ?? true, assets: opts.assets ?? assets });
+		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+		return textOf(
+			render(ThingsWeShare, {
+				props: {
+					ctx,
+					plan: plan as never,
+					seats,
+					initialChoice: 'look_at_secret',
+					initialReadsAll: opts.readsAll ?? null,
+				},
+				context: new Map([[SECRET_COUNTS_KEY, { known: (id: number) => known[id] ?? 0 }]]),
+			}).body,
+		);
+	};
+	const count = (text: string, needle: string) => text.split(needle).length - 1;
+	// What the stand-in reads for itself: all of Lady Orr, none of Lord Vane.
+	const standInReads = { [ORR]: 2 };
+
+	it("lists every asset with a secret for the stand-in, whatever the stand-in reads, and marks the preparer's", () => {
+		const t = picker(SEAT.standIn, standInReads, { readsAll: [VANE] });
+		expect(t).toContain('Lord Vane');
+		expect(t).toContain('Lady Orr'); // the stand-in reads it in full; the preparer does not: still listed
+		expect(t).not.toContain('Blank Page'); // nothing to read, nothing to look at
+		expect(t).not.toContain('Dame Orr'); // not the partner's
+		expect(count(t, MARK)).toBe(1);
+		expect(t.indexOf(MARK)).toBeGreaterThan(t.indexOf('Lord Vane'));
+		expect(t.indexOf(MARK)).toBeLessThan(t.indexOf('Lady Orr'));
+	});
+
+	it('lists them unmarked until the server has answered, and never hides one', () => {
+		const t = picker(SEAT.standIn, standInReads, { readsAll: null });
+		expect(t).toContain('Lord Vane');
+		expect(t).toContain('Lady Orr');
+		expect(t).not.toContain('already reads every secret');
+	});
+
+	it('marks every asset the preparer reads in full, and none the preparer does not', () => {
+		const t = picker(SEAT.standIn, {}, { readsAll: [VANE, ORR] });
+		expect(count(t, MARK)).toBe(2);
+		expect(picker(SEAT.standIn, {}, { readsAll: [] })).not.toContain('already reads every secret');
+	});
+
+	it("names the empty state by existence: the partner's assets hold no secret", () => {
+		const bare = assets.map((a) => ({ ...a, secret_count: 0 }));
+		const t = picker(SEAT.standIn, standInReads, { assets: bare });
+		expect(t).toContain(`${NAME[KIT]} has no assets with secrets.`);
+		expect(t).not.toContain("can't already read");
+	});
+
+	it("keeps the preparer's own picker filtered by what the preparer reads, and unmarked", () => {
+		// The preparer reads Lord Vane in full and none of Lady Orr; nobody stands in.
+		const t = picker(SEAT.preparer, { [VANE]: 1 }, { demand: false, readsAll: [VANE] });
+		expect(t).toContain('Lady Orr');
+		expect(t).not.toContain('Lord Vane');
+		expect(t).not.toContain('already reads every secret');
+		const none = picker(SEAT.preparer, { [VANE]: 1, [ORR]: 2 }, { demand: false });
+		expect(none).toContain("Your partner has no assets with secrets you can't already read.");
+	});
+
+	it("keeps the partner's picker for their own seat filtered by what the partner reads", () => {
+		// The partner picks from the preparer's assets: Dame Orr, one secret.
+		expect(picker(SEAT.other, {}, { demand: false })).toContain('Dame Orr');
+		const read = picker(SEAT.other, { 6: 1 }, { demand: false });
+		expect(read).not.toContain('Dame Orr');
+		expect(read).toContain("Your partner has no assets with secrets you can't already read.");
+		expect(read).not.toContain('already reads every secret');
 	});
 });

@@ -140,6 +140,7 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 		rr.Get("/reaim", GetReAim(store))
 		rr.Post("/reaim", ReAim(store, manager))
 		rr.Get("/", GetPlan(store))
+		rr.Get("/liaise-look-marks", GetLiaiseLookMarks(store))
 		rr.Post("/resolve", ResolvePlan(store, manager))
 		rr.Post("/make-choice", MakeChoice(store, manager))
 		rr.Post("/complete", CompletePlan(store, manager))
