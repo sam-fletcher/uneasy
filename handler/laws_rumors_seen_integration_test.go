@@ -24,6 +24,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/hub"
 	appMiddleware "uneasy/middleware"
 	"uneasy/model"
@@ -312,11 +313,27 @@ func TestAnAuthorStaysCaughtUp(t *testing.T) {
 		ctx := context.Background()
 		require.NoError(
 			t,
-			addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Write a law", "No dogs."),
+			addLawOrRumor(
+				ctx,
+				h.q,
+				h.manager,
+				h.tg.Game.ID,
+				h.tg.Players[0].ID,
+				gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "selfish_law"),
+				"No dogs.",
+			),
 		)
 		require.NoError(
 			t,
-			addLawOrRumor(ctx, h.q, h.manager, h.tg.Game.ID, h.tg.Players[0].ID, "Spread a rumor", "Dogs talk."),
+			addLawOrRumor(
+				ctx,
+				h.q,
+				h.manager,
+				h.tg.Game.ID,
+				h.tg.Players[0].ID,
+				gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "true_rumor"),
+				"Dogs talk.",
+			),
 		)
 
 		laws, err := h.q.ListLaws(ctx, h.tg.Game.ID)

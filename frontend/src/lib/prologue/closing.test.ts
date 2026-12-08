@@ -103,7 +103,7 @@ describe('needsExtraPeer', () => {
 });
 
 describe('findExtraPeer', () => {
-	const peers: ExtraPeer[] = [{ player_id: 1, title_name: 'Spymaster', asset_id: 10 }];
+	const peers: ExtraPeer[] = [{ player_id: 1, tile_id: 'spymaster', asset_id: 10 }];
 
 	it('returns null with no viewer', () => {
 		expect(findExtraPeer(peers, null)).toBeNull();
@@ -126,6 +126,7 @@ describe('unclaimedTitles', () => {
 		choices: [
 			{
 				name: 'Monarch',
+				id: 'monarch',
 				description: '',
 				cards: [
 					{ suit: 'H', value: 'A' },
@@ -134,6 +135,7 @@ describe('unclaimedTitles', () => {
 			},
 			{
 				name: 'Spymaster',
+				id: 'spymaster',
 				description: '',
 				cards: [
 					{ suit: 'H', value: 'Q' },
@@ -142,6 +144,7 @@ describe('unclaimedTitles', () => {
 			},
 			{
 				name: 'Heretic',
+				id: 'heretic',
 				description: '',
 				cards: [
 					{ suit: 'H', value: '9' },
@@ -156,21 +159,19 @@ describe('unclaimedTitles', () => {
 	});
 
 	it('excludes titles claimed through ordinary turn-taking', () => {
-		const claims: PrologueClaim[] = [{ sheet_type: 'titles', choice_name: 'Monarch', player_id: 1, turn_number: 1 }];
+		const claims: PrologueClaim[] = [{ sheet_type: 'titles', tile_id: 'monarch', player_id: 1, turn_number: 1 }];
 		const names = unclaimedTitles(titlesSheet, claims, []).map((c) => c.name);
 		expect(names).toEqual(['Spymaster', 'Heretic']);
 	});
 
 	it('excludes titles already taken by another extra peer', () => {
-		const peers: ExtraPeer[] = [{ player_id: 2, title_name: 'Spymaster', asset_id: 11 }];
+		const peers: ExtraPeer[] = [{ player_id: 2, tile_id: 'spymaster', asset_id: 11 }];
 		const names = unclaimedTitles(titlesSheet, [], peers).map((c) => c.name);
 		expect(names).toEqual(['Monarch', 'Heretic']);
 	});
 
 	it('ignores claims from other sheets', () => {
-		const claims: PrologueClaim[] = [
-			{ sheet_type: 'hailing_from', choice_name: 'Monarch', player_id: 1, turn_number: 1 },
-		];
+		const claims: PrologueClaim[] = [{ sheet_type: 'hailing_from', tile_id: 'monarch', player_id: 1, turn_number: 1 }];
 		const names = unclaimedTitles(titlesSheet, claims, []).map((c) => c.name);
 		expect(names).toEqual(['Monarch', 'Spymaster', 'Heretic']);
 	});

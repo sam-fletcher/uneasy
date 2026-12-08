@@ -215,7 +215,7 @@
 		if (!isApplicableClaim(d)) return false;
 		claims = applyClaim(claims, {
 			sheet_type: d.sheet_type,
-			choice_name: d.choice_name,
+			tile_id: d.tile_id,
 			player_id: d.player_id,
 			turn_number: d.turn_number,
 		});
@@ -337,7 +337,7 @@
 	const claimMap = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const m = new Map<string, PrologueClaim>();
-		for (const c of claims) m.set(`${c.sheet_type}::${c.choice_name}`, c);
+		for (const c of claims) m.set(`${c.sheet_type}::${c.tile_id}`, c);
 		return m;
 	});
 
@@ -579,7 +579,7 @@
 			justClaimedTimer = null;
 		}, JUST_CLAIMED_MS);
 		await tick();
-		pulseClaimedTile(`${claimed.sheet.type}::${claimed.choice.name}`);
+		pulseClaimedTile(`${claimed.sheet.type}::${claimed.choice.id}`);
 	}
 
 	// ── Hearts declaration (max-commitment model) ────────────────────────────
@@ -1088,7 +1088,7 @@
 							<span class="sheet-desc">{SHEET_DESCRIPTIONS[sheet.type]}</span>
 						</button>
 						{#if isOpen}
-							{@const expandedIndex = sheet.choices.findIndex((c) => `${sheet.type}::${c.name}` === expandedBox)}
+							{@const expandedIndex = sheet.choices.findIndex((c) => `${sheet.type}::${c.id}` === expandedBox)}
 							{@const rowEnd =
 								expandedIndex === -1
 									? -1
@@ -1103,11 +1103,11 @@
 								aria-label={sheet.display_name}
 							>
 								<div class="tile-grid" style:--tile-cols={TILE_COLS}>
-									{#each sheet.choices as choice, i (choice.name)}
-										{@const existingClaim = claimMap.get(`${sheet.type}::${choice.name}`)}
-										{@const boxKey = `${sheet.type}::${choice.name}`}
+									{#each sheet.choices as choice, i (choice.id)}
+										{@const existingClaim = claimMap.get(`${sheet.type}::${choice.id}`)}
+										{@const boxKey = `${sheet.type}::${choice.id}`}
 										{@const isExpanded = expandedBox === boxKey}
-										{@const tileID = `choice-${sheet.type}-${choice.name}`}
+										{@const tileID = `choice-${sheet.type}-${choice.id}`}
 										{@const ownedHere = ownedCardCount(choice, cardStates)}
 										<button
 											type="button"
@@ -1165,8 +1165,8 @@
 										</button>
 										{#if i === rowEnd}
 											{@const expChoice = sheet.choices[expandedIndex]}
-											{@const expClaim = claimMap.get(`${sheet.type}::${expChoice.name}`)}
-											{@const expTileID = `choice-${sheet.type}-${expChoice.name}`}
+											{@const expClaim = claimMap.get(`${sheet.type}::${expChoice.id}`)}
+											{@const expTileID = `choice-${sheet.type}-${expChoice.id}`}
 											<div class="choice-detail" id={`${expTileID}-detail`} role="region" aria-labelledby={expTileID}>
 												{#if expChoice.description}
 													<p class="detail-desc">{expChoice.description}</p>

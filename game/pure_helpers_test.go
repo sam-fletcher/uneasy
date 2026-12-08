@@ -87,20 +87,66 @@ func TestAssetTypeForSheet_RoundTripsEverySheet(t *testing.T) {
 	assert.Empty(t, AssetTypeForSheet("not_a_sheet"), "unknown sheet → empty")
 }
 
-func TestFindPrologueChoice(t *testing.T) {
-	require.NotEmpty(t, PrologueSheets)
-	// Every (sheet, choice) name resolves to that exact choice.
+// TestPrologueTileIDs pins the stable-ID contract: claims are stored by tile ID
+// (migration 074), so every tile on every sheet needs a non-empty ID, unique
+// within its sheet, and FindPrologueChoiceByID must resolve each one.
+func TestPrologueTileIDs(t *testing.T) {
+	require.Len(t, PrologueSheets, 3)
 	for _, s := range PrologueSheets {
+		seen := map[string]string{}
 		for _, c := range s.Choices {
-			got := FindPrologueChoice(s.Type, c.Name)
-			if assert.NotNilf(t, got, "choice %q in sheet %q should be found", c.Name, s.Type) {
+			require.NotEmptyf(t, c.ID, "tile %q on sheet %q has no ID", c.Name, s.Type)
+			prev, dup := seen[c.ID]
+			assert.Falsef(t, dup, "ID %q on sheet %q is used by both %q and %q", c.ID, s.Type, prev, c.Name)
+			seen[c.ID] = c.Name
+			got := FindPrologueChoiceByID(s.Type, c.ID)
+			if assert.NotNilf(t, got, "ID %q on sheet %q should resolve", c.ID, s.Type) {
 				assert.Equal(t, c.Name, got.Name)
 			}
 		}
 	}
-	assert.Nil(t, FindPrologueChoice("not_a_sheet", "whatever"), "unknown sheet → nil")
-	if len(PrologueSheets) > 0 {
-		assert.Nil(t, FindPrologueChoice(PrologueSheets[0].Type, "not_a_choice"),
-			"unknown choice name → nil")
+	assert.Nil(t, FindPrologueChoiceByID(PrologueSheetTitles, ""), "empty ID → nil")
+	assert.Nil(t, FindPrologueChoiceByID(PrologueSheetTitles, "capital"), "an ID from another sheet → nil")
+	assert.Nil(t, FindPrologueChoiceByID("not_a_sheet", "monarch"), "unknown sheet → nil")
+}
+
+// TestPrologueTileMatchSurvivesRename is the point of the IDs: a claim made by
+// ID still resolves after the tile's name and cards change.
+func TestPrologueTileMatchSurvivesRename(t *testing.T) {
+	orig := hailingFromSheet[1] // seaside
+	require.Equal(t, "seaside", orig.ID)
+	t.Cleanup(func() { hailingFromSheet[1] = orig })
+
+	claimedID := orig.ID // what a claim row stores
+	hailingFromSheet[1].Name = "On the Shore"
+	hailingFromSheet[1].Cards = [2]Card{{SuitSpades, "2"}, {SuitClubs, "3"}}
+
+	got := FindPrologueChoiceByID(PrologueSheetHailingFrom, claimedID)
+	require.NotNil(t, got)
+	assert.Equal(t, "On the Shore", got.Name)
+}
+
+// TestLawsRumorsKind: the laws-and-rumors sheet says which tiles write a law and
+// which a rumor in a field of its own (the ID and name carry no such meaning);
+// no tile on another sheet has one.
+func TestLawsRumorsKind(t *testing.T) {
+	var laws, rumors int
+	for _, s := range PrologueSheets {
+		for _, c := range s.Choices {
+			if s.Type != PrologueSheetLawsRumors {
+				assert.Emptyf(t, c.Kind, "%q on sheet %q has a Kind", c.Name, s.Type)
+				continue
+			}
+			switch c.Kind {
+			case PrologueKindLaw:
+				laws++
+			case PrologueKindRumor:
+				rumors++
+			default:
+				t.Errorf("%q has Kind %q, want law or rumor", c.Name, c.Kind)
+			}
+		}
 	}
+	assert.Equal(t, 6, laws)
+	assert.Equal(t, 6, rumors)
 }

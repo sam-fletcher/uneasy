@@ -145,9 +145,9 @@ func (q *Queries) CreateAssetWithLinkedCard(ctx context.Context, arg CreateAsset
 
 const createPrologueChoice = `-- name: CreatePrologueChoice :one
 
-INSERT INTO prologue_choices (game_id, player_id, turn_number, sheet_type, choice_name)
+INSERT INTO prologue_choices (game_id, player_id, turn_number, sheet_type, tile_id)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, game_id, player_id, turn_number, sheet_type, choice_name, created_at
+RETURNING id, game_id, player_id, turn_number, sheet_type, tile_id, created_at
 `
 
 type CreatePrologueChoiceParams struct {
@@ -155,7 +155,7 @@ type CreatePrologueChoiceParams struct {
 	PlayerID   int64  `db:"player_id" json:"player_id"`
 	TurnNumber int16  `db:"turn_number" json:"turn_number"`
 	SheetType  string `db:"sheet_type" json:"sheet_type"`
-	ChoiceName string `db:"choice_name" json:"choice_name"`
+	TileID     string `db:"tile_id" json:"tile_id"`
 }
 
 // sqlc query file for the structured prologue (Phase 4b).
@@ -165,7 +165,7 @@ func (q *Queries) CreatePrologueChoice(ctx context.Context, arg CreatePrologueCh
 		arg.PlayerID,
 		arg.TurnNumber,
 		arg.SheetType,
-		arg.ChoiceName,
+		arg.TileID,
 	)
 	var i PrologueChoice
 	err := row.Scan(
@@ -174,7 +174,7 @@ func (q *Queries) CreatePrologueChoice(ctx context.Context, arg CreatePrologueCh
 		&i.PlayerID,
 		&i.TurnNumber,
 		&i.SheetType,
-		&i.ChoiceName,
+		&i.TileID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -217,17 +217,17 @@ func (q *Queries) ExtraPeerExistsForPlayer(ctx context.Context, arg ExtraPeerExi
 const extraPeerTitleClaimed = `-- name: ExtraPeerTitleClaimed :one
 SELECT EXISTS (
   SELECT 1 FROM prologue_extra_peers
-  WHERE game_id = $1 AND title_name = $2
+  WHERE game_id = $1 AND tile_id = $2
 )
 `
 
 type ExtraPeerTitleClaimedParams struct {
-	GameID    int64  `db:"game_id" json:"game_id"`
-	TitleName string `db:"title_name" json:"title_name"`
+	GameID int64  `db:"game_id" json:"game_id"`
+	TileID string `db:"tile_id" json:"tile_id"`
 }
 
 func (q *Queries) ExtraPeerTitleClaimed(ctx context.Context, arg ExtraPeerTitleClaimedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, extraPeerTitleClaimed, arg.GameID, arg.TitleName)
+	row := q.db.QueryRow(ctx, extraPeerTitleClaimed, arg.GameID, arg.TileID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -313,16 +313,16 @@ func (q *Queries) GetPlayerCardByID(ctx context.Context, id int64) (PlayerCard, 
 
 const insertExtraPeer = `-- name: InsertExtraPeer :one
 
-INSERT INTO prologue_extra_peers (game_id, player_id, title_name, asset_id)
+INSERT INTO prologue_extra_peers (game_id, player_id, tile_id, asset_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, game_id, player_id, title_name, asset_id, created_at
+RETURNING id, game_id, player_id, tile_id, asset_id, created_at
 `
 
 type InsertExtraPeerParams struct {
-	GameID    int64  `db:"game_id" json:"game_id"`
-	PlayerID  int64  `db:"player_id" json:"player_id"`
-	TitleName string `db:"title_name" json:"title_name"`
-	AssetID   int64  `db:"asset_id" json:"asset_id"`
+	GameID   int64  `db:"game_id" json:"game_id"`
+	PlayerID int64  `db:"player_id" json:"player_id"`
+	TileID   string `db:"tile_id" json:"tile_id"`
+	AssetID  int64  `db:"asset_id" json:"asset_id"`
 }
 
 // ── extra peers ──────────────────────────────────────────────────────────────
@@ -330,7 +330,7 @@ func (q *Queries) InsertExtraPeer(ctx context.Context, arg InsertExtraPeerParams
 	row := q.db.QueryRow(ctx, insertExtraPeer,
 		arg.GameID,
 		arg.PlayerID,
-		arg.TitleName,
+		arg.TileID,
 		arg.AssetID,
 	)
 	var i PrologueExtraPeer
@@ -338,7 +338,7 @@ func (q *Queries) InsertExtraPeer(ctx context.Context, arg InsertExtraPeerParams
 		&i.ID,
 		&i.GameID,
 		&i.PlayerID,
-		&i.TitleName,
+		&i.TileID,
 		&i.AssetID,
 		&i.CreatedAt,
 	)
@@ -456,7 +456,7 @@ func (q *Queries) ListCommittedHeartsByGame(ctx context.Context, gameID int64) (
 }
 
 const listExtraPeersByGame = `-- name: ListExtraPeersByGame :many
-SELECT id, game_id, player_id, title_name, asset_id, created_at FROM prologue_extra_peers WHERE game_id = $1 ORDER BY created_at
+SELECT id, game_id, player_id, tile_id, asset_id, created_at FROM prologue_extra_peers WHERE game_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListExtraPeersByGame(ctx context.Context, gameID int64) ([]PrologueExtraPeer, error) {
@@ -472,7 +472,7 @@ func (q *Queries) ListExtraPeersByGame(ctx context.Context, gameID int64) ([]Pro
 			&i.ID,
 			&i.GameID,
 			&i.PlayerID,
-			&i.TitleName,
+			&i.TileID,
 			&i.AssetID,
 			&i.CreatedAt,
 		); err != nil {
@@ -517,14 +517,14 @@ func (q *Queries) ListPlayerCardsByGame(ctx context.Context, gameID int64) ([]Pl
 }
 
 const listPrologueChoiceClaimsByGame = `-- name: ListPrologueChoiceClaimsByGame :many
-SELECT sheet_type, choice_name, player_id, turn_number
+SELECT sheet_type, tile_id, player_id, turn_number
 FROM prologue_choices
 WHERE game_id = $1
 `
 
 type ListPrologueChoiceClaimsByGameRow struct {
 	SheetType  string `db:"sheet_type" json:"sheet_type"`
-	ChoiceName string `db:"choice_name" json:"choice_name"`
+	TileID     string `db:"tile_id" json:"tile_id"`
 	PlayerID   int64  `db:"player_id" json:"player_id"`
 	TurnNumber int16  `db:"turn_number" json:"turn_number"`
 }
@@ -540,7 +540,7 @@ func (q *Queries) ListPrologueChoiceClaimsByGame(ctx context.Context, gameID int
 		var i ListPrologueChoiceClaimsByGameRow
 		if err := rows.Scan(
 			&i.SheetType,
-			&i.ChoiceName,
+			&i.TileID,
 			&i.PlayerID,
 			&i.TurnNumber,
 		); err != nil {
@@ -588,18 +588,18 @@ func (q *Queries) ListTrackDoneByGame(ctx context.Context, gameID int64) ([]Prol
 const prologueChoiceClaimed = `-- name: PrologueChoiceClaimed :one
 SELECT EXISTS (
   SELECT 1 FROM prologue_choices
-  WHERE game_id = $1 AND sheet_type = $2 AND choice_name = $3
+  WHERE game_id = $1 AND sheet_type = $2 AND tile_id = $3
 )
 `
 
 type PrologueChoiceClaimedParams struct {
-	GameID     int64  `db:"game_id" json:"game_id"`
-	SheetType  string `db:"sheet_type" json:"sheet_type"`
-	ChoiceName string `db:"choice_name" json:"choice_name"`
+	GameID    int64  `db:"game_id" json:"game_id"`
+	SheetType string `db:"sheet_type" json:"sheet_type"`
+	TileID    string `db:"tile_id" json:"tile_id"`
 }
 
 func (q *Queries) PrologueChoiceClaimed(ctx context.Context, arg PrologueChoiceClaimedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, prologueChoiceClaimed, arg.GameID, arg.SheetType, arg.ChoiceName)
+	row := q.db.QueryRow(ctx, prologueChoiceClaimed, arg.GameID, arg.SheetType, arg.TileID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

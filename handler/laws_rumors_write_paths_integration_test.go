@@ -227,7 +227,7 @@ func TestWritePath_InsideATransaction(t *testing.T) {
 				hub.NewManager(),
 				tg.Game.ID,
 				tg.Players[0].ID,
-				"Write a law",
+				gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "selfish_law"),
 				"No dogs.",
 			); err != nil {
 				return err
@@ -238,7 +238,7 @@ func TestWritePath_InsideATransaction(t *testing.T) {
 				hub.NewManager(),
 				tg.Game.ID,
 				tg.Players[0].ID,
-				"Spread a rumor",
+				gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "true_rumor"),
 				"Dogs talk.",
 			)
 		}))

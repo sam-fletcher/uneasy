@@ -49,6 +49,13 @@ export const SUIT_MEANINGS: {
 	{ suit: 'H', assetType: 'Peer', track: null, code: 'ANY' },
 ];
 
+/** Whether a Laws & Rumors tile writes a law (else a rumor). Read from the tile's
+ *  `kind`, which the server's sheet sets: neither its name nor its id says so, and
+ *  both may change. */
+export function isLawTile(choice: Pick<PrologueChoice, 'kind'>): boolean {
+	return choice.kind === 'law';
+}
+
 /** Track name for a ranked suit, e.g. 'C' → 'Power'. Empty for an unknown
  *  suit or the wild heart, which ranks nothing by itself. */
 export function trackLabel(suit: string): string {

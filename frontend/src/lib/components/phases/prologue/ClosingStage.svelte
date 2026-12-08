@@ -35,6 +35,7 @@
 		Asset,
 		Ranking,
 		PrologueSheet,
+		PrologueChoice,
 		PrologueClaim,
 		ExtraPeer,
 		ClosingReady,
@@ -136,26 +137,26 @@
 	const titlesSheet = $derived(sheets.find((s) => s.type === 'titles'));
 	const openTitles = $derived(unclaimedTitles(titlesSheet, claims, extraPeers));
 
-	// The claimed title's name, the peer's own name, and the wording of the
+	// The claimed title's id, the peer's own name, and the wording of the
 	// title marginalia the peer gets stamped with. The last one is seeded from
 	// the title so the field is never a blank canvas — the player edits "The
 	// Heretic" into their own phrasing rather than inventing one cold.
-	let extraTitleName = $state('');
+	let extraTitleID = $state('');
 	let extraPeerText = $state('');
 	let extraTitleText = $state('');
 	let creatingExtra = $state(false);
 
-	const selectedTitle = $derived(openTitles.find((t) => t.name === extraTitleName) ?? null);
+	const selectedTitle = $derived(openTitles.find((t) => t.id === extraTitleID) ?? null);
 
 	// Switching titles resets the wording to the new title's name, discarding
 	// whatever was there. Owner's ruling (2026-08-09): picking a different
 	// title *is* the signal that the old wording is unwanted — why else switch?
 	// Preserving it only leaves a peer described as one title and stamped with
 	// another.
-	function pickTitle(name: string) {
-		const next = extraTitleName === name ? '' : name;
-		extraTitleName = next;
-		extraTitleText = next;
+	function pickTitle(title: PrologueChoice) {
+		const next = extraTitleID === title.id ? '' : title.id;
+		extraTitleID = next;
+		extraTitleText = next ? title.name : '';
 	}
 
 	// The done row's answer (D6): who they actually wrote, and which title it
@@ -164,22 +165,25 @@
 	const extraPeerAnswer = $derived.by(() => {
 		if (!myExtraPeer) return undefined;
 		const asset = assets.find((a) => a.id === myExtraPeer.asset_id);
-		return asset ? `${asset.name}, ${myExtraPeer.title_name}` : myExtraPeer.title_name;
+		// The sheet's current name for the title. An orphan row whose text matched
+		// no tile finds none, and the answer is just the peer.
+		const titleName = titlesSheet?.choices.find((c) => c.id === myExtraPeer.tile_id)?.name;
+		return asset && titleName ? `${asset.name}, ${titleName}` : (asset?.name ?? titleName);
 	});
 
 	async function submitExtraPeer() {
-		if (!extraTitleName || !extraPeerText.trim() || !extraTitleText.trim() || creatingExtra) return;
+		if (!extraTitleID || !extraPeerText.trim() || !extraTitleText.trim() || creatingExtra) return;
 		creatingExtra = true;
 		error = '';
 		try {
-			const result = await createExtraPeer(gameID, extraTitleName, extraPeerText.trim(), extraTitleText.trim());
+			const result = await createExtraPeer(gameID, extraTitleID, extraPeerText.trim(), extraTitleText.trim());
 			// The asset.created WS event may already have appended this peer (its
 			// handler dedups by id); only append if it hasn't, so we don't end up
 			// with two rows for one peer. See [[optimistic-append-ws-dup]].
 			if (!assets.find((a) => a.id === result.asset.id)) {
 				assets = [...assets, result.asset];
 			}
-			extraTitleName = '';
+			extraTitleID = '';
 			extraPeerText = '';
 			extraTitleText = '';
 			onReload();
@@ -343,13 +347,13 @@
 							<p class="muted-text small" style="margin:0;">No titles remain.</p>
 						{:else}
 							<div class="title-chip-row">
-								{#each openTitles as t (t.name)}
+								{#each openTitles as t (t.id)}
 									<button
 										type="button"
 										class="title-chip"
-										class:active={extraTitleName === t.name}
-										aria-pressed={extraTitleName === t.name}
-										onclick={() => pickTitle(t.name)}
+										class:active={extraTitleID === t.id}
+										aria-pressed={extraTitleID === t.id}
+										onclick={() => pickTitle(t)}
 									>
 										{t.name}
 									</button>

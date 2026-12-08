@@ -33,7 +33,8 @@ export function choosePrologue(
 	gameID: string | number,
 	body: {
 		sheet_type: PrologueSheetType;
-		choice_name: string;
+		/** The tile's fixed id (PrologueChoice.id). */
+		tile_id: string;
 		asset_text: string;
 		asset_marginalia: string[];
 		marginalia_text?: string;
@@ -85,13 +86,13 @@ export function placePrologueSetAsides(
  */
 export function createExtraPeer(
 	gameID: string | number,
-	titleName: string,
+	titleID: string,
 	peerText: string,
 	titleText = '',
 ): Promise<{ asset: Asset }> {
 	return apiFetch(`/tables/${gameID}/prologue/extra-peer`, {
 		method: 'POST',
-		body: JSON.stringify({ title_name: titleName, peer_text: peerText, title_text: titleText }),
+		body: JSON.stringify({ tile_id: titleID, peer_text: peerText, title_text: titleText }),
 	});
 }
 
@@ -115,7 +116,8 @@ export interface TrackDone {
 
 export interface ExtraPeer {
 	player_id: number;
-	title_name: string;
+	/** The title's fixed tile id (PrologueChoice.id on the titles sheet). */
+	tile_id: string;
 	asset_id: number;
 }
 

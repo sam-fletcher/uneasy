@@ -319,7 +319,7 @@ func insertExtraPeerWithTitle(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID, playerID int64,
-	titleName, peerText, titleID, titleText string,
+	choice *gamepkg.PrologueChoice, peerText, titleText string,
 ) (dbgen.Asset, dbgen.Marginalium, error) {
 	asset, err := q.CreateAsset(ctx, dbgen.CreateAssetParams{
 		GameID:    gameID,
@@ -332,11 +332,12 @@ func insertExtraPeerWithTitle(
 		return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not create extra peer")
 	}
 	if _, err := q.InsertExtraPeer(ctx, dbgen.InsertExtraPeerParams{
-		GameID: gameID, PlayerID: playerID, TitleName: titleName, AssetID: asset.ID,
+		GameID: gameID, PlayerID: playerID, TileID: choice.ID, AssetID: asset.ID,
 	}); err != nil {
 		return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not record extra peer")
 	}
-	text := titleName
+	titleID := choice.ID
+	text := choice.Name
 	if strings.TrimSpace(titleText) != "" {
 		text = strings.TrimSpace(titleText)
 	}
@@ -357,7 +358,7 @@ func insertExtraPeerWithTitle(
 	return asset, marg, nil
 }
 
-// extraPeerClaimAvailable reports whether playerID may still claim titleName as
+// extraPeerClaimAvailable reports whether playerID may still claim titleID as
 // their extra peer: one extra peer per player, and one claim per title across
 // both the choosing-phase and extra-peer flows. Writes the 409 (or 500) and
 // returns false when not. These are pre-transaction reads — the durable
@@ -367,7 +368,7 @@ func extraPeerClaimAvailable(
 	r *http.Request,
 	q *dbgen.Queries,
 	gameID, playerID int64,
-	titleName string,
+	titleID string,
 ) bool {
 	ctx := r.Context()
 	alreadyDone, err := q.ExtraPeerExistsForPlayer(ctx, dbgen.ExtraPeerExistsForPlayerParams{
@@ -382,14 +383,14 @@ func extraPeerClaimAvailable(
 		return false
 	}
 	choosingClaimed, err := q.PrologueChoiceClaimed(ctx, dbgen.PrologueChoiceClaimedParams{
-		GameID: gameID, SheetType: gamepkg.PrologueSheetTitles, ChoiceName: titleName,
+		GameID: gameID, SheetType: gamepkg.PrologueSheetTitles, TileID: titleID,
 	})
 	if err != nil {
 		respondInternalErr(w, r, "could not check title status", err)
 		return false
 	}
 	extraClaimed, err := q.ExtraPeerTitleClaimed(ctx, dbgen.ExtraPeerTitleClaimedParams{
-		GameID: gameID, TitleName: titleName,
+		GameID: gameID, TileID: titleID,
 	})
 	if err != nil {
 		respondInternalErr(w, r, "could not check title status", err)
@@ -404,7 +405,8 @@ func extraPeerClaimAvailable(
 
 // CreateExtraPeer handles POST /api/games/{id}/prologue/extra-peer.
 //
-// Body: {"title_name": "...", "peer_text": "...", "title_text": "..."}.
+// Body: {"tile_id": "...", "peer_text": "...", "title_text": "..."}. tile_id is the
+// title's fixed tile id (game.PrologueChoice.ID on the titles sheet); required.
 // Creates one additional peer asset for the caller under an unused title from
 // the titles sheet: peer_text is the peer's name, title_text the wording of
 // the title marginalia the peer is stamped with (optional; defaults to the
@@ -437,7 +439,7 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		var body struct {
-			TitleName string `json:"title_name"`
+			TileID    string `json:"tile_id"`
 			PeerText  string `json:"peer_text"`
 			TitleText string `json:"title_text"`
 		}
@@ -461,12 +463,16 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "peer_text is required")
 			return
 		}
-		choice := gamepkg.FindPrologueChoice(gamepkg.PrologueSheetTitles, body.TitleName)
+		if body.TileID == "" {
+			respondErr(w, http.StatusBadRequest, "tile_id is required")
+			return
+		}
+		choice := gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetTitles, body.TileID)
 		if choice == nil {
 			respondErr(w, http.StatusBadRequest, "unknown title")
 			return
 		}
-		if !extraPeerClaimAvailable(w, r, s.Q, gameID, player.ID, body.TitleName) {
+		if !extraPeerClaimAvailable(w, r, s.Q, gameID, player.ID, choice.ID) {
 			return
 		}
 
@@ -479,9 +485,8 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				q,
 				gameID,
 				player.ID,
-				body.TitleName,
+				choice,
 				body.PeerText,
-				choice.ID,
 				body.TitleText,
 			)
 			return iErr
@@ -499,7 +504,7 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		EmitAssetCreated(ctx, s.Q, manager, gameID, asset, []dbgen.Marginalium{titleMarg}, nil)
 		broadcastEvent(manager, gameID, model.EventPrologueExtraPeerCreated,
 			model.PrologueExtraPeerCreatedPayload{
-				PlayerID: player.ID, TitleName: body.TitleName, AssetID: asset.ID,
+				PlayerID: player.ID, TileID: choice.ID, AssetID: asset.ID,
 			})
 
 		// Creating the last missing extra peer can complete the all-ready

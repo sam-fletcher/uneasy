@@ -16,6 +16,7 @@ import {
 	trackCode,
 	assetTypeLabel,
 	assetTypeFor,
+	isLawTile,
 	MAX_CARD_WEIGHT,
 	SUIT_MEANINGS,
 } from './choosing';
@@ -33,12 +34,12 @@ function sheet(
 		type,
 		display_name: type,
 		choice_asset_type: 'Holding',
-		choices: names.map((name) => ({ name, description: '', cards })),
+		choices: names.map((name) => ({ name, id: name.toLowerCase(), description: '', cards })),
 	};
 }
 
-function claim(sheet_type: PrologueSheet['type'], choice_name: string, player_id = 1): PrologueClaim {
-	return { sheet_type, choice_name, player_id, turn_number: 1 };
+function claim(sheet_type: PrologueSheet['type'], tile_id: string, player_id = 1): PrologueClaim {
+	return { sheet_type, tile_id: tile_id.toLowerCase(), player_id, turn_number: 1 };
 }
 
 describe('spentByCategory', () => {
@@ -205,6 +206,7 @@ describe('sheetTrackProfile', () => {
 			choices: [
 				{
 					name: 'A',
+					id: 'a',
 					description: '',
 					cards: [
 						{ suit: 'S', value: '2' },
@@ -213,6 +215,7 @@ describe('sheetTrackProfile', () => {
 				},
 				{
 					name: 'B',
+					id: 'b',
 					description: '',
 					cards: [
 						{ suit: 'D', value: '4' },
@@ -465,5 +468,22 @@ describe('stealPreview', () => {
 			ownerName: 'carol',
 			assetName: null,
 		});
+	});
+});
+
+describe('isLawTile', () => {
+	// The server's sheet says which Laws & Rumors tiles write a law. Neither the
+	// name nor the id is read: a tile can be renamed to anything.
+	it('is a law only when the tile says so', () => {
+		expect(isLawTile({ kind: 'law' })).toBe(true);
+		expect(isLawTile({ kind: 'rumor' })).toBe(false);
+		expect(isLawTile({})).toBe(false);
+	});
+
+	it('does not read the name or id', () => {
+		const lawNamedRumor = { name: 'Old Rumor', id: 'old_rumor', kind: 'law' as const };
+		const rumorNamedLaw = { name: 'Ancient Law', id: 'ancient_law', kind: 'rumor' as const };
+		expect(isLawTile(lawNamedRumor)).toBe(true);
+		expect(isLawTile(rumorNamedLaw)).toBe(false);
 	});
 });

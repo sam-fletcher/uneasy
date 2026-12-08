@@ -513,7 +513,7 @@ func TestClosingReady_BlankAssetReportedAfterTheOtherHardItems(t *testing.T) {
 	// Extra peer created (it carries its title marginalia, so it is never
 	// blank itself); only the blank starting assets remain.
 	rec = postJSON(t, q, router, extraPeerPath(tg.Game.ID), tg.Players[0], map[string]any{
-		"title_name": "The Spymaster", "peer_text": "A quiet informant",
+		"tile_id": "spymaster", "peer_text": "A quiet informant",
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
@@ -647,10 +647,10 @@ func TestCreateExtraPeer_CompletesAllReadyCondition_Advances(t *testing.T) {
 
 	// Players 0 and 1 create their extra peer (distinct titles — each may
 	// only be claimed once) and ready up normally.
-	titles := []string{"The General", "The Lawyer"}
+	titles := []string{"general", "lawyer"}
 	for i, p := range players[:2] {
 		rec := postJSON(t, q, router, extraPeerPath(game.ID), p, map[string]any{
-			"title_name": titles[i], "peer_text": p.DisplayName + "'s retainer",
+			"tile_id": titles[i], "peer_text": p.DisplayName + "'s retainer",
 		})
 		require.Equalf(t, http.StatusOK, rec.Code, "extra-peer body: %s", rec.Body.String())
 		rec = postJSON(t, q, router, closingReadyPath(game.ID), p, map[string]any{"ready": true})
@@ -670,7 +670,7 @@ func TestCreateExtraPeer_CompletesAllReadyCondition_Advances(t *testing.T) {
 	require.Equal(t, model.PhasePrologue, fresh.Phase, "not advanced yet: player 2 has no extra peer")
 
 	rec := postJSON(t, q, router, extraPeerPath(game.ID), players[2], map[string]any{
-		"title_name": "The Spymaster", "peer_text": "A quiet informant",
+		"tile_id": "spymaster", "peer_text": "A quiet informant",
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
@@ -697,7 +697,7 @@ func TestCreateExtraPeer_ResponseIncludesTitleMarginalia(t *testing.T) {
 	router := closingRouter(store, manager)
 
 	rec := postJSON(t, q, router, extraPeerPath(game.ID), players[0], map[string]any{
-		"title_name": "The Spymaster", "peer_text": "A quiet informant",
+		"tile_id": "spymaster", "peer_text": "A quiet informant",
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
@@ -734,7 +734,7 @@ func TestCreateExtraPeer_TitleTextIsTheMarginaliaWording(t *testing.T) {
 
 	const wording = "The Monarch, who has not left the west tower in a year"
 	rec := postJSON(t, q, router, extraPeerPath(game.ID), players[0], map[string]any{
-		"title_name": "The Monarch", "peer_text": "Aldous", "title_text": wording,
+		"tile_id": "monarch", "peer_text": "Aldous", "title_text": wording,
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 

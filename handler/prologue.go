@@ -125,7 +125,7 @@ func requirePrologueChoosing(w http.ResponseWriter, game *dbgen.Game) bool {
 //
 //	{
 //	  "sheets": [...],                       // gamepkg.PrologueSheets
-//	  "claims": [{"sheet_type", "choice_name", "player_id", "turn_number"}, ...]
+//	  "claims": [{"sheet_type", "tile_id", "player_id", "turn_number"}, ...]
 //	}
 func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -237,7 +237,7 @@ type CardAssetText struct {
 // chooseRequestBody is the validated request body for ChoosePrologue.
 type chooseRequestBody struct {
 	SheetType       string
-	ChoiceName      string
+	TileID          string
 	AssetText       string
 	AssetMarginalia string
 	MarginaliumText string
@@ -249,7 +249,7 @@ type chooseRequestBody struct {
 func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	var raw struct {
 		SheetType       string          `json:"sheet_type"`
-		ChoiceName      string          `json:"choice_name"`
+		TileID          string          `json:"tile_id"`
 		AssetText       string          `json:"asset_text"`
 		AssetMarginalia []string        `json:"asset_marginalia"`
 		MarginaliumText string          `json:"marginalia_text"`
@@ -260,9 +260,13 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
 
+	if raw.TileID == "" {
+		return nil, errors.New("tile_id is required")
+	}
+
 	body := &chooseRequestBody{
 		SheetType:       raw.SheetType,
-		ChoiceName:      raw.ChoiceName,
+		TileID:          raw.TileID,
 		AssetText:       strings.TrimSpace(raw.AssetText),
 		MarginaliumText: strings.TrimSpace(raw.MarginaliumText),
 		LawOrRumorText:  strings.TrimSpace(raw.LawOrRumorText),
@@ -306,7 +310,7 @@ func validatePlayerCanChoose(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID, playerID int64,
-	sheetType, choiceName string,
+	sheetType, tileID string,
 ) (*prologueTurns, error) {
 	// Turn-order enforcement: only the active player may claim a box.
 	turns, err := loadPrologueTurns(ctx, q, gameID)
@@ -325,7 +329,7 @@ func validatePlayerCanChoose(
 
 	// Box must not be claimed.
 	claimed, err := q.PrologueChoiceClaimed(ctx, dbgen.PrologueChoiceClaimedParams{
-		GameID: gameID, SheetType: sheetType, ChoiceName: choiceName,
+		GameID: gameID, SheetType: sheetType, TileID: tileID,
 	})
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "could not check claim status")
@@ -419,9 +423,11 @@ func addTitleMarginalium(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 	return nil
 }
 
-// isLawChoice detects whether a choice is a law or rumor based on the choice name.
-func isLawChoice(choiceName string) bool {
-	return strings.Contains(strings.ToLower(choiceName), "law")
+// isLawChoice reports whether a laws_rumors tile writes a law rather than a
+// rumor. It reads the tile's Kind: neither its name nor its ID carries that
+// meaning, so a rename of either cannot flip it.
+func isLawChoice(choice *gamepkg.PrologueChoice) bool {
+	return choice.Kind == gamepkg.PrologueKindLaw
 }
 
 // addLawOrRumor records a law or rumor in the public record and broadcasts
@@ -432,10 +438,10 @@ func addLawOrRumor(
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, playerID int64,
-	choiceName, text string,
+	choice *gamepkg.PrologueChoice, text string,
 ) error {
 	pid := playerID
-	if isLawChoice(choiceName) {
+	if isLawChoice(choice) {
 		law, err := q.CreateLaw(ctx, dbgen.CreateLawParams{
 			GameID:      gameID,
 			Text:        text,
@@ -489,7 +495,7 @@ func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTu
 //
 //	{
 //	  "sheet_type":         "...",
-//	  "choice_name":        "...",
+//	  "tile_id":            "...",   // the tile's fixed id (game.PrologueChoice.ID); required
 //	  "asset_text":         "...",   // name for the sheet-derived asset
 //	  "marginalia_text":   "...",   // titles only — added to main character
 //	  "law_or_rumor_text":  "...",   // laws_rumors only — added to public record
@@ -521,7 +527,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		choice := gamepkg.FindPrologueChoice(body.SheetType, body.ChoiceName)
+		choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 		if choice == nil {
 			respondErr(w, http.StatusBadRequest, "no such prologue choice")
 			return
@@ -547,7 +553,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		claimed := model.PrologueChoiceClaimedPayload{
 			PlayerID:   player.ID,
 			SheetType:  body.SheetType,
-			ChoiceName: body.ChoiceName,
+			TileID:     choice.ID,
 			TurnNumber: claim.TurnNumber,
 			Cards:      claim.Cards,
 		}
@@ -581,7 +587,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		respond(w, http.StatusOK, map[string]any{
 			"player_id":         claimed.PlayerID,
 			"sheet_type":        claimed.SheetType,
-			"choice_name":       claimed.ChoiceName,
+			"tile_id":           claimed.TileID,
 			"turn_number":       claimed.TurnNumber,
 			"cards":             claimed.Cards,
 			"current_player_id": activeID,
@@ -601,7 +607,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	gameID, playerID int64, body *chooseRequestBody, choice *gamepkg.PrologueChoice,
 ) (prologueClaimResult, error) {
 	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}}
-	turns, err := validatePlayerCanChoose(ctx, q, gameID, playerID, body.SheetType, body.ChoiceName)
+	turns, err := validatePlayerCanChoose(ctx, q, gameID, playerID, body.SheetType, choice.ID)
 	if err != nil {
 		return res, err
 	}
@@ -617,7 +623,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		PlayerID:   playerID,
 		TurnNumber: turnNumber,
 		SheetType:  body.SheetType,
-		ChoiceName: body.ChoiceName,
+		TileID:     choice.ID,
 	}); err != nil {
 		return res, httpErr(http.StatusInternalServerError, "could not record choice")
 	}
@@ -652,7 +658,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		}
 	case gamepkg.PrologueSheetLawsRumors:
 		if err := addLawOrRumor(
-			ctx, q, manager, gameID, playerID, body.ChoiceName, body.LawOrRumorText,
+			ctx, q, manager, gameID, playerID, choice, body.LawOrRumorText,
 		); err != nil {
 			return res, err
 		}
