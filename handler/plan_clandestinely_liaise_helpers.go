@@ -570,7 +570,7 @@ func clValidateShareTarget(
 		return http.StatusBadRequest, "target asset does not belong to this game"
 	}
 	if asset.OwnerID != partnerID {
-		return http.StatusForbidden, "Things We Share options target your partner's assets"
+		return http.StatusForbidden, "Things We Share options target the other player's assets"
 	}
 	if asset.IsDestroyed {
 		return http.StatusBadRequest, "target asset is destroyed"

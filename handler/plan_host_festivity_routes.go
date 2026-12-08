@@ -367,7 +367,7 @@ func hfHostChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfHost
 		return hfHostChose{}, err
 	}
 	if state.RemainingHostMakes(roster) <= 0 {
-		return hfHostChose{}, httpErr(http.StatusConflict, "you have no extra makes left to take")
+		return hfHostChose{}, httpErr(http.StatusConflict, "the host has no extra makes left to take")
 	}
 
 	if body.Choice == gamepkg.FestivityMakeChallengeDuel {
