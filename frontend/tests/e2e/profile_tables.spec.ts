@@ -189,8 +189,8 @@ test('Join is grey until a code is typed, and creating a table is the secondary 
 	await expect(page.locator('button.action-btn.primary')).toHaveText(['Join', 'Send feedback']);
 });
 
-test('the page never scrolls sideways, at the narrowest phone', async ({ page }) => {
-	await page.setViewportSize({ width: 344, height: 800 });
+test('the page never scrolls sideways, at 320 (WCAG 1.4.10 reflow)', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 800 });
 	const { me, other } = names();
 	await openProfile(page, me, other);
 	const overflow = await page.evaluate(

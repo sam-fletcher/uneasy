@@ -161,8 +161,9 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 	// alice's Monarch, bob's In the Capital, carol's Somewhere Lush, alice's Paramour.
 	await claimTurns(gameID, seats, 4);
 	const page = seats.bob.page;
-	// 344 is the narrowest play column (a foldable's cover); 456 puts the column at its 440 cap.
-	for (const width of [344, 456]) {
+	// 360 is the narrowest phone in the 360–440 band (STYLE_GUIDE: every layout promise holds
+	// there); 456 puts the play column at its 440 cap.
+	for (const width of [360, 456]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto(`/table/${gameID}`);
 		const headers = page.locator('.sheet-header');
@@ -221,12 +222,48 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 			return { overflows: el.scrollWidth > el.clientWidth, clip: cs.overflowX, ellipsis: cs.textOverflow };
 		});
 		expect(cut, `a long claimer's name at ${width}`).toEqual({
-			// At 440 a 20-character name only just overflows, so require it at 344 only.
-			overflows: width === 344 ? true : cut.overflows,
+			// At 440 a 20-character name only just overflows, so require it at the narrowest width only.
+			overflows: width === 360 ? true : cut.overflows,
 			clip: 'hidden',
 			ellipsis: 'ellipsis',
 		});
 	}
+
+	for (const s of Object.values(seats)) await s.ctx.close();
+});
+
+test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and no tile is cut off', async ({
+	browser,
+}) => {
+	const { gameID, seats } = await openPrologue(browser);
+	// alice's Monarch, bob's In the Capital, carol's Somewhere Lush, alice's Paramour.
+	await claimTurns(gameID, seats, 4);
+	const page = seats.bob.page;
+	// 320 is WCAG 1.4.10's reflow width. Below 360 a tile may wrap or stand taller (STYLE_GUIDE,
+	// "Design and verify at 360 first"), so this asserts only that nothing overflows: no tile
+	// heights here.
+	await page.setViewportSize({ width: 320, height: 900 });
+	await page.goto(`/table/${gameID}`);
+	const headers = page.locator('.sheet-header');
+	await expect(headers).toHaveCount(3);
+	for (let i = 0; i < 3; i++) await headers.nth(i).click();
+	await expect(page.locator('.tile-grid')).toHaveCount(3);
+
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+	);
+	expect(overflow, 'sideways scroll at 320').toBeLessThanOrEqual(0);
+
+	const cut = await page.locator('.tile-grid').evaluateAll((gs) =>
+		gs.flatMap((g, gi) => {
+			const box = g.getBoundingClientRect();
+			return [...g.querySelectorAll<HTMLElement>('.choice-btn')].flatMap((t) => {
+				const r = t.getBoundingClientRect();
+				return r.left < box.left - 0.5 || r.right > box.right + 0.5 ? [`grid ${gi}: ${t.textContent!.trim()}`] : [];
+			});
+		}),
+	);
+	expect(cut, 'tiles outside their grid at 320').toEqual([]);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
