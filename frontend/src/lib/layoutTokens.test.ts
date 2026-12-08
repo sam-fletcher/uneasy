@@ -30,8 +30,7 @@ const PENDING_MIGRATION: Record<string, string[]> = {
 // Container width queries: the documented thresholds only.
 //   300 — SceneSetupForm's squeezed-column layout
 //   400 — AssetCardSelectable's compact meta cluster
-//   420 — the prologue tile grid's 2→3 flip (column at the 440-cap region)
-const ALLOWED_CONTAINER = new Set(['300px', '400px', '420px']);
+const ALLOWED_CONTAINER = new Set(['300px', '400px']);
 
 const MEDIA_WIDTH = /@media[^{]*\(\s*(?:min|max)-width:\s*([^)]+?)\s*\)/g;
 const CONTAINER_WIDTH = /@container[^{]*\(\s*(?:min|max)-width:\s*([^)]+?)\s*\)/g;

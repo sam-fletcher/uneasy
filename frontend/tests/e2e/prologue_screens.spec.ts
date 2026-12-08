@@ -156,6 +156,45 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
+test('the tile grids: two columns and one tile height, at the narrowest and the widest column', async ({ browser }) => {
+	const { gameID, seats } = await openPrologue(browser);
+	// alice's Monarch, bob's In the Capital, carol's Somewhere Lush, alice's Paramour.
+	await claimTurns(gameID, seats, 4);
+	const page = seats.bob.page;
+	// 344 is the narrowest play column (a foldable's cover); 456 puts the column at its 440 cap.
+	for (const width of [344, 456]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(`/table/${gameID}`);
+		const headers = page.locator('.sheet-header');
+		await expect(headers).toHaveCount(3);
+		for (let i = 0; i < 3; i++) await headers.nth(i).click();
+		await expect(page.locator('.tile-grid')).toHaveCount(3);
+
+		const grids = await page.locator('.tile-grid').evaluateAll((gs) =>
+			gs.map((g) => {
+				const tiles = [...g.querySelectorAll('.choice-btn')].map((t) => t.getBoundingClientRect());
+				return {
+					columns: new Set(tiles.map((r) => Math.round(r.left))).size,
+					heights: [...new Set(tiles.map((r) => Math.round(r.height)))],
+				};
+			}),
+		);
+		for (const g of grids) {
+			expect(g.columns, `columns at ${width}`).toBe(2);
+			// A long name, an EST slot or a claim used to make a tile taller than its neighbours.
+			expect(g.heights, `tile heights at ${width}`).toHaveLength(1);
+		}
+
+		// A claimed tile says who in the slots' place; an open one shows its two slots.
+		const claimed = page.locator('[data-tile-key="titles::The Monarch"]');
+		await expect(claimed).toContainText('Claimed by');
+		await expect(claimed.locator('.tile-slot')).toHaveCount(0);
+		await expect(page.locator('[data-tile-key="titles::The Consort"] .tile-slot')).toHaveCount(2);
+	}
+
+	for (const s of Object.values(seats)) await s.ctx.close();
+});
+
 test('ranking and ordering: the board above, the unranked players in dashed outlines that follow the arrows', async ({
 	browser,
 }) => {

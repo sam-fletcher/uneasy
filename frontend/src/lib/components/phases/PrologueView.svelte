@@ -449,15 +449,12 @@
 	// TrackBoard draws the identical object for every card on a track now that
 	// suits have left the ranking too.)
 
-	// Current tile-grid column count, mirroring .tile-grid's container query
-	// (2 base / 3 when the column is ≥ 420 — the 440-cap region;
-	// docs/STYLE_GUIDE.md "Layout widths"). Needed in script so the
-	// contiguous expansion (Round 2) can work out which tile ends a visual
-	// row. Measured from the component's own width (== the phase column,
-	// the query container), so it can never disagree with the CSS the way a
-	// viewport matchMedia could.
-	let columnWidth = $state(0);
-	const tileCols = $derived(columnWidth >= 420 ? 3 : 2);
+	// The tile grid's column count, mirroring .tile-grid's CSS. Needed in
+	// script so the contiguous expansion (Round 2) can work out which tile ends
+	// a visual row. Two at every width (owner, 2026-12-07): the 3-up grid at the
+	// 440 cap wrapped half the names and stacked the slots, so its tiles ran
+	// 64–147px tall and the grid came out no shorter than two columns.
+	const TILE_COLS = 2;
 
 	// ── Tap-to-explore expansion (PROLOGUE_CHOOSING_REDESIGN_PLAN.md S2) ─────
 	// Exploring a box is open to every player at all times; only the on-turn
@@ -979,12 +976,10 @@
 	});
 </script>
 
-<!-- One slot per card (TileSlot). A claimed tile's slots go neutral: both the take
-     blue and the already-yours strike describe what claiming WOULD do, and nobody
-     can claim this one. Same ruling as the "Both already yours" note, which a
-     claimed tile also suppresses. -->
-{#snippet cardChip(card: { suit: string; value: string }, claimed: boolean)}
-	{@const hold = claimed ? 'fresh' : stateOf(card.suit, card.value)}
+<!-- One slot per card (TileSlot), on an unclaimed tile only: a claimed tile shows
+     who claimed it in the slots' place. -->
+{#snippet cardChip(card: { suit: string; value: string })}
+	{@const hold = stateOf(card.suit, card.value)}
 	{@const holderID = holderOf(card.suit, card.value)}
 	<TileSlot
 		suit={card.suit}
@@ -993,7 +988,7 @@
 	/>
 {/snippet}
 
-<div class="prologue-view" bind:clientWidth={columnWidth} bind:this={viewEl}>
+<div class="prologue-view" bind:this={viewEl}>
 	<!-- Load errors sit at the top of the view: they explain the content
 	     below being stale or missing. Action errors render beside the control
 	     that raised them, further down in each mode's branch. -->
@@ -1097,7 +1092,10 @@
 							{@const rowEnd =
 								expandedIndex === -1
 									? -1
-									: Math.min(Math.floor(expandedIndex / tileCols) * tileCols + tileCols - 1, sheet.choices.length - 1)}
+									: Math.min(
+											Math.floor(expandedIndex / TILE_COLS) * TILE_COLS + TILE_COLS - 1,
+											sheet.choices.length - 1,
+										)}
 							<div
 								class="sheet-body disclosure-body"
 								id={`sheet-body-${sheet.type}`}
@@ -1132,21 +1130,28 @@
 													{#if crown}<CrownGlyph mark={crown} size={13} />{/if}
 												{/if}
 											</span>
-											<span class="choice-cards">
-												{@render cardChip(choice.cards[0], !!existingClaim)}
-												{@render cardChip(choice.cards[1], !!existingClaim)}
-											</span>
 											{#if existingClaim}
-												<!-- Claimed wins this slot outright. A claimed tile is often
-												     one whose cards you hold — claiming it is what put them in
-												     your hand — and "Both already yours" there reads as the
-												     *reason* the tile can't be picked, which is wrong: it
-												     can't be picked because it's taken. The claimer's shape
-												     and name say who, so the tile needs no left-edge colour. -->
+												<!-- Claimed wins this slot outright, and takes the slots' line
+												     rather than adding one under it, so a claimed tile stays the
+												     height of the rest (owner, 2026-12-07). Nobody can claim it
+												     again, so what it would give no longer bears on the choice;
+												     opening the tile still lists its cards. A claimed tile is
+												     often one whose cards you hold — claiming it is what put them
+												     in your hand — and "Both already yours" there reads as the
+												     *reason* the tile can't be picked, which is wrong: it can't be
+												     picked because it's taken. The claimer's shape and name say
+												     who, so the tile needs no left-edge colour. -->
 												<span class="choice-note">
 													Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} />
 												</span>
-											{:else if ownedHere === 2}
+											{:else}
+												<span class="choice-cards">
+													{#each choice.cards as card, ci (ci)}
+														<span class="slot-cell">{@render cardChip(card)}</span>
+													{/each}
+												</span>
+											{/if}
+											{#if !existingClaim && ownedHere === 2}
 												<!-- Both cards are no-ops for this viewer, so the tile grants
 												     them the sheet asset and nothing else. Worth saying in
 												     words: two struck slots are easy to miss while scanning 36
@@ -1505,28 +1510,26 @@
 	}
 
 	/* The tiles are game pieces and keep their boxes; the panel around them is
-	   not one (tapRow.css .disclosure-body: a line under it, nothing else). */
+	   not one (tapRow.css .disclosure-body: a line under it, nothing else).
+	   Two columns at every width, mirrored by TILE_COLS in the script (owner,
+	   2026-12-07). From 344 to 440 every name and both slots fit on one line,
+	   so every tile is one height; a third column left a tile 105px inside,
+	   which wrapped half the names and stacked the slots. */
 	.tile-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
 	}
-	/* Three columns when the phase column is at the top of the phone band
-	   (≥ 420: the largest phones and capped desktop columns). Mirrored by
-	   `tileCols` in the script — keep the two in sync. */
-	@container column (min-width: 420px) {
-		.tile-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
 	.choice-btn {
 		text-align: left;
 		background: var(--color-surface);
 		color: var(--color-text);
 		border: 1px solid var(--color-border-piece);
 		border-radius: var(--radius-piece);
-		padding: var(--space-2) var(--space-3);
+		/* 8px all round, not 12 at the sides: at 344 that leaves 134px inside, so
+		   two take slots (each about 64px with the holder's shape) still share a
+		   line. */
+		padding: var(--space-2);
 		font-size: var(--text-body);
 		min-height: 64px;
 		display: flex;
@@ -1562,12 +1565,22 @@
 		line-height: 1.2;
 		word-break: break-word;
 	}
-	/* Side by side even in the narrowest case; `wrap` is the safety net, not the
-	   plan. */
+	/* The two slots sit in two equal halves, so the second always starts at the
+	   tile's middle and the codes line up in columns down the grid: a narrow code
+	   (EST) changes nothing. No gap between the halves: they are 67px at 344, and
+	   the widest slot, a POW you would take with its holder's shape, is about 65.
+	   An ordinary slot is under 50px, so the space left in its half is the gap. A
+	   cell never shrinks below its slot, so if a slot ever outgrows its half the
+	   pair wraps instead of overflowing: `wrap` is the safety net, not the plan. */
 	.choice-cards {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
+		row-gap: var(--space-1);
+	}
+	.slot-cell {
+		display: flex;
+		flex: 0 0 50%;
+		min-width: max-content;
 	}
 	.choice-note {
 		display: inline-flex;

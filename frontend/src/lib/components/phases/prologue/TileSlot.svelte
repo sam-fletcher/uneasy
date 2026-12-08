@@ -5,8 +5,7 @@
   and the holder's shape follows it, so it doesn't rest on colour alone.
 
   The weight is NOT drawn here: 4 bars × 2 slots × 12 tiles is 96 micro-bars per
-  open sheet, a POW POW pair only fits a 3-up tile at the 440 column cap without
-  them, and weight only matters when comparing two tiles, which is when you'd open
+  open sheet, and weight only matters when comparing two tiles, which is when you'd open
   one anyway.
 
   `state` is what claiming the tile WOULD do for the viewer:
@@ -15,8 +14,9 @@
              is dimmed and struck (dim alone is the CLAIMED signal in the grid, so a
              struck slot can sit on a tile that is still perfectly claimable)
     'fresh'  nobody holds it: the claim makes a new asset
-  A claimed tile passes 'fresh' for both slots: both markings describe what claiming
-  would do, and nobody can claim it.
+  A claimed tile draws no slots at all: it says who claimed it in their place
+  (owner, 2026-12-07), since both markings describe what claiming would do and
+  nobody can claim it.
 -->
 <script lang="ts">
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
