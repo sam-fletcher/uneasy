@@ -45,10 +45,10 @@ export const TEXT_LIMITS = {
 	// 65. A custom tone topic is allowed to grow its tile rather than clip, so
 	// this bounds how tall it may get. Measured in the 114px tone-grid column:
 	// 30 chars is 2 lines (46px — the tile's natural size, and every one of
-	// the 24 built-in topics fits it; the longest, "Distressing medical
-	// practices", is 29), 65 is 5 lines (95px, about double), and the old 120
-	// was 10 lines (176px, ~4x). Since .tone-grid is `repeat(3, 1fr)`, the
-	// whole row grows with the tallest tile, so this is a shared cost.
+	// the 41 built-in topics fits it; the longest, "Distressing medicine" and
+	// "Real-world religions", are 20 each), 65 is 5 lines (95px, about double),
+	// and the old 120 was 10 lines (176px, ~4x). Tiles share a row, so the whole
+	// row grows with the tallest tile: this is a shared cost.
 	TONE_TOPIC: 65,
 	// 50, matching NAME and game.MaxCustomLocationLen. The public-record entry
 	// reads "Scene: <main character> at <location>, <time>", so the where and
