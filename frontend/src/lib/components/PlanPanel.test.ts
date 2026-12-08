@@ -70,6 +70,45 @@ function renderPanel(activeRoll: ReturnType<typeof roll> | null, plans = [FESTIV
 	);
 }
 
+describe('PlanPanel: the Refresh heading', () => {
+	// The Refresh row's heading wears the die before its word (16px, in the heading's gold).
+	it('draws the die in front of the word Refresh, and nothing else in the heading', () => {
+		const picker = createRawSnippet(() => ({ render: () => '<span>picker</span>' }));
+		const body = render(PlanPanel, {
+			props: {
+				gameID: 1,
+				currentRow: 7,
+				endingMode: null,
+				plans: [] as never,
+				planTokens: [],
+				assets: [],
+				players: [
+					{ id: 1, display_name: 'alice' },
+					{ id: 2, display_name: 'carol' },
+				] as never,
+				rankings: [],
+				currentPlayerID: 1,
+				isFocusPlayer: true,
+				focusPlayerID: 1,
+				// The Refresh row sits in the preparation block, so the table must be preparing.
+				prepEnabled: true,
+				rollActive: false,
+				rollOutcome: null,
+				activeRoll: null as never,
+				onRollCreated: () => {},
+				onPlansChanged: () => {},
+				onPlanPrepared: () => {},
+				roll: null,
+				rollOpen: false,
+				refresh: { count: 1, max: 1, busy: false, onRefresh: () => {}, picker } as never,
+			},
+		}).body;
+		expect(body).toMatch(
+			/<h3 class="sub-heading refresh-heading[^"]*"[^>]*>(?:(?!<\/h3>)[\s\S])*?class="die-mark[^"]*"(?:(?!<\/h3>)[\s\S])*?Refresh<\/h3>/,
+		);
+	});
+});
+
 describe('PlanPanel: the roll a resolving plan is handed', () => {
 	it('reads no outcome and no roll from the festivity guest’s resolved mar', () => {
 		const seen = renderPanel(roll(50, 1, 'mar'));

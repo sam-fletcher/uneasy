@@ -158,6 +158,13 @@ describe('Propose Duel: the pairing after setup', () => {
 	it('stands a player with no peer on their own name', () => {
 		expect(textOf(renderDuel({ seat: BYSTANDER, phase: 'bouts' }))).toContain('Stakes set: ravi faces sol');
 	});
+
+	it('marks the finished line with the peer icon, not the retired crest', () => {
+		// Both duellers are peers, so the stakes line wears the peer icon (AssetTypeIcon).
+		const html = renderDuel({ seat: BYSTANDER, phase: 'bouts', peers: true });
+		expect(html).toMatch(/<span class="type-icon[^"]*"[^>]*aria-label="Peer"/);
+		expect(html).not.toContain('M12 3l8 3v6.5c0 5-4.6 7.8-8 9.2');
+	});
 });
 
 describe('Propose Duel: "What can happen"', () => {
