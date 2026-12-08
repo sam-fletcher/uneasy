@@ -236,7 +236,7 @@ func (ecHandler) ValidateChoices(result string, rollResult, difficulty int16, ch
 		return fmt.Errorf("unknown option %q", choices[0])
 	}
 	if level > margin {
-		return fmt.Errorf("option %q is beyond your margin of %d — pick a lower option", choices[0], margin)
+		return fmt.Errorf("option %q is beyond the roll's margin of %d — pick a lower option", choices[0], margin)
 	}
 	return nil
 }

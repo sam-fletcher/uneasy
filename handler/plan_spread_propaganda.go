@@ -739,7 +739,7 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "peer must be one of your own assets")
+			respondErr(w, http.StatusForbidden, "peer must be one of the preparer's assets")
 			return
 		}
 		if asset.AssetType != model.AssetPeer {
@@ -864,7 +864,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "you must break one of your own assets")
+			respondErr(w, http.StatusForbidden, "the asset must be one of the preparer's assets")
 			return
 		}
 		if asset.IsDestroyed {

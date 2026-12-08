@@ -191,7 +191,7 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 		return errors.New("asset not found")
 	}
 	if !slices.Contains(fc.state.CenteredAssetIDs, fc.AssetID) {
-		return errors.New("asset is not in available to take into your retinue")
+		return errors.New("asset is not available to take into a retinue")
 	}
 	newOwner, err := hfAssetOwnerFor(ctx, fc.deps, fc.plan, fc.ActingPlayerID)
 	if err != nil {
@@ -228,7 +228,7 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error {
 	draft := gamepkg.FindDraftPeer(fc.state.CenteredDrafts, fc.DraftID)
 	if draft == nil {
-		return errors.New("that peer is no longer available to take into your retinue")
+		return errors.New("that peer is no longer available to take into a retinue")
 	}
 	claimed := *draft
 	newOwner, err := hfAssetOwnerFor(ctx, fc.deps, fc.plan, fc.ActingPlayerID)
@@ -289,12 +289,12 @@ func applyFestivityDisagreement(ctx context.Context, fc *festivityOptionContext)
 	// "Get into a disagreement with one of your peers" — the peer must belong
 	// to the acting player.
 	if asset.OwnerID != fc.ActingPlayerID {
-		return errors.New("you can only have a disagreement with one of your own peers")
+		return errors.New("a disagreement must be with one of the marred player's own peers")
 	}
 	// The disagreement is between the main character and one of their peers; a
 	// main character can't fall out with themselves.
 	if asset.IsMainCharacter {
-		return errors.New("your main character can't have a disagreement with themselves — pick another peer")
+		return errors.New("a main character can't have a disagreement with themselves — pick another peer")
 	}
 	if !slices.Contains(fc.state.CenteredAssetIDs, fc.AssetID) {
 		fc.state.CenteredAssetIDs = append(fc.state.CenteredAssetIDs, fc.AssetID)
@@ -353,7 +353,7 @@ func applyFestivityBreakSelf(ctx context.Context, fc *festivityOptionContext) er
 			return errors.New("marginalia not found")
 		}
 		if picked.AssetID != mcID {
-			return errors.New("marginalia does not belong to your main character")
+			return errors.New("marginalia does not belong to the main character")
 		}
 		if picked.IsTorn {
 			return errors.New("marginalia is already torn")
