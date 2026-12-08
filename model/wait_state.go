@@ -54,4 +54,7 @@ type WaitState struct {
 	// TitlePlanType is the RowState's, carried so the profile list can title a
 	// table from the one computation it already runs per table. Main event only.
 	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`
+	// TitleScene is the RowState's, for the same reason: the profile list titles
+	// a row "Scene" while it is in a scene (set up or played out). Main event only.
+	TitleScene bool `json:"title_scene,omitempty"`
 }

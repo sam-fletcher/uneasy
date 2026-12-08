@@ -88,6 +88,7 @@ func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Ga
 	// The same snapshot that decided the gates decides the title, so a row
 	// state and its title plan can never describe two different moments.
 	rs.TitlePlanType = titlePlan(&game, reads.plans, reads.recentResolved, reads.rowScenes)
+	rs.TitleScene = titleScene(rs.Kind)
 	rs.MainCharacterSwapOpen = mainCharacterSwapOpen(rs.Kind)
 	return rs, nil
 }

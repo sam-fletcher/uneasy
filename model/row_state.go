@@ -325,6 +325,14 @@ type RowState struct {
 	// disagree.
 	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`
 
+	// TitleScene is whether the row's title says "Scene" ("Row 6 · Scene"): the
+	// row state is SceneSetting or SceneActive, which includes a plan's own
+	// follow-scene. The plan's name holds only while the plan resolves, and the
+	// row state is never a scene kind then (planResolvingGate runs first); the
+	// post-scene step names the row's plan again. Decided once, server-side,
+	// beside TitlePlanType (titleScene in handler/table_title.go).
+	TitleScene bool `json:"title_scene,omitempty"`
+
 	// MainCharacterSwapOpen is whether a player who already has a main character
 	// may replace it now: true only in a turn's scene and the plan step after it.
 	// Decided once, server-side, from the allowlist in handler/assets_main_character.go,

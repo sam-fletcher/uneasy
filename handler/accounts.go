@@ -245,8 +245,9 @@ func hashPasswordField(w http.ResponseWriter, r *http.Request, password string) 
 // list: who the game is waiting on, and (main event only) the plan the table's
 // title names, which rides on the same row-state computation for free.
 type tableWait struct {
-	acting    []int64
-	titlePlan *model.PlanType
+	acting     []int64
+	titlePlan  *model.PlanType
+	titleScene bool
 }
 
 // loadWaitStates computes the "waiting on" set for every table a player sits
@@ -288,7 +289,7 @@ func loadWaitStates(
 				}
 				return
 			}
-			out[g.ID] = tableWait{acting: ws.ActingPlayerIDs, titlePlan: ws.TitlePlanType}
+			out[g.ID] = tableWait{acting: ws.ActingPlayerIDs, titlePlan: ws.TitlePlanType, titleScene: ws.TitleScene}
 		}(game)
 	}
 	wg.Wait()
@@ -447,7 +448,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			// has none, and its zero values are the harmless defaults the page
 			// drops on the next load.
 			game := gameByID[row.GameID]
-			maps.Copy(entry, tableTitleFields(&game, wait.titlePlan))
+			maps.Copy(entry, tableTitleFields(&game, wait.titlePlan, wait.titleScene))
 			out = append(out, entry)
 		}
 		respond(w, http.StatusOK, map[string]any{"tables": out})
@@ -458,10 +459,11 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 // (frontend/src/lib/tableTitle.ts): the games row's own fields, plus the plan
 // the current row is about, which the row state decided (RowState.TitlePlanType)
 // and is nil outside the main event.
-func tableTitleFields(game *dbgen.Game, titlePlan *model.PlanType) map[string]any {
+func tableTitleFields(game *dbgen.Game, titlePlan *model.PlanType, titleScene bool) map[string]any {
 	return map[string]any{
 		"current_row":           game.CurrentRow,
 		"plan_type":             titlePlan,
+		"title_scene":           titleScene,
 		"prologue_ranking_step": game.PrologueRankingStep,
 		"ending_vote_open":      game.EndingVoteOpen,
 		"shake_up_category":     game.ShakeUpCategory,
