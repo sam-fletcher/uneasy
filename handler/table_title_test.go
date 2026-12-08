@@ -38,6 +38,53 @@ func followScene(focus int64, ended bool) dbgen.Scene {
 	}
 }
 
+// The title says "Scene" whenever the row state is a scene kind: a turn-scene
+// being set up or played out, a plan's follow-scene included (owner, 2026-12-07).
+// Every other kind keeps the plan's name. A plan's own scenes never reach this
+// function with a scene kind, because planResolvingGate runs above them; that is
+// pinned against the real chain in TestTitleScene_ResolvingPlanNeverSaysScene.
+func TestTitleScene(t *testing.T) {
+	tests := []struct {
+		kind model.RowStateKind
+		want bool
+	}{
+		{model.RowStateSceneSetting, true},
+		{model.RowStateSceneActive, true},
+		{model.RowStatePostSceneAction, false},
+		{model.RowStatePlanPending, false},
+		{model.RowStatePlanResolving, false},
+		{model.RowStateAwaitEndgameVote, false},
+	}
+	for _, tt := range tests {
+		require.Equal(t, tt.want, titleScene(tt.kind), string(tt.kind))
+	}
+}
+
+// A plan's follow-scene is a scene like any other: while it is owed or played,
+// followSceneGate reports a scene kind, so the title says "Scene". Once it has
+// ended the setter owes the post-scene step, which names the plan again.
+func TestTitleScene_FollowScene(t *testing.T) {
+	const row int16 = 6
+	focus := focusA
+	game := &dbgen.Game{CurrentRow: row, FocusPlayerID: &focus}
+	seek := tPlan(1, model.PlanSeekAnswers, model.PlanResolved, new(row), 0)
+
+	tests := []struct {
+		name   string
+		scenes []dbgen.Scene
+		want   bool
+	}{
+		{"follow-scene owed (scene_setting)", nil, true},
+		{"follow-scene being played (scene_active)", []dbgen.Scene{followScene(focusA, false)}, true},
+		{"follow-scene ended, post-scene step", []dbgen.Scene{followScene(focusA, true)}, false},
+	}
+	for _, tt := range tests {
+		rs, ok := followSceneGate(game, &seek, tt.scenes)
+		require.True(t, ok, tt.name)
+		require.Equal(t, tt.want, titleScene(rs.Kind), tt.name)
+	}
+}
+
 func TestTitlePlan(t *testing.T) {
 	const row int16 = 6
 	game := func(focus int64) *dbgen.Game {

@@ -23,8 +23,8 @@ describe('tableTitle: the owner’s four examples', () => {
 	it('Row 6 · Seek Answers', () => {
 		expect(title({ plan_type: 'seek_answers' })).toBe('Row 6 · Seek Answers');
 	});
-	it('Prologue · Choosing', () => {
-		expect(title({ phase: 'prologue', current_row: 0 })).toBe('Prologue · Choosing');
+	it('Prologue · Asset Creation', () => {
+		expect(title({ phase: 'prologue', current_row: 0 })).toBe('Prologue · Asset Creation');
 	});
 	it('Lobby', () => {
 		expect(title({ phase: 'lobby', current_row: 0 })).toBe('Lobby');
@@ -36,7 +36,7 @@ describe('tableTitle: the owner’s four examples', () => {
 
 describe('tableTitle: the Prologue', () => {
 	const steps: [PrologueRankingStep | null, string][] = [
-		[null, 'Prologue · Choosing'],
+		[null, 'Prologue · Asset Creation'],
 		['declare_power', 'Prologue · Power ranking'],
 		['place_set_asides_power', 'Prologue · Power ranking'],
 		['declare_knowledge', 'Prologue · Knowledge ranking'],
@@ -51,7 +51,7 @@ describe('tableTitle: the Prologue', () => {
 
 	it('ignores a stray row, plan or vote flag: they belong to the Main Event', () => {
 		expect(title({ phase: 'prologue', current_row: 4, plan_type: 'make_war', ending_vote_open: true })).toBe(
-			'Prologue · Choosing',
+			'Prologue · Asset Creation',
 		);
 	});
 });
@@ -63,7 +63,7 @@ describe('tableTitle: the Main Event', () => {
 		}
 	});
 
-	it('is just the row when the row has no plan: a scene, or nothing yet', () => {
+	it('is just the row when the row has no plan and no scene', () => {
 		expect(title({ plan_type: null })).toBe('Row 6');
 		expect(title({ current_row: 13, plan_type: null })).toBe('Row 13');
 	});
@@ -71,6 +71,23 @@ describe('tableTitle: the Main Event', () => {
 	it('names the vote over the plan: the flag is set only once the row’s business is done', () => {
 		expect(title({ current_row: 7, ending_vote_open: true })).toBe('Row 7 · Ending vote');
 		expect(title({ current_row: 7, plan_type: 'seek_answers', ending_vote_open: true })).toBe('Row 7 · Ending vote');
+	});
+
+	it('says Scene when the server flags the row as in a scene', () => {
+		expect(title({ plan_type: null, title_scene: true })).toBe('Row 6 · Scene');
+	});
+
+	it('says Scene over the row’s plan: a plan’s follow-scene is a scene (the server never flags one while a plan resolves)', () => {
+		expect(title({ plan_type: 'seek_answers', title_scene: true })).toBe('Row 6 · Scene');
+	});
+
+	it('names the plan again once the scene is over (the absent flag reads as false)', () => {
+		expect(title({ plan_type: 'seek_answers', title_scene: false })).toBe('Row 6 · Seek Answers');
+		expect(title({ plan_type: 'seek_answers' })).toBe('Row 6 · Seek Answers');
+	});
+
+	it('names the vote over the scene: the vote is only reached once the scene is done', () => {
+		expect(title({ current_row: 7, title_scene: true, ending_vote_open: true })).toBe('Row 7 · Ending vote');
 	});
 
 	it('does not let a plan carry over into a Main Event row 0', () => {

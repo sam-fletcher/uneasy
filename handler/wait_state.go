@@ -79,6 +79,7 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 			Kind:            model.WaitStateKind(rs.Kind),
 			ActingPlayerIDs: rs.ActingPlayerIDs,
 			TitlePlanType:   rs.TitlePlanType,
+			TitleScene:      rs.TitleScene,
 		}, nil
 
 	case model.PhaseShakeUp:

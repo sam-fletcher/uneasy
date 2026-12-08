@@ -2,8 +2,10 @@
 
 // handler/table_title_integration_test.go — the fields GET /api/accounts/me/tables
 // sends so a profile row can wear the same title as the table's own title bar:
-// current_row, plan_type, prologue_ranking_step, ending_vote_open and
-// shake_up_category, in every phase a table can be in. The words themselves are
+// current_row, plan_type, title_scene, prologue_ranking_step, ending_vote_open
+// and shake_up_category, in every phase a table can be in. title_scene is true
+// while the row is in a scene (a turn-scene, a plan's follow-scene included) and
+// never while a plan resolves, plan-scene or not. The words themselves are
 // built client-side (frontend/src/lib/tableTitle.ts); the plan pick is covered
 // against the shared fixture in table_title_test.go.
 
@@ -31,6 +33,7 @@ type titleRow struct {
 	Phase               string                     `json:"phase"`
 	CurrentRow          int16                      `json:"current_row"`
 	PlanType            *string                    `json:"plan_type"`
+	TitleScene          bool                       `json:"title_scene"`
 	PrologueRankingStep *string                    `json:"prologue_ranking_step"`
 	EndingVoteOpen      bool                       `json:"ending_vote_open"`
 	ShakeUpCategory     *string                    `json:"shake_up_category"`
@@ -127,15 +130,29 @@ func TestListMyTablesTitleFields_EveryPhase(t *testing.T) {
 		require.Nil(t, got.PlanType)
 	})
 
+	t.Run("main event: a turn-scene being set up says Scene", func(t *testing.T) {
+		require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: game.ID, FocusPlayerID: &viewer.ID}))
+		rs, err := ComputeRowState(ctx, q, game.ID)
+		require.NoError(t, err)
+		require.Equal(t, model.RowStateSceneSetting, rs.Kind, "the fixture must really be in scene setup")
+		require.True(t, rs.TitleScene, "row state")
+		require.True(t, row().TitleScene, "profile list")
+	})
+
 	t.Run("main event: a pending plan, then resolving, then resolved", func(t *testing.T) {
 		plan := createPlanOnRow(t, q, &game, &viewer, model.PlanSeekAnswers, model.CategoryKnowledge, 6)
 		require.Equal(t, "seek_answers", *row().PlanType, "pending on the current row")
+		require.False(t, row().TitleScene, "pending: the plan's name, not Scene")
 
 		require.NoError(t, q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: plan.ID, Status: model.PlanResolving}))
 		require.Equal(t, "seek_answers", *row().PlanType, "resolving")
+		require.False(t, row().TitleScene, "resolving: the plan's name holds")
 
+		// Resolved with its follow-scene owed: the row is in a scene again, and
+		// the title says so (the plan's name returns in the post-scene step).
 		require.NoError(t, q.SetPlanResult(ctx, dbgen.SetPlanResultParams{ID: plan.ID, Result: new("make")}))
 		require.Equal(t, "seek_answers", *row().PlanType, "resolved: the row keeps its name")
+		require.True(t, row().TitleScene, "resolved, follow-scene owed: Scene")
 	})
 
 	t.Run("main event: plans on other rows are not this row's", func(t *testing.T) {
@@ -260,18 +277,23 @@ func TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene(t *testing.T) {
 	)
 	require.NoError(t, q.SetPlanResult(ctx, dbgen.SetPlanResultParams{ID: planA.ID, Result: new("make")}))
 
-	both := func(want model.PlanType, why string) {
+	// wantScene is whether the title says "Scene": true through the follow-scene
+	// (owed, then played), false in the post-scene step, where the plan's name
+	// returns, and false when the next plan is on.
+	both := func(want model.PlanType, wantScene bool, why string) {
 		t.Helper()
 		rs, err := ComputeRowState(ctx, q, game.ID)
 		require.NoError(t, err)
 		require.NotNil(t, rs.TitlePlanType, why)
 		require.Equal(t, want, *rs.TitlePlanType, "row state: "+why)
+		require.Equal(t, wantScene, rs.TitleScene, "row state title_scene: "+why)
 		listed := titleRowsFor(t, q, store, first.AccountID)[game.ID]
 		require.NotNil(t, listed.PlanType, why)
 		require.Equal(t, string(want), *listed.PlanType, "profile list: "+why)
+		require.Equal(t, wantScene, listed.TitleScene, "profile list title_scene: "+why)
 	}
 
-	both(model.PlanSeekAnswers, "plan 1 has resolved and its follow-scene is owed")
+	both(model.PlanSeekAnswers, true, "plan 1 has resolved and its follow-scene is owed")
 
 	scene, err := q.CreateScene(ctx, dbgen.CreateSceneParams{
 		GameID: game.ID, RowNumber: 6, FocusPlayerID: first.ID,
@@ -279,11 +301,56 @@ func TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene(t *testing.T) {
 		ResolvedPlanID: &planA.ID,
 	})
 	require.NoError(t, err)
-	both(model.PlanSeekAnswers, "the follow-scene is being played")
+	both(model.PlanSeekAnswers, true, "the follow-scene is being played")
 
 	require.NoError(t, q.EndScene(ctx, scene.ID))
-	both(model.PlanSeekAnswers, "the follow-scene ended and its setter still holds focus (prepare a plan)")
+	both(
+		model.PlanSeekAnswers,
+		false,
+		"the follow-scene ended and its setter still holds focus (post-scene step: the plan again)",
+	)
 
 	require.NoError(t, q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: game.ID, FocusPlayerID: &second.ID}))
-	both(model.PlanSpreadPropaganda, "focus has passed: plan 2 is next")
+	both(model.PlanSpreadPropaganda, false, "focus has passed: plan 2 is next")
+}
+
+// TestTitleScene_ResolvingPlanNeverSaysScene pins "scenes inside a resolving plan
+// never take the plan's place". A Clandestinely Liaise opens a plan-scene of its
+// own for its whole resolution, so mid-resolution the game has an active scene
+// AND a resolving plan. planResolvingGate runs above every scene kind, so the row
+// state is plan_resolving and the title keeps the plan's name, on the row state
+// and on the profile list. When the liaison resolves, the plan-scene closes, the
+// focus player owes the follow-scene, and the title says "Scene".
+func TestTitleScene_ResolvingPlanNeverSaysScene(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := t.Context()
+	m, redelayID := clDriveToRedelay(t, h)
+
+	scene, _ := h.activeScene(0)
+	require.NotNil(t, scene, "the fixture must have a plan-scene open mid-resolution")
+	require.Equal(t, model.SceneKindPlan, scene.Kind)
+
+	rs, err := ComputeRowState(ctx, h.q, h.tg.Game.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.RowStateLiaiseResolving, rs.Kind, "planResolvingGate runs above every scene kind")
+	require.False(t, rs.TitleScene, "row state: a plan-scene must not turn the title into Scene")
+	require.NotNil(t, rs.TitlePlanType)
+	require.Equal(t, model.PlanClandestinelyLiaise, *rs.TitlePlanType)
+	listed := titleRowsFor(t, h.q, h.store, h.tg.Players[0].AccountID)[h.tg.Game.ID]
+	require.False(t, listed.TitleScene, "profile list")
+	require.Equal(t, "clandestinely_liaise", *listed.PlanType)
+
+	// The liaison finishes: no plan-scene, no resolving plan, and the follow-scene is owed.
+	clSubmitReveal(t, h, redelayID, 0, 0)
+	clSubmitReveal(t, h, redelayID, 1, 3)
+	require.NotNil(t, m.plan)
+	after, _ := h.activeScene(0)
+	require.Nil(t, after, "the plan-scene closes when the liaison resolves")
+
+	rs, err = ComputeRowState(ctx, h.q, h.tg.Game.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.RowStateSceneSetting, rs.Kind)
+	require.True(t, rs.TitleScene, "row state: the follow-scene is a scene")
+	listed = titleRowsFor(t, h.q, h.store, h.tg.Players[0].AccountID)[h.tg.Game.ID]
+	require.True(t, listed.TitleScene, "profile list")
 }

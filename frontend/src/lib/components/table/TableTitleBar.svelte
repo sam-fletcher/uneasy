@@ -11,11 +11,12 @@
   title shorten with its ellipsis.
 
   The title names the middle level of detail ("Row 6 · Seek Answers",
-  "Prologue · Choosing"): the phase alone is too coarse to earn the space, and
-  the step belongs to the Play pane. It is built by tableTitle() from the game
-  and the row state's `title_plan_type`, the same words the profile page shows
-  for this table. The bar spans the whole window, above the columns, because it
-  is about the whole table and not one pane.
+  "Row 6 · Scene", "Prologue · Asset Creation"): the phase alone is too coarse
+  to earn the space, and the step belongs to the Play pane. It is built by
+  tableTitle() from the game and the row state's `title_plan_type` and
+  `title_scene`, the same words the profile page shows for this table. The bar
+  spans the whole window, above the columns, because it is about the whole table
+  and not one pane.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';

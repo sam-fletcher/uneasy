@@ -146,7 +146,7 @@ async function setUp(browser: import('@playwright/test').Browser, width = 1280) 
 	await page.clock.install(); // before the page loads, so every timer it arms is on it
 	await watchSockets(page);
 	await page.goto(`/table/${seed.game_id}`);
-	await expect(tableTitle(page)).toHaveText('Row 1');
+	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 	await expect.poll(() => openSockets(page)).toBe(1);
 	return { page, alice, gameID: seed.game_id as number };
 }
@@ -179,7 +179,7 @@ test('a drop that lasts shows the notice; coming back clears it with the board c
 	// Nothing can reach him: with no socket open there is no way for the server's
 	// broadcast to arrive, however long he waits.
 	expect(await openSockets(page), 'no socket open').toBe(0);
-	await expect(tableTitle(page)).toHaveText('Row 1');
+	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 	await expect(notice(page)).toBeVisible();
 
 	// The connection returns. No click: the retry loop finds it on its own.
@@ -189,7 +189,7 @@ test('a drop that lasts shows the notice; coming back clears it with the board c
 
 	// The notice going away means the board is current, not merely that the
 	// socket opened: the resync ran and bob has Row 2.
-	await expect(tableTitle(page)).toHaveText('Row 2');
+	await expect(tableTitle(page)).toHaveText('Row 2 · Scene');
 	await expect.poll(() => openSockets(page)).toBe(1);
 });
 
@@ -206,14 +206,14 @@ test('a blip that heals inside the threshold never shows the notice', async ({ b
 	// the event is held while the resync runs and delivered after it.
 	const res = await alice.request.post('/api/dev/advance-row', { data: { game_id: gameID, advance_to: 2 } });
 	expect(res.ok()).toBeTruthy();
-	await expect(tableTitle(page)).toHaveText('Row 2');
+	await expect(tableTitle(page)).toHaveText('Row 2 · Scene');
 
 	// Now go past the whole threshold and then some. If reconnecting did not cancel
 	// the drop's timer, the notice would turn up at 6s for a connection that is
 	// fine.
 	await page.clock.runFor(NOTICE_AFTER_MS + 1500);
 	await expect(notice(page)).toHaveCount(0);
-	await expect(tableTitle(page)).toHaveText('Row 2');
+	await expect(tableTitle(page)).toHaveText('Row 2 · Scene');
 });
 
 test('"Try now" retries at once and clears the notice when the connection is back', async ({ browser }) => {
@@ -237,7 +237,7 @@ test('"Try now" retries at once and clears the notice when the connection is bac
 	await restore(page);
 	await page.getByRole('button', { name: 'Try now' }).click();
 	await expect(notice(page)).toHaveCount(0, { timeout: 4000 });
-	await expect(tableTitle(page)).toHaveText('Row 2');
+	await expect(tableTitle(page)).toHaveText('Row 2 · Scene');
 });
 
 test('tapping "Try now" repeatedly leaves one socket, not several', async ({ browser }) => {
@@ -293,14 +293,14 @@ test('a reconnect whose fetch fails keeps the notice up, and clears it when a fe
 	// live would have done so by now.
 	await expect.poll(() => closedSockets(page)).toBeGreaterThan(closedBefore);
 	await expect(notice(page), 'a failed resync is not a live table').toBeVisible();
-	await expect(tableTitle(page)).toHaveText('Row 1');
+	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 
 	// A fetch gets through: the notice goes, and with it the stale board. The
 	// retries have backed off, so run the clock to the next one.
 	stateFails = false;
 	await page.clock.runFor(30_000);
 	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
-	await expect(tableTitle(page)).toHaveText('Row 2');
+	await expect(tableTitle(page)).toHaveText('Row 2 · Scene');
 });
 
 /** Move inside the app the way a link does (SvelteKit takes the click over), so
@@ -402,7 +402,7 @@ test('going from one table to another does not carry the warning or the old conn
 	// B's own connection, not A's: the warning is gone, and one live socket
 	// belongs to B.
 	await expect(notice(page)).toHaveCount(0, { timeout: 10_000 });
-	await expect(tableTitle(page)).toHaveText('Row 1');
+	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 	await expect
 		.poll(() =>
 			page.evaluate(

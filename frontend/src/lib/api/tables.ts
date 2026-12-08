@@ -78,6 +78,11 @@ export interface RowState {
 	 *  no plan. Decided server-side (titlePlan), so the profile list's `plan_type`
 	 *  and the title bar cannot disagree. See #lib/tableTitle. */
 	title_plan_type?: PlanType | null;
+	/** True while the row is in a scene (a turn-scene set up or played out, a
+	 *  plan's follow-scene included): the title says "Scene". Never true while a
+	 *  plan resolves. Decided server-side (titleScene), beside `title_plan_type`.
+	 *  Absent means false. */
+	title_scene?: boolean;
 	/** The server's answer to "may a main character be replaced now?" (the scene states
 	 *  and the plan step after them). Absent means closed. */
 	main_character_swap_open?: boolean;

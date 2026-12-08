@@ -3,17 +3,19 @@ package handler
 // handler/table_title.go — which plan a table's title names.
 //
 // A table has one title, shown in its title bar and on the profile page's row
-// for it: "Row 6 · Seek Answers", "Prologue · Choosing", "Lobby", "Game over".
-// The words are built client-side from a handful of fields
-// (frontend/src/lib/tableTitle.ts); this file picks the one that is not a plain
-// column of the games row, the plan a Main Event row is about.
+// for it: "Row 6 · Seek Answers", "Row 6 · Scene", "Prologue · Asset Creation",
+// "Lobby", "Game over". The words are built client-side from a handful of
+// fields (frontend/src/lib/tableTitle.ts); this file picks the two that are not
+// plain columns of the games row: the plan a Main Event row is about, and
+// whether the row is in a scene.
 //
-// It is decided here, once, and attached to the RowState (RowState.TitlePlanType),
-// which the table page already receives live and which the profile list already
-// computes per table. There is deliberately no client-side twin: the pick needs
-// the row's scenes (the follow-scene gate below), which the client does not hold
-// as a list, and two implementations of a rule that reads scenes were a drift
-// waiting to happen.
+// Both are decided here, once, and attached to the RowState
+// (RowState.TitlePlanType and RowState.TitleScene), which the table page
+// already receives live and which the profile list already computes per table.
+// There is deliberately no client-side twin: the pick needs the row's scenes
+// (the follow-scene gate below), which the client does not hold as a list, and
+// two implementations of a rule that reads scenes were a drift waiting to
+// happen.
 
 import (
 	"slices"
@@ -40,9 +42,12 @@ import (
 //     the first until its setter has passed focus, and only then moves to the second.
 //  3. Otherwise the next plan waiting on the row: the lowest row_order
 //     (topPendingPlanOnRow, ComputeRowState's pre-kickoff step).
-//  4. Otherwise the plan that last resolved on the row, so a row keeps its name
-//     through its scene and the next player's turn instead of dropping to a
-//     bare "Row 6" the moment its plan finishes.
+//  4. Otherwise the plan that last resolved on the row, so the post-scene step
+//     (and anything else after the plan) names it again instead of dropping to
+//     a bare "Row 6" the moment its plan finishes.
+//
+// This is the plan's name, not the whole title: while the row is in a scene
+// the title says "Scene" instead (titleScene), and the client lets that win.
 //
 // A plan still waiting on its delay reveal (row_number NULL: Make War,
 // Clandestinely Liaise) is on no row yet and is never named; a plan that fell
@@ -73,4 +78,19 @@ func titlePlan(game *dbgen.Game, plans []dbgen.Plan, recent *dbgen.Plan, scenes 
 		return &recent.PlanType
 	}
 	return nil
+}
+
+// titleScene reports whether a Main Event row's title says "Scene" instead of
+// a plan's name: the row state is scene_setting or scene_active, the focus
+// player's turn-scene being set up or played out. That includes a plan's own
+// follow-scene (owner, "Screens outside a plan" in the private decisions file,
+// 2026-12-07).
+//
+// The plan's name holds only while the plan is resolving, and no scene ever
+// takes its place there: ComputeRowState's planResolvingGate runs above every
+// scene kind, so the row state is never a scene kind while a plan resolves.
+// Once the scene ends, the post-scene step is not a scene kind either, and
+// titlePlan's pick names the row's plan again.
+func titleScene(kind model.RowStateKind) bool {
+	return kind == model.RowStateSceneSetting || kind == model.RowStateSceneActive
 }
