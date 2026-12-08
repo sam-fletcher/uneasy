@@ -198,6 +198,10 @@ export const WAR_EVENTS = [
 	'war.ended',
 ] as const;
 
+/** Events after which who reads which asset's secrets has changed: a grant (take, break, a look,
+ *  a reveal) or a new secret (an asset that was read in full is no longer). */
+export const SECRET_READ_EVENTS = ['secret.visibility_grant', 'secret.created'] as const;
+
 export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 
 // createConnection opens a WebSocket to /api/tables/:id/ws.

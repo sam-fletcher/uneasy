@@ -669,15 +669,12 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 	await expectLogged(g, 'The clandestine meeting came to an end.', 'carol');
 });
 
-// Make Demands' perform_steps winner stands in for the preparer on the Liaise panel
-// and the preparer is locked out (the audit's Liaise fix, 031e43c). Alice prepares a
-// liaison with carol and bob demands against it, so bob is the winner, alice the
-// locked-out preparer and carol the partner. A retarget winner settles a liaison's
-// aim before its first step (`pendingAimSettler`); that wait is not asserted here.
-//
-// A demand on a liaison used to compute difficulty 0 and never got its roll; the
-// difficulty is now clamped to 1–6 (owner ruling, 2026-11-01).
-test('perform_steps: the demand winner acts for the preparer, who is locked out of every step', async ({ browser }) => {
+/**
+ * A liaison under a made Make Demands whose perform_steps winner is bob: alice prepares it with
+ * carol, bob demands against it. So bob stands in for alice's seat, alice is the locked-out
+ * preparer and carol the partner. The liaison is resolving, at the step before Secrets We Keep.
+ */
+async function liaisonWithStandIn(browser: Parameters<typeof seedLiaise>[0]) {
 	// Alice outranks bob on the power track, as in the Make Demands specs. A liaison's own
 	// difficulty is 0, so the demand's is clamped up to 1.
 	const g = await seedLiaise(browser, 'none', undefined, {
@@ -715,6 +712,19 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	await expect.poll(async () => (await fetchPlan(g)).status, { message: 'the liaison is resolving' }).toBe('resolving');
+	return { g, carolPeer };
+}
+
+// Make Demands' perform_steps winner stands in for the preparer on the Liaise panel
+// and the preparer is locked out (the audit's Liaise fix, 031e43c). Alice prepares a
+// liaison with carol and bob demands against it, so bob is the winner, alice the
+// locked-out preparer and carol the partner. A retarget winner settles a liaison's
+// aim before its first step (`pendingAimSettler`); that wait is not asserted here.
+//
+// A demand on a liaison used to compute difficulty 0 and never got its roll; the
+// difficulty is now clamped to 1–6 (owner ruling, 2026-11-01).
+test('perform_steps: the demand winner acts for the preparer, who is locked out of every step', async ({ browser }) => {
+	const { g, carolPeer } = await liaisonWithStandIn(browser);
 	// Moving the meeting on is a step, so it is the winner's: the locked-out preparer is refused.
 	await post(g, 'alice', `/api/plans/${g.planID}/advance-liaise`, {}, 403);
 	await post(g, 'bob', `/api/plans/${g.planID}/advance-liaise`, {}, 200);
@@ -760,4 +770,63 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 	await post(g, 'carol', url('redelay-reveal'), { face: 0 }, 200);
 	await expect.poll(async () => (await fetchPlan(g, 'alice')).status, { timeout: 10_000 }).toBe('resolved');
 	expect((await fetchPlan(g, 'alice')).result).toBe('make');
+});
+
+// "Look at partner's secrets" is picked by bob for alice's seat, and the secrets go to ALICE. So
+// the picker lists every asset of carol's that holds a secret, whatever bob can read, and marks
+// the ones alice already reads in full — without hiding them, because wasting the look on
+// purpose is the demander's call (owner, 2026-12-08). The mark follows a grant live.
+test("perform_steps: the stand-in's look picker lists every asset with a secret and marks what the preparer reads", async ({
+	browser,
+}) => {
+	const { g, carolPeer } = await liaisonWithStandIn(browser);
+	const url = (route: string) => `/api/plans/${g.planID}/${route}`;
+	const carol = g.ctx.carol.request;
+	// A holding of carol's with a secret on its underside. Alice is let read it (it is taken to her and
+	// back, as a plan's take would), so alice reads it in full; bob does not.
+	const holding = async (name: string, secret: string) => {
+		const res = await carol.post(`/api/dev/tables/${g.gameID}/assets`, {
+			data: { asset_type: 'holding', name, is_main_character: false, marginalia: ['a quiet corner'] },
+		});
+		expect(res.ok(), `create ${name} failed: ${await res.text()}`).toBeTruthy();
+		const id: number = (await res.json()).asset.id;
+		const wrote = await carol.post(`/api/assets/${id}/secrets`, { data: { text: secret } });
+		expect(wrote.status(), `write the secret on ${name}: ${await wrote.text()}`).toBe(201);
+		return id;
+	};
+	const aliceLearns = async (id: number) => {
+		for (const to of [g.ids.alice, g.ids.carol]) {
+			const res = await carol.post('/api/dev/take-asset', { data: { asset_id: id, player_id: to } });
+			expect(res.ok(), `take ${id}: ${await res.text()}`).toBeTruthy();
+		}
+	};
+	const ledger = await holding('Carol Ledger', 'The ledger balances only in pencil.');
+	const vault = await holding('Carol Vault', 'The vault key is under the third stair.');
+	await aliceLearns(ledger);
+
+	await post(g, 'bob', url('advance-liaise'), {}, 200);
+	const { bob } = await openAll(g);
+	await post(g, 'carol', url('keep-secret'), { asset_id: carolPeer, text: BOB_SECRET }, 200);
+	await keepSecretInPanel(bob, 'Alice Confidant', ALICE_SECRET);
+	const share = await chooseShare(bob, "Look at partner's secrets");
+	const mark = 'alice already reads every secret here';
+	const ledgerCard = share.locator('.card', { hasText: 'Carol Ledger' });
+	const vaultCard = share.locator('.card', { hasText: 'Carol Vault' });
+
+	// Both are listed, though bob reads neither; only the one alice reads in full is marked.
+	await expect(ledgerCard).toContainText(mark);
+	await expect(vaultCard).toBeVisible();
+	await expect(vaultCard).not.toContainText(mark);
+
+	// A grant lands mid-step: alice now reads the vault too, and the mark appears with no reload.
+	await aliceLearns(vault);
+	await expect(vaultCard).toContainText(mark);
+
+	// A marked asset stays pickable: the pick goes through, and the look is alice's.
+	await ledgerCard.getByRole('checkbox').click();
+	await expect(share.getByRole('button', { name: 'Submit share choice' })).toBeEnabled();
+	await submitShare(share);
+	await expect
+		.poll(async () => (await liaiseData(g)).share_submitter_ids, { message: "the pick is recorded for alice's seat" })
+		.toEqual([g.ids.alice]);
 });

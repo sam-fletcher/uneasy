@@ -552,6 +552,7 @@ func setupRouter(
 				r.Post("/reaim", handler.ReAim(store, manager))
 				r.Get("/duel-state", handler.GetDuelState(store))
 				r.Get("/war-state", handler.GetWarState(store))
+				r.Get("/liaise-look-marks", handler.GetLiaiseLookMarks(store))
 				r.Post("/resolve", handler.ResolvePlan(store, manager))
 				r.Post("/make-choice", handler.MakeChoice(store, manager))
 				r.Post("/complete", handler.CompletePlan(store, manager))

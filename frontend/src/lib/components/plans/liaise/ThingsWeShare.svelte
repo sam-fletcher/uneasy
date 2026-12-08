@@ -14,9 +14,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { shareChoice, type Asset, type Plan } from '#lib/api/index.js';
+	import { getLiaiseLookMarks, shareChoice, type Asset, type Plan } from '#lib/api/index.js';
 	import { hiddenCount } from '#lib/secretCounts.js';
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { SECRET_READ_EVENTS } from '#lib/ws.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import BreakPicker from '../BreakPicker.svelte';
@@ -37,6 +38,7 @@
 		initialChoice = null,
 		initialAssetID = null,
 		initialMargID = null,
+		initialReadsAll = null,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
@@ -49,6 +51,9 @@
 		/** The peer / note already picked on first render (a test's, like `initialChoice`). */
 		initialAssetID?: number | null;
 		initialMargID?: number | null;
+		/** The assets the preparer's seat already reads in full, as the server last said. Only a test
+		 *  sets it: the fetch runs in an effect, which a server render never runs. */
+		initialReadsAll?: number[] | null;
 	} = $props();
 
 	const assets = $derived(ctx.assets);
@@ -66,15 +71,19 @@
 		activeShareSeat == null ? null : activeShareSeat === plan.preparer_id ? clState.partnerID : plan.preparer_id,
 	);
 	const otherParticipantAssets = $derived(ownerIntactAssets(assets, otherParticipantID));
-	// look_at_secret only makes sense on an asset that still holds a secret the
-	// picker can't already read — otherwise the chip reveals nothing. The
-	// existence count is public; "known" is viewer-scoped via the shared lookup.
+	// look_at_secret, picked for the viewer's OWN seat: only an asset that still holds a secret the
+	// picker can't already read — otherwise the chip reveals nothing. The existence count is public;
+	// "known" is viewer-scoped via the shared lookup.
 	const secretCounts = useSecretCounts();
-	// In a watcher's copy the picker is someone else, and what THEY can already read is not in the
-	// viewer's payload (nor should it be): the copy lists by existence, never from the viewer's own
-	// known counts, which would hide assets the actor's list has (round 16, hidden information).
+	// A stand-in picks for the preparer's seat, and the secrets go to the PREPARER (applyLookAtSecret),
+	// so what the stand-in reads says nothing about the pick. They are listed every asset that holds a
+	// secret, as a watcher's copy is (the copy's picker is someone else, and what THEY can already read
+	// is not in the viewer's payload, nor should it be: round 16, hidden information); the ones the
+	// preparer already reads in full carry a mark (below). Owner, 2026-12-08: mark, don't filter. The
+	// demander may waste the look on purpose, and the server accepts any live partner asset.
+	const listByExistence = $derived(ctx.copy || seats.actingForPreparerSeat);
 	const hasUnknownSecret = (a: Asset): boolean =>
-		ctx.copy ? a.secret_count > 0 : hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
+		listByExistence ? a.secret_count > 0 : hiddenCount(a, secretCounts?.known(a.id) ?? 0) > 0;
 	// update_peer / break_peer take any of the partner's live peers that still has an untorn note:
 	// both options act on one note (break tears it, update rewrites it), so a peer with every note
 	// torn, or no note at all, can't be chosen. A blank peer is left out here as it always was in
@@ -112,6 +121,43 @@
 	let shareUpdateText = $state('');
 	let shareBusy = $state(false);
 
+	// Which assets the preparer already reads in full. The server says, per asset, and only to whoever
+	// fills the preparer's seat: the stand-in's own readable set can't, and the preparer's known counts
+	// must not be sent here. It is public already (every grant is broadcast with its asset and player),
+	// so this adds one yes/no per asset, never text or a count. `null` until answered, or if it can't
+	// be: the list is then unmarked, never shortened.
+	let readsAll = $state<number[] | null>(untrack(() => initialReadsAll));
+	const wantsLookMarks = $derived(
+		seats.actingForPreparerSeat && !ctx.copy && !seats.iShared && shareChoiceKey === 'look_at_secret',
+	);
+	let marksAsked = 0;
+	async function refreshLookMarks() {
+		const asked = ++marksAsked;
+		try {
+			const res = await getLiaiseLookMarks(plan.id);
+			// An older answer never overwrites a newer one; the marks on screen stay until one lands.
+			if (asked === marksAsked) readsAll = res.reads_all_asset_ids;
+		} catch {
+			// No marks, then: the list is the same without them.
+		}
+	}
+	$effect(() => {
+		void plan.id; // another plan's picker asks afresh, whatever the last one's answer was
+		if (wantsLookMarks) void untrack(refreshLookMarks);
+	});
+	// A grant (a take mid-step, another plan's look) or a new secret changes who reads what. An effect,
+	// not useWindowEvents: that one unsubscribes in onDestroy, which a server render runs with no window.
+	$effect(() => {
+		const onChange = () => {
+			if (wantsLookMarks) void refreshLookMarks();
+		};
+		const names = SECRET_READ_EVENTS.map((e) => `uneasy:${e}`);
+		for (const n of names) window.addEventListener(n, onChange);
+		return () => {
+			for (const n of names) window.removeEventListener(n, onChange);
+		};
+	});
+
 	// Reset per-plan draft state on plan change — and on a change of ACTIVE seat,
 	// for a viewer holding both: the next seat's form must not inherit the last
 	// seat's half-made pick (it targets the other side's assets).
@@ -119,6 +165,7 @@
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
+			readsAll = null; // another plan's preparer
 			shareChoiceKey = null;
 			shareAssetID = null;
 			shareMargID = null;
@@ -127,6 +174,7 @@
 	});
 	$effect(() => {
 		void activeShareSeat;
+		readsAll = null; // marks are for the preparer's seat; the next seat's picker starts with none
 		shareChoiceKey = null;
 		shareAssetID = null;
 		shareMargID = null;
@@ -282,12 +330,15 @@
 			<!-- A stand-in fills the preparer's seat: the partner and the one who looks are named, as the
 			     option labels above say "partner's", never "your partner's". -->
 			{#snippet noSecrets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={clState.partnerID} /> has no assets
-					with secrets <PlayerName {players} id={plan.preparer_id} /> can't already read.{:else}Your partner has no
-					assets with secrets you can't already read.{/if}{/snippet}
+					with secrets.{:else}Your partner has no assets with secrets you can't already read.{/if}{/snippet}
+			<!-- The preparer already reads every secret on this asset: the look would learn nothing, but the pick
+			     stays open (owner, 2026-12-08). -->
+			{#snippet alreadyReads()}<PlayerName {players} id={plan.preparer_id} /> already reads every secret here{/snippet}
 			<CardPicker
 				label={shareChoiceKey === 'take_gift' ? "Partner's gift" : "Partner's asset"}
 				items={candidates}
 				emptyMessage={shareChoiceKey === 'look_at_secret' ? noSecrets : 'No eligible assets.'}
+				noteFor={wantsLookMarks && readsAll ? (a) => (readsAll?.includes(a.id) ? alreadyReads : undefined) : undefined}
 				{players}
 				selected={shareAssetID}
 				onSelect={(id) => (shareAssetID = id)}

@@ -716,6 +716,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 					ctx.secrets = d.secrets;
 				})
 				.catch(() => {});
+			// Liaise's look picker marks assets the preparer reads in full; this changes that.
+			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
 		case EventTypes.SecretVisibilityGrant: {
@@ -726,6 +728,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 					ctx.secrets = d.secrets;
 				})
 				.catch(() => {});
+			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
 		case EventTypes.RevealSubmitted:

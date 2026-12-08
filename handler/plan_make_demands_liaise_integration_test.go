@@ -8,6 +8,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -238,4 +239,107 @@ func TestMakeDemandsRulings_LiaiseAdvanceStaysThePreparersWithoutAPerformWin(t *
 		anyPostContains(t, h, "moved the liaison on"),
 		"the preparer pressing it is the ordinary course: no line",
 	)
+}
+
+// liaiseToThingsWeShare moves a liaison from liaiseUnderDemand's start through Secrets We Keep
+// (the player at standInIdx fills the preparer's seat, or the preparer does with no demand), so
+// the look picker is open.
+func liaiseToThingsWeShare(t *testing.T, h *planLifecycle, m clMeeting, seatHolderIdx int) {
+	t.Helper()
+	clAdvanceAs(t, h, m.plan.ID, seatHolderIdx)
+	for _, keep := range []struct {
+		idx   int
+		asset int64
+	}{{seatHolderIdx, m.preparerPeerID}, {1, m.partnerPeerID}} {
+		code, body := h.post(keep.idx, clPath(m.plan.ID, "keep-secret"), map[string]any{"asset_id": keep.asset})
+		require.Equalf(t, http.StatusOK, code, "keep-secret: %v", body)
+	}
+}
+
+// The picker for "Look at partner's secrets" lists by what exists; the stand-in who
+// fills the preparer's seat is told, per asset, which ones the PREPARER (the seat the
+// secrets go to) already reads in full (owner, 2026-12-08). The stand-in reads one
+// asset the preparer does not, and the preparer reads one the stand-in does not.
+func TestMakeDemandsRulings_StandIn_LiaiseLookMarksNameWhatThePreparerReads(t *testing.T) {
+	h, m := liaiseUnderDemand(t, game.DemandOptionPerformSteps, 2)
+	marks := func(playerIdx int) (int, map[string]any) {
+		return h.get(playerIdx, clPath(m.plan.ID, "liaise-look-marks"))
+	}
+	// Not before Things We Share opens, nor after it closes: only while the pick is open.
+	code, body := marks(2)
+	assert.Equalf(t, http.StatusConflict, code, "before the step: %v", body)
+	liaiseToThingsWeShare(t, h, m, 2)
+	ctx := t.Context()
+	preparer, standIn := h.tg.Players[0].ID, h.tg.Players[2].ID
+	grant := func(secretID, playerID int64) {
+		t.Helper()
+		require.NoError(t, h.q.AddSecretVisibility(ctx, dbgen.AddSecretVisibilityParams{
+			SecretID: secretID, PlayerID: playerID,
+		}))
+	}
+
+	// readByPreparer: the preparer reads its one secret; the stand-in does not.
+	readByPreparer, _ := h.seedPeerWithMarginalia(1, "partner's first confidant")
+	grant(h.seedSecret(readByPreparer, 1, "the preparer already knows this"), preparer)
+	// readByStandIn: the stand-in reads it; the preparer does not (the old filter's blind spot).
+	readByStandIn, _ := h.seedPeerWithMarginalia(1, "partner's second confidant")
+	grant(h.seedSecret(readByStandIn, 1, "only the stand-in knows this"), standIn)
+	// half: two secrets, the preparer reads one. Not in full, so not marked.
+	half, _ := h.seedPeerWithMarginalia(1, "partner's third confidant")
+	grant(h.seedSecret(half, 1, "half: read"), preparer)
+	h.seedSecret(half, 1, "half: unread")
+	// noSecrets: nothing to read, so nothing to mark.
+	h.seedPeerWithMarginalia(1, "partner's fourth confidant")
+
+	code, body = marks(2)
+	require.Equalf(t, http.StatusOK, code, "the stand-in asks: %v", body)
+	assert.EqualValues(t, preparer, body["seat_id"], "the answer is about the seat the pick is made for")
+	// The secrets kept in Secrets We Keep are on the board too, so name what matters, not the whole list.
+	marked := body["reads_all_asset_ids"]
+	assert.Contains(t, marked, float64(readByPreparer), "the asset the preparer reads in full is marked")
+	for name, id := range map[string]int64{"only the stand-in reads it": readByStandIn, "half read": half} {
+		assert.NotContains(t, marked, float64(id), name)
+	}
+	// One yes/no per asset: no key but the seat and the ids, so no text and no count.
+	assert.Len(t, body, 2)
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	for _, secret := range []string{"already knows", "only the stand-in", "half:"} {
+		assert.NotContains(t, string(raw), secret)
+	}
+
+	// Whoever is not filling the preparer's seat has no business here: the locked-out
+	// preparer and the partner both pick for themselves from what they read.
+	for _, idx := range []int{0, 1, 3} {
+		code, body = marks(idx)
+		assert.Equalf(t, http.StatusForbidden, code, "player %d is refused: %v", idx, body)
+	}
+
+	// A new secret on a marked asset: the preparer no longer reads all of it.
+	h.seedSecret(readByPreparer, 1, "a second secret")
+	code, body = marks(2)
+	require.Equal(t, http.StatusOK, code)
+	assert.NotContains(t, body["reads_all_asset_ids"], float64(readByPreparer),
+		"an asset with a new secret is no longer read in full")
+
+	// Once both seats have picked, the step is over and so is the answer.
+	for idx, target := range map[int]int64{2: m.partnerPeerID, 1: m.preparerPeerID} {
+		code, body = h.post(idx, clPath(m.plan.ID, "share-choice"),
+			map[string]any{"choice": "leverage_partner", "target_asset_id": target})
+		require.Equalf(t, http.StatusOK, code, "share-choice: %v", body)
+	}
+	code, body = marks(2)
+	assert.Equalf(t, http.StatusConflict, code, "after the step: %v", body)
+}
+
+// With nobody standing in, the preparer fills their own seat and may ask the same
+// thing; the list is never empty-by-error.
+func TestMakeDemandsRulings_LiaiseLookMarksWithoutAStandIn(t *testing.T) {
+	h, m := liaiseUnderDemand(t, game.DemandOptionKeepAssets, 2)
+	liaiseToThingsWeShare(t, h, m, 0)
+	code, body := h.get(0, clPath(m.plan.ID, "liaise-look-marks"))
+	require.Equalf(t, http.StatusOK, code, "the preparer asks: %v", body)
+	assert.NotNil(t, body["reads_all_asset_ids"], "a list, never null")
+	code, _ = h.get(2, clPath(m.plan.ID, "liaise-look-marks"))
+	assert.Equal(t, http.StatusForbidden, code, "another option's winner has no say here")
 }

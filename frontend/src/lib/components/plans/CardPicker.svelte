@@ -78,6 +78,9 @@
 		 */
 		showOwner?: boolean;
 		ownerVerb?: string;
+		/** A line under a card that needs one, given as a snippet because it can name a player: return
+		 *  undefined for the cards that need none. Takes the place of `showOwner`'s line on that card. */
+		noteFor?: (a: Asset) => Snippet | undefined;
 
 		// SINGLE-select (default).
 		selected?: number | null;
@@ -119,6 +122,7 @@
 		ownerLabel,
 		showOwner = false,
 		ownerVerb = 'Owned by',
+		noteFor,
 		selected,
 		onSelect,
 		multi = false,
@@ -213,7 +217,7 @@
 						asset={a}
 						ownerColor={ownerColorFor(a)}
 						ownerLabel={ownerWords}
-						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
+						ownerNote={noteFor?.(a) ?? (showOwner && !ownerWords ? ownedBy : undefined)}
 						knownSecretCount={secretCounts?.known(a.id)}
 						viewerID={screenViewer}
 						marginaliaSelectable
@@ -228,7 +232,7 @@
 						asset={a}
 						ownerColor={ownerColorFor(a)}
 						ownerLabel={ownerWords}
-						ownerNote={showOwner && !ownerWords ? ownedBy : undefined}
+						ownerNote={noteFor?.(a) ?? (showOwner && !ownerWords ? ownedBy : undefined)}
 						knownSecretCount={secretCounts?.known(a.id)}
 						viewerID={screenViewer}
 						selectable
