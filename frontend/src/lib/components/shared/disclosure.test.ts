@@ -88,8 +88,8 @@ describe('the closing line moves under the content when a disclosure opens', () 
 	it('the claim steps and the Prologue category rows move theirs the same way', () => {
 		const claim = read('..', 'phases', 'ClaimChoiceModal.svelte');
 		expect(claim).toMatch(/class="step disclosure"[^>]*class:has-body=\{isOpen\}/);
-		expect(claim).toMatch(/class="step-body disclosure-body"/);
-		expect(claim).toMatch(/aria-controls=\{isOpen \? `step-body-\$\{idx\}` : undefined\}/);
+		expect(claim).toMatch(/class="step-body disclosure-body" id=\{`step-body-\$\{idx\}`\} hidden=\{!isOpen\}/);
+		expect(claim).toMatch(/aria-controls=\{`step-body-\$\{idx\}`\}/);
 		const prologue = read('..', 'phases', 'PrologueView.svelte');
 		expect(prologue).toMatch(/class="sheet-panel disclosure"[^>]*class:has-body=\{isOpen\}/);
 		expect(prologue).toMatch(/class="sheet-body disclosure-body"/);
