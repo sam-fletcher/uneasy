@@ -183,7 +183,7 @@ func (b *eligibilityBoard) checkPlanEligible(
 		}
 		if theirRank < myRank {
 			return ineligibility{ineligibleBlocked,
-				"a higher-ranked player already has a token on this plan's shield"}
+				"a higher-ranked player has already prepared this plan"}
 		}
 	}
 	return ineligibility{}

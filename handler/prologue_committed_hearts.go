@@ -146,11 +146,11 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if !isDeclareableTrack(body.Track) {
-			respondErr(w, http.StatusBadRequest, "invalid track")
+			respondErr(w, http.StatusBadRequest, "invalid ranking")
 			return
 		}
 		if *game.PrologueRankingStep != declareStepFor(body.Track) {
-			respondErr(w, http.StatusConflict, "track is not currently being declared")
+			respondErr(w, http.StatusConflict, "that ranking is not being declared now")
 			return
 		}
 		// Validate every card.
@@ -181,7 +181,7 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				continue
 			}
 			if ch.Track != body.Track && gamepkg.TrackResolved(ch.Track, *game.PrologueRankingStep) {
-				respondErr(w, http.StatusConflict, "card is locked into a previously-resolved track")
+				respondErr(w, http.StatusConflict, "card is locked into a ranking already settled")
 				return
 			}
 		}
@@ -261,11 +261,11 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if !isDeclareableTrack(body.Track) {
-			respondErr(w, http.StatusBadRequest, "invalid track")
+			respondErr(w, http.StatusBadRequest, "invalid ranking")
 			return
 		}
 		if *game.PrologueRankingStep != declareStepFor(body.Track) {
-			respondErr(w, http.StatusConflict, "track is not currently being declared")
+			respondErr(w, http.StatusConflict, "that ranking is not being declared now")
 			return
 		}
 
