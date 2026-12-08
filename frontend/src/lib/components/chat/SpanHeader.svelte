@@ -28,6 +28,7 @@
 	import type { Player } from '#lib/api/index.js';
 	import type { ResolutionStatus } from '#lib/chatView.js';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
@@ -39,6 +40,12 @@
 		/** Paints the mark (a scene's focus player's colour). Default: faint. */
 		markColor?: string;
 		title: string;
+		/** A small-capitals line over the title: a scene's time, over its place (the chat's
+		 *  title card). The title then reads as a name, in italics. */
+		eyebrow?: string;
+		/** With an eyebrow: the title is an asset's name (a holding) and is italic; a place the
+		 *  setter typed is plain, since italics mean an asset and nothing else. */
+		placeIsAsset?: boolean;
 		/** Whose plan it is; their shape is drawn after the name. */
 		preparer?: Pick<Player, 'display_name' | 'token_color' | 'seat_order'> | null;
 		status?: ResolutionStatus | null;
@@ -57,6 +64,8 @@
 		family,
 		markColor,
 		title,
+		eyebrow = '',
+		placeIsAsset = false,
 		preparer = null,
 		status = null,
 		expanded,
@@ -77,7 +86,10 @@
 		{/if}
 	</span>
 	<span class="span-title">
-		{title}
+		{#if eyebrow}<span class="span-eyebrow">{eyebrow}</span>
+			<span class="span-place">
+				{#if placeIsAsset}<AssetName name={title} />{:else}{title}{/if}
+			</span>{:else}{title}{/if}
 		{#if unread && !expanded}
 			<NewDot corner label="new in this span" />
 		{/if}
@@ -124,6 +136,20 @@
 		position: relative;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	/* A scene's title card: the time as small capitals over the place's name. */
+	.span-eyebrow {
+		display: block;
+		font-size: var(--text-label);
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--color-text-secondary);
+	}
+	/* The place's name: <AssetName> italicises it (italic means an asset and nothing else). */
+	.span-place {
+		display: block;
+		font-size: var(--text-body);
 	}
 
 	/* Takes the free space, so the shape sits right after the name and the

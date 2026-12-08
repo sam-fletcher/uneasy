@@ -242,7 +242,7 @@ export async function runScene(f: MDFixture, who: Name) {
 		time_elapsed: 'days',
 		present_peer_ids: [],
 	});
-	await call(f.api[who], 'post', `/api/tables/${f.gameID}/end-scene`);
+	await call(f.api[who], 'post', `/api/tables/${f.gameID}/end-scene`, { record_line: 'The scene closes.' });
 }
 
 /**

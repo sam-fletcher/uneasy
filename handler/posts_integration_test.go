@@ -70,6 +70,7 @@ func newPostsHarness(t *testing.T, n int) *postsHarness {
 	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
 	r.Post("/api/tables/{id}/scenes", CreateScene(store, manager))
 	r.Post("/api/tables/{id}/end-scene", EndScene(store, manager))
+	r.Post("/api/tables/{id}/scenes/{sid}/claim-peer", ClaimScenePeer(store, manager))
 
 	return &postsHarness{
 		t: t, pool: pool, q: q, manager: manager,
@@ -400,7 +401,7 @@ func TestCreatePlayerPost_StampsSceneIDWhileSceneActive(t *testing.T) {
 	post = out["post"].(map[string]any)
 	require.Equal(t, float64(sceneID), post["scene_id"])
 
-	code, out = h.do("POST", 0, h.tablePath("/end-scene"), nil)
+	code, out = h.do("POST", 0, h.tablePath("/end-scene"), map[string]any{"record_line": "The scene closes."})
 	require.Equal(t, http.StatusOK, code, "%v", out)
 
 	// After the scene ends → nil scene_id again.

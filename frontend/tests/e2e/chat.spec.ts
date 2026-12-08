@@ -428,6 +428,12 @@ test('scene container: single chronology, collapses once ended and read, expands
 	await expect(header).toContainText('The Mill');
 	await expect(header).toContainText('Live');
 	await expect(header).not.toContainText('messages');
+	// The title card: the time over the place, then the situation as the scene's first words
+	// (drawn once, from the scene.started post), then who is with them.
+	await expect(header.locator('.span-eyebrow')).toHaveText('Days later');
+	await expect(chat.locator('.scene-opening')).toHaveText('A quiet moment before the storm.');
+	await expect(chat.getByText('A quiet moment before the storm.')).toHaveCount(1);
+	await expect(chat.locator('.scene-participants')).toContainText('With');
 	await expect(header).toBeDisabled();
 	const box = await header.boundingBox();
 	expect(box?.height ?? 0).toBeGreaterThanOrEqual(44); // mobile-first tap target
@@ -441,7 +447,8 @@ test('scene container: single chronology, collapses once ended and read, expands
 
 	// Alice ends the scene, then marks everything read so the next load's
 	// default-collapse isn't overridden by an unread divider landing inside it.
-	const endRes = await aliceCtx.request.post(`/api/tables/${tableId}/end-scene`);
+	const recordLine = 'The wind drops, and Ott goes home.';
+	const endRes = await aliceCtx.request.post(`/api/tables/${tableId}/end-scene`, { data: { record_line: recordLine } });
 	expect(endRes.ok(), `end-scene failed: ${await endRes.text()}`).toBeTruthy();
 	const markerID = await newestPostID(aliceCtx.request, tableId);
 	const markRes = await aliceCtx.request.put(`/api/tables/${tableId}/read-marker`, {
@@ -462,7 +469,11 @@ test('scene container: single chronology, collapses once ended and read, expands
 	await expect(header2).toContainText('The Mill');
 	await expect(header2).not.toBeDisabled();
 
-	// Collapsed by default (ended + fully read): inner posts aren't rendered.
+	// Collapsed by default (ended + fully read): inner posts aren't rendered, and the scene is
+	// folded to the line it was ended with.
+	await expect(chat2.locator('.scene-summary')).toContainText(recordLine);
+	await expect(chat2.locator('.scene-summary .scene-count')).toHaveText(/· \d+ messages?/);
+	await expect(chat2.locator('.scene-opening')).toHaveCount(0);
 	await expect(chat2.getByText(icBody)).toHaveCount(0);
 	await expect(chat2.getByText(ttBody)).toHaveCount(0);
 	await expect(chat2.getByText(afterBody)).toBeVisible();
@@ -514,7 +525,7 @@ test('scene container renders in the always-open desktop chat column', async ({ 
 	await expect(header).toContainText('The Docks');
 	await expect(header).toBeDisabled(); // still live
 
-	await aliceCtx.request.post(`/api/tables/${tableId}/end-scene`);
+	await aliceCtx.request.post(`/api/tables/${tableId}/end-scene`, { data: { record_line: 'The scene closes.' } });
 	const markerID = await newestPostID(aliceCtx.request, tableId);
 	await aliceCtx.request.put(`/api/tables/${tableId}/read-marker`, { data: { last_read_post_id: markerID } });
 

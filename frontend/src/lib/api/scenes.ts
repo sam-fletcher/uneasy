@@ -38,7 +38,7 @@ export interface Scene {
 
 export interface ScenePeerView {
 	peer_asset_id: number;
-	/** null = unclaimed focus-player peer (a non-focus player can take over). */
+	/** null = unclaimed focus-player peer (a non-focus player can claim it in chat). */
 	controller_player_id: number | null;
 }
 

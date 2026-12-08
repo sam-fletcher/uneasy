@@ -765,7 +765,7 @@ A few things it encodes so you don't rediscover them:
   `prepare-plan` and `refresh-assets` only once the turn's scene is over, as in
   play, so the tool sets and ends one scene per preparer before it prepares.
   Any script of your own that prepares from a fresh seed must do the same (POST
-  `/scenes`, then `/end-scene`).
+  `/scenes` with a `situation`, then `/end-scene` with a `record_line`).
 - Exchange Courtiers needs **both** `target_player_id` and `target_asset_id`.
 - A dev-seeded retinue holds exactly one peer — the main character — so
   peer-targeting plans trip the MC-replacement gate unless you add one. The

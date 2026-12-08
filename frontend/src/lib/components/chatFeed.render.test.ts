@@ -427,6 +427,28 @@ describe('speaking in a scene', () => {
 		expect(body).not.toMatch(/class="[^"]*\bin-character\b/);
 	});
 
+	it('offers a player who plays nobody a "Speaking as" control when a peer is waiting to be claimed', () => {
+		// otto (3) is not the focus player and plays no one: with nothing unclaimed he has only himself
+		// to speak as, so no control; with Lady Wren unclaimed the control appears, to claim her from.
+		const asOtto = (peers: ScenePeerView[]) =>
+			render(ChatPanel, {
+				props: {
+					gameID: 1,
+					feed: feedOf(sceneFeed()),
+					players,
+					currentPlayerID: 3,
+					typingLabel: '',
+					plans: [],
+					activeScene: liveScene,
+					activeScenePeers: peers,
+					assets: [mainCharacter, wren],
+				},
+			}).body;
+		expect(asOtto([])).not.toContain('Speaking as');
+		expect(asOtto([{ peer_asset_id: 11, controller_player_id: 2 }])).not.toContain('Speaking as');
+		expect(asOtto([{ peer_asset_id: 11, controller_player_id: null }])).toContain('aria-label="Speaking as otto"');
+	});
+
 	it('labels the picker "Speaking as" for its name, with no visible label', () => {
 		const body = renderScene(sceneFeed(), [{ peer_asset_id: 11, controller_player_id: 1 }]);
 		// Yourself is the default: "Speaking as" lives in the accessible name only.
@@ -438,6 +460,146 @@ describe('speaking in a scene', () => {
 	it('leaves the italics to <AssetName>, and the 55% cast is gone from the picker and the bylines', () => {
 		expect(declarations(css).some((d) => d.prop === 'font-style')).toBe(false);
 		expect(css).not.toContain('55%');
+	});
+});
+
+describe("a scene's title card", () => {
+	// A scene in the feed: the time over the place, the situation as the scene's first words, "With …",
+	// then the posts; once it has ended and been read it folds to the line it was ended with
+	// (DECISIONS, "Setting a scene"). Read from the render, as the chat shows it.
+	const started = (data: Record<string, unknown>) =>
+		post({
+			scene_id: 7,
+			system_code: 'scene.started',
+			severity: 75,
+			body: "Scene: alice's main character at The Mill, Days later",
+			system_data: {
+				scene_id: 7,
+				kind: 'turn',
+				focus_player_id: 1,
+				location: 'The Mill',
+				location_holding_id: 5,
+				time_label: 'Days later',
+				participants: ["alice's main character", 'Lady Wren'],
+				...data,
+			},
+		});
+	const ended = (data: Record<string, unknown> = {}) =>
+		post({
+			scene_id: 7,
+			system_code: 'scene.ended',
+			severity: 75,
+			body: 'alice ends the scene',
+			system_data: { row_number: 1, scene_id: 7, ...data },
+		});
+	const talk = () => post({ scene_id: 7, author_id: 2, body: 'Mind the step.' });
+	const words = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/\s+/g, ' ');
+
+	it('puts the time over the place in the header, then the situation, then who is with them', () => {
+		const body = renderChat([started({ situation: 'Rain on the mill roof.' }), talk()]);
+		expect(body).toMatch(/class="span-eyebrow[^"]*"[^>]*>Days later</);
+		expect(body).toMatch(/class="span-place[^"]*"[^>]*>(?:<!--[\s\S]*?-->)*<em class="asset-name"[^>]*>The Mill</);
+		const text = words(body);
+		expect(text.indexOf('Days later')).toBeLessThan(text.indexOf('The Mill'));
+		expect(text.indexOf('The Mill')).toBeLessThan(text.indexOf('Rain on the mill roof.'));
+		expect(text.indexOf('Rain on the mill roof.')).toBeLessThan(text.indexOf('With'));
+		expect(text.indexOf('With')).toBeLessThan(text.indexOf('Mind the step.'));
+		expect(text).toContain("With alice's main character and Lady Wren");
+	});
+
+	it('says "Meanwhile" for a Simultaneous scene, as Play does, never "Simultaneous"', () => {
+		const body = renderChat([started({ time_label: 'Simultaneous' }), talk()]);
+		expect(body).toMatch(/class="span-eyebrow[^"]*"[^>]*>Meanwhile</);
+		expect(body).not.toMatch(/class="span-eyebrow[^"]*"[^>]*>Simultaneous</);
+	});
+
+	it('draws a place the setter typed plain, and a holding as an asset: italics mean an asset', () => {
+		const typed = renderChat([started({ location: 'The Orangery', location_holding_id: null }), talk()]);
+		expect(typed).toMatch(/class="span-place[^"]*"[^>]*>(?:<!--[^>]*>)*The Orangery</);
+		expect(typed).not.toMatch(/class="span-place[^"]*"[^>]*>(?:<!--[^>]*>)*<em/);
+		// A scene from before the post said which it was keeps drawing the place plain.
+		const old = renderChat([started({ location_holding_id: undefined }), talk()]);
+		expect(old).not.toMatch(/class="span-place[^"]*"[^>]*>(?:<!--[^>]*>)*<em/);
+	});
+
+	it('draws the situation once: it is the opening of the scene, not a line of its own', () => {
+		const body = renderChat([started({ situation: 'Rain on the mill roof.' }), talk()]);
+		expect(body.split('Rain on the mill roof.').length - 1).toBe(1);
+		expect(body).toMatch(/class="scene-opening[ "]/);
+		expect(body).not.toContain('scene-prompt');
+	});
+
+	it('keeps the prompt of a scene that began before the situation existed, where it was drawn', () => {
+		const body = renderChat([started({ prompt: 'Set a scene of your character learning something new.' }), talk()]);
+		expect(body).toMatch(/class="scene-prompt[ "]/);
+		expect(body).toContain('Set a scene of your character learning something new.');
+		expect(body).not.toContain('scene-opening');
+		// The same title card: time over place, and who is with them.
+		expect(body).toMatch(/class="span-eyebrow[^"]*"[^>]*>Days later</);
+		expect(words(body)).toContain('With');
+	});
+
+	it('draws a scene with neither as the title card and the cast, with no opening', () => {
+		const body = renderChat([started({}), talk()]);
+		expect(body).not.toContain('scene-opening');
+		expect(body).not.toContain('scene-prompt');
+		expect(body).toMatch(/class="span-eyebrow[^"]*"[^>]*>Days later</);
+	});
+
+	it('folds a finished scene to the line it was ended with, under its title card', () => {
+		const posts = [started({ situation: 'Rain on the mill roof.' }), talk(), ended({ record_line: 'Ott goes home.' })];
+		const body = renderChat(posts, { feed: { initialReadMarker: 999 } });
+		expect(body).toMatch(/class="scene-summary[^"]*"[^>]*>Ott goes home\.</);
+		// Folded: nothing of the scene's own words is drawn, only the header and its line.
+		expect(body).toContain('aria-expanded="false"');
+		expect(body).not.toContain('Rain on the mill roof.');
+		expect(body).not.toContain('Mind the step.');
+	});
+
+	it('says how many messages the folded scene holds, beside its line (and nothing for none)', () => {
+		const two = renderChat([started({}), talk(), talk(), ended({ record_line: 'Ott goes home.' })], {
+			feed: { initialReadMarker: 999 },
+		});
+		expect(words(two)).toMatch(/Ott goes home\. · 2 messages/);
+		const one = renderChat([started({}), talk(), ended({ record_line: 'Ott goes home.' })], {
+			feed: { initialReadMarker: 999 },
+		});
+		expect(words(one)).toMatch(/Ott goes home\. · 1 message(?!s)/);
+		const none = renderChat([started({}), ended({ record_line: 'Ott goes home.' })], {
+			feed: { initialReadMarker: 999 },
+		});
+		expect(words(none)).not.toContain('message');
+	});
+
+	it('folds a scene that ended with no line as it always has: the cast under the header', () => {
+		const posts = [started({ situation: 'Rain on the mill roof.' }), talk(), ended()];
+		const body = renderChat(posts, { feed: { initialReadMarker: 999 } });
+		expect(body).not.toContain('scene-summary');
+		expect(body).toContain('aria-expanded="false"');
+		expect(words(body)).toContain("With alice's main character and Lady Wren");
+	});
+
+	it('draws a line from the player as text, never as markup', () => {
+		const posts = [started({}), ended({ record_line: '<b>Ott</b> goes home.' })];
+		const body = renderChat(posts, { feed: { initialReadMarker: 999 } });
+		expect(body).toContain('&lt;b>Ott&lt;/b> goes home.');
+		expect(body).not.toContain('<b>Ott</b>');
+	});
+
+	it('wears the scene mark on a claim, like the rest of the scene', () => {
+		const claim = post({
+			scene_id: 7,
+			system_code: 'scene.peer_claimed',
+			severity: 50,
+			body: '@@2|Wren@@ now plays **Lady Wren**',
+		});
+		const body = renderChat([started({}), claim]);
+		expect(body).toContain('data-code="scene.peer_claimed"');
+		expect(body).toMatch(/data-code="scene\.peer_claimed"[\s\S]*?<svg/);
 	});
 });
 

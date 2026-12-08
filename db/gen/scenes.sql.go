@@ -159,6 +159,24 @@ func (q *Queries) EndScene(ctx context.Context, id int64) error {
 	return err
 }
 
+const endSceneOnce = `-- name: EndSceneOnce :execrows
+UPDATE scenes
+SET ended_at = now()
+WHERE id = $1 AND ended_at IS NULL
+`
+
+// EndScene for a handler that writes the scene's record entry: the row count
+// says whether THIS call ended it. Two requests racing to end one scene (a
+// double tap, or two tabs) both see it active, but only one UPDATE matches, so
+// only that one writes the entry and the post.
+func (q *Queries) EndSceneOnce(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, endSceneOnce, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getActiveScene = `-- name: GetActiveScene :one
 SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes
 WHERE game_id = $1 AND ended_at IS NULL

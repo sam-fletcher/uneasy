@@ -223,6 +223,10 @@
 	// names (stepHeading.watching), so they see the focus player's form grey (app.css,
 	// [data-watching]) and inert (copyGuard). Only while setting a scene: other states' headings stay as they are.
 	const sceneCopy = $derived(rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer));
+	// A scene in play, as a copy: the same screen, grey and inert, for everyone the game isn't
+	// waiting on, with the focus player's ending field and End Scene drawn, empty and disabled.
+	// Only the focus player ends a scene (the server's rule), so they never see the copy.
+	const playCopy = $derived(activeScene?.kind === 'turn' && !isFocusPlayer && (heading ? heading.watching : true));
 	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
 	// alone sets the scene, on their own screen and on every copy of it. The form decides what the
 	// real viewer alone may do (read the draft, emit one, submit) from `readOnly`.
@@ -610,16 +614,19 @@
 					{/key}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
-				<SceneDetailsPanel
-					gameID={game.id}
-					scene={activeScene}
-					peers={activeScenePeers}
-					{assets}
-					{players}
-					{currentPlayerID}
-					{isFocusPlayer}
-					onSceneEnded={onSceneRefresh}
-				/>
+				<div data-watching={playCopy} use:copyGuard={playCopy}>
+					<SceneDetailsPanel
+						gameID={game.id}
+						scene={activeScene}
+						peers={activeScenePeers}
+						{assets}
+						{players}
+						{currentPlayerID}
+						{isFocusPlayer}
+						copy={playCopy}
+						onSceneEnded={onSceneRefresh}
+					/>
+				</div>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
 				<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
 					<SceneSetupForm

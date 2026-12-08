@@ -734,7 +734,7 @@ func TestFallThrough_TurnReturnsToThePreparer(t *testing.T) {
 		"present_peer_ids":    []int64{},
 	})
 	require.Equalf(t, http.StatusCreated, code, "turn-scene: %v", body)
-	code, body = h.post(0, tablePath+"/end-scene", nil)
+	code, body = h.post(0, tablePath+"/end-scene", map[string]any{"record_line": "A quiet moment passes."})
 	require.Equalf(t, http.StatusOK, code, "end-scene: %v", body)
 	require.Equal(t, model.RowStatePostSceneAction, h.rowState().Kind)
 

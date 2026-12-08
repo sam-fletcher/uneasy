@@ -37,6 +37,13 @@ export interface AllowedConsoleError {
 
 export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
+		spec: 'scenes.spec.ts',
+		test: 'two players claim the same peer',
+		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/scenes\/\d+\/claim-peer$/,
+		reason:
+			"The spec lets bob claim a peer between carol's tap and the server reading it, so carol's claim is the 409, to check the refusal shows as a line and her box stays as it was.",
+	},
+	{
 		spec: 'shake_up.spec.ts',
 		test: 'a tab still on round 1',
 		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/shake-up\/pick$/,

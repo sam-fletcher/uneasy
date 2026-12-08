@@ -103,7 +103,7 @@ async function setup(peerCount: number, performSteps = false): Promise<Fixture> 
 			time_elapsed: 'days',
 			present_peer_ids: [],
 		});
-		await api(ctx.carol, 'post', `/api/tables/${gameID}/end-scene`);
+		await api(ctx.carol, 'post', `/api/tables/${gameID}/end-scene`, { record_line: 'The scene closes.' });
 		await api(ctx.carol, 'post', `/api/tables/${gameID}/refresh-assets`, { asset_ids: [] });
 	}
 

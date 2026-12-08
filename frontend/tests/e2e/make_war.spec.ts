@@ -861,7 +861,9 @@ async function sceneAs(g: WarGame, who: Who) {
 		},
 	});
 	expect(scene.status(), `scene as ${who}: ${await scene.text()}`).toBe(201);
-	const end = await g.ctx[who].request.post(`/api/tables/${g.gameID}/end-scene`);
+	const end = await g.ctx[who].request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
 	expect(end.status(), `end-scene as ${who}: ${await end.text()}`).toBe(200);
 }
 

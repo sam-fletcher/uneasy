@@ -72,7 +72,7 @@ describe('the closing line moves under the content when a disclosure opens', () 
 	it('the plan span folds in the feed move theirs to the foot of the span (render: chatFeed.render.test.ts)', () => {
 		const chat = read('..', 'ChatPanel.svelte');
 		// A scene's fold is not reachable from a render here, so its wiring is read.
-		expect(chat).toMatch(/class:disclosure=\{!live\}\s+class:has-body=\{isExpanded && !live\}/);
+		expect(chat).toMatch(/class:disclosure=\{!live\}\s+class:has-body=\{\(isExpanded && !live\) \|\| foldedToLine\}/);
 		const foot = declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'border-bottom');
 		expect(foot?.value).toBe('1px solid var(--color-border)');
 		// The body's hanging rule runs down to that line: no gap is left between them.

@@ -205,7 +205,7 @@
 								{#if scene.isScene}
 									<span class="scene-mark"><LogMark family="scene" /></span>
 								{/if}
-								<span class="line-text">{scene.text}</span>
+								<span class="line-text" class:scene-line={scene.isScene}>{scene.text}</span>
 								<RowMark kind="arrow" />
 							</button>
 						{/each}
@@ -300,7 +300,7 @@
 		display: flex;
 		align-items: center;
 		box-sizing: border-box;
-		width: 36px;
+		width: 28px;
 		height: 28px;
 		padding-left: var(--space-2);
 		font-size: var(--text-small);
@@ -328,8 +328,10 @@
 	   so two plans in one row aren't ruled apart. The 44px floor stays. */
 	.line {
 		border-bottom: 0;
-		padding-top: 0;
-		padding-bottom: 0;
+		/* A little air above and below a line that runs to two. It sits on the row, never on
+		   the clamped text: padding on a clamped box shows the third line through it. */
+		padding-top: var(--space-1);
+		padding-bottom: var(--space-1);
 		font-size: var(--text-small);
 		color: var(--color-text);
 	}
@@ -343,6 +345,19 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+
+	/* A scene's line is the player's own sentence about it (at most 75 characters, which two lines at
+	   375px hold), shown on up to two lines and then cut: the fallback for a proportional font that overflows, and for
+	   plan entries, which run longer: the tap opens the rest in the chat. */
+	.line-text.scene-line {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.45;
 	}
 
 	.scene-mark {

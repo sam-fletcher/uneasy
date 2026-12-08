@@ -355,6 +355,17 @@ describe('the stylesheet', () => {
 		expect(shrunk).toEqual([]);
 	});
 
+	it("narrows the row number's column to 28px, and cuts a scene line after two lines, not one", () => {
+		expect(decls.find((d) => d.selector === '.row-num' && d.prop === 'width')?.value).toBe('28px');
+		const line = (prop: string) => decls.find((d) => d.selector === '.line-text.scene-line' && d.prop === prop)?.value;
+		expect(line('-webkit-line-clamp')).toBe('2');
+		expect(line('white-space')).toBe('normal');
+		// Padding on a clamped box lets the third line show through it.
+		expect(decls.filter((d) => d.selector === '.line-text.scene-line' && /^padding/.test(d.prop))).toEqual([]);
+		// A plan's name stays on one line.
+		expect(decls.find((d) => d.selector === '.line-text' && d.prop === 'white-space')?.value).toBe('nowrap');
+	});
+
 	it('writes no colour literal and no typed star', () => {
 		expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 		expect(css).not.toMatch(/\brgba?\(/);

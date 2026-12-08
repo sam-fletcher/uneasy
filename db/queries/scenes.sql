@@ -65,6 +65,15 @@ UPDATE scenes
 SET ended_at = now()
 WHERE id = $1 AND ended_at IS NULL;
 
+-- name: EndSceneOnce :execrows
+-- EndScene for a handler that writes the scene's record entry: the row count
+-- says whether THIS call ended it. Two requests racing to end one scene (a
+-- double tap, or two tabs) both see it active, but only one UPDATE matches, so
+-- only that one writes the entry and the post.
+UPDATE scenes
+SET ended_at = now()
+WHERE id = $1 AND ended_at IS NULL;
+
 -- name: InsertScenePeer :exec
 INSERT INTO scene_peers (scene_id, peer_asset_id, controller_player_id)
 VALUES ($1, $2, $3);

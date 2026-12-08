@@ -320,7 +320,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	assert.Equal(t, "at night", *scene.TimeNote)
 	assert.Equal(t,
 		"Scene: "+focusMC.Name+" at The Old Mill, at night",
-		resolveSceneBannerText(ctx, h.q, scene, focus.DisplayName))
+		bannerOf(ctx, h.q, scene, focus.DisplayName))
 
 	// Both halves, as a pre-054 tab would send them.
 	require.NoError(t, h.q.EndScene(ctx, scene.ID))
@@ -349,7 +349,7 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	assert.Equal(t, "as the bells ring", *second.TimeNote)
 	assert.Equal(t,
 		"Scene: "+otherMC.Name+" at The Long Hall, as the bells ring",
-		resolveSceneBannerText(ctx, h.q, second, other.DisplayName))
+		bannerOf(ctx, h.q, second, other.DisplayName))
 
 	// A chip alone still stores the chip and reads as its label.
 	require.NoError(t, h.q.EndScene(ctx, second.ID))
@@ -370,5 +370,11 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 	assert.Nil(t, third.TimeNote)
 	assert.Equal(t,
 		"Scene: "+focusMC.Name+" at The Old Mill, Days later",
-		resolveSceneBannerText(ctx, h.q, third, focus.DisplayName))
+		bannerOf(ctx, h.q, third, focus.DisplayName))
+}
+
+// bannerOf is the scene.started banner as the handler builds it: the names looked up, then the text.
+func bannerOf(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, focusPlayerName string) string {
+	mainName, holdingName := resolveSceneNameParts(ctx, q, scene, focusPlayerName)
+	return sceneBannerText(mainName, holdingName, scene)
 }
