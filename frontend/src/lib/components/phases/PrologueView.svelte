@@ -1529,9 +1529,9 @@
 		color: var(--color-text);
 		border: 1px solid var(--color-border-piece);
 		border-radius: var(--radius-piece);
-		/* 8px all round, not 12 at the sides: at 344 that leaves 134px inside, so
-		   two take slots (each up to about 65px with the holder's shape) still share a
-		   line. */
+		/* 8px all round, not 12 at the sides. At 360 a tile is 160px, so 142px is left
+		   inside at 8px (134 at 12px). Two POW take slots, 65px each with the holder's
+		   shape, need 131px: 8px leaves 11px to spare where 12px would leave 3. */
 		padding: var(--space-2);
 		font-size: var(--text-body);
 		min-height: 64px;
@@ -1570,8 +1570,8 @@
 	}
 	/* The two slots sit in two equal halves, so the second always starts at the
 	   tile's middle and the codes line up in columns down the grid: a narrow code
-	   (EST) changes nothing. No gap between the halves: they are 67px at 344, and
-	   the widest slot, a POW you would take with its holder's shape, is about 65.
+	   (EST) changes nothing. No gap between the halves: they are 71px at 360, and
+	   the widest slot, a POW you would take with its holder's shape, is 65px.
 	   An ordinary slot is under 50px, so the space left in its half is the gap. A
 	   cell never shrinks below its slot, so if a slot ever outgrows its half the
 	   pair wraps instead of overflowing: `wrap` is the safety net, not the plan. */

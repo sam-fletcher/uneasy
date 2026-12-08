@@ -60,8 +60,9 @@ const (
 	// the record rail across 64 realistic combinations with the main-character
 	// name at its cap: at 252px (the 360+ overlay and the docked desktop
 	// panel) 50/50 runs 5 lines, and 40/40 would hold 4 — but at 236px (a
-	// 344px screen, below the 360 band) even 40/40 runs to 5. Since neither cap guarantees four lines, the caps stay
-	// consistent with each other and the rail is left to wrap.
+	// 344px screen, below the 360 band) even 40/40 runs to 5. Since neither
+	// cap guarantees four lines, the caps stay consistent with each other and
+	// the rail is left to wrap.
 	maxSceneTimeNoteLen = 50
 	// maxToneTopicLen bounds a custom tone topic. A topic is allowed to grow
 	// its tile rather than clip, so this is a bound on how tall it may get:

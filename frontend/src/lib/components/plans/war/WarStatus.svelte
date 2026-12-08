@@ -148,7 +148,8 @@
 	}
 
 	/* Two sides abreast, as in the mockup: each column is 150px at the narrowest
-	   (a 344px column less the sheet's padding), enough for a shape and a name,
+	   (the 344px content box of a 360 screen, less the sheet's padding), enough for a
+	   shape and a name,
 	   and a note wraps beneath its name. */
 	.sides-grid {
 		display: grid;
