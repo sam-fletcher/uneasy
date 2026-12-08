@@ -204,6 +204,7 @@ describe("a peer's post says or does", () => {
 	it('a Does can ping too: the mark takes its own line', () => {
 		const html = renderFeed([post({ ...does, mentioned_player_ids: [2] })], 2);
 		expect(html).toContain('mentions you');
+		expect(html).toContain('mention-line');
 	});
 });
 
@@ -241,5 +242,155 @@ describe('the @ list with nobody to name', () => {
 		);
 		expect(html).toContain('Nobody here to name');
 		expect(html).not.toContain('role="option"');
+	});
+});
+
+/*
+ * A run of messages from one speaker (DECISIONS "Chat and the action log",
+ * 2026-12-07): a later message drops its byline, and what the byline carried
+ * moves onto the message itself.
+ */
+describe('a run of messages from one speaker (2026-12-07)', () => {
+	const T = Date.parse('2026-07-01T10:00:00.000Z');
+	const at = (minutes: number) => new Date(T + minutes * 60_000).toISOString();
+	// The one message's own markup: from its element's opening tag (its classes
+	// included) to the next message's.
+	const segment = (html: string, id: number) => {
+		const idAt = html.indexOf(`data-post-id="${id}"`);
+		expect(idAt).toBeGreaterThan(-1);
+		const start = html.lastIndexOf('<div class="message', idAt);
+		const next = html.indexOf('<div class="message', start + 1);
+		return next === -1 ? html.slice(start) : html.slice(start, next);
+	};
+
+	it('a continuing Says has no byline, keeps its name for a screen reader, and keeps its time', () => {
+		const first = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Well met.',
+			scene_id: null,
+			created_at: at(0),
+		});
+		const next = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Second line.',
+			scene_id: null,
+			created_at: at(1),
+		});
+		const html = renderFeed([first, next], 2);
+
+		expect(segment(html, first.id)).toContain('msg-byline');
+		const later = segment(html, next.id);
+		expect(later).not.toContain('msg-byline');
+		expect(later).toContain('continues-speaker');
+		expect(later).toMatch(/class="sr-only[^"]*">Lord Bram:</);
+		expect(later).toContain('“Second line.”');
+		expect(later).toContain('msg-time');
+	});
+
+	it('a continuing message from a borrowed peer keeps the (player) tag in its hidden name', () => {
+		const first = post({
+			author_id: 2,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Hm.',
+			scene_id: null,
+			created_at: at(0),
+		});
+		const next = post({
+			author_id: 2,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Still hm.',
+			scene_id: null,
+			created_at: at(1),
+		});
+		const later = segment(renderFeed([first, next], 1), next.id);
+		expect(later).not.toContain('msg-byline');
+		expect(later).toMatch(/class="sr-only[^"]*">Lord Bram \(Wren\):</);
+	});
+
+	it('"mentions you" takes its own line above the words, not a byline', () => {
+		const first = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Well met.',
+			scene_id: null,
+			created_at: at(0),
+		});
+		const next = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'over to you, <@p:2>',
+			scene_id: null,
+			created_at: at(1),
+			mentioned_player_ids: [2],
+		});
+		const later = segment(renderFeed([first, next], 2), next.id);
+		expect(later).toContain('mentions-me');
+		expect(later).toContain('mentions you');
+		expect(later).not.toContain('msg-author');
+		// The mark is on its own line: it comes before the words, and no name sits beside it.
+		expect(later.indexOf('mentions you')).toBeLessThan(later.indexOf('msg-body'));
+		expect(later.indexOf('mentions you')).toBeLessThan(later.indexOf('over to you'));
+	});
+
+	it('a different speaker, or the same peer after a long pause, keeps its byline', () => {
+		const first = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Well met.',
+			scene_id: null,
+			created_at: at(0),
+		});
+		const otherAuthor = post({
+			author_id: 2,
+			speaking_as_asset_id: null,
+			body: 'Hello.',
+			scene_id: null,
+			created_at: at(1),
+		});
+		const html = renderFeed([first, otherAuthor], 1);
+		expect(segment(html, otherAuthor.id)).toContain('msg-byline');
+
+		const late = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Later.',
+			scene_id: null,
+			created_at: at(16),
+		});
+		expect(segment(renderFeed([first, late], 1), late.id)).toContain('msg-byline');
+	});
+
+	it('a continuing Does keeps its name inline, as the start of its sentence', () => {
+		const first = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'says',
+			body: 'Well met.',
+			scene_id: null,
+			created_at: at(0),
+		});
+		const does = post({
+			author_id: 3,
+			speaking_as_asset_id: 20,
+			voice: 'does',
+			body: 'bows low.',
+			scene_id: null,
+			created_at: at(1),
+		});
+		const later = segment(renderFeed([first, does], 2), does.id);
+		expect(later).toContain('msg-does');
+		expect(later).toContain('continues-speaker');
+		expect(later).toContain('<em class="asset-name">Lord Bram</em>');
+		expect(later).not.toContain('msg-byline');
 	});
 });

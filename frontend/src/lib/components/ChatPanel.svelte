@@ -1315,6 +1315,7 @@
 				{@const frame = saysFrame(post.body)}
 				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
 				{@const editingThis = editing != null && editing.postID === post.id}
+				{@const grouped = item.continuesSpeaker && voice !== 'does' && !editingThis}
 				<!-- The edit field's @ list is the scene the post was written in, if that
 				     scene is the one running; the live scene's peers are not its candidates. -->
 				{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
@@ -1337,6 +1338,7 @@
 					class:in-character={inScene && inCharacter}
 					class:table-talk={inScene && !inCharacter}
 					class:mentions-me={mentionsMe}
+					class:continues-speaker={item.continuesSpeaker && !editingThis}
 					class:show-time={revealedTimeID === post.id}
 					class:editing={editingThis}
 					style:--player-color={color}
@@ -1407,7 +1409,7 @@
 						     one paragraph. The "mentions you" mark has no byline to sit in, so it
 						     takes its own line above. -->
 						{#if mentionsMe}
-							<span class="msg-byline">
+							<span class="msg-byline mention-line">
 								<span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span>
 							</span>
 						{/if}
@@ -1419,6 +1421,26 @@
 								</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} />{#if post.edited_at}{' '}<span
 									class="msg-edited"
 								>
+									(edited)
+								</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span>
+						</span>
+					{:else if grouped}
+						<!-- A later message in a run (DECISIONS, 2026-12-07): no byline. What the byline
+						     carried moves onto the message: the time (tap, or hover), "mentions you" on its
+						     own line above, and the speaker's name, hidden, for a screen reader. -->
+						{#if mentionsMe}
+							<span class="msg-byline mention-line">
+								<span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span>
+							</span>
+						{/if}
+						<span class="msg-body">
+							<span class="sr-only">
+								{personaName}{#if borrowed}{' '}({playerName(post.author_id)}){/if}:
+							</span>{#if voice === 'says'}{frame.open}{/if}<MentionedText
+								body={post.body}
+								{players}
+								{assets}
+							/>{#if voice === 'says'}{frame.close}{/if}{#if post.edited_at}{' '}<span class="msg-edited">
 									(edited)
 								</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span>
 						</span>
@@ -1963,6 +1985,33 @@
 		white-space: nowrap;
 		margin-left: auto;
 		display: none;
+	}
+
+	/* A later message in a run (DECISIONS "Chat and the action log", 2026-12-07): no
+	   byline, so it sits 4px under the message before it, as a log's run does. Its
+	   time is the last thing in its words, and clears the "⋯" on a mouse. */
+	.message.continues-speaker {
+		margin-top: calc(-1 * var(--space-2));
+	}
+	.message.continues-speaker .msg-time {
+		margin-left: var(--space-2);
+	}
+	/* On a mouse the "⋯" sits at the message's top right: keep the mark and the time clear of it. */
+	@media (hover: hover) {
+		.message.continues-speaker:not(.editing) .msg-time,
+		.mention-line .msg-mention {
+			margin-right: calc(var(--size-tap) - var(--space-2));
+		}
+	}
+	/* The speaker's name, for a screen reader alone: the byline that carried it is
+	   gone from a run's later messages. Same as PublicRecord's and FormField's. */
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	/* Inside a scene (Phase 4d) — only meaningful inside a scene container; outside

@@ -314,6 +314,10 @@ export interface PlanGroupItem {
 //     immediately preceding item is also a system post with nothing (day/
 //     unread divider) between them, so the renderer can tighten the gap and
 //     read bookkeeping as a compact ledger vs. player-message prose.
+//   - `continuesSpeaker` on 'post' items: a player message that continues
+//     its speaker's run (same speaker, within SPEAKER_RUN_WINDOW_MS, nothing
+//     between). The renderer drops its byline; the time, "mentions you" and
+//     the speaker's name for screen readers move onto the message itself.
 //   - the 'ranking-group' kind: a maximal run of consecutive `ranking.*`
 //     posts (one EmitRankingUpdated burst) collapses into a single unit so
 //     it renders as one bordered card instead of a centered/left zigzag.
@@ -323,10 +327,32 @@ export interface PlanGroupItem {
 export type FeedItem =
 	| { kind: 'day-divider'; key: string; label: string }
 	| { kind: 'unread-divider'; key: string }
-	| { kind: 'post'; key: string; post: ChatPost; continuesRun: boolean }
+	| { kind: 'post'; key: string; post: ChatPost; continuesRun: boolean; continuesSpeaker: boolean }
 	| { kind: 'ranking-group'; key: string; posts: ChatPost[]; continuesRun: boolean }
 	| SceneGroupItem
 	| PlanGroupItem;
+
+/** A player message continues its speaker's run (and loses its byline) only
+ *  when the previous message from that speaker is within this long. Times are
+ *  hidden until tapped, so without a break two posts hours apart would read as
+ *  one burst. DECISIONS "Chat and the action log", owner ruling 2026-12-07:
+ *  15 minutes was Claude's suggestion, and the owner had no preference. */
+const SPEAKER_RUN_WINDOW_MS = 15 * 60 * 1000;
+
+/** Same speaker: the same account, speaking as the same asset (both null =
+ *  as themselves). The same peer spoken for by two players is two speakers. */
+function sameSpeaker(a: ChatPost, b: ChatPost): boolean {
+	return a.author_id === b.author_id && (a.speaking_as_asset_id ?? null) === (b.speaking_as_asset_id ?? null);
+}
+
+/** Whether `post` continues the run `prev` leads. `prev` must be the previous
+ *  message in the same container, with nothing between them: the caller passes
+ *  null whenever anything else (a log line, a divider, a container boundary)
+ *  came first. Voice plays no part: a Does is a run member like any other. */
+function continuesSpeakerRun(prev: ChatPost | null, post: ChatPost): boolean {
+	if (prev == null || post.author_id == null) return false;
+	return sameSpeaker(prev, post) && Date.parse(post.created_at) - Date.parse(prev.created_at) <= SPEAKER_RUN_WINDOW_MS;
+}
 
 function dayKey(iso: string): string {
 	const d = new Date(iso);
@@ -456,6 +482,9 @@ export function buildFeedItems(
 	let lastDayKey: string | null = null;
 	let placedDivider = false;
 	let prevWasSystemPost = false;
+	// The previous item in the sink, when it is a player message; null after
+	// anything else (every site that resets prevWasSystemPost resets this too).
+	let prevPlayerPost: ChatPost | null = null;
 
 	for (const unit of units) {
 		const first = unit[0];
@@ -464,11 +493,13 @@ export function buildFeedItems(
 			sink.push({ kind: 'day-divider', key: `day-${key}`, label: formatDayLabel(first.created_at, now) });
 			lastDayKey = key;
 			prevWasSystemPost = false;
+			prevPlayerPost = null;
 		}
 		if (hasUnread && !placedDivider && unit.some((p) => isUnreadPost(p, opts.unreadAfterID, opts.currentPlayerID))) {
 			sink.push({ kind: 'unread-divider', key: 'unread-divider' });
 			placedDivider = true;
 			prevWasSystemPost = false;
+			prevPlayerPost = null;
 			if (activeScene) activeScene.unreadDividerInside = true;
 			if (activePlan) activePlan.unreadDividerInside = true;
 		}
@@ -481,6 +512,7 @@ export function buildFeedItems(
 			activePlan = openPlanGroup(sink, first.plan_id, first);
 			sink = activePlan.items;
 			prevWasSystemPost = false;
+			prevPlayerPost = null;
 			continue;
 		}
 
@@ -513,6 +545,7 @@ export function buildFeedItems(
 			}
 			sink = activeScene.items;
 			prevWasSystemPost = false;
+			prevPlayerPost = null;
 			continue;
 		}
 
@@ -526,6 +559,7 @@ export function buildFeedItems(
 				sink = planParent;
 				activePlan = null;
 				prevWasSystemPost = false;
+				prevPlayerPost = null;
 				continue;
 			}
 			if (activeScene != null && activeScene.planID === first.plan_id && activeScene.outcomePost == null) {
@@ -537,6 +571,7 @@ export function buildFeedItems(
 				activeScene.outcomePost = first;
 				activeScene.outcome = planOutcomeOf(first.system_code);
 				prevWasSystemPost = false;
+				prevPlayerPost = null;
 				continue;
 			}
 			// No span open for this plan — a pending plan cancelled without
@@ -546,13 +581,15 @@ export function buildFeedItems(
 
 		const isSystemUnit = first.author_id == null;
 		const continuesRun = isSystemUnit && prevWasSystemPost;
+		const continuesSpeaker = continuesSpeakerRun(prevPlayerPost, first);
 
 		if (unit.length > 1 || systemCodeFamily(first.system_code) === 'ranking') {
 			sink.push({ kind: 'ranking-group', key: `ranking-${first.id}`, posts: unit, continuesRun });
 		} else {
-			sink.push({ kind: 'post', key: `post-${first.id}`, post: first, continuesRun });
+			sink.push({ kind: 'post', key: `post-${first.id}`, post: first, continuesRun, continuesSpeaker });
 		}
 		prevWasSystemPost = isSystemUnit;
+		prevPlayerPost = isSystemUnit ? null : first;
 
 		for (const group of [activeScene, activePlan]) {
 			if (!group) continue;
@@ -572,6 +609,7 @@ export function buildFeedItems(
 			activeScene = null;
 			sink = sceneParent;
 			prevWasSystemPost = false;
+			prevPlayerPost = null;
 		}
 	}
 	return top;

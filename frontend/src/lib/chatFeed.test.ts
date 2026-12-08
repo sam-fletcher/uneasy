@@ -25,6 +25,7 @@ import {
 	replacePost,
 	rewindMarkerTo,
 	type ChatFeedContext,
+	type FeedItem,
 } from './chatFeed';
 
 vi.mock('#lib/api/index.js', () => ({
@@ -263,6 +264,185 @@ describe('buildFeedItems', () => {
 		expect(post1.kind === 'post' && post1.continuesRun).toBe(false);
 		expect(group.kind === 'ranking-group' && group.continuesRun).toBe(true);
 		expect(post4.kind === 'post' && post4.continuesRun).toBe(true);
+	});
+});
+
+describe('buildFeedItems — a speaker\'s run (DECISIONS "Chat and the action log", 2026-12-07)', () => {
+	const opts = { unreadAfterID: 999, currentPlayerID: 1 };
+	const at = (minutes: number) => new Date(Date.UTC(2026, 6, 1, 10, 0) + minutes * 60_000).toISOString();
+	// A player message from bob (player 2), speaking as himself unless told otherwise.
+	const msg = (id: number, minutes: number, over: Partial<ChatPost> = {}) =>
+		makePost({ id, author_id: 2, created_at: at(minutes), body: `m${id}`, ...over });
+	const sysPost = (id: number, minutes: number, over: Partial<ChatPost> = {}) =>
+		makePost({ id, author_id: null, created_at: at(minutes), system_code: 'asset.created', ...over });
+
+	// continuesSpeaker of every player message by id (log lines left out), wherever it sits (inside a scene or plan span too).
+	function speakerFlags(items: FeedItem[]): Record<number, boolean> {
+		const out: Record<number, boolean> = {};
+		const walk = (list: FeedItem[]) => {
+			for (const item of list) {
+				if (item.kind === 'post' && item.post.author_id != null) out[item.post.id] = item.continuesSpeaker;
+				else if (item.kind === 'scene-group' || item.kind === 'plan-group') walk(item.items);
+			}
+		};
+		walk(items);
+		return out;
+	}
+	const flagsOf = (posts: ChatPost[]) => speakerFlags(buildFeedItems(posts, opts));
+
+	it('a second message from the same speaker continues the run; the first does not', () => {
+		expect(flagsOf([msg(1, 0), msg(2, 1)])).toEqual({ 1: false, 2: true });
+	});
+
+	it('a run is as long as the speaker keeps going, each message measured from the one before', () => {
+		// 20 minutes from the first, but 10 from the second: still one run.
+		expect(flagsOf([msg(1, 0), msg(2, 10), msg(3, 20)])).toEqual({ 1: false, 2: true, 3: true });
+	});
+
+	it('a different account starts a new run', () => {
+		expect(flagsOf([msg(1, 0), makePost({ id: 2, author_id: 3, created_at: at(1), body: 'm2' })])).toEqual({
+			1: false,
+			2: false,
+		});
+	});
+
+	it('the same account speaking as a different persona starts a new run, both ways', () => {
+		expect(flagsOf([msg(1, 0), msg(2, 1, { speaking_as_asset_id: 9 })])).toEqual({ 1: false, 2: false });
+		expect(flagsOf([msg(1, 0, { speaking_as_asset_id: 9 }), msg(2, 1)])).toEqual({ 1: false, 2: false });
+	});
+
+	it('the same peer spoken for by two players is two speakers', () => {
+		const borrowed = [msg(1, 0, { speaking_as_asset_id: 9 }), msg(2, 1, { author_id: 3, speaking_as_asset_id: 9 })];
+		expect(flagsOf(borrowed)).toEqual({ 1: false, 2: false });
+	});
+
+	it('a log line between two messages breaks the run', () => {
+		expect(flagsOf([msg(1, 0), sysPost(2, 0.5), msg(3, 1)])).toEqual({ 1: false, 3: false });
+	});
+
+	it('a ranking group between two messages breaks the run', () => {
+		const ranking = sysPost(2, 0.5, { system_code: 'ranking.updated' });
+		expect(flagsOf([msg(1, 0), ranking, msg(3, 1)])).toEqual({ 1: false, 3: false });
+	});
+
+	it('a day divider breaks the run', () => {
+		// Local midnight, so the two posts fall on different days in any timezone.
+		const late = new Date(2026, 6, 1, 23, 55).toISOString();
+		const early = new Date(2026, 6, 2, 0, 5).toISOString();
+		const posts = [msg(1, 0, { created_at: late }), msg(2, 0, { created_at: early })];
+		expect(flagsOf(posts)).toEqual({ 1: false, 2: false });
+	});
+
+	it('the "New messages" divider breaks the run', () => {
+		// Post 1 is read, so the divider falls before post 2, the first unread one.
+		const items = buildFeedItems([msg(1, 0), msg(2, 1)], { unreadAfterID: 1, currentPlayerID: 1 });
+		const idx = items.findIndex((i) => i.kind === 'unread-divider');
+		expect(idx).toBeGreaterThan(-1);
+		expect(speakerFlags(items)).toEqual({ 1: false, 2: false });
+	});
+
+	it('the first message inside a scene does not continue a run from before it', () => {
+		const sceneStarted = makePost({
+			id: 2,
+			author_id: null,
+			system_code: 'scene.started',
+			scene_id: 7,
+			created_at: at(1),
+		});
+		const inside = msg(3, 2, { scene_id: 7 });
+		expect(flagsOf([msg(1, 0), sceneStarted, inside])).toEqual({ 1: false, 3: false });
+	});
+
+	it('a later message inside a scene continues a run from the same speaker', () => {
+		const sceneStarted = makePost({
+			id: 1,
+			author_id: null,
+			system_code: 'scene.started',
+			scene_id: 7,
+			created_at: at(0),
+		});
+		const first = msg(2, 1, { scene_id: 7 });
+		const second = msg(3, 2, { scene_id: 7 });
+		expect(flagsOf([sceneStarted, first, second])).toEqual({ 2: false, 3: true });
+	});
+
+	it('the first message inside a plan span does not continue a run from before it', () => {
+		const resolving = makePost({
+			id: 2,
+			author_id: null,
+			system_code: 'plan.resolving',
+			plan_id: 4,
+			created_at: at(1),
+		});
+		const inside = msg(3, 2, { plan_id: 4 });
+		expect(flagsOf([msg(1, 0), resolving, inside])).toEqual({ 1: false, 3: false });
+	});
+
+	it('a later message inside a plan span continues a run from the same speaker', () => {
+		const resolving = makePost({
+			id: 1,
+			author_id: null,
+			system_code: 'plan.resolving',
+			plan_id: 4,
+			created_at: at(0),
+		});
+		const first = msg(2, 1, { plan_id: 4 });
+		const second = msg(3, 2, { plan_id: 4 });
+		expect(flagsOf([resolving, first, second])).toEqual({ 2: false, 3: true });
+	});
+
+	it('exactly 15 minutes after the previous message continues the run; 15 minutes and a second does not', () => {
+		expect(flagsOf([msg(1, 0), msg(2, 15)])).toEqual({ 1: false, 2: true });
+		const oneSecondLater = new Date(Date.parse(at(15)) + 1000).toISOString();
+		expect(flagsOf([msg(1, 0), msg(2, 0, { created_at: oneSecondLater })])).toEqual({ 1: false, 2: false });
+	});
+
+	it('a Does continues the run, and a Says after a Does from the same peer continues it too', () => {
+		const does = msg(1, 0, { speaking_as_asset_id: 9, voice: 'does' });
+		const says = msg(2, 1, { speaking_as_asset_id: 9, voice: 'says' });
+		expect(flagsOf([does, says])).toEqual({ 1: false, 2: true });
+	});
+
+	it('a Says followed by a Does from the same peer continues the run as well', () => {
+		const says = msg(1, 0, { speaking_as_asset_id: 9, voice: 'says' });
+		const does = msg(2, 1, { speaking_as_asset_id: 9, voice: 'does' });
+		expect(flagsOf([says, does])).toEqual({ 1: false, 2: true });
+	});
+
+	it('the first message after a plan span closes does not continue a run from inside it', () => {
+		const resolving = makePost({
+			id: 1,
+			author_id: null,
+			system_code: 'plan.resolving',
+			plan_id: 4,
+			created_at: at(0),
+		});
+		const inside = msg(2, 1, { plan_id: 4 });
+		const outcome = makePost({
+			id: 3,
+			author_id: null,
+			system_code: 'plan.resolved.make',
+			plan_id: 4,
+			created_at: at(2),
+		});
+		const after = msg(4, 3);
+		expect(flagsOf([resolving, inside, outcome, after])).toEqual({ 2: false, 4: false });
+	});
+
+	it('a message that arrives after the rest changes nothing already in the feed', () => {
+		const before = flagsOf([msg(1, 0), msg(2, 1)]);
+		const after = flagsOf([msg(1, 0), msg(2, 1), makePost({ id: 3, author_id: 3, created_at: at(2) })]);
+		expect(after[1]).toBe(before[1]);
+		expect(after[2]).toBe(before[2]);
+	});
+
+	it('an edit never changes the grouping: the persona is fixed and the voice is not part of the rule', () => {
+		const posts = [
+			msg(1, 0, { speaking_as_asset_id: 9, voice: 'says' }),
+			msg(2, 1, { speaking_as_asset_id: 9, voice: 'says' }),
+		];
+		const edited = [posts[0], { ...posts[1], body: 'reworded', voice: 'does' as const, edited_at: at(3) }];
+		expect(flagsOf(edited)).toEqual(flagsOf(posts));
 	});
 });
 
