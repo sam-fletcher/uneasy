@@ -685,9 +685,9 @@ Rules:
   `layoutTokens.test.ts` fails anything else.
 - Components adapt with `@container` against their column, or with fluid
   CSS — never against the viewport. The play column is the named container
-  (`column`). Container-width allowlist: 300 (a squeezed column), 400 (the asset
-  card's compact meta line) and 420 (the prologue tile grid's 2→3 column flip,
-  i.e. "the column is at its cap").
+  (`column`). Container-width allowlist: 300 (a squeezed column) and 400 (the
+  asset card's compact meta line). The prologue tile grid needs none: it is
+  two columns at every width.
 - Design and verify at 360 first; 344 (foldable covers) must not break
   (fluid layout + `min-width: 0`, no dedicated styles).
 - Cap-and-center: above its cap a column stops growing and margins take
@@ -1417,6 +1417,12 @@ Round 8 boards. What they decide:
   one" takes another shape.
 - **A code is plain text.** On a tile, a slot you would take is the take blue with
   the holder's shape after it; the category rows read "POW · KNO".
+- **Every tile is one height.** The grid is two columns at every width, so each
+  name and both slots fit on one line from 344 to 440. The two slots sit in equal
+  halves, so the codes line up in columns down the grid. A claimed tile says
+  "Claimed by" in the slots' place rather than under them, on one line: a long
+  claimer's name ends in "…". The one exception is "Both already yours", which
+  keeps its own line under the slots, so that tile may stand taller than its row.
 - **The board** draws a player as a shape and a name in a piece, "none" as small
   capitals, and the unranked players being ordered as a dashed outline at the rank
   the list would give them (so the list carries names and arrows only).
