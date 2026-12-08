@@ -546,6 +546,12 @@ type SimultaneousRevealEntry struct {
 	RevealedAt pgtype.Timestamptz `db:"revealed_at" json:"revealed_at"`
 }
 
+type ToneSetting struct {
+	TopicID  int64  `db:"topic_id" json:"topic_id"`
+	PlayerID int64  `db:"player_id" json:"player_id"`
+	Status   string `db:"status" json:"status"`
+}
+
 type ToneTopic struct {
 	ID     int64                 `db:"id" json:"id"`
 	GameID int64                 `db:"game_id" json:"game_id"`

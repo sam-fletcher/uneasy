@@ -254,7 +254,7 @@ type gameStateReads struct {
 
 	activity   []dbgen.ListPlayerActivityByGameRow
 	activityOK bool
-	topics     []dbgen.ToneTopic
+	topics     []dbgen.ListToneTopicViewsRow
 	topicsOK   bool
 	laws       []dbgen.Law
 	lawsOK     bool
@@ -314,10 +314,12 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 		})
 		out.activityOK = e == nil
 	})
-	// Tone topics are always available (read-only after main_event begins).
+	// Tone topics are always available (read-only after main_event begins). Each
+	// is the viewer's own view: the tile, their own setting and their floor, never
+	// another player's setting (migration 072).
 	run(func() {
 		var e error
-		out.topics, e = q.ListToneTopics(ctx, gameID)
+		out.topics, e = q.ListToneTopicViews(ctx, dbgen.ListToneTopicViewsParams{GameID: gameID, PlayerID: viewerID})
 		out.topicsOK = e == nil
 	})
 	// Laws & rumors are visible in every phase — their header buttons sit
