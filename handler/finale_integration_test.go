@@ -353,7 +353,7 @@ func TestFinale_DiceOverflowFallsThroughWhenSlotSpent(t *testing.T) {
 	require.True(t, anyContains(bodies, "plan.cancelled"), "%v", bodies)
 	require.True(t, anyContains(bodies, "fell through"), "%v", bodies)
 	require.True(t, anyContains(bodies, "past row 13"), "the cause: %v", bodies)
-	require.True(t, anyContains(bodies, "token comes off the shield"), "the token: %v", bodies)
+	require.True(t, anyContains(bodies, "blocks no other player"), "the block: %v", bodies)
 	require.True(t, anyContains(bodies, "may still prepare a different plan or refresh assets"),
 		"the turn is not spent: %v", bodies)
 	require.True(t, anyContains(bodies, "this row"), "the re-pick block: %v", bodies)

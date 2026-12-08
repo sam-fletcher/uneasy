@@ -120,7 +120,7 @@ func ListPlanTokens(s *db.Store) http.HandlerFunc {
 		}
 		tokens, err := s.Q.ListPlanTokensByGame(r.Context(), gameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not load plan tokens", err)
+			respondInternalErr(w, r, "could not load who has prepared which plan", err)
 			return
 		}
 		type tokenEntry struct {
@@ -737,7 +737,7 @@ func createPlanInTx(
 		PlayerID: player.ID,
 		PlanID:   plan.ID,
 	}); err != nil {
-		return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not place plan token")
+		return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not prepare the plan")
 	}
 	return plan, stashed, nil
 }

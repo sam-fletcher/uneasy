@@ -183,7 +183,7 @@ func PlaceSetAsides(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		cat := modelCategoryForTrack(track)
 		topPlayer := gamepkg.TopOfTrackPlayer(rankingRows(rankings), string(cat))
 		if topPlayer == nil || *topPlayer != player.ID {
-			respondErr(w, http.StatusForbidden, "only the track's top-ranked player can place set-asides")
+			respondErr(w, http.StatusForbidden, "only the top-ranked player in this ranking can place set-asides")
 			return
 		}
 
@@ -288,7 +288,7 @@ func PlaceSetAsides(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// resolveTrack's own advance: it too can land on a track nobody can act
 		// on, and would then wait forever for a Done that never comes.
 		if err = autoResolveIfNobodyCanDeclare(ctx, s.Q, manager, gameID); err != nil {
-			respondInternalErr(w, r, "could not resolve an unplayable track", err)
+			respondInternalErr(w, r, "could not settle a ranking no one can play", err)
 			return
 		}
 		// Re-read rather than report `nextStep`: the check above may have run

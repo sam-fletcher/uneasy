@@ -235,8 +235,8 @@ func planFellThroughPost(ctx context.Context, q *dbgen.Queries, plan dbgen.Plan)
 	}
 
 	return fmt.Sprintf(
-		"%s fell through: %s. Nothing was prepared, so nothing is spent — the plan token comes off "+
-			"the shield, and %s may still prepare a different plan or refresh assets this turn, "+
+		"%s fell through: %s. Nothing was prepared, so nothing is spent and the plan blocks no other player; "+
+			"%s may still prepare a different plan or refresh assets this turn, "+
 			"though not another %s this row.",
 		label, cause, preparer, label), rowAnchor
 }

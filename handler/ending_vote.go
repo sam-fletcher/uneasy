@@ -176,7 +176,7 @@ func endingModeConsequence(mode string) string {
 		return "each player may prepare one plan that lands on row 13 instead of its own row, " +
 			"and row 13 resolves plan after plan with no scenes between."
 	case EndingModeLongCampaign:
-		return "play continues onto a second public-record sheet."
+		return "play continues past row 13 on a second public record."
 	}
 	return "the game will end under this mode."
 }
