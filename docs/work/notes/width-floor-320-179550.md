@@ -37,6 +37,18 @@ This PR is docs and tests only; no product behaviour changes.
   line". It is the same layout promise as the style guide line, so it now says
   360. Not in the brief; see below.
 
+## Comment fixes after review (comments only, no code or assertions)
+
+The peer review asked for these; each one restates a 344 measurement against a 360 screen:
+
+- `shared/pieces.test.ts` and `plans/war/WarStatus.svelte`: "344px" is now "the 344px content box of a 360 screen". The numbers are unchanged.
+- `phases/PrologueView.svelte`, tile padding: at 360 a tile is 160px, so 142px is left inside at 8px (134 at 12px). Two POW take slots (65px each) need 131px, so 8px leaves 11px to spare where 12px would leave 3. The 344 measurement of 134px is gone.
+- `phases/PrologueView.svelte`, slot halves: measured at 360 they are 71px each (was 67px at 344). The widest slot, a POW with its holder's shape, is 65px.
+- `game/examples_length_test.go` and `SuggestionPicker.svelte`: the old "300px content box, ~206px" and the 11px floor are replaced. At 360 the asset step's example box is 258px, inside the 344px play content box. The two widest pool entries (34 and 33 characters) measure 219px and 223px at the full 14px. The floor is 12px (`MIN_PX`). `maxExampleLen = 34` is unchanged and now has room to spare.
+- `handler/helpers.go`: the paragraph is rewrapped to about 80 columns.
+
+The peer's suggested reason for the 8px padding ("The Favored Heir" fits with about 0.4px to spare) does not match the measurement. On main the tile reads "Favored Heir" and its line is 110px in a 142px box (32px spare at 8px). The longest name at 360 is "A Place Far Away" at 125px (17px spare). The comment gives the two-slots reason instead.
+
 ## How it was verified
 
 Against this worktree's own code, not the containers:
@@ -78,12 +90,7 @@ the profile page's no-sideways-scroll check runs at 320.
 
 ## Noticed, not fixed
 
-- `git grep -w 344` still shows four 344 measurements that describe a 344-wide
-  column rather than a promise, left as they are: `PrologueView.svelte` lines
-  1532 and 1573 (layout measurements), and `shared/pieces.test.ts` lines 263 and
-  265 (numeric assertions). The style guide's content-box row (line 657) and the
-  new clarifying sentence also still say 344, which is correct. `AssetTypeIcon`
-  and `share-image.png` are SVG path data and binary, not widths.
+- `git grep -w 344` now shows only the content-box row and its clarifying sentence in the style guide, the 344px measurements in the `textLimits.ts` and `helpers.go` comments, and two numeric assertions in `shared/pieces.test.ts`. The `AssetTypeIcon` path and the binary `share-image.png` match by accident.
 - `make check-fast` prints `handler/push_notifications.go:311:6: unreachable
   func: reminderBodyFor` from deadcode. It is on `main` too and does not fail
   the target, so I did not touch it.
