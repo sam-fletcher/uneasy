@@ -14,7 +14,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +39,11 @@ type feedbackHarness struct {
 	tg     testGame
 	router http.Handler
 	token  string
+
+	// posts holds the done channel of every notification the handlers started
+	// (see waitForNotifications).
+	postsMu sync.Mutex
+	posts   []<-chan struct{}
 }
 
 func newFeedbackHarness(t *testing.T) *feedbackHarness {
@@ -52,12 +60,40 @@ func newFeedbackHarness(t *testing.T) *feedbackHarness {
 	})
 	require.NoError(t, err)
 
+	h := &feedbackHarness{t: t, pool: pool, q: q, tg: tg, token: tok}
+
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/feedback", CreateFeedback(store))
-	r.Post("/api/reset-requests", CreateResetRequest(store))
+	r.Post("/api/feedback", CreateFeedback(store, h.notify))
+	r.Post("/api/reset-requests", CreateResetRequest(store, h.notify))
+	h.router = r
 
-	return &feedbackHarness{t: t, pool: pool, q: q, tg: tg, router: r, token: tok}
+	// Whatever a test starts, it ends before the test does: a post left running
+	// dials a server the test has closed and can land on the next test's server.
+	t.Cleanup(h.waitForNotifications)
+	return h
+}
+
+// notify is the FeedbackNotifier the harness hands the handlers. It starts the
+// real post, exactly as production does, and remembers its done channel.
+func (h *feedbackHarness) notify(kind model.FeedbackKind, username, gameLabel, route, body, contact string) {
+	done := notifyDiscord(kind, username, gameLabel, route, body, contact)
+	h.postsMu.Lock()
+	h.posts = append(h.posts, done)
+	h.postsMu.Unlock()
+}
+
+// waitForNotifications blocks until every post the handlers started has
+// finished. Call it before closing a server a post may be aimed at.
+func (h *feedbackHarness) waitForNotifications() {
+	h.t.Helper()
+	h.postsMu.Lock()
+	posts := h.posts
+	h.posts = nil
+	h.postsMu.Unlock()
+	for _, done := range posts {
+		<-done
+	}
 }
 
 func (h *feedbackHarness) do(method, path string, body any, withAuth bool) (int, map[string]any) {
@@ -237,19 +273,40 @@ func TestFeedbackGameID_SurvivesDeleteGame(t *testing.T) {
 
 // TestCreateFeedback_CommitsRowEvenWhenWebhookFails proves the DB commit
 // (the durable record) doesn't depend on the Discord webhook succeeding —
-// NotifyDiscord runs in a goroutine strictly after the row is already
+// the notification runs in a goroutine strictly after the row is already
 // committed and the response already prepared.
+//
+// The webhook is a live server that holds the post until the test releases it,
+// then answers 500. That shows two things: the response comes back while the
+// post is still in flight (the request never waits on Discord), and the test
+// can then wait for the post to end. A closed listener would also fail the
+// post, but then the goroutine dials a dead port that the next test's server
+// may be handed. The server is created before the harness so its Close runs
+// after the harness's wait (cleanups run last-in, first-out).
 func TestCreateFeedback_CommitsRowEvenWhenWebhookFails(t *testing.T) {
+	var hits atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		select {
+		case <-release:
+		case <-time.After(discordPostTimeout):
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
 	h := newFeedbackHarness(t)
+	SetDiscordWebhookURL(srv.URL)
 	t.Cleanup(func() { SetDiscordWebhookURL("") })
 
-	// A closed listener: any POST to this URL fails outright.
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	badURL := srv.URL
-	srv.Close()
-	SetDiscordWebhookURL(badURL)
-
+	start := time.Now()
 	code, out := h.do(http.MethodPost, "/api/feedback", map[string]any{"body": "webhook is down"}, true)
 	require.Equalf(t, http.StatusCreated, code, "row commits regardless of webhook outcome: %v", out)
+	assert.Less(t, time.Since(start), discordPostTimeout/2, "the response must not wait for the webhook")
 	assert.Equal(t, 1, h.countSubmissions(model.FeedbackKindFeedback))
+
+	close(release)
+	h.waitForNotifications()
+	assert.Equal(t, int32(1), hits.Load(), "the failing webhook was called exactly once, and has finished")
 }

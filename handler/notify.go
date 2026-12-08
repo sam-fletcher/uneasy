@@ -1,10 +1,11 @@
 package handler
 
 // notify.go — Discord webhook notifier for feedback_submissions rows
-// (adr/FEEDBACK_AND_RESET_PLAN.md, decision 3). Callers fire this in a
-// goroutine after their DB commit: a failed or slow webhook must never add
-// latency to the caller's response or affect the row already committed —
-// the DB row is the durable record, this is best-effort notification only.
+// (adr/FEEDBACK_AND_RESET_PLAN.md, decision 3). Callers fire this after their
+// DB commit and it returns at once, the post running in its own goroutine: a
+// failed or slow webhook must never add latency to the caller's response or
+// affect the row already committed — the DB row is the durable record, this is
+// best-effort notification only.
 
 import (
 	"bytes"
@@ -57,32 +58,68 @@ const discordMessageCap = 2000
 // runs the row is already committed, so a failed ping loses nothing.
 const discordPostTimeout = 5 * time.Second
 
-// NotifyDiscord posts a best-effort notification for a just-committed
-// feedback_submissions row. Call it in a goroutine, never inline on the
-// request path.
+// FeedbackNotifier is how the feedback handlers announce a just-committed
+// feedback_submissions row. An implementation returns at once, never after the
+// post: a slow or failing webhook must not add latency to the response. The
+// handlers take it as an argument so a test can hand them one that remembers
+// each post's done channel and wait for it before the test's server closes.
+// main passes NotifyDiscord.
+type FeedbackNotifier func(kind model.FeedbackKind, username, gameLabel, route, body, contact string)
+
+// NotifyDiscord is the production FeedbackNotifier: it starts a best-effort
+// post for a just-committed feedback_submissions row and returns at once.
+// Nothing waits for the post, so it never delays the caller.
 //
 // username is the account's username for kind=feedback, or the as-typed
 // username for kind=reset_request. gameLabel, route, and contact may be
 // empty (no game context / no route / no reply channel given).
 func NotifyDiscord(kind model.FeedbackKind, username, gameLabel, route, body, contact string) {
-	ctx, cancel := context.WithTimeout(context.Background(), discordPostTimeout)
-	defer cancel()
-	logger := slog.Default()
+	notifyDiscord(kind, username, gameLabel, route, body, contact)
+}
 
+// notifyDiscord is NotifyDiscord's body. It reads discordWebhookURL here, on
+// the caller's goroutine, and hands the copy to the goroutine it starts:
+// reading the package variable inside the goroutine raced with a test that
+// resets it (and could make a post that was meant for a webhook log instead).
+// The returned channel closes when the post has finished, so a test can wait
+// for the goroutine to end: one left running past its test dials a server the
+// test has already closed, and can land on the next test's server if the
+// system hands that the same port. Production callers never read it.
+func notifyDiscord(kind model.FeedbackKind, username, gameLabel, route, body, contact string) <-chan struct{} {
+	url := discordWebhookURL
+	logBodies := feedbackLogBodies
 	msg := formatDiscordMessage(kind, username, gameLabel, route, body, contact)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ctx, cancel := context.WithTimeout(context.Background(), discordPostTimeout)
+		defer cancel()
+		logger := slog.Default()
 
-	if discordWebhookURL == "" {
-		if feedbackLogBodies {
-			logger.InfoContext(ctx, "feedback submission (DISCORD_WEBHOOK_URL unset)", "kind", kind, "message", msg)
-		} else {
-			logger.InfoContext(ctx, "feedback submission (DISCORD_WEBHOOK_URL unset; body and contact not logged — "+
-				"read the feedback_submissions row)",
-				"kind", kind, "username", username, "game", gameLabel, "route", route)
+		if url == "" {
+			if logBodies {
+				logger.InfoContext(ctx, "feedback submission (DISCORD_WEBHOOK_URL unset)", "kind", kind, "message", msg)
+			} else {
+				logger.InfoContext(
+					ctx,
+					"feedback submission (DISCORD_WEBHOOK_URL unset; body and contact not logged — "+
+						"read the feedback_submissions row)",
+					"kind",
+					kind,
+					"username",
+					username,
+					"game",
+					gameLabel,
+					"route",
+					route,
+				)
+			}
+			return
 		}
-		return
-	}
 
-	sendDiscordContent(ctx, discordWebhookURL, msg)
+		sendDiscordContent(ctx, url, msg)
+	}()
+	return done
 }
 
 // PostOpsAlert sends a server-health message (the database-failing and
