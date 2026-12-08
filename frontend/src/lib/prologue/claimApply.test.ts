@@ -9,9 +9,9 @@ const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], v
 	card_suit: suit,
 	card_value: value,
 });
-const claim = (choice_name: string, player_id = 1, turn_number = 1): PrologueClaim => ({
+const claim = (tile_id: string, player_id = 1, turn_number = 1): PrologueClaim => ({
 	sheet_type: 'titles',
-	choice_name,
+	tile_id: tile_id.toLowerCase(),
 	player_id,
 	turn_number,
 });
@@ -51,11 +51,17 @@ describe('applyCards', () => {
 describe('isApplicableClaim', () => {
 	it('accepts the new payload shape', () => {
 		expect(
-			isApplicableClaim({ player_id: 1, sheet_type: 'titles', choice_name: 'Lady', turn_number: 1, cards: [] }),
+			isApplicableClaim({
+				player_id: 1,
+				sheet_type: 'titles',
+				tile_id: 'lady',
+				turn_number: 1,
+				cards: [],
+			}),
 		).toBe(true);
 	});
 	it('rejects a payload from a server that predates cards, so the caller reloads', () => {
-		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', choice_name: 'Lady', turn_number: 1 })).toBe(false);
+		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1 })).toBe(false);
 		expect(isApplicableClaim(undefined)).toBe(false);
 		expect(isApplicableClaim(null)).toBe(false);
 	});

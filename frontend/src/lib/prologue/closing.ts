@@ -44,9 +44,9 @@ export function unclaimedTitles(
 	extraPeers: ExtraPeer[],
 ): PrologueChoice[] {
 	if (!titlesSheet) return [];
-	const claimedNames = new Set(claims.filter((c) => c.sheet_type === 'titles').map((c) => c.choice_name));
-	const extraClaimedNames = new Set(extraPeers.map((p) => p.title_name));
-	return titlesSheet.choices.filter((c) => !claimedNames.has(c.name) && !extraClaimedNames.has(c.name));
+	const claimedIDs = new Set(claims.filter((c) => c.sheet_type === 'titles').map((c) => c.tile_id));
+	const extraClaimedIDs = new Set(extraPeers.map((p) => p.tile_id));
+	return titlesSheet.choices.filter((c) => !claimedIDs.has(c.id) && !extraClaimedIDs.has(c.id));
 }
 
 /** The viewer's live assets carrying no marginalia at all. A blank asset is

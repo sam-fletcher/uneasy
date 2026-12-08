@@ -129,8 +129,14 @@ export interface PrologueCard {
 
 export interface PrologueChoice {
 	name: string;
-	/** Stable title id (ADR-007); present only on titles-sheet choices. */
-	id?: string;
+	/**
+	 * The tile's fixed id: never shown, never renamed, unique within its sheet.
+	 * Claims are matched on it, so a tile's name and cards may change freely. On
+	 * the titles sheet it is also the stable title id (ADR-007).
+	 */
+	id: string;
+	/** On the Laws & Rumors sheet: what the tile writes into the public record. Absent elsewhere. */
+	kind?: 'law' | 'rumor';
 	description: string;
 	cards: [PrologueCard, PrologueCard];
 }
@@ -144,7 +150,8 @@ export interface PrologueSheet {
 
 export interface PrologueClaim {
 	sheet_type: PrologueSheetType;
-	choice_name: string;
+	/** The claimed tile's fixed id (PrologueChoice.id): what a claim is matched to its tile on. */
+	tile_id: string;
 	player_id: number;
 	turn_number: number;
 }

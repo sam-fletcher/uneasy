@@ -41,7 +41,7 @@
 	import AssetCreationForm from '../AssetCreationForm.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import { assetTypeFor, assetTypeLabel, isLawTile, stealPreview, trackCode } from '#lib/prologue/choosing.js';
 	import { deriveClaimSteps, toggleStep } from '#lib/prologue/claimSteps.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
@@ -73,7 +73,7 @@
 
 	const isTitles = $derived(sheet.type === 'titles');
 	const isLawsRumors = $derived(sheet.type === 'laws_rumors');
-	const isLaw = $derived(choice.name.toLowerCase().includes('law'));
+	const isLaw = $derived(isLawTile(choice));
 
 	type CardSlot = {
 		suit: string;
@@ -129,11 +129,11 @@
 	const choiceAssetType = $derived(sheet.choice_asset_type.toLowerCase() as AssetType);
 
 	// Reset the form whenever the choice changes (including on first mount).
-	// Tracking the choice name lets us avoid clobbering user edits on
+	// Tracking the choice id lets us avoid clobbering user edits on
 	// unrelated re-renders that pass the same choice through.
 	let seededFor = '';
 	$effect(() => {
-		if (seededFor === choice.name) return;
+		if (seededFor === choice.id) return;
 		// Start blank so the player must author a real name — the old
 		// `[choice.name]` defaults persisted literal "[The Monarch]" when left
 		// unedited (ADR-007 §7). Placeholders below hint without submitting.
@@ -150,7 +150,7 @@
 		}));
 		// The asset step is always first and always starts incomplete.
 		openStepKey = 'asset';
-		seededFor = choice.name;
+		seededFor = choice.id;
 	});
 
 	let loadingSuggestions = $state(true);
@@ -283,7 +283,7 @@
 				}));
 			const outcome = await choosePrologue(gameID, {
 				sheet_type: sheet.type as PrologueSheetType,
-				choice_name: choice.name,
+				tile_id: choice.id,
 				asset_text: assetText.trim(),
 				asset_marginalia: [assetMarginalia.trim()],
 				marginalia_text: isTitles ? marginaliaText.trim() : undefined,

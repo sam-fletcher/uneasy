@@ -51,7 +51,7 @@ test('the Prologue: a claim step, a category row and the standing card open and 
 
 	// A claim's steps: pressing the open step shuts it, pressing it again opens it.
 	const choice = sheet.choices[0];
-	await page.locator(`[data-tile-key="${sheet.type}::${choice.name}"]`).click();
+	await page.locator(`[data-tile-key="${sheet.type}::${choice.id}"]`).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 	const step = page.locator('.step-header').first();
 	await expect(step).toHaveAttribute('aria-expanded', 'true');
@@ -95,7 +95,7 @@ test('a claim step keeps its reroll position and what was typed when another ste
 	const header = page.getByRole('button', { name: new RegExp(`^${sheet.display_name}`) });
 	await header.click();
 	const choice = sheet.choices[0];
-	await page.locator(`[data-tile-key="${sheet.type}::${choice.name}"]`).click();
+	await page.locator(`[data-tile-key="${sheet.type}::${choice.id}"]`).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 
 	// The asset step is first and starts open. Its body is the open step's body.

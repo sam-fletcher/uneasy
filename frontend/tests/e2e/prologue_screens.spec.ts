@@ -41,7 +41,7 @@ async function claim(req: APIRequestContext, gameID: number, sheetType: string, 
 	const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
 		data: {
 			sheet_type: sheetType,
-			choice_name: name,
+			tile_id: choice.id,
 			asset_text: `${name} Holdfast ${n}`,
 			asset_marginalia: [`a note about ${name}`],
 			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
@@ -205,10 +205,10 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 		}
 
 		// A claimed tile says who in the slots' place; an open one shows its two slots.
-		const claimed = page.locator('[data-tile-key="titles::The Monarch"]');
+		const claimed = page.locator('[data-tile-key="titles::monarch"]');
 		await expect(claimed).toContainText('Claimed by');
 		await expect(claimed.locator('.tile-slot')).toHaveCount(0);
-		await expect(page.locator('[data-tile-key="titles::The Consort"] .tile-slot')).toHaveCount(2);
+		await expect(page.locator('[data-tile-key="titles::consort"] .tile-slot')).toHaveCount(2);
 
 		// A claimer with a 20-character name (the username cap) still fits on one line: the
 		// name ends in "…" rather than wrapping the tile taller.

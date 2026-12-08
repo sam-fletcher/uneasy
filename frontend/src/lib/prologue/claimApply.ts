@@ -16,7 +16,7 @@ import type { PlayerCardRow, PrologueClaim, PrologueSheetType } from '#lib/api/i
 export interface PrologueClaimOutcome {
 	player_id: number;
 	sheet_type: PrologueSheetType;
-	choice_name: string;
+	tile_id: string;
 	turn_number: number;
 	cards?: PlayerCardRow[] | null;
 	/** Present on the POST reply only (the WS turn marker is its own event). */
@@ -30,15 +30,15 @@ export function isApplicableClaim(d: unknown): d is PrologueClaimOutcome & { car
 	return (
 		typeof o.player_id === 'number' &&
 		typeof o.sheet_type === 'string' &&
-		typeof o.choice_name === 'string' &&
+		typeof o.tile_id === 'string' &&
 		Array.isArray(o.cards)
 	);
 }
 
-/** Upsert one claim, keyed by sheet+choice. Re-seeing a claim (the WS echo
+/** Upsert one claim, keyed by sheet+tile id. Re-seeing a claim (the WS echo
  *  and the HTTP reply both carry it) is a no-op rather than a duplicate. */
 export function applyClaim(claims: PrologueClaim[], claim: PrologueClaim): PrologueClaim[] {
-	const same = (c: PrologueClaim) => c.sheet_type === claim.sheet_type && c.choice_name === claim.choice_name;
+	const same = (c: PrologueClaim) => c.sheet_type === claim.sheet_type && c.tile_id === claim.tile_id;
 	const idx = claims.findIndex(same);
 	if (idx === -1) return [...claims, claim];
 	const next = claims.slice();

@@ -57,7 +57,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	const sheets = await (await aliceCtx.request.get(`/api/tables/${game.id}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type !== 'titles');
 	const choice = sheet.choices[0];
-	const tileKey = `${sheet.type}::${choice.name}`;
+	const tileKey = `${sheet.type}::${choice.id}`;
 
 	// Sheets are collapsed accordions; open the one we'll claim from on both
 	// screens so the tile is rendered, and let the initial loads settle.
@@ -75,7 +75,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	const res = await aliceCtx.request.post(`/api/tables/${game.id}/prologue/choose`, {
 		data: {
 			sheet_type: sheet.type,
-			choice_name: choice.name,
+			tile_id: choice.id,
 			asset_text: 'The Long Road',
 			asset_marginalia: ['Dust on every boot'],
 			card_assets: choice.cards.map((c: { suit: string; value: string }, i: number) => ({
