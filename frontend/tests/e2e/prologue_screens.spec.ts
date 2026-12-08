@@ -172,10 +172,27 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 
 		const grids = await page.locator('.tile-grid').evaluateAll((gs) =>
 			gs.map((g) => {
-				const tiles = [...g.querySelectorAll('.choice-btn')].map((t) => t.getBoundingClientRect());
+				const tiles = [...g.querySelectorAll<HTMLElement>('.choice-btn')];
+				const rect = (t: HTMLElement) => t.getBoundingClientRect();
+				// "Both already yours" keeps its own line under the slots (owner, 2026-12-07),
+				// so a row holding one may stand taller: leave such rows out.
+				const tallRows = new Set(
+					tiles.filter((t) => t.textContent!.includes('Both already yours')).map((t) => Math.round(rect(t).top)),
+				);
+				const even = tiles.filter((t) => !tallRows.has(Math.round(rect(t).top)));
+				// The second slot starts at the middle of the slot line, so codes line up down the grid.
+				const offMiddle = tiles.flatMap((t) => {
+					const cards = t.querySelector('.choice-cards');
+					const cells = t.querySelectorAll('.slot-cell');
+					if (!cards || cells.length !== 2) return [];
+					const c = cards.getBoundingClientRect();
+					const miss = Math.abs(cells[1].getBoundingClientRect().left - (c.left + c.width / 2));
+					return miss > 1 ? [`${t.textContent!.trim()}: ${miss.toFixed(1)}px`] : [];
+				});
 				return {
-					columns: new Set(tiles.map((r) => Math.round(r.left))).size,
-					heights: [...new Set(tiles.map((r) => Math.round(r.height)))],
+					columns: new Set(tiles.map((t) => Math.round(rect(t).left))).size,
+					heights: [...new Set(even.map((t) => Math.round(rect(t).height)))],
+					offMiddle,
 				};
 			}),
 		);
@@ -183,6 +200,7 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 			expect(g.columns, `columns at ${width}`).toBe(2);
 			// A long name, an EST slot or a claim used to make a tile taller than its neighbours.
 			expect(g.heights, `tile heights at ${width}`).toHaveLength(1);
+			expect(g.offMiddle, `second slots off the middle at ${width}`).toEqual([]);
 		}
 
 		// A claimed tile says who in the slots' place; an open one shows its two slots.
@@ -190,6 +208,12 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 		await expect(claimed).toContainText('Claimed by');
 		await expect(claimed.locator('.tile-slot')).toHaveCount(0);
 		await expect(page.locator('[data-tile-key="titles::The Consort"] .tile-slot')).toHaveCount(2);
+
+		// A claimer with a 20-character name (the username cap) still fits on one line: the
+		// name ends in "…" rather than wrapping the tile taller.
+		const before = (await claimed.boundingBox())!.height;
+		await claimed.locator('.player-name-text').evaluate((el) => (el.textContent = 'maximiliandelacroixw'));
+		expect((await claimed.boundingBox())!.height, `a long claimer at ${width}`).toBe(before);
 	}
 
 	for (const s of Object.values(seats)) await s.ctx.close();

@@ -449,7 +449,7 @@
 	// TrackBoard draws the identical object for every card on a track now that
 	// suits have left the ranking too.)
 
-	// The tile grid's column count, mirroring .tile-grid's CSS. Needed in
+	// The tile grid's column count: .tile-grid reads it as --tile-cols. Needed in
 	// script so the contiguous expansion (Round 2) can work out which tile ends
 	// a visual row. Two at every width (owner, 2026-12-07): the 3-up grid at the
 	// 440 cap wrapped half the names and stacked the slots, so its tiles ran
@@ -1102,7 +1102,7 @@
 								role="region"
 								aria-label={sheet.display_name}
 							>
-								<div class="tile-grid">
+								<div class="tile-grid" style:--tile-cols={TILE_COLS}>
 									{#each sheet.choices as choice, i (choice.name)}
 										{@const existingClaim = claimMap.get(`${sheet.type}::${choice.name}`)}
 										{@const boxKey = `${sheet.type}::${choice.name}`}
@@ -1514,13 +1514,13 @@
 
 	/* The tiles are game pieces and keep their boxes; the panel around them is
 	   not one (tapRow.css .disclosure-body: a line under it, nothing else).
-	   Two columns at every width, mirrored by TILE_COLS in the script (owner,
+	   Two columns at every width, set from TILE_COLS in the script (owner,
 	   2026-12-07). From 344 to 440 every name and both slots fit on one line,
 	   so every tile is one height; a third column left a tile 105px inside,
 	   which wrapped half the names and stacked the slots. */
 	.tile-grid {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr));
 		gap: var(--space-2);
 	}
 	.choice-btn {
@@ -1530,7 +1530,7 @@
 		border: 1px solid var(--color-border-piece);
 		border-radius: var(--radius-piece);
 		/* 8px all round, not 12 at the sides: at 344 that leaves 134px inside, so
-		   two take slots (each about 64px with the holder's shape) still share a
+		   two take slots (each up to about 65px with the holder's shape) still share a
 		   line. */
 		padding: var(--space-2);
 		font-size: var(--text-body);
@@ -1585,14 +1585,25 @@
 		flex: 0 0 50%;
 		min-width: max-content;
 	}
+	/* One line, always: "Claimed by" with a long claimer (a username can run to
+	   20 characters, about 120px) would otherwise wrap and make the tile taller
+	   than its row. The name ends in "…" instead; the tile's accessible name and
+	   its expansion still say it in full. */
 	.choice-note {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
 		gap: var(--space-1);
+		min-width: 0;
+		white-space: nowrap;
 		color: var(--color-text-faint);
 		font-size: var(--text-label);
 		line-height: 1.2;
+	}
+	/* Only the name's text is cut, as the table roster does; the name keeps its
+	   look from inlineText.css. */
+	.choice-note :global(.player-name-text) {
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	/* Tap-to-explore expansion. Spans the full row width and holds what claiming

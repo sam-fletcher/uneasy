@@ -1420,7 +1420,9 @@ Round 8 boards. What they decide:
 - **Every tile is one height.** The grid is two columns at every width, so each
   name and both slots fit on one line from 344 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
-  "Claimed by" in the slots' place rather than under them.
+  "Claimed by" in the slots' place rather than under them, on one line: a long
+  claimer's name ends in "…". The one exception is "Both already yours", which
+  keeps its own line under the slots, so that tile may stand taller than its row.
 - **The board** draws a player as a shape and a name in a piece, "none" as small
   capitals, and the unranked players being ordered as a dashed outline at the rank
   the list would give them (so the list carries names and arrows only).
