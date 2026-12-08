@@ -27,7 +27,19 @@ Prologue's tile grids", 2026-12-07).
 - **Tile padding is 8px all round** (it was 8 by 12). Measured at 344 as bob: a POW
   slot you would take, with its holder's shape, is 65.4px; with 12px padding and an
   8px gap a half was 59px, and 14 of 36 tiles wrapped. With 8px padding and no gap a
-  half is 67px. Nothing else in the tile moved.
+  half is 67px. Nothing else in the tile moved. This was the session's call, made
+  to deliver the one-line tile the owner chose; it's listed for the owner in the PR.
+- **"Claimed by" stays on one line; a long claimer's name ends in "…"** (after the
+  review). A username can be 20 characters; at 344 that wrapped the note and made the
+  tile 92px. Not ruled by the owner: see the open question below.
+- **The column count has one source:** `TILE_COLS` sets `--tile-cols`, which the
+  grid's CSS reads, so the script and the CSS can't drift.
+
+The coordinator-style review ran as an independent subagent (Opus, all four axes).
+Its must-fixes were the long-name wrap, no test pinning the equal halves, and the
+style guide missing the "Both already yours" exception; all three are fixed. Its
+judgement calls taken: the single column-count source, the 64/65px comment
+mismatch, and the test skipping rows that hold "Both already yours".
 
 ## How it was verified
 
@@ -35,12 +47,16 @@ Against this branch's own build (`make build`, served on :8163, private database
 `uneasy_claude_prologue_tile_grid_2col`):
 
 - `make check-fast` passed.
-- e2e: `prologue_screens`, `prologue_claim`, `disclosure_rows`, all 7 passed. The new
-  test ("the tile grids: two columns and one tile height…") opens all three
-  categories at 344 and 456 (the column at its 440 cap) and checks two columns, one
-  tile height per grid, and that a claimed tile has no slots. It **fails on `main`**
-  (run against :8090: heights `[87, 64]` at 344), and it also caught the take-slot
-  wrap described above on this branch's first version.
+- e2e: `prologue_screens`, `prologue_claim`, `start_prologue`, `disclosure_rows`,
+  all 8 passed. The new test ("the tile grids: two columns and one tile height…")
+  opens all three categories at 344 and 456 (the column at its 440 cap) and checks
+  two columns, one tile height per grid (rows holding "Both already yours" left
+  out), the second slot starting at the middle of the slot line, that a claimed tile
+  has no slots, and that a 20-character claimer name leaves the tile's height
+  unchanged. Each part was seen to fail without its fix: on `main` (heights
+  `[87, 64]` at 344); without the 50% halves (second slots 19px off the middle);
+  without the one-line note (a long claimer: 92px against 64). It also caught the
+  take-slot wrap on this branch's first version.
 - By hand, a 3-player game with The Monarch and In the Capital claimed: every tile
   is 64px at 344, 360 and 440, as alice, bob and carol (bob's view has several take
   slots, including a POW take). Opening a right-column tile and a claimed tile puts
@@ -57,7 +73,11 @@ Against this branch's own build (`make build`, served on :8163, private database
 
 ## Open questions for the owner
 
-None. "Both already yours" still adds a line under the slots, so a tile whose two
+- Should a long claimer's name end in "…" on a claimed tile (as built; about 6
+  letters of a 20-character name show at 344), or wrap and let that tile stand
+  taller? (`docs/work/questions/prologue-claimed-by-long-name.md`)
+
+Answered: "Both already yours" still adds a line under the slots, so a tile whose two
 cards you already hold is taller than the rest. Asked on seeing the build, the owner
 ruled to leave it (2026-12-07): the tile is still claimable, its struck slots say
 which tracks it would feed, and the words are why the note exists.
