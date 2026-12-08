@@ -8,7 +8,10 @@ outside the Shake-Up, so a player never reads "shield", and reads "token" only f
 Shake-Up's tokens. "Track" and "sheet" were already ruled out of the app (2026-12-01:
 the plan page's help). A few server strings still say them. Each is below with its
 new wording. The help's word for what a held plan does is "blocks", and the app's
-word for a track is "ranking" ("the initial rankings in Power, Knowledge, and Esteem").
+word for a track is "ranking": the screens say "Rankings", "Knowledge rank" and "the initial
+rankings in Power, Knowledge, and Esteem", and never "track". The Prologue refusals use "track" as
+the name of the thing, not as plain description (which the owner thought might be acceptable),
+so they change too.
 
 | Where | Who reads it | Now | New |
 |---|---|---|---|
