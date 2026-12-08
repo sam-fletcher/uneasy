@@ -25,6 +25,12 @@ describe('MarginaliaRow · the off-turn suggestion', () => {
 		expect(body).not.toContain(TEAR);
 	});
 
+	it('has a title only: the step heading above it says what the row is for', () => {
+		const { body } = render(MarginaliaRow, { props: { count: 2 } });
+		expect(body).not.toContain('row-subtitle');
+		expect(body).not.toContain('while you wait');
+	});
+
 	it('keeps its wording for one asset and for several', () => {
 		expect(render(MarginaliaRow, { props: { count: 1 } }).body).toContain('1 of your assets needs marginalia');
 		expect(render(MarginaliaRow, { props: { count: 3 } }).body).toContain('3 of your assets need marginalia');

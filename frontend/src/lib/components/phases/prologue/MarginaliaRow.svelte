@@ -1,7 +1,8 @@
 <!-- MarginaliaRow.svelte
-  The Prologue's off-turn suggestion: "N of your assets need marginalia /
-  Fill them in while you wait." Shown to a player who is not up, so it is an
-  invitation, not a warning. It wears the note sheet (LogMark's marginalia), not
+  The Prologue's off-turn suggestion: "N of your assets need marginalia".
+  Title only, no subtitle: it sits under the "While you wait" step heading
+  (PrologueView), which already says what the row is for. Shown to a player who
+  is not up, so it is an invitation, not a warning. It wears the note sheet (LogMark's marginalia), not
   the tear the Closing stage's at-risk row wears (ClosingStage's tearGlyph): the
   owner's ruling of 2026-12-08. Its own component so the render test can reach
   it: PrologueView only draws this row after its onMount fetch, which a server
@@ -29,7 +30,6 @@
 
 <ChecklistRow
 	title={count === 1 ? '1 of your assets needs marginalia' : `${count} of your assets need marginalia`}
-	subtitle="Fill them in while you wait."
 	action="navigate"
 	onSelect={() => onOpen?.()}
 	glyph={noteGlyph}
