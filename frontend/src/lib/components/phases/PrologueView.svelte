@@ -1156,7 +1156,10 @@
 												     them the sheet asset and nothing else. Worth saying in
 												     words: two struck slots are easy to miss while scanning 36
 												     boxes, and the tile is still perfectly claimable, so it
-												     can't be dimmed the way a claimed tile is. -->
+												     can't be dimmed the way a claimed tile is. It keeps its own
+												     line under the slots, the one tile allowed to stand taller
+												     than its row (owner, 2026-12-07): unlike "Claimed by", it
+												     can't take the slots' place, which say what claiming does. -->
 												<span class="choice-note">Both already yours</span>
 											{/if}
 										</button>
