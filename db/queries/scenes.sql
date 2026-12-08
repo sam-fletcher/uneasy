@@ -91,7 +91,8 @@ SELECT sqlc.arg(scene_id)::BIGINT,
 FROM generate_subscripts(sqlc.arg(peer_asset_ids)::BIGINT[], 1) AS i;
 
 -- name: ListScenePeers :many
-SELECT * FROM scene_peers WHERE scene_id = $1;
+-- Ordered by asset id so a push that names peers names them in the same order every time.
+SELECT * FROM scene_peers WHERE scene_id = $1 ORDER BY peer_asset_id;
 
 -- name: GetScenePeer :one
 SELECT * FROM scene_peers

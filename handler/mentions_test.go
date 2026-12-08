@@ -58,3 +58,33 @@ func TestJoinNamesAndMentionCopy(t *testing.T) {
 	assert.Equal(t, "The game is waiting on you at the table with otto and wren", reminderBody(1, table))
 	assert.Equal(t, "The game is waiting on you!", reminderBody(1, []reminderSeat{{1, "me"}}))
 }
+
+// A scene's start has its own words (owner, 2026-12-07, DECISIONS "Setting a
+// scene"): the focus player, then the recipient's own peers, else the free ones,
+// else nothing, then the same tablemate tail. It never quotes the situation (it
+// isn't an input), and a long list is counted by joinNames.
+func TestSceneBody(t *testing.T) {
+	table := []reminderSeat{{1, "alice"}, {2, "otto"}, {3, "wren"}}
+	assert.Equal(t, "alice began a scene with Ser Ott at the table with alice and wren",
+		sceneBody(2, table, "alice", []string{"Ser Ott"}, nil))
+	assert.Equal(t, "alice began a scene with Ser Ott and Dame Orr at the table with alice and wren",
+		sceneBody(2, table, "alice", []string{"Ser Ott", "Dame Orr"}, nil))
+	assert.Equal(t, "alice began a scene with A, B and 1 other at the table with alice and wren",
+		sceneBody(2, table, "alice", []string{"A", "B", "C"}, nil))
+	assert.Equal(t, "alice began a scene, with Brother Aldric free to play at the table with alice and wren",
+		sceneBody(2, table, "alice", nil, []string{"Brother Aldric"}))
+	assert.Equal(t, "alice began a scene, with A and B free to play",
+		sceneBody(2, nil, "alice", nil, []string{"A", "B"}))
+	assert.Equal(
+		t,
+		"alice began a scene with Ser Ott",
+		sceneBody(2, nil, "alice", []string{"Ser Ott"}, []string{"Free"}),
+		"their own peers win over a free one",
+	)
+	assert.Equal(t, "alice began a scene at the table with alice and wren", sceneBody(2, table, "alice", nil, nil))
+	assert.Equal(t, " · alice began a scene", sceneSuffix("alice"))
+
+	// No readable name: plain words, never an empty name.
+	assert.Equal(t, "A scene began at the table with alice and wren", sceneBody(2, table, "", []string{"Ser Ott"}, nil))
+	assert.Equal(t, " · a scene began", sceneSuffix(""))
+}
