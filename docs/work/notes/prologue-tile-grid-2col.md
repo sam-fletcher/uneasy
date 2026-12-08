@@ -31,7 +31,7 @@ Prologue's tile grids", 2026-12-07).
   to deliver the one-line tile the owner chose; it's listed for the owner in the PR.
 - **"Claimed by" stays on one line; a long claimer's name ends in "…"** (after the
   review). A username can be 20 characters; at 344 that wrapped the note and made the
-  tile 92px. Not ruled by the owner: see the open question below.
+  tile 92px. The owner kept the "…" on seeing it (2026-12-07).
 - **The column count has one source:** `TILE_COLS` sets `--tile-cols`, which the
   grid's CSS reads, so the script and the CSS can't drift.
 
@@ -53,7 +53,7 @@ Against this branch's own build (`make build`, served on :8163, private database
   two columns, one tile height per grid (rows holding "Both already yours" left
   out), the second slot starting at the middle of the slot line, that a claimed tile
   has no slots, and that a 20-character claimer name leaves the tile's height
-  unchanged. Each part was seen to fail without its fix: on `main` (heights
+  unchanged and is cut with "…" rather than spilled. Each part was seen to fail without its fix: on `main` (heights
   `[87, 64]` at 344); without the 50% halves (second slots 19px off the middle);
   without the one-line note (a long claimer: 92px against 64). It also caught the
   take-slot wrap on this branch's first version.
@@ -73,14 +73,14 @@ Against this branch's own build (`make build`, served on :8163, private database
 
 ## Open questions for the owner
 
-- Should a long claimer's name end in "…" on a claimed tile (as built; about 6
-  letters of a 20-character name show at 344), or wrap and let that tile stand
-  taller? (`docs/work/questions/prologue-claimed-by-long-name.md`)
+None. Both questions raised by the build were answered on 2026-12-07:
 
-Answered: "Both already yours" still adds a line under the slots, so a tile whose two
-cards you already hold is taller than the rest. Asked on seeing the build, the owner
-ruled to leave it (2026-12-07): the tile is still claimable, its struck slots say
-which tracks it would feed, and the words are why the note exists.
+- "Both already yours" still adds a line under the slots, so a tile whose two cards
+  you already hold is taller than the rest. The owner ruled to leave it: the tile is
+  still claimable, its struck slots say which tracks it would feed, and the words are
+  why the note exists.
+- A long claimer's name ends in "…" (about 6 letters of a 20-character name show at
+  344). The owner kept it, over letting the tile grow or dropping "Claimed by".
 
 ## Noticed, not fixed
 
