@@ -26,7 +26,7 @@ const PICKS: Record<string, Pick[]> = {
 		['hailing_from', 'Near the Enemy'],
 	],
 	carol: [
-		['hailing_from', 'Somewhere Lush'],
+		['hailing_from', 'In the Woods'],
 		['hailing_from', 'In the Mountains'],
 		['hailing_from', 'A Place Far Away'],
 	],
@@ -158,7 +158,7 @@ test('choosing: one heading, the status line, the rules above the categories', a
 
 test('the tile grids: two columns and one tile height, at the narrowest and the widest column', async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser);
-	// alice's Monarch, bob's In the Capital, carol's Somewhere Lush, alice's Paramour.
+	// alice's Monarch, bob's In the Capital, carol's In the Woods, alice's Paramour.
 	await claimTurns(gameID, seats, 4);
 	const page = seats.bob.page;
 	// 360 is the narrowest phone in the 360–440 band (STYLE_GUIDE: every layout promise holds
@@ -236,7 +236,7 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 	browser,
 }) => {
 	const { gameID, seats } = await openPrologue(browser);
-	// alice's Monarch, bob's In the Capital, carol's Somewhere Lush, alice's Paramour.
+	// alice's Monarch, bob's In the Capital, carol's In the Woods, alice's Paramour.
 	await claimTurns(gameID, seats, 4);
 	const page = seats.bob.page;
 	// 320 is WCAG 1.4.10's reflow width. Below 360 a tile may wrap or stand taller (STYLE_GUIDE,
