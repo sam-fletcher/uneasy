@@ -794,7 +794,7 @@ Reuse before writing new CSS — these live in
 | `ToneMark.svelte` | the four marks a notice wears (a warning triangle, a danger octagon, a success tick, an info "i"), drawn once. `Notice` takes its default mark from it; so does anything else that needs a tone's mark, including the tick in a selected card's checkbox |
 | `FloorMark.svelte` | the floor arrow: an up arrow standing on a line, "from here up". It marks a Tones tile someone else holds (you can raise it further and come back down to it, never below), and the key's line that explains it. Colour is inherited (white on the tone fills) |
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
-| `DieMark.svelte` | the die, in place of the 🎲 emoji |
+| `DieMark.svelte` | the die, in place of the 🎲 emoji; the Refresh heading's mark on the plan page, and the mark of a refresh line in the log (`LogMark` `roll`) |
 | `NewDot.svelte` | the blue "new since you looked" dot: inline beside words, or `corner` on a door's label |
 | `CornerMark.svelte` | the notification mark on a label's top-right corner: the red badge (`act`, needs you) or the blue dot (`new`). The one placement the chip, the tabs and the sub-tabs share |
 | `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's |
@@ -818,7 +818,7 @@ Reuse before writing new CSS — these live in
 | `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down; drawn at the very top of the screen by `+layout.svelte`, not inside the page), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
-| `LogMark.svelte`† | the house SVG marks (14 chat-log families + `chat`, `clock`, `war`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
+| `LogMark.svelte`† | the house SVG marks (13 chat-log families + `chat`, `clock`, `war`, `written`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
 
 † `LogMark.svelte` lives in `components/`, not `shared/` — the name
 undersells it, since it is reused outside the chat feed.
@@ -1562,7 +1562,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   centred on the row. Important lines are deep gold, with no rule beside them (a
   rule would collide with a span's own); minor ones are faint. **War's lines wear
   the barbute in war red** in place of the flag (`markForCode` sends `plan.make_war`
-  to the `war` family), and a Make War plan's header does too.
+  to the `war` family), and a Make War plan's header does too. **An asset line
+  wears its asset's type icon** (see Log marks).
 - **A plan's resolution, and a scene, fold** (`chat/SpanHeader.svelte`): one header
   row, the only part drawn as a control (a `tapRow.css` disclosure row with a caret), and its
   lines indented behind a thin `--color-border` rule, never a card. Open, the
@@ -1645,9 +1646,10 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 ### Log marks
 
 `LogMark.svelte` (`frontend/src/lib/components/`) holds 17 house SVG marks —
-14 for the chat log, one per system-post family, plus three requested by name
+13 for the chat log, one per system-post family, plus four requested by name
 and never reached through `markForCode`: `chat` (rule 5), `clock` (the waiting
-glyph) and `war` (the barbute) — retiring the old Unicode
+glyph), `war` (the barbute) and `written` (the pencil for words a player wrote) —
+retiring the old Unicode
 `FAMILY_GLYPHS`, of which only `§` actually existed in Spectral (the rest each
 resolved to a different fallback font per platform, the real cause of the
 metric fudges the old CSS fought). House icon idiom, same as
@@ -1675,7 +1677,9 @@ wrap to two lines).
 
 **The rules the set follows** — owner-approved 2026-07-22, don't re-litigate:
 
-1. One mark per family, every family. No bullet fallback.
+1. One mark per family, every family. No bullet fallback. (The `asset` family
+   draws no `LogMark`: its routine lines wear the asset's own type icon, rule 5's
+   one exception.)
 2. The mark never encodes outcome, severity or magnitude. Severity is the
    gold rule, identity is the player's colour, objects are italic; the mark is
    only the *noun* — which part of the game the line belongs to.
@@ -1689,9 +1693,12 @@ wrap to two lines).
    profile card's unread chip) has no `system_code`, is never reached via
    `markForCode`, and is requested by name — it lives here so "where do the
    marks live" has one answer. A new mark still needs owner sign-off; this
-   one got it 2026-07-25. Check the set before drawing: `scene` is a pair of
-   quotation marks and `rumor` is two offset bubbles, so the speech-shaped
-   corner of the set is crowded.
+   one got it 2026-07-25. **The one borrowed mark that is not drawn here** is
+   the asset line's: it wears `AssetTypeIcon`, the app's own mark for an asset
+   wherever one is drawn (owner ruling 2026-12-08, which retired the crest that
+   nothing else drew). The set keeps no `asset` drawing. Check the set before
+   drawing: `scene` is a pair of quotation marks and `rumor` is two offset
+   bubbles, so the speech-shaped corner of the set is crowded.
 6. **Detail goes where there's room for it.** `chat` and `rumor` swapped
    shapes on 2026-07-25 for this reason. `rumor` renders in one place, the
    log slot, always at 16px, so it can afford the two-bubble shape — which
@@ -1701,11 +1708,25 @@ wrap to two lines).
    so it holds the simplest shape in the set. Before assigning a shape, check
    the smallest size its slot will ever render at.
 
+**Asset lines.** An asset line's noun is the asset itself, so its mark is the
+asset's type icon, the one the asset pickers and the help already draw:
+`created` and `renamed` wear the asset's type (looked up from the asset the line
+names; a line whose asset the client does not hold keeps an empty slot, never a
+crest); `main_character` wears the peer icon, since a main character is always a
+peer; `refreshed` wears the die (`roll`), faint like every log mark, never orange.
+The icon inherits the slot's ink, not its own `--color-text`, so on an important
+line it takes the accent gold, like every mark in the slot.
+Propose Duel's finished "Stakes set" line wears the peer icon in the same slot,
+since both duellers are peers. The plan page's Refresh heading takes the die
+before its word, in the heading's own gold, so the action, the leveraged card's
+die and the log's line share one mark.
+
 **Hostile-verb amendment.** Verb class has no channel of its own, and tearing
 isn't a *severity* of writing — it's a different act on the same noun. So a
 family carries a *second* mark when it contains a categorically hostile verb.
 Exactly two qualify: `marginalia` (`torn` → torn sheet) and `asset`
-(`taken`/`destroyed`/`leveraged` → crossed swords). The hostile mark is a
+(`taken`/`destroyed`/`leveraged` → crossed swords; a forced leverage is
+`leveraged` too, so it never takes the die). The hostile mark is a
 different object, not a damaged one — at 16px a crack or a nick is invisible.
 
 **Borrowing a mark outside the log** is rule 5 working as intended, not an
