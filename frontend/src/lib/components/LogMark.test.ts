@@ -45,6 +45,15 @@ describe('LogMark · tear', () => {
 	});
 });
 
+describe('LogMark · the retired asset crest', () => {
+	// An asset line wears its asset's type icon now (AssetTypeIcon), so the set no longer
+	// draws the `asset` family. An unknown family draws nothing, so this one is blank too.
+	it('draws nothing for the asset family, and not the shield it used to draw', () => {
+		expect(html('asset')).not.toContain('<path');
+		expect(html('asset')).not.toContain('M12 3l8 3v6.5');
+	});
+});
+
 describe('LogMark · no family', () => {
 	it('draws no mark for a missing family', () => {
 		expect(html(null)).not.toContain('<svg');

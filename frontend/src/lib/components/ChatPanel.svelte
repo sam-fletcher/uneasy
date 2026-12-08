@@ -56,6 +56,7 @@
 		isNearBottom,
 		fetchOlderPage,
 		markForCode,
+		assetTypeForLogPost,
 		reportReadMarker,
 		replacePost,
 		returnToNow,
@@ -82,6 +83,7 @@
 		type Voice,
 	} from '#lib/chatMentions.js';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import MentionedText from '#lib/components/chat/MentionedText.svelte';
@@ -1072,12 +1074,17 @@
 	<!--
 		One log line: a family mark, then the words. War's lines wear the barbute in
 		war red in the mark's place (a war posts a line for every player on every row,
-		so they are worth picking out); every other family is one of LogMark's.
+		so they are worth picking out). An asset line wears its asset's type icon, the
+		mark the app shows for that asset everywhere (assetTypeForLogPost says which
+		type; a line whose asset is not in the list gets an empty slot, never a crest).
+		Every other family is one of LogMark's.
 	-->
-	{#snippet logMark(family: string | null)}
+	{#snippet logMark(family: string | null, assetType: Asset['asset_type'] | null = null)}
 		<span class="log-mark" aria-hidden="true">
 			{#if family === 'war'}
 				<BarbuteMark />
+			{:else if family === 'asset'}
+				{#if assetType}<AssetTypeIcon type={assetType} size={16} />{/if}
 			{:else}
 				<LogMark {family} />
 			{/if}
@@ -1292,7 +1299,7 @@
 					title={fmtFullTime(post.created_at)}
 					onclick={() => toggleTimeReveal(post.id)}
 				>
-					{@render logMark(markForCode(post.system_code))}
+					{@render logMark(markForCode(post.system_code), assetTypeForLogPost(post, assets))}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					<span class="log-body">{@html renderBody(post.body)}</span>
 					<span class="log-time">{fmtTime(post.created_at)}</span>
@@ -2083,6 +2090,11 @@
 	}
 	.log.important .log-mark {
 		color: var(--color-accent);
+	}
+	/* An asset line's type icon paints itself --color-text (AssetTypeIcon's own rule);
+	   in the log slot it takes the slot's faint ink, like every other log mark. */
+	.log-mark :global(.type-icon) {
+		color: inherit;
 	}
 
 	/* Player-name and asset-name marks (hierarchy-plan S4). A log body that

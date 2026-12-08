@@ -11,7 +11,7 @@
 // still driving real component reactivity in the app.
 
 import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
-import type { ChatPost, AnchorRequest } from '#lib/api/index.js';
+import type { Asset, ChatPost, AnchorRequest } from '#lib/api/index.js';
 import { SEVERITY } from '#lib/severity.js';
 
 export type FeedMode = 'live' | 'history';
@@ -102,8 +102,8 @@ export function systemCodeFamily(code: string | null): string | null {
 // marginalia's `torn`, and asset's `taken`/`destroyed`/`leveraged`.
 //
 // The hostile mark is a different object, not a damaged one — at 16px a crack
-// or a nick is invisible (this was tested; it's why "crest + broken crest" is
-// not the pairing that shipped).
+// or a nick is invisible (this was tested on a crest and its cracked twin; the
+// crack vanished, which is why the hostile mark is a different shape).
 
 const HOSTILE_MARKS: Record<string, string> = {
 	'marginalia.torn': 'tear',
@@ -123,14 +123,38 @@ const HOSTILE_MARKS: Record<string, string> = {
 // the feed can pick its lines out. (`plan.prepared` and `plan.resolving` are
 // shared by every plan, so a war's own header takes the barbute from its plan
 // type instead: see `planMarkFamily` in chatView.ts.)
+// `asset.refreshed` takes the die: a refresh is the leveraged die coming back
+// (the same die the card and the Refresh heading wear). Only the refresh does:
+// a forced leverage is `asset.leveraged`, which stays on the crossed swords.
 const CODE_MARK_OVERRIDES: Record<string, string> = {
 	'prologue.track_ranked': 'ranking',
 	'plan.make_war': 'war',
+	'asset.refreshed': 'roll',
 };
 
 export function markForCode(code: string | null): string | null {
 	if (!code) return null;
 	return HOSTILE_MARKS[code] ?? CODE_MARK_OVERRIDES[code] ?? systemCodeFamily(code);
+}
+
+// ── Pure: which type an asset log line wears (the `asset` family's mark) ──────
+// An asset line's mark is the asset's own type icon, the mark the app shows for
+// that asset everywhere else (owner ruling 2026-12-08, which retired the crest
+// that nothing else drew). `markForCode` says only that a line is about an asset;
+// this says which type. A main character is always a peer, so no lookup. A
+// created or renamed line names its asset in `system_data.asset_id`, found in the
+// client's asset list (which keeps destroyed assets). Any other line, or an asset
+// the list does not hold, gets null: the slot stays empty, never a crest.
+export function assetTypeForLogPost(
+	post: { system_code: string | null; system_data: unknown },
+	assets: readonly Pick<Asset, 'id' | 'asset_type'>[],
+): Asset['asset_type'] | null {
+	if (post.system_code === 'asset.main_character') return 'peer';
+	if (post.system_code !== 'asset.created' && post.system_code !== 'asset.renamed') return null;
+	const data = post.system_data;
+	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).asset_id : undefined;
+	if (typeof id !== 'number') return null;
+	return assets.find((a) => a.id === id)?.asset_type ?? null;
 }
 
 // ── Pure: scene.started system_data (Phase 4a) ────────────────────────────
