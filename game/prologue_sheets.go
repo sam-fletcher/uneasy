@@ -223,6 +223,8 @@ var hailingFromSheet = []PrologueChoice{
 // lawsRumorsSheet — 12 boxes (6 laws + 6 rumors), each creates a resource
 // representing the benefit your character gains from the law/rumor. Card
 // pairs transcribed from PROLOGUE_CARDS.md. No rulebook descriptions.
+// True Rumor, Old Rumor and Fresh Rumor depart from the printed sheet on
+// purpose, so no two tiles share both cards; see the private rulings, "Prologue".
 //
 //nolint:dupl // 12-row card-pair literal; same shape as hailingFromSheet by design
 var lawsRumorsSheet = []PrologueChoice{
@@ -232,12 +234,12 @@ var lawsRumorsSheet = []PrologueChoice{
 	{Name: "Religious Law", Cards: [2]Card{{SuitClubs, "K"}, {SuitHearts, "A"}}},
 	{Name: "Useless Law", Cards: [2]Card{{SuitHearts, "K"}, {SuitHearts, "J"}}},
 	{Name: "Ancient Law", Cards: [2]Card{{SuitHearts, "J"}, {SuitClubs, "A"}}},
-	{Name: "True Rumor", Cards: [2]Card{{SuitClubs, "J"}, {SuitClubs, "Q"}}},
+	{Name: "True Rumor", Cards: [2]Card{{SuitClubs, "A"}, {SuitClubs, "Q"}}},
 	{Name: "Flattering Rumor", Cards: [2]Card{{SuitHearts, "Q"}, {SuitSpades, "J"}}},
 	{Name: "Insulting Rumor", Cards: [2]Card{{SuitHearts, "A"}, {SuitHearts, "K"}}},
 	{Name: "False Rumor", Cards: [2]Card{{SuitSpades, "K"}, {SuitClubs, "K"}}},
-	{Name: "Old Rumor", Cards: [2]Card{{SuitClubs, "A"}, {SuitSpades, "Q"}}},
-	{Name: "Fresh Rumor", Cards: [2]Card{{SuitSpades, "A"}, {SuitHearts, "J"}}},
+	{Name: "Old Rumor", Cards: [2]Card{{SuitClubs, "J"}, {SuitSpades, "Q"}}},
+	{Name: "Fresh Rumor", Cards: [2]Card{{SuitSpades, "A"}, {SuitClubs, "J"}}},
 }
 
 // PrologueSheets is the canonical ordered list of all three sheets.
