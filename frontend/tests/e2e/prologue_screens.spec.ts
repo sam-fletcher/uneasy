@@ -119,9 +119,10 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	const statusHeight = async (p: Page) => (await p.locator('.choice-status').boundingBox())!.height;
 	expect(await statusHeight(bob.page)).toBe(await statusHeight(alice.page));
 
-	// The status line: the count, and on your move the one instruction.
+	// The status line: the count and the one instruction, as the mover's own screen says it. A
+	// watcher's is a grey copy of it (round 16), so it reads the same.
 	await expect(bob.page.getByText('4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
-	await expect(alice.page.getByText('4 of 9 tiles chosen.', { exact: true })).toBeVisible();
+	await expect(alice.page.getByText('4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
 
 	// Order: the explainer and your standing come before the three categories.
 	const top = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!.y;
@@ -146,9 +147,12 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	await expect(bob.page.locator('#standing-board')).toBeVisible();
 
 	// A watcher with assets that need marginalia is pointed at them, and that row opens elsewhere (›).
-	await expect(
-		alice.page.locator('.prologue-view').getByRole('button', { name: /of your assets need marginalia/ }),
-	).toBeVisible();
+	// It is the watcher's own move, so it sits below the copy under "While you wait", live.
+	const nudge = alice.page.locator('.prologue-view').getByRole('button', { name: /of your assets need marginalia/ });
+	await expect(nudge).toBeVisible();
+	await expect(alice.page.locator('.prologue-view').getByText('While you wait', { exact: true })).toBeVisible();
+	await expect(nudge.locator('xpath=ancestor::*[@data-watching][1]')).toHaveAttribute('data-watching', 'off');
+	await expect(nudge).not.toHaveAttribute('aria-disabled', 'true');
 	await expect(
 		bob.page.locator('.prologue-view').getByRole('button', { name: /assets? needs? marginalia/ }),
 	).toHaveCount(0);
@@ -303,9 +307,15 @@ test('ranking and ordering: the board above, the unranked players in dashed outl
 	await expect(list.locator('li')).toHaveText([/bob/, /carol/]);
 	await expect(alice.page.locator('.placer')).not.toContainText(/Rank \d|set-aside|placement/i);
 	await expect(alice.page.getByRole('button', { name: 'Confirm order' })).toBeVisible();
-	// A watcher sees the order and no controls.
-	await expect(bob.page.getByRole('button', { name: /^Move .* up$/ })).toHaveCount(0);
-	await expect(bob.page.getByRole('button', { name: 'Confirm order' })).toHaveCount(0);
+	// A watcher sees a grey copy of the top player's screen: the same arrows and button, drawn
+	// greyed out and doing nothing (round 16).
+	for (const name of [/^Move .* up$/, 'Confirm order']) {
+		for (const button of await bob.page.getByRole('button', { name }).all()) {
+			await expect(button).toHaveAttribute('aria-disabled', 'true');
+		}
+	}
+	await expect(bob.page.getByRole('button', { name: 'Confirm order' })).toHaveCount(1);
+	await expect(bob.page.locator('.placer')).toContainText('You top the track, so you choose their order.');
 
 	// The board shows each of them at a tentative rank, in a dashed outline.
 	const powerColumn = alice.page.locator('.column.active');
