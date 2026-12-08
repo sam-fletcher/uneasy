@@ -7,11 +7,13 @@
 -->
 <script lang="ts">
 	import { createArtifact, type Plan } from '#lib/api/index.js';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { planActors } from '../shared';
 
 	let {
 		ctx,
@@ -28,6 +30,10 @@
 
 	const gameID = $derived(ctx.gameID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
+	const players = $derived(ctx.players);
+	// The artifact goes to whoever receives the plan's assets: the keep-assets winner when a
+	// Make Demands has one, else the preparer (the server's AssetRecipientForPlan).
+	const recipientID = $derived(planActors(plan, ctx.plans).recipientID);
 
 	let changesText = $state('');
 	let artifactName = $state('');
@@ -52,9 +58,13 @@
 </script>
 
 <div class="plan-form">
-	<p class="choices-header">Your message sets society ablaze</p>
+	<!-- The message is the preparer's; the stand-in who writes this form for them is not its author. -->
+	<p class="choices-header">
+		{#if scene.isPreparer}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} message sets society ablaze
+	</p>
 	<p class="choices-note">
-		Describe the changes that come from this, and create an artifact that embodies the shift in society.
+		Describe the changes that come from this, and create an artifact that embodies the shift in society. The artifact
+		goes to {#if recipientID === ctx.currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}.
 	</p>
 	<label class="form-label">
 		<span class="form-label-text">The changes society undergoes</span>
