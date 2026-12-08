@@ -85,7 +85,10 @@ function feedOf(posts: ChatPost[], over: Partial<ChatFeedContext> = {}): ChatFee
 	};
 }
 
-function renderChat(posts: ChatPost[], over: { feed?: Partial<ChatFeedContext>; plans?: Plan[] } = {}) {
+function renderChat(
+	posts: ChatPost[],
+	over: { feed?: Partial<ChatFeedContext>; plans?: Plan[]; assets?: Asset[] } = {},
+) {
 	return render(ChatPanel, {
 		props: {
 			gameID: 1,
@@ -94,6 +97,7 @@ function renderChat(posts: ChatPost[], over: { feed?: Partial<ChatFeedContext>; 
 			currentPlayerID: 1,
 			typingLabel: '',
 			plans: over.plans ?? [],
+			assets: over.assets ?? [],
 		},
 	}).body;
 }
@@ -292,9 +296,113 @@ describe("war's lines", () => {
 			post({ system_code: 'asset.created', severity: 50, body: 'Ash created a thing.' }),
 		];
 		const body = renderChat(lines);
-		// Exactly one: the war line's. The asset line keeps its crest.
+		// Exactly one: the war line's. The asset line wears its type icon, not a barbute.
 		expect(body.match(/barbute-mark/g)?.length).toBe(1);
 		expect(body).toContain('data-code="plan.make_war"');
+	});
+});
+
+describe("an asset line's mark", () => {
+	// The asset family wears the asset's own type icon; a refresh wears the die; a
+	// taking keeps the crossed swords. The crest is gone from every line.
+	const assets = [
+		{ id: 4, asset_type: 'holding', name: 'The Mill' } as Asset,
+		{ id: 9, asset_type: 'artifact', name: 'The Key' } as Asset,
+	];
+	// The row's mark slot: from the line's own data-code to the words that follow it.
+	const markOf = (body: string, code: string) =>
+		body.match(new RegExp(`data-code="${code.replace('.', '\\.')}"[\\s\\S]*?<span class="log-body`))?.[0] ?? '';
+	const CREST = 'M12 3l8 3v6.5c0 5-4.6 7.8-8 9.2';
+
+	it('wears the type icon of the asset a new asset line names', () => {
+		const body = renderChat(
+			[
+				post({
+					system_code: 'asset.created',
+					system_data: { asset_id: 4 },
+					severity: 50,
+					body: 'alice created The Mill.',
+				}),
+			],
+			{ assets },
+		);
+		expect(markOf(body, 'asset.created')).toContain('aria-label="Holding"');
+	});
+
+	it('wears the type icon of the asset a rename names, when edits are shown', () => {
+		// A rename is a trace line, and "Hide edits" (on by default) hides trace lines, so
+		// this test shows them: the switch's stored value is what ChatPanel reads at mount.
+		vi.stubGlobal('localStorage', { getItem: () => 'false', setItem: () => {} });
+		try {
+			const body = renderChat(
+				[
+					post({
+						system_code: 'asset.renamed',
+						system_data: { asset_id: 9 },
+						severity: 25,
+						body: 'alice renamed The Key.',
+					}),
+				],
+				{ assets },
+			);
+			expect(markOf(body, 'asset.renamed')).toContain('aria-label="Artifact"');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('wears the peer icon on a new main character, whatever the list holds', () => {
+		const body = renderChat(
+			[
+				post({
+					system_code: 'asset.main_character',
+					system_data: { asset_id: 4 },
+					severity: 50,
+					body: 'alice named Ser Ott.',
+				}),
+			],
+			{ assets: [] },
+		);
+		expect(markOf(body, 'asset.main_character')).toContain('aria-label="Peer"');
+	});
+
+	it('wears the die on a refresh, faint and never the crest', () => {
+		const body = renderChat([
+			post({
+				system_code: 'asset.refreshed',
+				system_data: { asset_ids: [4] },
+				severity: 50,
+				body: 'alice refreshed The Mill.',
+			}),
+		]);
+		const mark = markOf(body, 'asset.refreshed');
+		expect(mark).toContain('<rect'); // the die's face
+		expect(mark).not.toContain('type-icon');
+	});
+
+	it('keeps the crossed swords on a taking', () => {
+		const body = renderChat([
+			post({ system_code: 'asset.taken', system_data: { asset_id: 4 }, severity: 50, body: 'bob took The Mill.' }),
+		]);
+		expect(markOf(body, 'asset.taken')).toContain('M4 4l11.5 11.5');
+	});
+
+	it('leaves the slot empty for an asset the list does not hold, and never draws the crest', () => {
+		const body = renderChat(
+			[
+				post({
+					system_code: 'asset.created',
+					system_data: { asset_id: 99 },
+					severity: 50,
+					body: 'alice created a thing.',
+				}),
+			],
+			{ assets },
+		);
+		const mark = markOf(body, 'asset.created');
+		expect(mark).not.toContain('type-icon');
+		expect(mark).not.toContain('<path');
+		expect(body).not.toContain(CREST);
 	});
 });
 

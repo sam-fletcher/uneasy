@@ -70,6 +70,7 @@
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '#lib/plans/rollOwnership.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
 
 	const TRACKS: RankingCategory[] = ['power', 'knowledge', 'esteem'];
 
@@ -557,7 +558,10 @@
 						<span class="column-word"></span>
 						<span class="track-name">
 							<span class="rule"></span>
-							<h3 class="sub-heading">Refresh</h3>
+							<!-- The die is the Refresh mark: the same die the leveraged card and the
+							     log's refresh line wear. It inherits the heading's gold; aria-hidden,
+							     since the word says it. -->
+							<h3 class="sub-heading refresh-heading"><DieMark size={16} />Refresh</h3>
 							<span class="rule"></span>
 						</span>
 						<span class="column-word end"></span><span class="caret-slot"></span>

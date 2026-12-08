@@ -39,7 +39,7 @@
 	import { duelerOf, type DuelRes } from './duel/shared';
 	import SetPiece from './shared/SetPiece.svelte';
 	import FinishedStep from './shared/FinishedStep.svelte';
-	import LogMark from '../LogMark.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 
 	import { viewerOf, type PlanPanelProps } from './types';
@@ -163,7 +163,7 @@
 		{#snippet finished()}
 			{#if setupOver}
 				<FinishedStep>
-					{#snippet mark()}<LogMark family="asset" />{/snippet}
+					{#snippet mark()}<span class="stakes-mark"><AssetTypeIcon type="peer" size={16} /></span>{/snippet}
 					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler?.name ?? null)} faces {@render duelSide(
 						plan.target_player_id,
 						targetDueler?.name ?? null,
@@ -288,5 +288,10 @@
 	.explainers {
 		display: flex;
 		flex-direction: column;
+	}
+	/* The stakes line wears the peer icon in the step's faint mark slot: its own ink,
+	   not AssetTypeIcon's --color-text. */
+	.stakes-mark :global(.type-icon) {
+		color: inherit;
 	}
 </style>

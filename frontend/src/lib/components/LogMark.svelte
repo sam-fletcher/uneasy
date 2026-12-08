@@ -53,9 +53,6 @@
 			<path
 				d="M5.7 10.3c0-.7.6-1.3 1.3-1.3h1.3c.7 0 1.3.6 1.3 1.3v.5h9.3a1.3 1.3 0 0 1 0 2.6h-6.2a1.1 1.1 0 0 1 0 2.2h-1.6a1.1 1.1 0 0 1 0 2.2H7c-.7 0-1.3-.6-1.3-1.3z"
 			/>
-		{:else if family === 'asset'}
-			<!-- crest -->
-			<path d="M12 3l8 3v6.5c0 5-4.6 7.8-8 9.2-3.4-1.4-8-4.2-8-9.2V6z" />
 		{:else if family === 'marginalia'}
 			<!-- folded sheet, two lines written on it: a note on an asset. The
 			     tear is this sheet torn, so the two read as one family. -->
@@ -76,7 +73,9 @@
 			<path d="M10 2.5l-1.4 3 1.4 3-1.4 3 1.4 3-1.4 3" />
 			<path d="M14 6.5l-1.4 3 1.4 3-1.4 3 1.4 3-1.4 3" />
 		{:else if family === 'seize'}
-			<!-- crossed swords — the hostile counterpart to the crest -->
+			<!-- crossed swords — the hostile mark for an asset's taking, destruction or
+			     leveraging. The asset family's routine lines wear the asset's own type
+			     icon (AssetTypeIcon), not a mark of this set. -->
 			<path d="M4 4l11.5 11.5" />
 			<path d="M20 4L8.5 15.5" />
 			<path d="M5.5 17.5l3-3 1.5 1.5-3 3z" />

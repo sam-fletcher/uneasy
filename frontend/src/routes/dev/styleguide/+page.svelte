@@ -30,6 +30,7 @@
 	import CharCounter from '#lib/components/CharCounter.svelte';
 	import CrownGlyph from '#lib/components/CrownGlyph.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import Checkbox from '#lib/components/shared/Checkbox.svelte';
@@ -713,7 +714,7 @@
 			</Cell>
 			<Cell label="LogMark · the older log families">
 				<span class="log-run">
-					{#each ['plan', 'asset', 'roll', 'law', 'scene', 'ranking', 'clock', 'war'] as family (family)}
+					{#each ['plan', 'roll', 'law', 'scene', 'ranking', 'clock', 'war'] as family (family)}
 						<span class="log-mark-box"><LogMark {family} /></span>
 					{/each}
 				</span>
@@ -1382,7 +1383,7 @@
 		>
 			<div class="step-col">
 				<FinishedStep>
-					{#snippet mark()}<LogMark family="asset" />{/snippet}
+					{#snippet mark()}<span class="stakes-mark"><AssetTypeIcon type="peer" size={16} /></span>{/snippet}
 					Stakes set: <PlayerName {players} id={1} />'s <AssetName name="Ser Ott" /> faces <PlayerName
 						{players}
 						id={3}
@@ -1569,6 +1570,10 @@
 </RetinueSheet>
 
 <style>
+	/* The stakes line's mark: the peer icon in the step's faint slot (see ProposeDuelPanel). */
+	.stakes-mark :global(.type-icon) {
+		color: inherit;
+	}
 	.guide {
 		max-width: 960px;
 		margin: 0 auto;

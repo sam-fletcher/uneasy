@@ -8,6 +8,7 @@ import {
 	buildFeedItems,
 	systemCodeFamily,
 	markForCode,
+	assetTypeForLogPost,
 	planOutcomeOf,
 	parseSceneStartedData,
 	sceneRecordLine,
@@ -1079,6 +1080,60 @@ describe('markForCode', () => {
 
 	it('returns null for a player message (no system_code)', () => {
 		expect(markForCode(null)).toBeNull();
+	});
+
+	it('gives a refresh the die, and a forced leverage the swords, never the other way round', () => {
+		// A refresh is the leveraged die coming back, so it takes the die. A forced
+		// leverage is `asset.leveraged` (hostile, and it yields no die), so it keeps the
+		// crossed swords. Only the refresh code is routed to the die.
+		expect(markForCode('asset.refreshed')).toBe('roll');
+		expect(markForCode('asset.leveraged')).toBe('seize');
+	});
+});
+
+describe('assetTypeForLogPost', () => {
+	// The asset family's lines wear the asset's own type icon (owner ruling 2026-12-08).
+	// Created and renamed name their asset in system_data.asset_id; a main character is
+	// always a peer, so it needs no lookup. The list is the client's, which keeps
+	// destroyed assets too.
+	const assets = [
+		{ id: 4, asset_type: 'holding' as const },
+		{ id: 9, asset_type: 'artifact' as const },
+	];
+	const line = (system_code: string, system_data: unknown = null) => ({ system_code, system_data });
+
+	it('gives a new asset the type of the asset it made', () => {
+		expect(assetTypeForLogPost(line('asset.created', { asset_id: 4 }), assets)).toBe('holding');
+		expect(assetTypeForLogPost(line('asset.created', { asset_id: 9 }), assets)).toBe('artifact');
+	});
+
+	it('gives a rename the type of the asset it renamed', () => {
+		expect(assetTypeForLogPost(line('asset.renamed', { asset_id: 9 }), assets)).toBe('artifact');
+	});
+
+	it('gives a new main character the peer icon, with no lookup at all', () => {
+		// A main character is always a peer, so the line does not need the list: an empty
+		// one still gives the peer.
+		expect(assetTypeForLogPost(line('asset.main_character', { asset_id: 4 }), [])).toBe('peer');
+		expect(assetTypeForLogPost(line('asset.main_character'), [])).toBe('peer');
+	});
+
+	it('gives nothing for an asset the list does not hold, so the slot stays empty', () => {
+		expect(assetTypeForLogPost(line('asset.created', { asset_id: 99 }), assets)).toBeNull();
+	});
+
+	it('gives nothing for a created or renamed line that names no usable asset', () => {
+		expect(assetTypeForLogPost(line('asset.created'), assets)).toBeNull();
+		expect(assetTypeForLogPost(line('asset.created', {}), assets)).toBeNull();
+		expect(assetTypeForLogPost(line('asset.renamed', { asset_id: '4' }), assets)).toBeNull();
+	});
+
+	it('gives nothing to the lines that are not a type: a refresh, a taking, a leverage', () => {
+		// These take a mark of their own (the die, the swords) or none, never the type.
+		for (const code of ['asset.refreshed', 'asset.taken', 'asset.destroyed', 'asset.leveraged']) {
+			expect(assetTypeForLogPost(line(code, { asset_id: 4 }), assets)).toBeNull();
+		}
+		expect(assetTypeForLogPost(line('plan.prepared', { asset_id: 4 }), assets)).toBeNull();
 	});
 });
 
