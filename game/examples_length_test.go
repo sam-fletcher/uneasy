@@ -10,11 +10,12 @@ import (
 //
 // SuggestionPicker.svelte shows one example at a time on a single line at a
 // fixed height, shrinking the type only as far as it must to avoid wrapping.
-// The floor is 11px; past that the text ellipsizes. In the narrowest column
-// (300px content box — docs/STYLE_GUIDE.md "Layout widths") the example gets
-// ~206px of text width, which 34 characters clear at ~12px. A longer entry
-// would silently ellipsize on a phone, so the pools are capped where the
-// layout was measured rather than where the DB column ends.
+// The floor is 12px (MIN_PX); past that the text ellipsizes. At a 360 screen
+// the asset step's example box is 258px, inside the 344px play content box,
+// and the two widest entries, 34 and 33 characters, measure about 219px and
+// 223px at the full 14px. So 34 still fits at full size with room to spare.
+// A longer entry would silently ellipsize on a phone, so the pools are capped
+// where the layout was measured rather than where the DB column ends.
 const maxExampleLen = 34
 
 func TestExamplePoolsFitOneLine(t *testing.T) {

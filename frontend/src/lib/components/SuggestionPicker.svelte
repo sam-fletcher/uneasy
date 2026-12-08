@@ -92,11 +92,11 @@
 		shown = 0;
 	};
 
-	// Fit-to-width: the example must stay on one line at a fixed height, but
-	// the pools run to 34 characters and the narrowest column leaves ~206px for
-	// text (docs/STYLE_GUIDE.md "Layout widths"), where the full size would
-	// overflow. Shrinking only the strings that need it keeps the typical one
-	// legible.
+	// Fit-to-width: the example must stay on one line at a fixed height. The
+	// pools run to 34 characters; at a 360 screen the asset step's example box is
+	// 258px, and the widest entries fit at the full 14px. Shrinking only the
+	// strings that need it, to no less than the 12px floor, keeps the typical one
+	// at full size.
 	const BASE_PX = 14; // --text-small, the example's size
 	const MIN_PX = 12; // the smallest any text gets; below it, ellipsis is kinder than a squint
 	let textEl = $state<HTMLElement | null>(null);

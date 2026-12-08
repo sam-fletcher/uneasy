@@ -259,7 +259,8 @@ describe("the step's button row (actionButton.css)", () => {
 	it('has a stacking variant: each button asks for 12rem, so two never fit a phone column', () => {
 		expect(flexOf('.step-actions.stacking > .action-btn.primary')).toBe('2 1 12rem');
 		expect(flexOf('.step-actions.stacking > .action-btn.secondary')).toBe('1 1 12rem');
-		// 2 × 12rem + the gap is wider than the narrowest play column (344px).
+		// 2 × 12rem + the gap is wider than the narrowest play column (the 344px content box
+		// of a 360 screen).
 		expect(2 * 12 * 16 + 8).toBeGreaterThan(344);
 		// And the row without it fits beside each other there.
 		expect(10 * 16 + 6 * 16 + 8).toBeLessThan(344);
