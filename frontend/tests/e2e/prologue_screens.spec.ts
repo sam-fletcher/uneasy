@@ -214,6 +214,18 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 		const before = (await claimed.boundingBox())!.height;
 		await claimed.locator('.player-name-text').evaluate((el) => (el.textContent = 'maximiliandelacroixw'));
 		expect((await claimed.boundingBox())!.height, `a long claimer at ${width}`).toBe(before);
+		// …because the name is cut with "…", not spilled past the tile's edge: its text is
+		// wider than its box, and the box clips it with an ellipsis.
+		const cut = await claimed.locator('.player-name-text').evaluate((el) => {
+			const cs = getComputedStyle(el);
+			return { overflows: el.scrollWidth > el.clientWidth, clip: cs.overflowX, ellipsis: cs.textOverflow };
+		});
+		expect(cut, `a long claimer's name at ${width}`).toEqual({
+			// At 440 a 20-character name only just overflows, so require it at 344 only.
+			overflows: width === 344 ? true : cut.overflows,
+			clip: 'hidden',
+			ellipsis: 'ellipsis',
+		});
 	}
 
 	for (const s of Object.values(seats)) await s.ctx.close();
