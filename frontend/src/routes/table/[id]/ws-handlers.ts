@@ -224,6 +224,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.PrologueTurnAdvanced: {
 			ctx.prologueActivePlayerID = (msg.payload.current_player_id as number | null) ?? null;
+			// PrologueView listens for this on window to move its own turn marker. Without the dispatch a
+			// watcher's screen (and so the copy of the player's screen it draws) stayed on the player who
+			// had just claimed until a reload: the claim's own event carries no turn.
+			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
 		case EventTypes.RowAdvanced: {
