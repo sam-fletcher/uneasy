@@ -57,8 +57,8 @@ export const TEXT_LIMITS = {
 	// This is a proportionality choice, not a line guarantee. Measured in the
 	// record rail over 64 realistic combinations with the MC name at its cap:
 	// at 252px (the 360+ overlay and the docked desktop panel) 50/50 runs to 5
-	// lines and 40/40 would hold 4 — but at 236px (the 344 foldable-cover
-	// floor that must not break) even 40/40 reaches 5. No cap buys four lines;
+	// lines and 40/40 would hold 4 — but at 236px (a 344px screen, below the
+	// 360 band) even 40/40 reaches 5. No cap buys four lines;
 	// only clamping .entry-line would, and the rail is deliberately left to
 	// wrap so a scene summary stays readable.
 	SCENE_TIME_NOTE: 50,

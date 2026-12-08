@@ -1515,7 +1515,7 @@
 	/* The tiles are game pieces and keep their boxes; the panel around them is
 	   not one (tapRow.css .disclosure-body: a line under it, nothing else).
 	   Two columns at every width, set from TILE_COLS in the script (owner,
-	   2026-12-07). From 344 to 440 every name and both slots fit on one line,
+	   2026-12-07). From 360 to 440 every name and both slots fit on one line,
 	   so every tile is one height; a third column left a tile 105px inside,
 	   which wrapped half the names and stacked the slots. */
 	.tile-grid {

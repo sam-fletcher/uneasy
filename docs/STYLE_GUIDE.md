@@ -688,8 +688,15 @@ Rules:
   (`column`). Container-width allowlist: 300 (a squeezed column) and 400 (the
   asset card's compact meta line). The prologue tile grid needs none: it is
   two columns at every width.
-- Design and verify at 360 first; 344 (foldable covers) must not break
-  (fluid layout + `min-width: 0`, no dedicated styles).
+- Design and verify at 360 first. Every layout promise in this guide (one line,
+  one height, side by side) holds from 360 to 440. Below 360, down to 320 (WCAG
+  1.4.10's reflow width: a 360px phone with its screen zoom turned up, older
+  foldable covers), the only promise is that nothing scrolls sideways, nothing is
+  cut off and every control still works; wrapping and taller rows are fine there.
+  Get there with fluid layout and `min-width: 0`, no dedicated styles. Widths in
+  this guide are screen widths unless they say "content box": the play content
+  box is a column minus 8px of padding on each side, so a 360 screen gives a 344
+  content box.
 - Cap-and-center: above its cap a column stops growing and margins take
   the slack. No width is ever a percentage of the window.
 - The derivations above measure from the **raw viewport**, so the table
@@ -1419,7 +1426,7 @@ Round 8 boards. What they decide:
 - **A code is plain text.** On a tile, a slot you would take is the take blue with
   the holder's shape after it; the category rows read "POW · KNO".
 - **Every tile is one height.** The grid is two columns at every width, so each
-  name and both slots fit on one line from 344 to 440. The two slots sit in equal
+  name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
   "Claimed by" in the slots' place rather than under them, on one line: a long
   claimer's name ends in "…". The one exception is "Both already yours", which
