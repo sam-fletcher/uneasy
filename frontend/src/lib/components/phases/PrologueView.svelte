@@ -69,7 +69,7 @@
 	import StandingStrip from './prologue/StandingStrip.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
-	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
+	import MarginaliaRow from './prologue/MarginaliaRow.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
@@ -1027,14 +1027,7 @@
 				     the retinue, so it takes the arrow. Same rule as the header's
 				     at-risk mark (assetRisk.ts); suppressed at 0. -->
 				{#if !isMyTurn && activePlayerID != null && myAtRiskCount > 0 && justClaimed == null}
-					<ChecklistRow
-						title={myAtRiskCount === 1
-							? '1 of your assets needs marginalia'
-							: `${myAtRiskCount} of your assets need marginalia`}
-						subtitle="Fill them in while you wait."
-						action="navigate"
-						onSelect={() => onOpenRetinue?.()}
-					/>
+					<MarginaliaRow count={myAtRiskCount} onOpen={() => onOpenRetinue?.()} />
 				{/if}
 
 				<HelpDisclosure title="How the Prologue works" id="prologue-help-body">
