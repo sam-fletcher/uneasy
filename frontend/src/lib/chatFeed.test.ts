@@ -136,6 +136,21 @@ describe('hasUnreadMention', () => {
 		expect(hasUnreadMention([pinged(5, [1])], 4, null)).toBe(false);
 	});
 
+	it("counts a scene's start: a system post with no author that pings the viewer", () => {
+		// "A scene's start pings the players it involves": the scene.started post is a
+		// system post at IMPORTANT severity, so isUnreadPost keeps it and the dot goes red.
+		const start = makePost({
+			id: 5,
+			author_id: null,
+			severity: SEVERITY.IMPORTANT,
+			system_code: 'scene.started',
+			mentioned_player_ids: [1],
+		});
+		expect(hasUnreadMention([start], 4, 1)).toBe(true);
+		expect(hasUnreadMention([start], 4, 3)).toBe(false); // not named: blue dot at most
+		expect(hasUnreadMention([start], 5, 1)).toBe(false); // read past it: the red clears
+	});
+
 	it('finds one ping among many unread posts', () => {
 		const posts = [pinged(5, []), pinged(6, [1]), pinged(7, [])];
 		expect(hasUnreadMention(posts, 4, 1)).toBe(true);
