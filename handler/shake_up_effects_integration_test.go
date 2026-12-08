@@ -46,6 +46,34 @@ func newShakeUpGame(t *testing.T, q *dbgen.Queries, n int, opts ...gametest.Opti
 	return seeded
 }
 
+// applyShakeUpEffectGuarded is applyShakeUpEffect under the board log guard
+// (guardEffect), so an effect that changes the board must also post what it did.
+// Every test here and in asset_effects_integration_test.go applies effects through it.
+func applyShakeUpEffectGuarded(
+	t *testing.T,
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID int64,
+	spend *dbgen.ShakeUpSpend,
+	cost int16,
+) error {
+	t.Helper()
+	return guardEffect(t, "applyShakeUpEffect "+spend.OptionKey, func() error {
+		return applyShakeUpEffect(ctx, q, manager, gameID, spend, cost)
+	})
+}
+
+// maybeAdvanceShakeUpCategoryGuarded is maybeAdvanceShakeUpCategory under the guard.
+func maybeAdvanceShakeUpCategoryGuarded(
+	t *testing.T, ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64,
+) error {
+	t.Helper()
+	return guardEffect(t, "maybeAdvanceShakeUpCategory", func() error {
+		return maybeAdvanceShakeUpCategory(ctx, q, manager, gameID)
+	})
+}
+
 // committedPosts returns the bodies of all shake_up.committed action-log posts
 // for the game, in insertion order.
 func committedPosts(t *testing.T, q *dbgen.Queries, gameID int64) []string {
@@ -94,7 +122,7 @@ func TestShakeUpBumpRank_SwapsWithDisplaced(t *testing.T) {
 		OptionKey: gamepkg.ShakeUpOptBumpKnowledge,
 		PlayerID:  seeded.Players[2].ID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	assert.EqualValues(t, 3, rankOf(t, q, gameID, model.CategoryKnowledge, seeded.Players[2].ID),
 		"spender climbs one rank")
@@ -125,7 +153,7 @@ func TestShakeUpBumpRank_TopRankIsNoOp(t *testing.T) {
 		OptionKey: gamepkg.ShakeUpOptBumpKnowledge,
 		PlayerID:  seeded.Players[0].ID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	assert.EqualValues(t, 2, rankOf(t, q, gameID, model.CategoryKnowledge, seeded.Players[0].ID))
 	assert.EqualValues(t, 3, rankOf(t, q, gameID, model.CategoryKnowledge, seeded.Players[1].ID))
@@ -165,7 +193,7 @@ func TestShakeUpEffect_TakeAsset_TransfersOwnership(t *testing.T) {
 		PlayerID:      seeded.Players[0].ID,
 		TargetAssetID: &peer.ID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	got, err := q.GetAssetByID(ctx, peer.ID)
 	require.NoError(t, err)
@@ -238,7 +266,7 @@ func TestShakeUpEffect_BreakAsset_TearsOneMarginalia(t *testing.T) {
 		TargetAssetID:      &res.ID,
 		TargetMarginaliaID: &m1.ID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	got, err := q.GetAssetByID(ctx, res.ID)
 	require.NoError(t, err)
@@ -298,7 +326,7 @@ func TestShakeUpEffect_BreakAsset_DestroysOnLastMarginalia(t *testing.T) {
 		TargetAssetID:      &res.ID,
 		TargetMarginaliaID: &m.ID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	got, err := q.GetAssetByID(ctx, res.ID)
 	require.NoError(t, err)
@@ -339,7 +367,7 @@ func TestShakeUpEffect_BreakAsset_RequiresMarginalia(t *testing.T) {
 		TargetAssetID: &res.ID,
 		// TargetMarginaliaID deliberately nil.
 	}
-	err = applyShakeUpEffect(ctx, q, manager, gameID, spend, 1)
+	err = applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1)
 	require.Error(t, err, "break without a marginalia target must be rejected")
 
 	got, err := q.GetAssetByID(ctx, res.ID)
@@ -383,7 +411,7 @@ func TestShakeUpEffect_ClaimTitle_Monarch(t *testing.T) {
 		TargetTitleID: &titleID,
 		TitleFlavor:   &flavor,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	// No artifact (or any asset) was created — the role lives on the marginalia.
 	assetsAfter, err := q.ListAssetsByGame(ctx, gameID)
@@ -435,7 +463,7 @@ func TestShakeUpEffect_ClaimTitle_NonMonarchNoGate(t *testing.T) {
 		TargetAssetID: &mcID,
 		TargetTitleID: &titleID,
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	ms, err := q.ListMarginaliaByAsset(ctx, mcID)
 	require.NoError(t, err)
@@ -484,7 +512,7 @@ func TestShakeUpEffect_ClaimTitle_AlreadyClaimedRejected(t *testing.T) {
 		TargetAssetID: &p1mc,
 		TargetTitleID: &titleID,
 	}
-	err = applyShakeUpEffect(ctx, q, manager, gameID, spend, 1)
+	err = applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1)
 	require.Error(t, err, "claiming an already-claimed title must be rejected")
 	assert.Equal(t, 0, marginaliaCountOf(t, q, p1mc), "the target peer must be left untouched")
 }
@@ -516,7 +544,7 @@ func TestShakeUpBumpRank_SkipsDummy(t *testing.T) {
 	setEsteem(4, &p2)
 
 	spend := &dbgen.ShakeUpSpend{OptionKey: gamepkg.ShakeUpOptBumpEsteem, PlayerID: p0}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	assert.EqualValues(t, 1, rankOf(t, q, gameID, model.CategoryEsteem, p0), "bumper climbs past the dummy to rank 1")
 	assert.EqualValues(
@@ -565,7 +593,7 @@ func TestShakeUpBumpRank_DummyAboveIsNoOp(t *testing.T) {
 	setEsteem(4, &p2)
 
 	spend := &dbgen.ShakeUpSpend{OptionKey: gamepkg.ShakeUpOptBumpEsteem, PlayerID: p0}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, gameID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1))
 
 	assert.EqualValues(
 		t,
@@ -611,15 +639,15 @@ func TestMaybeAdvanceShakeUpCategory_Progression(t *testing.T) {
 	requireCategory(gamepkg.ShakeUpCategoryEsteem, gamepkg.ShakeUpStepSpending)
 
 	// esteem → knowledge (back to the rolling step).
-	require.NoError(t, maybeAdvanceShakeUpCategory(ctx, q, manager, gameID))
+	require.NoError(t, maybeAdvanceShakeUpCategoryGuarded(t, ctx, q, manager, gameID))
 	requireCategory(gamepkg.ShakeUpCategoryKnowledge, gamepkg.ShakeUpStepRolling)
 
 	// knowledge → power.
-	require.NoError(t, maybeAdvanceShakeUpCategory(ctx, q, manager, gameID))
+	require.NoError(t, maybeAdvanceShakeUpCategoryGuarded(t, ctx, q, manager, gameID))
 	requireCategory(gamepkg.ShakeUpCategoryPower, gamepkg.ShakeUpStepRolling)
 
 	// power → ended.
-	require.NoError(t, maybeAdvanceShakeUpCategory(ctx, q, manager, gameID))
+	require.NoError(t, maybeAdvanceShakeUpCategoryGuarded(t, ctx, q, manager, gameID))
 	g, err := q.GetGameByID(ctx, gameID)
 	require.NoError(t, err)
 	assert.Equal(t, model.PhaseEnded, g.Phase, "game ends after the power category")

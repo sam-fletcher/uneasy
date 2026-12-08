@@ -30,6 +30,15 @@ func postsByCodePrefix(t *testing.T, h *planLifecycle, prefix string) []dbgen.Sc
 	return out
 }
 
+// resolvePlanGuarded is resolvePlan under the board log guard (guardEffect): the
+// plan's outcome must post whatever it did to the board.
+func resolvePlanGuarded(t *testing.T, ctx context.Context, h *planLifecycle, p *dbgen.Plan, result string) error {
+	t.Helper()
+	return guardEffect(t, "resolvePlan "+result, func() error {
+		return resolvePlan(ctx, h.q, h.manager, p, result)
+	})
+}
+
 func lastPost(t *testing.T, posts []dbgen.ScenePost) dbgen.ScenePost {
 	t.Helper()
 	require.NotEmpty(t, posts)
@@ -83,7 +92,7 @@ func TestPlanResolvedPost_NamesALostMainCharacterAndTheReplacementStep(t *testin
 	require.NoError(t, err)
 
 	p := mustPlan(t, h, plan.ID)
-	require.NoError(t, resolvePlan(ctx, h.q, h.manager, &p, "make"))
+	require.NoError(t, resolvePlanGuarded(t, ctx, h, &p, "make"))
 
 	got := lastPost(t, postsByCodePrefix(t, h, "plan.resolved"))
 	assert.Contains(t, got.Body, mark(h, victim)+" lost their main character. Next: "+
@@ -101,7 +110,7 @@ func TestPlanResolvedPost_LostMainCharacterNamedEvenWhileAnotherStepIsFirst(t *t
 	_, err := h.pool.Exec(ctx, `UPDATE assets SET is_main_character = false WHERE id = $1`, h.mainCharacterID(victim))
 	require.NoError(t, err)
 	p := mustPlan(t, h, plan.ID)
-	require.NoError(t, resolvePlan(ctx, h.q, h.manager, &p, "make"))
+	require.NoError(t, resolvePlanGuarded(t, ctx, h, &p, "make"))
 
 	got := lastPost(t, postsByCodePrefix(t, h, "plan.resolved"))
 	assert.Contains(t, got.Body, mark(h, victim)+" has no main character and will choose a replacement.")
@@ -114,7 +123,7 @@ func TestPlanResolvedPost_NamesWhoActsNext(t *testing.T) {
 	plan, _ := spPrepared(t, h)
 	h.resolveAndCast(plan.ID)
 	p := mustPlan(t, h, plan.ID)
-	require.NoError(t, resolvePlan(context.Background(), h.q, h.manager, &p, "make"))
+	require.NoError(t, resolvePlanGuarded(t, context.Background(), h, &p, "make"))
 
 	rs := h.rowState()
 	require.NotEmpty(t, rs.ActingPlayerIDs)
@@ -299,7 +308,7 @@ func TestPlanResolvedPost_PluralLostMainCharacters(t *testing.T) {
 		require.NoError(t, err)
 	}
 	p := mustPlan(t, h, plan.ID)
-	require.NoError(t, resolvePlan(ctx, h.q, h.manager, &p, "make"))
+	require.NoError(t, resolvePlanGuarded(t, ctx, h, &p, "make"))
 	got := lastPost(t, postsByCodePrefix(t, h, "plan.resolved"))
 	assert.Contains(t, got.Body, "lost their main characters")
 	assert.NotContains(t, got.Body, " has no main character")

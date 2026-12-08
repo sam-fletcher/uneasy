@@ -31,6 +31,26 @@ import (
 
 // ── breakAsset ───────────────────────────────────────────────────────────────
 
+// breakAssetGuarded is breakAsset under the board log guard (guardEffect): breaking
+// an asset must post what it did.
+func breakAssetGuarded(
+	t *testing.T,
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	by breaker,
+) (destroyed bool, err error) {
+	t.Helper()
+	err = guardEffect(t, "breakAsset", func() error {
+		var e error
+		destroyed, e = breakAsset(ctx, q, manager, asset, m, by)
+		return e
+	})
+	return destroyed, err
+}
+
 // TestBreakAsset_BlankAssetIsDestroyedOutright is the core of the backstop: with
 // m == nil the helper skips the tear entirely and destroys the asset, writing
 // the same asset.destroyed post the last-tear path does.
@@ -47,7 +67,7 @@ func TestBreakAsset_BlankAssetIsDestroyedOutright(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	destroyed, err := breakAsset(ctx, q, manager, &asset, nil, ownBreak(tg.Players[1].ID))
+	destroyed, err := breakAssetGuarded(t, ctx, q, manager, &asset, nil, ownBreak(tg.Players[1].ID))
 	require.NoError(t, err)
 	assert.True(t, destroyed, "breaking a blank asset always destroys it")
 
@@ -89,7 +109,7 @@ func TestBreakAsset_TearPathUnchanged(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	destroyed, err := breakAsset(ctx, q, manager, &asset, &first, ownBreak(tg.Players[1].ID))
+	destroyed, err := breakAssetGuarded(t, ctx, q, manager, &asset, &first, ownBreak(tg.Players[1].ID))
 	require.NoError(t, err)
 	assert.False(t, destroyed, "one note remains, so the asset survives")
 
@@ -251,7 +271,7 @@ func TestShakeUpBreakAsset_DestroysBlankAsset(t *testing.T) {
 		TargetAssetID: &asset.ID,
 		// TargetMarginaliaID deliberately nil — the asset is blank.
 	}
-	require.NoError(t, applyShakeUpEffect(ctx, q, manager, seeded.Game.ID, spend, 1))
+	require.NoError(t, applyShakeUpEffectGuarded(t, ctx, q, manager, seeded.Game.ID, spend, 1))
 
 	after, err := q.GetAssetByID(ctx, asset.ID)
 	require.NoError(t, err)
