@@ -57,9 +57,10 @@ Against this branch's own build (`make build`, served on :8163, private database
 
 ## Open questions for the owner
 
-- "Both already yours" still adds a line under the slots, so a tile whose two cards
-  you already hold is about 23px taller than the rest
-  (`docs/work/questions/prologue-tile-both-already-yours.md`).
+None. "Both already yours" still adds a line under the slots, so a tile whose two
+cards you already hold is taller than the rest. Asked on seeing the build, the owner
+ruled to leave it (2026-12-07): the tile is still claimable, its struck slots say
+which tracks it would feed, and the words are why the note exists.
 
 ## Noticed, not fixed
 
