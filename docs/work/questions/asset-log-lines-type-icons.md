@@ -5,9 +5,12 @@ checked: "STYLE_GUIDE: Log marks (rules 1–6 and the hostile-verb amendment, ow
 
 The routine asset lines in the log wear the crest, a shield (`LogMark` family `asset`):
 a new asset, a rename, a refresh, a new main character. Taken, destroyed and leveraged
-wear the crossed swords. The crest is drawn nowhere else in the app. Everywhere else an
-asset is shown by its type icon (`AssetTypeIcon`): retinue cards, pickers, Prologue
-tiles, the new-asset heading, the shut-card dot.
+wear the crossed swords. Outside the log the crest appears once in play (plus its
+`/dev/styleguide` demo): Propose Duel's finished line "Stakes set: Ana's *Ser Ott*
+faces Bram's *Dame Orr*", where it marks the two duelling peers (its commit gives no
+reason for the crest). Everywhere else an asset is shown by
+its type icon (`AssetTypeIcon`): retinue cards, pickers, Prologue tiles, the new-asset
+heading, the shut-card dot.
 
 The 2026-07-22 marks rules make the mark the line's *noun*, one per family, so "asset" is
 one mark whatever the type. The record of that design doesn't mention the type icons.
@@ -15,9 +18,9 @@ one mark whatever the type. The record of that design doesn't mention the type i
 **For the type icons:** they are already how the app shows an asset, and other rulings
 want one shape to mean one thing everywhere (war's barbute, the "new" dot). A reader
 could tell a new peer from a new holding at a glance. The words already say it ("Ana
-created the peer *Bram*"), so the gain is in the glance. It would also retire the app's
-only shield, a shape that has already counted against other marks (a great helm for
-war, a shield for the rank mark).
+created the peer *Bram*"), so the gain is in the glance. The shield would also show up
+less (refresh lines keep it, below), and it is a shape that has already counted against
+other marks (a great helm for war, a shield for the rank mark).
 
 **For the crest:** one mark keeps saying "asset event". The channel rulings give the
 object's identity to italics, not the mark, and the persona picker turned down a peer
@@ -43,5 +46,9 @@ data (`handler/system_posts.go`), but the client already holds every asset, dest
 included, so it can look the type up by `asset_id`. That works for old lines too. The
 mark is chosen from the post's code alone today (`markForCode` in `chatFeed.ts`), so
 the log row's one render site would pass the asset in, and the routing tests would grow.
+
+**The duel's "Stakes set" line is a choice of its own** under 2 or 3. Both duellers are
+peers, so the peer icon fits it as well as it fits a log line, but nothing forces the
+move: refresh lines keep the crest either way. Under 1 it keeps the crest.
 
 **Decision for the owner:** 1, 2 or 3?
