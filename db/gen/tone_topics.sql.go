@@ -40,6 +40,83 @@ func (q *Queries) CreateToneTopic(ctx context.Context, arg CreateToneTopicParams
 	return i, err
 }
 
+const listToneTopicViews = `-- name: ListToneTopicViews :many
+SELECT
+    t.id,
+    t.game_id,
+    t.topic,
+    t.status,
+    t.rev,
+    COALESCE(own.status, 'default')::TEXT AS own_status,
+    COALESCE((
+        SELECT s.status
+        FROM tone_settings s
+        WHERE s.topic_id = t.id AND s.player_id <> $1
+        ORDER BY tone_rank(s.status) DESC
+        LIMIT 1
+    ), 'default')::TEXT AS floor_status
+FROM tone_topics t
+LEFT JOIN tone_settings own
+    ON own.topic_id = t.id AND own.player_id = $1
+WHERE t.game_id = $2
+ORDER BY t.id
+`
+
+type ListToneTopicViewsParams struct {
+	PlayerID int64 `db:"player_id" json:"player_id"`
+	GameID   int64 `db:"game_id" json:"game_id"`
+}
+
+type ListToneTopicViewsRow struct {
+	ID          int64                 `db:"id" json:"id"`
+	GameID      int64                 `db:"game_id" json:"game_id"`
+	Topic       string                `db:"topic" json:"topic"`
+	Status      model.ToneTopicStatus `db:"status" json:"status"`
+	Rev         int64                 `db:"rev" json:"rev"`
+	OwnStatus   string                `db:"own_status" json:"own_status"`
+	FloorStatus string                `db:"floor_status" json:"floor_status"`
+}
+
+// One viewer's view of every topic in a game, and the only shape in which tones
+// leave the server (GET /tone and the state bundle). Three values per topic and
+// nothing else (migration 072):
+//
+//	status        the tile: the strictest setting anyone holds
+//	own_status    this viewer's own setting
+//	floor_status  the strictest setting among everyone ELSE: the lowest the
+//	              viewer can take the tile to
+//
+// At a two-player table the floor is the other player's setting. That is
+// inherent to the ruling and accepted. No per-level count, no list of settings
+// and no player id is selected, so none can reach a response.
+func (q *Queries) ListToneTopicViews(ctx context.Context, arg ListToneTopicViewsParams) ([]ListToneTopicViewsRow, error) {
+	rows, err := q.db.Query(ctx, listToneTopicViews, arg.PlayerID, arg.GameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListToneTopicViewsRow{}
+	for rows.Next() {
+		var i ListToneTopicViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.Topic,
+			&i.Status,
+			&i.Rev,
+			&i.OwnStatus,
+			&i.FloorStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listToneTopics = `-- name: ListToneTopics :many
 SELECT id, game_id, topic, status, rev FROM tone_topics WHERE game_id = $1 ORDER BY id
 `
@@ -68,6 +145,52 @@ func (q *Queries) ListToneTopics(ctx context.Context, gameID int64) ([]ToneTopic
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockToneTopic = `-- name: LockToneTopic :one
+SELECT t.game_id, t.topic, t.rev,
+       (g.phase::text = ANY($2::text[]))::BOOLEAN AS unlocked
+FROM tone_topics t
+JOIN games g ON g.id = t.game_id
+WHERE t.id = $1
+FOR NO KEY UPDATE OF t
+`
+
+type LockToneTopicParams struct {
+	ID            int64    `db:"id" json:"id"`
+	AllowedPhases []string `db:"allowed_phases" json:"allowed_phases"`
+}
+
+type LockToneTopicRow struct {
+	GameID   int64  `db:"game_id" json:"game_id"`
+	Topic    string `db:"topic" json:"topic"`
+	Rev      int64  `db:"rev" json:"rev"`
+	Unlocked bool   `db:"unlocked" json:"unlocked"`
+}
+
+// Step 1 of a tone write (handler/tone.go): lock the topic's row and read the
+// phase gate in the same statement. The lock makes two players' writes to one
+// topic take turns, so neither misses the other's row when it recomputes the
+// tile. FOR NO KEY UPDATE, not FOR UPDATE: an insert into tone_settings takes
+// a key-share lock on its tone_topics row for the foreign key, and FOR UPDATE
+// would block those inserts from other transactions (the seed, a migration, a
+// path that skips this step). Updating status and rev touches no key column, so
+// this lock is enough.
+//
+// Selected by id alone, so the caller can still tell "no such topic" (no rows)
+// from "wrong game" (game_id) from "tones are locked" (unlocked = false).
+// allowed_phases is passed in so handler/tone.go's tonesLocked stays the one
+// definition of the rule.
+func (q *Queries) LockToneTopic(ctx context.Context, arg LockToneTopicParams) (LockToneTopicRow, error) {
+	row := q.db.QueryRow(ctx, lockToneTopic, arg.ID, arg.AllowedPhases)
+	var i LockToneTopicRow
+	err := row.Scan(
+		&i.GameID,
+		&i.Topic,
+		&i.Rev,
+		&i.Unlocked,
+	)
+	return i, err
 }
 
 const markTonesSeen = `-- name: MarkTonesSeen :one
@@ -101,6 +224,62 @@ func (q *Queries) MarkTonesSeen(ctx context.Context, arg MarkTonesSeenParams) (i
 	return tones_seen_rev, err
 }
 
+const recomputeToneTile = `-- name: RecomputeToneTile :one
+WITH tile AS (
+    SELECT COALESCE((
+        SELECT s.status FROM tone_settings s
+        WHERE s.topic_id = $1
+        ORDER BY tone_rank(s.status) DESC LIMIT 1
+    ), 'default')::TEXT AS status
+), floor AS (
+    SELECT COALESCE((
+        SELECT s.status FROM tone_settings s
+        WHERE s.topic_id = $1 AND s.player_id <> $2
+        ORDER BY tone_rank(s.status) DESC LIMIT 1
+    ), 'default')::TEXT AS status
+), moved AS (
+    UPDATE tone_topics
+    SET status = (SELECT status FROM tile),
+        rev = nextval('tone_rev_seq')
+    WHERE tone_topics.id = $1
+      AND tone_topics.status IS DISTINCT FROM (SELECT status FROM tile)
+    RETURNING tone_topics.rev
+)
+SELECT
+    (SELECT status FROM tile) AS status,
+    (SELECT status FROM floor) AS floor_status,
+    COALESCE(
+        (SELECT rev FROM moved),
+        (SELECT t.rev FROM tone_topics t WHERE t.id = $1)
+    )::BIGINT AS rev
+`
+
+type RecomputeToneTileParams struct {
+	TopicID  int64 `db:"topic_id" json:"topic_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+type RecomputeToneTileRow struct {
+	Status      string `db:"status" json:"status"`
+	FloorStatus string `db:"floor_status" json:"floor_status"`
+	Rev         int64  `db:"rev" json:"rev"`
+}
+
+// Steps 3 and 4, and the writer's own view: recompute the tile as the maximum
+// over every player's setting, and if it differs from tone_topics.status store
+// it and draw a new rev (migration 068: rev moves only when the tile does, so
+// a write hidden under a stricter setting cannot light anyone's Tones dot).
+// Runs under the topic lock taken by LockToneTopic, so every other writer's row
+// is already visible.
+// Returns the writer's view: the tile, the rev now on the topic, and the floor
+// (the maximum over everyone else, never the writer's own row).
+func (q *Queries) RecomputeToneTile(ctx context.Context, arg RecomputeToneTileParams) (RecomputeToneTileRow, error) {
+	row := q.db.QueryRow(ctx, recomputeToneTile, arg.TopicID, arg.PlayerID)
+	var i RecomputeToneTileRow
+	err := row.Scan(&i.Status, &i.FloorStatus, &i.Rev)
+	return i, err
+}
+
 const seedToneTopics = `-- name: SeedToneTopics :exec
 INSERT INTO tone_topics (game_id, topic, status)
 SELECT $1::BIGINT, unnest($2::TEXT[]), $3::TEXT
@@ -121,84 +300,34 @@ func (q *Queries) SeedToneTopics(ctx context.Context, arg SeedToneTopicsParams) 
 	return err
 }
 
-const updateToneTopicStatusScoped = `-- name: UpdateToneTopicStatusScoped :one
-WITH target AS (
-    SELECT t.game_id, t.topic
-    FROM tone_topics t
-    WHERE t.id = $1
-), updated AS (
-    UPDATE tone_topics
-    SET status = $3,
-        rev = CASE WHEN tone_topics.status IS DISTINCT FROM $3
-                   THEN nextval('tone_rev_seq') ELSE tone_topics.rev END
-    WHERE tone_topics.id = $1
-      AND tone_topics.game_id = $2
-      AND EXISTS (
-          SELECT 1 FROM games
-          WHERE games.id = tone_topics.game_id
-            AND games.phase::text = ANY($4::text[])
-      )
-    RETURNING tone_topics.id, tone_topics.rev
+const setToneSetting = `-- name: SetToneSetting :one
+WITH old AS (
+    SELECT o.status FROM tone_settings o
+    WHERE o.topic_id = $1 AND o.player_id = $2
+), written AS (
+    INSERT INTO tone_settings (topic_id, player_id, status)
+    SELECT $1::BIGINT, $2::BIGINT, $3::TEXT
+    WHERE $3::TEXT <> COALESCE((SELECT status FROM old), 'default')
+    ON CONFLICT (topic_id, player_id) DO UPDATE SET status = EXCLUDED.status
+    RETURNING 1
 )
-SELECT
-    target.game_id,
-    target.topic,
-    EXISTS (SELECT 1 FROM updated) AS did_update,
-    COALESCE((SELECT rev FROM updated), 0)::BIGINT AS rev
-FROM target
+SELECT EXISTS (SELECT 1 FROM written) AS changed
 `
 
-type UpdateToneTopicStatusScopedParams struct {
-	ID            int64                 `db:"id" json:"id"`
-	GameID        int64                 `db:"game_id" json:"game_id"`
-	Status        model.ToneTopicStatus `db:"status" json:"status"`
-	AllowedPhases []string              `db:"allowed_phases" json:"allowed_phases"`
+type SetToneSettingParams struct {
+	TopicID  int64  `db:"topic_id" json:"topic_id"`
+	PlayerID int64  `db:"player_id" json:"player_id"`
+	Status   string `db:"status" json:"status"`
 }
 
-type UpdateToneTopicStatusScopedRow struct {
-	GameID    int64  `db:"game_id" json:"game_id"`
-	Topic     string `db:"topic" json:"topic"`
-	DidUpdate bool   `db:"did_update" json:"did_update"`
-	Rev       int64  `db:"rev" json:"rev"`
-}
-
-// Ownership check, phase gate, and write in one round trip — the tone tiles
-// are tapped in bursts, so this endpoint's latency is felt directly (see
-// handler/tone.go). The outer SELECT returns a row whenever the topic
-// exists, so the caller can still tell "no such topic" (no rows) from
-// "wrong game" (game_id) from "tones are locked" (did_update = false)
-// rather than collapsing all three into an empty result.
-//
-// allowed_phases is the set of phases in which tone edits are allowed. It is
-// passed in rather than hardcoded here so handler/tone.go's tonesLocked stays
-// the one definition of the rule.
-//
-// rev (migration 068) is drawn from tone_rev_seq only when the status really
-// changes: a write that sets the status a topic already has leaves rev alone, so
-// a no-op cannot light the Tones dot. The new rev rides back to the caller (the
-// writer's own client reports it seen) and into the tone.updated broadcast; it
-// is a bare counter and names no one. It is 0 when nothing was updated.
-//
-// The UPDATE runs exactly once regardless of whether the outer query reads it
-// (Postgres executes data-modifying CTEs to completion), and matches no rows
-// when its guards fail. It re-derives those guards from the parameters rather
-// than selecting from `target` — sqlc's analyser does not resolve a CTE
-// referenced from inside a data-modifying CTE's subquery — which costs
-// nothing at run time, both being primary-key lookups against pages the
-// planner has already touched for `target`.
-func (q *Queries) UpdateToneTopicStatusScoped(ctx context.Context, arg UpdateToneTopicStatusScopedParams) (UpdateToneTopicStatusScopedRow, error) {
-	row := q.db.QueryRow(ctx, updateToneTopicStatusScoped,
-		arg.ID,
-		arg.GameID,
-		arg.Status,
-		arg.AllowedPhases,
-	)
-	var i UpdateToneTopicStatusScopedRow
-	err := row.Scan(
-		&i.GameID,
-		&i.Topic,
-		&i.DidUpdate,
-		&i.Rev,
-	)
-	return i, err
+// Step 2: store the caller's own setting. A player may store any level, so the
+// server refuses none for being low: the tile is the maximum, and a setting at
+// or under the floor cannot lower it. A write that changes nothing (the same
+// level, or No opinion where there is no row) stores nothing and reports
+// changed = false, so it broadcasts nothing.
+func (q *Queries) SetToneSetting(ctx context.Context, arg SetToneSettingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setToneSetting, arg.TopicID, arg.PlayerID, arg.Status)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
 }

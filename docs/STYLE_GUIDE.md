@@ -785,6 +785,7 @@ Reuse before writing new CSS — these live in
 | `ClockMark.svelte` | the waiting glyph: bright gold for you, secondary for anyone else the game waits on |
 | `BarbuteMark.svelte` | war's mark, in war red |
 | `ToneMark.svelte` | the four marks a notice wears (a warning triangle, a danger octagon, a success tick, an info "i"), drawn once. `Notice` takes its default mark from it; so does anything else that needs a tone's mark, including the tick in a selected card's checkbox |
+| `FloorMark.svelte` | the floor arrow: an up arrow standing on a line, "from here up". It marks a Tones tile someone else holds (you can raise it further and come back down to it, never below), and the key's line that explains it. Colour is inherited (white on the tone fills) |
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
 | `DieMark.svelte` | the die, in place of the 🎲 emoji |
 | `NewDot.svelte` | the blue "new since you looked" dot: inline beside words, or `corner` on a door's label |
@@ -1621,6 +1622,18 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting
   the rest (`#lib/toneGroups.ts`).
+- **Each player keeps their own setting, and the tile shows the strictest.** A tile
+  someone else holds above your own setting (the floor, everyone else's strictest,
+  isn't No opinion and is stricter than yours) wears the floor arrow in its top
+  corner; your own tiles, ties and ones you've raised above someone's lower
+  setting carry none. The key gains a
+  line under the swatches (the arrow on a grey chip, "Someone raised it · you can
+  only raise further"), and the swatches are joined by `›`. A tap that finds
+  nothing higher (someone else's Never over yours) wiggles the tile and lights
+  that line for a moment, with no sentence; reduced motion keeps the light and
+  drops the wiggle. Two Nevers are a tie: a tap clears yours and the arrow
+  appears, so the next tap wiggles.
+  The wording and the mark are the owner's (DECISIONS, "Shared tones").
 
 ### Log marks
 

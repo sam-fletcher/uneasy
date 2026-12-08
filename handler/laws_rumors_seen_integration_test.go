@@ -65,6 +65,7 @@ func newLawsRumorsHarness(t *testing.T) *lawsRumorsHarness {
 	r.Put("/api/tables/{id}/seen/rumors", MarkRumorsSeen(store))
 	r.Put("/api/tables/{id}/seen/rankings", MarkRankingsSeen(store))
 	r.Put("/api/tables/{id}/seen/tones", MarkTonesSeen(store))
+	r.Get("/api/tables/{id}/tone", ListToneTopics(store))
 	r.Put("/api/tables/{id}/tone/{topicId}", UpdateToneTopic(store, manager))
 	r.Post("/api/tables/{id}/tone", AddToneTopic(store, manager))
 	r.Get("/api/tables/{id}/seen", GetSeenMarkers(store))

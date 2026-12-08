@@ -61,7 +61,15 @@
 		hasUnreadMention,
 		type ChatFeedContext,
 	} from '#lib/chatFeed.js';
-	import { cycleToneStatus, type ToneWrite, type ToneWriteContext } from '#lib/toneWrites.js';
+	import {
+		applyToneView,
+		cycleToneStatus,
+		newToneCounters,
+		paintOwn,
+		refreshToneTopic,
+		type ToneWrite,
+		type ToneWriteContext,
+	} from '#lib/toneWrites.js';
 	import type {
 		Game,
 		Player,
@@ -849,6 +857,11 @@
 		get toneWrites() {
 			return toneWrites;
 		},
+		// Another player's tone write landed: fetch this player's own view of the
+		// topic (their floor may have moved), never over their own taps.
+		refreshTone: (topicID: number) => {
+			void refreshToneTopic(toneWriteCtx, topicID);
+		},
 		get rankings() {
 			return rankings;
 		},
@@ -1465,28 +1478,49 @@
 	 *  also read by ws-handlers to drop this client's own echoes. */
 	const toneWrites = new Map<number, ToneWrite>();
 
+	/** The refetch rules' counters (#lib/toneWrites): taps that began a write, and
+	 *  fetches sent, per topic. */
+	const toneCounters = newToneCounters();
+
+	/** The last tap that found nothing higher (the floor is Never). A new object
+	 *  each time, so the sheet reacts to a second tap on the same tile. */
+	let toneBlocked = $state<{ topicID: number } | null>(null);
+
 	const toneWriteCtx: ToneWriteContext = {
 		get gameID() {
 			return gameID;
 		},
-		setStatus: (topicID, status) => {
-			toneTopics = toneTopics.map((t) => (t.id === topicID ? { ...t, status } : t));
+		// Paints the player's own setting and the tile at max(own, floor), and says
+		// which tile it painted: the echo filter remembers it.
+		paint: (topicID, own) => {
+			let tile = own;
+			toneTopics = toneTopics.map((t) => {
+				if (t.id !== topicID) return t;
+				const painted = paintOwn(t, own);
+				tile = painted.status;
+				return painted;
+			});
+			return tile;
+		},
+		applyView: (topicID, view, pendingOwn) => {
+			toneTopics = toneTopics.map((t) => (t.id === topicID ? applyToneView(t, view, pendingOwn) : t));
+		},
+		blocked: (topicID) => {
+			toneBlocked = { topicID };
 		},
 		noteWritten: noteOwnToneWrite,
-		replaceTopics: (topics) => {
-			toneTopics = topics;
-		},
 		setError: (message) => {
 			toneError = message;
 		},
 		inFlight: toneWrites,
+		counters: toneCounters,
 	};
 
 	function cycleTopicStatus(topic: ToneTopic) {
-		// Read the status off the live array rather than the `topic` argument.
-		// The argument is a snapshot from render, and taps can outrun it.
-		const current = toneTopics.find((t) => t.id === topic.id)?.status ?? topic.status;
-		void cycleToneStatus(toneWriteCtx, topic.id, current);
+		// Read the tile and its floor off the live array rather than the `topic`
+		// argument. The argument is a snapshot from render, and taps can outrun it.
+		const live = toneTopics.find((t) => t.id === topic.id) ?? topic;
+		void cycleToneStatus(toneWriteCtx, topic.id, live);
 	}
 
 	/** Adds a custom topic. Resolves true if it was added, so the sheet can
@@ -1772,6 +1806,7 @@
 				locked={tonesLocked}
 				error={toneError}
 				onCycle={cycleTopicStatus}
+				blocked={toneBlocked}
 				onAdd={addTopic}
 			/>
 		</ShellColumn>

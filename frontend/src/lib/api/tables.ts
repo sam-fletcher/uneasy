@@ -147,11 +147,24 @@ export function listToneTopics(gameID: string | number): Promise<{ topics: ToneT
 	return apiFetch(`/tables/${gameID}/tone`);
 }
 
+/** A tone write's answer: the writer's own view of the topic afterwards, so
+ *  their client takes it from there and never fetches for its own write. */
+export interface ToneWriteResult {
+	topic_id: number;
+	/** The tile. */
+	status: ToneTopicStatus;
+	own_status: ToneTopicStatus;
+	floor_status: ToneTopicStatus;
+	rev?: number;
+}
+
+/** Stores the caller's OWN setting for a topic (the server never refuses a level
+ *  for being low: the tile is the strictest of everyone's). */
 export function updateToneTopic(
 	gameID: string | number,
 	topicID: number,
 	status: ToneTopicStatus,
-): Promise<{ topic_id: number; status: ToneTopicStatus; rev?: number }> {
+): Promise<ToneWriteResult> {
 	return apiFetch(`/tables/${gameID}/tone/${topicID}`, {
 		method: 'PUT',
 		body: JSON.stringify({ status }),

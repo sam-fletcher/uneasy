@@ -241,7 +241,9 @@ func TestTonesSeen_ASeatsOwnWriteDoesNotMoveItsMarker(t *testing.T) {
 }
 
 // Tones are anonymous by design: the topic rows (in /state) and the tone.updated
-// payload carry a bare counter and nothing that names a player.
+// payload carry a bare counter and nothing that names a player. A viewer's row
+// adds their own setting and their floor (migration 072), and no one else's:
+// tone_raise_integration_test.go pins what those two may and may not reveal.
 func TestTonesSeen_NoAuthorAnywhereInTheTopicList(t *testing.T) {
 	h := newTonesHarness(t)
 	h.setTone(1, h.topics()[0].ID, "include")
@@ -258,7 +260,11 @@ func TestTonesSeen_NoAuthorAnywhereInTheTopicList(t *testing.T) {
 		for k := range row {
 			keys = append(keys, k)
 		}
-		require.ElementsMatch(t, []string{"id", "game_id", "topic", "status", "rev"}, keys)
+		require.ElementsMatch(
+			t,
+			[]string{"id", "game_id", "topic", "status", "rev", "own_status", "floor_status"},
+			keys,
+		)
 	}
 
 	// The broadcast the handlers send: the payload's JSON keys, exactly.

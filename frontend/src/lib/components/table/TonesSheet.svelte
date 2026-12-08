@@ -18,11 +18,23 @@
   handler, which drops this client's own echoes); this owns the sheet and the
   add-a-topic box.
 
-  The claim that no one is told who set a tone is load-bearing and true:
-  tone_topics is keyed on the game with no player column, and handler/tone.go
-  broadcasts a WS event without emitting an action-log post. The tile does change
-  colour for everyone, which is the point; it just carries no name. Don't add
-  attribution or a log entry here without rewriting the lede.
+  Each player keeps their OWN setting for each topic, and the tile is the
+  strictest of everyone's. A tile someone else holds ABOVE your own setting wears
+  the floor arrow (FloorMark): you can raise it and come back down to it, never
+  below. A tie shows none: yours is as strict as theirs, so it is yours to take
+  down. The key explains the arrow, and its line lights for a moment when a tap
+  finds nothing higher, with the tile's wiggle (no sentence: visuals over
+  sentences).
+
+  The claim that no one is told who set a tone is load-bearing and true, and it
+  rests on what the server sends a viewer (handler/tone.go, ListToneTopicViews):
+  the tile, the viewer's own setting and their floor, the strictest of everyone
+  else's, and nothing more. The settings live in tone_settings with a player
+  column, so that view is the only thing between a player and who set what.
+  handler/tone.go broadcasts a WS event without emitting an action-log post. The
+  tile does change colour for everyone, which is the point; it just carries no
+  name. Don't add attribution or a log entry here, or widen what the server
+  sends, without rewriting the lede.
 
   Words come with the colours: the key and the group heads name each position.
 -->
@@ -30,6 +42,9 @@
 	import '#lib/components/shared/actionButton.css';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import FloorMark from '#lib/components/shared/FloorMark.svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { wearsFloorMark } from '#lib/toneWrites.js';
 	import { lockedTones, restLine } from '#lib/toneGroups.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { ToneTopic } from '#lib/api/index.js';
@@ -44,11 +59,14 @@
 		 *  underneath this sheet. */
 		error: string;
 		onCycle: (topic: ToneTopic) => void;
+		/** The last tap that found nothing higher (someone else's Never is over the
+		 *  player's own setting): that tile wiggles and the key's line lights. A new object for each tap. */
+		blocked?: { topicID: number } | null;
 		/** Adds a topic. Resolves true if it was added (the box then clears). */
 		onAdd: (text: string) => Promise<boolean>;
 	}
 
-	const { open, onClose, topics, locked, error, onCycle, onAdd }: Props = $props();
+	const { open, onClose, topics, locked, error, onCycle, blocked = null, onAdd }: Props = $props();
 
 	let newTopicText = $state('');
 	let addingTopic = $state(false);
@@ -70,6 +88,23 @@
 		include: 'Include',
 		never: 'Never',
 	};
+
+	// The wiggle and the key's lit line, for a tap that found nothing higher.
+	// The tile is cleared first and set again after a tick so that a second tap
+	// on the same tile restarts its animation.
+	let wiggleID = $state<number | null>(null);
+	let keyLit = $state(false);
+	let litTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		if (!blocked) return;
+		const id = blocked.topicID;
+		wiggleID = null;
+		keyLit = true;
+		clearTimeout(litTimer);
+		litTimer = setTimeout(() => (keyLit = false), 1400);
+		void tick().then(() => (wiggleID = id));
+	});
+	onDestroy(() => clearTimeout(litTimer));
 
 	const lockedList = $derived(lockedTones(topics));
 	const setCount = $derived(lockedList.groups.reduce((n, g) => n + g.topics.length, 0));
@@ -125,22 +160,39 @@
 				<span class="tone-legend-lead">Tap to cycle</span>
 				<div class="tone-legend-items">
 					<span class="tone-legend-item" data-status="default"><span class="swatch"></span>No opinion</span>
+					{@render joined()}
 					<span class="tone-legend-item" data-status="include"><span class="swatch"></span>Include</span>
+					{@render joined()}
 					<span class="tone-legend-item" data-status="avoid_detail"><span class="swatch"></span>Avoid detail</span>
+					{@render joined()}
 					<span class="tone-legend-item" data-status="never"><span class="swatch"></span>Never</span>
+				</div>
+				<!-- The floor arrow's line. Lights for a moment when a tap finds nothing
+				     higher (the board's TN3-01). Says nothing of who: it names no one and
+				     doesn't imply ownership. -->
+				<div class="tone-legend-floor" data-lit={keyLit}>
+					<span class="floor-chip"><FloorMark size={14} /></span>Someone raised it · you can only raise further
 				</div>
 			</div>
 
 			<div class="tone-grid">
 				{#each topics as topic (topic.id)}
+					{@const raised = wearsFloorMark(topic)}
 					<button
 						type="button"
 						class="tone-tile"
 						data-status={topic.status}
+						data-wiggle={wiggleID === topic.id}
 						onclick={() => onCycle(topic)}
-						aria-label={`${topic.topic}: ${STATUS_WORDS[topic.status] ?? 'Never'}. Tap to cycle.`}
+						onanimationend={() => {
+							if (wiggleID === topic.id) wiggleID = null;
+						}}
+						aria-label={`${topic.topic}: ${STATUS_WORDS[topic.status] ?? 'Never'}.${raised ? ' Someone raised it: you can only raise further.' : ''} Tap to cycle.`}
 					>
 						<span class="tone-tile-topic">{topic.topic}</span>
+						{#if raised}
+							<span class="tone-tile-floor"><FloorMark /></span>
+						{/if}
 					</button>
 				{/each}
 			</div>
@@ -167,6 +219,24 @@
 		{/if}
 	</div>
 </RetinueSheet>
+
+<!-- The key's swatches are joined by › to show the direction of a tap. -->
+{#snippet joined()}
+	<svg
+		class="tone-legend-join"
+		width="12"
+		height="12"
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="2"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path d="M9 5.5l6.5 6.5L9 18.5" />
+	</svg>
+{/snippet}
 
 <style>
 	/* What the sheet is, in words: plain secondary text. It is a note about the
@@ -275,19 +345,57 @@
 		letter-spacing: 0.06em;
 	}
 
-	/* Wraps rather than overflows if a fallback font ever runs wider. */
+	/* Wraps rather than overflows if a fallback font ever runs wider. The › between
+	   the swatches is the separator, so the gap is tight: the four fit one line at
+	   375px (the board's TN3-00). */
 	.tone-legend-items {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-1) var(--space-2);
+		gap: var(--space-1);
 	}
 
 	.tone-legend-item {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+	}
+
+	/* › between the swatches: the direction a tap goes. Faint, like a caption. */
+	.tone-legend-join {
+		flex: none;
+		color: var(--color-text-faint);
+	}
+
+	/* The floor arrow's line: the arrow on a grey chip, then the words. It lights
+	   (surface-2 behind bright-gold words) for a moment after a tap that found
+	   nothing higher. */
+	.tone-legend-floor {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		border-radius: var(--radius-piece);
+		padding: 0 var(--space-1);
+		color: var(--color-text-secondary);
+		transition:
+			background-color 120ms ease,
+			color 120ms ease;
+	}
+	.tone-legend-floor[data-lit='true'] {
+		background: var(--color-surface-2);
+		color: var(--color-you); /* copy-keeps: own */
+	}
+	.floor-chip {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 18px;
+		border-radius: var(--radius-piece);
+		background: var(--color-neutral);
+		color: var(--white); /* copy-keeps: ink */
 	}
 
 	.tone-legend-item[data-status='include'] .swatch {
@@ -309,6 +417,7 @@
 	}
 
 	.tone-tile {
+		position: relative;
 		min-height: var(--size-tap);
 		padding: var(--space-1);
 		border-radius: var(--radius-control);
@@ -363,8 +472,49 @@
 		background: var(--color-danger-muted);
 	}
 
+	/* Side padding keeps a long name ("Distressing medical practices") clear of
+	   the floor arrow in the top corner. */
 	.tone-tile-topic {
 		line-height: 1.2;
+		padding: 0 var(--space-2);
+	}
+
+	/* The floor arrow, white, in the tile's top corner. */
+	.tone-tile-floor {
+		position: absolute;
+		top: 2px;
+		right: 3px;
+		display: flex;
+		pointer-events: none;
+	}
+
+	/* A tap that found nothing higher: the tile shakes its head. Reduced motion
+	   keeps the key's lit line and drops this. */
+	.tone-tile[data-wiggle='true'] {
+		animation: tone-wiggle 360ms ease-in-out;
+	}
+	@keyframes tone-wiggle {
+		0%,
+		100% {
+			transform: rotate(0);
+		}
+		20% {
+			transform: rotate(-3deg);
+		}
+		40% {
+			transform: rotate(3deg);
+		}
+		60% {
+			transform: rotate(-2deg);
+		}
+		80% {
+			transform: rotate(1deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tone-tile[data-wiggle='true'] {
+			animation: none;
+		}
 	}
 
 	.tone-add-row {

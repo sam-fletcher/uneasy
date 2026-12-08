@@ -75,6 +75,7 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		recordRows: emptyRows(),
 		preparePlanDraft: { foo: 'bar' },
 		toneWrites: new Map(),
+		refreshTone: () => {},
 		projectedRankings: null,
 		projectedGuard: createLatestWins(),
 		...over,
@@ -1116,16 +1117,55 @@ describe('tone.updated', () => {
 		expect(ctx.toneTopics).toEqual([{ ...topic(1, 12), status: 'never' }]);
 	});
 
-	it('gives a freshly added topic its rev', () => {
-		const ctx = makeCtx({ toneTopics: [] });
+	it('gives a freshly added topic its rev, and no floor to fetch', () => {
+		const refreshTone = vi.fn();
+		const ctx = makeCtx({ toneTopics: [], refreshTone });
 		handleWSMessage(ctx, update(5, 'default', 13));
 		expect(ctx.toneTopics.map((t) => t.rev)).toEqual([13]);
+		expect(ctx.toneTopics[0]).toMatchObject({ own_status: 'default', floor_status: 'default' });
+		expect(refreshTone).not.toHaveBeenCalled();
 	});
 
 	it('never lowers a rev: a slow echo of an older write cannot relight a cleared dot', () => {
 		const ctx = makeCtx({ toneTopics: [topic(1, 20)] });
 		handleWSMessage(ctx, update(1, 'include', 12));
 		expect(ctx.toneTopics[0].rev).toBe(20);
+		expect(ctx.toneTopics[0].status).toBe('default');
+	});
+
+	// Another player's write can move this player's floor without moving the
+	// tile, so each one asks the page for this player's own view of the topic.
+	it("fetches the player's own view after another player's write", () => {
+		const refreshTone = vi.fn();
+		const ctx = makeCtx({ toneTopics: [topic(1, 4)], refreshTone });
+		handleWSMessage(ctx, update(1, 'avoid_detail', 5));
+		expect(ctx.toneTopics[0]).toMatchObject({ status: 'avoid_detail', rev: 5 });
+		expect(refreshTone).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	it('fetches for a write hidden under a stricter one: the rev is the same, the floor may have moved', () => {
+		const refreshTone = vi.fn();
+		const ctx = makeCtx({ toneTopics: [{ ...topic(1, 7), status: 'never' }], refreshTone });
+		handleWSMessage(ctx, update(1, 'never', 7));
+		expect(ctx.toneTopics[0]).toMatchObject({ status: 'never', rev: 7 });
+		expect(refreshTone).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	it('ignores a late echo older than the rev held: no repaint, no fetch', () => {
+		const refreshTone = vi.fn();
+		const ctx = makeCtx({ toneTopics: [{ ...topic(1, 20), status: 'never' }], refreshTone });
+		handleWSMessage(ctx, update(1, 'include', 12));
+		expect(ctx.toneTopics[0]).toMatchObject({ status: 'never', rev: 20 });
+		expect(refreshTone).not.toHaveBeenCalled();
+	});
+
+	it("drops this player's own echo while their write is in flight, and does not fetch for it", () => {
+		const refreshTone = vi.fn();
+		const toneWrites = new Map([[1, { sent: 'include' as const, seen: new Set(['include' as const]) }]]);
+		const ctx = makeCtx({ toneTopics: [topic(1, 0)], toneWrites, refreshTone });
+		handleWSMessage(ctx, update(1, 'include', 3));
+		expect(ctx.toneTopics[0]).toMatchObject({ status: 'default', rev: 0 });
+		expect(refreshTone).not.toHaveBeenCalled();
 	});
 });
 

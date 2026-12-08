@@ -179,6 +179,14 @@ export interface ToneTopic {
 	 *  `LawsRumorsSeen.tones` marker means "changed since you looked". Absent
 	 *  from a server that predates it: read that as 0. */
 	rev?: number;
+	/** The viewer's own setting. `status` above is the TILE, the strictest setting
+	 *  anyone at the table holds (migration 072); this and `floor_status` are this
+	 *  viewer's view of it, and the server sends nothing else about anyone's
+	 *  setting. Absent (an older server, a topic just added): read as `default`. */
+	own_status?: ToneTopicStatus;
+	/** The strictest setting among everyone else: the lowest the viewer can take
+	 *  the tile to. At a two-player table that is the other player's setting. */
+	floor_status?: ToneTopicStatus;
 }
 
 export interface Ranking {
