@@ -307,11 +307,6 @@ func tableFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, gameID
 	return table
 }
 
-// reminderBodyFor words the reminder for playerID in gameID.
-func reminderBodyFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, playerID, gameID int64) string {
-	return reminderBody(playerID, tableFor(ctx, q, logger, gameID))
-}
-
 // RunNotificationTick is one full reconcile+send pass across every game that
 // needs it — every non-ended game, plus any ended game with leftover
 // pending_notifications rows (reconcileWaitees clears those; see

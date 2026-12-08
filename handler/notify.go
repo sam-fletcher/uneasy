@@ -91,9 +91,20 @@ func NotifyDiscord(kind model.FeedbackKind, username, gameLabel, route, body, co
 // slow or unreachable Discord can never hold up the request or ticker that
 // raised the alert. With no webhook configured (dev) the message is logged.
 func PostOpsAlert(msg string) {
+	postOpsAlert(msg)
+}
+
+// postOpsAlert is PostOpsAlert's body. The returned channel closes when the
+// post has finished, so a test can wait for the goroutine to end: one left
+// running past its test dials a server the test has already closed, and can
+// land on the next test's server if the system hands that the same port.
+// Production callers never read it.
+func postOpsAlert(msg string) <-chan struct{} {
 	msg = truncateRunes(msg, discordMessageCap)
 	url := discordWebhookURL
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ctx, cancel := context.WithTimeout(context.Background(), discordPostTimeout)
 		defer cancel()
 		if url == "" {
@@ -102,6 +113,7 @@ func PostOpsAlert(msg string) {
 		}
 		sendDiscordContent(ctx, url, msg)
 	}()
+	return done
 }
 
 // sendDiscordContent POSTs one message to a webhook URL. Best effort: failures
