@@ -192,9 +192,10 @@
 	{/if}
 	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt (opt.key)}
 		{@const note = marNote(opt.key)}
-		<!-- The label is second person ("your retinue") for the player choosing; a
-		     watcher reads the same option in the neutral words the Buffet uses. -->
-		{@const optLabel = amChoiceActor ? opt.label : (opt.summary ?? opt.label)}
+		<!-- The label is second person ("your retinue") only for the preparer choosing for
+		     themself. A stand-in picks for the preparer and a watcher only reads, so both get
+		     the neutral words the Buffet uses: the retinue and assets are the preparer's. -->
+		{@const optLabel = amChoiceActor && scene.isPreparer ? opt.label : (opt.summary ?? opt.label)}
 		<Stepper
 			label={optLabel}
 			count={marCounts[opt.key] ?? 0}

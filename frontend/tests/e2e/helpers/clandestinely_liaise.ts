@@ -266,7 +266,7 @@ export async function openAll(
  */
 const PHASE_SENTENCE: Record<string, string> = {
 	'together at last': 'set the scene of your',
-	'secrets we keep': 'picks one of your own assets to hold the secret',
+	'secrets we keep': 'own assets to hold the secret of this meeting',
 	'things we share': 'Picks are revealed once both players have submitted',
 	'when will i see you again?': 'Each of you reveals a die for how many rows',
 };

@@ -16,7 +16,12 @@ import { ACTIVE_ROLL_KEY } from './demand/activeRollContext';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import ShareHint from './liaise/ShareHint.svelte';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
-import { planActors, resolutionActorID } from './shared';
+import BuffetTabs from './shared/BuffetTabs.svelte';
+import type { BuffetTab } from './shared/Buffet.svelte';
+import { EC_BUFFET_TABS } from './courtiers/shared';
+import { BUFFET_TABS as HISTORIES_BUFFET_TABS } from './histories/shared';
+import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
+import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
@@ -974,5 +979,223 @@ describe('Propose Duel, the take after the final roll', () => {
 		expect(t).toContain(`${NAME[SEAT.other]} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
 		if (seat === SEAT.other) expect(t).toContain(`Spare ${NAME[SEAT.preparer]}`);
 		else expect(t).not.toMatch(/Spare ravi|Pick \d more/);
+	});
+});
+
+// Copy that said "you" or "your" for the preparer to a stand-in who reads it for them, or to
+// the table. The audit of 2026-12-08 found each one; every case renders every seat, with the
+// demand and without it.
+describe("Spread Propaganda, the mar picker reads the preparer's retinue in the third person to a stand-in", () => {
+	// Every seat's real screen: the one who picks sees their own, and every other seat sees a copy of
+	// it (round 16), drawn as the picker. The picker is the preparer, or the stand-in under a demand.
+	const mar = (seat: Seat, demand: boolean) => {
+		const picker = demand ? SEAT.standIn : SEAT.preparer;
+		return panel(SpreadPropagandaPanel, 'spread_propaganda', { spread_propaganda: { pre_roll_done: true } }, seat, {
+			demand,
+			copyOf: seat === picker ? undefined : picker,
+			...made('mar'),
+		});
+	};
+
+	it.each(SEATS)('never says "your" about the preparer\'s retinue, head or assets (seat %i, demand)', (seat) => {
+		const t = mar(seat, true);
+		expect(t).not.toMatch(/your retinue|Keep your head down|your laughable ideas|break yourself/);
+		expect(t).toContain("A peer leaves the preparer's retinue");
+		expect(t).toContain('The preparer keeps their head down');
+		expect(t).toContain('they break one of their own assets');
+	});
+
+	it.each(SEATS)(
+		"is the preparer's own words for the preparer's own mar, on every seat's copy (seat %i, no demand)",
+		(seat) => {
+			const t = mar(seat, false);
+			expect(t).toContain('A peer leaves your retinue (give to another player)');
+			expect(t).toContain('Keep your head down — next plan cannot involve esteem');
+			expect(t).toContain('Word of your laughable ideas gets around — break yourself');
+			expect(t).not.toContain("the preparer's retinue");
+		},
+	);
+});
+
+describe('Spread Propaganda, the artifact a make creates', () => {
+	const make = (seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
+		panel(
+			SpreadPropagandaPanel,
+			'spread_propaganda',
+			{
+				spread_propaganda: { pre_roll_done: true, artifact_required: true },
+				make_mar_choices: [{ option: 'create_artifact' }],
+			},
+			seat,
+			{ demand, ...made('make') },
+		);
+
+	it('tells the stand-in whose message it is and who gets the artifact, never "your"', () => {
+		const t = make(SEAT.standIn, true);
+		expect(t).toContain(`${NAME[SEAT.preparer]}'s message sets society ablaze`);
+		expect(t).not.toContain('Your message');
+		expect(t).toContain(`The artifact goes to ${NAME[SEAT.keeper]}.`);
+	});
+
+	it('says "you" about the artifact only to a stand-in who also keeps the assets', () => {
+		const t = make(SEAT.standIn, { keepAssets: SEAT.standIn });
+		expect(t).toContain('The artifact goes to you.');
+		expect(t).toContain(`${NAME[SEAT.preparer]}'s message sets society ablaze`);
+	});
+
+	it("keeps the preparer's own screen in the second person, the artifact theirs", () => {
+		const t = make(SEAT.preparer, false);
+		expect(t).toContain('Your message sets society ablaze');
+		expect(t).toContain('The artifact goes to you.');
+	});
+
+	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)(
+		'draws the author form for nobody but the stand-in (seat %i)',
+		(seat) => {
+			expect(make(seat, true)).not.toContain('sets society ablaze');
+		},
+	);
+});
+
+// A buffet is static text in a closed disclosure the server render leaves out, and it is the same
+// words from every seat, so it is drawn open from the tabs themselves: the text a stand-in, the
+// keep-assets winner, the target and the other players all read.
+const tabText = (tabs: BuffetTab[]) =>
+	tabs.map((t) => textOf(render(BuffetTabs, { props: { tabs, defaultTab: t.key } }).body)).join(' | ');
+
+describe('Exchange Courtiers, the "What can happen?" reference every seat reads', () => {
+	const t = tabText(EC_BUFFET_TABS);
+
+	it("reads in the third person about the preparer's dice and assets", () => {
+		expect(t).toContain('based on how much the preparer beat the difficulty by');
+		expect(t).toContain("The target will break one of the preparer's assets.");
+		expect(t).toContain('based on how much the preparer missed the difficulty by');
+		expect(t).not.toMatch(/You take|how much you|one of your assets/);
+	});
+
+	it('does not say the preparer takes the peer, since the keep-assets winner may', () => {
+		expect(t).toContain("The targeted peer goes to the preparer, or to whoever keeps the plan's assets.");
+		expect(t).not.toContain('The preparer takes the targeted peer');
+	});
+
+	it("agrees with the make list's own neutral line", () => {
+		const messy = MAKE_OPTIONS.exchange_courtiers?.find((o) => o.key === 'messy');
+		expect(t).toContain(messy?.neutralDesc);
+	});
+});
+
+describe('Chronicle Histories, the Make tab every seat reads', () => {
+	it('counts options against the dice result, not "your result"', () => {
+		const t = tabText(HISTORIES_BUFFET_TABS);
+		expect(t).toContain('Choose X options equal to the dice result:');
+		expect(t).not.toContain('your result');
+	});
+});
+
+describe("Liaise, a stand-in fills the preparer's seat", () => {
+	const lp = (phase: string, extra: Record<string, unknown> = {}) => ({
+		id: PLAN_ID,
+		plan_type: 'clandestinely_liaise',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		preparation_notes: 'x',
+		resolution_data: JSON.stringify({ liaise: { partner_id: SEAT.other, phase, ...extra } }),
+	});
+	type Demand = Parameters<typeof withDemand>[1] | boolean;
+	// Whose screen each seat reads: the viewer's own when they hold a seat (they are in `actors`),
+	// otherwise a copy of the first one who must act.
+	const draw = (
+		component: Component<any>,
+		plan: ReturnType<typeof lp>,
+		seat: Seat,
+		demand: Demand,
+		copyOf: Seat | undefined,
+		extra: Record<string, unknown> = {},
+	) => {
+		const ctx = ctxFor(plan, seat, { demand, copyOf });
+		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+		return textOf(render(component, { props: { ctx, plan: plan as never, seats, ...extra } }).body);
+	};
+	const keep = (seat: Seat, demand: Demand, copyOf?: Seat, kept: number[] = []) =>
+		draw(
+			SecretsWeKeep,
+			lp('secrets_we_keep', { kept_secrets: kept.map((player_id) => ({ player_id })) }),
+			seat,
+			demand,
+			copyOf,
+		);
+	const share = (seat: Seat, demand: Demand, copyOf?: Seat, submitted: number[] = []) =>
+		draw(
+			ThingsWeShare,
+			lp('things_we_share', {
+				// Things We Share opens once both seats have kept a secret.
+				kept_secrets: [SEAT.preparer, SEAT.other].map((player_id) => ({ player_id })),
+				share_submitter_ids: submitted,
+			}),
+			seat,
+			demand,
+			copyOf,
+			{
+				initialChoice: 'look_at_secret',
+			},
+		);
+
+	const KEEP_YOU = [
+		'Each of you picks one of your own assets',
+		'When you have both kept a secret, Things We Share begins.',
+	];
+	const KEEP_SIDES = [
+		'Each side of the meeting picks one of its own assets',
+		'When both sides have kept a secret, Things We Share begins.',
+	];
+	const SHARE_YOU = [
+		"Your partner has no assets with secrets you can't already read.",
+		'When you have both chosen, When Will I See You Again? begins.',
+	];
+	const SHARE_SIDES = [
+		`${NAME[SEAT.other]} has no assets with secrets ${NAME[SEAT.preparer]} can't already read.`,
+		'When both sides have chosen, When Will I See You Again? begins.',
+	];
+	// For each of the two steps: [who holds the screen, the demand, the screen's words]. A seat that
+	// holds neither Liaise seat draws a copy of the stand-in's screen (the first to act).
+	const grid = (you: string[], sides: string[], draw: (seat: Seat, demand: Demand, copyOf?: Seat) => string) => {
+		it.each(SEATS)(
+			'with a demand, the stand-in reads the two sides; every other seat draws that screen (seat %i)',
+			(seat) => {
+				const t = draw(seat, true, seat === SEAT.standIn || seat === SEAT.other ? undefined : SEAT.standIn);
+				if (seat === SEAT.other) for (const line of you) expect(t).toContain(line);
+				else for (const line of sides) expect(t).toContain(line);
+			},
+		);
+		it.each(SEATS)(
+			'with no demand, the preparer and the partner say "you"; a copy is the first one to act (seat %i)',
+			(seat) => {
+				// Alice acts first in her own seat; the partner holds the other. A watcher draws alice's screen.
+				const t = draw(seat, false, seat === SEAT.preparer || seat === SEAT.other ? undefined : SEAT.preparer);
+				for (const line of you) expect(t, NAME[seat]).toContain(line);
+				for (const line of sides) expect(t, NAME[seat]).not.toContain(line);
+			},
+		);
+	};
+
+	describe('Secrets We Keep', () => {
+		grid(KEEP_YOU, KEEP_SIDES, (seat, demand, copyOf) => keep(seat, demand, copyOf));
+
+		it('has the stand-in who is also the partner read the two sides once their own seat has kept its secret', () => {
+			const both = { performSteps: SEAT.other } as const;
+			const t = keep(SEAT.other, both, undefined, [SEAT.other]);
+			for (const line of KEEP_SIDES) expect(t).toContain(line);
+			expect(t).toContain(`You hold ${NAME[SEAT.preparer]}'s side of this meeting`);
+		});
+	});
+
+	describe('Things We Share', () => {
+		grid(SHARE_YOU, SHARE_SIDES, (seat, demand, copyOf) => share(seat, demand, copyOf));
+
+		it('has the stand-in who is also the partner read the two sides once their own seat has chosen', () => {
+			const both = { performSteps: SEAT.other } as const;
+			const t = share(SEAT.other, both, undefined, [SEAT.other]);
+			for (const line of SHARE_SIDES) expect(t).toContain(line);
+		});
 	});
 });

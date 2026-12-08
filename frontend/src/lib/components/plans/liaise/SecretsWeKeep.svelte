@@ -123,9 +123,11 @@
 </script>
 
 <div class="choices-section">
+	<!-- A stand-in is one of the two sides, not both: the "you" of the meeting's two players would read
+	     as their own two secrets, and contradicts the line below that names whose side they hold. -->
 	<p class="ft-prompt">
-		Each of you picks one of your own assets to hold the secret of this meeting, and writes the meeting on its
-		underside.
+		{#if seats.actingForPreparerSeat}Each side of the meeting picks one of its own assets{:else}Each of you picks one of
+			your own assets{/if} to hold the secret of this meeting, and writes the meeting on its underside.
 	</p>
 	<!-- A preparer a demand locked out of their seat is not owed this step: they are a watcher, and see
 	     the first waiting player's own screen (round 16), never a line of their own about it. -->
@@ -188,7 +190,11 @@
 			<button class="action-btn primary" onclick={() => onKeepSecret(plan)} disabled={keepBusy || !keepSubmittable}>
 				{keepBusy ? '…' : 'Keep this secret'}
 			</button>
-			<EndsNote text="When you have both kept a secret, Things We Share begins." />
+			<EndsNote
+				text={seats.actingForPreparerSeat
+					? 'When both sides have kept a secret, Things We Share begins.'
+					: 'When you have both kept a secret, Things We Share begins.'}
+			/>
 		{/if}
 	{/if}
 </div>

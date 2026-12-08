@@ -279,12 +279,15 @@
 				if (shareChoiceKey === 'look_at_secret') return hasUnknownSecret(a);
 				return true;
 			})}
+			<!-- A stand-in fills the preparer's seat: the partner and the one who looks are named, as the
+			     option labels above say "partner's", never "your partner's". -->
+			{#snippet noSecrets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={clState.partnerID} /> has no assets
+					with secrets <PlayerName {players} id={plan.preparer_id} /> can't already read.{:else}Your partner has no
+					assets with secrets you can't already read.{/if}{/snippet}
 			<CardPicker
 				label={shareChoiceKey === 'take_gift' ? "Partner's gift" : "Partner's asset"}
 				items={candidates}
-				emptyMessage={shareChoiceKey === 'look_at_secret'
-					? "Your partner has no assets with secrets you can't already read."
-					: 'No eligible assets.'}
+				emptyMessage={shareChoiceKey === 'look_at_secret' ? noSecrets : 'No eligible assets.'}
 				{players}
 				selected={shareAssetID}
 				onSelect={(id) => (shareAssetID = id)}
@@ -299,6 +302,12 @@
 		{#if breakLosesMainCharacter}
 			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
 		{/if}
-		<EndsNote text="When you have both chosen, When Will I See You Again? begins. It is the last step." />
+		<!-- As in Secrets We Keep: a stand-in is one of the two sides, so "you have both chosen" would
+		     read as their own two picks. -->
+		<EndsNote
+			text={seats.actingForPreparerSeat
+				? 'When both sides have chosen, When Will I See You Again? begins. It is the last step.'
+				: 'When you have both chosen, When Will I See You Again? begins. It is the last step.'}
+		/>
 	{/if}
 </div>
