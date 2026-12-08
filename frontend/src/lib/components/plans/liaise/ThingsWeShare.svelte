@@ -142,6 +142,7 @@
 		}
 	}
 	$effect(() => {
+		void plan.id; // another plan's picker asks afresh, whatever the last one's answer was
 		if (wantsLookMarks) void untrack(refreshLookMarks);
 	});
 	// A grant (a take mid-step, another plan's look) or a new secret changes who reads what. An effect,
@@ -173,6 +174,7 @@
 	});
 	$effect(() => {
 		void activeShareSeat;
+		readsAll = null; // marks are for the preparer's seat; the next seat's picker starts with none
 		shareChoiceKey = null;
 		shareAssetID = null;
 		shareMargID = null;
@@ -336,9 +338,7 @@
 				label={shareChoiceKey === 'take_gift' ? "Partner's gift" : "Partner's asset"}
 				items={candidates}
 				emptyMessage={shareChoiceKey === 'look_at_secret' ? noSecrets : 'No eligible assets.'}
-				noteFor={shareChoiceKey === 'look_at_secret' && readsAll
-					? (a) => (readsAll?.includes(a.id) ? alreadyReads : undefined)
-					: undefined}
+				noteFor={wantsLookMarks && readsAll ? (a) => (readsAll?.includes(a.id) ? alreadyReads : undefined) : undefined}
 				{players}
 				selected={shareAssetID}
 				onSelect={(id) => (shareAssetID = id)}

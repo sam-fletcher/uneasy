@@ -33,8 +33,8 @@ type liaiseLookMarksResponse struct {
 // Hidden information: who reads which asset's secrets is already public (every grant
 // and every new secret is broadcast with its asset and player ids), so one yes/no per
 // asset reveals nothing new. The answer carries no text and no count. It is limited to
-// whoever fills the preparer's seat, so it is only ever asked for the seat the caller
-// picks for. The set covers every asset in the game, not only the partner's, so a take
+// whoever fills the preparer's seat, and only while Things We Share is open, so it is only
+// ever asked for the seat the caller picks for, and only while the pick is theirs to make. The set covers every asset in the game, not only the partner's, so a take
 // mid-step changes who is pickable without changing what this says.
 func GetLiaiseLookMarks(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +49,16 @@ func GetLiaiseLookMarks(s *db.Store) http.HandlerFunc {
 		if !actsForPreparer(ctx, s.Q, plan, player.ID) {
 			respondErr(w, http.StatusForbidden,
 				"only whoever fills the preparer's seat can ask which secrets the preparer already reads")
+			return
+		}
+		// Only while the pick is open: afterwards a former stand-in has no business reading the
+		// preparer's read-state. The same two checks as share-choice (clShareChoiceInTx).
+		if plan.Status != model.PlanResolving {
+			respondErr(w, http.StatusConflict, "plan is not in resolving status")
+			return
+		}
+		if ld := loadPlanResolutionData(plan).Liaise; ld == nil || ld.Phase != LiaiseThingsWeShare {
+			respondErr(w, http.StatusConflict, "the look picker is only open during Things We Share")
 			return
 		}
 		seat := plan.PreparerID
