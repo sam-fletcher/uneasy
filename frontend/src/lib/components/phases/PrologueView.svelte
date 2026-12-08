@@ -1531,7 +1531,9 @@
 		border-radius: var(--radius-piece);
 		/* 8px all round, not 12 at the sides. At 360 a tile is 160px, so 142px is left
 		   inside at 8px (134 at 12px). Two POW take slots, 65px each with the holder's
-		   shape, need 131px: 8px leaves 11px to spare where 12px would leave 3. */
+		   shape, need 131px: 8px leaves 11px to spare where 12px would leave 3. 8px is
+		   also what keeps "The Favored Heir" and its crown on one line at 360, with about
+		   0.4px to spare; at 12px it would wrap. */
 		padding: var(--space-2);
 		font-size: var(--text-body);
 		min-height: 64px;
