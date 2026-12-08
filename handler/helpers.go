@@ -67,8 +67,9 @@ const (
 	// maxToneTopicLen bounds a custom tone topic. A topic is allowed to grow
 	// its tile rather than clip, so this is a bound on how tall it may get:
 	// in the 114px tone-grid column, 65 runes wraps to 5 lines (~95px, about
-	// double the 44px base tile). The 24 built-in topics all fit the natural
-	// 2-line tile — the longest, "Distressing medical practices", is 29.
+	// double the 44px base tile). The 41 built-in topics all fit the natural
+	// 2-line tile — the longest, "Distressing medicine" and "Real-world
+	// religions", are 20 characters each.
 	// Mirrored in textLimits.ts (TONE_TOPIC).
 	maxToneTopicLen = 65
 	// maxRecordLineLen bounds the line that ends a scene on the Public Record.

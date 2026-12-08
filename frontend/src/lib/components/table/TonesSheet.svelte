@@ -409,9 +409,10 @@
 	}
 
 	/* Always 3 across: a column is drawn at phone width, where 4–5 tiles never fit. */
+	/* Equal columns, so one long word can't squeeze its neighbours. */
 	.tone-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-2);
 		margin-bottom: var(--space-3);
 	}
@@ -436,8 +437,9 @@
 		transition:
 			background-color 120ms ease,
 			transform 80ms ease;
-		word-break: break-word;
-		hyphens: auto;
+		/* Words wrap whole: auto hyphenation split "medical" at a syllable. */
+		overflow-wrap: break-word;
+		hyphens: manual;
 	}
 
 	.tone-tile:active {
@@ -472,7 +474,7 @@
 		background: var(--color-danger-muted);
 	}
 
-	/* Side padding keeps a long name ("Distressing medical practices") clear of
+	/* Side padding keeps a long name ("Distressing medicine") clear of
 	   the floor arrow in the top corner. */
 	.tone-tile-topic {
 		line-height: 1.2;

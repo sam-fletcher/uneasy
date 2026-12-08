@@ -63,7 +63,7 @@ func SeedDefaultToneTopics(ctx context.Context, q *dbgen.Queries, gameID int64) 
 		"Arranged marriage",
 		"Murder",
 		"Plague",
-		"Distressing medical practices",
+		"Distressing medicine",
 		"Crusades",
 		"Real-world religions",
 		"Catholicism",
