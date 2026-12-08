@@ -929,7 +929,7 @@
 			if (activePlayerID == null) return { waitees: [] };
 			// The step alone: the page's heading capitalises it. The table's count
 			// ("4 of 9 tiles chosen") is the status line's, not the heading's, and
-			// the title bar already says "Prologue · Choosing".
+			// the title bar already says "Prologue · Asset Creation".
 			return {
 				waitees: [{ kind: 'player', playerID: activePlayerID }],
 				stepLabel: 'choose a tile',

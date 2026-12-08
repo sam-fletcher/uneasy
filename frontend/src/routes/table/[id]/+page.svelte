@@ -709,15 +709,16 @@
 		}
 	}
 
-	// The table's one title ("Row 6 · Seek Answers"). The plan comes from the
-	// row state, which the server decides once, so this and the profile page's
-	// row for this table cannot disagree.
+	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The plan
+	// and the scene flag come from the row state, which the server decides once,
+	// so this and the profile page's row for this table cannot disagree.
 	const title = $derived(
 		game
 			? tableTitle({
 					phase: game.phase,
 					current_row: game.current_row,
 					plan_type: rowState?.title_plan_type ?? null,
+					title_scene: rowState?.title_scene ?? false,
 					prologue_ranking_step: game.prologue_ranking_step,
 					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,

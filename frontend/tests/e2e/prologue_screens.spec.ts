@@ -106,7 +106,7 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	// alice, bob, carol, alice have claimed: bob is next.
 	const { alice, bob } = seats;
 	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
-	await expect(tableTitle(bob.page)).toHaveText('Prologue · Choosing');
+	await expect(tableTitle(bob.page)).toHaveText('Prologue · Asset Creation');
 
 	// The one heading, as the mover and as a watcher; no second line says whose move it is.
 	await expectHeading(bob.page, 'Your move. Choose a tile');

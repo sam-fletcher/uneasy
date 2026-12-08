@@ -56,6 +56,10 @@ export interface MyTable {
 	 *  client's twin is titlePlanType in #lib/tableTitle). Null outside the Main
 	 *  Event, and on a row with no plan. */
 	plan_type: PlanType | null;
+	/** True while the row is in a scene (a turn-scene set up or played out, a
+	 *  plan's follow-scene included): the title says "Scene". Never true while a
+	 *  plan resolves. Decided server-side (titleScene), beside `plan_type`. */
+	title_scene?: boolean;
 	prologue_ranking_step: PrologueRankingStep | null;
 	ending_vote_open: boolean;
 	shake_up_category: string | null;
