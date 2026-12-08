@@ -235,13 +235,6 @@ func openShakeUpSnapshot(
 		"my_pick":             myPick,
 		"pending_reactor_ids": pending,
 		"commit_ready":        closed,
-		// A tab still running the screen from before sealed rounds reads
-		// openSpend.adjustments.length and passes.length on every refresh, and throws a TypeError
-		// when they are missing. Send them empty so it shows a stale screen (its next click is a
-		// 404) instead of crashing. Drop both once no tab from before this release can be open: one
-		// release after it deploys.
-		"adjustments": []any{},
-		"passes":      []any{},
 	}, nil
 }
 

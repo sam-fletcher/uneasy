@@ -369,15 +369,6 @@ func TestShakeUpRounds_TokensCannotGoNegative(t *testing.T) {
 	assert.EqualValues(t, 0, g.tokens(t, g.a))
 }
 
-// A tab still running the screen from before sealed rounds reads openSpend.adjustments.length and
-// passes.length on every refresh; missing arrays would crash it instead of showing a stale screen.
-func TestShakeUpRounds_SnapshotKeepsTheLegacyArraysForOldTabs(t *testing.T) {
-	g := newGateRound(t)
-	open := g.h.openSpendPayload(t, g.s)
-	assert.Equal(t, []any{}, open["adjustments"])
-	assert.Equal(t, []any{}, open["passes"])
-}
-
 // A reactor who holds no tokens (while the window is open for someone else) can't pick.
 func TestShakeUpRounds_AReactorWithNoTokensCannotPick(t *testing.T) {
 	g := newGateRound(t)
