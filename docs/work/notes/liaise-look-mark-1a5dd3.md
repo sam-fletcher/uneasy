@@ -12,7 +12,7 @@ hiding, the ones the preparer already reads in full. A marked asset stays pickab
 - **Server** — new `GET /api/plans/{planId}/liaise-look-marks`
   ([plan_clandestinely_liaise_look_marks.go](../../../handler/plan_clandestinely_liaise_look_marks.go)). Whoever fills the
   preparer's seat (`actsForPreparer`) gets `{seat_id, reads_all_asset_ids}`: the assets with `secret_count > 0` whose secrets
-  the preparer's seat reads in full. One yes/no per asset. No text, no count. Anyone else gets 403. `look_at_secret` still
+  the preparer's seat reads in full. One yes/no per asset. No text, no count. Anyone else gets 403, and it answers 409 unless the plan is resolving and the liaison is in Things We Share (the same two checks as `share-choice`), so a former stand-in can't keep reading it. `look_at_secret` still
   accepts any live partner asset (`clValidateShareTarget` is unchanged).
 - **Client** — `ThingsWeShare.svelte`: a stand-in's list is by existence (`secret_count > 0`), as a watcher's copy already
   was; the preparer's seat's marks come from the endpoint and show as "<preparer> already reads every secret here" under the
