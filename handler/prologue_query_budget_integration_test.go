@@ -98,7 +98,7 @@ func countClaimQueries(t *testing.T, n int) int64 {
 	q := dbgen.New(pool)
 	body := &chooseRequestBody{
 		SheetType:       gamepkg.PrologueSheetTitles,
-		ChoiceName:      "The Monarch",
+		TileID:          gamepkg.TitleMonarch,
 		AssetText:       "Lady of the Vale",
 		AssetMarginalia: "Keeper of the old ways",
 		MarginaliumText: "Beloved of the people",
@@ -107,7 +107,7 @@ func countClaimQueries(t *testing.T, n int) int64 {
 			{Suit: "D", Value: "K", Text: "Crown Jewels"},
 		},
 	}
-	choice := gamepkg.FindPrologueChoice(body.SheetType, body.ChoiceName)
+	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 
 	// Warm the pool so connection setup queries don't count.
@@ -159,7 +159,7 @@ func TestLoadPrologueTurns_TwoQueries(t *testing.T) {
 	for i, p := range players[:3] {
 		_, err := hq.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
 			GameID: game.ID, PlayerID: p.ID, TurnNumber: 1,
-			SheetType: gamepkg.PrologueSheetTitles, ChoiceName: fmt.Sprintf("T%d", i),
+			SheetType: gamepkg.PrologueSheetTitles, TileID: fmt.Sprintf("t%d", i),
 		})
 		require.NoError(t, err)
 	}

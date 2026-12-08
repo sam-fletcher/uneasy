@@ -42,9 +42,9 @@ type TrackDoneView struct {
 }
 
 type ExtraPeerView struct {
-	PlayerID  int64  `json:"player_id"`
-	TitleName string `json:"title_name"`
-	AssetID   int64  `json:"asset_id"`
+	PlayerID int64  `json:"player_id"`
+	TileID   string `json:"tile_id"` // the title's fixed tile id
+	AssetID  int64  `json:"asset_id"`
 }
 
 type PrologueRankingState struct {
@@ -99,7 +99,7 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 		extraViews := make([]ExtraPeerView, 0, len(extras))
 		for _, e := range extras {
 			extraViews = append(extraViews, ExtraPeerView{
-				PlayerID: e.PlayerID, TitleName: e.TitleName, AssetID: e.AssetID,
+				PlayerID: e.PlayerID, TileID: e.TileID, AssetID: e.AssetID,
 			})
 		}
 		closingViews := make([]ClosingReadyView, 0, len(closingReady))

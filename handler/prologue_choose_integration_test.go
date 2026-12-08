@@ -63,7 +63,7 @@ func TestRecordPrologueChoice_EmitsLogPosts(t *testing.T) {
 
 	body := &chooseRequestBody{
 		SheetType:       gamepkg.PrologueSheetTitles,
-		ChoiceName:      "The Monarch",
+		TileID:          gamepkg.TitleMonarch,
 		AssetText:       "Lady of the Vale",
 		AssetMarginalia: "Keeper of the old ways",
 		MarginaliumText: "Beloved of the people",
@@ -72,7 +72,7 @@ func TestRecordPrologueChoice_EmitsLogPosts(t *testing.T) {
 			{Suit: "D", Value: "K", Text: "Crown Jewels"},
 		},
 	}
-	choice := gamepkg.FindPrologueChoice(body.SheetType, body.ChoiceName)
+	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 
 	res, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
@@ -214,28 +214,28 @@ func TestValidatePlayerCanChoose(t *testing.T) {
 
 	t.Run("inactive player blocked", func(t *testing.T) {
 		// Player2 is not active
-		_, err := validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "Lord")
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
 		assert.Error(t, err)
 	})
 
 	t.Run("turn cap (3) enforced", func(t *testing.T) {
 		// Record 3 choices for player1. The schema has a unique index on
-		// (game_id, sheet_type, choice_name), so each turn needs a distinct
-		// name; the test only cares that *count* hits the cap, not which
+		// (game_id, sheet_type, tile_id), so each turn needs a distinct
+		// tile; the test only cares that *count* hits the cap, not which
 		// names were used.
 		for i := int16(1); i <= 3; i++ {
 			_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
 				GameID:     game.ID,
 				PlayerID:   player1.ID,
 				SheetType:  gamepkg.PrologueSheetTitles,
-				ChoiceName: fmt.Sprintf("TestChoice%d", i),
+				TileID:     fmt.Sprintf("test_choice_%d", i),
 				TurnNumber: i,
 			})
 			require.NoError(t, err)
 		}
 
 		// 4th choice should fail
-		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "Another")
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "another")
 		assert.Error(t, err)
 	})
 
@@ -245,13 +245,13 @@ func TestValidatePlayerCanChoose(t *testing.T) {
 			GameID:     game.ID,
 			PlayerID:   player2.ID,
 			SheetType:  gamepkg.PrologueSheetHailingFrom,
-			ChoiceName: "Mountain",
+			TileID:     "mountains",
 			TurnNumber: 1,
 		})
 		require.NoError(t, err)
 
 		// player1 cannot claim same artifact
-		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "Mountain")
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "mountains")
 		assert.Error(t, err)
 	})
 }
@@ -291,7 +291,7 @@ func TestChoosePrologueIntegration(t *testing.T) {
 	t.Run("titles choice with marginalia", func(t *testing.T) {
 		body := chooseRequestBody{
 			SheetType:       gamepkg.PrologueSheetTitles,
-			ChoiceName:      "Lady",
+			TileID:          "the_lady",
 			AssetText:       "Lady Asset",
 			MarginaliumText: "Noble Text",
 			CardAssets: []CardAssetText{
@@ -308,14 +308,14 @@ func TestChoosePrologueIntegration(t *testing.T) {
 	})
 
 	t.Run("law/rumor detection", func(t *testing.T) {
-		assert.True(t, isLawChoice("The Law of Inheritance"))
-		assert.False(t, isLawChoice("A Royal Rumor"))
+		assert.True(t, isLawChoice(gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "selfish_law")))
+		assert.False(t, isLawChoice(gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetLawsRumors, "true_rumor")))
 	})
 
 	t.Run("hailing_from choice with marginalia", func(t *testing.T) {
 		body := chooseRequestBody{
 			SheetType:       gamepkg.PrologueSheetHailingFrom,
-			ChoiceName:      "Mountain",
+			TileID:          "mountains",
 			AssetText:       "The High Mountain",
 			MarginaliumText: "From the peaks",
 			CardAssets: []CardAssetText{

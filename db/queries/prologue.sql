@@ -1,7 +1,7 @@
 -- sqlc query file for the structured prologue (Phase 4b).
 
 -- name: CreatePrologueChoice :one
-INSERT INTO prologue_choices (game_id, player_id, turn_number, sheet_type, choice_name)
+INSERT INTO prologue_choices (game_id, player_id, turn_number, sheet_type, tile_id)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
@@ -20,11 +20,11 @@ GROUP BY player_id;
 -- name: PrologueChoiceClaimed :one
 SELECT EXISTS (
   SELECT 1 FROM prologue_choices
-  WHERE game_id = $1 AND sheet_type = $2 AND choice_name = $3
+  WHERE game_id = $1 AND sheet_type = $2 AND tile_id = $3
 );
 
 -- name: ListPrologueChoiceClaimsByGame :many
-SELECT sheet_type, choice_name, player_id, turn_number
+SELECT sheet_type, tile_id, player_id, turn_number
 FROM prologue_choices
 WHERE game_id = $1;
 
@@ -115,7 +115,7 @@ WHERE game_id = $1 AND track = $2;
 -- ── extra peers ──────────────────────────────────────────────────────────────
 
 -- name: InsertExtraPeer :one
-INSERT INTO prologue_extra_peers (game_id, player_id, title_name, asset_id)
+INSERT INTO prologue_extra_peers (game_id, player_id, tile_id, asset_id)
 VALUES ($1, $2, $3, $4)
 RETURNING *;
 
@@ -131,7 +131,7 @@ SELECT EXISTS (
 -- name: ExtraPeerTitleClaimed :one
 SELECT EXISTS (
   SELECT 1 FROM prologue_extra_peers
-  WHERE game_id = $1 AND title_name = $2
+  WHERE game_id = $1 AND tile_id = $2
 );
 
 -- ── closing-stage ready flags ────────────────────────────────────────────────

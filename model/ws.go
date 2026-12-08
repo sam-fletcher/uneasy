@@ -764,7 +764,7 @@ type WarEndedPayload struct {
 type PrologueChoiceClaimedPayload struct {
 	PlayerID   int64  `json:"player_id"`
 	SheetType  string `json:"sheet_type"`
-	ChoiceName string `json:"choice_name"`
+	TileID     string `json:"tile_id"` // the tile's fixed id; what a claim is matched on
 	TurnNumber int16  `json:"turn_number"`
 	Cards      any    `json:"cards"` // []dbgen.PlayerCard
 }
@@ -818,9 +818,9 @@ type PrologueDoneChangedPayload struct {
 
 // PrologueExtraPeerCreatedPayload is for EventPrologueExtraPeerCreated.
 type PrologueExtraPeerCreatedPayload struct {
-	PlayerID  int64  `json:"player_id"`
-	TitleName string `json:"title_name"`
-	AssetID   int64  `json:"asset_id"`
+	PlayerID int64  `json:"player_id"`
+	TileID   string `json:"tile_id"` // the title's fixed tile id
+	AssetID  int64  `json:"asset_id"`
 }
 
 // PrologueClosingReadyChangedPayload is for EventPrologueClosingReadyChg.

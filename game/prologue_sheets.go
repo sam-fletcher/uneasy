@@ -80,15 +80,31 @@ func (c Card) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// What a laws-and-rumors tile writes into the public record (PrologueChoice.Kind).
+const (
+	PrologueKindLaw   = "law"
+	PrologueKindRumor = "rumor"
+)
+
 // PrologueChoice is one box on a prologue sheet. The two linked cards drive
 // make-or-take of card-asset linkage; their order is presentation-only.
 //
-// ID is the stable title id (ADR-007) for boxes on the titles sheet — it is
-// stamped onto the claim marginalia and is the canonical role. It is empty for
-// the hailing-from and laws-rumors sheets, which carry no title.
+// ID is the tile's fixed identity, on all three sheets. It is never shown and
+// never renamed: claims store it (prologue_choices.tile_id,
+// prologue_extra_peers.tile_id, migration 074), so a tile's Name, Description
+// and Cards may all change freely with no migration. Choose a new ID only for a
+// genuinely new tile. IDs are unique within a sheet (TestPrologueTileIDs).
+//
+// On the titles sheet the ID is also the stable title id (ADR-007) stamped onto
+// the claim marginalia, so those values live in succession.go and are on-disk
+// contract too.
 type PrologueChoice struct {
-	Name        string  `json:"name"`
-	ID          string  `json:"id,omitempty"`
+	Name string `json:"name"`
+	ID   string `json:"id,omitempty"`
+	// Kind is PrologueKindLaw or PrologueKindRumor on the laws-and-rumors sheet
+	// and empty elsewhere. It says what the tile writes into the public record;
+	// the ID carries no such meaning, so nothing may read it off the ID or name.
+	Kind        string  `json:"kind,omitempty"`
 	Description string  `json:"description"`
 	Cards       [2]Card `json:"cards"`
 }
@@ -111,6 +127,12 @@ const (
 	prologueAssetResource = "resource"
 )
 
+// TILE IDs (all three sheets below): every tile's ID is stored in claims and is
+// never renamed. A tile's Name, Description and Cards may change freely — that
+// is a one-line edit here and needs no migration. (Hailing From and Laws &
+// Rumors IDs were taken from the names of December 2026; an ID may drift from
+// its name afterwards, e.g. "underground" was once "Deep Inland".)
+//
 // titlesSheet — 12 boxes, each creates an artifact representing a title.
 // Card pairs and descriptions transcribed from PROLOGUE_CARDS.md.
 var titlesSheet = []PrologueChoice{
@@ -204,20 +226,20 @@ var titlesSheet = []PrologueChoice{
 // Card pairs transcribed from PROLOGUE_CARDS.md. This sheet has no rulebook
 // descriptions.
 //
-//nolint:dupl // 12-row card-pair literal; same shape as lawsRumorsSheet by design
+
 var hailingFromSheet = []PrologueChoice{
-	{Name: "In the Capital", Cards: [2]Card{{SuitHearts, "K"}, {SuitDiamonds, "K"}}},
-	{Name: "By the Seaside", Cards: [2]Card{{SuitHearts, "J"}, {SuitHearts, "A"}}},
-	{Name: "Near the Enemy", Cards: [2]Card{{SuitDiamonds, "A"}, {SuitHearts, "Q"}}},
-	{Name: "In the Woods", Cards: [2]Card{{SuitDiamonds, "A"}, {SuitDiamonds, "Q"}}},
-	{Name: "In the Mountains", Cards: [2]Card{{SuitSpades, "Q"}, {SuitDiamonds, "J"}}},
-	{Name: "A Place Far Away", Cards: [2]Card{{SuitHearts, "K"}, {SuitHearts, "Q"}}},
-	{Name: "In the Desert", Cards: [2]Card{{SuitDiamonds, "Q"}, {SuitSpades, "K"}}},
-	{Name: "Underground", Cards: [2]Card{{SuitHearts, "J"}, {SuitSpades, "A"}}},
-	{Name: "The Plains", Cards: [2]Card{{SuitSpades, "Q"}, {SuitSpades, "J"}}},
-	{Name: "The River Delta", Cards: [2]Card{{SuitHearts, "A"}, {SuitSpades, "J"}}},
-	{Name: "The Frozen Lands", Cards: [2]Card{{SuitDiamonds, "K"}, {SuitSpades, "A"}}},
-	{Name: "Upon the Cliffs", Cards: [2]Card{{SuitDiamonds, "J"}, {SuitSpades, "K"}}},
+	{Name: "In the Capital", ID: "capital", Cards: [2]Card{{SuitHearts, "K"}, {SuitDiamonds, "K"}}},
+	{Name: "By the Seaside", ID: "seaside", Cards: [2]Card{{SuitHearts, "J"}, {SuitHearts, "A"}}},
+	{Name: "Near the Enemy", ID: "near_enemy", Cards: [2]Card{{SuitDiamonds, "A"}, {SuitHearts, "Q"}}},
+	{Name: "In the Woods", ID: "woods", Cards: [2]Card{{SuitDiamonds, "A"}, {SuitDiamonds, "Q"}}},
+	{Name: "In the Mountains", ID: "mountains", Cards: [2]Card{{SuitSpades, "Q"}, {SuitDiamonds, "J"}}},
+	{Name: "A Place Far Away", ID: "far_away", Cards: [2]Card{{SuitHearts, "K"}, {SuitHearts, "Q"}}},
+	{Name: "In the Desert", ID: "desert", Cards: [2]Card{{SuitDiamonds, "Q"}, {SuitSpades, "K"}}},
+	{Name: "Underground", ID: "underground", Cards: [2]Card{{SuitHearts, "J"}, {SuitSpades, "A"}}},
+	{Name: "The Plains", ID: "plains", Cards: [2]Card{{SuitSpades, "Q"}, {SuitSpades, "J"}}},
+	{Name: "The River Delta", ID: "river_delta", Cards: [2]Card{{SuitHearts, "A"}, {SuitSpades, "J"}}},
+	{Name: "The Frozen Lands", ID: "frozen_lands", Cards: [2]Card{{SuitDiamonds, "K"}, {SuitSpades, "A"}}},
+	{Name: "Upon the Cliffs", ID: "cliffs", Cards: [2]Card{{SuitDiamonds, "J"}, {SuitSpades, "K"}}},
 }
 
 // lawsRumorsSheet — 12 boxes (6 laws + 6 rumors), each creates a resource
@@ -226,20 +248,70 @@ var hailingFromSheet = []PrologueChoice{
 // True Rumor, Old Rumor and Fresh Rumor depart from the printed sheet on
 // purpose, so no two tiles share both cards; see the private rulings, "Prologue".
 //
-//nolint:dupl // 12-row card-pair literal; same shape as hailingFromSheet by design
+
 var lawsRumorsSheet = []PrologueChoice{
-	{Name: "Selfish Law", Cards: [2]Card{{SuitHearts, "Q"}, {SuitSpades, "A"}}},
-	{Name: "Popular Law", Cards: [2]Card{{SuitClubs, "Q"}, {SuitSpades, "Q"}}},
-	{Name: "Righteous Law", Cards: [2]Card{{SuitSpades, "K"}, {SuitSpades, "J"}}},
-	{Name: "Religious Law", Cards: [2]Card{{SuitClubs, "K"}, {SuitHearts, "A"}}},
-	{Name: "Useless Law", Cards: [2]Card{{SuitHearts, "K"}, {SuitHearts, "J"}}},
-	{Name: "Ancient Law", Cards: [2]Card{{SuitHearts, "J"}, {SuitClubs, "A"}}},
-	{Name: "True Rumor", Cards: [2]Card{{SuitClubs, "A"}, {SuitClubs, "Q"}}},
-	{Name: "Flattering Rumor", Cards: [2]Card{{SuitHearts, "Q"}, {SuitSpades, "J"}}},
-	{Name: "Insulting Rumor", Cards: [2]Card{{SuitHearts, "A"}, {SuitHearts, "K"}}},
-	{Name: "False Rumor", Cards: [2]Card{{SuitSpades, "K"}, {SuitClubs, "K"}}},
-	{Name: "Old Rumor", Cards: [2]Card{{SuitClubs, "J"}, {SuitSpades, "Q"}}},
-	{Name: "Fresh Rumor", Cards: [2]Card{{SuitSpades, "A"}, {SuitClubs, "J"}}},
+	{
+		Name:  "Selfish Law",
+		ID:    "selfish_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitHearts, "Q"}, {SuitSpades, "A"}},
+	},
+	{
+		Name:  "Popular Law",
+		ID:    "popular_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitClubs, "Q"}, {SuitSpades, "Q"}},
+	},
+	{
+		Name:  "Righteous Law",
+		ID:    "righteous_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitSpades, "K"}, {SuitSpades, "J"}},
+	},
+	{
+		Name:  "Religious Law",
+		ID:    "religious_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitClubs, "K"}, {SuitHearts, "A"}},
+	},
+	{
+		Name:  "Useless Law",
+		ID:    "useless_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitHearts, "K"}, {SuitHearts, "J"}},
+	},
+	{
+		Name:  "Ancient Law",
+		ID:    "ancient_law",
+		Kind:  PrologueKindLaw,
+		Cards: [2]Card{{SuitHearts, "J"}, {SuitClubs, "A"}},
+	},
+	{Name: "True Rumor", ID: "true_rumor", Kind: PrologueKindRumor, Cards: [2]Card{{SuitClubs, "A"}, {SuitClubs, "Q"}}},
+	{
+		Name:  "Flattering Rumor",
+		ID:    "flattering_rumor",
+		Kind:  PrologueKindRumor,
+		Cards: [2]Card{{SuitHearts, "Q"}, {SuitSpades, "J"}},
+	},
+	{
+		Name:  "Insulting Rumor",
+		ID:    "insulting_rumor",
+		Kind:  PrologueKindRumor,
+		Cards: [2]Card{{SuitHearts, "A"}, {SuitHearts, "K"}},
+	},
+	{
+		Name:  "False Rumor",
+		ID:    "false_rumor",
+		Kind:  PrologueKindRumor,
+		Cards: [2]Card{{SuitSpades, "K"}, {SuitClubs, "K"}},
+	},
+	{Name: "Old Rumor", ID: "old_rumor", Kind: PrologueKindRumor, Cards: [2]Card{{SuitClubs, "J"}, {SuitSpades, "Q"}}},
+	{
+		Name:  "Fresh Rumor",
+		ID:    "fresh_rumor",
+		Kind:  PrologueKindRumor,
+		Cards: [2]Card{{SuitSpades, "A"}, {SuitClubs, "J"}},
+	},
 }
 
 // PrologueSheets is the canonical ordered list of all three sheets.
@@ -259,14 +331,18 @@ var PrologueSheets = []PrologueSheet{
 	},
 }
 
-// FindPrologueChoice returns the choice with the given sheet/name, or nil.
-func FindPrologueChoice(sheetType, name string) *PrologueChoice {
+// FindPrologueChoiceByID returns the choice with the given sheet and tile ID,
+// or nil. This is how a claim is matched: by ID, never by name or cards.
+func FindPrologueChoiceByID(sheetType, id string) *PrologueChoice {
+	if id == "" {
+		return nil
+	}
 	for _, s := range PrologueSheets {
 		if s.Type != sheetType {
 			continue
 		}
 		for i := range s.Choices {
-			if s.Choices[i].Name == name {
+			if s.Choices[i].ID == id {
 				return &s.Choices[i]
 			}
 		}

@@ -82,7 +82,7 @@ func TestPrologueMonarchClaim_StampsTitleAndTripsGate(t *testing.T) {
 
 	body := &chooseRequestBody{
 		SheetType:       gamepkg.PrologueSheetTitles,
-		ChoiceName:      "The Monarch",
+		TileID:          gamepkg.TitleMonarch,
 		AssetText:       "The Iron Crown",
 		AssetMarginalia: "Forged in the old style",
 		MarginaliumText: "Sovereign of the Vale",
@@ -91,7 +91,7 @@ func TestPrologueMonarchClaim_StampsTitleAndTripsGate(t *testing.T) {
 			{Suit: "D", Value: "K", Text: "Crown Jewels"},
 		},
 	}
-	choice := gamepkg.FindPrologueChoice(body.SheetType, body.ChoiceName)
+	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestPrologueNonMonarchClaim_StampsButNoGate(t *testing.T) {
 
 	body := &chooseRequestBody{
 		SheetType:       gamepkg.PrologueSheetTitles,
-		ChoiceName:      "The Spymaster",
+		TileID:          gamepkg.TitleSpymaster,
 		AssetText:       "The Cipher Ring",
 		AssetMarginalia: "Never removed, even to bathe",
 		MarginaliumText: "Eyes in every room",
@@ -131,7 +131,7 @@ func TestPrologueNonMonarchClaim_StampsButNoGate(t *testing.T) {
 			{Suit: "D", Value: "J", Text: "Coded Ledgers"},
 		},
 	}
-	choice := gamepkg.FindPrologueChoice(body.SheetType, body.ChoiceName)
+	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
@@ -207,7 +207,7 @@ func TestExtraPeerMonarchClaim_StampsAndTripsGate(t *testing.T) {
 	_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{Token: tok, AccountID: actor.AccountID})
 	require.NoError(t, err)
 
-	raw, err := json.Marshal(map[string]any{"title_name": "The Monarch", "peer_text": "Lord Vex"})
+	raw, err := json.Marshal(map[string]any{"tile_id": gamepkg.TitleMonarch, "peer_text": "Lord Vex"})
 	require.NoError(t, err)
 	req := httptest.NewRequest(
 		http.MethodPost,

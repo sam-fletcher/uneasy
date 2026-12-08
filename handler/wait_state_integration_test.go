@@ -138,7 +138,7 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 	for i := int16(1); i <= prologueTurnsPerPlayer; i++ {
 		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
 			GameID: tg.Game.ID, PlayerID: tg.Players[0].ID, TurnNumber: i,
-			SheetType: "titles", ChoiceName: "choice-" + string(rune('a'+i)),
+			SheetType: "titles", TileID: "choice-" + string(rune('a'+i)),
 		})
 		require.NoError(t, err)
 	}

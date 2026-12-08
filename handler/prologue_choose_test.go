@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	gamepkg "uneasy/game"
 )
 
 // ── Pure Function Unit Tests ────────────────────────────────────────────────
@@ -17,7 +19,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("valid titles choice", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "titles",
-			"choice_name": "Lady",
+			"tile_id": "the_lady",
 			"asset_text": "  Lady of the North  ",
 			"asset_marginalia": ["  Keeps a hidden blade  "],
 			"marginalia_text": "  Noble Blood  ",
@@ -33,7 +35,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, "titles", result.SheetType)
-		assert.Equal(t, "Lady", result.ChoiceName)
+		assert.Equal(t, "the_lady", result.TileID)
 		assert.Equal(t, "Lady of the North", result.AssetText)
 		assert.Equal(t, "Keeps a hidden blade", result.AssetMarginalia)
 		assert.Equal(t, "Noble Blood", result.MarginaliumText)
@@ -44,7 +46,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("valid laws_rumors choice", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "laws_rumors",
-			"choice_name": "The Law of Equal Exchange",
+			"tile_id": "ancient_law",
 			"asset_text": "Scroll of Laws",
 			"asset_marginalia": ["Bound in leather"],
 			"marginalia_text": "",
@@ -65,7 +67,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("missing asset_marginalia", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "laws_rumors",
-			"choice_name": "The Law of Equal Exchange",
+			"tile_id": "ancient_law",
 			"asset_text": "Scroll of Laws",
 			"law_or_rumor_text": "All trades must be witnessed by a third party",
 			"card_assets": []
@@ -75,6 +77,18 @@ func TestValidateChooseRequestBody(t *testing.T) {
 		_, err := validateChooseRequestBody(r)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "one marginalia")
+	})
+
+	t.Run("missing tile_id", func(t *testing.T) {
+		body := io.NopCloser(bytes.NewReader([]byte(`{
+			"sheet_type": "hailing_from",
+			"choice_name": "By the Seaside",
+			"asset_text": "x",
+			"asset_marginalia": ["y"]
+		}`)))
+		_, err := validateChooseRequestBody(&http.Request{Body: body})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "tile_id is required")
 	})
 
 	t.Run("invalid JSON", func(t *testing.T) {
@@ -88,7 +102,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("missing asset_text", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "titles",
-			"choice_name": "Lady",
+			"tile_id": "the_lady",
 			"marginalia_text": "Text"
 		}`)))
 		r := &http.Request{Body: body}
@@ -101,7 +115,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("asset_text is only whitespace", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "titles",
-			"choice_name": "Lady",
+			"tile_id": "the_lady",
 			"asset_text": "   ",
 			"marginalia_text": "Text"
 		}`)))
@@ -115,7 +129,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("missing marginalia_text for titles", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "titles",
-			"choice_name": "Lady",
+			"tile_id": "the_lady",
 			"asset_text": "Asset",
 			"asset_marginalia": ["a trait"]
 		}`)))
@@ -129,7 +143,7 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	t.Run("missing law_or_rumor_text for laws_rumors", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`{
 			"sheet_type": "laws_rumors",
-			"choice_name": "A Law",
+			"tile_id": "selfish_law",
 			"asset_text": "Asset",
 			"asset_marginalia": ["a trait"]
 		}`)))
@@ -141,30 +155,25 @@ func TestValidateChooseRequestBody(t *testing.T) {
 	})
 }
 
-// TestIsLawChoice tests the law/rumor detection logic.
+// TestIsLawChoice: a laws_rumors tile is a law or a rumor by its Kind, so
+// renaming the tile or its ID's wording can never flip it.
 func TestIsLawChoice(t *testing.T) {
-	tests := []struct {
-		name      string
-		choice    string
-		expectLaw bool
-	}{
-		{"law at start", "Law of the Land", true},
-		{"law at end", "The Grand Law", true},
-		{"law mixed case", "LAW OF KINGS", true},
-		{"law lowercase", "law is law", true},
-		{"rumor keyword", "The Rumor Mill", false},
-		{"rumor keyword end", "It's a rumor", false},
-		{"generic choice", "Inheritance", false},
-		{"generic choice", "Testimony of Truth", false},
-		{"word containing law", "unlawful Practice", true}, // substring match — potential issue
+	var laws, rumors int
+	for _, c := range gamepkg.PrologueSheets[2].Choices {
+		if isLawChoice(&c) {
+			laws++
+		} else {
+			rumors++
+		}
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isLawChoice(tt.choice)
-			assert.Equal(t, tt.expectLaw, result)
-		})
-	}
+	assert.Equal(t, 6, laws)
+	assert.Equal(t, 6, rumors)
+	// Not name- or ID-based.
+	assert.True(t, isLawChoice(&gamepkg.PrologueChoice{Name: "Ancient Rumor", ID: "x", Kind: gamepkg.PrologueKindLaw}))
+	assert.False(
+		t,
+		isLawChoice(&gamepkg.PrologueChoice{Name: "Lawless Law", ID: "x_law", Kind: gamepkg.PrologueKindRumor}),
+	)
 }
 
 // TestBuildCardTextLookup tests the card text mapping.
