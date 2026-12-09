@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, stepHeading } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
+import { pingRow, pingRowLevel } from './helpers/pingRow';
 
 // Round 16: every player sees one screen in the Shake-Up. The player the game waits on has their own
 // live screen; everyone else sees an inert copy of the FIRST waiting player's, drawn as them and muted
@@ -12,6 +13,8 @@ import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 // in phases/shakeUpCopy.test.ts; this is the browser half.)
 
 const track = cleanupGameAfterEach();
+// The space from the row's rule to the who-line, the same in every phase (helpers/pingRow.ts).
+const PHASE_GAP = 16;
 
 /** Every write this tab sends to the server: the Shake-Up has no draft to relay, so a copy sends none.
  *  (The tab's presence heartbeat, POST .../activity, is the page's own and is left out.) */
@@ -85,6 +88,11 @@ test("a watcher's copy of the announce step is the spender's form and announces 
 	await shot(g.pages[spender], 'shakeup-announce-actor');
 	await expectFadeSound(watcher);
 	await expect(g.pages[spender].locator('[data-watching="true"]')).toHaveCount(0); // the spender's own is live
+	// "Ping me when it's my move" is the watcher's alone (watcher_ping_row.spec.ts; this headless browser's push is off),
+	// level with the step under it like every other phase's.
+	await expect(pingRow(watcher)).toBeVisible();
+	await expect(pingRow(g.pages[spender])).toHaveCount(0);
+	expect(await pingRowLevel(watcher)).toEqual({ dx: 0, gap: PHASE_GAP });
 
 	// Poke every control in the copy, with force: nothing is picked, nothing is sent.
 	for (const chip of await form.getByRole('button').all()) await chip.click({ force: true });
@@ -140,7 +148,17 @@ test('the reaction window: a copy for the spender, a picked reactor keeps their 
 	const a = g.pages[reactA];
 	await a.getByRole('button', { name: 'Let it stand' }).click();
 	await expect(a.getByRole('button', { name: 'Ready ✓ (tap to undo)' })).toBeVisible();
-	await expect(a.locator('.shake-up [data-watching="true"]')).toHaveCount(0); // the table's heading is a watcher's, outside the screen
+	await shot(a, 'shakeup-picked-reactor');
+	await expect(a.locator('.shake-up [data-watching="true"]')).toHaveCount(0);
+	// Their screen is their own all the way up: the page's heading is not faded either, and they get no
+	// "Ping me" row (it is for a viewer looking at a copy), while the spender, who is looking at one, does.
+	await expect(a.locator('[data-watching="true"]')).toHaveCount(0);
+	expect(await fadeOf(stepHeading(a).locator('.label, .step-label, .step-text').first())).toEqual({
+		filter: 'none',
+		opacity: '1',
+	});
+	await expect(pingRow(a)).toHaveCount(0);
+	await expect(pingRow(spender)).toBeVisible();
 	await expect(a.getByRole('button', { name: 'Increase the move by 1' })).toBeDisabled();
 	// The spender's copy moves on to reactB's screen: reactA's pick is on none of it.
 	await expect(spender.locator('[data-watching="true"] .react-controls')).toBeVisible();

@@ -122,6 +122,10 @@
 		activeRollDice: DiceRollDie[];
 		activeRollParticipants: RollParticipant[];
 		waitingOn: WaitingOnState;
+		/** True while this view draws a faded copy of another player's screen. The table page fades the
+		 *  step heading with it, so the heading, the body and the "Ping me" row switch together: a
+		 *  reactor who has picked keeps their own live screen (`ownPicked`) and their heading with it. */
+		watchingCopy?: boolean;
 		/** A snapshot to draw from at once, as if refresh() had already returned it. The table never
 		 *  passes one (it fetches on mount); it lets a test render each step on the server, where
 		 *  onMount doesn't run. */
@@ -138,6 +142,7 @@
 		activeRollDice = $bindable(),
 		activeRollParticipants = $bindable(),
 		waitingOn = $bindable(),
+		watchingCopy = $bindable(false),
 		snapshot,
 	}: Props = $props();
 
@@ -276,6 +281,9 @@
 	);
 	const copyOf = $derived(!ownPicked && heading?.watching ? heading.copyOf : null);
 	const copy = $derived(copyOf != null);
+	$effect(() => {
+		watchingCopy = copy;
+	});
 	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
 
 	// The screen player's tokens: a copy shows THEIR count and what they could do with it. A

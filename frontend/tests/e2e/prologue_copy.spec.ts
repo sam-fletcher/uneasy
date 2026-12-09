@@ -325,6 +325,11 @@ test('declare: a player who tapped Done keeps their own screen and their own gol
 	await shot(first.page, 'declare-done-own-screen');
 	// While the no-card player still watches a copy.
 	await expect(noCard.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
+	// "Ping me when it's my move" (watcher_ping_row.spec.ts) is the watcher's alone: this headless browser's
+	// push is off, so the watcher has the row and the player who is done but can still undo has none.
+	const ping = (p: Page) => p.getByRole('link', { name: /Ping me when it's my move/ });
+	await expect(ping(noCard.page)).toBeVisible();
+	await expect(ping(first.page)).toHaveCount(0);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
