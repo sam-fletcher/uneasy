@@ -16,6 +16,10 @@
   and bob. The delay reveal". The wording comes from lib/stepHeading.ts, which is
   fed by the same derivation as the clocks, so they can't disagree.
 
+  The who-line is the viewer's own reading of who the game waits on, so it carries `data-own`: inside
+  a watcher's copy (app.css, [data-watching]) the step label beside it fades with the copy and the
+  who-line does not. Hence the h2 itself is never faded, only the label.
+
   Below a watcher's copy a viewer's own optional move opens with the same two lines, the who-line
   reading "While you wait" (`whileYouWait`, lib/stepHeading.ts): nobody waits on that move, so the
   line must not say "Your move".
@@ -43,9 +47,9 @@
 	<h2 class="step-heading" data-yours={heading.yours}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
 		     element, and "alice, bob and others" has to keep every one of them. -->
-		{#if heading.whileYouWait}<span class="who-line">
+		{#if heading.whileYouWait}<span class="who-line" data-own>
 				<span class="who-you">While you wait</span>
-			</span>{:else if !heading.alone}<span class="who-line">
+			</span>{:else if !heading.alone}<span class="who-line" data-own>
 				{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span
 							class="who-faint"
 							aria-hidden="true"
@@ -91,7 +95,7 @@
 	}
 	.who-you {
 		color: var(--color-you);
-	} /* copy-keeps: own */
+	}
 	.who-faint {
 		color: var(--color-text-faint);
 	}

@@ -115,7 +115,7 @@
 	<!-- The open step: its heading, any error and the panel's body. While the roll is
 	     open it IS the open step and carries its own heading, so the card draws none.
 	     When the game isn't waiting on the viewer, all of it is a copy of the first
-	     waiting player's screen and is drawn grey: ONE switch here for every plan, from
+	     waiting player's screen and is drawn faded: ONE switch here for every plan, from
 	     the same waitees as the who-line (stepHeading.watching). The finished lines
 	     above stay outside it. -->
 	<div data-watching={watching} use:copyGuard={watching}>

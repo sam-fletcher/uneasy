@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
 import { E2E } from './baseUrl';
+import { expectFadeSound, shot } from './helpers/fadeAudit';
 
 // Round 16: while the focus player sets a scene, every other player sees a copy of their form, drawn
 // AS the focus player (MainEventView's sceneScreenPlayer) from their broadcast draft, grey and inert
@@ -58,6 +59,9 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 	await expect(bob.page.getByLabel('The situation')).toHaveValue('Rain on the glass.');
 	await expect(bobPlace, "a copy's text box is readonly, so a tap opens no keyboard").toHaveAttribute('readonly', '');
 	await expect(bob.page.getByRole('button', { name: 'Days later' })).toHaveAttribute('aria-pressed', 'true');
+	await shot(bob.page, 'scene-setup-watcher');
+	await shot(alice.page, 'scene-setup-actor');
+	await expectFadeSound(bob.page);
 	expect(await drafts(alice.page), 'the focus player does emit (so the count below means something)').toBeGreaterThan(
 		0,
 	);

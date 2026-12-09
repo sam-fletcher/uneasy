@@ -32,7 +32,6 @@
 		colourOf,
 		spenderColour,
 		ownColour,
-		grey = false,
 	}: {
 		model: LineModel;
 		/** The one-sentence text equivalent, for a screen reader (shakeUpReact.lineSentence). */
@@ -42,8 +41,6 @@
 		/** The spender's colour: her pips and the CAN'T AFFORD pip. */
 		spenderColour: string;
 		ownColour: string;
-		/** A watcher's copy: the spender's pips go grey with the rest of the screen. */
-		grey?: boolean;
 	} = $props();
 
 	const span = $derived(Math.max(1, model.hi - model.lo));
@@ -66,10 +63,6 @@
 	const stops = $derived(Array.from({ length: model.hi - model.lo + 1 }, (_, i) => model.lo + i));
 	const signed = (v: number): string => String(v).replace('-', '−');
 
-	// A copy greys the spender's pips with everything else on its screen. They carry their colour
-	// inline, so the grey has to be passed in: a stylesheet rule would lose to it.
-	const pipColour = $derived(grey ? 'var(--color-text-faint)' : spenderColour);
-
 	const movesAttr = $derived(
 		model.arrows.map((a) => `${a.dashed ? 'dashed' : 'solid'}:${a.from}..${a.to}`).join(',') || undefined,
 	);
@@ -77,7 +70,6 @@
 
 <div
 	class="cost-line"
-	class:grey
 	role="img"
 	aria-label={label}
 	data-kind={model.kind}
@@ -95,10 +87,10 @@
 	<span class="track" style:top="{lineY}px" style:left="{pad}px" style:right="{pad}px"></span>
 
 	{#each model.pips as v (v)}
-		<span class="line-pip full" style:left={x(v)} style:top="{lineY - 20}px" style:--pip={pipColour}></span>
+		<span class="line-pip full" style:left={x(v)} style:top="{lineY - 20}px" style:--pip={spenderColour}></span>
 	{/each}
 	{#if model.cantAfford != null}
-		<span class="line-pip empty" style:left={x(model.cantAfford)} style:top="{lineY - 20}px" style:--pip={pipColour}
+		<span class="line-pip empty" style:left={x(model.cantAfford)} style:top="{lineY - 20}px" style:--pip={spenderColour}
 		></span>
 		<span class="cant" style:left={x(model.cantAfford)}><span>CAN’T</span><span>AFFORD</span></span>
 	{/if}
@@ -152,7 +144,7 @@
 	}
 
 	/* The spender's pips: a token in her colour over a stop. Full is a solid disc, the stop she
-	   can't pay an empty ring. A copy greys them with everything else on its screen. */
+	   can't pay an empty ring. A copy keeps her colour and fades with the screen. */
 	.line-pip {
 		position: absolute;
 		width: 14px;

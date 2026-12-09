@@ -14,7 +14,7 @@
                  button's quieter partner, and nothing else on the screen: a
                  text field and an option card wear the raised fill and grey
                  border, so the secondary must not. Its words are
-                 --color-text-gold, so a watcher's copy greys them.
+                 --color-text-gold.
      .done-btn.active   done, but you can still change it (shared/doneButton.css):
                  the same outline in the success green. Stacked on a .primary or
                  a .secondary, so the variant still says what it is when
@@ -50,7 +50,7 @@
 	background: var(--color-accent);
 	color: var(--color-bg);
 	font-weight: 600;
-} /* copy-keeps: ink */
+}
 .action-btn.primary:hover:not(:disabled):not([aria-disabled='true']) {
 	background: var(--color-accent-hover);
 }
@@ -70,10 +70,13 @@
 	outline-offset: 2px;
 }
 
-/* A watcher's copy draws the actor's buttons greyed out too (lib/copyGuard.ts keeps them still). */
+/* A button that can't be pressed. A watcher's copy is NOT one: copyGuard (lib/copyGuard.ts) keeps its
+   buttons still and marks them aria-disabled for assistive tech, but they are drawn exactly as the
+   actor sees them and only the copy's fade dims them (app.css [data-watching]), so the guard's
+   marker, data-copy-inert, is left out here. A button the actor's own screen also draws disabled
+   (nothing picked yet) is disabled for real and keeps this look in the copy. */
 .action-btn:disabled,
-.action-btn[aria-disabled='true'],
-[data-watching='true'] .action-btn:not([data-watching='off'] .action-btn) {
+.action-btn[aria-disabled='true']:not([data-copy-inert]) {
 	background: var(--color-surface-2);
 	border-color: transparent;
 	color: var(--color-text-faint);

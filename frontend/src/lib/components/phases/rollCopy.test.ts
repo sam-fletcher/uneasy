@@ -5,7 +5,7 @@ import { rollDraft } from '#lib/rollDraft.svelte.js';
 import type { Asset, BankedDie, DiceRoll, Game, Player, RollParticipant, RowState } from '#lib/api/index.js';
 
 // A plan roll for a player who is readied with no dice left (DECISIONS, Screen anatomy, "Done, but you can
-// still change it"): they watch a grey copy of the first waitee's screen, drawn AS that player, and the
+// still change it"): they watch a faded copy of the first waitee's screen, drawn AS that player, and the
 // viewer's own draft and banked dice never show on it. A participant readied WITH dice left keeps their own
 // screen and the green "Ready ✓"; a bystander is drawn as before. Pressing and the requests a copy must never
 // send are the browser's (tests/e2e/roll_footer.spec.ts).
@@ -117,7 +117,7 @@ const step = (html: string) =>
 const room = [part(ALICE, true, null), part(BOB, false), part(CAROL, true, 'interfere')];
 
 describe('a plan roll, for a player readied with no dice left', () => {
-	it('carol watches a grey copy of bob, the first waitee, drawn as bob', () => {
+	it('carol watches a faded copy of bob, the first waitee, drawn as bob', () => {
 		const html = draw(CAROL, [BOB], room);
 		expect(switchOf(html)).toBe('true');
 		const t = words(step(html));

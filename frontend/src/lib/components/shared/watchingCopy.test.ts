@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Plan, Player, RowState } from '#lib/api/index.js';
@@ -8,15 +8,15 @@ import ResolvingCard from '../plans/ResolvingCard.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
 import { stepHeading, type StepHeading } from '#lib/stepHeading.js';
 import { mainEventWaitingOn } from '#lib/waitingOn.js';
-import { declarations } from './cssTestKit';
+import { compoundOnly, declarations, stripComments, styleOf, winning, type El } from './cssTestKit';
 import { amendSeedKey } from '../plans/decree/shared';
 
 /*
- * A watcher's copy (round 16): a player the game isn't waiting on sees the first
- * waiting player's screen grey. ONE switch does it, `data-watching` on the open step's
- * container, and it is driven by the same waitees as the who-line ("Waiting on ◆ lyn"),
- * so the grey and the line can't disagree. These pin the switch, the live flip, and the
- * recipe that re-points the text tokens.
+ * A watcher's copy: a player the game isn't waiting on sees the first waiting player's
+ * screen, muted as a whole (2026-12-08; it was grey words until then). ONE switch does it,
+ * `data-watching` on the open step's container, and it is driven by the same waitees as the
+ * who-line ("Waiting on ◆ lyn"), so the fade and the line can't disagree. These pin the
+ * switch, the live flip, the recipe that fades it, and the two things the fade must not do.
  */
 
 const players = [
@@ -249,59 +249,152 @@ describe("the step's components are fresh when the viewer joins or leaves the wa
 
 describe('the recipe in app.css', () => {
 	const css = readFileSync(join(__dirname, '..', '..', '..', 'app.css'), 'utf8');
+	const rules = declarations(css).map((d) => ({ ...d, selector: d.selector.replace(/\s+/g, ' ') }));
 	const rule = (selector: string) =>
-		Object.fromEntries(
-			declarations(css)
-				.filter((d) => d.selector === selector)
-				.map((d) => [d.prop, d.value]),
+		Object.fromEntries(rules.filter((d) => d.selector === selector).map((d) => [d.prop, d.value]));
+	// The one rule that fades a copy: the only rule in app.css that sets a filter.
+	const fade = rules.filter((d) => d.prop === 'filter');
+	const fadeSelector = fade[0]?.selector ?? '';
+	const own = ":is([data-watching='off'], [data-own])";
+
+	it('mutes the copy with one filter and one opacity, both read from tokens of their own', () => {
+		expect(fade).toHaveLength(1);
+		expect(fade[0].value).toBe('grayscale(var(--watching-grayscale))');
+		expect(rules.filter((d) => d.selector === fadeSelector && d.prop === 'opacity')[0]?.value).toBe(
+			'var(--watching-opacity)',
 		);
-
-	it('pushes the text tokens one shade down, from the primitives, and no further than faint', () => {
-		expect(rule("[data-watching='true']")).toMatchObject({
-			'--color-text': 'var(--parchment-250)', // main -> secondary
-			'--color-text-secondary': 'var(--parchment-400)', // secondary -> faint
-			'--color-text-faint': 'var(--parchment-400)', // faint is the floor
-			'--color-text-gold': 'var(--parchment-250)', // deep gold text -> secondary
-		});
+		// The numbers the owner ruled (2026-12-08): 50% grey, 80% opacity. They are the levers.
+		expect(rule(':root')).toMatchObject({ '--watching-grayscale': '0.5', '--watching-opacity': '0.8' });
 	});
 
-	it('does not touch what is not a word: no fill, border or player colour is re-pointed', () => {
-		const names = Object.keys(rule("[data-watching='true']")).filter((p) => p.startsWith('--'));
-		expect(names.sort()).toEqual(['--color-text', '--color-text-faint', '--color-text-gold', '--color-text-secondary']);
-	});
-
-	it("leaves the real shades to a viewer's own move inside a copy", () => {
-		expect(rule("[data-watching='off']")).toMatchObject({
-			'--color-text': 'var(--parchment-100)',
-			'--color-text-secondary': 'var(--parchment-250)',
-			'--color-text-faint': 'var(--parchment-400)',
-			'--color-text-gold': 'var(--gold-400)',
-		});
-	});
-
-	it("keeps the \"off\" block's shades equal to :root's, so a viewer's own move can't drift from the page", () => {
-		const root = Object.fromEntries(
-			declarations(css)
-				.filter((d) => d.selector === ':root')
-				.map((d) => [d.prop, d.value]),
-		);
-		const off = rule("[data-watching='off']");
-		for (const t of ['--color-text', '--color-text-secondary', '--color-text-faint', '--color-text-gold']) {
-			expect(off[t], t).toBe(root[t]);
-		}
+	it("re-points no colour: a copy's words keep the actor's shades and meaning colours keep their meaning", () => {
+		const copyRules = rules.filter((d) => d.selector.includes('data-watching'));
+		expect(copyRules.filter((d) => d.prop.startsWith('--') || d.prop === 'color')).toEqual([]);
+		expect(css).not.toContain('.notice-text');
 	});
 
 	it('adds no box: the container is display: contents, so wrapping a step moves nothing', () => {
 		expect(rule('[data-watching]')).toMatchObject({ display: 'contents' });
 	});
 
-	it('keeps the gold text token and the pick token equal to what they replace', () => {
-		const root = Object.fromEntries(
-			declarations(css)
-				.filter((d) => d.selector === ':root')
-				.map((d) => [d.prop, d.value]),
-		);
-		expect(root['--color-text-gold']).toBe(root['--color-accent']);
-		expect(root['--color-theirs']).toBe(root['--color-text-secondary']);
+	// Why the fade is on the container's CHILDREN: `display: contents` takes no filter, and a child can't
+	// undo its parent's opacity. These are the guard that no fade lands on a box holding the viewer's own
+	// part (the who-line, an `off` block); the e2e audit (fadeAudit in tests/e2e/helpers) checks the same
+	// on a real page.
+	it('fades only the children of a copy, so each stays an item of its parent and keeps the gap', () => {
+		expect(fadeSelector).toContain("[data-watching='true']");
+		expect(fadeSelector).toMatch(/\) > :not\(/);
 	});
+
+	it("never fades a box that holds the viewer's own part", () => {
+		expect(fadeSelector).toContain(`:not(:has(${own})`);
+	});
+
+	it("never fades the viewer's own part, or anything inside it", () => {
+		expect(fadeSelector).toContain("[data-watching='off'], [data-own], [data-watching='off'] *)");
+	});
+
+	it('moves the fade down past an ancestor of an own part, so the siblings along the way still fade', () => {
+		expect(fadeSelector).toContain(`[data-watching='true'] :has(${own})`);
+	});
+});
+
+// A filter makes the box it sits on the containing block of every `position: fixed` descendant, so a
+// fixed box opened inside a copy would be pinned to the faded box and not the screen. Nothing fixed opens
+// inside a copy today; this keeps it so by naming every place that declares one.
+describe('nothing position: fixed opens inside a copy', () => {
+	const SRC = join(__dirname, '..', '..', '..');
+	const walk = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+		);
+	const files = walk(SRC).filter((f) => /\.(svelte|css|ts)$/.test(f) && !/\.test\.ts$/.test(f));
+	const rel = (f: string) => relative(SRC, f).split(sep).join('/');
+	const declaring = (pattern: RegExp) =>
+		files
+			.filter((f) => pattern.test(stripComments(readFileSync(f, 'utf8'))))
+			.map(rel)
+			.sort();
+
+	// Each of these has been checked to open outside a copy. A new one must be checked the same way
+	// (and shown outside a copy by the e2e audit) before it is added.
+	const OUTSIDE = [
+		'lib/components/RetinueSheet.svelte', // portalled to <body>: the asset sheet, the war, rankings and tones sheets
+		'lib/components/shared/modalShell.css', // .modal-backdrop and .modal-sheet: RetinueSheet, and the Prologue's claim modal, which only opens on its own player's screen
+	];
+
+	it('declares position: fixed only where it is known to open outside a copy', () => {
+		expect(declaring(/position\s*:\s*fixed/)).toEqual(OUTSIDE);
+	});
+
+	it('draws the modal shell classes only in the sheet that portals and the claim modal', () => {
+		expect(declaring(/modal-backdrop|modal-sheet\b/).filter((f) => f.endsWith('.svelte'))).toEqual([
+			'lib/components/RetinueSheet.svelte',
+			'lib/components/phases/ClaimChoiceModal.svelte',
+		]);
+	});
+});
+
+// The owner's ruling (2026-12-08): a copy's buttons, chips, cards and boxes are drawn exactly as the actor
+// sees them, and only the fade dims them. copyGuard keeps them still, and marks each `aria-disabled` for
+// assistive tech, with `data-copy-inert` so a stylesheet can tell the guard's mark from a real lock. The
+// real lock (the actor's own screen draws it too) keeps its look inside a copy.
+describe("a copy's controls are drawn as the actor's own, and only the fade dims them", () => {
+	const SRC = join(__dirname, '..', '..', '..');
+	const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
+	const walk = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+		);
+	const sheets = walk(SRC).filter((f) => /\.(css|svelte)$/.test(f));
+	const cssOf = (f: string) =>
+		f.endsWith('.css') ? stripComments(readFileSync(f, 'utf8')) : styleOf(readFileSync(f, 'utf8'));
+
+	it("nothing but the fade rule styles on `[data-watching='true']`", () => {
+		const offenders = sheets.flatMap((f) =>
+			declarations(cssOf(f))
+				.filter((d) => /data-watching\s*=\s*['"]?true/.test(d.selector))
+				.filter(
+					(d) => !(f.endsWith('app.css') && d.prop === 'filter') && !(f.endsWith('app.css') && d.prop === 'opacity'),
+				)
+				.map((d) => `${relative(SRC, f)}: ${d.selector} { ${d.prop} }`),
+		);
+		expect(offenders).toEqual([]);
+	});
+
+	// The guard's marker may appear in a stylesheet only to be excluded: `:not([data-copy-inert])`.
+	it("names the guard's marker only to leave it out of a look, never to restyle on it", () => {
+		const offenders = sheets.flatMap((f) =>
+			declarations(cssOf(f))
+				.filter((d) => d.selector.replace(/:not\(\[data-copy-inert\]\)/g, '').includes('data-copy-inert'))
+				.map((d) => `${relative(SRC, f)}: ${d.selector}`),
+		);
+		expect(offenders).toEqual([]);
+	});
+
+	const LOCKED: El = { attrs: { 'aria-disabled': 'true' } };
+	const GUARDED: El = { attrs: { 'aria-disabled': 'true', 'data-copy-inert': '' } };
+	const cases: [file: string, cls: string, props: string[]][] = [
+		['chip.css', 'chip', ['border-color', 'color', 'cursor']],
+		['optionCard.css', 'option-card', ['border-color', 'color', 'cursor']],
+		['actionButton.css', 'action-btn', ['background', 'border-color', 'color', 'cursor']],
+		['checkbox.css', 'check-box', ['border-color', 'cursor']],
+	];
+	it.each(cases)(
+		'%s: a guarded %s looks as it does with no guard, and a real lock still looks locked',
+		(file, cls, props) => {
+			const css = compoundOnly(read(file)); // winning() reads compound selectors only
+			const plain: El = { classes: [cls] };
+			const locked = { ...LOCKED, classes: [cls] };
+			const guarded = { ...GUARDED, classes: [cls] };
+			for (const prop of props) {
+				expect(winning(css, prop, guarded), `${cls} ${prop} under the guard`).toBe(winning(css, prop, plain));
+			}
+			// The check can fail: a real lock is drawn differently.
+			expect(
+				props.some((prop) => winning(css, prop, locked) !== winning(css, prop, plain)),
+				`${cls} locked`,
+			).toBe(true);
+		},
+	);
 });

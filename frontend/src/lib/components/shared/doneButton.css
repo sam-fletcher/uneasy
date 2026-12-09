@@ -10,13 +10,11 @@
    because a .primary underneath brings a gold fill and a bold label; the :hover line is there because
    actionButton.css's hover rules carry five selectors' weight, so without it the button went gold
    under a finger or a pointer that had just tapped it (found by the Shake-Up e2e, whose click leaves
-   the pointer on the button). A watcher's copy greys it like every button (the [data-watching] rule
-   in actionButton.css is heavier), though a copy is of a player the game still waits on, so it is
-   never ready and never draws it. */
+   the pointer on the button). A copy is of a player the game still waits on, so it is never ready and never draws it. */
 .action-btn.done-btn.active,
 .action-btn.done-btn.active:hover:not(:disabled):not([aria-disabled='true']) {
 	background: transparent;
 	border-color: var(--color-success);
-	color: var(--color-success); /* copy-keeps: own */
+	color: var(--color-success);
 	font-weight: 400;
 }

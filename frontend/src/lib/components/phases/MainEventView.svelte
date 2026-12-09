@@ -220,10 +220,10 @@
 	const isFocusPlayer = $derived(currentPlayerID != null && game.focus_player_id === currentPlayerID);
 
 	// Scene setup, as a copy: the viewer isn't among the waitees the heading's who-line
-	// names (stepHeading.watching), so they see the focus player's form grey (app.css,
+	// names (stepHeading.watching), so they see the focus player's form faded (app.css,
 	// [data-watching]) and inert (copyGuard). Only while setting a scene: other states' headings stay as they are.
 	const sceneCopy = $derived(rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer));
-	// A scene in play, as a copy: the same screen, grey and inert, for everyone the game isn't
+	// A scene in play, as a copy: the same screen, faded and inert, for everyone the game isn't
 	// waiting on, with the focus player's ending field and End Scene drawn, empty and disabled.
 	// Only the focus player ends a scene (the server's rule), so they never see the copy.
 	const playCopy = $derived(activeScene?.kind === 'turn' && !isFocusPlayer && (heading ? heading.watching : true));
@@ -536,7 +536,7 @@
 			<!-- The open step's heading, unless a card, the preparation step or an open roll
 			     has claimed it (see `headingClaims`). -->
 			{#if headingClaims === 0}
-				<!-- Scene setup's heading is part of its copy: grey with it (sceneCopy). -->
+				<!-- Scene setup's heading is part of its copy: faded with it (sceneCopy). -->
 				<div data-watching={stepCopy}><StepHeading {heading} /></div>
 			{/if}
 

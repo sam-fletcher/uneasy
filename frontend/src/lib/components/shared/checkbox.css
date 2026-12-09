@@ -45,11 +45,11 @@
 	background: var(--color-surface-2);
 	border: 1px solid var(--color-border-control);
 	border-radius: var(--radius-control);
-	color: var(--color-you); /* copy-keeps: pick */
+	color: var(--color-you);
 	cursor: pointer;
 }
 
-.check-box[aria-disabled='true'],
+.check-box[aria-disabled='true']:not([data-copy-inert]),
 .check-input:disabled + .check-box {
 	border-color: var(--color-border);
 	cursor: not-allowed;
@@ -71,7 +71,7 @@
 .check-input:checked + .check-box.theirs {
 	border-color: var(--color-theirs);
 	box-shadow: inset 0 0 0 1px var(--color-theirs);
-	color: var(--color-theirs); /* copy-keeps: pick */
+	color: var(--color-theirs);
 }
 
 .check-box:focus-visible,

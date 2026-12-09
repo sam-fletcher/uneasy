@@ -186,7 +186,7 @@
 	}
 
 	/* The sub-heading with its type glyph in front. Deep gold, like the words:
-	   the glyph takes --color-text-gold so a watcher's copy greys both. */
+	   the glyph takes --color-text-gold, the same colour. */
 	.acf-heading {
 		display: flex;
 		align-items: center;

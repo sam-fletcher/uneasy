@@ -380,7 +380,7 @@
 	// bar from this single source. Lobby has no phase-view component, so
 	// the page computes its lobby state inline below.
 	let waitingOn = $state<WaitingOnState>({ waitees: [] });
-	// True while PrologueView draws a grey copy of another player's screen: the step heading greys with it.
+	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
 	// The lobby's heading is "Gather the table" while a seat is empty and then
 	// "Start the Prologue" (the owner's wording, Round 8). Only the facilitator can
@@ -1639,9 +1639,9 @@
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
 					{#if game.phase !== 'main_event' && phaseHeading}
-						<!-- The Shake-Up's heading is part of its copy: grey with it for a viewer the game
+						<!-- The Shake-Up's heading is part of its copy: faded with it for a viewer the game
 						     isn't waiting on (ShakeUpView draws the copy; it publishes the same waitingOn).
-						     The Prologue's is grey only while PrologueView is drawing a copy (`prologueCopy`,
+						     The Prologue's is faded only while PrologueView is drawing a copy (`prologueCopy`,
 						     which it publishes): `phaseHeading.watching` is also true for a player who is done
 						     but can still undo it, and for the seconds after their own claim, and both of those
 						     keep their own screen and so their own gold heading. -->

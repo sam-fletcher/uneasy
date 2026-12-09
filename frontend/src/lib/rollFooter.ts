@@ -5,7 +5,7 @@
 // The server's rule is `playerCanCommit` (handler/rolls_stage.go): a player can commit while they hold
 // an unleveraged, undestroyed asset or an unspent banked die. A player who is readied and cannot is
 // readied automatically, cannot un-ready, and the roll never waits on them again: Round 16's "done with
-// no way back", so they watch the first waitee's grey copy (DECISIONS, Screen anatomy, "Done, but you
+// no way back", so they watch the first waitee's copy (DECISIONS, Screen anatomy, "Done, but you
 // can still change it"; RULINGS, Dice rolls).
 
 import type { Asset, BankedDie, DiceRoll, RollParticipant } from '#lib/api/index.js';

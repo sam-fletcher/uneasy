@@ -76,7 +76,7 @@
 
 /* ErrorText's panel variant. */
 .res-error {
-	color: var(--color-danger); /* copy-keeps: own */
+	color: var(--color-danger);
 	font-size: var(--text-small);
 	margin: 0;
 }
@@ -170,10 +170,10 @@
 
 .outcome-make {
 	color: var(--color-success);
-} /* copy-keeps: status */
+}
 .outcome-mar {
 	color: var(--color-danger);
-} /* copy-keeps: status */
+}
 
 .choices-note {
 	font-size: var(--text-small);

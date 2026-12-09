@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, stepHeading } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
+import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import {
 	seedHFGame,
 	startFestivity,
@@ -80,6 +81,20 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 	await expect(alice.getByText('Make your entrance in chat')).toBeVisible();
 	await expect(alice.locator('.step-heading', { hasText: 'While you wait' })).toBeVisible();
 	await hostMakes(alice, '0 of 1 taken');
+	// The earned makes are the host's own part, drawn inside the first guest's copy: the one box the
+	// fade skips. The copy around it is muted; the guest's own screen is live.
+	await alice.getByText('0 of 1 taken').scrollIntoViewIfNeeded();
+	await alice.waitForTimeout(500);
+	await shot(alice, 'festivity-host-own-part');
+	await shot(bob, 'festivity-guest-actor');
+	await expectFadeSound(alice);
+	expect(await fadeOf(alice.getByText('0 of 1 taken')), "the host's own makes are never faded").toEqual({
+		filter: 'none',
+		opacity: '1',
+	});
+	expect((await fadeOf(alice.getByText('Make your entrance in chat'))).filter, "the guest's copy is faded").toBe(
+		'grayscale(0.5)',
+	);
 	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
 	await expect(alice.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled(); // the first guest's, as a copy

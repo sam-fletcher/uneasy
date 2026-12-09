@@ -62,10 +62,10 @@
 	   muted-gold outline — present but visibly secondary. */
 	.crown.monarch {
 		color: var(--color-accent);
-	} /* copy-keeps: glyph */
+	}
 	.crown.successor {
 		color: var(--color-accent-dim);
-	} /* copy-keeps: glyph */
+	}
 	.crown svg {
 		display: block;
 	}

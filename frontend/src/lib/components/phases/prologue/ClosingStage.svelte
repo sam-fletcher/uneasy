@@ -611,7 +611,7 @@
 	.title-chip.active {
 		border-color: var(--color-you);
 		box-shadow: inset 0 0 0 1px var(--color-you);
-		color: var(--color-you); /* copy-keeps: pick */
+		color: var(--color-you);
 	}
 	.title-chip:focus-visible {
 		outline: 2px solid var(--color-you);

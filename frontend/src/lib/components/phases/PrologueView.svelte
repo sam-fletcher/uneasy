@@ -130,8 +130,8 @@
 		rankings: Ranking[];
 		currentPlayerID: number | null;
 		waitingOn: WaitingOnState;
-		/** True while this view draws a grey copy of another player's screen (choosing and ordering,
-		 *  the two steps the game waits on one player for). The table page greys the step heading with
+		/** True while this view draws a faded copy of another player's screen (choosing and ordering,
+		 *  the two steps the game waits on one player for). The table page fades the step heading with
 		 *  it, so the heading and the copy always switch together. Never true for declare or closing:
 		 *  there a player who is done keeps their own screen. */
 		watchingCopy?: boolean;
@@ -1781,7 +1781,7 @@
 	}
 	.detail-card-row.take .detail-card-text {
 		color: var(--color-highlight);
-	} /* copy-keeps: status */
+	}
 	.detail-card-row.inert {
 		opacity: 0.5;
 	}
@@ -1803,7 +1803,7 @@
 	.rise {
 		color: var(--color-success);
 		margin-left: var(--space-1);
-	} /* copy-keeps: status */
+	}
 	.detail-claim-btn {
 		align-self: flex-start;
 	}

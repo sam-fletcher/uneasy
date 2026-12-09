@@ -113,7 +113,10 @@ describe('the checkbox recipe', () => {
 	});
 
 	it('locked is a hairline, for both spellings', () => {
-		for (const sel of [".check-box[aria-disabled='true']", '.check-input:disabled + .check-box']) {
+		for (const sel of [
+			".check-box[aria-disabled='true']:not([data-copy-inert])",
+			'.check-input:disabled + .check-box',
+		]) {
 			expect(prop(sel, 'border-color'), sel).toBe('var(--color-border)');
 		}
 	});

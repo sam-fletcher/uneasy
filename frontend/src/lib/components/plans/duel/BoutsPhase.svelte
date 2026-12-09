@@ -487,10 +487,10 @@
 	}
 	.die-word[data-status='won'] {
 		color: var(--color-success);
-	} /* copy-keeps: status */
+	}
 	.die-word[data-status='lost'] {
 		color: var(--color-danger);
-	} /* copy-keeps: status */
+	}
 	.die-word[data-status='tied'] {
 		color: var(--color-text-faint);
 	}

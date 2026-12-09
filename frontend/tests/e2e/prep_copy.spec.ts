@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
+import { expectFadeSound, shot } from './helpers/fadeAudit';
 import { seedECGame, runScene, closeContextsAfterEach, PEER } from './helpers/exchange_courtiers';
 
 // Round 16: a watcher's view of the preparation step is a copy of the preparer's own screen,
@@ -45,6 +46,9 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 	const bobNotes = bob.getByPlaceholder('How are you planning to take them into your retinue?');
 	await expect(bobNotes).toHaveValue('Sweet words and a better stipend.'); // the relayed draft
 	expect(await drafts(alice), 'the preparer does emit (so the count below means something)').toBeGreaterThan(0);
+	await shot(bob, 'prep-watcher');
+	await shot(alice, 'prep-actor');
+	await expectFadeSound(bob);
 
 	// bob's chips are the preparer's: everyone but alice.
 	await expect(bob.locator('.difficulty-row')).toHaveText([/bob/, /carol/]);

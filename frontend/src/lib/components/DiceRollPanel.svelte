@@ -83,7 +83,7 @@
 		heading?: StepHeadingData | null;
 		/** A watcher's copy of the first waitee's screen (round 16: the Shake-Up's roll, and a plan roll
 		 *  for a player who is readied with no dice left): the panel is drawn AS `currentPlayerID`, that
-		 *  waitee, and the caller's wrapper makes it grey and inert (copyGuard). This is the belt over
+		 *  waitee, and the caller's wrapper makes it faded and inert (copyGuard). This is the belt over
 		 *  that: a copy never sends a request. It draws only what the viewer is sent about that player,
 		 *  the committed dice and the server's side and ready, never the viewer's own draft or banked dice. */
 		copy?: boolean;
@@ -815,8 +815,8 @@
 		font-size: var(--text-label);
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		/* Gold WORDS take the text token, so a watcher's copy greys them (app.css [data-watching]);
-		   --color-accent is for fills and borders and stays gold in a copy. */
+		/* Gold WORDS take the text token; --color-accent is for fills and borders. (A watcher's copy no
+		   longer recolours either: it is muted as a whole, app.css [data-watching].) */
 		color: var(--color-text-gold);
 	}
 	.section-note {

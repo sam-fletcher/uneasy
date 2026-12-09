@@ -14,19 +14,11 @@ const colourOf = () => '#c5aefe';
 const draw = (model: ReturnType<typeof roundLine>, label = 'a line') =>
 	render(CostLine, { props: { model, label, colourOf, spenderColour: '#ff55a0', ownColour: '#c5aefe' } }).body;
 
-const drawGrey = (model: ReturnType<typeof roundLine>) =>
-	render(CostLine, {
-		props: { model, label: 'a line', colourOf, spenderColour: '#ff55a0', ownColour: '#c5aefe', grey: true },
-	}).body;
-
 describe('CostLine', () => {
-	it("draws the spender's pips in her colour, and grey on a copy (the colour is inline, so the grey is passed in)", () => {
+	it("draws the spender's pips in her colour, a watcher's copy included (the copy is muted by app.css's filter, not recoloured)", () => {
 		const model = roundLine({ start: 0, cantAfford: 3, reach: 3, parts: splitMove(0, 0, 3), playerID: null });
-		const live = draw(model);
-		expect(live).toContain('--pip: #ff55a0');
-		const copy = drawGrey(model);
-		expect(copy).not.toContain('#ff55a0');
-		expect(copy.match(/--pip: var\(--color-text-faint\)/g)).toHaveLength(3); // two full pips and the CAN'T AFFORD ring
+		const html = draw(model);
+		expect(html.match(/--pip: #ff55a0/g)).toHaveLength(3); // two full pips and the CAN'T AFFORD ring
 	});
 
 	it('numbers every stop from the left end to the right, the large figure on the cost and the old stop ringed', () => {

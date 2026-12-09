@@ -648,8 +648,8 @@
 </script>
 
 <div class="shake-up">
-	<!-- The screen's frame is the actor's screen too, so it is grey in a copy like the open step below
-	     (R16GreyB, round 16): the act track, the rules and the token pools, the last drawn as the screen
+	<!-- The screen's frame is the actor's screen too, so it is faded in a copy like the open step below
+	     (round 16, then the 2026-12-08 fade): the act track, the rules and the token pools, the last drawn as the screen
 	     player ("You" is them). It is a second switch rather than one around everything because the step
 	     below also carries the copy's inert guard, which the frame doesn't need: its disclosures and tabs
 	     only read. The chips above the page and the who-line stay the viewer's own, outside it. -->
@@ -739,7 +739,7 @@
 		{/if}
 	</div>
 
-	<!-- The open step: the player's own live screen, or a grey inert copy of the first waiting
+	<!-- The open step: the player's own live screen, or an inert, faded copy of the first waiting
 	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
 	     above has its own switch, without the guard. -->
 	<div data-watching={copy} use:copyGuard={copy}>
@@ -791,7 +791,7 @@
 					</div>
 
 					{#if reacting}
-						<!-- CHANGE THE COST: the reactor's screen (live, or the grey copy of the first waiting
+						<!-- CHANGE THE COST: the reactor's screen (live, or the faded copy of the first waiting
 					     reactor's, nothing picked). A finished round is drawn only once a second round opens. -->
 						<div class="part cost">
 							<h3 class="sub-heading">Change the cost</h3>
@@ -805,19 +805,11 @@
 											{colourOf}
 											{spenderColour}
 											ownColour={colourOf(null)}
-											grey={copy}
 										/>
 									</div>
 								{/each}
 								{#if pastRounds.length > 0}<p class="round-label">Round {openSpend.round}</p>{/if}
-								<CostLine
-									model={reactLine}
-									label={lineWords}
-									{colourOf}
-									{spenderColour}
-									ownColour={colourOf(null)}
-									grey={copy}
-								/>
+								<CostLine model={reactLine} label={lineWords} {colourOf} {spenderColour} ownColour={colourOf(null)} />
 							</div>
 							<ReactControls
 								move={shownMove}
@@ -836,14 +828,7 @@
 						<!-- THE EXTRA COST: the spender's line from 0 to what she holds, her pips over what she'd pay. -->
 						<div class="part cost">
 							<h3 class="sub-heading">The extra cost</h3>
-							<CostLine
-								model={payModel}
-								label={lineWords}
-								{colourOf}
-								{spenderColour}
-								ownColour={colourOf(null)}
-								grey={copy}
-							/>
+							<CostLine model={payModel} label={lineWords} {colourOf} {spenderColour} ownColour={colourOf(null)} />
 							{#if !commitReady}
 								<!-- Nothing to say: who the table is waiting on is the who-line's. -->
 							{:else if extra === 0}
@@ -1168,7 +1153,7 @@
 	.su-tick {
 		display: inline-flex;
 		flex: none;
-		color: var(--color-you); /* copy-keeps: pick */
+		color: var(--color-you);
 	}
 
 	/* A text field is a control: raised surface, neutral border, the control

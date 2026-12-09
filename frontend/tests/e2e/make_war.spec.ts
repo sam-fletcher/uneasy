@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { afterTwoFrames, cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
+import { expectFadeSound } from './helpers/fadeAudit';
 import {
 	seedWarGame,
 	runScene,
@@ -162,6 +163,7 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	}
 	await expect(carol.getByRole('button', { name: 'Choose an option' })).toBeDisabled();
 	await expect(carol.getByText('You’re not in this war.')).toBeVisible();
+	await expectFadeSound(carol); // the delay-reveal takeover, drawn as alice
 	for (const p of [alice, bob]) {
 		await expect(p.getByRole('button', { name: 'Join alice', exact: true })).toHaveCount(0);
 		await expect(p.getByRole('button', { name: 'Stay out', exact: true })).toHaveCount(0);
@@ -307,6 +309,7 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 			'true',
 		);
 		await expect(costForm(pages[who]).locator('[aria-pressed="true"]')).toHaveCount(1); // the form's resting "Break an asset"
+		await expectFadeSound(pages[who]); // the war-gate takeover, drawn as carol
 		await expectWaitingOn(pages[who], ['carol'], who);
 	}
 	// People already in the war are not offered a side to join.
@@ -481,6 +484,7 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	// copy, with Accept and Reject drawn and doing nothing (round 16).
 	await expect(carol.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-disabled', 'true');
 	await expect(carol.getByRole('button', { name: 'Reject' })).toHaveAttribute('aria-disabled', 'true');
+	await expectFadeSound(carol); // the war-gate takeover again, with the proposal's vote
 	await carol.getByRole('button', { name: 'Accept' }).click({ force: true });
 	expect((await warState(g)).open_proposal?.proposer_id, 'a press in a copy votes for no one').toBe(g.ids.carol);
 

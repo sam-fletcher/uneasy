@@ -785,7 +785,7 @@
 	/* A picked line is bright gold, the one place a pick reaches the text. */
 	.marginalia li.picked,
 	.marginalia li.picked .m-text {
-		color: var(--color-you); /* copy-keeps: pick */
+		color: var(--color-you);
 	}
 
 	/* The checkbox's look (size, fill, border, corner, ticked, locked, focus) is
@@ -876,14 +876,14 @@
 
 	.main-badge {
 		display: inline-flex;
-		color: var(--color-accent); /* copy-keeps: glyph */
+		color: var(--color-accent);
 		flex-shrink: 0;
 	}
 
 	/* The die: orange, the game's own leverage mark. */
 	.lev-die {
 		display: inline-flex;
-		color: var(--color-leveraged); /* copy-keeps: glyph */
+		color: var(--color-leveraged);
 		flex-shrink: 0;
 	}
 
@@ -949,10 +949,10 @@
 	.count.at-risk {
 		color: var(--color-danger);
 		font-weight: 600;
-	} /* copy-keeps: status */
+	}
 	.caret-slot.at-risk :global(.row-mark) {
 		color: var(--color-danger);
-	} /* copy-keeps: glyph */
+	}
 
 	/* Narrow columns (small phones; any record-phase column): claw back a few
 	   px from the meta cluster's gaps so more of the name survives before it
@@ -1015,7 +1015,7 @@
 		width: 14px;
 		height: 14px;
 		align-self: center;
-		color: var(--color-danger); /* copy-keeps: glyph */
+		color: var(--color-danger);
 	}
 
 	/* Blank-asset pick row: picking it destroys the asset, so the line reads in
@@ -1023,7 +1023,7 @@
 	   means an asset and nothing else. */
 	.m-text.destroys {
 		color: var(--color-danger);
-	} /* copy-keeps: status */
+	}
 
 	/* Named -note, not .empty: a bare state-class name collides with the
 	   marginalia tile's .empty slot (see RetinueView's .empty-note). */

@@ -75,11 +75,13 @@ uses a cool grey.
 | someone else's pick: its frame, tick and chip words | `--color-theirs` | 9.1:1 | 8.1:1 | 7.1:1 |
 
 The last two are aliases of values above (`--color-text-gold` is deep gold, `--color-theirs` is the
-secondary shade), kept as tokens of their own so a watcher's copy can push the text shades down
-without touching what shares their colour (see "A watcher's copy" below).
+secondary shade), kept as tokens of their own from when a watcher's copy pushed the text shades down;
+the copy is now muted by one filter instead (see "A watcher's copy" below).
 
 WCAG asks for 4.5:1 on small text, and faint clears it on all three grounds,
-so faint text may sit anywhere. It was picked to stay at least ΔE 6 from every
+so faint text may sit anywhere. **The one exception is a watcher's copy**, which is
+muted by a filter and an opacity and so takes faint text to about 4.2:1 on the page and
+3.9:1 on a card (see "A watcher's copy" below). It was picked to stay at least ΔE 6 from every
 other shade in the palette, so it never reads as a near-duplicate of one.
 
 Lines that used to be told apart by shade alone are now told apart by size
@@ -88,45 +90,65 @@ and wording.
 #### A watcher's copy
 
 A player the game isn't waiting on sees a copy of the first waiting player's screen
-(`DECISIONS` "Several players acting", round 16, 2026-12-01). It is **grey throughout**, so
-one look says "not your move" before a word is read. It is built **once**, as a switch on the
-open step's container, never by restyling each panel:
+(`DECISIONS` "Several players acting", round 16, 2026-12-01; looked again at on 2026-12-08, "Watching
+and handing off"). It keeps **the actor's own colours and is muted as a whole**: one
+`filter: grayscale(var(--watching-grayscale))` (.5) and one `opacity: var(--watching-opacity)` (.8),
+both tokens in `app.css`, so one look says "not your move" before a word is read. It is built
+**once**, as a switch on the open step's container, never by restyling each panel:
 
 ```html
 <div data-watching={heading.watching}> …the open step… </div>   <!-- app.css -->
 ```
 
-Inside `[data-watching='true']` the text tokens are re-pointed one shade down, from the
-primitives (a token can't be pointed at the one that is itself being re-pointed):
+Nothing inside restyles itself and no colour is re-pointed. The words keep the actor's shades,
+gold headings included; meaning colours (Make/Mar, won/lost, the difficulty figure, at-risk red, a
+notice's words) keep their meaning and are muted with the rest, with no rule of their own; player
+names and shapes keep their hue (half of it) and their lightness, which is what colour-blind
+players tell players apart by. A typed answer is a word like any other. The two numbers are the
+levers if the look is tuned later.
 
-| in the live step | in the copy |
-|---|---|
-| main `--color-text` | secondary shade |
-| deep-gold text `--color-text-gold` | secondary shade |
-| secondary `--color-text-secondary` | faint shade |
-| faint `--color-text-faint` | faint (the floor) |
+**The accepted cost:** at 80% opacity the faintest text sits at about 4.2:1 on the page and 3.9:1 on
+a card, under the usual 4.5 floor ("Three text shades"); main (9.2) and secondary (6.2) stay well
+clear. The owner took it for an inactive screen. Don't "fix" it by re-pointing faint text.
 
-What the switch leaves alone is everything that is not a text token: **player names and shapes**
-(their own colour), **a pick's frame, tick and chip words** (`--color-theirs`, secondary, so a
-copy's picks aren't washed out with the rest), **marks that aren't words** (the difficulty piece's
-rank fill), borders and fills, and asset names (still italic). A typed answer is a word like any other,
-so it is grey. A locked chip stays faint. A **notice's words** (`shared/Notice.svelte`) are drawn in their
-tone, not a text token, so the switch greys them by a rule of their own (`[data-watching='true'] .notice-text`
-in app.css): the words take the copy's main text, and the notice's mark keeps its tone.
-
+- **Which boxes fade: the topmost ones that hold nothing of the viewer's own.** `[data-watching]` is
+  `display: contents`, on which a filter does nothing, so the fade goes on the container's
+  **children**. They stay flex/grid items of the parent, so the parent's gap holds (the Shake-Up's
+  TOKEN POOLS gap closed when the fade went on a box of its own). And a child can't undo its parent's
+  opacity or filter, so a box that holds a viewer's own part is never faded and the fade moves down
+  to its siblings, along the way to the part. That is one selector in `app.css`, with no marker on
+  the siblings and no split wrapper: it fades every box of a copy that has no own part inside it
+  and none above it. Nothing fades twice and nothing own is touched.
+- **Own parts: `data-watching='off'` and `data-own`.** `off` is a block the viewer can act in or
+  read as their own: "While you wait", the host's earned makes while guests owe, a locked War
+  ballot (`OwnSettled`, the simultaneous-reveal ballot). `data-own` is the **who-line** ("Waiting on
+  ◆ lyn"), which sits inside `StepHeading`, beside the step label that does fade. A new own
+  part takes one of the two attributes and nothing else. The **player row above the copy**
+  stays in full colour as the key to it: the faded names beneath are read against it.
+- **Nothing `position: fixed` inside a copy.** A filter makes the faded box the containing block of
+  its fixed descendants. Nothing fixed opens inside one: the asset sheet and the sheets built on
+  `RetinueSheet` portal to `<body>`, and the Prologue's claim modal opens only on its own player's
+  screen. `watchingCopy.test.ts` names every file that declares `position: fixed`.
+- **Two tests hold the two rules for real.** `watchingCopy.test.ts` reads the selector (no fade on a
+  box that contains an own part, none on an own part or inside one) and the fixed list.
+  `tests/e2e/helpers/fadeAudit.ts` checks a live page for the same, and that every word of a copy is
+  under exactly one faded box (a `display: contents` child would take no filter and leave its words
+  looking live). A new copy spec calls `expectFadeSound`.
 - **Who it is for.** `heading.watching` (`lib/stepHeading.ts`), derived from the same waitees as
-  the who-line, so the grey and "Waiting on ◆ lyn" can never disagree and flip in the same render:
+  the who-line, so the fade and "Waiting on ◆ lyn" can never disagree and flip in the same render:
   the first waitee finishing, or the viewer readying. It is off for every waitee (never another
   waitee's copy). An open roll is not exempt: it is drawn above the switch, so a player done but
   still changeable keeps their own live roll or ballot, while the body below is still a copy.
 - **Where it sits.** `ResolvingCard` (every plan's open step: heading, error, body, but not the
-  finished lines), `PlanPanel`'s preparation page, and the scene setup form with its heading.
-  The who-line, the player chips and the finished lines are the viewer's own, outside it.
+  finished lines), `PlanPanel`'s preparation page, the scene setup form with its heading, the
+  Shake-Up's frame and open step, and the Prologue's three copied steps with the page's heading.
+  The player chips and the finished lines are the viewer's own, outside it; the who-line is inside
+  the heading's wrapper and keeps its own colours through `data-own`.
 - **What is in it: the first waitee's own screen, by drawing the panel as them.** A copy is not
   designed; the plan panel is rendered with `ctx.currentPlayerID` set to `heading.copyOf` (the first
   of the server's acting ids; `lib/plans/copyContext.ts`), so every "am I the actor" a panel works out
   is theirs, in their words ("you" included), and the copy matches their screen by construction. The
-  test is literal: set it beside their screen; only the grey look, greyed-out buttons that do nothing,
+  test is literal: set it beside their screen; only the fade, greyed-out buttons that do nothing,
   and what the viewer may not see may differ. A panel therefore has **no branch of its own for a
   watcher**: write the actor's screen once. Two things need the real viewer, in `ctx.viewerID` /
   `viewerOf(ctx)`: what the viewer may not read (decide it from the viewer's own payload, never from
@@ -135,25 +157,27 @@ in app.css): the words take the copy's main text, and the notice's mark keeps it
 - **Its controls do nothing.** `use:copyGuard` (`lib/copyGuard.ts`) on the switch's container swallows
   every press, keystroke and change on a control inside a copy, except anything that only reads (a
   disclosure, `aria-expanded`, or `data-reads`) and anything inside a `data-watching='off'` wrapper.
-  `.action-btn` inside a copy is drawn in its disabled look.
-- **Gold text uses `--color-text-gold`, not `--color-accent`.** Same gold; its own name, so the
-  switch can grey a heading without greying a gold border or a main button's fill, which share
-  `--color-accent`. A new deep-gold *word* in a step takes it.
-- **A test holds the rule for every stylesheet** (`lib/watchingColour.test.ts`): a `color`, `fill`,
-  `-webkit-text-fill-color` or `caret-color` may not take its value from a palette token
-  (`--color-accent`, `--color-you`, `--color-danger`, a primitive step…) unless the line says what
-  should survive a copy: `/* copy-keeps: glyph | name | pick | ink | mark | status | own */`. A word
-  takes a text token; a glyph, a player's or war's name, a pick, ink on a fill and a notice's mark keep
-  their colour; `status` is a word whose colour is its meaning (Make/Mar, won/lost, at-risk, leveraged),
-  left as built until the owner rules. Screens no copy draws are listed in the test with the reason.
+  The guard also marks each blocked control `aria-disabled` and `data-copy-inert`, for assistive tech;
+  no stylesheet draws a look for that marker (see "A copy's buttons" below).
+- **A live step is untouched.** `data-watching='false'` has no rule: nothing is faded.
 - **A viewer's own optional move inside a copy** (the host's earned makes while guests owe, and ending
-  a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`, which puts
-  the real shades back.
-- **The actor's buttons are drawn, greyed out, and do nothing**, with the disabled look the main
-  button already has (`disabled`), never dropped. Anything that only reads (a disclosure, an asset
-  card's sheet) still opens.
+  a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`,
+  which keeps it out of the fade.
+- **A copy's buttons are drawn as the actor sees them, and only the fade dims them** (owner,
+  2026-12-08, amending round 16's "drawn, greyed out"). A main button is deep gold, a chip, option card
+  or checkbox keeps its own look, all under the same fade as the words; they are never dropped and do
+  nothing (`copyGuard`). So nothing re-styles a control for being in a copy: no rule is keyed on
+  `[data-watching='true']`, and the disabled looks leave out `[data-copy-inert]` (the guard's mark, set so
+  assistive tech hears "disabled"). A control the actor's own screen also draws locked (a Pay button with
+  nothing picked yet) is locked for real, and keeps the locked look in the copy. Two tests hold this:
+  `watchingCopy.test.ts` (no stylesheet keys a rule on a copy or on the guard's mark, and a guarded chip, card,
+  button and checkbox look as an unguarded one) and the e2e audit. Anything that only reads (a disclosure,
+  an asset card's sheet) still opens.
 - **The container adds no box** (`display: contents`), so wrapping a step in it moves nothing. For
   that reason put the attribute on a wrapper, never on an element that has its own layout.
+- **`--color-text-gold` and `--color-theirs`** were made tokens of their own so the old grey switch
+  could push them down without touching what shares their colour. They are still aliases of
+  `--color-accent` and the secondary shade and now do no separate job.
 
 ### Borders
 
@@ -596,7 +620,7 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Inside a choice chip | The chip's colour, whatever state it is in | Italic, the chip's colour |
 | Inside a player chip (`PlayerChips`) | Keeps the player's colour: the chip is the player, and its border shows the pick | n/a |
 | Inside a greyed-out control (a disabled button, or a chip that can't be picked: `.unavailable`) | Faint, with everything else in it, a player chip's shape included | Faint |
-| Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, with the copy's grey (below): a player chip's name and shape keep their colour | As above |
+| Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
 | Your own name | In your colour like anyone's. "You" and "your" stay plain words (except the bright-gold "Your move") | n/a |
 | A set piece's peers (`<AssetName setPiece>`) | n/a | Italic, deep gold, 18px: the one place an asset takes a colour of its own, because the game is staging the moment two named pieces meet |
 | An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it |
@@ -839,16 +863,17 @@ more; `/dev/styleguide` shows every state.
   else you can press** (owner, 2026-12-04).
   1. **Main**: a deep-gold fill with dark ink. One per step, the only filled button.
   2. **Secondary**: no fill, a 1px deep-gold border (`--color-accent`), deep-gold
-     words (`--color-text-gold`, so a watcher's copy greys them). Pass, Skip vote,
+     words (`--color-text-gold`). Pass, Skip vote,
      Cancel, Edit. Hover lightens the border to `--color-accent-hover`. It is
      deliberately not a field's box: a text field and an option card keep the
      raised fill and the neutral control border, so a gold outline reads as a
      button and nothing else. Your own picks keep their 2px bright-gold frame,
      brighter and thicker.
   3. **Greyed out**: a button that can't be pressed yet. Raised-twice surface,
-     faint text, no border, never opacity. That is how Send reads before there is
-     text, and Join before there is a code, and how every button reads on a
-     watcher's copy. Use `aria-disabled="true"` where a tap should say why.
+     faint text, no border, never an opacity of its own (a watcher's copy is faded as a whole, below). That is how Send reads before there is
+     text, and Join before there is a code. A watcher's copy draws its buttons as the actor sees them, so a
+     button is greyed out in a copy only if it is on the actor's own screen. Use `aria-disabled="true"` where
+     a tap should say why.
   4. **Done**: done, but you can still change it. `.done-btn.active` on an
      `.action-btn`: no fill, a 1px `--color-success` border, the words and the ✓
      in the same green, written "Ready ✓ (tap to undo)" (or what a tap does).
@@ -873,9 +898,8 @@ more; `/dev/styleguide` shows every state.
 - **Someone else's pick is grey** (`chip.css`, `Chip.svelte` `theirs`; the same look on
   `optionCard.css`, `AssetCardSelectable.svelte`). The twelve plan rows have no pick of their own to grey: opening a row is the pick, with no tick and no frame, so only the picks inside an open form are theirs).
   A pick the viewer didn't make has the selected recipe's 2px border and inset pixel, or the
-  card's frame and tick, in `--color-theirs` (the secondary shade, a token of its own so a
-  watcher's copy, which pushes `--color-text-secondary` down to faint, doesn't wash a pick out),
-  never bright gold. **The test: if the
+  card's frame and tick, in `--color-theirs` (the secondary shade, a token of its own from when a
+  watcher's copy pushed `--color-text-secondary` down to faint), never bright gold. **The test: if the
   viewer didn't make this pick, it doesn't wear bright gold.** You see one in a watcher's view
   of the focus player's form, or a draft someone else owns. Pass `theirs` with `selected`; the
   element then carries no `selected` class, so nothing that means "you picked this" can match
@@ -1095,10 +1119,10 @@ chip with no meaning colour. The one main button names what it commits ("Commit 
 "Commit and roll"), and the way through with nothing committed is "Pass" (the roller's
 is "Roll").
 
-**A watcher's copy is grey throughout, by one switch.** See "A watcher's copy" under
+**A watcher's copy is muted as a whole, by one switch.** See "A watcher's copy" under
 Text. `.resolve-mirror` still blocks pointer events and leaves each control's own disabled
-look to say "not yours"; the grey comes from the switch on the step's container, never from
-a fade, which would take text under the contrast floor.
+look to say "not yours"; the mute (50% grey, 80% opacity) comes from the switch on the step's
+container, never from a panel's own styles.
 
 **Groups in a step.** With no boxes, a group is a group because of the space around it, so
 the gap between groups has to be visibly bigger than the gap between a group's own lines:
@@ -1275,7 +1299,7 @@ scene"), so neither draws one.
   CLAIM AND SPEAK AS holding the peers nobody plays (not shown to the focus player, who can't
   claim). A pick claims at once and switches the box to that peer; nothing changes before the
   server says yes, and a refusal shows as the chat's error line.
-- **Watchers see the same screen, in the copy's grey.** The started scene's panel is drawn for
+- **Watchers see the same screen, in the faded copy.** The started scene's panel is drawn for
   everyone but the focus player as a copy of theirs: the same pieces in the same words, with the
   Public Record field empty and disabled and End Scene greyed out and doing nothing (the card
   disclosures still open). The setup form mirrors the focus player's

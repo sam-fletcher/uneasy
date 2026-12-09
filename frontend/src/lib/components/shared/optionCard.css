@@ -54,7 +54,7 @@
 	outline-offset: 2px;
 }
 .option-card:disabled,
-.option-card[aria-disabled='true'] {
+.option-card[aria-disabled='true']:not([data-copy-inert]) {
 	border-color: var(--color-border);
 	color: var(--color-text-faint);
 	cursor: not-allowed;
@@ -67,7 +67,7 @@
 .option-card.theirs[aria-disabled='true'] {
 	border-color: var(--color-theirs);
 	box-shadow: inset 0 0 0 1px var(--color-theirs);
-	color: var(--color-theirs); /* copy-keeps: pick */
+	color: var(--color-theirs);
 }
 
 /* The level ("+1", "−2") is a number, not a badge: it is inert, so it gets no box. */
@@ -81,9 +81,9 @@
 }
 .option-card.selected .option-badge {
 	color: var(--color-you);
-} /* copy-keeps: pick */
+}
 .option-card:disabled .option-badge,
-.option-card[aria-disabled='true'] .option-badge {
+.option-card[aria-disabled='true']:not([data-copy-inert]) .option-badge {
 	color: var(--color-text-faint);
 }
 /* THEIRS badge and tick. They come AFTER the disabled badge rule above: at the
@@ -91,10 +91,10 @@
    take its badge faint instead of secondary. */
 .option-card.theirs .option-badge {
 	color: var(--color-theirs);
-} /* copy-keeps: pick */
+}
 .option-card.theirs .option-picked {
 	color: var(--color-theirs);
-} /* copy-keeps: pick */
+}
 
 .option-text {
 	display: flex;
@@ -113,7 +113,7 @@
 	line-height: 1.4;
 }
 .option-card:disabled .option-desc,
-.option-card[aria-disabled='true'] .option-desc {
+.option-card[aria-disabled='true']:not([data-copy-inert]) .option-desc {
 	color: var(--color-text-faint);
 }
 
@@ -128,5 +128,5 @@
 	margin-left: auto;
 	flex-shrink: 0;
 	display: inline-flex;
-	color: var(--color-you); /* copy-keeps: pick */
+	color: var(--color-you);
 }

@@ -31,6 +31,6 @@
 		gap: var(--space-2);
 		margin: 0;
 		font-size: var(--text-small);
-		color: var(--color-danger); /* copy-keeps: name */
+		color: var(--color-danger);
 	}
 </style>

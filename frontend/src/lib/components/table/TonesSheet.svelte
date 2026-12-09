@@ -384,7 +384,7 @@
 	}
 	.tone-legend-floor[data-lit='true'] {
 		background: var(--color-surface-2);
-		color: var(--color-you); /* copy-keeps: own */
+		color: var(--color-you);
 	}
 	.floor-chip {
 		flex: none;
@@ -395,7 +395,7 @@
 		height: 18px;
 		border-radius: var(--radius-piece);
 		background: var(--color-neutral);
-		color: var(--white); /* copy-keeps: ink */
+		color: var(--white);
 	}
 
 	.tone-legend-item[data-status='include'] .swatch {
@@ -426,7 +426,7 @@
 		   white wash; no token is a translucent edge, and the nearest is this one. */
 		border: 1px solid var(--color-border-control);
 		background: var(--color-neutral);
-		color: var(--white); /* copy-keeps: ink */
+		color: var(--white);
 		font-size: var(--text-small);
 		font-weight: 500;
 		text-align: center;

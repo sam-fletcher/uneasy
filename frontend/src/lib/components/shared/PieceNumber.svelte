@@ -67,7 +67,7 @@
 	.num.is-value {
 		font-size: var(--text-title);
 		font-weight: 600;
-		color: var(--color-leveraged); /* copy-keeps: status */
+		color: var(--color-leveraged);
 	}
 	.num.is-value.is-white {
 		color: var(--color-text);
@@ -88,7 +88,7 @@
 	.num.is-base.is-value {
 		font-size: var(--text-title);
 		font-weight: 600;
-		color: var(--color-leveraged); /* copy-keeps: status */
+		color: var(--color-leveraged);
 	}
 	.num.is-base.is-value.is-white {
 		color: var(--color-text);

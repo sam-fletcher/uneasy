@@ -153,7 +153,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		color: var(--color-success); /* copy-keeps: status */
+		color: var(--color-success);
 	}
 	.confirm-text {
 		min-width: 0;
