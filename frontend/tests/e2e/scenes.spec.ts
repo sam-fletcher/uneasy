@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type Browser, type BrowserContext, 
 import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
 import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
+import { expectFadeSound, fadeOf } from './helpers/fadeAudit';
 
 // The two scene screens: the form the focus player fills in to set a scene
 // (and the read-only mirror of it everyone else watches), and the panel that
@@ -170,8 +171,10 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 		await expect(chip).toHaveAttribute('aria-disabled', 'true');
 	// (A card's checkbox draws aria-disabled="false" of its own and copyGuard leaves an attribute that is
 	// already there, so it is not asserted here; that it does nothing when pressed is scene_setup_copy.spec.ts.)
-	// The form is not faded: a fade would take its faint words under the contrast floor.
-	expect(await form(bob.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+	// The copy is muted as a whole (ruled 2026-12-08, accepting the faint words' lower contrast), and
+	// alice's own form is not.
+	expect(await form(bob.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('0.8');
+	expect(await form(alice.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
 	// ── Picking a place and typing one are alternatives ──────────────────────
 	// Alice's own holding is the first card under Where. Picking it clears the
@@ -345,13 +348,17 @@ test('scene details: everyone reads the scene as a sentence of cards; the focus 
 		await expect(copyEnd).toBeVisible();
 		await expect(copyEnd).toBeDisabled();
 		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(1);
-		// Grey throughout: inside the copy's switch, the deep-gold words are the copy's grey, not alice's gold.
+		// Muted throughout: inside the copy's switch, the deep-gold words are still alice's gold, under the
+		// copy's fade (50% grey, 80% opacity); alice's own screen is not faded.
 		await expect(s.page.locator('[data-watching="true"] .scene-details')).toHaveCount(1);
 		const gold = (page: Page) =>
 			details(page)
 				.locator('.when')
 				.evaluate((el) => getComputedStyle(el).color);
-		expect(await gold(s.page)).not.toBe(await gold(alice.page));
+		expect(await gold(s.page)).toBe(await gold(alice.page));
+		expect((await fadeOf(details(s.page).locator('.when'))).filter).toBe('grayscale(0.5)');
+		expect((await fadeOf(details(alice.page).locator('.when'))).filter).toBe('none');
+		await expectFadeSound(s.page);
 	}
 	await expect(details(bob.page).getByText('Played by you')).toBeVisible(); // his own Brother Ansel
 

@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Locator, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectWaitingOn, stepHeading } from './helpers';
 import { E2E } from './baseUrl';
+import { expectFadeSound } from './helpers/fadeAudit';
 import * as H from './helpers/make_demands';
 import {
 	NOTES,
@@ -254,6 +255,8 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 		'true',
 	);
 	await expect(pages.alice.locator('[aria-pressed="true"]')).toHaveCount(1); // only the locked one
+	// The delay-reveal takeover: bob's copy is faded and alice's own locked ballot, inside it, is not.
+	await expectFadeSound(pages.alice);
 	// Nobody else is shown alice's face.
 	await expect(pages.carol.getByRole('group', { name: 'Your locked ballot' })).toHaveCount(0);
 	expect((await fetchPlan(g)).row_number, 'no row until both faces are in').toBeNull();

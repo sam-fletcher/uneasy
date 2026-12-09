@@ -1,9 +1,11 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, stepHeading } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
+import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16: every player sees one screen in the Shake-Up. The player the game waits on has their own
-// live screen; everyone else sees a grey, inert copy of the FIRST waiting player's, drawn as them
+// live screen; everyone else sees an inert copy of the FIRST waiting player's, drawn as them and muted
+// as a whole (50% grey, 80% opacity)
 // (ShakeUpView's screenPlayerID). A copy must send nothing however it is poked. Round 21 (sealed
 // rounds): a reactor who has picked keeps THEIR OWN screen (green "Ready", −/+ shut) and never gets a
 // copy of the next one; a copy never draws another player's open pick. (Each step's markup is compared
@@ -22,11 +24,19 @@ function recordWrites(page: Page): string[] {
 	return sent;
 }
 
-/** The "Token pools" heading's colour: deep gold on a live screen, and the copy's grey on a watcher's.
- *  It sits in the screen's frame, outside the open step, so it needs a switch of its own (it was gold
- *  in a copy until round 16's grey reached it). It is drawn only while no spend is open. */
+/** The "Token pools" heading's colour. It sits in the screen's frame, outside the open step, so it needs a
+ *  switch of its own. It is drawn only while no spend is open. */
 const poolsColour = (page: Page) =>
 	page.locator('.tokens-panel .sub-heading').evaluate((el) => getComputedStyle(el).color);
+
+/** The space between the rules and the token pools, which are two flex items of the screen. The copy's
+ *  switch is `display: contents`, so the gap must survive the fade being put on its children. */
+const poolsGap = (page: Page) =>
+	page.evaluate(() => {
+		const above = document.querySelector('.shake-up .rules')!.getBoundingClientRect();
+		const pools = document.querySelector('.shake-up .tokens-panel')!.getBoundingClientRect();
+		return Math.round(pools.top - above.bottom);
+	});
 
 async function open(browser: import('@playwright/test').Browser, step: 'spending' | 'rolling', tokens: number) {
 	const seeded = await seedGame({
@@ -71,6 +81,9 @@ test("a watcher's copy of the announce step is the spender's form and announces 
 	const form = copy.locator('.announce-form');
 	await expect(form.getByText('Pick one option. It costs one token.')).toHaveCount(0); // the deleted line (2026-12-03)
 	await expect(form.getByRole('group', { name: 'Option to spend a token on' })).toBeVisible();
+	await shot(watcher, 'shakeup-announce-watcher');
+	await shot(g.pages[spender], 'shakeup-announce-actor');
+	await expectFadeSound(watcher);
 	await expect(g.pages[spender].locator('[data-watching="true"]')).toHaveCount(0); // the spender's own is live
 
 	// Poke every control in the copy, with force: nothing is picked, nothing is sent.
@@ -172,6 +185,8 @@ test('once the window closes the cost is fixed: a watcher with tokens gets a pla
 		const page = g.pages[n];
 		await expect(page.locator('[data-watching="true"]').getByRole('button', { name: 'Pay 1 more' })).toBeVisible();
 		await expect(page.locator('.react-controls'), 'no move of their own once the cost is fixed').toHaveCount(0);
+		await shot(page, `shakeup-pay-watcher-${n}`);
+		await expectFadeSound(page);
 		await expect(page.getByRole('button', { name: 'Increase the move by 1' })).toHaveCount(0);
 	}
 	// The copy is inert: poking it sends nothing.
@@ -213,23 +228,34 @@ test("the roll for tokens: a watcher sees the roller's leverage screen and rolls
 	await expect(watcher.getByText('is rolling for')).toHaveCount(0);
 	await expect(g.pages[roller].locator('[data-watching="true"]')).toHaveCount(0);
 
-	// Every word of the copy is grey, the section labels too: they take the gold text token, so the copy's
-	// switch re-points them. The roller's own are gold.
-	const colourOf = (page: Page, root: string) =>
+	await shot(watcher, 'shakeup-rolling-watcher');
+	await shot(g.pages[roller], 'shakeup-rolling-actor');
+	// The copy keeps the roller's own colours (the section labels, "Token pools" are the same gold) and is
+	// muted as a whole, the frame (rules, token pools) and the open step alike.
+	const labelColour = (page: Page, root: string) =>
 		page
 			.locator(`${root} .section-label`)
 			.first()
 			.evaluate((el) => getComputedStyle(el).color);
-	expect(await colourOf(watcher, '[data-watching="true"]'), "a copy's labels are not gold").not.toBe(
-		await colourOf(g.pages[roller], 'body'),
+	expect(await labelColour(watcher, '[data-watching="true"]'), "a copy keeps the actor's colours").toBe(
+		await labelColour(g.pages[roller], 'body'),
 	);
-
-	expect(await poolsColour(watcher), 'a copy\'s "Token pools" is the copy\'s grey').toBe(
-		await colourOf(watcher, '[data-watching="true"]'),
+	expect(await poolsColour(watcher)).toBe(await poolsColour(g.pages[roller]));
+	const FADED = { filter: 'grayscale(0.5)', opacity: '0.8' };
+	expect(await fadeOf(watcher.locator('.tokens-panel .sub-heading')), '"Token pools" is under the fade').toEqual(FADED);
+	expect(await fadeOf(watcher.locator('.rules')), 'the rules are under the fade').toEqual(FADED);
+	expect(await fadeOf(copy.locator('.section-label').first())).toEqual(FADED);
+	expect(await fadeOf(g.pages[roller].locator('.tokens-panel .sub-heading'))).toEqual({ filter: 'none', opacity: '1' });
+	expect(await fadeOf(stepHeading(watcher).locator('[data-own]')), "the who-line is the watcher's own").toEqual({
+		filter: 'none',
+		opacity: '1',
+	});
+	// Fading the frame's boxes (not the display: contents switch) keeps the gap above the token pools.
+	expect(await poolsGap(watcher), "the gap above TOKEN POOLS is the live screen's").toBe(
+		await poolsGap(g.pages[roller]),
 	);
-	expect(await poolsColour(watcher), 'the roller\'s own "Token pools" is gold').not.toBe(
-		await poolsColour(g.pages[roller]),
-	);
+	expect(await poolsGap(watcher)).toBeGreaterThan(8);
+	await expectFadeSound(watcher);
 
 	await copy.getByRole('button', { name: /^Roll the dice/ }).click({ force: true });
 	expect(g.writes[watchers[0]], 'a watcher rolls nothing').toEqual([]);

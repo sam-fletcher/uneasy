@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
 import * as sa from './helpers/seek_answers';
+import { expectFadeSound } from './helpers/fadeAudit';
 
 // The dice roll's footer after the board of 2026-12-04 ("Done, but you can still change it"): the green
 // "Ready ✓ (tap to add dice)", the roller's "Ready" that becomes "Roll" only for the last Ready, and a
@@ -48,6 +49,7 @@ test("a player with no dice left watches the first waitee's grey copy, which mov
 	await expect(region(carol.page)).not.toContainText('Ready ✓');
 	await expect(region(carol.page)).not.toContainText('nothing left to add');
 	await expect(region(carol.page)).not.toContainText('ready automatically');
+	await expectFadeSound(carol.page);
 	// It is alice's screen (the first waitee: the roller), drawn as alice, and nothing on it presses.
 	await expect(mainBtn(carol.page)).toHaveText('Ready');
 	await expect(mainBtn(carol.page)).toHaveAttribute('aria-disabled', 'true');

@@ -1,9 +1,10 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
 import { E2E } from './baseUrl';
+import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players wait on
-// ONE player. That player has their own live screen and every other player a grey, inert copy of it,
+// ONE player. That player has their own live screen and every other player an inert copy of it, muted as a whole (50% grey, 80% opacity),
 // drawn as them. The viewer's own marginalia row sits below the copy, live. Declare is not a copy
 // step: a player who is done keeps their own screen. Looked at 375px wide. The claims are made over
 // the API: the subject is the screens, not the claim form (prologue_claim.spec.ts has that).
@@ -12,7 +13,6 @@ import { E2E } from './baseUrl';
 
 const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
-const SHOTS = process.env.SHOTS_DIR;
 
 type Pick = [sheet: string, name: string];
 // alice takes Power cards (clubs); bob and carol take none, so they are the two unranked players when
@@ -101,10 +101,10 @@ async function step(gameID: number, seats: Record<string, Seat>): Promise<string
 	return game.prologue_ranking_step;
 }
 
-const shot = async (page: Page, label: string) => {
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${label}.png` });
-};
 const colourOf = (loc: ReturnType<Page['locator']>) => loc.evaluate((el) => getComputedStyle(el).color);
+// What the copy sits under (app.css, [data-watching]): the two tokens' values, and nothing on a live screen.
+const FADED = { filter: 'grayscale(0.5)', opacity: '0.8' };
+const LIVE = { filter: 'none', opacity: '1' };
 
 /** The heading's wording, the one word the gold or the grey sits on. */
 const headingText = (page: Page) => stepHeading(page).locator('.label, .step-label, .step-text').first();
@@ -133,10 +133,16 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await shot(bob.page, 'choosing-chooser');
 	await shot(carol.page, 'choosing-watcher-carol');
 
-	// The page's heading greys with the copy, and goes back to gold for the chooser.
-	const aliceHeading = await colourOf(headingText(alice.page));
-	const bobHeading = await colourOf(headingText(bob.page));
-	expect(aliceHeading, 'watcher heading is grey, chooser heading gold').not.toBe(bobHeading);
+	// The page's heading keeps the actor's own gold and fades with the copy; the chooser's is live. The
+	// who-line ("Waiting on bob") is the watcher's own and does not fade.
+	expect(await colourOf(headingText(alice.page)), "a copy keeps the actor's colours").toBe(
+		await colourOf(headingText(bob.page)),
+	);
+	expect(await fadeOf(headingText(alice.page))).toEqual(FADED);
+	expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
+	expect(await fadeOf(stepHeading(alice.page).locator('[data-own]'))).toEqual(LIVE);
+	await expectFadeSound(alice.page);
+	await expectFadeSound(carol.page);
 
 	// The tiles: open a category on both screens and one tile. The chooser's own screen has "Claim this
 	// tile" live; the copy draws it, greyed out and doing nothing.
@@ -152,9 +158,12 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await expect(claimBtn(alice.page)).toBeVisible();
 	await expect(claimBtn(alice.page)).toHaveAttribute('aria-disabled', 'true');
 	await expect(claimBtn(bob.page)).not.toHaveAttribute('aria-disabled', 'true');
-	// An unclaimed tile's name: grey on the copy, the real text colour on the chooser's own screen.
+	// An unclaimed tile's name: the same colour on both screens, faded on the copy.
 	const tileName = (p: Page) => p.locator(`[data-tile-key="${sheet.type}::${tile.id}"] .choice-name`);
-	expect(await colourOf(tileName(alice.page))).not.toBe(await colourOf(tileName(bob.page)));
+	expect(await colourOf(tileName(alice.page))).toBe(await colourOf(tileName(bob.page)));
+	expect(await fadeOf(tileName(alice.page))).toEqual(FADED);
+	expect(await fadeOf(tileName(bob.page))).toEqual(LIVE);
+	await expectFadeSound(alice.page); // with a tile open
 
 	// The chooser's own screen has no marginalia row, and the watcher's is below the copy, live.
 	const nudge = alice.page.locator('.prologue-view').getByRole('button', { name: /of your assets need marginalia/ });
@@ -162,6 +171,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await expect(nudge).toBeVisible();
 	await expect(nudge.locator('xpath=ancestor::*[@data-watching][1]')).toHaveAttribute('data-watching', 'off');
 	await expect(copyOf(alice.page).getByText(/need marginalia/)).toHaveCount(0);
+	expect(await fadeOf(nudge), "the watcher's own row is never faded").toEqual(LIVE);
 
 	// Pressing the grey button does nothing: no claim sheet opens.
 	await claimBtn(alice.page).click({ force: true });
@@ -184,7 +194,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-test("ordering: the unranked players are ordered on a grey copy of the top player's screen", async ({ browser }) => {
+test("ordering: the unranked players are ordered on a faded copy of the top player's screen", async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 9);
 	const { alice, bob } = seats;
@@ -198,7 +208,9 @@ test("ordering: the unranked players are ordered on a grey copy of the top playe
 
 	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
-	expect(await colourOf(headingText(bob.page))).not.toBe(await colourOf(headingText(alice.page)));
+	expect(await fadeOf(headingText(bob.page))).toEqual(FADED);
+	expect(await fadeOf(headingText(alice.page))).toEqual(LIVE);
+	await expectFadeSound(bob.page);
 
 	// Alice's own screen and bob's copy of it say the same: "You top the track", her arrows, her button.
 	for (const s of [alice, bob]) {
@@ -212,14 +224,16 @@ test("ordering: the unranked players are ordered on a grey copy of the top playe
 	await shot(bob.page, 'ordering-watcher');
 	await shot(alice.page, 'ordering-actor');
 
-	// The copy draws them greyed out, not just inert: the arrow's border and the button's fill differ from the live ones.
+	// The copy draws them as the actor's own, not recoloured: only the fade dims them (owner, 2026-12-08).
 	const paint = (p: Page, name: string) =>
 		p.getByRole('button', { name }).evaluate((el) => {
 			const c = getComputedStyle(el);
 			return `${c.borderTopColor} ${c.backgroundColor} ${c.color}`;
 		});
 	for (const name of ['Move bob down', 'Confirm order']) {
-		expect(await paint(bob.page, name), `${name} is greyed out on the copy`).not.toBe(await paint(alice.page, name));
+		expect(await paint(bob.page, name), `${name} keeps the actor's own look on the copy`).toBe(
+			await paint(alice.page, name),
+		);
 	}
 	await bob.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
 	await shot(bob.page, 'ordering-watcher-foot');
@@ -269,7 +283,9 @@ test('declare: a player with no ANY card watches the first player still owing, i
 	await expect(copies(first.page)).toHaveCount(0);
 	await expect(copies(second.page)).toHaveCount(0);
 	await expect(stepHeading(noCard.page)).toContainText(`Waiting on ${first.name}`);
-	expect(await colourOf(headingText(noCard.page))).not.toBe(await colourOf(headingText(first.page)));
+	expect(await fadeOf(headingText(noCard.page))).toEqual(FADED);
+	expect(await fadeOf(headingText(first.page))).toEqual(LIVE);
+	await expectFadeSound(noCard.page);
 	await expect(noCard.page.getByRole('button', { name: "I'm done" })).toHaveAttribute('aria-disabled', 'true');
 	await expect(first.page.getByRole('button', { name: "I'm done" })).not.toHaveAttribute('aria-disabled', 'true');
 
@@ -348,13 +364,13 @@ test('choosing: the seconds after your own claim stay your own screen, then the 
 	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toBeVisible();
 	// The claim just passed the turn to carol, but for a few seconds the confirmation is bob's own: his own
 	// screen and heading, with nobody's copy. alice, who was watching bob, now watches carol.
-	const headingBefore = await colourOf(headingText(bob.page));
+	expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
 	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await shot(bob.page, 'own-claim-window');
-	// When the confirmation clears the copy starts, and the heading greys with it.
+	// When the confirmation clears the copy starts, and the heading fades with it.
 	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1, { timeout: 10000 });
-	expect(await colourOf(headingText(bob.page))).not.toBe(headingBefore);
+	expect(await fadeOf(headingText(bob.page))).toEqual(FADED);
 	await shot(bob.page, 'own-claim-after-window');
 
 	for (const s of Object.values(seats)) await s.ctx.close();
@@ -371,7 +387,6 @@ test('choosing: the claimer stays on their own screen when the socket echo beats
 		await new Promise((r) => setTimeout(r, 2500));
 		await route.fulfill({ response: reply });
 	});
-	const headingBefore = await colourOf(headingText(bob.page));
 	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
 	// The echo moves the turn on to carol while the reply is held back.
 	await expect(stepHeading(bob.page)).toContainText('Waiting on', { timeout: 2000 });
@@ -379,7 +394,7 @@ test('choosing: the claimer stays on their own screen when the socket echo beats
 	for (let t = 0; t < 8; t++) {
 		// Counted now, not retried: a retrying assertion would wait out the held reply and pass.
 		expect(await copies.count()).toBe(0);
-		expect(await colourOf(headingText(bob.page))).toBe(headingBefore);
+		expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
 		await bob.page.waitForTimeout(200);
 	}
 	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toBeVisible({ timeout: 5000 });
