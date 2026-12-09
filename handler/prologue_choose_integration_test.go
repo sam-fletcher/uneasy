@@ -337,3 +337,114 @@ func validateRequestFields(body chooseRequestBody) error {
 	}
 	return nil
 }
+
+// TestRecordPrologueChoice_NamesTheTileOnItsFirstLine pins the claim's chat log: the first
+// line is the tile's own asset with the tile's name leading it, and the claim posts no line
+// of its own for the tile. It must hold whether the tile's cards are made or taken, since a
+// claim whose cards are all takes still opens with its own asset (Decisions, "Screen
+// anatomy" > "Watching and handing off"). Counting the posts is the point: a name that came
+// as a line of its own would flood chat.
+func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
+	db := openTestDB(t)
+	q := dbgen.New(db)
+	ctx := context.Background()
+	manager := hub.NewManager()
+
+	game, err := q.CreateGame(ctx, "TileNamed")
+	require.NoError(t, err)
+	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{ID: game.ID, Phase: model.PhasePrologue}))
+	var players [2]dbgen.Player
+	for i, name := range []string{"Mara", "Odo"} {
+		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
+			Username: fmt.Sprintf("tile-%d-%s", i, game.JoinCode), PasswordHash: "x",
+		})
+		require.NoError(t, err)
+		players[i], err = q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
+			GameID: game.ID, DisplayName: name, AccountID: acct.ID,
+		})
+		require.NoError(t, err)
+	}
+
+	// claim records one hailing-from claim by players[who] and returns the (system_code, body)
+	// of every post it wrote, in order. Hailing-from tiles need no extra text.
+	type post struct{ code, body string }
+	claim := func(who int, tileID, assetText string, cardTexts ...string) []post {
+		t.Helper()
+		before, err := q.ListGamePosts(ctx, game.ID)
+		require.NoError(t, err)
+		choice := gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetHailingFrom, tileID)
+		require.NotNil(t, choice, tileID)
+		body := &chooseRequestBody{
+			SheetType: gamepkg.PrologueSheetHailingFrom, TileID: tileID, AssetText: assetText,
+			AssetMarginalia: "Old and proud",
+		}
+		for i, text := range cardTexts {
+			body.CardAssets = append(body.CardAssets, CardAssetText{
+				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Text: text,
+			})
+		}
+		_, err = recordPrologueChoice(ctx, q, manager, game.ID, players[who].ID, body, choice)
+		require.NoError(t, err)
+		after, err := q.ListGamePosts(ctx, game.ID)
+		require.NoError(t, err)
+		var out []post
+		for _, p := range after[len(before):] {
+			code := ""
+			if p.SystemCode != nil {
+				code = *p.SystemCode
+			}
+			out = append(out, post{code, p.Body})
+		}
+		return out
+	}
+	mara := playerMark(players[0].ID, "Mara")
+	odo := playerMark(players[1].ID, "Odo")
+
+	// Turn order is round-robin: Mara, Odo, Mara, Odo. The first three claims set up cards that
+	// the fourth takes, and each of the first three is all makes.
+	capital := claim(0, "capital", "The Old Port", "Harbour Guild", "Customs House")
+	require.Len(t, capital, 3, "one line for the tile's asset, one per made card, none for the tile alone: %v", capital)
+	assert.Equal(t, "asset.created", capital[0].code)
+	assert.Equal(
+		t,
+		mara+" claimed In the Capital and created the holding **The Old Port** with marginalia: "+curlyQuote(
+			"Old and proud",
+		),
+		capital[0].body,
+	)
+	assert.Equal(t, "asset.created", capital[1].code)
+	assert.Equal(t, "asset.created", capital[2].code)
+	assert.NotContains(t, capital[1].body, "claimed")
+	assert.NotContains(t, capital[2].body, "claimed")
+
+	seaside := claim(1, "seaside", "Gull Rock", "Fishers' Row", "Lighthouse")
+	require.Len(t, seaside, 3, "%v", seaside)
+	assert.Equal(
+		t,
+		odo+" claimed By the Seaside and created the holding **Gull Rock** with marginalia: "+curlyQuote(
+			"Old and proud",
+		),
+		seaside[0].body,
+	)
+
+	nearEnemy := claim(0, "near_enemy", "The Watch Fort", "Border Mill", "Picket Line")
+	require.Len(t, nearEnemy, 3, "%v", nearEnemy)
+
+	// Odo's second claim, "A Place Far Away", has H-K and H-Q: both are Mara's by now, so both
+	// cards are takes. It still opens with the tile's own asset, and posts the two takes after.
+	farAway := claim(1, "far_away", "Beyond the Pass")
+	require.Len(t, farAway, 3, "the tile's asset, then one take per card: %v", farAway)
+	assert.Equal(t, "asset.created", farAway[0].code)
+	assert.Equal(
+		t,
+		odo+" claimed A Place Far Away and created the holding **Beyond the Pass** with marginalia: "+curlyQuote(
+			"Old and proud",
+		),
+		farAway[0].body,
+	)
+	assert.Equal(t, "asset.taken", farAway[1].code)
+	assert.Equal(t, "asset.taken", farAway[2].code)
+	assert.Contains(t, farAway[1].body, mara)
+	assert.NotContains(t, farAway[1].body, "claimed")
+	assert.NotContains(t, farAway[2].body, "claimed")
+}

@@ -646,8 +646,11 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	broadcastEvent(manager, gameID, model.EventAssetCreated,
 		model.AssetPayload{Asset: assetWithMarginalia{Asset: choiceAsset, Marginalia: choiceMarginalia}})
 	// Prologue posts predate any public-record row, so they anchor a nil row
-	// (scene_posts.row_number is nullable for exactly this case).
-	EmitAssetCreated(ctx, q, manager, gameID, choiceAsset, choiceMarginalia, nil)
+	// (scene_posts.row_number is nullable for exactly this case). This is the claim's
+	// first line, always, and the one that names the tile: a claim posts no line of its
+	// own for it, and the cards' makes and takes follow below.
+	EmitPrologueClaimAssetCreated(ctx, q, manager, gameID, choiceAsset, choiceMarginalia,
+		prologueTile{ID: choice.ID, Name: choice.Name})
 
 	switch body.SheetType {
 	case gamepkg.PrologueSheetTitles:
