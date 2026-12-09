@@ -403,8 +403,9 @@ describe('closing draws no copy', () => {
 	});
 });
 
-// The claim window and the echo-first order are timing, which a server render can't reach: they are driven in
-// the browser (tests/e2e/prologue_copy.spec.ts).
+// The copy's start after your own claim, and the echo-first order, are timing, which a server render can't reach:
+// the gate is pinned in lib/prologue/claimGate.test.ts and the wiring is driven in the browser
+// (tests/e2e/prologue_copy.spec.ts).
 describe('a copy does nothing (the belt over copyGuard)', () => {
 	const SRC = readFileSync(join(__dirname, 'PrologueView.svelte'), 'utf8');
 

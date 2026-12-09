@@ -10,7 +10,7 @@
 // ruling): `reduce` removes *motion*, not *feedback*. A guarded interaction
 // still scrolls, still changes state, still shows its confirmation — it just
 // arrives instead of travelling. Suppressing the scroll as well would take away
-// the positional feedback the prologue's motion beat exists to add.
+// the positional feedback the scroll exists to give.
 
 /**
  * Whether the reader has asked for reduced motion right now.

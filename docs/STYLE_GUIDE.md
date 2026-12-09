@@ -822,9 +822,9 @@ Reuse before writing new CSS — these live in
 | `NewDot.svelte` | the blue "new since you looked" dot: inline beside words, or `corner` on a door's label |
 | `CornerMark.svelte` | the notification mark on a label's top-right corner: the red badge (`act`, needs you) or the blue dot (`new`). The one placement the chip, the tabs and the sub-tabs share |
 | `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's |
-| `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header) and the spend animation. Never round: a filled circle is a status dot |
+| `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header). Never round: a filled circle is a status dot |
 | `cornerBadge.css` | corner count badge on a glyph that is itself a count of secrets |
-| `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue claim). Carries its own reduced-motion guard |
+| `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue ranking jump). Carries its own reduced-motion guard |
 | `marginaliaTile.css` | **the** marginalia tile (`.m-tile`): a game piece, with the warm border, the piece corner and the raised surface. Torn is a line through faint words with a red line; an empty slot is a dashed outline |
 | `modalShell.css` | the sheet's scrim, close button and title, and the full-screen sheet variant; see Recipes |
 | `rankStrip.css` | the Power / Knowledge / Esteem rank strip at the top of a retinue: a line above and a line below, no box (a box marks a thing you can touch) |
