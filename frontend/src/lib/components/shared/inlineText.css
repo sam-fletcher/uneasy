@@ -26,12 +26,19 @@
 	color: var(--player-unknown);
 }
 /* A name that stands alone as a label (a byline, the who-line, a chip): the
-   shape first, then the name. */
+   shape first, then the name. The box lines up by the NAME'S baseline, so the
+   name sits on the words around it. A flex box lines up by its first item, and
+   the shape is an svg whose baseline is its bottom edge: with align-items
+   centre the name rode 1.8px above "Waiting on" in the who-line. The shape
+   centres itself on the name instead (below). */
 .player-name.labelled {
 	display: inline-flex;
-	align-items: center;
+	align-items: baseline;
 	gap: var(--space-2);
 	min-width: 0;
+}
+.player-name.labelled > .player-shape {
+	align-self: center;
 }
 /* The words of a labelled name still wrap like text when the room is short. */
 .player-name.labelled > .player-name-text {

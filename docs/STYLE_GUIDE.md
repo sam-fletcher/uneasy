@@ -605,6 +605,8 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
   everywhere), for a name that stands alone as a label. `fixed` is for a player chip. Passing
   nobody, as `<PlayerName player={null} name="Unknown" />`, draws the unknown-player grey, upright,
   with no shape, even as a label. `<PlayerNames {players} ids={…} />` is a comma-joined list.
+  A labelled name sits on the baseline of the words around it (a "Waiting on" line, a byline's
+  label): its box lines up by the name's text, and the shape centres on that text.
 - `<AssetName name={…} />` or `<AssetName {assets} id={…} />`: italic, in the colour of the text
   around it. Covers peers.
 - `<Quote text={…} />`: curly marks, upright, never parsed for names or assets.

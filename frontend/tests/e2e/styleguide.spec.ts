@@ -86,3 +86,39 @@ test('choosing a chip never resizes it', async ({ page }) => {
 	expect(after.width).toBeCloseTo(before.width, 1);
 	expect(after.height).toBeCloseTo(before.height, 1);
 });
+
+// A labelled name (its shape, then its name) is a flex box, and a flex box sits on
+// the line by its first item's baseline. Its first item used to be the shape, whose
+// baseline is its bottom edge, so the name rode 1.8px above "Waiting on" in the
+// who-line. These read the browser's own text boxes: the name's text bottom against
+// the bottom of the words beside it, in the same who-line.
+test('a labelled name sits on the baseline of the words around it in the who-line', async ({ page }) => {
+	const lines = await page.evaluate(() => {
+		const bottomOf = (el: Node) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			return range.getBoundingClientRect().bottom;
+		};
+		return [...document.querySelectorAll('.who-line')].flatMap((line) => {
+			const faint = line.querySelector('.who-faint');
+			if (!faint) return [];
+			const faintText = [...faint.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+			const base = bottomOf(faintText ?? faint);
+			return [...line.querySelectorAll('.player-name-text')].map((name) => bottomOf(name) - base);
+		});
+	});
+	expect(lines.length, 'the style guide draws who-lines with names in them').toBeGreaterThan(0);
+	for (const delta of lines) expect(Math.abs(delta), 'name baseline minus the line’s baseline').toBeLessThan(0.5);
+});
+
+test('a labelled name keeps its shape centred on the name', async ({ page }) => {
+	const offsets = await page.evaluate(() =>
+		[...document.querySelectorAll('.player-name.labelled')].map((el) => {
+			const shape = el.querySelector('.player-shape')!.getBoundingClientRect();
+			const text = el.querySelector('.player-name-text')!.getBoundingClientRect();
+			return Math.abs(shape.top + shape.height / 2 - (text.top + text.height / 2));
+		}),
+	);
+	expect(offsets.length).toBeGreaterThan(0);
+	for (const off of offsets) expect(off).toBeLessThan(0.5);
+});
