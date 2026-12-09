@@ -236,3 +236,21 @@ describe('the components', () => {
 		expect(html).not.toContain('player-name');
 	});
 });
+
+describe('a labelled name sits on the baseline of the words around it', () => {
+	// The shape is an <svg>, which has no baseline of its own: a flex box lines up by
+	// its first item, so with the shape first and `align-items: center`, the name's
+	// text rode 1.8px above "Waiting on" in the who-line. The box lines up by the
+	// text's baseline, and the shape centres itself on the name instead.
+	const sheet = declarations(readFileSync(join(__dirname, 'inlineText.css'), 'utf8'));
+	const valueOf = (selector: string, prop: string) =>
+		sheet.filter((d) => d.selector === selector && d.prop === prop).map((d) => d.value);
+
+	it('aligns the labelled name by its text, not by the shape', () => {
+		expect(valueOf('.player-name.labelled', 'align-items')).toEqual(['baseline']);
+	});
+
+	it('centres the shape on the name, within the baseline-aligned box', () => {
+		expect(valueOf('.player-name.labelled > .player-shape', 'align-self')).toEqual(['center']);
+	});
+});
