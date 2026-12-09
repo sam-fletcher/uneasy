@@ -67,7 +67,8 @@
 	import SetAsidePlacer from './prologue/SetAsidePlacer.svelte';
 	import ClosingStage from './prologue/ClosingStage.svelte';
 	import TileSlot from './prologue/TileSlot.svelte';
-	import ChoiceStatus, { type JustClaimed } from './prologue/ChoiceStatus.svelte';
+	import ChoiceStatus from './prologue/ChoiceStatus.svelte';
+	import { prologueCopyOf } from '#lib/prologue/claimGate.js';
 	import StandingStrip from './prologue/StandingStrip.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
@@ -82,7 +83,6 @@
 		placeableHeartCount,
 		resolvedTracksAt,
 	} from '#lib/prologue/refund.js';
-	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import {
 		cardHoldStates,
 		cardHolders,
@@ -523,123 +523,50 @@
 	// ── Choose a box ─────────────────────────────────────────────────────────
 	let activeClaim = $state<{ sheet: PrologueSheet; choice: PrologueSheet['choices'][number] } | null>(null);
 
-	/** describeClaim(activeClaim.choice) as of the moment the modal opened.
-	 *  Claiming is turn-gated, so nothing can change the hands between open
-	 *  and submit — and by submit time the socket echo has usually already
-	 *  applied the claim, which would make a late describeClaim count the
-	 *  player's own new cards as "nothing to take". */
-	let pendingSummary: JustClaimed | null = null;
-
 	function openClaimModal(sheet: PrologueSheet, choice: PrologueSheet['choices'][number]) {
 		// A copy claims nothing, whatever it shows (the belt over copyGuard).
 		if (copy || activeClaim) return;
 		activeClaim = { sheet, choice };
-		pendingSummary = describeClaim(choice);
 	}
 
-	// ── The motion beat (Round 2 §3c) ────────────────────────────────────────
-	// A claim used to commit into silence: the scroll position was
-	// byte-identical afterwards and every signal that anything had happened
-	// rendered ~250px above the fold. Three beats now answer it, all local to
-	// where the player is looking — the tile pulses where it sits, the pip
-	// hollows out, and the status line confirms what the claim did before
-	// settling back to the count.
+	// ── After your own claim ─────────────────────────────────────────────────
+	// There is no hold on your own screen. The claim passes the turn, and the next screen you see is
+	// the faded copy of the next player's (owner, 2026-12-08, "Watching and handing off"): that switch
+	// is the "your part is done" moment, and chat says what the claim did.
 	let viewEl = $state<HTMLDivElement | null>(null);
-	let justClaimed = $state<JustClaimed | null>(null);
-	/** True from the moment the claim modal's POST returns until `justClaimed` is set (or the claim turns
-	 *  out to have no summary): the refetch path awaits in between. The modal itself covers the POST
-	 *  before it. Together they keep the claimer's own screen across the socket echo, which can land
-	 *  before the HTTP reply and has already passed the turn on, so the screen never flickers grey. */
+	/** True from the moment the claim modal's POST returns until its reply is applied: the refetch
+	 *  path awaits in between. The modal (`activeClaim`) covers the POST before it. Together they keep
+	 *  the claimer's own screen across the socket echo, which can land before the HTTP reply and has
+	 *  already passed the turn on, so the copy starts once, when the claim has landed and the turn has
+	 *  passed, and never flashes up under the open modal. */
 	let claimLanding = $state(false);
-	let justClaimedTimer: ReturnType<typeof setTimeout> | null = null;
-	/** Long enough to read two clauses and look up at the tile, short enough
-	 *  that it is gone before the next player's claim lands. */
-	const JUST_CLAIMED_MS = 6000;
-
-	onDestroy(() => {
-		if (justClaimedTimer) clearTimeout(justClaimedTimer);
-	});
-
-	/**
-	 * What the claim just did, in the two verbs the rules use.
-	 *
-	 * MUST be called before the reload: it reads the pre-claim `cards`/`assets`,
-	 * and that is the whole point — afterwards the taken asset is simply yours
-	 * and the fresh cards are simply held, with nothing left to say it just
-	 * happened. A card the viewer already held is neither made nor taken (the
-	 * server no-ops a self-take), so it contributes to neither count.
-	 */
-	function describeClaim(choice: PrologueSheet['choices'][number]): JustClaimed {
-		let made = 1; // the sheet's own asset, always created
-		const takes: JustClaimed['takes'] = [];
-		for (const c of choice.cards) {
-			const preview = stealPreview(c.suit, c.value, cards, assets, players);
-			if (!preview) {
-				made++;
-			} else if (preview.ownerID !== currentPlayerID) {
-				takes.push({ assetName: preview.assetName, ownerID: preview.ownerID });
-			}
-		}
-		return { tileName: choice.name, made, takes };
-	}
-
-	/** Take the reader to the tile they just claimed and flash it. The scroll
-	 *  survives reduced motion (it carries where, which is information); the
-	 *  flash is handled by shared/jumpPulse.css, which no-ops under `reduce`. */
-	function pulseClaimedTile(boxKey: string) {
-		const el = viewEl?.querySelector<HTMLElement>(`[data-tile-key="${CSS.escape(boxKey)}"]`);
-		if (!el) return;
-		el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-		// Removed then re-applied after a forced reflow, so a second claim on
-		// the same tile-key restarts the animation instead of being ignored.
-		el.classList.remove('jump-pulse');
-		void el.offsetWidth;
-		el.classList.add('jump-pulse');
-		setTimeout(() => el.classList.remove('jump-pulse'), 800);
-	}
 
 	async function onClaimSubmitted(outcome: PrologueClaimOutcome) {
-		const claimed = activeClaim;
 		claimLanding = true;
 		activeClaim = null;
 		actionError = '';
-		const summary = pendingSummary;
-		pendingSummary = null;
-		// The reply carries the claim; apply it and fetch nothing. (One tap used
-		// to cost the POST plus three GETs here plus two more reloads for the
-		// socket echoes — ten requests, each ~400ms in production.) Assets came
-		// in on asset.* events before the reply did. Only a server that
-		// predates `cards` in the reply sends us down the old refetch path.
-		if (!applyClaimOutcome(outcome)) {
-			try {
-				const [, assetData] = await Promise.all([reload(), listAssets(gameID)]);
-				assets = assetData.assets;
-			} catch (e) {
-				// actionError, not loadError, for two reasons. The claim itself
-				// already succeeded — this is only the follow-up refresh — so the
-				// message belongs with the action. And reload() runs concurrently
-				// here and clears loadError on its own success, which could land
-				// after this line and silently erase it.
-				actionError = e instanceof Error ? e.message : 'Your claim went through, but the screen may be out of date.';
+		try {
+			// The reply carries the claim; apply it and fetch nothing. (One tap used
+			// to cost the POST plus three GETs here plus two more reloads for the
+			// socket echoes — ten requests, each ~400ms in production.) Assets came
+			// in on asset.* events before the reply did. Only a server that
+			// predates `cards` in the reply sends us down the old refetch path.
+			if (!applyClaimOutcome(outcome)) {
+				try {
+					const [, assetData] = await Promise.all([reload(), listAssets(gameID)]);
+					assets = assetData.assets;
+				} catch (e) {
+					// actionError, not loadError, for two reasons. The claim itself
+					// already succeeded — this is only the follow-up refresh — so the
+					// message belongs with the action. And reload() runs concurrently
+					// here and clears loadError on its own success, which could land
+					// after this line and silently erase it.
+					actionError = e instanceof Error ? e.message : 'Your claim went through, but the screen may be out of date.';
+				}
 			}
-		}
-		if (!claimed || !summary) {
+		} finally {
 			claimLanding = false;
-			return;
 		}
-		// After the claim is applied, deliberately: the pip's spend animation
-		// runs on the pip that has just *become* spent, and setting this first
-		// would start it on the last still-solid one and then jump a slot when
-		// the fresh claim count arrived.
-		if (justClaimedTimer) clearTimeout(justClaimedTimer);
-		justClaimed = summary;
-		claimLanding = false;
-		justClaimedTimer = setTimeout(() => {
-			justClaimed = null;
-			justClaimedTimer = null;
-		}, JUST_CLAIMED_MS);
-		await tick();
-		pulseClaimedTile(`${claimed.sheet.type}::${claimed.choice.id}`);
 	}
 
 	// ── Hearts declaration (max-commitment model) ────────────────────────────
@@ -1056,11 +983,12 @@
 	// Declare and closing are not copy steps. A player whose done toggle can still be undone keeps
 	// their own live screen (round 16: "done but still changeable"), so every player there has one.
 	//
-	// The few seconds after the viewer's own claim (`justClaimed`) are theirs too: the claim has
-	// just passed the turn, but the confirmation line and the tile's pulse belong to the viewer. The
-	// copy starts when it clears. The same holds while the claim is still landing: the modal is open
-	// (`activeClaim`) or its reply is being applied (`claimLanding`), and the socket echo that passes
-	// the turn on can arrive first, so without these the claimer's screen would flash grey, then gold.
+	// The copy starts the moment the viewer's own claim has passed the turn: no hold on their own
+	// screen (owner, 2026-12-08). The one exception is while the claim is still landing: the modal is
+	// open (`activeClaim`) or its reply is being applied (`claimLanding`), and the socket echo that
+	// passes the turn on can arrive first, so without these the claimer's screen would flash grey
+	// under their own modal, then gold. With them the copy starts exactly once, whichever of the echo
+	// and the reply arrives first.
 	const heading = $derived(stepHeading(prologueWaitingOn, currentPlayerID, players));
 	// Declare is a copy only for a viewer with nothing to do on this track: no ANY card to place, so the server
 	// counts them done without a tap and the hand's own sentence says there is no move (owner, 2026-12-08). They
@@ -1069,11 +997,7 @@
 	const copyStep = $derived(
 		mode === 'choosing' || mode === 'place' || (mode === 'declare' && viewerPlaceableCount === 0),
 	);
-	const copyOf = $derived(
-		copyStep && justClaimed == null && activeClaim == null && !claimLanding && heading?.watching
-			? heading.copyOf
-			: null,
-	);
+	const copyOf = $derived(prologueCopyOf({ copyStep, claimOpen: activeClaim != null, claimLanding, heading }));
 	const copy = $derived(copyOf != null);
 	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
 	$effect(() => {
@@ -1131,12 +1055,10 @@
 		<div data-watching={copy} use:copyGuard={copy}>
 			<div class="choosing-stack">
 				<ChoiceStatus
-					{players}
 					chosen={claims.length}
 					total={players.length * 3}
 					isMyTurn={isScreenTurn}
 					unspent={screenPlayerID == null ? null : 3 - spent.total}
-					{justClaimed}
 				/>
 
 				<!-- The choosing mode's one action path is the claim modal, which

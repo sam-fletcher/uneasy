@@ -65,7 +65,7 @@ const asset = (id: number, owner: number, type: Asset['asset_type']): Asset =>
 	({ id, owner_id: owner, creator_id: owner, asset_type: type, name: `a${id}`, is_destroyed: false }) as Asset;
 
 describe('choosing: the status line and the pips', () => {
-	const props = { players, chosen: 4, total: 9, unspent: 1, justClaimed: null };
+	const props = { chosen: 4, total: 9, unspent: 1 };
 
 	it('on your move it adds the one instruction, and nothing about whose turn it is', () => {
 		const t = text(html(ChoiceStatus, { ...props, isMyTurn: true }));
@@ -99,14 +99,8 @@ describe('choosing: the status line and the pips', () => {
 		expect(rule('.status-line', 'line-height')).toBe('1.5');
 		// The watcher's line is one line, the mover's wraps to two, and neither can grow past two.
 		expect(rule('.status-line', 'line-clamp')).toBe('2');
-		// The confirmation is a single clipped line inside the same box.
-		expect(rule('.status-line.confirm', 'white-space') ?? rule('.confirm-text', 'white-space')).toBe('nowrap');
 		// Whatever the state, the markup is the same box with the same pips.
-		const states = [
-			{ isMyTurn: true, justClaimed: null },
-			{ isMyTurn: false, justClaimed: null },
-			{ isMyTurn: false, justClaimed: { tileName: 'The Monarch', made: 1, takes: [] } },
-		];
+		const states = [{ isMyTurn: true }, { isMyTurn: false }];
 		for (const st of states) {
 			const out = html(ChoiceStatus, { ...props, ...st });
 			expect(out.match(/class="[^"]*choice-status[^"]*"/g)).toHaveLength(1);
@@ -114,20 +108,10 @@ describe('choosing: the status line and the pips', () => {
 		}
 	});
 
-	it('a confirmation says what the claim did, in the success colour', () => {
-		const out = html(ChoiceStatus, {
-			...props,
-			isMyTurn: false,
-			justClaimed: { tileName: 'The Monarch', made: 2, takes: [{ assetName: 'Old Crown', ownerID: 2 }] },
-		});
-		expect(text(out)).toContain('Claimed The Monarch · made 2 assets · took Old Crown from bob');
-		// The former owner is a <PlayerName> in their colour, and the asset is <AssetName>.
-		expect(out.replace(/<!--[\s\S]*?-->/g, '')).toMatch(/from <span class="player-name"[^>]*>bob<\/span>/);
-		expect(out).toContain('asset-name');
-		const rule = declarations(styleOf(read('phases', 'prologue', 'ChoiceStatus.svelte'))).find(
-			(d) => d.selector === '.status-line.confirm' && d.prop === 'color',
-		);
-		expect(rule?.value).toBe('var(--color-success)');
+	it("has no confirmation line: your claim goes straight to the next player's copy", () => {
+		const t = text(html(ChoiceStatus, { ...props, isMyTurn: false }));
+		expect(t).toBe('4 of 9 tiles chosen.');
+		expect(t).not.toMatch(/Claimed|made \d+ assets?|took /);
 	});
 });
 

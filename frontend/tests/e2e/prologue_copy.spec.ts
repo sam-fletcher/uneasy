@@ -356,29 +356,30 @@ async function openClaimForm(browser: Browser) {
 	return { gameID, seats };
 }
 
-test('choosing: the seconds after your own claim stay your own screen, then the copy starts', async ({ browser }) => {
+test('choosing: your own claim goes straight to the copy, with no hold on your own screen', async ({ browser }) => {
 	test.setTimeout(90000);
 	const { seats } = await openClaimForm(browser);
 	const { alice, bob } = seats;
 	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
-	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toBeVisible();
-	// The claim just passed the turn to carol, but for a few seconds the confirmation is bob's own: his own
-	// screen and heading, with nobody's copy. alice, who was watching bob, now watches carol.
-	expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
-	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
-	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
-	await shot(bob.page, 'own-claim-window');
-	// When the confirmation clears the copy starts, and the heading fades with it.
-	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1, { timeout: 10000 });
+	// The claim passes the turn to carol and bob's screen is her faded copy at once: no six seconds of
+	// his own, no "Claimed …" line. A short timeout, so a hold would fail it.
+	const copies = bob.page.locator('.prologue-view [data-watching="true"]');
+	await expect(copies).toHaveCount(1, { timeout: 3000 });
+	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toHaveCount(0);
 	expect(await fadeOf(headingText(bob.page))).toEqual(FADED);
-	await shot(bob.page, 'own-claim-after-window');
+	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
+	await shot(bob.page, 'own-claim-copy');
+	// And it stays: nothing hands the screen back to bob some seconds later.
+	await bob.page.waitForTimeout(7000);
+	await expect(copies).toHaveCount(1);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
 // The socket echo of a claim can reach the claimer before the HTTP reply does, and it has already passed the
-// turn on. The claimer's screen must not flash grey while the reply is on its way.
-test('choosing: the claimer stays on their own screen when the socket echo beats the reply', async ({ browser }) => {
+// turn on. The copy must not flash up under the claimer's own open modal while the reply is on its way: it
+// starts once, when the reply has landed, and never switches off and on again.
+test('choosing: the copy starts once when the socket echo beats the reply', async ({ browser }) => {
 	test.setTimeout(90000);
 	const { seats } = await openClaimForm(browser);
 	const { bob } = seats;
@@ -387,18 +388,38 @@ test('choosing: the claimer stays on their own screen when the socket echo beats
 		await new Promise((r) => setTimeout(r, 2500));
 		await route.fulfill({ response: reply });
 	});
+	// Count the times the copy appears, from inside the page: polling could miss a flash.
+	await bob.page.evaluate(() => {
+		const w = window as unknown as { __copyStarts: number; __copyOn: boolean };
+		w.__copyStarts = 0;
+		w.__copyOn = false;
+		const look = () => {
+			const on = document.querySelector('.prologue-view [data-watching="true"]') != null;
+			if (on && !w.__copyOn) w.__copyStarts++;
+			w.__copyOn = on;
+		};
+		new MutationObserver(look).observe(document.body, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ['data-watching'],
+		});
+	});
 	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
 	// The echo moves the turn on to carol while the reply is held back.
 	await expect(stepHeading(bob.page)).toContainText('Waiting on', { timeout: 2000 });
 	const copies = bob.page.locator('.prologue-view [data-watching="true"]');
 	for (let t = 0; t < 8; t++) {
 		// Counted now, not retried: a retrying assertion would wait out the held reply and pass.
-		expect(await copies.count()).toBe(0);
+		expect(await copies.count(), 'no copy while the reply is held back').toBe(0);
 		expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
 		await bob.page.waitForTimeout(200);
 	}
-	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toBeVisible({ timeout: 5000 });
-	await expect(copies).toHaveCount(0);
+	// The reply lands: the copy starts, once.
+	await expect(copies).toHaveCount(1, { timeout: 5000 });
+	await bob.page.waitForTimeout(1500);
+	await expect(copies).toHaveCount(1);
+	expect(await bob.page.evaluate(() => (window as unknown as { __copyStarts: number }).__copyStarts)).toBe(1);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });

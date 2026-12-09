@@ -1834,8 +1834,8 @@
 	}
 
 	/* The brief accent flash after a Public-Record jump lands here now lives in
-	   shared/jumpPulse.css — the prologue's claim beat says the same sentence
-	   about a tile, and it carries the reduced-motion guard for both. */
+	   shared/jumpPulse.css, which carries the reduced-motion guard for both of
+	   its callers. */
 
 	/* "N new below" / "Return to now": a chip pinned over the foot of the feed.
 	   It is a control, so it is the house chip (raised fill, neutral border). Only

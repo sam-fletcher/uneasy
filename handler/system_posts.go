@@ -733,8 +733,58 @@ func EmitAssetCreatedBy(
 	rowNumber *int16,
 	by breaker,
 ) {
+	emitAssetCreated(ctx, q, manager, gameID, asset, marginalia, rowNumber, by, nil)
+}
+
+// prologueTile names the tile a Prologue claim took, for the claim's first log line.
+type prologueTile struct {
+	ID, Name string
+}
+
+// EmitPrologueClaimAssetCreated is the first line of a Prologue claim: the tile's own
+// asset, with the tile's name leading it, "alice claimed The Paramour and created the
+// artifact **Ring**". The tile's name was logged nowhere, and the owner does not want a
+// line of its own for it (chat floods), so it rides on this line, which every claim posts
+// first, before its cards' makes and takes (Decisions, "Screen anatomy" > "Watching and
+// handing off", 2026-12-08). Only recordPrologueChoice calls it: every other asset-creating
+// step keeps EmitAssetCreated's wording. The tile's name is plain, by the existing inline-text
+// rulings: italic means an asset and nothing else, and game terms and screen names go plain
+// (a plan's name in "bob prepared Make Demands …" is unmarked too). The bold in the ruling's
+// example is emphasis in the decisions file, not a log mark.
+func EmitPrologueClaimAssetCreated(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID int64,
+	asset dbgen.Asset,
+	marginalia []dbgen.Marginalium,
+	tile prologueTile,
+) {
+	// Prologue posts anchor no row (see EmitAssetCreated).
+	emitAssetCreated(ctx, q, manager, gameID, asset, marginalia, nil, ownBreak(asset.CreatorID), &tile)
+}
+
+// emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the
+// "<creator> created the" lead for "<creator> claimed <tile> and created the".
+func emitAssetCreated(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID int64,
+	asset dbgen.Asset,
+	marginalia []dbgen.Marginalium,
+	rowNumber *int16,
+	by breaker,
+	claimedTile *prologueTile,
+) {
 	creator := breakerActor(ctx, q, by)
-	body := fmt.Sprintf("%s created the %s %s", creator, asset.AssetType, assetMark(asset.Name))
+	lead := "created"
+	data := map[string]any{"asset_id": asset.ID, "creator_id": by.Player}
+	if claimedTile != nil {
+		lead = fmt.Sprintf("claimed %s and created", claimedTile.Name)
+		data["tile_id"] = claimedTile.ID
+	}
+	body := fmt.Sprintf("%s %s the %s %s", creator, lead, asset.AssetType, assetMark(asset.Name))
 	if len(marginalia) > 0 {
 		quoted := make([]string, 0, len(marginalia))
 		for _, m := range marginalia {
@@ -744,8 +794,7 @@ func EmitAssetCreatedBy(
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "asset.created",
 		model.SeverityDefault, body,
-		rowNumber, nil, nil,
-		map[string]any{"asset_id": asset.ID, "creator_id": by.Player})
+		rowNumber, nil, nil, data)
 }
 
 // EmitAssetRenamed writes the Trace asset.renamed post naming both the old and
