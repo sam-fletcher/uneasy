@@ -1888,7 +1888,7 @@
 	.tone-sample.floor-sample {
 		padding: var(--space-1);
 		border-radius: var(--radius-piece);
-		color: var(--white); /* copy-keeps: ink */
+		color: var(--white);
 	}
 	.tone-sample.floor-sample.never {
 		background: var(--color-danger-muted);

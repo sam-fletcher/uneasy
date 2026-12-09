@@ -232,19 +232,16 @@ function openStep(html: string): string {
 	return html.slice(html.indexOf('<div data-watching='));
 }
 
-/** What a copy may differ in, taken out of both sides: the switch itself, the cost line's `grey` and its
- *  spender's pips' colour (grey with the screen), the pip rows (the screen player's own row is dotted on a copy,
- *  pinned by its own tests), native `disabled` and the markers copyGuard sets, the ids Svelte numbers per render, and comments. */
+/** What a copy may differ in, taken out of both sides: the switch itself, the pip rows (the screen player's
+ *  own row is dotted on a copy, pinned by its own tests), native `disabled` and the markers copyGuard sets, the ids Svelte numbers per render, and comments. */
 function normalise(html: string): string {
 	return html
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/<ul class="pip-rows[^"]*">[\s\S]*?<\/ul>/g, '')
-		.replace(/--pip: ?[^;"]*/g, '--pip:x')
 		.replace(/<div data-watching="(true|false)">/g, '<div data-watching="x">')
 		.replace(/ aria-disabled="[^"]*"/g, '')
 		.replace(/ tabindex="-?\d+"/g, '')
 		.replace(/ data-copy-inert/g, '')
-		.replace(/class="([^"]*?) grey"/g, 'class="$1"') // the cost line's own copy switch
 		.replace(/\b(id|for|aria-describedby|aria-labelledby)="[^"]*"/g, '$1=""')
 		.replace(/class="([^"]*?) *"/g, 'class="$1"')
 		.replace(/\s+/g, ' ')

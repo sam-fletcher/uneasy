@@ -225,7 +225,7 @@
 		display: block;
 		width: fit-content;
 		font-size: var(--text-label);
-		color: var(--color-leveraged); /* copy-keeps: status */
+		color: var(--color-leveraged);
 	}
 	/* Left of the bracket's start, or (far right) ending at the bracket's end. */
 	.words {

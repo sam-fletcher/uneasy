@@ -499,7 +499,7 @@
 {#if prepEnabled && !needsResolution && !suppressPrep}
 	<div class="prep-section">
 		<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
-	     focus player's screen as a grey copy. From the heading's waitees, the same ones
+	     focus player's screen as a faded copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
 		<div data-watching={prepWatching} use:copyGuard={prepWatching}>
 			<!-- Preparing is the open step: its heading is the current ask, for the
@@ -582,7 +582,7 @@
 						     leveraged assets as the row number). It always ends the turn, even
 						     with none picked. -->
 							<!-- The focus player's own sentence and picker, for everyone: a watcher's
-						     copy is the same row, in the same words, greyed out and inert (round
+						     copy is the same row, in the same words, faded and inert (round
 						     16, copies are 1:1). The actor's picks are not broadcast, so the
 						     copy's picker and its count read as theirs does before they pick. -->
 							<p class="ft-prompt">

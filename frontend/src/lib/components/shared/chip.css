@@ -56,7 +56,7 @@
 .chip.selected {
 	border-color: var(--color-you);
 	box-shadow: inset 0 0 0 1px var(--color-you);
-	color: var(--color-you); /* copy-keeps: pick */
+	color: var(--color-you);
 }
 
 .chip:focus-visible {
@@ -65,7 +65,7 @@
 }
 
 .chip:disabled,
-.chip[aria-disabled='true'] {
+.chip[aria-disabled='true']:not([data-copy-inert]) {
 	border-color: var(--color-border);
 	color: var(--color-text-faint);
 	cursor: not-allowed;
@@ -76,7 +76,7 @@
    generic disabled rule above would otherwise grey the outer border while the
    inset pixel stayed gold, leaving a two-tone ring. */
 .chip.selected:disabled,
-.chip.selected[aria-disabled='true'] {
+.chip.selected[aria-disabled='true']:not([data-copy-inert]) {
 	border-color: var(--color-you);
 }
 
@@ -88,5 +88,5 @@
 .chip.theirs[aria-disabled='true'] {
 	border-color: var(--color-theirs);
 	box-shadow: inset 0 0 0 1px var(--color-theirs);
-	color: var(--color-theirs); /* copy-keeps: pick */
+	color: var(--color-theirs);
 }

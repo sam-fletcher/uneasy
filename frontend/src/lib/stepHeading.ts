@@ -32,7 +32,7 @@ export interface StepHeading {
 	/** The viewer is one of the people the game is waiting on. */
 	yours: boolean;
 	/** The viewer is not, and the game waits on a player: so what they see of the open
-	 *  step is a copy of that player's screen, drawn grey (`data-watching`, app.css).
+	 *  step is a copy of that player's screen, drawn faded (`data-watching`, app.css).
 	 *  It is derived from the same waitees as `yours` and the who-line, so the grey and
 	 *  the line can never disagree: the instant the viewer joins or leaves the waitees,
 	 *  both flip together. A state with no player owed (the lobby's "1 more player to

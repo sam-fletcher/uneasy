@@ -161,12 +161,12 @@
 		font-size: var(--text-heading);
 		cursor: pointer;
 	}
-	/* A watcher's copy draws the actor's arrows greyed out too (lib/copyGuard.ts marks them aria-disabled
-	   and keeps them still), like .action-btn does. */
+	/* A watcher's copy draws the actor's arrows as the actor sees them (lib/copyGuard.ts marks them
+	   aria-disabled and keeps them still, with data-copy-inert, which is left out here), like .action-btn. */
 	/* :global, because copyGuard sets the attribute at run time and the compiler would drop a selector for
 	   an attribute no markup here writes. */
 	.arrow:disabled,
-	.arrow:global([aria-disabled='true']) {
+	.arrow:global([aria-disabled='true']:not([data-copy-inert])) {
 		color: var(--color-text-faint);
 		border-color: var(--color-border);
 		cursor: not-allowed;

@@ -584,7 +584,7 @@
 		line-height: 1;
 	}
 	.rank-num.dummy {
-		color: var(--color-neutral); /* copy-keeps: name */
+		color: var(--color-neutral);
 	}
 
 	/* A slot is a line with room for a piece. An empty one (or a dummy's) is just

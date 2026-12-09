@@ -562,7 +562,7 @@
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 		color: var(--color-bg);
-	} /* copy-keeps: ink */
+	}
 	.step-title {
 		color: var(--color-text-gold);
 		flex-shrink: 0;

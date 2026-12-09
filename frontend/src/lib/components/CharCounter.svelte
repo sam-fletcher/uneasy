@@ -48,5 +48,5 @@
 	}
 	.char-counter.at-limit {
 		color: var(--color-warning);
-	} /* copy-keeps: own */
+	}
 </style>

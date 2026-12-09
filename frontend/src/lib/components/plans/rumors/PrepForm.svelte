@@ -315,11 +315,11 @@
 	.main-star {
 		display: inline-flex;
 		color: var(--color-accent);
-	} /* copy-keeps: glyph */
+	}
 	.lev-die {
 		display: inline-flex;
 		color: var(--color-leveraged);
-	} /* copy-keeps: glyph */
+	}
 	.note-count {
 		display: inline-flex;
 		align-items: center;
@@ -339,5 +339,5 @@
 	/* Red at 0: nothing to tear, so one break destroys it. */
 	.no-notes {
 		color: var(--color-danger);
-	} /* copy-keeps: status */
+	}
 </style>

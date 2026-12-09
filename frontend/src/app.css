@@ -159,9 +159,9 @@
 	--color-text: var(--parchment-100); /* MAIN: primary parchment text */
 	--color-text-secondary: var(--parchment-250); /* SECONDARY: secondary lines, log lines, tab labels */
 	--color-text-faint: var(--parchment-400); /* FAINT: timestamps, captions. The dimmest allowed */
-	/* DEEP gold as TEXT: a step's heading, a sub-heading, a field label. The same gold as --color-accent; its own name so a watcher's copy can grey the words (see [data-watching] below) without greying the gold fills and borders that share --color-accent */
+	/* DEEP gold as TEXT: a step's heading, a sub-heading, a field label. The same gold as --color-accent; its own name, from when a watcher's copy greyed the words; the copy is now muted by one filter (see [data-watching] below) */
 	--color-text-gold: var(--gold-400);
-	/* SOMEONE ELSE'S PICK: its 2px frame, its tick and the words on its chip. Secondary-coloured, and kept off --color-text-secondary so a watcher's copy, which pushes that token down to faint, doesn't wash the pick out */
+	/* SOMEONE ELSE'S PICK: its 2px frame, its tick and the words on its chip. Secondary-coloured, and kept as a token of its own, from when a watcher's copy pushed --color-text-secondary down to faint */
 	--color-theirs: var(--parchment-250);
 
 	/* ── Accent + semantic ───────────────────────────────────────────────── */
@@ -260,55 +260,47 @@
    A watcher's copy: `data-watching` on the container of an open step.
 
    A player the game isn't waiting on sees a copy of the first waiting player's
-   screen, grey throughout (decisions: "Screen anatomy" > "Several players
-   acting", round 16). The switch re-points the text tokens inside its container,
-   one shade down: main and deep-gold text become secondary, secondary becomes
-   faint, and faint, the floor, stays faint. Nothing inside restyles itself.
+   screen: the actor's own colours, muted as a whole by one filter and one
+   opacity (decisions: "Screen anatomy" > "Several players acting", the
+   2026-12-08 "Watching and handing off" ruling, which replaced round 16's grey
+   words). Nothing inside restyles itself and no colour is re-pointed: the words
+   keep the actor's shades, meaning colours (Make/Mar, won/lost) keep their meaning,
+   and the filter mutes them all alike. The two numbers are the levers.
 
-   What it leaves alone, because none of it is a text token: player names and
-   shapes (their own colour), a pick's frame and tick (--color-theirs), marks that
-   aren't words (the difficulty meter's fill, a disc), and borders and fills.
+   `data-watching='true'` is a copy; `false` is a live step and changes nothing;
+   `off` is the viewer's own move inside a copy.
 
-   The shades come from the primitives, not from each other: --color-text can't be
-   pointed at --color-text-secondary while that is pointed at --color-text-faint on
-   the same element. `color` is set again so text that names no colour inherits grey.
+   `display: contents` (any value) makes the container add no box, so wrapping an
+   open step in it moves nothing. A filter does nothing on such an element, so the
+   fade goes on the container's CHILDREN, which stay flex/grid items of the parent
+   and keep its gap.
 
-   A word reaches this switch only if it is drawn through a text token. A test holds every
-   stylesheet to that (lib/watchingColour.test.ts): `color: var(--color-accent)` on a word fails it.
+   WHICH BOXES FADE. A child can't undo its parent's opacity or filter, so a box
+   that holds a part of the viewer's own (the who-line, an `off` block) must never
+   take the fade, and the fade moves down to its siblings. The rule is one: fade the
+   TOPMOST boxes of a copy that hold no own part. With none inside, that is every
+   child of the container; with an own part some levels down, it is the siblings along
+   the way to it. Nothing fades twice: an element with an own part inside is never
+   faded, and an element inside an own part never is.
 
-   `display: contents` (any value) makes the container add no box, so wrapping an open
-   step in it moves nothing; `data-watching='false'` is a live step's, with no re-pointing.
-   `data-watching='off'` puts the real shades back, for a viewer's own
-   move that sits inside a copy (the host's earned makes while guests owe).
+   OWN is `[data-watching='off']` (a block the viewer can act in) or `[data-own]` (the
+   who-line: the viewer's own reading of whom the game waits on). The selector below is
+   the only place that says so.
+
+   Nothing `position: fixed` may open inside a copy: a filter makes the faded box the
+   containing block for fixed descendants (a test holds this).
    ────────────────────────────────────────────────────────────────────────── */
+:root {
+	--watching-grayscale: 0.5; /* how much of the actor's colour a copy loses: half */
+	--watching-opacity: 0.8; /* how solid a copy is over the page */
+}
 [data-watching] {
 	display: contents;
 }
-[data-watching='true'] {
-	--color-text: var(--parchment-250);
-	--color-text-secondary: var(--parchment-400);
-	--color-text-faint: var(--parchment-400);
-	--color-text-gold: var(--parchment-250);
-	color: var(--color-text);
-}
-[data-watching='off'] {
-	--color-text: var(--parchment-100);
-	--color-text-secondary: var(--parchment-250);
-	--color-text-faint: var(--parchment-400);
-	--color-text-gold: var(--gold-400);
-	color: var(--color-text);
-}
-
-/* A notice's WORDS (shared/Notice.svelte) are drawn in their tone, not in a text token, so the
-   switch can't re-point them with the rest: the one exception to "nothing inside restyles itself".
-   They take the copy's main text, grey like the rest of the step. The MARK is drawn in the tone
-   (currentColor) and keeps it. A viewer's own move inside a copy ('off', above) takes the tone back:
-   'off' comes second, so it wins where the two meet. */
-[data-watching='true'] .notice-text {
-	color: var(--color-text);
-}
-[data-watching='off'] .notice-text {
-	color: inherit;
+:is([data-watching='true'], [data-watching='true'] :has(:is([data-watching='off'], [data-own])))
+	> :not(:has(:is([data-watching='off'], [data-own])), [data-watching='off'], [data-own], [data-watching='off'] *) {
+	filter: grayscale(var(--watching-grayscale));
+	opacity: var(--watching-opacity);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

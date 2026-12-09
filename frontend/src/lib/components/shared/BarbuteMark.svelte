@@ -44,5 +44,5 @@
 	}
 	.barbute-mark[data-tone='war'] {
 		color: var(--color-danger);
-	} /* copy-keeps: glyph */
+	}
 </style>

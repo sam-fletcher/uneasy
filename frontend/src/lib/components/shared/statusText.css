@@ -21,7 +21,7 @@
 }
 
 .error-text {
-	color: var(--color-danger); /* copy-keeps: own */
+	color: var(--color-danger);
 	font-size: var(--text-small);
 	margin: 0;
 }
@@ -51,10 +51,10 @@
 }
 .status-word.success {
 	color: var(--color-success);
-} /* copy-keeps: status */
+}
 .status-word.danger {
 	color: var(--color-danger);
-} /* copy-keeps: status */
+}
 .status-word.warning {
 	color: var(--color-warning);
-} /* copy-keeps: status */
+}

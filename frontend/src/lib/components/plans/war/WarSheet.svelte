@@ -89,7 +89,7 @@
 	.war-title {
 		gap: var(--space-2);
 		margin: 0;
-		color: var(--color-danger); /* copy-keeps: name */
+		color: var(--color-danger);
 	}
 
 	.war-lede {

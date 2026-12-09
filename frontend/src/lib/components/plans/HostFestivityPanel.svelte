@@ -340,8 +340,8 @@
 
 			<!-- Your move(s): each control appears only for the player who can use it.
 			     The host's own moves (the earned makes, a pending mar, ending the event) are
-			     live whoever the game waits on, so inside a watcher's grey copy they step out
-			     of it: data-watching='off' puts the normal colours back (app.css). -->
+			     live whoever the game waits on, so inside a watcher's copy they step out
+			     of it: data-watching='off' keeps them out of the fade (app.css). -->
 			{#if isResolving && iAmGuest && !amHost && !fest.pendingChallenge && myOutcome == null}
 				<SocializingTurn
 					{plan}

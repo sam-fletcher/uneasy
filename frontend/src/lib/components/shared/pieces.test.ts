@@ -307,13 +307,6 @@ describe('actionButton.css', () => {
 		);
 	});
 
-	it("a watcher's copy greys a secondary: its border goes, its fill is the greyed-out one", () => {
-		const copy = btn.match(/\[data-watching='true'\] \.action-btn:not[\s\S]*?\{([^}]*)\}/)![1];
-		expect(copy).toContain('background: var(--color-surface-2)');
-		expect(copy).toContain('border-color: transparent');
-		expect(copy).toContain('color: var(--color-text-faint)');
-	});
-
 	it('never draws the focus ring in the deep gold', () => {
 		expect(rule(btn, '.action-btn:focus-visible')).toContain('var(--color-you)');
 	});

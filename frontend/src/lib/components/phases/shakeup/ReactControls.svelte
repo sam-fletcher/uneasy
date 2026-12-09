@@ -12,7 +12,7 @@
               is tapped, and a line under it says what you picked. Tapping it takes the pick back
               (a pick is sealed, so undoing it tells nobody anything).
 
-  A watcher's copy draws the same markup, inert (copyGuard) and grey: the first waiting reactor's
+  A watcher's copy draws the same markup, inert (copyGuard) and faded: the first waiting reactor's
   screen, with nothing picked.
 -->
 <script lang="ts">
@@ -123,7 +123,7 @@
 	/* The word on the side the number is heading: bright gold, as a pick of yours is. */
 	.word.lit {
 		color: var(--color-you);
-	} /* copy-keeps: pick */
+	}
 	.stepper {
 		display: inline-flex;
 		align-items: center;

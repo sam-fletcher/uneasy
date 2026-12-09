@@ -166,7 +166,7 @@
 	   opportunity for the reader, not a warning to them. */
 	.steal-color {
 		color: var(--color-highlight);
-	} /* copy-keeps: status */
+	}
 
 	/* Genuinely tabular (one row per asset type, two independent readings per
 	   row), so a real table — the column headers are what make the second

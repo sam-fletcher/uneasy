@@ -106,6 +106,6 @@
 	.row-diff {
 		font-size: var(--text-heading);
 		font-weight: 600;
-		color: var(--color-leveraged); /* copy-keeps: status */
+		color: var(--color-leveraged);
 	}
 </style>

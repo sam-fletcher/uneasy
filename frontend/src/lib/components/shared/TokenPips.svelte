@@ -142,7 +142,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		border: 2px solid var(--color-you); /* copy-keeps: pick */
+		border: 2px solid var(--color-you);
 	}
 	.pip.hold .core {
 		width: 12px;

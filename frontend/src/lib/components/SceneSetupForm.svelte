@@ -49,7 +49,7 @@
 	border once it holds text, and the watcher's copy wears the grey one.
 
 	The look and the inertness are not this file's: MainEventView wraps the form
-	in `data-watching` (grey) and `use:copyGuard` (every control does nothing),
+	in `data-watching` (muted as a whole, app.css) and `use:copyGuard` (every control does nothing),
 	so no control here is natively disabled for a watcher. What this file keeps
 	from the real viewer is `readOnly`: read the draft instead of local state,
 	emit no draft, submit nothing.

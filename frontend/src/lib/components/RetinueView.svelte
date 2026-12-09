@@ -1154,7 +1154,7 @@
 		flex: 1;
 		min-width: 0;
 		gap: var(--space-2);
-		color: var(--color-warning); /* copy-keeps: own */
+		color: var(--color-warning);
 		font-size: var(--text-small);
 	}
 
@@ -1182,7 +1182,7 @@
 	}
 	.lev-word {
 		color: var(--color-leveraged);
-	} /* copy-keeps: own */
+	}
 
 	/* Prose placeholders ("No assets yet."), upright and faint. Named -note, not .empty:
 	   a bare state-class name collides with state classes elsewhere (it once

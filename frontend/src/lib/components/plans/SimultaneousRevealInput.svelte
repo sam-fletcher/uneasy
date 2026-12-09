@@ -216,7 +216,7 @@
 			<p class="choices-note">{participants.length - waitingOn.length} of {participants.length} submitted.</p>
 		{/if}
 		<!-- The viewer's own locked ballot, settled, beside the copy (round 16: where everyone fills in the same
-		     ballot, a finished player's settled part is their own locked ballot). Normal colours, not the copy's grey. -->
+		     ballot, a finished player's settled part is their own locked ballot). Not faded like the copy. -->
 		{#if viewerFaces}
 			<div data-watching="off" class="own-ballot" role="group" aria-label="Your locked ballot">
 				<p class="picker-label">Your ballot</p>
