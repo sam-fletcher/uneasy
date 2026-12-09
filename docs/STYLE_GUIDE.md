@@ -159,6 +159,20 @@ clear. The owner took it for an inactive screen. Don't "fix" it by re-pointing f
   disclosure, `aria-expanded`, or `data-reads`) and anything inside a `data-watching='off'` wrapper.
   The guard also marks each blocked control `aria-disabled` and `data-copy-inert`, for assistive tech;
   no stylesheet draws a look for that marker (see "A copy's buttons" below).
+- **The row above a copy: "Ping me when it's my move ›"** (`WatcherPingRow`, `lib/pingMe.ts`; the 2026-12-08
+  ruling). A tap row led by the notifications bell and ending in the arrow, the first line of the play column, for a viewer looking at a copy on a
+  device that won't get a push (push off, blocked, or iPhone Safari not yet on the Home Screen; hidden when it
+  is on or the browser can't do push). It is **the viewer's own and is never faded**: it sits in the page's
+  play column, outside every `[data-watching]` box, so the fade can't reach it and it needs no `data-own`.
+  It is an offer: the bell (decorative; the words name the row), no warning mark, no orange. It opens `/profile#notifications` and never asks the browser
+  itself. **How the page knows a copy is on screen:** `copyPresence` reads the fade's own switch
+  (`[data-watching='true']` under the play column), so it is true in every phase by construction and a
+  new copy needs no wiring. A view that draws `false` for a player who keeps their own screen (the
+  Prologue's done-but-changeable, a Shake-Up pick already made) never counts: each of those views
+  publishes its own `watchingCopy` and the page's heading fades on it, so a live screen's heading is never faded.
+  The row's sides and the space under it are the play area's own in each phase (`WatcherPingRow`'s `inset`), so it
+  sits level with the step below it, 16px above the who-line everywhere. The device's push state is read once for
+  the page (`trackPushState`), so the row arrives in the copy's own frame.
 - **A live step is untouched.** `data-watching='false'` has no rule: nothing is faded.
 - **A viewer's own optional move inside a copy** (the host's earned makes while guests owe, and ending
   a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`,
