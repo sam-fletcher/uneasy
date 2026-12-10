@@ -114,6 +114,23 @@ Show **before and after**.
   opening them; that's an upper limit, not a target. Choose the layout that
   fits the work, caption what each row or column shows, and attach only
   the shots that show a difference.
+- **Give every column of a screenshot table the same width** (owner,
+  2026-12-09). In a markdown table, GitHub sizes each column to its
+  content, so a caption column of a sentence or two takes most of the width
+  and shrinks the screenshots (430/179/172px on #406). A markdown table
+  can't set a width, so write the table in HTML and give each header cell
+  `width="<100/columns>%"`:
+
+  ```html
+  <table>
+  <tr><th width="33%"></th><th width="33%">Before</th><th width="33%">After</th></tr>
+  <tr><td>Round 1, nobody has claimed (bob)</td>
+  <td><a href="URL1"><img src="URL1" alt="Picker, before"></a></td>
+  <td><a href="URL2"><img src="URL2" alt="Picker, after"></a></td></tr>
+  </table>
+  ```
+
+  The link-wrapping rule below applies here as `<a href><img></a>`.
 - **Make each one open full size on a tap.** The image GitHub draws uses a
   signed address that expires minutes after the page loads, so "open image"
   later fails. The upload's own `https://github.com/user-attachments/assets/<id>`
