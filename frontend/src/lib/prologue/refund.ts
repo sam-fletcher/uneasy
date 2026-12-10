@@ -11,7 +11,8 @@
 // A card is a name, never a rank, so a track is ranked by how many ranks a
 // player has on it: the cards of the track's suit they hold, plus the ANY ranks
 // they placed (a heart card, or a rank that came with no asset). Ties run down
-// the ladder; nothing on screen names a rung.
+// the ladder (the owner's, settled 2026-12-10: see game/prologue_ranking_ladder.go
+// for the rungs); nothing on screen names a rung.
 
 import type {
 	PrologueTrack,
@@ -19,6 +20,7 @@ import type {
 	PlayerCardRow,
 	PrologueClaim,
 	PrologueSlotAnyRow,
+	Asset,
 } from '#lib/api/index.js';
 
 const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
@@ -27,12 +29,24 @@ const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
 	esteem: 'S',
 };
 
+/** The asset type a track's tile assets are: holdings for Power, resources for Knowledge,
+ *  artifacts for Esteem. Mirrors game.AssetTypeForTrack. */
+const ASSET_TYPE_FOR_TRACK: Record<PrologueTrack, Asset['asset_type']> = {
+	power: 'holding',
+	knowledge: 'resource',
+	esteem: 'artifact',
+};
+
 /** What the ranking reads besides the placed ANY ranks: who is playing, the cards each holds,
- *  and every claim (a card's `moved_choice_id` points at one). Mirrors game.TrackFacts. */
+ *  every claim (a card's `moved_choice_id` points at one), every asset held, and the no-asset
+ *  ranks (each is matched to its claim by its tile). Mirrors game.TrackFacts. */
 export interface RankingFacts {
 	playerIDs: number[];
 	cards: PlayerCardRow[];
 	claims: PrologueClaim[];
+	/** Every asset in the game; destroyed ones and the main character are left out here. */
+	assets: Pick<Asset, 'owner_id' | 'asset_type' | 'linked_card_suit' | 'is_main_character' | 'is_destroyed'>[];
+	slotAnys: Pick<PrologueSlotAnyRow, 'id' | 'sheet_type' | 'tile_id'>[];
 }
 
 /** A rank's identity across both kinds: a heart's card id, or the negated id of a no-asset
@@ -61,26 +75,36 @@ export interface TrackStanding {
 	natural: number;
 	/** ANY ranks placed on the track: hearts and no-asset ranks alike. */
 	anys: number;
-	/** How many of the natural cards they made rather than took. */
-	makes: number;
-	/** The earliest claim behind a natural card, or their first claim of all if they hold none. */
-	earliest: ClaimKey;
+	/** How many of the natural cards they took rather than made. */
+	takes: number;
+	/** Assets of the track's type that a claimed tile gave them (not card assets). */
+	tileAssets: number;
+	/** Every asset they hold, card and tile, less the main character. */
+	totalAssets: number;
+	/** The latest claim behind a rank they count on the track, or their last claim of all if
+	 *  they count none. */
+	latest: ClaimKey;
 }
 
 const count = (s: TrackStanding) => s.natural + s.anys;
 
 /**
- * The tie ladder, in the owner's order of 2026-12-10. Each rung compares two standings with
- * the same count and returns <0 if a ranks higher. Mirrors game.tieLadder: reorder both
- * together.
+ * The tie ladder below rung 0 (the rank count), in the owner's order of 2026-12-10. Each rung
+ * compares two standings with the same count and returns <0 if a ranks higher. Each is one
+ * number per player, so together they are a total order (never a head-to-head, which can loop).
+ * Mirrors game.tieLadder: reorder both together.
  */
 export const tieLadder: ((a: TrackStanding, b: TrackStanding) => number)[] = [
-	// 1. ANYs lose ties: fewer placed ANY ranks ranks higher.
+	// 1. More ANY ranks on the track loses.
 	(a, b) => a.anys - b.anys,
-	// 2. Makes beat takes: more of the track's cards made rather than taken ranks higher.
-	(a, b) => b.makes - a.makes,
-	// 3. The earliest claim decides, last.
-	(a, b) => compareClaims(a.earliest, b.earliest),
+	// 2. More takes loses.
+	(a, b) => a.takes - b.takes,
+	// 3. More tile assets of the track's type wins.
+	(a, b) => b.tileAssets - a.tileAssets,
+	// 4. Fewer total assets wins.
+	(a, b) => a.totalAssets - b.totalAssets,
+	// 5. Whoever finished their total first wins, and always decides.
+	(a, b) => compareClaims(a.latest, b.latest),
 ];
 
 /** Orders players for one track: most ranks first, then the ladder, then player id so the
@@ -106,34 +130,64 @@ export function standingsForTrack(
 ): TrackStanding[] {
 	const suit = SUIT_FOR_TRACK[track];
 	const keyOf = new Map<number, ClaimKey>();
-	const first = new Map<number, ClaimKey>();
+	const byTile = new Map<string, ClaimKey>(); // a tile is claimed once
+	const last = new Map<number, ClaimKey>();
 	for (const c of facts.claims) {
 		const k = { round: c.turn_number, claim: c.id };
 		keyOf.set(c.id, k);
-		const cur = first.get(c.player_id);
-		if (!cur || compareClaims(k, cur) < 0) first.set(c.player_id, k);
+		byTile.set(`${c.sheet_type}/${c.tile_id}`, k);
+		const cur = last.get(c.player_id);
+		if (!cur || compareClaims(k, cur) > 0) last.set(c.player_id, k);
 	}
+	// The claim behind each ANY rank, by rank key: a heart's card's claim, a no-asset rank's tile's.
+	const anyClaim = new Map<number, ClaimKey>();
+	for (const c of facts.cards) {
+		if (c.moved_choice_id != null) anyClaim.set(c.id, keyOf.get(c.moved_choice_id) ?? NO_CLAIM);
+	}
+	for (const s of facts.slotAnys) anyClaim.set(-s.id, byTile.get(`${s.sheet_type}/${s.tile_id}`) ?? NO_CLAIM);
+
 	const byPlayer = new Map<number, TrackStanding>();
 	for (const pid of facts.playerIDs) {
-		byPlayer.set(pid, { playerID: pid, natural: 0, anys: 0, makes: 0, earliest: first.get(pid) ?? NO_CLAIM });
+		byPlayer.set(pid, {
+			playerID: pid,
+			natural: 0,
+			anys: 0,
+			takes: 0,
+			tileAssets: 0,
+			totalAssets: 0,
+			latest: NO_CLAIM,
+		});
 	}
-	const held = new Set<number>(); // players with a card of the suit: their earliest is a card's
+	const counted = new Set<number>(); // players with a rank on the track: their latest is one of its claims
+	const countClaim = (s: TrackStanding, k: ClaimKey) => {
+		if (!counted.has(s.playerID) || compareClaims(k, s.latest) > 0) {
+			s.latest = k;
+			counted.add(s.playerID);
+		}
+	};
 	for (const c of facts.cards) {
 		const s = byPlayer.get(c.player_id);
 		if (!s || c.card_suit !== suit) continue;
 		s.natural++;
-		if (!c.moved_by_take) s.makes++;
-		const k = (c.moved_choice_id != null ? keyOf.get(c.moved_choice_id) : undefined) ?? NO_CLAIM;
-		if (!held.has(c.player_id) || compareClaims(k, s.earliest) < 0) {
-			s.earliest = k;
-			held.add(c.player_id);
-		}
+		if (c.moved_by_take) s.takes++;
+		countClaim(s, (c.moved_choice_id != null ? keyOf.get(c.moved_choice_id) : undefined) ?? NO_CLAIM);
 	}
 	for (const h of committed) {
 		if (h.track !== track) continue;
 		const s = byPlayer.get(h.player_id);
-		if (s) s.anys++;
+		if (!s) continue;
+		s.anys++;
+		countClaim(s, anyClaim.get(rankKey(h)) ?? NO_CLAIM);
 	}
+	const tileType = ASSET_TYPE_FOR_TRACK[track];
+	for (const a of facts.assets) {
+		if (a.is_main_character || a.is_destroyed) continue;
+		const s = byPlayer.get(a.owner_id);
+		if (!s) continue;
+		s.totalAssets++;
+		if (a.linked_card_suit == null && a.asset_type === tileType) s.tileAssets++;
+	}
+	for (const s of byPlayer.values()) if (!counted.has(s.playerID)) s.latest = last.get(s.playerID) ?? NO_CLAIM;
 	return facts.playerIDs.map((pid) => byPlayer.get(pid)!);
 }
 

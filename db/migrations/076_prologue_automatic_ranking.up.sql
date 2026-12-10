@@ -4,12 +4,12 @@
 -- is gone: those players are tied at zero and the tie ladder places them. Three things
 -- follow.
 --
---   1. The ladder reads how each held card was got and when. "Makes beat takes" needs to
---      know whether the holder made the card's asset or took it, and "earliest claim"
---      needs the claim that brought the card to its holder:
+--   1. The ladder reads how each held card was got and when. "More takes lose" needs to
+--      know whether the holder made the card's asset or took it, and "whoever finished
+--      first wins" needs the claim that brought the card to its holder:
 --      player_cards.moved_by_take and player_cards.moved_choice_id (the prologue_choices
 --      row of that claim). A row from before this migration reads as a make by no known
---      claim, which sorts first and loses nothing it did not already lack.
+--      claim, which reads as the earliest finish.
 --
 --   2. A no-asset rank joins the hearts, so a player can put it on a track:
 --      prologue_slot_anys.committed_track, the track it was placed on (NULL = in hand),

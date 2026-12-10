@@ -9,6 +9,7 @@ import {
 	placeableAnyCount,
 	rankKey,
 	rankStandings,
+	standingsForTrack,
 	resolvedTracksAt,
 	tieLadder,
 	trackResolved,
@@ -37,8 +38,21 @@ function card(
 function claimRow(id: number, player_id: number, turn_number = 1): PrologueClaim {
 	return { id, sheet_type: 'titles', tile_id: `t${id}`, player_id, turn_number };
 }
+function asset(
+	owner_id: number,
+	asset_type: 'peer' | 'holding' | 'resource' | 'artifact',
+	opts: { card?: boolean; main?: boolean } = {},
+): RankingFacts['assets'][number] {
+	return {
+		owner_id,
+		asset_type,
+		linked_card_suit: opts.card ? 'C' : null,
+		is_main_character: opts.main ?? false,
+		is_destroyed: false,
+	};
+}
 function facts(playerIDs: number[], cards: PlayerCardRow[] = [], claims: PrologueClaim[] = []): RankingFacts {
-	return { playerIDs, cards, claims };
+	return { playerIDs, cards, claims, assets: [], slotAnys: [] };
 }
 function heart(player_id: number, track: 'power' | 'knowledge' | 'esteem', card_id = player_id * 1000): CommittedHeart {
 	return { player_id, track, card_id, slot: false };
@@ -67,40 +81,59 @@ describe('openRanksForCount', () => {
 describe('rankStandings (the case table shared with the server)', () => {
 	const cases: {
 		name: string;
-		standings: { player_id: number; natural: number; anys: number; makes: number; round: number; claim: number }[];
+		standings: {
+			player_id: number;
+			natural: number;
+			anys: number;
+			takes: number;
+			tile_assets: number;
+			total_assets: number;
+			round: number;
+			claim: number;
+		}[];
 		ranks: number[];
 	}[] = JSON.parse(
 		readFileSync(new URL('../../../../game/testdata/ranking_ladder_cases.json', import.meta.url), 'utf8'),
 	);
+	const standing = (s: (typeof cases)[number]['standings'][number]): TrackStanding => ({
+		playerID: s.player_id,
+		natural: s.natural,
+		anys: s.anys,
+		takes: s.takes,
+		tileAssets: s.tile_assets,
+		totalAssets: s.total_assets,
+		latest: { round: s.round, claim: s.claim },
+	});
 
 	it('has cases', () => {
-		expect(cases.length).toBeGreaterThan(5);
+		expect(cases.length).toBeGreaterThan(10);
 	});
 	for (const c of cases) {
 		it(c.name, () => {
-			const standings: TrackStanding[] = c.standings.map((s) => ({
-				playerID: s.player_id,
-				natural: s.natural,
-				anys: s.anys,
-				makes: s.makes,
-				earliest: { round: s.round, claim: s.claim },
-			}));
+			const standings = c.standings.map(standing);
 			expect(rankStandings(standings)).toEqual(c.ranks);
+			// Never depends on the order the standings arrive in.
+			expect(rankStandings([...standings].reverse())).toEqual(c.ranks);
 		});
 	}
 
-	it('has the three rungs in the owner’s order: ANYs lose, makes beat takes, earliest claim', () => {
-		const s = (anys: number, makes: number, claim: number): TrackStanding => ({
+	it('has the five rungs in the owner’s order: ANY ranks lose, takes lose, tile assets win, fewer assets win, the earlier finish wins', () => {
+		const base = (): TrackStanding => ({
 			playerID: 1,
-			natural: 1,
-			anys,
-			makes,
-			earliest: { round: 1, claim },
+			natural: 2,
+			anys: 0,
+			takes: 0,
+			tileAssets: 1,
+			totalAssets: 4,
+			latest: { round: 2, claim: 10 },
 		});
+		const worse = (edit: Partial<TrackStanding>): TrackStanding => ({ ...base(), playerID: 2, ...edit });
 		const probes: [TrackStanding, TrackStanding][] = [
-			[s(0, 0, 1), s(1, 0, 1)],
-			[s(0, 1, 1), s(0, 0, 1)],
-			[s(0, 0, 1), s(0, 0, 2)],
+			[base(), worse({ anys: 1 })],
+			[base(), worse({ takes: 1 })],
+			[base(), worse({ tileAssets: 0 })],
+			[base(), worse({ totalAssets: 5 })],
+			[base(), worse({ latest: { round: 2, claim: 11 } })],
 		];
 		expect(tieLadder).toHaveLength(probes.length);
 		probes.forEach(([a, b], i) => {
@@ -131,25 +164,68 @@ describe('computeTrackRanking', () => {
 		expect(computeTrackRanking('power', f, [slotRank(1, 'power')])).toEqual([1, 2]);
 	});
 
-	it('loses a tie to the player with fewer ANYs, and to the one whose card was made', () => {
+	it('loses a tie to the player with fewer ANYs, and to the one with fewer takes', () => {
 		// p1 and p2 both reach two ranks, p2 with a placed ANY.
 		const f = facts([1, 2], [card(1, 'C'), card(1, 'C'), card(2, 'C')]);
 		expect(computeTrackRanking('power', f, [heart(2, 'power')])).toEqual([1, 2]);
-		// Level on ANYs: p2 made its card, p1 took.
+		// Level on ANYs: p2 made its card, p1 took (more takes lose).
 		const g = facts([1, 2], [card(1, 'C', { take: true }), card(2, 'C')]);
 		expect(computeTrackRanking('power', g, [])).toEqual([2, 1]);
 	});
 
-	it('breaks the last tie on the earliest claim, round first, then time', () => {
+	it('breaks the last tie on who finished first: the latest claim behind a rank, round first, then time', () => {
 		const claims = [claimRow(7, 1, 2), claimRow(9, 2, 1)];
 		const cards = [card(1, 'C', { claim: 7 }), card(2, 'C', { claim: 9 })];
 		// p2 claimed in round 1, p1 in round 2, though 7 < 9 in id.
 		expect(computeTrackRanking('power', facts([1, 2], cards, claims), [])).toEqual([2, 1]);
 	});
 
-	it('reads a card with no recorded claim as the earliest', () => {
+	it('reads a card with no recorded claim as the earliest finish', () => {
 		const cards = [card(1, 'C', { claim: 3 }), card(2, 'C')];
 		expect(computeTrackRanking('power', facts([1, 2], cards, [claimRow(3, 1)]), [])).toEqual([2, 1]);
+	});
+
+	it('parts a tie on tile assets of the track’s type, never card assets, then on fewer total assets', () => {
+		const f = facts([1, 2], [card(1, 'C'), card(2, 'C')]);
+		const withTile = { ...f, assets: [asset(1, 'holding'), asset(1, 'peer'), asset(2, 'holding', { card: true })] };
+		expect(computeTrackRanking('power', withTile, [])).toEqual([1, 2]);
+		// A resource is a tile asset on Knowledge, not Power; no tile asset of the type, so fewer assets win.
+		const noTile = { ...f, assets: [asset(1, 'peer'), asset(2, 'resource'), asset(2, 'peer')] };
+		expect(computeTrackRanking('power', noTile, [])).toEqual([1, 2]);
+		const knowledge = facts([1, 2], [card(1, 'D'), card(2, 'D')]);
+		const tileResource = { ...knowledge, assets: [asset(2, 'resource'), asset(1, 'holding'), asset(1, 'peer')] };
+		expect(computeTrackRanking('knowledge', tileResource, [])).toEqual([2, 1]);
+	});
+
+	it('leaves the main character and destroyed assets out of the totals', () => {
+		const f = facts([1, 2], [card(1, 'C'), card(2, 'C')]);
+		const assets = [
+			asset(1, 'peer', { main: true }),
+			asset(1, 'peer', { main: true }),
+			{ ...asset(1, 'peer'), is_destroyed: true },
+			asset(2, 'peer'),
+		];
+		// Both have claim 0 and no tile assets; p1's three extras do not count, so p1 (0) beats p2 (1).
+		expect(computeTrackRanking('power', { ...f, assets }, [])).toEqual([1, 2]);
+	});
+
+	it('finds the claim behind a placed no-asset rank by its tile, and a placed heart by its card', () => {
+		const claims = [claimRow(4, 1, 1), claimRow(8, 2, 2)];
+		const heartCard = card(1, 'H', { claim: 4 });
+		const f = {
+			...facts([1, 2, 3], [heartCard, card(2, 'C', { claim: 8 }), card(3, 'C', { claim: 4 })], claims),
+			slotAnys: [{ id: 6, sheet_type: 'titles' as const, tile_id: 't8' }],
+		};
+		// p1: a placed heart (claim 4, round 1). p2: a club (claim 8) and a no-asset rank at tile t8.
+		// p3: a club (claim 4). Counts: p1 1, p2 2, p3 1. p1 and p3 tie on ranks: p1 has an ANY, so p3 wins.
+		const placed = [{ player_id: 1, track: 'power' as const, card_id: heartCard.id, slot: false }];
+		const standings = standingsForTrack('power', f, [
+			...placed,
+			{ player_id: 2, track: 'power', card_id: 6, slot: true },
+		]);
+		expect(standings.find((s) => s.playerID === 1)!.latest).toEqual({ round: 1, claim: 4 });
+		expect(standings.find((s) => s.playerID === 2)!.latest).toEqual({ round: 2, claim: 8 });
+		expect(rankStandings(standings)).toEqual([2, 3, 1]);
 	});
 
 	it('ignores ranks placed on other tracks', () => {

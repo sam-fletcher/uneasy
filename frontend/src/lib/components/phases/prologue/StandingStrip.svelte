@@ -34,6 +34,7 @@
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import type {
+		Asset,
 		Player,
 		PlayerCardRow,
 		PrologueClaim,
@@ -50,6 +51,8 @@
 		players: Player[];
 		cards: PlayerCardRow[];
 		claims: PrologueClaim[];
+		/** Every asset: the ladder counts them (refund.ts). */
+		assets: Asset[];
 		slotAnys: PrologueSlotAnyRow[];
 		rankings: Ranking[];
 		committed: CommittedHeart[];
@@ -64,6 +67,7 @@
 		players,
 		cards,
 		claims,
+		assets,
 		slotAnys,
 		rankings,
 		committed,
@@ -83,7 +87,7 @@
 	let boardOpen = $state(initialOpen);
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
-	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims });
+	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
 	/** The viewer's ANY ranks: the hearts they hold and the ranks that came with no asset. */
 	const myHearts = $derived(cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H').length);
@@ -191,6 +195,7 @@
 				{players}
 				{cards}
 				{claims}
+				{assets}
 				{slotAnys}
 				{rankings}
 				{committed}

@@ -368,9 +368,11 @@ type rankingInputs struct {
 	Committed []gamepkg.CommittedHeart
 }
 
-// loadRankingInputs reads the game's ranking inputs. The claims give each card's claim a
-// place in the order (its round and id), and each player their first claim of all, which
-// is the ladder's last rung for a player with no card of a track's suit.
+// loadRankingInputs reads the game's ranking inputs. The claims give each card's and each
+// ANY rank's claim a place in the order (its round and id), and each player their last
+// claim of all, which is the ladder's last rung for a player with nothing on a track. The
+// assets give the rungs that count them (tile assets of the track's type, and every asset
+// held but the main character).
 func loadRankingInputs(ctx context.Context, q *dbgen.Queries, gameID int64) (rankingInputs, error) {
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
@@ -385,22 +387,26 @@ func loadRankingInputs(ctx context.Context, q *dbgen.Queries, gameID int64) (ran
 		return rankingInputs{}, err
 	}
 	keyOf := make(map[int64]gamepkg.ClaimKey, len(claims))
-	first := map[int64]gamepkg.ClaimKey{}
-	for _, c := range claims { // ordered by id, so a player's first row is their earliest
+	byTile := make(map[[2]string]gamepkg.ClaimKey, len(claims)) // a tile is claimed once
+	last := map[int64]gamepkg.ClaimKey{}
+	for _, c := range claims { // ordered by id, so a player's last row is their latest
 		k := gamepkg.ClaimKey{Round: c.TurnNumber, Claim: c.ID}
 		keyOf[c.ID] = k
-		if _, seen := first[c.PlayerID]; !seen {
-			first[c.PlayerID] = k
-		}
+		byTile[[2]string{c.SheetType, c.TileID}] = k
+		last[c.PlayerID] = k
 	}
 	rows, err := q.ListPlayerCardsByGame(ctx, gameID)
 	if err != nil {
 		return rankingInputs{}, err
 	}
 	cards := make([]gamepkg.PlayerCard, 0, len(rows))
+	anyClaim := map[int64]gamepkg.ClaimKey{}
 	for _, r := range rows {
 		if len(r.CardSuit) == 0 {
 			continue
+		}
+		if r.MovedChoiceID != nil {
+			anyClaim[gamepkg.AnyRankKey(false, r.ID)] = keyOf[*r.MovedChoiceID]
 		}
 		card := gamepkg.PlayerCard{
 			PlayerID: r.PlayerID, Suit: rune(r.CardSuit[0]), Value: r.CardValue, ByTake: r.MovedByTake,
@@ -418,9 +424,15 @@ func loadRankingInputs(ctx context.Context, q *dbgen.Queries, gameID int64) (ran
 	if err != nil {
 		return rankingInputs{}, err
 	}
+	assets, err := loadRankingAssets(ctx, q, gameID)
+	if err != nil {
+		return rankingInputs{}, err
+	}
 	in := rankingInputs{
 		PlayerIDs: ids,
-		Facts:     gamepkg.TrackFacts{PlayerIDs: ids, Cards: cards, FirstClaim: first},
+		Facts: gamepkg.TrackFacts{
+			PlayerIDs: ids, Cards: cards, Assets: assets, LastClaim: last, AnyClaim: anyClaim,
+		},
 		Slots:     make([]gamepkg.SlotAnyRank, 0, len(anys)),
 		Committed: make([]gamepkg.CommittedHeart, 0, len(hearts)+len(anys)),
 	}
@@ -431,6 +443,7 @@ func loadRankingInputs(ctx context.Context, q *dbgen.Queries, gameID int64) (ran
 	}
 	for _, a := range anys {
 		in.Slots = append(in.Slots, gamepkg.SlotAnyRank{PlayerID: a.PlayerID, ID: a.ID})
+		in.Facts.AnyClaim[gamepkg.AnyRankKey(true, a.ID)] = byTile[[2]string{a.SheetType, a.TileID}]
 		if a.CommittedTrack != nil {
 			in.Committed = append(in.Committed, gamepkg.CommittedHeart{
 				PlayerID: a.PlayerID, Track: *a.CommittedTrack, CardID: a.ID, Slot: true,
@@ -438,6 +451,26 @@ func loadRankingInputs(ctx context.Context, q *dbgen.Queries, gameID int64) (ran
 		}
 	}
 	return in, nil
+}
+
+// loadRankingAssets reads every live asset the ladder counts: all but the main character,
+// which everyone has exactly one of and so never parts anyone.
+func loadRankingAssets(ctx context.Context, q *dbgen.Queries, gameID int64) ([]gamepkg.AssetFact, error) {
+	rows, err := q.ListAssetsByGame(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]gamepkg.AssetFact, 0, len(rows))
+	for _, a := range rows {
+		if a.IsMainCharacter {
+			continue
+		}
+		assets = append(
+			assets,
+			gamepkg.AssetFact{OwnerID: a.OwnerID, Type: a.AssetType, CardAsset: a.LinkedCardSuit != nil},
+		)
+	}
+	return assets, nil
 }
 
 // persistTrackRanks writes the ranking (every player, highest first) to the open slots,

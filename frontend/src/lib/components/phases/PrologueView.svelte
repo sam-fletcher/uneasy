@@ -626,8 +626,9 @@
 	});
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
-	/** What the ranking reads besides the placed ranks (refund.ts): who plays, the hands, the claims. */
-	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims });
+	/** What the ranking reads besides the placed ranks (refund.ts): who plays, the hands, the claims,
+	 *  the assets held and the no-asset ranks. */
+	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
 	const brightForViewer = $derived.by(() => {
 		const t = currentTrack;
@@ -1038,6 +1039,7 @@
 						{players}
 						{cards}
 						{claims}
+						{assets}
 						{slotAnys}
 						{rankings}
 						{committed}
@@ -1277,6 +1279,7 @@
 						{players}
 						{cards}
 						{claims}
+						{assets}
 						{slotAnys}
 						{rankings}
 						{committed}

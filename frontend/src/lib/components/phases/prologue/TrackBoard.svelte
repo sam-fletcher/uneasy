@@ -31,6 +31,7 @@
 	import { moveName } from '#lib/rankingsSheet.js';
 	import '#lib/components/shared/trackCode.css';
 	import type {
+		Asset,
 		Player,
 		PlayerCardRow,
 		PrologueClaim,
@@ -50,6 +51,8 @@
 		cards?: PlayerCardRow[];
 		/** Every claim: where a card's claim sits decides the last tie (refund.ts). */
 		claims?: PrologueClaim[];
+		/** Every asset: the ladder counts them (refund.ts). */
+		assets?: Asset[];
 		/** The ranks that came with no asset, to count each player's unspent ANY ranks. */
 		slotAnys?: PrologueSlotAnyRow[];
 		committed?: CommittedHeart[];
@@ -82,6 +85,7 @@
 		rankings,
 		cards = [],
 		claims = [],
+		assets = [],
 		slotAnys = [],
 		committed = [],
 		doneFlags = [],
@@ -112,7 +116,7 @@
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
 	/** What the ranking reads besides the placed ranks (refund.ts). */
-	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims });
+	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
 	// Per-track projection: which players land in which rank slots. Players with nothing on
 	// a track are tied at zero and placed among the others by the ladder (refund.ts), so

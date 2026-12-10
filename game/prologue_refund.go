@@ -23,6 +23,8 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+
+	"uneasy/model"
 )
 
 // CommittedHeart is one ANY rank placed on one track by one player. It is a heart card
@@ -61,13 +63,39 @@ func ValidateCommittedHearts(committed []CommittedHeart) error {
 	return nil
 }
 
+// AssetFact is one live asset as the ladder reads it: who holds it, what type it is, and
+// whether it is a card asset (made or taken through a card) rather than one a claimed tile
+// gave. The main character is left out by whoever builds the list: it is not counted.
+type AssetFact struct {
+	OwnerID   int64
+	Type      model.AssetType
+	CardAsset bool
+}
+
+// AssetTypeForTrack is the type of asset a track's tile assets are: holdings for Power,
+// resources for Knowledge, artifacts for Esteem.
+func AssetTypeForTrack(track string) model.AssetType {
+	switch track {
+	case PrologueTrackPower:
+		return model.AssetHolding
+	case PrologueTrackKnowledge:
+		return model.AssetResource
+	case PrologueTrackEsteem:
+		return model.AssetArtifact
+	}
+	return ""
+}
+
 // TrackFacts is what the ranking reads besides the placed ANY ranks: who is playing, the
-// cards each holds with how and when they got them, and each player's first claim of all
-// (the ladder's last rung for a player with no card of the track's suit).
+// cards each holds with how and when they got them, every asset held, each player's last
+// claim of all (the ladder's last rung for a player with nothing on the track), and the
+// claim behind each ANY rank (by AnyRankKey), for the same rung.
 type TrackFacts struct {
-	PlayerIDs  []int64
-	Cards      []PlayerCard
-	FirstClaim map[int64]ClaimKey
+	PlayerIDs []int64
+	Cards     []PlayerCard
+	Assets    []AssetFact
+	LastClaim map[int64]ClaimKey
+	AnyClaim  map[int64]ClaimKey
 }
 
 // StandingsForTrack reads every player's standing on a track: the cards of its suit they
@@ -82,22 +110,26 @@ func StandingsForTrack(track string, facts TrackFacts, committed []CommittedHear
 	suit := SuitForTrack(track)
 	byPlayer := make(map[int64]*TrackStanding, len(facts.PlayerIDs))
 	for _, pid := range facts.PlayerIDs {
-		byPlayer[pid] = &TrackStanding{PlayerID: pid, Earliest: facts.FirstClaim[pid]}
+		byPlayer[pid] = &TrackStanding{PlayerID: pid}
 	}
-	held := map[int64]bool{} // players who hold a card of the suit, so Earliest is a card's
+	counted := map[int64]bool{} // players with a rank on the track, so Latest is one of its claims
+	count := func(pid int64, claim ClaimKey) {
+		s := byPlayer[pid]
+		if !counted[pid] || claim.Compare(s.Latest) > 0 {
+			s.Latest = claim
+			counted[pid] = true
+		}
+	}
 	for _, c := range facts.Cards {
 		s, ok := byPlayer[c.PlayerID]
 		if !ok || c.Suit != suit {
 			continue
 		}
 		s.Natural++
-		if !c.ByTake {
-			s.Makes++
+		if c.ByTake {
+			s.Takes++
 		}
-		if !held[c.PlayerID] || c.Claim.Compare(s.Earliest) < 0 {
-			s.Earliest = c.Claim
-			held[c.PlayerID] = true
-		}
+		count(c.PlayerID, c.Claim)
 	}
 	for _, h := range committed {
 		if h.Track != track {
@@ -105,10 +137,25 @@ func StandingsForTrack(track string, facts TrackFacts, committed []CommittedHear
 		}
 		if s, ok := byPlayer[h.PlayerID]; ok {
 			s.Anys++
+			count(h.PlayerID, facts.AnyClaim[h.Key()])
+		}
+	}
+	tileType := AssetTypeForTrack(track)
+	for _, a := range facts.Assets {
+		s, ok := byPlayer[a.OwnerID]
+		if !ok {
+			continue
+		}
+		s.TotalAssets++
+		if !a.CardAsset && a.Type == tileType {
+			s.TileAssets++
 		}
 	}
 	out := make([]TrackStanding, 0, len(facts.PlayerIDs))
 	for _, pid := range facts.PlayerIDs {
+		if !counted[pid] {
+			byPlayer[pid].Latest = facts.LastClaim[pid]
+		}
 		out = append(out, *byPlayer[pid])
 	}
 	return out, nil

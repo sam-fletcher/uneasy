@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"uneasy/model"
 )
 
 // card is a held card of a suit. It is a make by default; claimN is its claim id (round 1).
@@ -17,14 +19,14 @@ func taken(c PlayerCard) PlayerCard {
 	return c
 }
 
-// facts is the table: the players, their cards, and each player's first claim of all
-// (their player id as the claim id, so a lower player id claimed first).
+// facts is the table: the players, their cards, and each player's last claim of all
+// (their player id as the claim id, so a lower player id finished first). No assets.
 func facts(ids []int64, cards ...PlayerCard) TrackFacts {
-	first := map[int64]ClaimKey{}
+	last := map[int64]ClaimKey{}
 	for _, id := range ids {
-		first[id] = ClaimKey{Round: 1, Claim: id}
+		last[id] = ClaimKey{Round: 1, Claim: id}
 	}
-	return TrackFacts{PlayerIDs: ids, Cards: cards, FirstClaim: first}
+	return TrackFacts{PlayerIDs: ids, Cards: cards, LastClaim: last, AnyClaim: map[int64]ClaimKey{}}
 }
 
 func heart(pid int64, track string, id int64) CommittedHeart {
@@ -61,7 +63,7 @@ func TestComputeTrackRankingFromCommitments_cardsAreNamesNotRanks(t *testing.T) 
 }
 
 func TestComputeTrackRankingFromCommitments_nothingOnTheTrackIsTiedAtZero(t *testing.T) {
-	// Nobody has a club. Every player is in the result, placed by their first claim.
+	// Nobody has a club. Every player is in the result, placed by their last claim.
 	f := facts([]int64{3, 1, 2})
 	ranked, err := ComputeTrackRankingFromCommitments(PrologueTrackPower, f, nil)
 	require.NoError(t, err)
@@ -79,14 +81,33 @@ func TestComputeTrackRankingFromCommitments_ladderThroughTheCards(t *testing.T) 
 		require.NoError(t, err)
 		assert.Equal(t, []int64{2, 1}, ranked)
 	})
-	t.Run("a player's earliest card decides, not their latest", func(t *testing.T) {
+	t.Run("a player's latest rank decides, so whoever finished first wins", func(t *testing.T) {
 		f := facts([]int64{1, 2},
 			card(1, SuitClubs, "5", 9), card(1, SuitClubs, "6", 2),
 			card(2, SuitClubs, "7", 3), card(2, SuitClubs, "8", 4),
 		)
 		ranked, err := ComputeTrackRankingFromCommitments(PrologueTrackPower, f, nil)
 		require.NoError(t, err)
-		assert.Equal(t, []int64{1, 2}, ranked)
+		assert.Equal(t, []int64{2, 1}, ranked, "p1's latest claim is 9, p2's is 4")
+	})
+	t.Run("a tile asset of the track's type beats fewer assets, and total assets part the rest", func(t *testing.T) {
+		f := facts([]int64{1, 2}, card(1, SuitClubs, "5", 1), card(2, SuitClubs, "6", 2))
+		f.Assets = []AssetFact{
+			{OwnerID: 1, Type: model.AssetHolding}, {OwnerID: 1, Type: model.AssetPeer},
+			{OwnerID: 2, Type: model.AssetHolding, CardAsset: true},
+		}
+		ranked, err := ComputeTrackRankingFromCommitments(PrologueTrackPower, f, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{1, 2}, ranked, "p1 holds a tile holding; p2's holding came from a card")
+
+		f.Assets = []AssetFact{
+			{OwnerID: 1, Type: model.AssetPeer},
+			{OwnerID: 2, Type: model.AssetResource},
+			{OwnerID: 2, Type: model.AssetPeer},
+		}
+		ranked, err = ComputeTrackRankingFromCommitments(PrologueTrackPower, f, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{1, 2}, ranked, "no tile asset of the type: fewer total assets wins")
 	})
 	t.Run("hearts held but not placed do not count", func(t *testing.T) {
 		f := facts([]int64{1, 2}, card(1, SuitClubs, "5", 1), card(2, SuitHearts, "K", 2))

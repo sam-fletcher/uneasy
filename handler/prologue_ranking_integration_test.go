@@ -179,29 +179,61 @@ func TestRanking_TheChoosingIsOverOnceTheLastClaimRanks(t *testing.T) {
 
 // ── The ladder, through real claims ──────────────────────────────────────────────────────────
 
-// The earliest claim decides a tie on everything else, and a card's value never does. Both players
-// end the Prologue with one club: alice's a queen, made in round 1 by the first claim of the game,
-// bob's an ace, made in round 1 by the second. Under the book the ace would win; here the queen
-// does, because she claimed first.
-func TestRanking_TheEarliestClaimDecidesAndValuesDoNot(t *testing.T) {
+// standing reads one player's standing on a track the way the handler does when it ranks: from
+// the claims, cards and assets the game holds. The ladder's counts, read off real claims.
+func (h *roundsHarness) standing(track string, player int) gamepkg.TrackStanding {
+	h.t.Helper()
+	in, err := loadRankingInputs(context.Background(), h.q, h.game.ID)
+	require.NoError(h.t, err)
+	standings, err := gamepkg.StandingsForTrack(track, in.Facts, in.Committed)
+	require.NoError(h.t, err)
+	for _, s := range standings {
+		if s.PlayerID == h.players[player].ID {
+			return s
+		}
+	}
+	h.t.Fatalf("no standing for player %d", player)
+	return gamepkg.TrackStanding{}
+}
+
+// A card's value never decides, and neither does who claimed first. Both players end with one club,
+// a make: alice's a queen, bob's an ace (the book would give the ace the higher rank). They are level
+// on ANY ranks, takes and tile holdings, so the first rung that parts them is the catch-up: fewer
+// total assets wins. Alice took bob's D J in round 3 and holds more, so bob ranks first although
+// alice's club was claimed first. The standings are read off the real claims, which also checks the
+// loader: the latest claim behind each player's one club is the claim that made it.
+func TestRanking_FewerTotalAssetsWinsATieOnEverythingAbove(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	h.expectOK(req(0, titles(t, "paramour")))   // alice: D Q, C Q
 	h.expectOK(req(1, titles(t, "claimant")))   // bob:   D K, C A
 	h.expectOK(req(0, hailing(t, "plains")))    // S Q, S J
 	h.expectOK(req(1, hailing(t, "mountains"))) // S Q is alice's, made this round: an ANY; D J a make
-	h.expectOK(req(0, hailing(t, "cliffs")))    // D J: bob's, made this round: an ANY; S K a make
+	h.expectOK(req(0, hailing(t, "cliffs")))    // D J: bob's: a take; S K a make
 	h.expectOK(req(1, hailing(t, "frozen_lands")))
-	h.settle()
 
+	a, b := h.standing(gamepkg.PrologueTrackPower, 0), h.standing(gamepkg.PrologueTrackPower, 1)
+	assert.Equal(t, [4]int{1, 0, 0, 3}, [4]int{a.Natural, a.Anys, a.Takes, a.TileAssets}, "alice's power counts")
+	assert.Equal(
+		t,
+		[4]int{1, 0, 0, 3},
+		[4]int{b.Natural, b.Anys, b.Takes, b.TileAssets},
+		"bob's: level above the catch-up",
+	)
+	assert.Greater(t, a.TotalAssets, b.TotalAssets, "alice took an asset and holds more")
+	assert.Equal(t, int16(1), a.Latest.Round)
+	assert.Equal(t, int16(1), b.Latest.Round)
+	assert.Less(t, a.Latest.Claim, b.Latest.Claim, "alice's club was made by the earlier claim")
+
+	h.settle()
 	// Two players: slots 2 and 4 are open (dummies on 1, 3 and 5).
-	assert.Equal(t, int16(2), h.rankOf(model.CategoryPower, 0), "alice's queen was claimed before bob's ace")
-	assert.Equal(t, int16(4), h.rankOf(model.CategoryPower, 1))
+	assert.Equal(t, int16(2), h.rankOf(model.CategoryPower, 1), "fewer assets wins, though bob finished later")
+	assert.Equal(t, int16(4), h.rankOf(model.CategoryPower, 0))
 }
 
-// Makes beat takes, ahead of the earliest claim. Each player ends with one club, so they tie on
-// everything above the makes rung: alice made hers, bob took his. Bob's claim is the earlier one,
-// so the earliest-claim rung alone would put him first.
-func TestRanking_MakesBeatTakes(t *testing.T) {
+// Takes lose, ahead of the later rungs. Each player ends with one club, so they tie on ranks and
+// ANY ranks: alice made hers, bob took his. Bob's claim is the earlier one, so the finish rung alone
+// would put him first.
+func TestRanking_TakesLose(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	h.expectOK(req(0, titles(t, "paramour")))  // alice: D Q, C Q (made, round 1)
 	h.expectOK(req(1, hailing(t, "cliffs")))   // bob: no club

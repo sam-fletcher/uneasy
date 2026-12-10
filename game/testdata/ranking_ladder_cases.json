@@ -1,12 +1,14 @@
 [
  {
-  "name": "more ranks win before any rung is asked",
+  "name": "rung 0: more ranks win before any rung is asked, whatever is below",
   "standings": [
    {
     "player_id": 1,
     "natural": 1,
     "anys": 0,
-    "makes": 1,
+    "takes": 0,
+    "tile_assets": 3,
+    "total_assets": 1,
     "round": 1,
     "claim": 1
    },
@@ -14,7 +16,9 @@
     "player_id": 2,
     "natural": 2,
     "anys": 0,
-    "makes": 0,
+    "takes": 2,
+    "tile_assets": 0,
+    "total_assets": 9,
     "round": 3,
     "claim": 9
    },
@@ -22,7 +26,9 @@
     "player_id": 3,
     "natural": 1,
     "anys": 1,
-    "makes": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 2,
     "round": 1,
     "claim": 2
    }
@@ -34,98 +40,230 @@
   ]
  },
  {
-  "name": "rung 1: fewer ANYs rank higher, over more makes and an earlier claim",
+  "name": "rung 0: a heart or a no-asset rank placed on the track counts as a rank",
   "standings": [
    {
     "player_id": 1,
     "natural": 1,
-    "anys": 1,
-    "makes": 1,
-    "round": 1,
-    "claim": 1
-   },
-   {
-    "player_id": 2,
-    "natural": 2,
     "anys": 0,
-    "makes": 0,
-    "round": 3,
-    "claim": 9
-   }
-  ],
-  "ranks": [
-   2,
-   1
-  ]
- },
- {
-  "name": "rung 2: more makes rank higher, over an earlier claim",
-  "standings": [
-   {
-    "player_id": 1,
-    "natural": 2,
-    "anys": 0,
-    "makes": 0,
-    "round": 1,
-    "claim": 1
-   },
-   {
-    "player_id": 2,
-    "natural": 2,
-    "anys": 0,
-    "makes": 1,
-    "round": 3,
-    "claim": 9
-   }
-  ],
-  "ranks": [
-   2,
-   1
-  ]
- },
- {
-  "name": "rung 3: an earlier round beats a later claim",
-  "standings": [
-   {
-    "player_id": 1,
-    "natural": 2,
-    "anys": 0,
-    "makes": 1,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
     "round": 2,
-    "claim": 3
+    "claim": 10
+   },
+   {
+    "player_id": 2,
+    "natural": 1,
+    "anys": 1,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "rung 1: more ANY ranks on the track loses (two ranks each, one is an ANY for player 2)",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   },
+   {
+    "player_id": 2,
+    "natural": 1,
+    "anys": 1,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "rung 2: more takes loses",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
    },
    {
     "player_id": 2,
     "natural": 2,
     "anys": 0,
-    "makes": 1,
+    "takes": 1,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "rung 3: more tile assets of the track's type wins",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 1,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 10
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "rung 4: fewer total assets wins",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 3,
+    "round": 2,
+    "claim": 10
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 5,
+    "round": 2,
+    "claim": 10
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "rung 5: the earlier round wins over a later claim",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
     "round": 1,
     "claim": 8
-   }
-  ],
-  "ranks": [
-   2,
-   1
-  ]
- },
- {
-  "name": "rung 3: the same round goes to the earlier claim",
-  "standings": [
-   {
-    "player_id": 1,
-    "natural": 2,
-    "anys": 0,
-    "makes": 1,
-    "round": 1,
-    "claim": 7
    },
    {
     "player_id": 2,
     "natural": 2,
     "anys": 0,
-    "makes": 1,
-    "round": 1,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 3
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "rung 5: in the same round the earlier claim wins",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
     "claim": 4
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 7
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ {
+  "name": "an earlier rung outranks every later one: ANYs lose even with fewer takes, more tile assets, fewer assets and an earlier finish",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 1,
+    "anys": 1,
+    "takes": 0,
+    "tile_assets": 3,
+    "total_assets": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 2,
+    "tile_assets": 0,
+    "total_assets": 9,
+    "round": 3,
+    "claim": 9
    }
   ],
   "ranks": [
@@ -134,31 +272,124 @@
   ]
  },
  {
-  "name": "players with nothing are tied at zero and the earliest claim places them",
+  "name": "an earlier rung outranks every later one: more takes lose even with more tile assets, fewer assets and an earlier finish",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 1,
+    "tile_assets": 3,
+    "total_assets": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 9,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "an earlier rung outranks every later one: tile assets beat fewer total assets and an earlier finish",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 2,
+    "total_assets": 9,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "an earlier rung outranks every later one: fewer total assets beat an earlier finish",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 9,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 2,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "three players tied at zero are placed by the rungs below, then by who finished first (their last claim)",
   "standings": [
    {
     "player_id": 1,
     "natural": 0,
     "anys": 0,
-    "makes": 0,
-    "round": 1,
-    "claim": 5
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 2,
+    "round": 3,
+    "claim": 12
    },
    {
     "player_id": 2,
     "natural": 0,
     "anys": 0,
-    "makes": 0,
-    "round": 1,
-    "claim": 2
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 2,
+    "round": 3,
+    "claim": 9
    },
    {
     "player_id": 3,
-    "natural": 1,
+    "natural": 0,
     "anys": 0,
-    "makes": 0,
-    "round": 3,
-    "claim": 9
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 2,
+    "round": 2,
+    "claim": 11
    }
   ],
   "ranks": [
@@ -168,51 +399,81 @@
   ]
  },
  {
-  "name": "a heart and a no-asset rank count the same, as ANYs",
+  "name": "three players at zero: assets part them before the last claim does",
   "standings": [
    {
     "player_id": 1,
-    "natural": 1,
-    "anys": 2,
-    "makes": 1,
+    "natural": 0,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 3,
     "round": 1,
     "claim": 1
    },
    {
     "player_id": 2,
-    "natural": 2,
-    "anys": 1,
-    "makes": 2,
-    "round": 2,
-    "claim": 4
+    "natural": 0,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 1,
+    "total_assets": 3,
+    "round": 3,
+    "claim": 12
+   },
+   {
+    "player_id": 3,
+    "natural": 0,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 1,
+    "total_assets": 2,
+    "round": 3,
+    "claim": 11
    }
   ],
   "ranks": [
+   3,
    2,
    1
   ]
  },
  {
-  "name": "the same claim falls back to player order, so a result never wobbles",
+  "name": "three players, each beating the next on a different rung, are still one total order",
   "standings": [
    {
-    "player_id": 2,
-    "natural": 1,
+    "player_id": 1,
+    "natural": 2,
     "anys": 0,
-    "makes": 1,
-    "round": 0,
-    "claim": 0
+    "takes": 0,
+    "tile_assets": 0,
+    "total_assets": 4,
+    "round": 2,
+    "claim": 1
    },
    {
-    "player_id": 1,
-    "natural": 1,
+    "player_id": 2,
+    "natural": 2,
     "anys": 0,
-    "makes": 1,
-    "round": 0,
-    "claim": 0
+    "takes": 1,
+    "tile_assets": 2,
+    "total_assets": 4,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 3,
+    "natural": 2,
+    "anys": 0,
+    "takes": 0,
+    "tile_assets": 1,
+    "total_assets": 4,
+    "round": 3,
+    "claim": 9
    }
   ],
   "ranks": [
+   3,
    1,
    2
   ]

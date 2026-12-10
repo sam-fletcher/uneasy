@@ -199,6 +199,7 @@ describe('the board: a mark per rank, no weights', () => {
 		rankings: [],
 		cards: [card(1, 1, 'C'), card(2, 1, 'C'), card(3, 2, 'C'), card(4, 2, 'H')],
 		claims: [],
+		assets: [],
 		slotAnys: [
 			{
 				id: 7,
@@ -265,6 +266,7 @@ describe('your standing: the ANY count', () => {
 		players,
 		cards: [card(1, 1, 'H'), card(2, 2, 'H')],
 		claims: [],
+		assets: [],
 		slotAnys: [slot(7, 1)],
 		rankings: [],
 		committed: [],

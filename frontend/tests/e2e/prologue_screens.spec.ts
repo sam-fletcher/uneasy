@@ -344,13 +344,32 @@ test('ranking: the board above, the hand below, and a tie settled automatically'
 		.filter((r: { category: string; player_id: number | null }) => r.category === 'power' && r.player_id != null)
 		.sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)
 		.map((r: { player_id: number }) => r.player_id);
-	// alice tops Power. The two tied at zero follow in the order they first claimed (the last rung).
+	// alice tops Power. The two tied at zero follow in the order the ladder gives (rungs 3 to 5): more
+	// tile holdings, then fewer assets in all, then whoever finished their total first (their last
+	// claim). Neither holds a Power card or has placed an ANY rank, so rungs 0 to 2 are level.
 	const claims = (await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims as {
 		id: number;
 		player_id: number;
 	}[];
-	const firstClaim = (pid: number) => Math.min(...claims.filter((c) => c.player_id === pid).map((c) => c.id));
-	const tied = [bob.id, seats.carol.id].sort((x, y) => firstClaim(x) - firstClaim(y));
+	const assets = (await (await alice.ctx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
+		owner_id: number;
+		asset_type: string;
+		is_main_character: boolean;
+		linked_card_suit: string | null;
+	}[];
+	const standing = (pid: number) => {
+		const mine = assets.filter((a) => a.owner_id === pid && !a.is_main_character);
+		return {
+			holdings: mine.filter((a) => a.asset_type === 'holding' && a.linked_card_suit == null).length,
+			total: mine.length,
+			finished: Math.max(...claims.filter((c) => c.player_id === pid).map((c) => c.id)),
+		};
+	};
+	const tied = [bob.id, seats.carol.id].sort((x, y) => {
+		const a = standing(x);
+		const b = standing(y);
+		return b.holdings - a.holdings || a.total - b.total || a.finished - b.finished;
+	});
 	expect(power).toEqual([alice.id, ...tied]);
 
 	// The board shows all three on the Power column, the two with nothing marked "none".
