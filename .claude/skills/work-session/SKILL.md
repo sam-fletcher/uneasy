@@ -82,6 +82,13 @@ Each has burned this project before; the memory index has the detail.
   *replaces* the generic "the preparer acts" case, so it must name exactly the
   players the server will let act now, and only for the step in front: the
   game waits on one step at a time.
+- **A control tapped repeatedly while its request is in flight** needs a test
+  that delivers the server's own echo between two taps. Put that logic in a
+  plain `lib/*.ts` module whose inputs are the request and the echo, never the
+  view: component tests can only render, so a race in a view goes untested (for
+  example `lib/prologue/commitSync.ts`, once the Prologue branch is merged).
+  A race test asserts only the invariant, never which order happened: that is
+  flaky on a slow runner. Pin each order with its own deterministic test.
 - **Server-authoritative sub-flows:** done-state lives in `resolution_data`
   behind a backend guard, never in client-local `$state`.
 - **Hidden information:** secret text never reaches the action log or a
@@ -160,6 +167,9 @@ and copy nothing in from the private folder.
 - `git fetch origin && git rebase origin/main`. If `main` moved, re-run
   `make check-fast` on the rebased branch, plus `make test-integration` if
   main's new commits touched Go code.
+- **Stacked on another PR:** before every push, fetch and rebase onto that
+  base branch's latest (not `origin/main`), then run `make check-fast`. The
+  reviewer sees your commits on top of whatever the base is now.
 - Push your branch and open a **draft** PR with the `pr` skill. If the
   coordinator's review sends it back, fix, tidy and force-push.
 - If verification didn't pass, don't open a PR — report what's blocking.
