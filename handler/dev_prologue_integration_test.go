@@ -19,7 +19,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +26,7 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
+	"uneasy/hub"
 	appMiddleware "uneasy/middleware"
 )
 
@@ -41,12 +41,10 @@ func newDevSeedHarness(t *testing.T) *devSeedHarness {
 	t.Helper()
 	pool := openTestDB(t)
 	store := db.NewStore(pool)
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(store.Q))
-	// Mounted as the app mounts it, inside a router of its own: the seed's in-process claims
-	// must not inherit this request's route context (they once did, and found no route).
-	router.Route("/api/dev", func(r chi.Router) { r.Post("/seed", DevSeed(store)) })
-	router.Get("/api/tables/{id}/state", GetGameState(store))
+	// The deployed route table with the /api/dev shortcuts (the seed is one), as the other Prologue
+	// harnesses mount it. The seed's in-process claims must not inherit this request's route context
+	// (they once did, and found no route); Mount serves the table production serves, so this test sees that.
+	router := mountedDevRouter(store, hub.NewManager())
 	return &devSeedHarness{t: t, pool: pool, q: dbgen.New(pool), router: router}
 }
 
