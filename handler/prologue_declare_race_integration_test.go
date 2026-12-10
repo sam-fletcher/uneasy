@@ -69,7 +69,7 @@ func TestSetPrologueDone_TwoLastDonesAtOnceResolveOnce(t *testing.T) {
 		}
 		manager := hub.NewManager()
 		manager.GetOrCreate(tg.Game.ID)
-		router := declareRouter(store, manager)
+		router := mountedRouter(store, manager)
 
 		body := map[string]any{"track": "power", "done": true}
 		res := declareTogether(t, router,
@@ -106,7 +106,7 @@ func TestCommitTrackHearts_ACommitRacingTheResolveIsRefusedNotLost(t *testing.T)
 		dealCard(t, q, tg.Game.ID, tg.Players[1].ID, "C", "Q")
 		manager := hub.NewManager()
 		manager.GetOrCreate(tg.Game.ID)
-		router := declareRouter(store, manager)
+		router := mountedRouter(store, manager)
 
 		// p1 is done, with nothing placed. p0's Done is then the last one.
 		rec := postJSON(

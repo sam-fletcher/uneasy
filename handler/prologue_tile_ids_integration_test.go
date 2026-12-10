@@ -12,11 +12,9 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +23,6 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 )
 
 // tileNamesAt074 is every tile's name when migration 074 was written, with its
@@ -79,30 +76,6 @@ func runMigrationFile(t *testing.T, pool *pgxpool.Pool, name string) {
 	require.NoError(t, err)
 	_, err = pool.Exec(context.Background(), string(sqlText))
 	require.NoError(t, err, name)
-}
-
-// seedNPlayers makes a prologue game with n players (and a main character each).
-func seedNPlayers(t *testing.T, q *dbgen.Queries, label string, n int) (dbgen.Game, []dbgen.Player, []dbgen.Asset) {
-	t.Helper()
-	ctx := context.Background()
-	game, p, mc := seedProloguePlayer(t, q, label)
-	players, mcs := []dbgen.Player{p}, []dbgen.Asset{mc}
-	for i := 2; i <= n; i++ {
-		acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
-			Username: fmt.Sprintf("%s-%d-%s", label, i, game.JoinCode), PasswordHash: "x",
-		})
-		require.NoError(t, err)
-		pl, err := q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
-			GameID: game.ID, DisplayName: fmt.Sprintf("Seat %d", i), AccountID: acct.ID,
-		})
-		require.NoError(t, err)
-		a, err := q.CreateAsset(ctx, dbgen.CreateAssetParams{
-			GameID: game.ID, OwnerID: pl.ID, CreatorID: pl.ID, AssetType: "peer", Name: "Peer", IsMainCharacter: true,
-		})
-		require.NoError(t, err)
-		players, mcs = append(players, pl), append(mcs, a)
-	}
-	return game, players, mcs
 }
 
 // before074 puts the schema back to before the migration (the columns named
@@ -337,33 +310,6 @@ func TestMigration074_OldNames(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// getAs GETs path as actor through router.
-func getAs(
-	t *testing.T,
-	q *dbgen.Queries,
-	router http.Handler,
-	path string,
-	actor dbgen.Player,
-) *httptest.ResponseRecorder {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
-	req.AddCookie(&http.Cookie{Name: "player_token", Value: sessionCookie(t, q, actor)})
-	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, req)
-	return rr
-}
-
-// claimRouter serves the claim, extra-peer and read endpoints.
-func claimRouter(store *db.Store, manager *hub.Manager) http.Handler {
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(store.Q))
-	router.Post("/api/tables/{id}/prologue/choose", ChoosePrologue(store, manager))
-	router.Post("/api/tables/{id}/prologue/extra-peer", CreateExtraPeer(store, manager))
-	router.Get("/api/tables/{id}/prologue/sheets", GetPrologueSheets(store))
-	router.Get("/api/tables/{id}/prologue/ranking-state", GetPrologueRankingState(store))
-	return router
-}
-
 func chooseBody(extra map[string]any) map[string]any {
 	b := map[string]any{
 		"asset_text":       "The Place",
@@ -394,7 +340,7 @@ func TestClaim_ByTileID(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := claimRouter(store, manager)
+	router := mountedRouter(store, manager)
 	path := fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID)
 	hf := gamepkg.PrologueSheetHailingFrom
 
@@ -462,7 +408,7 @@ func TestClaim_LawOrRumorFollowsTheKind(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := claimRouter(store, manager)
+	router := mountedRouter(store, manager)
 	path := fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID)
 
 	rec := postJSON(t, q, router, path, players[0], chooseBody(map[string]any{
@@ -499,7 +445,7 @@ func TestExtraPeer_ByTileID(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := claimRouter(store, manager)
+	router := mountedRouter(store, manager)
 	path := extraPeerPath(tg.Game.ID)
 
 	rec := postJSON(t, q, router, path, tg.Players[0], map[string]any{
@@ -548,7 +494,7 @@ func TestClaim_SurvivesRenamingTheTile(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := claimRouter(store, manager)
+	router := mountedRouter(store, manager)
 	hf := gamepkg.PrologueSheetHailingFrom
 
 	rec := postJSON(t, q, router, fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID), players[0],

@@ -48,7 +48,7 @@ func (h *roundsHarness) settle() {
 	h.t.Helper()
 	store := db.NewStore(h.pool)
 	manager := hub.NewManager()
-	router := declareRouter(store, manager)
+	router := mountedRouter(store, manager)
 	for range 3 {
 		game, err := h.q.GetGameByID(context.Background(), h.game.ID)
 		require.NoError(h.t, err)
@@ -387,7 +387,7 @@ func TestRanking_ANoAssetRankIsPlacedLikeAHeart(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := declareRouter(store, manager)
+	router := mountedRouter(store, manager)
 	commit := func(p dbgen.Player, track string, slotIDs ...int64) *httpResultRec {
 		rec := postJSON(t, q, router, commitHeartsPath(tg.Game.ID), p, map[string]any{
 			"track": track, "card_ids": []int64{}, "slot_any_ids": slotIDs,
@@ -460,7 +460,7 @@ func TestRanking_AWastedNoAssetRankComesBack(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := declareRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "C", "K")
 	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "C", "Q")
@@ -523,7 +523,7 @@ func getRankingState(
 	p dbgen.Player,
 ) PrologueRankingState {
 	t.Helper()
-	router := claimRouter(store, hub.NewManager())
+	router := mountedRouter(store, hub.NewManager())
 	path := fmt.Sprintf("/api/tables/%d/prologue/ranking-state", gameID)
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: sessionCookie(t, q, p)})
