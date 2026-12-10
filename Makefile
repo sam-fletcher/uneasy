@@ -201,11 +201,12 @@ bite:
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
 # The tests for docs/work/ tooling (the tracker and pr-precheck), and for the
-# scripts/ tools: the integration database guard and the bite check.
+# scripts/ tools: the integration database guard, the bite check and pr_images.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
 	python3 scripts/test_check_test_database_url.py
 	python3 scripts/test_bite.py
+	python3 scripts/test_pr_images.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.
