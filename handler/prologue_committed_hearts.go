@@ -126,6 +126,13 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 	}
 }
 
+// commitBody is the committed-hearts request: the track, and the ANY ranks to put on it.
+type commitBody struct {
+	Track      string  `json:"track"`
+	CardIDs    []int64 `json:"card_ids"`
+	SlotAnyIDs []int64 `json:"slot_any_ids"`
+}
+
 // CommitTrackHearts handles POST /api/tables/{id}/prologue/committed-hearts.
 //
 // Body: {"track": "power", "card_ids": [101, 102], "slot_any_ids": [7]}.
@@ -134,8 +141,6 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 // cards and slot_any_ids ranks that came with no asset (prologue_slot_anys); each
 // must be the caller's and not already locked into a previously-resolved track.
 // Adjusting commitments un-readies the caller (Done → false).
-//
-
 func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -151,11 +156,7 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "ranking is not active")
 			return
 		}
-		var body struct {
-			Track      string  `json:"track"`
-			CardIDs    []int64 `json:"card_ids"`
-			SlotAnyIDs []int64 `json:"slot_any_ids"`
-		}
+		var body commitBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
@@ -164,78 +165,84 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "invalid ranking")
 			return
 		}
-		if *game.PrologueRankingStep != declareStepFor(body.Track) {
-			respondErr(w, http.StatusConflict, "that ranking is not being declared now")
-			return
-		}
-		slotAnys, err := validateSlotAnys(
-			ctx,
-			s.Q,
-			gameID,
-			player.ID,
-			body.SlotAnyIDs,
-			body.Track,
-			*game.PrologueRankingStep,
-		)
+		// Everything that reads or writes the placements runs under the game's row lock and
+		// re-reads the step under it. The resolve (SetPrologueDone) takes the same lock, so a
+		// commit that was queued behind the resolve finds the track already ranked and is
+		// refused, where outside the lock it would have placed a rank on a track that is already
+		// settled: locked in and lost. Broadcasts are held until the commit, so a refused commit
+		// announces nothing.
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			return commitPlacementsTx(ctx, tx, gameID, player.ID, body)
+		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		// Validate every card.
-		for _, cid := range body.CardIDs {
-			card, err := s.Q.GetPlayerCardByID(ctx, cid)
-			if err != nil || card.GameID != gameID {
-				respondErr(w, http.StatusBadRequest, "unknown card")
-				return
-			}
-			if card.PlayerID != player.ID {
-				respondErr(w, http.StatusForbidden, "card does not belong to you")
-				return
-			}
-			if card.CardSuit != "H" {
-				respondErr(w, http.StatusBadRequest, "only hearts may be committed")
-				return
-			}
-		}
-		// Reject re-committing cards already locked into a previously-
-		// resolved track (these stay in the table after resolution).
-		existing, err := s.Q.ListCommittedHeartsByGame(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load existing commitments", err)
-			return
-		}
-		for _, ch := range existing {
-			if !inInt64s(body.CardIDs, ch.CardID) {
-				continue
-			}
-			if ch.Track != body.Track && gamepkg.TrackResolved(ch.Track, *game.PrologueRankingStep) {
-				respondErr(w, http.StatusConflict, "card is locked into a ranking already settled")
-				return
-			}
-		}
-
-		// Replace this player's commitments on this track.
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			return replaceTrackPlacements(ctx, q, gameID, player.ID, body.Track, body.CardIDs, body.SlotAnyIDs,
-				slotAnys.all, existing)
-		})
-		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-
-		broadcastEvent(manager, gameID, model.EventPrologueCommittedHeartsChg,
-			model.PrologueCommittedHeartsChangedPayload{
-				PlayerID: player.ID, Track: body.Track, CardIDs: body.CardIDs, SlotAnyIDs: body.SlotAnyIDs,
-			})
-		broadcastEvent(manager, gameID, model.EventPrologueDoneChanged,
-			model.PrologueDoneChangedPayload{
-				PlayerID: player.ID, Track: body.Track, Done: false,
-			})
 		respond(w, http.StatusOK, map[string]any{
 			"track": body.Track, "card_ids": body.CardIDs, "slot_any_ids": body.SlotAnyIDs,
 		})
 	}
+}
+
+// commitPlacementsTx is CommitTrackHearts's transaction: lock, re-read the step, validate every
+// id, replace the player's placements on the track, announce.
+func commitPlacementsTx(ctx context.Context, tx *PlanDeps, gameID, playerID int64, body commitBody) error {
+	locked, err := tx.Q.LockGameForTurnEnd(ctx, gameID)
+	if err != nil {
+		return fmt.Errorf("could not lock the game: %w", err)
+	}
+	if locked.Phase != model.PhasePrologue || locked.PrologueRankingStep == nil ||
+		*locked.PrologueRankingStep != declareStepFor(body.Track) {
+		return httpErr(http.StatusConflict, "that ranking is not being declared now")
+	}
+	step := *locked.PrologueRankingStep
+	slotAnys, err := validateSlotAnys(ctx, tx.Q, gameID, playerID, body.SlotAnyIDs, body.Track, step)
+	if err != nil {
+		return err
+	}
+	if err := validateHeartCards(ctx, tx.Q, gameID, playerID, body.CardIDs); err != nil {
+		return err
+	}
+	// Reject re-committing cards already locked into a previously-resolved track (these stay in
+	// the table after resolution).
+	existing, err := tx.Q.ListCommittedHeartsByGame(ctx, gameID)
+	if err != nil {
+		return fmt.Errorf("could not load existing commitments: %w", err)
+	}
+	for _, ch := range existing {
+		if inInt64s(body.CardIDs, ch.CardID) && ch.Track != body.Track && gamepkg.TrackResolved(ch.Track, step) {
+			return httpErr(http.StatusConflict, "card is locked into a ranking already settled")
+		}
+	}
+	if err := replaceTrackPlacements(ctx, tx.Q, gameID, playerID, body.Track, body.CardIDs,
+		body.SlotAnyIDs, slotAnys.all, existing); err != nil {
+		return err
+	}
+	broadcastEvent(tx.Manager, gameID, model.EventPrologueCommittedHeartsChg,
+		model.PrologueCommittedHeartsChangedPayload{
+			PlayerID: playerID, Track: body.Track, CardIDs: body.CardIDs, SlotAnyIDs: body.SlotAnyIDs,
+		})
+	broadcastEvent(tx.Manager, gameID, model.EventPrologueDoneChanged,
+		model.PrologueDoneChangedPayload{PlayerID: playerID, Track: body.Track, Done: false})
+	return nil
+}
+
+// validateHeartCards checks the heart cards a commit names: each exists in this game, is the
+// caller's, and is a heart.
+func validateHeartCards(ctx context.Context, q *dbgen.Queries, gameID, playerID int64, ids []int64) error {
+	for _, cid := range ids {
+		card, err := q.GetPlayerCardByID(ctx, cid)
+		if err != nil || card.GameID != gameID {
+			return httpErr(http.StatusBadRequest, "unknown card")
+		}
+		if card.PlayerID != playerID {
+			return httpErr(http.StatusForbidden, "card does not belong to you")
+		}
+		if card.CardSuit != "H" {
+			return httpErr(http.StatusBadRequest, "only hearts may be committed")
+		}
+	}
+	return nil
 }
 
 // replaceTrackPlacements makes cardIDs (hearts) and slotAnyIDs (no-asset ranks) the
@@ -329,6 +336,40 @@ func validateSlotAnys(
 	return slotAnyCheck{all: all}, nil
 }
 
+// doneBody is the done request: the track, and whether the caller is finished with it.
+type doneBody struct {
+	Track string `json:"track"`
+	Done  bool   `json:"done"`
+}
+
+// setDoneTx is SetPrologueDone's transaction: lock, re-read the step, record the flag, and when
+// that makes everyone done, resolve the track.
+func setDoneTx(ctx context.Context, tx *PlanDeps, game *dbgen.Game, playerID int64, body doneBody) error {
+	locked, err := tx.Q.LockGameForTurnEnd(ctx, game.ID)
+	if err != nil {
+		return fmt.Errorf("could not lock the game: %w", err)
+	}
+	if locked.Phase != model.PhasePrologue || locked.PrologueRankingStep == nil ||
+		*locked.PrologueRankingStep != declareStepFor(body.Track) {
+		return httpErr(http.StatusConflict, "that ranking is not being declared now")
+	}
+	if err := tx.Q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
+		GameID: game.ID, PlayerID: playerID, Track: body.Track, Done: body.Done,
+	}); err != nil {
+		return errors.New("could not save done")
+	}
+	broadcastEvent(tx.Manager, game.ID, model.EventPrologueDoneChanged,
+		model.PrologueDoneChangedPayload{PlayerID: playerID, Track: body.Track, Done: body.Done})
+	if !body.Done {
+		return nil
+	}
+	allDone, err := allPlayersDoneForTrack(ctx, tx.Q, game.ID, body.Track)
+	if err != nil || !allDone {
+		return err
+	}
+	return resolveTrack(ctx, tx.Q, tx.Manager, game, body.Track)
+}
+
 // SetPrologueDone handles POST /api/tables/{id}/prologue/done.
 //
 // Body: {"track": "power", "done": true}. If setting done=true causes
@@ -349,10 +390,7 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "ranking is not active")
 			return
 		}
-		var body struct {
-			Track string `json:"track"`
-			Done  bool   `json:"done"`
-		}
+		var body doneBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
@@ -361,39 +399,18 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "invalid ranking")
 			return
 		}
-		if *game.PrologueRankingStep != declareStepFor(body.Track) {
-			respondErr(w, http.StatusConflict, "that ranking is not being declared now")
-			return
-		}
-
+		// The game's row lock, taken first, makes the last two Dones queue: each then reads the
+		// other's row, so exactly one sees "everyone is done" and resolves, where without it neither
+		// transaction sees the other's uncommitted row and the track is never resolved. The step is
+		// re-read under the lock, so a Done that was queued behind the resolve is refused, not applied
+		// to the next track. Broadcasts are held until the commit.
 		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			if sErr := tx.Q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
-				GameID: gameID, PlayerID: player.ID, Track: body.Track, Done: body.Done,
-			}); sErr != nil {
-				return errors.New("could not save done")
-			}
-			if body.Done {
-				allDone, adErr := allPlayersDoneForTrack(ctx, tx.Q, gameID, body.Track)
-				if adErr != nil {
-					return adErr
-				}
-				if allDone {
-					if rErr := resolveTrack(ctx, tx.Q, tx.Manager, game, body.Track); rErr != nil {
-						return rErr
-					}
-				}
-			}
-			return nil
+			return setDoneTx(ctx, tx, game, player.ID, body)
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		broadcastEvent(manager, gameID, model.EventPrologueDoneChanged,
-			model.PrologueDoneChangedPayload{
-				PlayerID: player.ID, Track: body.Track, Done: body.Done,
-			})
 		respond(w, http.StatusOK, map[string]any{"track": body.Track, "done": body.Done})
 	}
 }
@@ -409,8 +426,6 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // Everyone is ranked. The players with nothing on the track are tied at
 // zero and the tie ladder places them (game/prologue_ranking_ladder.go), so
 // there is no step where the top player orders them (book step 6, gone).
-//
-
 func resolveTrack(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -456,19 +471,8 @@ func resolveTrack(
 	if err := persistTrackRanks(ctx, q, game.ID, track, len(in.PlayerIDs), ranked); err != nil {
 		return err
 	}
-	if len(greyHearts) > 0 {
-		if err := q.DeleteCommittedHeartsByCardIDs(ctx, dbgen.DeleteCommittedHeartsByCardIDsParams{
-			GameID: game.ID, CardIds: greyHearts,
-		}); err != nil {
-			return err
-		}
-	}
-	if len(greySlots) > 0 {
-		if err := q.ClearPrologueSlotAnyTracks(ctx, dbgen.ClearPrologueSlotAnyTracksParams{
-			GameID: game.ID, AnyIds: greySlots,
-		}); err != nil {
-			return err
-		}
+	if err := refundGreyRanks(ctx, q, game.ID, greyHearts, greySlots); err != nil {
+		return err
 	}
 	if err := q.ResetTrackDone(ctx, dbgen.ResetTrackDoneParams{
 		GameID: game.ID, Track: track,
@@ -495,12 +499,37 @@ func resolveTrack(
 		model.PrologueRankingStepChangedPayload{Step: nextStep})
 	EmitPrologueTrackRanked(ctx, q, manager, game.ID, track)
 	if nextStep == gamepkg.PrologueStepClosing {
+		// Ranking is over, so the ladder no longer needs to tell a card asset from a tile's:
+		// the cards live with the player from here on, not the asset.
+		if err := q.ClearAssetLinkedCards(ctx, game.ID); err != nil {
+			return fmt.Errorf("detach card links: %w", err)
+		}
 		EmitPrologueClosingEntered(ctx, q, manager, game.ID)
 	}
 	// The track we just advanced INTO may hold no decision for anyone either
 	// — the same hands that emptied this one carry over. Cascades from here.
 	if isDeclareStep(nextStep) {
 		return autoResolveIfNobodyCanDeclare(ctx, q, manager, game.ID)
+	}
+	return nil
+}
+
+// refundGreyRanks gives back the ranks a track did not need: the grey hearts' placements are
+// deleted and the grey no-asset ranks lose their track, so both are in the hand again.
+func refundGreyRanks(ctx context.Context, q *dbgen.Queries, gameID int64, hearts, slots []int64) error {
+	if len(hearts) > 0 {
+		if err := q.DeleteCommittedHeartsByCardIDs(ctx, dbgen.DeleteCommittedHeartsByCardIDsParams{
+			GameID: gameID, CardIds: hearts,
+		}); err != nil {
+			return err
+		}
+	}
+	if len(slots) > 0 {
+		if err := q.ClearPrologueSlotAnyTracks(ctx, dbgen.ClearPrologueSlotAnyTracksParams{
+			GameID: gameID, AnyIds: slots,
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

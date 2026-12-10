@@ -576,6 +576,11 @@ func SettleParkedRankings(ctx context.Context, s *db.Store, manager *hub.Manager
 	var errs []error
 	for _, id := range ids {
 		if err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			// Under the game lock like every other resolve, so a request landing on a game
+			// while the server starts (a rolling deploy) queues behind it, not beside it.
+			if _, lErr := tx.Q.LockGameForTurnEnd(ctx, id); lErr != nil {
+				return lErr
+			}
 			return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, id)
 		}); err != nil {
 			errs = append(errs, fmt.Errorf("game %d: %w", id, err))
