@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
+import { tableTitle } from '#lib/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
 import { breakableAssets } from '#lib/components/plans/shared.js';
 import { atRiskCountByPlayer } from '#lib/tableHeader.js';
@@ -382,6 +383,26 @@ describe('prologue.turn_advanced', () => {
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(2, 1) });
 		expect(ctx.prologueRound).toMatchObject({ round: 2, claims_made: 3 });
+	});
+
+	// The claim that ends round 3 sends round 0 while the ranking step is still null, until
+	// prologue.ranking_step_changed arrives: the title must not fall back to the retired name.
+	it('keeps the title on the last round when the last claim sends round 0', () => {
+		const ctx = makeCtx({ prologueRound: null });
+		const titleNow = () =>
+			tableTitle({
+				phase: 'prologue',
+				current_row: 0,
+				plan_type: null,
+				prologue_round: ctx.prologueRound?.round,
+				prologue_ranking_step: null,
+				ending_vote_open: false,
+				shake_up_category: null,
+			});
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(8, 3) });
+		expect(titleNow()).toBe('Prologue · Round 3');
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { ...round(9, 0), claimant_ids: [] } });
+		expect(titleNow()).toBe('Prologue · Round 3');
 	});
 
 	it('leaves the page alone for a payload from a server that sends no round', () => {

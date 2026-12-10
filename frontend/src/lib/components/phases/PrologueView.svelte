@@ -157,6 +157,9 @@
 		 *  tones row wears the count, exactly as the lobby's does. */
 		tonesSetCount?: number;
 		onResync?: () => void;
+		/** The round state a claim's own reply carries, for the page's title bar: the claimer's
+		 *  screen has it before the socket echo does, and a dropped socket would lose the echo. */
+		onRoundState?: (state: PrologueRoundState) => void;
 		onOpenTones?: () => void;
 		onOpenRetinue?: (playerID?: number) => void;
 		onOpenLaws?: () => void;
@@ -177,6 +180,7 @@
 		rumors,
 		tonesSetCount = 0,
 		onResync,
+		onRoundState,
 		onOpenTones,
 		onOpenRetinue,
 		onOpenLaws,
@@ -291,7 +295,10 @@
 			turn_number: d.turn_number,
 		});
 		cards = applyCards(cards, d.cards);
-		if (hasRoundState(d)) roundState = newerRoundState(roundState, d);
+		if (hasRoundState(d)) {
+			roundState = newerRoundState(roundState, d);
+			onRoundState?.({ round: d.round, claimant_ids: d.claimant_ids, claims_made: d.claims_made });
+		}
 		return true;
 	}
 

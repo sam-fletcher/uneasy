@@ -1736,6 +1736,7 @@
 							{rumors}
 							{tonesSetCount}
 							onResync={loadGameState}
+							onRoundState={(r) => (prologueRound = adoptRoundState(prologueRound, r))}
 							onOpenTones={openTones}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}

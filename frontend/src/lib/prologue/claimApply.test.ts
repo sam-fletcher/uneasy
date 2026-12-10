@@ -108,4 +108,15 @@ describe('the round state', () => {
 		expect(adoptRoundState(state, late)).toBe(state);
 		expect(adoptRoundState(late, state)).toBe(state);
 	});
+
+	// The last claim sends round 0 before the ranking step changes: the title keeps the last round.
+	it('keeps the round it holds when a newer snapshot says no round is open', () => {
+		const held = at(8, [3], 3);
+		const done = at(9, [], 0);
+		expect(adoptRoundState(held, done)).toEqual({ round: 3, claimant_ids: [], claims_made: 9 });
+		// ... and still tells an older event apart afterwards.
+		expect(adoptRoundState(adoptRoundState(held, done), at(8, [3], 3)).claims_made).toBe(9);
+		// With nothing held there is nothing to keep.
+		expect(adoptRoundState(null, done)).toBe(done);
+	});
 });
