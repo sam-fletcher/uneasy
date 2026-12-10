@@ -47,7 +47,8 @@ import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed
 import type { TypingWho } from '#lib/tableHeader.js';
 import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
 import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
-import { adoptRoundState, hasRoundState, type PrologueRoundState } from '#lib/prologue/claimApply.js';
+import { hasRoundState } from '#lib/prologue/claimApply.js';
+import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 
 /**
  * Mutable view of the table page's WS-synced state. Each property is backed
@@ -75,11 +76,9 @@ export interface WSContext {
 	 *  here and by the page's resync, both through `projectedGuard`. */
 	projectedRankings: ProjectedRankings | null;
 	readonly projectedGuard: LatestWins;
-	/** The Prologue's open round and who still has to claim in it, as the title bar needs it
-	 *  ("Prologue · Round 2"). The table's state sets it; each turn event moves it on, the newer
-	 *  of two by `claims_made` (see #lib/prologue/claimApply). PrologueView keeps its own copy
-	 *  from the sheets and the same events. */
-	prologueRound: PrologueRoundState | null;
+	/** The Prologue's round store and its event channel (#lib/prologue/table.svelte). A stable
+	 *  reference: turn events go into `rounds`, every prologue.* event is relayed on `events`. */
+	readonly prologue: PrologueTable;
 	assets: Asset[];
 	laws: Law[];
 	treaties: Treaty[];
@@ -228,12 +227,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.PrologueTurnAdvanced: {
-			// The page keeps the round for the title bar, and PrologueView listens for this on window to
-			// move the round and who still has to claim in it. Without the dispatch a watcher's screen
-			// (and so the copy of the player's screen it draws) stayed on the player who had just
-			// claimed until a reload: the claim's own event carries no round state.
-			if (hasRoundState(msg.payload)) ctx.prologueRound = adoptRoundState(ctx.prologueRound, msg.payload);
-			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+			// The round store moves the title bar and every screen's round and claimants on (the newer
+			// of two by claims_made), and PrologueView hears the event on the channel, after the store
+			// has it, to fall back to a reload for a payload with no round. Without this a watcher's
+			// screen (and so the copy of the player's screen it draws) stayed on the player who had
+			// just claimed until a reload: the claim's own event carries no round state.
+			if (hasRoundState(msg.payload)) ctx.prologue.rounds.apply(msg.payload);
+			ctx.prologue.events.relay(msg.type, msg.payload);
 			break;
 		}
 		case EventTypes.RowAdvanced: {
@@ -804,7 +804,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				const step = (msg.payload as { step: string }).step;
 				ctx.game = { ...ctx.game, prologue_ranking_step: step ? (step as Game['prologue_ranking_step']) : null };
 			}
-			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+			ctx.prologue.events.relay(msg.type, msg.payload);
 			break;
 		}
 	}

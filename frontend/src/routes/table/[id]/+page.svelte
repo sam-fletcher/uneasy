@@ -127,7 +127,7 @@
 	import { stepHeading } from '#lib/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '#lib/tableTitle.js';
-	import { adoptRoundState, type PrologueRoundState } from '#lib/prologue/claimApply.js';
+	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
@@ -176,11 +176,13 @@
 	let playerActivity = $state<PlayerActivity[]>([]);
 	let secrets = $state<Secret[]>([]);
 	let currentPlayerID = $state<number | null>(null);
-	// The Prologue's open round, for the title bar ("Prologue · Round 2"): from the table's state,
-	// then each prologue.turn_advanced event (ws-handlers), the newer of two by claims_made.
-	// PrologueView holds the round and the claimants for its own screens; this is the same fact,
-	// kept here because the title bar is outside it and must have it from the first paint.
-	let prologueRound = $state<PrologueRoundState | null>(null);
+	// The Prologue's round and live events for this table. The round store is the one home of the
+	// open round: the table's state, the sheets, a claim's reply and each prologue.turn_advanced
+	// event all hand it in (it keeps the newest by claims_made), and the title bar ("Prologue ·
+	// Round 2"), the retinue's marginalia cap and PrologueView only read it. It lives here, not
+	// in PrologueView, because the title bar is outside the view and must have the round from the
+	// first paint. The channel carries the other prologue.* events from the socket to the view.
+	const prologue = createPrologueTable();
 	// Load errors only — the reason the page has no data, or stale data. It is
 	// sticky (it explains an empty screen), it renders under the header where
 	// the missing content would be, and it is cleared *only* by a successful
@@ -390,12 +392,12 @@
 	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
 	// The open round while the Prologue's claims are open, for the retinue: its "+" on a card asset keeps
-	// room for the takes still possible (prologue/marginaliaCap.ts). It is `prologueRound` above, the one
+	// room for the takes still possible (prologue/marginaliaCap.ts). It is the round store's `titleRound`, the one
 	// round the title bar reads too, so the title and the cap can never disagree. Null outside the choosing:
 	// before the table is read, at round 0 and once the ranking step has begun.
 	const prologueChoosingRound = $derived(
-		game?.phase === 'prologue' && !game.prologue_ranking_step && prologueRound && prologueRound.round >= 1
-			? prologueRound.round
+		game?.phase === 'prologue' && !game.prologue_ranking_step && prologue.rounds.titleRound >= 1
+			? prologue.rounds.titleRound
 			: null,
 	);
 	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
@@ -752,7 +754,7 @@
 					current_row: game.current_row,
 					plan_type: rowState?.title_plan_type ?? null,
 					title_scene: rowState?.title_scene ?? false,
-					prologue_round: prologueRound?.round,
+					prologue_round: prologue.rounds.titleRound,
 					prologue_ranking_step: game.prologue_ranking_step,
 					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,
@@ -900,12 +902,7 @@
 		set projectedRankings(v) {
 			projectedRankings = v;
 		},
-		get prologueRound() {
-			return prologueRound;
-		},
-		set prologueRound(v) {
-			prologueRound = v;
-		},
+		prologue,
 		projectedGuard,
 		get assets() {
 			return assets;
@@ -1069,7 +1066,7 @@
 			playerActivity,
 			secrets,
 			currentPlayerID,
-			prologueRound,
+			prologueRound: prologue.rounds.snapshot(),
 			recordRows,
 			plans,
 			planTokens,
@@ -1106,7 +1103,7 @@
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
-		prologueRound = s.prologueRound;
+		prologue.rounds.restore(s.prologueRound);
 		recordRows = s.recordRows;
 		plans = s.plans;
 		planTokens = s.planTokens;
@@ -1176,9 +1173,7 @@
 
 			game = data.game;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
-			if (data.prologue_round_state) {
-				prologueRound = adoptRoundState(prologueRound, data.prologue_round_state);
-			}
+			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
@@ -1745,7 +1740,7 @@
 							{rumors}
 							{tonesSetCount}
 							onResync={loadGameState}
-							onRoundState={(r) => (prologueRound = adoptRoundState(prologueRound, r))}
+							{prologue}
 							onOpenTones={openTones}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}
