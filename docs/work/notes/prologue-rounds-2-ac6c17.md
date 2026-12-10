@@ -47,7 +47,7 @@ new queries name their columns, so the previous server binary still runs against
 schema during a deploy.
 
 **The claim sheet** shows the table as it was when it opened, and does not follow it: a name
-box for each make only, a plain "An ANY" row for an ANY, and the take's row as before. It sends
+box for each make only, a "Nothing to take" row (reason on the line below) for a slot with no asset, and the take's row as before. It sends
 that snapshot as `expected_outcomes`, and only the makes' `card_assets`. Following the table live
 would silently turn a make whose name the player is typing into an ANY and make the stale refusal
 almost unreachable, which is the view changing under someone who is reading or typing. So if
@@ -63,8 +63,8 @@ owner's ruling of 2026-12-09, replacing my first version (the word alone, which 
 gap and, beside a heart's own ANY, like two things that were one). The sheet's ANY rows, the
 detail rows under the grid and the chat line wear the same glyph; STYLE_GUIDE has the rule, and
 the dashed square joins the dashed-outline family. **The chat**: after the claim's makes and
-takes, one line, led by the same glyph, "alice gained an ANY, a wild rank with no asset" (system
-code `prologue.slot_any`; the wording is flagged for the owner). It is a second exception to
+takes, one line, led by the same glyph, "alice gained a rank on ANY track, with no asset" (two:
+"alice gained 2 ranks on ANY track, with no assets"; system code `prologue.slot_any`). It is a second exception to
 "every log family has a LogMark", after the asset family's type icons: `markForCode` says
 `no_asset` and the panel draws the glyph itself, as it draws the barbute.
 **`PrologueHelp`** replaces the "create or steal" line with make, take and ANY as a house
@@ -141,11 +141,16 @@ no guard.
   shape go, and the slot reads ANY.
 - **Takes have no marginalia box yet** (piece 3), and ANYs count for nothing yet (piece 4):
   the server records them, nothing reads them.
-- The ANY chat line and ANY visuals are mine to be ruled on: two question files.
+- **The wording of ANY on screen is the owner's ruling of 2026-12-10:** the UI never says "wild"
+  and never calls an ANY a thing you hold. The asset side of a row says what happens to the asset
+  ("You already hold X, nothing to take"; "carol's X is new this round, nothing to take"; the
+  sheet's step is "Nothing to take"), and the ANY appears only where ranks are shown: the code
+  column, "ANY TRACK", the chat line, the help text. Every detail row's ranking side now leads with
+  the podium. The chat-line question file is answered and deleted. The ANY count in the Your
+  standing row, counting hearts and no-asset ranks together, is piece 4's.
 
 ## Open questions for the owner
 
-- The ANY chat line: `docs/work/questions/prologue-any-chat-line.md`.
 - The "Both ANY" tile note (the slot's look itself is ruled, above): `docs/work/questions/prologue-any-slot-visual.md`.
 
 ## Noticed, not fixed
