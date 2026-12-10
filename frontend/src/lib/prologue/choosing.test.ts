@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { PrologueSheet, PrologueClaim, PrologueTrack, PlayerCardRow, Asset, Player } from '#lib/api/index.js';
 import {
 	cardHoldStates,
@@ -79,43 +80,46 @@ describe('spentByCategory', () => {
 	});
 });
 
-// The cases below are mirrored in game/prologue_slots_test.go (TestClaimSlotOutcome): the
-// picker and the server must agree on every slot. This table has one more case than the Go one,
-// a card whose moved_round is null, which Go reads as round 0 (an earlier round). If you add a
-// case, add it there too.
-describe('slotOutcome', () => {
-	const ME = 1;
-	const OTHER = 2;
-	const row = (player_id: number, moved_round?: number | null): PlayerCardRow => ({
-		id: 1,
-		game_id: 1,
-		player_id,
-		card_suit: 'C',
-		card_value: 'K',
-		moved_round,
-	});
-	const cases: [string, PlayerCardRow | undefined, number, string][] = [
-		['nobody holds it: make', undefined, 1, 'make'],
-		['nobody holds it, in round 3: make', undefined, 3, 'make'],
-		['another holds it from an earlier round: take', row(OTHER, 1), 2, 'take'],
-		['another holds it from two rounds back: take', row(OTHER, 1), 3, 'take'],
-		['another holds it, no round recorded (a parked game): take', row(OTHER), 2, 'take'],
-		['another holds it, a null round (the column is empty): take', row(OTHER, null), 2, 'take'],
-		['another holds it, made this round: ANY', row(OTHER, 2), 2, 'any'],
-		['another holds it, taken this round: ANY', row(OTHER, 3), 3, 'any'],
-		['I hold it from an earlier round: ANY', row(ME, 1), 2, 'any'],
-		['I hold it, made this round: ANY', row(ME, 1), 1, 'any'],
-		['I hold it, no round recorded: ANY', row(ME), 2, 'any'],
-	];
-	for (const [name, held, round, want] of cases) {
-		it(name, () => expect(slotOutcome(held, ME, round)).toBe(want));
+// The case table is shared with the server's copy of the slot rule (prologue_slots_test.go reads
+// the same file), so the picker and the server cannot drift apart: change a case there and both
+// suites see it. A card whose moved_round is null reads as no round recorded.
+describe('slotOutcome (the case table shared with the server)', () => {
+	const cases: {
+		name: string;
+		claimer_id: number;
+		held: { holder_id: number; moved_round?: number | null } | null;
+		round: number;
+		want: string;
+	}[] = JSON.parse(readFileSync(new URL('../../../../game/testdata/slot_outcome_cases.json', import.meta.url), 'utf8'));
+	const row = (held: (typeof cases)[number]['held']): PlayerCardRow | undefined =>
+		held == null
+			? undefined
+			: {
+					id: 1,
+					game_id: 1,
+					player_id: held.holder_id,
+					card_suit: 'C',
+					card_value: 'K',
+					moved_round: held.moved_round,
+				};
+	it('has cases', () => expect(cases.length).toBeGreaterThan(0));
+	for (const c of cases) {
+		it(c.name, () => expect(slotOutcome(row(c.held), c.claimer_id, c.round)).toBe(c.want));
 	}
 
 	// A spectator (or a not-yet-resolved viewer) owns nothing, so every held card that has not
 	// moved this round is somebody else's to take.
 	it('with no viewer, a held card is a take unless it moved this round', () => {
-		expect(slotOutcome(row(OTHER, 1), null, 2)).toBe('take');
-		expect(slotOutcome(row(OTHER, 2), null, 2)).toBe('any');
+		const held = (moved_round: number): PlayerCardRow => ({
+			id: 1,
+			game_id: 1,
+			player_id: 2,
+			card_suit: 'C',
+			card_value: 'K',
+			moved_round,
+		});
+		expect(slotOutcome(held(1), null, 2)).toBe('take');
+		expect(slotOutcome(held(2), null, 2)).toBe('any');
 	});
 });
 

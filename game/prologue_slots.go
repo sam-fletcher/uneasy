@@ -17,11 +17,7 @@ package game
 // card an "ANY" too (PlaceableAnyCount, refund.ts); a heart and a slot ANY are both "ANY" once held
 // (prologue_refund.go), but this file and its callers say "slot ANY" for the outcome.
 //
-// Mirrored in frontend/src/lib/prologue/choosing.ts (slotOutcome). The picker
-// shows each slot's outcome before the claim from the same rule, the claim carries
-// what it showed, and the server refuses the claim if the outcome under the game
-// lock differs (handler.ChoosePrologue). The two must agree, and both are tested
-// against the same table of cases (prologue_slots_test.go, choosing.test.ts).
+// Mirrored in frontend/src/lib/prologue/choosing.ts; both read game/testdata/slot_outcome_cases.json.
 
 // SlotOutcome is what one card slot of a claim does.
 type SlotOutcome string
