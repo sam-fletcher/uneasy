@@ -132,6 +132,13 @@ make check              # everything, including integration and e2e
 `make check` is the pre-commit gate. Use `make check-fast` if you don't
 have Postgres up.
 
+**A game rule computed in both Go and TypeScript** (the server decides, the
+client predicts or displays) gets one shared JSON file of test cases, in
+`game/testdata/`, that the Go suite and the Vitest suite both read. Never a
+comment saying "mirrored in X, add it there too": a case added to one side
+and forgotten on the other passes both suites and the two copies drift apart,
+whereas a shared file puts every case through both implementations.
+
 ### Linting the frontend
 
 ESLint ([frontend/eslint.config.js](../frontend/eslint.config.js)) runs inside
