@@ -226,9 +226,7 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  *   any  — anything else: the card was made or moved this round, or the viewer already
  *          holds it. ANY is gained with no asset, and it can't be taken
  *
- * Mirrored in game/prologue_slots.go (ClaimSlotOutcome), and tested against the same table
- * of cases: the picker shows this before the claim, the claim carries it, and the server
- * refuses the claim if its own answer differs. The two must agree.
+ * Mirrored in game/prologue_slots.go; both read game/testdata/slot_outcome_cases.json.
  *
  * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY"
  * (placeableAnyCount, refund.ts); that is a different thing, so the identifiers here say

@@ -21,8 +21,7 @@ import "fmt"
 // have a reason the blocked "+" can state. Tile assets and the main character are
 // never capped.
 //
-// Mirrored in frontend/src/lib/prologue/marginaliaCap.ts. Both are tested against
-// the same table (prologue_marginalia_cap_test.go, marginaliaCap.test.ts).
+// Mirrored in frontend/src/lib/prologue/marginaliaCap.ts; both read game/testdata/marginalia_cap_cases.json.
 
 // MaxMarginalia is the most notes any asset holds.
 const MaxMarginalia = 4

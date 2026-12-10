@@ -1,110 +1,80 @@
 package game
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// The cases below are mirrored in frontend/src/lib/prologue/marginaliaCap.test.ts: the
-// retinue's "+" and the server must agree on every one. If you add a case, add it there too.
+// The case tables are shared with the client's copy of the cap (marginaliaCap.test.ts reads the
+// same file), so the retinue's "+" and the server cannot drift apart: change a case here and both
+// suites see it.
+type marginaliaCapCases struct {
+	Cap []struct {
+		Name  string `json:"name"`
+		Card  bool   `json:"card"`
+		Open  bool   `json:"open"`
+		Round int    `json:"round"`
+		Want  int    `json:"want"`
+	} `json:"cap"`
+	CanAdd []struct {
+		Name  string `json:"name"`
+		Total int    `json:"total"`
+		Card  bool   `json:"card"`
+		Open  bool   `json:"open"`
+		Round int    `json:"round"`
+		Want  bool   `json:"want"`
+	} `json:"canAdd"`
+	RoomOpens []struct {
+		Name    string `json:"name"`
+		Total   int    `json:"total"`
+		Round   int    `json:"round"`
+		OpensIn int    `json:"opens_in"`
+		Message string `json:"message"`
+	} `json:"roomOpens"`
+}
+
+func loadMarginaliaCapCases(t *testing.T) marginaliaCapCases {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/marginalia_cap_cases.json")
+	require.NoError(t, err)
+	// Strict: a misspelled key (say "can_add") must fail, not leave its table empty.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var c marginaliaCapCases
+	require.NoError(t, dec.Decode(&c))
+	// Each table must have cases, or its test passes without running one.
+	require.NotEmpty(t, c.Cap, "cap table is empty: a renamed key?")
+	require.NotEmpty(t, c.CanAdd, "canAdd table is empty: a renamed key?")
+	require.NotEmpty(t, c.RoomOpens, "roomOpens table is empty: a renamed key?")
+	return c
+}
+
 func TestPlayerMarginaliaCap(t *testing.T) {
-	cases := []struct {
-		name       string
-		card, open bool
-		round      int
-		want       int
-	}{
-		{"card asset, round 1", true, true, 1, 2},
-		{"card asset, round 2", true, true, 2, 2},
-		{"card asset, round 3", true, true, 3, 3},
-		{"card asset, every claim made (Closing)", true, true, 0, 4},
-		{"card asset, choosing over", true, false, 0, 4},
-		{"card asset, choosing over but a stray round", true, false, 1, 4},
-		{"tile asset, round 1", false, true, 1, 4},
-		{"tile asset, round 3", false, true, 3, 4},
-		{"tile asset, outside the Prologue", false, false, 0, 4},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, PlayerMarginaliaCap(c.card, c.open, c.round))
+	for _, c := range loadMarginaliaCapCases(t).Cap {
+		t.Run(c.Name, func(t *testing.T) {
+			assert.Equal(t, c.Want, PlayerMarginaliaCap(c.Card, c.Open, c.Round))
 		})
 	}
 }
 
 func TestMarginaliaRoomOpensIn(t *testing.T) {
-	cases := []struct {
-		name         string
-		total, round int
-		want         int
-		message      string
-	}{
-		{"2 notes in round 1: round 3", 2, 1, 3, "Room kept for the story of a take: opens in round 3"},
-		{"2 notes in round 2: round 3", 2, 2, 3, "Room kept for the story of a take: opens in round 3"},
-		{
-			"3 notes in round 2: the end of the rounds",
-			3,
-			2,
-			0,
-			"Room kept for the story of a take: opens when the rounds end",
-		},
-		{
-			"3 notes in round 1: the end of the rounds",
-			3,
-			1,
-			0,
-			"Room kept for the story of a take: opens when the rounds end",
-		},
-		{
-			"3 notes in round 3: the end of the rounds",
-			3,
-			3,
-			0,
-			"Room kept for the story of a take: opens when the rounds end",
-		},
-		{
-			"4 notes (a parked game) in round 1: the end of the rounds",
-			4,
-			1,
-			0,
-			"Room kept for the story of a take: opens when the rounds end",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, MarginaliaRoomOpensIn(c.total, c.round))
-			assert.Equal(t, c.message, RoomKeptMessage(c.total, c.round))
+	for _, c := range loadMarginaliaCapCases(t).RoomOpens {
+		t.Run(c.Name, func(t *testing.T) {
+			assert.Equal(t, c.OpensIn, MarginaliaRoomOpensIn(c.Total, c.Round))
+			assert.Equal(t, c.Message, RoomKeptMessage(c.Total, c.Round))
 		})
 	}
 }
 
-// The table the client runs too: round × total × card or tile × whether choosing is open.
 func TestCanAddPlayerMarginalia(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		total int
-		card  bool
-		open  bool
-		round int
-		want  bool
-	}{
-		{"card, round 1, 1 note", 1, true, true, 1, true},
-		{"card, round 1, 2 notes", 2, true, true, 1, false},
-		{"card, round 2, 1 note", 1, true, true, 2, true},
-		{"card, round 2, 2 notes", 2, true, true, 2, false},
-		{"card, round 2, 3 notes", 3, true, true, 2, false},
-		{"card, round 3, 2 notes", 2, true, true, 3, true},
-		{"card, round 3, 3 notes", 3, true, true, 3, false},
-		{"card, Closing, 3 notes", 3, true, true, 0, true},
-		{"card, Closing, 4 notes", 4, true, true, 0, false},
-		{"card, choosing over, 3 notes", 3, true, false, 0, true},
-		{"tile, round 1, 3 notes", 3, false, true, 1, true},
-		{"tile, round 1, 4 notes", 4, false, true, 1, false},
-		{"tile, round 3, 3 notes", 3, false, true, 3, true},
-		{"card, round 1, 4 notes (a parked game)", 4, true, true, 1, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, CanAddPlayerMarginalia(c.total, c.card, c.open, c.round))
+	for _, c := range loadMarginaliaCapCases(t).CanAdd {
+		t.Run(c.Name, func(t *testing.T) {
+			assert.Equal(t, c.Want, CanAddPlayerMarginalia(c.Total, c.Card, c.Open, c.Round))
 		})
 	}
 }
