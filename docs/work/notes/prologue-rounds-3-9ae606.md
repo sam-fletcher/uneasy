@@ -46,8 +46,9 @@ asset can take another (`MarginaliaRoomOpensIn`, which also builds the words).
   cap with 409 and "Room kept for the story of a take: opens in round 3" (or "…opens when the
   rounds end"). `UpdateMarginalia` is untouched. The round is piece 1's `loadPrologueTurns`.
 - **Client.** The retinue's "+" follows the same rule (`RetinueView`, new `prologueRound` prop;
-  `PrologueView` publishes the open round to the page by a `choosingRound` binding, null once
-  the claims are over, and the page hands it down). A blocked card asset shows the "+" faint
+  the table page derives the open round from `prologueRound`, the round state the title bar
+  reads too (so title and cap cannot disagree), null before the table is read, at round 0 and
+  once the ranking step has begun, and hands it down). A blocked card asset shows the "+" faint
   with its reason as the line's words, `aria-disabled`, nothing to press: the disabled look
   from `cardLines.css`, no new look (STYLE_GUIDE records it).
 - **The at-risk helpers.** `isNeedlesslyAtRisk` and `firstEmptySlotIndex` answer "can the owner

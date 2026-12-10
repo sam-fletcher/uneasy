@@ -148,10 +148,6 @@
 		 *  it, so the heading and the copy always switch together. Never true for declare or closing:
 		 *  there a player who is done keeps their own screen. */
 		watchingCopy?: boolean;
-		/** The open round (1–3) while the claims are open, null before the table is read and once
-		 *  they are over. The table page hands it to the retinue, whose "+" on a card asset follows
-		 *  the room kept for takes (marginaliaCap.ts) and so needs the round the page doesn't hold. */
-		choosingRound?: number | null;
 		/** Reference data to draw from at once, as if reload() had already returned it. The table never
 		 *  passes one (it fetches on mount); it lets a test render each step on the server, where
 		 *  onMount doesn't run. */
@@ -180,7 +176,6 @@
 		currentPlayerID,
 		waitingOn = $bindable(),
 		watchingCopy = $bindable(false),
-		choosingRound = $bindable(null),
 		snapshot,
 		laws,
 		rumors,
@@ -1045,9 +1040,6 @@
 	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
 	$effect(() => {
 		watchingCopy = copy;
-	});
-	$effect(() => {
-		choosingRound = loading || game.prologue_ranking_step || roundState.round < 1 ? null : roundState.round;
 	});
 </script>
 

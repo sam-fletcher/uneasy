@@ -100,7 +100,7 @@ This is too big for one PR. A suggested split:
    of this piece's changes how ranking reads, but its screens (the claim sheet's take steps, the
    retinue) are the ones piece 4 removes `SetAsidePlacer` beside; ANYs in the hearts remain open.
    **The choosing-over signal:** `prologueChoosingOpen` (`handler/assets_marginalia.go`) and the
-   client's `choosingRound` (`PrologueView.svelte`) both decide the choosing is over by reading
+   client's `prologueChoosingRound` (the table page, derived from `prologueRound`, which the title bar reads too) both decide the choosing is over by reading
    `prologue_ranking_step`. Piece 4 changes how ranking runs, so it must keep that signal working
    (set when the last claim enters ranking, as now) or switch both readers to whatever replaces it;
    if it goes quiet the cap and the blocked "+" never lift, or never apply.
