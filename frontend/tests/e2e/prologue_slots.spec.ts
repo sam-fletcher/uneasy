@@ -1,7 +1,7 @@
 import { test, expect, type Browser } from './fixtures';
 import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
-import { expectedOutcomes } from './helpers/prologue_claim';
+import { claimTile } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 import { readFileSync } from 'node:fs';
 
@@ -89,21 +89,8 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	const hailing = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');
 	const t = findTiles(hailing.choices);
 
-	const claimOver = async (who: number, tile: Tile) => {
-		const req = ctxs[who].request;
-		const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
-			data: {
-				sheet_type: 'hailing_from',
-				tile_id: tile.id,
-				asset_text: `Holdfast of ${tile.id}`,
-				asset_marginalia: ['a note'],
-				card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
-				take_notes: tile.cards.map((c) => ({ suit: c.suit, value: c.value, text: `Why ${tile.id}` })),
-				expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
-			},
-		});
-		expect(res.ok(), await res.text()).toBeTruthy();
-	};
+	const claimOver = (who: number, tile: Tile) =>
+		claimTile(ctxs[who].request, gameID, ids[who], 'hailing_from', tile.name, tile.id);
 
 	// Round 1.
 	await claimOver(0, t.mine);
@@ -281,21 +268,8 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	const hailing = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');
 	const t = findTakeScene(hailing.choices);
 
-	const claimOver = async (who: number, tile: Tile) => {
-		const req = ctxs[who].request;
-		const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
-			data: {
-				sheet_type: 'hailing_from',
-				tile_id: tile.id,
-				asset_text: `Holdfast of ${tile.id}`,
-				asset_marginalia: ['a note'],
-				card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
-				take_notes: [],
-				expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
-			},
-		});
-		expect(res.ok(), await res.text()).toBeTruthy();
-	};
+	const claimOver = (who: number, tile: Tile) =>
+		claimTile(ctxs[who].request, gameID, ids[who], 'hailing_from', tile.name, tile.id);
 	const roundOf = async () =>
 		(await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).round as number;
 
@@ -339,7 +313,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await expect(blocked.locator('[aria-disabled="true"]')).toHaveCount(1);
 	await expect(cardRow.getByRole('button', { name: /Add a marginalia/ })).toHaveCount(0);
 	// A tile asset is not capped: its "+" is a plain one.
-	const tileAsset = retinue.locator('.asset-item').filter({ hasText: `Holdfast of ${t.mine.id}` });
+	const tileAsset = retinue.locator('.asset-item').filter({ hasText: `${t.mine.name} Holdfast ${t.mine.id}` });
 	await tileAsset.getByRole('button').first().click();
 	await expect(tileAsset.getByRole('button', { name: /Add a marginalia/ })).toHaveCount(1);
 	await cardRow.scrollIntoViewIfNeeded();
@@ -471,23 +445,8 @@ for (const [target, button] of [
 		const { sheets } = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 		const t = findTakeOn(sheets, target);
 
-		const claimOver = async (who: number, sheetType: string, tile: Tile) => {
-			const req = ctxs[who].request;
-			const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
-				data: {
-					sheet_type: sheetType,
-					tile_id: tile.id,
-					asset_text: `Holdfast of ${tile.id}`,
-					asset_marginalia: ['a note'],
-					marginalia_text: 'A title',
-					law_or_rumor_text: 'A law',
-					card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
-					take_notes: [],
-					expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
-				},
-			});
-			expect(res.ok(), await res.text()).toBeTruthy();
-		};
+		const claimOver = (who: number, sheetType: string, tile: Tile) =>
+			claimTile(ctxs[who].request, gameID, ids[who], sheetType, tile.name, tile.id);
 		await claimOver(0, 'hailing_from', t.mine);
 		await claimOver(1, t.bobs.sheet, t.bobs.tile);
 		await claimOver(2, 'hailing_from', t.carols);

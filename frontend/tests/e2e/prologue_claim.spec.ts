@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
+import { claimTile, expectedOutcomes } from './helpers/prologue_claim';
 
 // A prologue claim reaches both players' screens from the socket payload
 // and the POST reply alone — no refetch of sheets, cards or assets.
@@ -72,28 +73,12 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	const aliceGets = countTableGets(alicePage, game.id);
 	const bobGets = countTableGets(bobPage, game.id);
 
-	const res = await aliceCtx.request.post(`/api/tables/${game.id}/prologue/choose`, {
-		data: {
-			sheet_type: sheet.type,
-			tile_id: choice.id,
-			asset_text: 'The Long Road',
-			asset_marginalia: ['Dust on every boot'],
-			// Nobody has claimed, so both of the tile's cards are makes.
-			expected_outcomes: choice.cards.map((c: { suit: string; value: string }) => ({
-				suit: c.suit,
-				value: c.value,
-				outcome: 'make',
-			})),
-			take_notes: [], // nobody has claimed, so none of the tile's cards is a take
-			card_assets: choice.cards.map((c: { suit: string; value: string }, i: number) => ({
-				suit: c.suit,
-				value: c.value,
-				text: `Card asset ${i + 1}`,
-			})),
-		},
-	});
-	expect(res.ok()).toBeTruthy();
-	const outcome = await res.json();
+	// Nobody has claimed, so both of the tile's cards are makes: the picker's outcomes say so before the claim.
+	const { players } = await (await aliceCtx.request.get(`/api/tables/${game.id}`)).json();
+	const aliceID = players.find((p: { display_name: string }) => p.display_name === 'alice').id as number;
+	const outcomes = await expectedOutcomes(aliceCtx.request, game.id, aliceID, choice);
+	expect(outcomes.map((o) => o.outcome)).toEqual(choice.cards.map(() => 'make'));
+	const outcome = await claimTile(aliceCtx.request, game.id, aliceID, sheet.type, choice.name, 'first');
 	expect(outcome.cards).toHaveLength(choice.cards.length);
 
 	// Both screens mark the tile claimed and move the heading on (alice has claimed and waits, bob is

@@ -1,6 +1,13 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
-import { claimTile, claimTurns, openPrologue as openTable, type Pick, type Seat } from './helpers/prologue_claim';
+import {
+	claimTile,
+	claimTurns,
+	openPrologue as openTable,
+	openSeededChoosing,
+	type Pick,
+	type Seat,
+} from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile waits on
@@ -38,6 +45,9 @@ const DECLARE_PICKS: Record<string, Pick[]> = {
 
 /** Three players at a Prologue table, each with their own browser context. */
 const openPrologue = (browser: Browser) => openTable(browser, track, PHONE);
+/** The same three players, mid-round from the dev seed (prologue_seeds.spec.ts says what each state is). */
+const openSeeded = (browser: Browser, opts: { round?: number; claims?: number }) =>
+	openSeededChoosing(browser, track, PHONE, opts);
 
 async function step(gameID: number, seats: Record<string, Seat>): Promise<string | null> {
 	const { game } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}`)).json();
@@ -58,9 +68,8 @@ async function openSheet(page: Page, display: string) {
 }
 
 test('choosing: the chooser has their own live screen, everyone else a grey inert copy of it', async ({ browser }) => {
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 4);
-	// alice, bob, carol, alice have claimed: round 2 is open and bob and carol still owe their claim, at once.
+	// Round 1 made by the seed, and alice's first claim of round 2: bob and carol still owe their claim, at once.
+	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	// alice has claimed and watches the first of them (bob); bob and carol each have their own live screen.
 	const { alice, bob, carol } = seats;
 	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
@@ -140,6 +149,9 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 
 /** The three players of a declare step, by what they hold: someone with no ANY, and the two who hold some. */
 async function openDeclare(browser: Browser) {
+	// Kept on claimTurns, not the prologue_ranking seed: this test needs carol to hold no ANY at all (no heart,
+	// no slot ANY), and the seed's pick list leaves her a heart (HQ), so she would hold one. Checked against
+	// the seed's cards on the same three seats.
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 9, DECLARE_PICKS);
 	expect(await step(gameID, seats)).toBe('declare_power');
@@ -220,8 +232,7 @@ test('declare: a player who tapped Done keeps their own screen and their own gol
 
 /** bob fills in and opens the claim form for "Near the Enemy", ready to press Claim. */
 async function openClaimForm(browser: Browser) {
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 4);
+	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	const { bob } = seats;
 	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
@@ -317,6 +328,8 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 // player still owed with no reload (the claim's own event carries no round state; prologue.turn_advanced does).
 // And when the last claim of a round lands, the next round opens to everyone, the claimer included.
 test('choosing: a watcher follows the round as claims land', async ({ browser }) => {
+	// Not the seed: the claims below take tiles the seed's round 1 has already claimed (The Paramour is carol's
+	// there), so this test keeps claimTurns and its own round 1.
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 3);
 	const { alice, bob, carol } = seats;
