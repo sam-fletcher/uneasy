@@ -1,0 +1,182 @@
+[
+	{
+		"sheet": "titles",
+		"name": "The Monarch",
+		"phrase": "being the Monarch"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Consort",
+		"phrase": "being the Consort"
+	},
+	{
+		"sheet": "titles",
+		"name": "The True Heir",
+		"phrase": "being the True Heir"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Favored Heir",
+		"phrase": "being the Favored Heir"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Claimant",
+		"phrase": "being the Claimant"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Paramour",
+		"phrase": "being the Paramour"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Absolver",
+		"phrase": "being the Absolver"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Heretic",
+		"phrase": "being the Heretic"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Visiting Royal",
+		"phrase": "being the Visiting Royal"
+	},
+	{
+		"sheet": "titles",
+		"name": "The General",
+		"phrase": "being the General"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Lawyer",
+		"phrase": "being the Lawyer"
+	},
+	{
+		"sheet": "titles",
+		"name": "The Spymaster",
+		"phrase": "being the Spymaster"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "In the Capital",
+		"phrase": "growing up in the Capital"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "By the Seaside",
+		"phrase": "growing up by the Seaside"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "Near the Enemy",
+		"phrase": "growing up near the Enemy"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "In the Woods",
+		"phrase": "growing up in the Woods"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "In the Mountains",
+		"phrase": "growing up in the Mountains"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "A Place Far Away",
+		"phrase": "growing up in a Place Far Away"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "In the Desert",
+		"phrase": "growing up in the Desert"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "Underground",
+		"phrase": "growing up underground"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "The Plains",
+		"phrase": "growing up in the Plains"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "The River Delta",
+		"phrase": "growing up in the River Delta"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "The Frozen Lands",
+		"phrase": "growing up in the Frozen Lands"
+	},
+	{
+		"sheet": "hailing_from",
+		"name": "Upon the Cliffs",
+		"phrase": "growing up upon the Cliffs"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Selfish Law",
+		"phrase": "the Selfish Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Popular Law",
+		"phrase": "the Popular Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Righteous Law",
+		"phrase": "the Righteous Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Religious Law",
+		"phrase": "the Religious Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Useless Law",
+		"phrase": "the Useless Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Ancient Law",
+		"phrase": "the Ancient Law"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "True Rumor",
+		"phrase": "the True Rumor"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Flattering Rumor",
+		"phrase": "the Flattering Rumor"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Insulting Rumor",
+		"phrase": "the Insulting Rumor"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "False Rumor",
+		"phrase": "the False Rumor"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Old Rumor",
+		"phrase": "the Old Rumor"
+	},
+	{
+		"sheet": "laws_rumors",
+		"name": "Fresh Rumor",
+		"phrase": "the Fresh Rumor"
+	}
+]

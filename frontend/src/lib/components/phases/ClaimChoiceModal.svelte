@@ -72,6 +72,7 @@
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
 	import { deriveClaimSteps, toggleStep } from '#lib/prologue/claimSteps.js';
+	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
 	import { ApiError } from '#lib/api/client.js';
@@ -109,6 +110,9 @@
 
 	const isTitles = $derived(sheet.type === 'titles');
 	const isLawsRumors = $derived(sheet.type === 'laws_rumors');
+	/** The tile as the take note's question names it: "being the Monarch", "growing up in the
+	 *  Capital", "the Useless Law" (one frame per sheet; prologue/takeQuestion.ts). */
+	const qTile = $derived(takeQuestionTile(sheet.type, choice.name));
 	const isLaw = $derived(isLawTile(choice));
 
 	type CardSlot = {
@@ -576,7 +580,8 @@
 								     the players' own ideas (DECISIONS, "Simultaneous Prologue rounds"). -->
 								<label class="field">
 									<span class="note-prompt">
-										Why does {choice.name} let you take
+										Why does {#if qTile.frame}{qTile.frame}{' '}{/if}<span class="note-tile">{qTile.tile}</span> let you
+										take
 										{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
 										{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
 									</span>
@@ -770,6 +775,11 @@
 		color: var(--color-text);
 		font-size: var(--text-body);
 		line-height: 1.4;
+	}
+	/* The tile's part of the question, in the gold the sheet's own title uses, so its capitals read
+	   as a name. Roman and in the sentence's size: the taken asset beside it is italic. */
+	.note-tile {
+		color: var(--color-text-gold);
 	}
 
 	textarea {

@@ -3,6 +3,7 @@ import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
 import { expectedOutcomes } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
+import { readFileSync } from 'node:fs';
 
 // Make, take or ANY for each card of a tile (game/prologue_slots.go): the picker shows each slot's outcome
 // before the claim; the claim sheet shows the table as it was when it opened and does not follow it, so a
@@ -19,6 +20,14 @@ type Card = { suit: string; value: string };
 type Tile = { id: string; name: string; cards: Card[] };
 const key = (c: Card) => `${c.suit}${c.value}`;
 const shares = (a: Tile, b: Tile) => a.cards.some((c) => b.cards.some((d) => key(c) === key(d)));
+// The phrase the take question uses for a tile, pinned for every tile of the three sheets in takeFrames.json
+// (src/lib/prologue/takeQuestion.ts; game/prologue_take_frames_test.go keeps the file in step with the sheets).
+const FRAMES = JSON.parse(readFileSync('src/lib/prologue/takeFrames.json', 'utf8')) as {
+	sheet: string;
+	name: string;
+	phrase: string;
+}[];
+const framed = (sheet: string, name: string) => FRAMES.find((f) => f.sheet === sheet && f.name === name)!.phrase;
 const other = (t: Tile, c: Card) => t.cards.find((d) => key(d) !== key(c))!;
 
 /**
@@ -354,7 +363,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	const note = sheet.getByRole('textbox', { name: /^Why does .* let you take/ });
 	// The question is filled in for this pair: the tile, the asset taken and its holder.
 	const prompt = (await takeStep.locator('.note-prompt').innerText()).replace(/\s+/g, ' ');
-	expect(prompt).toContain(`Why does ${t.tm.name} let you take Card ${t.bobs.id}.`);
+	expect(prompt).toContain(`Why does ${framed('hailing_from', t.tm.name)} let you take Card ${t.bobs.id}.`);
 	expect(prompt).toMatch(/from .*bob ?\?$/);
 	await expect(takeStep.locator('.note-prompt .asset-name')).toHaveCount(1);
 	await expect(takeStep.locator('.note-prompt .player-name')).toHaveCount(1);
@@ -428,3 +437,80 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 
 	for (const c of ctxs) await c.close();
 });
+
+type SheetTiles = { type: string; choices: Tile[] };
+
+/**
+ * A take on the sheet `target`, found across all three sheets:
+ *   take   a tile of `target` that shares a card Z with `bobs`, so Z is a take for alice in round 2;
+ *   bobs   a tile of any sheet: bob's round-1 claim, which makes Z;
+ *   mine, carols   two Hailing From tiles that share nothing with each other or with the two above: alice's
+ *          and carol's round-1 claims.
+ */
+function findTakeOn(sheets: SheetTiles[], target: string) {
+	const all = sheets.flatMap((s) => s.choices.map((tile) => ({ sheet: s.type, tile })));
+	const hailing = sheets.find((s) => s.type === 'hailing_from')!.choices;
+	for (const take of sheets.find((s) => s.type === target)!.choices) {
+		for (const bobs of all.filter((x) => x.tile !== take && shares(x.tile, take))) {
+			const free = hailing.filter((h) => !shares(h, take) && !shares(h, bobs.tile));
+			const [mine, carols] = free.filter((h, i) => free.slice(0, i).every((u) => !shares(h, u)));
+			if (carols) return { take, bobs, mine, carols };
+		}
+	}
+	throw new Error(`no take scene on the ${target} sheet`);
+}
+
+for (const [target, button] of [
+	['titles', /^Titles/],
+	['hailing_from', /^Hailing From/],
+	['laws_rumors', /^Laws & Rumors/],
+] as const) {
+	test(`the take question names a ${target} tile in its own frame`, async ({ browser }) => {
+		test.setTimeout(120000);
+		const { gameID, ctxs, ids } = await openPrologue(browser);
+		const { sheets } = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+		const t = findTakeOn(sheets, target);
+
+		const claimOver = async (who: number, sheetType: string, tile: Tile) => {
+			const req = ctxs[who].request;
+			const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
+				data: {
+					sheet_type: sheetType,
+					tile_id: tile.id,
+					asset_text: `Holdfast of ${tile.id}`,
+					asset_marginalia: ['a note'],
+					marginalia_text: 'A title',
+					law_or_rumor_text: 'A law',
+					card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
+					take_notes: [],
+					expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
+				},
+			});
+			expect(res.ok(), await res.text()).toBeTruthy();
+		};
+		await claimOver(0, 'hailing_from', t.mine);
+		await claimOver(1, t.bobs.sheet, t.bobs.tile);
+		await claimOver(2, 'hailing_from', t.carols);
+
+		const page = await ctxs[0].newPage();
+		await page.goto(`/table/${gameID}`);
+		await page.getByRole('button', { name: button }).click();
+		await page.locator(`[data-tile-key="${target}::${t.take.id}"]`).click();
+		await page.getByRole('button', { name: 'Claim this tile' }).click();
+		const sheet = page.locator('.modal-sheet');
+		const takeStep = sheet.locator('.step.disclosure').filter({ hasText: "bob's" });
+		await takeStep.getByRole('button').first().click();
+
+		// "Why does <the phrase> let you take <asset> from <holder>?", the phrase one frame for the sheet.
+		const phrase = framed(target, t.take.name);
+		const prompt = (await takeStep.locator('.note-prompt').innerText()).replace(/\s+/g, ' ');
+		expect(prompt).toContain(`Why does ${phrase} let you take `);
+		// The tile's part is in the gold of the sheet's own title; the frame word is not.
+		const tilePart = takeStep.locator('.note-tile');
+		await expect(tilePart).toHaveText(phrase.replace(/^(being|growing up) /, ''));
+		const gold = await sheet.locator('h3').evaluate((el) => getComputedStyle(el).color);
+		expect(await tilePart.evaluate((el) => getComputedStyle(el).color)).toBe(gold);
+		await shot(page, `take-question-${target}`);
+		for (const c of ctxs) await c.close();
+	});
+}
