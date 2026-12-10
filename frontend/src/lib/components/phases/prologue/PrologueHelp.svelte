@@ -1,36 +1,50 @@
 <!-- PrologueHelp.svelte
-  The body of the prologue's local help disclosure, in its two variants.
+  The body of the prologue's local help disclosures, in their two variants.
 
-  'choosing' — while players are claiming tiles. What the prologue is for,
-  what a choice buys you, and what the cards will eventually do.
-  'ranking'  — the ANY-spending step. The same model, one stage later: the
-  cards are no longer a promise about rankings, they ARE the rankings.
+  'choosing' — "How the Prologue works", on the choosing screen in all three
+  rounds, for the claimants and for a watcher's copy alike. What the Prologue is
+  for, how a round runs, what a claim gives you (make, take or ANY), what counts
+  toward the rankings, and what happens when the rounds end.
+  'ranking'  — "How the rankings work", in each declare step (Power, then
+  Knowledge, then Esteem). How a ranking is counted and why you might hold ANY
+  back. Nothing about the hand: the hand strip below says how placing works.
 
-  ONE FILE, TWO VARIANTS, on purpose. The two bodies share most of their
-  copy (the ties line, the asset-editing reminder, the
-  "cards set the initial rankings" rule reworded for tense), and the failure
-  mode of two files would be the ranking step keeping a sentence the
-  choosing step has since corrected. Where they differ they differ because
-  the step differs: the make/take legend is dead weight once nothing is being
-  made.
+  ONE FILE, TWO VARIANTS, on purpose: the ranking body is the choosing body's
+  "when the rounds end" one stage later, and two files would let one keep a
+  sentence the other has since corrected.
 
-  There are no card weights, and no step where the top player orders the players
-  with nothing on a track: the rankings are worked out automatically, and the
-  ladder that breaks a tie is deliberately NOT explained here (the owner,
-  2026-12-10: it would be awkward to track at a physical table). The help says
+  WHAT GOES IN (the rewrite of 2026-12-10, for the simultaneous rounds; the
+  assessment is in docs/work/notes/prologue-help-a6993b.md). A line stays only if
+  a player would choose a tile, or spend ANY, differently or with more confidence
+  having read it (DECISIONS "No text explains a procedure the app walks a player
+  through"). So nothing about the claim sheet's steps, the marginalia room kept
+  on card assets (the blocked "+" says why at the moment it matters) or where a
+  button is (Help explains the game, not the app). The two ledes set the scene
+  and stay as they were. Each paragraph opens on a gold lead-in, as "How
+  preparing a plan works" does (PrepareHelp, the owner's wording of 2026-12-01),
+  so the body reads as a few named rules, never a wall of text.
+
+  The rules it states are house rules (DECISIONS "Simultaneous Prologue rounds",
+  the server's game/prologue_slots.go): three rounds, first come first served;
+  make, take or ANY per linked asset; takes only from earlier rounds, with a note;
+  the tile's own asset unlinked, so neither counted nor takeable (RULINGS
+  "Prologue"; the asset is created with no card); ranking automatic, Power then
+  Knowledge then Esteem. The tie ladder is deliberately NOT explained (the owner,
+  2026-12-10: it would be awkward to track at a physical table): the help says
   only that ties are broken automatically.
 
-  Copy conventions this file is bound by (docs/STYLE_GUIDE.md "Motion & the
-  deck"): the screen says ANY, never "heart". POW, KNO, EST and ANY are game
-  symbols: in prose they are the styled code (.track-code), never plain capitals,
-  and a code takes no "an" and no plural "s" ("ANY ×3", never "ANY"). A rank is
-  only a position on a track; what a player holds and spends is the code itself
-  (owner, 2026-12-10).
+  WORDING (owner, 2026-12-10). POW, KNO, EST and ANY are game symbols, always in
+  the code styling the tile slots use (.track-code), never plain capitals in a
+  sentence; never "an ANY" and never a plural "s"; "spend" is ANY's verb. "Rank"
+  means only a position on a track, so the unit is never a rank, and never a card
+  either (a no-asset ANY has no card). Never "wild". "Linked" is the app's word
+  for the two assets a tile brings besides its own, which other tiles share: it is
+  the one idea a player needs to see why what they make can be taken.
 -->
 <script lang="ts">
 	import '#lib/components/shared/trackCode.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import { ANY_CODE, SUIT_MEANINGS, assetTypeFor, trackCode } from '#lib/prologue/choosing.js';
+	import { ANY_CODE, SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		/** Which prologue step is asking. See the header comment. */
@@ -40,16 +54,7 @@
 	const { variant }: Props = $props();
 </script>
 
-<!-- True in every prologue step and easy to miss in all of them, but it is an
-     aside wherever it lands — so each variant places it where it interrupts
-     least. Choosing: after the paragraph about what a claim gets you, since
-     that is what there is to go and edit. Ranking: last, so the four rules
-     about spending read as one unbroken run. -->
-{#snippet editAssetsNote()}
-	<p class="prologue-subtext">
-		You can edit your assets (including your main character) at any time in your player menu (top of the screen).
-	</p>
-{/snippet}
+{#snippet any()}<span class="track-code">{ANY_CODE}</span>{/snippet}
 
 {#if variant === 'choosing'}
 	<p class="prologue-lede">
@@ -59,70 +64,38 @@
 		One round you might decide your character is the monarch, and then the next you might say that they hail from a
 		castle on the coast.
 	</p>
-	<!-- The rounds, and what a card does (make, take or ANY), are a house rule (DECISIONS "Simultaneous
-	     Prologue rounds"): the book has one player choose at a time, and only makes and takes. The
-	     rule is game/prologue_slots.go; the tiles and the claim sheet show each slot's outcome. -->
 	<p class="prologue-subtext">
-		There are three rounds. In each, everyone claims one tile at the same time: whoever claims first gets it, and no one
-		goes first. Once you have claimed, you wait for the others before the next round opens.
+		<strong>Three rounds.</strong> Each round, everyone claims one tile at once: first come, first served. Any category, any
+		mix — if you want three titles, take three titles. The next round opens once everyone has claimed.
 	</p>
 	<p class="prologue-subtext">
-		You get three choices, one a round — spend them however you like. If you want three titles, take three titles. Each
-		tile you claim creates an asset, and each of its 2 cards does something for you, as below.
+		<strong>Make, take or {@render any()}.</strong> Besides its own asset, each tile is linked to two more, and other tiles
+		share those links. The tile shows what each link gives you:
 	</p>
-	<p class="prologue-subtext">
-		Each card on a tile you claim does one of three things, and the tile shows which before you claim it. A card you
-		make or take is added to your hand, which improves your rank in Power, Knowledge, or Esteem.
-	</p>
-	<ul class="prologue-subtext card-outcomes">
+	<ul class="prologue-subtext outcomes">
+		<li><strong>Make</strong> the asset, if nobody holds it yet.</li>
 		<li>
-			<strong>Make.</strong> Nobody holds the card, so you make its asset.
+			<strong class="take-color">Take</strong> it, if another player has held it since an earlier round. You write a note
+			on it saying why this tile let you.
 		</li>
-		<li>
-			<strong class="steal-color">Take.</strong> Another player holds the card, and they made or took it in an earlier round,
-			so you take their asset, and write a note on it saying why this tile lets you. An asset changes hands at most once a
-			round, and one made this round can't be taken until the next.
-		</li>
-		<li>
-			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make
-			or take. You gain <span class="track-code">{ANY_CODE}</span> instead, with no asset. It can't be taken from you.
-		</li>
+		<li>{@render any()} instead, with no asset, if you hold it already or it was made or taken this round.</li>
 	</ul>
-	<!-- The room kept on card assets for takes: a house rule (DECISIONS "Simultaneous Prologue rounds"),
-	     game/prologue_marginalia_cap.go. A take's own note always fits. -->
 	<p class="prologue-subtext">
-		An asset made from a card keeps room for the takes that may still come. It holds at most two marginalia until round
-		3, three in round 3, then the usual four once everyone has claimed; a take's own note always fits.
+		<strong>What counts.</strong> Each linked asset you hold counts toward a ranking, as below. Your tile's own asset
+		counts toward none, and no tile can take it. A linked asset taken from you takes its count with it; {@render any()}
+		can't be taken.
 	</p>
-	{@render editAssetsNote()}
-{:else}
-	<p class="prologue-lede">What everyone has gathered sets the initial rankings in Power, Knowledge, and Esteem.</p>
-	<p class="prologue-subtext">
-		Each <span class="track-code">{trackCode('C')}</span>, <span class="track-code">{trackCode('D')}</span> and
-		<span class="track-code">{trackCode('S')}</span> you hold counts toward its track, and we settle the tracks one at a time:
-		Power, then Knowledge, then Esteem.
-	</p>
-	<p class="prologue-subtext">
-		Each <span class="track-code">{ANY_CODE}</span> counts toward whichever track you spend it on. Keep an eye on how many
-		the other players have — you might want to hold some back if a later track matters more to you.
-	</p>
-{/if}
 
-{#if variant === 'choosing'}
-	<!-- Type → code → track, in the same two icons and three letters the
-	     tiles use, so the legend teaches the tile rather than a third
-	     notation (Round 2, §2e). It replaces the suit legend, which taught
-	     only "♣ makes a holding" while the track board below taught only
-	     "♣ is Power" — and the two readings collide (♠ makes an artifact
-	     but raises Esteem), so half a lesson was worse than none.
-
-	     Choosing only: it is a table about what MAKING a card asset does, and
-	     by the ranking step nothing is being made. -->
+	<!-- Type → code → track, in the same icons and codes the tiles use, so the
+	     legend teaches the tile rather than a third notation (Round 2, §2e; the
+	     owner kept it in this disclosure, Round 2 ruling 9). Its first column was
+	     "When you make a…" until the rounds: a take counts as well, so it names the
+	     asset, not the act. -->
 	<table class="legend">
 		<thead>
 			<tr>
-				<th scope="col">When you make a…</th>
-				<th scope="col">It raises your…</th>
+				<th scope="col">Linked asset</th>
+				<th scope="col">Counts toward</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -137,32 +110,32 @@
 						{#if m.track}
 							{m.track}
 						{:else}
-							<!-- The chip says "any"; this says "later". It used to read
-							     "any track — you choose at the end", which was the row
-							     explaining WLD by saying the word the code should have
-							     been — and after the rename it stuttered (Round 3,
-							     decision 4). -->
-							<span class="wild-note">You choose the track at the end</span>
+							<span class="later-note">You choose where, when the rounds end</span>
 						{/if}
 					</td>
 				</tr>
 			{/each}
 		</tbody>
 	</table>
-{/if}
 
-<!-- Both variants: a promise while you are gathering cards and a live consideration while you
-     are spending them. The ladder behind it is not spelled out (see the header). -->
-<p class="legend-note">Players level on a track are ranked automatically: ties are broken for you.</p>
-
-{#if variant === 'choosing'}
-	<h4>Starting rankings</h4>
-	<!-- ANY is always the styled code, never plain capitals in prose, and never takes "an" or a
-	     plural "s" (owner, 2026-12-10). -->
 	<p class="prologue-subtext">
-		What you've gathered sets the initial rankings. Each <span class="track-code">{ANY_CODE}</span> counts toward whichever
-		track you spend it on, once the claims are over.
+		<strong>When the rounds end.</strong> Power is ranked first, then Knowledge, then Esteem, each by what everyone
+		holds for it. You spend your {@render any()} on whichever you like as each comes up. Ties are broken automatically.
 	</p>
+	<!-- An aside, so last. The book's "add them whenever you have an idea"; it is also what
+	     a player does while the others claim (the "While you wait" row below a copy). -->
+	<p class="prologue-subtext">
+		Fill in your main character and add marginalia to your assets whenever ideas come, between claims too.
+	</p>
+{:else}
+	<p class="prologue-lede">
+		Each ranking counts the linked assets every player holds for it, plus the {@render any()} they spend on it. More is higher.
+	</p>
+	<p class="prologue-subtext">
+		Power is settled first, then Knowledge, then Esteem. {@render any()} spent on one is gone for the next, so watch how much
+		the others still hold: you might keep some back if a later ranking matters more to you.
+	</p>
+	<p class="prologue-subtext">Ties are broken automatically.</p>
 {/if}
 
 <style>
@@ -181,29 +154,26 @@
 		font-size: var(--text-small);
 		line-height: 1.5;
 	}
-	/* A sub-heading: a small deep-gold label (12px, uppercase, letter-spaced) that
-	   names one part of the body; the sentences under it stay at reading size. */
-	h4 {
-		margin: var(--space-1) 0 0;
+	/* A paragraph's lead-in names the rule it states, in deep gold, as the plan
+	   page's "How preparing a plan works" does (PrepareHelp). Only a paragraph's
+	   own lead-in: the outcomes list's words keep the text colour. */
+	p > strong {
 		color: var(--color-text-gold);
-		font-size: var(--text-label);
-		font-weight: 400;
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
+		font-weight: 600;
 	}
-	.card-outcomes {
+	.outcomes {
 		margin: 0;
 		padding-left: var(--space-4);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	.card-outcomes strong {
+	.outcomes strong {
 		font-weight: 600;
 	}
 	/* Matches the take slots on the tiles below — blue, because a take is an
 	   opportunity for the reader, not a warning to them. */
-	.steal-color {
+	.take-color {
 		color: var(--color-highlight);
 	}
 
@@ -237,7 +207,7 @@
 		letter-spacing: 0.06em;
 		color: var(--color-text-secondary);
 		padding-bottom: var(--space-1);
-		/* The peer row's "You choose the track at the end" is the widest cell in the
+		/* The peer row's "You choose where, when the rounds end" is the widest cell in the
 		   table by some way; without this the squeeze lands on the headings. Let the
 		   long note wrap instead — it's a sentence, they're labels. */
 		white-space: nowrap;
@@ -252,15 +222,9 @@
 	.legend tbody td {
 		color: var(--color-text);
 	}
-	/* A wild ranks nothing until you assign it, so the cell reads as a note
-	   rather than a track name. */
-	.wild-note {
+	/* ANY counts toward nothing until you spend it, so the cell reads as a note
+	   rather than a ranking's name. */
+	.later-note {
 		color: var(--color-text-secondary);
-	}
-	.legend-note {
-		margin: 0;
-		color: var(--color-text-faint);
-		font-size: var(--text-label);
-		line-height: 1.4;
 	}
 </style>

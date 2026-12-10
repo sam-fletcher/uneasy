@@ -389,17 +389,12 @@ describe('the ranking step says ranks, and does not say spend', () => {
 		);
 	});
 
-	it('the choosing help says what ANY does, by its code, and what you gather without calling it cards', () => {
+	it('the choosing help says what a claim gives, and that ANY is spent when the rounds end', () => {
 		const t = text(html(PrologueHelp, { variant: 'choosing' }));
-		expect(t).toContain("What you've gathered sets the initial rankings.");
-		expect(t).toContain('Each ANY counts toward whichever track you spend it on, once the claims are over.');
-		expect(t).toContain('You gain ANY instead, with no asset.');
-	});
-
-	it('the ranking help counts each code toward its track', () => {
-		const t = text(html(PrologueHelp, { variant: 'ranking' }));
-		expect(t).toContain('Each POW , KNO and EST you hold counts toward its track');
-		expect(t).toContain('Each ANY counts toward whichever track you spend it on.');
+		expect(t).toContain('Besides its own asset, each tile is linked to two more');
+		expect(t).toContain('if another player has held it since an earlier round');
+		expect(t).toContain("Your tile's own asset counts toward none, and no tile can take it.");
+		expect(t).toContain('You spend your ANY on whichever you like as each comes up.');
 	});
 });
 
@@ -480,18 +475,28 @@ describe('the Prologue never calls ANY a rank, a card, "an ANY" or "ANYs"', () =
 
 	it('the codes in running prose are the styled code, not plain capitals', () => {
 		const help = html(PrologueHelp, { variant: 'ranking' });
-		expect(help).toMatch(/<span class="track-code[^"]*">ANY<\/span> counts toward whichever track/);
+		expect(help).toMatch(/plus the <span class="track-code[^"]*">ANY<\/span>(<!---->)? they spend on it/);
 		const standing = html(StandingStrip, standingProps);
 		expect(standing).toMatch(/<span class="track-code[^"]*">ANY<\/span> ×2/);
 	});
 });
 
-describe('the help says ties are broken automatically, and names no rung and no weight', () => {
+// The owner's wording rules of 2026-12-10 (DECISIONS "Simultaneous Prologue rounds"), read off
+// the rendered text, never the source: the unit has no noun, so it is never a rank or a card;
+// never "wild"; ANY never takes "an" or a plural; and the tie ladder is not explained.
+describe('the help keeps the Prologue wording rules, and says only that ties are broken automatically', () => {
 	for (const variant of ['choosing', 'ranking'] as const) {
 		it(`the ${variant} body`, () => {
-			const t = text(html(PrologueHelp, { variant }));
-			expect(t).toContain('ties are broken for you');
+			const out = html(PrologueHelp, { variant });
+			const t = text(out);
+			expect(t).toContain('Ties are broken automatically.');
 			expect(t).not.toMatch(/weight|heav|tie-break|wild|set-aside|order the unranked/i);
+			expect(t).not.toMatch(/\branks?\b|\bcards?\b|\ban ANY\b|\bANYs\b|\bANY (rank|card)/i);
+			// Every ANY, POW, KNO and EST is a game symbol in the tiles' code styling, never plain capitals.
+			const codes = (out.match(/\b(ANY|POW|KNO|EST)\b/g) ?? []).length;
+			const styled = (out.match(/class="track-code[^"]*"[^>]*>(ANY|POW|KNO|EST)</g) ?? []).length;
+			expect(codes).toBeGreaterThan(0);
+			expect(styled).toBe(codes);
 		});
 	}
 });
