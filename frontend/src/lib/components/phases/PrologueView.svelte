@@ -107,10 +107,10 @@
 		applySlotAnys,
 		hasRoundState,
 		isApplicableClaim,
-		newerRoundState,
 		type PrologueClaimOutcome,
-		type PrologueRoundState,
 	} from '#lib/prologue/claimApply.js';
+	import type { PrologueEvents } from '#lib/prologue/channel.js';
+	import { createPrologueTable, type PrologueTable } from '#lib/prologue/table.svelte.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
 	import { stepHeading, whileYouWaitHeading } from '#lib/stepHeading.js';
@@ -162,9 +162,10 @@
 		 *  tones row wears the count, exactly as the lobby's does. */
 		tonesSetCount?: number;
 		onResync?: () => void;
-		/** The round state a claim's own reply carries, for the page's title bar: the claimer's
-		 *  screen has it before the socket echo does, and a dropped socket would lose the echo. */
-		onRoundState?: (state: PrologueRoundState) => void;
+		/** The table's Prologue state: the one round store and the live-event channel (see
+		 *  #lib/prologue/table.svelte). The page makes it, so the title bar reads the same round;
+		 *  a test that renders the view alone gets a private one. */
+		prologue?: PrologueTable;
 		onOpenTones?: () => void;
 		onOpenRetinue?: (playerID?: number) => void;
 		onOpenLaws?: () => void;
@@ -185,7 +186,7 @@
 		rumors,
 		tonesSetCount = 0,
 		onResync,
-		onRoundState,
+		prologue = createPrologueTable(),
 		onOpenTones,
 		onOpenRetinue,
 		onOpenLaws,
@@ -199,8 +200,9 @@
 	let slotAnys = $state<PrologueSlotAnyRow[]>([]);
 	// The choosing is three rounds in which everyone claims at once: `claimant_ids` are the players
 	// with no claim yet in the open round (a player who has claimed waits, as a watcher, until the
-	// last one has), `round` is that round. Held as one value so a stale snapshot is dropped whole.
-	let roundState = $state<PrologueRoundState>({ round: 0, claimant_ids: [], claims_made: 0 });
+	// last one has), `round` is that round. It lives in the table's round store, which the page's
+	// title bar reads too and which drops a stale snapshot whole; this only reads it.
+	const roundState = $derived(prologue.rounds.state);
 	let committed = $state<CommittedHeart[]>([]);
 	let doneFlags = $state<TrackDone[]>([]);
 	let extraPeers = $state<ExtraPeer[]>([]);
@@ -224,11 +226,11 @@
 		claims = snapshot.claims;
 		cards = snapshot.cards;
 		slotAnys = snapshot.slotAnys ?? [];
-		roundState = {
+		prologue.rounds.seed({
 			round: snapshot.round ?? (snapshot.claimantIDs.length > 0 ? 1 : 0),
 			claimant_ids: snapshot.claimantIDs,
 			claims_made: snapshot.claims.length,
-		};
+		});
 		committed = snapshot.committed ?? [];
 		doneFlags = snapshot.done ?? [];
 		extraPeers = snapshot.extraPeers ?? [];
@@ -246,11 +248,11 @@
 			sheets = s.sheets;
 			// The claims, the round state and the hands are one picture of the table at the moment the
 			// server answered, and a response that lands after a newer claim event must not roll any of
-			// them back. The same comparison (claims_made, which only grows) gates all three, so they
-			// never disagree about how many claims there are. An equal count is taken: the same moment.
-			if (s.claims_made >= roundState.claims_made) {
+			// them back. The round store's comparison (claims_made, which only grows) gates all three,
+			// so they never disagree about how many claims there are. An equal count is taken: the
+			// same moment.
+			if (prologue.rounds.apply(s)) {
 				claims = s.claims;
-				roundState = { round: s.round, claimant_ids: s.claimant_ids, claims_made: s.claims_made };
 				cards = c.cards;
 				slotAnys = c.slot_anys;
 			}
@@ -305,24 +307,20 @@
 		});
 		cards = applyCards(cards, d.cards);
 		slotAnys = applySlotAnys(slotAnys, d.slot_anys);
-		if (hasRoundState(d)) {
-			roundState = newerRoundState(roundState, d);
-			onRoundState?.({ round: d.round, claimant_ids: d.claimant_ids, claims_made: d.claims_made });
-		}
+		// The claimer's own reply carries the round state (the socket echo does not): applying it
+		// here moves the title bar and the screens at once, and a dropped socket loses nothing.
+		if (hasRoundState(d)) prologue.rounds.apply(d);
 		return true;
 	}
 
-	function onChoiceClaimed(e: Event) {
-		if (!applyClaimOutcome((e as CustomEvent<unknown>).detail)) void reload(); // catches its own errors
+	function onChoiceClaimed(d: PrologueClaimOutcome) {
+		if (!applyClaimOutcome(d)) void reload(); // catches its own errors
 	}
 
-	function onTurnAdvanced(e: Event) {
-		const d = (e as CustomEvent<unknown>).detail;
-		if (!hasRoundState(d)) {
-			void reload(); // catches its own errors
-			return;
-		}
-		roundState = newerRoundState(roundState, d);
+	// The page's socket handler has already given the round store the state this event carries;
+	// a server that predates it sends none, and the sheets say where the round stands.
+	function onTurnAdvanced(d: PrologueEvents['prologue.turn_advanced']) {
+		if (!hasRoundState(d)) void reload(); // catches its own errors
 	}
 
 	/**
@@ -385,17 +383,13 @@
 	 * neither needs the server asked again. This is the saving for EVERY
 	 * connected client, not just the one who tapped.
 	 */
-	function onCommittedHeartsChanged(e: Event) {
-		const d = (
-			e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[]; slot_any_ids?: number[] }>
-		).detail;
+	function onCommittedHeartsChanged(d: PrologueEvents['prologue.committed_hearts_changed']) {
 		// The viewer's own echo, while a newer tap is still being sent, would undo that tap (CommitSync).
 		if (d && commitSync.ignoresEcho(currentPlayerID, d.player_id)) return;
 		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [], d.slot_any_ids ?? [])) void reload(); // catches its own errors
 	}
 
-	function onDoneChanged(e: Event) {
-		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; done: boolean }>).detail;
+	function onDoneChanged(d: PrologueEvents['prologue.done_changed']) {
 		if (!d) {
 			void reload(); // catches its own errors
 			return;
@@ -403,25 +397,25 @@
 		setDoneFlag(d.player_id, d.track, d.done);
 	}
 
+	// Subscribed on mount and released on unmount, so a view that goes (the phase moves on) stops
+	// hearing the table's events.
+	let unsubscribe: Array<() => void> = [];
 	onMount(() => {
-		window.addEventListener('uneasy:prologue.choice_claimed', onChoiceClaimed);
-		window.addEventListener('uneasy:prologue.turn_advanced', onTurnAdvanced);
-		window.addEventListener('uneasy:prologue.ranking_step_changed', onStepChanged);
-		window.addEventListener('uneasy:prologue.track_ranked', onStepChanged);
-		window.addEventListener('uneasy:prologue.committed_hearts_changed', onCommittedHeartsChanged);
-		window.addEventListener('uneasy:prologue.done_changed', onDoneChanged);
-		window.addEventListener('uneasy:prologue.extra_peer_created', onClaimEvent);
-		window.addEventListener('uneasy:prologue.closing_ready_changed', onClaimEvent);
+		const ev = prologue.events;
+		unsubscribe = [
+			ev.on('prologue.choice_claimed', onChoiceClaimed),
+			ev.on('prologue.turn_advanced', onTurnAdvanced),
+			ev.on('prologue.ranking_step_changed', onStepChanged),
+			ev.on('prologue.track_ranked', onStepChanged),
+			ev.on('prologue.committed_hearts_changed', onCommittedHeartsChanged),
+			ev.on('prologue.done_changed', onDoneChanged),
+			ev.on('prologue.extra_peer_created', onClaimEvent),
+			ev.on('prologue.closing_ready_changed', onClaimEvent),
+		];
 	});
 	onDestroy(() => {
-		window.removeEventListener('uneasy:prologue.choice_claimed', onChoiceClaimed);
-		window.removeEventListener('uneasy:prologue.turn_advanced', onTurnAdvanced);
-		window.removeEventListener('uneasy:prologue.ranking_step_changed', onStepChanged);
-		window.removeEventListener('uneasy:prologue.track_ranked', onStepChanged);
-		window.removeEventListener('uneasy:prologue.committed_hearts_changed', onCommittedHeartsChanged);
-		window.removeEventListener('uneasy:prologue.done_changed', onDoneChanged);
-		window.removeEventListener('uneasy:prologue.extra_peer_created', onClaimEvent);
-		window.removeEventListener('uneasy:prologue.closing_ready_changed', onClaimEvent);
+		for (const off of unsubscribe) off();
+		unsubscribe = [];
 	});
 
 	// ── Derived: claim lookup ────────────────────────────────────────────────

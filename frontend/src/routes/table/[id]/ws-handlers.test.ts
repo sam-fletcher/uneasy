@@ -6,6 +6,7 @@ import type { ToneTopic } from '#lib/api/index.js';
 import { breakableAssets } from '#lib/components/plans/shared.js';
 import { atRiskCountByPlayer } from '#lib/tableHeader.js';
 import { createLatestWins } from '#lib/projectedRankings.js';
+import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 import {
 	getActiveRollForGame,
 	getPlan,
@@ -79,6 +80,7 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		refreshTone: () => {},
 		projectedRankings: null,
 		projectedGuard: createLatestWins(),
+		prologue: createPrologueTable(),
 		...over,
 	} as unknown as WSContext;
 }
@@ -355,13 +357,6 @@ describe('asset.destroyed', () => {
 });
 
 describe('prologue.turn_advanced', () => {
-	// The event also announces itself on window for PrologueView; vitest runs in node.
-	beforeEach(() => {
-		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
-	});
-	afterEach(() => {
-		vi.unstubAllGlobals();
-	});
 	const round = (claims_made: number, round: number) => ({
 		current_player_id: 1,
 		turn_number: claims_made + 1,
@@ -369,47 +364,86 @@ describe('prologue.turn_advanced', () => {
 		round,
 		claimant_ids: [1, 2, 3],
 	});
+	const titleOf = (ctx: WSContext) =>
+		tableTitle({
+			phase: 'prologue',
+			current_row: 0,
+			plan_type: null,
+			prologue_round: ctx.prologue.rounds.titleRound,
+			prologue_ranking_step: null,
+			ending_vote_open: false,
+			shake_up_category: null,
+		});
 
-	// The title bar reads the round off the page's copy ("Prologue · Round 2").
-	it('moves the page on to the round the event names', () => {
-		const ctx = makeCtx({ prologueRound: null });
+	// The title bar reads the round off the table's round store ("Prologue · Round 2").
+	it('moves the round store on to the round the event names', () => {
+		const ctx = makeCtx();
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
-		expect(ctx.prologueRound?.round).toBe(2);
+		expect(ctx.prologue.rounds.state.round).toBe(2);
 	});
 
 	// Two claims' events can arrive in either order: the older must not roll the title back.
 	it('keeps the newer round when an older event arrives after it', () => {
-		const ctx = makeCtx({ prologueRound: null });
+		const ctx = makeCtx();
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(2, 1) });
-		expect(ctx.prologueRound).toMatchObject({ round: 2, claims_made: 3 });
+		expect(ctx.prologue.rounds.state).toMatchObject({ round: 2, claims_made: 3 });
 	});
 
 	// The claim that ends round 3 sends round 0 while the ranking step is still null, until
 	// prologue.ranking_step_changed arrives: the title must not fall back to the retired name.
 	it('keeps the title on the last round when the last claim sends round 0', () => {
-		const ctx = makeCtx({ prologueRound: null });
-		const titleNow = () =>
-			tableTitle({
-				phase: 'prologue',
-				current_row: 0,
-				plan_type: null,
-				prologue_round: ctx.prologueRound?.round,
-				prologue_ranking_step: null,
-				ending_vote_open: false,
-				shake_up_category: null,
-			});
+		const ctx = makeCtx();
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(8, 3) });
-		expect(titleNow()).toBe('Prologue · Round 3');
+		expect(titleOf(ctx)).toBe('Prologue · Round 3');
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { ...round(9, 0), claimant_ids: [] } });
-		expect(titleNow()).toBe('Prologue · Round 3');
+		expect(titleOf(ctx)).toBe('Prologue · Round 3');
 	});
 
-	it('leaves the page alone for a payload from a server that sends no round', () => {
-		const held = { round: 2, claimant_ids: [1], claims_made: 4 };
-		const ctx = makeCtx({ prologueRound: held });
+	it('leaves the round alone for a payload from a server that sends no round', () => {
+		const ctx = makeCtx();
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(4, 2) });
+		const held = ctx.prologue.rounds.state;
 		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { current_player_id: 2, turn_number: 5 } });
-		expect(ctx.prologueRound).toBe(held);
+		expect(ctx.prologue.rounds.state).toBe(held);
+	});
+
+	// PrologueView hears the event on the channel only after the store has it, so a subscriber
+	// that reads the round sees the state the event carries.
+	it('gives the round store the state before the channel subscribers hear the event', () => {
+		const ctx = makeCtx();
+		let seen: number | null = null;
+		ctx.prologue.events.on('prologue.turn_advanced', () => {
+			seen = ctx.prologue.rounds.state.round;
+		});
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		expect(seen).toBe(2);
+	});
+});
+
+describe('the other prologue events', () => {
+	// Each goes to PrologueView on the table's channel, typed, rather than over window.
+	it.each([
+		[EventTypes.PrologueChoiceClaimed, { player_id: 1, tile_id: 'x' }],
+		[EventTypes.PrologueCommittedHeartsChanged, { player_id: 1, track: 'power', card_ids: [4] }],
+		[EventTypes.PrologueDoneChanged, { player_id: 1, track: 'power', done: true }],
+		[EventTypes.PrologueExtraPeerCreated, { player_id: 1, tile_id: 'x', asset_id: 9 }],
+		[EventTypes.PrologueClosingReadyChanged, { player_id: 1, ready: true }],
+		[EventTypes.PrologueTrackRanked, { track: 'power', ranked: [1, 2] }],
+	] as const)('relays %s on the channel', (type, payload) => {
+		const ctx = makeCtx();
+		const heard = vi.fn();
+		ctx.prologue.events.on(type, heard);
+		handleWSMessage(ctx, { type, payload });
+		expect(heard).toHaveBeenCalledWith(payload);
+	});
+
+	it('moves the game on to the ranking step, then relays the event', () => {
+		const ctx = makeCtx({ game: { prologue_ranking_step: null } as WSContext['game'] });
+		const heard = vi.fn(() => expect(ctx.game?.prologue_ranking_step).toBe('power'));
+		ctx.prologue.events.on('prologue.ranking_step_changed', heard);
+		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'power' } });
+		expect(heard).toHaveBeenCalledTimes(1);
 	});
 });
 

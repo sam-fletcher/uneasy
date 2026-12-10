@@ -15,7 +15,7 @@ import type { PlayerCardRow, PrologueClaim, PrologueSheetType, PrologueSlotAnyRo
  *  `claimant_ids` are the players with no claim yet in the open round, and `round` is
  *  that round (1–3; 0 once everyone has claimed in all of them and the game moves on).
  *  `claims_made` only ever grows, so a snapshot older than the one held (two claims'
- *  events can arrive in either order) is told apart and ignored. */
+ *  events can arrive in either order) is told apart and ignored (RoundStore.apply). */
 export interface PrologueRoundState {
 	round: number;
 	claimant_ids: number[];
@@ -27,26 +27,6 @@ export function hasRoundState(d: unknown): d is PrologueRoundState {
 	if (!d || typeof d !== 'object') return false;
 	const o = d as Partial<PrologueRoundState>;
 	return typeof o.round === 'number' && Array.isArray(o.claimant_ids) && typeof o.claims_made === 'number';
-}
-
-/** The round state to hold after `incoming` arrives: the newer of the two. An equal count is
- *  taken (a reload of the same moment), an older one is not. */
-export function newerRoundState(held: PrologueRoundState, incoming: PrologueRoundState): PrologueRoundState {
-	return incoming.claims_made >= held.claims_made ? incoming : held;
-}
-
-/** The round state the table page holds for the title bar: `held` is null until the first
- *  one arrives (the table's state, or a turn event), and after that the newer of the two.
- *
- *  The claim that ends the last round sends round 0 ("no round is open") a beat before the
- *  ranking step changes, and until it does the title has no ranking step to name, so a 0 would
- *  drop it to the retired "Asset Creation". A 0 therefore keeps the round already held (the
- *  count and the claimants still move on, so an older event is still told apart); the ranking
- *  title takes over from `prologue_ranking_step` as before. */
-export function adoptRoundState(held: PrologueRoundState | null, incoming: PrologueRoundState): PrologueRoundState {
-	if (!held) return incoming;
-	const next = newerRoundState(held, incoming);
-	return next.round === 0 && held.round > 0 ? { ...next, round: held.round } : next;
 }
 
 /** The claim facts the server sends: WS payload and POST reply share it.

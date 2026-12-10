@@ -1,13 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-	adoptRoundState,
-	applyCards,
-	applyClaim,
-	applySlotAnys,
-	hasRoundState,
-	isApplicableClaim,
-	newerRoundState,
-} from './claimApply';
+import { applyCards, applyClaim, applySlotAnys, hasRoundState, isApplicableClaim } from './claimApply';
 import type { PlayerCardRow, PrologueClaim, PrologueSlotAnyRow } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
@@ -102,6 +94,7 @@ describe('applySlotAnys', () => {
 	});
 });
 
+// The merge rules (newest wins, a round 0 keeps the title's round) live in the round store: roundStore.test.ts.
 describe('the round state', () => {
 	const at = (claims_made: number, claimant_ids: number[], round = 1) => ({ round, claimant_ids, claims_made });
 
@@ -110,41 +103,5 @@ describe('the round state', () => {
 		expect(hasRoundState({ round: 1, claimant_ids: [3] })).toBe(false);
 		expect(hasRoundState({ current_player_id: 3, turn_number: 4 })).toBe(false);
 		expect(hasRoundState(null)).toBe(false);
-	});
-
-	it('keeps the newer of two snapshots, whichever arrives last', () => {
-		// Two claims' events can arrive in either order: the later claim's snapshot (more claims made)
-		// must not be rolled back by the earlier one's.
-		const afterBoth = at(2, [3]);
-		const afterOne = at(1, [2, 3]);
-		expect(newerRoundState(afterBoth, afterOne)).toBe(afterBoth);
-		expect(newerRoundState(afterOne, afterBoth)).toBe(afterBoth);
-	});
-
-	it('takes an equal snapshot (a refetch of the same moment)', () => {
-		const held = at(2, [3]);
-		const same = at(2, [3]);
-		expect(newerRoundState(held, same)).toBe(same);
-	});
-
-	// The table page holds the round for the title bar: nothing at first, then the newer of the
-	// table's state and each turn event.
-	it('adopts the first one it hears, then only a newer one', () => {
-		const state = at(3, [1, 2, 3], 2);
-		const late = at(2, [3], 1);
-		expect(adoptRoundState(null, state)).toBe(state);
-		expect(adoptRoundState(state, late)).toBe(state);
-		expect(adoptRoundState(late, state)).toBe(state);
-	});
-
-	// The last claim sends round 0 before the ranking step changes: the title keeps the last round.
-	it('keeps the round it holds when a newer snapshot says no round is open', () => {
-		const held = at(8, [3], 3);
-		const done = at(9, [], 0);
-		expect(adoptRoundState(held, done)).toEqual({ round: 3, claimant_ids: [], claims_made: 9 });
-		// ... and still tells an older event apart afterwards.
-		expect(adoptRoundState(adoptRoundState(held, done), at(8, [3], 3)).claims_made).toBe(9);
-		// With nothing held there is nothing to keep.
-		expect(adoptRoundState(null, done)).toBe(done);
 	});
 });

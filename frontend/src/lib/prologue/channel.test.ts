@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PrologueChannel, isPrologueEvent } from './channel';
+
+afterEach(() => vi.useRealTimers());
+
+describe('PrologueChannel', () => {
+	it('hands a subscriber the typed payload', () => {
+		const channel = new PrologueChannel();
+		const seen: Array<{ player_id: number; track: string; done: boolean }> = [];
+		// `d` is typed by the event name: reading `d.done` compiles only because the map says so.
+		channel.on('prologue.done_changed', (d) => seen.push({ player_id: d.player_id, track: d.track, done: d.done }));
+		channel.emit('prologue.done_changed', { player_id: 2, track: 'power', done: true });
+		expect(seen).toEqual([{ player_id: 2, track: 'power', done: true }]);
+	});
+
+	it('delivers an event only to the subscribers of that event', () => {
+		const channel = new PrologueChannel();
+		const done = vi.fn();
+		const ready = vi.fn();
+		channel.on('prologue.done_changed', done);
+		channel.on('prologue.closing_ready_changed', ready);
+		channel.emit('prologue.closing_ready_changed', { player_id: 1, ready: true });
+		expect(done).not.toHaveBeenCalled();
+		expect(ready).toHaveBeenCalledWith({ player_id: 1, ready: true });
+	});
+
+	it('stops delivering once the subscriber has been released', () => {
+		const channel = new PrologueChannel();
+		const handler = vi.fn();
+		const off = channel.on('prologue.ranking_step_changed', handler);
+		expect(channel.listenerCount('prologue.ranking_step_changed')).toBe(1);
+		off();
+		expect(channel.listenerCount('prologue.ranking_step_changed')).toBe(0);
+		channel.emit('prologue.ranking_step_changed', { step: 'power' });
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it('keeps one table out of another', () => {
+		const a = new PrologueChannel();
+		const b = new PrologueChannel();
+		const handler = vi.fn();
+		a.on('prologue.ranking_step_changed', handler);
+		b.emit('prologue.ranking_step_changed', { step: 'power' });
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it('lets a subscriber release itself while the event is being delivered', () => {
+		const channel = new PrologueChannel();
+		const second = vi.fn();
+		const off = channel.on('prologue.done_changed', () => off());
+		channel.on('prologue.done_changed', second);
+		channel.emit('prologue.done_changed', { player_id: 1, track: 'power', done: true });
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not let one subscriber that throws stop the others', () => {
+		vi.useFakeTimers();
+		const channel = new PrologueChannel();
+		const after = vi.fn();
+		channel.on('prologue.done_changed', () => {
+			throw new Error('boom');
+		});
+		channel.on('prologue.done_changed', after);
+		channel.emit('prologue.done_changed', { player_id: 1, track: 'power', done: true });
+		expect(after).toHaveBeenCalledTimes(1);
+		// the error is rethrown outside the delivery, so it still reaches the console
+		expect(() => vi.runAllTimers()).toThrow('boom');
+	});
+
+	describe('relay (a message off the socket)', () => {
+		it('delivers each of the eight prologue events', () => {
+			const channel = new PrologueChannel();
+			const names = [
+				'prologue.choice_claimed',
+				'prologue.turn_advanced',
+				'prologue.ranking_step_changed',
+				'prologue.track_ranked',
+				'prologue.committed_hearts_changed',
+				'prologue.done_changed',
+				'prologue.extra_peer_created',
+				'prologue.closing_ready_changed',
+			] as const;
+			for (const name of names) {
+				const handler = vi.fn();
+				channel.on(name, handler);
+				const payload = { marker: name };
+				expect(channel.relay(name, payload)).toBe(true);
+				expect(handler).toHaveBeenCalledWith(payload);
+			}
+		});
+
+		it('refuses a type the channel does not carry', () => {
+			const channel = new PrologueChannel();
+			expect(channel.relay('shake_up.step_changed', {})).toBe(false);
+			expect(channel.relay('toString', {})).toBe(false);
+			expect(isPrologueEvent('prologue.done_changed')).toBe(true);
+			expect(isPrologueEvent('prologue.nope')).toBe(false);
+		});
+	});
+});
