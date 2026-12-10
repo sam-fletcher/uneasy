@@ -43,7 +43,7 @@
 		RankingCategory,
 	} from '#lib/api/index.js';
 	import { computeBrightHearts, computeFinalSlots, rankKey, type RankingFacts } from '#lib/prologue/refund.js';
-	import { trackCode } from '#lib/prologue/choosing.js';
+	import { ANY_CODE, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		players: Player[];
@@ -367,35 +367,39 @@
 								</div>
 								{#if showCards}
 									{@const natural = trackCardCount(pid, c.t.cardSuit)}
-									{@const placed = committedAnysForPlayer(pid, c.t.id)}
-									<!-- One mark per rank on this track. The mark is the countable
-									     unit: how many marks a player has IS their position on this
-									     track (equal counts are broken automatically, and nothing here
-									     says how). A solid mark is a card of the track's suit; a dashed
-									     one is ANY placed here. -->
+									{@const placed = committedAnysForPlayer(pid, c.t.id).length}
+									{@const doing = committedAnysForPlayer(pid, c.t.id).filter((h) =>
+										(c.bright.get(pid) ?? new Set<number>()).has(rankKey(h)),
+									).length}
+									{@const back = placed - doing}
+									<!-- What counts on this track, as marks and a number. A solid mark is a card of
+									     the track's suit, each a card the player holds. ANY is not a piece of its own, so
+									     it is one count after its code ("ANY 2"), and only the ANY that change the
+									     ranking are counted: one that would come back is on the player's own control, not
+									     here. Equal counts are broken automatically, and nothing here says how. -->
 									<div class="chip-cards">
 										{#each { length: natural } as _, i (i)}
 											<span class="mark" role="img" aria-label="card on this track"><span class="bead"></span></span>
 										{/each}
-										<!-- A placed ANY carries no visible text, so the aria-label is
-										     its only label, and it says "ANY" in plain language rather
-										     than the three letters. -->
-										{#each placed as h (rankKey(h))}
-											{@const doingWork = c.bright.get(pid)?.has(rankKey(h)) ?? false}
-											<span
-												class="mark wild"
-												class:inert={!doingWork}
-												role="img"
-												aria-label={`ANY, ${doingWork ? 'doing work' : 'wasted — would be refunded'}`}
-												title={doingWork ? 'doing work' : 'wasted (would be refunded)'}
-											>
-												<span class="bead"></span>
+										{#if doing > 0}
+											<span class="any-chip" role="img" aria-label={`ANY ${doing}`}>
+												<span class="track-code" aria-hidden="true">{ANY_CODE}</span>
+												<span aria-hidden="true">{doing}</span>
 											</span>
-										{/each}
-										<!-- "none": nothing of this player's is on the track. They are tied
-										     at zero with any others who have nothing, and the ladder places
-										     them. -->
-										{#if natural + placed.length === 0}
+										{/if}
+										<!-- "none": nothing of this player's counts on the track. They are tied at zero
+										     with any others who have nothing, and the ladder places them. -->
+										{#if back > 0}
+											<span
+												class="any-back"
+												role="img"
+												aria-label={`${back} ANY would come back`}
+												title="would come back"
+											>
+												<span aria-hidden="true">{back} back</span>
+											</span>
+										{/if}
+										{#if natural + placed === 0}
 											<span class="none-word" title="Nothing on this track">none</span>
 										{/if}
 									</div>
@@ -419,9 +423,7 @@
 				{#if i > 0}<span class="dot-sep" aria-hidden="true">·</span>{/if}
 				<span class="unspent-who" role="img" aria-label={unspentLabel(u)}>
 					{#if u.mine}you{:else}<PlayerName {players} id={u.id} />{/if}
-					{#each { length: u.count } as _, vi (vi)}
-						<span class="mark wild"><span class="bead"></span></span>
-					{/each}
+					<span aria-hidden="true">{u.count}</span>
 				</span>
 			{/each}
 		</p>
@@ -648,19 +650,20 @@
 		border-radius: calc(var(--radius-piece) / 2);
 		background: var(--mark-ink);
 	}
-	/* Not a card but ANY placed on this track. It keeps a dashed frame (a mark has
-	   no word to read, unlike a code on a tile) and secondary ink, which also says "loses the
-	   tie". */
-	.mark.wild {
-		padding: 0 var(--space-1);
-		border: 1px dashed var(--color-border-control);
-		border-radius: var(--radius-piece);
-		--mark-ink: var(--color-text-secondary);
+	/* ANY spent on this track that counts: the code and the number, in secondary ink, which also
+	   says "loses the tie". A code is text, so it has no frame. */
+	.any-back {
+		color: var(--color-text-faint);
+		font-size: var(--text-label);
+		line-height: 1;
 	}
-	/* This ANY does no work: it is placed here but the track would rank the same without
-	   it, so resolution refunds it. Dimmed only. */
-	.mark.inert {
-		opacity: 0.45;
+	.any-chip {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-1);
+		color: var(--color-text-secondary);
+		font-size: var(--text-label);
+		line-height: 1;
 	}
 
 	/* "None": this player has nothing on the track. A small-capitals word, not a
@@ -673,7 +676,7 @@
 		line-height: 1;
 	}
 
-	/* Everyone's remaining ANY, as one line: a mark per rank beside each name. */
+	/* Everyone's remaining ANY, as one line: a count beside each name. */
 	.unspent {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -687,9 +690,8 @@
 	}
 	.unspent-who {
 		display: inline-flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-2);
+		align-items: baseline;
+		gap: var(--space-1);
 		vertical-align: bottom;
 	}
 	.dot-sep {

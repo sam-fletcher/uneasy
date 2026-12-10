@@ -220,10 +220,25 @@ describe('the board: a mark per rank, no weights', () => {
 	};
 	const power = (out: string) => out.slice(out.indexOf('Power, in progress now'), out.indexOf('Knowledge'));
 
-	it('draws one solid mark per card of the suit and a dashed one per placed ANY', () => {
+	it('draws one solid mark per card of the suit, and ANY that counts as one count after its code', () => {
 		const col = power(html(TrackBoard, props));
 		expect(col.match(/class="mark svelte-\w+"/g)).toHaveLength(3); // alice 2, bob 1
-		expect(col.match(/class="mark wild/g)).toHaveLength(1); // bob's heart
+		expect(col).not.toMatch(/class="mark wild/);
+		// bob's one heart only ties alice, so it changes nothing: it is not counted, it would come back.
+		expect(col).not.toContain('any-chip');
+		expect(col).toContain('aria-label="1 ANY would come back"');
+		// Two hearts take him past her: one more than needed, so one counts and one comes back.
+		const two = html(TrackBoard, {
+			...props,
+			cards: [...props.cards, card(8, 2, 'H')],
+			committed: [
+				{ player_id: 2, track: 'power', card_id: 4, slot: false },
+				{ player_id: 2, track: 'power', card_id: 8, slot: false },
+			],
+		});
+		const c2 = power(two);
+		expect(c2.match(/class="any-chip/g)).toHaveLength(1);
+		expect(c2).toMatch(/aria-label="ANY [12]"/);
 	});
 
 	it('has no weight bars anywhere', () => {
@@ -237,12 +252,12 @@ describe('the board: a mark per rank, no weights', () => {
 		expect(col).toContain('carol');
 	});
 
-	it("lists everyone's unspent ANY as a count, never as weights", () => {
+	it("lists everyone's unspent ANY as numbers, never as weights or pieces", () => {
 		const out = html(TrackBoard, { ...props, committed: [] });
-		const t = text(out);
-		expect(t).toMatch(/Unplaced ANY/);
+		expect(text(out)).toMatch(/Unplaced.*bob 1.*carol 1/);
 		expect(out).toContain('aria-label="bob: 1 unspent ANY"');
 		expect(out).toContain('aria-label="carol: 1 unspent ANY"');
+		expect(out).not.toMatch(/class="mark wild/);
 	});
 });
 
@@ -274,38 +289,44 @@ describe('your standing: the ANY count', () => {
 		currentPlayerID: 1,
 	};
 
-	it("the row title counts the viewer's hearts and no-asset ranks together", () => {
-		expect(text(html(StandingStrip, props))).toContain('Your standing · ANY ×2');
-		expect(text(html(StandingStrip, { ...props, currentPlayerID: 2 }))).toContain('Your standing · ANY ×1');
+	it("the collapsed row puts the viewer's ANY on the same line as the three tracks", () => {
+		const out = html(StandingStrip, props);
+		const row = out.slice(out.indexOf('standing-row'), out.indexOf('</button>'));
+		// The count after its code, in the same row as POW, KNO and EST: hearts and no-asset ANY together.
+		expect(text(row)).toMatch(/POW.*KNO.*EST.*ANY 2/);
+		expect(text(html(StandingStrip, { ...props, currentPlayerID: 2 }))).toMatch(/EST ANY 1/);
+		expect(text(row)).not.toContain('×');
 	});
 
-	it('counts only the ranks still unplaced, and drops the count and the sentence at zero', () => {
-		// alice has placed her heart on Power: one rank left (the no-asset one).
+	it('counts only the ANY still to spend, and drops the count and the sentence at zero', () => {
+		// alice has placed her heart on Power: one ANY left (the no-asset one).
 		const placedHeart = { player_id: 1, track: 'power', card_id: 1, slot: false };
 		const one = html(StandingStrip, { ...props, committed: [placedHeart], initialOpen: true });
-		expect(text(one)).toContain('Your standing · ANY ×1');
-		expect(text(one)).not.toContain('ANY ×2');
-		// Both placed (the heart by its card id, the no-asset rank by its own row id): nothing left to count.
+		expect(text(one)).toMatch(/EST ANY 1\b/);
+		expect(text(one)).toMatch(/You have 1 ANY ?\./);
+		// Both placed (the heart by its card id, the no-asset one by its own row id): nothing left to count.
 		const placedAll = [placedHeart, { player_id: 1, track: 'power', card_id: 7, slot: true }];
 		const none = html(StandingStrip, { ...props, committed: placedAll, initialOpen: true });
-		expect(text(none)).not.toContain('ANY ×');
+		expect(text(none)).not.toMatch(/ANY \d/);
 		expect(text(none)).not.toContain('spend it on');
 	});
 
 	it('says nothing of the sort for a player with none', () => {
-		expect(text(html(StandingStrip, { ...props, currentPlayerID: 3 }))).not.toContain('ANY ×');
+		expect(text(html(StandingStrip, { ...props, currentPlayerID: 3 }))).not.toMatch(/ANY \d/);
 	});
 
-	it('the open row says in one sentence what the ranks do, and draws each kind as itself', () => {
+	it('the open row is one count and one sentence, with no kinds told apart', () => {
 		const out = html(StandingStrip, { ...props, initialOpen: true });
-		expect(text(out)).toContain('Each ANY counts toward whichever track you spend it on, once the claims are over.');
-		// A heart wears the Peer icon and a no-asset rank the short dash.
-		expect(out).toContain('aria-label="Peer"');
-		expect(out).toContain('no-asset-glyph');
+		expect(text(out)).toMatch(
+			/You have 2 ANY ?\. Each counts toward whichever track you spend it on, once the claims are over\./,
+		);
+		// A heart and a no-asset ANY are alike here: no Peer icon, no dash.
+		expect(out).not.toContain('aria-label="Peer"');
+		expect(out).not.toContain('no-asset-glyph');
 	});
 });
 
-describe('the hand: ANY ranks of both kinds, no weights', () => {
+describe('the hand: ANY as one count to spend', () => {
 	const heart = { id: 4, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'K' } as never;
 	const slotRank = {
 		id: 9,
@@ -321,74 +342,62 @@ describe('the hand: ANY ranks of both kinds, no weights', () => {
 	const props = {
 		myCards: [heart],
 		mySlotAnys: [slotRank],
-		committed: [],
+		committed: [] as unknown[],
 		activeTrack: 'power',
 		brightSet: new Set<number>(),
 		resolvedTracks: new Set<string>(),
 		onCommit: () => {},
 		onRetract: () => {},
 	};
+	const placed = (card_id: number, slot: boolean) => ({ player_id: 1, track: 'power', card_id, slot });
 
-	it('draws a card per rank: the heart with its Peer icon, the no-asset rank with the dash', () => {
+	it('is a −/+ control and a count, not a piece per ANY: the heart and the no-asset one are alike', () => {
 		const out = html(HandStrip, props);
-		expect(out.match(/class="wild-card/g)).toHaveLength(2);
-		expect(out).toContain('aria-label="Peer"');
-		expect(out).toContain('no-asset-glyph');
-		expect(out).not.toMatch(/class="[^"]*\bweight\b/);
+		expect(out).toContain('aria-label="More ANY on Power"');
+		expect(out).toContain('aria-label="Fewer ANY on Power"');
+		expect(text(out)).toContain('2 ANY left');
+		expect(out).not.toMatch(/wild-card|aria-label="Peer"|no-asset-glyph/);
+		expect(text(out)).toContain("ANY you don't end up needing come back to you.");
 	});
 
-	it('a no-asset rank alone is still a hand to place from', () => {
+	it('the + is off when everything free is placed, and the − is off when nothing is', () => {
+		const none = html(HandStrip, props);
+		expect(none).toMatch(/aria-label="Fewer ANY on Power"[^>]*disabled|disabled[^>]*aria-label="Fewer ANY on Power"/);
+		const all = html(HandStrip, { ...props, committed: [placed(4, false), placed(9, true)] });
+		expect(all).toMatch(/aria-label="More ANY on Power"[^>]*disabled|disabled[^>]*aria-label="More ANY on Power"/);
+		expect(text(all)).toContain('0 ANY left');
+	});
+
+	it('a no-asset ANY alone is still a hand to spend from', () => {
 		const out = html(HandStrip, { ...props, myCards: [] });
-		expect(out.match(/class="wild-card/g)).toHaveLength(1);
+		expect(text(out)).toContain('1 ANY left');
 		expect(text(out)).not.toContain('Nothing to spend');
 	});
 
-	it('reads the spent ranks as locked, whichever kind', () => {
+	it('says how many would come back, as a count', () => {
+		// Both placed, neither doing work: they come back at resolution.
+		const out = html(HandStrip, { ...props, committed: [placed(4, false), placed(9, true)] });
+		expect(text(out)).toContain('2 would come back');
+		// One of them counts: one would come back.
+		const some = html(HandStrip, { ...props, committed: [placed(4, false), placed(9, true)], brightSet: new Set([4]) });
+		expect(text(some)).toContain('1 would come back');
+		expect(text(html(HandStrip, props))).not.toContain('would come back');
+	});
+
+	it('lists what is spent on earlier tracks as code and count, and offers no control when all is spent', () => {
 		const out = html(HandStrip, {
 			...props,
-			committed: [
-				{ player_id: 1, track: 'power', card_id: 4, slot: false },
-				{ player_id: 1, track: 'power', card_id: 9, slot: true },
-			],
+			committed: [placed(4, false), placed(9, true)],
 			activeTrack: 'knowledge',
 			resolvedTracks: new Set(['power']),
 		});
-		expect(out.match(/wild-card[^"]*locked/g)).toHaveLength(2);
 		expect(text(out)).toContain('Everything you could spend is locked into an earlier track');
+		expect(text(out)).toContain('Already spent: POW 2');
+		expect(out).not.toContain('aria-label="More ANY');
 	});
 });
 
-describe('the ranking step says ranks, and does not say spend', () => {
-	it('the hand says what to do and that ranks not needed come back', () => {
-		const t = text(
-			html(HandStrip, {
-				myCards: [],
-				mySlotAnys: [
-					{
-						id: 9,
-						game_id: 1,
-						player_id: 1,
-						round: 1,
-						sheet_type: 'titles',
-						tile_id: 'x',
-						card_suit: 'C',
-						card_value: '2',
-						committed_track: null,
-					},
-				],
-				committed: [],
-				activeTrack: 'power',
-				brightSet: new Set<number>(),
-				resolvedTracks: new Set<string>(),
-				onCommit: () => {},
-				onRetract: () => {},
-			}),
-		);
-		expect(t).toContain(
-			"Tap one to spend it on Power. Spend as many as you're willing to; any you don't end up needing come back to you.",
-		);
-	});
-
+describe('the ranking step says what to do, and says "spend"', () => {
 	it('the choosing help says what ANY does, by its code, and what you gather without calling it cards', () => {
 		const t = text(html(PrologueHelp, { variant: 'choosing' }));
 		expect(t).toContain("What you've gathered sets the initial rankings.");
@@ -406,9 +415,10 @@ describe('the ranking step says ranks, and does not say spend', () => {
 /*
  * The rule for the game's codes (owner, 2026-12-10). POW, KNO, EST and ANY are symbols: in prose they
  * are the styled code (the .track-code span), never plain capitals, and a code takes no "an" and no
- * plural "s": "ANY ×3", never "ANYs", "ANY's" or "an ANY". What a player holds and spends is the code
- * itself, so it is never called a rank or a card; "rank" is only a position on a track. This renders
- * the Prologue's copy, text and accessible labels, and fails on the old words.
+ * plural "s": never "ANYs", "ANY's" or "an ANY". A count goes after the code in a label ("ANY 4") and
+ * before it in a sentence ("2 ANY"), with no "×". What a player holds and spends is the code itself,
+ * so it is never called a rank or a card; "rank" is only a position on a track. This renders the
+ * Prologue's copy, text and accessible labels, and fails on the old words.
  */
 describe('the Prologue never calls ANY a rank, a card, "an ANY" or "ANYs"', () => {
 	const heart = { id: 4, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'K' } as never;
@@ -446,10 +456,14 @@ describe('the Prologue never calls ANY a rank, a card, "an ANY" or "ANYs"', () =
 		currentPlayerID: 1,
 		initialOpen: true,
 	};
-	const BANNED = /\ban ANY\b|\bANYs\b|\bANY's\b|\bANY ranks?\b|\bANY cards?\b|rank on ANY|wild/i;
+	const BANNED = /\ban ANY\b|\bANYs\b|\bANY's\b|\bANY ranks?\b|\bANY cards?\b|rank on ANY|wild|ANY\s*×|×\s*\d/i;
 
 	const screens: Record<string, string> = {
 		'the hand': html(HandStrip, handProps),
+		'the hand, one placed': html(HandStrip, {
+			...handProps,
+			committed: [{ player_id: 1, track: 'power', card_id: 4, slot: false }],
+		}),
 		'the hand, with nothing to spend': html(HandStrip, { ...handProps, myCards: [], mySlotAnys: [] }),
 		'the hand, all spent': html(HandStrip, {
 			...handProps,
@@ -482,7 +496,8 @@ describe('the Prologue never calls ANY a rank, a card, "an ANY" or "ANYs"', () =
 		const help = html(PrologueHelp, { variant: 'ranking' });
 		expect(help).toMatch(/<span class="track-code[^"]*">ANY<\/span> counts toward whichever track/);
 		const standing = html(StandingStrip, standingProps);
-		expect(standing).toMatch(/<span class="track-code[^"]*">ANY<\/span> ×2/);
+		expect(standing).toMatch(/<span class="track-code[^"]*" aria-hidden="true">ANY<\/span>\s*<span[^>]*>2<\/span>/);
+		expect(standing).toMatch(/You have 2 <span class="track-code[^"]*">ANY<\/span>\./);
 	});
 });
 

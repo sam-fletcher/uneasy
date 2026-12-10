@@ -327,9 +327,26 @@ test('ranking: the board above, the hand below, and a tie settled automatically'
 	await expect(rules).toHaveAttribute('aria-expanded', 'false');
 	const hand = bob.page.locator('.hand-strip');
 	expect((await rules.boundingBox())!.y).toBeLessThan((await hand.boundingBox())!.y);
-	await expect(hand).toContainText('Tap one to spend it on Power');
+	await expect(hand).toContainText("you don't end up needing come back to you");
 	// No card weights anywhere on the screen.
 	await expect(bob.page.locator('.weight')).toHaveCount(0);
+
+	// ANY is spent as a count: one + puts one on Power, and the server keeps it across a reload. Then back
+	// to none, so the rest of the test (bob and carol tied at zero) is unchanged.
+	const count = hand.locator('.stepper-count');
+	await expect(count).toHaveText('0');
+	await expect(hand.getByRole('button', { name: 'Fewer ANY on Power' })).toBeDisabled();
+	const saved = bob.page.waitForResponse(
+		(r) => r.url().endsWith('/prologue/committed-hearts') && r.request().method() === 'POST',
+	);
+	await hand.getByRole('button', { name: 'More ANY on Power' }).click();
+	await expect(count).toHaveText('1');
+	await expect(hand).toContainText('3 ANY left');
+	expect((await saved).ok()).toBeTruthy();
+	await bob.page.reload();
+	await expect(hand.locator('.stepper-count')).toHaveText('1');
+	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
+	await expect(hand.locator('.stepper-count')).toHaveText('0');
 
 	// Everyone marks done on Power. bob and carol have no Power cards, so they are tied at zero: nobody
 	// is asked to order them. The ladder does, and the track moves on at once.

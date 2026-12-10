@@ -1,55 +1,45 @@
 <!-- HandStrip.svelte
-  The ANY the active player holds during the prologue ranking declare
-  step: hearts, and ranks that came with no asset. Tap one to put it on the
-  active track, tap a placed one to take it back. A rank that is doing work on
-  the active track renders placed; a greyed (wasted) one would be refunded at
-  resolution and returns to the player unaffected.
+  The ANY the active player holds during the prologue ranking declare step, as ONE COUNT to spend
+  on the live track: "Spend ANY on Power", a −/+ control, what is left, and what would come back.
 
-  A heart wears its Peer icon and a no-asset rank the short dash (the glyph a
-  claim slot with no asset wears), so the two read apart at a glance and count
-  the same: each is one rank on the track it is placed on, and there are no card
-  weights (DECISIONS, "Simultaneous Prologue rounds").
+  ANY ARE EQUAL. A heart's ANY and a no-asset ANY are the same thing here (the owner, 2026-12-10:
+  the distinction belongs to a tile slot, which shows what it brings, not to a player who holds or
+  spends it). With no card weights, no ANY is unique either, so none is drawn as a piece of its own
+  and nobody taps one button per ANY. The control is the app's shared Stepper (plans/shared),
+  which owns the 44px targets and does not clamp: the caps are passed in here.
 
-  Ranks locked into a previously-resolved track are disabled — and wear that
-  track's code in place of ANY, so the card says where it went.
+  WHICH ANY THE CLIENT SENDS is not the player's to see, so it is chosen deterministically: a "+"
+  places the first unplaced ANY in a fixed order (hearts by id, then no-asset ones by id), a "−"
+  takes back the last placed one. The commit route is unchanged; it still receives ids. At
+  resolution the server keeps the placed ANY that count and returns the rest (refund.ts and
+  game/prologue_refund.go grey the no-asset ones first); the player sees that only as a count,
+  "1 would come back".
 
-  NO HEADING OF ITS OWN. The play area's step heading ("Spend ANY on
-  Power", drawn by the table page) is the one heading on the screen, so this
-  panel is a sentence and the cards. The sentence is the rule that makes the step
-  safe ("any you don't need come back"), directly above the cards: the reason a
-  new player hesitates over the first tap is the fear of wasting a card, and this
-  answers it. It used to be headed "Maximum commitment if needed" and then "Spend
-  on Power"; a playtester never realised the cards were tappable at all.
+  Spent on an earlier track, an ANY can't come back: those are listed as "POW 2", the code and
+  the count after it (the owner's rule for a count in a label; in a sentence the count goes before
+  the code, "2 ANY").
 
-  NO BOX. The cards are game pieces and keep theirs (a warm border, a piece's
-  corner); the panel around them is a group, which gets space, not a frame.
-
-  THE CARD IS A CONTROL, and its state is one thing at a time. Resting: a piece
-  reading ANY and its glyph. Committed to the live track: the 2px bright-gold
-  border that means "you picked this", and the code it now wears (POW), with no
-  fill. Committed but doing nothing: the same, struck and dimmed. Spent on an
-  earlier track: faint, with that track's code.
-
-  The deck is gone from the screen (adr/PROLOGUE_UX_ROUND2_PLAN.md, decision 1 +
-  the owner's Session 3 ruling): they wear the ANY code, the same word the choosing
-  view names. The code comes from trackCode('H') rather than a literal, so it
-  cannot drift from the tiles. The API still calls them hearts; that is storage,
-  not vocabulary. The word on screen is "ANY".
+  NO HEADING OF ITS OWN. The play area's step heading ("Spend ANY on Power", drawn by the table
+  page) is the one heading on the screen, so this panel is a sentence, the control and a line of
+  counts. The sentence is the rule that makes the step safe ("any you don't need come back"),
+  directly above the control: the reason a new player hesitates over the first tap is the fear of
+  wasting one, and this answers it, once.
 -->
 <script lang="ts">
-	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
+	import Stepper from '#lib/components/plans/shared/Stepper.svelte';
+	import '#lib/components/shared/trackCode.css';
 	import type { CommittedHeart, PlayerCardRow, PrologueSlotAnyRow, PrologueTrack } from '#lib/api/index.js';
 	import { rankKey } from '#lib/prologue/refund.js';
-	import { codeForTrack, labelForTrack, trackCode } from '#lib/prologue/choosing.js';
+	import { keyToPlace, keyToTakeBack, spendOrder } from '#lib/prologue/spendAny.js';
+	import { ANY_CODE, codeForTrack, labelForTrack } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		myCards: PlayerCardRow[];
-		/** The ranks that came with no asset, the viewer's own. */
+		/** The ANY that came with no asset, the viewer's own. */
 		mySlotAnys: PrologueSlotAnyRow[];
 		committed: CommittedHeart[];
 		activeTrack: PrologueTrack;
-		/** Rank keys (refund.ts rankKey) of the placed ranks that are doing work. */
+		/** Keys (refund.ts rankKey) of the placed ANY that are doing work. */
 		brightSet: Set<number>;
 		resolvedTracks: Set<PrologueTrack>;
 		onCommit: (key: number) => void;
@@ -58,147 +48,95 @@
 
 	let { myCards, mySlotAnys, committed, activeTrack, brightSet, resolvedTracks, onCommit, onRetract }: Props = $props();
 
-	/** One rank the viewer holds, whichever kind: the key is rankKey's (a heart's card id, or a
-	 *  no-asset rank's negated row id). Hearts first, then the no-asset ranks, each by id, so the
-	 *  hand never reshuffles while ranks are placed. */
-	const myRanks = $derived([
-		...myCards
-			.filter((c) => c.card_suit === 'H')
-			.sort((a, b) => a.id - b.id)
-			.map((c) => ({ key: rankKey({ card_id: c.id, slot: false }), slot: false })),
-		...[...mySlotAnys]
-			.sort((a, b) => a.id - b.id)
-			.map((s) => ({ key: rankKey({ card_id: s.id, slot: true }), slot: true })),
-	]);
+	/** Every ANY the viewer holds, whichever kind, in the fixed order the control spends them in. */
+	const myAnys = $derived(spendOrder(myCards, mySlotAnys));
 
 	function committedFor(key: number): CommittedHeart | undefined {
 		return committed.find((h) => rankKey(h) === key);
 	}
 
-	function isLocked(key: number): boolean {
+	/** Spent on a track that has already resolved: it can't come back. */
+	function lockedOn(key: number): PrologueTrack | null {
 		const c = committedFor(key);
-		if (!c) return false;
-		return c.track !== activeTrack && resolvedTracks.has(c.track);
+		return c && c.track !== activeTrack && resolvedTracks.has(c.track) ? c.track : null;
 	}
 
-	/** The resolved track a locked rank was spent on. Only meaningful when
-	 *  isLocked is true — a refunded rank leaves `committed` entirely at
-	 *  resolution, so anything still in there on a resolved track is spent. */
-	function lockedTrack(key: number): PrologueTrack | null {
-		const c = committedFor(key);
-		return c && isLocked(key) ? c.track : null;
-	}
+	const lockedKeys = $derived(myAnys.filter((k) => lockedOn(k) != null));
+	const free = $derived(myAnys.filter((k) => lockedOn(k) == null));
+	const placedKeys = $derived(free.filter((k) => committedFor(k)?.track === activeTrack));
+	const unplacedKeys = $derived(free.filter((k) => committedFor(k)?.track !== activeTrack));
+	/** Placed here but not changing the ranking: they come back at resolution. */
+	const wouldComeBack = $derived(placedKeys.filter((k) => !brightSet.has(k)).length);
 
-	function isOnActive(key: number): boolean {
-		const c = committedFor(key);
-		return c?.track === activeTrack;
-	}
-
-	// No in-flight lock. The parent applies a tap locally and syncs behind it,
-	// coalescing repeats, so there is no window where a tap has to be refused —
-	// and a `busy` gate here would refuse taps for a whole round trip while the
-	// card visibly looked ready for the next one.
-	function handleClick(key: number) {
-		if (isLocked(key)) return;
-		if (isOnActive(key)) {
-			onRetract(key);
-		} else {
-			onCommit(key);
+	/** Already spent on earlier tracks, as code + count, in track order. */
+	const spentEarlier = $derived.by(() => {
+		const out: { track: PrologueTrack; code: string; n: number }[] = [];
+		for (const k of myAnys) {
+			const t = lockedOn(k);
+			if (!t) continue;
+			const seen = out.find((s) => s.track === t);
+			if (seen) seen.n++;
+			else out.push({ track: t, code: codeForTrack(t), n: 1 });
 		}
-	}
+		return out;
+	});
 
 	const trackName = $derived(labelForTrack(activeTrack));
 
-	const availableCount = $derived(myRanks.filter((h) => !isLocked(h.key)).length);
-	const onActiveCount = $derived(myRanks.filter((h) => isOnActive(h.key)).length);
-	const brightOnActive = $derived(myRanks.filter((h) => isOnActive(h.key) && brightSet.has(h.key)).length);
-	/** Is anything currently struck? The caption under the hand explains the
-	 *  strike, so it only earns its two lines while a struck card is on screen. */
-	const anyWasted = $derived(onActiveCount > brightOnActive);
+	function step(delta: 1 | -1) {
+		if (delta === 1) {
+			const next = keyToPlace(myAnys, new Set(placedKeys), new Set(lockedKeys));
+			if (next !== undefined) onCommit(next);
+		} else {
+			const last = keyToTakeBack(myAnys, new Set(placedKeys));
+			if (last !== undefined) onRetract(last);
+		}
+	}
 
-	/**
-	 * Every ANY is gone into an earlier track. Distinct from holding none
-	 * at all, and previously indistinguishable from it: the empty-state copy
-	 * keys off `myRanks.length`, which is still > 0 here, so this player got the
-	 * full commit UI — a heading urging them to spend, two ghost chips and
-	 * "0 of 2 available" — with nothing saying the step was over for them. It is
-	 * a guaranteed state by Esteem for anyone who spent early.
-	 */
-	const allSpent = $derived(myRanks.length > 0 && availableCount === 0);
+	/** Every ANY is already gone into an earlier track. Distinct from holding none at all: the
+	 *  empty-state sentence keys off `myAnys.length`, which is still > 0 here. It is a guaranteed
+	 *  state by Esteem for anyone who spent early. */
+	const allSpent = $derived(myAnys.length > 0 && free.length === 0);
 </script>
 
 <div class="hand-strip">
 	<p class="hand-hint">
-		{#if myRanks.length === 0}
-			<!-- Not "no ANY": in this step the hand is *entirely* these cards,
-			     so the qualifier was always redundant. The server stops waiting on
-			     a player with nothing to place, so the sentence says that: the
-			     reassurance a player needs when a screen has no control on it is
-			     that nobody is stuck behind them. -->
+		{#if myAnys.length === 0}
+			<!-- The server stops waiting on a player with nothing to spend, so the sentence says that:
+			     the reassurance a player needs when a screen has no control on it is that nobody is
+			     stuck behind them. -->
 			Nothing to spend on this track — it resolves without waiting on you.
 		{:else if allSpent}
 			Everything you could spend is locked into an earlier track — this one resolves without waiting on you.
 		{:else}
-			Tap one to spend it on {trackName}. Spend as many as you're willing to; any you don't end up needing come back to
-			you.
+			<span class="track-code">{ANY_CODE}</span> you don't end up needing come back to you.
 		{/if}
 	</p>
-	{#if myRanks.length > 0}
-		<div class="wild-hand">
-			{#each myRanks as h (h.key)}
-				{@const onActive = isOnActive(h.key)}
-				{@const locked = isLocked(h.key)}
-				{@const lockedOn = lockedTrack(h.key)}
-				{@const greyHere = onActive && !brightSet.has(h.key)}
-				<button
-					type="button"
-					class="wild-card"
-					class:on-active={onActive}
-					class:grey={greyHere}
-					class:locked
-					disabled={locked}
-					onclick={() => handleClick(h.key)}
-					aria-pressed={locked ? undefined : onActive}
-					title={locked
-						? lockedOn
-							? `Spent on ${labelForTrack(lockedOn)}`
-							: 'Locked into a resolved track'
-						: onActive
-							? greyHere
-								? `On ${trackName} but currently wasted (would come back)`
-								: `On ${trackName}, doing work`
-							: `Tap to put on ${trackName}`}
-				>
-					<!--
-					     THE CODE IS THE CARD'S STATE. A card reads ANY while it is
-					     still a choice, becomes this track's code the instant it is
-					     placed, and keeps the code of whatever track finally took it.
-					     Retract it — or let resolution refund it — and it goes back to
-					     ANY, because it is one again. Three cards reading EST / ANY /
-					     POW need no key.
-					-->
-					<span class="wild-code">
-						{lockedOn ? codeForTrack(lockedOn) : onActive ? codeForTrack(activeTrack) : trackCode('H')}
-					</span>
-					<span class="wild-glyph">
-						{#if h.slot}
-							<NoAssetGlyph size={16} />
-						{:else}
-							<AssetTypeIcon type="peer" size={16} />
-						{/if}
-					</span>
-				</button>
+	{#if free.length > 0}
+		<Stepper
+			count={placedKeys.length}
+			label={`${ANY_CODE} on ${trackName}`}
+			onstep={step}
+			decDisabled={placedKeys.length === 0}
+			incDisabled={unplacedKeys.length === 0}
+		>
+			<span class="spend-words"><span class="track-code">{ANY_CODE}</span> on {trackName}</span>
+		</Stepper>
+		<p class="hand-left">
+			{unplacedKeys.length}
+			<span class="track-code">{ANY_CODE}</span> left{#if wouldComeBack > 0}
+				· {wouldComeBack} would come back{/if}
+		</p>
+	{/if}
+	{#if spentEarlier.length > 0}
+		<p class="hand-left">
+			Already spent:
+			{#each spentEarlier as s, i (s.code)}
+				{#if i > 0}<span class="dot-sep" aria-hidden="true">·</span>{/if}
+				<span class="track-code">{s.code}</span>
+				{s.n}
 			{/each}
-		</div>
-		<!-- One caption for the whole hand rather than one per 44px card. Only
-		     rendered when a card is actually in that state, so it reads as a
-		     legend for what the reader is looking at rather than a standing rubric. -->
-		{#if anyWasted}
-			<p class="hand-note">
-				A struck-out code means that one isn't changing your rank — it comes back to you at resolution, costing you
-				nothing.
-			</p>
-		{/if}
+		</p>
 	{/if}
 </div>
 
@@ -214,91 +152,19 @@
 		font-size: var(--text-body);
 		line-height: 1.5;
 	}
-	.wild-hand {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
+	/* The Stepper's row is small secondary text; the words beside the count are the control's
+	   label, so they read at body size in the main ink. */
+	.spend-words {
+		color: var(--color-text);
+		font-size: var(--text-body);
 	}
-	.hand-note {
+	.hand-left {
 		margin: 0;
-		color: var(--color-text-faint);
-		font-size: var(--text-label);
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
 		line-height: 1.4;
 	}
-
-	/* The card itself, at tap size: the code it is, and the glyph of what it is (a heart's Peer
-	   icon, or a no-asset rank's dash). A game piece, so it keeps a box: the warm piece border and a piece's corner. */
-	.wild-card {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-1);
-		box-sizing: border-box;
-		width: 56px;
-		height: 64px;
-		padding: var(--space-1) var(--space-2);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-		color: var(--color-text);
-		font-family: inherit;
-		cursor: pointer;
-		transition:
-			transform 80ms ease,
-			opacity 120ms ease;
-	}
-	.wild-code {
-		font-size: var(--text-label);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		line-height: 1;
-	}
-	.wild-glyph {
-		display: inline-flex;
-		color: var(--color-text-secondary);
-	}
-	.wild-card:hover:not(:disabled) {
-		transform: translateY(-1px);
-	}
-	/* Selected is a 2px bright-gold border and nothing else (no fill, no wash). */
-	.wild-card.on-active {
-		border-color: var(--color-you);
-		box-shadow: inset 0 0 0 1px var(--color-you);
-	}
-	/* Committed here, but the track ranks the same without it — resolution refunds
-	   it. Struck as well as dimmed: dim alone reads as "quiet", and this needs to
-	   read as "cancelled". The board shows the same fact dimmed only. */
-	.wild-card.grey {
-		opacity: 0.55;
-	}
-	.wild-card.grey .wild-code {
-		text-decoration: line-through;
-		text-decoration-thickness: 1px;
-	}
-	/* Spent on an earlier track. It is not an affordance any more, and the code it
-	   wears (POW / KNO) is what says where it went. */
-	.wild-card.locked {
-		opacity: 0.75;
-		border-color: var(--color-border);
-		color: var(--color-text-faint);
-		cursor: not-allowed;
-	}
-	.wild-card:disabled {
-		cursor: not-allowed;
-	}
-	.wild-card:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
-	}
-	/* Reduced motion: the lift on hover is decoration on an affordance the border
-	   and the tap target already carry. */
-	@media (prefers-reduced-motion: reduce) {
-		.wild-card {
-			transition: none;
-		}
-		.wild-card:hover:not(:disabled) {
-			transform: none;
-		}
+	.dot-sep {
+		margin: 0 var(--space-1);
 	}
 </style>

@@ -15,13 +15,15 @@
   as tiles are taken is on screen when the row is shut, and the closing line sits
   under the whole row while it is shut and under the board when it is open.
 
-  THE ANY COUNT. The row title also says how many ANY the viewer still has to
-  spend, "ANY ×3" (hearts and no-asset ones counted together; gone at 0), and the
-  open row says in one sentence what they do. Each is drawn as what it is, a heart
-  with its Peer icon and a no-asset one with the short dash. The styled code is
-  the unit: it takes no article and no plural "s", is never called a rank or a
-  card, and never "wild". "Rank" means only a position on a track (owner,
-  2026-12-10; DECISIONS, "Simultaneous Prologue rounds").
+  THE ANY COUNT. The collapsed row ends with how many ANY the viewer still has to
+  spend, "ANY 4", on the same line as the three tracks' squares (hearts and
+  no-asset ones counted together; gone at 0), and the open row says in one
+  sentence what they do. ANY are all alike here: nothing says which kind they are,
+  because that belongs to a tile slot, which shows what it brings (owner,
+  2026-12-10). The styled code is the unit: it takes no article and no plural
+  "s", is never called a rank or a card, and never "wild". A count goes after
+  the code in a label ("ANY 4") and before it in a sentence ("4 ANY"). "Rank"
+  means only a position on a track (DECISIONS, "Simultaneous Prologue rounds").
 
   No ordinals. Rank slots are literal 1–5 with dummy tokens occupying some of
   them, so "2nd" is a lie in a 2–3 player game where rank 2 IS the top
@@ -31,8 +33,6 @@
 	import TrackBoard from './TrackBoard.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
-	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/trackCode.css';
 	import type {
@@ -91,15 +91,14 @@
 	const allPlayerIDs = $derived(players.map((p) => p.id));
 	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
-	/** The viewer's ANY still unplaced: the hearts they hold and the ranks that came with no asset,
-	 *  less any put on a track. Once a track has taken a rank it is spent, so the count (and the sentence
-	 *  about what the ranks do) goes down with them and is gone at zero. */
+	/** The viewer's ANY still to spend: the hearts they hold and the ANY that came with no asset, less
+	 *  any already placed on a track. They are all alike here, so it is one number, and it goes down as
+	 *  they are spent and is gone at zero. */
 	const placedKeys = $derived(new Set(committed.map((h) => rankKey(h))));
-	const myHearts = $derived(
-		cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H' && !placedKeys.has(c.id)).length,
+	const anyCount = $derived(
+		cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H' && !placedKeys.has(c.id)).length +
+			slotAnys.filter((s) => s.player_id === currentPlayerID && !placedKeys.has(-s.id)).length,
 	);
-	const myNoAsset = $derived(slotAnys.filter((s) => s.player_id === currentPlayerID && !placedKeys.has(-s.id)).length);
-	const anyCount = $derived(myHearts + myNoAsset);
 
 	/** Which of the five slots hold dummy tokens, derived from the open ranks
 	 *  rather than restating the per-count table — one switch, in refund.ts,
@@ -150,12 +149,11 @@
 	>
 		<span class="standing-glyph" aria-hidden="true"><LogMark family="ranking" /></span>
 		<span class="standing-text">
-			<span class="standing-label">
-				Your standing
-				{#if anyCount > 0}
-					<!-- The count is the title's, so it is on screen while the row is shut. -->
-					<span class="any-count">· <span class="track-code">{ANY_CODE}</span> ×{anyCount}</span>
-				{/if}
+			<!-- The caret sits on the title's line, not beside the whole block, so the line of tracks
+			     below can use the width under it: that is what lets ANY share the row at 375px. -->
+			<span class="standing-top">
+				<span class="standing-label">Your standing</span>
+				<RowMark kind="caret" open={boardOpen} />
 			</span>
 			<span class="standing-row">
 				{#each TRACKS as t (t.id)}
@@ -176,9 +174,16 @@
 						</span>
 					</span>
 				{/each}
+				{#if anyCount > 0}
+					<!-- The count rides on the same line as the three tracks, so it is on screen while the row
+					     is shut: the code, then the number (a count in a label goes after its code). -->
+					<span class="stand-cell any-cell" role="img" aria-label={`${anyCount} ANY to spend`}>
+						<span class="track-code" aria-hidden="true">{ANY_CODE}</span>
+						<span class="any-count" aria-hidden="true">{anyCount}</span>
+					</span>
+				{/if}
 			</span>
 		</span>
-		<RowMark kind="caret" open={boardOpen} />
 	</button>
 
 	{#if boardOpen}
@@ -186,17 +191,10 @@
 		     strip above can stay codes. -->
 		<div id="standing-board" class="disclosure-body standing-board">
 			{#if anyCount > 0}
-				<!-- What the ranks do, once: each is one more rank on the track it is placed on. The glyphs
-				     are the two kinds, the same ones the hand wears when they are placed. -->
+				<!-- One count and one sentence: ANY are all alike here, so nothing says which kind they are. -->
 				<p class="any-note">
-					{#if myHearts > 0}
-						<span class="any-kind"><AssetTypeIcon type="peer" size={14} />{myHearts}</span>
-					{/if}
-					{#if myNoAsset > 0}
-						<span class="any-kind"><NoAssetGlyph size={14} />{myNoAsset}</span>
-					{/if}
-					Each <span class="track-code">{ANY_CODE}</span> counts toward whichever track you spend it on, once the claims are
-					over.
+					You have {anyCount} <span class="track-code">{ANY_CODE}</span>. Each counts toward whichever track you spend
+					it on, once the claims are over.
 				</p>
 			{/if}
 			<TrackBoard
@@ -240,6 +238,12 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
+	.standing-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
 	.standing-label {
 		color: var(--color-text);
 		font-size: var(--text-body);
@@ -249,19 +253,15 @@
 		font-size: var(--text-small);
 		white-space: nowrap;
 	}
+	/* The count sits in the same row as the three tracks. It is a code and a number, so it needs no frame. */
+	.any-cell .track-code {
+		color: var(--color-text-faint);
+	}
 	.any-note {
 		margin: 0 0 var(--space-3);
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 		line-height: 1.5;
-	}
-	.any-kind {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		margin-right: var(--space-2);
-		color: var(--color-text);
-		vertical-align: middle;
 	}
 	/* One line at 375px: three codes, each with its five squares. */
 	.standing-row {
