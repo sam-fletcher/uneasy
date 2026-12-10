@@ -24,7 +24,7 @@ chat line. All client-side except one chat string.
   ANY that count and returns the rest (no-asset ANY greyed first), and the player sees only a count.
 - **Your standing:** the collapsed row ends the line of tracks with "ANY 4" (no ×). It fits on the line at
   375px because the caret moved up to the title's line, freeing the width under it; at 320px it wraps
-  cleanly under POW. The open row is "You have 4 ANY. Each counts toward whichever track you spend it
+  cleanly under POW. The open row is "You have 4 ANY to spend. Each counts toward whichever track you spend it
   on, once the claims are over." with no Peer-or-dash split.
 - **"Unplaced ANY: you 4 · alice 1 · carol 2"** is numbers, no beads. On the board a column no longer
   draws a dashed bead per ANY: the ANY that change the ranking are one "ANY 2" after the player's
@@ -52,6 +52,10 @@ Spread Propaganda already use, so a player has met it.
 - 375px screenshots, before and after (PR body): the declare step with nothing spent and with some;
   Your standing collapsed (375 and 320) and open; the next track's declare step (with "Already spent");
   alice's own screen. 320px of the declare step.
+- Review fix: the server broadcasts a commit before it answers the POST, so the viewer's own echo
+  could reset the screen between two quick "+" taps and the loop then posted the older set (two taps
+  ended as one). `prologue/commitSync.ts` now ignores the viewer's own echo while a newer state is
+  unsent; `commitSync.test.ts` and the ranking e2e (two taps against a slowed route) cover it.
 - Not run: a watcher's copy. The copy is the actor's screen drawn from the screen player
   (`prologueCopy.test.ts` pins the copy equal to the own screen, "Unplaced" line included), so its
   words and layout are the ones shown; the other-seat shot above is a player with ANY, not a no-ANY
@@ -73,6 +77,10 @@ Spread Propaganda already use, so a player has met it.
   decided on.
 
 ## Noticed, not fixed
+
+- At 320px the title bar shortens "Prologue · Power ranking" with an ellipsis. Not from this PR: the
+  title text and the bar's ellipsis rule are both on `main` (`tableTitle.ts`, `TableTitleBar.svelte`
+  "title shorten with its ellipsis"); pieces 1 to 4 changed only that bar's comment.
 
 - `PrologueHelp.svelte` (owned by #412) still carries "ANY ×3" in a header comment (line 26); its prose
   has no count. #412 should write "ANY 3" / "2 ANY" in that comment when it lands.
