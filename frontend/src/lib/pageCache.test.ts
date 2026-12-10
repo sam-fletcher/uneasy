@@ -28,7 +28,6 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		playerActivity: [],
 		secrets: [],
 		currentPlayerID: null,
-		prologueActivePlayerID: null,
 		recordRows: [],
 		plans: [],
 		planTokens: [],

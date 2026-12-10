@@ -162,7 +162,10 @@ const RANKINGS = [rk(1, 1, DAVE), rk(2, 2, ALICE), rk(3, 3, null)];
 
 type Seed = {
 	step: PrologueRankingStep | null;
+	/** The one player still to claim (the old one-at-a-time seed): shorthand for `claimants: [active]`. */
 	active: number | null;
+	/** Everyone with no claim yet in the open round, when there is more than one. Overrides `active`. */
+	claimants?: number[];
 	/** Players who tapped "Done" on the track. */
 	done?: number[];
 };
@@ -181,7 +184,7 @@ function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): stri
 				sheets: SHEETS,
 				claims: CLAIMS,
 				cards: CARDS,
-				activePlayerID: seed.active,
+				claimantIDs: seed.claimants ?? (seed.active == null ? [] : [seed.active]),
 				done: (seed.done ?? []).map((player_id) => ({ player_id, track: 'power' as const, done: true })),
 			},
 		},
@@ -258,6 +261,37 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 	it('draws the sheets as disclosures a watcher can still open (aria-expanded, which copyGuard lets through)', () => {
 		const html = draw(CHOOSING, ALICE);
 		expect(html.match(/aria-expanded="false"/g)?.length).toBeGreaterThanOrEqual(3);
+	});
+});
+
+describe('choosing a tile in a round with several players still to claim', () => {
+	// Round 1 of 3 and alice and bob both still owe a claim: they claim at once, first come first served.
+	const TWO: Seed = { step: null, active: null, claimants: [ALICE, BOB] };
+
+	it('gives each of them their own live screen, in the same round', () => {
+		for (const viewer of [ALICE, BOB]) {
+			const html = draw(TWO, viewer);
+			expect(switchOf(html)).toBe('false');
+			expect(words(html)).toContain('Round 1 of 3. 3 of 12 tiles chosen. Claim one from any category.');
+		}
+		// Each reads their own choices left: alice has spent two, bob one.
+		expect(draw(TWO, ALICE)).toContain('1 of 3 choices left');
+		expect(draw(TWO, BOB)).toContain('2 of 3 choices left');
+	});
+
+	it("draws a viewer who has already claimed the first claimant's screen, as a copy", () => {
+		// carol is not owed: she watches the first player in join order who is, which is alice.
+		const copy = draw(TWO, CAROL, []);
+		expect(switchOf(copy)).toBe('true');
+		expect(normalise(copy)).toBe(normalise(draw(TWO, ALICE, [])));
+		expect(draw(TWO, CAROL)).toContain('1 of 3 choices left');
+	});
+
+	it('follows the next claimant once the first has claimed', () => {
+		const afterAlice: Seed = { step: null, active: null, claimants: [BOB] };
+		expect(draw(afterAlice, ALICE)).toContain('2 of 3 choices left');
+		expect(switchOf(draw(afterAlice, ALICE))).toBe('true');
+		expect(switchOf(draw(afterAlice, BOB))).toBe('false');
 	});
 });
 

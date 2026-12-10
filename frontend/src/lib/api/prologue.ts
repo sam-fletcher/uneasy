@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
+import type { PrologueClaimOutcome, PrologueRoundState } from '#lib/prologue/claimApply.js';
 import type {
 	PrologueSheet,
 	PrologueClaim,
@@ -10,12 +10,16 @@ import type {
 	Asset,
 } from './types';
 
-export function getPrologueSheets(gameID: string | number): Promise<{
-	sheets: PrologueSheet[];
-	claims: PrologueClaim[];
-	current_player_id: number | null;
-	turn_number: number;
-}> {
+export function getPrologueSheets(gameID: string | number): Promise<
+	{
+		sheets: PrologueSheet[];
+		claims: PrologueClaim[];
+		/** The first player still to claim in the open round: the one-at-a-time shape, kept for old
+		 *  clients. Read `claimant_ids`. */
+		current_player_id: number | null;
+		turn_number: number;
+	} & PrologueRoundState
+> {
 	return apiFetch(`/tables/${gameID}/prologue/sheets`);
 }
 

@@ -71,9 +71,32 @@ test("the Prologue's choosing copy: a watcher with push off or blocked gets the 
 }) => {
 	const { gameID, ctxs, pages } = await openPrologue(browser, { alice: 'off', bob: 'denied', carol: 'on' });
 	const [alice, bob, carol] = pages;
+	// The choosing is rounds in which everyone claims at once, so with nobody having claimed all three are
+	// choosers and none watches. alice and carol claim; bob is the one the game still waits on in round 1.
+	const sheetData = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const hailing = sheetData.sheets.find((x: { type: string }) => x.type === 'hailing_from');
+	for (const [ctx, tile] of [
+		[ctxs[0], hailing.choices[0]],
+		[ctxs[2], hailing.choices[1]],
+	] as const) {
+		const res = await ctx.request.post(`/api/tables/${gameID}/prologue/choose`, {
+			data: {
+				sheet_type: 'hailing_from',
+				tile_id: tile.id,
+				asset_text: `Holdfast of ${tile.id}`,
+				asset_marginalia: ['a note'],
+				card_assets: tile.cards.map((c: { suit: string; value: string }, j: number) => ({
+					suit: c.suit,
+					value: c.value,
+					text: `Card asset ${tile.id}.${j}`,
+				})),
+			},
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
 	await Promise.all(pages.map((p) => p.goto(`/table/${gameID}`)));
 
-	// Whoever the game waits on first is the chooser; the other two watch.
+	// Whoever the game waits on is the chooser; the two who have claimed watch.
 	const sheets = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const { players } = await (await ctxs[0].request.get(`/api/tables/${gameID}`)).json();
 	const chooserName = players.find((p: { id: number }) => p.id === sheets.current_player_id).display_name as string;

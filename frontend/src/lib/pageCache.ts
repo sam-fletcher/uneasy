@@ -73,7 +73,6 @@ export interface TableSnapshot {
 	playerActivity: PlayerActivity[];
 	secrets: Secret[];
 	currentPlayerID: number | null;
-	prologueActivePlayerID: number | null;
 	recordRows: RecordRow[];
 	plans: Plan[];
 	planTokens: PlanToken[];

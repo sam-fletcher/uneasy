@@ -103,14 +103,14 @@ const headings = (page: Page) => page.locator('.step-heading');
 test('choosing: one heading, the status line, the rules above the categories', async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 4);
-	// alice, bob, carol, alice have claimed: bob is next.
+	// alice, bob, carol, alice have claimed: round 2 is open and bob and carol still owe a claim.
 	const { alice, bob } = seats;
 	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Asset Creation');
 
-	// The one heading, as the mover and as a watcher; no second line says whose move it is.
-	await expectHeading(bob.page, 'Your move. Choose a tile');
-	await expectHeading(alice.page, 'Waiting on bob. Choose a tile');
+	// The one heading, as a player still to claim and as a watcher who has; no second line says whose move it is.
+	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
+	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
 	await expect(headings(bob.page)).toHaveCount(1);
 	await expect(bob.page.getByText(/is choosing|Your turn/)).toHaveCount(0);
 
@@ -121,8 +121,8 @@ test('choosing: one heading, the status line, the rules above the categories', a
 
 	// The status line: the count and the one instruction, as the mover's own screen says it. A
 	// watcher's is a grey copy of it (round 16), so it reads the same.
-	await expect(bob.page.getByText('4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
-	await expect(alice.page.getByText('4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
+	await expect(bob.page.getByText('Round 2 of 3. 4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
+	await expect(alice.page.getByText('Round 2 of 3. 4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
 
 	// Order: the explainer and your standing come before the three categories.
 	const top = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!.y;

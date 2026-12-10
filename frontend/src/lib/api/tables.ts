@@ -104,6 +104,8 @@ export function getGameState(id: string | number): Promise<{
 	/** The viewer's own markers for the "new" dots on Laws and Rumors. Best-effort
 	 *  server-side, so absent if that one query failed. */
 	laws_rumors_seen?: LawsRumorsSeen;
+	/** The first player still to claim in the open Prologue round. Kept for old clients: the
+	 *  Prologue's own view reads the round state from its sheets and events instead. */
 	current_prologue_player_id?: number | null;
 	/** Authoritative row-state in main_event phase. Absent in other phases. */
 	row_state?: RowState;

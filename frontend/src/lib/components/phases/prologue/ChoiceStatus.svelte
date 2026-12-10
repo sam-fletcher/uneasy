@@ -14,9 +14,13 @@
   header it was spent on.
 
   Two states: on your move ("Claim one from any category"), and watching. There is
-  no "just claimed" confirmation: your claim hands you straight to the faded copy
-  of the next player's screen, and chat already says what the claim did (the
-  "claimed … and created …" and "took … from …" lines).
+  no "just claimed" confirmation: once you have claimed in a round you are handed
+  straight to the faded copy of a player who still has to, and chat already says what
+  the claim did (the "claimed … and created …" and "took … from …" lines).
+
+  It opens with the round ("Round 2 of 3."): the Prologue is three rounds in which
+  everyone claims at once, and this line is where a player learns which one it is.
+  Where the round shows is not yet ruled (docs/work/questions/prologue-round-display.md).
 -->
 <script lang="ts">
 	import '#lib/components/shared/choicePip.css';
@@ -26,15 +30,19 @@
 		chosen: number;
 		/** Tiles there are to claim: three per player. */
 		total: number;
+		/** The open round, 1–3. 0 (or a seed with none) leaves it out. */
+		round?: number;
 		isMyTurn: boolean;
 		/** Choices the viewer still holds, 0–3; null for a viewer with no
 		 *  player row (spectator), who holds none and gets no pips at all. */
 		unspent: number | null;
 	}
 
-	let { chosen, total, isMyTurn, unspent }: Props = $props();
+	let { chosen, total, round = 0, isMyTurn, unspent }: Props = $props();
 
 	const TOTAL_PIPS = 3;
+	/** Three rounds, one claim each: the pips and the rounds are the same three. */
+	const ROUNDS = 3;
 	/** Clamped, not trusted: the server caps a player at three claims, but a
 	 *  pip row that renders negative or spills past three would misstate the
 	 *  one number this line exists to carry. */
@@ -43,7 +51,8 @@
 
 <div class="choice-status">
 	<p class="status-line">
-		{chosen} of {total} tiles chosen.{#if isMyTurn}{' '}Claim one from any category.{/if}
+		{#if round > 0}Round {round} of {ROUNDS}.{' '}{/if}{chosen} of {total} tiles chosen.{#if isMyTurn}{' '}Claim one
+			from any category.{/if}
 	</p>
 
 	{#if held != null}

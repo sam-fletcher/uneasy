@@ -364,7 +364,6 @@
 		untrack(() => assetNews.markRetinue(owner, held));
 	});
 	let tonesOpen = $state(false);
-	let prologueActivePlayerID = $state<number | null>(null);
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
 	// vapidPublicKey is fetched once here (from getMe, alongside the rest of
@@ -374,7 +373,6 @@
 
 	const blockingPlayerID = $derived.by(() => {
 		if (!game) return null;
-		if (game.phase === 'prologue') return prologueActivePlayerID;
 		if (game.phase === 'main_event') return game.focus_player_id;
 		return null;
 	});
@@ -996,12 +994,6 @@
 		set planTokens(v) {
 			planTokens = v;
 		},
-		get prologueActivePlayerID() {
-			return prologueActivePlayerID;
-		},
-		set prologueActivePlayerID(v) {
-			prologueActivePlayerID = v;
-		},
 		get typingWho() {
 			return typingWho;
 		},
@@ -1055,7 +1047,6 @@
 			playerActivity,
 			secrets,
 			currentPlayerID,
-			prologueActivePlayerID,
 			recordRows,
 			plans,
 			planTokens,
@@ -1092,7 +1083,6 @@
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
-		prologueActivePlayerID = s.prologueActivePlayerID;
 		recordRows = s.recordRows;
 		plans = s.plans;
 		planTokens = s.planTokens;
@@ -1173,7 +1163,6 @@
 			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
 				projectedRankings = board;
 			});
-			if (data.current_prologue_player_id !== undefined) prologueActivePlayerID = data.current_prologue_player_id;
 			if (data.laws) laws = data.laws;
 			if (data.treaties) treaties = data.treaties;
 			if (data.rumors) rumors = data.rumors;

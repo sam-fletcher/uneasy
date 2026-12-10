@@ -47,15 +47,21 @@
 
 {#if variant === 'choosing'}
 	<p class="prologue-lede">
-		We start the game with the prologue, where we take turns fleshing out our characters and the world they inhabit.
+		We start the game with the prologue, where we flesh out our characters and the world they inhabit.
 	</p>
 	<p class="prologue-lede">
-		One turn you might decide your character is the monarch, and then the next you might say that they hail from a
+		One round you might decide your character is the monarch, and then the next you might say that they hail from a
 		castle on the coast.
 	</p>
+	<!-- The rounds are a house rule (DECISIONS "Simultaneous Prologue rounds"): the book has one player
+	     choose at a time. Make, take and ANY (the next pieces) will add their own lines. -->
 	<p class="prologue-subtext">
-		You get three choices — spend them however you like. If you want three titles, take three titles. Each tile you
-		claim creates an asset and grants 2 cards.
+		There are three rounds. In each, everyone claims one tile at the same time: whoever claims first gets it, and no one
+		goes first. Once you have claimed, you wait for the others before the next round opens.
+	</p>
+	<p class="prologue-subtext">
+		You get three choices, one a round — spend them however you like. If you want three titles, take three titles. Each
+		tile you claim creates an asset and grants 2 cards.
 	</p>
 	<p class="prologue-subtext">
 		Cards let you create <span class="steal-color">or steal</span> another asset, and improve your rank in either Power, Knowledge,

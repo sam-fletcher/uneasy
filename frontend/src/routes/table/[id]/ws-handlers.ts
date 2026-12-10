@@ -96,7 +96,6 @@ export interface WSContext {
 	bankedDice: BankedDie[];
 	plans: Plan[];
 	planTokens: PlanToken[];
-	prologueActivePlayerID: number | null;
 	/** Who is typing now, in the order they started: the player and, while they speak
 	 *  as a peer, the asset (the page names the peer when it is in the scene). */
 	typingWho: TypingWho[];
@@ -223,10 +222,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.PrologueTurnAdvanced: {
-			ctx.prologueActivePlayerID = (msg.payload.current_player_id as number | null) ?? null;
-			// PrologueView listens for this on window to move its own turn marker. Without the dispatch a
-			// watcher's screen (and so the copy of the player's screen it draws) stayed on the player who
-			// had just claimed until a reload: the claim's own event carries no turn.
+			// PrologueView listens for this on window to move the round and who still has to claim in
+			// it. Without the dispatch a watcher's screen (and so the copy of the player's screen it
+			// draws) stayed on the player who had just claimed until a reload: the claim's own event
+			// carries no round state. The page holds none of it: nothing outside PrologueView reads it.
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
@@ -324,7 +323,20 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// that reads it (isNeedlesslyAtRisk, AssetCardSelectable, the header
 			// at-risk count), which throws inside a derived and freezes reactivity.
 			const asset = msg.payload.asset as Asset;
-			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
+			if (ctx.assets.some((a) => a.id === asset.id)) {
+				ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
+			} else {
+				// An asset this client has not seen yet: the take beat its asset.created. Two Prologue
+				// claims in one moment (claim B takes a card asset claim A has just made) release their
+				// events in either order. Dropping the take would leave the later asset.created to insert
+				// the asset under its maker; so the asset goes in now, owned by its taker, with the
+				// marginalia and secret count a raw row lacks, and asset.created finds it present and
+				// leaves it alone (a card asset made in a claim has no notes yet).
+				ctx.assets = [
+					...ctx.assets,
+					{ ...asset, marginalia: asset.marginalia ?? [], secret_count: asset.secret_count ?? 0 },
+				];
+			}
 			break;
 		}
 		case EventTypes.AssetLeveraged: {

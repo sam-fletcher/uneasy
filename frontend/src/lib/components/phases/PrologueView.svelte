@@ -99,7 +99,15 @@
 	} from '#lib/prologue/choosing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import { reseedOrdering, type OrderingDraft } from '#lib/prologue/ordering.js';
-	import { applyCards, applyClaim, isApplicableClaim, type PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
+	import {
+		applyCards,
+		applyClaim,
+		hasRoundState,
+		isApplicableClaim,
+		newerRoundState,
+		type PrologueClaimOutcome,
+		type PrologueRoundState,
+	} from '#lib/prologue/claimApply.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
 	import { stepHeading, whileYouWaitHeading } from '#lib/stepHeading.js';
@@ -115,7 +123,11 @@
 		sheets: PrologueSheet[];
 		claims: PrologueClaim[];
 		cards: PlayerCardRow[];
-		activePlayerID: number | null;
+		/** The players with no claim yet in the open round (the choosing is three rounds, everyone
+		 *  claiming at once). Empty once the choosing is over. */
+		claimantIDs: number[];
+		/** The open round, 1–3. Defaults to 1; 0 when the choosing is over. */
+		round?: number;
 		committed?: CommittedHeart[];
 		done?: TrackDone[];
 		extraPeers?: ExtraPeer[];
@@ -175,7 +187,10 @@
 	let sheets = $state<PrologueSheet[]>([]);
 	let claims = $state<PrologueClaim[]>([]);
 	let cards = $state<PlayerCardRow[]>([]);
-	let activePlayerID = $state<number | null>(null);
+	// The choosing is three rounds in which everyone claims at once: `claimant_ids` are the players
+	// with no claim yet in the open round (a player who has claimed waits, as a watcher, until the
+	// last one has), `round` is that round. Held as one value so a stale snapshot is dropped whole.
+	let roundState = $state<PrologueRoundState>({ round: 0, claimant_ids: [], claims_made: 0 });
 	let committed = $state<CommittedHeart[]>([]);
 	let doneFlags = $state<TrackDone[]>([]);
 	let extraPeers = $state<ExtraPeer[]>([]);
@@ -198,7 +213,11 @@
 		sheets = snapshot.sheets;
 		claims = snapshot.claims;
 		cards = snapshot.cards;
-		activePlayerID = snapshot.activePlayerID;
+		roundState = {
+			round: snapshot.round ?? (snapshot.claimantIDs.length > 0 ? 1 : 0),
+			claimant_ids: snapshot.claimantIDs,
+			claims_made: snapshot.claims.length,
+		};
 		committed = snapshot.committed ?? [];
 		doneFlags = snapshot.done ?? [];
 		extraPeers = snapshot.extraPeers ?? [];
@@ -214,9 +233,15 @@
 				getPrologueRankingState(gameID),
 			]);
 			sheets = s.sheets;
-			claims = s.claims;
-			activePlayerID = s.current_player_id;
-			cards = c.cards;
+			// The claims, the round state and the hands are one picture of the table at the moment the
+			// server answered, and a response that lands after a newer claim event must not roll any of
+			// them back. The same comparison (claims_made, which only grows) gates all three, so they
+			// never disagree about how many claims there are. An equal count is taken: the same moment.
+			if (s.claims_made >= roundState.claims_made) {
+				claims = s.claims;
+				roundState = { round: s.round, claimant_ids: s.claimant_ids, claims_made: s.claims_made };
+				cards = c.cards;
+			}
 			committed = st.committed;
 			doneFlags = st.done;
 			extraPeers = st.extra_peers;
@@ -266,7 +291,7 @@
 			turn_number: d.turn_number,
 		});
 		cards = applyCards(cards, d.cards);
-		if (d.current_player_id !== undefined) activePlayerID = d.current_player_id;
+		if (hasRoundState(d)) roundState = newerRoundState(roundState, d);
 		return true;
 	}
 
@@ -275,12 +300,12 @@
 	}
 
 	function onTurnAdvanced(e: Event) {
-		const d = (e as CustomEvent<{ current_player_id?: number | null }>).detail;
-		if (!d || d.current_player_id === undefined) {
+		const d = (e as CustomEvent<unknown>).detail;
+		if (!hasRoundState(d)) {
 			void reload(); // catches its own errors
 			return;
 		}
-		activePlayerID = d.current_player_id;
+		roundState = newerRoundState(roundState, d);
 	}
 
 	/**
@@ -410,7 +435,9 @@
 	// Both are the SCREEN player's (see "Whose screen", below): the viewer's own while they act or
 	// when nothing is a copy, the first waiting player's on a copy.
 	const spent = $derived.by(() => spentByCategory(claims, screenPlayerID));
-	const isScreenTurn = $derived.by(() => activePlayerID != null && activePlayerID === screenPlayerID);
+	// The screen player may claim now: they have no claim yet in the open round. On a copy that is
+	// the copied player, who is always one of the claimants (the copy is of the first of them).
+	const isScreenTurn = $derived.by(() => screenPlayerID != null && roundState.claimant_ids.includes(screenPlayerID));
 
 	// The off-turn marginalia row's count. Same rule as the player row's at-risk
 	// mark (assetRisk.ts), so the row gives that mark a destination rather than
@@ -506,8 +533,8 @@
 	const TILE_COLS = 2;
 
 	// ── Tap-to-explore expansion (PROLOGUE_CHOOSING_REDESIGN_PLAN.md S2) ─────
-	// Exploring a box is open to every player at all times; only the on-turn
-	// player additionally sees a "Claim this box" action inside it. Keyed by
+	// Exploring a box is open to every player at all times; only a player still to claim in
+	// the round additionally sees a "Claim this box" action inside it. Keyed by
 	// a string (not an index) so it survives the WS-triggered reload() calls
 	// and, if the viewed box gets claimed mid-view, updates in place instead
 	// of vanishing (claims/cards data changes, but expandedBox does not).
@@ -924,12 +951,15 @@
 	const prologueWaitingOn = $derived.by<WaitingOnState>(() => {
 		if (loading) return { waitees: [] };
 		if (mode === 'choosing') {
-			if (activePlayerID == null) return { waitees: [] };
+			if (roundState.claimant_ids.length === 0) return { waitees: [] };
 			// The step alone: the page's heading capitalises it. The table's count
 			// ("4 of 9 tiles chosen") is the status line's, not the heading's, and
 			// the title bar already says "Prologue · Asset Creation".
 			return {
-				waitees: [{ kind: 'player', playerID: activePlayerID }],
+				// Everyone with no claim yet in the open round, in join order. Named one by one even
+				// when it is the whole table: the copy follows the first of them, and a viewer who is
+				// none of them (a spectator) is not told it is their move.
+				waitees: roundState.claimant_ids.map<Waitee>((id) => ({ kind: 'player', playerID: id })),
 				stepLabel: 'choose a tile',
 			};
 		}
@@ -1057,6 +1087,7 @@
 				<ChoiceStatus
 					chosen={claims.length}
 					total={players.length * 3}
+					round={roundState.round}
 					isMyTurn={isScreenTurn}
 					unspent={screenPlayerID == null ? null : 3 - spent.total}
 				/>

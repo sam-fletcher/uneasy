@@ -10,6 +10,31 @@
 
 import type { PlayerCardRow, PrologueClaim, PrologueSheetType } from '#lib/api/index.js';
 
+/** Where the Prologue's rounds stand, as the sheets read, the claim reply and the
+ *  `prologue.turn_advanced` event all carry it. Three rounds, everyone claiming at once:
+ *  `claimant_ids` are the players with no claim yet in the open round, and `round` is
+ *  that round (1–3; 0 once everyone has claimed in all of them and the game moves on).
+ *  `claims_made` only ever grows, so a snapshot older than the one held (two claims'
+ *  events can arrive in either order) is told apart and ignored. */
+export interface PrologueRoundState {
+	round: number;
+	claimant_ids: number[];
+	claims_made: number;
+}
+
+/** Whether a payload carries the round state (a server that predates it does not). */
+export function hasRoundState(d: unknown): d is PrologueRoundState {
+	if (!d || typeof d !== 'object') return false;
+	const o = d as Partial<PrologueRoundState>;
+	return typeof o.round === 'number' && Array.isArray(o.claimant_ids) && typeof o.claims_made === 'number';
+}
+
+/** The round state to hold after `incoming` arrives: the newer of the two. An equal count is
+ *  taken (a reload of the same moment), an older one is not. */
+export function newerRoundState(held: PrologueRoundState, incoming: PrologueRoundState): PrologueRoundState {
+	return incoming.claims_made >= held.claims_made ? incoming : held;
+}
+
 /** The claim facts the server sends: WS payload and POST reply share it.
  *  `cards` is the hand rows for the choice's cards after the claim; a
  *  server that predates it omits the field, which is the fallback signal. */
@@ -19,8 +44,13 @@ export interface PrologueClaimOutcome {
 	tile_id: string;
 	turn_number: number;
 	cards?: PlayerCardRow[] | null;
-	/** Present on the POST reply only (the WS turn marker is its own event). */
+	/** Present on the POST reply only (the WS turn marker is its own event): the round state
+	 *  as the claim left it, see PrologueRoundState. `current_player_id` is the one-at-a-time
+	 *  shape for old clients and is not read. */
 	current_player_id?: number | null;
+	round?: number;
+	claimant_ids?: number[];
+	claims_made?: number;
 }
 
 /** Whether the outcome carries enough to apply locally. */

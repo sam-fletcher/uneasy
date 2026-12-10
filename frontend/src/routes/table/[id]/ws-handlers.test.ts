@@ -353,6 +353,50 @@ describe('asset.destroyed', () => {
 	});
 });
 
+describe('asset.taken', () => {
+	// The take payload is a raw asset row: an owner and a name, no marginalia or secret count.
+	const row = (id: number, ownerID: number) => ({ id, name: `a${id}`, owner_id: ownerID });
+	const made = (id: number, ownerID: number) => ({ ...row(id, ownerID), marginalia: [], secret_count: 0 });
+
+	it('changes the owner of an asset it knows and keeps its marginalia', () => {
+		const notes = [{ id: 5, text: 'a note', is_torn: false }];
+		const ctx = makeCtx({ assets: [{ ...made(1, 2), marginalia: notes }] as never });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(1, 3) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+		expect(ctx.assets[0].marginalia).toEqual(notes);
+	});
+
+	// Two Prologue claims in one moment release their events in either order, so claim B's take of
+	// the asset claim A has just made can reach a tab before A's asset.created.
+	it('inserts an asset it has not seen, owned by its taker and with empty notes', () => {
+		const ctx = makeCtx({ assets: [] });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+		expect(ctx.assets[0].marginalia).toEqual([]);
+		expect(ctx.assets[0].secret_count).toBe(0);
+	});
+
+	it("leaves the taker as owner when the maker's asset.created arrives after the take", () => {
+		const ctx = makeCtx({ assets: [] });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		handleWSMessage(ctx, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+	});
+
+	it('gives the same board in either order', () => {
+		const forward = makeCtx({ assets: [] });
+		handleWSMessage(forward, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		handleWSMessage(forward, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		const backward = makeCtx({ assets: [] });
+		handleWSMessage(backward, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		handleWSMessage(backward, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		expect(backward.assets).toEqual(forward.assets);
+	});
+});
+
 describe('active roll fetch ordering', () => {
 	type RollDetail = Awaited<ReturnType<typeof getRoll>>;
 	const flush = () => new Promise((r) => setTimeout(r, 0));
