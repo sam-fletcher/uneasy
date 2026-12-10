@@ -407,6 +407,44 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				}
 			},
 		},
+		{
+			// A player adding a note to a card asset while the claims are open: the one
+			// marginalia add that runs in a transaction (after the game lock, so its count
+			// and its cap are read under it). Its event, its chat line and its news go
+			// through the transaction's manager; none may go out if it rolls back.
+			name: "add marginalia (a card asset in the prologue)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, _, _ := sharedCard(t)
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the claim: %v", body)
+				assets, err := h.q.ListAssetsByGame(ctx, h.tg.Game.ID)
+				require.NoError(t, err)
+				var card dbgen.Asset
+				for _, as := range assets {
+					if as.LinkedCardSuit != nil {
+						card = as
+						break
+					}
+				}
+				require.NotZero(t, card.ID, "the claim made a card asset")
+				notes := func(t *testing.T) int {
+					m, err := h.q.ListMarginaliaByAsset(ctx, card.ID)
+					require.NoError(t, err)
+					return len(m)
+				}
+				before := notes(t)
+				return heldRoute{
+					idx: 0, path: "/api/assets/" + strconv.FormatInt(card.ID, 10) + "/marginalia",
+					okCode: http.StatusCreated, body: map[string]any{"text": "A note of my own"},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, before, notes(t), "the rolled-back note was written")
+					},
+				}
+			},
+		},
 	}
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
@@ -432,8 +470,23 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		// lock and moved its broadcasts into the transaction in the same change): the
 		// claim's own writes, each card's make or take, then the claim and the round
 		// marker, and on the claim that ends the last round the ranking step last.
-		"prologue choose (a take)": {model.EventAssetCreated, post, model.EventAssetTaken, grant, post,
-			model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
+		// The take's note: its event and its line come straight after the took line.
+		"prologue choose (a take)": {
+			model.EventAssetCreated,
+			post,
+			model.EventAssetTaken,
+			grant,
+			post,
+			model.EventMarginaliaAdded,
+			post,
+			model.EventAssetCreated,
+			post,
+			model.EventPrologueChoiceClaimed,
+			model.EventPrologueTurnAdvanced,
+		},
+		// The capped add was recorded from this branch (the add moved into a transaction in the
+		// same change): its event, then its chat line.
+		"add marginalia (a card asset in the prologue)": {model.EventMarginaliaAdded, post},
 		"prologue choose (a make and an ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post, post,
 			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
 		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,

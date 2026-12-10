@@ -43,6 +43,14 @@ type roundsHarness struct {
 	client  *hub.Client
 }
 
+// The harness serves the claim routes and the marginalia add, which a claim's cap and lock
+// are about.
+func roundsRouter(store *db.Store, manager *hub.Manager) http.Handler {
+	r := claimRouter(store, manager).(*chi.Mux)
+	r.Post("/api/assets/{assetId}/marginalia", AddMarginalia(store, manager))
+	return r
+}
+
 func newRoundsHarness(t *testing.T, n int) *roundsHarness {
 	t.Helper()
 	pool := openTestDB(t)
@@ -55,7 +63,7 @@ func newRoundsHarness(t *testing.T, n int) *roundsHarness {
 	require.True(t, hb.Register(client))
 	return &roundsHarness{
 		t: t, pool: pool, q: q, game: game, players: players,
-		router: claimRouter(store, manager),
+		router: roundsRouter(store, manager),
 		path:   fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID),
 		client: client,
 	}
@@ -109,14 +117,19 @@ func hailingClaimBody(tile gamepkg.PrologueChoice, shown ...gamepkg.SlotOutcome)
 
 // claimBody is the claim for a tile: a name for each of its cards, and the outcomes the
 // claimant's picker showed for them (one per card, in the tile's order). A name goes in for
-// every card, whatever its outcome: the server reads it only for a make. The title and the
+// every card, whatever its outcome: the server reads it only for a make. A note goes in for
+// every card too, which the server reads only for a take. The title and the
 // law text are sent for every sheet; the server reads each only on its own sheet.
 func claimBody(sheet string, tile gamepkg.PrologueChoice, shown ...gamepkg.SlotOutcome) map[string]any {
 	cards := make([]map[string]string, 0, len(tile.Cards))
+	notes := make([]map[string]string, 0, len(tile.Cards))
 	expected := make([]map[string]string, 0, len(tile.Cards))
 	for i, c := range tile.Cards {
 		cards = append(cards, map[string]string{
 			"suit": string(c.Suit), "value": c.Value, "text": "Holding " + string(c.Suit) + c.Value,
+		})
+		notes = append(notes, map[string]string{
+			"suit": string(c.Suit), "value": c.Value, "text": "Taken for " + string(c.Suit) + c.Value,
 		})
 		if i < len(shown) { // a test may send fewer than the tile's cards
 			expected = append(expected, map[string]string{
@@ -128,7 +141,7 @@ func claimBody(sheet string, tile gamepkg.PrologueChoice, shown ...gamepkg.SlotO
 		"sheet_type": sheet, "tile_id": tile.ID,
 		"asset_text": "Place of " + tile.ID, "asset_marginalia": []string{"A mark"},
 		"marginalia_text": "A title", "law_or_rumor_text": "A law",
-		"card_assets": cards, "expected_outcomes": expected,
+		"card_assets": cards, "take_notes": notes, "expected_outcomes": expected,
 	}
 }
 

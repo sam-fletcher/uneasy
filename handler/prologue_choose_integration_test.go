@@ -389,6 +389,12 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Text: text,
 			})
 		}
+		// A note for each card, read only where the card is a take.
+		for _, c := range choice.Cards {
+			body.TakeNotes = append(body.TakeNotes, CardAssetText{
+				Suit: string(c.Suit), Value: c.Value, Text: "The tile's reason",
+			})
+		}
 		// What the picker would show now: makes on the first claims, takes of Mara's
 		// round-1 cards on the last (they were made in an earlier round).
 		for i, o := range pickerShows(t, q, game.ID, players[who], *choice) {
@@ -454,7 +460,7 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	// two takes after. (Claimed in round 2 the second would be an ANY: a card made this round
 	// can't be taken.)
 	farAway := claim(1, "far_away", "Beyond the Pass")
-	require.Len(t, farAway, 3, "the tile's asset, then one take per card: %v", farAway)
+	require.Len(t, farAway, 5, "the tile's asset, then each take with its note straight after: %v", farAway)
 	assert.Equal(t, "asset.created", farAway[0].code)
 	assert.Equal(
 		t,
@@ -464,8 +470,11 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 		farAway[0].body,
 	)
 	assert.Equal(t, "asset.taken", farAway[1].code)
-	assert.Equal(t, "asset.taken", farAway[2].code)
+	assert.Equal(t, "marginalia.added", farAway[2].code, "the take's note follows its took line")
+	assert.Equal(t, "asset.taken", farAway[3].code)
+	assert.Equal(t, "marginalia.added", farAway[4].code)
 	assert.Contains(t, farAway[1].body, mara)
+	assert.Contains(t, farAway[2].body, "The tile's reason")
 	assert.NotContains(t, farAway[1].body, "claimed")
-	assert.NotContains(t, farAway[2].body, "claimed")
+	assert.NotContains(t, farAway[3].body, "claimed")
 }

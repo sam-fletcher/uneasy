@@ -13,13 +13,14 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/hub"
 	"uneasy/model"
 )
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
-const maxMarginalia = 4
+const maxMarginalia = gamepkg.MaxMarginalia
 
 // assetWithMarginalia is the enriched response type for asset API calls.
 // It embeds the base asset and adds the marginalia slice inline.

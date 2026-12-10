@@ -377,6 +377,12 @@ func TestSlots_TwoTakesOfOneAssetAtOnce(t *testing.T) {
 				lineCodes = append(lineCodes, c)
 			}
 			rows.Close()
+			// Every take (at least the contested one) has a note line straight after its took line.
+			for _, c := range lineCodes {
+				if c == "asset.taken" {
+					lines++
+				}
+			}
 			assert.Equal(
 				t,
 				lines,

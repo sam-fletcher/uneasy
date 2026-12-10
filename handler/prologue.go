@@ -275,10 +275,9 @@ func GetPrologueCardSuggestions(s *db.Store) http.HandlerFunc {
 
 // ── Choose ───────────────────────────────────────────────────────────────────
 
-// CardAssetText is the per-card narrative text supplied by the player when
-// they create a new card-derived asset during the Prologue. For takes (the
-// card's asset already exists and merely transfers owners), text is not
-// required and may be empty.
+// CardAssetText is the per-card narrative text supplied by the player: the name of a
+// new card-derived asset they make (card_assets), or the note they write on an asset
+// they take (take_notes).
 type CardAssetText struct {
 	Suit  string `json:"suit"`
 	Value string `json:"value"`
@@ -294,6 +293,10 @@ type chooseRequestBody struct {
 	MarginaliumText string
 	LawOrRumorText  string
 	CardAssets      []CardAssetText
+	// TakeNotes is the note the taker wrote for each take, keyed by card like CardAssets: why
+	// this tile lets them take that asset. Required for a take (planClaimSlots), ignored for
+	// any other slot.
+	TakeNotes []CardAssetText
 	// ExpectedOutcomes is what the picker showed for each of the tile's cards:
 	// make, take or ANY. The claim is refused if the outcome under the game lock
 	// differs (see planClaimSlots). Empty means a client that predates the field.
@@ -317,6 +320,7 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		MarginaliumText  string          `json:"marginalia_text"`
 		LawOrRumorText   string          `json:"law_or_rumor_text"`
 		CardAssets       []CardAssetText `json:"card_assets"`
+		TakeNotes        []CardAssetText `json:"take_notes"`
 		ExpectedOutcomes []expectedSlot  `json:"expected_outcomes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
@@ -334,6 +338,7 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		MarginaliumText: strings.TrimSpace(raw.MarginaliumText),
 		LawOrRumorText:  strings.TrimSpace(raw.LawOrRumorText),
 		CardAssets:      raw.CardAssets,
+		TakeNotes:       raw.TakeNotes,
 
 		ExpectedOutcomes: raw.ExpectedOutcomes,
 	}
@@ -364,6 +369,11 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	for i, ca := range body.CardAssets {
 		if len([]rune(ca.Text)) > maxMarginaliaLen {
 			return nil, fmt.Errorf("card_assets[%d].text must be at most %d characters", i, maxMarginaliaLen)
+		}
+	}
+	for i, tn := range body.TakeNotes {
+		if len([]rune(strings.TrimSpace(tn.Text))) > maxMarginaliaLen {
+			return nil, fmt.Errorf("take_notes[%d].text must be at most %d characters", i, maxMarginaliaLen)
 		}
 	}
 
@@ -432,7 +442,7 @@ func findOpenMarginaliaPosition(ctx context.Context, q *dbgen.Queries, assetID i
 	for _, m := range existing {
 		used[m.Position] = true
 	}
-	for p := int16(1); p <= 4; p++ {
+	for p := int16(1); p <= gamepkg.MaxMarginalia; p++ {
 		if !used[p] {
 			return p, nil
 		}
@@ -825,6 +835,13 @@ type prologueSlot struct {
 	Card     gamepkg.Card
 	Outcome  gamepkg.SlotOutcome
 	MakeName string
+	// For a take: the asset taken (read in the plan, before the transfer), the claimer's note
+	// on it, and the position it takes. NotePos is 0 when the asset already holds four notes,
+	// which only a game parked mid-Prologue across the deploy can leave: the take then writes
+	// no note and asks for none.
+	Taken    dbgen.Asset
+	TakeNote string
+	NotePos  int16
 }
 
 // planClaimSlots decides, for each card on the tile, whether the claim makes it, takes it
@@ -848,6 +865,7 @@ func planClaimSlots(
 		expected[strings.ToUpper(e.Suit)+"|"+strings.ToUpper(e.Value)] = e.Outcome
 	}
 	texts := buildCardTextLookup(body.CardAssets)
+	notes := buildCardTextLookup(body.TakeNotes)
 	slots := make([]prologueSlot, 0, len(choice.Cards))
 	for _, card := range choice.Cards {
 		key := strings.ToUpper(string(card.Suit)) + "|" + strings.ToUpper(card.Value)
@@ -876,8 +894,35 @@ func planClaimSlots(
 			)
 		}
 		slot := prologueSlot{Card: card, Outcome: outcome}
-		if outcome == gamepkg.SlotMake {
+		switch outcome {
+		case gamepkg.SlotMake:
 			slot.MakeName = texts[key]
+		case gamepkg.SlotTake:
+			// The taker writes why this tile lets them take that asset (DECISIONS, "Simultaneous
+			// Prologue rounds"). It is required, and refused here with the make's missing name,
+			// before any write. A note sent for a slot that is not a take is never read.
+			asset, err := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
+				GameID: gameID, LinkedCardSuit: new(string(card.Suit)), LinkedCardValue: &card.Value,
+			})
+			if err != nil {
+				return nil, httpErr(http.StatusInternalServerError, "could not read the asset to take")
+			}
+			slot.Taken = asset
+			slot.NotePos, err = findOpenMarginaliaPosition(ctx, q, asset.ID)
+			if err != nil {
+				return nil, httpErr(http.StatusInternalServerError, err.Error())
+			}
+			if slot.NotePos != 0 {
+				if notes[key] == "" {
+					return nil, httpErr(
+						http.StatusBadRequest,
+						fmt.Sprintf("a note is required for taking %s", asset.Name),
+					)
+				}
+				slot.TakeNote = notes[key]
+			}
+		case gamepkg.SlotAny:
+			// An ANY takes nothing and writes nothing; a note sent for it is never read.
 		}
 		slots = append(slots, slot)
 	}
@@ -915,12 +960,7 @@ func applyClaimSlot(
 		return &made, nil
 
 	case gamepkg.SlotTake:
-		asset, err := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
-			GameID: gameID, LinkedCardSuit: &suit, LinkedCardValue: &card.Value,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("linked asset missing: %w", err)
-		}
+		asset := slot.Taken
 		oldOwner := asset.OwnerID
 		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
 		if err != nil {
@@ -934,6 +974,22 @@ func applyClaimSlot(
 		}
 		// No one holds a main character yet in the prologue, so none can be lost here.
 		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
+		if slot.NotePos != 0 {
+			// The taker's note goes on the taken asset at its first open position, and its line
+			// follows the "took" line, so a claim reads: the tile, each make and take with its
+			// note, then the ANYs. It records no asset news: the Prologue lights no "new" dot
+			// (recordPrologueChoice). It is the taker's own writing, so the room kept on card
+			// assets does not apply to it (game.PlayerMarginaliaCap).
+			m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+				AssetID: updated.ID, Position: slot.NotePos, Text: slot.TakeNote,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("write the take's note: %w", err)
+			}
+			broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+				model.MarginaliaPayload{AssetID: updated.ID, Marginalia: m})
+			EmitMarginaliaAdded(ctx, q, manager, gameID, updated, m, claimerID, nil)
+		}
 		return &moved, nil
 
 	case gamepkg.SlotAny:
