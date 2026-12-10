@@ -17,14 +17,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -59,18 +57,7 @@ func newPostsHarness(t *testing.T, n int) *postsHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/posts", ListGamePosts(store))
-	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
-	r.Get("/api/tables/{id}/posts/anchor", GetPostAnchor(store))
-	r.Put("/api/tables/{id}/read-marker", UpdateReadMarker(store))
-	r.Post("/api/tables/{id}/read-marker/rewind", RewindReadMarker(store))
-	r.Patch("/api/tables/{id}/posts/{postID}", EditPlayerPost(store, manager))
-	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
-	r.Post("/api/tables/{id}/scenes", CreateScene(store, manager))
-	r.Post("/api/tables/{id}/end-scene", EndScene(store, manager))
-	r.Post("/api/tables/{id}/scenes/{sid}/claim-peer", ClaimScenePeer(store, manager))
+	r := mountedRouter(store, manager)
 
 	return &postsHarness{
 		t: t, pool: pool, q: q, manager: manager,

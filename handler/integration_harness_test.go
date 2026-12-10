@@ -42,9 +42,17 @@ import (
 // session lookup in front of it, for an integration test to send requests to. Tests use this
 // instead of building a chi router and mounting the handful of routes they drive: a route
 // the deployment serves is then one the test can reach, and the other way round.
-func mountedRouter(store *db.Store, manager *hub.Manager) http.Handler {
+func mountedRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
 	r := chi.NewRouter()
 	Mount(r, RouteConfig{Store: store, Manager: manager})
+	return r
+}
+
+// mountedDevRouter is mountedRouter with the /api/dev/* shortcuts mounted too, for a test that
+// drives one (DevCreateAsset, DevTakeAsset...). Production mounts them only under UNEASY_DEV=1.
+func mountedDevRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
+	r := chi.NewRouter()
+	Mount(r, RouteConfig{Store: store, Manager: manager, DevRoutes: true})
 	return r
 }
 

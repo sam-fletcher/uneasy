@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -30,6 +29,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	"uneasy/hub"
 )
 
 // passwordResetHarness wires POST /api/password-resets and POST
@@ -50,9 +50,7 @@ func newPasswordResetHarness(t *testing.T) *passwordResetHarness {
 	tg := newTestGame(t, q, 2)
 	store := db.NewStore(pool)
 
-	r := chi.NewRouter()
-	r.Post("/api/password-resets", CreatePasswordReset(store))
-	r.Post("/api/sessions", CreateSession(store))
+	r := mountedRouter(store, hub.NewManager())
 
 	return &passwordResetHarness{t: t, pool: pool, q: q, tg: tg, router: r}
 }

@@ -20,7 +20,6 @@ import (
 	dbgen "uneasy/db/gen"
 	"uneasy/gametest"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -52,13 +51,7 @@ func newVoteHarness(t *testing.T, playerCount int, opts ...gametest.Option) *vot
 	// A hub must exist for broadcastRowState's auto-kickoff path to run.
 	manager.GetOrCreate(tg.Game.ID)
 
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(q))
-	router.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
-	router.Post("/api/tables/{id}/refresh-assets", RefreshAssets(store, manager))
-	router.Post("/api/tables/{id}/prepare-plan", PreparePlan(store, manager))
-	router.Get("/api/tables/{id}/ending-vote", GetEndingVote(store))
-	router.Post("/api/tables/{id}/ending-vote", CastEndingVote(store, manager))
+	router := mountedRouter(store, manager)
 
 	return &voteHarness{
 		q: q, store: store, manager: manager, router: router,

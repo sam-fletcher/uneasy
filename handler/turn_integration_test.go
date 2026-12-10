@@ -9,14 +9,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -74,9 +72,7 @@ func TestPassFocus_TwoPlansOnRow_DoesNotAdvancePastUnresolvedPlan(t *testing.T) 
 	startRow := tg.Game.CurrentRow
 
 	// Act: Players[0] passes focus.
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
+	r := mountedRouter(store, manager)
 
 	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/pass-focus"
 	req := httptest.NewRequest(http.MethodPost, path, nil)

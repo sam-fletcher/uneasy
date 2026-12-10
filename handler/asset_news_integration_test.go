@@ -21,7 +21,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
@@ -63,17 +62,7 @@ func newAssetNewsHarness(t *testing.T) *assetNewsHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/seen/assets", GetAssetNews(store))
-	r.Put("/api/tables/{id}/seen/assets/{assetId}", MarkAssetSeen(store))
-	r.Put("/api/tables/{id}/seen/retinues/{playerId}", MarkRetinueSeen(store))
-	r.Post("/api/assets/{assetId}/marginalia", AddMarginalia(store, manager))
-	r.Put("/api/assets/{assetId}/marginalia/{pos}", UpdateMarginalia(store, manager))
-	r.Post("/api/assets/{assetId}/secrets", WriteSecret(store, manager))
-	r.Post("/api/dev/take-asset", DevTakeAsset(store, manager))
-	r.Post("/api/dev/tear-marginalia", DevTearMarginalia(store, manager))
-	r.Post("/api/dev/tables/{id}/assets", DevCreateAsset(store, manager))
+	r := mountedDevRouter(store, manager)
 	return &assetNewsHarness{t: t, q: q, tg: tg, router: r, tokens: tokens}
 }
 

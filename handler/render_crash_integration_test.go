@@ -15,14 +15,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -55,9 +54,7 @@ func newRenderCrashHarness(t *testing.T) *renderCrashHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/render-crashes", CreateRenderCrashReport(store))
+	r := mountedRouter(store, hub.NewManager())
 
 	return &renderCrashHarness{t: t, pool: pool, q: q, tg: tg, router: r, tokens: tokens}
 }

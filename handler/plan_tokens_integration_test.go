@@ -15,13 +15,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -46,9 +45,7 @@ func TestListPlanTokens(t *testing.T) {
 	_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{Token: tok, AccountID: tg.Players[2].AccountID})
 	require.NoError(t, err)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/plan-tokens", ListPlanTokens(store))
+	r := mountedRouter(store, hub.NewManager())
 
 	req := httptest.NewRequest(http.MethodGet, "/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/plan-tokens", nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})

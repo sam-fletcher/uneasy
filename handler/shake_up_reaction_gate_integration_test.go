@@ -18,7 +18,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,7 +26,6 @@ import (
 	gamepkg "uneasy/game"
 	"uneasy/gametest"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -68,14 +66,7 @@ func newShakeUpSpendHarness(t *testing.T, n int, opts ...gametest.Option) *shake
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/shake-up", GetShakeUp(store))
-	r.Post("/api/tables/{id}/shake-up/spend", ShakeUpAnnounce(store, manager))
-	r.Post("/api/tables/{id}/shake-up/pick", ShakeUpPick(store, manager))
-	r.Post("/api/tables/{id}/shake-up/withdraw", ShakeUpWithdraw(store, manager))
-	r.Post("/api/tables/{id}/shake-up/commit", ShakeUpCommit(store, manager))
-	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
+	r := mountedRouter(store, manager)
 	return &shakeUpSpendHarness{seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
 }
 
