@@ -84,3 +84,32 @@ describe('a shut claim step keeps its body mounted', () => {
 		expect(SRC).not.toMatch(/aria-controls=\{isOpen/);
 	});
 });
+
+/*
+ * What keeps the sheet from following the table is how the component's effects track. A unit test
+ * cannot run an effect (it compiles for the server, where effects are no-ops), so the shape that
+ * matters is pinned in the source, as the guards above do for the markup: the seed effect reads the
+ * `choice` prop and calls the sheet untracked, the suggestions load once on mount and is not an
+ * effect, and the sheet's snapshot reads the live props inside `untrack`.
+ */
+describe('the sheet does not re-run when the table moves', () => {
+	const MODULE = readFileSync(join(__dirname, '..', '..', 'prologue', 'claimSheet.svelte.ts'), 'utf8');
+
+	it('the seed effect tracks the choice id only, and calls the sheet untracked', () => {
+		expect(SRC).toMatch(
+			/\$effect\(\(\) => \{\s*const id = choice\.id;\s*untrack\(\(\) => claim\.seedFor\(id\)\);\s*\}\);/,
+		);
+	});
+
+	it('the suggestions load once, on mount, and is not an effect', () => {
+		expect(SRC).toMatch(/onMount\(\(\) => \{\s*void claim\.loadSuggestions\(\);/);
+		expect(SRC.match(/\$effect\(/g)).toHaveLength(1);
+	});
+
+	it('the snapshot reads the live hands, assets and round inside untrack', () => {
+		const snap = MODULE.slice(MODULE.indexOf('#snapshot(): Shown {'));
+		const body = snap.slice(0, snap.indexOf('\n\t}\n'));
+		expect(body).toContain('return untrack(() => {');
+		expect(body.indexOf('untrack(')).toBeLessThan(body.indexOf('this.#inputs'));
+	});
+});
