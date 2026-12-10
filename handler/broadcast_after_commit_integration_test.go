@@ -18,6 +18,8 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +62,8 @@ type heldRoute struct {
 	body      any
 	okCode    int
 	unchanged func(t *testing.T)
+	// plan: the route is a plan route, so the plan-change announcer follows it.
+	plan bool
 }
 
 type heldRouteCase struct {
@@ -69,9 +73,56 @@ type heldRouteCase struct {
 	want    []string
 }
 
+// The table's routes are served through the deployed route table, so a plan route's
+// request ends with the plan-change announcer (plan_announce.go): "plan N changed", which
+// carries no plan data, and the row state if the handler did not send it, each client then
+// refetching through the viewer-aware endpoint. Those two frames belong to the announcer,
+// not to the route's effects, so they are set aside here: plan.updated from every plan
+// route's frames, and row_state.changed too from a rolled-back one (where it is the
+// announcer's alone). Everything else the route's effects made must still be dropped on a
+// rollback and arrive once, in order, on a commit.
+func withoutAnnouncer(got []string, rolledBack bool) []string {
+	return slices.DeleteFunc(slices.Clone(got), func(e string) bool {
+		return e == model.EventPlanUpdated || (rolledBack && e == model.EventRowStateChanged)
+	})
+}
+
+// handlerSitesOnStack is the "file:function" of every handler-package function on the
+// calling goroutine's stack, in the form held_routes_guard_test.go keys its sites by
+// (the top-level function, whatever closure inside it is running).
+func handlerSitesOnStack() map[string]bool {
+	pcs := make([]uintptr, 96)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	sites := map[string]bool{}
+	for {
+		f, more := frames.Next()
+		if top, ok := strings.CutPrefix(f.Function, "uneasy/handler."); ok {
+			if strings.HasPrefix(top, "(") { // a method: (*T).Name
+				top = top[strings.Index(top, ")")+2:]
+			}
+			sites[filepath.Base(f.File)+":"+strings.SplitN(top, ".", 2)[0]] = true
+		}
+		if !more {
+			return sites
+		}
+	}
+}
+
 func runHeldRouteCase(t *testing.T, c heldRouteCase) {
+	var claimed []string // the held-transaction sites this case says it drives
+	for site, names := range heldSiteCovered {
+		if slices.Contains(names, c.name) {
+			claimed = append(claimed, site)
+		}
+	}
+	require.NotEmptyf(t, claimed, "case %q drives no site in heldSiteCovered (held_routes_guard_test.go): "+
+		"name the transaction it forces to roll back there", c.name)
+
 	h := newPlanLifecycle(t, c.players)
 	r := c.setup(t, h)
+	// A route missing from the harness answers 404, which reads as a rollback that never
+	// happened. Say so first.
+	requireMounted(t, h.router, http.MethodPost, r.path)
 	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[0])
 	since := func(mark int) []string { return eventTypes(t, frames())[mark:] }
 
@@ -79,14 +130,27 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 	if !baseline {
 		mark := len(eventTypes(t, frames()))
 		var hits atomic.Int32
-		fail := func() error { hits.Add(1); return errForcedRollback }
+		var reached map[string]bool
+		fail := func() error {
+			hits.Add(1)
+			reached = handlerSitesOnStack()
+			return errForcedRollback
+		}
 		failTxAfterCallback.Store(&fail)
 		code, body := h.post(r.idx, r.path, r.body)
 		failTxAfterCallback.Store(nil)
 		require.NotEqualf(t, r.okCode, code, "the forced rollback must fail the request: %v", body)
 		require.Equal(t, int32(1), hits.Load(),
 			"the request must fail at the forced rollback, after its one transaction's effects, and nowhere else")
-		require.Empty(t, since(mark), "a rolled-back request announced its effects")
+		for _, site := range claimed {
+			require.Truef(t, reached[site], "the forced rollback did not pass through %s, which heldSiteCovered says "+
+				"this case drives: the case no longer exercises that transaction", site)
+		}
+		announced := since(mark)
+		if r.plan {
+			announced = withoutAnnouncer(announced, true)
+		}
+		require.Empty(t, announced, "a rolled-back request announced its effects")
 		r.unchanged(t)
 	}
 
@@ -97,6 +161,9 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 	if baseline {
 		t.Logf("BASELINE %s: %q", c.name, got)
 		return
+	}
+	if r.plan {
+		got = withoutAnnouncer(got, false)
 	}
 	require.Equal(t, c.want, got, "each event once, in the order it was always sent")
 }
@@ -127,7 +194,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				war, err := h.q.GetWarByOriginPlan(ctx, planID)
 				require.NoError(t, err)
 				return heldRoute{
-					idx: outIdx, path: warRoute(planID, "join-war"), okCode: http.StatusOK,
+					plan: true,
+					idx:  outIdx, path: warRoute(planID, "join-war"), okCode: http.StatusOK,
 					body: joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)),
 					unchanged: func(t *testing.T) {
 						require.False(t, marginaliaTorn(t, h, marg), "the rolled-back tear stands")
@@ -146,7 +214,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				_, marg := h.seedPeerWithMarginalia(prepIdx, "Frontline asset")
 				h.jumpToRow(warRow + 1)
 				return heldRoute{
-					idx: prepIdx, path: warRoute(planID, "pay-battle-cost"), okCode: http.StatusOK,
+					plan: true,
+					idx:  prepIdx, path: warRoute(planID, "pay-battle-cost"), okCode: http.StatusOK,
 					body: map[string]any{
 						"opponent_id": h.tg.Players[enemyIdx].ID, "choice": "break_asset", "marginalia_id": marg,
 					},
@@ -173,7 +242,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				})
 				require.Equalf(t, http.StatusOK, code, "first pick: %v", body)
 				return heldRoute{
-					idx: 1, path: path, okCode: http.StatusOK,
+					plan: true,
+					idx:  1, path: path, okCode: http.StatusOK,
 					body: map[string]any{"choice": "take_gift", "target_asset_id": gift.ID},
 					unchanged: func(t *testing.T) {
 						require.False(t, marginaliaTorn(t, h, m.partnerMargID), "the rolled-back break stands")
@@ -194,7 +264,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				code, body := h.post(0, path, map[string]any{"face": 2})
 				require.Equalf(t, http.StatusOK, code, "first face: %v", body)
 				return heldRoute{
-					idx: 1, path: path, okCode: http.StatusOK, body: map[string]any{"face": 1},
+					plan: true,
+					idx:  1, path: path, okCode: http.StatusOK, body: map[string]any{"face": 1},
 					unchanged: func(t *testing.T) {
 						p, err := h.q.GetPlanByID(ctx, m.plan.ID)
 						require.NoError(t, err)
@@ -222,7 +293,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				revealID := *ld.DelayRevealID
 				clSubmitReveal(t, h, revealID, 0, 2)
 				return heldRoute{
-					idx: 1, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
+					plan: true,
+					idx:  1, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
 					okCode: http.StatusOK, body: map[string]any{"face": 2},
 					unchanged: func(t *testing.T) {
 						rev, err := h.q.GetSimultaneousReveal(ctx, revealID)
@@ -239,7 +311,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				planID, preparerIdx, drafts := miToMar(t, h, 1)
 				return heldRoute{
-					idx: preparerIdx, path: clPath(planID, "introductions-mar"), okCode: http.StatusOK,
+					plan: true,
+					idx:  preparerIdx, path: clPath(planID, "introductions-mar"), okCode: http.StatusOK,
 					body: map[string]any{
 						"draft_id": drafts[0].ID, "outcome": "broken_journey",
 						"text": "a weary traveller", "journey_text": "limped in, half-starved",
@@ -274,6 +347,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
 				drafts := miDraftsOf(t, h, plan.ID)
 				return heldRoute{
+					plan:   true,
 					idx:    preparerIdx,
 					path:   clPath(plan.ID, "introductions-arrival"),
 					okCode: http.StatusCreated,
@@ -298,7 +372,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				})
 				require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
 				return heldRoute{
-					idx: otherIdx, path: clPath(planID, "introductions-marginalia"), okCode: http.StatusOK,
+					plan: true,
+					idx:  otherIdx, path: clPath(planID, "introductions-marginalia"), okCode: http.StatusOK,
 					body: map[string]any{"draft_id": drafts[0].ID, "text": "a useful ally"},
 					unchanged: func(t *testing.T) {
 						require.Nil(t, miAssetNamed(t, h, drafts[0].Name), "the rolled-back peer arrived")
@@ -494,6 +569,16 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventPrologueRankingStepChanged},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState, rowState},
+	}
+	// Every site heldSiteCovered credits to a case must have that case here.
+	names := map[string]bool{}
+	for _, c := range cases {
+		names[c.name] = true
+	}
+	for site, driving := range heldSiteCovered {
+		for _, name := range driving {
+			require.Truef(t, names[name], "heldSiteCovered says %q drives %s, and the table has no such case", name, site)
+		}
 	}
 	for _, c := range cases {
 		c.want = want[c.name]
