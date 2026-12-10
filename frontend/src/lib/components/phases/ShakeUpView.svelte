@@ -83,6 +83,7 @@
 	import FormField from '../plans/FormField.svelte';
 	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
 	import { isBlankAsset } from '#lib/assetRisk.js';
+	import { MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
 	import { playerColor, playerColorByID } from '#lib/playerColor.js';
 	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -415,7 +416,11 @@
 	// still occupy their slot) — the only valid recipients of a new title.
 	const titleablePeers = $derived(
 		assets.filter(
-			(a) => a.owner_id === screenPlayerID && a.asset_type === 'peer' && !a.is_destroyed && a.marginalia.length < 4,
+			(a) =>
+				a.owner_id === screenPlayerID &&
+				a.asset_type === 'peer' &&
+				!a.is_destroyed &&
+				a.marginalia.length < MAX_MARGINALIA,
 		),
 	);
 	// Intact (un-torn) marginalia on the chosen asset — the breakable choices.
