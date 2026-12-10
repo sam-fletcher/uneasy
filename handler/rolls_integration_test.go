@@ -12,14 +12,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -56,20 +54,7 @@ func newRollsHarness(t *testing.T, n int) *rollsHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/rolls", CreateRoll(store, manager))
-	r.Get("/api/tables/{id}/rolls/active", GetActiveRollForGame(store))
-	r.Route("/api/rolls/{rollId}", func(rr chi.Router) {
-		rr.Get("/", GetRoll(store))
-		rr.Post("/leverage", LeverageRoll(store, manager))
-		rr.Post("/use-banked-die", UseBankedDie(store, manager))
-		rr.Post("/call-vote", CallVote(store, manager))
-		rr.Post("/skip-vote", SkipVote(store, manager))
-		rr.Post("/vote", Vote(store, manager))
-		rr.Post("/intent", SetIntent(store, manager))
-		rr.Post("/ready", SetReady(store, manager))
-	})
+	r := mountedRouter(store, manager)
 	return &rollsHarness{tg: tg, q: q, store: store, manager: manager, router: r, tokens: tokens}
 }
 

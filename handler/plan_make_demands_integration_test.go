@@ -15,7 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,7 +22,6 @@ import (
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -440,20 +438,7 @@ func newMDHTTPHarness(t *testing.T, n int) *mdHTTPHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Route("/api/plans/{planId}", func(rr chi.Router) {
-		deps := &PlanDeps{Store: store, Manager: manager}
-		h, _ := GetHandler(model.PlanMakeDemands)
-		for route, fn := range h.ExtraRoutes(deps) {
-			rr.Post("/"+route, fn)
-		}
-		// The generic lifecycle endpoint, so the draft/counter tests can walk all
-		// the way to a resolved plan. Its absence is how D1 shipped: every route
-		// this harness mounted was an ExtraRoute, so nothing ever exercised
-		// CanComplete for this plan type.
-		rr.Post("/complete", CompletePlan(store, manager))
-	})
+	r := mountedRouter(store, manager)
 	return &mdHTTPHarness{tg: tg, q: q, router: r, tokens: tokens}
 }
 

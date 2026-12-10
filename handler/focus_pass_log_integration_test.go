@@ -16,7 +16,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +23,6 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -33,10 +31,7 @@ func focusPassRouter(t *testing.T, pool *pgxpool.Pool, q *dbgen.Queries) http.Ha
 	t.Helper()
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
-	r.Post("/api/tables/{id}/refresh-assets", RefreshAssets(store, manager))
+	r := mountedRouter(store, manager)
 	return r
 }
 

@@ -5,10 +5,8 @@ package handler
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +14,6 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -101,23 +98,6 @@ func countSystemPosts(t *testing.T, q *dbgen.Queries, gameID int64, code string)
 	return n
 }
 
-func donePath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/done"
-}
-
-func commitHeartsPath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/committed-hearts"
-}
-
-// declareRouter mounts the endpoints a declare step is driven through.
-func declareRouter(store *db.Store, manager *hub.Manager) http.Handler {
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(store.Q))
-	router.Post("/api/tables/{id}/prologue/done", SetPrologueDone(store, manager))
-	router.Post("/api/tables/{id}/prologue/committed-hearts", CommitTrackHearts(store, manager))
-	return router
-}
-
 // ── (a) Only the card-holders' Done taps are waited for ──────────────────────
 
 // TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone: two of four players
@@ -143,7 +123,7 @@ func TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := declareRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	// Player 0 alone is not enough: player 1 still holds a card and a choice.
 	rec := postJSON(t, q, router, donePath(tg.Game.ID), tg.Players[0], map[string]any{
@@ -258,7 +238,7 @@ func TestSetPrologueDone_CascadesThroughEmptyTracksToClosing(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := declareRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, commitHeartsPath(tg.Game.ID), tg.Players[3], map[string]any{
 		"track": "power", "card_ids": []int64{wild.ID},

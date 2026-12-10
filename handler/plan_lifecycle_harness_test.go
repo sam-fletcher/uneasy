@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -38,7 +39,6 @@ import (
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -97,79 +97,35 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 		require.NoError(t, err)
 	}
 
+	// The deployed route table, not a hand-picked subset: a route a test posts to is
+	// mounted, and one that is not mounted fails it with a 404 it can name (the held-route
+	// table reports "route not mounted"). Plan changes announce through the same
+	// middleware as in production. The WebSocket accepts any origin, so a test can be a
+	// connected client and see what the server announces and when.
 	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/prepare-plan", PreparePlan(store, manager))
-	// A Prologue claim: the held-broadcast table (broadcast_after_commit_integration_test.go)
-	// forces one to roll back after its effects have run.
-	r.Post("/api/tables/{id}/prologue/choose", ChoosePrologue(store, manager))
-	// A player's note on a card asset while the claims are open runs in a transaction too, and
-	// the held-broadcast table forces it to roll back.
-	r.Post("/api/assets/{assetId}/marginalia", AddMarginalia(store, manager))
-	// Pass Focus — step 6 of the row loop — and Refresh Assets, the other half
-	// of step 5. Mounted so tests can assert the turn-level gates on them (a
-	// preparer may spend neither while their own delay reveal is open) and the
-	// guarantee that "refresh nothing" always ends a turn.
-	r.Post("/api/tables/{id}/pass-focus", PassFocus(store, manager))
-	r.Post("/api/tables/{id}/refresh-assets", RefreshAssets(store, manager))
-	r.Get("/api/tables/{id}/asset-suggestions", GetAssetSuggestions(store))
-	// The table's WebSocket, so a test can be a connected client and see what the
-	// server announces and when (plan_host_festivity_hub_integration_test.go).
-	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
-	// The two reads every main-event table load makes — mounted for the
-	// query-budget tests (query_budget_integration_test.go).
-	r.Get("/api/tables/{id}/plan-eligibility", PlanEligibility(store))
-	r.Get("/api/tables/{id}/state", GetGameState(store))
-	r.Get("/api/tables/{id}/rankings", GetRankings(store))
-	r.Get("/api/tables/{id}/wars", ListWars(store))
-	// The Laws tab's list and its seen marker — treaties ride with them.
-	r.Get("/api/tables/{id}/laws", ListLaws(store))
-	r.Put("/api/tables/{id}/seen/laws", MarkLawsSeen(store))
-	r.Get("/api/tables/{id}/plans", ListPlans(store))
-	// Scene + chat routes — needed by plan-scene lifecycle tests
-	// (adr/CHAT_OVERHAUL_PLAN.md Phase 5): posting in/out of character, reading
-	// the active scene + peers, and the turn-scene-only end-scene/create-scene
-	// pair (used to prove EndScene refuses a plan-scene, and that a normal
-	// follow-scene can still be set after one closes).
-	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
-	r.Get("/api/tables/{id}/scenes/active", GetActiveSceneHandler(store))
-	r.Post("/api/tables/{id}/scenes", CreateScene(store, manager))
-	r.Get("/api/tables/{id}/scene-ideas", GetSceneIdeas(store))
-	r.Post("/api/tables/{id}/end-scene", EndScene(store, manager))
-	// Simultaneous-reveal submit — needed by variable-delay plans (Clandestinely
-	// Liaise, Make War) to assign their row before resolution.
-	r.Post("/api/reveals/{revealId}/submit", SubmitReveal(store, manager))
-	r.Get("/api/reveals/{revealId}", GetReveal(store))
-	r.Route("/api/plans/{planId}", func(rr chi.Router) {
-		// Mirrors cmd/server/main.go: the re-aim pause guard and its two routes.
-		rr.Use(ReAimOwedGuard(store))
-		rr.Get("/reaim", GetReAim(store))
-		rr.Post("/reaim", ReAim(store, manager))
-		rr.Get("/", GetPlan(store))
-		rr.Get("/liaise-look-marks", GetLiaiseLookMarks(store))
-		rr.Post("/resolve", ResolvePlan(store, manager))
-		rr.Post("/make-choice", MakeChoice(store, manager))
-		rr.Post("/complete", CompletePlan(store, manager))
-		deps := &PlanDeps{Store: store, Manager: manager}
-		for _, h := range AllHandlers() {
-			for route, fn := range h.ExtraRoutes(deps) {
-				rr.Post("/"+route, fn)
-			}
-		}
-	})
-	// Roll endpoints — needed by tests that drive a plan's dice roll through its
-	// stage machine directly (e.g. the Make Demands control_leverage timing test
-	// asserting the roll waits for the demand winner before resolving).
-	r.Route("/api/rolls/{rollId}", func(rr chi.Router) {
-		rr.Post("/skip-vote", SkipVote(store, manager))
-		rr.Post("/intent", SetIntent(store, manager))
-		rr.Post("/leverage", LeverageRoll(store, manager))
-		rr.Post("/ready", SetReady(store, manager))
-	})
+	Mount(r, RouteConfig{Store: store, Manager: manager})
 
 	return &planLifecycle{
 		t: t, pool: pool, q: q, store: store, manager: manager,
 		tg: tg, router: r, tokens: tokens,
+	}
+}
+
+// requireMounted fails the test, naming the route, when router serves no handler for
+// method and target. Without it a route the harness never mounted answers 404, and a test
+// reads that as the request being refused (a rollback that did not happen, a gate that held).
+// Mount mounts every route the deployment serves, so this fires only for a path that is not
+// one: a typo, or a route that has been removed.
+func requireMounted(t testing.TB, router http.Handler, method, target string) {
+	t.Helper()
+	routes, ok := router.(chi.Routes)
+	if !ok {
+		return
+	}
+	path, _, _ := strings.Cut(target, "?")
+	if !routes.Match(chi.NewRouteContext(), method, path) {
+		t.Fatalf("route not mounted: %s %s is not in the router the harness serves (handler.Mount), "+
+			"so the request would answer 404", method, path)
 	}
 }
 
@@ -196,6 +152,7 @@ func (h *planLifecycle) assertWaitees(msg string, kind model.RowStateKind, want 
 // and decoded JSON body (or empty map if the response has no body).
 func (h *planLifecycle) post(playerIdx int, path string, body any) (int, map[string]any) {
 	h.t.Helper()
+	requireMounted(h.t, h.router, http.MethodPost, path)
 	var rdr io.Reader
 	if body != nil {
 		buf, err := json.Marshal(body)
@@ -220,6 +177,7 @@ func (h *planLifecycle) post(playerIdx int, path string, body any) (int, map[str
 // decoded JSON body.
 func (h *planLifecycle) get(playerIdx int, path string) (int, map[string]any) {
 	h.t.Helper()
+	requireMounted(h.t, h.router, http.MethodGet, path)
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[playerIdx]})
 	rec := httptest.NewRecorder()

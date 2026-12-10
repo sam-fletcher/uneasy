@@ -20,13 +20,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 )
 
 // lengthCapHarness wires just the routes these spot-checks need.
@@ -52,14 +50,7 @@ func newLengthCapHarness(t *testing.T) *lengthCapHarness {
 	})
 	require.NoError(t, err)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/dev/tables/{id}/assets", DevCreateAsset(store, manager))
-	r.Post("/api/tables/{id}/posts", CreatePlayerPost(store, manager))
-	r.Route("/api/assets/{assetId}", func(rr chi.Router) {
-		rr.Post("/marginalia", AddMarginalia(store, manager))
-		rr.Post("/secrets", WriteSecret(store, manager))
-	})
+	r := mountedDevRouter(store, manager)
 
 	return &lengthCapHarness{t: t, tg: tg, router: r, tokens: []string{tok}}
 }

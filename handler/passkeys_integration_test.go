@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -29,7 +28,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
+	"uneasy/hub"
 )
 
 type passkeyHarness struct {
@@ -48,21 +47,7 @@ func newPasskeyHarness(t *testing.T) *passkeyHarness {
 	store := db.NewStore(pool)
 	require.NoError(t, SetWebAuthnOrigin("")) // dev: any localhost origin
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(store.Q))
-	r.Post("/api/accounts", CreateAccount(store))
-	r.Get("/api/accounts/me", GetMe())
-	r.Patch("/api/accounts/me", UpdateMe(store))
-	r.Post("/api/sessions", CreateSession(store))
-	r.Post("/api/password-resets", CreatePasswordReset(store))
-	r.Post("/api/passkeys/signup/begin", BeginPasskeySignup(store))
-	r.Post("/api/passkeys/signup/finish", FinishPasskeySignup(store))
-	r.Post("/api/passkeys/login/begin", BeginPasskeyLogin())
-	r.Post("/api/passkeys/login/finish", FinishPasskeyLogin(store))
-	r.Post("/api/passkeys/register/begin", BeginPasskeyRegistration(store))
-	r.Post("/api/passkeys/register/finish", FinishPasskeyRegistration(store))
-	r.Get("/api/passkeys", ListPasskeys(store))
-	r.Delete("/api/passkeys/{id}", DeletePasskey(store))
+	r := mountedRouter(store, hub.NewManager())
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)

@@ -109,6 +109,19 @@ The suite is split into two layers:
   codes account for which change), the test fails and names the change. A test
   that calls an effect helper directly brackets the call with `guardEffect`.
   A legitimately silent route or helper goes in `silentBoardRoutes` with a reason.
+  **The routes a test serves are the deployed ones.** The route table is
+  `handler.Mount` (`handler/routes.go`); `cmd/server` calls it, and so does an
+  integration test, through `mountedRouter(store, manager)`
+  (`mountedDevRouter` adds the `/api/dev/*` shortcuts). Don't build a
+  `chi.NewRouter()` and mount the two or three routes a test drives: a route
+  left out answers 404, which reads as a refused request. A test that must hand a
+  handler its own collaborator (the feedback test's notifier) may keep a small
+  router and says why in a comment. Add or move a route in `Mount` and run
+  `go test ./cmd/server -run TestRouteTable -update-routes` to regenerate the
+  recorded list in `cmd/server/testdata/`; its diff is what a reviewer reads.
+  A route that opens a transaction with `inTx` / `deps.InTx` needs a case in the
+  held-broadcast table (`handler/broadcast_after_commit_integration_test.go`) or an
+  entry in `heldSiteExempt`; `handler/held_routes_guard_test.go` fails without one.
 
 Common commands:
 

@@ -62,6 +62,9 @@ func newFeedbackHarness(t *testing.T) *feedbackHarness {
 
 	h := &feedbackHarness{t: t, pool: pool, q: q, tg: tg, token: tok}
 
+	// Not Mount: this harness hands the two handlers its own notifier (h.notify, which counts
+	// and awaits the Discord post), and Mount wires the real one. The routes are the two
+	// Mount mounts, at the same paths; TestRouteTable_MatchesRecordedList pins those.
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
 	r.Post("/api/feedback", CreateFeedback(store, h.notify))

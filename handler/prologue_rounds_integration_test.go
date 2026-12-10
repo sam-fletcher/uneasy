@@ -17,7 +17,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +25,6 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -43,14 +41,6 @@ type roundsHarness struct {
 	client  *hub.Client
 }
 
-// The harness serves the claim routes and the marginalia add, which a claim's cap and lock
-// are about.
-func roundsRouter(store *db.Store, manager *hub.Manager) http.Handler {
-	r := claimRouter(store, manager).(*chi.Mux)
-	r.Post("/api/assets/{assetId}/marginalia", AddMarginalia(store, manager))
-	return r
-}
-
 func newRoundsHarness(t *testing.T, n int) *roundsHarness {
 	t.Helper()
 	pool := openTestDB(t)
@@ -63,7 +53,7 @@ func newRoundsHarness(t *testing.T, n int) *roundsHarness {
 	require.True(t, hb.Register(client))
 	return &roundsHarness{
 		t: t, pool: pool, q: q, game: game, players: players,
-		router: roundsRouter(store, manager),
+		router: mountedRouter(store, manager),
 		path:   fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID),
 		client: client,
 	}
@@ -627,9 +617,7 @@ func TestPrologueRounds_TheRoundIsSentWhereATableIsTitled(t *testing.T) {
 	h := newRoundsHarness(t, 3)
 	ctx := t.Context()
 	store := db.NewStore(h.pool)
-	stateRouter := chi.NewRouter()
-	stateRouter.Use(appMiddleware.EnsureSession(h.q))
-	stateRouter.Get("/api/tables/{id}/state", GetGameState(store))
+	stateRouter := mountedRouter(store, hub.NewManager())
 	tiles := hailingTiles()
 
 	// roundOnEachSurface reads the round three ways: the wait state the profile list is built

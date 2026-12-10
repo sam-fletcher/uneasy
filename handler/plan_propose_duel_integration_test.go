@@ -22,13 +22,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -274,9 +272,7 @@ func seedDuelToRollPinned(
 // read route, so a one-route router with the same session middleware does.
 func duelStateAs(t *testing.T, h *planLifecycle, idx int, planID int64) (raw string, bouts []map[string]any) {
 	t.Helper()
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(h.q))
-	r.Get("/api/plans/{planId}/duel-state", GetDuelState(h.store))
+	r := mountedRouter(h.store, h.manager)
 
 	req := httptest.NewRequest(http.MethodGet, duelRoute(planID, "duel-state"), nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[idx]})

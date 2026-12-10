@@ -22,13 +22,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -59,11 +57,7 @@ func newToneHarness(t *testing.T) *toneHarness {
 	})
 	require.NoError(t, err)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/tone", ListToneTopics(store))
-	r.Put("/api/tables/{id}/tone/{topicId}", UpdateToneTopic(store, manager))
-	r.Post("/api/tables/{id}/tone", AddToneTopic(store, manager))
+	r := mountedRouter(store, manager)
 
 	return &toneHarness{t: t, q: q, tg: tg, router: r, token: tok}
 }
