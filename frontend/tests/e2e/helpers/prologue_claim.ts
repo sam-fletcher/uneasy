@@ -82,7 +82,10 @@ export const PICKS: Record<string, Pick[]> = {
 };
 
 /** One claim, made over the API by `req` (the claimant's own session) on the tile called `name`, with a
- *  text for everything the claim could ask for. `n` only varies the texts. */
+ *  text for everything the claim could ask for. `n` only varies the texts.
+ *
+ *  It does not advance `Seat.claimed`: only `claimTurns` does. A spec that mixes the two must account for
+ *  the tiles it claimed here, or a later `claimTurns` starts from the wrong place in the pick list. */
 export async function claimTile(
 	req: APIRequestContext,
 	gameID: number,

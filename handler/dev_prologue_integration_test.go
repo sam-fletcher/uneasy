@@ -113,6 +113,20 @@ func (h *devSeedHarness) stateOf(
 	return out.Game.PrologueRankingStep, out.Round.Round, out.Round.ClaimantIDs, out.Round.ClaimsMade
 }
 
+// round1AnyHolders is who kept a card slot as ANY, with no asset, in round 1.
+func (h *devSeedHarness) round1AnyHolders(gameID int64) []int64 {
+	h.t.Helper()
+	anys, err := h.q.ListPrologueSlotAnysByGame(context.Background(), gameID)
+	require.NoError(h.t, err)
+	var out []int64
+	for _, a := range anys {
+		if a.Round == 1 {
+			out = append(out, a.PlayerID)
+		}
+	}
+	return out
+}
+
 func (h *devSeedHarness) claimCount(gameID int64) int {
 	h.t.Helper()
 	rows, err := h.q.CountPrologueChoicesByGameGrouped(context.Background(), gameID)
@@ -167,6 +181,11 @@ func TestDevSeed_PrologueChoosing(t *testing.T) {
 				owes := i >= c.wantClaimsRound
 				assert.Equal(t, owes, containsID(claimants, players[i].ID), "seat %d owes a claim: %v", i+1, owes)
 			}
+			// Round 1 is complete in every case but the first, and it left seat 2 holding the ANY.
+			if round >= 2 {
+				assert.Equal(t, []int64{players[1].ID}, h.round1AnyHolders(gameID),
+					"seat 2 alone kept a slot as ANY in round 1")
+			}
 			// The seats start as a table does: the facilitator is seat one.
 			game, err := h.q.GetGameByID(context.Background(), gameID)
 			require.NoError(t, err)
@@ -196,13 +215,12 @@ func TestDevSeed_PrologueRanking(t *testing.T) {
 			anys, err := h.q.ListPrologueSlotAnysByGame(context.Background(), gameID)
 			require.NoError(t, err)
 			require.NotEmpty(t, anys, "a card slot kept as ANY with no asset")
-			var round1 []int64 // who kept a slot as ANY in round 1
-			for _, a := range anys {
-				if a.Round == 1 {
-					round1 = append(round1, a.PlayerID)
-				}
-			}
-			assert.Equal(t, []int64{players[1].ID}, round1, "seat 2 alone kept a slot as ANY in round 1")
+			assert.Equal(
+				t,
+				[]int64{players[1].ID},
+				h.round1AnyHolders(gameID),
+				"seat 2 alone kept a slot as ANY in round 1",
+			)
 		})
 	}
 }
@@ -259,8 +277,6 @@ func TestDevSeed_PrologueRefusals(t *testing.T) {
 		})
 	}
 }
-
-//go:fix inline
 
 func containsID(ids []int64, id int64) bool {
 	return slices.Contains(ids, id)
