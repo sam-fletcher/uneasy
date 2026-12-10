@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"net/http"
 
 	"uneasy/model"
@@ -85,10 +86,10 @@ func DecideMainCharacterChange(
 		}
 	}
 	pos := *tearPosition
-	if pos < 1 || pos > 4 {
+	if pos < 1 || pos > MaxMarginalia {
 		return MCDecision{}, &MCDecisionError{
 			Code:    http.StatusBadRequest,
-			Message: "invalid tear_position: must be 1–4",
+			Message: fmt.Sprintf("invalid tear_position: must be 1–%d", MaxMarginalia),
 		}
 	}
 	var targetMarg *MarginaliumView

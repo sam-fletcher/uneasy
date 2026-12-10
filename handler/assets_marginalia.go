@@ -94,7 +94,7 @@ func addPlayerMarginalia(
 
 // AddMarginalia handles POST /api/assets/{assetId}/marginalia.
 //
-// Owner adds a marginalia note to their asset (max 4 total; a card asset is held to
+// Owner adds a marginalia note to their asset (max MaxMarginalia total; a card asset is held to
 // fewer while the Prologue's claims are open, 409 with the reason).
 // Body: { text }
 func AddMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
@@ -178,8 +178,8 @@ func UpdateMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		pos, err := strconv.ParseInt(chi.URLParam(r, "pos"), 10, 16)
-		if err != nil || pos < 1 || pos > 4 {
-			respondErr(w, http.StatusBadRequest, "invalid position: must be 1–4")
+		if err != nil || pos < 1 || pos > maxMarginalia {
+			respondErr(w, http.StatusBadRequest, fmt.Sprintf("invalid position: must be 1–%d", maxMarginalia))
 			return
 		}
 
