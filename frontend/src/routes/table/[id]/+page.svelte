@@ -114,6 +114,9 @@
 	import LobbyView from '#lib/components/phases/LobbyView.svelte';
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
 	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
+	import WatcherPingRow from '#lib/components/shared/WatcherPingRow.svelte';
+	import { copyPresence, pingRowVisible } from '#lib/pingMe.js';
+	import { trackPushState } from '#lib/pushState.svelte.js';
 	import EndedView from '#lib/components/phases/EndedView.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
@@ -382,6 +385,13 @@
 	let waitingOn = $state<WaitingOnState>({ waitees: [] });
 	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
+	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
+	let shakeUpCopy = $state(false);
+	// True while the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
+	// reads the fade's own switch). Only the "Ping me when it's my move" row reads it.
+	let copyShown = $state(false);
+	// This device's push state, kept current for the whole page, so the row is drawn in the copy's own frame.
+	const push = trackPushState();
 	// The lobby's heading is "Gather the table" while a seat is empty and then
 	// "Start the Prologue" (the owner's wording, Round 8). Only the facilitator can
 	// start, so the second is theirs to do and everyone else's to watch.
@@ -1633,21 +1643,31 @@
 			head={nameColumns ? playHead : undefined}
 			foot={playFoot}
 		>
-			<div class="phase-column">
+			<div
+				class="phase-column"
+				use:copyPresence={(shown) => {
+					copyShown = shown;
+				}}
+			>
+				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
+				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->
+				{#if pingRowVisible({ copyShown, pushState: push.current })}
+					<WatcherPingRow inset={game?.phase === 'main_event' ? 'main_event' : 'phase'} />
+				{/if}
 				{#if !loading && game}
 					<!-- The main event draws the open step's heading itself, at the top of
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
 					{#if game.phase !== 'main_event' && phaseHeading}
-						<!-- The Shake-Up's heading is part of its copy: faded with it for a viewer the game
-						     isn't waiting on (ShakeUpView draws the copy; it publishes the same waitingOn).
-						     The Prologue's is faded only while PrologueView is drawing a copy (`prologueCopy`,
-						     which it publishes): `phaseHeading.watching` is also true for a player who is done
-						     but can still undo it, and for the seconds after their own claim, and both of those
-						     keep their own screen and so their own gold heading. -->
+						<!-- The heading is part of a phase's copy and fades only while that view is drawing one
+						     (`prologueCopy`, `shakeUpCopy`: each view publishes it). `phaseHeading.watching` is
+						     also true for a Prologue player who is done but can still undo it, while their own
+						     claim is still landing (the modal is open or its reply is being applied), and for a
+						     Shake-Up reactor who has picked; all of those keep their own screen and so their own
+						     gold heading. -->
 						<div class="phase-heading">
 							<div
-								data-watching={(game.phase === 'shake_up' && phaseHeading.watching) ||
+								data-watching={(game.phase === 'shake_up' && shakeUpCopy) ||
 									(game.phase === 'prologue' && prologueCopy)}
 							>
 								<StepHeading heading={phaseHeading} />
@@ -1753,6 +1773,7 @@
 							bind:activeRollDice
 							bind:activeRollParticipants
 							bind:waitingOn
+							bind:watchingCopy={shakeUpCopy}
 						/>
 
 						<!-- ── Ended ──────────────────────────────────────────────────────────── -->
