@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PrologueChannel, isPrologueEvent } from './channel';
 
 afterEach(() => vi.useRealTimers());
@@ -96,5 +98,26 @@ describe('PrologueChannel', () => {
 			expect(isPrologueEvent('prologue.done_changed')).toBe(true);
 			expect(isPrologueEvent('prologue.nope')).toBe(false);
 		});
+	});
+});
+
+// A source guard, since a component test needs a DOM this project doesn't have: the Prologue's events
+// went over `window` once, and a listener put back there would bypass the typed channel (and the
+// release on unmount) without anything failing.
+describe('the Prologue does not go back to window events', () => {
+	const read = (...parts: string[]) => readFileSync(join(__dirname, '..', '..', ...parts), 'utf8');
+
+	it('PrologueView subscribes through the channel', () => {
+		const view = read('lib', 'components', 'phases', 'PrologueView.svelte');
+		expect(view).toContain('prologue.events');
+		expect(view).not.toMatch(/window\.(add|remove)EventListener/);
+		expect(view).not.toContain('CustomEvent');
+	});
+
+	it("the table's socket handler relays the Prologue's events on the channel", () => {
+		const handlers = read('routes', 'table', '[id]', 'ws-handlers.ts');
+		const prologueCases = handlers.slice(handlers.indexOf('case EventTypes.PrologueTurnAdvanced'));
+		expect(prologueCases).toContain('ctx.prologue.events.relay(');
+		expect(handlers).not.toMatch(/EventTypes\.Prologue[\s\S]{0,900}window\.dispatchEvent/);
 	});
 });
