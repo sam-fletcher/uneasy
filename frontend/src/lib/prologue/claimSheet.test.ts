@@ -372,13 +372,48 @@ describe('two taps on Claim', () => {
 });
 
 describe('the Claim button before the sheet is ready', () => {
-	it('sends nothing and says which steps are missing, until the draft changes', () => {
+	/** A sheet with the asset named but nothing else, and Claim tapped once. */
+	function blocked() {
 		const r = rig();
 		r.sheet.assetText = 'The Gilded Gate';
 		r.sheet.claim();
+		return r;
+	}
+
+	it('sends nothing and says which steps are missing', () => {
+		const r = blocked();
 		expect(r.bodies).toEqual([]);
 		expect(r.sheet.claimBlockedReason).toMatch(/^Still need: Your new Holding, /);
+	});
+
+	it('keeps saying it while the draft stands', () => {
+		const r = blocked();
+		const said = r.sheet.claimBlockedReason;
+		expect(said).not.toBe('');
+		expect(r.sheet.claimBlockedReason).toBe(said);
+	});
+
+	it('retires the note on the next edit', () => {
+		const r = blocked();
+		expect(r.sheet.claimBlockedReason).not.toBe('');
 		r.sheet.assetMarginalia = 'x';
 		expect(r.sheet.claimBlockedReason).toBe('');
+	});
+
+	it('does not bring the note back when the edit is undone: a letter typed and deleted', () => {
+		const r = blocked();
+		expect(r.sheet.claimBlockedReason).not.toBe('');
+		r.sheet.assetText = 'The Gilded Gatex';
+		expect(r.sheet.claimBlockedReason).toBe(''); // the render after the keystroke reads it
+		r.sheet.assetText = 'The Gilded Gate'; // backspace: the draft is what it was when Claim was tapped
+		expect(r.sheet.claimBlockedReason).toBe('');
+	});
+
+	it('says it again when Claim is tapped again', () => {
+		const r = blocked();
+		r.sheet.assetText = 'The Gilded Gatex';
+		expect(r.sheet.claimBlockedReason).toBe('');
+		r.sheet.claim();
+		expect(r.sheet.claimBlockedReason).toMatch(/^Still need: /);
 	});
 });

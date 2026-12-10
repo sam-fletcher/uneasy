@@ -25,14 +25,17 @@ lived in a view.
 - **Effects:** three became one. What stays is the seed effect, which re-seeds when the `choice`
   prop changes (only a component can subscribe to a prop). The load-on-open effect is now `onMount`
   (it was an `$effect` with `untrack` just to say "once"). The effect that cleared "Still need…" on
-  any draft change is gone: the module compares the draft it was written for (`#draft()`).
-- **`prologue/claimSheet.test.ts`**: 15 tests.
+  any draft change is gone: the module retires the note on the first read that finds the draft
+  changed, and it stays retired until the next tap on Claim (`claimBlockedReason`). A letter typed
+  and deleted does not bring it back.
+- **`prologue/claimSheet.test.ts`**: 18 tests. Source guards in `ClaimChoiceModal.test.ts` pin how the
+  component's effects track (see below).
 
 ## How it was verified
 
 - `make check-fast` passes. `svelte-check` and the existing render tests (`ClaimChoiceModal.test.ts`,
   `prologueScreens.test.ts`, `prologueCopy.test.ts`, the source guards) pass unchanged.
-- Every new test bitten with `make bite` (10 swaps, each fails only when broken): re-snapshot reseeds
+- Every new test bitten with `make bite` (14 swaps, each fails only when broken): re-snapshot reseeds
   blank; note dropped for another asset / not kept for the same one; refresh not awaited; no banner;
   refresh on any error; suggestions refetched when they stand; the sheet following the live table;
   `submitting` set late; `submitting` dropped during the refresh.
@@ -59,9 +62,17 @@ lived in a view.
 - **`tick()` is gone from the retry.** It was there so the page's reload reached the props before the
   re-snapshot. Props are live getters over the page's state, so they already hold the new table when
   `refresh()` settles; the e2e stale test and the after-stale screenshot agree.
-- **"Still need: …" clears on a draft change as before**, but by value: if a change somehow leaves
-  every input of the steps as it was (a `players` update that alters no title), the note now stays
-  where the effect would have cleared it. Not visible in play.
+- **"Still need: …" clears on a draft change as before, and stays cleared.** Review caught a first
+  cut that compared the draft's value, so typing a letter and deleting it brought the note back. It
+  is now retired for good by the first read that finds the draft changed (the footer reads it on
+  every render), until the next Claim tap. Checked in the real component: tap, type, backspace, and
+  the note stays gone; tap again and it returns.
+- **Effects are not unit-tested.** The unit suite compiles for the server, where `$effect`,
+  `$effect.root` and `flushSync` are no-ops, so the effect-tracking risk (the seed effect's `untrack`,
+  the snapshot's `untrack`, the load running once) cannot be driven there. `ClaimChoiceModal.test.ts`
+  pins the source shape instead, each guard bitten, and the e2e stale-refusal test covers the
+  behaviour. Running client effects in unit tests would need a client-compiled test project (jsdom or
+  similar); I tried a custom environment and it still compiled for the server.
 
 ## Open questions for the owner
 

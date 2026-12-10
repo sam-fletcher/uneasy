@@ -120,9 +120,10 @@ export class ClaimSheet {
 	rerollingSlotKey = $state<string | null>(null);
 
 	#seededFor = '';
-	/** The "Still need: …" note, and the draft it was written for. It shows only while the draft is
-	 *  that same one: any edit retires a note that would mislead once the player keeps editing. */
+	/** The "Still need: …" note, and the draft it was written for. Retired for good by the first
+	 *  change to that draft, until the next tap on Claim that finds the sheet unfinished. */
 	#blocked = $state.raw<{ draft: string; text: string } | null>(null);
+	#retired = false;
 
 	constructor(inputs: ClaimSheetInputs, calls: ClaimSheetCalls) {
 		this.#inputs = inputs;
@@ -194,9 +195,7 @@ export class ClaimSheet {
 	readonly doneCount: number;
 	readonly ready: boolean;
 
-	/** Everything the steps are derived from, as one string. Compared by value, not by the `steps`
-	 *  array's identity: a derived read outside a live effect is recomputed on every read, so its
-	 *  identity says nothing. */
+	/** Everything the steps are derived from, as one string. */
 	#draft(): string {
 		return JSON.stringify([
 			this.assetText,
@@ -208,8 +207,17 @@ export class ClaimSheet {
 		]);
 	}
 
+	/** The "Still need: …" note. A stale note would mislead once the player keeps editing, so the
+	 *  first read that finds the draft changed retires it, and it stays retired: typing a letter and
+	 *  deleting it does not bring it back. It is read on every render, so that is the next render
+	 *  after an edit. (It was an effect on `steps`; a unit test cannot run an effect, and this one
+	 *  needs to be tested, so the retirement is a read-time check on a plain flag. A derived's
+	 *  identity would not do: read outside a live effect it is recomputed on every read.) */
 	get claimBlockedReason(): string {
-		return this.#blocked && this.#blocked.draft === this.#draft() ? this.#blocked.text : '';
+		const blocked = this.#blocked;
+		if (!blocked) return '';
+		if (!this.#retired && blocked.draft !== this.#draft()) this.#retired = true;
+		return this.#retired ? '' : blocked.text;
 	}
 
 	// --- What the sheet shows ---------------------------------------------------------------
@@ -373,6 +381,7 @@ export class ClaimSheet {
 		if (this.submitting) return;
 		if (!this.ready) {
 			const missing = this.steps.filter((s) => !s.complete).map((s) => s.title);
+			this.#retired = false;
 			this.#blocked = { draft: this.#draft(), text: `Still need: ${missing.join(', ')}.` };
 			return;
 		}

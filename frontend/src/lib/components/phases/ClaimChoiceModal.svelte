@@ -141,8 +141,9 @@
 	const steps = $derived(claim.steps);
 
 	// Starts the form blank, and again if the parent reuses this modal for a different choice.
-	// An effect, not in `claim`: it must re-run when the `choice` prop changes, and only a component
-	// can subscribe to a prop.
+	// An effect, here and not in `claim`. `claim` could hold it (it is built during this setup, where
+	// an effect may be created), but a unit test cannot run an effect, so `claim` has none and the
+	// one effect lives where it is tested by e2e instead.
 	$effect(() => {
 		const id = choice.id;
 		untrack(() => claim.seedFor(id));
