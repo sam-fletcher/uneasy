@@ -44,6 +44,11 @@ harness connects, so a fresh empty database is fine.
 make test-integration TEST_DATABASE_URL="postgres://uneasy:uneasy@localhost:5432/$DB?sslmode=disable"
 ```
 
+While iterating, run one test: `make test-integration-run RUN=TestFoo PKG=./handler/...`
+(`RUN` is a test name or regex, `PKG` a package; `PKG` defaults to every one) with the
+same `TEST_DATABASE_URL`. Run the full suite once, at the end: a single test
+doesn't catch what it breaks elsewhere (the `handler` package alone takes about nine minutes).
+
 ## Serving the worktree (for e2e, plandriver, shot.mjs, a browser)
 
 `make build` builds the frontend and embeds it in `./server`, so you need no
