@@ -275,20 +275,25 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, string(card.Suit), anys[0].CardSuit)
 	assert.Equal(t, card.Value, anys[0].CardValue)
 	// The claim's lines: the tile's asset, then its other card's make or take, then the ANY, last.
-	var codes []string
+	var codes, bodies []string
 	rows, err := h.pool.Query(context.Background(),
-		`SELECT system_code FROM scene_posts WHERE game_id=$1 AND id > (SELECT coalesce(max(id),0) FROM
+		`SELECT system_code, body FROM scene_posts WHERE game_id=$1 AND id > (SELECT coalesce(max(id),0) FROM
 		 (SELECT id FROM scene_posts WHERE game_id=$1 ORDER BY id LIMIT $2) x) ORDER BY id`, h.game.ID, posts)
 	require.NoError(t, err)
 	for rows.Next() {
-		var c string
-		require.NoError(t, rows.Scan(&c))
+		var c, body string
+		require.NoError(t, rows.Scan(&c, &body))
 		codes = append(codes, c)
+		bodies = append(bodies, body)
 	}
 	rows.Close()
 	require.NotEmpty(t, codes)
 	assert.Equal(t, "asset.created", codes[0], "the claim's first line is the tile's own asset")
 	assert.Equal(t, "prologue.slot_any", codes[len(codes)-1], "the ANY comes after the makes and takes")
+	// The line says what was gained, never "an ANY" held like a thing, and never "wild" (owner, 2026-12-10).
+	last := bodies[len(bodies)-1]
+	assert.Contains(t, last, "ANY track, with no asset") // one rank or two: the unit test pins both forms
+	assert.NotContains(t, last, "wild")
 
 	// Alice, last in round 2, claims a tile that doesn't carry the card.
 	h.expectOK(req(0, h.unclaimedHailingTile()))

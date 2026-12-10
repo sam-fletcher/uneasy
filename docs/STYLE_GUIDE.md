@@ -1496,10 +1496,19 @@ Round 8 boards. What they decide:
   dashed square (`NoAssetGlyph`, Tabler's `square-dashed`) at 13px, in the asset icon's
   place and the slot's own ink, then the code ANY. A heart's slot also reads ANY (its
   track is not chosen yet) and keeps its Peer icon. The claim sheet's ANY rows, the
-  detail rows under the grid and the chat's "gained an ANY" line wear the same glyph. It
+  detail rows under the grid and the chat's "gained a rank on ANY track" line wear the same glyph. It
   joins the dashed-outline family: the empty marginalia slot, the board's unranked outline,
   the dummies' slots on the standing strip, a cancelled die. Never a dashed circle (reads as
   a draft), the ∅ sign (a fallback font), or a strike (reads as refused).
+- **The screen never says "wild" and never holds "an ANY" like a thing** (owner,
+  2026-12-10). The layout carries it: the asset side of a row says what happens to the
+  asset ("You already hold *X* — nothing to take"; "carol's *X* is new this round —
+  nothing to take"), and the ANY appears only where ranks are shown. So the claim
+  sheet's step for a no-asset slot is titled "Nothing to take", with its reason on the
+  line below; each detail row under the grid leads its ranking side with the podium
+  (`LogMark family="ranking"`, 16px, the glyph the Your standing row wears), then the
+  weight, then the track ("ANY TRACK" for a slot ANY); and the chat reads "gained a
+  rank on ANY track, with no asset".
 - **Every tile is one height.** The grid is two columns at every width, so each
   name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
@@ -1754,7 +1763,7 @@ wrap to two lines).
 
 1. One mark per family, every family. No bullet fallback. (The `asset` family
    draws no `LogMark`: its routine lines wear the asset's own type icon, rule 5's
-   one exception. A claim's "gained an ANY" line is the same kind of exception: it
+   one exception. A claim's "gained a rank on ANY track" line is the same kind of exception: it
    wears `NoAssetGlyph`, the dashed square for a slot with no asset, drawn by the
    panel; `markForCode` says `no_asset`. Owner ruling 2026-12-09.)
 2. The mark never encodes outcome, severity or magnitude. Severity is the

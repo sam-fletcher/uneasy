@@ -87,7 +87,9 @@ describe('deriveClaimSteps', () => {
 
 	it('an ANY card step is complete with no text, and sends none', () => {
 		const steps = deriveClaimSteps(
-			baseInput({ cards: [{ key: 'H::K', title: 'An ANY', outcome: 'any', text: 'typed before it flipped' }] }),
+			baseInput({
+				cards: [{ key: 'H::K', title: 'Nothing to take', outcome: 'any', text: 'typed before it flipped' }],
+			}),
 		);
 		const step = steps.find((s) => s.key === 'card:H::K')!;
 		expect(step.complete).toBe(true);

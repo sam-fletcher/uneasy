@@ -134,6 +134,23 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await tile(t.take).scrollIntoViewIfNeeded();
 	await shot(page, 'picker');
 
+	// ── The detail rows of the take-and-ANY tile: the asset side says why nothing is made or taken (and
+	//    never "an ANY" or "wild"), and every row's ranking side leads with the podium, then the track.
+	await tile(t.take).click();
+	const detail = page.locator('.choice-detail');
+	await expect(detail).toBeVisible();
+	const rows = detail.locator('.detail-card-row');
+	await expect(rows).toHaveCount(2);
+	await expect(rows.locator('.detail-podium')).toHaveCount(2);
+	const noAsset = rows.filter({ has: page.locator('.no-asset-glyph') });
+	await expect(noAsset).toHaveCount(1);
+	await expect(noAsset).toContainText('You already hold');
+	await expect(noAsset).toContainText('nothing to take');
+	await expect(noAsset.locator('.detail-track')).toHaveText(/any track/i);
+	await expect(detail).not.toContainText(/wild|an ANY/i);
+	await detail.scrollIntoViewIfNeeded();
+	await shot(page, 'picker-detail');
+
 	// ── The claim sheet for the make-and-ANY tile: a name box for the make only, none for the ANY.
 	await tile(t.make).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
@@ -143,8 +160,9 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
 	const anyRow = sheet.locator('.step.take');
 	await expect(anyRow).toHaveCount(1);
-	await expect(anyRow).toContainText('An ANY');
-	await expect(anyRow).toContainText('a wild rank with no asset');
+	await expect(anyRow).toContainText('Nothing to take');
+	await expect(anyRow).toContainText('You already hold');
+	await expect(anyRow).not.toContainText(/wild|an ANY/i);
 	await expect(anyRow.locator('input, textarea')).toHaveCount(0);
 	await expect(anyRow.locator('.no-asset-glyph')).toHaveCount(1);
 	await shot(page, 'claim-sheet-make-any');
@@ -183,6 +201,8 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	// The picker now: the card carol made this round is an ANY for alice, on the tile where it was a make.
 	await expect(tile(t.make).locator('.tile-slot').filter({ hasText: 'ANY' })).toHaveCount(2);
 	await tile(t.make).scrollIntoViewIfNeeded();
+	await expect(page.locator('.choice-detail')).toContainText('is new this round');
+	await expect(page.locator('.choice-detail')).toContainText('nothing to take');
 	await shot(page, 'picker-moved-this-round');
 
 	// ── A claim that takes and keeps an ANY, through the sheet, and what the chat says of it.
@@ -196,16 +216,17 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	await expect(lines).toContainText('gained an ANY');
+	await expect(lines).toContainText('gained a rank on ANY track, with no asset');
+	await expect(lines).not.toContainText('wild');
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
 	// The claim's lines, in order: the tile's own asset, the take, then the ANY.
 	expect(at('claimed')).toBeGreaterThan(-1);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
-	expect(at('gained an ANY')).toBeGreaterThan(at(' took '));
+	expect(at('gained a rank on ANY track')).toBeGreaterThan(at(' took '));
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
-	await page.getByText('gained an ANY').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained a rank on ANY track').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
 
 	for (const c of ctxs) await c.close();

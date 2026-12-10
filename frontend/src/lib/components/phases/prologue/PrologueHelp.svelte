@@ -79,7 +79,7 @@
 		</li>
 		<li>
 			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make or
-			take. You keep an ANY instead: a wild rank with no asset. It can't be taken from you.
+			take. You gain a rank on ANY track instead, with no asset. It can't be taken from you.
 		</li>
 	</ul>
 	{@render editAssetsNote()}

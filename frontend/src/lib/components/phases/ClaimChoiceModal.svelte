@@ -29,6 +29,7 @@
 -->
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/actionButton.css';
@@ -265,8 +266,9 @@
 	// transferring one that already carries someone else's name and marginalia — and the string was
 	// byte-identical to a MAKE step's, so on a two-card tile the ledger's two most different rows wore
 	// the same label. "dave's holding" is true, and a name where the other rows say "Your new" makes
-	// the two kinds of row tell apart at a glance. An ANY makes no asset and takes none, so it names
-	// none: "An ANY".
+	// the two kinds of row tell apart at a glance. A slot that makes and takes nothing names no asset, so
+	// its title says what happens to the asset: "Nothing to take". The ANY is left to the code column, where
+	// ranks are shown (owner, 2026-12-10).
 	const steps = $derived(
 		deriveClaimSteps({
 			assetTitle: `Your new ${sheet.choice_asset_type}`,
@@ -280,7 +282,8 @@
 				const holder = takeHolder(slot);
 				return {
 					key: `${slot.suit}::${slot.value}`,
-					title: outcome === 'any' ? 'An ANY' : holder ? `${holder.display_name}'s ${type}` : `Your new ${type}`,
+					title:
+						outcome === 'any' ? 'Nothing to take' : holder ? `${holder.display_name}'s ${type}` : `Your new ${type}`,
 					outcome,
 					text: slot.text,
 				};
@@ -396,7 +399,7 @@
 						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
-						     string, so the two can't disagree. An ANY has no asset, so in the asset icon's place it wears the dashed square. -->
+						     string, so the two can't disagree. A slot with nothing to take has no asset, so in the asset icon's place it wears the dashed square. -->
 						<span class="step-title">
 							{#if slot && step.outcome === 'take'}<span class="step-glyph">
 									<AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} />
@@ -404,35 +407,36 @@
 									<NoAssetGlyph size={16} />
 								</span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} />
 						</span>
-						<span class="step-summary">
-							—
+						<span class="step-summary" class:reason={step.outcome === 'any'}>
 							{#if step.outcome === 'any'}
 								<!-- A card you hold, or one made or moved this round, can be neither made nor
-								     taken. The slot is an ANY: a wild rank with no asset (house rule, DECISIONS
-								     "Simultaneous Prologue rounds"). -->
+								     taken: the line says why. The ANY stays in the code column on the left, where
+								     ranks are shown, and is never held like a thing (owner, 2026-12-10; house
+								     rule, DECISIONS "Simultaneous Prologue rounds"). -->
 								{#if preview && preview.ownerID === currentPlayerID}
 									{#if preview.assetName}
-										you already hold <AssetName name={preview.assetName} />; you keep an ANY, a wild rank with no asset.
+										You already hold <AssetName name={preview.assetName} />.
 									{:else}
-										you already hold it; you keep an ANY, a wild rank with no asset.
+										You already hold this card.
 									{/if}
-								{:else if preview?.assetName}
-									<AssetName name={preview.assetName} /> moved this round, so it can't be taken; you keep an ANY, a wild rank
-									with no asset.
+								{:else if preview}
+									<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />’s
+									{#if preview.assetName}<AssetName name={preview.assetName} />{:else}card{/if}
+									is new this round.
 								{:else}
-									it moved this round, so it can't be taken; you keep an ANY, a wild rank with no asset.
+									This card is new this round.
 								{/if}
 							{:else if preview?.assetName}
 								<!-- No "from {preview.ownerName}": the title now names the
 								     holder, so the summary is free to be only the
 								     transaction (Round 3, decision 7). -->
-								you take <AssetName name={preview.assetName} />.
+								— you take <AssetName name={preview.assetName} />.
 							{:else if preview}
 								<!-- The holder's linked asset didn't resolve (destroyed, or
 								     not found), so there's no name to promise — but the
 								     title has already said whose it is, and "already held
 								     by X" would just repeat it. -->
-								you take it with this tile.
+								— you take it with this tile.
 							{/if}
 						</span>
 					</section>
@@ -658,6 +662,10 @@
 	}
 	.step.take .step-summary {
 		white-space: normal;
+	}
+	/* A step with nothing to take puts its reason on the line below the title. */
+	.step.take .step-summary.reason {
+		flex: 1 0 100%;
 	}
 	/* Pushed to the far end whether or not a summary sits before it. */
 	.step-mark {

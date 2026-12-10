@@ -77,6 +77,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
+	import LogMark from '#lib/components/LogMark.svelte';
 	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import {
 		computeBrightHearts,
@@ -1282,19 +1283,20 @@
 																				/>{/if}
 																		{/if}
 																	{:else if state === 'any'}
-																		<!-- A card you hold, or one made or moved this round, can neither
-																	     be made nor taken: the slot is an ANY, a wild rank with no asset
-																	     (house rule, DECISIONS "Simultaneous Prologue rounds"). -->
+																		<!-- A card you hold, or one made or moved this round, can neither be
+																	     made nor taken, so the asset side says why and that there is nothing
+																	     to take. What the slot gives instead (a rank on ANY track) is the ranking
+																	     side's to say, never "an ANY" held like a thing (owner, 2026-12-10; house
+																	     rule, DECISIONS "Simultaneous Prologue rounds"). -->
 																		{#if preview.ownerID === screenPlayerID}
 																			You already hold
 																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}this card{/if}
 																		{:else}
-																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}This card{/if},
-																			held by
-																			<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
-																			since this round
+																			<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />’s
+																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}card{/if}
+																			is new this round
 																		{/if}
-																		— an ANY: a wild rank with no asset
+																		— nothing to take
 																	{:else if preview.assetName}
 																		Takes <AssetName name={preview.assetName} /> from
 																		<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
@@ -1303,6 +1305,8 @@
 																		<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
 																	{/if}
 																</span>
+																<!-- The podium says what this side of the row is about: the ranking. -->
+																<span class="detail-podium" aria-hidden="true"><LogMark family="ranking" /></span>
 																{#if expClaim || state !== 'any'}<WeightMeter value={c.value} />{/if}
 																<!-- No "4th → 2nd": rank slots are literal 1–5 with dummy
 															     tokens in some of them, so an ordinal lies in a 2–3
@@ -1755,6 +1759,13 @@
 	}
 	/* The track word, quiet and small — the row's subject is the asset, and the
 	   track is the consequence. */
+	.detail-podium {
+		display: block;
+		flex: none;
+		width: 16px;
+		height: 16px;
+		color: var(--color-text-secondary);
+	}
 	.detail-track {
 		flex: none;
 		font-size: var(--text-label);

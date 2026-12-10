@@ -766,11 +766,9 @@ func EmitPrologueClaimAssetCreated(
 
 // EmitPrologueSlotAnys is the last line of a Prologue claim that kept ANYs: its cards
 // that could neither be made nor taken (they were made or moved this round, or the
-// claimer already held them), so the claimer keeps a wild rank with no asset instead
-// (game/prologue_slots.go). It comes after the claim's makes and takes, so the table
-// reads what was made, what was taken, and then what was kept. The wording is the
-// designer's to settle; the line names the ANY and says what it is, since a table
-// reading "ANY" for the first time has not met it.
+// claimer already held them), so the claimer gains a rank on ANY track with no asset
+// instead (game/prologue_slots.go). It comes after the claim's makes and takes, so the
+// table reads what was made, what was taken, and then what was gained.
 func EmitPrologueSlotAnys(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -780,14 +778,22 @@ func EmitPrologueSlotAnys(
 	tile prologueTile,
 ) {
 	player := playerDisplayName(ctx, q, playerID)
-	body := fmt.Sprintf("%s gained an ANY, a wild rank with no asset", player)
-	if count > 1 {
-		body = fmt.Sprintf("%s gained %d ANYs, wild ranks with no asset", player, count)
-	}
+	body := prologueSlotAnyBody(player, count)
 	// Prologue posts anchor no row (see EmitAssetCreated).
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.slot_any",
 		model.SeverityDefault, body, nil, nil, nil,
 		map[string]any{"player_id": playerID, "count": count, "round": round, "tile_id": tile.ID})
+}
+
+// prologueSlotAnyBody is the line's words. The wording is the owner's (2026-12-10): it says
+// what the claimer got, a rank on the track that is chosen later, and that no asset came
+// with it. It never calls the rank "an ANY" as though it were a thing held, and never says
+// "wild".
+func prologueSlotAnyBody(player string, count int) string {
+	if count > 1 {
+		return fmt.Sprintf("%s gained %d ranks on ANY track, with no assets", player, count)
+	}
+	return fmt.Sprintf("%s gained a rank on ANY track, with no asset", player)
 }
 
 // emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the
