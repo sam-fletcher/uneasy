@@ -2002,7 +2002,7 @@
 	   widths"). */
 	.phase-heading {
 		flex: none;
-		padding: var(--space-4) var(--space-2) 0;
+		padding: var(--space-4) var(--layout-gutter) 0;
 	}
 
 	/* Laws and Rumors: plain lists that scroll inside the column. */
@@ -2010,7 +2010,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: var(--space-3) var(--space-2);
+		padding: var(--space-3) var(--layout-gutter);
 	}
 
 	/* :global — see ChatPanel; the element belongs to ErrorText now. */

@@ -1472,7 +1472,7 @@
 		flex-direction: column;
 		/* The step heading above sits at the same 8px gutter from the sides and 12px
 		   from this; the gap under it is the screen's own. */
-		padding: var(--space-3) var(--space-2) var(--space-4);
+		padding: var(--space-3) var(--layout-gutter) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;

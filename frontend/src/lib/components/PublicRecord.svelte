@@ -266,7 +266,7 @@
 	.row-list {
 		list-style: none;
 		margin: 0;
-		padding: 0 var(--space-2) var(--space-4);
+		padding: 0 var(--layout-gutter) var(--space-4);
 		overflow-y: auto;
 		flex: 1;
 	}

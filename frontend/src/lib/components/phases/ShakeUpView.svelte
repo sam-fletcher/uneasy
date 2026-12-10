@@ -1013,7 +1013,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
-		padding: var(--space-5) var(--space-2) var(--space-4);
+		padding: var(--space-5) var(--layout-gutter) var(--space-4);
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;

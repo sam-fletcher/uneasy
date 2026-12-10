@@ -548,30 +548,36 @@ describe('the four screens, as styled', () => {
 
 	// The screen gutter (docs/STYLE_GUIDE.md "Layout widths", owner 2026-12-09): every screen of
 	// the play column sits 8px from the sides, the Main Event and the four phases the page
-	// heads alike, and so do the title bar and the player chips above them. The heading and each
-	// view's content share that one left edge.
-	it('every screen of the table page, its bars and its Public Record pad 8px from the sides', () => {
+	// heads alike, and so do the title bar and the player chips above them. The
+	// heading and each view's content share that one left edge. Each names --layout-gutter, so
+	// the trial's outcome is a one-line change in app.css.
+	it('the gutter token is 8px', () => {
+		const app = declarations(readFileSync(join(__dirname, '../../app.css'), 'utf8'));
+		expect(app.find((d) => d.prop === '--layout-gutter')?.value).toBe('var(--space-2)');
+	});
+
+	it('every screen of the table page, its bars and its Public Record pad their sides by the gutter', () => {
 		const page = readFileSync(join(__dirname, '../../routes/table/[id]/+page.svelte'), 'utf8');
 		const heading = declarations(styleOf(page)).filter((d) => d.selector === '.phase-heading' && d.prop === 'padding');
-		expect(heading.map((d) => d.value)).toEqual(['var(--space-4) var(--space-2) 0']);
+		expect(heading.map((d) => d.value)).toEqual(['var(--space-4) var(--layout-gutter) 0']);
 		const lists = declarations(styleOf(page)).filter((d) => d.selector === '.record-list' && d.prop === 'padding');
 		expect(
 			lists.map((d) => d.value),
-			'the Laws and Rumors list pads 8px from the sides',
-		).toEqual(['var(--space-3) var(--space-2)']);
+			'the Laws and Rumors list pads its sides by the gutter',
+		).toEqual(['var(--space-3) var(--layout-gutter)']);
 		expect(page, 'the Prologue modifier became the default').not.toContain('phase-heading.prologue');
 		for (const [file, sel, want] of [
-			['phases/LobbyView.svelte', '.phase-view', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
-			['phases/ShakeUpView.svelte', '.shake-up', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
-			['phases/EndedView.svelte', '.phase-view', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
-			['phases/PrologueView.svelte', '.prologue-view', /^var\(--space-3\) var\(--space-2\) var\(--space-4\)$/],
-			['phases/MainEventView.svelte', '.scene-panel', /^var\(--space-2\) var\(--space-2\) 0$/],
-			['table/PlayerRow.svelte', '.players', /^var\(--space-1\) var\(--space-2\) var\(--space-3\)$/],
-			['table/TableTitleBar.svelte', '.title-bar', /^0 var\(--space-2\)$/],
-			['PublicRecord.svelte', '.row-list', /^0 var\(--space-2\) var\(--space-4\)$/],
+			['phases/LobbyView.svelte', '.phase-view', /^var\(--space-5\) var\(--layout-gutter\) var\(--space-4\)$/],
+			['phases/ShakeUpView.svelte', '.shake-up', /^var\(--space-5\) var\(--layout-gutter\) var\(--space-4\)$/],
+			['phases/EndedView.svelte', '.phase-view', /^var\(--space-5\) var\(--layout-gutter\) var\(--space-4\)$/],
+			['phases/PrologueView.svelte', '.prologue-view', /^var\(--space-3\) var\(--layout-gutter\) var\(--space-4\)$/],
+			['phases/MainEventView.svelte', '.scene-panel', /^var\(--space-2\) var\(--layout-gutter\) 0$/],
+			['table/PlayerRow.svelte', '.players', /^var\(--space-1\) var\(--layout-gutter\) var\(--space-3\)$/],
+			['table/TableTitleBar.svelte', '.title-bar', /^0 var\(--layout-gutter\)$/],
+			['PublicRecord.svelte', '.row-list', /^0 var\(--layout-gutter\) var\(--space-4\)$/],
 		] as const) {
 			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
-			expect(pad?.value, `${file} pads 8px from the sides`).toMatch(want);
+			expect(pad?.value, `${file} pads its sides by the gutter`).toMatch(want);
 		}
 	});
 });

@@ -65,7 +65,7 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-5) var(--space-2) var(--space-4);
+		padding: var(--space-5) var(--layout-gutter) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;

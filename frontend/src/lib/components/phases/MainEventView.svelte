@@ -745,7 +745,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		padding: var(--space-2) var(--space-2) 0;
+		padding: var(--space-2) var(--layout-gutter) 0;
 		/* Scrollable so a tall PlanPanel doesn't push its Refresh row out of
 		   reach. The parent .table-body
 		   already reserves padding-bottom for the mobile chat strip, so the
