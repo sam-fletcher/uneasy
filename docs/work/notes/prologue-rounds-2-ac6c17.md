@@ -57,12 +57,14 @@ and its rows now say what is true, with everything typed kept (a make that becam
 name in memory, in case the slot becomes a make again before the sheet closes). The name
 suggestions are fetched once when the sheet opens, and again only for a slot that has become a
 make, so another player's claim never reshuffles an example. **The picker** shows make, take or ANY per slot from the
-open round. A slot ANY is drawn as a dashed square (`NoAssetGlyph`, Tabler's `square-dashed`) in the
-asset icon's place, then the code ANY, in the slot's own ink, not dimmed or struck. That is the
-owner's ruling of 2026-12-09, replacing my first version (the word alone, which looked like a
-gap and, beside a heart's own ANY, like two things that were one). The sheet's ANY rows, the
-detail rows under the grid and the chat line wear the same glyph; STYLE_GUIDE has the rule, and
-the dashed square joins the dashed-outline family. **The chat**: after the claim's makes and
+open round. A slot ANY is drawn as a short dash (`NoAssetGlyph`, one stroke `M8 12h8`, shorter than
+Tabler's `minus` so it sits small in the box) in the asset icon's place, then the code ANY, in
+the slot's own ink, not dimmed or struck. The owner ruled on the glyph twice: a dashed square
+(2026-12-09, replacing my first version, the word alone, which looked like a gap), then a dash
+(2026-12-10), because at 13px the detailed glyphs read as mush and the dashed square read as an
+open slot to fill. The sheet's "Nothing to take" step, the detail rows under the grid and the
+chat line wear the same dash; STYLE_GUIDE has the rule, and keeps the dashed outline as the
+family for "an empty space to fill". **The chat**: after the claim's makes and
 takes, one line, led by the same glyph, "alice gained a rank on ANY track, with no asset" (two:
 "alice gained 2 ranks on ANY track, with no assets"; system code `prologue.slot_any`). It is a second exception to
 "every log family has a LogMark", after the asset family's type icons: `markForCode` says
@@ -151,7 +153,7 @@ no guard.
 
 ## Open questions for the owner
 
-- None open. The "Both ANY" tile note is gone too (owner, 2026-12-10: the two dashed squares
+- None open. The "Both ANY" tile note is gone too (owner, 2026-12-10: the two dashes
   already say it), and its question file is deleted.
 
 ## Noticed, not fixed
