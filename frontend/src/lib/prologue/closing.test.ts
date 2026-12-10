@@ -159,7 +159,7 @@ describe('unclaimedTitles', () => {
 	});
 
 	it('excludes titles claimed through ordinary turn-taking', () => {
-		const claims: PrologueClaim[] = [{ sheet_type: 'titles', tile_id: 'monarch', player_id: 1, turn_number: 1 }];
+		const claims: PrologueClaim[] = [{ id: 1, sheet_type: 'titles', tile_id: 'monarch', player_id: 1, turn_number: 1 }];
 		const names = unclaimedTitles(titlesSheet, claims, []).map((c) => c.name);
 		expect(names).toEqual(['Spymaster', 'Heretic']);
 	});
@@ -171,7 +171,9 @@ describe('unclaimedTitles', () => {
 	});
 
 	it('ignores claims from other sheets', () => {
-		const claims: PrologueClaim[] = [{ sheet_type: 'hailing_from', tile_id: 'monarch', player_id: 1, turn_number: 1 }];
+		const claims: PrologueClaim[] = [
+			{ id: 1, sheet_type: 'hailing_from', tile_id: 'monarch', player_id: 1, turn_number: 1 },
+		];
 		const names = unclaimedTitles(titlesSheet, claims, []).map((c) => c.name);
 		expect(names).toEqual(['Monarch', 'Spymaster', 'Heretic']);
 	});

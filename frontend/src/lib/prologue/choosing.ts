@@ -11,7 +11,6 @@ import type {
 	Asset,
 	Player,
 } from '#lib/api/index.js';
-import { cardRank } from './refund';
 import { MAX_MARGINALIA } from './marginaliaCap';
 
 export type CardSuit = 'C' | 'D' | 'S' | 'H';
@@ -134,32 +133,6 @@ export function assetTypeFor(suit: string): Asset['asset_type'] {
 	return found ? (found.assetType.toLowerCase() as Asset['asset_type']) : 'resource';
 }
 
-/** The heaviest a prologue card can weigh — the meter's segment count. */
-export const MAX_CARD_WEIGHT = 4;
-
-/**
- * A card's value as a 1–4 "weight" (Round 2, decision 2).
- *
- * Value is the one card property with no other expression on screen once the
- * suits are gone, and it is genuinely load-bearing: rankFromContributions
- * (refund.ts, mirroring game/prologue_refund.go) walks each player's
- * value-sorted list descending and breaks ties position by position. So it
- * gets a house segmented meter in the tile expansion — quiet, because it only
- * decides a tie, but present.
- *
- * Derived from refund.ts's VALUE_RANK rather than a second table of its own:
- * the whole point of the number is the tie-break, so a weight that disagreed
- * with the ordering that actually breaks ties would be a lie. The prologue
- * deck is exactly 16 cards (4 suits × J/Q/K/A — see game/prologue_sheets.go),
- * which lands J/Q/K/A on 1/2/3/4 with no gaps. `Card.Value` is documented as
- * accepting "A","2"–"10","J","Q","K" in general, so anything below a jack —
- * and anything unrecognised — degrades to the bottom segment instead of
- * throwing. A test guards the sheet data against ever containing one.
- */
-export function cardWeight(value: string): number {
-	return Math.min(Math.max(cardRank(value) - 10, 1), MAX_CARD_WEIGHT);
-}
-
 /**
  * Who holds each card right now, keyed "suit::value". Absent means nobody
  * holds it, i.e. claiming that half of the tile makes a new asset.
@@ -258,7 +231,7 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  * refuses the claim if its own answer differs. The two must agree.
  *
  * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY card"
- * (placeableHeartCount, refund.ts); that is a different thing, so the identifiers here say
+ * (placeableAnyCount, refund.ts); that is a different thing, so the identifiers here say
  * "slot" or "outcome" wherever both could be meant.
  */
 export type SlotOutcome = 'make' | 'take' | 'any';

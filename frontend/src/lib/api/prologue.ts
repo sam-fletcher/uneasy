@@ -5,9 +5,9 @@ import type {
 	PrologueSheet,
 	PrologueClaim,
 	PlayerCardRow,
+	PrologueSlotAnyRow,
 	PrologueSheetType,
 	AssetType,
-	PrologueRankingStep,
 	Asset,
 } from './types';
 
@@ -24,7 +24,9 @@ export function getPrologueSheets(gameID: string | number): Promise<
 	return apiFetch(`/tables/${gameID}/prologue/sheets`);
 }
 
-export function getPrologueCards(gameID: string | number): Promise<{ cards: PlayerCardRow[] }> {
+export function getPrologueCards(
+	gameID: string | number,
+): Promise<{ cards: PlayerCardRow[]; slot_anys: PrologueSlotAnyRow[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/cards`);
 }
 
@@ -80,16 +82,6 @@ export function getAssetSuggestions(
 	return apiFetch(`/tables/${gameID}/asset-suggestions?asset_type=${encodeURIComponent(assetType)}&kind=${kind}`);
 }
 
-export function placePrologueSetAsides(
-	gameID: string | number,
-	ordering: number[],
-): Promise<{ track: string; next_step: PrologueRankingStep | '' }> {
-	return apiFetch(`/tables/${gameID}/prologue/place-set-asides`, {
-		method: 'POST',
-		body: JSON.stringify({ ordering }),
-	});
-}
-
 /**
  * Creates the ≤3p closing-step extra peer. `titleText` is the wording of the
  * title marginalia the peer is stamped with — the player's own phrasing of the
@@ -112,12 +104,14 @@ export function createExtraPeer(
 
 export type PrologueTrack = 'power' | 'knowledge' | 'esteem';
 
+/** One ANY rank placed on a track: a heart card, or (slot) a rank that came with no asset. The
+ *  two id spaces are separate, so identity is (slot, card_id): see rankKey in refund.ts. */
 export interface CommittedHeart {
 	player_id: number;
 	track: PrologueTrack;
+	/** The heart card's row, or the no-asset rank's row when `slot` is set. */
 	card_id: number;
-	value: string;
-	suit: 'H';
+	slot: boolean;
 }
 
 export interface TrackDone {
@@ -153,10 +147,11 @@ export function commitTrackHearts(
 	gameID: string | number,
 	track: PrologueTrack,
 	cardIDs: number[],
-): Promise<{ track: PrologueTrack; card_ids: number[] }> {
+	slotAnyIDs: number[] = [],
+): Promise<{ track: PrologueTrack; card_ids: number[]; slot_any_ids: number[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/committed-hearts`, {
 		method: 'POST',
-		body: JSON.stringify({ track, card_ids: cardIDs }),
+		body: JSON.stringify({ track, card_ids: cardIDs, slot_any_ids: slotAnyIDs }),
 	});
 }
 

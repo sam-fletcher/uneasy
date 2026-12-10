@@ -1,14 +1,25 @@
-// refund.ts — TypeScript port of game/prologue_refund.go.
+// refund.ts — TypeScript port of game/prologue_refund.go and the tie ladder
+// (game/prologue_ranking_ladder.go).
 //
-// Computes the per-track ranking and bright/grey state of committed
-// hearts client-side so the UI can update instantly as commitments
-// change. The server runs the same algorithm at resolution to lock in
-// bright hearts and refund grey ones; the two implementations must stay
-// in agreement on rank/bright outputs.
+// Computes the per-track ranking and bright/grey state of placed ANY ranks
+// client-side so the UI can update instantly as placements change. The server
+// runs the same algorithm at resolution to lock in bright ranks and refund
+// grey ones; the two implementations must stay in agreement. The ladder's case
+// table is shared: game/testdata/ranking_ladder_cases.json is read by the Go
+// test and by refund.test.ts.
 //
-// See PROLOGUE_RANKING_UI_PLAN.md for the design intent.
+// A card is a name, never a rank, so a track is ranked by how many ranks a
+// player has on it: the cards of the track's suit they hold, plus the ANY ranks
+// they placed (a heart card, or a rank that came with no asset). Ties run down
+// the ladder; nothing on screen names a rung.
 
-import type { PrologueTrack, CommittedHeart, PlayerCardRow } from '#lib/api/index.js';
+import type {
+	PrologueTrack,
+	CommittedHeart,
+	PlayerCardRow,
+	PrologueClaim,
+	PrologueSlotAnyRow,
+} from '#lib/api/index.js';
 
 const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
 	power: 'C',
@@ -16,195 +27,178 @@ const SUIT_FOR_TRACK: Record<PrologueTrack, 'C' | 'D' | 'S'> = {
 	esteem: 'S',
 };
 
-const VALUE_RANK: Record<string, number> = {
-	A: 14,
-	K: 13,
-	Q: 12,
-	J: 11,
-	'10': 10,
-	'9': 9,
-	'8': 8,
-	'7': 7,
-	'6': 6,
-	'5': 5,
-	'4': 4,
-	'3': 3,
-	'2': 2,
-};
-
-export function cardRank(value: string): number {
-	return VALUE_RANK[value] ?? 0;
+/** What the ranking reads besides the placed ANY ranks: who is playing, the cards each holds,
+ *  and every claim (a card's `moved_choice_id` points at one). Mirrors game.TrackFacts. */
+export interface RankingFacts {
+	playerIDs: number[];
+	cards: PlayerCardRow[];
+	claims: PrologueClaim[];
 }
 
-export interface TrackResult {
-	/** Player IDs in rank order (rank 1 first). */
-	ranked: number[];
-	/** Player IDs that are set aside (zero count for this track). */
-	setAside: number[];
+/** A rank's identity across both kinds: a heart's card id, or the negated id of a no-asset
+ *  rank, so the two id spaces never collide. Mirrors game.AnyRankKey. */
+export function rankKey(h: { card_id: number; slot: boolean }): number {
+	return h.slot ? -h.card_id : h.card_id;
 }
 
-/**
- * Compute the rank ordering for a single track given the current
- * committed-hearts state. Mirrors `ComputeTrackRankingFromCommitments`
- * in game/prologue_refund.go.
- */
-export function computeTrackRanking(
-	track: PrologueTrack,
-	allPlayerIDs: number[],
-	cards: PlayerCardRow[],
-	committed: CommittedHeart[],
-): TrackResult {
-	const suit = SUIT_FOR_TRACK[track];
-	const natural = new Map<number, string[]>();
-	for (const c of cards) {
-		if (c.card_suit === suit) {
-			pushTo(natural, c.player_id, c.card_value);
-		}
-	}
-	const heartsForTrack = new Map<number, string[]>();
-	for (const h of committed) {
-		if (h.track === track) {
-			pushTo(heartsForTrack, h.player_id, h.value);
-		}
-	}
-	return rankFromContributions(allPlayerIDs, natural, heartsForTrack);
+/** A claim's place in the Prologue's order: its round, then its time (the claim row id grows
+ *  with time). The zero key is earliest of all: a card with no claim recorded reads as that. */
+export interface ClaimKey {
+	round: number;
+	claim: number;
 }
 
-interface RankItem {
+const NO_CLAIM: ClaimKey = { round: 0, claim: 0 };
+
+export function compareClaims(a: ClaimKey, b: ClaimKey): number {
+	return a.round - b.round || a.claim - b.claim;
+}
+
+/** Everything the ladder reads about one player on one track. Mirrors game.TrackStanding. */
+export interface TrackStanding {
 	playerID: number;
-	count: number;
-	valSorted: string[];
-	isHeart: boolean[];
+	/** Cards of the track's suit held. */
+	natural: number;
+	/** ANY ranks placed on the track: hearts and no-asset ranks alike. */
+	anys: number;
+	/** How many of the natural cards they made rather than took. */
+	makes: number;
+	/** The earliest claim behind a natural card, or their first claim of all if they hold none. */
+	earliest: ClaimKey;
 }
 
-function rankFromContributions(
-	allPlayerIDs: number[],
-	natural: Map<number, string[]>,
-	hearts: Map<number, string[]>,
-): TrackResult {
-	const items: RankItem[] = [];
-	const setAside: number[] = [];
-	for (const pid of allPlayerIDs) {
-		const nat = natural.get(pid) ?? [];
-		const hs = hearts.get(pid) ?? [];
-		if (nat.length + hs.length === 0) {
-			setAside.push(pid);
-			continue;
-		}
-		const combined: string[] = [];
-		const flags: boolean[] = [];
-		for (const v of nat) {
-			combined.push(v);
-			flags.push(false);
-		}
-		for (const v of hs) {
-			combined.push(v);
-			flags.push(true);
-		}
-		const idx = combined.map((_, i) => i);
-		// Sort descending by card rank; non-heart sorts before heart at ties.
-		idx.sort((a, b) => {
-			const ra = cardRank(combined[a]);
-			const rb = cardRank(combined[b]);
-			if (ra !== rb) return rb - ra;
-			if (flags[a] === flags[b]) return 0;
-			return flags[a] ? 1 : -1;
-		});
-		items.push({
-			playerID: pid,
-			count: combined.length,
-			valSorted: idx.map((i) => combined[i]),
-			isHeart: idx.map((i) => flags[i]),
-		});
-	}
+const count = (s: TrackStanding) => s.natural + s.anys;
 
-	items.sort((a, b) => {
-		if (a.count !== b.count) return b.count - a.count;
-		const n = Math.min(a.valSorted.length, b.valSorted.length);
-		for (let k = 0; k < n; k++) {
-			const ra = cardRank(a.valSorted[k]);
-			const rb = cardRank(b.valSorted[k]);
-			if (ra !== rb) return rb - ra;
-			if (a.isHeart[k] !== b.isHeart[k]) {
-				// Heart loses the tie at this position → it sorts later.
-				return a.isHeart[k] ? 1 : -1;
+/**
+ * The tie ladder, in the owner's order of 2026-12-10. Each rung compares two standings with
+ * the same count and returns <0 if a ranks higher. Mirrors game.tieLadder: reorder both
+ * together.
+ */
+export const tieLadder: ((a: TrackStanding, b: TrackStanding) => number)[] = [
+	// 1. ANYs lose ties: fewer placed ANY ranks ranks higher.
+	(a, b) => a.anys - b.anys,
+	// 2. Makes beat takes: more of the track's cards made rather than taken ranks higher.
+	(a, b) => b.makes - a.makes,
+	// 3. The earliest claim decides, last.
+	(a, b) => compareClaims(a.earliest, b.earliest),
+];
+
+/** Orders players for one track: most ranks first, then the ladder, then player id so the
+ *  result never wobbles. Mirrors game.RankStandings. */
+export function rankStandings(standings: TrackStanding[]): number[] {
+	return [...standings]
+		.sort((a, b) => {
+			if (count(a) !== count(b)) return count(b) - count(a);
+			for (const rung of tieLadder) {
+				const c = rung(a, b);
+				if (c !== 0) return c;
 			}
-		}
-		return b.valSorted.length - a.valSorted.length;
-	});
+			return a.playerID - b.playerID;
+		})
+		.map((s) => s.playerID);
+}
 
-	return { ranked: items.map((it) => it.playerID), setAside };
+/** Each player's standing on `track` with the placed ANY ranks. Mirrors game.StandingsForTrack. */
+export function standingsForTrack(
+	track: PrologueTrack,
+	facts: RankingFacts,
+	committed: CommittedHeart[],
+): TrackStanding[] {
+	const suit = SUIT_FOR_TRACK[track];
+	const keyOf = new Map<number, ClaimKey>();
+	const first = new Map<number, ClaimKey>();
+	for (const c of facts.claims) {
+		const k = { round: c.turn_number, claim: c.id };
+		keyOf.set(c.id, k);
+		const cur = first.get(c.player_id);
+		if (!cur || compareClaims(k, cur) < 0) first.set(c.player_id, k);
+	}
+	const byPlayer = new Map<number, TrackStanding>();
+	for (const pid of facts.playerIDs) {
+		byPlayer.set(pid, { playerID: pid, natural: 0, anys: 0, makes: 0, earliest: first.get(pid) ?? NO_CLAIM });
+	}
+	const held = new Set<number>(); // players with a card of the suit: their earliest is a card's
+	for (const c of facts.cards) {
+		const s = byPlayer.get(c.player_id);
+		if (!s || c.card_suit !== suit) continue;
+		s.natural++;
+		if (!c.moved_by_take) s.makes++;
+		const k = (c.moved_choice_id != null ? keyOf.get(c.moved_choice_id) : undefined) ?? NO_CLAIM;
+		if (!held.has(c.player_id) || compareClaims(k, s.earliest) < 0) {
+			s.earliest = k;
+			held.add(c.player_id);
+		}
+	}
+	for (const h of committed) {
+		if (h.track !== track) continue;
+		const s = byPlayer.get(h.player_id);
+		if (s) s.anys++;
+	}
+	return facts.playerIDs.map((pid) => byPlayer.get(pid)!);
 }
 
 /**
- * Determine which committed hearts on a track are bright (necessary
- * to maintain the player's final slot) vs grey (would be refunded if
- * the track resolved now). Mirrors `ComputeBrightHearts` in
- * game/prologue_refund.go.
+ * The rank order (highest first) for a single track given the ANY ranks currently placed on
+ * it. Every player is in it: those with nothing on the track are tied at zero and placed by
+ * the ladder. Mirrors `ComputeTrackRankingFromCommitments`.
+ */
+export function computeTrackRanking(track: PrologueTrack, facts: RankingFacts, committed: CommittedHeart[]): number[] {
+	return rankStandings(standingsForTrack(track, facts, committed));
+}
+
+/**
+ * Which placed ANY ranks on a track are bright (needed to keep the player's final slot) and
+ * which grey (would be refunded if the track resolved now). Mirrors `ComputeBrightHearts`:
+ * the greedy walks each player's ranks in the same fixed order (no-asset ranks first, then
+ * id, highest first) because every rank is worth the same.
  *
- * "Final slot" treats set-aside players as just having zero cards:
- * they're appended at the end of the ranked sequence in player_id
- * order and slotted into the remaining open ranks. This means a
- * heart that promotes a zero-card player from set-aside to ranked
- * but doesn't change which slot they end up occupying is correctly
- * identified as grey.
- *
- * Returns a map: playerID → set of bright card IDs. Hearts committed
- * to this track but absent from the set are grey.
+ * Returns playerID → set of bright rank keys (see rankKey). Ranks placed on this track but
+ * absent from the set are grey.
  */
 export function computeBrightHearts(
 	track: PrologueTrack,
-	allPlayerIDs: number[],
-	cards: PlayerCardRow[],
+	facts: RankingFacts,
 	committed: CommittedHeart[],
 ): Map<number, Set<number>> {
-	const baseline = computeFinalSlots(track, allPlayerIDs, cards, committed);
+	const baseline = computeFinalSlots(track, facts, committed);
 
 	const perPlayer = new Map<number, CommittedHeart[]>();
 	for (const h of committed) {
 		if (h.track !== track) continue;
 		pushTo(perPlayer, h.player_id, h);
 	}
-	for (const [pid, hs] of perPlayer) {
-		hs.sort((a, b) => cardRank(b.value) - cardRank(a.value));
-		perPlayer.set(pid, hs);
+	for (const hs of perPlayer.values()) {
+		hs.sort((a, b) => (a.slot !== b.slot ? (a.slot ? -1 : 1) : b.card_id - a.card_id));
 	}
 
 	const result = new Map<number, Set<number>>();
 	for (const [pid, hs] of perPlayer) {
 		const greyed = new Set<number>();
 		for (const h of hs) {
-			const trial = committed.filter((c) => c.card_id !== h.card_id && !greyed.has(c.card_id));
-			const trialSlots = computeFinalSlots(track, allPlayerIDs, cards, trial);
-			if (trialSlots.get(pid) === baseline.get(pid)) {
-				greyed.add(h.card_id);
-			}
+			const trial = committed.filter((c) => rankKey(c) !== rankKey(h) && !greyed.has(rankKey(c)));
+			const trialSlots = computeFinalSlots(track, facts, trial);
+			if (trialSlots.get(pid) === baseline.get(pid)) greyed.add(rankKey(h));
 		}
 		const bright = new Set<number>();
 		for (const h of hs) {
-			if (!greyed.has(h.card_id)) bright.add(h.card_id);
+			if (!greyed.has(rankKey(h))) bright.add(rankKey(h));
 		}
 		result.set(pid, bright);
 	}
 	return result;
 }
 
-/**
- * Returns each player's final rank slot (1..5) for the given
- * commitment state. Set-asides are appended in player_id order.
- */
+/** Each player's final rank slot (1..5) for the given placements: the ranking, in order, laid
+ *  onto the slots no dummy token holds. */
 export function computeFinalSlots(
 	track: PrologueTrack,
-	allPlayerIDs: number[],
-	cards: PlayerCardRow[],
+	facts: RankingFacts,
 	committed: CommittedHeart[],
 ): Map<number, number> {
-	const r = computeTrackRanking(track, allPlayerIDs, cards, committed);
-	const sortedSetAside = [...r.setAside].sort((a, b) => a - b);
-	const seq = [...r.ranked, ...sortedSetAside];
-	const open = openRanksForCount(allPlayerIDs.length);
+	const ranked = computeTrackRanking(track, facts, committed);
+	const open = openRanksForCount(facts.playerIDs.length);
 	const out = new Map<number, number>();
-	seq.forEach((pid, i) => {
+	ranked.forEach((pid, i) => {
 		if (i < open.length) out.set(pid, open[i]);
 	});
 	return out;
@@ -213,15 +207,15 @@ export function computeFinalSlots(
 const TRACK_SEQUENCE: PrologueTrack[] = ['power', 'knowledge', 'esteem'];
 
 /**
- * Whether `track` has already been finalized at ranking step `step`. Cards
+ * Whether `track` has already been finalized at ranking step `step`. Ranks
  * committed to a resolved track are spent for good; everything else is still
- * the player's to place. A step outside the declare/place machine (closing, or
+ * the player's to place. A step outside the declare machine (closing, or
  * no ranking step at all) reads as every track resolved.
  *
  * Mirrors `TrackResolved` in game/prologue_placeable.go.
  */
 export function trackResolved(track: PrologueTrack, step: string): boolean {
-	const idx = TRACK_SEQUENCE.findIndex((t) => step === `declare_${t}` || step === `place_set_asides_${t}`);
+	const idx = TRACK_SEQUENCE.findIndex((t) => step === `declare_${t}`);
 	if (idx === -1) return true; // past all tracks (closing / done)
 	return TRACK_SEQUENCE.indexOf(track) < idx;
 }
@@ -232,26 +226,30 @@ export function resolvedTracksAt(step: string): Set<PrologueTrack> {
 }
 
 /**
- * How many ANY cards `playerID` could still put on `track` at ranking step
- * `step`: every ANY card they hold, minus the ones locked into a track that
- * has already resolved. A card on `track` itself counts — it can be retracted,
- * so its holder still has a move to make.
+ * How many ANY ranks `playerID` could still put on `track` at ranking step `step`: every
+ * heart card they hold and every rank they hold that came with no asset, minus the ones
+ * locked into a track that has already resolved. A rank on `track` itself counts: it can be
+ * retracted, so its holder still has a move to make.
  *
- * Mirrors `PlaceableHeartCount` in game/prologue_placeable.go, and the two MUST
- * agree: the server treats a player at zero as done without waiting for a tap,
- * and this is what decides whether we offer them the tap at all. A disagreement
- * shows up as a Done button the server has already stopped listening for.
+ * Mirrors `PlaceableAnyCount` in game/prologue_placeable.go, and the two MUST agree: the
+ * server treats a player at zero as done without waiting for a tap, and this is what
+ * decides whether we offer them the tap at all. A disagreement shows up as a Done button
+ * the server has already stopped listening for.
  */
-export function placeableHeartCount(
+export function placeableAnyCount(
 	playerID: number,
 	track: PrologueTrack,
 	step: string,
 	cards: PlayerCardRow[],
+	slotAnys: PrologueSlotAnyRow[],
 	committed: CommittedHeart[],
 ): number {
 	let held = 0;
 	for (const c of cards) {
 		if (c.player_id === playerID && c.card_suit === 'H') held++;
+	}
+	for (const s of slotAnys) {
+		if (s.player_id === playerID) held++;
 	}
 	let locked = 0;
 	for (const h of committed) {

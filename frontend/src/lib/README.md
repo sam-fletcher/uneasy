@@ -26,7 +26,7 @@ under `tests/` import with relative paths and never go through this.)
     `PublicRecord`, form/modal primitives, etc.
   - `phases/` — one view per game phase (`PrologueView`, `MainEventView`,
     `ShakeUpView`), plus `phases/prologue/` for Prologue-only sub-widgets
-    (hand strip, set-aside placer, track board).
+    (hand strip, track board).
   - `plans/` — one panel per Main Event plan type (`SeekAnswersPanel`,
     `ProposeDecreePanel`, …), plus `registry.ts` mapping plan type →
     component, `shared.ts` for cross-plan helpers, and subdirs

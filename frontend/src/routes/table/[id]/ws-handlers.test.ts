@@ -1172,7 +1172,7 @@ describe('the projected rankings board', () => {
 
 	it('is not refetched for a Prologue step, the closing included: the podium first appears in the main event', async () => {
 		const ctx = makeCtx({
-			game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' },
+			game: { phase: 'prologue', prologue_ranking_step: 'declare_esteem' },
 		} as Partial<WSContext>);
 		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
 		// The step events also announce themselves on window, which node lacks.

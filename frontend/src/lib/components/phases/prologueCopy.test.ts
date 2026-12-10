@@ -15,8 +15,8 @@ import type {
 	Ranking,
 } from '#lib/api/index.js';
 
-// Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players each
-// wait on ONE player. That player sees their own live screen; every other viewer sees a copy of it,
+// Round 16, "The Prologue gets the copy too": choosing a tile waits on one player at a time (the copy
+// follows the first still to claim). That player sees their own live screen; every other viewer sees a copy of it,
 // drawn AS them (their pips, their "you" words), grey (`data-watching`) and inert (copyGuard), neither
 // of which the server markup carries. So for each step: set the copy beside the actor's own screen
 // and the only differences are what the switch and the guard add. A viewer's own optional move (the
@@ -118,9 +118,9 @@ const SHEETS = [
 // alice has spent two of her three choices, bob one, so the pips say whose screen is drawn: bob's is
 // "2 of 3 left", alice's "1 of 3 left", and a copy of bob's screen must say bob's on alice's phone.
 const CLAIMS: PrologueClaim[] = [
-	{ sheet_type: 'titles', tile_id: 'monarch', player_id: ALICE, turn_number: 1 },
-	{ sheet_type: 'hailing_from', tile_id: 'north', player_id: ALICE, turn_number: 2 },
-	{ sheet_type: 'titles', tile_id: 'general', player_id: BOB, turn_number: 3 },
+	{ id: 1, sheet_type: 'titles', tile_id: 'monarch', player_id: ALICE, turn_number: 1 },
+	{ id: 2, sheet_type: 'hailing_from', tile_id: 'north', player_id: ALICE, turn_number: 2 },
+	{ id: 3, sheet_type: 'titles', tile_id: 'general', player_id: BOB, turn_number: 3 },
 ];
 const card = (id: number, player_id: number, suit: 'C' | 'D' | 'S' | 'H', value: string): PlayerCardRow => ({
 	id,
@@ -156,9 +156,9 @@ const GAME = {
 
 const rk = (id: number, rank: number, player_id: number | null): Ranking =>
 	({ id, game_id: 1, player_id, category: 'power', rank }) as Ranking;
-// Four players: a dummy holds rank 3. dave tops power, alice is second, bob and carol put no cards on
-// it, so dave orders them.
-const RANKINGS = [rk(1, 1, DAVE), rk(2, 2, ALICE), rk(3, 3, null)];
+// Four players: a dummy holds rank 3. dave tops power, alice is second, and bob and carol follow
+// (the rankings are set automatically, so every player holds a slot).
+const RANKINGS = [rk(1, 1, DAVE), rk(2, 2, ALICE), rk(3, 3, null), rk(4, 4, BOB), rk(5, 5, CAROL)];
 
 type Seed = {
 	step: PrologueRankingStep | null;
@@ -192,7 +192,6 @@ function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): stri
 }
 
 const CHOOSING: Seed = { step: null, active: BOB };
-const PLACE: Seed = { step: 'place_set_asides_power', active: null };
 
 /** The copy's wrapper and everything inside it, up to the viewer's own move. */
 const copyPart = (html: string) => html.split('<div data-watching="off"')[0];
@@ -331,48 +330,6 @@ describe("the off-turn marginalia row: the viewer's own move, below the copy", (
 		const html = draw({ step: null, active: ALICE }, ALICE);
 		expect(html).not.toContain('marginalia');
 	});
-
-	it('is drawn under the ordering copy too', () => {
-		const html = draw(PLACE, ALICE);
-		expect(words(html.slice(html.indexOf(OWN_MOVE)))).toContain('2 of your assets need marginalia');
-	});
-});
-
-describe('ordering the unranked players (the game waits on the top player)', () => {
-	const own = draw(PLACE, DAVE);
-
-	it.each([
-		['alice, ranked second', ALICE],
-		['bob, who is being ordered', BOB],
-		['a spectator', null],
-	])("draws %s the top player's own screen, in a switch that greys it", (_n, viewer) => {
-		const copy = draw(PLACE, viewer, []);
-		expect(switchOf(copy)).toBe('true');
-		expect(switchOf(own)).toBe('false');
-		expect(normalise(copy)).toBe(normalise(draw(PLACE, DAVE, [])));
-	});
-
-	it('draws a real form, so the comparison covers something: arrows, a Confirm order button, the top player\'s "You"', () => {
-		const t = words(own);
-		expect(t).toContain('You top the track, so you choose their order.');
-		expect(own).toContain('Move bob up');
-		expect(own).toContain('Move carol down');
-		expect(t).toContain('Confirm order');
-		// The copy says the same, drawn as dave: his arrows and button are there, to be greyed out.
-		const copy = draw(PLACE, ALICE, []);
-		expect(words(copy)).toContain('You top the track, so you choose their order.');
-		expect(copy).toContain('Move bob up');
-		expect(words(copy)).toContain('Confirm order');
-		expect(words(copy)).not.toContain('dave tops the track');
-	});
-
-	it('draws the board as the top player: the unspent line is dave\'s, so it says "you" on alice\'s phone', () => {
-		// dave holds an ANY card and alice none, so the line reads "you" only when drawn as dave.
-		const unspent = (html: string) => words(html).match(/Unspent[^]*?How the rankings work/)?.[0] ?? '';
-		expect(unspent(draw(PLACE, DAVE, []))).toContain('you');
-		expect(unspent(draw(PLACE, ALICE, []))).toContain('you');
-		expect(unspent(draw(PLACE, ALICE, []))).not.toContain('dave');
-	});
 });
 
 // Declare waits on everyone not yet done. bob and dave hold an ANY card to place; alice and carol hold none, so
@@ -399,7 +356,7 @@ describe('declare: a player with no ANY card to place watches the first player s
 		const copy = draw(DECLARE, ALICE, []);
 		expect(words(copy)).toContain("I'm done");
 		// bob holds the ANY card, so the unspent line reads "you" on his screen and on a copy of it.
-		const unspent = (html: string) => words(html).match(/Unspent[^]*?How the rankings work/)?.[0] ?? '';
+		const unspent = (html: string) => words(html).match(/Unplaced[^]*?How the rankings work/)?.[0] ?? '';
 		expect(unspent(copy)).toContain('you');
 		expect(unspent(copy)).not.toContain('bob');
 	});
@@ -445,9 +402,8 @@ describe('closing draws no copy', () => {
 describe('a copy does nothing (the belt over copyGuard)', () => {
 	const SRC = readFileSync(join(__dirname, 'PrologueView.svelte'), 'utf8');
 
-	it('the claim, the confirm and the reorder each stop when the screen is a copy', () => {
+	it('the claim and the placing of an ANY rank each stop when the screen is a copy', () => {
 		expect(SRC).toMatch(/function openClaimModal[\s\S]{0,200}if \(copy \|\|/);
-		expect(SRC).toMatch(/async function submitSetAsides[\s\S]{0,200}if \(copy \|\|/);
-		expect(SRC).toMatch(/onReorder=\{\(next\) => \{[\s\S]{0,200}if \(!copy\)/);
+		expect(SRC).toMatch(/function commitOrRetract[\s\S]{0,200}if \(copy \|\|/);
 	});
 });

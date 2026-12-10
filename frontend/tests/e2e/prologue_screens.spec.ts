@@ -13,8 +13,7 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 
 type Pick = [sheet: string, name: string];
-// alice takes Power cards (clubs); bob and carol take none, so they are the two
-// unranked players when Power is ordered.
+// alice takes Power cards (clubs); bob and carol take none, so they are tied at zero on Power.
 const PICKS: Record<string, Pick[]> = {
 	alice: [
 		['titles', 'The Monarch'],
@@ -311,9 +310,7 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-test('ranking and ordering: the board above, the unranked players in dashed outlines that follow the arrows', async ({
-	browser,
-}) => {
+test('ranking: the board above, the hand below, and a tie settled automatically', async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 9);
 	const { alice, bob } = seats;
@@ -330,59 +327,35 @@ test('ranking and ordering: the board above, the unranked players in dashed outl
 	await expect(rules).toHaveAttribute('aria-expanded', 'false');
 	const hand = bob.page.locator('.hand-strip');
 	expect((await rules.boundingBox())!.y).toBeLessThan((await hand.boundingBox())!.y);
-	await expect(hand).toContainText('Tap a card to put it on Power');
+	await expect(hand).toContainText('Tap one to put it on Power');
+	// No card weights anywhere on the screen.
+	await expect(bob.page.locator('.weight')).toHaveCount(0);
 
-	// Everyone marks done on Power: bob and carol have no Power cards, so alice orders them.
+	// Everyone marks done on Power. bob and carol have no Power cards, so they are tied at zero: nobody
+	// is asked to order them. The ladder does, and the track moves on at once.
 	for (const s of Object.values(seats)) {
 		await s.ctx.request.post(`/api/tables/${gameID}/prologue/done`, { data: { track: 'power', done: true } });
 	}
-	await expect.poll(() => step(gameID, seats)).toBe('place_set_asides_power');
-	await expectHeading(alice.page, 'Your move. Order the unranked players on Power');
-	await expectHeading(bob.page, 'Waiting on alice. Order the unranked players on Power');
-	await expect(tableTitle(alice.page)).toHaveText('Prologue · Power ranking');
-
-	// The list holds names and arrows; no rank labels, no box title.
-	const list = alice.page.locator('.placer-list');
-	await expect(list.locator('li')).toHaveText([/bob/, /carol/]);
-	await expect(alice.page.locator('.placer')).not.toContainText(/Rank \d|set-aside|placement/i);
-	await expect(alice.page.getByRole('button', { name: 'Confirm order' })).toBeVisible();
-	// A watcher sees a grey copy of the top player's screen: the same arrows and button, drawn
-	// greyed out and doing nothing (round 16).
-	for (const name of [/^Move .* up$/, 'Confirm order']) {
-		for (const button of await bob.page.getByRole('button', { name }).all()) {
-			await expect(button).toHaveAttribute('aria-disabled', 'true');
-		}
-	}
-	await expect(bob.page.getByRole('button', { name: 'Confirm order' })).toHaveCount(1);
-	await expect(bob.page.locator('.placer')).toContainText('You top the track, so you choose their order.');
-
-	// The board shows each of them at a tentative rank, in a dashed outline.
-	const powerColumn = alice.page.locator('.column.active');
-	const tentative = powerColumn.locator('.chip.tentative');
-	await expect(tentative).toHaveCount(2);
-	expect(await tentative.first().evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
-	// Each says "none": they put no cards on Power, which is why they are being ordered.
-	await expect(tentative.locator('.none-word')).toHaveCount(2);
-	// Each arrow names whom it moves.
-	await expect(list.getByRole('button', { name: 'Move bob down' })).toBeVisible();
-	await expect(list.getByRole('button', { name: 'Move carol up' })).toBeVisible();
-	const order = () =>
-		tentative.evaluateAll((els) => els.map((e) => e.querySelector('.chip-name')?.textContent?.trim()));
-	expect(await order()).toEqual(['bob', 'carol']);
-
-	// Moving bob down swaps them on the board, before anything is saved.
-	await list.getByRole('button', { name: /^Move bob down$/ }).click();
-	await expect.poll(order).toEqual(['carol', 'bob']);
-
-	// Confirming saves the order, and the track moves on.
-	await alice.page.getByRole('button', { name: 'Confirm order' }).click();
 	await expect.poll(() => step(gameID, seats)).toBe('declare_knowledge');
+	await expect(tableTitle(alice.page)).toHaveText('Prologue · Knowledge ranking');
+
 	const ranks = await (await alice.ctx.request.get(`/api/tables/${gameID}/rankings`)).json();
 	const power = ranks.rankings
 		.filter((r: { category: string; player_id: number | null }) => r.category === 'power' && r.player_id != null)
 		.sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)
 		.map((r: { player_id: number }) => r.player_id);
-	expect(power).toEqual([alice.id, seats.carol.id, bob.id]);
+	// alice tops Power. The two tied at zero follow in the order they first claimed (the last rung).
+	const claims = (await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims as {
+		id: number;
+		player_id: number;
+	}[];
+	const firstClaim = (pid: number) => Math.min(...claims.filter((c) => c.player_id === pid).map((c) => c.id));
+	const tied = [bob.id, seats.carol.id].sort((x, y) => firstClaim(x) - firstClaim(y));
+	expect(power).toEqual([alice.id, ...tied]);
+
+	// The board shows all three on the Power column, the two with nothing marked "none".
+	await alice.page.reload();
+	await expect(alice.page.locator('.column').first().locator('.none-word')).toHaveCount(2);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });

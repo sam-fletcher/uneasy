@@ -15,6 +15,13 @@
   as tiles are taken is on screen when the row is shut, and the closing line sits
   under the whole row while it is shut and under the board when it is open.
 
+  THE ANY COUNT. The row title also says how many ANY ranks the viewer holds (hearts
+  and ranks that came with no asset, counted together: a rank is a rank), and the
+  open row says in one sentence what they do. Each is drawn as what it is, a heart
+  with its Peer icon and a no-asset rank with the short dash. The words are "ANY
+  rank", never "wild", and never "an ANY" as a noun for something held (owner,
+  2026-12-10; DECISIONS, "Simultaneous Prologue rounds").
+
   No ordinals. Rank slots are literal 1–5 with dummy tokens occupying some of
   them, so "2nd" is a lie in a 2–3 player game where rank 2 IS the top
   (reference_dummy_ranks). A position on the real track can't be.
@@ -23,21 +30,47 @@
 	import TrackBoard from './TrackBoard.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import '#lib/components/shared/tapRow.css';
-	import type { Player, PlayerCardRow, Ranking, CommittedHeart, TrackDone, PrologueTrack } from '#lib/api/index.js';
-	import { computeFinalSlots, openRanksForCount } from '#lib/prologue/refund.js';
+	import type {
+		Player,
+		PlayerCardRow,
+		PrologueClaim,
+		PrologueSlotAnyRow,
+		Ranking,
+		CommittedHeart,
+		TrackDone,
+		PrologueTrack,
+	} from '#lib/api/index.js';
+	import { computeFinalSlots, openRanksForCount, type RankingFacts } from '#lib/prologue/refund.js';
 	import { trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		players: Player[];
 		cards: PlayerCardRow[];
+		claims: PrologueClaim[];
+		slotAnys: PrologueSlotAnyRow[];
 		rankings: Ranking[];
 		committed: CommittedHeart[];
 		doneFlags: TrackDone[];
 		currentPlayerID: number | null;
+		/** Draw the row open. The table never passes it; it lets a test render the open row on the
+		 *  server, where no tap can open it. */
+		initialOpen?: boolean;
 	}
 
-	let { players, cards, rankings, committed, doneFlags, currentPlayerID }: Props = $props();
+	let {
+		players,
+		cards,
+		claims,
+		slotAnys,
+		rankings,
+		committed,
+		doneFlags,
+		currentPlayerID,
+		initialOpen = false,
+	}: Props = $props();
 
 	// The track names are codes in the strip (POW, KNO, EST: the same letters the
 	// tiles use), and words in the open board's header.
@@ -47,9 +80,15 @@
 		{ id: 'esteem', suit: 'S', label: 'Esteem' },
 	];
 
-	let boardOpen = $state(false);
+	let boardOpen = $state(initialOpen);
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
+	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims });
+
+	/** The viewer's ANY ranks: the hearts they hold and the ranks that came with no asset. */
+	const myHearts = $derived(cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H').length);
+	const myNoAsset = $derived(slotAnys.filter((s) => s.player_id === currentPlayerID).length);
+	const anyCount = $derived(myHearts + myNoAsset);
 
 	/** Which of the five slots hold dummy tokens, derived from the open ranks
 	 *  rather than restating the per-count table — one switch, in refund.ts,
@@ -70,7 +109,7 @@
 	 * below draws too, so the strip and the board can never disagree.
 	 */
 	function slotsFor(track: PrologueTrack): SlotKind[] {
-		const projected = computeFinalSlots(track, allPlayerIDs, cards, committed);
+		const projected = computeFinalSlots(track, facts, committed);
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const occupied = new Set<number>();
 		let mine: number | null = null;
@@ -100,7 +139,13 @@
 	>
 		<span class="standing-glyph" aria-hidden="true"><LogMark family="ranking" /></span>
 		<span class="standing-text">
-			<span class="standing-label">Your standing</span>
+			<span class="standing-label">
+				Your standing
+				{#if anyCount > 0}
+					<!-- The count is the title's, so it is on screen while the row is shut. -->
+					<span class="any-count">· {anyCount} ANY {anyCount === 1 ? 'rank' : 'ranks'}</span>
+				{/if}
+			</span>
 			<span class="standing-row">
 				{#each TRACKS as t (t.id)}
 					{@const slots = slotsFor(t.id)}
@@ -129,7 +174,30 @@
 		<!-- The board's own header row names the three tracks in words, so the
 		     strip above can stay codes. -->
 		<div id="standing-board" class="disclosure-body standing-board">
-			<TrackBoard {players} {cards} {rankings} {committed} {doneFlags} activeTrack={null} {currentPlayerID} />
+			{#if anyCount > 0}
+				<!-- What the ranks do, once: each is one more rank on the track it is placed on. The glyphs
+				     are the two kinds, the same ones the hand wears when they are placed. -->
+				<p class="any-note">
+					{#if myHearts > 0}
+						<span class="any-kind"><AssetTypeIcon type="peer" size={14} />{myHearts}</span>
+					{/if}
+					{#if myNoAsset > 0}
+						<span class="any-kind"><NoAssetGlyph size={14} />{myNoAsset}</span>
+					{/if}
+					Each ANY rank counts as one more rank on whichever track you place it on, once the claims are over.
+				</p>
+			{/if}
+			<TrackBoard
+				{players}
+				{cards}
+				{claims}
+				{slotAnys}
+				{rankings}
+				{committed}
+				{doneFlags}
+				activeTrack={null}
+				{currentPlayerID}
+			/>
 		</div>
 	{/if}
 </section>
@@ -162,6 +230,25 @@
 	.standing-label {
 		color: var(--color-text);
 		font-size: var(--text-body);
+	}
+	.any-count {
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
+		white-space: nowrap;
+	}
+	.any-note {
+		margin: 0 0 var(--space-3);
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
+		line-height: 1.5;
+	}
+	.any-kind {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-right: var(--space-2);
+		color: var(--color-text);
+		vertical-align: middle;
 	}
 	/* One line at 375px: three codes, each with its five squares. */
 	.standing-row {

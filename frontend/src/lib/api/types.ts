@@ -114,14 +114,7 @@ export interface Game {
 	throne_established: boolean;
 }
 
-export type PrologueRankingStep =
-	| 'declare_power'
-	| 'place_set_asides_power'
-	| 'declare_knowledge'
-	| 'place_set_asides_knowledge'
-	| 'declare_esteem'
-	| 'place_set_asides_esteem'
-	| 'closing';
+export type PrologueRankingStep = 'declare_power' | 'declare_knowledge' | 'declare_esteem' | 'closing';
 
 export type PrologueSheetType = 'titles' | 'hailing_from' | 'laws_rumors';
 
@@ -152,6 +145,8 @@ export interface PrologueSheet {
 }
 
 export interface PrologueClaim {
+	/** The claim's own row id. It grows with time, so it orders claims within a round. */
+	id: number;
 	sheet_type: PrologueSheetType;
 	/** The claimed tile's fixed id (PrologueChoice.id): what a claim is matched to its tile on. */
 	tile_id: string;
@@ -168,6 +163,26 @@ export interface PlayerCardRow {
 	/** The round the card last changed hands in, made or taken. Null for a card from before
 	 *  rounds were recorded, which reads as an earlier round. */
 	moved_round?: number | null;
+	/** True when the holder took the card's asset; false when they made it. */
+	moved_by_take?: boolean;
+	/** The claim that brought the card to its holder (PrologueClaim.id). Null for a card from
+	 *  before claims were recorded: it reads as the earliest. */
+	moved_choice_id?: number | null;
+}
+
+/** A rank that came with no asset (a claim whose slot was ANY). It is placed on a track in the
+ *  declare steps exactly like a heart card. */
+export interface PrologueSlotAnyRow {
+	id: number;
+	game_id: number;
+	player_id: number;
+	round: number;
+	sheet_type: PrologueSheetType;
+	tile_id: string;
+	card_suit: 'C' | 'D' | 'S' | 'H';
+	card_value: string;
+	/** The track it is currently placed on, or null. */
+	committed_track: 'power' | 'knowledge' | 'esteem' | null;
 }
 
 export interface Player {

@@ -8,7 +8,7 @@
 // so both are applied here and nothing is refetched. Assets arrive on their
 // own asset.created / asset.taken events, handled by the table page.
 
-import type { PlayerCardRow, PrologueClaim, PrologueSheetType } from '#lib/api/index.js';
+import type { PlayerCardRow, PrologueClaim, PrologueSheetType, PrologueSlotAnyRow } from '#lib/api/index.js';
 
 /** Where the Prologue's rounds stand, as the sheets read, the claim reply and the
  *  `prologue.turn_advanced` event all carry it. Three rounds, everyone claiming at once:
@@ -58,6 +58,10 @@ export interface PrologueClaimOutcome {
 	tile_id: string;
 	turn_number: number;
 	cards?: PlayerCardRow[] | null;
+	/** The claim's own row id: where the claim sits in the ranking's tie ladder (see refund.ts). */
+	claim_id?: number;
+	/** The ranks the claim kept with no asset, one per ANY slot. */
+	slot_anys?: PrologueSlotAnyRow[] | null;
 	/** Present on the POST reply only (the WS turn marker is its own event): the round state
 	 *  as the claim left it, see PrologueRoundState. `current_player_id` is the one-at-a-time
 	 *  shape for old clients and is not read. */
@@ -67,15 +71,21 @@ export interface PrologueClaimOutcome {
 	claims_made?: number;
 }
 
-/** Whether the outcome carries enough to apply locally. */
-export function isApplicableClaim(d: unknown): d is PrologueClaimOutcome & { cards: PlayerCardRow[] } {
+/** Whether the outcome carries enough to apply locally. A payload without the claim's id or
+ *  its no-asset ranks (a server that predates them) is not: the ranking projection needs
+ *  both, so the caller falls back to a reload. */
+export function isApplicableClaim(
+	d: unknown,
+): d is PrologueClaimOutcome & { cards: PlayerCardRow[]; claim_id: number; slot_anys: PrologueSlotAnyRow[] } {
 	if (!d || typeof d !== 'object') return false;
 	const o = d as Partial<PrologueClaimOutcome>;
 	return (
 		typeof o.player_id === 'number' &&
 		typeof o.sheet_type === 'string' &&
 		typeof o.tile_id === 'string' &&
-		Array.isArray(o.cards)
+		Array.isArray(o.cards) &&
+		typeof o.claim_id === 'number' &&
+		Array.isArray(o.slot_anys)
 	);
 }
 
@@ -88,6 +98,14 @@ export function applyClaim(claims: PrologueClaim[], claim: PrologueClaim): Prolo
 	const next = claims.slice();
 	next[idx] = claim;
 	return next;
+}
+
+/** Add each incoming no-asset rank not yet held, matched by row id (the claimer sees one claim
+ *  twice: the socket echo and the HTTP reply). */
+export function applySlotAnys(held: PrologueSlotAnyRow[], incoming: PrologueSlotAnyRow[]): PrologueSlotAnyRow[] {
+	const seen = new Set(held.map((s) => s.id));
+	const fresh = incoming.filter((s) => !seen.has(s.id));
+	return fresh.length === 0 ? held : [...held, ...fresh];
 }
 
 /** Replace the rows for each incoming card (matched by suit+value, which is

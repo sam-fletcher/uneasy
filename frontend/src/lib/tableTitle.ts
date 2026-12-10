@@ -66,13 +66,6 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
 	if (step == null) return round && round > 0 ? `Round ${round}` : 'Asset Creation';
 	if (step === 'closing') return 'Closing';
 	if (step.startsWith('declare_')) return `${trackName(step.slice('declare_'.length))} ranking`;
-	// Ordering the unranked players is part of the track's ranking, so it keeps
-	// the same title: the play area's heading already says which step this is
-	// ("Order the unranked players on Power"), and a title never names the step
-	// (DECISIONS, "Screens outside a plan").
-	if (step.startsWith('place_set_asides_')) {
-		return `${trackName(step.slice('place_set_asides_'.length))} ranking`;
-	}
 	return capitalise(step.replaceAll('_', ' '));
 }
 
@@ -85,7 +78,6 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
  * | prologue, choosing, round 2        | Prologue · Round 2             |
  * | prologue, choosing, round unknown  | Prologue · Asset Creation      |
  * | prologue, a track's ranking        | Prologue · Power ranking       |
- * | prologue, ordering the unranked    | Prologue · Power ranking       |
  * | prologue, closing                  | Prologue · Closing             |
  * | Main Event, a plan resolving       | Row 6 · Seek Answers           |
  * | Main Event, a scene (any kind)     | Row 6 · Scene                  |

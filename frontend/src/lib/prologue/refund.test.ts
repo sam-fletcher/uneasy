@@ -1,44 +1,55 @@
 import { describe, it, expect } from 'vitest';
-import type { CommittedHeart, PlayerCardRow } from '#lib/api/index.js';
+import { readFileSync } from 'node:fs';
+import type { CommittedHeart, PlayerCardRow, PrologueClaim, PrologueSlotAnyRow } from '#lib/api/index.js';
 import {
-	cardRank,
 	computeTrackRanking,
 	computeFinalSlots,
 	computeBrightHearts,
 	openRanksForCount,
-	placeableHeartCount,
+	placeableAnyCount,
+	rankKey,
+	rankStandings,
 	resolvedTracksAt,
+	tieLadder,
 	trackResolved,
+	type RankingFacts,
+	type TrackStanding,
 } from './refund';
 
-// Small helpers to keep fixtures terse.
-function nat(
+// A card is a name, never a rank: the fixtures say only whose it is, which suit, whether it
+// was made or taken, and which claim brought it.
+let nextID = 1;
+function card(
 	player_id: number,
 	suit: 'C' | 'D' | 'S' | 'H',
-	value: string,
-	id = player_id * 100 + cardRank(value),
+	opts: { take?: boolean; claim?: number } = {},
 ): PlayerCardRow {
-	return { id, game_id: 1, player_id, card_suit: suit, card_value: value };
+	return {
+		id: nextID++,
+		game_id: 1,
+		player_id,
+		card_suit: suit,
+		card_value: String(nextID),
+		moved_by_take: opts.take ?? false,
+		moved_choice_id: opts.claim ?? null,
+	};
 }
-function heart(
+function claimRow(id: number, player_id: number, turn_number = 1): PrologueClaim {
+	return { id, sheet_type: 'titles', tile_id: `t${id}`, player_id, turn_number };
+}
+function facts(playerIDs: number[], cards: PlayerCardRow[] = [], claims: PrologueClaim[] = []): RankingFacts {
+	return { playerIDs, cards, claims };
+}
+function heart(player_id: number, track: 'power' | 'knowledge' | 'esteem', card_id = player_id * 1000): CommittedHeart {
+	return { player_id, track, card_id, slot: false };
+}
+function slotRank(
 	player_id: number,
 	track: 'power' | 'knowledge' | 'esteem',
-	value: string,
-	card_id = player_id * 1000 + cardRank(value),
+	card_id = player_id * 1000,
 ): CommittedHeart {
-	return { player_id, track, card_id, value, suit: 'H' };
+	return { player_id, track, card_id, slot: true };
 }
-
-describe('cardRank', () => {
-	it('ranks face cards above number cards', () => {
-		expect(cardRank('A')).toBeGreaterThan(cardRank('K'));
-		expect(cardRank('K')).toBeGreaterThan(cardRank('Q'));
-		expect(cardRank('10')).toBeGreaterThan(cardRank('9'));
-	});
-	it('returns 0 for unknown values', () => {
-		expect(cardRank('Z')).toBe(0);
-	});
-});
 
 describe('openRanksForCount', () => {
 	it('uses all five slots for a full table', () => {
@@ -51,83 +62,145 @@ describe('openRanksForCount', () => {
 	});
 });
 
+// The ladder's cases are shared with the Go test (game/prologue_ranking_ladder_test.go),
+// which reads the same file, so the server's ranking and this mirror cannot drift apart.
+describe('rankStandings (the case table shared with the server)', () => {
+	const cases: {
+		name: string;
+		standings: { player_id: number; natural: number; anys: number; makes: number; round: number; claim: number }[];
+		ranks: number[];
+	}[] = JSON.parse(
+		readFileSync(new URL('../../../../game/testdata/ranking_ladder_cases.json', import.meta.url), 'utf8'),
+	);
+
+	it('has cases', () => {
+		expect(cases.length).toBeGreaterThan(5);
+	});
+	for (const c of cases) {
+		it(c.name, () => {
+			const standings: TrackStanding[] = c.standings.map((s) => ({
+				playerID: s.player_id,
+				natural: s.natural,
+				anys: s.anys,
+				makes: s.makes,
+				earliest: { round: s.round, claim: s.claim },
+			}));
+			expect(rankStandings(standings)).toEqual(c.ranks);
+		});
+	}
+
+	it('has the three rungs in the owner’s order: ANYs lose, makes beat takes, earliest claim', () => {
+		const s = (anys: number, makes: number, claim: number): TrackStanding => ({
+			playerID: 1,
+			natural: 1,
+			anys,
+			makes,
+			earliest: { round: 1, claim },
+		});
+		const probes: [TrackStanding, TrackStanding][] = [
+			[s(0, 0, 1), s(1, 0, 1)],
+			[s(0, 1, 1), s(0, 0, 1)],
+			[s(0, 0, 1), s(0, 0, 2)],
+		];
+		expect(tieLadder).toHaveLength(probes.length);
+		probes.forEach(([a, b], i) => {
+			expect(tieLadder[i](a, b)).toBeLessThan(0);
+			tieLadder.forEach((rung, j) => {
+				if (j !== i) expect(rung(a, b)).toBe(0);
+			});
+		});
+	});
+});
+
 describe('computeTrackRanking', () => {
-	it('ranks players by descending card count, then by highest card', () => {
-		// Power → clubs. p1 has two clubs, p2 has one higher club.
-		const cards = [nat(1, 'C', 'K'), nat(1, 'C', '5'), nat(2, 'C', 'A')];
-		const r = computeTrackRanking('power', [1, 2], cards, []);
-		// p1 has 2 cards vs p2's 1 → p1 wins despite p2 holding the ace.
-		expect(r.ranked).toEqual([1, 2]);
-		expect(r.setAside).toEqual([]);
+	it('ranks by how many ranks a player has on the track, not by which cards', () => {
+		const cards = [card(1, 'C'), card(1, 'C'), card(2, 'C')];
+		expect(computeTrackRanking('power', facts([1, 2], cards), [])).toEqual([1, 2]);
 	});
 
-	it('treats players with no contribution as set-aside', () => {
-		const cards = [nat(1, 'C', 'K')];
-		const r = computeTrackRanking('power', [1, 2, 3], cards, []);
-		expect(r.ranked).toEqual([1]);
-		expect(r.setAside.sort()).toEqual([2, 3]);
+	it('puts players with nothing on the track in the ranking, tied at zero', () => {
+		const cards = [card(1, 'C', { claim: 4 })];
+		const claims = [claimRow(4, 1), claimRow(5, 3), claimRow(6, 2)];
+		// p1 holds the only club; p3 claimed before p2, so p3 sits above p2.
+		expect(computeTrackRanking('power', facts([1, 2, 3], cards, claims), [])).toEqual([1, 3, 2]);
 	});
 
-	it('breaks ties between natural and heart by preferring natural', () => {
-		// Both players have a single 9 on the power track. p1 holds it
-		// naturally (a 9 of clubs); p2 has committed a 9 of hearts. Natural
-		// beats heart at a tie, so p1 outranks p2.
-		const cards = [nat(1, 'C', '9')];
-		const hearts = [heart(2, 'power', '9')];
-		const r = computeTrackRanking('power', [1, 2], cards, hearts);
-		expect(r.ranked).toEqual([1, 2]);
+	it('counts a placed heart and a placed no-asset rank as the same: one rank on that track', () => {
+		const f = facts([1, 2], [card(1, 'C'), card(2, 'C')]);
+		expect(computeTrackRanking('power', f, [heart(1, 'power')])).toEqual([1, 2]);
+		expect(computeTrackRanking('power', f, [slotRank(1, 'power')])).toEqual([1, 2]);
 	});
 
-	it('filters by suit so hearts on the wrong track are ignored', () => {
-		// p1 commits a heart to power; p2 commits a heart to knowledge.
-		// Asking about the knowledge track should only see p2.
-		const hearts = [heart(1, 'power', 'A'), heart(2, 'knowledge', '5')];
-		const r = computeTrackRanking('knowledge', [1, 2], [], hearts);
-		expect(r.ranked).toEqual([2]);
-		expect(r.setAside).toEqual([1]);
+	it('loses a tie to the player with fewer ANYs, and to the one whose card was made', () => {
+		// p1 and p2 both reach two ranks, p2 with a placed ANY.
+		const f = facts([1, 2], [card(1, 'C'), card(1, 'C'), card(2, 'C')]);
+		expect(computeTrackRanking('power', f, [heart(2, 'power')])).toEqual([1, 2]);
+		// Level on ANYs: p2 made its card, p1 took.
+		const g = facts([1, 2], [card(1, 'C', { take: true }), card(2, 'C')]);
+		expect(computeTrackRanking('power', g, [])).toEqual([2, 1]);
+	});
+
+	it('breaks the last tie on the earliest claim, round first, then time', () => {
+		const claims = [claimRow(7, 1, 2), claimRow(9, 2, 1)];
+		const cards = [card(1, 'C', { claim: 7 }), card(2, 'C', { claim: 9 })];
+		// p2 claimed in round 1, p1 in round 2, though 7 < 9 in id.
+		expect(computeTrackRanking('power', facts([1, 2], cards, claims), [])).toEqual([2, 1]);
+	});
+
+	it('reads a card with no recorded claim as the earliest', () => {
+		const cards = [card(1, 'C', { claim: 3 }), card(2, 'C')];
+		expect(computeTrackRanking('power', facts([1, 2], cards, [claimRow(3, 1)]), [])).toEqual([2, 1]);
+	});
+
+	it('ignores ranks placed on other tracks', () => {
+		const f = facts([1, 2]);
+		const claims = [claimRow(1, 2), claimRow(2, 1)];
+		const placed = [heart(1, 'power'), slotRank(2, 'knowledge')];
+		expect(computeTrackRanking('esteem', { ...f, claims }, placed)).toEqual([2, 1]);
 	});
 });
 
 describe('computeFinalSlots', () => {
 	it('assigns slot numbers from the open-ranks sequence', () => {
-		// 3-player table → open ranks [2, 3, 4]. p1 has the most cards, p3
-		// is set aside.
-		const cards = [nat(1, 'C', 'K'), nat(1, 'C', '5'), nat(2, 'C', 'A')];
-		const slots = computeFinalSlots('power', [1, 2, 3], cards, []);
+		// 3-player table → open ranks [2, 3, 4].
+		const cards = [card(1, 'C'), card(1, 'C'), card(2, 'C')];
+		const slots = computeFinalSlots('power', facts([1, 2, 3], cards), []);
 		expect(slots.get(1)).toBe(2);
 		expect(slots.get(2)).toBe(3);
-		expect(slots.get(3)).toBe(4); // set-aside appended → final slot
+		expect(slots.get(3)).toBe(4);
 	});
 });
 
 describe('computeBrightHearts', () => {
-	it('marks a decisive heart as bright', () => {
-		// p1 has only a committed heart on power; without it she'd be
-		// set-aside in slot 4 instead of ranked in slot 2. The heart is
-		// load-bearing → bright.
-		const hearts = [heart(1, 'power', 'A')];
-		const cards = [nat(2, 'C', '5')];
-		const result = computeBrightHearts('power', [1, 2, 3], cards, hearts);
-		const p1Bright = result.get(1)!;
-		expect(p1Bright.size).toBe(1);
-		expect([...p1Bright][0]).toBe(hearts[0].card_id);
+	it('marks a decisive rank as bright', () => {
+		// p1 has only a placed heart; it lifts them above p3, who has nothing. p2 holds a club.
+		const f = facts([1, 2, 3], [card(2, 'C')], [claimRow(1, 3), claimRow(2, 1)]);
+		const placed = [heart(1, 'power', 11)];
+		const bright = computeBrightHearts('power', f, placed).get(1)!;
+		expect([...bright]).toEqual([11]);
 	});
 
-	it('marks a redundant heart as grey', () => {
-		// p1 has a natural king of clubs (locking slot 1) AND a committed
-		// heart. Removing the heart doesn't change p1's slot → grey.
-		const cards = [nat(1, 'C', 'K'), nat(2, 'C', '5')];
-		const hearts = [heart(1, 'power', '3')];
-		const result = computeBrightHearts('power', [1, 2], cards, hearts);
-		const p1Bright = result.get(1)!;
-		expect(p1Bright.size).toBe(0);
+	it('marks a redundant rank as grey: it does not change the slot', () => {
+		// p1 holds two clubs against p2's one; a placed ANY changes nothing for p1.
+		const f = facts([1, 2], [card(1, 'C'), card(1, 'C'), card(2, 'C')]);
+		expect(computeBrightHearts('power', f, [heart(1, 'power')]).get(1)!.size).toBe(0);
+	});
+
+	it('treats a no-asset rank like a heart, and keeps the two id spaces apart', () => {
+		// A heart with card id 5 and a no-asset rank with row id 5 are different ranks.
+		const f = facts([1, 2], [card(2, 'C')]);
+		const placed = [heart(1, 'power', 5), slotRank(1, 'power', 5)];
+		expect(rankKey(placed[0])).not.toBe(rankKey(placed[1]));
+		// Either one alone would tie p2 at one rank apiece and lose the tie (ANYs lose), so both
+		// are needed to keep p1 above p2.
+		const bright = computeBrightHearts('power', f, placed).get(1)!;
+		expect(bright.size).toBe(2);
 	});
 });
 
 describe('trackResolved', () => {
 	it('locks only the tracks before the live one', () => {
 		expect(trackResolved('power', 'declare_power')).toBe(false);
-		expect(trackResolved('power', 'place_set_asides_power')).toBe(false);
 		expect(trackResolved('power', 'declare_knowledge')).toBe(true);
 		expect(trackResolved('knowledge', 'declare_knowledge')).toBe(false);
 		expect(trackResolved('knowledge', 'declare_esteem')).toBe(true);
@@ -139,44 +212,61 @@ describe('trackResolved', () => {
 		expect(resolvedTracksAt('declare_esteem')).toEqual(new Set(['power', 'knowledge']));
 		expect(resolvedTracksAt('declare_power').size).toBe(0);
 	});
+
+	it('reads the removed set-aside steps as resolved, as the server does for a stale value', () => {
+		expect(trackResolved('power', 'place_set_asides_power')).toBe(true);
+	});
 });
 
-// The server runs the same rule (game/prologue_placeable.go) to decide whether
-// it still needs this player's Done tap, so these cases are the contract
-// between the two: a disagreement means a button nothing is listening for.
-describe('placeableHeartCount', () => {
-	it('counts unspent ANY cards, ignoring suited ones', () => {
-		const cards = [nat(1, 'H', 'K'), nat(1, 'H', '4'), nat(1, 'C', '9')];
-		expect(placeableHeartCount(1, 'power', 'declare_power', cards, [])).toBe(2);
+function slotRow(
+	player_id: number,
+	id: number,
+	committed_track: PrologueSlotAnyRow['committed_track'] = null,
+): PrologueSlotAnyRow {
+	return {
+		id,
+		game_id: 1,
+		player_id,
+		round: 1,
+		sheet_type: 'titles',
+		tile_id: 't',
+		card_suit: 'C',
+		card_value: '2',
+		committed_track,
+	};
+}
+
+// The server runs the same rule (game/prologue_placeable.go) to decide whether it still
+// needs this player's Done tap, so these cases are the contract between the two: a
+// disagreement means a button nothing is listening for.
+describe('placeableAnyCount', () => {
+	it('counts hearts and no-asset ranks, ignoring suited cards', () => {
+		const cards = [card(1, 'H'), card(1, 'H'), card(1, 'C')];
+		expect(placeableAnyCount(1, 'power', 'declare_power', cards, [slotRow(1, 7)], [])).toBe(3);
 	});
 
 	it('is zero for a player who never held one', () => {
-		const cards = [nat(1, 'C', 'K'), nat(1, 'S', '3')];
-		expect(placeableHeartCount(1, 'power', 'declare_power', cards, [])).toBe(0);
+		const cards = [card(1, 'C'), card(1, 'S')];
+		expect(placeableAnyCount(1, 'power', 'declare_power', cards, [], [])).toBe(0);
 	});
 
-	it('discounts cards locked into a resolved track', () => {
-		const cards = [nat(1, 'H', 'K', 11), nat(1, 'H', '4', 12)];
-		const spent = [heart(1, 'power', 'K', 11)];
-		expect(placeableHeartCount(1, 'knowledge', 'declare_knowledge', cards, spent)).toBe(1);
+	it('discounts ranks locked into a resolved track, of either kind', () => {
+		const cards = [card(1, 'H')];
+		const slots = [slotRow(1, 7)];
+		const spent = [heart(1, 'power', cards[0].id), slotRank(1, 'power', 7)];
+		expect(placeableAnyCount(1, 'knowledge', 'declare_knowledge', cards, slots, [spent[0]])).toBe(1);
+		expect(placeableAnyCount(1, 'knowledge', 'declare_knowledge', cards, slots, spent)).toBe(0);
 	});
 
-	it('is zero once every card the player held is locked away', () => {
-		const cards = [nat(1, 'H', 'K', 11), nat(1, 'H', '4', 12)];
-		const spent = [heart(1, 'power', 'K', 11), heart(1, 'knowledge', '4', 12)];
-		expect(placeableHeartCount(1, 'esteem', 'declare_esteem', cards, spent)).toBe(0);
-	});
-
-	it('still counts a card sitting on the live track — it can be retracted', () => {
-		const cards = [nat(1, 'H', 'K', 11)];
-		const live = [heart(1, 'esteem', 'K', 11)];
-		expect(placeableHeartCount(1, 'esteem', 'declare_esteem', cards, live)).toBe(1);
+	it('still counts a rank sitting on the live track: it can be retracted', () => {
+		const slots = [slotRow(1, 7)];
+		expect(placeableAnyCount(1, 'esteem', 'declare_esteem', [], slots, [slotRank(1, 'esteem', 7)])).toBe(1);
 	});
 
 	it('ignores other players entirely', () => {
-		const cards = [nat(1, 'H', 'K', 11), nat(2, 'H', 'Q', 21)];
-		const spent = [heart(2, 'power', 'Q', 21)];
-		expect(placeableHeartCount(1, 'knowledge', 'declare_knowledge', cards, spent)).toBe(1);
-		expect(placeableHeartCount(2, 'knowledge', 'declare_knowledge', cards, spent)).toBe(0);
+		const cards = [card(1, 'H'), card(2, 'H')];
+		const spent = [heart(2, 'power', cards[1].id)];
+		expect(placeableAnyCount(1, 'knowledge', 'declare_knowledge', cards, [], spent)).toBe(1);
+		expect(placeableAnyCount(2, 'knowledge', 'declare_knowledge', cards, [], spent)).toBe(0);
 	});
 });

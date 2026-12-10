@@ -7,13 +7,18 @@
   cards are no longer a promise about rankings, they ARE the rankings.
 
   ONE FILE, TWO VARIANTS, on purpose. The two bodies share most of their
-  copy (the weight tie-break verbatim, the asset-editing reminder, the
+  copy (the ties line, the asset-editing reminder, the
   "cards set the initial rankings" rule reworded for tense), and the failure
   mode of two files would be the ranking step keeping a sentence the
   choosing step has since corrected. Where they differ they differ because
   the step differs: the make/take legend is dead weight once nothing is being
-  made, and the set-aside rule is unreadable until you can see the board it
-  describes.
+  made.
+
+  There are no card weights, and no step where the top player orders the players
+  with nothing on a track: the rankings are worked out automatically, and the
+  ladder that breaks a tie is deliberately NOT explained here (the owner,
+  2026-12-10: it would be awkward to track at a physical table). The help says
+  only that ties are broken automatically.
 
   Copy conventions this file is bound by (docs/STYLE_GUIDE.md "Motion & the
   deck"): the screen says ANY, never "heart"; in running prose ANY is marked
@@ -23,7 +28,6 @@
 <script lang="ts">
 	import '#lib/components/shared/trackCode.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
 
 	interface Props {
@@ -95,8 +99,8 @@
 		Each track counts the cards you hold for it, and we settle them one at a time: Power, then Knowledge, then Esteem.
 	</p>
 	<p class="prologue-subtext">
-		A card marked ANY counts for whichever track you spend it on. Keep any eye on how many cards marked ANY the other
-		players have — you might want to hold some back if a later track matters more to you.
+		Each rank marked ANY counts for whichever track you spend it on. Keep an eye on how many the other players have —
+		you might want to hold some back if a later track matters more to you.
 	</p>
 {/if}
 
@@ -143,13 +147,9 @@
 	</table>
 {/if}
 
-<!-- Both variants: the tie-break is a promise while you are gathering cards
-     and a live consideration while you are spending them. -->
-<p class="legend-note">
-	<WeightMeter value="K" />
-	Rank tie-breaker weight. If two players hold the same number of a track's cards, the heavier ones break the tie — and a
-	track's own card beats an ANY card of the same weight.
-</p>
+<!-- Both variants: a promise while you are gathering cards and a live consideration while you
+     are spending them. The ladder behind it is not spelled out (see the header). -->
+<p class="legend-note">Players level on a track are ranked automatically: ties are broken for you.</p>
 
 {#if variant === 'choosing'}
 	<h4>Starting rankings</h4>
@@ -158,8 +158,8 @@
 	     quantifier first and the label second. "marked" is what tells
 	     the reader this is a label (Round 3, decision 3). -->
 	<p class="prologue-subtext">
-		The cards you gather set the initial rankings. A card marked ANY ranks nothing on its own — you choose which track
-		to spend each one on at the end.
+		The cards you gather set the initial rankings. A rank marked ANY counts for nothing on its own — you choose which
+		track to spend each one on at the end.
 	</p>
 {/if}
 
@@ -255,22 +255,10 @@
 	.wild-note {
 		color: var(--color-text-secondary);
 	}
-	/* The weight meter's one appearance outside a tile expansion: a static
-	   sample, so the meter has been seen before it turns up on a row. */
 	.legend-note {
-		display: flex;
-		/* Top-aligned, not centred: the note runs to three lines at 375 and a
-		   centred meter lands beside the middle one, reading as a stray mark. */
-		align-items: flex-start;
-		gap: var(--space-2);
 		margin: 0;
 		color: var(--color-text-faint);
 		font-size: var(--text-label);
 		line-height: 1.4;
-	}
-	/* :global, because the meter is shared/WeightMeter.svelte's root element —
-	   it carries that component's scope class, not this one's. */
-	.legend-note :global(.weight) {
-		margin-top: var(--space-1);
 	}
 </style>

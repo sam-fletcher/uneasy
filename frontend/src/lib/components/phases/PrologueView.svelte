@@ -3,12 +3,13 @@
 
     null               →  choosing: pick boxes from the three sheets; cards
                           make-or-take
-    declare_X          →  ANY-card declaration for the current track (the server
+    declare_X          →  ANY-rank declaration for the current track (the server
                           still spells the step "declare_" + track, and the API
-                          still calls the cards hearts — see HandStrip)
-    place_set_asides_X →  the top-ranked player orders the players who put no
-                          cards on the track (the server's step name; the screen
-                          says "order the unranked players")
+                          still calls the cards hearts — see HandStrip). The rankings
+                          are worked out automatically when the last claim lands: there
+                          is no step where anyone orders the players with nothing on a
+                          track, and no card weights (DECISIONS, "Simultaneous
+                          Prologue rounds").
     closing            →  get ready for the Main Event: name your main character,
                           ≤3p create an extra peer, then ready up. All-ready
                           auto-advances to the main event.
@@ -18,7 +19,7 @@
   does: a StepHeading, drawn by the shared component, not a heading element here.) The table page draws the who-line
   and the step heading above every phase, from the `waitingOn` state this view
   writes (prologueWaitingOn below): "Choose a tile", "Spend ANY cards on Power",
-  "Order the unranked players on Power", "Get ready for the Main Event". The title
+  "Get ready for the Main Event". The title
   bar names the stage ("Prologue · Power ranking"), so nothing in here says the
   stage or whose move it is again. Each screen is ordered by its decision: the
   board and the rules (as shut disclosures) first, then the choice and its main
@@ -36,7 +37,6 @@
 	import {
 		getPrologueSheets,
 		getPrologueCards,
-		placePrologueSetAsides,
 		listAssets,
 		getPrologueRankingState,
 		commitTrackHearts,
@@ -51,6 +51,7 @@
 		PrologueSheet,
 		PrologueClaim,
 		PlayerCardRow,
+		PrologueSlotAnyRow,
 		PrologueSheetType,
 		CommittedHeart,
 		TrackDone,
@@ -64,7 +65,6 @@
 	import ClaimChoiceModal from './ClaimChoiceModal.svelte';
 	import TrackBoard from './prologue/TrackBoard.svelte';
 	import HandStrip from './prologue/HandStrip.svelte';
-	import SetAsidePlacer from './prologue/SetAsidePlacer.svelte';
 	import ClosingStage from './prologue/ClosingStage.svelte';
 	import TileSlot from './prologue/TileSlot.svelte';
 	import ChoiceStatus from './prologue/ChoiceStatus.svelte';
@@ -78,12 +78,13 @@
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
-	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import {
 		computeBrightHearts,
 		computeFinalSlots,
-		placeableHeartCount,
+		placeableAnyCount,
+		rankKey,
 		resolvedTracksAt,
+		type RankingFacts,
 	} from '#lib/prologue/refund.js';
 	import {
 		cardHoldStates,
@@ -99,10 +100,10 @@
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
-	import { reseedOrdering, type OrderingDraft } from '#lib/prologue/ordering.js';
 	import {
 		applyCards,
 		applyClaim,
+		applySlotAnys,
 		hasRoundState,
 		isApplicableClaim,
 		newerRoundState,
@@ -124,6 +125,8 @@
 		sheets: PrologueSheet[];
 		claims: PrologueClaim[];
 		cards: PlayerCardRow[];
+		/** The ranks that came with no asset (a claim's ANY slot), placed on a track like a heart card. */
+		slotAnys?: PrologueSlotAnyRow[];
 		/** The players with no claim yet in the open round (the choosing is three rounds, everyone
 		 *  claiming at once). Empty once the choosing is over. */
 		claimantIDs: number[];
@@ -192,6 +195,7 @@
 	let sheets = $state<PrologueSheet[]>([]);
 	let claims = $state<PrologueClaim[]>([]);
 	let cards = $state<PlayerCardRow[]>([]);
+	let slotAnys = $state<PrologueSlotAnyRow[]>([]);
 	// The choosing is three rounds in which everyone claims at once: `claimant_ids` are the players
 	// with no claim yet in the open round (a player who has claimed waits, as a watcher, until the
 	// last one has), `round` is that round. Held as one value so a stale snapshot is dropped whole.
@@ -218,6 +222,7 @@
 		sheets = snapshot.sheets;
 		claims = snapshot.claims;
 		cards = snapshot.cards;
+		slotAnys = snapshot.slotAnys ?? [];
 		roundState = {
 			round: snapshot.round ?? (snapshot.claimantIDs.length > 0 ? 1 : 0),
 			claimant_ids: snapshot.claimantIDs,
@@ -246,6 +251,7 @@
 				claims = s.claims;
 				roundState = { round: s.round, claimant_ids: s.claimant_ids, claims_made: s.claims_made };
 				cards = c.cards;
+				slotAnys = c.slot_anys;
 			}
 			committed = st.committed;
 			doneFlags = st.done;
@@ -290,12 +296,14 @@
 	function applyClaimOutcome(d: unknown): boolean {
 		if (!isApplicableClaim(d)) return false;
 		claims = applyClaim(claims, {
+			id: d.claim_id,
 			sheet_type: d.sheet_type,
 			tile_id: d.tile_id,
 			player_id: d.player_id,
 			turn_number: d.turn_number,
 		});
 		cards = applyCards(cards, d.cards);
+		slotAnys = applySlotAnys(slotAnys, d.slot_anys);
 		if (hasRoundState(d)) {
 			roundState = newerRoundState(roundState, d);
 			onRoundState?.({ round: d.round, claimant_ids: d.claimant_ids, claims_made: d.claims_made });
@@ -317,27 +325,28 @@
 	}
 
 	/**
-	 * Rebuild the CommittedHeart rows for one player+track from a card-id list.
+	 * Rebuild the CommittedHeart rows for one player+track from the two id lists.
 	 *
-	 * The WS payload carries ids only, but every player's cards are already on
-	 * this client (getPrologueCards returns the whole table), so value and suit
-	 * are a local lookup rather than a fetch. Returns null if any id is
-	 * unknown — the caller then falls back to reload(), so a card we somehow
-	 * haven't seen degrades to the old behaviour instead of silently dropping
-	 * a commitment out of the projection.
+	 * The WS payload carries ids only, but every player's hearts and no-asset ranks are already
+	 * on this client (getPrologueCards returns the whole table), so the lookup is local rather
+	 * than a fetch. Returns null if any id is unknown, and the caller then falls back to
+	 * reload(), so a rank we somehow haven't seen degrades to a refetch instead of silently
+	 * dropping a placement out of the projection.
 	 */
-	function heartsFrom(playerID: number, track: PrologueTrack, cardIDs: number[]): CommittedHeart[] | null {
+	function heartsFrom(
+		playerID: number,
+		track: PrologueTrack,
+		cardIDs: number[],
+		slotAnyIDs: number[],
+	): CommittedHeart[] | null {
 		const out: CommittedHeart[] = [];
 		for (const id of cardIDs) {
-			const c = cards.find((x) => x.id === id);
-			if (!c) return null;
-			out.push({
-				player_id: playerID,
-				track,
-				card_id: id,
-				value: c.card_value,
-				suit: 'H',
-			});
+			if (!cards.some((x) => x.id === id)) return null;
+			out.push({ player_id: playerID, track, card_id: id, slot: false });
+		}
+		for (const id of slotAnyIDs) {
+			if (!slotAnys.some((x) => x.id === id)) return null;
+			out.push({ player_id: playerID, track, card_id: id, slot: true });
 		}
 		return out;
 	}
@@ -345,8 +354,8 @@
 	/** Replace one player's committed set for one track. The server's payload
 	 *  is a full replacement for exactly that slice, so this is a whole-slice
 	 *  swap rather than a merge — no duplicate-row risk. */
-	function applyCommitted(playerID: number, track: PrologueTrack, cardIDs: number[]): boolean {
-		const rows = heartsFrom(playerID, track, cardIDs);
+	function applyCommitted(playerID: number, track: PrologueTrack, cardIDs: number[], slotAnyIDs: number[]): boolean {
+		const rows = heartsFrom(playerID, track, cardIDs, slotAnyIDs);
 		if (!rows) return false;
 		committed = [...committed.filter((h) => !(h.player_id === playerID && h.track === track)), ...rows];
 		return true;
@@ -376,8 +385,10 @@
 	 * connected client, not just the one who tapped.
 	 */
 	function onCommittedHeartsChanged(e: Event) {
-		const d = (e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[] }>).detail;
-		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [])) void reload(); // catches its own errors
+		const d = (
+			e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[]; slot_any_ids?: number[] }>
+		).detail;
+		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [], d.slot_any_ids ?? [])) void reload(); // catches its own errors
 	}
 
 	function onDoneChanged(e: Event) {
@@ -394,7 +405,6 @@
 		window.addEventListener('uneasy:prologue.turn_advanced', onTurnAdvanced);
 		window.addEventListener('uneasy:prologue.ranking_step_changed', onStepChanged);
 		window.addEventListener('uneasy:prologue.track_ranked', onStepChanged);
-		window.addEventListener('uneasy:prologue.set_asides_placed', onStepChanged);
 		window.addEventListener('uneasy:prologue.committed_hearts_changed', onCommittedHeartsChanged);
 		window.addEventListener('uneasy:prologue.done_changed', onDoneChanged);
 		window.addEventListener('uneasy:prologue.extra_peer_created', onClaimEvent);
@@ -405,7 +415,6 @@
 		window.removeEventListener('uneasy:prologue.turn_advanced', onTurnAdvanced);
 		window.removeEventListener('uneasy:prologue.ranking_step_changed', onStepChanged);
 		window.removeEventListener('uneasy:prologue.track_ranked', onStepChanged);
-		window.removeEventListener('uneasy:prologue.set_asides_placed', onStepChanged);
 		window.removeEventListener('uneasy:prologue.committed_hearts_changed', onCommittedHeartsChanged);
 		window.removeEventListener('uneasy:prologue.done_changed', onDoneChanged);
 		window.removeEventListener('uneasy:prologue.extra_peer_created', onClaimEvent);
@@ -461,6 +470,7 @@
 	// ── My hand ──────────────────────────────────────────────────────────────
 	// The screen player's hand: the viewer's own, or the copy's (declare draws a copy for a viewer with no ANY card).
 	const myCards = $derived.by(() => cards.filter((c) => c.player_id === screenPlayerID));
+	const mySlotAnys = $derived.by(() => slotAnys.filter((s) => s.player_id === screenPlayerID));
 
 	// (No suitColor any more: suits have left the game UI entirely — Round 2
 	// decision 1 for the choosing view, and the owner's Session 3 ruling on the
@@ -529,10 +539,6 @@
 	function holderOf(suit: string, value: string): number | undefined {
 		return holders.get(`${suit}::${value}`);
 	}
-
-	// (The weight meter is shared/WeightMeter.svelte since Session 3a — the
-	// TrackBoard draws the identical object for every card on a track now that
-	// suits have left the ranking too.)
 
 	// The tile grid's column count: .tile-grid reads it as --tile-cols. Needed in
 	// script so the contiguous expansion (Round 2) can work out which tile ends
@@ -616,21 +622,23 @@
 	const myCommittedOnTrack = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || screenPlayerID == null) return [] as number[];
-		return committed.filter((h) => h.player_id === screenPlayerID && h.track === t).map((h) => h.card_id);
+		return committed.filter((h) => h.player_id === screenPlayerID && h.track === t).map((h) => rankKey(h));
 	});
 
 	const allPlayerIDs = $derived(players.map((p) => p.id));
+	/** What the ranking reads besides the placed ranks (refund.ts): who plays, the hands, the claims. */
+	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims });
 
 	const brightForViewer = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || screenPlayerID == null) return new Set<number>();
-		const all = computeBrightHearts(t as PrologueTrack, allPlayerIDs, cards, committed);
+		const all = computeBrightHearts(t as PrologueTrack, facts, committed);
 		return all.get(screenPlayerID) ?? new Set<number>();
 	});
 
 	// Tracks already finalized — anything before the current declare/place
 	// step is locked. Hearts committed there cannot be retracted. Derived
-	// through refund.ts so it shares one rule with placeableHeartCount and
+	// through refund.ts so it shares one rule with placeableAnyCount and
 	// with the server's gamepkg.TrackResolved.
 	const resolvedTracks = $derived(resolvedTracksAt(game.prologue_ranking_step ?? ''));
 
@@ -644,17 +652,31 @@
 	 *  already locked into a track that has resolved. Mirrors HandStrip's own
 	 *  availability rule; both read the same `committed` rows. Zero means the
 	 *  step holds no move for them at all, and the server stops waiting on
-	 *  them (see placeableHeartCount / game.PlaceableHeartCount). */
+	 *  them (see placeableAnyCount / game.PlaceableAnyCount). */
 	const myPlaceableCount = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || screenPlayerID == null) return 0;
-		return placeableHeartCount(screenPlayerID, t as PrologueTrack, game.prologue_ranking_step ?? '', cards, committed);
+		return placeableAnyCount(
+			screenPlayerID,
+			t as PrologueTrack,
+			game.prologue_ranking_step ?? '',
+			cards,
+			slotAnys,
+			committed,
+		);
 	});
 	/** The same count for the VIEWER, whoever's screen is drawn: what decides whether declare is a copy for them. */
 	const viewerPlaceableCount = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return 0;
-		return placeableHeartCount(currentPlayerID, t as PrologueTrack, game.prologue_ranking_step ?? '', cards, committed);
+		return placeableAnyCount(
+			currentPlayerID,
+			t as PrologueTrack,
+			game.prologue_ranking_step ?? '',
+			cards,
+			slotAnys,
+			committed,
+		);
 	});
 
 	/**
@@ -688,7 +710,7 @@
 		const auto = players
 			.filter(
 				(p) =>
-					placeableHeartCount(p.id, t as PrologueTrack, step, cards, committed) === 0 &&
+					placeableAnyCount(p.id, t as PrologueTrack, step, cards, slotAnys, committed) === 0 &&
 					!doneFlags.some((d) => d.player_id === p.id && d.track === t && d.done),
 			)
 			.map<TrackDone>((p) => ({ player_id: p.id, track: t as PrologueTrack, done: true }));
@@ -706,7 +728,7 @@
 	const myActiveSlot = $derived.by(() => {
 		const t = currentTrack;
 		if (!t || currentPlayerID == null) return null;
-		return computeFinalSlots(t as PrologueTrack, allPlayerIDs, cards, committed).get(currentPlayerID) ?? null;
+		return computeFinalSlots(t as PrologueTrack, facts, committed).get(currentPlayerID) ?? null;
 	});
 
 	/** Plain `let`, not `$state`: the effect below writes it, and a reactive
@@ -772,10 +794,13 @@
 			while (dirtyTrack != null) {
 				const track = dirtyTrack;
 				dirtyTrack = null;
-				const next = committed
-					.filter((h) => h.player_id === currentPlayerID && h.track === track)
-					.map((h) => h.card_id);
-				await commitTrackHearts(gameID, track, next);
+				const mine = committed.filter((h) => h.player_id === currentPlayerID && h.track === track);
+				await commitTrackHearts(
+					gameID,
+					track,
+					mine.filter((h) => !h.slot).map((h) => h.card_id),
+					mine.filter((h) => h.slot).map((h) => h.card_id),
+				);
 			}
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not update your cards.';
@@ -802,26 +827,18 @@
 	 * client-side for instant visual feedback ... and validated server-side on
 	 * every WS broadcast so all clients agree". Only the wiring was missing.
 	 */
-	function commitOrRetract(cardID: number, retract: boolean) {
+	function commitOrRetract(key: number, retract: boolean) {
 		// A copy commits nothing, whatever it shows (the belt over copyGuard).
 		if (copy || !currentTrack || currentPlayerID == null) return;
 		const track = currentTrack as PrologueTrack;
-		const card = cards.find((c) => c.id === cardID);
-		if (!card) return;
+		// The key is a heart's card id, or a no-asset rank's negated row id (refund.ts rankKey).
+		const slot = key < 0;
+		const id = Math.abs(key);
+		if (slot ? !slotAnys.some((s) => s.id === id) : !cards.some((c) => c.id === id)) return;
 		actionError = '';
 
-		committed = retract
-			? committed.filter((h) => !(h.card_id === cardID && h.player_id === currentPlayerID))
-			: [
-					...committed.filter((h) => !(h.card_id === cardID && h.player_id === currentPlayerID)),
-					{
-						player_id: currentPlayerID,
-						track,
-						card_id: cardID,
-						value: card.card_value,
-						suit: 'H',
-					},
-				];
+		const others = committed.filter((h) => !(rankKey(h) === key && h.player_id === currentPlayerID));
+		committed = retract ? others : [...others, { player_id: currentPlayerID, track, card_id: id, slot }];
 		// The server clears your done flag on any commit (it broadcasts
 		// done_changed:false alongside). Mirror it locally so the button below
 		// doesn't sit on "Done ✓" for a round trip after you've changed your mind.
@@ -856,7 +873,7 @@
 		}
 	}
 
-	// ── Place set-asides ─────────────────────────────────────────────────────
+	// ── The live track ───────────────────────────────────────────────────────
 	const currentTrack = $derived.by(() => {
 		const step = game.prologue_ranking_step;
 		if (!step) return null;
@@ -866,90 +883,12 @@
 		return null;
 	});
 
-	const setAsidePlayers = $derived.by(() => {
-		const t = currentTrack;
-		if (!t) return [];
-		const ranked = new Set(rankings.filter((r) => r.category === t && r.player_id != null).map((r) => r.player_id));
-		return players.filter((p) => !ranked.has(p.id)).map((p) => p.id);
-	});
-
-	// The player at the top of the current track: the highest-status *real*
-	// player, i.e. the lowest-numbered rank with a non-dummy player. Can't assume
-	// rank 1 — in 2–3 player games dummy tokens occupy rank 1, so the top player
-	// sits at rank 2. Mirrors the backend's PlaceSetAsides auth check.
-	const topTrackPlayerID = $derived.by(() => {
-		const t = currentTrack;
-		if (!t) return null;
-		const real = rankings.filter((r) => r.category === t && r.player_id != null);
-		if (real.length === 0) return null;
-		return real.reduce((top, r) => (r.rank < top.rank ? r : top)).player_id ?? null;
-	});
-
-	const isScreenTurnForSetAsides = $derived.by(() => topTrackPlayerID != null && topTrackPlayerID === screenPlayerID);
-
-	// The top player's draft order. Seeded again only when the track or the set of
-	// players being ordered changes (prologue/ordering.ts), never because `players`
-	// or `rankings` was reassigned by a resync: that reset the draft mid-move and
-	// the board's dashed outlines snapped back.
-	// Seeded here as well as by the effect, so the first paint already draws the list (a server
-	// render runs no effects, and a screen that arrives mid-step shouldn't flash without it).
-	let orderingDraft: OrderingDraft | null = untrack(() => reseedOrdering(null, currentTrack, setAsidePlayers));
-	let setAsideOrdering = $state<number[]>(untrack(() => [...orderingDraft!.order]));
-	$effect(() => {
-		const next = reseedOrdering(orderingDraft, currentTrack, setAsidePlayers);
-		if (next === orderingDraft) return;
-		orderingDraft = next;
-		setAsideOrdering = [...next.order];
-	});
-
-	const setAsideOpenRanks = $derived.by(() => {
-		const t = currentTrack;
-		if (!t) return [];
-		const taken = new Set(rankings.filter((r) => r.category === t).map((r) => r.rank));
-		const dummies = (() => {
-			switch (players.length) {
-				case 4:
-					return new Set([3]);
-				case 3:
-					return new Set([1, 5]);
-				case 2:
-					return new Set([1, 3, 5]);
-				default:
-					return new Set<number>();
-			}
-		})();
-		const out: number[] = [];
-		for (let r = 1; r <= 5; r++) {
-			if (!taken.has(r) && !dummies.has(r)) out.push(r);
-		}
-		return out;
-	});
-
-	let placing = $state(false);
-	async function submitSetAsides() {
-		// A copy confirms nothing, whatever it shows (the belt over copyGuard).
-		if (copy || placing) return;
-		placing = true;
-		actionError = '';
-		try {
-			await placePrologueSetAsides(gameID, setAsideOrdering);
-		} catch {
-			// The owner's wording, whatever the cause. The server's own message is
-			// not shown because it uses the retired noun ("set-aside"), which would
-			// bring it back onto the screen.
-			actionError = "Couldn't save the order.";
-		} finally {
-			placing = false;
-		}
-	}
-
 	// ── Phase classification ─────────────────────────────────────────────────
-	type Mode = 'choosing' | 'declare' | 'place' | 'closing';
+	type Mode = 'choosing' | 'declare' | 'closing';
 	const mode = $derived.by<Mode>(() => {
 		const step = game.prologue_ranking_step;
 		if (!step) return 'choosing';
 		if (step.startsWith('declare_')) return 'declare';
-		if (step.startsWith('place_set_asides_')) return 'place';
 		return 'closing';
 	});
 
@@ -989,15 +928,6 @@
 				stepLabel: `spend ANY cards on ${labelForTrack(t as PrologueTrack)}`,
 			};
 		}
-		if (mode === 'place') {
-			if (topTrackPlayerID == null) return { waitees: [] };
-			return {
-				waitees: [{ kind: 'player', playerID: topTrackPlayerID }],
-				// "Order", not "rank": their ranks are already fixed at the foot of
-				// the track, and "rank" is the noun on the board beside it.
-				stepLabel: `order the unranked players on ${currentTrack ? labelForTrack(currentTrack as PrologueTrack) : 'the track'}`,
-			};
-		}
 		// closing
 		const notReadyIDs = notReadyPlayerIDs(players, closingReady);
 		if (notReadyIDs.length === 0) return { waitees: [] };
@@ -1012,7 +942,7 @@
 	});
 
 	// ── Whose screen (round 16, "The Prologue gets the copy too") ─────────────
-	// Choosing a tile and ordering the unranked players each wait on ONE player. That player sees
+	// Choosing a tile waits on one player at a time (the copy follows the first still to claim). That player sees
 	// their own live screen; everyone else, spectators included, sees a grey, inert copy of it,
 	// drawn AS them: their pips, their hand's hold states, their "you" words, their gold button,
 	// all greyed out. `currentPlayerID` is only the real viewer from here on: their own optional
@@ -1032,9 +962,7 @@
 	// counts them done without a tap and the hand's own sentence says there is no move (owner, 2026-12-08). They
 	// see the first player still owing, drawn as them. A player who tapped "Done" keeps their own screen: they
 	// can still undo it. Keyed on the card count and not on the done flag, or that player would get the copy.
-	const copyStep = $derived(
-		mode === 'choosing' || mode === 'place' || (mode === 'declare' && viewerPlaceableCount === 0),
-	);
+	const copyStep = $derived(mode === 'choosing' || (mode === 'declare' && viewerPlaceableCount === 0));
 	const copyOf = $derived(prologueCopyOf({ copyStep, claimOpen: activeClaim != null, claimLanding, heading }));
 	const copy = $derived(copyOf != null);
 	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
@@ -1109,6 +1037,8 @@
 					<StandingStrip
 						{players}
 						{cards}
+						{claims}
+						{slotAnys}
 						{rankings}
 						{committed}
 						doneFlags={effectiveDoneFlags}
@@ -1295,7 +1225,6 @@
 																</span>
 																<!-- The podium says what this side of the row is about: the ranking. -->
 																<span class="detail-podium" aria-hidden="true"><LogMark family="ranking" /></span>
-																{#if expClaim || state !== 'any'}<WeightMeter value={c.value} />{/if}
 																<!-- No "4th → 2nd": rank slots are literal 1–5 with dummy
 															     tokens in some of them, so an ordinal lies in a 2–3
 															     player game — and the hearts step re-orders everything
@@ -1347,6 +1276,8 @@
 					<TrackBoard
 						{players}
 						{cards}
+						{claims}
+						{slotAnys}
 						{rankings}
 						{committed}
 						doneFlags={effectiveDoneFlags}
@@ -1354,9 +1285,9 @@
 						currentPlayerID={screenPlayerID}
 					/>
 
-					<!-- This step introduces the tie-break and the rule about unranked
-				     players, neither of which the board can state on its own: the "none"
-				     word is the only mark either one gets. A rules explainer goes ABOVE
+					<!-- This step introduces how a track is counted, which the board can't state
+				     on its own (the "none" word is the only mark for a player with nothing on a
+				     track; ties are broken automatically and say nothing). A rules explainer goes ABOVE
 				     the choice, as a shut disclosure: asking players to decide before
 				     they can read the rules hurts the decision, and a shut disclosure
 				     costs one row. -->
@@ -1368,6 +1299,7 @@
 					<div class="declare-stack">
 						<HandStrip
 							{myCards}
+							{mySlotAnys}
 							{committed}
 							activeTrack={currentTrack as PrologueTrack}
 							brightSet={brightForViewer}
@@ -1404,54 +1336,6 @@
 							<ErrorText message={actionError} />
 						{/if}
 					</div>
-				</div>
-			</div>
-			{@render whileYouWait()}
-		{/if}
-	{:else if mode === 'place'}
-		{#if currentTrack}
-			<div data-watching={copy} use:copyGuard={copy}>
-				<div class="step-stack">
-					<!-- The unranked players sit in a dashed outline at the rank the
-				     order below would give them, so the board shows what the list is
-				     choosing. -->
-					<TrackBoard
-						{players}
-						{cards}
-						{rankings}
-						{committed}
-						doneFlags={effectiveDoneFlags}
-						activeTrack={currentTrack as PrologueTrack}
-						currentPlayerID={screenPlayerID}
-						placing={{
-							track: currentTrack as PrologueTrack,
-							order: setAsideOrdering,
-							ranks: setAsideOpenRanks,
-						}}
-					/>
-
-					<HelpDisclosure title="How the rankings work" id="prologue-ranking-help-body">
-						<PrologueHelp variant="ranking" />
-					</HelpDisclosure>
-
-					{#if topTrackPlayerID != null && setAsideOrdering.length > 0}
-						<SetAsidePlacer
-							{players}
-							{setAsideOrdering}
-							{topTrackPlayerID}
-							trackName={labelForTrack(currentTrack as PrologueTrack)}
-							isMyTurn={isScreenTurnForSetAsides}
-							busy={placing}
-							onReorder={(next) => {
-								// A copy reorders nothing (the belt over copyGuard): the draft is the top player's own.
-								if (!copy) setAsideOrdering = next;
-							}}
-							onConfirm={submitSetAsides}
-						/>
-					{/if}
-					{#if actionError}
-						<ErrorText message={actionError} />
-					{/if}
 				</div>
 			</div>
 			{@render whileYouWait()}
@@ -1725,9 +1609,9 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	/* One row per card slot: type icon · what it does · weight · track. A take
-	   wears the take blue on its words, not a tinted box; an ANY has no asset, so it draws no
-	   icon and no weight. */
+	/* One row per card slot: type icon · what it does on the asset side · the podium and the
+	   track on the ranking side. A take wears the take blue on its words, not a tinted box; a
+	   slot with no asset draws the short dash in place of the icon. */
 	.detail-card-row {
 		display: flex;
 		align-items: center;

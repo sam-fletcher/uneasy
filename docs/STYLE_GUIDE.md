@@ -869,7 +869,6 @@ Reuse before writing new CSS — these live in
 | `CostLine.svelte` | the Shake-Up's cost line (a live round, a finished round, the spender's pay line): a 1px track, numbered stops, solid/dashed arrows, the spender's pips over each stop she'd pay and CAN'T AFFORD. All HTML positioned by `calc()`, so it follows the column. Its `data-*` attributes state what is drawn, and tests read them (`lineTestKit.ts`) |
 | `TokenPips.svelte` | a row of token pips per player: full, held (gold ring), going (hollow), spent (faint), unknown (dotted: another player's unspent token while a round is sealed). The order never mixes; "You" on the screen player's own row |
 | `doneButton.css` | the done button (`.action-btn.done-btn.active`): a green outline with green words and ✓, no fill. The Prologue's closing stage and track, the Shake-Up's picked reactor and the dice roll share it, including its `:hover`, which the primary button's hover rule would otherwise turn gold |
-| `WeightMeter.svelte` | a prologue card's value as bare bars (1–4), lit ones in deep gold. Takes the raw card value, never a pre-computed weight |
 | `StandingsRecap.svelte` | how the table stands: the track board, a row per player (assets counted by type, a › to their retinue) and Laws and Rumors as two › rows side by side. Takes the board and the players as data and assumes nothing about the Prologue: the closing stage draws it under "I'm ready", the end screen draws it as "Final standings" |
 | `components/table/*` | **the table page's frame** (a folder, not one piece): `TableTitleBar` (Home, the title, Help), `PlayerRow` (a shape and a name per player, with the clock, and the red badge on your own chip while an asset is at risk), `ConnectionNotice` (the strip that says the live connection is down; drawn at the very top of the screen by `+layout.svelte`, not inside the page), `ShellColumn` (a pane's column, which sheets cover), `PaneTabs` and `RecordTabs` (the tab bar and the Events / Laws / Rumors chips), `PaneName` and `PaneMarks` (a column's name and the corner mark it shares with its tab: the red badge on Play, the blue dot on Chat and Public Record), and `TonesSheet`. Which panes show, which tabs and which marks are pure functions in `panes.ts` |
 | `LogMark.svelte`† | the house SVG marks (13 chat-log families + `chat`, `clock`, `war`, `written`); also the ranking mark on the Public Record, the mobile chat bar's icon, and the closing stage's at-risk row — see **Log marks** below. The newer marks have a component of their own that adds the size, colour rule and label |
@@ -1456,12 +1455,12 @@ read the painted result.
 ### The Prologue
 
 Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStrip`,
-`TrackBoard`, `HandStrip`, `SetAsidePlacer` and `ClosingStage`) were built to the
+`TrackBoard`, `HandStrip` and `ClosingStage`) were built to the
 Round 8 boards. What they decide:
 
 - **One heading per screen, and the page draws it.** The who-line and the step
   heading above the play area ("Choose a tile", "Spend ANY cards on Power",
-  "Order the unranked players on Power", "Get ready for the Main Event") come from
+  "Get ready for the Main Event") come from
   the `waitingOn` state `PrologueView` writes. Nothing inside draws a heading of
   its own, and no line says the stage or whose move it is again: the title bar
   names the stage ("Prologue · Power ranking"), the clocks on the player chips say
@@ -1497,8 +1496,8 @@ Round 8 boards. What they decide:
   asset icon's place and the slot's own ink, then the code ANY. A heart's slot also reads
   ANY (its track is not chosen yet) and keeps its Peer icon. The claim sheet's "Nothing to
   take" step, the detail rows under the grid and the chat's "gained a rank on ANY track"
-  line wear the same dash. The dashed outline (the empty marginalia slot, the board's
-  unranked outline, the dummies' slots, a cancelled die) stays the family for "an empty
+  line wear the same dash. The dashed outline (the empty marginalia slot, the
+  dummies' slots, a cancelled die) stays the family for "an empty
   space to fill"; the dash means "nothing here", so the two are never swapped (owner,
   2026-12-10, replacing a dashed square that read as an open slot). Never a dashed shape,
   the ∅ sign (a fallback font), or a strike (reads as refused).
@@ -1517,9 +1516,16 @@ Round 8 boards. What they decide:
   "Claimed by" in the slots' place rather than under them, on one line: a long
   claimer's name ends in "…". A tile whose two slots are both ANYs says nothing more: its
   two dashes already do (owner, 2026-12-10; it once carried a "Both ANY" note).
-- **The board** draws a player as a shape and a name in a piece, "none" as small
-  capitals, and the unranked players being ordered as a dashed outline at the rank
-  the list would give them (so the list carries names and arrows only).
+- **The board** draws a player as a shape and a name in a piece, and "none" as small
+  capitals for a player with nothing on a track. A rank is one mark: a solid bead for
+  a card of the track's suit, a dashed one for an ANY rank placed there. There are no
+  card weights, and no step where anyone orders the players with nothing on a track:
+  they are tied at zero and the ranking places them (the tie ladder is not explained
+  on screen; the help says only that ties are broken automatically).
+- **Your standing counts the ANY ranks.** The row title says how many the viewer holds
+  (hearts and no-asset ranks together: "Your standing · 2 ANY ranks"), and the open row
+  says in one sentence what they do, with a Peer icon for hearts and the short dash for
+  no-asset ranks. The hand strip draws the same two glyphs on the cards it offers.
 - **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
   player with their assets by type and a ›, and Laws and Rumors as two › rows.
 
@@ -1543,8 +1549,8 @@ hard-code `behavior: 'smooth'`.
 ruling). A suit was a strict alias for two facts the UI can state directly —
 the asset type it makes (`AssetTypeIcon`) and the ranking track it feeds
 (`trackCode.css`) — and the two readings collide, so a player who learned one
-was misled about the other. Card *value* survives as weight
-(`WeightMeter.svelte`). The API still speaks suits and values; that is the
+was misled about the other. Card *value* no longer matters at all: a card is a name,
+never a rank (DECISIONS, "Simultaneous Prologue rounds"). The API still speaks suits and values; that is the
 server's storage format, not vocabulary for the screen. `SuitGlyph.svelte`
 and `cardGlyph.css` are gone — don't reintroduce them.
 

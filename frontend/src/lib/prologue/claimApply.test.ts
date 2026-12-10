@@ -3,11 +3,12 @@ import {
 	adoptRoundState,
 	applyCards,
 	applyClaim,
+	applySlotAnys,
 	hasRoundState,
 	isApplicableClaim,
 	newerRoundState,
 } from './claimApply';
-import type { PlayerCardRow, PrologueClaim } from '#lib/api/index.js';
+import type { PlayerCardRow, PrologueClaim, PrologueSlotAnyRow } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
 	id,
@@ -17,6 +18,7 @@ const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], v
 	card_value: value,
 });
 const claim = (tile_id: string, player_id = 1, turn_number = 1): PrologueClaim => ({
+	id: 1,
 	sheet_type: 'titles',
 	tile_id: tile_id.toLowerCase(),
 	player_id,
@@ -64,13 +66,39 @@ describe('isApplicableClaim', () => {
 				tile_id: 'lady',
 				turn_number: 1,
 				cards: [],
+				claim_id: 9,
+				slot_anys: [],
 			}),
 		).toBe(true);
+	});
+	it('rejects a payload without the claim id or the no-asset ranks: the ladder needs both', () => {
+		const base = { player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1, cards: [] };
+		expect(isApplicableClaim({ ...base, slot_anys: [] })).toBe(false);
+		expect(isApplicableClaim({ ...base, claim_id: 9 })).toBe(false);
 	});
 	it('rejects a payload from a server that predates cards, so the caller reloads', () => {
 		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1 })).toBe(false);
 		expect(isApplicableClaim(undefined)).toBe(false);
 		expect(isApplicableClaim(null)).toBe(false);
+	});
+});
+
+describe('applySlotAnys', () => {
+	const slot = (id: number): PrologueSlotAnyRow => ({
+		id,
+		game_id: 1,
+		player_id: 1,
+		round: 1,
+		sheet_type: 'titles',
+		tile_id: 'lady',
+		card_suit: 'C',
+		card_value: '2',
+		committed_track: null,
+	});
+	it('adds a rank not yet held, and seeing it twice is a no-op', () => {
+		const once = applySlotAnys([], [slot(4)]);
+		expect(once).toEqual([slot(4)]);
+		expect(applySlotAnys(once, [slot(4)])).toBe(once);
 	});
 });
 

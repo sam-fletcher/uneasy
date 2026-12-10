@@ -794,7 +794,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PrologueChoiceClaimed:
 		case EventTypes.PrologueRankingStepChanged:
 		case EventTypes.PrologueTrackRanked:
-		case EventTypes.PrologueSetAsidesPlaced:
 		case EventTypes.PrologueCommittedHeartsChanged:
 		case EventTypes.PrologueDoneChanged:
 		case EventTypes.PrologueExtraPeerCreated:

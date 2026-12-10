@@ -4,7 +4,7 @@ import { E2E } from './baseUrl';
 import { expectedOutcomes, takeNotes } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
-// Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players wait on
+// Round 16, "The Prologue gets the copy too": choosing a tile waits on
 // ONE player at a time (choosing is three rounds in which everyone with no claim yet in the round claims at
 // once, so there it is the first of them). That player has their own live screen and every other player an inert copy of it, muted as a whole (50% grey, 80% opacity),
 // drawn as them. The viewer's own marginalia row sits below the copy, live. Declare is not a copy
@@ -17,8 +17,7 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 
 type Pick = [sheet: string, name: string];
-// alice takes Power cards (clubs); bob and carol take none, so they are the two unranked players when
-// Power is ordered (the same picks as prologue_screens.spec.ts).
+// alice takes Power cards (clubs); bob and carol take none (the same picks as prologue_screens.spec.ts).
 const PICKS: Record<string, Pick[]> = {
 	alice: [
 		['titles', 'The Monarch'],
@@ -34,6 +33,27 @@ const PICKS: Record<string, Pick[]> = {
 		['hailing_from', 'In the Woods'],
 		['hailing_from', 'In the Mountains'],
 		['hailing_from', 'A Place Far Away'],
+	],
+};
+
+// For the declare steps, carol must hold no ANY rank at all (no heart, and no claim slot that came with
+// no asset), so that she is the player with nothing to place: she claims no heart, never repeats a card
+// of her own, and nobody claims a card of hers earlier in the same round. alice and bob hold hearts.
+const DECLARE_PICKS: Record<string, Pick[]> = {
+	alice: [
+		['titles', 'The Lawyer'],
+		['titles', 'The General'],
+		['laws_rumors', 'Popular Law'],
+	],
+	bob: [
+		['hailing_from', 'In the Capital'],
+		['hailing_from', 'A Place Far Away'],
+		['hailing_from', 'Near the Enemy'],
+	],
+	carol: [
+		['hailing_from', 'In the Woods'],
+		['hailing_from', 'In the Mountains'],
+		['laws_rumors', 'Righteous Law'],
 	],
 };
 
@@ -97,12 +117,17 @@ async function openPrologue(browser: Browser): Promise<{ gameID: number; seats: 
 }
 
 /** Claim tiles one after another until `count` have been made, always by the first player still owed. */
-async function claimTurns(gameID: number, seats: Record<string, Seat>, count: number) {
+async function claimTurns(
+	gameID: number,
+	seats: Record<string, Seat>,
+	count: number,
+	picks: Record<string, Pick[]> = PICKS,
+) {
 	const used: Record<string, number> = { alice: 0, bob: 0, carol: 0 };
 	for (let k = 0; k < count; k++) {
 		const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 		const who = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
-		const [sheet, name] = PICKS[who.name][used[who.name]++];
+		const [sheet, name] = picks[who.name][used[who.name]++];
 		await claim(who.ctx.request, gameID, who.id, sheet, name, k);
 	}
 }
@@ -206,76 +231,16 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-test("ordering: the unranked players are ordered on a faded copy of the top player's screen", async ({ browser }) => {
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 9);
-	const { alice, bob } = seats;
-	for (const s of Object.values(seats)) {
-		await s.ctx.request.post(`/api/tables/${gameID}/prologue/done`, { data: { track: 'power', done: true } });
-	}
-	await expect.poll(() => step(gameID, seats)).toBe('place_set_asides_power');
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
-	await expectHeading(alice.page, 'Your move. Order the unranked players on Power');
-	await expectHeading(bob.page, 'Waiting on alice. Order the unranked players on Power');
-
-	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
-	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
-	expect(await fadeOf(headingText(bob.page))).toEqual(FADED);
-	expect(await fadeOf(headingText(alice.page))).toEqual(LIVE);
-	await expectFadeSound(bob.page);
-
-	// Alice's own screen and bob's copy of it say the same: "You top the track", her arrows, her button.
-	for (const s of [alice, bob]) {
-		await expect(s.page.locator('.placer')).toContainText('You top the track, so you choose their order.');
-		await expect(s.page.getByRole('button', { name: 'Confirm order' })).toBeVisible();
-	}
-	await expect(alice.page.getByRole('button', { name: 'Confirm order' })).not.toHaveAttribute('aria-disabled', 'true');
-	await expect(bob.page.getByRole('button', { name: 'Confirm order' })).toHaveAttribute('aria-disabled', 'true');
-
-	await bob.page.waitForTimeout(600);
-	await shot(bob.page, 'ordering-watcher');
-	await shot(alice.page, 'ordering-actor');
-
-	// The copy draws them as the actor's own, not recoloured: only the fade dims them (owner, 2026-12-08).
-	const paint = (p: Page, name: string) =>
-		p.getByRole('button', { name }).evaluate((el) => {
-			const c = getComputedStyle(el);
-			return `${c.borderTopColor} ${c.backgroundColor} ${c.color}`;
-		});
-	for (const name of ['Move bob down', 'Confirm order']) {
-		expect(await paint(bob.page, name), `${name} keeps the actor's own look on the copy`).toBe(
-			await paint(alice.page, name),
-		);
-	}
-	await bob.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
-	await shot(bob.page, 'ordering-watcher-foot');
-	await alice.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
-	await shot(alice.page, 'ordering-actor-foot');
-
-	// Pressing the copy's arrow or button changes nothing: bob's list and the server's step stay put.
-	const list = bob.page.locator('.placer-list li');
-	await expect(list).toHaveText([/bob/, /carol/]);
-	await bob.page.getByRole('button', { name: 'Move bob down' }).click({ force: true });
-	await bob.page.getByRole('button', { name: 'Confirm order' }).click({ force: true });
-	await expect(list).toHaveText([/bob/, /carol/]);
-	expect(await step(gameID, seats)).toBe('place_set_asides_power');
-
-	// A disclosure on a copy still opens.
-	const rules = bob.page.getByRole('button', { name: 'How the rankings work' });
-	await rules.click();
-	await expect(rules).toHaveAttribute('aria-expanded', 'true');
-
-	for (const s of Object.values(seats)) await s.ctx.close();
-});
-
 /** The three players of a declare step, by what they hold: someone with no ANY card, and the two who hold some. */
 async function openDeclare(browser: Browser) {
 	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 9);
+	await claimTurns(gameID, seats, 9, DECLARE_PICKS);
 	expect(await step(gameID, seats)).toBe('declare_power');
-	const cards = (await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/cards`)).json()).cards;
+	const held = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/cards`)).json();
+	// An ANY rank is a heart or a rank that came with no asset: both can be placed.
 	const holds = (s: Seat) =>
-		cards.some((c: { player_id: number; card_suit: string }) => c.player_id === s.id && c.card_suit === 'H');
+		held.cards.some((c: { player_id: number; card_suit: string }) => c.player_id === s.id && c.card_suit === 'H') ||
+		held.slot_anys.some((a: { player_id: number }) => a.player_id === s.id);
 	const all = Object.values(seats);
 	const noCard = all.find((s) => !holds(s))!;
 	const [first, second] = all.filter(holds);
