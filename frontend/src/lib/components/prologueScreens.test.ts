@@ -65,17 +65,31 @@ const asset = (id: number, owner: number, type: Asset['asset_type']): Asset =>
 	({ id, owner_id: owner, creator_id: owner, asset_type: type, name: `a${id}`, is_destroyed: false }) as Asset;
 
 describe('choosing: the status line and the pips', () => {
-	const props = { chosen: 4, total: 9, unspent: 1 };
+	const props = { unspent: 1 };
 
-	it('on your move it adds the one instruction, and nothing about whose turn it is', () => {
+	it('on your move it is the one instruction, and nothing about whose turn it is', () => {
 		const t = text(html(ChoiceStatus, { ...props, isMyTurn: true }));
-		expect(t).toContain('4 of 9 tiles chosen. Claim one from any category.');
+		expect(t).toBe('Claim one tile from any category.');
 		expect(t).not.toMatch(/your turn|is choosing/i);
 	});
 
-	it('a watcher gets the count alone: the heading says whose move it is', () => {
-		const t = text(html(ChoiceStatus, { ...props, isMyTurn: false }));
-		expect(t).toBe('4 of 9 tiles chosen.');
+	// The round is the title bar's ("Prologue · Round 2") and the count of tiles chosen is shown
+	// nowhere (owner, 2026-12-09).
+	it('names no round and no count of tiles chosen, in any state', () => {
+		for (const st of [{ isMyTurn: true }, { isMyTurn: false }]) {
+			const t = text(html(ChoiceStatus, { ...props, ...st }));
+			expect(t).not.toMatch(/round|\d+ of \d+|tiles chosen/i);
+		}
+	});
+
+	it('says nothing while no one is owed, and keeps the pips where they were', () => {
+		const out = html(ChoiceStatus, { ...props, isMyTurn: false });
+		expect(text(out)).toBe('');
+		expect(out.match(/choice-pip/g)).toHaveLength(3);
+	});
+
+	it('draws nothing at all when no one’s screen is drawn (no pips to show)', () => {
+		expect(html(ChoiceStatus, { unspent: null, isMyTurn: false }).replace(/<!--.*?-->/g, '')).toBe('');
 	});
 
 	it('the three choices are pips: held ones solid, spent ones hollow, none of them round', () => {
@@ -94,11 +108,12 @@ describe('choosing: the status line and the pips', () => {
 	it('has one height in every state, so the list and tiles never jump', () => {
 		const css = declarations(styleOf(read('phases', 'prologue', 'ChoiceStatus.svelte')));
 		const rule = (sel: string, prop: string) => css.find((d) => d.selector === sel && d.prop === prop)?.value;
-		// Two lines of the line's own type (line-height 1.5): 3 × 14px.
-		expect(rule('.choice-status', 'height')).toBe('calc(var(--text-small) * 3)');
+		// One line of the line's own type (line-height 1.5): 1.5 × 14px, the instruction's line, with
+		// the pips centred on it. A minimum, so a line that does wrap grows the box instead of being cut.
+		expect(rule('.choice-status', 'min-height')).toBe('calc(var(--text-small) * 1.5)');
+		expect(rule('.choice-status', 'align-items')).toBe('center');
 		expect(rule('.status-line', 'line-height')).toBe('1.5');
-		// The watcher's line is one line, the mover's wraps to two, and neither can grow past two.
-		expect(rule('.status-line', 'line-clamp')).toBe('2');
+		expect(rule('.status-line', 'line-clamp')).toBeUndefined();
 		// Whatever the state, the markup is the same box with the same pips.
 		const states = [{ isMyTurn: true }, { isMyTurn: false }];
 		for (const st of states) {
@@ -109,9 +124,9 @@ describe('choosing: the status line and the pips', () => {
 	});
 
 	it("has no confirmation line: your claim goes straight to the next player's copy", () => {
-		const t = text(html(ChoiceStatus, { ...props, isMyTurn: false }));
-		expect(t).toBe('4 of 9 tiles chosen.');
-		expect(t).not.toMatch(/Claimed|made \d+ assets?|took /);
+		for (const st of [{ isMyTurn: true }, { isMyTurn: false }]) {
+			expect(text(html(ChoiceStatus, { ...props, ...st }))).not.toMatch(/Claimed|made \d+ assets?|took /);
+		}
 	});
 });
 

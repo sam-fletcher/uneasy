@@ -35,6 +35,12 @@ export function newerRoundState(held: PrologueRoundState, incoming: PrologueRoun
 	return incoming.claims_made >= held.claims_made ? incoming : held;
 }
 
+/** The round state the table page holds for the title bar: `held` is null until the first
+ *  one arrives (the table's state, or a turn event), and after that the newer of the two. */
+export function adoptRoundState(held: PrologueRoundState | null, incoming: PrologueRoundState): PrologueRoundState {
+	return held ? newerRoundState(held, incoming) : incoming;
+}
+
 /** The claim facts the server sends: WS payload and POST reply share it.
  *  `cards` is the hand rows for the choice's cards after the claim; a
  *  server that predates it omits the field, which is the fallback signal. */

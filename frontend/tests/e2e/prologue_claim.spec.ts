@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 
 // A prologue claim reaches both players' screens from the socket payload
@@ -66,7 +66,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	await sheetHeader(bobPage).click();
 	await expect(alicePage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
 	await expect(bobPage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
-	await expect(alicePage.getByText('0 of 6 tiles chosen')).toBeVisible();
+	await expect(tableTitle(alicePage)).toHaveText('Prologue · Round 1');
 	const assetsBefore = (await (await aliceCtx.request.get(`/api/tables/${game.id}/assets`)).json()).assets.length;
 
 	const aliceGets = countTableGets(alicePage, game.id);
@@ -89,13 +89,15 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	const outcome = await res.json();
 	expect(outcome.cards).toHaveLength(choice.cards.length);
 
-	// Both screens mark the tile claimed and advance the progress line from
-	// the socket payload alone.
+	// Both screens mark the tile claimed and move the heading on (alice has claimed and waits, bob is
+	// the one still owed) from the socket payload alone.
 	const claimedTile = (p: Page) => p.locator(`[data-tile-key="${tileKey}"].claimed`);
 	await expect(claimedTile(alicePage)).toBeVisible();
 	await expect(claimedTile(bobPage)).toBeVisible();
-	await expect(alicePage.getByText('1 of 6 tiles chosen')).toBeVisible();
-	await expect(bobPage.getByText('1 of 6 tiles chosen')).toBeVisible();
+	await expectHeading(alicePage, 'Waiting on bob. Choose a tile');
+	await expectHeading(bobPage, 'Your move. Choose a tile');
+	// Two players: one claim leaves the round open, so the title bar still says round 1.
+	await expect(tableTitle(bobPage)).toHaveText('Prologue · Round 1');
 
 	// And both retinues hold the new assets — the sheet asset plus one per
 	// card — which arrived as asset.created events, not a refetch. The header

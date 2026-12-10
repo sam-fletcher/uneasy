@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
@@ -180,7 +180,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await expect(alice.page.getByRole('button', { name: /^Claim \(\d of \d done\)/ })).toHaveCount(0);
 
 	// The copy is drawn as bob: his pips are on alice's screen, and his "Claim one" line.
-	await expect(alice.page.getByText('Round 2 of 3. 4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
+	await expect(alice.page.getByText('Claim one tile from any category.')).toBeVisible();
 	await expect(alice.page.getByRole('img', { name: /choices left/ }).first()).toHaveAccessibleName(
 		(await bob.page
 			.getByRole('img', { name: /choices left/ })
@@ -441,7 +441,9 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
 	// Round 1 is over: round 2 is open to all three at once, and nobody watches.
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
-	await expect(alice.page.getByText('Round 2 of 3.')).toBeVisible();
+	// The round is the title bar's, and the status line holds no round and no count.
+	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
+	await expect(alice.page.getByText(/Round \d of 3|tiles chosen/)).toHaveCount(0);
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// alice claims first: she is a watcher now, of bob (the first still owed); bob and carol are still live.
@@ -451,6 +453,8 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 	await expect(carol.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
+	// The round has not turned over, so the title bar still says round 2 on every screen.
+	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
 
 	// bob claims: the copy moves on to carol, live, on both watchers' screens.
 	await claim(bob.ctx.request, gameID, 'hailing_from', 'Near the Enemy', 10);
@@ -463,7 +467,8 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	// carol's claim ends round 2: round 3 is open to all three, with every screen live, hers included.
 	await claim(carol.ctx.request, gameID, 'hailing_from', 'A Place Far Away', 11);
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
-	await expect(alice.page.getByText('Round 3 of 3.')).toBeVisible();
+	// The title bar turns over with it, live, on every screen: the turn event moves it, no reload.
+	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 3');
 	for (const s of [alice, bob, carol]) {
 		await expect(s.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 	}

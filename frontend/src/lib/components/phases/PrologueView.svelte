@@ -952,9 +952,8 @@
 		if (loading) return { waitees: [] };
 		if (mode === 'choosing') {
 			if (roundState.claimant_ids.length === 0) return { waitees: [] };
-			// The step alone: the page's heading capitalises it. The table's count
-			// ("4 of 9 tiles chosen") is the status line's, not the heading's, and
-			// the title bar already says "Prologue · Asset Creation".
+			// The step alone: the page's heading capitalises it. The round is the title bar's
+			// ("Prologue · Round 2"), and the status line states the ask and nothing else.
 			return {
 				// Everyone with no claim yet in the open round, in join order. Named one by one even
 				// when it is the whole table: the copy follows the first of them, and a viewer who is
@@ -1084,13 +1083,7 @@
 		     categories, which are the choice. -->
 		<div data-watching={copy} use:copyGuard={copy}>
 			<div class="choosing-stack">
-				<ChoiceStatus
-					chosen={claims.length}
-					total={players.length * 3}
-					round={roundState.round}
-					isMyTurn={isScreenTurn}
-					unspent={screenPlayerID == null ? null : 3 - spent.total}
-				/>
+				<ChoiceStatus isMyTurn={isScreenTurn} unspent={screenPlayerID == null ? null : 3 - spent.total} />
 
 				<!-- The choosing mode's one action path is the claim modal, which
 			     closes before its follow-up refresh can fail — so this sits above

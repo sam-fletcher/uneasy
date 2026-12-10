@@ -353,6 +353,45 @@ describe('asset.destroyed', () => {
 	});
 });
 
+describe('prologue.turn_advanced', () => {
+	// The event also announces itself on window for PrologueView; vitest runs in node.
+	beforeEach(() => {
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+	const round = (claims_made: number, round: number) => ({
+		current_player_id: 1,
+		turn_number: claims_made + 1,
+		claims_made,
+		round,
+		claimant_ids: [1, 2, 3],
+	});
+
+	// The title bar reads the round off the page's copy ("Prologue · Round 2").
+	it('moves the page on to the round the event names', () => {
+		const ctx = makeCtx({ prologueRound: null });
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		expect(ctx.prologueRound?.round).toBe(2);
+	});
+
+	// Two claims' events can arrive in either order: the older must not roll the title back.
+	it('keeps the newer round when an older event arrives after it', () => {
+		const ctx = makeCtx({ prologueRound: null });
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(2, 1) });
+		expect(ctx.prologueRound).toMatchObject({ round: 2, claims_made: 3 });
+	});
+
+	it('leaves the page alone for a payload from a server that sends no round', () => {
+		const held = { round: 2, claimant_ids: [1], claims_made: 4 };
+		const ctx = makeCtx({ prologueRound: held });
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { current_player_id: 2, turn_number: 5 } });
+		expect(ctx.prologueRound).toBe(held);
+	});
+});
+
 describe('asset.taken', () => {
 	// The take payload is a raw asset row: an owner and a name, no marginalia or secret count.
 	const row = (id: number, ownerID: number) => ({ id, name: `a${id}`, owner_id: ownerID });

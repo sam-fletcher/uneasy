@@ -47,6 +47,7 @@ import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed
 import type { TypingWho } from '#lib/tableHeader.js';
 import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
 import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
+import { adoptRoundState, hasRoundState, type PrologueRoundState } from '#lib/prologue/claimApply.js';
 
 /**
  * Mutable view of the table page's WS-synced state. Each property is backed
@@ -74,6 +75,11 @@ export interface WSContext {
 	 *  here and by the page's resync, both through `projectedGuard`. */
 	projectedRankings: ProjectedRankings | null;
 	readonly projectedGuard: LatestWins;
+	/** The Prologue's open round and who still has to claim in it, as the title bar needs it
+	 *  ("Prologue · Round 2"). The table's state sets it; each turn event moves it on, the newer
+	 *  of two by `claims_made` (see #lib/prologue/claimApply). PrologueView keeps its own copy
+	 *  from the sheets and the same events. */
+	prologueRound: PrologueRoundState | null;
 	assets: Asset[];
 	laws: Law[];
 	treaties: Treaty[];
@@ -222,10 +228,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.PrologueTurnAdvanced: {
-			// PrologueView listens for this on window to move the round and who still has to claim in
-			// it. Without the dispatch a watcher's screen (and so the copy of the player's screen it
-			// draws) stayed on the player who had just claimed until a reload: the claim's own event
-			// carries no round state. The page holds none of it: nothing outside PrologueView reads it.
+			// The page keeps the round for the title bar, and PrologueView listens for this on window to
+			// move the round and who still has to claim in it. Without the dispatch a watcher's screen
+			// (and so the copy of the player's screen it draws) stayed on the player who had just
+			// claimed until a reload: the claim's own event carries no round state.
+			if (hasRoundState(msg.payload)) ctx.prologueRound = adoptRoundState(ctx.prologueRound, msg.payload);
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}

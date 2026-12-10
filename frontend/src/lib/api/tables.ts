@@ -14,6 +14,7 @@ import type {
 	LawsRumorsSeen,
 	PlanType,
 } from './types';
+import type { PrologueRoundState } from '#lib/prologue/claimApply.js';
 
 export function createTable(): Promise<{ game: Game; player: Player }> {
 	return apiFetch('/tables', { method: 'POST' });
@@ -107,6 +108,10 @@ export function getGameState(id: string | number): Promise<{
 	/** The first player still to claim in the open Prologue round. Kept for old clients: the
 	 *  Prologue's own view reads the round state from its sheets and events instead. */
 	current_prologue_player_id?: number | null;
+	/** The open Prologue round and who still has to claim in it, in the shape the sheets and the
+	 *  turn event carry (`PrologueRoundState`). Present while the Prologue's choosing is open.
+	 *  The table page keeps it for the title bar ("Prologue · Round 2") from the first paint. */
+	prologue_round_state?: PrologueRoundState;
 	/** Authoritative row-state in main_event phase. Absent in other phases. */
 	row_state?: RowState;
 	/** Presence + reminder summary per seat. Best-effort server-side, so

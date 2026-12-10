@@ -247,9 +247,11 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 		expect(draw({ step: null, active: ALICE }, ALICE)).toContain('1 of 3 choices left');
 	});
 
-	it("draws the chooser's 'Claim one from any category.' on the copy, as it does on their own screen", () => {
+	it("draws the chooser's 'Claim one tile from any category.' on the copy, as it does on their own screen", () => {
 		for (const viewer of [BOB, ALICE, CAROL, null]) {
-			expect(words(draw(CHOOSING, viewer))).toContain('3 of 12 tiles chosen. Claim one from any category.');
+			expect(words(draw(CHOOSING, viewer))).toContain('Claim one tile from any category.');
+			// The round is the title bar's and the count is shown nowhere, on a copy as on a live screen.
+			expect(words(draw(CHOOSING, viewer))).not.toMatch(/tiles chosen|Round \d of/);
 		}
 	});
 
@@ -265,14 +267,14 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 });
 
 describe('choosing a tile in a round with several players still to claim', () => {
-	// Round 1 of 3 and alice and bob both still owe a claim: they claim at once, first come first served.
+	// Round 1 and alice and bob both still owe a claim: they claim at once, first come first served.
 	const TWO: Seed = { step: null, active: null, claimants: [ALICE, BOB] };
 
 	it('gives each of them their own live screen, in the same round', () => {
 		for (const viewer of [ALICE, BOB]) {
 			const html = draw(TWO, viewer);
 			expect(switchOf(html)).toBe('false');
-			expect(words(html)).toContain('Round 1 of 3. 3 of 12 tiles chosen. Claim one from any category.');
+			expect(words(html)).toContain('Claim one tile from any category.');
 		}
 		// Each reads their own choices left: alice has spent two, bob one.
 		expect(draw(TWO, ALICE)).toContain('1 of 3 choices left');

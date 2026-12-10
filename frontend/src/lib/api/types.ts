@@ -60,6 +60,9 @@ export interface MyTable {
 	 *  plan's follow-scene included): the title says "Scene". Never true while a
 	 *  plan resolves. Decided server-side (titleScene), beside `plan_type`. */
 	title_scene?: boolean;
+	/** The open Prologue round (1–3) while the choosing is under way, so the title reads
+	 *  "Prologue · Round 2"; 0 or absent otherwise. Decided server-side, from the claim counts. */
+	prologue_round?: number;
 	prologue_ranking_step: PrologueRankingStep | null;
 	ending_vote_open: boolean;
 	shake_up_category: string | null;

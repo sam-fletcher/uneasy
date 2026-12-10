@@ -100,13 +100,38 @@ async function step(gameID: number, seats: Record<string, Seat>): Promise<string
 
 const headings = (page: Page) => page.locator('.step-heading');
 
+// The profile page's row for the table says the same words as the table's own title bar, round and all:
+// the server sends the round with the table's other title fields, and the row builds the title from them.
+test("the profile list's row for a table in the Prologue names the open round", async ({ browser }) => {
+	const { gameID, seats } = await openPrologue(browser);
+	const { bob } = seats;
+	const row = bob.page.locator(`a[href="/table/${gameID}"]`);
+	const openProfile = async () => {
+		await bob.page.goto('/profile');
+		await expect(row).toBeVisible();
+	};
+
+	await openProfile();
+	await expect(row).toContainText('Prologue · Round 1');
+
+	// Round 1 ends with the third claim: the list now says round 2, as the table's title bar does.
+	await claimTurns(gameID, seats, 3);
+	await openProfile();
+	await expect(row).toContainText('Prologue · Round 2');
+	await bob.page.goto(`/table/${gameID}`);
+	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 2');
+
+	for (const s of Object.values(seats)) await s.ctx.close();
+});
+
 test('choosing: one heading, the status line, the rules above the categories', async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 4);
 	// alice, bob, carol, alice have claimed: round 2 is open and bob and carol still owe a claim.
 	const { alice, bob } = seats;
 	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
-	await expect(tableTitle(bob.page)).toHaveText('Prologue · Asset Creation');
+	// The title bar names the round, not the stage (the profile list's row is the next test).
+	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 2');
 
 	// The one heading, as a player still to claim and as a watcher who has; no second line says whose move it is.
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
@@ -114,15 +139,24 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	await expect(headings(bob.page)).toHaveCount(1);
 	await expect(bob.page.getByText(/is choosing|Your turn/)).toHaveCount(0);
 
-	// One height in every state: the mover's two-line sentence and the watcher's one-line
-	// count sit in the same box, so nothing under it moves when the turn does.
+	// One height in every state: the mover's line and the watcher's copy of it sit in the same box,
+	// so nothing under it moves when the round turns over.
 	const statusHeight = async (p: Page) => (await p.locator('.choice-status').boundingBox())!.height;
 	expect(await statusHeight(bob.page)).toBe(await statusHeight(alice.page));
 
-	// The status line: the count and the one instruction, as the mover's own screen says it. A
-	// watcher's is a grey copy of it (round 16), so it reads the same.
-	await expect(bob.page.getByText('Round 2 of 3. 4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
-	await expect(alice.page.getByText('Round 2 of 3. 4 of 9 tiles chosen. Claim one from any category.')).toBeVisible();
+	// The status line is the one instruction, as the mover's own screen says it: no round (the title
+	// bar has it) and no count of tiles chosen. A watcher's is a grey copy of it, so it reads the same.
+	for (const p of [bob.page, alice.page]) {
+		await expect(p.locator('.status-line')).toHaveText('Claim one tile from any category.');
+		await expect(p.getByText(/Round \d of 3|tiles chosen/)).toHaveCount(0);
+	}
+	// On one line at 375px, level with the three pips beside it: one line of the type, and the pips
+	// centred on it.
+	const line = (await bob.page.locator('.status-line').boundingBox())!;
+	expect(line.height).toBeLessThanOrEqual(22);
+	const pips = (await bob.page.locator('.choice-status .choice-pip').first().boundingBox())!;
+	expect(Math.abs(pips.y + pips.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(1);
+	expect(pips.x).toBeGreaterThan(line.x + line.width - 1);
 
 	// Order: the explainer and your standing come before the three categories.
 	const top = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!.y;

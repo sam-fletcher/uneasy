@@ -127,6 +127,7 @@
 	import { stepHeading } from '#lib/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '#lib/tableTitle.js';
+	import { adoptRoundState, type PrologueRoundState } from '#lib/prologue/claimApply.js';
 	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
@@ -175,6 +176,11 @@
 	let playerActivity = $state<PlayerActivity[]>([]);
 	let secrets = $state<Secret[]>([]);
 	let currentPlayerID = $state<number | null>(null);
+	// The Prologue's open round, for the title bar ("Prologue · Round 2"): from the table's state,
+	// then each prologue.turn_advanced event (ws-handlers), the newer of two by claims_made.
+	// PrologueView holds the round and the claimants for its own screens; this is the same fact,
+	// kept here because the title bar is outside it and must have it from the first paint.
+	let prologueRound = $state<PrologueRoundState | null>(null);
 	// Load errors only — the reason the page has no data, or stale data. It is
 	// sticky (it explains an empty screen), it renders under the header where
 	// the missing content would be, and it is cleared *only* by a successful
@@ -737,6 +743,7 @@
 					current_row: game.current_row,
 					plan_type: rowState?.title_plan_type ?? null,
 					title_scene: rowState?.title_scene ?? false,
+					prologue_round: prologueRound?.round,
 					prologue_ranking_step: game.prologue_ranking_step,
 					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,
@@ -883,6 +890,12 @@
 		},
 		set projectedRankings(v) {
 			projectedRankings = v;
+		},
+		get prologueRound() {
+			return prologueRound;
+		},
+		set prologueRound(v) {
+			prologueRound = v;
 		},
 		projectedGuard,
 		get assets() {
@@ -1047,6 +1060,7 @@
 			playerActivity,
 			secrets,
 			currentPlayerID,
+			prologueRound,
 			recordRows,
 			plans,
 			planTokens,
@@ -1083,6 +1097,7 @@
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
+		prologueRound = s.prologueRound;
 		recordRows = s.recordRows;
 		plans = s.plans;
 		planTokens = s.planTokens;
@@ -1151,6 +1166,10 @@
 			]);
 
 			game = data.game;
+			// Newer by claims_made than what a turn event already told us, or the first we hold.
+			if (data.prologue_round_state) {
+				prologueRound = adoptRoundState(prologueRound, data.prologue_round_state);
+			}
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.

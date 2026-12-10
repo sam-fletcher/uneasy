@@ -1475,11 +1475,16 @@ Round 8 boards. What they decide:
   to order and the recap are space and hairlines. Selected is the bright-gold
   border and nothing else (a tile you opened, a card you placed, the title you
   chose).
-- **Provisional: the round is the status line's first words** ("Round 2 of 3."), the
-  builder's choice and not ruled; see `docs/work/questions/prologue-round-display.md`.
-  Choosing is three rounds in which everyone with no claim yet claims at once, so the
-  who-line can name several players ("Your move · also bob and carol", "Waiting on bob
-  and carol") and the watcher's copy is of the first of them.
+- **The round is the title bar's, and the status line states only the ask.** Choosing is
+  three rounds in which everyone with no claim yet claims at once. The title bar names
+  the open round while it lasts ("Prologue · Round 2", from the server's claim counts;
+  "Prologue · Asset Creation" only while the round is not known), and the status line
+  under the heading holds no round and no count of tiles chosen (owner, 2026-12-09).
+  On your move it reads "Claim one tile from any category." beside your pips. A player
+  who has claimed in the round, and a spectator, are drawn the faded copy of the first
+  player still to claim, so they read the same line beside that player's pips. Several
+  players can be owed at once, so the who-line can name them ("Your move · also bob and
+  carol", "Waiting on bob and carol") and the watcher's copy is of the first of them.
 - **A pip is a tile in miniature.** `choicePip.css`. A filled circle is for
   status dots ("new", "online") only; anything that answers "how many" or "which
   one" takes another shape.

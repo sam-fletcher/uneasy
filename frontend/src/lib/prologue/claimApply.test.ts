@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { applyCards, applyClaim, hasRoundState, isApplicableClaim, newerRoundState } from './claimApply';
+import {
+	adoptRoundState,
+	applyCards,
+	applyClaim,
+	hasRoundState,
+	isApplicableClaim,
+	newerRoundState,
+} from './claimApply';
 import type { PlayerCardRow, PrologueClaim } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
@@ -90,5 +97,15 @@ describe('the round state', () => {
 		const held = at(2, [3]);
 		const same = at(2, [3]);
 		expect(newerRoundState(held, same)).toBe(same);
+	});
+
+	// The table page holds the round for the title bar: nothing at first, then the newer of the
+	// table's state and each turn event.
+	it('adopts the first one it hears, then only a newer one', () => {
+		const state = at(3, [1, 2, 3], 2);
+		const late = at(2, [3], 1);
+		expect(adoptRoundState(null, state)).toBe(state);
+		expect(adoptRoundState(state, late)).toBe(state);
+		expect(adoptRoundState(late, state)).toBe(state);
 	});
 });
