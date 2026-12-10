@@ -285,6 +285,58 @@ class Report(unittest.TestCase):
         self.assertIn("    frontend/src/lib/Solo.svelte", text)
 
 
+def note_with(questions_body):
+    return ("# Note\n\n## What changed and why\n\nStuff.\n\n"
+            f"## Open questions for the owner\n\n{questions_body}\n\n"
+            "## Noticed, not fixed\n\n- Nothing.\n")
+
+
+class OpenQuestions(unittest.TestCase):
+    def check(self, note, files=()):
+        return pc.open_questions_lines(note, list(files))
+
+    def test_none_is_clean(self):
+        for body in ("None.", "None outstanding from this PR.", "- None raised by this change."):
+            lines, flagged = self.check(note_with(body))
+            self.assertEqual(flagged, 0, msg=body)
+
+    def test_named_files_that_exist_are_clean(self):
+        note = note_with("- `docs/work/questions/a-question.md`: which one?\n- `other.md`: and this?")
+        lines, flagged = self.check(note, ["a-question.md", "other.md"])
+        self.assertEqual(flagged, 0)
+        self.assertIn("ok      a-question.md", "\n".join(lines))
+
+    def test_a_named_file_missing_from_the_branch_is_flagged(self):
+        lines, flagged = self.check(note_with("- `gone.md`: what now?"), ["a-question.md"])
+        self.assertEqual(flagged, 1)
+        self.assertIn("FLAG: gone.md is named in the note", "\n".join(lines))
+
+    def test_prose_with_no_file_is_flagged(self):
+        lines, flagged = self.check(note_with("- Should the badge be red? Kept as built."))
+        self.assertEqual(flagged, 1)
+        self.assertIn("name no file", "\n".join(lines))
+
+    def test_a_note_without_the_section_is_flagged(self):
+        lines, flagged = self.check("# Note\n\n## Noticed, not fixed\n\n- x\n")
+        self.assertEqual(flagged, 1)
+        self.assertIn('no "Open questions" section', "\n".join(lines))
+
+    def test_no_note_is_not_flagged(self):
+        self.assertEqual(self.check("")[1], 0)
+
+    def test_the_section_stops_at_the_next_heading(self):
+        # "Noticed, not fixed" names a file; that is not an open question.
+        note = note_with("None.") + "\nSee `elsewhere.md`.\n"
+        self.assertEqual(self.check(note)[1], 0)
+
+    def test_the_report_has_the_section(self):
+        lines, failed = pc.render(pr(note=note_with("- `gone.md`: ?"), questions=["x.md"]))
+        text = "\n".join(lines)
+        self.assertIn("== 6. Open questions", text)
+        self.assertIn("FLAG: gone.md", text)
+        self.assertFalse(failed)
+
+
 TOO_LARGE = ("HTTP 406: Sorry, the diff exceeded the maximum number of files (300). "
              "Consider using 'List pull requests files' API or locally cloning the repository "
              "instead.\nPullRequest.diff too_large")

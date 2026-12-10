@@ -16,7 +16,7 @@ nobody enables auto-merge — a hook blocks `gh pr merge` and pushes to `main`.
   describes, rebased on `origin/main` (`work-session` §6), and
   `git status` is clean.
 - `git push -u origin <branch>`.
-- `gh pr create --help` lists `--attach` (gh 2.103 or newer). If it
+- `gh pr edit --help` lists `--attach` (gh 2.103 or newer). If it
   doesn't, stop and ask the owner to run `brew upgrade gh` — the evidence
   section depends on it.
 
@@ -103,9 +103,9 @@ Show **before and after**.
   Every phase's copy is drawn this way: plan resolution, preparation and the
   Refresh row (PlanPanel's `screenCopyOf`), scene setup and the Shake-Up.
   Reference them in the body as
-  `![Make War, defender's view, after](./after-defender.png)` and attach
-  each with `--attach` (step 3); gh uploads them and rewrites the
-  references. Never commit screenshots to the branch.
+  `![Make War, defender's view, after](./after-defender.png)` and let
+  `scripts/pr_images.py` upload them (step 3). Never commit screenshots to
+  the branch.
 - **Lay the screenshots out so they compare at a glance** (owner,
   2026-11-30). With more than one shot, never put one per line: that
   splits a pair the owner wants to compare. Before/after columns usually
@@ -119,24 +119,24 @@ Show **before and after**.
   content, so a caption column of a sentence or two takes most of the width
   and shrinks the screenshots (430/179/172px on #406). A markdown table
   can't set a width, so write the table in HTML and give each header cell
-  `width="<100/columns>%"`:
+  `width="<100/columns>%"`. Write each image as the placeholder pair
+  `<a href="./name.png"><img src="./name.png" alt="…"></a>`; the script puts
+  the upload's URL in both:
 
   ```html
   <table>
   <tr><th width="33%"></th><th width="33%">Before</th><th width="33%">After</th></tr>
   <tr><td>Round 1, nobody has claimed (bob)</td>
-  <td><a href="URL1"><img src="URL1" alt="Picker, before"></a></td>
-  <td><a href="URL2"><img src="URL2" alt="Picker, after"></a></td></tr>
+  <td><a href="./before-r1.png"><img src="./before-r1.png" alt="Picker, before"></a></td>
+  <td><a href="./after-r1.png"><img src="./after-r1.png" alt="Picker, after"></a></td></tr>
   </table>
   ```
-
-  The link-wrapping rule below applies here as `<a href><img></a>`.
-- **Make each one open full size on a tap.** The image GitHub draws uses a
+- **Each one opens full size on a tap.** The image GitHub draws uses a
   signed address that expires minutes after the page loads, so "open image"
-  later fails. The upload's own `https://github.com/user-attachments/assets/<id>`
-  URL always redirects to a fresh copy. After attaching, read the body back
-  and wrap each image in a link to that URL:
-  `[![Make War, defender's view, after](URL)](URL)`.
+  later fails; the upload's own `https://github.com/user-attachments/assets/<id>`
+  URL always redirects to a fresh copy. `pr_images.py` wraps each markdown
+  image in a link to it, `[![alt](URL)](URL)`, and drops the duplicate block
+  gh sometimes appends at the end of the body.
 - **Tests** next. Name the test, and show it failing without the fix and
   passing with it — the `work-session` "prove it bites" step already
   produced this. A short excerpt of the output, not the whole log.
@@ -179,15 +179,24 @@ names or emails in screenshots. Dev-seeded games only.
 ```bash
 gh pr create --draft --base main \
   --title "<what changes, under 70 characters>" \
-  --body-file <scratchpad>/pr-body.md \
-  --attach '<scratchpad>/after-defender.png#Make War, defender view, after'
+  --body-file <scratchpad>/pr-body.md
 ```
 
 The title says what changes, in plain words — never the branch name.
 End the body with the attribution line your instructions give.
 
-To revise later: `gh pr edit <n> --body-file … [--attach …]`. Re-attaching
-uploads the file again, so attach only new or changed images.
+With screenshots, then upload them:
+
+```bash
+python3 scripts/pr_images.py <n> <scratchpad>/pr-body.md <scratchpad>/after-defender.png …
+```
+
+It stops with a message if an image path is wrong, and uploads nothing then.
+If it fails after the upload (an upload it can't match, a `./name.png` it
+would leave), the PR keeps the body file as gh left it, placeholders and
+maybe an appended block, until you fix the cause and run it again. To revise the body later, edit `pr-body.md` and
+run it again with all the images (it uploads each time); without new images,
+`gh pr edit <n> --body-file` posts the file as it is, so keep the URLs in it.
 
 ## 4. Report
 

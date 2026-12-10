@@ -27,6 +27,10 @@ Each commit is one logical change: one fix, one feature, one refactor. Files
 that belong to the same change go together; stage them by name
 (`git add <files>`). Interactive staging (`git add -p`) doesn't work here.
 
+Run `git diff --cached --stat` before each commit and read it: an earlier
+`git rm` or `git mv` is already in the index and rides into whatever you
+commit next.
+
 The tracker files (`docs/work/next/`, `docs/work/questions/`) and hand-over
 note go in their own last commit
 (`Tracker and hand-over note: <piece>`, or `Tracker: <piece>` when there's
@@ -104,6 +108,10 @@ commits, reorder, reword, split. After rewriting a pushed branch, push with
 `git push --force-with-lease` (it refuses if someone else pushed to the
 branch since you last fetched). Force pushes are fine on your own branch;
 the guard hook blocks only pushes to `main`.
+
+**If another branch is built on yours** (a stacked PR), add commits and
+don't rewrite: a squash, amend or rebase changes every hash that branch sits
+on, and its session has to re-cut its base each time.
 
 **Done when** `git log --format='%h %s%n%b' main..HEAD` reads as a short
 story a stranger could follow: one logical change per commit, and every

@@ -5,6 +5,7 @@ import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import { MAR_OPTIONS } from './shared';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // A seat the game isn't waiting on sees a COPY of the first waiting player's own screen
 // (round 16): the panel is drawn as that player (`copyOf`, what PlanPanel does from the
@@ -90,11 +91,7 @@ function renderFor(
 	}).body;
 }
 
-const text = (html: string) =>
-	html
-		.replace(/<!--.*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ');
+const text = (html: string) => htmlText(html, { tags: '', trim: false });
 
 describe('before the offer', () => {
 	it('says what the trade is for in the preparation line (the heading says who is proposing it)', () => {

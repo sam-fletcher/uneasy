@@ -7,6 +7,7 @@ import { declarations, stripComments } from '#lib/components/shared/cssTestKit.j
 import SetPiece from './shared/SetPiece.svelte';
 import QuotedText from './shared/QuotedText.svelte';
 import { createRawSnippet } from 'svelte';
+import { text as htmlText } from '#lib/testing/html.js';
 
 /*
  * Round 6, "Inside a step": a sub-heading is a small deep-gold label that names one
@@ -129,12 +130,7 @@ const players = [
 	{ id: 1, display_name: 'alice', token_color: null, seat_order: 1 },
 	{ id: 2, display_name: 'bob', token_color: null, seat_order: 2 },
 ] as Player[];
-const text = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ')
-		.trim();
+const text = (html: string) => htmlText(html, { tags: '' });
 
 describe('SetPiece', () => {
 	const piece = (props: Record<string, unknown> = {}) =>

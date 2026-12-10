@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import PlanDifficulty from './PlanDifficulty.svelte';
 import { pieceIn } from '../pieceTestKit';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { text } from '#lib/testing/html.js';
 
 // The piece every plan draws before its dice land. What the number is lives in
 // lib/plans/difficulty.test.ts; this pins that the wrapper hands it the table's state
@@ -33,12 +34,6 @@ const plan = (over: Record<string, unknown> = {}) =>
 	}) as never;
 
 const html = (props: Record<string, unknown>) => render(PlanDifficulty, { props: props as never }).body;
-const text = (h: string) =>
-	h
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 describe('PlanDifficulty', () => {
 	it("draws the piece for a viewer who is not the preparer: the preparer's rank, the number", () => {

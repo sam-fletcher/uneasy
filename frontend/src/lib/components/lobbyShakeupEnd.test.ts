@@ -8,6 +8,7 @@ import EndedView from './phases/EndedView.svelte';
 import EndgameVotePanel from './EndgameVotePanel.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { Game, Player, Ranking } from '#lib/api/index.js';
+import { text } from '#lib/testing/html.js';
 
 /*
  * The lobby, the Shake-Up, the ending vote and the ended screen. What a player
@@ -23,12 +24,6 @@ const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
 const html = (component: unknown, props: Record<string, unknown> = {}) =>
 	render(component as never, { props } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
-const text = (body: string) =>
-	body
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 

@@ -116,6 +116,53 @@ def names_item(stem, text):
         re.search(r"(?<!\w)" + re.escape(w), text, re.IGNORECASE) for w in words)
 
 
+OPEN_QUESTIONS_HEADING = re.compile(r"^##\s+open questions\b.*$", re.IGNORECASE | re.MULTILINE)
+NEXT_HEADING = re.compile(r"^##\s", re.MULTILINE)
+QUESTION_FILE = re.compile(r"`(?:docs/work/questions/)?([\w.-]+\.md)`")
+
+
+def open_questions_section(note):
+    """The text under the note's "Open questions" heading, or None if it has none."""
+    heading = OPEN_QUESTIONS_HEADING.search(note)
+    if not heading:
+        return None
+    rest = note[heading.end():]
+    after = NEXT_HEADING.search(rest)
+    return (rest[:after.start()] if after else rest).strip()
+
+
+def open_questions_lines(note, question_files):
+    """(lines, flagged) for the note's "Open questions" section. It is fine when it
+    says "None", or names question files that exist on the branch. Anything else is
+    flagged: a question the note raises but the owner's list never gets, or a file
+    the note names that is not there. `question_files` are the file names in
+    docs/work/questions/ at the PR's head."""
+    if not note:
+        return ["  no hand-over note on the branch: nothing to check"], 0
+    section = open_questions_section(note)
+    if section is None:
+        return ['  FLAG: the note has no "Open questions" section; it says "None" '
+                "or names the files in docs/work/questions/"], 1
+    if re.match(r"\W*none\b", section, re.IGNORECASE):
+        return ['  none: the note says there are no open questions'], 0
+    named = []
+    for name in QUESTION_FILE.findall(section):
+        if name not in named:
+            named.append(name)
+    if not named:
+        return ["  FLAG: the open questions name no file in docs/work/questions/; "
+                "each question is a file there, or the section says \"None\""], 1
+    lines, flagged = [], 0
+    for name in named:
+        if name in question_files:
+            lines.append(f"  ok      {name}")
+        else:
+            flagged += 1
+            lines.append(f"  FLAG: {name} is named in the note but is not in "
+                         "docs/work/questions/ on the branch")
+    return lines, flagged
+
+
 def tracker_entries(files, finished_text):
     """Lines for the docs/work/ files a PR touches. An edit to an entry is always
     flagged. A delete is flagged unless it is an item that the branch's note or
@@ -310,6 +357,13 @@ def head_note(head_branch, head_oid):
     return run_ok(["git", "show", f"{head_oid}:{path}"], f"git show {path}")
 
 
+def head_questions(head_oid):
+    """The file names in docs/work/questions/ at the PR's head."""
+    listing = run_ok(["git", "ls-tree", "--name-only", head_oid, "--", "docs/work/questions/"],
+                     "git ls-tree")
+    return [pathlib.PurePosixPath(p).name for p in listing.splitlines()]
+
+
 def pr_diff(data):
     """(diff text, note) for the PR. `gh pr diff` is the normal path. GitHub's diff
     API refuses a diff of more than 300 files (HTTP 406, too_large); then the same
@@ -365,6 +419,7 @@ def gather(number):
     data["behind"] = None if data["state"] == "MERGED" else behind_count(data["head_oid"])
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
+    data["questions"] = head_questions(data["head_oid"])
     return data
 
 
@@ -374,7 +429,7 @@ def load_fixture(path):
     except (OSError, ValueError) as err:
         raise PrecheckError(f"cannot read fixture {path}: {err}") from err
     for key, default in (("specs", {}), ("commits", []), ("body", ""), ("note", ""),
-                         ("diff_note", "")):
+                         ("diff_note", ""), ("questions", [])):
         data.setdefault(key, default)
     return data
 
@@ -470,6 +525,14 @@ def render(data):
         lines.extend(f"    {path}" for path in unnamed)
     if skipped:
         lines.append(f"  ({skipped} unit-test file(s) skipped)")
+    lines.append("")
+
+    lines.append("== 6. Open questions (the hand-over note) ==")
+    question_lines, question_flags = open_questions_lines(
+        data.get("note", ""), data.get("questions", []))
+    lines.extend(question_lines)
+    if question_flags:
+        lines.append(f"  {question_flags} flagged")
     return lines, failed
 
 

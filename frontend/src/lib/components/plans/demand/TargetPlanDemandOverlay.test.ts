@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import TargetPlanDemandOverlay from './TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './activeRollContext';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // The overlay's forms must show only where the server's routes would act on
 // them: not to the plan's own preparer (no hand-off), and not once the target's
@@ -327,11 +328,7 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 // The fixture is four seated players: alice prepares the duel's target plan, bob is the Make
 // Demands winner, carol is the duel's target (not the winner), dan is a bystander.
 describe('TargetPlanDemandOverlay perform-steps banner', () => {
-	const text = (html: string) =>
-		html
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/<[^>]+>/g, '')
-			.replace(/\s+/g, ' ');
+	const text = (html: string) => htmlText(html, { tags: '', trim: false });
 	const CAROL = 3;
 	const DAN = 4;
 	const four = [

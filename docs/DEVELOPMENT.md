@@ -125,11 +125,19 @@ make lint-migrations    # squawk on the migrations this change adds or edits (pa
 make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint, prettier); `make vet` fixes Go
 make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
+make bite FILE= FROM= TO= TEST=  # break FILE (literal swap, once), run TEST, restore: a new test must fail
 make check              # everything, including integration and e2e
 ```
 
 `make check` is the pre-commit gate. Use `make check-fast` if you don't
 have Postgres up.
+
+**A game rule computed in both Go and TypeScript** (the server decides, the
+client predicts or displays) gets one shared JSON file of test cases, in
+`game/testdata/`, that the Go suite and the Vitest suite both read. Never a
+comment saying "mirrored in X, add it there too": a case added to one side
+and forgotten on the other passes both suites and the two copies drift apart,
+whereas a shared file puts every case through both implementations.
 
 ### Linting the frontend
 
@@ -795,10 +803,12 @@ cd frontend
 node tests/shot.mjs --game 331 --as alice --label sp-01-mar-options
 node tests/shot.mjs --game 331 --as bob   --label sp-01-bob-view --width 1280
 node tests/shot.mjs --game 331 --as carol --text-only
+node tests/shot.mjs --game 331 --as bob   --label sp-01-first-screen --viewport-only
 ```
 
-Writes `<out>/<label>.png` (full page, 375px wide by default — mobile first)
-and prints the page's visible text and any console errors. The text is
+Writes `<out>/<label>.png` (full page, 375px wide by default — mobile first;
+`--viewport-only` takes just the window, 375×812 unless `--width` and
+`--height` say otherwise) and prints the page's visible text and any console errors. The text is
 usually enough to tell which state you landed in.
 
 `--click <text>` is available for client-side UI state (expanding a section,
