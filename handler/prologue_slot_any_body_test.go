@@ -10,7 +10,7 @@ import (
 // (2026-12-10), with no "wild" and no "an ANY" held like a thing.
 func TestPrologueSlotAnyBody(t *testing.T) {
 	assert.Equal(t, "alice gained ANY, with no asset", prologueSlotAnyBody("alice", 1))
-	assert.Equal(t, "alice gained ANY ×2, with no assets", prologueSlotAnyBody("alice", 2))
+	assert.Equal(t, "alice gained 2 ANY, with no assets", prologueSlotAnyBody("alice", 2))
 	for _, n := range []int{1, 2} {
 		body := prologueSlotAnyBody("alice", n)
 		assert.NotContains(t, body, "wild")

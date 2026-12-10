@@ -787,11 +787,11 @@ func EmitPrologueSlotAnys(
 
 // prologueSlotAnyBody is the line's words. The wording is the owner's (2026-12-10): ANY is a
 // code, the game's symbol for what a player holds and spends on a track chosen later, so it
-// takes neither "an" nor a plural "s" ("ANY ×2"), and is not called a rank or a card. The
+// takes neither "an" nor a plural "s", and is not called a rank or a card. A count in a sentence goes before the code ("2 ANY"); in a label it goes after ("ANY 2"). The
 // feed draws a system line as plain text, so the code is not styled here.
 func prologueSlotAnyBody(player string, count int) string {
 	if count > 1 {
-		return fmt.Sprintf("%s gained ANY ×%d, with no assets", player, count)
+		return fmt.Sprintf("%s gained %d ANY, with no assets", player, count)
 	}
 	return fmt.Sprintf("%s gained ANY, with no asset", player)
 }
