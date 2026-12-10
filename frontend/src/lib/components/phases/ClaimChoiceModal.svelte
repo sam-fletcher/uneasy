@@ -4,9 +4,14 @@
     1. The sheet-derived asset's text (blank; placeholder hints only).
     2. (titles) A title marginalia for their main character.
     2. (laws_rumors) A public-record entry.
-    3. For each fresh card: a multiple-choice picker (3 unused examples + Custom).
-       Cards already owned by another player become pre-completed take rows —
-       no text needed.
+    3. For each card, by what the claim would do with it (choosing.ts, slotOutcome):
+         make — a multiple-choice picker (3 unused examples + Custom);
+         take — a pre-completed row: another player holds it, no text needed;
+         ANY  — a pre-completed row: the card is yours or was made or moved this round, so
+                the slot makes and takes nothing and you keep an ANY (a wild rank, no asset).
+       The sheet shows what the table was when it opened (`shown`), and does not follow it: a
+       row that turned from a make into an ANY while its name was being typed would skip a choice
+       the player was making, so the change is announced instead, by the server's refusal.
 
   Each step collapses to a one-line summary once its trim checks pass; the
   rulebook allows the steps in any order, so any header can be tapped open
@@ -15,7 +20,12 @@
   moment a step's trim check passed, which collapsed steps after a single
   keystroke and made completed steps impossible to reopen.
 
-  Submits everything in a single choosePrologue call, unchanged.
+  Submits everything in a single choosePrologue call, with the outcome it shows for each card.
+  The server refuses the claim (409, "This tile changed while you were choosing.") if any
+  card's outcome under its lock differs. The sheet stays open on a refusal and nothing typed is
+  cleared, a make's name included: the page reloads the table, the sheet takes a fresh snapshot,
+  and its rows now say what is true. A make that has become an ANY keeps its name in memory, so it
+  is there again if the slot turns back into a make before the sheet closes.
 -->
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
@@ -37,14 +47,27 @@
 		type Player,
 	} from '#lib/api/index.js';
 	import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
+	import { tick, untrack } from 'svelte';
 	import SuggestionPicker from '../SuggestionPicker.svelte';
 	import AssetCreationForm from '../AssetCreationForm.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { assetTypeFor, assetTypeLabel, isLawTile, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import {
+		ANY_CODE,
+		assetTypeFor,
+		assetTypeLabel,
+		expectedOutcomes,
+		isLawTile,
+		slotOutcome,
+		stealPreview,
+		trackCode,
+		type SlotOutcome,
+	} from '#lib/prologue/choosing.js';
 	import { deriveClaimSteps, toggleStep } from '#lib/prologue/claimSteps.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
+	import { ApiError } from '#lib/api/client.js';
 
 	interface Props {
 		gameID: string;
@@ -54,13 +77,19 @@
 		assets: Asset[];
 		players: Player[];
 		currentPlayerID: number | null;
+		/** The open round: whether a held card can be taken depends on it. */
+		round: number;
 		onClose: () => void;
+		/** A claim was refused with a 409: the table moved under the sheet. The page reloads
+		 *  the table (the returned promise settles when it has), and the sheet then re-reads it. */
+		onStale?: () => Promise<void>;
 		/** Receives the server's claim outcome so the view can apply it in
 		 *  place (see #lib/prologue/claimApply) rather than refetch. */
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
 	}
 
-	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, onClose, onSubmitted }: Props = $props();
+	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, round, onClose, onStale, onSubmitted }: Props =
+		$props();
 
 	// The parent only mounts this while a claim is open, so being mounted *is*
 	// the open state. Back cancels the claim — the same thing the × and the
@@ -78,38 +107,49 @@
 	type CardSlot = {
 		suit: string;
 		value: string;
-		isTake: boolean;
 		suggestions: string[];
-		/** The chosen text — a picked suggestion or a custom entry. */
+		/** The chosen text — a picked suggestion or a custom entry. Kept if the slot stops being a
+		 *  make, in case it becomes one again; only a make's text is sent. */
 		text: string;
 	};
 
-	function isCardTaken(suit: string, value: string): boolean {
-		return cards.some((c) => c.card_suit === suit && c.card_value === value);
+	/** The table as this sheet shows it: the hands of this tile's cards and the round, copied when
+	 *  the sheet opened (and again after a refusal). Everything the sheet says about a card (make,
+	 *  take or ANY, whose it is) and the outcomes it sends with the claim read this, never the live
+	 *  `cards`: the picker behind the sheet follows the table, the sheet does not. */
+	type Shown = { cards: PlayerCardRow[]; round: number };
+	function snapshot(): Shown {
+		return untrack(() => ({
+			cards: choice.cards.flatMap((c) =>
+				cards.filter((h) => h.card_suit === c.suit && h.card_value === c.value).map((h) => ({ ...h })),
+			),
+			round,
+		}));
 	}
+	let shown = $state<Shown>(snapshot());
 
-	/** A card you already hold. Still a take step (nothing to author), but the
-	 *  claim transfers nothing — PROLOGUE_RULES.md only takes from *another*
-	 *  player, and the server no-ops a self-take — so the wording must not
-	 *  offer to take it from yourself. Card pairs repeat across tiles, so this
-	 *  comes up routinely once you've claimed a tile or two. */
-	function isCardMine(suit: string, value: string): boolean {
-		return cards.some((c) => c.card_suit === suit && c.card_value === value && c.player_id === currentPlayerID);
+	/** What the claim would do with this card, as the sheet shows it: make, take or ANY. */
+	function outcomeOf(slot: { suit: string; value: string }): SlotOutcome {
+		return slotOutcome(
+			shown.cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value),
+			currentPlayerID,
+			shown.round,
+		);
 	}
 
 	function cardStepKey(suit: string, value: string): string {
 		return `card:${suit}::${value}`;
 	}
 
-	/** Whose asset a take step takes: the holder of the card, when that is someone else and
-	 *  is on the roster; null for a card that is mine, fresh, or held by a player not found.
-	 *  Titles a take step (Round 3, decision 7) — stealPreview answers the same question but
-	 *  also resolves the asset, which the title doesn't need and the summary already does.
-	 *  The one place the title's holder is decided: the string title (`steps`, also used in
-	 *  "Still need: …") and the markup that draws the name in colour both read it. */
-	function takeHolder(slot: { suit: string; value: string; isTake: boolean }): Player | null {
-		if (!slot.isTake || isCardMine(slot.suit, slot.value)) return null;
-		const holder = cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value);
+	/** Whose asset a take step takes: the holder of the card, when the slot is a take and the
+	 *  holder is on the roster; null for a make, an ANY, or a holder not found. Titles a take step
+	 *  (Round 3, decision 7) — stealPreview answers the same question but also resolves the asset,
+	 *  which the title doesn't need and the summary already does. The one place the title's holder
+	 *  is decided: the string title (`steps`, also used in "Still need: …") and the markup that
+	 *  draws the name in colour both read it. */
+	function takeHolder(slot: { suit: string; value: string }): Player | null {
+		if (outcomeOf(slot) !== 'take') return null;
+		const holder = shown.cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value);
 		return holder ? (players.find((p) => p.id === holder.player_id) ?? null) : null;
 	}
 
@@ -134,6 +174,7 @@
 	let seededFor = '';
 	$effect(() => {
 		if (seededFor === choice.id) return;
+		shown = snapshot();
 		// Start blank so the player must author a real name — the old
 		// `[choice.name]` defaults persisted literal "[The Monarch]" when left
 		// unedited (ADR-007 §7). Placeholders below hint without submitting.
@@ -144,7 +185,6 @@
 		cardSlots = choice.cards.map((c) => ({
 			suit: c.suit,
 			value: c.value,
-			isTake: isCardTaken(c.suit, c.value),
 			suggestions: [],
 			text: '',
 		}));
@@ -158,11 +198,16 @@
 	let error = $state('');
 	let claimBlockedReason = $state('');
 
+	/** Fetches names for the slots that are makes and have none yet. */
 	async function loadSuggestions() {
+		const wanted = cardSlots.filter((s) => outcomeOf(s) === 'make' && s.suggestions.length === 0);
+		if (wanted.length === 0) {
+			loadingSuggestions = false;
+			return;
+		}
 		loadingSuggestions = true;
 		try {
-			for (const slot of cardSlots) {
-				if (slot.isTake) continue;
+			for (const slot of wanted) {
 				const res = await getPrologueCardSuggestions(gameID, slot.suit);
 				slot.suggestions = res.suggestions;
 			}
@@ -173,8 +218,11 @@
 		}
 	}
 
+	// Once, when the sheet opens. Untracked: it must not re-run, and so reshuffle the example under
+	// the player's thumb, when anything it happens to read changes. A slot that becomes a make after
+	// a refusal is fetched by the refusal's own call (`submit`).
 	$effect(() => {
-		void loadSuggestions(); // catches its own errors
+		untrack(() => void loadSuggestions()); // catches its own errors
 	});
 
 	// Reroll is per-slot: two card steps of the same suit draw on one pool but
@@ -212,13 +260,13 @@
 	// used to alias, and the tiles that led here are labelled the same way, so
 	// the modal is naming the slot the player just tapped.
 	//
-	// Three titles, not two (Round 3, decision 7). A card another player holds
-	// used to read "Your new holding", which was wrong twice: the asset isn't
-	// new — you're transferring one that already carries someone else's name
-	// and marginalia — and the string was byte-identical to a MAKE step's, so
-	// on a two-card tile the ledger's two most different rows wore the same
-	// label. "dave's holding" is true, and a name where the other rows say
-	// "Your new" makes the two kinds of row tell apart at a glance.
+	// Three titles, not two (Round 3, decision 7), and an ANY has its own. A card another player
+	// holds used to read "Your new holding", which was wrong twice: the asset isn't new — you're
+	// transferring one that already carries someone else's name and marginalia — and the string was
+	// byte-identical to a MAKE step's, so on a two-card tile the ledger's two most different rows wore
+	// the same label. "dave's holding" is true, and a name where the other rows say "Your new" makes
+	// the two kinds of row tell apart at a glance. An ANY makes no asset and takes none, so it names
+	// none: "An ANY".
 	const steps = $derived(
 		deriveClaimSteps({
 			assetTitle: `Your new ${sheet.choice_asset_type}`,
@@ -227,18 +275,13 @@
 			marginalia: marginaliaStep,
 			cards: cardSlots.map((slot) => {
 				const type = assetTypeLabel(slot.suit);
-				// Mine first: it's a subset of isTake, and you can't take from
-				// yourself (takeHolder is null for it). A holder not on the roster
-				// can't be named, so that step falls back to "Your new".
+				const outcome = outcomeOf(slot);
+				// A holder not on the roster can't be named, so that step falls back to "Your new".
 				const holder = takeHolder(slot);
 				return {
 					key: `${slot.suit}::${slot.value}`,
-					title: isCardMine(slot.suit, slot.value)
-						? `Your ${type}`
-						: holder
-							? `${holder.display_name}'s ${type}`
-							: `Your new ${type}`,
-					isTake: slot.isTake,
+					title: outcome === 'any' ? 'An ANY' : holder ? `${holder.display_name}'s ${type}` : `Your new ${type}`,
+					outcome,
 					text: slot.text,
 				};
 			}),
@@ -275,7 +318,7 @@
 		error = '';
 		try {
 			const card_assets = cardSlots
-				.filter((s) => !s.isTake)
+				.filter((s) => outcomeOf(s) === 'make')
 				.map((s) => ({
 					suit: s.suit,
 					value: s.value,
@@ -289,10 +332,22 @@
 				marginalia_text: isTitles ? marginaliaText.trim() : undefined,
 				law_or_rumor_text: isLawsRumors ? lawOrRumorText.trim() : undefined,
 				card_assets,
+				// What this sheet shows for each card. The server refuses the claim if its own answer
+				// differs, which is how a claim made on a table that has just changed is caught.
+				expected_outcomes: expectedOutcomes(choice, shown.cards, currentPlayerID, shown.round),
 			});
 			onSubmitted(outcome);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit your choice.';
+			// A 409 means the table moved: the tile was claimed, the round turned over, or a card
+			// changed. Everything typed stays. The page reloads, and the sheet shows the table as it
+			// is now, so its rows (and the next claim's expected outcomes) say what is true.
+			if (e instanceof ApiError && e.status === 409) {
+				await onStale?.();
+				await tick();
+				shown = snapshot();
+				void loadSuggestions();
+			}
 		} finally {
 			submitting = false;
 		}
@@ -325,9 +380,9 @@
 
 		<div class="step-ledger">
 			{#each steps as step, idx (step.key)}
-				{#if step.isTake}
+				{#if step.outcome !== 'make'}
 					{@const slot = cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key)}
-					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
+					{@const preview = slot ? stealPreview(slot.suit, slot.value, shown.cards, assets, players) : null}
 					{@const holder = slot ? takeHolder(slot) : null}
 					<!-- A take is a finished step from the start (ruled 2026-12-01), so it wears
 					     the done tick: the same marker a done disclosure step shows, drawn by
@@ -336,24 +391,36 @@
 					<section class="step take done">
 						<span class="step-marker">✓</span>
 						{#if slot}
-							<span class="track-code">{trackCode(slot.suit)}</span>
+							<span class="track-code">{step.outcome === 'any' ? ANY_CODE : trackCode(slot.suit)}</span>
 						{/if}
 						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
-						     string, so the two can't disagree. -->
+						     string, so the two can't disagree. An ANY has no asset, so in the asset icon's place it wears the dashed square. -->
 						<span class="step-title">
-							{#if slot}<span class="step-glyph">
+							{#if slot && step.outcome === 'take'}<span class="step-glyph">
 									<AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} />
+								</span>{:else if slot && step.outcome === 'any'}<span class="step-glyph">
+									<NoAssetGlyph size={16} />
 								</span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} />
 						</span>
 						<span class="step-summary">
 							—
-							{#if preview && preview.ownerID === currentPlayerID}
-								{#if preview.assetName}
-									you already hold <AssetName name={preview.assetName} />; nothing to take.
+							{#if step.outcome === 'any'}
+								<!-- A card you hold, or one made or moved this round, can be neither made nor
+								     taken. The slot is an ANY: a wild rank with no asset (house rule, DECISIONS
+								     "Simultaneous Prologue rounds"). -->
+								{#if preview && preview.ownerID === currentPlayerID}
+									{#if preview.assetName}
+										you already hold <AssetName name={preview.assetName} />; you keep an ANY, a wild rank with no asset.
+									{:else}
+										you already hold it; you keep an ANY, a wild rank with no asset.
+									{/if}
+								{:else if preview?.assetName}
+									<AssetName name={preview.assetName} /> moved this round, so it can't be taken; you keep an ANY, a wild rank
+									with no asset.
 								{:else}
-									already yours; nothing to take.
+									it moved this round, so it can't be taken; you keep an ANY, a wild rank with no asset.
 								{/if}
 							{:else if preview?.assetName}
 								<!-- No "from {preview.ownerName}": the title now names the
@@ -573,7 +640,8 @@
 		vertical-align: middle;
 		margin-right: var(--space-1);
 	}
-	.step-glyph :global(.type-icon) {
+	.step-glyph :global(.type-icon),
+	.step-glyph :global(.no-asset-glyph) {
 		color: inherit;
 	}
 	.step.done:not(.open) .step-title {

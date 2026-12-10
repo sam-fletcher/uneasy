@@ -53,20 +53,35 @@
 		One round you might decide your character is the monarch, and then the next you might say that they hail from a
 		castle on the coast.
 	</p>
-	<!-- The rounds are a house rule (DECISIONS "Simultaneous Prologue rounds"): the book has one player
-	     choose at a time. Make, take and ANY (the next pieces) will add their own lines. -->
+	<!-- The rounds, and what a card does (make, take or ANY), are a house rule (DECISIONS "Simultaneous
+	     Prologue rounds"): the book has one player choose at a time, and only makes and takes. The
+	     rule is game/prologue_slots.go; the tiles and the claim sheet show each slot's outcome. -->
 	<p class="prologue-subtext">
 		There are three rounds. In each, everyone claims one tile at the same time: whoever claims first gets it, and no one
 		goes first. Once you have claimed, you wait for the others before the next round opens.
 	</p>
 	<p class="prologue-subtext">
 		You get three choices, one a round — spend them however you like. If you want three titles, take three titles. Each
-		tile you claim creates an asset and grants 2 cards.
+		tile you claim creates an asset, and each of its 2 cards does something for you, as below.
 	</p>
 	<p class="prologue-subtext">
-		Cards let you create <span class="steal-color">or steal</span> another asset, and improve your rank in either Power, Knowledge,
-		or Esteem.
+		Each card on a tile you claim does one of three things, and the tile shows which before you claim it. A card you
+		make or take is added to your hand, which improves your rank in Power, Knowledge, or Esteem.
 	</p>
+	<ul class="prologue-subtext card-outcomes">
+		<li>
+			<strong>Make.</strong> Nobody holds the card, so you make its asset.
+		</li>
+		<li>
+			<strong class="steal-color">Take.</strong> Another player holds the card, and they made or took it in an earlier round,
+			so you take their asset. An asset changes hands at most once a round, and one made this round can't be taken until the
+			next.
+		</li>
+		<li>
+			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make or
+			take. You keep an ANY instead: a wild rank with no asset. It can't be taken from you.
+		</li>
+	</ul>
 	{@render editAssetsNote()}
 {:else}
 	<p class="prologue-lede">The cards everyone has gathered set the initial rankings in Power, Knowledge, and Esteem.</p>
@@ -167,6 +182,16 @@
 		font-weight: 400;
 		text-transform: uppercase;
 		letter-spacing: 0.1em;
+	}
+	.card-outcomes {
+		margin: 0;
+		padding-left: var(--space-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.card-outcomes strong {
+		font-weight: 600;
 	}
 	/* Matches the take slots on the tiles below — blue, because a take is an
 	   opportunity for the reader, not a warning to them. */

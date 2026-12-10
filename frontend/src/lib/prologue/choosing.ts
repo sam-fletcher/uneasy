@@ -166,8 +166,8 @@ export function cardWeight(value: string): number {
  * Companion to cardHoldStates, which answers what a card *means for the
  * viewer*; this answers *whose* it is, which is what the take chip's corner
  * dot needs to take a colour (playerColorByID). Two questions, deliberately
- * two maps — the state map is what ownedCardCount consumes, and widening its
- * values would drag that and its tests along for a fact only the chip wants.
+ * two maps — widening the state map's values would drag its tests along for a
+ * fact only the chip wants.
  */
 export function cardHolders(cards: PlayerCardRow[]): Map<string, number> {
 	const out = new Map<string, number>();
@@ -244,40 +244,75 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
 }
 
 /**
- * What a tile's card would do *for the viewer*:
+ * What one card slot of a tile would do *for the viewer*, in the round that is open. A
+ * house rule (DECISIONS, "Simultaneous Prologue rounds"); the book has only make and take.
  *
- *   fresh — nobody holds it; claiming makes a new asset
- *   steal — another player holds it; claiming takes their asset
- *   mine  — the viewer already holds it; claiming does NOTHING
+ *   make — nobody holds the card, so claiming makes its asset
+ *   take — another player holds it and it has not moved this round, so claiming takes it
+ *   any  — anything else: the card was made or moved this round, or the viewer already
+ *          holds it. An ANY is a wild rank with no asset, and it can't be taken
  *
- * The third state is the one worth marking. processPrologueCardClaim
- * (handler/prologue.go) returns early when the claimer already owns the card,
- * so a tile carrying one of your cards yields one asset instead of two, and a
- * tile carrying both yields none at all. Before this distinction existed every
- * held card wore the same steal ring, which advertised a dead tile as an
- * opportunity.
+ * Mirrored in game/prologue_slots.go (ClaimSlotOutcome), and tested against the same table
+ * of cases: the picker shows this before the claim, the claim carries it, and the server
+ * refuses the claim if its own answer differs. The two must agree.
+ *
+ * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY card"
+ * (placeableHeartCount, refund.ts); that is a different thing, so the identifiers here say
+ * "slot" or "outcome" wherever both could be meant.
  */
-export type CardHoldState = 'fresh' | 'steal' | 'mine';
+export type SlotOutcome = 'make' | 'take' | 'any';
 
-/** Held cards keyed "suit::value" → what claiming them means for the viewer.
- *  Absent from the map means 'fresh'. */
-export function cardHoldStates(cards: PlayerCardRow[], currentPlayerID: number | null): Map<string, CardHoldState> {
-	const out = new Map<string, CardHoldState>();
-	for (const c of cards) {
-		out.set(
-			`${c.card_suit}::${c.card_value}`,
-			currentPlayerID != null && c.player_id === currentPlayerID ? 'mine' : 'steal',
-		);
-	}
+/** What a slot does for `viewerID` given the card's current row, if anyone holds it. `round`
+ *  is the open round. A row with no `moved_round` (a card from before rounds were recorded)
+ *  reads as moved in an earlier round. */
+export function slotOutcome(held: PlayerCardRow | undefined, viewerID: number | null, round: number): SlotOutcome {
+	if (!held) return 'make';
+	if (viewerID != null && held.player_id === viewerID) return 'any';
+	if (held.moved_round != null && held.moved_round === round) return 'any';
+	return 'take';
+}
+
+/** The slot outcome of every held card, keyed "suit::value". A card nobody holds is absent
+ *  from the map, which means 'make'. */
+export function cardHoldStates(
+	cards: PlayerCardRow[],
+	viewerID: number | null,
+	round: number,
+): Map<string, SlotOutcome> {
+	const out = new Map<string, SlotOutcome>();
+	for (const c of cards) out.set(`${c.card_suit}::${c.card_value}`, slotOutcome(c, viewerID, round));
 	return out;
 }
 
-/** How many of a tile's two cards the viewer already holds — i.e. how much of
- *  the tile a claim would silently waste. 2 means the tile grants the viewer
- *  no card assets whatsoever. */
-export function ownedCardCount(choice: PrologueChoice, states: Map<string, CardHoldState>): number {
-	return choice.cards.filter((c) => states.get(`${c.suit}::${c.value}`) === 'mine').length;
+/** The outcome of one card of a tile, for the claim body: what the picker shows. */
+export function expectedOutcomes(
+	choice: Pick<PrologueChoice, 'cards'>,
+	cards: PlayerCardRow[],
+	viewerID: number | null,
+	round: number,
+): { suit: string; value: string; outcome: SlotOutcome }[] {
+	return choice.cards.map((c) => ({
+		suit: c.suit,
+		value: c.value,
+		outcome: slotOutcome(
+			cards.find((h) => h.card_suit === c.suit && h.card_value === c.value),
+			viewerID,
+			round,
+		),
+	}));
 }
+
+/** How many of a tile's two cards are ANYs for the viewer. 2 means the tile grants the viewer no
+ *  card assets at all, which the tile says in words ("Both ANY"). */
+export function anySlotCount(choice: Pick<PrologueChoice, 'cards'>, states: Map<string, SlotOutcome>): number {
+	return choice.cards.filter((c) => states.get(`${c.suit}::${c.value}`) === 'any').length;
+}
+
+/** The word an ANY slot wears in place of a track code. A heart's own slot reads ANY too (the
+ *  track it ranks is not chosen yet; trackCode('H')), which is a different thing that happens to
+ *  share the word; they are told apart by the asset icon, which an ANY slot (no asset) does not
+ *  draw. Its own constant so that changing one word never changes the other. */
+export const ANY_CODE = 'ANY';
 
 export interface StealPreview {
 	/** Who holds the card right now. Callers must compare this against the

@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
+import { expectedOutcomes } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players wait on
@@ -38,7 +39,14 @@ const PICKS: Record<string, Pick[]> = {
 
 type Seat = { name: string; id: number; ctx: Awaited<ReturnType<Browser['newContext']>>; page: Page };
 
-async function claim(req: APIRequestContext, gameID: number, sheetType: string, name: string, n: number) {
+async function claim(
+	req: APIRequestContext,
+	gameID: number,
+	playerID: number,
+	sheetType: string,
+	name: string,
+	n: number,
+) {
 	const sheets = await (await req.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type === sheetType);
 	const choice = sheet.choices.find((c: { name: string }) => c.name === name);
@@ -48,6 +56,7 @@ async function claim(req: APIRequestContext, gameID: number, sheetType: string, 
 			tile_id: choice.id,
 			asset_text: `${name} Holdfast ${n}`,
 			asset_marginalia: [`a note about ${name}`],
+			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
 			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
 				suit: c.suit,
 				value: c.value,
@@ -93,7 +102,7 @@ async function claimTurns(gameID: number, seats: Record<string, Seat>, count: nu
 		const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 		const who = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
 		const [sheet, name] = PICKS[who.name][used[who.name]++];
-		await claim(who.ctx.request, gameID, sheet, name, k);
+		await claim(who.ctx.request, gameID, who.id, sheet, name, k);
 	}
 }
 
@@ -447,7 +456,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// alice claims first: she is a watcher now, of bob (the first still owed); bob and carol are still live.
-	await claim(alice.ctx.request, gameID, 'titles', 'The Paramour', 9);
+	await claim(alice.ctx.request, gameID, alice.id, 'titles', 'The Paramour', 9);
 	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
@@ -457,7 +466,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
 
 	// bob claims: the copy moves on to carol, live, on both watchers' screens.
-	await claim(bob.ctx.request, gameID, 'hailing_from', 'Near the Enemy', 10);
+	await claim(bob.ctx.request, gameID, bob.id, 'hailing_from', 'Near the Enemy', 10);
 	await expectHeading(carol.page, 'Your move. Choose a tile');
 	await expectHeading(alice.page, 'Waiting on carol. Choose a tile');
 	await expectHeading(bob.page, 'Waiting on carol. Choose a tile');
@@ -465,7 +474,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expect(carol.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// carol's claim ends round 2: round 3 is open to all three, with every screen live, hers included.
-	await claim(carol.ctx.request, gameID, 'hailing_from', 'A Place Far Away', 11);
+	await claim(carol.ctx.request, gameID, carol.id, 'hailing_from', 'A Place Far Away', 11);
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
 	// The title bar turns over with it, live, on every screen: the turn event moves it, no reload.
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 3');

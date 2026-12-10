@@ -76,6 +76,7 @@
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import {
 		computeBrightHearts,
@@ -86,7 +87,7 @@
 	import {
 		cardHoldStates,
 		cardHolders,
-		ownedCardCount,
+		anySlotCount,
 		labelForTrack,
 		sheetTrackProfile,
 		spentByCategory,
@@ -95,7 +96,7 @@
 		trackLabel,
 		assetTypeLabel,
 		assetTypeFor,
-		type CardHoldState,
+		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import { reseedOrdering, type OrderingDraft } from '#lib/prologue/ordering.js';
@@ -512,12 +513,13 @@
 		}
 	}
 
-	// Relative to the screen player (the viewer's own, or the copy's), unlike the plain held-set it
-	// replaced: a card the screen player already holds is a dead slot, not a steal opportunity, and the
-	// tile has to say so at a glance rather than only inside the expansion.
-	const cardStates = $derived.by(() => cardHoldStates(cards, screenPlayerID));
-	function stateOf(suit: string, value: string): CardHoldState {
-		return cardStates.get(`${suit}::${value}`) ?? 'fresh';
+	// What each held card would do for the screen player (the viewer's own, or the copy's) in the open
+	// round: make, take or ANY (choosing.ts, slotOutcome). A card the screen player already holds, or
+	// that was made or moved this round, is an ANY, and the tile says so at a glance rather than only
+	// inside the expansion.
+	const cardStates = $derived.by(() => cardHoldStates(cards, screenPlayerID, roundState.round));
+	function stateOf(suit: string, value: string): SlotOutcome {
+		return cardStates.get(`${suit}::${value}`) ?? 'make';
 	}
 
 	// Whose asset a take would come out of — the take chip's corner dot wears
@@ -1049,7 +1051,7 @@
 	<TileSlot
 		suit={card.suit}
 		state={hold}
-		holder={hold === 'steal' && holderID != null ? players.find((p) => p.id === holderID) : null}
+		holder={hold === 'take' && holderID != null ? players.find((p) => p.id === holderID) : null}
 	/>
 {/snippet}
 
@@ -1178,7 +1180,7 @@
 											{@const boxKey = `${sheet.type}::${choice.id}`}
 											{@const isExpanded = expandedBox === boxKey}
 											{@const tileID = `choice-${sheet.type}-${choice.id}`}
-											{@const ownedHere = ownedCardCount(choice, cardStates)}
+											{@const anySlots = anySlotCount(choice, cardStates)}
 											<button
 												type="button"
 												id={tileID}
@@ -1221,16 +1223,15 @@
 														{/each}
 													</span>
 												{/if}
-												{#if !existingClaim && ownedHere === 2}
-													<!-- Both cards are no-ops for this viewer, so the tile grants
-												     them the sheet asset and nothing else. Worth saying in
-												     words: two struck slots are easy to miss while scanning 36
-												     boxes, and the tile is still perfectly claimable, so it
-												     can't be dimmed the way a claimed tile is. It keeps its own
-												     line under the slots, the one tile allowed to stand taller
-												     than its row (owner, 2026-12-07): unlike "Claimed by", it
-												     can't take the slots' place, which say what claiming does. -->
-													<span class="choice-note">Both already yours</span>
+												{#if !existingClaim && anySlots === 2}
+													<!-- Both slots are ANYs for this viewer (cards they hold, or that were made or moved
+												     this round), so the tile grants them the sheet asset and no card assets. Worth saying in
+												     words: two ANY slots are easy to miss while scanning 36 boxes, and the tile is still
+												     perfectly claimable, so it can't be dimmed the way a claimed tile is. It keeps its own
+												     line under the slots, the one tile allowed to stand taller than its row (owner,
+												     2026-12-07: this note was "Both already yours" while an own card was a dead slot; an
+												     ANY is a wild rank, so the wording is now Both ANY and is the designer's to settle). -->
+													<span class="choice-note">Both ANY</span>
 												{/if}
 											</button>
 											{#if i === rowEnd}
@@ -1252,12 +1253,12 @@
 															<!-- Both state markings are about what claiming would do,
 														     so a claimed tile shows neither — its rows say where the
 														     card sits now instead. -->
-															<div
-																class="detail-card-row"
-																class:take={!expClaim && state === 'steal'}
-																class:inert={!expClaim && state === 'mine'}
-															>
-																<AssetTypeIcon type={assetTypeFor(c.suit)} size={13} />
+															<div class="detail-card-row" class:take={!expClaim && state === 'take'}>
+																{#if expClaim || state !== 'any'}
+																	<AssetTypeIcon type={assetTypeFor(c.suit)} size={13} />
+																{:else}
+																	<NoAssetGlyph size={13} />
+																{/if}
 																<span class="detail-card-text">
 																	{#if !preview}
 																		Make a new {assetTypeLabel(c.suit)}
@@ -1280,15 +1281,20 @@
 																					name={preview.ownerID == null ? 'Dummy' : undefined}
 																				/>{/if}
 																		{/if}
-																	{:else if preview.ownerID === screenPlayerID}
-																		<!-- Card pairs repeat across tiles, so a card you already
-																	     hold turns up on tiles that are still open — and you
-																	     can't take from yourself (the claim is a no-op). -->
-																		{#if preview.assetName}
-																			You already hold <AssetName name={preview.assetName} /> — nothing to take
+																	{:else if state === 'any'}
+																		<!-- A card you hold, or one made or moved this round, can neither
+																	     be made nor taken: the slot is an ANY, a wild rank with no asset
+																	     (house rule, DECISIONS "Simultaneous Prologue rounds"). -->
+																		{#if preview.ownerID === screenPlayerID}
+																			You already hold
+																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}this card{/if}
 																		{:else}
-																			Already yours — nothing to take
+																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}This card{/if},
+																			held by
+																			<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
+																			since this round
 																		{/if}
+																		— an ANY: a wild rank with no asset
 																	{:else if preview.assetName}
 																		Takes <AssetName name={preview.assetName} /> from
 																		<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
@@ -1297,7 +1303,7 @@
 																		<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
 																	{/if}
 																</span>
-																<WeightMeter value={c.value} />
+																{#if expClaim || state !== 'any'}<WeightMeter value={c.value} />{/if}
 																<!-- No "4th → 2nd": rank slots are literal 1–5 with dummy
 															     tokens in some of them, so an ordinal lies in a 2–3
 															     player game — and the hearts step re-orders everything
@@ -1310,8 +1316,8 @@
 															     sits beside POWER / KNOWLEDGE / ESTEEM, and its whole job is
 															     to expand the tile's abbreviation rather than repeat it. -->
 																<span class="detail-track">
-																	{track || 'any track'}
-																	{#if track && state !== 'mine' && !expClaim}
+																	{!expClaim && state === 'any' ? 'any track' : track || 'any track'}
+																	{#if track && state !== 'any' && !expClaim}
 																		<span class="rise" role="img" aria-label="raises you on this track">↑</span>
 																	{/if}
 																</span>
@@ -1491,7 +1497,9 @@
 		{assets}
 		{players}
 		{currentPlayerID}
+		round={roundState.round}
 		onClose={() => (activeClaim = null)}
+		onStale={reload}
 		onSubmitted={onClaimSubmitted}
 	/>
 {/if}
@@ -1726,7 +1734,8 @@
 		gap: var(--space-1);
 	}
 	/* One row per card slot: type icon · what it does · weight · track. A take
-	   wears the take blue on its words, not a tinted box. */
+	   wears the take blue on its words, not a tinted box; an ANY has no asset, so it draws no
+	   icon and no weight. */
 	.detail-card-row {
 		display: flex;
 		align-items: center;
@@ -1736,9 +1745,6 @@
 	}
 	.detail-card-row.take .detail-card-text {
 		color: var(--color-highlight);
-	}
-	.detail-card-row.inert {
-		opacity: 0.5;
 	}
 	.detail-card-text {
 		flex: 1;

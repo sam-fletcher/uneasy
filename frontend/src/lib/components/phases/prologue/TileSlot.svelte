@@ -8,26 +8,34 @@
   open sheet, and weight only matters when comparing two tiles, which is when you'd open
   one anyway.
 
-  `state` is what claiming the tile WOULD do for the viewer:
-    'steal'  the card is held by someone else, so the claim takes their asset
-    'mine'   the viewer already holds it: the claim is a no-op for this slot, so it
-             is dimmed and struck (dim alone is the CLAIMED signal in the grid, so a
-             struck slot can sit on a tile that is still perfectly claimable)
-    'fresh'  nobody holds it: the claim makes a new asset
+  `state` is what claiming the tile WOULD do for the viewer, this round (choosing.ts,
+  slotOutcome):
+    'take'   the card is held by someone else and has not moved this round, so the claim
+             takes their asset
+    'any'    the viewer already holds the card, or it was made or moved this round: the claim
+             makes and takes nothing for this slot, and the viewer keeps an ANY, a wild rank
+             with no asset. It is drawn as the dashed square (NoAssetGlyph: a slot that brings no
+             asset) in the asset icon's place, then the word ANY, in the slot's own plain ink
+             (owner ruling 2026-12-09). It is not dimmed or struck as the viewer's own card
+             used to be: dim alone is the CLAIMED signal in the grid, and an ANY is worth having,
+             not dead. A heart's slot also reads ANY (its track is not chosen yet), but it wears
+             its Peer icon, so the glyph is what tells the two apart.
+    'make'   nobody holds it: the claim makes a new asset
   A claimed tile draws no slots at all: it says who claimed it in their place
   (owner, 2026-12-07), since both markings describe what claiming would do and
   nobody can claim it.
 -->
 <script lang="ts">
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import '#lib/components/shared/trackCode.css';
 	import type { Player } from '#lib/api/index.js';
-	import { assetTypeFor, trackCode, type CardHoldState } from '#lib/prologue/choosing.js';
+	import { ANY_CODE, assetTypeFor, trackCode, type SlotOutcome } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		suit: string;
-		state: CardHoldState;
+		state: SlotOutcome;
 		/** Whose asset a take would come out of. Drawn only for a take. */
 		holder?: Pick<Player, 'display_name' | 'token_color' | 'seat_order'> | null;
 	}
@@ -37,10 +45,15 @@
 	const { suit, state: hold, holder = null }: Props = $props();
 </script>
 
-<span class="tile-slot" class:inert={hold === 'mine'}>
-	<AssetTypeIcon type={assetTypeFor(suit)} size={13} />
-	<span class="track-code" class:take={hold === 'steal'}>{trackCode(suit)}</span>
-	{#if hold === 'steal' && holder}
+<span class="tile-slot">
+	{#if hold === 'any'}
+		<NoAssetGlyph size={13} />
+		<span class="track-code">{ANY_CODE}</span>
+	{:else}
+		<AssetTypeIcon type={assetTypeFor(suit)} size={13} />
+		<span class="track-code" class:take={hold === 'take'}>{trackCode(suit)}</span>
+	{/if}
+	{#if hold === 'take' && holder}
 		<PlayerShape player={holder} size={12} label={`held by ${holder.display_name}`} />
 	{/if}
 </span>
@@ -56,23 +69,9 @@
 	}
 	/* AssetTypeIcon paints itself --color-text; in a slot it takes the slot's own
 	   ink in every state. */
-	.tile-slot :global(.type-icon) {
+	.tile-slot :global(.type-icon),
+	.tile-slot :global(.no-asset-glyph) {
 		color: inherit;
 		display: inline-flex;
-	}
-	.tile-slot.inert {
-		opacity: 0.45;
-	}
-	/* A drawn rule, not `text-decoration: line-through`: half the slot is an inline
-	   <svg> (AssetTypeIcon), an atomic inline-level box that CSS text decorations
-	   are not painted over. */
-	.tile-slot.inert::before {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 50%;
-		border-top: 1px solid currentColor;
-		pointer-events: none;
 	}
 </style>

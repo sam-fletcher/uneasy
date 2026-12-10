@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
+import { expectedOutcomes } from './helpers/prologue_claim';
 
 // The Prologue's screens, as the Round 8 boards drew them: one heading each (the
 // table page's who-line and step heading), the title bar naming the stage, the
@@ -34,7 +35,14 @@ const PICKS: Record<string, Pick[]> = {
 
 type Seat = { name: string; id: number; ctx: Awaited<ReturnType<Browser['newContext']>>; page: Page };
 
-async function claim(req: APIRequestContext, gameID: number, sheetType: string, name: string, n: number) {
+async function claim(
+	req: APIRequestContext,
+	gameID: number,
+	playerID: number,
+	sheetType: string,
+	name: string,
+	n: number,
+) {
 	const sheets = await (await req.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type === sheetType);
 	const choice = sheet.choices.find((c: { name: string }) => c.name === name);
@@ -44,6 +52,7 @@ async function claim(req: APIRequestContext, gameID: number, sheetType: string, 
 			tile_id: choice.id,
 			asset_text: `${name} Holdfast ${n}`,
 			asset_marginalia: [`a note about ${name}`],
+			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
 			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
 				suit: c.suit,
 				value: c.value,
@@ -89,7 +98,7 @@ async function claimTurns(gameID: number, seats: Record<string, Seat>, count: nu
 		const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 		const who = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
 		const [sheet, name] = PICKS[who.name][used[who.name]++];
-		await claim(who.ctx.request, gameID, sheet, name, k);
+		await claim(who.ctx.request, gameID, who.id, sheet, name, k);
 	}
 }
 
@@ -213,10 +222,10 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 			gs.map((g) => {
 				const tiles = [...g.querySelectorAll<HTMLElement>('.choice-btn')];
 				const rect = (t: HTMLElement) => t.getBoundingClientRect();
-				// "Both already yours" keeps its own line under the slots (owner, 2026-12-07),
+				// "Both ANY" keeps its own line under the slots (owner, 2026-12-07),
 				// so a row holding one may stand taller: leave such rows out.
 				const tallRows = new Set(
-					tiles.filter((t) => t.textContent!.includes('Both already yours')).map((t) => Math.round(rect(t).top)),
+					tiles.filter((t) => t.textContent!.includes('Both ANY')).map((t) => Math.round(rect(t).top)),
 				);
 				const even = tiles.filter((t) => !tallRows.has(Math.round(rect(t).top)));
 				// The second slot starts at the middle of the slot line, so codes line up down the grid.

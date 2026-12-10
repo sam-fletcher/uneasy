@@ -55,8 +55,8 @@ describe('deriveClaimSteps', () => {
 			baseInput({
 				marginalia: { title: 'A title', text: '' },
 				cards: [
-					{ key: 'H::K', title: 'K♥', isTake: false, text: '' },
-					{ key: 'D::A', title: 'A♦', isTake: false, text: '' },
+					{ key: 'H::K', title: 'K♥', outcome: 'make', text: '' },
+					{ key: 'D::A', title: 'A♦', outcome: 'make', text: '' },
 				],
 			}),
 		);
@@ -64,11 +64,11 @@ describe('deriveClaimSteps', () => {
 	});
 
 	it('a fresh (make) card step is complete only once text is entered', () => {
-		const steps = deriveClaimSteps(baseInput({ cards: [{ key: 'H::K', title: 'K♥', isTake: false, text: '' }] }));
+		const steps = deriveClaimSteps(baseInput({ cards: [{ key: 'H::K', title: 'K♥', outcome: 'make', text: '' }] }));
 		expect(steps.find((s) => s.key === 'card:H::K')!.complete).toBe(false);
 
 		const filled = deriveClaimSteps(
-			baseInput({ cards: [{ key: 'H::K', title: 'K♥', isTake: false, text: 'My Peer' }] }),
+			baseInput({ cards: [{ key: 'H::K', title: 'K♥', outcome: 'make', text: 'My Peer' }] }),
 		);
 		expect(filled.find((s) => s.key === 'card:H::K')!.complete).toBe(true);
 		expect(filled.find((s) => s.key === 'card:H::K')!.summary).toBe('My Peer');
@@ -77,12 +77,22 @@ describe('deriveClaimSteps', () => {
 	it('a take card step is always pre-completed regardless of its (unused) text', () => {
 		const steps = deriveClaimSteps(
 			baseInput({
-				cards: [{ key: 'H::K', title: 'K♥', isTake: true, text: '' }],
+				cards: [{ key: 'H::K', title: 'K♥', outcome: 'take', text: '' }],
 			}),
 		);
 		const step = steps.find((s) => s.key === 'card:H::K')!;
 		expect(step.complete).toBe(true);
-		expect(step.isTake).toBe(true);
+		expect(step.outcome).toBe('take');
+	});
+
+	it('an ANY card step is complete with no text, and sends none', () => {
+		const steps = deriveClaimSteps(
+			baseInput({ cards: [{ key: 'H::K', title: 'An ANY', outcome: 'any', text: 'typed before it flipped' }] }),
+		);
+		const step = steps.find((s) => s.key === 'card:H::K')!;
+		expect(step.complete).toBe(true);
+		expect(step.summary).toBe('');
+		expect(step.outcome).toBe('any');
 	});
 });
 

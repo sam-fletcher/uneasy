@@ -8,7 +8,10 @@ import {
 	cardWeight,
 	codeForTrack,
 	labelForTrack,
-	ownedCardCount,
+	slotOutcome,
+	expectedOutcomes,
+	anySlotCount,
+	ANY_CODE,
 	sheetTrackProfile,
 	spentByCategory,
 	stealPreview,
@@ -81,71 +84,131 @@ describe('spentByCategory', () => {
 	});
 });
 
-describe('cardHoldStates', () => {
-	const cards: PlayerCardRow[] = [
-		{ id: 1, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'A' },
-		{ id: 2, game_id: 1, player_id: 2, card_suit: 'S', card_value: 'Q' },
-		{ id: 3, game_id: 1, player_id: 1, card_suit: 'D', card_value: 'K' },
+// The cases below are mirrored in game/prologue_slots_test.go (TestClaimSlotOutcome): the
+// picker and the server must agree on every slot. This table has one more case than the Go one,
+// a card whose moved_round is null, which Go reads as round 0 (an earlier round). If you add a
+// case, add it there too.
+describe('slotOutcome', () => {
+	const ME = 1;
+	const OTHER = 2;
+	const row = (player_id: number, moved_round?: number | null): PlayerCardRow => ({
+		id: 1,
+		game_id: 1,
+		player_id,
+		card_suit: 'C',
+		card_value: 'K',
+		moved_round,
+	});
+	const cases: [string, PlayerCardRow | undefined, number, string][] = [
+		['nobody holds it: make', undefined, 1, 'make'],
+		['nobody holds it, in round 3: make', undefined, 3, 'make'],
+		['another holds it from an earlier round: take', row(OTHER, 1), 2, 'take'],
+		['another holds it from two rounds back: take', row(OTHER, 1), 3, 'take'],
+		['another holds it, no round recorded (a parked game): take', row(OTHER), 2, 'take'],
+		['another holds it, a null round (the column is empty): take', row(OTHER, null), 2, 'take'],
+		['another holds it, made this round: ANY', row(OTHER, 2), 2, 'any'],
+		['another holds it, taken this round: ANY', row(OTHER, 3), 3, 'any'],
+		['I hold it from an earlier round: ANY', row(ME, 1), 2, 'any'],
+		['I hold it, made this round: ANY', row(ME, 1), 1, 'any'],
+		['I hold it, no round recorded: ANY', row(ME), 2, 'any'],
 	];
+	for (const [name, held, round, want] of cases) {
+		it(name, () => expect(slotOutcome(held, ME, round)).toBe(want));
+	}
 
-	it('is empty with no cards', () => {
-		expect(cardHoldStates([], 1).size).toBe(0);
-	});
-
-	it("marks the viewer's own cards mine and everyone else's steal", () => {
-		const states = cardHoldStates(cards, 1);
-		expect(states.get('H::A')).toBe('mine');
-		expect(states.get('D::K')).toBe('mine');
-		expect(states.get('S::Q')).toBe('steal');
-	});
-
-	it('flips with the viewer', () => {
-		const states = cardHoldStates(cards, 2);
-		expect(states.get('S::Q')).toBe('mine');
-		expect(states.get('H::A')).toBe('steal');
-	});
-
-	// A spectator (or a not-yet-resolved viewer) owns nothing, so every held
-	// card is somebody else's — never a dead slot.
-	it('marks everything steal when there is no viewer', () => {
-		const states = cardHoldStates(cards, null);
-		expect([...states.values()]).toEqual(['steal', 'steal', 'steal']);
-	});
-
-	it('omits unheld cards entirely, so callers default them to fresh', () => {
-		expect(cardHoldStates(cards, 1).has('C::2')).toBe(false);
+	// A spectator (or a not-yet-resolved viewer) owns nothing, so every held card that has not
+	// moved this round is somebody else's to take.
+	it('with no viewer, a held card is a take unless it moved this round', () => {
+		expect(slotOutcome(row(OTHER, 1), null, 2)).toBe('take');
+		expect(slotOutcome(row(OTHER, 2), null, 2)).toBe('any');
 	});
 });
 
-describe('ownedCardCount', () => {
+describe('cardHoldStates', () => {
+	const cards: PlayerCardRow[] = [
+		{ id: 1, game_id: 1, player_id: 1, card_suit: 'H', card_value: 'A', moved_round: 1 },
+		{ id: 2, game_id: 1, player_id: 2, card_suit: 'S', card_value: 'Q', moved_round: 1 },
+		{ id: 3, game_id: 1, player_id: 1, card_suit: 'D', card_value: 'K', moved_round: 2 },
+	];
+
+	it('is empty with no cards', () => {
+		expect(cardHoldStates([], 1, 1).size).toBe(0);
+	});
+
+	it("marks the viewer's own cards ANY and another's take, once the round has moved on", () => {
+		const states = cardHoldStates(cards, 1, 2);
+		expect(states.get('H::A')).toBe('any');
+		expect(states.get('D::K')).toBe('any');
+		expect(states.get('S::Q')).toBe('take');
+	});
+
+	it('flips with the viewer', () => {
+		const states = cardHoldStates(cards, 2, 2);
+		expect(states.get('S::Q')).toBe('any');
+		expect(states.get('H::A')).toBe('take');
+	});
+
+	it('turns a card made this round into an ANY for everyone, and back into a take next round', () => {
+		expect(cardHoldStates(cards, 2, 2).get('D::K')).toBe('any'); // moved in round 2
+		expect(cardHoldStates(cards, 2, 3).get('D::K')).toBe('take');
+	});
+
+	it('omits unheld cards entirely, so callers default them to make', () => {
+		expect(cardHoldStates(cards, 1, 1).has('C::2')).toBe(false);
+	});
+});
+
+describe('expectedOutcomes', () => {
+	const cards: PlayerCardRow[] = [{ id: 1, game_id: 1, player_id: 2, card_suit: 'S', card_value: 'Q', moved_round: 1 }];
 	const choice = {
-		name: 'The Monarch',
-		description: '',
+		cards: [
+			{ suit: 'S', value: 'Q' },
+			{ suit: 'C', value: 'K' },
+		],
+	} as PrologueSheet['choices'][number];
+
+	it('lists one outcome per card of the tile, in the tile order', () => {
+		expect(expectedOutcomes(choice, cards, 1, 2)).toEqual([
+			{ suit: 'S', value: 'Q', outcome: 'take' },
+			{ suit: 'C', value: 'K', outcome: 'make' },
+		]);
+	});
+
+	it('is what the cards say for the same viewer and round', () => {
+		const states = cardHoldStates(cards, 1, 2);
+		for (const o of expectedOutcomes(choice, cards, 1, 2)) {
+			expect(o.outcome).toBe(states.get(`${o.suit}::${o.value}`) ?? 'make');
+		}
+	});
+});
+
+describe('anySlotCount', () => {
+	const choice = {
 		cards: [
 			{ suit: 'C', value: 'K' },
 			{ suit: 'D', value: 'K' },
 		],
 	} as PrologueSheet['choices'][number];
+	const any = (...keys: string[]) => new Map(keys.map((k) => [k, 'any' as const]));
 
-	function states(...owned: string[]) {
-		return new Map(owned.map((k) => [k, 'mine' as const]));
-	}
-
-	it('is zero when the viewer holds neither card', () => {
-		expect(ownedCardCount(choice, new Map())).toBe(0);
+	it('is zero when no slot is an ANY', () => {
+		expect(anySlotCount(choice, new Map())).toBe(0);
 	});
-
-	// A steal is not waste — the tile still hands over a real asset.
-	it('does not count cards held by other players', () => {
-		expect(ownedCardCount(choice, new Map([['C::K', 'steal' as const]]))).toBe(0);
+	// A take is not waste: the tile still hands over a real asset.
+	it('does not count a take', () => {
+		expect(anySlotCount(choice, new Map([['C::K', 'take' as const]]))).toBe(0);
 	});
-
-	it('counts one dead card', () => {
-		expect(ownedCardCount(choice, states('C::K'))).toBe(1);
+	it('counts one, and both when the tile grants no card assets at all', () => {
+		expect(anySlotCount(choice, any('C::K'))).toBe(1);
+		expect(anySlotCount(choice, any('C::K', 'D::K'))).toBe(2);
 	});
+});
 
-	it('counts both when the tile grants the viewer no card assets at all', () => {
-		expect(ownedCardCount(choice, states('C::K', 'D::K'))).toBe(2);
+describe('ANY_CODE', () => {
+	// A heart's own slot reads the same word, but it is a different thing (a Peer is made), and the
+	// two are separate constants so that changing one never changes the other.
+	it('is the word ANY', () => {
+		expect(ANY_CODE).toBe('ANY');
 	});
 });
 
@@ -383,7 +446,7 @@ describe('cardHolders', () => {
 
 	it('keys holders the same way cardHoldStates keys states', () => {
 		const holders = cardHolders(cards);
-		const states = cardHoldStates(cards, 1);
+		const states = cardHoldStates(cards, 1, 1);
 		expect([...holders.keys()].sort()).toEqual([...states.keys()].sort());
 		expect(holders.get('S::Q')).toBe(2);
 	});

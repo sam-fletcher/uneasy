@@ -1,5 +1,6 @@
 import { apiFetch } from './client';
 import type { PrologueClaimOutcome, PrologueRoundState } from '#lib/prologue/claimApply.js';
+import type { SlotOutcome } from '#lib/prologue/choosing.js';
 import type {
 	PrologueSheet,
 	PrologueClaim,
@@ -44,6 +45,10 @@ export function choosePrologue(
 		marginalia_text?: string;
 		law_or_rumor_text?: string;
 		card_assets: PrologueCardAssetText[];
+		/** What the sheet showed for each of the tile's cards: make, take or ANY. Required: the
+		 *  server refuses the claim (409) if one differs from its own answer, and refuses a claim
+		 *  that sends none. */
+		expected_outcomes: { suit: string; value: string; outcome: SlotOutcome }[];
 	},
 ): Promise<PrologueClaimOutcome> {
 	return apiFetch(`/tables/${gameID}/prologue/choose`, {

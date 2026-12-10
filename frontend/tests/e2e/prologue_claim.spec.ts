@@ -78,6 +78,12 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 			tile_id: choice.id,
 			asset_text: 'The Long Road',
 			asset_marginalia: ['Dust on every boot'],
+			// Nobody has claimed, so both of the tile's cards are makes.
+			expected_outcomes: choice.cards.map((c: { suit: string; value: string }) => ({
+				suit: c.suit,
+				value: c.value,
+				outcome: 'make',
+			})),
 			card_assets: choice.cards.map((c: { suit: string; value: string }, i: number) => ({
 				suit: c.suit,
 				value: c.value,

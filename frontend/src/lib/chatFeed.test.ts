@@ -1048,6 +1048,12 @@ describe('markForCode', () => {
 		expect(markForCode('prologue.closing_entered')).toBe('prologue');
 	});
 
+	it("gives a claim's ANY line the dashed square, not a family mark", () => {
+		// The panel draws NoAssetGlyph for it (a slot that brings no asset), as an asset line
+		// draws its asset's type icon; LogMark has no such family.
+		expect(markForCode('prologue.slot_any')).toBe('no_asset');
+	});
+
 	it("gives a war's own lines the barbute, and every other plan line the flag", () => {
 		// `plan.make_war` is what mwLog posts for the cost of battle, a seizure, a
 		// peace term. The family alone would give them the flag; war has its own

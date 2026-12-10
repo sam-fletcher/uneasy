@@ -165,6 +165,9 @@ export interface PlayerCardRow {
 	player_id: number;
 	card_suit: 'C' | 'D' | 'S' | 'H';
 	card_value: string;
+	/** The round the card last changed hands in, made or taken. Null for a card from before
+	 *  rounds were recorded, which reads as an earlier round. */
+	moved_round?: number | null;
 }
 
 export interface Player {

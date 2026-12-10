@@ -134,7 +134,7 @@ describe('a tile slot', () => {
 	const holder = { display_name: 'bob', token_color: null, seat_order: 2 };
 
 	it("a take is the take blue with the holder's shape after it, labelled with their name", () => {
-		const out = html(TileSlot, { suit: 'D', state: 'steal', holder });
+		const out = html(TileSlot, { suit: 'D', state: 'take', holder });
 		expect(out).toMatch(/class="track-code[^"]*take/);
 		expect(text(out)).toContain('KNO');
 		// The shape, so a take doesn't rest on colour alone, and it names the holder.
@@ -143,16 +143,30 @@ describe('a tile slot', () => {
 		expect(out.indexOf('track-code')).toBeLessThan(out.indexOf('data-shape'));
 	});
 
-	it('a slot you already hold is struck and dimmed, with no take and no shape', () => {
-		const out = html(TileSlot, { suit: 'C', state: 'mine', holder });
-		expect(out).toMatch(/class="tile-slot[^"]*inert/);
-		expect(out).not.toMatch(/track-code[^"]*take/);
-		expect(out).not.toContain('data-shape');
+	it('an ANY slot is the dashed square then the word ANY: no asset icon, no strike, no take, no shape', () => {
+		// A club (POW, a holding) that is an ANY this round: it makes no asset and feeds no track, so
+		// the asset icon's place holds the dashed square, which says "no asset" (owner, 2026-12-09).
+		const out = html(TileSlot, { suit: 'C', state: 'any', holder });
+		expect(text(out)).toContain('ANY');
+		expect(text(out)).not.toContain('POW');
+		expect(out).toContain('no-asset-glyph');
+		expect(out).toContain('aria-label="no asset"');
+		expect(out.indexOf('no-asset-glyph')).toBeLessThan(out.indexOf('track-code'));
+		expect(out).not.toContain('type-icon');
+		expect(out).not.toMatch(/inert|take|data-shape/);
 	});
 
-	it('a fresh slot is the plain code: no box, no blue, no shape', () => {
-		const out = html(TileSlot, { suit: 'H', state: 'fresh', holder });
+	it('a heart that makes (the track not chosen yet) also reads ANY, but wears its asset icon', () => {
+		const out = html(TileSlot, { suit: 'H', state: 'make', holder });
 		expect(text(out)).toContain('ANY');
+		expect(out).toContain('type-icon');
+		// The Peer icon, not the dashed square: that is what tells it from a slot ANY.
+		expect(out).not.toContain('no-asset-glyph');
+	});
+
+	it('a make slot is the plain code: no box, no blue, no shape', () => {
+		const out = html(TileSlot, { suit: 'C', state: 'make', holder });
+		expect(text(out)).toContain('POW');
 		expect(out).not.toMatch(/take|inert|data-shape/);
 	});
 });

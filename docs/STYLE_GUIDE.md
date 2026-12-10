@@ -1490,12 +1490,22 @@ Round 8 boards. What they decide:
   one" takes another shape.
 - **A code is plain text.** On a tile, a slot you would take is the take blue with
   the holder's shape after it; the category rows read "POW · KNO".
+- **A dashed square is a slot that brings no asset.** Every slot is a glyph and a
+  code: the glyph is the asset you get, the code is the track. A slot ANY (the card is
+  yours, or was made or moved this round) makes and takes nothing, so its glyph is the
+  dashed square (`NoAssetGlyph`, Tabler's `square-dashed`) at 13px, in the asset icon's
+  place and the slot's own ink, then the code ANY. A heart's slot also reads ANY (its
+  track is not chosen yet) and keeps its Peer icon. The claim sheet's ANY rows, the
+  detail rows under the grid and the chat's "gained an ANY" line wear the same glyph. It
+  joins the dashed-outline family: the empty marginalia slot, the board's unranked outline,
+  the dummies' slots on the standing strip, a cancelled die. Never a dashed circle (reads as
+  a draft), the ∅ sign (a fallback font), or a strike (reads as refused).
 - **Every tile is one height.** The grid is two columns at every width, so each
   name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
   "Claimed by" in the slots' place rather than under them, on one line: a long
-  claimer's name ends in "…". The one exception is "Both already yours", which
-  keeps its own line under the slots, so that tile may stand taller than its row.
+  claimer's name ends in "…". The one exception is "Both ANY" (both slots are ANYs for the
+  viewer), which keeps its own line under the slots, so that tile may stand taller than its row.
 - **The board** draws a player as a shape and a name in a piece, "none" as small
   capitals, and the unranked players being ordered as a dashed outline at the rank
   the list would give them (so the list carries names and arrows only).
@@ -1744,7 +1754,9 @@ wrap to two lines).
 
 1. One mark per family, every family. No bullet fallback. (The `asset` family
    draws no `LogMark`: its routine lines wear the asset's own type icon, rule 5's
-   one exception.)
+   one exception. A claim's "gained an ANY" line is the same kind of exception: it
+   wears `NoAssetGlyph`, the dashed square for a slot with no asset, drawn by the
+   panel; `markForCode` says `no_asset`. Owner ruling 2026-12-09.)
 2. The mark never encodes outcome, severity or magnitude. Severity is the
    gold rule, identity is the player's colour, objects are italic; the mark is
    only the *noun* — which part of the game the line belongs to.
