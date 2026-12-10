@@ -74,14 +74,20 @@
 		</li>
 		<li>
 			<strong class="steal-color">Take.</strong> Another player holds the card, and they made or took it in an earlier round,
-			so you take their asset. An asset changes hands at most once a round, and one made this round can't be taken until the
-			next.
+			so you take their asset, and write a note on it saying why this tile lets you. An asset changes hands at most once a
+			round, and one made this round can't be taken until the next.
 		</li>
 		<li>
 			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make or
 			take. You gain a rank on ANY track instead, with no asset. It can't be taken from you.
 		</li>
 	</ul>
+	<!-- The room kept on card assets for takes: a house rule (DECISIONS "Simultaneous Prologue rounds"),
+	     game/prologue_marginalia_cap.go. A take's own note always fits. -->
+	<p class="prologue-subtext">
+		An asset made from a card keeps room for the takes that may still come. It holds at most two marginalia until round
+		3, three in round 3, then the usual four once everyone has claimed; a take's own note always fits.
+	</p>
 	{@render editAssetsNote()}
 {:else}
 	<p class="prologue-lede">The cards everyone has gathered set the initial rankings in Power, Knowledge, and Esteem.</p>

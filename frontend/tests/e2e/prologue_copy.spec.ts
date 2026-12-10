@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
-import { expectedOutcomes } from './helpers/prologue_claim';
+import { expectedOutcomes, takeNotes } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players wait on
@@ -57,6 +57,7 @@ async function claim(
 			asset_text: `${name} Holdfast ${n}`,
 			asset_marginalia: [`a note about ${name}`],
 			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
+			take_notes: takeNotes(choice),
 			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
 				suit: c.suit,
 				value: c.value,

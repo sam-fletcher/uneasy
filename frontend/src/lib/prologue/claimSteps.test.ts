@@ -107,3 +107,43 @@ describe('toggleStep', () => {
 		expect(toggleStep(null, 'asset')).toBe('asset');
 	});
 });
+
+describe('a take asks for its note', () => {
+	const take = (note: string, needsNote = true) =>
+		deriveClaimSteps(
+			baseInput({
+				assetText: 'Crown',
+				assetMarginalia: 'Gilded',
+				cards: [{ key: 'H::K', title: "bob's Holding", outcome: 'take', text: '', needsNote, note }],
+			}),
+		).find((s) => s.key === 'card:H::K')!;
+
+	it('is incomplete until the taker has written something', () => {
+		expect(take('').complete).toBe(false);
+		expect(take('   ').complete).toBe(false);
+		expect(take('Because the pass was open').complete).toBe(true);
+	});
+
+	it('summarises as the trimmed note', () => {
+		expect(take('  Because the pass was open ').summary).toBe('Because the pass was open');
+	});
+
+	it('is complete from the start when the asset has no room for a note', () => {
+		expect(take('', false).complete).toBe(true);
+		expect(take('', false).summary).toBe('');
+	});
+
+	it('an ANY asks for nothing, whatever it holds in memory', () => {
+		const any = deriveClaimSteps(
+			baseInput({ cards: [{ key: 'H::K', title: 'An ANY', outcome: 'any', text: '', needsNote: true, note: '' }] }),
+		).find((s) => s.key === 'card:H::K')!;
+		expect(any.complete).toBe(true);
+	});
+
+	it('a make still needs its name, not a note', () => {
+		const make = deriveClaimSteps(
+			baseInput({ cards: [{ key: 'H::K', title: 'Your new holding', outcome: 'make', text: '', note: 'x' }] }),
+		).find((s) => s.key === 'card:H::K')!;
+		expect(make.complete).toBe(false);
+	});
+});

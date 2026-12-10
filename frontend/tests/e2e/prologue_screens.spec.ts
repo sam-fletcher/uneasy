@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
-import { expectedOutcomes } from './helpers/prologue_claim';
+import { expectedOutcomes, takeNotes } from './helpers/prologue_claim';
 
 // The Prologue's screens, as the Round 8 boards drew them: one heading each (the
 // table page's who-line and step heading), the title bar naming the stage, the
@@ -53,6 +53,7 @@ async function claim(
 			asset_text: `${name} Holdfast ${n}`,
 			asset_marginalia: [`a note about ${name}`],
 			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
+			take_notes: takeNotes(choice),
 			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
 				suit: c.suit,
 				value: c.value,

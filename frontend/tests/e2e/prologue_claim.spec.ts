@@ -84,6 +84,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 				value: c.value,
 				outcome: 'make',
 			})),
+			take_notes: [], // nobody has claimed, so none of the tile's cards is a take
 			card_assets: choice.cards.map((c: { suit: string; value: string }, i: number) => ({
 				suit: c.suit,
 				value: c.value,

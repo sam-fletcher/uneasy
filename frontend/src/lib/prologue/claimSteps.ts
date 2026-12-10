@@ -5,8 +5,10 @@
 // so this stays decoupled from card-glyph/suit-label formatting), produces
 // the ordered list of steps plus each one's completion and collapsed-summary
 // text. Completion checks mirror the trim rules that fed the old flat
-// `ready` boolean; take and ANY card steps are always complete (there's
-// nothing to write: only a make names an asset). Auto-advance/manual-reopen of *which* step is currently expanded
+// `ready` boolean. A make is complete once it is named and a take once the taker has written
+// their note on the asset taken (DECISIONS, "Simultaneous Prologue rounds"), unless the asset
+// has no room for one (`needsNote` false): then, like an ANY, it is complete from the start.
+// Auto-advance/manual-reopen of *which* step is currently expanded
 // is transient UI state, not derived data, so it stays in the component.
 
 import type { SlotOutcome } from './choosing';
@@ -21,6 +23,11 @@ export interface ClaimCardStepInput {
 	outcome: SlotOutcome;
 	/** The player's draft text. Ignored (should be '') unless the outcome is a make. */
 	text: string;
+	/** For a take: whether the taker writes a note on the asset (false when it already holds four
+	 *  marginalia, which only a game parked mid-Prologue can leave). Ignored for a make or an ANY. */
+	needsNote?: boolean;
+	/** The taker's draft note. Ignored unless the outcome is a take that needs one. */
+	note?: string;
 }
 
 export interface ClaimStepsInput {
@@ -39,8 +46,8 @@ export interface ClaimStep {
 	title: string;
 	complete: boolean;
 	/** One-line text for the collapsed view. Empty while incomplete — there's
-	 *  nothing entered yet to summarize. Unused for take and ANY card steps, which
-	 *  render their own rich (italic-asset-name) line straight from
+	 *  nothing entered yet to summarize. Unused for an ANY and a take with no note to
+	 *  write, which render their own rich (italic-asset-name) line straight from
 	 *  stealPreview rather than a plain-string summary. */
 	summary: string;
 	/** A card step's outcome; 'make' for every other step (they are written, like a make). */
@@ -71,12 +78,13 @@ export function deriveClaimSteps(input: ClaimStepsInput): ClaimStep[] {
 	}
 
 	for (const c of input.cards) {
+		const written = c.outcome === 'make' ? c.text : c.outcome === 'take' && c.needsNote ? (c.note ?? '') : null;
 		steps.push({
 			key: `card:${c.key}`,
 			kind: 'card',
 			title: c.title,
-			complete: c.outcome !== 'make' || !!c.text.trim(),
-			summary: c.outcome === 'make' ? c.text.trim() : '',
+			complete: written === null || !!written.trim(),
+			summary: written?.trim() ?? '',
 			outcome: c.outcome,
 		});
 	}

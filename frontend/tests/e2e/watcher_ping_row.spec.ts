@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { E2E } from './baseUrl';
-import { expectedOutcomes } from './helpers/prologue_claim';
+import { expectedOutcomes, takeNotes } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import { pingRow, pingRowIsOneLine, pingRowLevel } from './helpers/pingRow';
 import { seedECGame, runScene, closeContextsAfterEach } from './helpers/exchange_courtiers';
@@ -88,6 +88,7 @@ test("the Prologue's choosing copy: a watcher with push off or blocked gets the 
 				asset_text: `Holdfast of ${tile.id}`,
 				asset_marginalia: ['a note'],
 				expected_outcomes: await expectedOutcomes(ctx.request, gameID, who, tile),
+				take_notes: takeNotes(tile),
 				card_assets: tile.cards.map((c: { suit: string; value: string }, j: number) => ({
 					suit: c.suit,
 					value: c.value,

@@ -12,6 +12,7 @@ import type {
 	Player,
 } from '#lib/api/index.js';
 import { cardRank } from './refund';
+import { MAX_MARGINALIA } from './marginaliaCap';
 
 export type CardSuit = 'C' | 'D' | 'S' | 'H';
 /** The three ranked tracks' suits. Hearts are wild and rank nothing on their
@@ -307,6 +308,18 @@ export function expectedOutcomes(
  *  share the word; they are told apart by the asset icon, which an ANY slot (no asset) does not
  *  draw. Its own constant so that changing one word never changes the other. */
 export const ANY_CODE = 'ANY';
+
+/** The asset a take of this card takes, and whether the taker can write a note on it (it holds
+ *  fewer than four). Null when no live asset is linked to the card. The server decides again under
+ *  its lock (planClaimSlots), and an asset never loses a note, so "full" here is never wrong. */
+export function takenAsset(
+	suit: string,
+	value: string,
+	assets: Asset[],
+): { id: number; name: string; noteRoom: boolean } | null {
+	const a = assets.find((x) => x.linked_card_suit === suit && x.linked_card_value === value && !x.is_destroyed);
+	return a ? { id: a.id, name: a.name, noteRoom: (a.marginalia ?? []).length < MAX_MARGINALIA } : null;
+}
 
 export interface StealPreview {
 	/** Who holds the card right now. Callers must compare this against the

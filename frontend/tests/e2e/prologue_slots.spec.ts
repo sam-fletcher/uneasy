@@ -89,6 +89,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 				asset_text: `Holdfast of ${tile.id}`,
 				asset_marginalia: ['a note'],
 				card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
+				take_notes: tile.cards.map((c) => ({ suit: c.suit, value: c.value, text: `Why ${tile.id}` })),
 				expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
 			},
 		});
@@ -208,9 +209,16 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	// ── A claim that takes and keeps an ANY, through the sheet, and what the chat says of it.
 	await tile(t.take).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
-	await expect(sheet.locator('.step.take')).toHaveCount(2);
+	// The ANY is a plain row; the take is a step of its own, which asks for the taker's note.
+	await expect(sheet.locator('.step.take')).toHaveCount(1);
+	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
 	await sheet.getByPlaceholder('Name your new asset…').fill('The Old Mill');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Grinds nothing now');
+	// A blocked Claim stays tappable, to say what is missing (aria-disabled, so the tap is forced).
+	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
+	await expect(sheet.getByText(/^Still need: .*bob's/)).toBeVisible(); // the note is required
+	await sheet.locator('.step.disclosure').nth(1).getByRole('button').first().click();
+	await sheet.getByRole('textbox', { name: /^Why does .* let you take/ }).fill('The mill-wheel was theirs to sell');
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet).toHaveCount(0);
 
@@ -221,13 +229,202 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
-	// The claim's lines, in order: the tile's own asset, the take, then the ANY.
+	// The claim's lines, in order: the tile's own asset, the take, the take's note, then the ANY.
 	expect(at('claimed')).toBeGreaterThan(-1);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
-	expect(at('gained a rank on ANY track')).toBeGreaterThan(at(' took '));
+	expect(at('The mill-wheel was theirs to sell')).toBeGreaterThan(at(' took '));
+	expect(at('gained a rank on ANY track')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
 	await page.getByText('gained a rank on ANY track').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
+
+	for (const c of ctxs) await c.close();
+});
+
+/**
+ * The take's note, and the room kept on card assets for takes (game/prologue_marginalia_cap.go).
+ *   TM     the tile alice claims in round 2: cards [Z, W]. Z was made by bob in round 1 (through `bobs`), so it is a
+ *          take for alice. W is held by nobody, a make, until carol claims it through `later` while alice's sheet is open.
+ *   mine   alice's round-1 claim, which makes her two card assets.
+ *   carols carol's round-1 claim.
+ *   spare  bob's round-2 claim, which ends round 2.
+ */
+function findTakeScene(tiles: Tile[]) {
+	for (const tm of tiles) {
+		for (const bobs of tiles.filter((t) => t !== tm && shares(t, tm))) {
+			const Z = tm.cards.find((c) => bobs.cards.some((d) => key(d) === key(c)))!;
+			const W = other(tm, Z);
+			const later = tiles.find((t) => t !== tm && t !== bobs && t.cards.some((c) => key(c) === key(W)));
+			if (!later || shares(later, bobs)) continue;
+			const used = [tm, bobs, later];
+			const free = tiles.filter((t) => !used.some((u) => shares(t, u)));
+			const [mine, carols, spare] = free.filter((t, i) => free.slice(0, i).every((u) => !shares(t, u)));
+			if (spare) return { tm, bobs, later, mine, carols, spare, Z, W };
+		}
+	}
+	throw new Error('the Hailing From sheet has no tiles that fit the take scene');
+}
+
+test('a take asks for a note, the claim keeps it, and a card asset keeps room for takes', async ({ browser }) => {
+	test.setTimeout(150000);
+	const { gameID, ctxs, ids } = await openPrologue(browser);
+	const sheets = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const hailing = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');
+	const t = findTakeScene(hailing.choices);
+
+	const claimOver = async (who: number, tile: Tile) => {
+		const req = ctxs[who].request;
+		const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
+			data: {
+				sheet_type: 'hailing_from',
+				tile_id: tile.id,
+				asset_text: `Holdfast of ${tile.id}`,
+				asset_marginalia: ['a note'],
+				card_assets: tile.cards.map((c, j) => ({ suit: c.suit, value: c.value, text: `Card ${tile.id}.${j}` })),
+				take_notes: [],
+				expected_outcomes: await expectedOutcomes(req, gameID, ids[who], tile),
+			},
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	const roundOf = async () =>
+		(await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).round as number;
+
+	// Round 1.
+	await claimOver(0, t.mine);
+	await claimOver(1, t.bobs);
+	await claimOver(2, t.carols);
+	expect(await roundOf()).toBe(2);
+
+	// Alice's card asset from round 1 takes two notes of her own and no third until round 3.
+	const mineAsset = async () => {
+		const { assets } = await (await ctxs[0].request.get(`/api/tables/${gameID}/assets`)).json();
+		return assets.find(
+			(a: { owner_id: number; linked_card_suit: string | null }) => a.owner_id === ids[0] && a.linked_card_suit,
+		) as { id: number; name: string };
+	};
+	const card = await mineAsset();
+	const addNote = (text: string) => ctxs[0].request.post(`/api/assets/${card.id}/marginalia`, { data: { text } });
+	expect((await addNote('The first thing said of it')).status()).toBe(201);
+	expect((await addNote('The second')).status()).toBe(201);
+	const refused = await addNote('A third, too soon');
+	expect(refused.status()).toBe(409);
+	expect(await refused.text()).toContain('Room kept for the story of a take: opens in round 3');
+
+	const page = await ctxs[0].newPage();
+	await page.goto(`/table/${gameID}`);
+	const openRetinue = async () => {
+		await page.getByRole('button', { name: /^View alice's retinue/ }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.locator('.sheet-title')).toBeVisible();
+		await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+		return dialog;
+	};
+
+	// ── The retinue in round 2: the card asset at its cap shows the "+" blocked, with the reason.
+	let retinue = await openRetinue();
+	const cardRow = retinue.locator(`#asset-card-${card.id}`);
+	await cardRow.getByRole('button').first().click();
+	const blocked = cardRow.locator('.card-line.add.blocked');
+	await expect(blocked).toContainText('Room kept for the story of a take: opens in round 3');
+	await expect(blocked.locator('[aria-disabled="true"]')).toHaveCount(1);
+	await expect(cardRow.getByRole('button', { name: /Add a marginalia/ })).toHaveCount(0);
+	// A tile asset is not capped: its "+" is a plain one.
+	const tileAsset = retinue.locator('.asset-item').filter({ hasText: `Holdfast of ${t.mine.id}` });
+	await tileAsset.getByRole('button').first().click();
+	await expect(tileAsset.getByRole('button', { name: /Add a marginalia/ })).toHaveCount(1);
+	await cardRow.scrollIntoViewIfNeeded();
+	await shot(page, 'retinue-blocked-round-2');
+	await page.keyboard.press('Escape');
+	await expect(retinue).toHaveCount(0);
+
+	// ── The claim sheet for the tile with a take.
+	await page.getByRole('button', { name: /^Hailing From/ }).click();
+	await page.locator(`[data-tile-key="hailing_from::${t.tm.id}"]`).click();
+	await page.getByRole('button', { name: 'Claim this tile' }).click();
+	const sheet = page.locator('.modal-sheet');
+	await expect(sheet).toBeVisible();
+	// The asset, the take (a step of its own now) and the make; no plain row.
+	await expect(sheet.locator('.step.disclosure')).toHaveCount(3);
+	await expect(sheet.locator('.step.take')).toHaveCount(0);
+	await sheet.getByPlaceholder('Name your new asset…').fill('The Salt Road');
+	await sheet.getByPlaceholder(/A description, a function/).fill('Worn smooth by carts');
+	const takeStep = sheet.locator('.step.disclosure').filter({ hasText: "bob's" });
+	await takeStep.getByRole('button').first().click();
+	const note = sheet.getByRole('textbox', { name: /^Why does .* let you take/ });
+	// The question is filled in for this pair: the tile, the asset taken and its holder.
+	const prompt = (await takeStep.locator('.note-prompt').innerText()).replace(/\s+/g, ' ');
+	expect(prompt).toContain(`Why does ${t.tm.name} let you take Card ${t.bobs.id}.`);
+	expect(prompt).toMatch(/from .*bob ?\?$/);
+	await expect(takeStep.locator('.note-prompt .asset-name')).toHaveCount(1);
+	await expect(takeStep.locator('.note-prompt .player-name')).toHaveCount(1);
+	// No suggestions and no reroll on a take.
+	await expect(takeStep.locator('.sp-example-text')).toHaveCount(0);
+	await expect(takeStep.getByRole('button', { name: /another|reroll|shuffle/i })).toHaveCount(0);
+	// Claim waits for the note (and the make's name): tapping it says what is missing.
+	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
+	await expect(sheet.getByText(/^Still need: .*bob's/)).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Claim \(/ })).toHaveAttribute('aria-disabled', 'true');
+	await shot(page, 'claim-sheet-take-note');
+	await note.fill('The pass was theirs to sell');
+	await sheet.locator('.step.disclosure').last().getByRole('button').first().click();
+	const makeName = sheet.getByPlaceholder(/^Name your (holding|resource|artifact|peer)$/);
+	await makeName.fill('Granary of Hale');
+
+	// ── Stale, through the real path: carol claims the other tile that carries W. The sheet does not follow
+	//    it; alice's Claim is refused, and the take's note stays where she wrote it.
+	await claimOver(2, t.later);
+	await expect(page.locator(`[data-tile-key="hailing_from::${t.later.id}"]`)).toContainText('carol');
+	await page.getByRole('button', { name: /^Claim \(/ }).click();
+	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
+	// The make is now an ANY (a plain row); the take is still a take, with its note.
+	await expect(sheet.locator('.step.take')).toHaveCount(1);
+	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
+	await expect(takeStep.locator('textarea')).toHaveValue('The pass was theirs to sell');
+	// Open the take's step: the note is still where she wrote it.
+	await takeStep.getByRole('button').first().click();
+	await expect(takeStep.locator('textarea')).toBeVisible();
+	await shot(page, 'stale-refusal-take-note');
+
+	// ── Claim again, and the chat: the tile's line, the took line, its note straight after, then the ANY.
+	await page.getByRole('button', { name: /^Claim \(/ }).click();
+	await expect(sheet).toHaveCount(0);
+	await openPane(page, 'Chat');
+	const lines = page.locator('.feed');
+	await expect(lines).toContainText('gained a rank on ANY track');
+	const text = (await lines.innerText()).replace(/\s+/g, ' ');
+	const at = (s: string) => text.lastIndexOf(s);
+	expect(at(' took ')).toBeGreaterThan(at('claimed'));
+	expect(at('The pass was theirs to sell')).toBeGreaterThan(at(' took '));
+	expect(at('gained a rank on ANY track')).toBeGreaterThan(at('The pass was theirs to sell'));
+	expect(text.slice(at(' took '), at('The pass was theirs to sell'))).not.toMatch(/gained|claimed/);
+	await page.getByText('gained a rank on ANY track').last().scrollIntoViewIfNeeded();
+	await shot(page, 'chat-lines-take-note');
+
+	// The take's note is on the taken asset, now alice's, at the first open position.
+	const { assets } = await (await ctxs[0].request.get(`/api/tables/${gameID}/assets`)).json();
+	const taken = assets.find(
+		(a: { owner_id: number; name: string }) =>
+			a.name === `Card ${t.bobs.id}.${t.bobs.cards.findIndex((c) => key(c) === key(t.Z))}`,
+	);
+	expect(taken.owner_id).toBe(ids[0]);
+	expect(taken.marginalia.map((m: { text: string }) => m.text)).toEqual(['The pass was theirs to sell']);
+
+	// ── Round 3 (bob's claim ends round 2): the third note opens, a fourth waits for the end of the rounds.
+	await claimOver(1, t.spare);
+	expect(await roundOf()).toBe(3);
+	expect((await addNote('The third, in round 3')).status()).toBe(201);
+	const full = await addNote('A fourth, too soon');
+	expect(full.status()).toBe(409);
+	expect(await full.text()).toContain('opens when the rounds end');
+	await page.reload();
+	retinue = await openRetinue();
+	await retinue.locator(`#asset-card-${card.id}`).getByRole('button').first().click();
+	await expect(retinue.locator(`#asset-card-${card.id} .card-line.add.blocked`)).toContainText(
+		'Room kept for the story of a take: opens when the rounds end',
+	);
+	await retinue.locator(`#asset-card-${card.id}`).scrollIntoViewIfNeeded();
+	await shot(page, 'retinue-blocked-until-rounds-end');
 
 	for (const c of ctxs) await c.close();
 });

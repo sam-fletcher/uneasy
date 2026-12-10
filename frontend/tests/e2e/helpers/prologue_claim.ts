@@ -24,3 +24,10 @@ export async function expectedOutcomes(
 		return { suit: c.suit, value: c.value, outcome };
 	});
 }
+
+/** A note for every card of a tile, for a claim made over the API. The server reads one only for a
+ *  card that is a take (it refuses a take with none), and ignores the rest, so a spec that does not
+ *  know which of its cards will be takes can send one for each. */
+export function takeNotes(choice: { cards: Card[] }): { suit: string; value: string; text: string }[] {
+	return choice.cards.map((c) => ({ suit: c.suit, value: c.value, text: 'Because the tile says so' }));
+}

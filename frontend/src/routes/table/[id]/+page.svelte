@@ -389,6 +389,11 @@
 	let waitingOn = $state<WaitingOnState>({ waitees: [] });
 	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
+	// The Prologue's open round while its claims are open (published by PrologueView): the retinue's
+	// "+" on a card asset keeps room for the takes still possible. Null outside the choosing. Read
+	// through `prologueRound`, which also drops it when the phase moves on and the view is gone.
+	let prologueChoosingRound = $state<number | null>(null);
+	const prologueRound = $derived(game?.phase === 'prologue' ? prologueChoosingRound : null);
 	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
 	let shakeUpCopy = $state(false);
 	// True while the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
@@ -1732,6 +1737,7 @@
 							{currentPlayerID}
 							bind:waitingOn
 							bind:watchingCopy={prologueCopy}
+							bind:choosingRound={prologueChoosingRound}
 							{laws}
 							{rumors}
 							{tonesSetCount}
@@ -1868,6 +1874,7 @@
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
+				{prologueRound}
 				onSecretsChanged={() =>
 					getVisibleSecrets(gameID)
 						.then((d) => {

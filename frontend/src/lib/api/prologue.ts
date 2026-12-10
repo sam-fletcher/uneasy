@@ -45,6 +45,9 @@ export function choosePrologue(
 		marginalia_text?: string;
 		law_or_rumor_text?: string;
 		card_assets: PrologueCardAssetText[];
+		/** The taker's note on each asset the claim takes, keyed by card like card_assets. Required
+		 *  for a take (400 without it), except for an asset already holding four marginalia. */
+		take_notes: PrologueCardAssetText[];
 		/** What the sheet showed for each of the tile's cards: make, take or ANY. Required: the
 		 *  server refuses the claim (409) if one differs from its own answer, and refuses a claim
 		 *  that sends none. */

@@ -6,7 +6,10 @@
     2. (laws_rumors) A public-record entry.
     3. For each card, by what the claim would do with it (choosing.ts, slotOutcome):
          make — a multiple-choice picker (3 unused examples + Custom);
-         take — a pre-completed row: another player holds it, no text needed;
+         take — a step of its own: another player holds it, and the taker writes why this tile lets
+                them take that asset, in a required box with no suggestions (the owner wants their
+                own ideas). The one exception is an asset that already holds four marginalia
+                (a game parked across the deploy): no box, a line saying so;
          ANY  — a pre-completed row: the card is yours or was made or moved this round, so
                 the slot makes and takes nothing and you keep an ANY (a wild rank, no asset).
        The sheet shows what the table was when it opened (`shown`), and does not follow it: a
@@ -25,7 +28,9 @@
   card's outcome under its lock differs. The sheet stays open on a refusal and nothing typed is
   cleared, a make's name included: the page reloads the table, the sheet takes a fresh snapshot,
   and its rows now say what is true. A make that has become an ANY keeps its name in memory, so it
-  is there again if the slot turns back into a make before the sheet closes.
+  is there again if the slot turns back into a make before the sheet closes. A take's note is
+  kept the same way: it stays through a refusal, and if the slot becomes an ANY it stays in memory
+  and comes back if the slot is a take of the same asset again.
 -->
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
@@ -62,6 +67,7 @@
 		isLawTile,
 		slotOutcome,
 		stealPreview,
+		takenAsset,
 		trackCode,
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
@@ -112,19 +118,28 @@
 		/** The chosen text — a picked suggestion or a custom entry. Kept if the slot stops being a
 		 *  make, in case it becomes one again; only a make's text is sent. */
 		text: string;
+		/** The taker's note on the asset this slot takes. Kept if the slot stops being a take, in case
+		 *  it becomes one again; only a take's note is sent. */
+		note: string;
+		/** The asset `note` was written about: a note for one asset is never sent for another. */
+		noteAssetID: number | null;
 	};
 
 	/** The table as this sheet shows it: the hands of this tile's cards and the round, copied when
 	 *  the sheet opened (and again after a refusal). Everything the sheet says about a card (make,
 	 *  take or ANY, whose it is) and the outcomes it sends with the claim read this, never the live
 	 *  `cards`: the picker behind the sheet follows the table, the sheet does not. */
-	type Shown = { cards: PlayerCardRow[]; round: number };
+	type Taken = { id: number; name: string; noteRoom: boolean };
+	type Shown = { cards: PlayerCardRow[]; round: number; taken: Record<string, Taken | null> };
 	function snapshot(): Shown {
 		return untrack(() => ({
 			cards: choice.cards.flatMap((c) =>
 				cards.filter((h) => h.card_suit === c.suit && h.card_value === c.value).map((h) => ({ ...h })),
 			),
 			round,
+			// The asset each card links to, as it stood when the sheet opened: its name for the note's
+			// question, its id for the note's owner, and whether it still has room for the note.
+			taken: Object.fromEntries(choice.cards.map((c) => [cardKey(c), takenAsset(c.suit, c.value, assets)])),
 		}));
 	}
 	let shown = $state<Shown>(snapshot());
@@ -136,6 +151,39 @@
 			currentPlayerID,
 			shown.round,
 		);
+	}
+
+	function cardKey(slot: { suit: string; value: string }): string {
+		return `${slot.suit}::${slot.value}`;
+	}
+
+	/** Whether the taker writes a note on this slot's asset: a take whose asset has room for one. */
+	function takeNeedsNote(slot: { suit: string; value: string }): boolean {
+		return outcomeOf(slot) === 'take' && shown.taken[cardKey(slot)]?.noteRoom !== false;
+	}
+
+	/** A note belongs to the asset it was written about. After a fresh snapshot, a slot that takes a
+	 *  different asset than its note was written for drops it; one that takes the same asset (again)
+	 *  keeps it, and a slot that isn't a take keeps its note in memory. */
+	function reconcileNotes() {
+		for (const slot of cardSlots) {
+			if (outcomeOf(slot) !== 'take') continue;
+			const id = shown.taken[cardKey(slot)]?.id ?? null;
+			if (slot.noteAssetID != null && slot.noteAssetID !== id) slot.note = '';
+			slot.noteAssetID = id;
+		}
+	}
+
+	function slotOf(step: { key: string }): CardSlot | undefined {
+		return cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key);
+	}
+
+	/** An ANY, and a take with no note to write, are a plain finished row: nothing to open. A make,
+	 *  and a take that asks for its note, are disclosure steps. */
+	function isPlainRow(step: { key: string; outcome: SlotOutcome }): boolean {
+		if (step.outcome === 'make') return false;
+		const slot = slotOf(step);
+		return step.outcome === 'any' || !slot || !takeNeedsNote(slot);
 	}
 
 	function cardStepKey(suit: string, value: string): string {
@@ -188,7 +236,10 @@
 			value: c.value,
 			suggestions: [],
 			text: '',
+			note: '',
+			noteAssetID: null,
 		}));
+		reconcileNotes();
 		// The asset step is always first and always starts incomplete.
 		openStepKey = 'asset';
 		seededFor = choice.id;
@@ -286,6 +337,8 @@
 						outcome === 'any' ? 'Nothing to take' : holder ? `${holder.display_name}'s ${type}` : `Your new ${type}`,
 					outcome,
 					text: slot.text,
+					needsNote: takeNeedsNote(slot),
+					note: slot.note,
 				};
 			}),
 		}),
@@ -327,6 +380,9 @@
 					value: s.value,
 					text: s.text.trim(),
 				}));
+			const take_notes = cardSlots
+				.filter((s) => takeNeedsNote(s))
+				.map((s) => ({ suit: s.suit, value: s.value, text: s.note.trim() }));
 			const outcome = await choosePrologue(gameID, {
 				sheet_type: sheet.type as PrologueSheetType,
 				tile_id: choice.id,
@@ -335,6 +391,7 @@
 				marginalia_text: isTitles ? marginaliaText.trim() : undefined,
 				law_or_rumor_text: isLawsRumors ? lawOrRumorText.trim() : undefined,
 				card_assets,
+				take_notes,
 				// What this sheet shows for each card. The server refuses the claim if its own answer
 				// differs, which is how a claim made on a table that has just changed is caught.
 				expected_outcomes: expectedOutcomes(choice, shown.cards, currentPlayerID, shown.round),
@@ -349,6 +406,7 @@
 				await onStale?.();
 				await tick();
 				shown = snapshot();
+				reconcileNotes();
 				void loadSuggestions();
 			}
 		} finally {
@@ -383,7 +441,7 @@
 
 		<div class="step-ledger">
 			{#each steps as step, idx (step.key)}
-				{#if step.outcome !== 'make'}
+				{#if isPlainRow(step)}
 					{@const slot = cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key)}
 					{@const preview = slot ? stealPreview(slot.suit, slot.value, shown.cards, assets, players) : null}
 					{@const holder = slot ? takeHolder(slot) : null}
@@ -429,8 +487,9 @@
 							{:else if preview?.assetName}
 								<!-- No "from {preview.ownerName}": the title now names the
 								     holder, so the summary is free to be only the
-								     transaction (Round 3, decision 7). -->
-								— you take <AssetName name={preview.assetName} />.
+								     transaction (Round 3, decision 7). A take reaches this row only when its
+								     asset has no room for the taker's note. -->
+								— you take <AssetName name={preview.assetName} />. It already holds four marginalia, so you add none.
 							{:else if preview}
 								<!-- The holder's linked asset didn't resolve (destroyed, or
 								     not found), so there's no name to promise — but the
@@ -445,6 +504,8 @@
 					{@const nextStep = nextIncompleteAfter(step.key)}
 					{@const cardSlot =
 						step.kind === 'card' ? cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key) : null}
+					{@const takeOf = cardSlot && step.outcome === 'take' ? (shown.taken[cardKey(cardSlot)] ?? null) : null}
+					{@const takeHolderOf = cardSlot && step.outcome === 'take' ? takeHolder(cardSlot) : null}
 					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
 						<button
 							type="button"
@@ -462,7 +523,11 @@
 										<AssetTypeIcon type={choiceAssetType} size={16} />
 									</span>{:else if cardSlot}<span class="step-glyph">
 										<AssetTypeIcon type={assetTypeFor(cardSlot.suit)} size={16} />
-									</span>{/if}{step.title}
+									</span>{/if}{#if step.outcome === 'take' && cardSlot}<TakeStepTitle
+										holder={takeHolderOf}
+										type={assetTypeLabel(cardSlot.suit)}
+										title={step.title}
+									/>{:else}{step.title}{/if}
 							</span>
 							{#if !isOpen && step.complete}
 								<span class="step-summary">{step.summary}</span>
@@ -504,6 +569,19 @@
 									<span class="hint">
 										Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.
 									</span>
+								</label>
+							{:else if step.kind === 'card' && cardSlot && step.outcome === 'take'}
+								<!-- The question is filled in for this pair. No suggestions and no reroll: no
+								     prewritten line can answer why this tile takes that asset, and the owner wants
+								     the players' own ideas (DECISIONS, "Simultaneous Prologue rounds"). -->
+								<label class="field">
+									<span class="note-prompt">
+										Why does {choice.name} let you take
+										{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
+										{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
+									</span>
+									<textarea rows="2" bind:value={cardSlot.note} disabled={submitting} maxlength={TEXT_LIMITS.MARGINALIA}
+									></textarea>
 								</label>
 							{:else if step.kind === 'card' && cardSlot}
 								<SuggestionPicker
@@ -687,6 +765,11 @@
 	.hint {
 		font-size: var(--text-label);
 		color: var(--color-text-secondary);
+	}
+	.note-prompt {
+		color: var(--color-text);
+		font-size: var(--text-body);
+		line-height: 1.4;
 	}
 
 	textarea {

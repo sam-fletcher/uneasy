@@ -14,6 +14,7 @@ import {
 	sheetTrackProfile,
 	spentByCategory,
 	stealPreview,
+	takenAsset,
 	trackLabel,
 	trackCode,
 	assetTypeLabel,
@@ -525,5 +526,33 @@ describe('isLawTile', () => {
 		const rumorNamedLaw = { name: 'Ancient Law', id: 'ancient_law', kind: 'rumor' as const };
 		expect(isLawTile(lawNamedRumor)).toBe(true);
 		expect(isLawTile(rumorNamedLaw)).toBe(false);
+	});
+});
+
+describe('takenAsset', () => {
+	const linked = (n: number, overrides: Partial<Asset> = {}) =>
+		({
+			id: 7,
+			name: 'Ironhold',
+			linked_card_suit: 'H',
+			linked_card_value: 'K',
+			is_destroyed: false,
+			marginalia: Array.from({ length: n }, (_, i) => ({ position: i + 1 })),
+			...overrides,
+		}) as unknown as Asset;
+
+	it('names the asset a take of the card takes, with room for a note below four', () => {
+		expect(takenAsset('H', 'K', [linked(0)])).toEqual({ id: 7, name: 'Ironhold', noteRoom: true });
+		expect(takenAsset('H', 'K', [linked(3)])?.noteRoom).toBe(true);
+	});
+
+	it('has no room once the asset holds four', () => {
+		expect(takenAsset('H', 'K', [linked(4)])?.noteRoom).toBe(false);
+	});
+
+	it('is null when no live asset is linked to the card', () => {
+		expect(takenAsset('H', 'K', [])).toBeNull();
+		expect(takenAsset('H', 'K', [linked(1, { is_destroyed: true })])).toBeNull();
+		expect(takenAsset('D', 'K', [linked(1)])).toBeNull();
 	});
 });
