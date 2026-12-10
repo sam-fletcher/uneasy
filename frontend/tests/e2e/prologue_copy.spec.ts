@@ -1,7 +1,6 @@
-import { test, expect, type APIRequestContext, type Browser, type Page } from './fixtures';
+import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
-import { E2E } from './baseUrl';
-import { expectedOutcomes, takeNotes } from './helpers/prologue_claim';
+import { claimTile, claimTurns, openPrologue as openTable, type Pick, type Seat } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile waits on
@@ -15,26 +14,6 @@ import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
-
-type Pick = [sheet: string, name: string];
-// alice takes Power cards (clubs); bob and carol take none (the same picks as prologue_screens.spec.ts).
-const PICKS: Record<string, Pick[]> = {
-	alice: [
-		['titles', 'The Monarch'],
-		['titles', 'The Paramour'],
-		['laws_rumors', 'Popular Law'],
-	],
-	bob: [
-		['hailing_from', 'In the Capital'],
-		['hailing_from', 'By the Seaside'],
-		['hailing_from', 'Near the Enemy'],
-	],
-	carol: [
-		['hailing_from', 'In the Woods'],
-		['hailing_from', 'In the Mountains'],
-		['hailing_from', 'A Place Far Away'],
-	],
-};
 
 // For the declare steps, carol must hold no ANY rank at all (no heart, and no claim slot that came with
 // no asset), so that she is the player with nothing to place: she claims no heart, never repeats a card
@@ -57,80 +36,8 @@ const DECLARE_PICKS: Record<string, Pick[]> = {
 	],
 };
 
-type Seat = { name: string; id: number; ctx: Awaited<ReturnType<Browser['newContext']>>; page: Page };
-
-async function claim(
-	req: APIRequestContext,
-	gameID: number,
-	playerID: number,
-	sheetType: string,
-	name: string,
-	n: number,
-) {
-	const sheets = await (await req.get(`/api/tables/${gameID}/prologue/sheets`)).json();
-	const sheet = sheets.sheets.find((s: { type: string }) => s.type === sheetType);
-	const choice = sheet.choices.find((c: { name: string }) => c.name === name);
-	const res = await req.post(`/api/tables/${gameID}/prologue/choose`, {
-		data: {
-			sheet_type: sheetType,
-			tile_id: choice.id,
-			asset_text: `${name} Holdfast ${n}`,
-			asset_marginalia: [`a note about ${name}`],
-			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
-			take_notes: takeNotes(choice),
-			card_assets: choice.cards.map((c: { suit: string; value: string }, j: number) => ({
-				suit: c.suit,
-				value: c.value,
-				text: `Card asset ${n}.${j}`,
-			})),
-			...(sheetType === 'titles' ? { marginalia_text: 'Wears the title heavily' } : {}),
-			...(sheetType === 'laws_rumors' ? { law_or_rumor_text: 'No one sits before the crown does.' } : {}),
-		},
-	});
-	expect(res.ok(), `claim ${name}: ${await res.text()}`).toBeTruthy();
-}
-
-/** Three players at a Prologue table, each with their own browser context, and a spectator-free table. */
-async function openPrologue(browser: Browser): Promise<{ gameID: number; seats: Record<string, Seat> }> {
-	const names = ['alice', 'bob', 'carol'];
-	const ctxs = await Promise.all(names.map(() => browser.newContext({ baseURL: E2E, viewport: PHONE })));
-	for (const [i, n] of names.entries()) {
-		expect((await ctxs[i].request.post(`/api/dev/login?username=${n}`)).ok()).toBeTruthy();
-	}
-	const { game } = await (await ctxs[0].request.post('/api/tables')).json();
-	track(game.id);
-	for (const ctx of ctxs.slice(1)) {
-		await ctx.request.post('/api/tables/join', { data: { join_code: game.join_code } });
-	}
-	await ctxs[0].request.post(`/api/tables/${game.id}/start-prologue`);
-	const { players } = await (await ctxs[0].request.get(`/api/tables/${game.id}`)).json();
-	const seats: Record<string, Seat> = {};
-	for (const [i, n] of names.entries()) {
-		seats[n] = {
-			name: n,
-			id: players.find((p: { display_name: string }) => p.display_name === n).id,
-			ctx: ctxs[i],
-			page: await ctxs[i].newPage(),
-		};
-	}
-	return { gameID: game.id, seats };
-}
-
-/** Claim tiles one after another until `count` have been made, always by the first player still owed. */
-async function claimTurns(
-	gameID: number,
-	seats: Record<string, Seat>,
-	count: number,
-	picks: Record<string, Pick[]> = PICKS,
-) {
-	const used: Record<string, number> = { alice: 0, bob: 0, carol: 0 };
-	for (let k = 0; k < count; k++) {
-		const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
-		const who = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
-		const [sheet, name] = picks[who.name][used[who.name]++];
-		await claim(who.ctx.request, gameID, who.id, sheet, name, k);
-	}
-}
+/** Three players at a Prologue table, each with their own browser context. */
+const openPrologue = (browser: Browser) => openTable(browser, track, PHONE);
 
 async function step(gameID: number, seats: Record<string, Seat>): Promise<string | null> {
 	const { game } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}`)).json();
@@ -422,7 +329,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// alice claims first: she is a watcher now, of bob (the first still owed); bob and carol are still live.
-	await claim(alice.ctx.request, gameID, alice.id, 'titles', 'The Paramour', 9);
+	await claimTile(alice.ctx.request, gameID, alice.id, 'titles', 'The Paramour', 9);
 	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
@@ -432,7 +339,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
 
 	// bob claims: the copy moves on to carol, live, on both watchers' screens.
-	await claim(bob.ctx.request, gameID, bob.id, 'hailing_from', 'Near the Enemy', 10);
+	await claimTile(bob.ctx.request, gameID, bob.id, 'hailing_from', 'Near the Enemy', 10);
 	await expectHeading(carol.page, 'Your move. Choose a tile');
 	await expectHeading(alice.page, 'Waiting on carol. Choose a tile');
 	await expectHeading(bob.page, 'Waiting on carol. Choose a tile');
@@ -440,7 +347,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expect(carol.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// carol's claim ends round 2: round 3 is open to all three, with every screen live, hers included.
-	await claim(carol.ctx.request, gameID, carol.id, 'hailing_from', 'A Place Far Away', 11);
+	await claimTile(carol.ctx.request, gameID, carol.id, 'hailing_from', 'A Place Far Away', 11);
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
 	// The title bar turns over with it, live, on every screen: the turn event moves it, no reload.
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 3');
