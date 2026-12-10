@@ -48,6 +48,22 @@ view has mounted; a bound value is written only once the view has run.
 sites are plan, secret, war, reveal, endgame and Shake-Up events that other components listen to; they
 are a different bridge and I left them (see below).
 
+### Review fixes (two behaviour changes the first cut had)
+
+- **The page cache fed the screens a round the server never sent.** `snapshot()` wrote the title's
+  round into `round`, so after the last claim the cache held round 3 with no claimants, and
+  restoring it put round 3 into the state `PrologueView` reads. It now caches `{state, titleRound}`
+  apart and `restore()` puts each in its own place; the state is exactly what the server sent.
+- **`/state` moved the view's sheets gate.** The gate compared a sheets read to the store's count,
+  which `/state` and turn events raise without bringing claims or hands, so a read that landed after
+  `/state` was dropped whole and the view's claims stayed empty. The gate (`lib/prologue/sheetsRead.ts`,
+  `takeSheetsRead`) now compares against the claims the view holds; the store keeps its own
+  newest-wins for the round state. `takeClaimReply` (the claim reply into the store) lives there too,
+  so the view's gate and reply handling are plain functions with their own tests.
+- The ws-handlers test that asserted inside a channel handler (swallowed by `emit`) now records the
+  value and asserts after the call. A source guard also pins the view's release on unmount and its use
+  of both helpers.
+
 ### Two at once
 
 `apply` orders by `claims_made`, which only grows. Whatever order two claims' events and the first
