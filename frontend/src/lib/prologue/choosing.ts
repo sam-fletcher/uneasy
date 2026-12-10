@@ -302,12 +302,6 @@ export function expectedOutcomes(
 	}));
 }
 
-/** How many of a tile's two cards are ANYs for the viewer. 2 means the tile grants the viewer no
- *  card assets at all, which the tile says in words ("Both ANY"). */
-export function anySlotCount(choice: Pick<PrologueChoice, 'cards'>, states: Map<string, SlotOutcome>): number {
-	return choice.cards.filter((c) => states.get(`${c.suit}::${c.value}`) === 'any').length;
-}
-
 /** The word an ANY slot wears in place of a track code. A heart's own slot reads ANY too (the
  *  track it ranks is not chosen yet; trackCode('H')), which is a different thing that happens to
  *  share the word; they are told apart by the asset icon, which an ANY slot (no asset) does not

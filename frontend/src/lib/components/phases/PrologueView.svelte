@@ -88,7 +88,6 @@
 	import {
 		cardHoldStates,
 		cardHolders,
-		anySlotCount,
 		labelForTrack,
 		sheetTrackProfile,
 		spentByCategory,
@@ -1181,7 +1180,6 @@
 											{@const boxKey = `${sheet.type}::${choice.id}`}
 											{@const isExpanded = expandedBox === boxKey}
 											{@const tileID = `choice-${sheet.type}-${choice.id}`}
-											{@const anySlots = anySlotCount(choice, cardStates)}
 											<button
 												type="button"
 												id={tileID}
@@ -1223,16 +1221,6 @@
 															<span class="slot-cell">{@render cardChip(card)}</span>
 														{/each}
 													</span>
-												{/if}
-												{#if !existingClaim && anySlots === 2}
-													<!-- Both slots are ANYs for this viewer (cards they hold, or that were made or moved
-												     this round), so the tile grants them the sheet asset and no card assets. Worth saying in
-												     words: two ANY slots are easy to miss while scanning 36 boxes, and the tile is still
-												     perfectly claimable, so it can't be dimmed the way a claimed tile is. It keeps its own
-												     line under the slots, the one tile allowed to stand taller than its row (owner,
-												     2026-12-07: this note was "Both already yours" while an own card was a dead slot; an
-												     ANY is a wild rank, so the wording is now Both ANY and is the designer's to settle). -->
-													<span class="choice-note">Both ANY</span>
 												{/if}
 											</button>
 											{#if i === rowEnd}

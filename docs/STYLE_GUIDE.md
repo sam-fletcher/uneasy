@@ -1513,8 +1513,8 @@ Round 8 boards. What they decide:
   name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
   "Claimed by" in the slots' place rather than under them, on one line: a long
-  claimer's name ends in "…". The one exception is "Both ANY" (both slots are ANYs for the
-  viewer), which keeps its own line under the slots, so that tile may stand taller than its row.
+  claimer's name ends in "…". A tile whose two slots are both ANYs says nothing more: its
+  two dashed squares already do (owner, 2026-12-10; it once carried a "Both ANY" note).
 - **The board** draws a player as a shape and a name in a piece, "none" as small
   capitals, and the unranked players being ordered as a dashed outline at the rank
   the list would give them (so the list carries names and arrows only).

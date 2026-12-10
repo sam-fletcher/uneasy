@@ -222,12 +222,7 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 			gs.map((g) => {
 				const tiles = [...g.querySelectorAll<HTMLElement>('.choice-btn')];
 				const rect = (t: HTMLElement) => t.getBoundingClientRect();
-				// "Both ANY" keeps its own line under the slots (owner, 2026-12-07),
-				// so a row holding one may stand taller: leave such rows out.
-				const tallRows = new Set(
-					tiles.filter((t) => t.textContent!.includes('Both ANY')).map((t) => Math.round(rect(t).top)),
-				);
-				const even = tiles.filter((t) => !tallRows.has(Math.round(rect(t).top)));
+				const even = tiles;
 				// The second slot starts at the middle of the slot line, so codes line up down the grid.
 				const offMiddle = tiles.flatMap((t) => {
 					const cards = t.querySelector('.choice-cards');

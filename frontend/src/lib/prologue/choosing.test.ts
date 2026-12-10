@@ -10,7 +10,6 @@ import {
 	labelForTrack,
 	slotOutcome,
 	expectedOutcomes,
-	anySlotCount,
 	ANY_CODE,
 	sheetTrackProfile,
 	spentByCategory,
@@ -179,28 +178,6 @@ describe('expectedOutcomes', () => {
 		for (const o of expectedOutcomes(choice, cards, 1, 2)) {
 			expect(o.outcome).toBe(states.get(`${o.suit}::${o.value}`) ?? 'make');
 		}
-	});
-});
-
-describe('anySlotCount', () => {
-	const choice = {
-		cards: [
-			{ suit: 'C', value: 'K' },
-			{ suit: 'D', value: 'K' },
-		],
-	} as PrologueSheet['choices'][number];
-	const any = (...keys: string[]) => new Map(keys.map((k) => [k, 'any' as const]));
-
-	it('is zero when no slot is an ANY', () => {
-		expect(anySlotCount(choice, new Map())).toBe(0);
-	});
-	// A take is not waste: the tile still hands over a real asset.
-	it('does not count a take', () => {
-		expect(anySlotCount(choice, new Map([['C::K', 'take' as const]]))).toBe(0);
-	});
-	it('counts one, and both when the tile grants no card assets at all', () => {
-		expect(anySlotCount(choice, any('C::K'))).toBe(1);
-		expect(anySlotCount(choice, any('C::K', 'D::K'))).toBe(2);
 	});
 });
 
