@@ -90,7 +90,20 @@ This is too big for one PR. A suggested split:
    chat show them, but nothing counts them yet. "ANYs join the hearts" (the hand and
    standing strips, the declare steps, tie-breaks and weights) is piece 4's.
    The take's marginalia box and the marginalia cap are piece 3's.
-3. The take note and the marginalia cap.
+3. ~~The take note and the marginalia cap.~~ **Done** (branch `claude/prologue-rounds-3-9ae606`;
+   see its note, `docs/work/notes/prologue-rounds-3-9ae606.md`). A take asks the taker for a note
+   (`take_notes` on the claim, required, 400 without it; written on the taken asset after the
+   transfer, its chat line straight after the "took" line), and a card asset's marginalia that
+   players add themselves are capped at 2 in rounds 1 and 2, 3 in round 3, 4 once every claim is
+   made (`game/prologue_marginalia_cap.go`, mirrored in `prologue/marginaliaCap.ts`). The add
+   route takes the game lock for a card asset in the choosing. **What piece 4 inherits:** nothing
+   of this piece's changes how ranking reads, but its screens (the claim sheet's take steps, the
+   retinue) are the ones piece 4 removes `SetAsidePlacer` beside; ANYs in the hearts remain open.
+   **The choosing-over signal:** `prologueChoosingOpen` (`handler/assets_marginalia.go`) and the
+   client's `choosingRound` (`PrologueView.svelte`) both decide the choosing is over by reading
+   `prologue_ranking_step`. Piece 4 changes how ranking runs, so it must keep that signal working
+   (set when the last claim enters ranking, as now) or switch both readers to whatever replaces it;
+   if it goes quiet the cap and the blocked "+" never lift, or never apply.
 4. Automatic ranking, with weights and `SetAsidePlacer` removed.
 
 Before building, check each piece against the full entry in
