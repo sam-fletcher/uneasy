@@ -67,7 +67,7 @@ None in the deployed server: same routes, paths and middleware order, proved by 
 
 In tests, one thing changed on purpose. `planLifecycle` now runs the plan-change announcer after plan routes, as
 production does, so a committed plan request's frames end with `plan.updated`, and some **rolled-back** plan
-requests (five of the eight plan cases) also send `plan.updated` and `row_state.changed`: a note was left on the
+requests (six of the eight plan cases) also send `plan.updated` and `row_state.changed`: a note was left on the
 request before the transaction failed, and the announcer flushes at the end whatever happened. Both carry no plan
 data and make clients refetch, so the held table sets them aside (`withoutAnnouncer`) and compares every other
 frame exactly as before. The four non-plan held cases (the Prologue claims and the marginalia add) and every other
