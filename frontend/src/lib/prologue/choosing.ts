@@ -224,7 +224,7 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  *   make — nobody holds the card, so claiming makes its asset
  *   take — another player holds it and it has not moved this round, so claiming takes it
  *   any  — anything else: the card was made or moved this round, or the viewer already
- *          holds it. An ANY is a wild rank with no asset, and it can't be taken
+ *          holds it. ANY is gained with no asset, and it can't be taken
  *
  * Mirrored in game/prologue_slots.go (ClaimSlotOutcome), and tested against the same table
  * of cases: the picker shows this before the claim, the claim carries it, and the server

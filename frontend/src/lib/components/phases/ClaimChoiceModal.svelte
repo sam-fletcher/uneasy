@@ -11,7 +11,7 @@
                 own ideas). The one exception is an asset that already holds four marginalia
                 (a game parked across the deploy): no box, a line saying so;
          ANY  — a pre-completed row: the card is yours or was made or moved this round, so
-                the slot makes and takes nothing and you keep ANY (a wild rank, no asset).
+                the slot makes and takes nothing and you keep ANY (no asset).
        The sheet shows what the table was when it opened (`shown`), and does not follow it: a
        row that turned from a make into ANY while its name was being typed would skip a choice
        the player was making, so the change is announced instead, by the server's refusal.

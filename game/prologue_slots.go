@@ -10,7 +10,7 @@ package game
 //	      earlier round, so an asset changes hands at most once per round, and an
 //	      asset made this round cannot be taken in it.
 //	ANY   anything else: the card was made or moved this round, or the claimant
-//	      already holds it. A wild rank with no asset; it cannot be taken. The
+//	      already holds it. ANY, with no asset; it cannot be taken. The
 //	      player keeps it.
 //
 // Naming: "ANY" here is the slot's outcome. The code has long called a *heart*
@@ -31,7 +31,7 @@ const (
 	SlotMake SlotOutcome = "make"
 	// SlotTake: another player holds the card and it has not moved this round.
 	SlotTake SlotOutcome = "take"
-	// SlotAny: a wild rank with no asset (see the file comment).
+	// SlotAny: ANY, with no asset (see the file comment).
 	SlotAny SlotOutcome = "any"
 )
 

@@ -13,7 +13,7 @@
     'take'   the card is held by someone else and has not moved this round, so the claim
              takes their asset
     'any'    the viewer already holds the card, or it was made or moved this round: the claim
-             makes and takes nothing for this slot, and the viewer keeps ANY, a wild rank
+             makes and takes nothing for this slot, and the viewer keeps ANY,
              with no asset. It is drawn as a short dash (NoAssetGlyph: a slot that brings no
              asset) in the asset icon's place, then the word ANY, in the slot's own plain ink
              (owner rulings 2026-12-09 and 2026-12-10). It is not dimmed or struck as the viewer's own card

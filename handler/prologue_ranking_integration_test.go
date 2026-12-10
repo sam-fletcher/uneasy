@@ -442,7 +442,7 @@ func TestRanking_ANoAssetRankIsPlacedLikeAHeart(t *testing.T) {
 	// Spent on a settled track: it cannot be moved to the next.
 	res := commit(tg.Players[2], "knowledge", mine.ID)
 	assert.Equal(t, http.StatusConflict, res.code, res.body)
-	assert.Contains(t, res.body, "locked")
+	assert.Contains(t, res.body, "already spent on a settled ranking")
 }
 
 type httpResultRec struct {

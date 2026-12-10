@@ -15,11 +15,12 @@
   as tiles are taken is on screen when the row is shut, and the closing line sits
   under the whole row while it is shut and under the board when it is open.
 
-  THE ANY COUNT. The row title also says how many ANY the viewer holds (hearts
-  and ranks that came with no asset, counted together: a rank is a rank), and the
+  THE ANY COUNT. The row title also says how many ANY the viewer still has to
+  spend, "ANY ×3" (hearts and no-asset ones counted together; gone at 0), and the
   open row says in one sentence what they do. Each is drawn as what it is, a heart
-  with its Peer icon and a no-asset rank with the short dash. The words are "ANY
-  rank", never "wild", and never "ANY" as a noun for something held (owner,
+  with its Peer icon and a no-asset one with the short dash. The styled code is
+  the unit: it takes no article and no plural "s", is never called a rank or a
+  card, and never "wild". "Rank" means only a position on a track (owner,
   2026-12-10; DECISIONS, "Simultaneous Prologue rounds").
 
   No ordinals. Rank slots are literal 1–5 with dummy tokens occupying some of

@@ -211,7 +211,7 @@ func commitPlacementsTx(ctx context.Context, tx *PlanDeps, gameID, playerID int6
 	}
 	for _, ch := range existing {
 		if inInt64s(body.CardIDs, ch.CardID) && ch.Track != body.Track && gamepkg.TrackResolved(ch.Track, step) {
-			return httpErr(http.StatusConflict, "card is locked into a ranking already settled")
+			return httpErr(http.StatusConflict, "That ANY is already spent on a settled ranking.")
 		}
 	}
 	if err := replaceTrackPlacements(ctx, tx.Q, gameID, playerID, body.Track, body.CardIDs,
@@ -233,13 +233,13 @@ func validateHeartCards(ctx context.Context, q *dbgen.Queries, gameID, playerID 
 	for _, cid := range ids {
 		card, err := q.GetPlayerCardByID(ctx, cid)
 		if err != nil || card.GameID != gameID {
-			return httpErr(http.StatusBadRequest, "unknown card")
+			return httpErr(http.StatusBadRequest, "That ANY is not in this game.")
 		}
 		if card.PlayerID != playerID {
-			return httpErr(http.StatusForbidden, "card does not belong to you")
+			return httpErr(http.StatusForbidden, "That ANY is not yours.")
 		}
 		if card.CardSuit != "H" {
-			return httpErr(http.StatusBadRequest, "only hearts may be committed")
+			return httpErr(http.StatusBadRequest, "Only ANY can be spent on a ranking.")
 		}
 	}
 	return nil
@@ -264,7 +264,7 @@ func replaceTrackPlacements(
 			if err := q.SetPrologueSlotAnyTrack(ctx, dbgen.SetPrologueSlotAnyTrackParams{
 				GameID: gameID, ID: a.ID,
 			}); err != nil {
-				return errors.New("could not take back a rank")
+				return errors.New("could not take back that ANY")
 			}
 		}
 	}
@@ -273,7 +273,7 @@ func replaceTrackPlacements(
 		if err := q.SetPrologueSlotAnyTrack(ctx, dbgen.SetPrologueSlotAnyTrackParams{
 			GameID: gameID, ID: id, Track: &placed,
 		}); err != nil {
-			return errors.New("could not place a rank")
+			return errors.New("could not spend that ANY")
 		}
 	}
 	for _, ch := range existing {
@@ -281,7 +281,7 @@ func replaceTrackPlacements(
 			if err := q.UncommitHeart(ctx, dbgen.UncommitHeartParams{
 				GameID: gameID, CardID: ch.CardID,
 			}); err != nil {
-				return errors.New("could not uncommit heart")
+				return errors.New("could not take back that ANY")
 			}
 		}
 	}
@@ -289,7 +289,7 @@ func replaceTrackPlacements(
 		if err := q.CommitHeart(ctx, dbgen.CommitHeartParams{
 			GameID: gameID, PlayerID: playerID, Track: track, CardID: cid,
 		}); err != nil {
-			return errors.New("could not commit heart")
+			return errors.New("could not spend that ANY")
 		}
 	}
 	if err := q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
@@ -324,13 +324,13 @@ func validateSlotAnys(
 	for _, id := range ids {
 		a, ok := byID[id]
 		if !ok {
-			return slotAnyCheck{}, httpErr(http.StatusBadRequest, "unknown rank")
+			return slotAnyCheck{}, httpErr(http.StatusBadRequest, "That ANY is not in this game.")
 		}
 		if a.PlayerID != playerID {
-			return slotAnyCheck{}, httpErr(http.StatusForbidden, "rank does not belong to you")
+			return slotAnyCheck{}, httpErr(http.StatusForbidden, "That ANY is not yours.")
 		}
 		if a.CommittedTrack != nil && *a.CommittedTrack != track && gamepkg.TrackResolved(*a.CommittedTrack, step) {
-			return slotAnyCheck{}, httpErr(http.StatusConflict, "card is locked into a ranking already settled")
+			return slotAnyCheck{}, httpErr(http.StatusConflict, "That ANY is already spent on a settled ranking.")
 		}
 	}
 	return slotAnyCheck{all: all}, nil

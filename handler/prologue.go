@@ -829,7 +829,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		}
 		res.Cards = append(res.Cards, *row)
 	}
-	// The ANY are announced after the claim's makes and takes, so the claim's lines read
+	// ANY is announced after the claim's makes and takes, so the claim's lines read
 	// as what it made, what it took and then what it kept instead.
 	if len(anys) > 0 {
 		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), turns.round,
