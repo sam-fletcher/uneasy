@@ -1,7 +1,7 @@
 // refund.ts — TypeScript port of game/prologue_refund.go and the tie ladder
 // (game/prologue_ranking_ladder.go).
 //
-// Computes the per-track ranking and bright/grey state of placed ANY ranks
+// Computes the per-track ranking and bright/grey state of placed ANY
 // client-side so the UI can update instantly as placements change. The server
 // runs the same algorithm at resolution to lock in bright ranks and refund
 // grey ones; the two implementations must stay in agreement. The ladder's case
@@ -9,7 +9,7 @@
 // test and by refund.test.ts.
 //
 // A card is a name, never a rank, so a track is ranked by how many ranks a
-// player has on it: the cards of the track's suit they hold, plus the ANY ranks
+// player has on it: the cards of the track's suit they hold, plus the ANY
 // they placed (a heart card, or a rank that came with no asset). Ties run down
 // the ladder (the owner's, settled 2026-12-10: see game/prologue_ranking_ladder.go
 // for the rungs); nothing on screen names a rung.
@@ -37,7 +37,7 @@ const ASSET_TYPE_FOR_TRACK: Record<PrologueTrack, Asset['asset_type']> = {
 	esteem: 'artifact',
 };
 
-/** What the ranking reads besides the placed ANY ranks: who is playing, the cards each holds,
+/** What the ranking reads besides the placed ANY: who is playing, the cards each holds,
  *  every claim (a card's `moved_choice_id` points at one), every asset held, and the no-asset
  *  ranks (each is matched to its claim by its tile). Mirrors game.TrackFacts. */
 export interface RankingFacts {
@@ -73,7 +73,7 @@ export interface TrackStanding {
 	playerID: number;
 	/** Cards of the track's suit held. */
 	natural: number;
-	/** ANY ranks placed on the track: hearts and no-asset ranks alike. */
+	/** ANY placed on the track: hearts and no-asset ranks alike. */
 	anys: number;
 	/** How many of the natural cards they took rather than made. */
 	takes: number;
@@ -95,7 +95,7 @@ const count = (s: TrackStanding) => s.natural + s.anys;
  * Mirrors game.tieLadder: reorder both together.
  */
 export const tieLadder: ((a: TrackStanding, b: TrackStanding) => number)[] = [
-	// 1. More ANY ranks on the track loses.
+	// 1. More ANY on the track loses.
 	(a, b) => a.anys - b.anys,
 	// 2. More takes loses.
 	(a, b) => a.takes - b.takes,
@@ -122,7 +122,7 @@ export function rankStandings(standings: TrackStanding[]): number[] {
 		.map((s) => s.playerID);
 }
 
-/** Each player's standing on `track` with the placed ANY ranks. Mirrors game.StandingsForTrack. */
+/** Each player's standing on `track` with the placed ANY. Mirrors game.StandingsForTrack. */
 export function standingsForTrack(
 	track: PrologueTrack,
 	facts: RankingFacts,
@@ -139,7 +139,7 @@ export function standingsForTrack(
 		const cur = last.get(c.player_id);
 		if (!cur || compareClaims(k, cur) > 0) last.set(c.player_id, k);
 	}
-	// The claim behind each ANY rank, by rank key: a heart's card's claim, a no-asset rank's tile's.
+	// The claim behind each ANY, by rank key: a heart's card's claim, a no-asset rank's tile's.
 	const anyClaim = new Map<number, ClaimKey>();
 	for (const c of facts.cards) {
 		if (c.moved_choice_id != null) anyClaim.set(c.id, keyOf.get(c.moved_choice_id) ?? NO_CLAIM);
@@ -192,7 +192,7 @@ export function standingsForTrack(
 }
 
 /**
- * The rank order (highest first) for a single track given the ANY ranks currently placed on
+ * The rank order (highest first) for a single track given the ANY currently placed on
  * it. Every player is in it: those with nothing on the track are tied at zero and placed by
  * the ladder. Mirrors `ComputeTrackRankingFromCommitments`.
  */
@@ -201,7 +201,7 @@ export function computeTrackRanking(track: PrologueTrack, facts: RankingFacts, c
 }
 
 /**
- * Which placed ANY ranks on a track are bright (needed to keep the player's final slot) and
+ * Which placed ANY on a track are bright (needed to keep the player's final slot) and
  * which grey (would be refunded if the track resolved now). Mirrors `ComputeBrightHearts`:
  * the greedy walks each player's ranks in the same fixed order (no-asset ranks first, then
  * id, highest first) because every rank is worth the same.
@@ -280,7 +280,7 @@ export function resolvedTracksAt(step: string): Set<PrologueTrack> {
 }
 
 /**
- * How many ANY ranks `playerID` could still put on `track` at ranking step `step`: every
+ * How many ANY `playerID` could still put on `track` at ranking step `step`: every
  * heart card they hold and every rank they hold that came with no asset, minus the ones
  * locked into a track that has already resolved. A rank on `track` itself counts: it can be
  * retracted, so its holder still has a move to make.

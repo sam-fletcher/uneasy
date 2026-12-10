@@ -18,7 +18,7 @@
   viewer's own marginalia move gets the "While you wait" heading below the copy, as every optional move
   does: a StepHeading, drawn by the shared component, not a heading element here.) The table page draws the who-line
   and the step heading above every phase, from the `waitingOn` state this view
-  writes (prologueWaitingOn below): "Choose a tile", "Place ANY ranks on Power",
+  writes (prologueWaitingOn below): "Choose a tile", "Spend ANY on Power",
   "Get ready for the Main Event". The title
   bar names the stage ("Prologue · Power ranking"), so nothing in here says the
   stage or whose move it is again. Each screen is ordered by its decision: the
@@ -468,7 +468,7 @@
 	}
 
 	// ── My hand ──────────────────────────────────────────────────────────────
-	// The screen player's hand: the viewer's own, or the copy's (declare draws a copy for a viewer with no ANY card).
+	// The screen player's hand: the viewer's own, or the copy's (declare draws a copy for a viewer with no ANY).
 	const myCards = $derived.by(() => cards.filter((c) => c.player_id === screenPlayerID));
 	const mySlotAnys = $derived.by(() => slotAnys.filter((s) => s.player_id === screenPlayerID));
 
@@ -525,7 +525,7 @@
 
 	// What each held card would do for the screen player (the viewer's own, or the copy's) in the open
 	// round: make, take or ANY (choosing.ts, slotOutcome). A card the screen player already holds, or
-	// that was made or moved this round, is an ANY, and the tile says so at a glance rather than only
+	// that was made or moved this round, is ANY, and the tile says so at a glance rather than only
 	// inside the expansion.
 	const cardStates = $derived.by(() => cardHoldStates(cards, screenPlayerID, roundState.round));
 	function stateOf(suit: string, value: string): SlotOutcome {
@@ -649,7 +649,7 @@
 		return doneFlags.some((d) => d.player_id === screenPlayerID && d.track === t && d.done);
 	});
 
-	/** ANY cards the viewer could still put on the live track — held, and not
+	/** ANY the viewer could still put on the live track — held, and not
 	 *  already locked into a track that has resolved. Mirrors HandStrip's own
 	 *  availability rule; both read the same `committed` rows. Zero means the
 	 *  step holds no move for them at all, and the server stops waiting on
@@ -694,7 +694,7 @@
 	const doneIsThePoint = $derived(myCommittedOnTrack.length > 0 || myDoneOnTrack);
 
 	/**
-	 * Done flags as the SERVER acts on them: a player with no ANY card left to
+	 * Done flags as the SERVER acts on them: a player with no ANY left to
 	 * place has nothing to commit and nothing to retract, so the server counts
 	 * them done without a tap (allPlayersDoneForTrack) and never waits on them.
 	 * Everything that displays done state or derives who's blocking must read
@@ -914,7 +914,7 @@
 		if (mode === 'declare') {
 			const t = currentTrack;
 			if (!t) return { waitees: [] };
-			// effectiveDoneFlags, not the raw rows: a player with no ANY card
+			// effectiveDoneFlags, not the raw rows: a player with no ANY
 			// left to place is not being waited on — the server won't wait for
 			// their tap either.
 			const notDone = players
@@ -926,7 +926,7 @@
 			// bar's: "Prologue · Power ranking".)
 			return {
 				waitees,
-				stepLabel: `place ANY ranks on ${labelForTrack(t as PrologueTrack)}`,
+				stepLabel: `spend ANY on ${labelForTrack(t as PrologueTrack)}`,
 			};
 		}
 		// closing
@@ -959,7 +959,7 @@
 	// under their own modal, then gold. With them the copy starts exactly once, whichever of the echo
 	// and the reply arrives first.
 	const heading = $derived(stepHeading(prologueWaitingOn, currentPlayerID, players));
-	// Declare is a copy only for a viewer with nothing to do on this track: no ANY card to place, so the server
+	// Declare is a copy only for a viewer with nothing to do on this track: no ANY to place, so the server
 	// counts them done without a tap and the hand's own sentence says there is no move (owner, 2026-12-08). They
 	// see the first player still owing, drawn as them. A player who tapped "Done" keeps their own screen: they
 	// can still undo it. Keyed on the card count and not on the done flag, or that player would get the copy.
@@ -1205,8 +1205,8 @@
 																	{:else if state === 'any'}
 																		<!-- A card you hold, or one made or moved this round, can neither be
 																	     made nor taken, so the asset side says why and that there is nothing
-																	     to take. What the slot gives instead (a rank on ANY track) is the ranking
-																	     side's to say, never "an ANY" held like a thing (owner, 2026-12-10; house
+																	     to take. What the slot gives instead (ANY) is the ranking
+																	     side's to say, never "ANY" held like a thing (owner, 2026-12-10; house
 																	     rule, DECISIONS "Simultaneous Prologue rounds"). -->
 																		{#if preview.ownerID === screenPlayerID}
 																			You already hold
@@ -1272,7 +1272,7 @@
 		{#if currentTrack}
 			<!-- The board, then what you need in order to spend (the rules, shut), then
 			     the choice and its main button. The stage is said once, by the heading
-			     above ("Place ANY ranks on Power") and the title bar. -->
+			     above ("Spend ANY on Power") and the title bar. -->
 			<div data-watching={copy} use:copyGuard={copy}>
 				<div class="step-stack">
 					<TrackBoard
@@ -1319,7 +1319,7 @@
 							It earns primary once it IS the action: when a card is on this
 							track.
 
-							With no ANY card to place there is no button, because there is no
+							With no ANY to place there is no button, because there is no
 							decision behind it: "I'm done" only ever meant "stop waiting on
 							me", and the server works that out for itself (see
 							allPlayersDoneForTrack). The hand's own sentence says so.

@@ -54,7 +54,7 @@ func declareStepFor(track string) string {
 }
 
 // isDeclareStep reports whether `step` is one of the three declare steps — the
-// only steps where players place ANY ranks, and so the only ones the
+// only steps where players place ANY, and so the only ones the
 // nobody-can-act check applies to.
 func isDeclareStep(step string) bool {
 	track := trackForStep(step)
@@ -360,7 +360,7 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 // rankingInputs is what resolving, projecting or gating a track reads: the table's
 // players, the facts the ranking sorts by, every rank held that came with no asset, and
-// every ANY rank placed on a track (hearts and no-asset ranks alike).
+// every ANY placed on a track (hearts and no-asset ranks alike).
 type rankingInputs struct {
 	PlayerIDs []int64
 	Facts     gamepkg.TrackFacts
@@ -369,7 +369,7 @@ type rankingInputs struct {
 }
 
 // loadRankingInputs reads the game's ranking inputs. The claims give each card's and each
-// ANY rank's claim a place in the order (its round and id), and each player their last
+// ANY claim a place in the order (its round and id), and each player their last
 // claim of all, which is the ladder's last rung for a player with nothing on a track. The
 // assets give the rungs that count them (tile assets of the track's type, and every asset
 // held but the main character).

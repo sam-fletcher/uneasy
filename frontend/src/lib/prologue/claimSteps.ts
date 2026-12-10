@@ -7,7 +7,7 @@
 // text. Completion checks mirror the trim rules that fed the old flat
 // `ready` boolean. A make is complete once it is named and a take once the taker has written
 // their note on the asset taken (DECISIONS, "Simultaneous Prologue rounds"), unless the asset
-// has no room for one (`needsNote` false): then, like an ANY, it is complete from the start.
+// has no room for one (`needsNote` false): then, like ANY, it is complete from the start.
 // Auto-advance/manual-reopen of *which* step is currently expanded
 // is transient UI state, not derived data, so it stays in the component.
 
@@ -24,7 +24,7 @@ export interface ClaimCardStepInput {
 	/** The player's draft text. Ignored (should be '') unless the outcome is a make. */
 	text: string;
 	/** For a take: whether the taker writes a note on the asset (false when it already holds four
-	 *  marginalia, which only a game parked mid-Prologue can leave). Ignored for a make or an ANY. */
+	 *  marginalia, which only a game parked mid-Prologue can leave). Ignored for a make or ANY. */
 	needsNote?: boolean;
 	/** The taker's draft note. Ignored unless the outcome is a take that needs one. */
 	note?: string;
@@ -46,7 +46,7 @@ export interface ClaimStep {
 	title: string;
 	complete: boolean;
 	/** One-line text for the collapsed view. Empty while incomplete — there's
-	 *  nothing entered yet to summarize. Unused for an ANY and a take with no note to
+	 *  nothing entered yet to summarize. Unused for ANY and a take with no note to
 	 *  write, which render their own rich (italic-asset-name) line straight from
 	 *  stealPreview rather than a plain-string summary. */
 	summary: string;

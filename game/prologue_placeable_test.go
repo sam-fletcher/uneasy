@@ -40,7 +40,7 @@ func TestTrackResolved(t *testing.T) {
 	}
 }
 
-// wild is an ANY card in a player's hand.
+// wild is ANY in a player's hand.
 func wild(playerID int64, value string) PlayerCard {
 	return PlayerCard{PlayerID: playerID, Suit: SuitHearts, Value: value}
 }
@@ -55,12 +55,12 @@ func spent(playerID int64, track, _ string, cardID int64) CommittedHeart {
 }
 
 func TestPlaceableAnyCount(t *testing.T) {
-	t.Run("a player holding no ANY card has nothing to place", func(t *testing.T) {
+	t.Run("a player holding no ANY has nothing to place", func(t *testing.T) {
 		cards := []PlayerCard{suited(1, SuitClubs, "K"), suited(1, SuitSpades, "3")}
 		assert.Equal(t, 0, PlaceableAnyCount(1, PrologueTrackPower, "declare_power", cards, nil, nil))
 	})
 
-	t.Run("unspent ANY cards are placeable", func(t *testing.T) {
+	t.Run("unspent ANY are placeable", func(t *testing.T) {
 		cards := []PlayerCard{wild(1, "K"), wild(1, "4"), suited(1, SuitClubs, "9")}
 		assert.Equal(t, 2, PlaceableAnyCount(1, PrologueTrackPower, "declare_power", cards, nil, nil))
 	})
@@ -105,11 +105,11 @@ func TestPlaceableAnyCount(t *testing.T) {
 }
 
 func TestAnyPlayerCanDeclare(t *testing.T) {
-	t.Run("false when nobody at the table holds a spendable ANY card", func(t *testing.T) {
+	t.Run("false when nobody at the table holds a spendable ANY", func(t *testing.T) {
 		cards := []PlayerCard{
 			suited(1, SuitClubs, "K"), wild(2, "9"), suited(3, SuitSpades, "2"),
 		}
-		// Player 2's only ANY card is locked into power.
+		// Player 2's only ANY is locked into power.
 		committed := []CommittedHeart{spent(2, PrologueTrackPower, "9", 21)}
 		assert.False(t, AnyPlayerCanDeclare(
 			[]int64{1, 2, 3}, PrologueTrackEsteem, "declare_esteem", cards, nil, committed))

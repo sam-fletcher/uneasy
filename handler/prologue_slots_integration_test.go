@@ -84,7 +84,7 @@ func (h *roundsHarness) unclaimedHailingTile() sheetTile {
 	return sheetTile{}
 }
 
-// anysOf are the ANYs recorded for one card. Other claims' ANYs (the fillers' tiles share
+// anysOf are the ANY recorded for one card. Other claims' ANY (the fillers' tiles share
 // cards among themselves) are not these.
 func (h *roundsHarness) anysOf(card gamepkg.Card) []dbgen.PrologueSlotAny {
 	h.t.Helper()
@@ -200,7 +200,7 @@ func TestSlots_AStaleClaimIsRefusedAndWritesNothing(t *testing.T) {
 		res := h.claimReq(short)
 		assert.Equal(t, http.StatusConflict, res.code, res.body)
 	})
-	// Shown what the table says, the same claim goes through (as an ANY plus a make).
+	// Shown what the table says, the same claim goes through (as ANY plus a make).
 	h.expectOK(req(1, b1))
 }
 
@@ -218,7 +218,7 @@ func TestSlots_AMakeWithNoNameIsRefusedBeforeAnyWrite(t *testing.T) {
 }
 
 // A card made in round 1 is takeable in round 2, then not again in round 2 (for the
-// next claimant it is an ANY), then takeable in round 3. A take stamps the round; an ANY
+// next claimant it is ANY), then takeable in round 3. A take stamps the round; ANY
 // is recorded with the player, round and tile; the one asset moves only twice.
 func TestSlots_ATakeOncePerRound(t *testing.T) {
 	card, a1, a2, b1, b2 := aCardOnFourTiles(t)
@@ -256,13 +256,13 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Contains(t, res.body, staleMessage)
 	assert.Equal(t, bob.ID, h.assetOwner(card), "the stale claim took nothing")
 
-	// Shown a fresh picker, the card is an ANY for her: no asset, nothing moves, and the ANY
+	// Shown a fresh picker, the card is ANY for her: no asset, nothing moves, and the ANY
 	// is recorded with her, the round and the tile.
 	carolTile.shown = nil
 	assert.Contains(t, pickerShows(t, h.q, h.game.ID, carol, a2.tile), gamepkg.SlotAny)
 	posts := h.postCount()
 	h.expectOK(carolTile)
-	assert.Equal(t, bob.ID, h.assetOwner(card), "an ANY takes nothing")
+	assert.Equal(t, bob.ID, h.assetOwner(card), "ANY takes nothing")
 	holder, moved = h.held(card)
 	assert.Equal(t, bob.ID, holder)
 	assert.Equal(t, int16(2), *moved)
@@ -292,8 +292,10 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, "prologue.slot_any", codes[len(codes)-1], "the ANY comes after the makes and takes")
 	// The line says what was gained, never "an ANY" held like a thing, and never "wild" (owner, 2026-12-10).
 	last := bodies[len(bodies)-1]
-	assert.Contains(t, last, "ANY track, with no asset") // one rank or two: the unit test pins both forms
+	assert.Contains(t, last, "gained ANY") // once or ×2: the unit test pins both forms
+	assert.Contains(t, last, ", with no asset")
 	assert.NotContains(t, last, "wild")
+	assert.NotContains(t, last, "rank")
 
 	// Alice, last in round 2, claims a tile that doesn't carry the card.
 	h.expectOK(req(0, h.unclaimedHailingTile()))
@@ -309,7 +311,7 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, int16(3), *moved)
 }
 
-// A card the claimant already holds is an ANY, whatever round it was made in: nothing to
+// A card the claimant already holds is ANY, whatever round it was made in: nothing to
 // take from oneself, and no asset to make.
 func TestSlots_YourOwnCardIsAnANY(t *testing.T) {
 	card, a1, _, b1, _ := aCardOnFourTiles(t)
@@ -325,7 +327,7 @@ func TestSlots_YourOwnCardIsAnANY(t *testing.T) {
 
 // Two players take one earlier-round asset at once, each through a different tile that
 // carries it (a card sits on two tiles of each sheet that uses its suit). Both pickers
-// showed a take; whoever gets the lock first takes it, and for the other it is now an ANY:
+// showed a take; whoever gets the lock first takes it, and for the other it is now ANY:
 // refused as stale, with nothing written and nothing announced for it.
 func TestSlots_TwoTakesOfOneAssetAtOnce(t *testing.T) {
 	card, a1, a2, b1, _ := aCardOnFourTiles(t)
@@ -350,15 +352,15 @@ func TestSlots_TwoTakesOfOneAssetAtOnce(t *testing.T) {
 			assert.Equal(t, h.players[winner].ID, h.assetOwner(card), "the winner took the asset")
 			assert.Equal(t, 3+1, h.claimCount(), "round 1's three claims and the winner's")
 			// The winner's other card may be one of the winner's own (round 1's filler claims
-			// make cards too), which would be an ANY of theirs; the loser's are never recorded.
+			// make cards too), which would be ANY of theirs; the loser's are never recorded.
 			anys, err := h.q.ListPrologueSlotAnysByGame(context.Background(), h.game.ID)
 			require.NoError(t, err)
-			anys = anys[anysBefore:] // round 1's own ANYs (filler claims that met) came before
+			anys = anys[anysBefore:] // round 1's own ANY (filler claims that met) came before
 			for _, a := range anys {
 				assert.Equal(t, h.players[winner].ID, a.PlayerID, "the loser kept no ANY")
 			}
 			// Only the winner's lines: the tile's asset, its title or law, one line for each card that made or took
-			// something, and one for the ANYs if any. The loser's tile asset would be one more.
+			// something, and one for the ANY if any. The loser's tile asset would be one more.
 			lines := 1 + 1 + (2 - len(anys)) // the tile's asset, its title or law, the cards
 			if len(anys) > 0 {
 				lines++
@@ -435,13 +437,13 @@ func TestSlots_ACardWithNoRoundRecordedIsTakeable(t *testing.T) {
 }
 
 // The tile's own asset stays out of this: it is never linked to a card, so it is never takeable
-// and never an ANY. A claim of a tile with two ANY slots still makes the tile's asset.
+// and never ANY. A claim of a tile with two ANY slots still makes the tile's asset.
 func TestSlots_TheTilesOwnAssetIsUntouchedByANYs(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	a, b, _ := sharedCard(t)
 	h.expectOK(pair(0, a))
 	h.expectOK(pair(1, h.unclaimedHailingTile().tile))
-	// Round 2, alice again: any tile of hers whose both cards she holds would be two ANYs; with
+	// Round 2, alice again: any tile of hers whose both cards she holds would be two ANY; with
 	// the shared card one ANY. Either way the tile's asset is made and owned by her.
 	before := h.assetCount()
 	h.expectOK(pair(0, b))

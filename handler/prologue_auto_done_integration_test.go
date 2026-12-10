@@ -20,7 +20,7 @@ import (
 	"uneasy/model"
 )
 
-// Auto-done: a player holding no ANY card they could still place has no move
+// Auto-done: a player holding no ANY they could still place has no move
 // to make on a declare step — nothing to commit, nothing to retract — so the
 // server never waits for their "I'm done" tap (allPlayersDoneForTrack), and
 // resolves a track outright when nobody at the table can act
@@ -121,7 +121,7 @@ func declareRouter(store *db.Store, manager *hub.Manager) http.Handler {
 // ── (a) Only the card-holders' Done taps are waited for ──────────────────────
 
 // TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone: two of four players
-// hold an ANY card. The track must wait for both of THEM — and for neither of
+// hold ANY. The track must wait for both of THEM — and for neither of
 // the other two, who have nothing to spend and so nothing to say. Their
 // auto-done is derived, never written: no track_done row appears for them.
 func TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone(t *testing.T) {
@@ -132,7 +132,7 @@ func TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone(t *testing.T) {
 	parkAtRankingStep(t, q, tg.Game.ID, gamepkg.PrologueStepDeclarePower)
 
 	// Clubs feed power, so every player is ranked on it naturally. Only
-	// players 0 and 1 also hold an ANY card.
+	// players 0 and 1 also hold ANY.
 	clubs := []string{"K", "A", "Q", "J"}
 	for i, p := range tg.Players {
 		dealCard(t, q, tg.Game.ID, p.ID, "C", clubs[i])
@@ -166,7 +166,7 @@ func TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone(t *testing.T) {
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
 	assert.Equal(t, gamepkg.PrologueStepDeclareKnowledge, rankingStep(t, q, tg.Game.ID),
-		"power resolves on the last card-holder's Done; knowledge still has two ANY cards in play")
+		"power resolves on the last card-holder's Done; knowledge still has two ANY in play")
 	// One club each, so the ladder decides, and with no claims recorded in this fixture
 	// it falls to player order. (A card is a name: the ace of clubs gets no say.)
 	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1),
@@ -225,7 +225,7 @@ func TestEnterPrologueRanking_NoAnyRanksResolvesOnEntry(t *testing.T) {
 
 // ── (c) One tap cascading through every remaining track ──────────────────────
 
-// TestSetPrologueDone_CascadesThroughEmptyTracksToClosing: the last ANY card at
+// TestSetPrologueDone_CascadesThroughEmptyTracksToClosing: the last ANY at
 // the table locks in on power (it is bright, so it does not refund), leaving
 // nobody able to act on knowledge or esteem. One player's Done must therefore
 // carry the game through both of them and into closing, inside a single
@@ -276,7 +276,7 @@ func TestSetPrologueDone_CascadesThroughEmptyTracksToClosing(t *testing.T) {
 		"knowledge and esteem hold no decision for anyone, so the request runs them through to closing")
 	assert.Equal(t, model.PhasePrologue, rankingPhase(t, q, tg.Game.ID))
 
-	// The ANY card stayed spent on power: it was bright, so no refund.
+	// The ANY stayed spent on power: it was bright, so no refund.
 	committed, err := q.ListCommittedHeartsByGame(ctx, tg.Game.ID)
 	require.NoError(t, err)
 	require.Len(t, committed, 1)

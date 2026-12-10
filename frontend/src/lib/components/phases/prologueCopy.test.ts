@@ -332,15 +332,15 @@ describe("the off-turn marginalia row: the viewer's own move, below the copy", (
 	});
 });
 
-// Declare waits on everyone not yet done. bob and dave hold an ANY card to place; alice and carol hold none, so
+// Declare waits on everyone not yet done. bob and dave hold ANY to place; alice and carol hold none, so
 // the server counts them done without a tap and they have no button (owner, 2026-12-08: they are watchers).
 const DECLARE: Seed = { step: 'declare_power', active: null };
 
-describe('declare: a player with no ANY card to place watches the first player still owing', () => {
+describe('declare: a player with no ANY to place watches the first player still owing', () => {
 	const own = draw(DECLARE, BOB, []);
 
 	it.each([
-		['alice, who holds no ANY card', ALICE],
+		['alice, who holds no ANY', ALICE],
 		['carol, who holds none either', CAROL],
 		['a spectator', null],
 	])("draws %s bob's own screen, in a switch that greys it", (_n, viewer) => {
@@ -355,7 +355,7 @@ describe('declare: a player with no ANY card to place watches the first player s
 		expect(own).toContain('hand-strip');
 		const copy = draw(DECLARE, ALICE, []);
 		expect(words(copy)).toContain("I'm done");
-		// bob holds the ANY card, so the unspent line reads "you" on his screen and on a copy of it.
+		// bob holds the ANY, so the unspent line reads "you" on his screen and on a copy of it.
 		const unspent = (html: string) => words(html).match(/Unplaced[^]*?How the rankings work/)?.[0] ?? '';
 		expect(unspent(copy)).toContain('you');
 		expect(unspent(copy)).not.toContain('bob');

@@ -8,7 +8,7 @@
   tracks. Every ruling below falls out of that sentence: the shared rank gutter
   exists because cross-track comparison is the whole point. A card is a name,
   never a rank, so a player's position on a track is how many marks they have on
-  it: one per card of the track's suit they hold, one per ANY rank they placed
+  it: one per card of the track's suit they hold, one per ANY they placed
   there. There are no card weights; ties are broken automatically (the ladder in
   refund.ts) and nothing on the board names a rung.
 
@@ -53,7 +53,7 @@
 		claims?: PrologueClaim[];
 		/** Every asset: the ladder counts them (refund.ts). */
 		assets?: Asset[];
-		/** The ranks that came with no asset, to count each player's unspent ANY ranks. */
+		/** The ranks that came with no asset, to count each player's unspent ANY. */
 		slotAnys?: PrologueSlotAnyRow[];
 		committed?: CommittedHeart[];
 		doneFlags?: TrackDone[];
@@ -232,7 +232,7 @@
 		return cards.filter((c) => c.player_id === pid && c.card_suit === suit).length;
 	}
 
-	/** ANY ranks this player has put on this track, whichever kind (a heart, or a rank that came
+	/** ANY this player has put on this track, whichever kind (a heart, or a rank that came
 	 *  with no asset). Their order is the id's, so the marks never shuffle. */
 	function committedAnysForPlayer(pid: number, track: PrologueTrack): CommittedHeart[] {
 		return committed
@@ -241,7 +241,7 @@
 	}
 
 	/**
-	 * ANY ranks nobody has assigned to a track yet, a count per player.
+	 * ANY nobody has assigned to a track yet, a count per player.
 	 *
 	 * An unspent rank can't be drawn as a mark inside a column: it will land on exactly one
 	 * track and which one isn't known yet, so a ghost in all three would overstate it
@@ -271,12 +271,12 @@
 	});
 
 	// Everywhere the board shows live cards — choosing and declare. Not the closing recap,
-	// which passes showCards={false}: by then every ANY rank is either spent or gone.
+	// which passes showCards={false}: by then every ANY is either spent or gone.
 	const showUnspent = $derived(showCards && unspentAnys.length > 0);
 
 	function unspentLabel(u: { id: number; mine: boolean; count: number }): string {
 		const who = u.mine ? 'you' : (players.find((p) => p.id === u.id)?.display_name ?? '?');
-		return `${who}: ${u.count} unplaced ANY ${u.count === 1 ? 'rank' : 'ranks'}`;
+		return `${who}: ${u.count} unspent ANY`;
 	}
 </script>
 
@@ -372,13 +372,13 @@
 									     unit: how many marks a player has IS their position on this
 									     track (equal counts are broken automatically, and nothing here
 									     says how). A solid mark is a card of the track's suit; a dashed
-									     one is an ANY rank placed here. -->
+									     one is ANY placed here. -->
 									<div class="chip-cards">
 										{#each { length: natural } as _, i (i)}
 											<span class="mark" role="img" aria-label="card on this track"><span class="bead"></span></span>
 										{/each}
-										<!-- A placed ANY rank carries no visible text, so the aria-label is
-										     its only label, and it says "ANY rank" in plain language rather
+										<!-- A placed ANY carries no visible text, so the aria-label is
+										     its only label, and it says "ANY" in plain language rather
 										     than the three letters. -->
 										{#each placed as h (rankKey(h))}
 											{@const doingWork = c.bright.get(pid)?.has(rankKey(h)) ?? false}
@@ -386,7 +386,7 @@
 												class="mark wild"
 												class:inert={!doingWork}
 												role="img"
-												aria-label={`ANY rank, ${doingWork ? 'doing work' : 'wasted — would be refunded'}`}
+												aria-label={`ANY, ${doingWork ? 'doing work' : 'wasted — would be refunded'}`}
 												title={doingWork ? 'doing work' : 'wasted (would be refunded)'}
 											>
 												<span class="bead"></span>
@@ -409,7 +409,7 @@
 	</div>
 
 	{#if showUnspent}
-		<!-- The read-only live view of everyone's remaining ANY ranks. Lands under the board
+		<!-- The read-only live view of everyone's remaining ANY. Lands under the board
 		     rather than in it for the reason in unspentAnys: one fact per player, and no column
 		     can honestly claim it yet. Includes the viewer's own deliberately: comparison is the
 		     whole job. -->
@@ -633,7 +633,7 @@
 	}
 
 	/* One rank, one mark: a bead. Solid deep gold is a card of the track's suit, locked in
-	   before this phase and the stronger kind: ANY ranks lose ties to it (the ladder), and the
+	   before this phase and the stronger kind: ANY lose ties to it (the ladder), and the
 	   colour says so. */
 	.mark {
 		display: inline-flex;
@@ -648,7 +648,7 @@
 		border-radius: calc(var(--radius-piece) / 2);
 		background: var(--mark-ink);
 	}
-	/* Not a card but an ANY rank placed on this track. It keeps a dashed frame (a mark has
+	/* Not a card but ANY placed on this track. It keeps a dashed frame (a mark has
 	   no word to read, unlike a code on a tile) and secondary ink, which also says "loses the
 	   tie". */
 	.mark.wild {
@@ -657,7 +657,7 @@
 		border-radius: var(--radius-piece);
 		--mark-ink: var(--color-text-secondary);
 	}
-	/* This ANY rank does no work: it is placed here but the track would rank the same without
+	/* This ANY does no work: it is placed here but the track would rank the same without
 	   it, so resolution refunds it. Dimmed only. */
 	.mark.inert {
 		opacity: 0.45;
@@ -673,7 +673,7 @@
 		line-height: 1;
 	}
 
-	/* Everyone's remaining ANY ranks, as one line: a mark per rank beside each name. */
+	/* Everyone's remaining ANY, as one line: a mark per rank beside each name. */
 	.unspent {
 		margin: 0;
 		color: var(--color-text-secondary);

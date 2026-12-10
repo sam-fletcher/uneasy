@@ -341,11 +341,11 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
-			// A Prologue claim that keeps an ANY: bob's picker shows alice's card from this
-			// round as an ANY, so the claim makes the tile's other card, keeps the ANY, and
-			// writes its line after the make. The ANY's row and line are inside the
+			// A Prologue claim that keeps ANY: bob's picker shows alice's card from this
+			// round as ANY, so the claim makes the tile's other card, keeps the ANY, and
+			// writes its line after the make. The ANY row and line are inside the
 			// transaction too.
-			name: "prologue choose (a make and an ANY)", players: 2,
+			name: "prologue choose (a make and ANY)", players: 2,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
 					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
@@ -368,7 +368,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 						require.Len(t, claims, 1, "the rolled-back claim was recorded")
 						anys, err := h.q.ListPrologueSlotAnysByGame(ctx, h.tg.Game.ID)
 						require.NoError(t, err)
-						require.Empty(t, anys, "the rolled-back claim kept an ANY")
+						require.Empty(t, anys, "the rolled-back claim kept ANY")
 					},
 				}
 			},
@@ -487,7 +487,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		// The capped add was recorded from this branch (the add moved into a transaction in the
 		// same change): its event, then its chat line.
 		"add marginalia (a card asset in the prologue)": {model.EventMarginaliaAdded, post},
-		"prologue choose (a make and an ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post, post,
+		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post, post,
 			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
 		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
 			post, model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,

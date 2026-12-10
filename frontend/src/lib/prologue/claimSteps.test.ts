@@ -85,7 +85,7 @@ describe('deriveClaimSteps', () => {
 		expect(step.outcome).toBe('take');
 	});
 
-	it('an ANY card step is complete with no text, and sends none', () => {
+	it('a step that is ANY is complete with no text, and sends none', () => {
 		const steps = deriveClaimSteps(
 			baseInput({
 				cards: [{ key: 'H::K', title: 'Nothing to take', outcome: 'any', text: 'typed before it flipped' }],
@@ -133,7 +133,7 @@ describe('a take asks for its note', () => {
 		expect(take('', false).summary).toBe('');
 	});
 
-	it('an ANY asks for nothing, whatever it holds in memory', () => {
+	it('a row that is ANY asks for nothing, whatever it holds in memory', () => {
 		const any = deriveClaimSteps(
 			baseInput({ cards: [{ key: 'H::K', title: 'An ANY', outcome: 'any', text: '', needsNote: true, note: '' }] }),
 		).find((s) => s.key === 'card:H::K')!;

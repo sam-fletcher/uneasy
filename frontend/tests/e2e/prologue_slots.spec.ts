@@ -37,7 +37,7 @@ const other = (t: Tile, c: Card) => t.cards.find((d) => key(d) !== key(c))!;
  *          in round 2 this tile is [ANY (X is hers), take (Z, held by bob since round 1)].
  *   make   shares Y with `mine`; its other card W is held by nobody: [ANY (Y), make (W)].
  *   later  the other tile that carries W: carol claims it in round 2, which makes W for her, so W becomes
- *          an ANY for alice and her open sheet for `make` goes stale.
+ *          ANY for alice and her open sheet for `make` goes stale.
  *   bobs   the other tile that carries Z: bob's round-1 claim.
  *   carols a tile alone: carol's round-1 claim.
  */
@@ -134,12 +134,12 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	const takeTile = await slots(t.take);
 	expect(takeTile).toHaveLength(2);
 	const anyIdx = takeTile.findIndex((s) => s.text === 'ANY');
-	expect(anyIdx, 'the card alice holds is an ANY').toBeGreaterThanOrEqual(0);
+	expect(anyIdx, 'the card alice holds is ANY').toBeGreaterThanOrEqual(0);
 	expect(takeTile[anyIdx]).toMatchObject({ icon: false, glyph: true, take: false, shape: false });
 	expect(takeTile[1 - anyIdx]).toMatchObject({ icon: true, glyph: false, take: true, shape: true });
 	const makeTile = await slots(t.make);
 	const anyJdx = makeTile.findIndex((s) => s.text === 'ANY' && s.glyph);
-	expect(anyJdx, 'the other card alice holds is an ANY').toBeGreaterThanOrEqual(0);
+	expect(anyJdx, 'the other card alice holds is ANY').toBeGreaterThanOrEqual(0);
 	expect(makeTile[1 - anyJdx]).toMatchObject({ icon: true, glyph: false, take: false, shape: false });
 	await tile(t.take).scrollIntoViewIfNeeded();
 	await shot(page, 'picker');
@@ -166,7 +166,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 	const sheet = page.locator('.modal-sheet');
 	await expect(sheet).toBeVisible();
-	// The asset step, the make's step (both disclosures), and the ANY's plain row.
+	// The asset step, the make's step (both disclosures), and the ANY plain row.
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
 	const anyRow = sheet.locator('.step.take');
 	await expect(anyRow).toHaveCount(1);
@@ -185,7 +185,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await makeName.fill('Granary of Hale');
 
 	// ── Stale, through the real path: carol (her own browser) claims the other tile that carries W while
-	//    alice's sheet is open. W was a make for alice; carol makes it, so for alice it is now an ANY.
+	//    alice's sheet is open. W was a make for alice; carol makes it, so for alice it is now ANY.
 	//    The sheet does not follow the table: nothing under alice's thumb changes, not the row, not her
 	//    typing, not the example names. Only her Claim is refused.
 	const examples = () => sheet.locator('.sp-example-text').allInnerTexts();
@@ -199,7 +199,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect(await examples(), 'the examples are not reshuffled by carol claiming').toEqual(before);
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
-	// The sheet now shows the table as it is: the make has become an ANY. Nothing typed is gone.
+	// The sheet now shows the table as it is: the make has become ANY. Nothing typed is gone.
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(1);
 	await expect(sheet.locator('.step.take')).toHaveCount(2);
 	await expect(sheet.getByPlaceholder('Name your new asset…')).toHaveValue('The Salt Road');
@@ -208,14 +208,14 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect((await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims).toHaveLength(4);
 	await sheet.locator('.action-btn.secondary', { hasText: 'Cancel' }).click();
 	await expect(sheet).toHaveCount(0);
-	// The picker now: the card carol made this round is an ANY for alice, on the tile where it was a make.
+	// The picker now: the card carol made this round is ANY for alice, on the tile where it was a make.
 	await expect(tile(t.make).locator('.tile-slot').filter({ hasText: 'ANY' })).toHaveCount(2);
 	await tile(t.make).scrollIntoViewIfNeeded();
 	await expect(page.locator('.choice-detail')).toContainText('is new this round');
 	await expect(page.locator('.choice-detail')).toContainText('nothing to take');
 	await shot(page, 'picker-moved-this-round');
 
-	// ── A claim that takes and keeps an ANY, through the sheet, and what the chat says of it.
+	// ── A claim that takes and keeps ANY, through the sheet, and what the chat says of it.
 	await tile(t.take).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 	// The ANY is a plain row; the take is a step of its own, which asks for the taker's note.
@@ -233,7 +233,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	await expect(lines).toContainText('gained a rank on ANY track, with no asset');
+	await expect(lines).toContainText('gained ANY, with no asset');
 	await expect(lines).not.toContainText('wild');
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
@@ -242,9 +242,9 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect(at('claimed')).toBeGreaterThan(-1);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The mill-wheel was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained a rank on ANY track')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
+	expect(at('gained ANY')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
-	await page.getByText('gained a rank on ANY track').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained ANY').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
 
 	for (const c of ctxs) await c.close();
@@ -386,7 +386,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await expect(page.locator(`[data-tile-key="hailing_from::${t.later.id}"]`)).toContainText('carol');
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
-	// The make is now an ANY (a plain row); the take is still a take, with its note.
+	// The make is now ANY (a plain row); the take is still a take, with its note.
 	await expect(sheet.locator('.step.take')).toHaveCount(1);
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
 	await expect(takeStep.locator('textarea')).toHaveValue('The pass was theirs to sell');
@@ -400,14 +400,14 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await expect(sheet).toHaveCount(0);
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	await expect(lines).toContainText('gained a rank on ANY track');
+	await expect(lines).toContainText('gained ANY');
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The pass was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained a rank on ANY track')).toBeGreaterThan(at('The pass was theirs to sell'));
+	expect(at('gained ANY')).toBeGreaterThan(at('The pass was theirs to sell'));
 	expect(text.slice(at(' took '), at('The pass was theirs to sell'))).not.toMatch(/gained|claimed/);
-	await page.getByText('gained a rank on ANY track').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained ANY').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines-take-note');
 
 	// The take's note is on the taken asset, now alice's, at the first open position.

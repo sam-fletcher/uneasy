@@ -231,7 +231,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-/** The three players of a declare step, by what they hold: someone with no ANY card, and the two who hold some. */
+/** The three players of a declare step, by what they hold: someone with no ANY, and the two who hold some. */
 async function openDeclare(browser: Browser) {
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 9, DECLARE_PICKS);
@@ -244,13 +244,13 @@ async function openDeclare(browser: Browser) {
 	const all = Object.values(seats);
 	const noCard = all.find((s) => !holds(s))!;
 	const [first, second] = all.filter(holds);
-	expect(noCard, 'a player with no ANY card').toBeTruthy();
+	expect(noCard, 'a player with no ANY').toBeTruthy();
 	await Promise.all(all.map((s) => s.page.goto(`/table/${gameID}`)));
-	await expect(stepHeading(first.page)).toContainText('Place ANY ranks on Power');
+	await expect(stepHeading(first.page)).toContainText('Spend ANY on Power');
 	return { gameID, seats, noCard, first, second };
 }
 
-test('declare: a player with no ANY card watches the first player still owing, in grey', async ({ browser }) => {
+test('declare: a player with no ANY watches the first player still owing, in grey', async ({ browser }) => {
 	const { gameID, seats, noCard, first, second } = await openDeclare(browser);
 	const copies = (p: Page) => p.locator('.prologue-view [data-watching="true"]');
 

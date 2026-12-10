@@ -63,7 +63,7 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 		insertCardOK(t, ctx, q, dbgen.InsertPlayerCardParams{
 			GameID: tg.Game.ID, PlayerID: p.ID, CardSuit: "S", CardValue: spadeValues[i],
 		})
-		// ...and one unspent ANY card, which is what keeps all four of them
+		// ...and one unspent ANY, which is what keeps all four of them
 		// players with a decision to make. Without one the server would count
 		// them done on the spot and resolve esteem on the FIRST post (see
 		// prologue_auto_done_integration_test.go) — correct behaviour, but a

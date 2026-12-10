@@ -5,7 +5,7 @@ package handler
 // Lifecycle:
 //
 //   tone_setting → start-prologue → prologue (choosing) → ranking
-//     → declare (place ANY ranks, then Done) repeated for power, knowledge,
+//     → declare (place ANY, then Done) repeated for power, knowledge,
 //       esteem in order, each track ranked when it resolves
 //     → closing (name your MC; ≤3 players also create an extra peer)
 //     → main_event
@@ -588,7 +588,7 @@ func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTu
 //
 // Records the prologue_choice row, creates the choice-specific asset, adds
 // the title marginalia / law / rumor as appropriate, and processes both
-// linked cards: each one is made, taken or kept as an ANY (game.ClaimSlotOutcome).
+// linked cards: each one is made, taken or kept as ANY (game.ClaimSlotOutcome).
 // The claim names the outcome the picker showed for each card, and a claim whose
 // outcomes differ under the lock is refused with 409 and writes nothing. Players
 // are required to author every text field; silent automation is not permitted.
@@ -683,7 +683,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 			// If every player has now claimed in every round, transition straight
 			// into the ranking sub-flow — no separate facilitator gate. A table where
-			// nobody holds an ANY rank to place has no decision left in it, so the
+			// nobody holds ANY to place has no decision left in it, so the
 			// rankings are computed right here, with no player input, under the lock the
 			// claim already holds. It runs once however many claims were in flight:
 			// only the claim whose own snapshot reads "everyone is done" gets here.
@@ -822,14 +822,14 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		if err != nil {
 			return res, httpErr(http.StatusInternalServerError, err.Error())
 		}
-		if row == nil { // an ANY changes no card
+		if row == nil { // ANY changes no card
 			anys = append(anys, slot)
 			res.SlotAnys = append(res.SlotAnys, *anyRow)
 			continue
 		}
 		res.Cards = append(res.Cards, *row)
 	}
-	// The ANYs are announced after the claim's makes and takes, so the claim's lines read
+	// The ANY are announced after the claim's makes and takes, so the claim's lines read
 	// as what it made, what it took and then what it kept instead.
 	if len(anys) > 0 {
 		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), turns.round,
@@ -862,7 +862,7 @@ type prologueSlot struct {
 }
 
 // planClaimSlots decides, for each card on the tile, whether the claim makes it, takes it
-// or keeps an ANY (game.ClaimSlotOutcome), and refuses the claim with 409 if any slot's
+// or keeps ANY (game.ClaimSlotOutcome), and refuses the claim with 409 if any slot's
 // outcome differs from the one it carried. It reads and writes nothing else, and it runs
 // under the game lock, so what it decides is what applyClaimSlot then does.
 //
@@ -957,7 +957,7 @@ func planClaimSlots(
 //     asset and no card row change, so it returns no row.
 //
 // Returns the card's player_cards row as it stands after the claim for a make or a take, and
-// the new prologue_slot_anys row for an ANY (the first result is then nil).
+// the new prologue_slot_anys row for ANY (the first result is then nil).
 func applyClaimSlot(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -999,7 +999,7 @@ func applyClaimSlot(
 		if slot.NotePos != 0 {
 			// The taker's note goes on the taken asset at its first open position, and its line
 			// follows the "took" line, so a claim reads: the tile, each make and take with its
-			// note, then the ANYs. It records no asset news: the Prologue lights no "new" dot
+			// note, then the ANY. It records no asset news: the Prologue lights no "new" dot
 			// (recordPrologueChoice). It is the taker's own writing, so the room kept on card
 			// assets does not apply to it (game.PlayerMarginaliaCap).
 			m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{

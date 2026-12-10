@@ -11,10 +11,10 @@ package game
 // head: each rung is one number per player, so the order is a total order, where pairwise
 // "beats" can loop with three or more tied (A beats B beats C beats A).
 //
-//  0. Rank count: the cards of the track's suit held, plus the ANY ranks declared on this
+//  0. Rank count: the cards of the track's suit held, plus the ANY declared on this
 //     track (hearts and no-asset ranks alike). More ranks sit higher. Players with
 //     nothing on the track are tied at zero, and the rungs below sort them too.
-//  1. More ANY ranks on the track loses. A heart and a no-asset rank count the same.
+//  1. More ANY on the track loses. A heart and a no-asset rank count the same.
 //  2. More takes loses: of the track's cards held, how many were taken rather than made.
 //  3. More tile assets of the track's type wins: the assets a claimed tile itself gives
 //     ("Your new holding"), not card assets. Holdings for Power, resources for Knowledge,
@@ -63,7 +63,7 @@ type TrackStanding struct {
 	PlayerID int64
 	// Natural is how many cards of the track's suit the player holds.
 	Natural int
-	// Anys is how many ANY ranks they declared on the track: hearts and no-asset ranks alike.
+	// Anys is how many ANY they declared on the track: hearts and no-asset ranks alike.
 	Anys int
 	// Takes is how many of those natural cards they took rather than made.
 	Takes int
@@ -86,7 +86,7 @@ func (s TrackStanding) Count() int { return s.Natural + s.Anys }
 // them. Each is a comparison of one number per player, so the whole is a total order.
 // Rungs run in order, so moving a line reorders the ladder.
 var tieLadder = []func(a, b TrackStanding) int{
-	// 1. More ANY ranks on the track loses.
+	// 1. More ANY on the track loses.
 	func(a, b TrackStanding) int { return cmp.Compare(a.Anys, b.Anys) },
 	// 2. More takes loses.
 	func(a, b TrackStanding) int { return cmp.Compare(a.Takes, b.Takes) },

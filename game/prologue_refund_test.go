@@ -116,7 +116,7 @@ func TestComputeTrackRankingFromCommitments_ladderThroughTheCards(t *testing.T) 
 		assert.Equal(t, []int64{1, 2}, ranked)
 	})
 	t.Run("an ANY rank loses a tie to a card", func(t *testing.T) {
-		// One rank each: p1 a club, p2 a placed ANY. p2 claimed first, but ANYs lose.
+		// One rank each: p1 a club, p2 a placed ANY. p2 claimed first, but ANY lose.
 		f := facts([]int64{1, 2}, card(1, SuitClubs, "5", 8), card(2, SuitHearts, "K", 1))
 		ranked, err := ComputeTrackRankingFromCommitments(
 			PrologueTrackPower,
@@ -163,7 +163,7 @@ func TestComputeBrightHearts_unnecessaryRankIsGrey(t *testing.T) {
 
 func TestComputeBrightHearts_necessaryRanksAreBright(t *testing.T) {
 	// p1 has 2 clubs, p2 has 3. p1 needs both of two ANY ranks to pass p2 (4 vs 3);
-	// one alone ties at 3 and loses the ladder (more ANYs... and p2 has the earlier claim).
+	// one alone ties at 3 and loses the ladder (more ANY... and p2 has the earlier claim).
 	f := facts([]int64{1, 2},
 		card(1, SuitClubs, "K", 1), card(1, SuitClubs, "Q", 2),
 		card(2, SuitClubs, "A", 3), card(2, SuitClubs, "5", 4), card(2, SuitClubs, "3", 5),
@@ -196,7 +196,7 @@ func TestComputeBrightHearts_minimumSetIsKept(t *testing.T) {
 func TestComputeBrightHearts_emptyThreatRefunded(t *testing.T) {
 	// Alice (p1) has 4 clubs and defends with 2 ranks; Bob (p2) has 2 clubs and threatens
 	// with 3. Alice's 6 beat Bob's 5. With one rank fewer she is level on 5, but Bob has
-	// placed more ANYs, so she still wins the tie: only one of her two is needed. The
+	// placed more ANY, so she still wins the tie: only one of her two is needed. The
 	// other (the first in the fixed order, a no-asset rank) is grey. Bob's are all grey
 	// however many he places.
 	f := facts([]int64{1, 2},

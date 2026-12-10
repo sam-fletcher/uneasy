@@ -1,5 +1,5 @@
 <!-- HandStrip.svelte
-  The ANY ranks the active player holds during the prologue ranking declare
+  The ANY the active player holds during the prologue ranking declare
   step: hearts, and ranks that came with no asset. Tap one to put it on the
   active track, tap a placed one to take it back. A rank that is doing work on
   the active track renders placed; a greyed (wasted) one would be refunded at
@@ -13,10 +13,10 @@
   Ranks locked into a previously-resolved track are disabled — and wear that
   track's code in place of ANY, so the card says where it went.
 
-  NO HEADING OF ITS OWN. The play area's step heading ("Place ANY ranks on
+  NO HEADING OF ITS OWN. The play area's step heading ("Spend ANY on
   Power", drawn by the table page) is the one heading on the screen, so this
   panel is a sentence and the cards. The sentence is the rule that makes the step
-  safe ("any ranks you don't need come back"), directly above the cards: the reason a
+  safe ("any you don't need come back"), directly above the cards: the reason a
   new player hesitates over the first tap is the fear of wasting a card, and this
   answers it. It used to be headed "Maximum commitment if needed" and then "Spend
   on Power"; a playtester never realised the cards were tappable at all.
@@ -117,7 +117,7 @@
 	const anyWasted = $derived(onActiveCount > brightOnActive);
 
 	/**
-	 * Every ANY rank is gone into an earlier track. Distinct from holding none
+	 * Every ANY is gone into an earlier track. Distinct from holding none
 	 * at all, and previously indistinguishable from it: the empty-state copy
 	 * keys off `myRanks.length`, which is still > 0 here, so this player got the
 	 * full commit UI — a heading urging them to spend, two ghost chips and
@@ -130,16 +130,17 @@
 <div class="hand-strip">
 	<p class="hand-hint">
 		{#if myRanks.length === 0}
-			<!-- Not "no ANY cards": in this step the hand is *entirely* these cards,
+			<!-- Not "no ANY": in this step the hand is *entirely* these cards,
 			     so the qualifier was always redundant. The server stops waiting on
 			     a player with nothing to place, so the sentence says that: the
 			     reassurance a player needs when a screen has no control on it is
 			     that nobody is stuck behind them. -->
-			Nothing to place on this track — it resolves without waiting on you.
+			Nothing to spend on this track — it resolves without waiting on you.
 		{:else if allSpent}
-			Everything you could place is locked into an earlier track — this one resolves without waiting on you.
+			Everything you could spend is locked into an earlier track — this one resolves without waiting on you.
 		{:else}
-			Tap one to put it on {trackName}. Place as many as you like; any ranks you don't end up needing come back to you.
+			Tap one to spend it on {trackName}. Spend as many as you're willing to; any you don't end up needing come back to
+			you.
 		{/if}
 	</p>
 	{#if myRanks.length > 0}

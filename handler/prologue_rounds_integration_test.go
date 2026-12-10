@@ -478,7 +478,7 @@ func TestPrologueRounds_TwoClaimsForOneTileAtOnce(t *testing.T) {
 
 // Two tiles that share a card, claimed at the same instant by two players in one
 // round. Both pickers showed the card as a make; the first claim to take the lock makes
-// it, so for the second it is now an ANY (an asset made this round cannot be taken in
+// it, so for the second it is now ANY (an asset made this round cannot be taken in
 // it), and that claim is refused as stale. It writes nothing and announces nothing: no
 // claim row, no asset, no chat line, no ANY, no event. The player picks again from a
 // picker that shows the ANY.

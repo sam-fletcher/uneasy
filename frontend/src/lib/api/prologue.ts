@@ -104,7 +104,7 @@ export function createExtraPeer(
 
 export type PrologueTrack = 'power' | 'knowledge' | 'esteem';
 
-/** One ANY rank placed on a track: a heart card, or (slot) a rank that came with no asset. The
+/** One ANY placed on a track: a heart card, or (slot) a rank that came with no asset. The
  *  two id spaces are separate, so identity is (slot, card_id): see rankKey in refund.ts. */
 export interface CommittedHeart {
 	player_id: number;

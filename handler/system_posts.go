@@ -764,9 +764,9 @@ func EmitPrologueClaimAssetCreated(
 	emitAssetCreated(ctx, q, manager, gameID, asset, marginalia, nil, ownBreak(asset.CreatorID), &tile)
 }
 
-// EmitPrologueSlotAnys is the last line of a Prologue claim that kept ANYs: its cards
+// EmitPrologueSlotAnys is the last line of a Prologue claim that kept ANY: its cards
 // that could neither be made nor taken (they were made or moved this round, or the
-// claimer already held them), so the claimer gains a rank on ANY track with no asset
+// claimer already held them), so the claimer gains ANY with no asset
 // instead (game/prologue_slots.go). It comes after the claim's makes and takes, so the
 // table reads what was made, what was taken, and then what was gained.
 func EmitPrologueSlotAnys(
@@ -785,15 +785,15 @@ func EmitPrologueSlotAnys(
 		map[string]any{"player_id": playerID, "count": count, "round": round, "tile_id": tile.ID})
 }
 
-// prologueSlotAnyBody is the line's words. The wording is the owner's (2026-12-10): it says
-// what the claimer got, a rank on the track that is chosen later, and that no asset came
-// with it. It never calls the rank "an ANY" as though it were a thing held, and never says
-// "wild".
+// prologueSlotAnyBody is the line's words. The wording is the owner's (2026-12-10): ANY is a
+// code, the game's symbol for what a player holds and spends on a track chosen later, so it
+// takes neither "an" nor a plural "s" ("ANY ×2"), and is not called a rank or a card. The
+// feed draws a system line as plain text, so the code is not styled here.
 func prologueSlotAnyBody(player string, count int) string {
 	if count > 1 {
-		return fmt.Sprintf("%s gained %d ranks on ANY track, with no assets", player, count)
+		return fmt.Sprintf("%s gained ANY ×%d, with no assets", player, count)
 	}
-	return fmt.Sprintf("%s gained a rank on ANY track, with no asset", player)
+	return fmt.Sprintf("%s gained ANY, with no asset", player)
 }
 
 // emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the

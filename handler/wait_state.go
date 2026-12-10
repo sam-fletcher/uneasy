@@ -130,7 +130,7 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 //     open round (loadPrologueTurns). The only mode that also names the round,
 //     the third result (0 in every other mode), for the table's title.
 //   - declare_X               → players who haven't marked themselves done
-//     placing ANY ranks on track X.
+//     placing ANY on track X.
 //   - anything else (closing) → players who haven't marked themselves ready.
 func computePrologueWaitees(
 	ctx context.Context,
@@ -167,7 +167,7 @@ func computePrologueWaitees(
 }
 
 // prologueDeclareWaitees names every player the declare step on track is waiting for: one who has
-// an ANY rank they could still place there and has not marked themselves done. A player with
+// ANY they could still place there and has not marked themselves done. A player with
 // nothing to place is never named: the server does not wait for them (their done is derived,
 // never written; see allPlayersDoneForTrack), so naming them would show them as owing a tap they
 // have no button for and ping them to make it. Mirrors PrologueView.svelte's declare-mode

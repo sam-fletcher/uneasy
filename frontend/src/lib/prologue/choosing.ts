@@ -85,7 +85,7 @@ export function trackLabel(suit: string): string {
  * code says wild, the screen says ANY. So SheetTrackProfile.wild and friends keep
  * their names. (There was a dashed `.track-code.wild` box until the Round 8
  * redesign made codes plain text: the word ANY says it, and the dash survives
- * only on the board's marks for an ANY card, which have no word.)
+ * only on the board's marks for ANY, which have no word.)
  */
 export function trackCode(suit: string): string {
 	return SUIT_MEANINGS.find((m) => m.suit === suit)?.code ?? '';
@@ -230,7 +230,7 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  * of cases: the picker shows this before the claim, the claim carries it, and the server
  * refuses the claim if its own answer differs. The two must agree.
  *
- * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY card"
+ * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY"
  * (placeableAnyCount, refund.ts); that is a different thing, so the identifiers here say
  * "slot" or "outcome" wherever both could be meant.
  */
@@ -276,9 +276,9 @@ export function expectedOutcomes(
 	}));
 }
 
-/** The word an ANY slot wears in place of a track code. A heart's own slot reads ANY too (the
+/** The word ANY slot wears in place of a track code. A heart's own slot reads ANY too (the
  *  track it ranks is not chosen yet; trackCode('H')), which is a different thing that happens to
- *  share the word; they are told apart by the asset icon, which an ANY slot (no asset) does not
+ *  share the word; they are told apart by the asset icon, which ANY slot (no asset) does not
  *  draw. Its own constant so that changing one word never changes the other. */
 export const ANY_CODE = 'ANY';
 

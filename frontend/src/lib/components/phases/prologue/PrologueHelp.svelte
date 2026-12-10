@@ -21,14 +21,16 @@
   only that ties are broken automatically.
 
   Copy conventions this file is bound by (docs/STYLE_GUIDE.md "Motion & the
-  deck"): the screen says ANY, never "heart"; in running prose ANY is marked
-  as a label ("a card marked ANY") or the qualifier is dropped, because bare
-  "your ANY cards" parses as the quantifier first.
+  deck"): the screen says ANY, never "heart". POW, KNO, EST and ANY are game
+  symbols: in prose they are the styled code (.track-code), never plain capitals,
+  and a code takes no "an" and no plural "s" ("ANY ×3", never "ANY"). A rank is
+  only a position on a track; what a player holds and spends is the code itself
+  (owner, 2026-12-10).
 -->
 <script lang="ts">
 	import '#lib/components/shared/trackCode.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
+	import { ANY_CODE, SUIT_MEANINGS, assetTypeFor, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		/** Which prologue step is asking. See the header comment. */
@@ -82,8 +84,8 @@
 			round, and one made this round can't be taken until the next.
 		</li>
 		<li>
-			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make or
-			take. You gain a rank on ANY track instead, with no asset. It can't be taken from you.
+			<strong>ANY.</strong> You already hold the card, or it was made or taken this round, so there is nothing to make
+			or take. You gain <span class="track-code">{ANY_CODE}</span> instead, with no asset. It can't be taken from you.
 		</li>
 	</ul>
 	<!-- The room kept on card assets for takes: a house rule (DECISIONS "Simultaneous Prologue rounds"),
@@ -94,13 +96,15 @@
 	</p>
 	{@render editAssetsNote()}
 {:else}
-	<p class="prologue-lede">The cards everyone has gathered set the initial rankings in Power, Knowledge, and Esteem.</p>
+	<p class="prologue-lede">What everyone has gathered sets the initial rankings in Power, Knowledge, and Esteem.</p>
 	<p class="prologue-subtext">
-		Each track counts the cards you hold for it, and we settle them one at a time: Power, then Knowledge, then Esteem.
+		Each <span class="track-code">{trackCode('C')}</span>, <span class="track-code">{trackCode('D')}</span> and
+		<span class="track-code">{trackCode('S')}</span> you hold counts toward its track, and we settle the tracks one at a time:
+		Power, then Knowledge, then Esteem.
 	</p>
 	<p class="prologue-subtext">
-		Each rank marked ANY counts for whichever track you place it on. Keep an eye on how many the other players have —
-		you might want to hold some back if a later track matters more to you.
+		Each <span class="track-code">{ANY_CODE}</span> counts toward whichever track you spend it on. Keep an eye on how many
+		the other players have — you might want to hold some back if a later track matters more to you.
 	</p>
 {/if}
 
@@ -153,13 +157,11 @@
 
 {#if variant === 'choosing'}
 	<h4>Starting rankings</h4>
-	<!-- "A card marked ANY", not "Your ANY cards": the code is a real
-	     English word now, so in running prose it parses as the
-	     quantifier first and the label second. "marked" is what tells
-	     the reader this is a label (Round 3, decision 3). -->
+	<!-- ANY is always the styled code, never plain capitals in prose, and never takes "an" or a
+	     plural "s" (owner, 2026-12-10). -->
 	<p class="prologue-subtext">
-		The ranks you gather set the initial rankings. A rank marked ANY counts on whichever track you place it on, once the
-		claims are over.
+		What you've gathered sets the initial rankings. Each <span class="track-code">{ANY_CODE}</span> counts toward whichever
+		track you spend it on, once the claims are over.
 	</p>
 {/if}
 

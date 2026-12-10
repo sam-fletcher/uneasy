@@ -107,7 +107,7 @@ func TestTieLadder_Order(t *testing.T) {
 }
 
 // StandingsForTrack reads each count from the facts the handler loads. One player holds a
-// take, a make, an ANY heart and an ANY no-asset rank; the assets mix tile and card assets
+// take, a make, ANY heart and ANY no-asset rank; the assets mix tile and card assets
 // and a type the track does not rank.
 func TestStandingsForTrack_ReadsEveryCount(t *testing.T) {
 	facts := TrackFacts{

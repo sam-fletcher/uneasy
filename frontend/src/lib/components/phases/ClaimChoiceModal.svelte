@@ -11,9 +11,9 @@
                 own ideas). The one exception is an asset that already holds four marginalia
                 (a game parked across the deploy): no box, a line saying so;
          ANY  — a pre-completed row: the card is yours or was made or moved this round, so
-                the slot makes and takes nothing and you keep an ANY (a wild rank, no asset).
+                the slot makes and takes nothing and you keep ANY (a wild rank, no asset).
        The sheet shows what the table was when it opened (`shown`), and does not follow it: a
-       row that turned from a make into an ANY while its name was being typed would skip a choice
+       row that turned from a make into ANY while its name was being typed would skip a choice
        the player was making, so the change is announced instead, by the server's refusal.
 
   Each step collapses to a one-line summary once its trim checks pass; the
@@ -27,9 +27,9 @@
   The server refuses the claim (409, "This tile changed while you were choosing.") if any
   card's outcome under its lock differs. The sheet stays open on a refusal and nothing typed is
   cleared, a make's name included: the page reloads the table, the sheet takes a fresh snapshot,
-  and its rows now say what is true. A make that has become an ANY keeps its name in memory, so it
+  and its rows now say what is true. A make that has become ANY keeps its name in memory, so it
   is there again if the slot turns back into a make before the sheet closes. A take's note is
-  kept the same way: it stays through a refusal, and if the slot becomes an ANY it stays in memory
+  kept the same way: it stays through a refusal, and if the slot becomes ANY it stays in memory
   and comes back if the slot is a take of the same asset again.
 -->
 <script lang="ts">
@@ -195,7 +195,7 @@
 	}
 
 	/** Whose asset a take step takes: the holder of the card, when the slot is a take and the
-	 *  holder is on the roster; null for a make, an ANY, or a holder not found. Titles a take step
+	 *  holder is on the roster; null for a make, ANY, or a holder not found. Titles a take step
 	 *  (Round 3, decision 7) — stealPreview answers the same question but also resolves the asset,
 	 *  which the title doesn't need and the summary already does. The one place the title's holder
 	 *  is decided: the string title (`steps`, also used in "Still need: …") and the markup that
@@ -316,7 +316,7 @@
 	// used to alias, and the tiles that led here are labelled the same way, so
 	// the modal is naming the slot the player just tapped.
 	//
-	// Three titles, not two (Round 3, decision 7), and an ANY has its own. A card another player
+	// Three titles, not two (Round 3, decision 7), and ANY has its own. A card another player
 	// holds used to read "Your new holding", which was wrong twice: the asset isn't new — you're
 	// transferring one that already carries someone else's name and marginalia — and the string was
 	// byte-identical to a MAKE step's, so on a two-card tile the ledger's two most different rows wore

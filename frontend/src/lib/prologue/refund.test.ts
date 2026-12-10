@@ -164,11 +164,11 @@ describe('computeTrackRanking', () => {
 		expect(computeTrackRanking('power', f, [slotRank(1, 'power')])).toEqual([1, 2]);
 	});
 
-	it('loses a tie to the player with fewer ANYs, and to the one with fewer takes', () => {
+	it('loses a tie to the player with fewer ANY, and to the one with fewer takes', () => {
 		// p1 and p2 both reach two ranks, p2 with a placed ANY.
 		const f = facts([1, 2], [card(1, 'C'), card(1, 'C'), card(2, 'C')]);
 		expect(computeTrackRanking('power', f, [heart(2, 'power')])).toEqual([1, 2]);
-		// Level on ANYs: p2 made its card, p1 took (more takes lose).
+		// Level on ANY: p2 made its card, p1 took (more takes lose).
 		const g = facts([1, 2], [card(1, 'C', { take: true }), card(2, 'C')]);
 		expect(computeTrackRanking('power', g, [])).toEqual([2, 1]);
 	});
@@ -217,7 +217,7 @@ describe('computeTrackRanking', () => {
 			slotAnys: [{ id: 6, sheet_type: 'titles' as const, tile_id: 't8' }],
 		};
 		// p1: a placed heart (claim 4, round 1). p2: a club (claim 8) and a no-asset rank at tile t8.
-		// p3: a club (claim 4). Counts: p1 1, p2 2, p3 1. p1 and p3 tie on ranks: p1 has an ANY, so p3 wins.
+		// p3: a club (claim 4). Counts: p1 1, p2 2, p3 1. p1 and p3 tie on ranks: p1 has ANY, so p3 wins.
 		const placed = [{ player_id: 1, track: 'power' as const, card_id: heartCard.id, slot: false }];
 		const standings = standingsForTrack('power', f, [
 			...placed,
@@ -267,7 +267,7 @@ describe('computeBrightHearts', () => {
 		const f = facts([1, 2], [card(2, 'C')]);
 		const placed = [heart(1, 'power', 5), slotRank(1, 'power', 5)];
 		expect(rankKey(placed[0])).not.toBe(rankKey(placed[1]));
-		// Either one alone would tie p2 at one rank apiece and lose the tie (ANYs lose), so both
+		// Either one alone would tie p2 at one rank apiece and lose the tie (ANY lose), so both
 		// are needed to keep p1 above p2.
 		const bright = computeBrightHearts('power', f, placed).get(1)!;
 		expect(bright.size).toBe(2);

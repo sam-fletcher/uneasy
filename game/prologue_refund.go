@@ -2,13 +2,13 @@ package game
 
 // prologue_refund.go — "Max commitment" model for prologue ranking.
 //
-// Players place ANY ranks on specific tracks: a heart card, or a rank that came with no
+// Players place ANY on specific tracks: a heart card, or a rank that came with no
 // asset (a slot ANY, prologue_slot_anys). The system continuously computes which placed
 // ranks are "bright" (doing work: needed to maintain the player's current slot) versus
 // "grey" (wasted: would be refunded if the track resolved now). At resolution, only bright
 // ranks lock in as spent; grey ranks return to the player's hand for the next track.
 //
-// A card is a name, never a rank, so every ANY rank is worth the same: one rank on the
+// A card is a name, never a rank, so every ANY is worth the same: one rank on the
 // track it is placed on. Which of two grey candidates is refunded first therefore changes
 // nothing about any ranking, and the order below only keeps the answer the same each time.
 //
@@ -27,7 +27,7 @@ import (
 	"uneasy/model"
 )
 
-// CommittedHeart is one ANY rank placed on one track by one player. It is a heart card
+// CommittedHeart is one ANY placed on one track by one player. It is a heart card
 // (CardID is the player_cards row) or, when Slot is set, a rank that came with no asset
 // (CardID is the prologue_slot_anys row). The two id spaces are separate, so identity is
 // (Slot, CardID): see Key.
@@ -42,7 +42,7 @@ type CommittedHeart struct {
 // a no-asset rank, so the two never collide. Mirrored in refund.ts (rankKey).
 func (h CommittedHeart) Key() int64 { return AnyRankKey(h.Slot, h.CardID) }
 
-// AnyRankKey is the identity of an ANY rank: a heart's card id, or a no-asset rank's
+// AnyRankKey is the identity of ANY: a heart's card id, or a no-asset rank's
 // negated row id.
 func AnyRankKey(slot bool, id int64) int64 {
 	if slot {
@@ -51,12 +51,12 @@ func AnyRankKey(slot bool, id int64) int64 {
 	return id
 }
 
-// ValidateCommittedHearts checks that no ANY rank is placed on more than one track.
+// ValidateCommittedHearts checks that no ANY is placed on more than one track.
 func ValidateCommittedHearts(committed []CommittedHeart) error {
 	seen := map[int64]bool{}
 	for _, h := range committed {
 		if seen[h.Key()] {
-			return errors.New("ANY rank committed to multiple tracks")
+			return errors.New("ANY committed to multiple tracks")
 		}
 		seen[h.Key()] = true
 	}
@@ -86,10 +86,10 @@ func AssetTypeForTrack(track string) model.AssetType {
 	return ""
 }
 
-// TrackFacts is what the ranking reads besides the placed ANY ranks: who is playing, the
+// TrackFacts is what the ranking reads besides the placed ANY: who is playing, the
 // cards each holds with how and when they got them, every asset held, each player's last
 // claim of all (the ladder's last rung for a player with nothing on the track), and the
-// claim behind each ANY rank (by AnyRankKey), for the same rung.
+// claim behind each ANY (by AnyRankKey), for the same rung.
 type TrackFacts struct {
 	PlayerIDs []int64
 	Cards     []PlayerCard
@@ -99,7 +99,7 @@ type TrackFacts struct {
 }
 
 // StandingsForTrack reads every player's standing on a track: the cards of its suit they
-// hold, the ANY ranks they placed on it, and what the ladder needs to part them.
+// hold, the ANY they placed on it, and what the ladder needs to part them.
 func StandingsForTrack(track string, facts TrackFacts, committed []CommittedHeart) ([]TrackStanding, error) {
 	if track != PrologueTrackPower && track != PrologueTrackKnowledge && track != PrologueTrackEsteem {
 		return nil, errors.New("invalid track")
@@ -162,7 +162,7 @@ func StandingsForTrack(track string, facts TrackFacts, committed []CommittedHear
 }
 
 // ComputeTrackRankingFromCommitments ranks every player for a single track, highest
-// first, using the ANY ranks currently placed on it. Players with nothing on the track
+// first, using the ANY currently placed on it. Players with nothing on the track
 // are in the result like anyone else, tied at zero and placed by the ladder.
 func ComputeTrackRankingFromCommitments(
 	track string,
@@ -176,7 +176,7 @@ func ComputeTrackRankingFromCommitments(
 	return RankStandings(standings), nil
 }
 
-// ComputeBrightHearts determines which ANY ranks placed on a track are bright (needed to
+// ComputeBrightHearts determines which ANY placed on a track are bright (needed to
 // maintain the player's final slot) vs grey (would be refunded if the track resolved now).
 // The greedy walks each player's ranks in a fixed order; a rank is greyed if removing it
 // (along with already-greyed ones) leaves the player at the same final slot.

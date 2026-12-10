@@ -207,7 +207,7 @@ func TestRanking_FewerTotalAssetsWinsATieOnEverythingAbove(t *testing.T) {
 	h.expectOK(req(0, titles(t, "paramour")))   // alice: D Q, C Q
 	h.expectOK(req(1, titles(t, "claimant")))   // bob:   D K, C A
 	h.expectOK(req(0, hailing(t, "plains")))    // S Q, S J
-	h.expectOK(req(1, hailing(t, "mountains"))) // S Q is alice's, made this round: an ANY; D J a make
+	h.expectOK(req(1, hailing(t, "mountains"))) // S Q is alice's, made this round: ANY; D J a make
 	h.expectOK(req(0, hailing(t, "cliffs")))    // D J: bob's: a take; S K a make
 	h.expectOK(req(1, hailing(t, "frozen_lands")))
 
@@ -345,7 +345,7 @@ func TestRanking_TakesLose(t *testing.T) {
 	h.expectOK(req(1, hailing(t, "woods")))
 	h.settle()
 
-	// alice: clubs K (made) only. bob: club Q (taken) only. One rank each, no ANYs.
+	// alice: clubs K (made) only. bob: club Q (taken) only. One rank each, no ANY.
 	assert.Equal(t, int16(2), h.rankOf(model.CategoryPower, 0), "the make outranks the take")
 	assert.Equal(t, int16(4), h.rankOf(model.CategoryPower, 1))
 }

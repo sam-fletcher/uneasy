@@ -14,7 +14,7 @@ package game
 //	      player keeps it.
 //
 // Naming: "ANY" here is the slot's outcome. The code has long called a *heart*
-// card an "ANY card" too (PlaceableAnyCount, refund.ts); a heart and a slot ANY are both "ANY ranks" once held
+// card an "ANY" too (PlaceableAnyCount, refund.ts); a heart and a slot ANY are both "ANY" once held
 // (prologue_refund.go), but this file and its callers say "slot ANY" for the outcome.
 //
 // Mirrored in frontend/src/lib/prologue/choosing.ts (slotOutcome). The picker

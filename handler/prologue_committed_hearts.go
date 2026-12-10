@@ -5,7 +5,7 @@ package handler
 // ranking flow; the legacy count-based DeclareHearts / FinalizeTrackRanking
 // path was removed once the frontend migrated.
 //
-// Players place ANY ranks on the active track — a heart card, or a rank that came
+// Players place ANY on the active track — a heart card, or a rank that came
 // with no asset (prologue_slot_anys), which are worth the same — and toggle a
 // per-track "Done" flag. When every player is Done, the server resolves
 // the track: bright (necessary) ranks lock in; grey (wasted) ranks are
@@ -126,7 +126,7 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 	}
 }
 
-// commitBody is the committed-hearts request: the track, and the ANY ranks to put on it.
+// commitBody is the committed-hearts request: the track, and the ANY to put on it.
 type commitBody struct {
 	Track      string  `json:"track"`
 	CardIDs    []int64 `json:"card_ids"`
@@ -137,7 +137,7 @@ type commitBody struct {
 //
 // Body: {"track": "power", "card_ids": [101, 102], "slot_any_ids": [7]}.
 //
-// Replaces the caller's placed ANY ranks for the active track. card_ids are heart
+// Replaces the caller's placed ANY for the active track. card_ids are heart
 // cards and slot_any_ids ranks that came with no asset (prologue_slot_anys); each
 // must be the caller's and not already locked into a previously-resolved track.
 // Adjusting commitments un-readies the caller (Done → false).
@@ -537,7 +537,7 @@ func refundGreyRanks(ctx context.Context, q *dbgen.Queries, gameID int64, hearts
 // allPlayersDoneForTrack reports whether every player has finished with
 // `track`.
 //
-// A player with no ANY rank left to place never blocks: the declare step holds
+// A player with no ANY left to place never blocks: the declare step holds
 // no other action for them, so a tap they have no reason to make is dead time
 // in an async game (gamepkg.PlaceableAnyCount). That flag is DERIVED, never
 // written — a persisted done row would outlive the hand that justified it, and
@@ -579,10 +579,10 @@ func allPlayersDoneForTrack(ctx context.Context, q *dbgen.Queries, gameID int64,
 }
 
 // autoResolveIfNobodyCanDeclare resolves the live declare step immediately when
-// no player holds an ANY card they could still place on it.
+// no player holds ANY they could still place on it.
 //
 // Resolution is otherwise only ever reached through a Done POST landing in
-// allPlayersDoneForTrack. 16 of the 36 prologue tiles carry no ANY card at all,
+// allPlayersDoneForTrack. 16 of the 36 prologue tiles carry no ANY at all,
 // and bright hearts lock permanently at resolution while grey ones refund, so
 // "nobody has one left" is an ordinary board state — most likely on esteem, the
 // last track. Without this check such a step would wait forever on a POST

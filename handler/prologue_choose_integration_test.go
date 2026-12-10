@@ -457,7 +457,7 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 
 	// Odo's third claim, "A Place Far Away", has H-K and H-Q: Mara made them in rounds 1 and 2,
 	// so in round 3 both cards are takes. It still opens with the tile's own asset, and posts the
-	// two takes after. (Claimed in round 2 the second would be an ANY: a card made this round
+	// two takes after. (Claimed in round 2 the second would be ANY: a card made this round
 	// can't be taken.)
 	farAway := claim(1, "far_away", "Beyond the Pass")
 	require.Len(t, farAway, 5, "the tile's asset, then each take with its note straight after: %v", farAway)

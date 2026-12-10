@@ -143,7 +143,7 @@ describe('cardHoldStates', () => {
 		expect(states.get('H::A')).toBe('take');
 	});
 
-	it('turns a card made this round into an ANY for everyone, and back into a take next round', () => {
+	it('turns a card made this round into ANY for everyone, and back into a take next round', () => {
 		expect(cardHoldStates(cards, 2, 2).get('D::K')).toBe('any'); // moved in round 2
 		expect(cardHoldStates(cards, 2, 3).get('D::K')).toBe('take');
 	});
@@ -307,7 +307,7 @@ describe('suit meaning labels', () => {
 
 	// The declare step addresses the same table by track rather than by suit —
 	// it holds a step name, not a card. The two lookups have to land on the
-	// same row or a locked ANY card would name a different track than the
+	// same row or a locked ANY would name a different track than the
 	// board column it was spent on.
 	it('maps every track to the same code its suit gets', () => {
 		expect(codeForTrack('power')).toBe(trackCode('C'));

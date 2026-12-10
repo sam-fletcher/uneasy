@@ -15,11 +15,11 @@
   as tiles are taken is on screen when the row is shut, and the closing line sits
   under the whole row while it is shut and under the board when it is open.
 
-  THE ANY COUNT. The row title also says how many ANY ranks the viewer holds (hearts
+  THE ANY COUNT. The row title also says how many ANY the viewer holds (hearts
   and ranks that came with no asset, counted together: a rank is a rank), and the
   open row says in one sentence what they do. Each is drawn as what it is, a heart
   with its Peer icon and a no-asset rank with the short dash. The words are "ANY
-  rank", never "wild", and never "an ANY" as a noun for something held (owner,
+  rank", never "wild", and never "ANY" as a noun for something held (owner,
   2026-12-10; DECISIONS, "Simultaneous Prologue rounds").
 
   No ordinals. Rank slots are literal 1–5 with dummy tokens occupying some of
@@ -33,6 +33,7 @@
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import '#lib/components/shared/tapRow.css';
+	import '#lib/components/shared/trackCode.css';
 	import type {
 		Asset,
 		Player,
@@ -45,7 +46,7 @@
 		PrologueTrack,
 	} from '#lib/api/index.js';
 	import { computeFinalSlots, openRanksForCount, rankKey, type RankingFacts } from '#lib/prologue/refund.js';
-	import { trackCode } from '#lib/prologue/choosing.js';
+	import { ANY_CODE, trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		players: Player[];
@@ -89,7 +90,7 @@
 	const allPlayerIDs = $derived(players.map((p) => p.id));
 	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
-	/** The viewer's ANY ranks still unplaced: the hearts they hold and the ranks that came with no asset,
+	/** The viewer's ANY still unplaced: the hearts they hold and the ranks that came with no asset,
 	 *  less any put on a track. Once a track has taken a rank it is spent, so the count (and the sentence
 	 *  about what the ranks do) goes down with them and is gone at zero. */
 	const placedKeys = $derived(new Set(committed.map((h) => rankKey(h))));
@@ -152,7 +153,7 @@
 				Your standing
 				{#if anyCount > 0}
 					<!-- The count is the title's, so it is on screen while the row is shut. -->
-					<span class="any-count">· {anyCount} ANY {anyCount === 1 ? 'rank' : 'ranks'}</span>
+					<span class="any-count">· <span class="track-code">{ANY_CODE}</span> ×{anyCount}</span>
 				{/if}
 			</span>
 			<span class="standing-row">
@@ -193,7 +194,8 @@
 					{#if myNoAsset > 0}
 						<span class="any-kind"><NoAssetGlyph size={14} />{myNoAsset}</span>
 					{/if}
-					Each ANY rank counts as one more rank on whichever track you place it on, once the claims are over.
+					Each <span class="track-code">{ANY_CODE}</span> counts toward whichever track you spend it on, once the claims are
+					over.
 				</p>
 			{/if}
 			<TrackBoard

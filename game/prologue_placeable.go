@@ -3,7 +3,7 @@ package game
 // prologue_placeable.go — "Can this player still act on this track?" for the
 // prologue's declare_X steps.
 //
-// A declare step asks every player to commit ANY ranks (heart cards, and ranks that
+// A declare step asks every player to commit ANY (heart cards, and ranks that
 // came with no asset) to the live track and then tap Done. A player holding no ANY
 // rank they could still place has no
 // move to make there: nothing to commit, and nothing to retract either —
@@ -29,7 +29,7 @@ var prologueTrackSequence = []string{
 }
 
 // TrackResolved reports whether `track` has already been finalized given the
-// current ranking step. ANY ranks committed to a resolved track are spent for
+// current ranking step. ANY committed to a resolved track are spent for
 // good; ranks anywhere else are still the player's to place. A step outside
 // the declare machine (closing, or no ranking step at all) reads as every track
 // resolved.
@@ -58,7 +58,7 @@ type SlotAnyRank struct {
 	ID       int64
 }
 
-// PlaceableAnyCount returns how many ANY ranks `playerID` could still put on `track` at
+// PlaceableAnyCount returns how many ANY `playerID` could still put on `track` at
 // ranking step `step`: every heart card they hold and every rank they hold that came with
 // no asset, minus the ones locked into a track that has already resolved. Ranks already
 // placed on `track` itself count: they can be retracted, so their holder still has a move
@@ -99,7 +99,7 @@ func PlaceableAnyCount(
 }
 
 // AnyPlayerCanDeclare reports whether at least one of `playerIDs` still has an
-// ANY rank to place on (or retract from) `track`. False means the declare step
+// ANY to place on (or retract from) `track`. False means the declare step
 // holds no decision for anyone and can be resolved on the spot.
 func AnyPlayerCanDeclare(
 	playerIDs []int64,
