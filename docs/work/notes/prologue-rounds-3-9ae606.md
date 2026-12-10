@@ -79,6 +79,21 @@ Noticed). The route reads the game once without a lock to decide; the transactio
 under the lock, and the cap function takes the locked game, so a phase that moved in between is
 judged on the truth.
 
+**The take question reads right for every tile** (owner, 2026-12-10). "Why does In the Capital let
+you take X from bob?" became one frame per sheet, keyed on the sheet's type, never on a tile:
+Titles "being the Monarch", Laws & Rumors "the Useless Law", Hailing From "growing up in the
+Capital" (first word lowercased, "in " first when it was "The" or "A"). One pure function,
+`prologue/takeQuestion.ts`. `prologue/takeFrames.json` pins the phrase for all 36 tiles: the
+vitest checks the function against every phrase, and `game/prologue_take_frames_test.go` checks
+that the file lists exactly the sheets' tiles in their order, so a renamed or added tile fails a
+test, not the screen. **Styling:** the tile's part (from the article or first word on; the frame
+word stays plain) is set in `--color-text-gold`, the gold the sheet's own title uses, roman and in
+the sentence's size. The taken asset beside it keeps its italic, so the two stay distinct. One
+caveat I chose not to design around: a player's own colour can be gold-ish, and the holder's name
+sits in the same sentence. A bug the e2e check caught while building it: Svelte trims the space
+at the end of an `{#if}` block, so the frame ran into the tile ("growing upin the Capital"); the
+space is now an explicit `{' '}`.
+
 ## How it was verified
 
 Against this branch's code, a private database (`uneasy_claude_prologue_rounds_3_9ae606`) and a
@@ -132,6 +147,9 @@ private server (`:8195`):
   refusal keeps it, the chat order, the take's note on the asset, and the API refusals in
   rounds 2 and 3) plus the full e2e suite once (383 passed, 6.3 min): the shared helper
   gained `takeNotes`, and four specs that claim over the API send it.
+- The take question (bite-checked: a tile renamed in the sheets fails the Go test; a changed frame word fails 13 vitest cases): `takeQuestion.test.ts` (38 cases), `TestTakeFramesFixtureListsEveryTile`, and
+  three e2e tests (`the take question names a <sheet> tile in its own frame`) that open a take on
+  each sheet and check the phrase and the tile part's gold against the sheet's heading.
 - 375px screenshots before (piece 2's head `088af75a` built and served on `:8196`) and after
   (`:8195`), each opened and read.
 
