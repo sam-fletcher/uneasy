@@ -20,18 +20,21 @@ const shared: {
 } = JSON.parse(readFileSync(new URL('../../../../game/testdata/marginalia_cap_cases.json', import.meta.url), 'utf8'));
 
 describe('playerMarginaliaCap (the case table shared with the server)', () => {
+	it('has cases', () => expect(shared.cap.length).toBeGreaterThan(0));
 	for (const c of shared.cap) {
 		it(c.name, () => expect(playerMarginaliaCap(c.card, c.open, c.round)).toBe(c.want));
 	}
 });
 
 describe('canAddPlayerMarginalia (the case table shared with the server)', () => {
+	it('has cases', () => expect(shared.canAdd.length).toBeGreaterThan(0));
 	for (const c of shared.canAdd) {
 		it(c.name, () => expect(canAddPlayerMarginalia(c.total, c.card, c.open, c.round)).toBe(c.want));
 	}
 });
 
 describe('marginaliaRoomOpensIn and the reason it gives (the case table shared with the server)', () => {
+	it('has cases', () => expect(shared.roomOpens.length).toBeGreaterThan(0));
 	for (const c of shared.roomOpens) {
 		it(c.name, () => {
 			expect(marginaliaRoomOpensIn(c.total, c.round)).toBe(c.opens_in);

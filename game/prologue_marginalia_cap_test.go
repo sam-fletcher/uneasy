@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
@@ -41,8 +42,15 @@ func loadMarginaliaCapCases(t *testing.T) marginaliaCapCases {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/marginalia_cap_cases.json")
 	require.NoError(t, err)
+	// Strict: a misspelled key (say "can_add") must fail, not leave its table empty.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
 	var c marginaliaCapCases
-	require.NoError(t, json.Unmarshal(raw, &c))
+	require.NoError(t, dec.Decode(&c))
+	// Each table must have cases, or its test passes without running one.
+	require.NotEmpty(t, c.Cap, "cap table is empty: a renamed key?")
+	require.NotEmpty(t, c.CanAdd, "canAdd table is empty: a renamed key?")
+	require.NotEmpty(t, c.RoomOpens, "roomOpens table is empty: a renamed key?")
 	return c
 }
 

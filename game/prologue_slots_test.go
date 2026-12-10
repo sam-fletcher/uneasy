@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
@@ -25,7 +26,10 @@ func TestClaimSlotOutcome(t *testing.T) {
 		Round int    `json:"round"`
 		Want  string `json:"want"`
 	}
-	require.NoError(t, json.Unmarshal(raw, &cases))
+	// Strict: a misspelled field (say "moved_rnd") must fail, not decode as 0.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	require.NoError(t, dec.Decode(&cases))
 	require.NotEmpty(t, cases)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
