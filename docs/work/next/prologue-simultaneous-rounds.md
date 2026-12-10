@@ -61,8 +61,8 @@ with nothing on a track.
   `db/queries/prologue.sql`.
 - Claims made at the same time must queue on a game row lock. Use
   `FOR NO KEY UPDATE`, as `LockGameForTurnEnd` explains, not `FOR UPDATE`.
-- **New state:** ~~the current round~~ (derived in piece 1, nothing stored), when each
-  asset last moved, and the ANYs each player holds. Today the app keeps no record of takes, so this
+- **New state:** ~~the current round~~ (derived in piece 1, nothing stored), ~~when each
+  asset last moved, and the ANYs each player holds~~ (migration 075, piece 2). Today the app keeps no record of takes, so this
   is a migration (a one-way door). Decide what happens to a game that is in
   its Prologue when this deploys.
 - Frontend: `frontend/src/lib/components/phases/PrologueView.svelte` and
@@ -80,7 +80,16 @@ This is too big for one PR. A suggested split:
    inherits: claims queue on `LockGameForTurnEnd`, inside which the make/take/ANY
    decision and its stale-claim check belong; the turn event, claim reply and sheets
    read carry `round`, `claimant_ids` and `claims_made`.
-2. Make, take or ANY, with the stale-claim guard.
+2. ~~Make, take or ANY, with the stale-claim guard.~~ **Done** (branch
+   `claude/prologue-rounds-2-ac6c17`; see its note,
+   `docs/work/notes/prologue-rounds-2-ac6c17.md`). Decided under the game lock, one
+   slot at a time; a claim whose `expected_outcomes` differ is refused with the stale
+   message and writes nothing. Migration 075 adds `player_cards.moved_round` (a make
+   stamps its round too) and `prologue_slot_anys` (per player, with round, tile and
+   card). **Boundary for piece 4:** the server records ANYs and the picker, sheet and
+   chat show them, but nothing counts them yet. "ANYs join the hearts" (the hand and
+   standing strips, the declare steps, tie-breaks and weights) is piece 4's.
+   The take's marginalia box and the marginalia cap are piece 3's.
 3. The take note and the marginalia cap.
 4. Automatic ranking, with weights and `SetAsidePlacer` removed.
 
