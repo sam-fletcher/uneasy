@@ -546,20 +546,26 @@ describe('the four screens, as styled', () => {
 		}
 	});
 
-	it('the three phases the page heads pad 16px from the sides, like the heading above them', () => {
+	// The screen gutter (docs/STYLE_GUIDE.md "Layout widths", owner 2026-12-09): every screen of
+	// the play column sits 8px from the sides, the Main Event and the four phases the page
+	// heads alike, and so do the title bar and the player chips above them. The heading and each
+	// view's content share that one left edge.
+	it('every screen of the play column, and the bars above it, pad 8px from the sides', () => {
 		const page = readFileSync(join(__dirname, '../../routes/table/[id]/+page.svelte'), 'utf8');
 		const heading = declarations(styleOf(page)).filter((d) => d.selector === '.phase-heading' && d.prop === 'padding');
-		expect(heading.map((d) => d.value)).toEqual(['var(--space-4) var(--space-4) 0']);
+		expect(heading.map((d) => d.value)).toEqual(['var(--space-4) var(--space-2) 0']);
 		expect(page, 'the Prologue modifier became the default').not.toContain('phase-heading.prologue');
-		for (const [file, sel] of [
-			['phases/LobbyView.svelte', '.phase-view'],
-			['phases/ShakeUpView.svelte', '.shake-up'],
-			['phases/EndedView.svelte', '.phase-view'],
+		for (const [file, sel, want] of [
+			['phases/LobbyView.svelte', '.phase-view', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
+			['phases/ShakeUpView.svelte', '.shake-up', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
+			['phases/EndedView.svelte', '.phase-view', /^var\(--space-5\) var\(--space-2\) var\(--space-4\)$/],
+			['phases/PrologueView.svelte', '.prologue-view', /^var\(--space-3\) var\(--space-2\) var\(--space-4\)$/],
+			['phases/MainEventView.svelte', '.scene-panel', /^var\(--space-2\) var\(--space-2\) 0$/],
+			['table/PlayerRow.svelte', '.players', /^var\(--space-1\) var\(--space-2\) var\(--space-3\)$/],
+			['table/TableTitleBar.svelte', '.title-bar', /^0 var\(--space-2\)$/],
 		] as const) {
 			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
-			expect(pad?.value, `${file} pads 16px from the sides`).toMatch(
-				/^var\(--space-5\) var\(--space-4\) var\(--space-4\)$/,
-			);
+			expect(pad?.value, `${file} pads 8px from the sides`).toMatch(want);
 		}
 	});
 });

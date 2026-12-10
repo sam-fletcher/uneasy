@@ -104,7 +104,7 @@
 		align-items: center;
 		flex: none;
 		min-height: var(--layout-title-bar);
-		padding: 0 var(--space-1);
+		padding: 0 var(--space-2);
 	}
 
 	.home {

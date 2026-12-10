@@ -1,0 +1,84 @@
+# One 8px screen gutter for the whole play column
+
+## What changed and why
+
+The nightly e2e failed on `prologue_screens.spec.ts` ("the tile grids: two columns and one tile
+height") with tile heights `[64, 83]` at 360. "The Favored Heir" and its crown fit its tile with
+about 0.4px to spare on macOS, and on the Linux CI runner the name lays out about 1.4px wider, so
+it wrapped. The spec only runs nightly, and it passed on the machine it was written on.
+
+The cause of the thin margin was that the Prologue pads its content 16px from the sides (so the
+grid is 328px at 360), while the Main Event pads 8px (a 344px box, which is what the style guide
+says every plan and scene panel gets). The lobby, Shake-Up and end sat at 16px too. Nothing
+recorded why: `.phase-heading` moved from 8px to 16px on 2026-11-28 only to share a left edge with
+content that already had 16, and the redesign-phase-screens note listed the difference as noticed,
+not fixed.
+
+The owner ruled one screen gutter, 8px from each side, on every screen of the play column and,
+the same day, on the title bar and the player chips above it (the chips were at 16px and the title
+bar at 4px). They will try it in production for a while to see if anything feels too close to the
+edge.
+
+- `LobbyView`, `ShakeUpView`, `EndedView`, `PrologueView`: side padding `--space-4` to
+  `--space-2`. The top and bottom paddings are unchanged.
+- `routes/table/[id]/+page.svelte`: `.phase-heading` side padding `--space-4` to `--space-2`, so
+  the heading still shares its left edge with the content under it.
+- `PlayerRow` (`.players`, `--space-4` to `--space-2`) and `TableTitleBar` (`.title-bar`,
+  `--space-1` to `--space-2`): the chips and the bar share the gutter. Measured at 360: the chips,
+  the tile grid and the title bar's Home and Help boxes all start 8px from the edge. The icons
+  inside those 44px tap boxes are 14px wide, so they sit about 20px in (about 16px before).
+  Padding 0 would put them about 12px in, with the tap boxes against the screen edge; I built the
+  literal 8px, and the tracker item asks the owner to say which.
+- `PrologueView` tile comments: the widths in them are the new ones (tile 168px, 150px inside,
+  slot halves 75px, "The Favored Heir" 7px to spare on Linux).
+- `docs/STYLE_GUIDE.md`: the shared-left-edge bullet says 8px, and "Layout widths" gets a bullet
+  for the one gutter, saying it is on trial.
+- `lobbyShakeupEnd.test.ts`: the "pad 16px" test is now "every screen of the play column pads 8px
+  from the sides". It covers the heading, the four phases, the Main Event's `.scene-panel`, the chip
+  row and the title bar, so one of them drifting back fails the unit suite.
+- `docs/work/next/screen-gutter-production-trial.md`: a tracker item for the owner's trial.
+
+## How it was verified
+
+- `make check-fast` passed.
+- A production build (`make build`) served on a private port against `uneasy_test`, driven by the
+  nightly suite in the Linux Playwright image (v1.60, Chromium), the same OS the runner uses.
+  Result: the failing spec passes, and so do the other Prologue specs, Shake-Up, the end screen and
+  the lobby. The first full run, reaching the server as `host.docker.internal`, had 9 failures
+  (passkeys, join link, lobby invite, a chat edit, a push-state read): that origin is not a secure
+  context, so passkeys cannot work. Those files, rerun through a `localhost` forwarder, all pass (60
+  passed; `fixtures.spec.ts` shows 16 ✘ that are its own expected failures, and counts as passed).
+- Measured on Linux at 360, 375 and 440: the grid is 344, 359 and 424px wide and starts 8px from the
+  edge; "The Favored Heir" has 7, 14.5 and 47px to spare (it was -1px at 360); every tile is 64px.
+- Looked at the Prologue's choosing screen at 360 on Linux: the heading and the tile edges are
+  flush at 8px, and the words inside a tile sit about 18px in.
+
+The title bar and chip change was checked on a production build in macOS Chromium only (the
+specs for the table shell, the Prologue, the Shake-Up, the ending vote and the lobby: 23 passed);
+the Linux run above was before it. Not run: a real phone, Safari, tablet or desktop widths of these
+screens, `make test-integration`
+(no Go changed), the Main Event's plan panels (their padding is unchanged).
+
+## Behaviour changes to look at before merging
+
+- On the lobby, Prologue, Shake-Up and end screens everything sits 8px closer to each side of the
+  screen, and the content is 16px wider at every width. The player chips move 8px outwards.
+- The title bar's Home and Help boxes move 4px inwards (4px to 8px), so their icons sit about 4px
+  further from the edge than before. That is the one thing that moves the wrong way on a change
+  meant to make the screen roomier.
+- The Public Record's list, the connection notice and the site header outside the table still sit
+  16px in, so they start at a different edge from the table page.
+
+## Open questions for the owner
+
+None. The trial is the tracker item `screen-gutter-production-trial`.
+
+## Noticed, not fixed
+
+- Still 16px from the sides: the Public Record's list (`.row-list`), the connection notice and the
+  site header outside the table (`routes/+layout.svelte`). Listed in the tracker item for the
+  owner's decision after the trial.
+- The nightly's e2e suite is the only thing that runs at 360 on Linux. A margin that holds on macOS
+  can fail there, so a tile name that fits with under a few pixels to spare is a likely next flake.
+- `PrologueView`'s `.tile-grid` comment still describes the 3-column grid's 105px tile; it is
+  history, left as written.

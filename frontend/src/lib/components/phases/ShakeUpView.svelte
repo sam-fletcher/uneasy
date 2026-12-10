@@ -1006,14 +1006,14 @@
 <style>
 	/* A column of sections with no frames: what it holds, with 24px between
 	   sections and 8–12px inside one. The side padding is the view's own, since
-	   the play column gives its content none; 16px, so the content shares a left
-	   edge with the page's heading above it, and 24 above is the gap between the
+	   the play column gives its content none; 8px (the screen gutter), so the content
+	   shares a left edge with the page's heading above it, and 24 above is the gap between the
 	   heading and the first block. */
 	.shake-up {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
-		padding: var(--space-5) var(--space-4) var(--space-4);
+		padding: var(--space-5) var(--space-2) var(--space-4);
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;

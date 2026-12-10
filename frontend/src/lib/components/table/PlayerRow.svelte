@@ -179,7 +179,7 @@
 		overflow-x: auto;
 		scrollbar-width: none;
 		-webkit-overflow-scrolling: touch;
-		padding: var(--space-1) var(--space-4) var(--space-3);
+		padding: var(--space-1) var(--space-2) var(--space-3);
 	}
 	.players::-webkit-scrollbar {
 		display: none;

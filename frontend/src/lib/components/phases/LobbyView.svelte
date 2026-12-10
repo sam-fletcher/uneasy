@@ -375,9 +375,10 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		/* The page's heading sits 16px in from each side, so the content does too.
-		   24 above it is the gap between blocks. */
-		padding: var(--space-5) var(--space-4) var(--space-4);
+		/* The page's heading sits 8px in from each side (the screen gutter, the same
+		   as the Main Event's), so the content does too. 24 above it is the gap
+		   between blocks. */
+		padding: var(--space-5) var(--space-2) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;
