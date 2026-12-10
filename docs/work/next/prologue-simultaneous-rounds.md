@@ -104,12 +104,18 @@ This is too big for one PR. A suggested split:
    `prologue_ranking_step`. Piece 4 changes how ranking runs, so it must keep that signal working
    (set when the last claim enters ranking, as now) or switch both readers to whatever replaces it;
    if it goes quiet the cap and the blocked "+" never lift, or never apply.
-4. Automatic ranking, with weights and `SetAsidePlacer` removed.
+4. ~~Automatic ranking, with weights and `SetAsidePlacer` removed.~~ **Done** (branch
+   `claude/prologue-rounds-4-f596bd`; see its note, `docs/work/notes/prologue-rounds-4-f596bd.md`).
+   No card weights (`WeightMeter`, `cardWeight`, `cardRank` gone); the top player's ordering step,
+   `SetAsidePlacer` and the `set_aside` state gone; ties run the owner's ladder in
+   `game/prologue_ranking_ladder.go`; no-asset ranks join the hearts and are counted in Your
+   standing. The last claim ranks every track inside the claim's own transaction. Migration 076.
+   The ladder's open readings and the declaring of no-asset ranks are in `docs/work/questions/`.
 
 Before building, check each piece against the full entry in
 `DECISIONS.md`.
 
 ## Open
 
-- The exact tie-break order. The owner has said it needn't be settled
-  before the build starts.
+- Nothing is left to build. The ladder's order is settled (2026-12-10); four readings inside it
+  are in `docs/work/questions/prologue-tie-ladder-readings.md`.
