@@ -27,7 +27,7 @@ settled it on 2026-12-10 (it replaced the first draft's three rungs, which I had
 brief). Each rung is one count per player on one track, taken when the rounds end, and players
 are sorted by the counts rung by rung, never head to head (with three or more tied, a head-to-head
 "beats" can loop). Rung 0 is the rank count (the cards of the track's suit held plus the ANY
-declared on it, hearts and no-asset ranks alike); then (1) more ANY lose; (2) more takes
+declared on it, hearts and no-asset ANY alike); then (1) more ANY lose; (2) more takes
 lose; (3) more tile assets of the track's type win (holdings for Power, resources for Knowledge,
 artifacts for Esteem; assets a claimed tile gave, not the assets a card made, which keep their card link until the last track resolves so the two can be told apart); (4) fewer total assets win
 (every live asset but the main character); (5) whoever finished first wins: the latest claim
@@ -42,15 +42,15 @@ ties are broken automatically. The readings the build chose are in
 `handler/prologue_ranking.go` (`loadRankingInputs`, `loadRankingAssets`); the client reads the
 assets it already holds (`assets` is now a prop of `StandingStrip` and `TrackBoard`).
 
-**ANY join the hearts.** A no-asset rank (`prologue_slot_anys`) counts wherever a heart does:
+**ANY counts with the hearts.** A no-asset ANY (`prologue_slot_anys`) counts wherever a heart does:
 placing on a track, the bright/grey greedy, the refund of wasted ranks, the auto-done rule, the
 declare steps' wait state and the standing strip. They are declared exactly like hearts (migration
 076 adds `prologue_slot_anys.committed_track`). The open part is in
 `docs/work/questions/prologue-no-asset-ranks-declared-like-hearts.md`.
 
-**Your standing** shows how many ANY you have in its row title ("3 ANY"), and the open
-row has one sentence on what they do. A heart is drawn with its Peer icon and a no-asset rank with
-`NoAssetGlyph` (the short dash). The copy never says "wild".
+**Your standing** shows how many ANY you have in its row title ("ANY ×3", counting only unspent ANY and hidden at 0), and the
+open row has one sentence on what they do. A heart is drawn with its Peer icon and a no-asset one
+with `NoAssetGlyph` (the short dash). The copy never says "wild".
 
 **Where ranking happens.** Each track is ranked by `resolveTrack`, which runs inside the declare step
 that closes it: when the last player who can act marks Done (`SetPrologueDone`), or when a track is
@@ -64,7 +64,8 @@ decision); it does not rank a game that still has a decision in it.
 **Two at once.** Every place that ranks or moves the step takes `LockGameForTurnEnd` (FOR NO KEY
 UPDATE) first, re-reads the step under it, and holds broadcasts until commit (`inTx`): the last
 claim, `SetPrologueDone`, `CommitTrackHearts` and the start-up settle. Two Dones landing together
-resolve the track once (the second finds the step moved and is refused with 409), a heart committed
+resolve the track once (both return 200: the first records its flag, the second sees both and
+resolves; a Done that arrives after the resolve finds the step moved and is refused with 409), a heart committed
 as the track resolves is either counted or refused, never placed on a track that has already been
 ranked. Two last-seeming claims both return 200: the second finds the game already ranked and
 changes nothing. Tests: `handler/prologue_declare_race_integration_test.go` (each bites; removing
@@ -72,7 +73,8 @@ the lock from either handler fails it) and the start-gate test in
 `handler/prologue_ranking_integration_test.go`.
 
 **The choosing-over signal still works.** Non-NULL `prologue_ranking_step` still means the choosing
-is over: ranking now runs to `closing` inside the last claim and the field stays set, so
+is over: ranking starts inside the last claim (and runs on to `closing` there only when nobody can
+spend ANY; otherwise the declare steps follow) and the field stays set, so
 `prologueChoosingOpen`, the client's `choosingRound`, `game/prologue_placeable.go`,
 `handler/phases.go`, `handler/wait_state.go`, `handler/accounts.go` and `tableTitle.ts` read it
 unchanged. A test pins that piece 3's marginalia cap lifts once rounds end.
@@ -113,11 +115,11 @@ Against this branch's code, on a private server (port 8147) and the private data
   `prologue_slots`, `start_prologue`, `disclosure_rows`, `watcher_ping_row`, `rankings_sheet`,
   `main_event_seed`, `public_record`, `tone_coalescing`, `news_read_main_event`, `join_link`,
   `lobby_invite`: all pass. Two `prologue_copy` declare tests needed their premise updated (a
-  "player with no ANY" now means no heart and no no-asset rank), so they pick tiles that leave
+  "player with no ANY" now means no heart and no no-asset ANY), so they pick tiles that leave
   one player with nothing to place; the old ordering e2e test was removed with its screen.
 - 375px screenshots, before (piece 3's branch built on its own server and database) and after, each
   opened and read: the selected tile's detail rows, the hand strip and track board, Your standing
-  closed and open for a player with a heart and a no-asset rank, the Knowledge declare step after
+  closed and open for a player with a heart and a no-asset ANY, the Knowledge declare step after
   Power resolved (where the top player used to get `SetAsidePlacer`), the closing board with a tie
   the ladder decided (bob and carol level on Knowledge: before, weight put bob first; now the
   ladder puts carol first; the board is unchanged after the settled ladder), and PrologueHelp's changed section.
@@ -136,7 +138,7 @@ test's own seed; a cross-browser check (Chromium only).
 - **Hearts' values no longer matter**, only that a heart is ANY. A heart is worth the same
   as any other ANY.
 - **Spend order.** When a player places more ranks than a track needs, the greedy greys the
-  no-asset ranks first, then hearts by id, so the spare no-asset rank goes back to their hand and a
+  no-asset ANY first, then hearts by id, so the spare no-asset ANY goes back to their hand and a
   heart is the one spent. Both are worth the same on the track; it only changes which kind is left in
   hand. The other order is in the question file.
 - **Merge danger, games mid-flight.** A deploy while a game sits at a declare step: the asset-card
