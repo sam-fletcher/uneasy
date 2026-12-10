@@ -59,12 +59,26 @@ takes the card asset claim A has just made). The `asset.taken` handler now inser
 asset it has not seen, owned by its taker with empty notes, and `asset.created` then finds
 it present and leaves it alone, so the board is the same in either order (vitest).
 
-**Screens.** The round is the status line's first words: "Round 2 of 3. 4 of 9 tiles
-chosen. Claim one from any category." (`ChoiceStatus`). That is a choice and the owner can
-move or reword it. The who-line is the existing one: "Your move · also bob and carol" for a
-claimant, "Waiting on bob and carol" for a player who has claimed, whose copy is of the
-first of them. A player who has claimed keeps their own marginalia row under the copy.
-`PrologueHelp` describes rounds (and nothing of make/take/ANY yet).
+**Screens.** The round is in the title bar, "Prologue · Round 2", while the choosing is
+open (owner's ruling, 2026-12-09; it answered the question this note first carried, whose
+file is deleted). `tableTitle` takes the round and falls back to "Prologue · Asset
+Creation" only when it is unknown (absent or 0). Both surfaces get it from the claim
+counts, so they cannot disagree: the table page's `GET .../state` sends
+`prologue_round_state` (the same shape as the turn event; the page holds it in
+`prologueRound`, moved on by each `prologue.turn_advanced`, the newer of two by
+`claims_made`, and kept in the page snapshot so a cached paint has it), and the profile
+list sends `prologue_round` on each table (`WaitState.PrologueRound`, read from the
+claim counts `computePrologueWaitees` already loads, so no query was added). The status
+line (`ChoiceStatus`) is now only the instruction, "Claim one tile from any category.",
+beside the three pips: no round, and no count of tiles chosen (the owner doesn't want the
+count shown anywhere). The line is one line at 375px and the pips are centred on it. A
+player who has claimed this round, and a spectator, are drawn the faded copy of the first
+player still to claim, so they read the same words beside that player's pips; the line is
+empty only for the instant no one is owed. The who-line is the existing one: "Your move ·
+also bob and carol" for a claimant, "Waiting on bob and carol" for a player who has
+claimed, whose copy is of the first of them. A player who has claimed keeps their own
+marginalia row under the copy. `PrologueHelp` describes rounds (and nothing of
+make/take/ANY yet).
 
 ## How it was verified
 
@@ -118,7 +132,16 @@ not run).
 - **A new tab against an old server** (a rollback with tabs open): it gets no `claimant_ids`
   and holds no claimant, so nobody looks owed until a reload. The client ships in the same
   binary as the server, so this only happens on a rollback.
-- **The round line is a wording choice** (above; its own question file).
+- **The status line lost its count and round.** It read "Round 2 of 3. 4 of 9 tiles
+  chosen. Claim one from any category." and now reads "Claim one tile from any category."
+  (owner, 2026-12-09). Its box is now one line high (it was two, to hold the longer
+  sentence), so the lists and tiles under it sit about 21px higher.
+- **The profile list's row reads "Prologue · Round 2"** where it read "Prologue · Asset
+  Creation", from the new `prologue_round` field. Checked that nothing else on that page
+  reads the field or the title: the groups (`tableGroups`) go by phase and who is waited
+  on, the bell by the reminder fields, the row only prints `tableTitle(t)`, and the cached
+  list (`profile` snapshot) paints the old title until the fetch lands, which the optional
+  field absorbs (an older cached row has no round, so it falls back to "Asset Creation").
 - **The 500 after a committed claim.** If entering ranking fails after the claim has
   committed, the claim stays and the response is a 500 that now says the claim was
   recorded. I kept the 500 (the table really didn't move on, and the client should retry
@@ -134,9 +157,10 @@ not run).
 
 ## Open questions for the owner
 
-- Where the round shows ("Round 2 of 3." in the status line as built, the step heading, or
-  the title bar): `docs/work/questions/prologue-round-display.md`. The STYLE_GUIDE bullet
-  for it is marked provisional.
+None. The one this note carried (where the round shows) is answered: the title bar, as
+"Prologue · Round 2", with no round and no count in the status line (2026-12-09). Its
+question file, `docs/work/questions/prologue-round-display.md`, is deleted, and the
+STYLE_GUIDE's provisional bullet is now the ruled one.
 
 ## Noticed, not fixed
 
