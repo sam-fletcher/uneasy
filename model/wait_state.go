@@ -21,12 +21,8 @@ const (
 	WaitKindPrologueChoosing WaitStateKind = "prologue_choosing"
 
 	// WaitKindPrologueDeclare — a declare_X ranking step: players who
-	// haven't yet marked themselves done spending hearts on that track.
+	// haven't yet marked themselves done placing ANY ranks on that track.
 	WaitKindPrologueDeclare WaitStateKind = "prologue_declare"
-
-	// WaitKindProloguePlaceSetAsides — a place_set_asides_X ranking step:
-	// the track's top-ranked real player must place the set-aside players.
-	WaitKindProloguePlaceSetAsides WaitStateKind = "prologue_place_set_asides"
 
 	// WaitKindPrologueClosing — the closing step (all player counts):
 	// players who haven't yet marked themselves ready.

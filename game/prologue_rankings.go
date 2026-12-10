@@ -3,9 +3,9 @@ package game
 import "slices"
 
 // prologue_rankings.go — Shared primitives for the prologue ranking
-// algorithm. The per-track sort itself lives in prologue_refund.go
-// (ComputeTrackRankingFromCommitments / rankFromContributions); this file
-// holds the card view and value-comparison helper both paths use.
+// algorithm. The per-track sort is the tie ladder (prologue_ranking_ladder.go),
+// fed by ComputeTrackRankingFromCommitments in prologue_refund.go; this file holds the
+// card view and the dummy-rank table both use.
 
 // DummyRanks returns the rank slots (1-indexed) occupied by dummy tokens for
 // a game with n real players, per PROLOGUE_RULES.md:
@@ -43,56 +43,15 @@ func OpenRanks(n int) []int16 {
 	return out
 }
 
-// TopOfTrackPlayer returns the highest-status *real* player on a ranking
-// track — the non-dummy occupant with the lowest rank number. Callers can't
-// assume rank 1: dummy tokens occupy real rank slots (rank 1 in 2–3 player
-// games — see DummyRanks), so the top real player may sit at rank 2. Returns
-// nil if the track has no ranked (non-dummy) players yet.
-//
-// Shared by PlaceSetAsides's auth check and the prologue wait-state's
-// place-set-asides mode — both need the exact same "who's on top" answer,
-// and this used to be duplicated per-caller.
-func TopOfTrackPlayer(rankings []RankingRow, category string) *int64 {
-	var top *int64
-	var topRank int16
-	for _, rk := range rankings {
-		if rk.Category != category || rk.PlayerID == nil {
-			continue
-		}
-		if top == nil || rk.Rank < topRank {
-			top = rk.PlayerID
-			topRank = rk.Rank
-		}
-	}
-	return top
-}
-
-// PlayerCard is a simplified view of a row in the player_cards table.
+// PlayerCard is a simplified view of a row in the player_cards table. A card is a name,
+// never a rank, so Value matters only to tell cards apart; ByTake and Claim are what the
+// ranking's tie ladder reads (prologue_ranking_ladder.go).
 type PlayerCard struct {
 	PlayerID int64
 	Suit     rune
 	Value    string
-}
-
-// cardRank maps a card value to a comparable integer; A is high. Higher is
-// better.
-func cardRank(value string) int {
-	switch value {
-	case "A":
-		return 14
-	case "K":
-		return 13
-	case "Q":
-		return 12
-	case "J":
-		return 11
-	}
-	// Numeric "2"–"10". "10" is two characters; rest are one digit.
-	if len(value) == 2 && value == "10" {
-		return 10
-	}
-	if len(value) == 1 {
-		return int(value[0] - '0')
-	}
-	return 0
+	// ByTake: the holder took this card's asset from another player (false: they made it).
+	ByTake bool
+	// Claim is the claim that brought the card to its holder.
+	Claim ClaimKey
 }

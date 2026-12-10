@@ -28,11 +28,10 @@ import (
 
 // TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing is the
 // characterization test for the esteem-stall bug: in a 4-5 player game,
-// when every player has at least one natural spade (so the esteem track
-// resolves with zero set-asides), resolveTrack's nextStep == "" branch used
-// to leave games.prologue_ranking_step as NULL — a hard stall no endpoint
-// could recover from, since PlaceSetAsides's advanceToMainEvent call was
-// never reached and no other handler moves a NULL-step prologue forward.
+// when every player has at least one natural spade, resolveTrack's
+// nextStep == "" branch used to leave games.prologue_ranking_step as NULL — a
+// hard stall no endpoint could recover from, since no other handler moves a
+// NULL-step prologue forward.
 //
 // After the closing-stage rewire, this same board must land on the
 // `closing` step instead of NULL.
@@ -130,13 +129,11 @@ func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
 	require.Equal(t, model.PhasePrologue, fresh.Phase, "closing is a gated step, not an instant advance to main_event")
 }
 
-// TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance covers the
-// other path into the closing step: PlaceSetAsides finishing the last
-// track (esteem) with multiple set-asides. Before the rewire, a 4-5 player
-// game hitting this branch called advanceToMainEvent immediately, with no
-// beat at all for the other players. Now every player count must land on
-// closing and wait for the ready gate.
-func TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance(t *testing.T) {
+// TestResolveTrack_EsteemPlayersTiedAtZeroEntersClosing covers the other shape of the last
+// track: three of four players hold no spade at all. The book would stop here and ask the
+// top player to order them; now they are tied at zero and the ladder places them, and the
+// game lands on closing in the same request, every player ranked, with no further step.
+func TestResolveTrack_EsteemPlayersTiedAtZeroEntersClosing(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
 	ctx := context.Background()
@@ -145,36 +142,17 @@ func TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
+	parkAtRankingStep(t, q, tg.Game.ID, gamepkg.PrologueStepDeclareEsteem)
 
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepPlaceSetAsidesEsteem
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
+	// One spade, in the hands of the third player; one ANY heart, in the first's, so a Done
+	// is needed from exactly one person.
+	dealCard(t, q, tg.Game.ID, tg.Players[2].ID, "S", "A")
+	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "H", "K")
 
-	// Esteem board: dummy at rank 3 (4p), the real top player at rank 1,
-	// the other three players still unranked (the set-asides the top
-	// player is about to place).
-	require.NoError(t, q.DeleteRankingsByCategory(ctx, dbgen.DeleteRankingsByCategoryParams{
-		GameID: tg.Game.ID, Category: model.CategoryEsteem,
-	}))
-	topPlayer := tg.Players[0]
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &topPlayer.ID, Category: model.CategoryEsteem, Rank: 1,
-	}))
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: nil, Category: model.CategoryEsteem, Rank: 3,
-	}))
-
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(q))
-	router.Post("/api/tables/{id}/prologue/place-set-asides", PlaceSetAsides(store, manager))
-	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/prologue/place-set-asides"
-
-	ordering := []int64{tg.Players[1].ID, tg.Players[2].ID, tg.Players[3].ID}
-	rec := postJSON(t, q, router, path, topPlayer, map[string]any{"ordering": ordering})
+	router := declareRouter(store, manager)
+	rec := postJSON(t, q, router, donePath(tg.Game.ID), tg.Players[0], map[string]any{
+		"track": "esteem", "done": true,
+	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
 	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
@@ -182,7 +160,33 @@ func TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance(t *testing.T) {
 	require.NotNil(t, fresh.PrologueRankingStep)
 	assert.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
 	assert.Equal(t, model.PhasePrologue, fresh.Phase,
-		"a 4-5 player game finishing the last track's set-asides must wait at closing, not auto-advance")
+		"a game finishing the last track must wait at closing, not auto-advance")
+	assert.Equal(t, &tg.Players[2].ID, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, 1), "the spade tops it")
+	for rank, want := range map[int16]*int64{
+		2: &tg.Players[0].ID, 4: &tg.Players[1].ID, 5: &tg.Players[3].ID,
+	} {
+		assert.Equalf(t, want, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, rank),
+			"tied at zero: placed by the ladder, in player order here (no claims recorded)")
+	}
+}
+
+// TestPlaceSetAsidesGone_AnswersAStaleTabClearly: a tab left open across the deploy can
+// still post the removed set-aside route. It must get a plain 410 that says why, never a 500
+// and never a page.
+func TestPlaceSetAsidesGone_AnswersAStaleTabClearly(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	tg := newTestGame(t, q, 3)
+
+	router := chi.NewRouter()
+	router.Use(appMiddleware.EnsureSession(q))
+	router.Post("/api/tables/{id}/prologue/place-set-asides", PlaceSetAsidesGone())
+	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/prologue/place-set-asides"
+
+	rec := postJSON(t, q, router, path, tg.Players[0], map[string]any{"ordering": []int64{tg.Players[1].ID}})
+	assert.Equal(t, http.StatusGone, rec.Code)
+	assert.Contains(t, rec.Body.String(), "set automatically")
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 }
 
 // ── Shared closing-stage test helpers ───────────────────────────────────────

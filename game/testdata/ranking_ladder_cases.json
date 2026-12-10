@@ -1,0 +1,220 @@
+[
+ {
+  "name": "more ranks win before any rung is asked",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 1,
+    "anys": 0,
+    "makes": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "makes": 0,
+    "round": 3,
+    "claim": 9
+   },
+   {
+    "player_id": 3,
+    "natural": 1,
+    "anys": 1,
+    "makes": 0,
+    "round": 1,
+    "claim": 2
+   }
+  ],
+  "ranks": [
+   2,
+   3,
+   1
+  ]
+ },
+ {
+  "name": "rung 1: fewer ANYs rank higher, over more makes and an earlier claim",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 1,
+    "anys": 1,
+    "makes": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "makes": 0,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "rung 2: more makes rank higher, over an earlier claim",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "makes": 0,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "makes": 1,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "rung 3: an earlier round beats a later claim",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "makes": 1,
+    "round": 2,
+    "claim": 3
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "makes": 1,
+    "round": 1,
+    "claim": 8
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "rung 3: the same round goes to the earlier claim",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 2,
+    "anys": 0,
+    "makes": 1,
+    "round": 1,
+    "claim": 7
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 0,
+    "makes": 1,
+    "round": 1,
+    "claim": 4
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "players with nothing are tied at zero and the earliest claim places them",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 0,
+    "anys": 0,
+    "makes": 0,
+    "round": 1,
+    "claim": 5
+   },
+   {
+    "player_id": 2,
+    "natural": 0,
+    "anys": 0,
+    "makes": 0,
+    "round": 1,
+    "claim": 2
+   },
+   {
+    "player_id": 3,
+    "natural": 1,
+    "anys": 0,
+    "makes": 0,
+    "round": 3,
+    "claim": 9
+   }
+  ],
+  "ranks": [
+   3,
+   2,
+   1
+  ]
+ },
+ {
+  "name": "a heart and a no-asset rank count the same, as ANYs",
+  "standings": [
+   {
+    "player_id": 1,
+    "natural": 1,
+    "anys": 2,
+    "makes": 1,
+    "round": 1,
+    "claim": 1
+   },
+   {
+    "player_id": 2,
+    "natural": 2,
+    "anys": 1,
+    "makes": 2,
+    "round": 2,
+    "claim": 4
+   }
+  ],
+  "ranks": [
+   2,
+   1
+  ]
+ },
+ {
+  "name": "the same claim falls back to player order, so a result never wobbles",
+  "standings": [
+   {
+    "player_id": 2,
+    "natural": 1,
+    "anys": 0,
+    "makes": 1,
+    "round": 0,
+    "claim": 0
+   },
+   {
+    "player_id": 1,
+    "natural": 1,
+    "anys": 0,
+    "makes": 1,
+    "round": 0,
+    "claim": 0
+   }
+  ],
+  "ranks": [
+   1,
+   2
+  ]
+ }
+]

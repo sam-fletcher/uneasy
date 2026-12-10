@@ -2,189 +2,146 @@ package game
 
 // prologue_refund.go — "Max commitment" model for prologue ranking.
 //
-// Players commit specific heart cards to specific tracks. The system
-// continuously computes which hearts are "bright" (doing work — needed
-// to maintain the player's current rank) versus "grey" (wasted — would
-// be refunded if the track resolved now). At resolution, only bright
-// hearts lock in as spent; grey hearts return to the player's hand for
-// the next track.
+// Players place ANY ranks on specific tracks: a heart card, or a rank that came with no
+// asset (a slot ANY, prologue_slot_anys). The system continuously computes which placed
+// ranks are "bright" (doing work: needed to maintain the player's current slot) versus
+// "grey" (wasted: would be refunded if the track resolved now). At resolution, only bright
+// ranks lock in as spent; grey ranks return to the player's hand for the next track.
 //
-// Bright/grey is computed per player by greedy descent from highest-
-// value heart: if removing the heart leaves the player's rank
-// unchanged, mark grey. This matches the "highest-value-wasted-first"
-// refund priority while running in O(P × H) ranking calls per track —
-// trivial at the player and heart counts the game uses.
+// A card is a name, never a rank, so every ANY rank is worth the same: one rank on the
+// track it is placed on. Which of two grey candidates is refunded first therefore changes
+// nothing about any ranking, and the order below only keeps the answer the same each time.
+//
+// Bright/grey is computed per player by greedy descent: if removing a rank leaves the
+// player's slot unchanged, mark it grey. It runs in O(P × R) ranking calls per track,
+// trivial at the player and rank counts the game uses.
+//
+// There is no set-aside: the players with nothing on a track are tied at zero and the tie
+// ladder places them with everyone else (prologue_ranking_ladder.go).
 
 import (
+	"cmp"
 	"errors"
 	"slices"
-	"sort"
 )
 
-// CommittedHeart represents one specific heart card committed by one
-// player to one track. CardID identifies the underlying player_cards
-// row; Value is the card's face value (e.g. "K", "10", "3").
+// CommittedHeart is one ANY rank placed on one track by one player. It is a heart card
+// (CardID is the player_cards row) or, when Slot is set, a rank that came with no asset
+// (CardID is the prologue_slot_anys row). The two id spaces are separate, so identity is
+// (Slot, CardID): see Key.
 type CommittedHeart struct {
 	PlayerID int64
 	Track    string
 	CardID   int64
-	Value    string
+	Slot     bool
 }
 
-// ValidateCommittedHearts checks that no card is committed to more than
-// one track.
+// Key is the rank's identity across both kinds: the heart's card id, or the negated id of
+// a no-asset rank, so the two never collide. Mirrored in refund.ts (rankKey).
+func (h CommittedHeart) Key() int64 { return AnyRankKey(h.Slot, h.CardID) }
+
+// AnyRankKey is the identity of an ANY rank: a heart's card id, or a no-asset rank's
+// negated row id.
+func AnyRankKey(slot bool, id int64) int64 {
+	if slot {
+		return -id
+	}
+	return id
+}
+
+// ValidateCommittedHearts checks that no ANY rank is placed on more than one track.
 func ValidateCommittedHearts(committed []CommittedHeart) error {
 	seen := map[int64]bool{}
 	for _, h := range committed {
-		if seen[h.CardID] {
-			return errors.New("heart committed to multiple tracks")
+		if seen[h.Key()] {
+			return errors.New("ANY rank committed to multiple tracks")
 		}
-		seen[h.CardID] = true
+		seen[h.Key()] = true
 	}
 	return nil
 }
 
-// ComputeTrackRankingFromCommitments ranks players for a single track
-// using each player's specific committed hearts as the heart
-// contribution to that track. The values of the specific hearts
-// committed participate in tiebreaks; this differs from
-// ComputeTrackRanking, which always promotes a player's highest hearts
-// up to the declared count.
-func ComputeTrackRankingFromCommitments(
-	track string,
-	allPlayerIDs []int64,
-	cards []PlayerCard,
-	committed []CommittedHeart,
-) (ranked []int64, setAside []int64, err error) {
-	if track != PrologueTrackPower && track != PrologueTrackKnowledge && track != PrologueTrackEsteem {
-		return nil, nil, errors.New("invalid track")
-	}
-	if err := ValidateCommittedHearts(committed); err != nil {
-		return nil, nil, err
-	}
-	suit := SuitForTrack(track)
-
-	natural := map[int64][]string{}
-	for _, c := range cards {
-		if c.Suit == suit {
-			natural[c.PlayerID] = append(natural[c.PlayerID], c.Value)
-		}
-	}
-	heartsForTrack := map[int64][]string{}
-	for _, h := range committed {
-		if h.Track == track {
-			heartsForTrack[h.PlayerID] = append(heartsForTrack[h.PlayerID], h.Value)
-		}
-	}
-	return rankFromContributions(allPlayerIDs, natural, heartsForTrack)
+// TrackFacts is what the ranking reads besides the placed ANY ranks: who is playing, the
+// cards each holds with how and when they got them, and each player's first claim of all
+// (the ladder's last rung for a player with no card of the track's suit).
+type TrackFacts struct {
+	PlayerIDs  []int64
+	Cards      []PlayerCard
+	FirstClaim map[int64]ClaimKey
 }
 
-// rankFromContributions implements the per-track sort given each
-// player's natural-suit cards and the specific hearts they're
-// contributing. The algorithm matches ComputeTrackRanking:
-//
-//	count desc → high-card desc → next-card desc → heart-loses-final-tie.
-func rankFromContributions(
-	allPlayerIDs []int64,
-	natural map[int64][]string,
-	hearts map[int64][]string,
-) (ranked []int64, setAside []int64, err error) {
-	type item struct {
-		playerID  int64
-		count     int
-		valSorted []string
-		isHeart   []bool
-	}
-	items := make([]item, 0, len(allPlayerIDs))
-	for _, pid := range allPlayerIDs {
-		nat := natural[pid]
-		hs := hearts[pid]
-		if len(nat)+len(hs) == 0 {
-			setAside = append(setAside, pid)
-			continue
-		}
-		combined := make([]string, 0, len(nat)+len(hs))
-		flags := make([]bool, 0, cap(combined))
-		for _, v := range nat {
-			combined = append(combined, v)
-			flags = append(flags, false)
-		}
-		for _, v := range hs {
-			combined = append(combined, v)
-			flags = append(flags, true)
-		}
-		idx := make([]int, len(combined))
-		for i := range idx {
-			idx[i] = i
-		}
-		sort.SliceStable(idx, func(a, b int) bool {
-			ra, rb := cardRank(combined[idx[a]]), cardRank(combined[idx[b]])
-			if ra != rb {
-				return ra > rb
-			}
-			return !flags[idx[a]] && flags[idx[b]]
-		})
-		sortedVals := make([]string, len(combined))
-		sortedHeart := make([]bool, len(combined))
-		for i, j := range idx {
-			sortedVals[i] = combined[j]
-			sortedHeart[i] = flags[j]
-		}
-		items = append(items, item{
-			playerID: pid, count: len(combined),
-			valSorted: sortedVals, isHeart: sortedHeart,
-		})
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].count != items[j].count {
-			return items[i].count > items[j].count
-		}
-		n := min(len(items[i].valSorted), len(items[j].valSorted))
-		for k := range n {
-			ri := cardRank(items[i].valSorted[k])
-			rj := cardRank(items[j].valSorted[k])
-			if ri != rj {
-				return ri > rj
-			}
-			if items[i].isHeart[k] != items[j].isHeart[k] {
-				return !items[i].isHeart[k]
-			}
-		}
-		return len(items[i].valSorted) > len(items[j].valSorted)
-	})
-	for _, it := range items {
-		ranked = append(ranked, it.playerID)
-	}
-	return ranked, setAside, nil
-}
-
-// ComputeBrightHearts determines which committed hearts on a track are
-// bright (needed to maintain the player's final slot) vs grey (would
-// be refunded if the track resolved now). The greedy walks each
-// player's hearts from highest to lowest value; a heart is greyed if
-// removing it (along with already-greyed hearts) leaves the player at
-// the same final slot.
-//
-// "Final slot" treats set-aside players as just having zero cards:
-// they're appended at the end of the ranked sequence in a
-// deterministic default order (player_id ascending) and slotted into
-// the remaining open ranks. This means a heart that promotes a
-// zero-card player from set-aside to ranked but doesn't change which
-// open slot they end up occupying is correctly identified as grey.
-//
-// Returns brightSet[playerID][cardID] = true. Hearts committed to this
-// track but absent from brightSet are grey.
-func ComputeBrightHearts(
-	track string,
-	allPlayerIDs []int64,
-	cards []PlayerCard,
-	committed []CommittedHeart,
-) (map[int64]map[int64]bool, error) {
+// StandingsForTrack reads every player's standing on a track: the cards of its suit they
+// hold, the ANY ranks they placed on it, and what the ladder needs to part them.
+func StandingsForTrack(track string, facts TrackFacts, committed []CommittedHeart) ([]TrackStanding, error) {
 	if track != PrologueTrackPower && track != PrologueTrackKnowledge && track != PrologueTrackEsteem {
 		return nil, errors.New("invalid track")
 	}
+	if err := ValidateCommittedHearts(committed); err != nil {
+		return nil, err
+	}
+	suit := SuitForTrack(track)
+	byPlayer := make(map[int64]*TrackStanding, len(facts.PlayerIDs))
+	for _, pid := range facts.PlayerIDs {
+		byPlayer[pid] = &TrackStanding{PlayerID: pid, Earliest: facts.FirstClaim[pid]}
+	}
+	held := map[int64]bool{} // players who hold a card of the suit, so Earliest is a card's
+	for _, c := range facts.Cards {
+		s, ok := byPlayer[c.PlayerID]
+		if !ok || c.Suit != suit {
+			continue
+		}
+		s.Natural++
+		if !c.ByTake {
+			s.Makes++
+		}
+		if !held[c.PlayerID] || c.Claim.Compare(s.Earliest) < 0 {
+			s.Earliest = c.Claim
+			held[c.PlayerID] = true
+		}
+	}
+	for _, h := range committed {
+		if h.Track != track {
+			continue
+		}
+		if s, ok := byPlayer[h.PlayerID]; ok {
+			s.Anys++
+		}
+	}
+	out := make([]TrackStanding, 0, len(facts.PlayerIDs))
+	for _, pid := range facts.PlayerIDs {
+		out = append(out, *byPlayer[pid])
+	}
+	return out, nil
+}
 
-	baseline, err := computeFinalSlots(track, allPlayerIDs, cards, committed)
+// ComputeTrackRankingFromCommitments ranks every player for a single track, highest
+// first, using the ANY ranks currently placed on it. Players with nothing on the track
+// are in the result like anyone else, tied at zero and placed by the ladder.
+func ComputeTrackRankingFromCommitments(
+	track string,
+	facts TrackFacts,
+	committed []CommittedHeart,
+) ([]int64, error) {
+	standings, err := StandingsForTrack(track, facts, committed)
+	if err != nil {
+		return nil, err
+	}
+	return RankStandings(standings), nil
+}
+
+// ComputeBrightHearts determines which ANY ranks placed on a track are bright (needed to
+// maintain the player's final slot) vs grey (would be refunded if the track resolved now).
+// The greedy walks each player's ranks in a fixed order; a rank is greyed if removing it
+// (along with already-greyed ones) leaves the player at the same final slot.
+//
+// Returns brightSet[playerID][rank key] = true. Ranks placed on this track but absent from
+// brightSet are grey.
+func ComputeBrightHearts(
+	track string,
+	facts TrackFacts,
+	committed []CommittedHeart,
+) (map[int64]map[int64]bool, error) {
+	baseline, err := computeFinalSlots(track, facts, committed)
 	if err != nil {
 		return nil, err
 	}
@@ -197,8 +154,17 @@ func ComputeBrightHearts(
 	}
 	for pid := range perPlayer {
 		hs := perPlayer[pid]
-		sort.SliceStable(hs, func(i, j int) bool {
-			return cardRank(hs[i].Value) > cardRank(hs[j].Value)
+		// Every rank is worth the same, so any fixed order will do: no-asset ranks go
+		// first, then by id, highest first (the old "highest value first" had a card's
+		// weight to go by).
+		slices.SortStableFunc(hs, func(a, b CommittedHeart) int {
+			if a.Slot != b.Slot {
+				if a.Slot {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(b.CardID, a.CardID)
 		})
 		perPlayer[pid] = hs
 	}
@@ -210,51 +176,42 @@ func ComputeBrightHearts(
 		for _, h := range hs {
 			trial := make([]CommittedHeart, 0, len(committed))
 			for _, c := range committed {
-				if c.CardID == h.CardID || greyed[c.CardID] {
+				if c.Key() == h.Key() || greyed[c.Key()] {
 					continue
 				}
 				trial = append(trial, c)
 			}
-			trialSlots, err := computeFinalSlots(track, allPlayerIDs, cards, trial)
+			trialSlots, err := computeFinalSlots(track, facts, trial)
 			if err != nil {
 				return nil, err
 			}
 			if trialSlots[pid] == baseline[pid] {
-				greyed[h.CardID] = true
+				greyed[h.Key()] = true
 			}
 		}
 		for _, h := range hs {
-			if !greyed[h.CardID] {
-				bright[pid][h.CardID] = true
+			if !greyed[h.Key()] {
+				bright[pid][h.Key()] = true
 			}
 		}
 	}
 	return bright, nil
 }
 
-// computeFinalSlots returns each player's final rank slot (1..5) for
-// the given commitment state. Set-aside players (zero cards on this
-// track) are appended in player_id order — only the deterministic
-// default; the rank-1 player can later override the order when
-// multiple set-asides exist, but bright/grey decisions are made
-// against this default since no other ordering is yet committed.
+// computeFinalSlots returns each player's final rank slot (1..5) for the given placed
+// ranks: the ranking, in order, laid onto the slots no dummy token holds.
 func computeFinalSlots(
 	track string,
-	allPlayerIDs []int64,
-	cards []PlayerCard,
+	facts TrackFacts,
 	committed []CommittedHeart,
 ) (map[int64]int, error) {
-	ranked, setAside, err := ComputeTrackRankingFromCommitments(track, allPlayerIDs, cards, committed)
+	ranked, err := ComputeTrackRankingFromCommitments(track, facts, committed)
 	if err != nil {
 		return nil, err
 	}
-	sortedSetAside := append([]int64(nil), setAside...)
-	slices.Sort(sortedSetAside)
-	seq := append([]int64(nil), ranked...)
-	seq = append(seq, sortedSetAside...)
-	open := openRanksForCount(len(allPlayerIDs))
-	out := make(map[int64]int, len(seq))
-	for i, pid := range seq {
+	open := openRanksForCount(len(facts.PlayerIDs))
+	out := make(map[int64]int, len(ranked))
+	for i, pid := range ranked {
 		if i >= len(open) {
 			break
 		}

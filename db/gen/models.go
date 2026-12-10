@@ -296,12 +296,14 @@ type PlayerAssetSeen struct {
 }
 
 type PlayerCard struct {
-	ID         int64  `db:"id" json:"id"`
-	GameID     int64  `db:"game_id" json:"game_id"`
-	PlayerID   int64  `db:"player_id" json:"player_id"`
-	CardSuit   string `db:"card_suit" json:"card_suit"`
-	CardValue  string `db:"card_value" json:"card_value"`
-	MovedRound *int16 `db:"moved_round" json:"moved_round"`
+	ID            int64  `db:"id" json:"id"`
+	GameID        int64  `db:"game_id" json:"game_id"`
+	PlayerID      int64  `db:"player_id" json:"player_id"`
+	CardSuit      string `db:"card_suit" json:"card_suit"`
+	CardValue     string `db:"card_value" json:"card_value"`
+	MovedRound    *int16 `db:"moved_round" json:"moved_round"`
+	MovedByTake   bool   `db:"moved_by_take" json:"moved_by_take"`
+	MovedChoiceID *int64 `db:"moved_choice_id" json:"moved_choice_id"`
 }
 
 type PlayerLawsRumorsSeen struct {
@@ -362,15 +364,16 @@ type PrologueExtraPeer struct {
 }
 
 type PrologueSlotAny struct {
-	ID        int64              `db:"id" json:"id"`
-	GameID    int64              `db:"game_id" json:"game_id"`
-	PlayerID  int64              `db:"player_id" json:"player_id"`
-	Round     int16              `db:"round" json:"round"`
-	SheetType string             `db:"sheet_type" json:"sheet_type"`
-	TileID    string             `db:"tile_id" json:"tile_id"`
-	CardSuit  string             `db:"card_suit" json:"card_suit"`
-	CardValue string             `db:"card_value" json:"card_value"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID             int64              `db:"id" json:"id"`
+	GameID         int64              `db:"game_id" json:"game_id"`
+	PlayerID       int64              `db:"player_id" json:"player_id"`
+	Round          int16              `db:"round" json:"round"`
+	SheetType      string             `db:"sheet_type" json:"sheet_type"`
+	TileID         string             `db:"tile_id" json:"tile_id"`
+	CardSuit       string             `db:"card_suit" json:"card_suit"`
+	CardValue      string             `db:"card_value" json:"card_value"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	CommittedTrack *string            `db:"committed_track" json:"committed_track"`
 }
 
 type PrologueTrackDone struct {

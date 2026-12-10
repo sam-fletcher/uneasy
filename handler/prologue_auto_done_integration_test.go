@@ -25,8 +25,7 @@ import (
 // server never waits for their "I'm done" tap (allPlayersDoneForTrack), and
 // resolves a track outright when nobody at the table can act
 // (autoResolveIfNobodyCanDeclare). These tests cover all three ways into a
-// declare step: the first entry at declare_power, resolveTrack's own advance,
-// and PlaceSetAsides's advance.
+// declare step: the first entry at declare_power, and resolveTrack's own advance.
 
 // ── Fixture helpers ──────────────────────────────────────────────────────────
 
@@ -116,7 +115,6 @@ func declareRouter(store *db.Store, manager *hub.Manager) http.Handler {
 	router.Use(appMiddleware.EnsureSession(store.Q))
 	router.Post("/api/tables/{id}/prologue/done", SetPrologueDone(store, manager))
 	router.Post("/api/tables/{id}/prologue/committed-hearts", CommitTrackHearts(store, manager))
-	router.Post("/api/tables/{id}/prologue/place-set-asides", PlaceSetAsides(store, manager))
 	return router
 }
 
@@ -169,32 +167,30 @@ func TestSetPrologueDone_ResolvesOnceOnlyCardHoldersAreDone(t *testing.T) {
 
 	assert.Equal(t, gamepkg.PrologueStepDeclareKnowledge, rankingStep(t, q, tg.Game.ID),
 		"power resolves on the last card-holder's Done; knowledge still has two ANY cards in play")
-	assert.Equal(t, &tg.Players[1].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1),
-		"the ace of clubs takes the top power slot")
+	// One club each, so the ladder decides, and with no claims recorded in this fixture
+	// it falls to player order. (A card is a name: the ace of clubs gets no say.)
+	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1),
+		"the ladder places a four-way tie on one club each")
 	assert.Equal(t, 1, countSystemPosts(t, q, tg.Game.ID, "prologue.track_ranked"))
 }
 
 // ── (b) Entry-time resolution, and the halt at a real decision ───────────────
 
-// TestEnterPrologueRanking_NoAnyCardsResolvesOnEntry: the table finished
-// choosing without a single ANY card between them — 16 of the 36 tiles carry
-// none, so this is an ordinary deal, not a freak one. Nobody can act on power,
-// and no Done POST is ever coming, so entry itself must resolve it.
-//
-// The cascade then correctly STOPS at place_set_asides_power, which is a real
-// decision; the second half of the test plays that decision and checks the
-// third entry point — PlaceSetAsides's own advance — runs the remaining two
-// empty tracks through to closing.
-func TestEnterPrologueRanking_NoAnyCardsResolvesOnEntry(t *testing.T) {
+// TestEnterPrologueRanking_NoAnyRanksResolvesOnEntry: the table finished
+// choosing without a single ANY rank between them — 16 of the 36 tiles carry
+// none, so this is an ordinary deal, not a freak one. Nobody can act on any
+// track, and no Done POST is ever coming, so entry itself must resolve all
+// three, with no player input at all: the players with nothing on power are
+// tied at zero and the ladder places them (there is no step to order them by hand).
+func TestEnterPrologueRanking_NoAnyRanksResolvesOnEntry(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
 	ctx := context.Background()
 	tg := newTestGame(t, q, 4)
 	parkAtRankingStep(t, q, tg.Game.ID, "") // choosing: no ranking step yet
 
-	// No ANY cards anywhere. Players 2 and 3 hold no clubs, so power resolves
-	// with two set-asides — the one thing on this board that still needs a
-	// player.
+	// No ANY ranks anywhere. Players 2 and 3 hold no clubs, so power ranks them tied at
+	// zero, below the two who do.
 	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "C", "A")
 	dealCard(t, q, tg.Game.ID, tg.Players[1].ID, "C", "K")
 	diamonds := []string{"A", "K", "Q", "J"}
@@ -210,32 +206,21 @@ func TestEnterPrologueRanking_NoAnyCardsResolvesOnEntry(t *testing.T) {
 
 	require.NoError(t, enterPrologueRanking(ctx, store, manager, tg.Game.ID))
 
-	assert.Equal(t, gamepkg.PrologueStepPlaceSetAsidesPower, rankingStep(t, q, tg.Game.ID),
-		"power resolved without a single Done POST, then stopped at a decision that needs a player")
+	assert.Equal(t, gamepkg.PrologueStepClosing, rankingStep(t, q, tg.Game.ID),
+		"every track resolved without a single Done POST or a player's decision")
+	assert.Equal(t, model.PhasePrologue, rankingPhase(t, q, tg.Game.ID),
+		"closing is a gated step, not an instant advance to the main event")
+	// A four-player track has its dummy at rank 3.
 	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1))
 	assert.Equal(t, &tg.Players[1].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 2))
+	assert.Equal(t, &tg.Players[2].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 4),
+		"the player with nothing on power is tied at zero and placed by the ladder")
+	assert.Equal(t, &tg.Players[3].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 5))
 
 	doneRows, err := q.ListTrackDoneByGame(ctx, tg.Game.ID)
 	require.NoError(t, err)
 	assert.Empty(t, doneRows, "nobody was asked to be done, so nothing was recorded")
-	assert.Equal(t, 0, countSystemPosts(t, q, tg.Game.ID, "prologue.track_ranked"),
-		"power's standing is logged by the set-aside path, once it is actually final")
-
-	// The top player places the set-asides. That advance lands on
-	// declare_knowledge — which nobody can act on either.
-	router := declareRouter(store, manager)
-	rec := postJSON(t, q, router,
-		"/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/prologue/place-set-asides",
-		tg.Players[0], map[string]any{"ordering": []int64{tg.Players[2].ID, tg.Players[3].ID}})
-	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	assert.Contains(t, rec.Body.String(), gamepkg.PrologueStepClosing,
-		"the response reports the step the game actually ended on, not the one it passed through")
-
-	assert.Equal(t, gamepkg.PrologueStepClosing, rankingStep(t, q, tg.Game.ID))
-	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryKnowledge, 1))
-	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, 1))
-	assert.Equal(t, model.PhasePrologue, rankingPhase(t, q, tg.Game.ID),
-		"closing is a gated step, not an instant advance to the main event")
+	assert.Equal(t, 3, countSystemPosts(t, q, tg.Game.ID, "prologue.track_ranked"))
 }
 
 // ── (c) One tap cascading through every remaining track ──────────────────────
@@ -253,12 +238,13 @@ func TestSetPrologueDone_CascadesThroughEmptyTracksToClosing(t *testing.T) {
 	tg := newTestGame(t, q, 4)
 	parkAtRankingStep(t, q, tg.Game.ID, gamepkg.PrologueStepDeclarePower)
 
-	// Player 0 holds the table's only ANY card and no clubs, so committing it
-	// to power is load-bearing (bright): without it they'd drop from the
-	// second slot to last. Bright hearts lock at resolution rather than
-	// refunding, which is what empties their hand for the rest of the ranking.
-	wild := dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "H", "K")
-	clubs := []string{"", "A", "Q", "J"}
+	// Player 3 holds the table's only ANY rank and no clubs, and only player 0 holds a club,
+	// so committing it to power is load-bearing (bright): without it player 3 is tied at zero
+	// with players 1 and 2 and sits last by the ladder (the latest in player order here),
+	// and with it they are on one rank, above both. Bright ranks lock at resolution rather
+	// than refunding, which is what empties their hand for the rest of the ranking.
+	wild := dealCard(t, q, tg.Game.ID, tg.Players[3].ID, "H", "K")
+	clubs := []string{"A", "", "", ""}
 	diamonds := []string{"A", "K", "Q", "J"}
 	spades := []string{"A", "K", "Q", "J"}
 	for i, p := range tg.Players {
@@ -274,14 +260,14 @@ func TestSetPrologueDone_CascadesThroughEmptyTracksToClosing(t *testing.T) {
 	manager.GetOrCreate(tg.Game.ID)
 	router := declareRouter(store, manager)
 
-	rec := postJSON(t, q, router, commitHeartsPath(tg.Game.ID), tg.Players[0], map[string]any{
+	rec := postJSON(t, q, router, commitHeartsPath(tg.Game.ID), tg.Players[3], map[string]any{
 		"track": "power", "card_ids": []int64{wild.ID},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
-	// Player 0 is the only player with a card to spend, so this is the only
+	// Player 3 is the only player with a rank to spend, so this is the only
 	// tap the whole ranking stage needs.
-	rec = postJSON(t, q, router, donePath(tg.Game.ID), tg.Players[0], map[string]any{
+	rec = postJSON(t, q, router, donePath(tg.Game.ID), tg.Players[3], map[string]any{
 		"track": "power", "done": true,
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
@@ -297,10 +283,9 @@ func TestSetPrologueDone_CascadesThroughEmptyTracksToClosing(t *testing.T) {
 	assert.Equal(t, gamepkg.PrologueTrackPower, committed[0].Track)
 	assert.Equal(t, wild.ID, committed[0].CardID)
 
-	// All three tracks ranked, with player 0's second power slot bought by
-	// that card.
-	assert.Equal(t, &tg.Players[1].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1))
-	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 2))
+	// All three tracks ranked, with player 3's second power slot bought by that rank.
+	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 1))
+	assert.Equal(t, &tg.Players[3].ID, rankAt(t, q, tg.Game.ID, model.CategoryPower, 2))
 	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryKnowledge, 1))
 	assert.Equal(t, &tg.Players[0].ID, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, 1))
 

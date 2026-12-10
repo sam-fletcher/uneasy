@@ -165,8 +165,7 @@ const (
 	EventPrologueChoiceClaimed      = "prologue.choice_claimed"           // a box was claimed
 	EventPrologueTurnAdvanced       = "prologue.turn_advanced"            // the open round / who still has to claim in it changed
 	EventPrologueRankingStepChanged = "prologue.ranking_step_changed"     // entered/advanced ranking sub-flow
-	EventPrologueTrackRanked        = "prologue.track_ranked"             // a track's ranks finalized (set-asides surfaced)
-	EventPrologueSetAsidesPlaced    = "prologue.set_asides_placed"        // rank-1 player placed set-aside players
+	EventPrologueTrackRanked        = "prologue.track_ranked"             // a track's ranks finalized
 	EventPrologueCommittedHeartsChg = "prologue.committed_hearts_changed" // a player adjusted their committed hearts on a track
 	EventPrologueDoneChanged        = "prologue.done_changed"             // a player toggled their per-track Done flag
 	EventPrologueExtraPeerCreated   = "prologue.extra_peer_created"       // a player claimed their extra peer (≤3-player games)
@@ -767,6 +766,12 @@ type PrologueChoiceClaimedPayload struct {
 	TileID     string `json:"tile_id"` // the tile's fixed id; what a claim is matched on
 	TurnNumber int16  `json:"turn_number"`
 	Cards      any    `json:"cards"` // []dbgen.PlayerCard
+	// ClaimID is the claim's own row id, and SlotAnys the ranks it kept with no asset
+	// ([]dbgen.PrologueSlotAny): what the client's standing projection needs to place
+	// the claim in the ranking's tie ladder and to count the ranks (DECISIONS,
+	// "Simultaneous Prologue rounds").
+	ClaimID  int64 `json:"claim_id"`
+	SlotAnys any   `json:"slot_anys"`
 }
 
 // PrologueTurnAdvancedPayload is for EventPrologueTurnAdvanced, and the claim
@@ -799,17 +804,9 @@ type PrologueRankingStepChangedPayload struct {
 }
 
 // PrologueTrackRankedPayload is for EventPrologueTrackRanked. Ranked is the
-// rank-1-first ordered player IDs; SetAside is the players the rank-1
-// player still needs to slot in.
+// rank-1-first ordered player IDs: every player, the ones with nothing on the
+// track tied at zero and placed by the tie ladder.
 type PrologueTrackRankedPayload struct {
-	Track    string  `json:"track"`
-	Ranked   []int64 `json:"ranked"`
-	SetAside []int64 `json:"set_aside"`
-}
-
-// PrologueSetAsidesPlacedPayload is for EventPrologueSetAsidesPlaced. The
-// final ranking with set-asides slotted in.
-type PrologueSetAsidesPlacedPayload struct {
 	Track  string  `json:"track"`
 	Ranked []int64 `json:"ranked"`
 }
@@ -821,6 +818,8 @@ type PrologueCommittedHeartsChangedPayload struct {
 	PlayerID int64   `json:"player_id"`
 	Track    string  `json:"track"`
 	CardIDs  []int64 `json:"card_ids"`
+	// SlotAnyIDs is the same for the player's ranks that came with no asset.
+	SlotAnyIDs []int64 `json:"slot_any_ids"`
 }
 
 // PrologueDoneChangedPayload is for EventPrologueDoneChanged.

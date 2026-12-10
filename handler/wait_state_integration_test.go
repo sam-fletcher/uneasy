@@ -205,32 +205,6 @@ func TestComputeWaitState_Prologue_Declare(t *testing.T) {
 	assert.Empty(t, ws.ActingPlayerIDs, "both done → no one left to wait on")
 }
 
-// TestComputeWaitState_Prologue_PlaceSetAsides: names the track's top-ranked
-// REAL player, matching PlaceSetAsides's own auth check — exercising the
-// dummy-rank-aware TopOfTrackPlayer with a 3-player game, where dummies
-// occupy ranks 1 and 5 (see gamepkg.DummyRanks), so the top real player sits
-// at rank 2, not rank 1. seedRankings fills the open ranks (2,3,4) in seat
-// order, so players[0] is that top player.
-func TestComputeWaitState_Prologue_PlaceSetAsides(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 3)
-	ctx := context.Background()
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepPlaceSetAsidesPower
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
-
-	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindProloguePlaceSetAsides, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[0].ID}, ws.ActingPlayerIDs,
-		"players[0] holds rank 2 — the top REAL player once dummies occupy rank 1")
-}
-
 // TestComputeWaitState_Prologue_Closing: every player who hasn't marked
 // themselves ready for the closing step is named.
 func TestComputeWaitState_Prologue_Closing(t *testing.T) {

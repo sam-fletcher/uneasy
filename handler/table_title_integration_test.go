@@ -108,9 +108,7 @@ func TestListMyTablesTitleFields_EveryPhase(t *testing.T) {
 		setPhase(model.PhasePrologue)
 		for _, step := range []*string{
 			nil, // choosing
-			new("declare_power"), new("place_set_asides_power"),
-			new("declare_knowledge"), new("place_set_asides_knowledge"),
-			new("declare_esteem"), new("place_set_asides_esteem"),
+			new("declare_power"), new("declare_knowledge"), new("declare_esteem"),
 			new("closing"),
 		} {
 			setPrologueStep(step)

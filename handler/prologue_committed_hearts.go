@@ -5,17 +5,19 @@ package handler
 // ranking flow; the legacy count-based DeclareHearts / FinalizeTrackRanking
 // path was removed once the frontend migrated.
 //
-// Players commit specific heart cards to the active track and toggle a
+// Players place ANY ranks on the active track — a heart card, or a rank that came
+// with no asset (prologue_slot_anys), which are worth the same — and toggle a
 // per-track "Done" flag. When every player is Done, the server resolves
-// the track: bright (necessary) hearts lock in; grey (wasted) hearts are
-// refunded by deleting their committed-hearts rows so they're available
-// for the next track. The set-aside flow (top-ranked player slotting in
-// zero-suit players) is unchanged and still uses PlaceSetAsides.
+// the track: bright (necessary) ranks lock in; grey (wasted) ranks are
+// refunded (a heart's committed row is deleted, a no-asset rank's track is
+// cleared) so they're available for the next track. Everyone is ranked, the players
+// with nothing on the track tied at zero (game/prologue_ranking_ladder.go).
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -30,9 +32,10 @@ import (
 type CommittedHeartView struct {
 	PlayerID int64  `json:"player_id"`
 	Track    string `json:"track"`
-	CardID   int64  `json:"card_id"`
-	Value    string `json:"value"`
-	Suit     string `json:"suit"`
+	// CardID is the heart card's row, or, when Slot is set, the no-asset rank's row
+	// (prologue_slot_anys): the two id spaces are separate.
+	CardID int64 `json:"card_id"`
+	Slot   bool  `json:"slot"`
 }
 
 type TrackDoneView struct {
@@ -83,12 +86,23 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load closing-ready flags", err)
 			return
 		}
-		commit := make([]CommittedHeartView, 0, len(committed))
+		slotAnys, err := s.Q.ListPrologueSlotAnysByGame(ctx, gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not load ranks with no asset", err)
+			return
+		}
+		commit := make([]CommittedHeartView, 0, len(committed)+len(slotAnys))
 		for _, c := range committed {
 			commit = append(commit, CommittedHeartView{
 				PlayerID: c.PlayerID, Track: c.Track, CardID: c.CardID,
-				Value: c.CardValue, Suit: c.CardSuit,
 			})
+		}
+		for _, a := range slotAnys {
+			if a.CommittedTrack != nil {
+				commit = append(commit, CommittedHeartView{
+					PlayerID: a.PlayerID, Track: *a.CommittedTrack, CardID: a.ID, Slot: true,
+				})
+			}
 		}
 		doneViews := make([]TrackDoneView, 0, len(done))
 		for _, d := range done {
@@ -114,14 +128,14 @@ func GetPrologueRankingState(s *db.Store) http.HandlerFunc {
 
 // CommitTrackHearts handles POST /api/tables/{id}/prologue/committed-hearts.
 //
-// Body: {"track": "power", "card_ids": [101, 102]}.
+// Body: {"track": "power", "card_ids": [101, 102], "slot_any_ids": [7]}.
 //
-// Replaces the caller's committed hearts for the active track. Each
-// card must be a heart owned by the caller and not already locked into
-// a previously-resolved track. Adjusting commitments un-readies the
-// caller (Done → false).
+// Replaces the caller's placed ANY ranks for the active track. card_ids are heart
+// cards and slot_any_ids ranks that came with no asset (prologue_slot_anys); each
+// must be the caller's and not already locked into a previously-resolved track.
+// Adjusting commitments un-readies the caller (Done → false).
 //
-//nolint:gocognit // Legitimate validation: track state, ownership, card suit, locking constraints
+
 func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
@@ -138,8 +152,9 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Track   string  `json:"track"`
-			CardIDs []int64 `json:"card_ids"`
+			Track      string  `json:"track"`
+			CardIDs    []int64 `json:"card_ids"`
+			SlotAnyIDs []int64 `json:"slot_any_ids"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -151,6 +166,19 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		if *game.PrologueRankingStep != declareStepFor(body.Track) {
 			respondErr(w, http.StatusConflict, "that ranking is not being declared now")
+			return
+		}
+		slotAnys, err := validateSlotAnys(
+			ctx,
+			s.Q,
+			gameID,
+			player.ID,
+			body.SlotAnyIDs,
+			body.Track,
+			*game.PrologueRankingStep,
+		)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 		// Validate every card.
@@ -187,33 +215,9 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		// Replace this player's commitments on this track.
-		keep := map[int64]bool{}
-		for _, cid := range body.CardIDs {
-			keep[cid] = true
-		}
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			for _, ch := range existing {
-				if ch.PlayerID == player.ID && ch.Track == body.Track && !keep[ch.CardID] {
-					if uErr := q.UncommitHeart(ctx, dbgen.UncommitHeartParams{
-						GameID: gameID, CardID: ch.CardID,
-					}); uErr != nil {
-						return errors.New("could not uncommit heart")
-					}
-				}
-			}
-			for _, cid := range body.CardIDs {
-				if cErr := q.CommitHeart(ctx, dbgen.CommitHeartParams{
-					GameID: gameID, PlayerID: player.ID, Track: body.Track, CardID: cid,
-				}); cErr != nil {
-					return errors.New("could not commit heart")
-				}
-			}
-			if sErr := q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
-				GameID: gameID, PlayerID: player.ID, Track: body.Track, Done: false,
-			}); sErr != nil {
-				return errors.New("could not reset done")
-			}
-			return nil
+			return replaceTrackPlacements(ctx, q, gameID, player.ID, body.Track, body.CardIDs, body.SlotAnyIDs,
+				slotAnys.all, existing)
 		})
 		if err != nil {
 			respondErr(w, http.StatusInternalServerError, err.Error())
@@ -222,14 +226,107 @@ func CommitTrackHearts(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		broadcastEvent(manager, gameID, model.EventPrologueCommittedHeartsChg,
 			model.PrologueCommittedHeartsChangedPayload{
-				PlayerID: player.ID, Track: body.Track, CardIDs: body.CardIDs,
+				PlayerID: player.ID, Track: body.Track, CardIDs: body.CardIDs, SlotAnyIDs: body.SlotAnyIDs,
 			})
 		broadcastEvent(manager, gameID, model.EventPrologueDoneChanged,
 			model.PrologueDoneChangedPayload{
 				PlayerID: player.ID, Track: body.Track, Done: false,
 			})
-		respond(w, http.StatusOK, map[string]any{"track": body.Track, "card_ids": body.CardIDs})
+		respond(w, http.StatusOK, map[string]any{
+			"track": body.Track, "card_ids": body.CardIDs, "slot_any_ids": body.SlotAnyIDs,
+		})
 	}
+}
+
+// replaceTrackPlacements makes cardIDs (hearts) and slotAnyIDs (no-asset ranks) the
+// player's whole set on the track: whatever they had there that is not named is taken
+// back, what is named is placed, and their Done on the track is cleared. The caller has
+// validated every id and passes the rows it read (allSlots, existing).
+func replaceTrackPlacements(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID, playerID int64,
+	track string,
+	cardIDs, slotAnyIDs []int64,
+	allSlots []dbgen.PrologueSlotAny,
+	existing []dbgen.ListCommittedHeartsByGameRow,
+) error {
+	for _, a := range allSlots {
+		if a.PlayerID == playerID && a.CommittedTrack != nil && *a.CommittedTrack == track &&
+			!inInt64s(slotAnyIDs, a.ID) {
+			if err := q.SetPrologueSlotAnyTrack(ctx, dbgen.SetPrologueSlotAnyTrackParams{
+				GameID: gameID, ID: a.ID,
+			}); err != nil {
+				return errors.New("could not take back a rank")
+			}
+		}
+	}
+	for _, id := range slotAnyIDs {
+		placed := track
+		if err := q.SetPrologueSlotAnyTrack(ctx, dbgen.SetPrologueSlotAnyTrackParams{
+			GameID: gameID, ID: id, Track: &placed,
+		}); err != nil {
+			return errors.New("could not place a rank")
+		}
+	}
+	for _, ch := range existing {
+		if ch.PlayerID == playerID && ch.Track == track && !inInt64s(cardIDs, ch.CardID) {
+			if err := q.UncommitHeart(ctx, dbgen.UncommitHeartParams{
+				GameID: gameID, CardID: ch.CardID,
+			}); err != nil {
+				return errors.New("could not uncommit heart")
+			}
+		}
+	}
+	for _, cid := range cardIDs {
+		if err := q.CommitHeart(ctx, dbgen.CommitHeartParams{
+			GameID: gameID, PlayerID: playerID, Track: track, CardID: cid,
+		}); err != nil {
+			return errors.New("could not commit heart")
+		}
+	}
+	if err := q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
+		GameID: gameID, PlayerID: playerID, Track: track, Done: false,
+	}); err != nil {
+		return errors.New("could not reset done")
+	}
+	return nil
+}
+
+// slotAnyCheck is every no-asset rank of the game, read once for a commit.
+type slotAnyCheck struct{ all []dbgen.PrologueSlotAny }
+
+// validateSlotAnys checks the no-asset ranks a commit names: each exists in this game,
+// is the caller's, and is not locked into a track already settled. A rank that already
+// sits on another, unsettled track simply moves, as a heart does.
+func validateSlotAnys(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID, playerID int64,
+	ids []int64,
+	track, step string,
+) (slotAnyCheck, error) {
+	all, err := q.ListPrologueSlotAnysByGame(ctx, gameID)
+	if err != nil {
+		return slotAnyCheck{}, fmt.Errorf("could not load ranks with no asset: %w", err)
+	}
+	byID := make(map[int64]dbgen.PrologueSlotAny, len(all))
+	for _, a := range all {
+		byID[a.ID] = a
+	}
+	for _, id := range ids {
+		a, ok := byID[id]
+		if !ok {
+			return slotAnyCheck{}, httpErr(http.StatusBadRequest, "unknown rank")
+		}
+		if a.PlayerID != playerID {
+			return slotAnyCheck{}, httpErr(http.StatusForbidden, "rank does not belong to you")
+		}
+		if a.CommittedTrack != nil && *a.CommittedTrack != track && gamepkg.TrackResolved(*a.CommittedTrack, step) {
+			return slotAnyCheck{}, httpErr(http.StatusConflict, "card is locked into a ranking already settled")
+		}
+	}
+	return slotAnyCheck{all: all}, nil
 }
 
 // SetPrologueDone handles POST /api/tables/{id}/prologue/done.
@@ -302,14 +399,18 @@ func SetPrologueDone(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 }
 
 // resolveTrack runs the bright/grey computation on the given track,
-// persists the ranking, deletes grey commitments (refund), advances the
-// step, and broadcasts events.
+// persists the ranking, refunds grey ranks, advances the step, and
+// broadcasts events.
 //
 // Re-reads the game's prologue_ranking_step before doing any work so a
 // concurrent SetPrologueDone request that already resolved this track
 // is a no-op rather than a duplicate broadcast / persistence pass.
 //
-//nolint:funlen // Cohesive unit: recheck state, compute bright/grey, persist rankings, refund, advance step
+// Everyone is ranked. The players with nothing on the track are tied at
+// zero and the tie ladder places them (game/prologue_ranking_ladder.go), so
+// there is no step where the top player orders them (book step 6, gone).
+//
+
 func resolveTrack(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -325,59 +426,46 @@ func resolveTrack(
 		// Another request already resolved this track. Nothing to do.
 		return nil
 	}
-	players, err := q.GetPlayersByGame(ctx, game.ID)
-	if err != nil {
-		return err
-	}
-	ids := make([]int64, len(players))
-	for i, p := range players {
-		ids[i] = p.ID
-	}
-	cards, err := loadPrologueCards(ctx, q, game.ID)
-	if err != nil {
-		return err
-	}
-	committed, err := loadCommittedHearts(ctx, q, game.ID)
+	in, err := loadRankingInputs(ctx, q, game.ID)
 	if err != nil {
 		return err
 	}
 
-	bright, err := gamepkg.ComputeBrightHearts(track, ids, cards, committed)
+	bright, err := gamepkg.ComputeBrightHearts(track, in.Facts, in.Committed)
 	if err != nil {
 		return err
 	}
 
-	brightCommitted := make([]gamepkg.CommittedHeart, 0, len(committed))
-	greyCardIDs := []int64{}
-	for _, h := range committed {
-		if h.Track != track {
+	brightCommitted := make([]gamepkg.CommittedHeart, 0, len(in.Committed))
+	var greyHearts, greySlots []int64
+	for _, h := range in.Committed {
+		switch {
+		case h.Track != track || bright[h.PlayerID][h.Key()]:
 			brightCommitted = append(brightCommitted, h)
-			continue
-		}
-		if bright[h.PlayerID][h.CardID] {
-			brightCommitted = append(brightCommitted, h)
-		} else {
-			greyCardIDs = append(greyCardIDs, h.CardID)
+		case h.Slot:
+			greySlots = append(greySlots, h.CardID)
+		default:
+			greyHearts = append(greyHearts, h.CardID)
 		}
 	}
-	ranked, setAside, err := gamepkg.ComputeTrackRankingFromCommitments(track, ids, cards, brightCommitted)
+	ranked, err := gamepkg.ComputeTrackRankingFromCommitments(track, in.Facts, brightCommitted)
 	if err != nil {
 		return err
 	}
 
-	// Single set-aside has no decision to make — auto-place so the
-	// top-ranked player isn't prompted for a trivial choice.
-	autoPlaced := len(setAside) == 1
-	persistedSetAside := []int64(nil)
-	if autoPlaced {
-		persistedSetAside = setAside
-	}
-	if err := persistTrackRanks(ctx, q, game.ID, track, len(players), ranked, persistedSetAside); err != nil {
+	if err := persistTrackRanks(ctx, q, game.ID, track, len(in.PlayerIDs), ranked); err != nil {
 		return err
 	}
-	if len(greyCardIDs) > 0 {
+	if len(greyHearts) > 0 {
 		if err := q.DeleteCommittedHeartsByCardIDs(ctx, dbgen.DeleteCommittedHeartsByCardIDsParams{
-			GameID: game.ID, CardIds: greyCardIDs,
+			GameID: game.ID, CardIds: greyHearts,
+		}); err != nil {
+			return err
+		}
+	}
+	if len(greySlots) > 0 {
+		if err := q.ClearPrologueSlotAnyTracks(ctx, dbgen.ClearPrologueSlotAnyTracksParams{
+			GameID: game.ID, AnyIds: greySlots,
 		}); err != nil {
 			return err
 		}
@@ -389,35 +477,23 @@ func resolveTrack(
 	}
 
 	broadcastEvent(manager, game.ID, model.EventPrologueTrackRanked, model.PrologueTrackRankedPayload{
-		Track: track, Ranked: ranked, SetAside: setAside,
+		Track: track, Ranked: ranked,
 	})
 	if updated, lerr := q.ListRankingsByGame(ctx, game.ID); lerr == nil {
 		broadcastEvent(manager, game.ID, model.EventRankingsUpdated,
 			model.RankingsUpdatedPayload{Rankings: updated})
 	}
 
-	var nextStep string
-	switch {
-	case len(setAside) > 1:
-		nextStep = placeSetAsidesStepFor(track)
-	default:
-		// Either no set-asides or exactly one (auto-placed above).
-		nextStep = nextDeclareStepAfter(track)
-		if nextStep == "" {
-			nextStep = gamepkg.PrologueStepClosing
-		}
+	nextStep := nextDeclareStepAfter(track)
+	if nextStep == "" {
+		nextStep = gamepkg.PrologueStepClosing
 	}
 	if err := setRankingStep(ctx, q, game.ID, nextStep); err != nil {
 		return err
 	}
 	broadcastEvent(manager, game.ID, model.EventPrologueRankingStepChanged,
 		model.PrologueRankingStepChangedPayload{Step: nextStep})
-	// When the track is fully resolved here (no multi-player set-aside hand-off
-	// to PlaceSetAsides), log its opening standing. The set-aside path logs it
-	// instead, once the top-ranked player has slotted the remaining players in.
-	if nextStep != placeSetAsidesStepFor(track) {
-		EmitPrologueTrackRanked(ctx, q, manager, game.ID, track)
-	}
+	EmitPrologueTrackRanked(ctx, q, manager, game.ID, track)
 	if nextStep == gamepkg.PrologueStepClosing {
 		EmitPrologueClosingEntered(ctx, q, manager, game.ID)
 	}
@@ -429,26 +505,12 @@ func resolveTrack(
 	return nil
 }
 
-func loadCommittedHearts(ctx context.Context, q *dbgen.Queries, gameID int64) ([]gamepkg.CommittedHeart, error) {
-	rows, err := q.ListCommittedHeartsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]gamepkg.CommittedHeart, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, gamepkg.CommittedHeart{
-			PlayerID: r.PlayerID, Track: r.Track, CardID: r.CardID, Value: r.CardValue,
-		})
-	}
-	return out, nil
-}
-
 // allPlayersDoneForTrack reports whether every player has finished with
 // `track`.
 //
-// A player with no ANY card left to place never blocks: the declare step holds
+// A player with no ANY rank left to place never blocks: the declare step holds
 // no other action for them, so a tap they have no reason to make is dead time
-// in an async game (gamepkg.PlaceableHeartCount). That flag is DERIVED, never
+// in an async game (gamepkg.PlaceableAnyCount). That flag is DERIVED, never
 // written — a persisted done row would outlive the hand that justified it, and
 // the same rule has to hold at entry time (autoResolveIfNobodyCanDeclare),
 // where there is no request to write a row from.
@@ -470,11 +532,7 @@ func allPlayersDoneForTrack(ctx context.Context, q *dbgen.Queries, gameID int64,
 			doneSet[r.PlayerID] = true
 		}
 	}
-	cards, err := loadPrologueCards(ctx, q, gameID)
-	if err != nil {
-		return false, err
-	}
-	committed, err := loadCommittedHearts(ctx, q, gameID)
+	in, err := loadRankingInputs(ctx, q, gameID)
 	if err != nil {
 		return false, err
 	}
@@ -483,7 +541,7 @@ func allPlayersDoneForTrack(ctx context.Context, q *dbgen.Queries, gameID int64,
 		if doneSet[p.ID] {
 			continue
 		}
-		if gamepkg.PlaceableHeartCount(p.ID, track, step, cards, committed) == 0 {
+		if gamepkg.PlaceableAnyCount(p.ID, track, step, in.Facts.Cards, in.Slots, in.Committed) == 0 {
 			continue
 		}
 		return false, nil
@@ -502,8 +560,8 @@ func allPlayersDoneForTrack(ctx context.Context, q *dbgen.Queries, gameID int64,
 // nothing will ever send.
 //
 // Safe at any step: it no-ops unless a declare step is live, which is what lets
-// the three entry points (enterPrologueRanking, resolveTrack's advance,
-// PlaceSetAsides's advance) all call it unconditionally. resolveTrack calls
+// its entry points (the claim that ends the last round, resolveTrack's advance, and
+// the server's start-up settle) call it unconditionally. resolveTrack calls
 // back into it after advancing, so a table that has run dry can cascade
 // knowledge → esteem → closing inside one request; the mutual recursion is
 // bounded by the step machine, which only ever moves forward.
@@ -522,29 +580,17 @@ func autoResolveIfNobodyCanDeclare(
 	}
 	step := *game.PrologueRankingStep
 	if !isDeclareStep(step) {
-		return nil // placing set-asides, or past ranking: a real decision is pending
+		return nil // past ranking: a real decision is pending, or none
 	}
 	track := trackForStep(step)
-	players, err := q.GetPlayersByGame(ctx, gameID)
+	in, err := loadRankingInputs(ctx, q, gameID)
 	if err != nil {
 		return err
 	}
-	if len(players) == 0 {
+	if len(in.PlayerIDs) == 0 {
 		return nil
 	}
-	cards, err := loadPrologueCards(ctx, q, gameID)
-	if err != nil {
-		return err
-	}
-	committed, err := loadCommittedHearts(ctx, q, gameID)
-	if err != nil {
-		return err
-	}
-	ids := make([]int64, len(players))
-	for i, p := range players {
-		ids[i] = p.ID
-	}
-	if gamepkg.AnyPlayerCanDeclare(ids, track, step, cards, committed) {
+	if gamepkg.AnyPlayerCanDeclare(in.PlayerIDs, track, step, in.Facts.Cards, in.Slots, in.Committed) {
 		return nil
 	}
 	return resolveTrack(ctx, q, manager, &game, track)

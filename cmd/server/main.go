@@ -220,6 +220,11 @@ func runServer(
 
 	manager := hub.NewManager()
 
+	// A game parked mid-ranking across a deploy may sit on a track nobody can act on now.
+	for _, serr := range handler.SettleParkedRankings(context.Background(), store, manager) {
+		logger.Warn("startup ranking settle failed", "error", serr)
+	}
+
 	router := setupRouter(logger, store, manager, devMode, secureMode, publicHost,
 		discordWebhookURL, vapidPublicKey, vapidPrivateKey, vapidSubject)
 
@@ -456,7 +461,7 @@ func setupRouter(
 			r.Get("/tables/{id}/prologue/cards", handler.GetPrologueCards(store))
 			r.Get("/tables/{id}/prologue/card-suggestions", handler.GetPrologueCardSuggestions(store))
 			r.Post("/tables/{id}/prologue/choose", handler.ChoosePrologue(store, manager))
-			r.Post("/tables/{id}/prologue/place-set-asides", handler.PlaceSetAsides(store, manager))
+			r.Post("/tables/{id}/prologue/place-set-asides", handler.PlaceSetAsidesGone())
 			r.Post("/tables/{id}/prologue/extra-peer", handler.CreateExtraPeer(store, manager))
 			r.Get("/tables/{id}/prologue/ranking-state", handler.GetPrologueRankingState(store))
 			r.Post("/tables/{id}/prologue/committed-hearts", handler.CommitTrackHearts(store, manager))

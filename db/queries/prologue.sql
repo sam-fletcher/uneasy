@@ -24,7 +24,7 @@ SELECT EXISTS (
 );
 
 -- name: ListPrologueChoiceClaimsByGame :many
-SELECT sheet_type, tile_id, player_id, turn_number
+SELECT id, sheet_type, tile_id, player_id, turn_number
 FROM prologue_choices
 WHERE game_id = $1;
 
@@ -37,12 +37,13 @@ WHERE game_id = $1 AND card_suit = $2 AND card_value = $3;
 -- Both writes RETURN the row so the claim handler can hand the resulting
 -- hand rows to clients (WS payload + POST response) without re-reading them.
 -- name: InsertPlayerCard :one
-INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: TransferPlayerCard :one
-UPDATE player_cards SET player_id = $1, moved_round = $5
+UPDATE player_cards
+SET player_id = $1, moved_round = $5, moved_by_take = $6, moved_choice_id = $7
 WHERE game_id = $2 AND card_suit = $3 AND card_value = $4
 RETURNING *;
 
@@ -55,6 +56,26 @@ RETURNING *;
 
 -- name: ListPrologueSlotAnysByGame :many
 SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
+
+-- name: GetPrologueSlotAnyByID :one
+SELECT * FROM prologue_slot_anys WHERE id = $1;
+
+-- A no-asset rank placed on a track, the way CommitHeart places a heart. NULL = in hand.
+-- name: SetPrologueSlotAnyTrack :exec
+UPDATE prologue_slot_anys SET committed_track = sqlc.narg(track)
+WHERE game_id = $1 AND id = $2;
+
+-- A grey rank returns to the hand when its track resolves.
+-- name: ClearPrologueSlotAnyTracks :exec
+UPDATE prologue_slot_anys SET committed_track = NULL
+WHERE game_id = $1 AND id = ANY(sqlc.arg(any_ids)::BIGINT[]);
+
+-- Every claim of the game with its place in the order, for the ranking's last tie-break.
+-- name: ListPrologueClaimOrderByGame :many
+SELECT id, player_id, turn_number, sheet_type, tile_id
+FROM prologue_choices
+WHERE game_id = $1
+ORDER BY id;
 
 -- name: ListPlayerCardsByGame :many
 SELECT * FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, card_value;
@@ -154,3 +175,8 @@ DO UPDATE SET ready = EXCLUDED.ready, updated_at = now();
 
 -- name: ListClosingReadyByGame :many
 SELECT * FROM prologue_closing_ready WHERE game_id = $1;
+
+-- Games parked at a declare step, for the start-up settle (a track nobody can act on).
+-- name: ListGamesAtPrologueDeclareStep :many
+SELECT id FROM games
+WHERE phase = 'prologue' AND prologue_ranking_step LIKE 'declare\_%';

@@ -123,15 +123,14 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 	return nil, nil
 }
 
-// computePrologueWaitees ports the four modes PrologueView.svelte derives
+// computePrologueWaitees ports the three modes PrologueView.svelte derives
 // from game.prologue_ranking_step onto server facts:
 //
 //   - nil step               → choosing: every player with no claim yet in the
 //     open round (loadPrologueTurns). The only mode that also names the round,
 //     the third result (0 in every other mode), for the table's title.
 //   - declare_X               → players who haven't marked themselves done
-//     spending hearts on track X.
-//   - place_set_asides_X      → track X's top-ranked real player.
+//     placing ANY ranks on track X.
 //   - anything else (closing) → players who haven't marked themselves ready.
 func computePrologueWaitees(
 	ctx context.Context,
@@ -157,13 +156,6 @@ func computePrologueWaitees(
 			return "", nil, 0, err
 		}
 		return model.WaitKindPrologueDeclare, ids, 0, nil
-
-	case strings.HasPrefix(*step, "place_set_asides_"):
-		ids, err := prologuePlaceWaitees(ctx, q, gameID, trackForStep(*step))
-		if err != nil {
-			return "", nil, 0, err
-		}
-		return model.WaitKindProloguePlaceSetAsides, ids, 0, nil
 
 	default: // closing
 		ids, err := prologueClosingWaitees(ctx, q, gameID)
@@ -199,21 +191,6 @@ func prologueDeclareWaitees(ctx context.Context, q *dbgen.Queries, gameID int64,
 		}
 	}
 	return ids, nil
-}
-
-// prologuePlaceWaitees names track's top-ranked real player — the same
-// dummy-rank-aware lookup PlaceSetAsides's auth check uses, via the shared
-// gamepkg.TopOfTrackPlayer.
-func prologuePlaceWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, track string) ([]int64, error) {
-	rankings, err := q.ListRankingsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	top := gamepkg.TopOfTrackPlayer(rankingRows(rankings), track)
-	if top == nil {
-		return nil, nil
-	}
-	return []int64{*top}, nil
 }
 
 // prologueClosingWaitees names every player who hasn't yet marked themselves

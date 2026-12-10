@@ -211,7 +211,8 @@ func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 
 // GetPrologueCards handles GET /api/games/{id}/prologue/cards.
 //
-// Returns each player's current card hand.
+// Returns each player's current card hand, and the ranks each kept with no asset
+// (slot_anys): the standing the client projects counts both.
 func GetPrologueCards(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, _, ok := parseGamePlayer(w, r, s.Q)
@@ -223,7 +224,12 @@ func GetPrologueCards(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load cards", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"cards": cards})
+		anys, err := s.Q.ListPrologueSlotAnysByGame(r.Context(), gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not load ranks with no asset", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"cards": cards, "slot_anys": anys})
 	}
 }
 
@@ -661,6 +667,8 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				TileID:     choice.ID,
 				TurnNumber: claim.TurnNumber,
 				Cards:      claim.Cards,
+				ClaimID:    claim.ClaimID,
+				SlotAnys:   claim.SlotAnys,
 			}
 			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
 
@@ -674,30 +682,22 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			broadcastTurnAdvanced(tx.Manager, gameID, after)
 
 			// If every player has now claimed in every round, transition straight
-			// into the ranking sub-flow — no separate facilitator gate.
+			// into the ranking sub-flow — no separate facilitator gate. A table where
+			// nobody holds an ANY rank to place has no decision left in it, so the
+			// rankings are computed right here, with no player input, under the lock the
+			// claim already holds. It runs once however many claims were in flight:
+			// only the claim whose own snapshot reads "everyone is done" gets here.
 			if after.done() {
-				claim.EnteredRanking = true
-				return enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID)
+				if txErr = enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID); txErr != nil {
+					return txErr
+				}
+				return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
 			}
 			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
-		}
-
-		// Auto-done for a table with no ANY cards in anyone's hand — 16 of the 36
-		// tiles carry none — runs in its own transaction after the commit, as it
-		// always has, so a failure in it can't undo the claim. Only the claim that
-		// entered the ranking gets here with the flag set.
-		if claim.EnteredRanking {
-			// The claim has committed by now, so say so: a failure here is not a refused
-			// claim, and the player retrying it would only be told the choosing is over.
-			// The error is logged by respondInternalErr, and a reload shows the true state.
-			if rerr := autoResolveAfterRankingEntry(ctx, s, manager, gameID); rerr != nil {
-				respondInternalErr(w, r, "your claim was recorded, but the table could not move on to ranking", rerr)
-				return
-			}
 		}
 
 		// The response is the claim payload plus the round state, so the claimer's
@@ -709,6 +709,8 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			"tile_id":           choice.ID,
 			"turn_number":       claim.TurnNumber,
 			"cards":             claim.Cards,
+			"slot_anys":         claim.SlotAnys,
+			"claim_id":          claim.ClaimID,
 			"current_player_id": claim.Marker.CurrentPlayerID,
 			"claims_made":       claim.Marker.ClaimsMade,
 			"round":             claim.Marker.Round,
@@ -723,17 +725,18 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 type prologueClaimResult struct {
 	TurnNumber int16
 	Cards      []dbgen.PlayerCard
+	// SlotAnys are the ranks the claim kept with no asset (prologue_slot_anys rows), and
+	// ClaimID the claim's own row: the ladder's last rung reads it.
+	SlotAnys []dbgen.PrologueSlotAny
+	ClaimID  int64
 	// Marker is the round state after the claim (what the next claim will find).
 	Marker model.PrologueTurnAdvancedPayload
-	// EnteredRanking is set on the one claim that ended the last round and so
-	// moved the game into the ranking sub-flow.
-	EnteredRanking bool
 }
 
 func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, playerID int64, body *chooseRequestBody, choice *gamepkg.PrologueChoice,
 ) (prologueClaimResult, error) {
-	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}}
+	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}, SlotAnys: []dbgen.PrologueSlotAny{}}
 	turns, err := validatePlayerCanChoose(ctx, q, gameID, playerID, body.SheetType, choice.ID)
 	if err != nil {
 		return res, err
@@ -751,15 +754,17 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	// trip each to look those names up again.
 	ctx = withKnownPlayers(ctx, turns.players...)
 
-	if _, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+	claimRow, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
 		GameID:     gameID,
 		PlayerID:   playerID,
 		TurnNumber: turnNumber,
 		SheetType:  body.SheetType,
 		TileID:     choice.ID,
-	}); err != nil {
+	})
+	if err != nil {
 		return res, httpErr(http.StatusInternalServerError, "could not record choice")
 	}
+	res.ClaimID = claimRow.ID
 
 	assetType := gamepkg.AssetTypeForSheet(body.SheetType)
 	// No news record: the Prologue lights no "new" dot (createAssetRows).
@@ -802,12 +807,24 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 
 	var anys []prologueSlot
 	for _, slot := range slots {
-		row, err := applyClaimSlot(ctx, q, manager, gameID, playerID, turns.round, body, choice, slot)
+		row, anyRow, err := applyClaimSlot(
+			ctx,
+			q,
+			manager,
+			gameID,
+			playerID,
+			turns.round,
+			claimRow.ID,
+			body,
+			choice,
+			slot,
+		)
 		if err != nil {
 			return res, httpErr(http.StatusInternalServerError, err.Error())
 		}
 		if row == nil { // an ANY changes no card
 			anys = append(anys, slot)
+			res.SlotAnys = append(res.SlotAnys, *anyRow)
 			continue
 		}
 		res.Cards = append(res.Cards, *row)
@@ -932,45 +949,50 @@ func planClaimSlots(
 // applyClaimSlot does what planClaimSlots decided for one card.
 //
 //   - make: create an asset of the suit's natural type for the claimer, named by the
-//     claimer's text, linked to the card, and record the claimer as holding it from this round.
-//   - take: transfer the existing asset and the player_cards row to the claimer, from this round.
+//     claimer's text, linked to the card, and record the claimer as holding it from this round,
+//     by this claim, as a make.
+//   - take: transfer the existing asset and the player_cards row to the claimer, from this round,
+//     by this claim, as a take. The ranking's tie ladder reads both (game.PlayerCard).
 //   - ANY: record it for the claimer (prologue_slot_anys, with the round and the tile). No
 //     asset and no card row change, so it returns no row.
 //
-// Returns the card's player_cards row as it stands after the claim, nil for an ANY.
+// Returns the card's player_cards row as it stands after the claim for a make or a take, and
+// the new prologue_slot_anys row for an ANY (the first result is then nil).
 func applyClaimSlot(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, claimerID int64,
 	round int,
+	claimID int64,
 	body *chooseRequestBody,
 	choice *gamepkg.PrologueChoice,
 	slot prologueSlot,
-) (*dbgen.PlayerCard, error) {
+) (*dbgen.PlayerCard, *dbgen.PrologueSlotAny, error) {
 	card := slot.Card
 	suit := string(card.Suit)
 	movedRound := new(int16(round))
 	switch slot.Outcome {
 	case gamepkg.SlotMake:
-		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot.Card, movedRound, slot.MakeName)
+		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot.Card, movedRound, claimID, slot.MakeName)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return &made, nil
+		return &made, nil, nil
 
 	case gamepkg.SlotTake:
 		asset := slot.Taken
 		oldOwner := asset.OwnerID
 		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
 		if err != nil {
-			return nil, fmt.Errorf("transfer asset: %w", err)
+			return nil, nil, fmt.Errorf("transfer asset: %w", err)
 		}
 		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
-			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value, MovedRound: movedRound,
+			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value,
+			MovedRound: movedRound, MovedByTake: true, MovedChoiceID: &claimID,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("transfer card: %w", err)
+			return nil, nil, fmt.Errorf("transfer card: %w", err)
 		}
 		// No one holds a main character yet in the prologue, so none can be lost here.
 		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
@@ -984,24 +1006,25 @@ func applyClaimSlot(
 				AssetID: updated.ID, Position: slot.NotePos, Text: slot.TakeNote,
 			})
 			if err != nil {
-				return nil, fmt.Errorf("write the take's note: %w", err)
+				return nil, nil, fmt.Errorf("write the take's note: %w", err)
 			}
 			broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
 				model.MarginaliaPayload{AssetID: updated.ID, Marginalia: m})
 			EmitMarginaliaAdded(ctx, q, manager, gameID, updated, m, claimerID, nil)
 		}
-		return &moved, nil
+		return &moved, nil, nil
 
 	case gamepkg.SlotAny:
-		if _, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
+		row, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
 			GameID: gameID, PlayerID: claimerID, Round: int16(round),
 			SheetType: body.SheetType, TileID: choice.ID, CardSuit: suit, CardValue: card.Value,
-		}); err != nil {
-			return nil, fmt.Errorf("record ANY: %w", err)
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("record ANY: %w", err)
 		}
-		return nil, nil
+		return nil, &row, nil
 	}
-	return nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
+	return nil, nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
 }
 
 // makeCardAsset makes the asset a card names for the claimer, linked to the card, and records
@@ -1014,6 +1037,7 @@ func makeCardAsset(
 	gameID, claimerID int64,
 	card gamepkg.Card,
 	movedRound *int16,
+	claimID int64,
 	makeText string,
 ) (dbgen.PlayerCard, error) {
 	suit := string(card.Suit)
@@ -1030,7 +1054,8 @@ func makeCardAsset(
 		return dbgen.PlayerCard{}, fmt.Errorf("create card asset: %w", err)
 	}
 	inserted, err := q.InsertPlayerCard(ctx, dbgen.InsertPlayerCardParams{
-		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value, MovedRound: movedRound,
+		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value,
+		MovedRound: movedRound, MovedByTake: false, MovedChoiceID: &claimID,
 	})
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)
@@ -1085,12 +1110,10 @@ func enterPrologueRankingTx(ctx context.Context, q *dbgen.Queries, manager *hub.
 	return nil
 }
 
-// autoResolveAfterRankingEntry runs once after the ranking was entered. A table
-// can arrive at declare_power with no ANY cards in anyone's hand — 16 of the 36
-// tiles carry none — in which case power (and possibly every track after it)
-// holds no decision for anybody. Resolved in its own transaction, after the
-// step-change broadcast has gone out, so clients see the arrival at
-// declare_power before any resolution that follows it.
+// autoResolveAfterRankingEntry runs the nobody-can-declare settle in its own transaction.
+// The claim that ends the last round does this inside its own transaction now (see
+// ChoosePrologue); this is for the tests and tools that move a game into the ranking
+// sub-flow outside a claim (enterPrologueRanking).
 func autoResolveAfterRankingEntry(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
 	return inTx(ctx, s, manager, func(tx *PlanDeps) error {
 		return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)

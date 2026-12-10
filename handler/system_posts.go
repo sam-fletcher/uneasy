@@ -1121,9 +1121,7 @@ func EmitPrologueTrackRanked(
 
 // EmitPrologueClosingEntered writes the boundary post marking entry into the
 // closing step — the prologue's last beat before the main event, once per
-// game (called from whichever path's ranking resolution first reaches it:
-// resolveTrack's esteem-resolves-clean branch or PlaceSetAsides's last
-// track).
+// game (called from resolveTrack when esteem, the last track, resolves).
 func EmitPrologueClosingEntered(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) {
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.closing_entered",
 		model.SeverityImportant,

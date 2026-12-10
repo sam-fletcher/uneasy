@@ -4,8 +4,7 @@ package handler
 // Set"), Session 1 of adr/PROLOGUE_CLOSING_STAGE_PLAN.md.
 //
 // Every player count converges on this step once ranking finishes (see the
-// resolveTrack / PlaceSetAsides rewire in prologue_committed_hearts.go /
-// prologue_ranking.go). Players ready up via ClosingReady; once everyone is
+// resolveTrack in prologue_committed_hearts.go). Players ready up via ClosingReady; once everyone is
 // ready the server re-validates the hard conditions one more time (a player
 // could have un-named their main character after readying — there is no
 // un-ready hook on UpdateAsset) and, if they all still pass, advances to

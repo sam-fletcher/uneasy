@@ -16,15 +16,15 @@ func TestIsDeclareableTrack(t *testing.T) {
 	assert.False(t, isDeclareableTrack("bogus"))
 }
 
-// isDeclareStep is what decides whether the nobody-can-act check runs, so a
-// place_set_asides step reading as a declare step would resolve a track out
-// from under the player who is mid-placement.
+// isDeclareStep is what decides whether the nobody-can-act check runs. The old
+// place_set_asides steps are gone, so a game that somehow still reads one must not
+// resolve as though a track were live.
 func TestIsDeclareStep(t *testing.T) {
 	assert.True(t, isDeclareStep(gamepkg.PrologueStepDeclarePower))
 	assert.True(t, isDeclareStep(gamepkg.PrologueStepDeclareKnowledge))
 	assert.True(t, isDeclareStep(gamepkg.PrologueStepDeclareEsteem))
-	assert.False(t, isDeclareStep(gamepkg.PrologueStepPlaceSetAsidesPower))
-	assert.False(t, isDeclareStep(gamepkg.PrologueStepPlaceSetAsidesEsteem))
+	assert.False(t, isDeclareStep("place_set_asides_power"))
+	assert.False(t, isDeclareStep("place_set_asides_esteem"))
 	assert.False(t, isDeclareStep(gamepkg.PrologueStepClosing))
 	assert.False(t, isDeclareStep(""))
 }

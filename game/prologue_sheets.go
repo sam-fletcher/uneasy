@@ -52,13 +52,10 @@ func SuitForTrack(track string) rune {
 
 // PrologueRanking step constants for games.prologue_ranking_step.
 const (
-	PrologueStepDeclarePower         = "declare_power"
-	PrologueStepPlaceSetAsidesPower  = "place_set_asides_power"
-	PrologueStepDeclareKnowledge     = "declare_knowledge"
-	PrologueStepPlaceSetAsidesKnow   = "place_set_asides_knowledge"
-	PrologueStepDeclareEsteem        = "declare_esteem"
-	PrologueStepPlaceSetAsidesEsteem = "place_set_asides_esteem"
-	PrologueStepClosing              = "closing"
+	PrologueStepDeclarePower     = "declare_power"
+	PrologueStepDeclareKnowledge = "declare_knowledge"
+	PrologueStepDeclareEsteem    = "declare_esteem"
+	PrologueStepClosing          = "closing"
 )
 
 // Card represents a single playing card. Suit is one of 'C','D','S','H'.
