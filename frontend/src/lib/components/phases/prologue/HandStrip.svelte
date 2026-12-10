@@ -30,7 +30,7 @@
 	import '#lib/components/shared/trackCode.css';
 	import type { CommittedHeart, PlayerCardRow, PrologueSlotAnyRow, PrologueTrack } from '#lib/api/index.js';
 	import { rankKey } from '#lib/prologue/refund.js';
-	import { keyToPlace, keyToTakeBack, spendOrder } from '#lib/prologue/spendAny.js';
+	import { spendOrder, stepSpend } from '#lib/prologue/spendAny.js';
 	import { ANY_CODE, codeForTrack, labelForTrack } from '#lib/prologue/choosing.js';
 
 	interface Props {
@@ -61,7 +61,6 @@
 		return c && c.track !== activeTrack && resolvedTracks.has(c.track) ? c.track : null;
 	}
 
-	const lockedKeys = $derived(myAnys.filter((k) => lockedOn(k) != null));
 	const free = $derived(myAnys.filter((k) => lockedOn(k) == null));
 	const placedKeys = $derived(free.filter((k) => committedFor(k)?.track === activeTrack));
 	const unplacedKeys = $derived(free.filter((k) => committedFor(k)?.track !== activeTrack));
@@ -84,13 +83,9 @@
 	const trackName = $derived(labelForTrack(activeTrack));
 
 	function step(delta: 1 | -1) {
-		if (delta === 1) {
-			const next = keyToPlace(myAnys, new Set(placedKeys), new Set(lockedKeys));
-			if (next !== undefined) onCommit(next);
-		} else {
-			const last = keyToTakeBack(myAnys, new Set(placedKeys));
-			if (last !== undefined) onRetract(last);
-		}
+		const move = stepSpend(delta, myCards, mySlotAnys, committed, activeTrack, resolvedTracks);
+		if (move?.kind === 'commit') onCommit(move.key);
+		else if (move?.kind === 'retract') onRetract(move.key);
 	}
 
 	/** Every ANY is already gone into an earlier track. Distinct from holding none at all: the

@@ -347,6 +347,25 @@ test('ranking: the board above, the hand below, and a tie settled automatically'
 	await expect(hand.locator('.stepper-count')).toHaveText('1');
 	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
 	await expect(hand.locator('.stepper-count')).toHaveText('0');
+	// Two quick taps on the same +, with the server slow to answer: the broadcast of the first POST
+	// arrives before the second tap is sent, and must not undo it. (It did: two taps ended as one.)
+	await bob.page.route('**/prologue/committed-hearts', async (route) => {
+		await new Promise((r) => setTimeout(r, 400));
+		await route.continue();
+	});
+	const more = hand.getByRole('button', { name: 'More ANY on Power' });
+	await more.click();
+	await more.click();
+	await expect(hand.locator('.stepper-count')).toHaveText('2');
+	await bob.page.waitForTimeout(1500); // both POSTs, and every echo, have landed
+	await expect(hand.locator('.stepper-count')).toHaveText('2');
+	await bob.page.unroute('**/prologue/committed-hearts');
+	await bob.page.reload();
+	await expect(hand.locator('.stepper-count')).toHaveText('2');
+	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
+	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
+	await expect(hand.locator('.stepper-count')).toHaveText('0');
+	await bob.page.waitForTimeout(500);
 
 	// Everyone marks done on Power. bob and carol have no Power cards, so they are tied at zero: nobody
 	// is asked to order them. The ladder does, and the track moves on at once.

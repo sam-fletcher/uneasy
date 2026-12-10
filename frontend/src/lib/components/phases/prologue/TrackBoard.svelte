@@ -650,13 +650,14 @@
 		border-radius: calc(var(--radius-piece) / 2);
 		background: var(--mark-ink);
 	}
-	/* ANY spent on this track that counts: the code and the number, in secondary ink, which also
-	   says "loses the tie". A code is text, so it has no frame. */
+	/* ANY spent here that would come back: faint, a word with its number. */
 	.any-back {
 		color: var(--color-text-faint);
 		font-size: var(--text-label);
 		line-height: 1;
 	}
+	/* ANY spent on this track that counts: the code and the number, in secondary ink, which also
+	   says "loses the tie". A code is text, so it has no frame. */
 	.any-chip {
 		display: inline-flex;
 		align-items: baseline;

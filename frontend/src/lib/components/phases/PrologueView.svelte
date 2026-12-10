@@ -68,6 +68,7 @@
 	import ClosingStage from './prologue/ClosingStage.svelte';
 	import TileSlot from './prologue/TileSlot.svelte';
 	import ChoiceStatus from './prologue/ChoiceStatus.svelte';
+	import { CommitSync } from '#lib/prologue/commitSync.js';
 	import { prologueCopyOf } from '#lib/prologue/claimGate.js';
 	import StandingStrip from './prologue/StandingStrip.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
@@ -388,6 +389,8 @@
 		const d = (
 			e as CustomEvent<{ player_id: number; track: PrologueTrack; card_ids: number[]; slot_any_ids?: number[] }>
 		).detail;
+		// The viewer's own echo, while a newer tap is still being sent, would undo that tap (CommitSync).
+		if (d && commitSync.ignoresEcho(currentPlayerID, d.player_id)) return;
 		if (!d || !applyCommitted(d.player_id, d.track, d.card_ids ?? [], d.slot_any_ids ?? [])) void reload(); // catches its own errors
 	}
 
@@ -785,16 +788,11 @@
 	 * coalescing there is no single "before" to go back to, and the server is
 	 * authoritative anyway.
 	 */
-	let dirtyTrack: PrologueTrack | null = null;
-	let flushingHearts = false;
+	const commitSync = new CommitSync();
 
-	async function flushCommittedHearts() {
-		if (flushingHearts) return;
-		flushingHearts = true;
-		try {
-			while (dirtyTrack != null) {
-				const track = dirtyTrack;
-				dirtyTrack = null;
+	function flushCommittedHearts() {
+		return commitSync.flush(
+			async (track) => {
 				const mine = committed.filter((h) => h.player_id === currentPlayerID && h.track === track);
 				await commitTrackHearts(
 					gameID,
@@ -802,17 +800,15 @@
 					mine.filter((h) => !h.slot).map((h) => h.card_id),
 					mine.filter((h) => h.slot).map((h) => h.card_id),
 				);
-			}
-		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not update your cards.';
-			dirtyTrack = null;
-			// Server rejected — our view of the step may be stale. Pull fresh
-			// state so the UI catches up.
-			onResync?.();
-			void reload(); // catches its own errors
-		} finally {
-			flushingHearts = false;
-		}
+			},
+			(e) => {
+				actionError = e instanceof Error ? e.message : 'Could not update your cards.';
+				// Server rejected — our view of the step may be stale. Pull fresh
+				// state so the UI catches up.
+				onResync?.();
+				void reload(); // catches its own errors
+			},
+		);
 	}
 
 	/**
@@ -845,7 +841,7 @@
 		// doesn't sit on "Done ✓" for a round trip after you've changed your mind.
 		setDoneFlag(currentPlayerID, track, false);
 
-		dirtyTrack = track;
+		commitSync.markDirty(track);
 		void flushCommittedHearts();
 	}
 

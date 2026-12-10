@@ -193,8 +193,8 @@
 			{#if anyCount > 0}
 				<!-- One count and one sentence: ANY are all alike here, so nothing says which kind they are. -->
 				<p class="any-note">
-					You have {anyCount} <span class="track-code">{ANY_CODE}</span>. Each counts toward whichever track you spend
-					it on, once the claims are over.
+					You have {anyCount} <span class="track-code">{ANY_CODE}</span> to spend. Each counts toward whichever track you
+					spend it on, once the claims are over.
 				</p>
 			{/if}
 			<TrackBoard

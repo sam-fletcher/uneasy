@@ -303,7 +303,7 @@ describe('your standing: the ANY count', () => {
 		const placedHeart = { player_id: 1, track: 'power', card_id: 1, slot: false };
 		const one = html(StandingStrip, { ...props, committed: [placedHeart], initialOpen: true });
 		expect(text(one)).toMatch(/EST ANY 1\b/);
-		expect(text(one)).toMatch(/You have 1 ANY ?\./);
+		expect(text(one)).toMatch(/You have 1 ANY to spend\./);
 		// Both placed (the heart by its card id, the no-asset one by its own row id): nothing left to count.
 		const placedAll = [placedHeart, { player_id: 1, track: 'power', card_id: 7, slot: true }];
 		const none = html(StandingStrip, { ...props, committed: placedAll, initialOpen: true });
@@ -318,7 +318,7 @@ describe('your standing: the ANY count', () => {
 	it('the open row is one count and one sentence, with no kinds told apart', () => {
 		const out = html(StandingStrip, { ...props, initialOpen: true });
 		expect(text(out)).toMatch(
-			/You have 2 ANY ?\. Each counts toward whichever track you spend it on, once the claims are over\./,
+			/You have 2 ANY to spend\. Each counts toward whichever track you spend it on, once the claims are over\./,
 		);
 		// A heart and a no-asset ANY are alike here: no Peer icon, no dash.
 		expect(out).not.toContain('aria-label="Peer"');
@@ -497,7 +497,7 @@ describe('the Prologue never calls ANY a rank, a card, "an ANY" or "ANYs"', () =
 		expect(help).toMatch(/<span class="track-code[^"]*">ANY<\/span> counts toward whichever track/);
 		const standing = html(StandingStrip, standingProps);
 		expect(standing).toMatch(/<span class="track-code[^"]*" aria-hidden="true">ANY<\/span>\s*<span[^>]*>2<\/span>/);
-		expect(standing).toMatch(/You have 2 <span class="track-code[^"]*">ANY<\/span>\./);
+		expect(standing).toMatch(/You have 2 <span class="track-code[^"]*">ANY<\/span> to spend\./);
 	});
 });
 
