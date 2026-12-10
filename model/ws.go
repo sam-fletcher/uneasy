@@ -163,7 +163,7 @@ const (
 
 	// Phase 4b: Structured prologue
 	EventPrologueChoiceClaimed      = "prologue.choice_claimed"           // a box was claimed
-	EventPrologueTurnAdvanced       = "prologue.turn_advanced"            // active player changed
+	EventPrologueTurnAdvanced       = "prologue.turn_advanced"            // the open round / who still has to claim in it changed
 	EventPrologueRankingStepChanged = "prologue.ranking_step_changed"     // entered/advanced ranking sub-flow
 	EventPrologueTrackRanked        = "prologue.track_ranked"             // a track's ranks finalized (set-asides surfaced)
 	EventPrologueSetAsidesPlaced    = "prologue.set_asides_placed"        // rank-1 player placed set-aside players
@@ -769,12 +769,26 @@ type PrologueChoiceClaimedPayload struct {
 	Cards      any    `json:"cards"` // []dbgen.PlayerCard
 }
 
-// PrologueTurnAdvancedPayload is for EventPrologueTurnAdvanced. CurrentPlayerID
-// is null when no players remain with turns to take (the choosing sub-phase
-// is complete and the facilitator can begin ranking).
+// PrologueTurnAdvancedPayload is for EventPrologueTurnAdvanced, and the claim
+// reply and the sheets read carry the same fields. The Prologue is played in
+// rounds with everyone claiming at once, so the state is a set: ClaimantIDs are
+// the players with no claim yet in the open round (Round, 1-3), in join order.
+// Both are empty (Round 0) once every player has claimed in every round, when
+// the game moves on into ranking.
+//
+// CurrentPlayerID is the first of ClaimantIDs (null when there are none). It is
+// the old one-at-a-time shape, kept so a tab still running the previous client
+// has someone to treat as on turn; the current client reads ClaimantIDs.
+//
+// ClaimsMade is the claims committed so far across the table. It only grows, so
+// a client ignores a payload older than the one it holds: two claims' events can
+// reach it in either order. TurnNumber is ClaimsMade + 1, as before.
 type PrologueTurnAdvancedPayload struct {
-	CurrentPlayerID *int64 `json:"current_player_id"`
-	TurnNumber      int    `json:"turn_number"`
+	CurrentPlayerID *int64  `json:"current_player_id"`
+	TurnNumber      int     `json:"turn_number"`
+	ClaimsMade      int     `json:"claims_made"`
+	Round           int     `json:"round"`
+	ClaimantIDs     []int64 `json:"claimant_ids"`
 }
 
 // PrologueRankingStepChangedPayload is for EventPrologueRankingStepChanged.

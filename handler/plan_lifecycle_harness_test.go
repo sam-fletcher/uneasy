@@ -100,6 +100,9 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 	r := chi.NewRouter()
 	r.Use(appMiddleware.EnsureSession(q))
 	r.Post("/api/tables/{id}/prepare-plan", PreparePlan(store, manager))
+	// A Prologue claim: the held-broadcast table (broadcast_after_commit_integration_test.go)
+	// forces one to roll back after its effects have run.
+	r.Post("/api/tables/{id}/prologue/choose", ChoosePrologue(store, manager))
 	// Pass Focus — step 6 of the row loop — and Refresh Assets, the other half
 	// of step 5. Mounted so tests can assert the turn-level gates on them (a
 	// preparer may spend neither while their own delay reveal is open) and the

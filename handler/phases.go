@@ -276,8 +276,12 @@ type gameStateReads struct {
 	rowState   model.RowState
 	rowStateOK bool
 
-	prologueActiveID  *int64
-	prologueActiveSet bool
+	// The first player still to claim in the open Prologue round (the choosing
+	// is played in rounds, everyone claiming at once). Sent as
+	// current_player_id for a tab still running the one-at-a-time client; the
+	// round's full state is on GET .../prologue/sheets and the turn event.
+	prologueFirstClaimantID  *int64
+	prologueFirstClaimantSet bool
 }
 
 // loadGameStateReads runs every read a state load needs beyond the game row
@@ -379,14 +383,12 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 func (out *gameStateReads) loadPhaseSpecific(ctx context.Context, q *dbgen.Queries, game dbgen.Game) {
 	switch {
 	case game.Phase == model.PhasePrologue && game.PrologueRankingStep == nil:
-		active, _, err := prologueTurnState(ctx, q, game.ID)
+		turns, err := loadPrologueTurns(ctx, q, game.ID)
 		if err != nil {
 			return
 		}
-		if active != nil {
-			out.prologueActiveID = &active.ID
-		}
-		out.prologueActiveSet = true
+		out.prologueFirstClaimantID = turns.firstClaimant()
+		out.prologueFirstClaimantSet = true
 
 	// In main_event, surface the authoritative RowState (which step of the row
 	// are we in?) so the client renders directly off the server's verdict
@@ -460,8 +462,8 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 				result["projected_rankings"] = projectedBoardFor(game, reads.rankings, reads.tokens)
 			}
 		}
-		if reads.prologueActiveSet {
-			result["current_prologue_player_id"] = reads.prologueActiveID
+		if reads.prologueFirstClaimantSet {
+			result["current_prologue_player_id"] = reads.prologueFirstClaimantID
 		}
 		if reads.rowStateOK {
 			result["row_state"] = reads.rowState

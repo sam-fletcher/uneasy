@@ -173,8 +173,9 @@ func TestLoadPrologueTurns_TwoQueries(t *testing.T) {
 	assert.EqualValues(t, 2, counter.n.Load())
 
 	// And the snapshot agrees with the per-player counts it replaced.
-	require.NotNil(t, turns.active)
-	assert.Equal(t, players[3].ID, turns.active.ID, "fourth joiner is on-turn after three first turns")
+	assert.Equal(t, 1, turns.round, "three of five have claimed: round 1 is still open")
+	assert.Equal(t, []int64{players[3].ID, players[4].ID}, turns.claimantIDs(),
+		"the last two joiners still have to claim, in join order")
 	assert.Equal(t, 4, turns.nextTurn)
 	for _, p := range players {
 		n, err := hq.CountPrologueChoicesByPlayer(

@@ -33,33 +33,93 @@ import (
 	"uneasy/model"
 )
 
-const prologueTurnsPerPlayer = 3
+// prologueRounds is the number of rounds: each player claims one tile
+// per round.
+const prologueRounds = 3
 
-// prologueTurns is the choosing sub-phase's turn-order snapshot: who has
-// taken how many turns, who is on-turn now, and the roster it was computed
-// from. One value serves a whole request — validation, the post-commit
-// broadcast, and the ranking-entry check all read the same snapshot instead
-// of each re-deriving it from the database.
+// prologueTurns is the choosing sub-phase's round snapshot: who has claimed how
+// many tiles, which round is open, who still has to claim in it, and the roster
+// it was computed from. One value serves a whole request — validation, the
+// broadcast, and the ranking-entry check all read the same snapshot instead of
+// each re-deriving it from the database.
+//
+// The Prologue is three rounds in which everyone claims at once, first come,
+// first served (house rule, DECISIONS "Simultaneous Prologue rounds"; the book
+// has one player at a time). A round ends when every player has claimed in it,
+// and nobody claims twice in a round. Nothing is stored for any of this: each
+// player's prologue_choices.turn_number is already their own claim count, so the
+// open round is 1 + the fewest claims anyone has, and a game parked mid-Prologue
+// converts on deploy with no data change.
 type prologueTurns struct {
 	players []dbgen.Player
 	// taken is choices committed per player id; players with none are absent.
 	taken map[int64]int
-	// active is the on-turn player, nil once every player has taken
-	// prologueTurnsPerPlayer.
-	active *dbgen.Player
-	// nextTurn is the 1-indexed number of the *next* turn: total choices
-	// committed across all players, plus 1.
+	// round is the open round (1..prologueRounds), or 0 once every
+	// player has claimed in all of them.
+	round int
+	// claimants are the players with no claim yet in the open round, in join
+	// order. Empty once the choosing is over.
+	claimants []dbgen.Player
+	// nextTurn is the 1-indexed number of the *next* claim: total claims
+	// committed across all players, plus 1. It only ever grows, so a client can
+	// tell a newer snapshot from an older one that arrived late.
 	nextTurn int
 }
 
-// takenBy is the number of turns playerID has completed.
+// takenBy is the number of claims playerID has made.
 func (t *prologueTurns) takenBy(playerID int64) int { return t.taken[playerID] }
 
-// loadPrologueTurns computes the turn-order snapshot in two round trips:
-// the roster and one grouped count. Players take turns in join order
-// (facilitator first, since they're inserted at table-creation). The active
-// player is the one with the fewest completed turns; ties broken by join
-// order, which is GetPlayersByGame's iteration order.
+// done reports that every player has claimed in every round.
+func (t *prologueTurns) done() bool { return len(t.claimants) == 0 }
+
+// canClaim reports whether playerID has no claim yet in the open round.
+func (t *prologueTurns) canClaim(playerID int64) bool {
+	for i := range t.claimants {
+		if t.claimants[i].ID == playerID {
+			return true
+		}
+	}
+	return false
+}
+
+// claimantIDs are the claimants' ids in join order, never nil (it is sent as
+// JSON, where null and [] differ).
+func (t *prologueTurns) claimantIDs() []int64 {
+	ids := make([]int64, len(t.claimants))
+	for i := range t.claimants {
+		ids[i] = t.claimants[i].ID
+	}
+	return ids
+}
+
+// firstClaimant is the first player in join order still to claim, or nil. The
+// old one-at-a-time shape of the state (current_player_id) keeps carrying it, so
+// a tab still running the previous client keeps working: it treats this player
+// as the one on turn.
+func (t *prologueTurns) firstClaimant() *int64 {
+	if len(t.claimants) == 0 {
+		return nil
+	}
+	id := t.claimants[0].ID
+	return &id
+}
+
+// turnMarker is the snapshot as the WS event and the claim reply send it.
+func (t *prologueTurns) turnMarker() model.PrologueTurnAdvancedPayload {
+	return model.PrologueTurnAdvancedPayload{
+		CurrentPlayerID: t.firstClaimant(),
+		TurnNumber:      t.nextTurn,
+		ClaimsMade:      t.nextTurn - 1,
+		Round:           t.round,
+		ClaimantIDs:     t.claimantIDs(),
+	}
+}
+
+// loadPrologueTurns computes the round snapshot in two round trips: the roster
+// and one grouped count. The open round is 1 + the fewest claims any player has;
+// the claimants are the players on that fewest count, in join order (facilitator
+// first, since they're inserted at table-creation), which is GetPlayersByGame's
+// iteration order.
 func loadPrologueTurns(ctx context.Context, q *dbgen.Queries, gameID int64) (*prologueTurns, error) {
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
@@ -74,33 +134,20 @@ func loadPrologueTurns(ctx context.Context, q *dbgen.Queries, gameID int64) (*pr
 		t.taken[c.PlayerID] = int(c.Taken)
 		t.nextTurn += int(c.Taken)
 	}
-	// Round 0: every player takes one turn before any player takes their second.
-	bestCount := prologueTurnsPerPlayer + 1
+	fewest := prologueRounds
 	for i := range players {
-		n := t.taken[players[i].ID]
-		if n < prologueTurnsPerPlayer && n < bestCount {
-			t.active = &players[i]
-			bestCount = n
+		fewest = min(fewest, t.taken[players[i].ID])
+	}
+	if fewest >= prologueRounds {
+		return t, nil
+	}
+	t.round = fewest + 1
+	for i := range players {
+		if t.taken[players[i].ID] == fewest {
+			t.claimants = append(t.claimants, players[i])
 		}
 	}
 	return t, nil
-}
-
-// prologueTurnState reports who is currently on-turn during the choosing
-// sub-phase — see loadPrologueTurns. Returns nil currentPlayer once every
-// player has taken `prologueTurnsPerPlayer`; turnNumber is the number of the
-// *next* turn. Callers that go on to name players or re-check the turn
-// should use loadPrologueTurns directly and keep the snapshot.
-func prologueTurnState(
-	ctx context.Context,
-	q *dbgen.Queries,
-	gameID int64,
-) (currentPlayer *dbgen.Player, turnNumber int, err error) {
-	t, err := loadPrologueTurns(ctx, q, gameID)
-	if err != nil {
-		return nil, 0, err
-	}
-	return t.active, t.nextTurn, nil
 }
 
 // requirePrologueChoosing writes 409 and returns false unless the game is in
@@ -139,21 +186,23 @@ func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load claims", err)
 			return
 		}
-		active, turnNumber, err := prologueTurnState(ctx, s.Q, gameID)
+		turns, err := loadPrologueTurns(ctx, s.Q, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute turn order", err)
 			return
 		}
-		var activeID *int64
-		if active != nil {
-			id := active.ID
-			activeID = &id
-		}
+		m := turns.turnMarker()
 		respond(w, http.StatusOK, map[string]any{
-			"sheets":            gamepkg.PrologueSheets,
-			"claims":            claims,
-			"current_player_id": activeID,
-			"turn_number":       turnNumber,
+			"sheets": gamepkg.PrologueSheets,
+			"claims": claims,
+			// The round state: who still has to claim in the open round, and which
+			// round that is (0 once the choosing is over). current_player_id is the
+			// first of them, kept for a tab still running the one-at-a-time client.
+			"current_player_id": m.CurrentPlayerID,
+			"turn_number":       m.TurnNumber,
+			"claims_made":       m.ClaimsMade,
+			"round":             m.Round,
+			"claimant_ids":      m.ClaimantIDs,
 		})
 	}
 }
@@ -305,26 +354,28 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	return body, nil
 }
 
-// validatePlayerCanChoose checks turn order, turn cap, and box claim status.
+// validatePlayerCanChoose checks the round, the claim cap and the tile's claim
+// status. It must run under the game row lock (ChoosePrologue takes it first):
+// the round and the tile's status are read here and acted on in the same
+// transaction, and without the lock two claims could both pass them.
 func validatePlayerCanChoose(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID, playerID int64,
 	sheetType, tileID string,
 ) (*prologueTurns, error) {
-	// Turn-order enforcement: only the active player may claim a box.
 	turns, err := loadPrologueTurns(ctx, q, gameID)
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "could not compute turn order")
 	}
-	if turns.active == nil || turns.active.ID != playerID {
-		return nil, httpErr(http.StatusConflict, "it is not your turn")
-	}
-
-	// Per-player turn cap (defensive — the active-player rule above already
-	// enforces it). Read off the snapshot rather than re-counted.
-	if turns.takenBy(playerID) >= prologueTurnsPerPlayer {
+	// Three claims each, and nothing left to claim once everyone has.
+	if turns.takenBy(playerID) >= prologueRounds {
 		return nil, httpErr(http.StatusConflict, "you have already taken your three prologue turns")
+	}
+	// One claim per round: whoever has claimed in the open round waits for it to
+	// end. There is no order inside a round, so this is the only turn rule.
+	if !turns.canClaim(playerID) {
+		return nil, httpErr(http.StatusConflict, "you have already claimed in this round")
 	}
 
 	// Box must not be claimed.
@@ -479,14 +530,10 @@ func buildCardTextLookup(cardAssets []CardAssetText) map[string]string {
 	return lookup
 }
 
-// broadcastTurnAdvanced broadcasts the turn advancement event.
+// broadcastTurnAdvanced broadcasts the round state: the open round and who
+// still has to claim in it.
 func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTurns) {
-	payload := model.PrologueTurnAdvancedPayload{TurnNumber: turns.nextTurn}
-	if turns.active != nil {
-		id := turns.active.ID
-		payload.CurrentPlayerID = &id
-	}
-	broadcastEvent(manager, gameID, model.EventPrologueTurnAdvanced, payload)
+	broadcastEvent(manager, gameID, model.EventPrologueTurnAdvanced, turns.turnMarker())
 }
 
 // ChoosePrologue handles POST /api/games/{id}/prologue/choose.
@@ -533,64 +580,100 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// All writes for a single choice — turn record, choice asset, sheet-type
-		// side-effect (marginalia/law/rumor), and per-card make-or-take —
-		// must commit atomically. Without this, a downstream failure (e.g.
-		// "no open marginalia slots") leaves the prologue_choice row
-		// committed, silently consuming the player's turn and shifting the
-		// turn marker to the next player.
+		// All writes for a single choice — claim record, choice asset, sheet-type
+		// side-effect (marginalia/law/rumor), and per-card make-or-take — must
+		// commit atomically. Without this, a downstream failure (e.g. "no open
+		// marginalia slots") leaves the prologue_choice row committed, silently
+		// consuming the player's claim for the round.
+		//
+		// Claims arrive together, so the transaction starts by locking the game
+		// row: they queue, first come, first served, and each one validates against
+		// what the one before it committed (the tile, the card, the round). The lock
+		// is FOR NO KEY UPDATE for the reason LockGameForTurnEnd gives. It also makes
+		// the ranking entry happen once: the claim that ends the last round is the
+		// only one whose own snapshot reads "everyone is done", and it does the entry
+		// in the same transaction. Every broadcast below is held until the commit
+		// (inTx), so a refused or rolled-back claim announces nothing. Held.Release
+		// runs after the commit and nothing orders one transaction's release against
+		// the next one's, so two claims' events can reach a client in either order:
+		// turn_advanced carries claims_made so the client can tell (claimsMade, in
+		// claimApply.ts), and the asset events are applied in either order by the
+		// client's asset.taken handler. No other event is ordered across claims.
 		var claim prologueClaimResult
 		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			var txErr error
+			locked, txErr := tx.Q.LockGameForTurnEnd(ctx, gameID)
+			if txErr != nil {
+				return fmt.Errorf("could not lock the game: %w", txErr)
+			}
+			// The phase may have moved while this request waited for the lock.
+			if locked.Phase != model.PhasePrologue {
+				return httpErr(http.StatusConflict, "game is not in the prologue phase")
+			}
+			if locked.PrologueRankingStep != nil {
+				return httpErr(http.StatusConflict, "prologue is past the choosing phase")
+			}
 			claim, txErr = recordPrologueChoice(ctx, tx.Q, tx.Manager, gameID, player.ID, body, choice)
-			return txErr
+			if txErr != nil {
+				return txErr
+			}
+			claimed := model.PrologueChoiceClaimedPayload{
+				PlayerID:   player.ID,
+				SheetType:  body.SheetType,
+				TileID:     choice.ID,
+				TurnNumber: claim.TurnNumber,
+				Cards:      claim.Cards,
+			}
+			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
+
+			// The snapshot after this claim, read under the same lock, so it is the
+			// state the next claim will find.
+			after, txErr := loadPrologueTurns(ctx, tx.Q, gameID)
+			if txErr != nil {
+				return fmt.Errorf("could not compute the round: %w", txErr)
+			}
+			claim.Marker = after.turnMarker()
+			broadcastTurnAdvanced(tx.Manager, gameID, after)
+
+			// If every player has now claimed in every round, transition straight
+			// into the ranking sub-flow — no separate facilitator gate.
+			if after.done() {
+				claim.EnteredRanking = true
+				return enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID)
+			}
+			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		claimed := model.PrologueChoiceClaimedPayload{
-			PlayerID:   player.ID,
-			SheetType:  body.SheetType,
-			TileID:     choice.ID,
-			TurnNumber: claim.TurnNumber,
-			Cards:      claim.Cards,
-		}
-		broadcastEvent(manager, gameID, model.EventPrologueChoiceClaimed, claimed)
-
-		// One post-commit snapshot serves both the turn-marker broadcast and
-		// the ranking-entry check below; recomputing it twice cost 2×(1+N)
-		// round trips per claim.
-		turns, terr := loadPrologueTurns(ctx, s.Q, gameID)
-		if terr == nil {
-			broadcastTurnAdvanced(manager, gameID, turns)
-		}
-
-		// If every player has now taken all three turns, transition straight
-		// into the ranking sub-flow — no separate facilitator gate.
-		if terr == nil && turns.active == nil {
-			if rerr := enterPrologueRanking(ctx, s, manager, gameID); rerr != nil {
-				respondInternalErr(w, r, "could not enter ranking", rerr)
+		// Auto-done for a table with no ANY cards in anyone's hand — 16 of the 36
+		// tiles carry none — runs in its own transaction after the commit, as it
+		// always has, so a failure in it can't undo the claim. Only the claim that
+		// entered the ranking gets here with the flag set.
+		if claim.EnteredRanking {
+			// The claim has committed by now, so say so: a failure here is not a refused
+			// claim, and the player retrying it would only be told the choosing is over.
+			// The error is logged by respondInternalErr, and a reload shows the true state.
+			if rerr := autoResolveAfterRankingEntry(ctx, s, manager, gameID); rerr != nil {
+				respondInternalErr(w, r, "your claim was recorded, but the table could not move on to ranking", rerr)
 				return
 			}
 		}
 
-		// The response is the claim payload plus the turn marker, so the
-		// claimer's client applies the outcome from the reply alone and never
-		// refetches sheets/cards after a claim (PrologueView.onClaimSubmitted).
-		var activeID *int64
-		if terr == nil && turns.active != nil {
-			id := turns.active.ID
-			activeID = &id
-		}
+		// The response is the claim payload plus the round state, so the claimer's
+		// client applies the outcome from the reply alone and never refetches
+		// sheets/cards after a claim (PrologueView.onClaimSubmitted).
 		respond(w, http.StatusOK, map[string]any{
-			"player_id":         claimed.PlayerID,
-			"sheet_type":        claimed.SheetType,
-			"tile_id":           claimed.TileID,
-			"turn_number":       claimed.TurnNumber,
-			"cards":             claimed.Cards,
-			"current_player_id": activeID,
+			"player_id":         player.ID,
+			"sheet_type":        body.SheetType,
+			"tile_id":           choice.ID,
+			"turn_number":       claim.TurnNumber,
+			"cards":             claim.Cards,
+			"current_player_id": claim.Marker.CurrentPlayerID,
+			"claims_made":       claim.Marker.ClaimsMade,
+			"round":             claim.Marker.Round,
+			"claimant_ids":      claim.Marker.ClaimantIDs,
 		})
 	}
 }
@@ -601,6 +684,11 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 type prologueClaimResult struct {
 	TurnNumber int16
 	Cards      []dbgen.PlayerCard
+	// Marker is the round state after the claim (what the next claim will find).
+	Marker model.PrologueTurnAdvancedPayload
+	// EnteredRanking is set on the one claim that ended the last round and so
+	// moved the game into the ranking sub-flow.
+	EnteredRanking bool
 }
 
 func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
@@ -777,34 +865,46 @@ func cardLabel(c gamepkg.Card) string {
 
 // ── Enter ranking ────────────────────────────────────────────────────────────
 
-// enterPrologueRanking detaches linked_card_* from all assets in the game
+// enterPrologueRankingTx detaches linked_card_* from all assets in the game
 // (the cards "live with the player" from here onward, not the asset) and
-// enters the ranking sub-flow at declare_power. Broadcasts the step change
-// on success. Called automatically once every player has taken three turns.
-func enterPrologueRanking(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
+// enters the ranking sub-flow at declare_power, announcing the step change.
+// It runs inside the transaction of the claim that ended the last round,
+// under the game row lock, so it happens once however many claims were in
+// flight. The announcement is held until that transaction commits.
+func enterPrologueRankingTx(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) error {
 	step := gamepkg.PrologueStepDeclarePower
-	err := s.InTx(ctx, func(q *dbgen.Queries) error {
-		if cErr := q.ClearAssetLinkedCards(ctx, gameID); cErr != nil {
-			return fmt.Errorf("detach card links: %w", cErr)
-		}
-		if sErr := q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-			ID: gameID, PrologueRankingStep: &step,
-		}); sErr != nil {
-			return fmt.Errorf("set ranking step: %w", sErr)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
+	if err := q.ClearAssetLinkedCards(ctx, gameID); err != nil {
+		return fmt.Errorf("detach card links: %w", err)
+	}
+	if err := q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
+		ID: gameID, PrologueRankingStep: &step,
+	}); err != nil {
+		return fmt.Errorf("set ranking step: %w", err)
 	}
 	broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
 		model.PrologueRankingStepChangedPayload{Step: step})
-	// A table can arrive here with no ANY cards in anyone's hand — 16 of the
-	// 36 tiles carry none — in which case power (and possibly every track
-	// after it) holds no decision for anybody. Resolved in its own
-	// transaction, after the step-change broadcast above, so clients see the
-	// arrival at declare_power before any resolution that follows it.
+	return nil
+}
+
+// autoResolveAfterRankingEntry runs once after the ranking was entered. A table
+// can arrive at declare_power with no ANY cards in anyone's hand — 16 of the 36
+// tiles carry none — in which case power (and possibly every track after it)
+// holds no decision for anybody. Resolved in its own transaction, after the
+// step-change broadcast has gone out, so clients see the arrival at
+// declare_power before any resolution that follows it.
+func autoResolveAfterRankingEntry(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
 	return inTx(ctx, s, manager, func(tx *PlanDeps) error {
 		return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
 	})
+}
+
+// enterPrologueRanking is both halves in sequence, for the tests and tools that
+// move a game into the ranking sub-flow outside a claim.
+func enterPrologueRanking(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
+	if err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+		return enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID)
+	}); err != nil {
+		return err
+	}
+	return autoResolveAfterRankingEntry(ctx, s, manager, gameID)
 }

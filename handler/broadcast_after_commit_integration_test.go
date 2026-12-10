@@ -100,6 +100,10 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 	require.Equal(t, c.want, got, "each event once, in the order it was always sent")
 }
 
+func prologueChoosePath(h *planLifecycle) string {
+	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prologue/choose"
+}
+
 func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	ctx := context.Background()
 	marginaliaTorn := func(t *testing.T, h *planLifecycle, id int64) bool {
@@ -301,6 +305,59 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				}
 			},
 		},
+		{
+			// A Prologue claim whose second card is taken from the player who just made
+			// it: the claim's rows, the take, the log lines and the round marker are all
+			// inside the transaction, and none may be announced if it rolls back.
+			name: "prologue choose (a take)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, b, _ := sharedCard(t)
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a))
+				require.Equalf(t, http.StatusOK, code, "the first claim: %v", body)
+				return heldRoute{
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b),
+					unchanged: func(t *testing.T) {
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 1, "the rolled-back claim was recorded")
+					},
+				}
+			},
+		},
+		{
+			// The claim that ends the last round also enters the ranking (it detaches the
+			// card links and sets the step) inside its transaction.
+			name: "prologue choose (the last claim enters ranking)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				tiles := hailingTiles()
+				for i, player := range []int{0, 1, 0, 1} {
+					_, err := h.q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+						GameID: h.tg.Game.ID, PlayerID: h.tg.Players[player].ID, TurnNumber: int16(i/2 + 1),
+						SheetType: game.PrologueSheetHailingFrom, TileID: tiles[i].ID,
+					})
+					require.NoError(t, err)
+				}
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(tiles[4]))
+				require.Equalf(t, http.StatusOK, code, "the first claim of round 3: %v", body)
+				return heldRoute{
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(tiles[5]),
+					unchanged: func(t *testing.T) {
+						g, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Nil(t, g.PrologueRankingStep, "the rolled-back claim entered the ranking")
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 5, "the rolled-back claim was recorded")
+					},
+				}
+			},
+		},
 	}
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
@@ -322,6 +379,15 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventPlanResolved, post, rowState, rowState},
 		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
 			rowState, rowState},
+		// The two Prologue claims were recorded from this branch (the route took its game
+		// lock and moved its broadcasts into the transaction in the same change): the
+		// claim's own writes, each card's make or take, then the claim and the round
+		// marker, and on the claim that ends the last round the ranking step last.
+		"prologue choose (a take)": {model.EventAssetCreated, post, model.EventAssetTaken, grant, post,
+			model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
+		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
+			post, model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
+			model.EventPrologueRankingStepChanged},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState, rowState},
 	}

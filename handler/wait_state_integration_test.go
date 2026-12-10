@@ -118,9 +118,10 @@ func TestComputeWaitState_MainEvent_DelegatesToRowState(t *testing.T) {
 }
 
 // TestComputeWaitState_Prologue_Choosing: with no ranking step set yet (the
-// choosing sub-phase), the on-turn player is named — ties broken by join
-// order, so a fresh game blocks on players[0]. Completing their three turns
-// advances the turn to players[1].
+// choosing sub-phase), everyone with no claim yet in the open round is named,
+// in join order, so a fresh game blocks on both players at once. A player who
+// has claimed drops out until the round ends, and the round turning over
+// names everyone again.
 func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -130,23 +131,36 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 		ID: tg.Game.ID, Phase: model.PhasePrologue,
 	}))
 
-	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[0].ID}, ws.ActingPlayerIDs)
-
-	for i := int16(1); i <= prologueTurnsPerPlayer; i++ {
+	waitees := func() []int64 {
+		ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
+		require.NoError(t, err)
+		assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
+		return ws.ActingPlayerIDs
+	}
+	claim := func(player int, turn int16, tile string) {
 		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-			GameID: tg.Game.ID, PlayerID: tg.Players[0].ID, TurnNumber: i,
-			SheetType: "titles", TileID: "choice-" + string(rune('a'+i)),
+			GameID: tg.Game.ID, PlayerID: tg.Players[player].ID, TurnNumber: turn,
+			SheetType: "titles", TileID: tile,
 		})
 		require.NoError(t, err)
 	}
-	ws, err = ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[1].ID}, ws.ActingPlayerIDs,
-		"players[0] has taken all 3 turns → the turn passes to players[1]")
+
+	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
+		"round 1, nobody has claimed: both are owed")
+
+	claim(0, 1, "choice-a")
+	assert.Equal(t, []int64{tg.Players[1].ID}, waitees(),
+		"players[0] has claimed in round 1 and waits for it to end")
+
+	claim(1, 1, "choice-b")
+	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
+		"round 1 is over: round 2 is open to both")
+
+	for turn := int16(2); turn <= prologueRounds; turn++ {
+		claim(0, turn, "choice-a"+string(rune('0'+turn)))
+		claim(1, turn, "choice-b"+string(rune('0'+turn)))
+	}
+	assert.Empty(t, waitees(), "everyone has claimed in all three rounds: nobody is owed")
 }
 
 // TestComputeWaitState_Prologue_Declare: every player who hasn't yet marked

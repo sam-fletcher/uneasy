@@ -126,7 +126,8 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 // computePrologueWaitees ports the four modes PrologueView.svelte derives
 // from game.prologue_ranking_step onto server facts:
 //
-//   - nil step               → choosing: the on-turn player (prologueTurnState).
+//   - nil step               → choosing: every player with no claim yet in the
+//     open round (loadPrologueTurns).
 //   - declare_X               → players who haven't marked themselves done
 //     spending hearts on track X.
 //   - place_set_asides_X      → track X's top-ranked real player.
@@ -140,14 +141,14 @@ func computePrologueWaitees(
 	step := game.PrologueRankingStep
 	switch {
 	case step == nil:
-		active, _, err := prologueTurnState(ctx, q, gameID)
+		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
 			return "", nil, err
 		}
-		if active == nil {
+		if turns.done() {
 			return model.WaitKindPrologueChoosing, nil, nil
 		}
-		return model.WaitKindPrologueChoosing, []int64{active.ID}, nil
+		return model.WaitKindPrologueChoosing, turns.claimantIDs(), nil
 
 	case strings.HasPrefix(*step, "declare_"):
 		ids, err := prologueDeclareWaitees(ctx, q, gameID, trackForStep(*step))

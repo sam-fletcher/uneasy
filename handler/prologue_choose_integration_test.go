@@ -206,52 +206,57 @@ func TestValidatePlayerCanChoose(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	t.Run("active player can choose", func(t *testing.T) {
-		// Player1 is active (fewest turns initially)
+	claim := func(t *testing.T, playerID int64, turn int16, sheet, tile string) {
+		t.Helper()
+		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+			GameID: game.ID, PlayerID: playerID, SheetType: sheet, TileID: tile, TurnNumber: turn,
+		})
+		require.NoError(t, err)
+	}
+
+	t.Run("everyone can choose at once in a fresh round", func(t *testing.T) {
 		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "Lady")
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
+		require.NoError(t, err, "there is no order inside a round")
 	})
 
-	t.Run("inactive player blocked", func(t *testing.T) {
-		// Player2 is not active
-		_, err := validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
-		assert.Error(t, err)
-	})
+	t.Run("one claim per round", func(t *testing.T) {
+		claim(t, player1.ID, 1, gamepkg.PrologueSheetTitles, "test_choice_1")
 
-	t.Run("turn cap (3) enforced", func(t *testing.T) {
-		// Record 3 choices for player1. The schema has a unique index on
-		// (game_id, sheet_type, tile_id), so each turn needs a distinct
-		// tile; the test only cares that *count* hits the cap, not which
-		// names were used.
-		for i := int16(1); i <= 3; i++ {
-			_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-				GameID:     game.ID,
-				PlayerID:   player1.ID,
-				SheetType:  gamepkg.PrologueSheetTitles,
-				TileID:     fmt.Sprintf("test_choice_%d", i),
-				TurnNumber: i,
-			})
-			require.NoError(t, err)
-		}
-
-		// 4th choice should fail
 		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "another")
-		assert.Error(t, err)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "already claimed in this round")
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
+		assert.NoError(t, err, "the other player's round is still open")
 	})
 
 	t.Run("claimed choice blocked", func(t *testing.T) {
-		// player2 claims an artifact
-		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-			GameID:     game.ID,
-			PlayerID:   player2.ID,
-			SheetType:  gamepkg.PrologueSheetHailingFrom,
-			TileID:     "mountains",
-			TurnNumber: 1,
-		})
-		require.NoError(t, err)
+		claim(t, player2.ID, 1, gamepkg.PrologueSheetHailingFrom, "mountains")
 
-		// player1 cannot claim same artifact
-		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "mountains")
+		// The round is over (both have claimed), so player1 may claim again, but not
+		// a tile player2 already holds.
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "mountains")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "already been claimed")
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "elsewhere")
+		assert.NoError(t, err, "round 2 opened for both once round 1 ended")
+	})
+
+	t.Run("a round is not over until the slowest player has claimed", func(t *testing.T) {
+		// Player1 takes round 2 and player2 hasn't: player1 waits, and may not run
+		// ahead into round 3 on the strength of being quick.
+		claim(t, player1.ID, 2, gamepkg.PrologueSheetTitles, "test_choice_2")
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "run_ahead")
+		assert.Error(t, err)
+	})
+
+	t.Run("claim cap (3) enforced", func(t *testing.T) {
+		claim(t, player2.ID, 2, gamepkg.PrologueSheetTitles, "test_choice_3")
+		claim(t, player1.ID, 3, gamepkg.PrologueSheetTitles, "test_choice_4")
+		claim(t, player2.ID, 3, gamepkg.PrologueSheetTitles, "test_choice_5")
+
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "another")
 		assert.Error(t, err)
 	})
 }
