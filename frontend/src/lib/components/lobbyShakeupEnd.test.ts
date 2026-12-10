@@ -548,7 +548,7 @@ describe('the four screens, as styled', () => {
 
 	// The screen gutter (docs/STYLE_GUIDE.md "Layout widths", owner 2026-12-09): every screen of
 	// the play column sits 8px from the sides, the Main Event and the four phases the page
-	// heads alike, and so do the title bar and the player chips above them. The
+	// heads alike, and so do the title bar, the player chips and the ping row above them. The
 	// heading and each view's content share that one left edge. Each names --layout-gutter, so
 	// the trial's outcome is a one-line change in app.css.
 	it('the gutter token is 8px', () => {
@@ -575,6 +575,7 @@ describe('the four screens, as styled', () => {
 			['table/PlayerRow.svelte', '.players', /^var\(--space-1\) var\(--layout-gutter\) var\(--space-3\)$/],
 			['table/TableTitleBar.svelte', '.title-bar', /^0 var\(--layout-gutter\)$/],
 			['PublicRecord.svelte', '.row-list', /^0 var\(--layout-gutter\) var\(--space-4\)$/],
+			['shared/WatcherPingRow.svelte', '.ping-line', /^0 var\(--layout-gutter\)$/],
 		] as const) {
 			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
 			expect(pad?.value, `${file} pads its sides by the gutter`).toMatch(want);
