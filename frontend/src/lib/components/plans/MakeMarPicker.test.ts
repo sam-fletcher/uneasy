@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import MakeMarPicker from './MakeMarPicker.svelte';
+import { text } from '#lib/testing/html.js';
 
 // The make/mar picker is drawn for the player who chooses. A watcher's screen is a copy of
 // that player's (plans/copyContext.ts), so the picker has no read-only form of its own.
@@ -18,12 +19,6 @@ const base = {
 	onSubmit: () => {},
 	single: true,
 };
-const text = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 describe('MakeMarPicker', () => {
 	it("is live: the card's own wording, and a button that applies the pick", () => {

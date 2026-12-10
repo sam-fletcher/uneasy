@@ -2,18 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ReactControls from './ReactControls.svelte';
 import { splitMove } from '#lib/shakeUpReact.js';
+import { text as words } from '#lib/testing/html.js';
 
 // The stepper's two words, as the owner ruled them (2026-12-03): they name what the ends of the
 // line do where the round starts, in every round. The stepper itself stops only at the player's own
 // token limit, never at an end of the cost, so a counteract that can't fire stays allowed.
 
-const words = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<br\s*\/?>/g, ' ')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 const sides = (start: number, cantAfford: number, pool = 3) => {
 	const html = render(ReactControls, {
 		props: {

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import MainEventView from './MainEventView.svelte';
 import type { Asset, Game, Player, RowState, SceneSetupDraft } from '#lib/api/index.js';
+import { text as words } from '#lib/testing/html.js';
 
 // Round 16: every player sees one screen. While the focus player sets a scene, everyone else sees a
 // copy of the focus player's form, drawn AS the focus player (MainEventView hands the form the focus
@@ -126,12 +127,6 @@ function normalise(html: string): string {
 			.trim()
 	);
 }
-const words = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 const marks = (html: string) => (html.match(/\bat-risk\b/g) ?? []).length;
 
 describe("a watcher's copy of scene setup is the focus player's own screen", () => {

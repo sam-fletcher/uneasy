@@ -7,6 +7,7 @@ import DuelPrepForm from './duel/PrepForm.svelte';
 import { piecesIn, listRowsIn } from './pieceTestKit';
 import { rumorRank, targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 import type { PlanContext } from './types';
+import { text } from '#lib/testing/html.js';
 
 // The target pickers of Exchange Courtiers, Propose Duel and Spread Rumors (round 20, boards
 // R20-72, R20-91, R20-100, R20-101): a vertical list, the whole row the button; the chosen row
@@ -35,12 +36,6 @@ const items = [2, 3].map((id) => {
 const draw = (over: Record<string, unknown> = {}) =>
 	render(DifficultyList, { props: { items, players, selected: null, onSelect: () => {}, title, ...over } as never })
 		.body;
-const text = (h: string) =>
-	h
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 describe('DifficultyList', () => {
 	it('is one button per row, each closed to its chip and "Diff." and the number when nothing is chosen', () => {

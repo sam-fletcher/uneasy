@@ -3,14 +3,9 @@ import { render } from 'svelte/server';
 import StepHeading from './StepHeading.svelte';
 import type { Player } from '#lib/api/index.js';
 import { whileYouWaitHeading } from '#lib/stepHeading.js';
+import { text } from '#lib/testing/html.js';
 
 const alice = { id: 1, display_name: 'alice', seat_order: 1, token_color: null } as Player;
-const text = (body: string) =>
-	body
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 describe('StepHeading', () => {
 	it('draws a who-line over the step when someone is owed', () => {

@@ -9,6 +9,7 @@ import SpanHeader from './chat/SpanHeader.svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { declarations, styleOf } from './shared/cssTestKit';
+import { text } from '#lib/testing/html.js';
 
 // Server rendering also runs `onDestroy`, which reports the read marker. Keep
 // the real API for everything else; that one call goes nowhere.
@@ -601,11 +602,7 @@ describe("a scene's title card", () => {
 			system_data: { row_number: 1, scene_id: 7, ...data },
 		});
 	const talk = () => post({ scene_id: 7, author_id: 2, body: 'Mind the step.' });
-	const words = (html: string) =>
-		html
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/\s+/g, ' ');
+	const words = (html: string) => text(html, { trim: false });
 
 	it('puts the time over the place in the header, then the situation, then who is with them', () => {
 		const body = renderChat([started({ situation: 'Rain on the mill roof.' }), talk()]);

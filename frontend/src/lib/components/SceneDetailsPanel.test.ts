@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import SceneDetailsPanel from './SceneDetailsPanel.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
+import { text } from '#lib/testing/html.js';
 
 /*
  * The scene details panel, rendered through svelte/server (no jsdom). Pinned:
@@ -62,11 +63,7 @@ function draw(over: Record<string, unknown> = {}): string {
 /** The tags of one kind, whole. */
 const tags = (html: string, tag: string) => html.match(new RegExp(`<${tag}\\b[^>]*>`, 'g')) ?? [];
 /** The words on screen: no comments, no tags. */
-const words = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ');
+const words = (html: string) => text(html, { trim: false });
 
 describe('SceneDetailsPanel', () => {
 	it('lists a live peer but not a destroyed one', () => {
