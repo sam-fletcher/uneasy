@@ -66,11 +66,12 @@ serves" before the first request of a held case, and from `planLifecycle.post`/`
 None in the deployed server: same routes, paths and middleware order, proved by the route-list test.
 
 In tests, one thing changed on purpose. `planLifecycle` now runs the plan-change announcer after plan routes, as
-production does, so a plan route's frames end with `plan.updated`, and a **rolled-back** plan request also
-sends `plan.updated` and `row_state.changed` (the announcer notes the plan before the transaction fails and flushes
-at the end of the request regardless). Both carry no plan data and make clients refetch, so the held table sets
-them aside (`withoutAnnouncer`) and compares every other frame as before. The 7 other held cases and every other
-test in the handler package are unchanged.
+production does, so a committed plan request's frames end with `plan.updated`, and some **rolled-back** plan
+requests (five of the eight plan cases) also send `plan.updated` and `row_state.changed`: a note was left on the
+request before the transaction failed, and the announcer flushes at the end whatever happened. Both carry no plan
+data and make clients refetch, so the held table sets them aside (`withoutAnnouncer`) and compares every other
+frame exactly as before. The four non-plan held cases (the Prologue claims and the marginalia add) and every other
+test in the handler package needed no change.
 
 ## Open questions for the owner
 
