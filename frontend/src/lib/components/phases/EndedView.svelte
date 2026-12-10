@@ -58,14 +58,14 @@
 </div>
 
 <style>
-	/* 16px from the sides, so the content shares a left edge with the page's
-	   heading above it; 24 above is the gap between the heading and the first
+	/* 8px from the sides (the screen gutter), so the content shares a left edge
+	   with the page's heading above it; 24 above is the gap between the heading and the first
 	   line, and between the line and the recap. */
 	.phase-view {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-5) var(--space-4) var(--space-4);
+		padding: var(--space-5) var(--layout-gutter) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;

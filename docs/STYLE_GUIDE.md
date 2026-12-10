@@ -728,6 +728,20 @@ Rules:
   (`column`). Container-width allowlist: 300 (a squeezed column) and 400 (the
   asset card's compact meta line). The prologue tile grid needs none: it is
   two columns at every width.
+- **One screen gutter: 8px from each side, on every screen of the play column**
+  (owner, 2026-12-09). The Main Event, the lobby, the Prologue, the Shake-Up and
+  the end all give their content the 344–424 box above, and a heading shares its
+  edge. So do the title bar, the player chips and a watcher's ping row above them,
+  and the Public Record's lists. Each pads its sides by `--layout-gutter`, so the
+  trial's outcome is one line in `app.css`; a new screen reaches for the same
+  token. It is not the gap between columns in the table above, which stays 8px
+  whatever this becomes. The title bar's Home and Help are 44px tap boxes with a
+  14px icon inside, so at 8px the boxes sit on the gutter and the icons about 20px
+  in. Before this the four phases the page heads sat 16px in (the chips too, and
+  the title bar 4px), and nothing said why. Not a platform convention: Material,
+  Carbon and others put words about 16px from the edge on a phone, so this is on
+  trial in production; if something feels too close to the edge, this is the rule
+  to revisit.
 - Design and verify at 360 first. Every layout promise in this guide (one line,
   one height, side by side) holds from 360 to 440. Below 360, down to 320 (WCAG
   1.4.10's reflow width: a 360px phone with its screen zoom turned up, older
@@ -1373,11 +1387,12 @@ they hold almost no recipes of their own. What they decide:
 - **Say it once.** Cover the title bar and the heading: the vote has no "Still
   waiting on" line, the Shake-Up no "Your tokens: N" (the pools show it) and the act
   track no step word.
-- **The page's heading and its content share a left edge.** `.phase-heading` is 16px
+- **The page's heading and its content share a left edge.** `.phase-heading` is 8px
   from the sides for every phase the page heads (lobby, Prologue, Shake-Up, end), and
-  each of those views pads its content 16px, with 24px above the first block. The Main
+  each of those views pads its content 8px, with 24px above the first block. The Main
   Event draws its own heading inside its own 8px padding, so the ending vote, which
-  sits in it, has no side padding of its own and shares that heading's edge.
+  sits in it, has no side padding of its own and shares that heading's edge. That is
+  the one screen gutter: see "Layout widths".
 - **A screen is ordered by its decision.** The Shake-Up runs "About the Shake-Up" (shut), the
   act track, "What can happen?" (shut, even in the first act), then the step with its main button.
   The step's token rows: the roll lists the pools as counts; choosing and reacting draw TOKENS FOR

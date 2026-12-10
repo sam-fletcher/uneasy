@@ -388,9 +388,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		/* The page's scroller already gives the list 8px at its edges; this brings
-		   it to the same 16px the Events list keeps. */
-		padding: 0 var(--space-2);
+		/* No side padding: the page's scroller (.record-list) pads the list by the
+		   screen gutter, the same edge as the Events list. */
 	}
 	.lr-empty {
 		padding: var(--space-3) 0;

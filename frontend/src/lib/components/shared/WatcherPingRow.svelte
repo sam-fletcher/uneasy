@@ -13,8 +13,8 @@
   the copy. It lives outside every `data-watching` box and is never faded; no fade selector can reach
   it, so it carries no `data-own`.
 
-  Its sides and the space under it are the play area's own, so the line sits level with the step below
-  it in every phase (`inset`, from `lib/pingMe.ts`).
+  Its sides are the screen gutter, so the bell sits level with the heading and step below it; the
+  space under it depends on the phase (`inset`, from `lib/pingMe.ts`).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -22,8 +22,8 @@
 	import RowMark from './RowMark.svelte';
 	import '#lib/components/shared/tapRow.css';
 
-	/** The main event pads its content 8px from the sides and from the top; every other phase draws
-	 *  its heading 16px in (`.phase-heading`). The row takes the same, so it lines up with it. */
+	/** Which play area the row sits above. The sides are the same in every phase, the screen gutter;
+	 *  only the space under the row differs (see the style block). */
 	let { inset }: { inset: 'main_event' | 'phase' } = $props();
 </script>
 
@@ -36,17 +36,16 @@
 </div>
 
 <style>
-	/* The sides are the play area's own. The space under the row, plus the step's own top padding below
+	/* The sides are the screen gutter, as the heading's and the step's below it, so the bell sits on
+	   their left edge in every phase. The space under the row, plus the step's own top padding below
 	   it, makes the same 16px to the who-line in each phase: the main event's step starts 8px under its
 	   top edge, so its row carries the other 8; the other phases' heading carries all 16. */
 	.ping-line {
 		flex: none;
-	}
-	.ping-line[data-inset='phase'] {
-		padding: 0 var(--space-4);
+		padding: 0 var(--layout-gutter);
 	}
 	.ping-line[data-inset='main_event'] {
-		padding: 0 var(--space-2) var(--space-2);
+		padding-bottom: var(--space-2);
 	}
 
 	/* The bell is drawn as ChecklistRow draws its leading mark (`.row-glyph`): a 16px box, centred, secondary

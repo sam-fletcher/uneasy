@@ -1995,12 +1995,14 @@
 	}
 
 	/* The open step's heading above the lobby, the Prologue, the Shake-Up and the
-	   end. Each of those pads its content 16px from the sides, so the heading takes
-	   the same 16px and shares a left edge with the first line under it. (The Main
-	   Event draws its own heading, inside its own 8px padding.) */
+	   end. Each of those pads its content 8px from the sides, so the heading takes
+	   the same 8px and shares a left edge with the first line under it. The Main
+	   Event draws its own heading, inside its own 8px padding: every screen of the
+	   play column has the same 8px screen gutter (docs/STYLE_GUIDE.md "Layout
+	   widths"). */
 	.phase-heading {
 		flex: none;
-		padding: var(--space-4) var(--space-4) 0;
+		padding: var(--space-4) var(--layout-gutter) 0;
 	}
 
 	/* Laws and Rumors: plain lists that scroll inside the column. */
@@ -2008,7 +2010,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: var(--space-3) var(--space-2);
+		padding: var(--space-3) var(--layout-gutter);
 	}
 
 	/* :global — see ChatPanel; the element belongs to ErrorText now. */

@@ -1470,9 +1470,9 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		/* The step heading above sits at 16px and 12px from this; the gap under it is
-		   the screen's own. */
-		padding: var(--space-3) var(--space-4) var(--space-4);
+		/* The step heading above sits at the same 8px gutter from the sides and 12px
+		   from this; the gap under it is the screen's own. */
+		padding: var(--space-3) var(--layout-gutter) var(--space-4);
 		gap: var(--space-5);
 		overflow-y: auto;
 		min-height: 0;
@@ -1586,11 +1586,13 @@
 		color: var(--color-text);
 		border: 1px solid var(--color-border-piece);
 		border-radius: var(--radius-piece);
-		/* 8px all round, not 12 at the sides. At 360 a tile is 160px, so 142px is left
-		   inside at 8px (134 at 12px). Two POW take slots, 65px each with the holder's
-		   shape, need 131px: 8px leaves 11px to spare where 12px would leave 3. 8px is
-		   also what keeps "The Favored Heir" and its crown on one line at 360, with about
-		   0.4px to spare; at 12px it would wrap. */
+		/* 8px all round, not 12 at the sides. At 360 a tile is 168px (the grid is the
+		   344px content box, with the 8px screen gutter at each side), so 150px is left
+		   inside at 8px (142 at 12px). Two POW take slots, 65px each with the holder's
+		   shape, need 131px: 8px leaves 19px to spare where 12px would leave 11. 8px is
+		   also what keeps "The Favored Heir" and its crown on one line at 360: 7px to
+		   spare in Linux Chromium (the CI runner, which lays the name out about 1.4px
+		   wider than macOS), where at 12px it would wrap. */
 		padding: var(--space-2);
 		font-size: var(--text-body);
 		min-height: 64px;
@@ -1629,7 +1631,7 @@
 	}
 	/* The two slots sit in two equal halves, so the second always starts at the
 	   tile's middle and the codes line up in columns down the grid: a narrow code
-	   (EST) changes nothing. No gap between the halves: they are 71px at 360, and
+	   (EST) changes nothing. No gap between the halves: they are 75px at 360, and
 	   the widest slot, a POW you would take with its holder's shape, is 65px.
 	   An ordinary slot is under 50px, so the space left in its half is the gap. A
 	   cell never shrinks below its slot, so if a slot ever outgrows its half the
