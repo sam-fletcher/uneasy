@@ -66,7 +66,10 @@ Creation" only when it is unknown (absent or 0). Both surfaces get it from the c
 counts, so they cannot disagree: the table page's `GET .../state` sends
 `prologue_round_state` (the same shape as the turn event; the page holds it in
 `prologueRound`, moved on by each `prologue.turn_advanced`, the newer of two by
-`claims_made`, and kept in the page snapshot so a cached paint has it), and the profile
+`claims_made`, and kept in the page snapshot so a cached paint has it; a round 0, which
+the claim that ends round 3 sends a beat before the ranking step changes, keeps the round
+held so the title never falls back to "Asset Creation" in that gap; the claimer's own
+claim reply moves it too, through `PrologueView`'s `onRoundState`), and the profile
 list sends `prologue_round` on each table (`WaitState.PrologueRound`, read from the
 claim counts `computePrologueWaitees` already loads, so no query was added). The status
 line (`ChoiceStatus`) is now only the instruction, "Claim one tile from any category.",
