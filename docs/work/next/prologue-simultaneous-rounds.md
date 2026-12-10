@@ -117,5 +117,5 @@ Before building, check each piece against the full entry in
 
 ## Open
 
-- Nothing is left to build. The ladder's order is settled (2026-12-10); three readings inside it
+- Nothing is left to build. The ladder's order is settled (2026-12-10); four readings inside it
   are in `docs/work/questions/prologue-tie-ladder-readings.md`.

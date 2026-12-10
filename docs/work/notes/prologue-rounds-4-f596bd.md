@@ -29,7 +29,7 @@ are sorted by the counts rung by rung, never head to head (with three or more ti
 "beats" can loop). Rung 0 is the rank count (the cards of the track's suit held plus the ANY ranks
 declared on it, hearts and no-asset ranks alike); then (1) more ANY ranks lose; (2) more takes
 lose; (3) more tile assets of the track's type win (holdings for Power, resources for Knowledge,
-artifacts for Esteem; assets a claimed tile gave, not card assets); (4) fewer total assets win
+artifacts for Esteem; assets a claimed tile gave, not the assets a card made, which keep their card link until the last track resolves so the two can be told apart); (4) fewer total assets win
 (every live asset but the main character); (5) whoever finished first wins: the latest claim
 behind a rank the player still counts on the track, earlier round then earlier time, or their
 last claim of all for a player on zero. It is mirrored in `prologue/refund.ts`. A table test in
@@ -52,10 +52,24 @@ declare steps' wait state and the standing strip. They are declared exactly like
 row has one sentence on what they do. A heart is drawn with its Peer icon and a no-asset rank with
 `NoAssetGlyph` (the short dash). The copy never says "wild".
 
-**Two at once.** The last claim computes every track's ranking inside the transaction it already
-holds under `LockGameForTurnEnd` (FOR NO KEY UPDATE), with broadcasts held until commit (`inTx`).
-Claims queue on that lock, so only one of two last-seeming claims sees the game complete and ranks
-it; the other finds ranking already done and is refused as stale. Nothing ranks outside the lock.
+**Where ranking happens.** Each track is ranked by `resolveTrack`, which runs inside the declare step
+that closes it: when the last player who can act marks Done (`SetPrologueDone`), or when a track is
+entered with nobody able to place an ANY rank (`autoResolveIfNobodyCanDeclare`, run by the last claim for
+Power and by each resolve for the next track). The last claim therefore ranks Power, Knowledge and
+Esteem straight through only when no player holds an ANY rank to place; otherwise the declare steps
+stay, now as one simultaneous step per track with no ordering after it. `SettleParkedRankings` at start-up
+only resolves a track nobody can act on (a game parked across a deploy that changed what counts as a
+decision); it does not rank a game that still has a decision in it.
+
+**Two at once.** Every place that ranks or moves the step takes `LockGameForTurnEnd` (FOR NO KEY
+UPDATE) first, re-reads the step under it, and holds broadcasts until commit (`inTx`): the last
+claim, `SetPrologueDone`, `CommitTrackHearts` and the start-up settle. Two Dones landing together
+resolve the track once (the second finds the step moved and is refused with 409), a heart committed
+as the track resolves is either counted or refused, never placed on a track that has already been
+ranked. Two last-seeming claims both return 200: the second finds the game already ranked and
+changes nothing. Tests: `handler/prologue_declare_race_integration_test.go` (each bites; removing
+the lock from either handler fails it) and the start-gate test in
+`handler/prologue_ranking_integration_test.go`.
 
 **The choosing-over signal still works.** Non-NULL `prologue_ranking_step` still means the choosing
 is over: ranking now runs to `closing` inside the last claim and the field stays set, so
@@ -63,10 +77,20 @@ is over: ranking now runs to `closing` inside the last claim and the field stays
 `handler/phases.go`, `handler/wait_state.go`, `handler/accounts.go` and `tableTitle.ts` read it
 unchanged. A test pins that piece 3's marginalia cap lifts once rounds end.
 
-**Monarch succession (ADR-007)** is title-based and reads no ranking, so it still sees the right
-rank 1. The power-rank fallback reads the persisted rankings, which now contain every real player
-(the players with nothing on a track are written, tied and ladder-ordered, where before they waited
-for the top player).
+**Monarch succession (ADR-007)** is title-based and reads no ranking while a throne is
+established, so the monarch is unchanged. With no throne, the fallback (`pdHighestPowerMember`)
+reads the persisted Power rankings, which now contain every real player (the players with nothing
+on a track are written, tied and ladder-ordered, where before they waited for the top player). Two
+integration tests in `handler/prologue_ranking_integration_test.go` pin both reads on a game ranked
+automatically.
+
+**Declare steps wait only for players who can place.** `prologueDeclareWaitees` now names a player
+only when they hold an ANY rank they could still place on the track (`PlaceableAnyCount`) and have
+not marked Done, as the client does. Before, it named everyone not Done, so a player with nothing
+to place showed as owing a tap with no button, and was pinged for it.
+
+**Wording.** The step heading reads "Place ANY ranks on Power" (not "Spend ANY cards"), the hand
+says "ranks", and Your standing counts only the ranks you have not yet placed (hidden at zero).
 
 ## How it was verified
 
@@ -77,8 +101,10 @@ Against this branch's code, on a private server (port 8147) and the private data
 - `make test-integration` on the private database: the whole suite passes, including the new
   `handler/prologue_ranking_integration_test.go`: two last-seeming claims at once rank exactly once
   (a start gate holds the second until the first holds the lock), the old route answers 410, the
-  claim's broadcasts arrive only after commit, parked games settle (below), the cap lifts after the
-  rounds end, and succession reads the right rank 1.
+  claim's broadcasts arrive only after commit, a parked game with nobody able to place settles, the
+  cap lifts after the rounds end, and succession reads the right rank 1 and the ranked fallback), plus
+  the declare race tests, the waitee test, and a real-router test (`cmd/server`) that the removed route
+  answers 410.
 - **Bite checks.** Removing the lock from the claim made the once-only test fail, as it should. My
   first attempt at that check did not change the file (a BSD `sed -i` pattern that matched nothing),
   so the test passed; I redid the edit with a script, saw the failure, and restored the file. The
@@ -110,14 +136,22 @@ test's own seed; a cross-browser check (Chromium only).
   ladder, with no screen. The step after a track's "Done" goes straight to the next track.
 - **Hearts' values no longer matter**, only that a heart is an ANY rank. A heart is worth the same
   as any other ANY rank.
-- **Spend order.** A no-asset rank is spent before a heart in the greedy. Prologue-only grey order
-  (which of two equal wasted ranks is refunded) is arbitrary but stable.
+- **Spend order.** When a player places more ranks than a track needs, the greedy greys the
+  no-asset ranks first, then hearts by id, so the spare no-asset rank goes back to their hand and a
+  heart is the one spent. Both are worth the same on the track; it only changes which kind is left in
+  hand. The other order is in the question file.
+- **Merge danger, games mid-flight.** A deploy while a game sits at a declare step: the asset-card
+  links are cleared only at the closing entry now, but a game already past the old clear has its
+  card assets reading as tile assets, which only affects rung 3 ties. Takes made before the deploy
+  count as makes on rung 2, since the old code recorded no distinction. Ranking now runs inside the
+  last claim's or last Done's transaction, so a ranking error rolls that action back and every retry
+  fails the same way until it is fixed.
 - **Old tabs.** A tab open across the deploy that posts to the removed route gets a 410 message; a
   stale claim body (the old `committed` shape) gets a 409. Both read as "reload".
 
 ## Open questions for the owner
 
-- `docs/work/questions/prologue-tie-ladder-readings.md`: three readings inside the settled ladder.
+- `docs/work/questions/prologue-tie-ladder-readings.md`: four readings inside the settled ladder.
 - `docs/work/questions/prologue-no-asset-ranks-declared-like-hearts.md`: spend order and whether the
   hand shows the two kinds apart.
 
