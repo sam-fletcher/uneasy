@@ -21,6 +21,7 @@ No behaviour changes. The constant's value is still 4 and every expected value i
   - Go, cap: `"card, Closing, 3 notes"` `true` → `false` — `TestCanAddPlayerMarginalia` fails.
   - TS, cap: same case — `marginaliaCap.test.ts` fails.
 - Prettier was run on the two touched Svelte/TS files that my edits had broken (the base versions were already clean).
+- Review follow-up: the marginalia loader now fails if any of its three tables is empty, and both Go loaders reject unknown JSON keys (`DisallowUnknownFields`). Bitten: emptying the `canAdd` table fails `TestCanAddPlayerMarginalia` with "canAdd table is empty"; changing `moved_round` to `moved_rnd` fails `TestClaimSlotOutcome` with `json: unknown field "moved_rnd"`. The TS marginalia loader has a `has cases` test per table.
 - **Not run:** `make test-integration` and the e2e specs. This change touches only test files, JSON fixtures, comments and one constant (`4` → `MAX_MARGINALIA`, same value), and no handler, route or DB code. Nothing was run against a database.
 
 ## Behaviour changes to look at before merging
@@ -33,6 +34,6 @@ None.
 
 ## Noticed, not fixed
 
-- `game/main_character.go:88` (`pos < 1 || pos > 4`) and `handler/assets_marginalia.go:181` (`pos > 4`) are the same four slots, but outside this brief's file list. `handler/assets_marginalia.go:97`'s comment also says "max 4 total". A later pass could point them at `MaxMarginalia` (Go).
+- `game/main_character.go:88` (`pos < 1 || pos > 4`) and `handler/assets_marginalia.go:181` (`pos > 4`) are the same four slots, but outside this brief's file list. `handler/assets_marginalia.go:97`'s comment also says "max 4 total". Filed as `docs/work/next/marginalia-slot-limit-literal-4.md`.
 - `make check-fast` prints two deadcode findings in `handler/prologue.go` (`autoResolveAfterRankingEntry` at line 1118, `enterPrologueRanking` at line 1126). They do not fail the target, and this change does not touch them.
 - `frontend/src/lib/components/phases/prologue/StandingStrip.svelte:89` has a svelte-check warning (`state_referenced_locally`). Not touched.
