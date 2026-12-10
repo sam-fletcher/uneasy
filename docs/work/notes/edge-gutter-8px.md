@@ -15,8 +15,8 @@ content that already had 16, and the redesign-phase-screens note listed the diff
 not fixed.
 
 The owner ruled one screen gutter, 8px from each side, on every screen of the play column and,
-the same day, on the title bar and the player chips above it (the chips were at 16px and the title
-bar at 4px). They will try it in production for a while to see if anything feels too close to the
+the same day, on the title bar, the player chips above it and the Public Record (the chips and the
+Events list were at 16px and the title bar at 4px). They will try it in production for a while to see if anything feels too close to the
 edge.
 
 - `LobbyView`, `ShakeUpView`, `EndedView`, `PrologueView`: side padding `--space-4` to
@@ -29,13 +29,18 @@ edge.
   inside those 44px tap boxes are 14px wide, so they sit about 20px in (about 16px before).
   Padding 0 would put them about 12px in, with the tap boxes against the screen edge; I built the
   literal 8px, and the tracker item asks the owner to say which.
+- `PublicRecord` (`.row-list`, `--space-4` to `--space-2`): the Events list. The Laws and Rumors
+  lists in the same pane were already 8px (`.record-list` on the table page). At 360 the row
+  numbers and the › arrows moved from 16px to 8px from the edge, and the current row's gold bar
+  with them.
 - `PrologueView` tile comments: the widths in them are the new ones (tile 168px, 150px inside,
   slot halves 75px, "The Favored Heir" 7px to spare on Linux).
 - `docs/STYLE_GUIDE.md`: the shared-left-edge bullet says 8px, and "Layout widths" gets a bullet
   for the one gutter, saying it is on trial.
 - `lobbyShakeupEnd.test.ts`: the "pad 16px" test is now "every screen of the play column pads 8px
   from the sides". It covers the heading, the four phases, the Main Event's `.scene-panel`, the chip
-  row and the title bar, so one of them drifting back fails the unit suite.
+  row, the title bar and both Public Record lists, so one of them drifting back fails the unit
+  suite.
 - `docs/work/next/screen-gutter-production-trial.md`: a tracker item for the owner's trial.
 
 ## How it was verified
@@ -54,7 +59,9 @@ edge.
   flush at 8px, and the words inside a tile sit about 18px in.
 
 The title bar and chip change was checked on a production build in macOS Chromium only (the
-specs for the table shell, the Prologue, the Shake-Up, the ending vote and the lobby: 23 passed);
+specs for the table shell, the Prologue, the Shake-Up, the ending vote and the lobby: 23 passed; and
+the Public Record and table shell specs after the Events list change: 19 passed, with the pane shot
+at 360 before and after);
 the Linux run above was before it. Not run: a real phone, Safari, tablet or desktop widths of these
 screens, `make test-integration`
 (no Go changed), the Main Event's plan panels (their padding is unchanged).
@@ -66,8 +73,9 @@ screens, `make test-integration`
 - The title bar's Home and Help boxes move 4px inwards (4px to 8px), so their icons sit about 4px
   further from the edge than before. That is the one thing that moves the wrong way on a change
   meant to make the screen roomier.
-- The Public Record's list, the connection notice and the site header outside the table still sit
-  16px in, so they start at a different edge from the table page.
+- The Events list's row numbers and › arrows sit 8px closer to each side of the screen.
+- The connection notice and the site header outside the table still sit 16px in, so they start at a
+  different edge from the table page.
 
 ## Open questions for the owner
 
@@ -75,8 +83,8 @@ None. The trial is the tracker item `screen-gutter-production-trial`.
 
 ## Noticed, not fixed
 
-- Still 16px from the sides: the Public Record's list (`.row-list`), the connection notice and the
-  site header outside the table (`routes/+layout.svelte`). Listed in the tracker item for the
+- Still 16px from the sides: the connection notice and the site header outside the table
+  (`routes/+layout.svelte`). Listed in the tracker item for the
   owner's decision after the trial.
 - The nightly's e2e suite is the only thing that runs at 360 on Linux. A margin that holds on macOS
   can fail there, so a tile name that fits with under a few pixels to spare is a likely next flake.

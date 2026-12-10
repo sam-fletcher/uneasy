@@ -261,10 +261,12 @@
 		height: 0;
 	}
 
+	/* 8px from the sides: the table page's one screen gutter (docs/STYLE_GUIDE.md
+	   "Layout widths"), the same as the Laws and Rumors lists beside it. */
 	.row-list {
 		list-style: none;
 		margin: 0;
-		padding: 0 var(--space-4) var(--space-4);
+		padding: 0 var(--space-2) var(--space-4);
 		overflow-y: auto;
 		flex: 1;
 	}

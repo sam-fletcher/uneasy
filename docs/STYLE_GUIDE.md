@@ -731,7 +731,7 @@ Rules:
 - **One screen gutter: 8px from each side, on every screen of the play column**
   (owner, 2026-12-09). The Main Event, the lobby, the Prologue, the Shake-Up and the
   end all give their content the 344–424 box above, and a heading shares its edge.
-  So do the title bar and the player chips above them. The title bar's Home and Help
+  So do the title bar and the player chips above them, and the Public Record's lists. The title bar's Home and Help
   are 44px tap boxes with a 14px icon inside, so at 8px the boxes sit on the gutter and
   the icons about 20px in. Before this the four phases the page heads sat 16px in
   (the chips too, and the title bar 4px), and nothing said why. Not

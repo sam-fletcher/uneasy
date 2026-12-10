@@ -5,9 +5,10 @@ order: 320
 
 On 2026-12-09 the owner ruled one screen gutter for the whole table page: 8px
 from each side on the Main Event, the lobby, Prologue, Shake-Up and end, and on
-the title bar and the player chips above them (see "Layout widths" in
+the title bar and the player chips above them, and the Public Record (see "Layout widths" in
 `docs/STYLE_GUIDE.md`). Before that the Main Event sat 8px in, the other four
-screens and the chips 16px, and the title bar 4px, with no recorded reason.
+screens, the chips and the Public Record's Events list 16px, and the title bar 4px, with
+no recorded reason.
 
 Platform guides put words about 16px from the edge on a phone, so 8px is below
 the convention and was chosen knowingly. The owner will use the live app for a
@@ -27,7 +28,6 @@ tap boxes flush against the screen edge. Look at it on a real phone and say whic
 Also decide then, with the same evidence, whether these should join the gutter.
 They still pad 16px from the sides and were left alone:
 
-- the Public Record's list (`PublicRecord.svelte`, `.row-list`)
 - the connection notice (`ConnectionNotice.svelte`)
 - the site header on the pages outside the table (`routes/+layout.svelte`,
   `.site-header`)
