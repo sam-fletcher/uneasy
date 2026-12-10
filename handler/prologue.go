@@ -5,8 +5,8 @@ package handler
 // Lifecycle:
 //
 //   tone_setting → start-prologue → prologue (choosing) → ranking
-//     → declare/finalize/place-set-asides repeated for power, knowledge,
-//       esteem in order
+//     → declare (place ANY ranks, then Done) repeated for power, knowledge,
+//       esteem in order, each track ranked when it resolves
 //     → closing (name your MC; ≤3 players also create an extra peer)
 //     → main_event
 //
@@ -1089,17 +1089,18 @@ func cardLabel(c gamepkg.Card) string {
 
 // ── Enter ranking ────────────────────────────────────────────────────────────
 
-// enterPrologueRankingTx detaches linked_card_* from all assets in the game
-// (the cards "live with the player" from here onward, not the asset) and
-// enters the ranking sub-flow at declare_power, announcing the step change.
-// It runs inside the transaction of the claim that ended the last round,
-// under the game row lock, so it happens once however many claims were in
-// flight. The announcement is held until that transaction commits.
+// enterPrologueRankingTx enters the ranking sub-flow at declare_power, announcing the step
+// change. It runs inside the transaction of the claim that ended the last round, under the
+// game row lock, so it happens once however many claims were in flight. The announcement is
+// held until that transaction commits.
+//
+// The assets keep their linked_card_* here: the ladder tells a card asset from one a tile
+// gave by that link, and ranking runs after this, in each track's resolve. The link is
+// detached when the last track resolves (resolveTrack), where the cards "live with the
+// player" from then on, not the asset. Nothing reads the link between the two: claims have
+// stopped, and the marginalia cap only applies while the choosing is open.
 func enterPrologueRankingTx(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) error {
 	step := gamepkg.PrologueStepDeclarePower
-	if err := q.ClearAssetLinkedCards(ctx, gameID); err != nil {
-		return fmt.Errorf("detach card links: %w", err)
-	}
 	if err := q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
 		ID: gameID, PrologueRankingStep: &step,
 	}); err != nil {

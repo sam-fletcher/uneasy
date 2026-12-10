@@ -212,10 +212,10 @@ func TestRanking_FewerTotalAssetsWinsATieOnEverythingAbove(t *testing.T) {
 	h.expectOK(req(1, hailing(t, "frozen_lands")))
 
 	a, b := h.standing(gamepkg.PrologueTrackPower, 0), h.standing(gamepkg.PrologueTrackPower, 1)
-	assert.Equal(t, [4]int{1, 0, 0, 3}, [4]int{a.Natural, a.Anys, a.Takes, a.TileAssets}, "alice's power counts")
+	assert.Equal(t, [4]int{1, 0, 0, 2}, [4]int{a.Natural, a.Anys, a.Takes, a.TileAssets}, "alice's power counts")
 	assert.Equal(
 		t,
-		[4]int{1, 0, 0, 3},
+		[4]int{1, 0, 0, 2},
 		[4]int{b.Natural, b.Anys, b.Takes, b.TileAssets},
 		"bob's: level above the catch-up",
 	)
@@ -228,6 +228,108 @@ func TestRanking_FewerTotalAssetsWinsATieOnEverythingAbove(t *testing.T) {
 	// Two players: slots 2 and 4 are open (dummies on 1, 3 and 5).
 	assert.Equal(t, int16(2), h.rankOf(model.CategoryPower, 1), "fewer assets wins, though bob finished later")
 	assert.Equal(t, int16(4), h.rankOf(model.CategoryPower, 0))
+}
+
+// Monarch succession (ADR-007) reads the title, never the ranking, while a throne is established;
+// when none is, the fallback reads power rank 1 from the persisted rankings. Both are read here from
+// a game ranked automatically.
+//
+// Throne established: alice claims the monarch, bob the general (two clubs to her one), so bob tops
+// Power and alice reigns. currentMonarch must name alice, whatever the ranking.
+func TestRanking_ThePersistedRankingFeedsTheSuccessionFallbackAndNotTheMonarch(t *testing.T) {
+	h := newRoundsHarness(t, 2)
+	h.expectOK(req(0, titles(t, "monarch")))  // alice: C K, D K
+	h.expectOK(req(1, titles(t, "general")))  // bob:   C Q, C J
+	h.expectOK(req(0, hailing(t, "plains")))  // S Q, S J
+	h.expectOK(req(1, hailing(t, "woods")))   // D A, D Q
+	h.expectOK(req(0, hailing(t, "cliffs")))  // D J, S K
+	h.expectOK(req(1, hailing(t, "seaside"))) // H J, H A
+	h.settle()
+
+	ctx := context.Background()
+	alice, bob := h.players[0].ID, h.players[1].ID
+	assert.Equal(t, int16(4), h.rankOf(model.CategoryPower, 0), "bob's two clubs outrank alice's one")
+	assert.Equal(t, int16(2), h.rankOf(model.CategoryPower, 1))
+
+	_, owner, ok, err := currentMonarch(ctx, h.q, h.game.ID)
+	require.NoError(t, err)
+	require.True(t, ok, "the throne was established by the monarch title")
+	assert.Equal(t, alice, owner, "the monarch is the title's holder, not Power rank 1")
+
+	// The fallback a vacant throne uses: the council member best on the persisted Power track.
+	best, err := pdHighestPowerMember(ctx, h.q, h.game.ID, []int64{alice, bob})
+	require.NoError(t, err)
+	assert.Equal(t, bob, best, "power rank 1 as ranked automatically")
+	rank, err := playerRankInCategory(ctx, h.q, h.game.ID, bob, model.CategoryPower)
+	require.NoError(t, err)
+	assert.Equal(t, int16(2), rank)
+}
+
+// No throne: nobody claimed a throne-line title, so currentMonarch says "no monarch" and the
+// fallback seats whoever the automatic ranking put first on Power.
+func TestRanking_NoThroneFallsBackToTheRankedPowerTrack(t *testing.T) {
+	h := newRoundsHarness(t, 2)
+	h.expectOK(req(0, titles(t, "paramour")))
+	h.expectOK(req(1, titles(t, "claimant")))
+	h.expectOK(req(0, hailing(t, "plains")))
+	h.expectOK(req(1, hailing(t, "mountains")))
+	h.expectOK(req(0, hailing(t, "cliffs")))
+	h.expectOK(req(1, hailing(t, "frozen_lands")))
+	h.settle()
+
+	ctx := context.Background()
+	_, _, ok, err := currentMonarch(ctx, h.q, h.game.ID)
+	require.NoError(t, err)
+	require.False(t, ok, "no throne was established")
+	ids := []int64{h.players[0].ID, h.players[1].ID}
+	best, err := pdHighestPowerMember(ctx, h.q, h.game.ID, ids)
+	require.NoError(t, err)
+	topSlot, other := h.players[0].ID, h.players[1].ID
+	if h.rankOf(model.CategoryPower, 1) < h.rankOf(model.CategoryPower, 0) {
+		topSlot, other = other, topSlot
+	}
+	assert.Equal(t, topSlot, best, "the fallback seats the player the ranking put first on Power (not %d)", other)
+}
+
+// Rung 3 counts the holdings a claimed tile gave, never the ones a club card made. Alice holds both
+// kinds: the same scenario as above leaves her with holdings from her tiles and a holding or two
+// from clubs she made or took. The ladder reads the card link to tell them apart, so the link must
+// still be there when it runs: it is detached only when the last track resolves.
+func TestRanking_CardAssetsAreNotTileAssets(t *testing.T) {
+	h := newRoundsHarness(t, 2)
+	h.expectOK(req(0, titles(t, "paramour")))
+	h.expectOK(req(1, titles(t, "claimant")))
+	h.expectOK(req(0, hailing(t, "plains")))
+	h.expectOK(req(1, hailing(t, "mountains")))
+	h.expectOK(req(0, hailing(t, "cliffs")))
+	h.expectOK(req(1, hailing(t, "frozen_lands")))
+
+	for player := range 2 {
+		holdings, cardHoldings := 0, 0
+		rows, err := h.q.ListAssetsByGame(context.Background(), h.game.ID)
+		require.NoError(t, err)
+		for _, a := range rows {
+			if a.OwnerID != h.players[player].ID || a.AssetType != model.AssetHolding || a.IsMainCharacter {
+				continue
+			}
+			holdings++
+			if a.LinkedCardSuit != nil {
+				cardHoldings++
+			}
+		}
+		require.Positive(t, cardHoldings, "player %d holds a holding a club card made", player)
+		require.Positive(t, holdings-cardHoldings, "and one a tile gave")
+		got := h.standing(gamepkg.PrologueTrackPower, player).TileAssets
+		assert.Equal(t, holdings-cardHoldings, got, "player %d: only the tile's holdings count on rung 3", player)
+		assert.Less(t, got, holdings)
+	}
+
+	h.settle()
+	rows, err := h.q.ListAssetsByGame(context.Background(), h.game.ID)
+	require.NoError(t, err)
+	for _, a := range rows {
+		assert.Nil(t, a.LinkedCardSuit, "once ranking is over the cards live with the player, not the asset")
+	}
 }
 
 // Takes lose, ahead of the later rungs. Each player ends with one club, so they tie on ranks and
