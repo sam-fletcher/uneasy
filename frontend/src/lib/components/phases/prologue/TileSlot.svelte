@@ -14,9 +14,9 @@
              takes their asset
     'any'    the viewer already holds the card, or it was made or moved this round: the claim
              makes and takes nothing for this slot, and the viewer keeps an ANY, a wild rank
-             with no asset. It is drawn as the dashed square (NoAssetGlyph: a slot that brings no
+             with no asset. It is drawn as a short dash (NoAssetGlyph: a slot that brings no
              asset) in the asset icon's place, then the word ANY, in the slot's own plain ink
-             (owner ruling 2026-12-09). It is not dimmed or struck as the viewer's own card
+             (owner rulings 2026-12-09 and 2026-12-10). It is not dimmed or struck as the viewer's own card
              used to be: dim alone is the CLAIMED signal in the grid, and an ANY is worth having,
              not dead. A heart's slot also reads ANY (its track is not chosen yet), but it wears
              its Peer icon, so the glyph is what tells the two apart.

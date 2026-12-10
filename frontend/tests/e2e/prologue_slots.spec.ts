@@ -107,7 +107,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	const tile = (x: Tile) => page.locator(`[data-tile-key="hailing_from::${x.id}"]`);
 	await expect(tile(t.take)).toBeVisible();
 
-	// ── The picker: one tile of take and ANY, one of make and ANY. An ANY is the dashed square (no asset) then the word;
+	// ── The picker: one tile of take and ANY, one of make and ANY. An ANY is the no-asset dash then the word;
 	//    a take is the take blue with the holder's shape; a make is its asset's icon and track code.
 	const slots = (x: Tile) =>
 		tile(x)

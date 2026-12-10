@@ -399,7 +399,7 @@
 						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
-						     string, so the two can't disagree. A slot with nothing to take has no asset, so in the asset icon's place it wears the dashed square. -->
+						     string, so the two can't disagree. A slot with nothing to take has no asset, so in the asset icon's place it wears the dash. -->
 						<span class="step-title">
 							{#if slot && step.outcome === 'take'}<span class="step-glyph">
 									<AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} />
