@@ -183,6 +183,9 @@ func TestComputeWaitState_Prologue_Declare(t *testing.T) {
 	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
 		ID: tg.Game.ID, PrologueRankingStep: &step,
 	}))
+	// Both hold an ANY rank to place, so both are waited for.
+	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "H", "K")
+	dealCard(t, q, tg.Game.ID, tg.Players[1].ID, "H", "Q")
 
 	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
@@ -203,6 +206,36 @@ func TestComputeWaitState_Prologue_Declare(t *testing.T) {
 	ws, err = ComputeWaitState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
 	assert.Empty(t, ws.ActingPlayerIDs, "both done → no one left to wait on")
+}
+
+// A declare step waits only for a player with an ANY rank they could still place: a heart, or a
+// rank that came with no asset. A player with none (or whose every rank is locked into an earlier
+// track) is not a waitee: the server does not wait for them, so the table must not show them as
+// owing a tap they have no button for, nor ping them to make it.
+func TestComputeWaitState_Prologue_DeclareNamesOnlyThoseWhoCanPlace(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	tg := newTestGame(t, q, 4)
+	ctx := context.Background()
+	parkAtRankingStep(t, q, tg.Game.ID, gamepkg.PrologueStepDeclareKnowledge)
+	// p0 holds a heart; p1 a no-asset rank; p2 a heart already locked into the settled Power track;
+	// p3 nothing.
+	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "H", "K")
+	_, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
+		GameID: tg.Game.ID, PlayerID: tg.Players[1].ID, Round: 2, SheetType: gamepkg.PrologueSheetHailingFrom,
+		TileID: "capital", CardSuit: "D", CardValue: "K",
+	})
+	require.NoError(t, err)
+	locked := dealCard(t, q, tg.Game.ID, tg.Players[2].ID, "H", "Q")
+	require.NoError(t, q.CommitHeart(ctx, dbgen.CommitHeartParams{
+		GameID: tg.Game.ID, PlayerID: tg.Players[2].ID, CardID: locked.ID, Track: gamepkg.PrologueTrackPower,
+	}))
+
+	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
+	require.NoError(t, err)
+	assert.Equal(t, model.WaitKindPrologueDeclare, ws.Kind)
+	assert.ElementsMatch(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, ws.ActingPlayerIDs,
+		"the heart and the no-asset rank are waited for; the locked one and the empty hand are not")
 }
 
 // TestComputeWaitState_Prologue_Closing: every player who hasn't marked

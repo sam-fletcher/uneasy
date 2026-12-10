@@ -166,14 +166,13 @@ func computePrologueWaitees(
 	}
 }
 
-// prologueDeclareWaitees names every player who hasn't yet marked themselves
-// done spending hearts on track, mirroring PrologueView.svelte's declare-mode
+// prologueDeclareWaitees names every player the declare step on track is waiting for: one who has
+// an ANY rank they could still place there and has not marked themselves done. A player with
+// nothing to place is never named: the server does not wait for them (their done is derived,
+// never written; see allPlayersDoneForTrack), so naming them would show them as owing a tap they
+// have no button for and ping them to make it. Mirrors PrologueView.svelte's declare-mode
 // `notDone` derivation.
 func prologueDeclareWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, track string) ([]int64, error) {
-	players, err := q.GetPlayersByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
 	doneFlags, err := q.ListTrackDoneByGame(ctx, gameID)
 	if err != nil {
 		return nil, err
@@ -184,11 +183,20 @@ func prologueDeclareWaitees(ctx context.Context, q *dbgen.Queries, gameID int64,
 			done[d.PlayerID] = true
 		}
 	}
+	in, err := loadRankingInputs(ctx, q, gameID)
+	if err != nil {
+		return nil, err
+	}
+	step := declareStepFor(track)
 	var ids []int64
-	for _, p := range players {
-		if !done[p.ID] {
-			ids = append(ids, p.ID)
+	for _, id := range in.PlayerIDs {
+		if done[id] {
+			continue
 		}
+		if gamepkg.PlaceableAnyCount(id, track, step, in.Facts.Cards, in.Slots, in.Committed) == 0 {
+			continue
+		}
+		ids = append(ids, id)
 	}
 	return ids, nil
 }
