@@ -65,8 +65,8 @@
 		castle on the coast.
 	</p>
 	<p class="prologue-subtext">
-		<strong>Three rounds.</strong> Each round, everyone claims one tile at once: first come, first served. Any category, any
-		mix — if you want three titles, take three titles. The next round opens once everyone has claimed.
+		<strong>Three rounds.</strong> Each round, everyone claims one tile at once: first come, first served. Every category
+		is open, in any mix: if you want three titles, claim three titles. The next round opens once everyone has claimed.
 	</p>
 	<p class="prologue-subtext">
 		<strong>Make, take or {@render any()}.</strong> Besides its own asset, each tile is linked to two more, and other tiles
@@ -82,8 +82,8 @@
 	</ul>
 	<p class="prologue-subtext">
 		<strong>What counts.</strong> Each linked asset you hold counts toward a ranking, as below. Your tile's own asset
-		counts toward none, and no tile can take it. A linked asset taken from you takes its count with it; {@render any()}
-		can't be taken.
+		counts toward none, and no tile can take it. A linked asset taken from you takes its count with it, a peer's {@render any()}
+		included; {@render any()} that came with no asset can't be taken.
 	</p>
 
 	<!-- Type → code → track, in the same icons and codes the tiles use, so the
@@ -119,21 +119,32 @@
 	</table>
 
 	<p class="prologue-subtext">
-		<strong>When the rounds end.</strong> Power is ranked first, then Knowledge, then Esteem, each by what everyone
+		<strong>When the rounds end.</strong> Power is settled first, then Knowledge, then Esteem, each by what everyone
 		holds for it. You spend your {@render any()} on whichever you like as each comes up. Ties are broken automatically.
 	</p>
 	<!-- An aside, so last. The book's "add them whenever you have an idea"; it is also what
-	     a player does while the others claim (the "While you wait" row below a copy). -->
+	     a player does while the others claim (the "While you wait" row below a copy). The
+	     room-kept clause keeps it true for card assets, capped during the rounds (DECISIONS
+	     "Simultaneous Prologue rounds"; docs/work/questions/prologue-help-room-kept-line.md).
+	     The last sentence is Closing's two hard gates (RULINGS "Prologue";
+	     handler/prologue_closing.go); the small-game extra peer is left to Closing to ask. -->
 	<p class="prologue-subtext">
-		Fill in your main character and add marginalia to your assets whenever ideas come, between claims too.
+		Name your main character and add marginalia whenever ideas come, between claims too, though an asset that can still
+		be taken keeps room for the taker's note. Before the Main Event, your main character needs a name and every asset at
+		least one marginalia.
 	</p>
 {:else}
 	<p class="prologue-lede">
 		Each ranking counts the linked assets every player holds for it, plus the {@render any()} they spend on it. More is higher.
 	</p>
+	<!-- "Everyone can see": the board under each declare step lists every player's unplaced ANY
+	     (TrackBoard's "Unplaced ANY" line, shown wherever showCards is on; the test "lists
+	     everyone's unspent ANY as a count" pins it). Only ANY doing work locks in; the rest is
+	     refunded (the hand strip's "any you don't end up needing come back to you"). -->
 	<p class="prologue-subtext">
-		Power is settled first, then Knowledge, then Esteem. {@render any()} spent on one is gone for the next, so watch how much
-		the others still hold: you might keep some back if a later ranking matters more to you.
+		Power is settled first, then Knowledge, then Esteem. {@render any()} that does work on one ranking is gone for the next,
+		and the rest comes back to you. Everyone can see how much the others have left: you might keep some back if a later ranking
+		matters more to you.
 	</p>
 	<p class="prologue-subtext">Ties are broken automatically.</p>
 {/if}

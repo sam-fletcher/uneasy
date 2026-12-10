@@ -395,6 +395,19 @@ describe('the ranking step says ranks, and does not say spend', () => {
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain("Your tile's own asset counts toward none, and no tile can take it.");
 		expect(t).toContain('You spend your ANY on whichever you like as each comes up.');
+		// A heart's peer is a linked asset: taking it takes its ANY. Only ANY with no asset is safe.
+		expect(t).toContain("a peer's ANY included; ANY that came with no asset can't be taken.");
+		// True for card assets too, which keep room for a take's note during the rounds.
+		expect(t).toContain("though an asset that can still be taken keeps room for the taker's note.");
+		// Closing's two hard gates.
+		expect(t).toContain('your main character needs a name and every asset at least one marginalia.');
+	});
+
+	it('the ranking help says only ANY doing work is gone, the rest comes back, and why to hold some back', () => {
+		const t = text(html(PrologueHelp, { variant: 'ranking' }));
+		expect(t).toContain('Power is settled first, then Knowledge, then Esteem.');
+		expect(t).toContain('ANY that does work on one ranking is gone for the next, and the rest comes back to you.');
+		expect(t).toContain('you might keep some back if a later ranking matters more to you.');
 	});
 });
 
