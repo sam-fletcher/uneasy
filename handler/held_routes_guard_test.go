@@ -60,12 +60,18 @@ var heldSiteCovered = map[string][]string{
 // simply has not been given a case: that is heldSiteNotYetCovered.
 var heldSiteExempt = map[string]string{
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
-	"prologue.go:autoResolveAfterRankingEntry": "the tests' and tools' way into the ranking step; ChoosePrologue does the same " +
+	"prologue.go:autoResolveAfterRankingEntry": "test-only: the tests' way into the ranking step (no route or tool calls it); ChoosePrologue does the same " +
 		"work inside its own transaction, which the 'last claim enters ranking' case covers",
-	"prologue.go:enterPrologueRanking": "the tests' and tools' way into the ranking step; see autoResolveAfterRankingEntry",
+	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
+		"route runs in. Its callers are the sites",
+	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
+		"Its callers are the sites",
+	"prologue.go:enterPrologueRanking": "test-only: the tests' way into the ranking step; see autoResolveAfterRankingEntry",
 }
 
-// heldSiteNotYetCovered are the sites that predate this guard and have no case yet. Their
+// heldSiteNotYetCovered are the sites that predate this guard and have no case yet. The reason
+// for every line is the same, so it is given once: they predate the guard, and
+// docs/work/next/held-route-cases.md tracks them. Their
 // transactions are still held (InTx cannot be opened any other way), and the static guard in
 // broadcast_after_commit_test.go checks that their closures never reach the outer Manager;
 // what they lack is the table's proof that a forced rollback announces nothing and a commit
@@ -75,11 +81,20 @@ var heldSiteExempt = map[string]string{
 // heldSiteExempt with the reason it needs none. Deleting a line here when its case lands is
 // the only edit it takes. TestHeldRouteSites_LegacyListNeverGrows pins its size.
 var heldSiteNotYetCovered = []string{
+	"plan_host_festivity.go:hfEndEventHandler",
+	"plan_host_festivity.go:hfGuestChoiceHandler",
+	"plan_host_festivity.go:hfGuestRollHandler",
+	"plan_host_festivity_routes.go:hfChallengeDuelHandler",
+	"plan_host_festivity_routes.go:hfHostChoiceHandler",
+	"plan_host_festivity_routes.go:hfInsistHostMarHandler",
+	"plan_host_festivity_routes.go:hfResolveHostMarHandler",
+	"plan_host_festivity_routes.go:hfRespondChallengeHandler",
+	"plans.go:PreparePlan",
+	"turn.go:RefreshAssets",
 	"plan_chronicle_histories.go:chMarChoiceHandler",
 	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler",
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler",
 	"plan_make_demands_narration.go:mdNarrateHandler",
-	"plan_host_festivity_lock.go:hfRunLocked", // the one transaction every Host Festivity route runs in
 	"plan_make_war_join.go:mwJoinDuringDelayVote",
 	"plan_make_war_payments.go:mwTakeSurrenderAssetHandler",
 	"plan_propose_decree.go:pdCreateLawAsset",
@@ -100,24 +115,42 @@ var heldSiteNotYetCovered = []string{
 	"shake_up_rounds.go:ShakeUpWithdraw",
 	"tables.go:CreateTable",
 	"tables.go:JoinTable",
-	"turn.go:commitStepFive",
 }
 
-// heldSiteNotYetCoveredMax is the length of heldSiteNotYetCovered when the guard landed.
-const heldSiteNotYetCoveredMax = 26
+// heldSiteNotYetCoveredCount is the length of heldSiteNotYetCovered. It is pinned with
+// assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
+// lower this, and nobody can put a new site on the list without raising it in the same diff,
+// where a reviewer sees it.
+const heldSiteNotYetCoveredCount = 34
+
+// heldWrappers are functions that open a held transaction on their callers' behalf, so the
+// call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
+// Festivity route that calls hfRunLocked, or a new caller of commitStepFive, adds no site and
+// the guard stays silent. Each caller of a wrapper is a site of its own, and the wrapper's own
+// site is exempt (its callers are what the table must drive). Wrappers one level deep only: a
+// wrapper called through another helper is not seen, so add the helper here too.
+var heldWrappers = map[string]bool{"hfRunLocked": true, "commitStepFive": true}
+
+// calleeName is the name a call expression calls, or "" for anything but a plain or
+// selector call.
+func calleeName(call *ast.CallExpr) string {
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		return f.Name
+	case *ast.SelectorExpr:
+		return f.Sel.Name
+	}
+	return ""
+}
 
 // txCallKind classifies one call expression: not a transaction at all (""), a transaction
 // that holds events ("held"), one that cannot announce anything ("plain": db.Store.InTx,
 // whose callback gets only a *dbgen.Queries), or one the guard cannot read, as the reason.
 func txCallKind(call *ast.CallExpr) string {
-	var callee string
-	switch f := call.Fun.(type) {
-	case *ast.Ident:
-		callee = f.Name
-	case *ast.SelectorExpr:
-		callee = f.Sel.Name
-	}
-	if callee != "inTx" && callee != "InTx" {
+	if callee := calleeName(call); callee != "inTx" && callee != "InTx" {
+		if heldWrappers[callee] {
+			return "held"
+		}
 		return ""
 	}
 	for _, arg := range call.Args {
@@ -231,6 +264,8 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 }
 
 func TestHeldRouteSites_LegacyListNeverGrows(t *testing.T) {
-	assert.LessOrEqual(t, len(heldSiteNotYetCovered), heldSiteNotYetCoveredMax,
-		"heldSiteNotYetCovered only shrinks: give the new transactional route a case in the held-route table")
+	assert.Len(t, heldSiteNotYetCovered, heldSiteNotYetCoveredCount,
+		"heldSiteNotYetCovered only shrinks. If you deleted a line (its case landed), lower "+
+			"heldSiteNotYetCoveredCount to match. If you added one, don't: give the new transactional route "+
+			"a case in the held-route table, or an entry in heldSiteExempt with the reason it needs none")
 }

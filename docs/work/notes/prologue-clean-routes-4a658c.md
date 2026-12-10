@@ -40,9 +40,11 @@ the static-file route.
 **The held-route guard** (`handler/held_routes_guard_test.go`, no integration tag, so `make check-fast` runs it).
 It parses the package and finds every function that opens a held transaction (`inTx`, or `InTx` with a
 `*PlanDeps` callback; `db.Store.InTx` carries no Manager and is out of scope). Each must be in
-`heldSiteCovered` (naming the table case that drives it), in `heldSiteExempt` (with a reason), or on
-`heldSiteNotYetCovered`. The unit is the function that contains the call, not the route: `commitStepFive` serves
-two routes. Stale entries fail too. The integration side of the table checks the other half: a case must pass
+`heldSiteCovered` (naming the table cases that drive it), in `heldSiteExempt` (with a reason), or on
+`heldSiteNotYetCovered`. The unit is the function that contains the call, not the route. Two wrappers open a
+transaction for their callers, `hfRunLocked` and `commitStepFive`, so `heldWrappers` makes each caller a site of its
+own (one level deep). Stale entries fail too, and the legacy list is pinned with `assert.Equal` against
+`heldSiteNotYetCoveredCount`, so it can only shrink: a line removed means the constant goes down, a line added fails. The integration side of the table checks the other half: a case must pass
 through each site it claims (found on the stack of the forced rollback), so a case that stops exercising its
 transaction fails.
 
@@ -69,8 +71,9 @@ In tests, one thing changed on purpose. `planLifecycle` now runs the plan-change
 production does, so a committed plan request's frames end with `plan.updated`, and some **rolled-back** plan
 requests (six of the eight plan cases) also send `plan.updated` and `row_state.changed`: a note was left on the
 request before the transaction failed, and the announcer flushes at the end whatever happened. Both carry no plan
-data and make clients refetch, so the held table sets them aside (`withoutAnnouncer`) and compares every other
-frame exactly as before. The four non-plan held cases (the Prologue claims and the marginalia add) and every other
+data and make clients refetch. On a rollback the table accepts either no frames or exactly those two, in that
+order, so a stray `row_state.changed` from the handler still fails; on a commit it sets aside `plan.updated` and
+compares every other frame exactly as before. The four non-plan held cases (the Prologue claims and the marginalia add) and every other
 test in the handler package needed no change.
 
 ## Open questions for the owner
@@ -83,8 +86,13 @@ None.
   request committed or not, so a request refused or rolled back sends `plan.updated` and `row_state.changed`.
   Harmless (no data, one extra GET each), but it is an announcement of something that did not happen. Left alone:
   behaviour change, outside this piece.
-- **26 transactional sites have no held-table case** (`heldSiteNotYetCovered`): Host Festivity, Propose Decree and
-  Duel, the Shake-Up, the Prologue's closing, hearts and done routes, create and join table, and more. Tracker item
+- **34 transactional sites have no held-table case** (`heldSiteNotYetCovered`): Host Festivity, Propose Decree and
+  Duel, the Shake-Up, the Prologue's closing, hearts and done routes, create and join table, Prepare Plan, Pass
+  Focus, Refresh Assets and more. The reason for each is the same: they predate the guard. Tracker item
   `docs/work/next/held-route-cases.md`. The list only shrinks (a test pins its size).
+- **Prologue test helpers still scattered**, file-local rather than in `prologue_helpers_test.go`:
+  `seedPrologueGame` (query_budget), `parkAtRankingStep` and `dealCard` (auto_done), `moveGameToClosing` (closing),
+  `declareReq` (declare_race). The shared ones moved; these are used by one file each, or close to it.
+- A wrapper called through another helper is not seen by the guard (`heldWrappers` is one level deep).
 - `autoResolveAfterRankingEntry` and `enterPrologueRanking` are exempt because only tests and tools call them; if
   that is no longer true, they need a case.
