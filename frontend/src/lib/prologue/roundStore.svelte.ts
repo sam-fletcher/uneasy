@@ -16,6 +16,14 @@
 
 import type { PrologueRoundState } from './claimApply.js';
 
+/** What the page's cache keeps: the state as the server sent it, and the title's round, apart. The
+ *  title's round can be one the server no longer calls open (round 0 after the last claim), and the
+ *  screens must never be handed it as if the server had said so. */
+export interface RoundSnapshot {
+	state: PrologueRoundState;
+	titleRound: number;
+}
+
 export class RoundStore {
 	/** The newest snapshot heard, as the server sent it (round 0 once the choosing is over). Null
 	 *  until the first one. */
@@ -59,16 +67,23 @@ export class RoundStore {
 		return true;
 	}
 
-	/** Replace everything, for a state restored whole (the page's cached snapshot, a test's seed).
-	 *  Not a merge: a restore is not a newer fact about the table. `null` forgets it all. */
+	/** Replace everything with a state that is the server's own word (a test's seed), the title
+	 *  following its round. Not a merge: a restore is not a newer fact about the table. `null`
+	 *  forgets it all. */
 	seed(state: PrologueRoundState | null) {
 		this.#held = state;
 		this.#titleRound = state?.round ?? 0;
 	}
 
-	/** What the page's cache keeps: the held state with the title's round, or null if none was
-	 *  ever heard. Feeding it back to `seed` restores the same title. */
-	snapshot(): PrologueRoundState | null {
-		return this.#held ? { ...this.#held, round: this.#titleRound } : null;
+	/** What the page's cache keeps, or null if no state was ever heard. */
+	snapshot(): RoundSnapshot | null {
+		return this.#held ? { state: { ...this.#held }, titleRound: this.#titleRound } : null;
+	}
+
+	/** Put a `snapshot()` back: the state and the title's round each where they were, so the
+	 *  screens read the server's round exactly as it was sent and the title keeps its own. */
+	restore(snapshot: RoundSnapshot | null) {
+		this.#held = snapshot ? { ...snapshot.state } : null;
+		this.#titleRound = snapshot?.titleRound ?? 0;
 	}
 }

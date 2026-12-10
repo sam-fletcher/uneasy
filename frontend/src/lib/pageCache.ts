@@ -41,7 +41,7 @@ import type {
 	MyTable,
 	Account,
 } from '#lib/api/index.js';
-import type { PrologueRoundState } from '#lib/prologue/claimApply.js';
+import type { RoundSnapshot } from '#lib/prologue/roundStore.svelte.js';
 
 // Beyond this age a snapshot is dropped and the page loads normally. The point
 // is to cover navigation — flipping between your tables and your profile —
@@ -75,7 +75,7 @@ export interface TableSnapshot {
 	secrets: Secret[];
 	currentPlayerID: number | null;
 	/** The Prologue's open round, for the title bar. */
-	prologueRound: PrologueRoundState | null;
+	prologueRound: RoundSnapshot | null;
 	recordRows: RecordRow[];
 	plans: Plan[];
 	planTokens: PlanToken[];

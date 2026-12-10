@@ -137,20 +137,40 @@ describe('RoundStore.seed and snapshot', () => {
 		expect(rounds.snapshot()).toBeNull();
 	});
 
-	// The page's cache restores the title it had, so a cached paint does not flash "Asset Creation".
-	it('restores the title round from a snapshot', () => {
+	// The page's cache restores the title it had, so a cached paint does not flash "Asset Creation",
+	// and the state exactly as the server sent it: the screens must not be handed a round the server
+	// no longer calls open (round 0 once the last claim is in).
+	it('restores the title round and the server state, each to its own place', () => {
 		const rounds = new RoundStore();
 		rounds.apply(at(8, [3], 3));
 		rounds.apply(at(9, [], 0));
 		const cached = rounds.snapshot();
-		expect(cached).toEqual(at(9, [], 3));
+		expect(cached).toEqual({ state: at(9, [], 0), titleRound: 3 });
 
 		const restored = new RoundStore();
-		restored.seed(cached);
+		restored.restore(cached);
 		expect(titleOf(restored)).toBe('Prologue · Round 3');
+		expect(restored.state).toEqual(at(9, [], 0));
+		expect(restored.state.round).toBe(0);
 		// and it is a replacement, not a merge: a null forgets everything
-		restored.seed(null);
+		restored.restore(null);
 		expect(restored.snapshot()).toBeNull();
 		expect(restored.titleRound).toBe(0);
+	});
+
+	it('a restored state still tells an older event apart', () => {
+		const rounds = new RoundStore();
+		rounds.apply(at(9, [], 0));
+		const restored = new RoundStore();
+		restored.restore(rounds.snapshot());
+		expect(restored.apply(at(8, [3], 3))).toBe(false);
+	});
+
+	it('does not share its state with the snapshot it handed out', () => {
+		const rounds = new RoundStore();
+		rounds.apply(at(2, [1], 1));
+		const cached = rounds.snapshot()!;
+		cached.state.round = 9;
+		expect(rounds.state.round).toBe(1);
 	});
 });

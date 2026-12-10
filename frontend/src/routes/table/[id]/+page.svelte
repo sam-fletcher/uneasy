@@ -1103,7 +1103,7 @@
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
-		prologue.rounds.seed(s.prologueRound);
+		prologue.rounds.restore(s.prologueRound);
 		recordRows = s.recordRows;
 		plans = s.plans;
 		planTokens = s.planTokens;
