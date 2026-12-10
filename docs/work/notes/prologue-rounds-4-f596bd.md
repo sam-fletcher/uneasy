@@ -13,7 +13,7 @@ on each row's ranking side), the hand strip, the track board and the help. Reade
 server `game/prologue_refund.go` and `game/prologue_rankings.go`; client `prologue/refund.ts`,
 `prologue/choosing.ts` (`cardWeight`), `HandStrip.svelte`, `TrackBoard.svelte`,
 `PrologueView.svelte`, and the tests `choosing.test.ts` and `refund.test.ts`. A track is now
-ranked by how many ranks a player has on it (their cards of its suit plus ANY ranks placed there).
+ranked by how many ranks a player has on it (their cards of its suit plus ANY placed there).
 
 **Ranking is automatic.** Book step 6 (the top player orders the players with nothing on a track)
 is gone. Those players are tied at zero and the ladder places them. Deleted: `SetAsidePlacer.svelte`,
@@ -26,8 +26,8 @@ that posts there gets a clear error, never a 500).
 settled it on 2026-12-10 (it replaced the first draft's three rungs, which I had built from the
 brief). Each rung is one count per player on one track, taken when the rounds end, and players
 are sorted by the counts rung by rung, never head to head (with three or more tied, a head-to-head
-"beats" can loop). Rung 0 is the rank count (the cards of the track's suit held plus the ANY ranks
-declared on it, hearts and no-asset ranks alike); then (1) more ANY ranks lose; (2) more takes
+"beats" can loop). Rung 0 is the rank count (the cards of the track's suit held plus the ANY
+declared on it, hearts and no-asset ranks alike); then (1) more ANY lose; (2) more takes
 lose; (3) more tile assets of the track's type win (holdings for Power, resources for Knowledge,
 artifacts for Esteem; assets a claimed tile gave, not the assets a card made, which keep their card link until the last track resolves so the two can be told apart); (4) fewer total assets win
 (every live asset but the main character); (5) whoever finished first wins: the latest claim
@@ -42,21 +42,21 @@ ties are broken automatically. The readings the build chose are in
 `handler/prologue_ranking.go` (`loadRankingInputs`, `loadRankingAssets`); the client reads the
 assets it already holds (`assets` is now a prop of `StandingStrip` and `TrackBoard`).
 
-**ANYs join the hearts.** A no-asset rank (`prologue_slot_anys`) counts wherever a heart does:
+**ANY join the hearts.** A no-asset rank (`prologue_slot_anys`) counts wherever a heart does:
 placing on a track, the bright/grey greedy, the refund of wasted ranks, the auto-done rule, the
 declare steps' wait state and the standing strip. They are declared exactly like hearts (migration
 076 adds `prologue_slot_anys.committed_track`). The open part is in
 `docs/work/questions/prologue-no-asset-ranks-declared-like-hearts.md`.
 
-**Your standing** shows how many ANY ranks you have in its row title ("3 ANY ranks"), and the open
+**Your standing** shows how many ANY you have in its row title ("3 ANY"), and the open
 row has one sentence on what they do. A heart is drawn with its Peer icon and a no-asset rank with
 `NoAssetGlyph` (the short dash). The copy never says "wild".
 
 **Where ranking happens.** Each track is ranked by `resolveTrack`, which runs inside the declare step
 that closes it: when the last player who can act marks Done (`SetPrologueDone`), or when a track is
-entered with nobody able to place an ANY rank (`autoResolveIfNobodyCanDeclare`, run by the last claim for
+entered with nobody able to place ANY (`autoResolveIfNobodyCanDeclare`, run by the last claim for
 Power and by each resolve for the next track). The last claim therefore ranks Power, Knowledge and
-Esteem straight through only when no player holds an ANY rank to place; otherwise the declare steps
+Esteem straight through only when no player holds ANY to place; otherwise the declare steps
 stay, now as one simultaneous step per track with no ordering after it. `SettleParkedRankings` at start-up
 only resolves a track nobody can act on (a game parked across a deploy that changed what counts as a
 decision); it does not rank a game that still has a decision in it.
@@ -85,12 +85,11 @@ integration tests in `handler/prologue_ranking_integration_test.go` pin both rea
 automatically.
 
 **Declare steps wait only for players who can place.** `prologueDeclareWaitees` now names a player
-only when they hold an ANY rank they could still place on the track (`PlaceableAnyCount`) and have
+only when they hold ANY they could still place on the track (`PlaceableAnyCount`) and have
 not marked Done, as the client does. Before, it named everyone not Done, so a player with nothing
 to place showed as owing a tap with no button, and was pinged for it.
 
-**Wording.** The step heading reads "Place ANY ranks on Power" (not "Spend ANY cards"), the hand
-says "ranks", and Your standing counts only the ranks you have not yet placed (hidden at zero).
+**Wording** (owner, 2026-12-10: there is no noun; the styled code is what a player holds and spends). One pass over the Prologue, including lines pieces 2 and 3 wrote. POW, KNO, EST and ANY are the styled code (`.track-code`) in prose, and take no "an" and no plural "s" ("ANY ×3"). "Rank" means only a position on a track. The step heading reads "Spend ANY on Power" and the hand "Tap one to spend it on Power. Spend as many as you're willing to; any you don't end up needing come back to you." Your standing reads "Your standing · ANY ×3", counts only unspent ANY and is hidden at zero. The helps say what you've gathered by its codes, and the claim's ANY line says "You gain ANY instead, with no asset". The chat line reads "alice gained ANY, with no asset" / "alice gained ANY ×2, with no assets"; the chat draws a system line as plain text, so the code is not styled there (styling it would need new markup in the feed, which I did not build). A unit test renders the Prologue's copy and its aria labels and fails on "an ANY", "ANYs", "ANY's", "ANY rank" and "ANY card". The step heading itself is a plain string drawn by the page, so it is not styled either.
 
 ## How it was verified
 
@@ -114,7 +113,7 @@ Against this branch's code, on a private server (port 8147) and the private data
   `prologue_slots`, `start_prologue`, `disclosure_rows`, `watcher_ping_row`, `rankings_sheet`,
   `main_event_seed`, `public_record`, `tone_coalescing`, `news_read_main_event`, `join_link`,
   `lobby_invite`: all pass. Two `prologue_copy` declare tests needed their premise updated (a
-  "player with no ANY card" now means no heart and no no-asset rank), so they pick tiles that leave
+  "player with no ANY" now means no heart and no no-asset rank), so they pick tiles that leave
   one player with nothing to place; the old ordering e2e test was removed with its screen.
 - 375px screenshots, before (piece 3's branch built on its own server and database) and after, each
   opened and read: the selected tile's detail rows, the hand strip and track board, Your standing
@@ -134,8 +133,8 @@ test's own seed; a cross-browser check (Chromium only).
   a tie. The screenshots above show one (Knowledge: carol above bob).
 - **The top player no longer orders anyone.** The players with nothing on a track are placed by the
   ladder, with no screen. The step after a track's "Done" goes straight to the next track.
-- **Hearts' values no longer matter**, only that a heart is an ANY rank. A heart is worth the same
-  as any other ANY rank.
+- **Hearts' values no longer matter**, only that a heart is ANY. A heart is worth the same
+  as any other ANY.
 - **Spend order.** When a player places more ranks than a track needs, the greedy greys the
   no-asset ranks first, then hearts by id, so the spare no-asset rank goes back to their hand and a
   heart is the one spent. Both are worth the same on the track; it only changes which kind is left in
@@ -158,7 +157,7 @@ test's own seed; a cross-browser check (Chromium only).
 ## Noticed, not fixed
 
 - The e2e helper `frontend/tests/e2e/prologue_copy.spec.ts` picks tiles by name; any change to the
-  sheets' card pairs will silently change who holds an ANY rank. A helper that reads the holdings
+  sheets' card pairs will silently change who holds ANY. A helper that reads the holdings
   would be sturdier, but is out of this piece.
 - `docs/STYLE_GUIDE.md` and `frontend/src/lib/README.md` were edited only for what this piece
   removed or added (WeightMeter, SetAsidePlacer, ordering.ts, the standing strip's ANY count).

@@ -44,12 +44,12 @@ with nothing on a track.
   tied at zero, so the screen where the top player orders them goes. Each
   tie runs down a ladder whose exact order is still open:
   - makes beat takes;
-  - ANYs lose;
+  - ANY lose;
   - perhaps a count of the track's tile assets;
   - earliest claim (round, then time) last, which always decides.
 
   The ladder is not explained in the main UI.
-- **Unchanged:** the extra-peer step in small games, the hearts step (ANYs
+- **Unchanged:** the extra-peer step in small games, the hearts step (ANY
   join the hearts), the Closing gates, and the watcher copy (it already
   shows the first player in "Waiting on").
 
@@ -62,7 +62,7 @@ with nothing on a track.
 - Claims made at the same time must queue on a game row lock. Use
   `FOR NO KEY UPDATE`, as `LockGameForTurnEnd` explains, not `FOR UPDATE`.
 - **New state:** ~~the current round~~ (derived in piece 1, nothing stored), ~~when each
-  asset last moved, and the ANYs each player holds~~ (migration 075, piece 2). Today the app keeps no record of takes, so this
+  asset last moved, and the ANY each player holds~~ (migration 075, piece 2). Today the app keeps no record of takes, so this
   is a migration (a one-way door). Decide what happens to a game that is in
   its Prologue when this deploys.
 - Frontend: `frontend/src/lib/components/phases/PrologueView.svelte` and
@@ -86,8 +86,8 @@ This is too big for one PR. A suggested split:
    slot at a time; a claim whose `expected_outcomes` differ is refused with the stale
    message and writes nothing. Migration 075 adds `player_cards.moved_round` (a make
    stamps its round too) and `prologue_slot_anys` (per player, with round, tile and
-   card). **Boundary for piece 4:** the server records ANYs and the picker, sheet and
-   chat show them, but nothing counts them yet. "ANYs join the hearts" (the hand and
+   card). **Boundary for piece 4:** the server records ANY and the picker, sheet and
+   chat show them, but nothing counts them yet. "ANY join the hearts" (the hand and
    standing strips, the declare steps, tie-breaks and weights) is piece 4's.
    The take's marginalia box and the marginalia cap are piece 3's.
 3. ~~The take note and the marginalia cap.~~ **Done** (branch `claude/prologue-rounds-3-9ae606`;
@@ -98,7 +98,7 @@ This is too big for one PR. A suggested split:
    made (`game/prologue_marginalia_cap.go`, mirrored in `prologue/marginaliaCap.ts`). The add
    route takes the game lock for a card asset in the choosing. **What piece 4 inherits:** nothing
    of this piece's changes how ranking reads, but its screens (the claim sheet's take steps, the
-   retinue) are the ones piece 4 removes `SetAsidePlacer` beside; ANYs in the hearts remain open.
+   retinue) are the ones piece 4 removes `SetAsidePlacer` beside; ANY in the hearts remain open.
    **The choosing-over signal:** `prologueChoosingOpen` (`handler/assets_marginalia.go`) and the
    client's `prologueChoosingRound` (the table page, derived from `prologueRound`, which the title bar reads too) both decide the choosing is over by reading
    `prologue_ranking_step`. Piece 4 changes how ranking runs, so it must keep that signal working

@@ -1459,7 +1459,7 @@ Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStri
 Round 8 boards. What they decide:
 
 - **One heading per screen, and the page draws it.** The who-line and the step
-  heading above the play area ("Choose a tile", "Place ANY ranks on Power",
+  heading above the play area ("Choose a tile", "Spend ANY on Power",
   "Get ready for the Main Event") come from
   the `waitingOn` state `PrologueView` writes. Nothing inside draws a heading of
   its own, and no line says the stage or whose move it is again: the title bar
@@ -1501,10 +1501,13 @@ Round 8 boards. What they decide:
   space to fill"; the dash means "nothing here", so the two are never swapped (owner,
   2026-12-10, replacing a dashed square that read as an open slot). Never a dashed shape,
   the ∅ sign (a fallback font), or a strike (reads as refused).
-- **The screen never says "wild" and never holds "an ANY" like a thing** (owner,
-  2026-12-10). The layout carries it: the asset side of a row says what happens to the
+- **The screen never says "wild", and never calls ANY a rank, a card or "an ANY"** (owner,
+  2026-12-10). POW, KNO, EST and ANY are symbols: in prose always the styled code
+  (`.track-code`), taking no "an" and no plural "s" ("ANY ×3", never "ANYs"). What a
+  player holds and spends is the code itself; "rank" is only a position on a track.
+  `prologueScreens.test.ts` renders the Prologue's copy and fails on the old words. The layout carries it: the asset side of a row says what happens to the
   asset ("You already hold *X* — nothing to take"; "carol's *X* is new this round —
-  nothing to take"), and the ANY appears only where ranks are shown. So the claim
+  nothing to take"), and ANY appears only where the tracks are shown. So the claim
   sheet's step for a no-asset slot is titled "Nothing to take", with its reason on the
   line below; each detail row under the grid leads its ranking side with the podium
   (`LogMark family="ranking"`, 16px, the glyph the Your standing row wears), then the
@@ -1514,18 +1517,18 @@ Round 8 boards. What they decide:
   name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
   "Claimed by" in the slots' place rather than under them, on one line: a long
-  claimer's name ends in "…". A tile whose two slots are both ANYs says nothing more: its
+  claimer's name ends in "…". A tile whose two slots are both ANY says nothing more: its
   two dashes already do (owner, 2026-12-10; it once carried a "Both ANY" note).
 - **The board** draws a player as a shape and a name in a piece, and "none" as small
   capitals for a player with nothing on a track. A rank is one mark: a solid bead for
-  a card of the track's suit, a dashed one for an ANY rank placed there. There are no
+  a card of the track's suit, a dashed one for each ANY spent there. There are no
   card weights, and no step where anyone orders the players with nothing on a track:
   they are tied at zero and the ranking places them (the tie ladder is not explained
   on screen; the help says only that ties are broken automatically).
-- **Your standing counts the ANY ranks.** The row title says how many the viewer holds
-  (hearts and no-asset ranks together: "Your standing · 2 ANY ranks"), and the open row
-  says in one sentence what they do, with a Peer icon for hearts and the short dash for
-  no-asset ranks. The hand strip draws the same two glyphs on the cards it offers.
+- **Your standing counts the ANY.** The row title says how many the viewer still has to
+  spend (hearts and no-asset ANY together: "Your standing · ANY ×2"; gone at zero), and
+  the open row says in one sentence what they do, with a Peer icon for hearts and the
+  short dash for no-asset ones. The hand strip draws the same two glyphs on the cards it offers.
 - **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
   player with their assets by type and a ›, and Laws and Rumors as two › rows.
 
@@ -1561,14 +1564,15 @@ card with no track yet. The screen says **`ANY`** — the label. Each layer keep
 its own word on purpose (`adr/PROLOGUE_UX_ROUND3_PLAN.md`, decision 2); don't
 rename one to match another. (A code is plain text now, so the dashed `.wild`
 box it once wore is gone; the dash survives on the ranking board's marks for an
-ANY card, which have no word to read, and on `StandingStrip`'s `.dummy` slots.)
+ANY, which have no word to read, and on `StandingStrip`'s `.dummy` slots.)
 
 **A code in a sentence needs different words than a code in a chip.** `ANY` is
 a real English word, so in running prose it parses as the quantifier before it
 parses as the label: "your ANY cards" is broken grammar on first read. In a
-chip (`[ANY] 3 in hand`) it needs nothing. In prose, either mark it as a label
-("a card marked ANY") or drop the qualifier where context already carries it
-("the cards doing work lock in") — Round 3, decision 3.
+chip (`[ANY] 3 in hand`) it needs nothing. In prose, write the code styled
+(`.track-code`) and give it no noun, no "an" and no plural "s": "Each ANY counts
+toward whichever track you spend it on", "ANY ×3" (owner, 2026-12-10, replacing
+Round 3's "a card marked ANY").
 
 ## Errors
 
