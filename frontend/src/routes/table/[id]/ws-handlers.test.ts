@@ -440,10 +440,14 @@ describe('the other prologue events', () => {
 
 	it('moves the game on to the ranking step, then relays the event', () => {
 		const ctx = makeCtx({ game: { prologue_ranking_step: null } as WSContext['game'] });
-		const heard = vi.fn(() => expect(ctx.game?.prologue_ranking_step).toBe('power'));
-		ctx.prologue.events.on('prologue.ranking_step_changed', heard);
+		// Recorded, not asserted inside the handler: the channel catches a subscriber's throw, so an
+		// expect there would be a stray error rather than a failed test.
+		let stepWhenHeard: unknown = 'not heard';
+		ctx.prologue.events.on('prologue.ranking_step_changed', () => {
+			stepWhenHeard = ctx.game?.prologue_ranking_step;
+		});
 		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'power' } });
-		expect(heard).toHaveBeenCalledTimes(1);
+		expect(stepWhenHeard).toBe('power');
 	});
 });
 

@@ -112,6 +112,10 @@ describe('the Prologue does not go back to window events', () => {
 		expect(view).toContain('prologue.events');
 		expect(view).not.toMatch(/window\.(add|remove)EventListener/);
 		expect(view).not.toContain('CustomEvent');
+		// released on unmount, and the sheets read and the claim reply go through the tested helpers
+		expect(view).toMatch(/for \(const off of unsubscribe\) off\(\)/);
+		expect(view).toContain('takeSheetsRead(prologue.rounds, claims.length, s)');
+		expect(view).toContain('takeClaimReply(prologue.rounds, d)');
 	});
 
 	it("the table's socket handler relays the Prologue's events on the channel", () => {

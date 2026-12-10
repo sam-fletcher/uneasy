@@ -110,6 +110,7 @@
 		type PrologueClaimOutcome,
 	} from '#lib/prologue/claimApply.js';
 	import type { PrologueEvents } from '#lib/prologue/channel.js';
+	import { takeClaimReply, takeSheetsRead } from '#lib/prologue/sheetsRead.js';
 	import { createPrologueTable, type PrologueTable } from '#lib/prologue/table.svelte.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
@@ -248,10 +249,10 @@
 			sheets = s.sheets;
 			// The claims, the round state and the hands are one picture of the table at the moment the
 			// server answered, and a response that lands after a newer claim event must not roll any of
-			// them back. The round store's comparison (claims_made, which only grows) gates all three,
-			// so they never disagree about how many claims there are. An equal count is taken: the
-			// same moment.
-			if (prologue.rounds.apply(s)) {
+			// them back. The same comparison (claims_made, which only grows) gates all three, against
+			// the claims this view holds (see sheetsRead.ts), so they never disagree about how many
+			// claims there are. An equal count is taken: the same moment.
+			if (takeSheetsRead(prologue.rounds, claims.length, s)) {
 				claims = s.claims;
 				cards = c.cards;
 				slotAnys = c.slot_anys;
@@ -307,9 +308,7 @@
 		});
 		cards = applyCards(cards, d.cards);
 		slotAnys = applySlotAnys(slotAnys, d.slot_anys);
-		// The claimer's own reply carries the round state (the socket echo does not): applying it
-		// here moves the title bar and the screens at once, and a dropped socket loses nothing.
-		if (hasRoundState(d)) prologue.rounds.apply(d);
+		takeClaimReply(prologue.rounds, d);
 		return true;
 	}
 
