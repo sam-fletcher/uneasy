@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import type { PlanContext } from './types';
+import { text } from '#lib/testing/html.js';
 
 // On a mar the rumor that spreads is about the preparer, so break and leverage
 // land on the preparer's main character. The preparer, who is the victim of a
@@ -226,11 +227,7 @@ describe('SpreadRumorsPanel difficulty, before the dice', () => {
 // screen) used to be built into strings, so they came out plain. They are slots now, drawn by
 // <SlotText>: a player in their colour, an asset italic.
 describe('SpreadRumorsPanel names in its option wording', () => {
-	const words = (html: string) =>
-		html
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/<[^>]+>/g, '')
-			.replace(/\s+/g, ' ');
+	const words = (html: string) => text(html, { tags: '', trim: false });
 	const playerSpan = (name: string) =>
 		new RegExp(
 			`<span class="player-name"[^>]*--player-name-color: #[0-9A-Fa-f]{6}[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</span>`,

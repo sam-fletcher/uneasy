@@ -16,6 +16,7 @@ import type {
 	ShakeUpSpend,
 } from '#lib/api/index.js';
 import { linesIn, pipRowsIn } from '#lib/components/shared/lineTestKit.js';
+import { text as words } from '#lib/testing/html.js';
 
 // Round 16: every player sees one screen. In the Shake-Up the player the game waits on sees their
 // own live screen, and everyone else sees a copy of the FIRST waiting player's, drawn AS them (their
@@ -248,12 +249,6 @@ function normalise(html: string): string {
 		.trim()
 		.replace(/( ?<\/div>)+$/, ''); // the closers of the switch and the view, which a cut-off copy part lacks
 }
-const words = (html: string) =>
-	html
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 const switchOf = (html: string) => html.match(/<div data-watching="(true|false)">/)?.[1];
 /** The copy's own markup: everything before a viewer's own move. */
 const copyPart = (html: string) => openStep(html).split('<div data-watching="off"')[0];

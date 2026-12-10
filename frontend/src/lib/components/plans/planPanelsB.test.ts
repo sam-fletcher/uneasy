@@ -7,6 +7,7 @@ import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // The five panels of the second batch (Clandestinely Liaise, Propose Decree,
 // Make Introductions, Exchange Courtiers, Re-aim) draw their chips with <Chip>
@@ -87,12 +88,7 @@ interface Btn {
 	open: string;
 	text: string;
 }
-const text = (html: string) =>
-	html
-		.replace(/<!--.*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ')
-		.trim();
+const text = (html: string) => htmlText(html, { tags: '' });
 function buttons(html: string): Btn[] {
 	return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({ open: m[1], text: text(m[2]) }));
 }

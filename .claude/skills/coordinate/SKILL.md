@@ -55,7 +55,10 @@ design PR.
   reviewed branch is stable enough to build on. Before the review passes, the
   branch can still be rewritten under the build, so the item waits.
   - **The prerequisite is sent back or rewritten:** the stacked session
-    rebases onto its new head (`git rebase --onto`).
+    rebases onto its new head, `git rebase --onto <new-base> <old-base>
+    <branch>`, with the branch as the last argument, then checks that
+    `git branch --show-current` names it. Ending in `HEAD` leaves a detached
+    HEAD, and a push from there sends the old history.
   - **The prerequisite merges:** retarget at once (`gh pr edit <n> --base
     main`), and the session rebases onto `origin/main`. Merged branches aren't
     deleted here, so GitHub doesn't retarget it, and a PR still based on the
@@ -128,7 +131,12 @@ session only checks the ones it's told about:
 - **Two at once.** Two taps, two players, and what a refused action has
   already done (sent, broadcast, charged) before it's refused. A war-join
   build double-charged on two taps, and sent a secret before undoing a
-  refused join.
+  refused join. Name any control that can be tapped again while its request
+  is in flight; `work-session` §3 says how the build tests it.
+- **What a removed mechanic leaves behind.** A ruling that removes or changes
+  a mechanic gets a sweep for UI that existed only because of the old one.
+  Weights left the Prologue cards, and the per-item ANY shapes and the rank
+  pips survived until the owner caught them.
 - **The deploy.** What happens to a game parked mid-step, to a tab still open
   on the old code, and to a migration while the old server still reads what
   it drops (`pr`'s Merge danger lists the one-way doors).

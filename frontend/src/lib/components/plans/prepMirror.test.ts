@@ -8,6 +8,7 @@ import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import type { PlanContext } from './types';
 import { prepCtx } from './prepCopyKit';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // While the focus player prepares a plan, everyone else sees a copy of their form, drawn AS the
 // preparer (PlanPanel's screenCopyOf; round 16): its partner chips are everyone but the preparer,
@@ -52,13 +53,7 @@ function ctxFor(
 	return prepCtx({ viewer: seat, focus: PREPARER, players: PLAYERS, assets, plans, prepDraft });
 }
 
-const text = (html: string) =>
-	html
-		.replace(/<!--.*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/&#39;|&#x27;/g, "'")
-		.replace(/\s+/g, ' ')
-		.trim();
+const text = (html: string) => htmlText(html, { tags: '' }).replace(/&#39;|&#x27;/g, "'");
 
 /** The player chips only: the house chip, one per player the form offers. */
 const chipNames = (html: string) =>

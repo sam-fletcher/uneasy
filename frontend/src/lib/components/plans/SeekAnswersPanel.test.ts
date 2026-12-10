@@ -4,6 +4,7 @@ import { pieceIn } from './pieceTestKit';
 import SeekAnswersPanel from './SeekAnswersPanel.svelte';
 import { seekAnswersMarPenalty } from './shared';
 import type { PlanContext } from './types';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // Two lines in the option-picking step and one in the break-a-resource sub-step
 // were wrong:
@@ -79,11 +80,7 @@ function renderFor(opts: {
 	return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 }
 
-const text = (html: string) =>
-	html
-		.replace(/<!--.*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ');
+const text = (html: string) => htmlText(html, { tags: '', trim: false });
 
 describe('the mar penalty, as the picks are made', () => {
 	const mine = [resource(31, PREPARER), resource(32, PREPARER), resource(33, PREPARER)];

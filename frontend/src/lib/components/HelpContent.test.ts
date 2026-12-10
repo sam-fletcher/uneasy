@@ -15,6 +15,7 @@ import { rankStop } from '#lib/plans/difficulty.js';
 import { playerColor } from '#lib/playerColor.js';
 import { pieceIn } from './plans/pieceTestKit';
 import { declarations, styleOf } from './shared/cssTestKit';
+import { text as htmlText } from '#lib/testing/html.js';
 
 /*
  * Help (round 19, 2026-12-03/04). It explains the game, not the app, and its examples are
@@ -26,13 +27,7 @@ type Tab = 'goal' | 'record' | 'plans' | 'rankings' | 'dice' | 'assets';
 const TABS: Tab[] = ['goal', 'record', 'rankings', 'plans', 'assets', 'dice'];
 const help = (tab: Tab) => render(HelpContent as never, { props: { onFeedback: () => {}, tab } } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
-const text = (body: string) =>
-	body
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.replace(/ ([.,:'’])/g, '$1')
-		.trim();
+const text = (body: string) => htmlText(body).replace(/ ([.,:'’])/g, '$1');
 const SOURCE = readFileSync(join(__dirname, 'HelpContent.svelte'), 'utf8');
 
 describe('Help: the whole panel', () => {

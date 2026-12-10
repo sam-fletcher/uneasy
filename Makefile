@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck test-tooling \
+        tracker tracker-check pr-precheck bite test-tooling \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
@@ -181,11 +181,32 @@ pr-precheck:
 	@test -n "$(N)" || { echo "usage: make pr-precheck N=<pull request number>" >&2; exit 2; }
 	@python3 docs/work/pr_precheck.py $(N)
 
+# The bite check of work-session section 4: break FILE by swapping FROM for TO
+# (a literal swap that must match exactly once), run TEST, restore FILE. TEST
+# must pass on the unbroken file first; the run exits 0 when it then fails on the
+# broken one, which is what a new test must do with its fix removed.
+#   make bite FILE=game/foo.go FROM='x > 0' TO='x >= 0' TEST='go test ./game -run TestFoo'
+#
+# Make would expand a `$` in a value given on the command line, turning `$HOME`
+# into `OME` and `"^T$"` into a syntax error. `$(value X)` is the text as typed,
+# and make does not expand an expansion's result again, so each value is copied
+# into a BITE_* environment variable the recipe's shell reads whole.
+bite: export BITE_FILE = $(value FILE)
+bite: export BITE_FROM = $(value FROM)
+bite: export BITE_TO = $(value TO)
+bite: export BITE_TEST = $(value TEST)
+bite:
+	@test -n "$$BITE_FILE" -a -n "$$BITE_FROM" -a -n "$$BITE_TEST" -a "$(origin TO)" != undefined || \
+		{ echo "usage: make bite FILE=<path> FROM=<text, once> TO=<text> TEST=<shell command>" >&2; exit 2; }
+	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
+
 # The tests for docs/work/ tooling (the tracker and pr-precheck), and for the
-# integration database guard in scripts/.
+# scripts/ tools: the integration database guard, the bite check and pr_images.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
 	python3 scripts/test_check_test_database_url.py
+	python3 scripts/test_bite.py
+	python3 scripts/test_pr_images.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.

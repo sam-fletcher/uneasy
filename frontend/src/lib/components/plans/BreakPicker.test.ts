@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import BreakPicker from './BreakPicker.svelte';
+import { text as htmlText } from '#lib/testing/html.js';
 
 // Tearing an asset's last marginalia destroys it, and the owner can avoid that by
 // adding another first, so a break picker says so once the note is picked. The
@@ -29,11 +30,7 @@ const asset = (id: number, notes: ReturnType<typeof note>[]) => ({
 
 const lastOfOne = asset(5, [note(50, 5)]); // one note, three empty slots
 const two = asset(6, [note(60, 6), note(61, 6)]);
-const text = (html: string) =>
-	html
-		.replace(/<!--.*?-->/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ');
+const text = (html: string) => htmlText(html, { tags: '', trim: false });
 
 const draw = (selected: number | null) =>
 	text(

@@ -12,6 +12,7 @@ import { seatForColor } from '#lib/playerColor.js';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
 import type { Asset, Marginalium, Player, PlayerActivity, Ranking } from '#lib/api/index.js';
 import { mcSwapStale } from '#lib/mainCharacterSwap.js';
+import { text } from '#lib/testing/html.js';
 
 /*
  * The retinue and the game pieces: asset cards, marginalia tiles, the retinue
@@ -26,12 +27,6 @@ const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
 const html = (component: unknown, props: Record<string, unknown> = {}) =>
 	render(component as never, { props } as never).body;
 /** Rendered text, with Svelte's hydration comments and the whitespace folded away. */
-const text = (body: string) =>
-	body
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
