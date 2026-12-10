@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { Asset } from '#lib/api/index.js';
 import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 import {
@@ -9,61 +10,32 @@ import {
 	roomKeptMessage,
 } from './marginaliaCap';
 
-// The cases below are mirrored in game/prologue_marginalia_cap_test.go: the retinue's "+" and the
-// server must agree on every one. If you add a case, add it there too.
-describe('playerMarginaliaCap', () => {
-	const cases: [string, boolean, boolean, number, number][] = [
-		['card asset, round 1', true, true, 1, 2],
-		['card asset, round 2', true, true, 2, 2],
-		['card asset, round 3', true, true, 3, 3],
-		['card asset, every claim made (Closing)', true, true, 0, 4],
-		['card asset, choosing over', true, false, 0, 4],
-		['card asset, choosing over but a stray round', true, false, 1, 4],
-		['tile asset, round 1', false, true, 1, 4],
-		['tile asset, round 3', false, true, 3, 4],
-		['tile asset, outside the Prologue', false, false, 0, 4],
-	];
-	for (const [name, card, open, round, want] of cases) {
-		it(name, () => expect(playerMarginaliaCap(card, open, round)).toBe(want));
+// The case tables are shared with the server's copy of the cap (prologue_marginalia_cap_test.go
+// reads the same file), so the retinue's "+" and the server cannot drift apart: change a case there
+// and both suites see it.
+const shared: {
+	cap: { name: string; card: boolean; open: boolean; round: number; want: number }[];
+	canAdd: { name: string; total: number; card: boolean; open: boolean; round: number; want: boolean }[];
+	roomOpens: { name: string; total: number; round: number; opens_in: number; message: string }[];
+} = JSON.parse(readFileSync(new URL('../../../../game/testdata/marginalia_cap_cases.json', import.meta.url), 'utf8'));
+
+describe('playerMarginaliaCap (the case table shared with the server)', () => {
+	for (const c of shared.cap) {
+		it(c.name, () => expect(playerMarginaliaCap(c.card, c.open, c.round)).toBe(c.want));
 	}
 });
 
-describe('canAddPlayerMarginalia', () => {
-	const cases: [string, number, boolean, boolean, number, boolean][] = [
-		['card, round 1, 1 note', 1, true, true, 1, true],
-		['card, round 1, 2 notes', 2, true, true, 1, false],
-		['card, round 2, 1 note', 1, true, true, 2, true],
-		['card, round 2, 2 notes', 2, true, true, 2, false],
-		['card, round 2, 3 notes', 3, true, true, 2, false],
-		['card, round 3, 2 notes', 2, true, true, 3, true],
-		['card, round 3, 3 notes', 3, true, true, 3, false],
-		['card, Closing, 3 notes', 3, true, true, 0, true],
-		['card, Closing, 4 notes', 4, true, true, 0, false],
-		['card, choosing over, 3 notes', 3, true, false, 0, true],
-		['tile, round 1, 3 notes', 3, false, true, 1, true],
-		['tile, round 1, 4 notes', 4, false, true, 1, false],
-		['tile, round 3, 3 notes', 3, false, true, 3, true],
-		['card, round 1, 4 notes (a parked game)', 4, true, true, 1, false],
-	];
-	for (const [name, total, card, open, round, want] of cases) {
-		it(name, () => expect(canAddPlayerMarginalia(total, card, open, round)).toBe(want));
+describe('canAddPlayerMarginalia (the case table shared with the server)', () => {
+	for (const c of shared.canAdd) {
+		it(c.name, () => expect(canAddPlayerMarginalia(c.total, c.card, c.open, c.round)).toBe(c.want));
 	}
 });
 
-describe('marginaliaRoomOpensIn and the reason it gives', () => {
-	const lead = 'Room kept for the story of a take: ';
-	const cases: [string, number, number, number, string][] = [
-		['2 notes in round 1: round 3', 2, 1, 3, `${lead}opens in round 3`],
-		['2 notes in round 2: round 3', 2, 2, 3, `${lead}opens in round 3`],
-		['3 notes in round 2: the end of the rounds', 3, 2, 0, `${lead}opens when the rounds end`],
-		['3 notes in round 1: the end of the rounds', 3, 1, 0, `${lead}opens when the rounds end`],
-		['3 notes in round 3: the end of the rounds', 3, 3, 0, `${lead}opens when the rounds end`],
-		['4 notes (a parked game) in round 1: the end of the rounds', 4, 1, 0, `${lead}opens when the rounds end`],
-	];
-	for (const [name, total, round, want, message] of cases) {
-		it(name, () => {
-			expect(marginaliaRoomOpensIn(total, round)).toBe(want);
-			expect(roomKeptMessage(total, round)).toBe(message);
+describe('marginaliaRoomOpensIn and the reason it gives (the case table shared with the server)', () => {
+	for (const c of shared.roomOpens) {
+		it(c.name, () => {
+			expect(marginaliaRoomOpensIn(c.total, c.round)).toBe(c.opens_in);
+			expect(roomKeptMessage(c.total, c.round)).toBe(c.message);
 		});
 	}
 });

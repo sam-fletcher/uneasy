@@ -15,8 +15,7 @@
 // be taken, so only they have a reason the blocked "+" can state. Tile assets and the main
 // character are never capped.
 //
-// Mirrored in game/prologue_marginalia_cap.go, which the server enforces (AddMarginalia, 409).
-// Both are tested against the same table (marginaliaCap.test.ts, prologue_marginalia_cap_test.go).
+// Mirrored in game/prologue_marginalia_cap.go; both read game/testdata/marginalia_cap_cases.json.
 
 import type { Asset } from '#lib/api/index.js';
 

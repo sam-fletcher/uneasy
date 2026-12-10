@@ -1,0 +1,37 @@
+{
+ "cap": [
+  {"name": "card asset, round 1", "card": true, "open": true, "round": 1, "want": 2},
+  {"name": "card asset, round 2", "card": true, "open": true, "round": 2, "want": 2},
+  {"name": "card asset, round 3", "card": true, "open": true, "round": 3, "want": 3},
+  {"name": "card asset, every claim made (Closing)", "card": true, "open": true, "round": 0, "want": 4},
+  {"name": "card asset, choosing over", "card": true, "open": false, "round": 0, "want": 4},
+  {"name": "card asset, choosing over but a stray round", "card": true, "open": false, "round": 1, "want": 4},
+  {"name": "tile asset, round 1", "card": false, "open": true, "round": 1, "want": 4},
+  {"name": "tile asset, round 3", "card": false, "open": true, "round": 3, "want": 4},
+  {"name": "tile asset, outside the Prologue", "card": false, "open": false, "round": 0, "want": 4}
+ ],
+ "canAdd": [
+  {"name": "card, round 1, 1 note", "total": 1, "card": true, "open": true, "round": 1, "want": true},
+  {"name": "card, round 1, 2 notes", "total": 2, "card": true, "open": true, "round": 1, "want": false},
+  {"name": "card, round 2, 1 note", "total": 1, "card": true, "open": true, "round": 2, "want": true},
+  {"name": "card, round 2, 2 notes", "total": 2, "card": true, "open": true, "round": 2, "want": false},
+  {"name": "card, round 2, 3 notes", "total": 3, "card": true, "open": true, "round": 2, "want": false},
+  {"name": "card, round 3, 2 notes", "total": 2, "card": true, "open": true, "round": 3, "want": true},
+  {"name": "card, round 3, 3 notes", "total": 3, "card": true, "open": true, "round": 3, "want": false},
+  {"name": "card, Closing, 3 notes", "total": 3, "card": true, "open": true, "round": 0, "want": true},
+  {"name": "card, Closing, 4 notes", "total": 4, "card": true, "open": true, "round": 0, "want": false},
+  {"name": "card, choosing over, 3 notes", "total": 3, "card": true, "open": false, "round": 0, "want": true},
+  {"name": "tile, round 1, 3 notes", "total": 3, "card": false, "open": true, "round": 1, "want": true},
+  {"name": "tile, round 1, 4 notes", "total": 4, "card": false, "open": true, "round": 1, "want": false},
+  {"name": "tile, round 3, 3 notes", "total": 3, "card": false, "open": true, "round": 3, "want": true},
+  {"name": "card, round 1, 4 notes (a parked game)", "total": 4, "card": true, "open": true, "round": 1, "want": false}
+ ],
+ "roomOpens": [
+  {"name": "2 notes in round 1: round 3", "total": 2, "round": 1, "opens_in": 3, "message": "Room kept for the story of a take: opens in round 3"},
+  {"name": "2 notes in round 2: round 3", "total": 2, "round": 2, "opens_in": 3, "message": "Room kept for the story of a take: opens in round 3"},
+  {"name": "3 notes in round 2: the end of the rounds", "total": 3, "round": 2, "opens_in": 0, "message": "Room kept for the story of a take: opens when the rounds end"},
+  {"name": "3 notes in round 1: the end of the rounds", "total": 3, "round": 1, "opens_in": 0, "message": "Room kept for the story of a take: opens when the rounds end"},
+  {"name": "3 notes in round 3: the end of the rounds", "total": 3, "round": 3, "opens_in": 0, "message": "Room kept for the story of a take: opens when the rounds end"},
+  {"name": "4 notes (a parked game) in round 1: the end of the rounds", "total": 4, "round": 1, "opens_in": 0, "message": "Room kept for the story of a take: opens when the rounds end"}
+ ]
+}
