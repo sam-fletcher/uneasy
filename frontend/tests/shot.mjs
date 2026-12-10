@@ -16,6 +16,7 @@
 //   node tests/shot.mjs --game 331 --as alice --label sp-01-mar-options
 //   node tests/shot.mjs --game 331 --as bob   --label sp-01-bob-view --width 1280
 //   node tests/shot.mjs --game 331 --as carol --text-only
+//   node tests/shot.mjs --game 331 --as bob --viewport-only   # just the first screen, not the whole scroll
 //
 // Writes <out>/<label>.png and prints the page's visible text plus any
 // console errors — the text is usually enough to tell which state you landed
@@ -29,7 +30,7 @@ import path from 'node:path';
 function parseArgs(argv) {
 	// as and label start empty rather than null so they type as plain strings;
 	// both are checked with `!`, which treats '' the same.
-	/** @type {{ base: string, width: number, height: number, out: string, wait: number, label: string, game: string | null, as: string, textOnly: boolean, path: string | null, clicks: string[] }} */
+	/** @type {{ base: string, width: number, height: number, out: string, wait: number, label: string, game: string | null, as: string, textOnly: boolean, viewportOnly: boolean, path: string | null, clicks: string[] }} */
 	const out = {
 		base: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
 		width: 375,
@@ -40,6 +41,7 @@ function parseArgs(argv) {
 		game: null,
 		as: '',
 		textOnly: false,
+		viewportOnly: false,
 		path: null,
 		clicks: [],
 	};
@@ -77,6 +79,9 @@ function parseArgs(argv) {
 			case '--text-only':
 				out.textOnly = true;
 				break;
+			case '--viewport-only':
+				out.viewportOnly = true;
+				break; // the screenshot is the window, not the whole page
 			case '--click':
 				out.clicks.push(next());
 				break;
@@ -141,7 +146,9 @@ try {
 	if (!opts.textOnly) {
 		await mkdir(opts.out, { recursive: true });
 		shotPath = path.join(opts.out, `${opts.label}.png`);
-		await page.screenshot({ path: shotPath, fullPage: true });
+		// The table page scrolls inside its panes, so a full-page shot of it can run
+		// to thousands of pixels; --viewport-only takes what a phone shows at first.
+		await page.screenshot({ path: shotPath, fullPage: !opts.viewportOnly });
 	}
 
 	const text = await page.locator('body').innerText();
