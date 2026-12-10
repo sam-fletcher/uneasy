@@ -277,9 +277,8 @@ func runServer(
 	return nil
 }
 
-// setupRouter creates and configures the HTTP router with all middleware and routes.
-//
-//nolint:funlen // route table; one line per endpoint
+// setupRouter creates and configures the HTTP router: the outer middleware, then the
+// API routes, which handler.Mount registers.
 func setupRouter(
 	logger *slog.Logger,
 	store *db.Store,

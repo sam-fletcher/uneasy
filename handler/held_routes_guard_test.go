@@ -41,11 +41,13 @@ import (
 // heldSiteCovered maps a held-transaction site to the names of the cases in the held-route
 // table that force it to roll back and checks what it announces on commit.
 var heldSiteCovered = map[string][]string{
-	"assets_marginalia.go:AddMarginalia":                        {"add marginalia (a card asset in the prologue)"},
-	"plan_clandestinely_liaise_helpers.go:clSubmitRedelay":      {"clandestinely_liaise redelay-reveal"},
-	"plan_clandestinely_liaise_phases.go:clShareChoiceHandler":  {"clandestinely_liaise share-choice"},
-	"plan_make_introductions.go:introductionsArrivalHandler":    {"make_introductions introductions-arrival"},
-	"plan_make_introductions.go:introductionsMarHandler":        {"make_introductions introductions-mar broken_journey"},
+	"assets_marginalia.go:AddMarginalia":                       {"add marginalia (a card asset in the prologue)"},
+	"plan_clandestinely_liaise_helpers.go:clSubmitRedelay":     {"clandestinely_liaise redelay-reveal"},
+	"plan_clandestinely_liaise_phases.go:clShareChoiceHandler": {"clandestinely_liaise share-choice"},
+	"plan_make_introductions.go:introductionsArrivalHandler":   {"make_introductions introductions-arrival"},
+	"plan_make_introductions.go:introductionsMarHandler": {
+		"make_introductions introductions-mar broken_journey",
+	},
 	"plan_make_introductions.go:introductionsMarginaliaHandler": {"make_introductions introductions-marginalia"},
 	"plan_make_war_join.go:mwJoinHandler":                       {"make_war join-war"},
 	"plan_make_war_payments.go:mwPayBattleCostHandler":          {"make_war pay-battle-cost"},
@@ -104,10 +106,46 @@ var heldSiteNotYetCovered = []string{
 // heldSiteNotYetCoveredMax is the length of heldSiteNotYetCovered when the guard landed.
 const heldSiteNotYetCoveredMax = 26
 
+// txCallKind classifies one call expression: not a transaction at all (""), a transaction
+// that holds events ("held"), one that cannot announce anything ("plain": db.Store.InTx,
+// whose callback gets only a *dbgen.Queries), or one the guard cannot read, as the reason.
+func txCallKind(call *ast.CallExpr) string {
+	var callee string
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		callee = f.Name
+	case *ast.SelectorExpr:
+		callee = f.Sel.Name
+	}
+	if callee != "inTx" && callee != "InTx" {
+		return ""
+	}
+	for _, arg := range call.Args {
+		lit, isLit := arg.(*ast.FuncLit)
+		if !isLit {
+			continue
+		}
+		params := lit.Type.Params.List
+		if len(params) == 0 {
+			break
+		}
+		switch typ := types.ExprString(params[0].Type); typ {
+		case "*PlanDeps":
+			return "held"
+		case "*dbgen.Queries":
+			return "plain"
+		default:
+			return "unclassified callback " + typ
+		}
+	}
+	// No literal callback: a method value or a named function, which the guard cannot read.
+	return "unclassified callback (not a function literal)"
+}
+
 // heldTransactionSites parses the package's non-test files and returns every function
 // that opens a held transaction, as "file:function" with the call's position for the
-// message. A call whose callback is not a function literal is returned too, as an
-// "unclassified" site, so the guard fails loudly instead of skipping what it cannot read.
+// message. A call the guard cannot classify is returned too, with the reason, so the
+// guard fails loudly instead of skipping what it cannot read.
 func heldTransactionSites(t *testing.T) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(".")
@@ -116,11 +154,8 @@ func heldTransactionSites(t *testing.T) map[string]string {
 	sites := map[string]string{}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		if name == "tx.go" {
-			continue // the mechanism itself
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "tx.go" {
+			continue // tx.go is the mechanism itself
 		}
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		require.NoError(t, err, name)
@@ -134,37 +169,12 @@ func heldTransactionSites(t *testing.T) map[string]string {
 				if !ok {
 					return true
 				}
-				var callee string
-				switch f := call.Fun.(type) {
-				case *ast.Ident:
-					callee = f.Name
-				case *ast.SelectorExpr:
-					callee = f.Sel.Name
-				}
-				if callee != "inTx" && callee != "InTx" {
-					return true
-				}
-				key := name + ":" + fn.Name.Name
-				pos := fset.Position(call.Pos()).String()
-				for _, arg := range call.Args {
-					if lit, isLit := arg.(*ast.FuncLit); isLit {
-						if params := lit.Type.Params.List; len(params) > 0 {
-							switch types.ExprString(params[0].Type) {
-							case "*PlanDeps":
-								sites[key] = pos
-							case "*dbgen.Queries":
-								// db.Store.InTx: no Manager in reach, nothing to hold.
-							default:
-								sites[key] = "unclassified callback " + types.ExprString(params[0].Type) + " at " + pos
-							}
-						}
-						return true
-					}
-				}
-				// No literal callback among the arguments. A call with only a ctx and a
-				// method value or named function is one the guard cannot read.
-				if callee == "inTx" || callee == "InTx" {
-					sites[key] = "unclassified callback (not a function literal) at " + pos
+				switch kind := txCallKind(call); kind {
+				case "", "plain":
+				case "held":
+					sites[name+":"+fn.Name.Name] = fset.Position(call.Pos()).String()
+				default:
+					sites[name+":"+fn.Name.Name] = kind + " at " + fset.Position(call.Pos()).String()
 				}
 				return true
 			})

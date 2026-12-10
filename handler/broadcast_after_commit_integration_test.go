@@ -577,7 +577,13 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	}
 	for site, driving := range heldSiteCovered {
 		for _, name := range driving {
-			require.Truef(t, names[name], "heldSiteCovered says %q drives %s, and the table has no such case", name, site)
+			require.Truef(
+				t,
+				names[name],
+				"heldSiteCovered says %q drives %s, and the table has no such case",
+				name,
+				site,
+			)
 		}
 	}
 	for _, c := range cases {
