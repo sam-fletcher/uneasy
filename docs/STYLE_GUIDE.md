@@ -1459,7 +1459,7 @@ Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStri
 Round 8 boards. What they decide:
 
 - **One heading per screen, and the page draws it.** The who-line and the step
-  heading above the play area ("Choose a tile", "Spend ANY cards on Power",
+  heading above the play area ("Choose a tile", "Place ANY ranks on Power",
   "Get ready for the Main Event") come from
   the `waitingOn` state `PrologueView` writes. Nothing inside draws a heading of
   its own, and no line says the stage or whose move it is again: the title bar

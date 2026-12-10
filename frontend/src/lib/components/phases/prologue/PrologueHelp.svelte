@@ -99,7 +99,7 @@
 		Each track counts the cards you hold for it, and we settle them one at a time: Power, then Knowledge, then Esteem.
 	</p>
 	<p class="prologue-subtext">
-		Each rank marked ANY counts for whichever track you spend it on. Keep an eye on how many the other players have —
+		Each rank marked ANY counts for whichever track you place it on. Keep an eye on how many the other players have —
 		you might want to hold some back if a later track matters more to you.
 	</p>
 {/if}
@@ -158,8 +158,8 @@
 	     quantifier first and the label second. "marked" is what tells
 	     the reader this is a label (Round 3, decision 3). -->
 	<p class="prologue-subtext">
-		The cards you gather set the initial rankings. A rank marked ANY counts for nothing on its own — you choose which
-		track to spend each one on at the end.
+		The ranks you gather set the initial rankings. A rank marked ANY counts on whichever track you place it on, once the
+		claims are over.
 	</p>
 {/if}
 

@@ -13,10 +13,10 @@
   Ranks locked into a previously-resolved track are disabled — and wear that
   track's code in place of ANY, so the card says where it went.
 
-  NO HEADING OF ITS OWN. The play area's step heading ("Spend ANY cards on
+  NO HEADING OF ITS OWN. The play area's step heading ("Place ANY ranks on
   Power", drawn by the table page) is the one heading on the screen, so this
   panel is a sentence and the cards. The sentence is the rule that makes the step
-  safe ("any you don't need come back"), directly above the cards: the reason a
+  safe ("any ranks you don't need come back"), directly above the cards: the reason a
   new player hesitates over the first tap is the fear of wasting a card, and this
   answers it. It used to be headed "Maximum commitment if needed" and then "Spend
   on Power"; a playtester never realised the cards were tappable at all.
@@ -139,8 +139,7 @@
 		{:else if allSpent}
 			Everything you could place is locked into an earlier track — this one resolves without waiting on you.
 		{:else}
-			Tap one to put it on {trackName}. Place as many as you're willing to spend; any you don't end up needing come back
-			to you.
+			Tap one to put it on {trackName}. Place as many as you like; any ranks you don't end up needing come back to you.
 		{/if}
 	</p>
 	{#if myRanks.length > 0}

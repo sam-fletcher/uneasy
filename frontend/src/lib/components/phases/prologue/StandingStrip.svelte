@@ -44,7 +44,7 @@
 		TrackDone,
 		PrologueTrack,
 	} from '#lib/api/index.js';
-	import { computeFinalSlots, openRanksForCount, type RankingFacts } from '#lib/prologue/refund.js';
+	import { computeFinalSlots, openRanksForCount, rankKey, type RankingFacts } from '#lib/prologue/refund.js';
 	import { trackCode } from '#lib/prologue/choosing.js';
 
 	interface Props {
@@ -89,9 +89,14 @@
 	const allPlayerIDs = $derived(players.map((p) => p.id));
 	const facts = $derived<RankingFacts>({ playerIDs: allPlayerIDs, cards, claims, assets, slotAnys });
 
-	/** The viewer's ANY ranks: the hearts they hold and the ranks that came with no asset. */
-	const myHearts = $derived(cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H').length);
-	const myNoAsset = $derived(slotAnys.filter((s) => s.player_id === currentPlayerID).length);
+	/** The viewer's ANY ranks still unplaced: the hearts they hold and the ranks that came with no asset,
+	 *  less any put on a track. Once a track has taken a rank it is spent, so the count (and the sentence
+	 *  about what the ranks do) goes down with them and is gone at zero. */
+	const placedKeys = $derived(new Set(committed.map((h) => rankKey(h))));
+	const myHearts = $derived(
+		cards.filter((c) => c.player_id === currentPlayerID && c.card_suit === 'H' && !placedKeys.has(c.id)).length,
+	);
+	const myNoAsset = $derived(slotAnys.filter((s) => s.player_id === currentPlayerID && !placedKeys.has(-s.id)).length);
 	const anyCount = $derived(myHearts + myNoAsset);
 
 	/** Which of the five slots hold dummy tokens, derived from the open ranks

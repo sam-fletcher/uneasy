@@ -279,6 +279,19 @@ describe('your standing: the ANY count', () => {
 		expect(text(html(StandingStrip, { ...props, currentPlayerID: 2 }))).toContain('Your standing · 1 ANY rank');
 	});
 
+	it('counts only the ranks still unplaced, and drops the count and the sentence at zero', () => {
+		// alice has placed her heart on Power: one rank left (the no-asset one).
+		const placedHeart = { player_id: 1, track: 'power', card_id: 1, slot: false };
+		const one = html(StandingStrip, { ...props, committed: [placedHeart], initialOpen: true });
+		expect(text(one)).toContain('Your standing · 1 ANY rank');
+		expect(text(one)).not.toContain('2 ANY');
+		// Both placed (the heart by its card id, the no-asset rank by its own row id): nothing left to count.
+		const placedAll = [placedHeart, { player_id: 1, track: 'power', card_id: 7, slot: true }];
+		const none = html(StandingStrip, { ...props, committed: placedAll, initialOpen: true });
+		expect(text(none)).not.toContain('ANY rank');
+		expect(text(none)).not.toContain('place it on');
+	});
+
 	it('says nothing of the sort for a player with none', () => {
 		expect(text(html(StandingStrip, { ...props, currentPlayerID: 3 }))).not.toContain('ANY rank');
 	});
@@ -349,6 +362,46 @@ describe('the hand: ANY ranks of both kinds, no weights', () => {
 		});
 		expect(out.match(/wild-card[^"]*locked/g)).toHaveLength(2);
 		expect(text(out)).toContain('Everything you could place is locked into an earlier track');
+	});
+});
+
+describe('the ranking step says ranks, and does not say spend', () => {
+	it('the hand says what to do and that ranks not needed come back', () => {
+		const t = text(
+			html(HandStrip, {
+				myCards: [],
+				mySlotAnys: [
+					{
+						id: 9,
+						game_id: 1,
+						player_id: 1,
+						round: 1,
+						sheet_type: 'titles',
+						tile_id: 'x',
+						card_suit: 'C',
+						card_value: '2',
+						committed_track: null,
+					},
+				],
+				committed: [],
+				activeTrack: 'power',
+				brightSet: new Set<number>(),
+				resolvedTracks: new Set<string>(),
+				onCommit: () => {},
+				onRetract: () => {},
+			}),
+		);
+		expect(t).toContain(
+			"Tap one to put it on Power. Place as many as you like; any ranks you don't end up needing come back to you.",
+		);
+		expect(t).not.toMatch(/spend/i);
+	});
+
+	it('the choosing help speaks of ranks, and says an ANY rank counts once it is placed', () => {
+		const t = text(html(PrologueHelp, { variant: 'choosing' }));
+		expect(t).toContain('The ranks you gather set the initial rankings.');
+		expect(t).toContain('counts on whichever track you place it on, once the claims are over');
+		expect(t).not.toContain('counts for nothing');
 	});
 });
 
@@ -471,7 +524,7 @@ describe('one heading per screen, and the screen is ordered by its decision', ()
 
 	it('the step labels are the headings the table page draws', () => {
 		const view = read('phases', 'PrologueView.svelte');
-		for (const label of ["'choose a tile'", '`spend ANY cards on ${', "'get ready for the Main Event'"]) {
+		for (const label of ["'choose a tile'", '`place ANY ranks on ${', "'get ready for the Main Event'"]) {
 			expect(view).toContain(label);
 		}
 	});

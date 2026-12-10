@@ -1081,7 +1081,7 @@ func EmitRumorCreated(
 // EmitPrologueTrackRanked writes the Important prologue.track_ranked post fixing
 // a track's opening standing. It reads back the persisted rankings so the body
 // reflects the final order including dummy slots (rendered "—"). Emitted once
-// per track, after the track is fully resolved (set-asides placed, if any).
+// per track, once the track has resolved.
 func EmitPrologueTrackRanked(
 	ctx context.Context,
 	q *dbgen.Queries,

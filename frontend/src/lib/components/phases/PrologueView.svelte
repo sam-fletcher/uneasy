@@ -18,7 +18,7 @@
   viewer's own marginalia move gets the "While you wait" heading below the copy, as every optional move
   does: a StepHeading, drawn by the shared component, not a heading element here.) The table page draws the who-line
   and the step heading above every phase, from the `waitingOn` state this view
-  writes (prologueWaitingOn below): "Choose a tile", "Spend ANY cards on Power",
+  writes (prologueWaitingOn below): "Choose a tile", "Place ANY ranks on Power",
   "Get ready for the Main Event". The title
   bar names the stage ("Prologue · Power ranking"), so nothing in here says the
   stage or whose move it is again. Each screen is ordered by its decision: the
@@ -926,7 +926,7 @@
 			// bar's: "Prologue · Power ranking".)
 			return {
 				waitees,
-				stepLabel: `spend ANY cards on ${labelForTrack(t as PrologueTrack)}`,
+				stepLabel: `place ANY ranks on ${labelForTrack(t as PrologueTrack)}`,
 			};
 		}
 		// closing
@@ -1272,7 +1272,7 @@
 		{#if currentTrack}
 			<!-- The board, then what you need in order to spend (the rules, shut), then
 			     the choice and its main button. The stage is said once, by the heading
-			     above ("Spend ANY cards on Power") and the title bar. -->
+			     above ("Place ANY ranks on Power") and the title bar. -->
 			<div data-watching={copy} use:copyGuard={copy}>
 				<div class="step-stack">
 					<TrackBoard

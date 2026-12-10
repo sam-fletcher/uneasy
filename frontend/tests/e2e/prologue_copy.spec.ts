@@ -246,7 +246,7 @@ async function openDeclare(browser: Browser) {
 	const [first, second] = all.filter(holds);
 	expect(noCard, 'a player with no ANY card').toBeTruthy();
 	await Promise.all(all.map((s) => s.page.goto(`/table/${gameID}`)));
-	await expect(stepHeading(first.page)).toContainText('Spend ANY cards on Power');
+	await expect(stepHeading(first.page)).toContainText('Place ANY ranks on Power');
 	return { gameID, seats, noCard, first, second };
 }
 

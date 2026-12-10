@@ -319,7 +319,7 @@ test('ranking: the board above, the hand below, and a tie settled automatically'
 
 	// The title names the stage; the heading names the step. Nothing else does either.
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Power ranking');
-	await expect(stepHeading(bob.page)).toContainText('Spend ANY cards on Power');
+	await expect(stepHeading(bob.page)).toContainText('Place ANY ranks on Power');
 	await expect(headings(bob.page)).toHaveCount(1);
 	await expect(bob.page.locator('.prologue-view').getByRole('heading')).toHaveCount(0);
 	// The rules are a shut disclosure above the cards.
