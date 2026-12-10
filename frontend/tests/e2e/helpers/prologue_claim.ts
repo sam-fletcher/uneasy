@@ -82,7 +82,8 @@ export const PICKS: Record<string, Pick[]> = {
 };
 
 /** One claim, made over the API by `req` (the claimant's own session) on the tile called `name`, with a
- *  text for everything the claim could ask for. `n` only varies the texts.
+ *  text for everything the claim could ask for. `n` only varies the texts (a card's name is `Card ${n}.${j}`,
+ *  so a spec that reads a card back by name passes the tile's id). Returns the claim's reply.
  *
  *  It does not advance `Seat.claimed`: only `claimTurns` does. A spec that mixes the two must account for
  *  the tiles it claimed here, or a later `claimTurns` starts from the wrong place in the pick list. */
@@ -93,7 +94,7 @@ export async function claimTile(
 	sheetType: string,
 	name: string,
 	n: number | string,
-): Promise<void> {
+): Promise<{ cards: unknown[] }> {
 	const sheets = await (await req.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type === sheetType);
 	const choice = sheet.choices.find((c: { name: string }) => c.name === name);
@@ -108,13 +109,14 @@ export async function claimTile(
 			card_assets: choice.cards.map((c: Card, j: number) => ({
 				suit: c.suit,
 				value: c.value,
-				text: `Card asset ${n}.${j}`,
+				text: `Card ${n}.${j}`,
 			})),
 			...(sheetType === 'titles' ? { marginalia_text: 'Wears the title heavily' } : {}),
 			...(sheetType === 'laws_rumors' ? { law_or_rumor_text: 'No one sits before the crown does.' } : {}),
 		},
 	});
 	expect(res.ok(), `claim ${name}: ${await res.text()}`).toBeTruthy();
+	return res.json();
 }
 
 /** Claim tiles one after another until `count` more have been made, each by the first player still owed,
@@ -188,6 +190,22 @@ export async function openPrologue(
 		seats[n].id = players.find((p: { display_name: string }) => p.display_name === n).id;
 	}
 	return { gameID: game.id, seats };
+}
+
+/** The seeded counterpart of `openPrologue`: a table mid-round made by `seedPrologueChoosing`, with a seat
+ *  for each player in the seed (alice, bob and carol by default). The seed made the earlier claims, so each
+ *  seat's `claimed` starts at 0; a spec that goes on with `claimTurns` on a seeded table would start the pick
+ *  list again, and must not. `track` is the spec's `cleanupGameAfterEach()`. */
+export async function openSeededChoosing(
+	browser: Browser,
+	track: (gameID: number) => void,
+	viewport: { width: number; height: number },
+	opts: { round?: number; claims?: number },
+	names: string[] = ['alice', 'bob', 'carol'],
+): Promise<{ gameID: number; seats: Record<string, Seat> }> {
+	const { gameID, players } = await seedPrologueChoosing(names, opts);
+	track(gameID);
+	return { gameID, seats: await seatPlayers(browser, players, viewport) };
 }
 
 // ── The dev seeds ─────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle } from './helpers';
-import { claimTurns, openPrologue as openTable, type Seat } from './helpers/prologue_claim';
+import { claimTurns, openPrologue as openTable, openSeededChoosing, type Seat } from './helpers/prologue_claim';
 
 // The Prologue's screens, as the Round 8 boards drew them: one heading each (the
 // table page's who-line and step heading), the title bar naming the stage, the
@@ -14,6 +14,9 @@ const track = cleanupGameAfterEach();
 
 /** Three players at a Prologue table, each with their own browser context. */
 const openPrologue = (browser: Browser) => openTable(browser, track, PHONE);
+/** The same three players, mid-round from the dev seed (prologue_seeds.spec.ts says what each state is). */
+const openSeeded = (browser: Browser, opts: { round?: number; claims?: number }) =>
+	openSeededChoosing(browser, track, PHONE, opts);
 
 async function step(gameID: number, seats: Record<string, Seat>): Promise<string | null> {
 	const { game } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}`)).json();
@@ -36,7 +39,8 @@ test("the profile list's row for a table in the Prologue names the open round", 
 	await openProfile();
 	await expect(row).toContainText('Prologue · Round 1');
 
-	// Round 1 ends with the third claim: the list now says round 2, as the table's title bar does.
+	// Round 1 ends with the third claim: the list now says round 2, as the table's title bar does. This is the
+	// change under test, so the claims are made here rather than by the seed (which opens round 2 already).
 	await claimTurns(gameID, seats, 3);
 	await openProfile();
 	await expect(row).toContainText('Prologue · Round 2');
@@ -47,9 +51,8 @@ test("the profile list's row for a table in the Prologue names the open round", 
 });
 
 test('choosing: one heading, the status line, the rules above the categories', async ({ browser }) => {
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 4);
-	// alice, bob, carol, alice have claimed: round 2 is open and bob and carol still owe a claim.
+	// Round 1 made by the seed, and alice's first claim of round 2: bob and carol still owe a claim.
+	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	const { alice, bob } = seats;
 	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
 	// The title bar names the round, not the stage (the profile list's row is the next test).
@@ -117,9 +120,9 @@ test('choosing: one heading, the status line, the rules above the categories', a
 });
 
 test('the tile grids: two columns and one tile height, at the narrowest and the widest column', async ({ browser }) => {
-	const { gameID, seats } = await openPrologue(browser);
-	// alice's Monarch, bob's In the Capital, carol's In the Woods, alice's Paramour.
-	await claimTurns(gameID, seats, 4);
+	// Round 2 open, nothing claimed in it: the seed's round 1 has Monarch claimed (alice) and The Consort open,
+	// which is all this asserts.
+	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 0 });
 	const page = seats.bob.page;
 	// 360 is the narrowest phone in the 360–440 band (STYLE_GUIDE: every layout promise holds
 	// there); 456 puts the play column at its 440 cap.
@@ -190,9 +193,7 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and no tile is cut off', async ({
 	browser,
 }) => {
-	const { gameID, seats } = await openPrologue(browser);
-	// alice's Monarch, bob's In the Capital, carol's In the Woods, alice's Paramour.
-	await claimTurns(gameID, seats, 4);
+	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 0 });
 	const page = seats.bob.page;
 	// 320 is WCAG 1.4.10's reflow width. Below 360 a tile may wrap or stand taller (STYLE_GUIDE,
 	// "Design and verify at 360 first"), so this asserts only that nothing overflows: no tile
@@ -224,6 +225,9 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 });
 
 test('ranking: the board above, the hand below, and a tie settled automatically', async ({ browser }) => {
+	// Kept on claimTurns, not the prologue_ranking seed: the hand and tie this test asserts are the picks' own.
+	// The seed leaves bob two ANY (not the three this test's "3 ANY left" counts) and gives carol a heart, so
+	// bob and carol would not be the tied pair at zero.
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 9);
 	const { alice, bob } = seats;
