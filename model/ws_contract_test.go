@@ -104,6 +104,12 @@ func clientEventNames(t *testing.T) map[string]bool {
 	if len(wsNames) == 0 {
 		t.Fatal("frontend/src/lib/ws.ts: EventTypes has no entries; the test's pattern needs updating")
 	}
+	// Every line that is not blank or a comment must have been read as an entry; a line
+	// the pattern missed would otherwise leave its event unchecked and the test green.
+	if lines := eventTypesLines(block[1]); lines != len(wsNames) {
+		t.Fatalf("frontend/src/lib/ws.ts: EventTypes has %d entry lines but the test read %d; "+
+			"an entry in a form the pattern does not match is going unchecked", lines, len(wsNames))
+	}
 	for _, m := range wsNames {
 		names[m[1]] = true
 	}
@@ -119,10 +125,46 @@ func clientEventNames(t *testing.T) map[string]bool {
 	if len(channelNames) == 0 {
 		t.Fatal("frontend/src/lib/prologue/channel.ts: PrologueEvents has no keys; the test's pattern needs updating")
 	}
+	if lines := channelKeyLines(block[1]); lines != len(channelNames) {
+		t.Fatalf("frontend/src/lib/prologue/channel.ts: PrologueEvents has %d key lines but the test read %d; "+
+			"a key in a form the pattern does not match is going unchecked", lines, len(channelNames))
+	}
 	for _, m := range channelNames {
 		names[m[1]] = true
 	}
 	return names
+}
+
+// eventTypesLines counts the lines of the EventTypes body that are neither blank nor
+// comments. Each must be one entry.
+func eventTypesLines(body string) int {
+	n := 0
+	for line := range strings.SplitSeq(body, "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" || strings.HasPrefix(s, "//") {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// channelKeyLines counts the top-level members of the PrologueEvents body: the lines
+// indented by exactly one tab that are neither comments nor a closing brace. Nested
+// payload fields are indented deeper and are not keys.
+func channelKeyLines(body string) int {
+	n := 0
+	for line := range strings.SplitSeq(body, "\n") {
+		if !strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "\t\t") {
+			continue
+		}
+		s := line[1:]
+		if s == "" || strings.ContainsRune("/*} ", rune(s[0])) {
+			continue
+		}
+		n++
+	}
+	return n
 }
 
 func readRepoFile(t *testing.T, rel string) string {
