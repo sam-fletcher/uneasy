@@ -18,6 +18,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -306,23 +307,68 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
-			// A Prologue claim whose second card is taken from the player who just made
-			// it: the claim's rows, the take, the log lines and the round marker are all
+			// A Prologue claim that takes a card made in the round before and makes the
+			// other: the claim's rows, the take, the log lines and the round marker are all
 			// inside the transaction, and none may be announced if it rolls back.
 			name: "prologue choose (a take)", players: 2,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
 					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
 				}))
-				a, b, _ := sharedCard(t)
-				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a))
+				a, b, apart := sharedCard(t)
+				// Round 1: alice makes both of a's cards, bob claims a tile apart from them.
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
 				require.Equalf(t, http.StatusOK, code, "the first claim: %v", body)
+				code, body = h.post(1, prologueChoosePath(h), hailingClaimBody(apart, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the second claim: %v", body)
+				// Round 2: bob's claim of b takes the card it shares with a, which was made in
+				// round 1, and makes b's other card. The order is b's card order.
+				shown := make([]game.SlotOutcome, len(b.Cards))
+				for i, c := range b.Cards {
+					shown[i] = game.SlotMake
+					if slices.Contains(a.Cards[:], c) {
+						shown[i] = game.SlotTake
+					}
+				}
 				return heldRoute{
-					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b),
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b, shown...),
+					unchanged: func(t *testing.T) {
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 2, "the rolled-back claim was recorded")
+					},
+				}
+			},
+		},
+		{
+			// A Prologue claim that keeps an ANY: bob's picker shows alice's card from this
+			// round as an ANY, so the claim makes the tile's other card, keeps the ANY, and
+			// writes its line after the make. The ANY's row and line are inside the
+			// transaction too.
+			name: "prologue choose (a make and an ANY)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, b, _ := sharedCard(t)
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the first claim: %v", body)
+				shown := make([]game.SlotOutcome, len(b.Cards))
+				for i, c := range b.Cards {
+					shown[i] = game.SlotMake
+					if slices.Contains(a.Cards[:], c) {
+						shown[i] = game.SlotAny
+					}
+				}
+				return heldRoute{
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b, shown...),
 					unchanged: func(t *testing.T) {
 						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
 						require.NoError(t, err)
 						require.Len(t, claims, 1, "the rolled-back claim was recorded")
+						anys, err := h.q.ListPrologueSlotAnysByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Empty(t, anys, "the rolled-back claim kept an ANY")
 					},
 				}
 			},
@@ -343,10 +389,13 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 					})
 					require.NoError(t, err)
 				}
-				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(tiles[4]))
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(tiles[4], makes()...))
 				require.Equalf(t, http.StatusOK, code, "the first claim of round 3: %v", body)
 				return heldRoute{
-					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(tiles[5]),
+					idx:    1,
+					path:   prologueChoosePath(h),
+					okCode: http.StatusOK,
+					body:   hailingClaimBody(tiles[5], makes()...),
 					unchanged: func(t *testing.T) {
 						g, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
 						require.NoError(t, err)
@@ -385,6 +434,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		// marker, and on the claim that ends the last round the ranking step last.
 		"prologue choose (a take)": {model.EventAssetCreated, post, model.EventAssetTaken, grant, post,
 			model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
+		"prologue choose (a make and an ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post, post,
+			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
 		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
 			post, model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
 			model.EventPrologueRankingStepChanged},

@@ -116,6 +116,7 @@ func countClaimQueries(t *testing.T, n int) int64 {
 
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
+	body.ExpectedOutcomes = allMake(choice)
 	_, err = recordPrologueChoice(ctx, q.WithTx(tx), hub.NewManager(), game.ID, players[0].ID, body, choice)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(ctx))

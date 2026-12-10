@@ -31,6 +31,8 @@ import (
 	gamepkg "uneasy/game"
 	"uneasy/hub"
 	"uneasy/model"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // prologueRounds is the number of rounds: each player claims one tile
@@ -292,18 +294,30 @@ type chooseRequestBody struct {
 	MarginaliumText string
 	LawOrRumorText  string
 	CardAssets      []CardAssetText
+	// ExpectedOutcomes is what the picker showed for each of the tile's cards:
+	// make, take or ANY. The claim is refused if the outcome under the game lock
+	// differs (see planClaimSlots). Empty means a client that predates the field.
+	ExpectedOutcomes []expectedSlot
+}
+
+// expectedSlot is one card's outcome as the claimant's picker showed it.
+type expectedSlot struct {
+	Suit    string              `json:"suit"`
+	Value   string              `json:"value"`
+	Outcome gamepkg.SlotOutcome `json:"outcome"`
 }
 
 // validateChooseRequestBody decodes and validates the request body for ChoosePrologue.
 func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	var raw struct {
-		SheetType       string          `json:"sheet_type"`
-		TileID          string          `json:"tile_id"`
-		AssetText       string          `json:"asset_text"`
-		AssetMarginalia []string        `json:"asset_marginalia"`
-		MarginaliumText string          `json:"marginalia_text"`
-		LawOrRumorText  string          `json:"law_or_rumor_text"`
-		CardAssets      []CardAssetText `json:"card_assets"`
+		SheetType        string          `json:"sheet_type"`
+		TileID           string          `json:"tile_id"`
+		AssetText        string          `json:"asset_text"`
+		AssetMarginalia  []string        `json:"asset_marginalia"`
+		MarginaliumText  string          `json:"marginalia_text"`
+		LawOrRumorText   string          `json:"law_or_rumor_text"`
+		CardAssets       []CardAssetText `json:"card_assets"`
+		ExpectedOutcomes []expectedSlot  `json:"expected_outcomes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
@@ -320,6 +334,8 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		MarginaliumText: strings.TrimSpace(raw.MarginaliumText),
 		LawOrRumorText:  strings.TrimSpace(raw.LawOrRumorText),
 		CardAssets:      raw.CardAssets,
+
+		ExpectedOutcomes: raw.ExpectedOutcomes,
 	}
 
 	if body.AssetText == "" {
@@ -547,14 +563,19 @@ func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTu
 //	  "marginalia_text":   "...",   // titles only — added to main character
 //	  "law_or_rumor_text":  "...",   // laws_rumors only — added to public record
 //	  "card_assets": [
-//	    {"suit":"C","value":"K","text":"..."}, ...    // text required for makes; ignored for takes
+//	    {"suit":"C","value":"K","text":"..."}, ...    // text required for makes; ignored otherwise
+//	  ],
+//	  "expected_outcomes": [
+//	    {"suit":"C","value":"K","outcome":"make"|"take"|"any"}, ...   // required: one per card
 //	  ]
 //	}
 //
 // Records the prologue_choice row, creates the choice-specific asset, adds
 // the title marginalia / law / rumor as appropriate, and processes both
-// linked cards (make-or-take semantics). Players are required to author
-// every text field; silent automation is not permitted.
+// linked cards: each one is made, taken or kept as an ANY (game.ClaimSlotOutcome).
+// The claim names the outcome the picker showed for each card, and a claim whose
+// outcomes differ under the lock is refused with 409 and writes nothing. Players
+// are required to author every text field; silent automation is not permitted.
 func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -577,6 +598,14 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 		if choice == nil {
 			respondErr(w, http.StatusBadRequest, "no such prologue choice")
+			return
+		}
+		// A claim says what the picker showed for each card (make, take or ANY), and is
+		// refused if that has changed. One that says nothing came from a tab on the
+		// client before the rule, which could not have shown it: don't accept it
+		// unguarded (settled by the owner), ask for a reload instead.
+		if len(body.ExpectedOutcomes) == 0 {
+			respondErr(w, http.StatusConflict, reloadToClaimMessage)
 			return
 		}
 
@@ -699,6 +728,12 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	if err != nil {
 		return res, err
 	}
+	// What each card does, decided now, under the lock and before anything is written, and
+	// held against what the claimant's picker showed. A stale claim stops here.
+	slots, err := planClaimSlots(ctx, q, gameID, playerID, turns.round, choice, body)
+	if err != nil {
+		return res, err
+	}
 	res.TurnNumber = int16(turns.takenBy(playerID)) + 1
 	turnNumber := res.TurnNumber
 	// The whole roster is in hand now; the log emitters below name the
@@ -755,75 +790,183 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		}
 	}
 
-	cardTextLookup := buildCardTextLookup(body.CardAssets)
-	for _, card := range choice.Cards {
-		key := strings.ToUpper(string(card.Suit)) + "|" + strings.ToUpper(card.Value)
-		row, err := processPrologueCardClaim(ctx, q, manager,
-			gameID, playerID, card, cardTextLookup[key],
-		)
+	var anys []prologueSlot
+	for _, slot := range slots {
+		row, err := applyClaimSlot(ctx, q, manager, gameID, playerID, turns.round, body, choice, slot)
 		if err != nil {
 			return res, httpErr(http.StatusInternalServerError, err.Error())
 		}
-		res.Cards = append(res.Cards, row)
+		if row == nil { // an ANY changes no card
+			anys = append(anys, slot)
+			continue
+		}
+		res.Cards = append(res.Cards, *row)
+	}
+	// The ANYs are announced after the claim's makes and takes, so the claim's lines read
+	// as what it made, what it took and then what it kept instead.
+	if len(anys) > 0 {
+		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), turns.round,
+			prologueTile{ID: choice.ID, Name: choice.Name})
 	}
 	return res, nil
 }
 
-// processPrologueCardClaim implements make-or-take. If no asset is currently
-// linked to the card, create one of the suit's natural type for the
-// claimer using makeText as its name; otherwise transfer the existing
-// asset (and the player_cards row) to the claimer (makeText is unused for
-// takes). Returns the card's player_cards row as it stands after the claim.
-func processPrologueCardClaim(
+// reloadToClaimMessage is the 409 for a claim that names no expected outcomes: it came
+// from a tab on the client before make, take or ANY, which could not have shown them.
+const reloadToClaimMessage = "The table has been updated since this page loaded. Reload to claim a tile."
+
+// staleClaimMessage is the 409 for a claim whose outcomes differ from what its picker
+// showed: another claim changed a card while the player was choosing.
+const staleClaimMessage = "This tile changed while you were choosing."
+
+// prologueSlot is one card of a claim with what it does. MakeName is the claimer's text for
+// the new asset, set for a make only.
+type prologueSlot struct {
+	Card     gamepkg.Card
+	Outcome  gamepkg.SlotOutcome
+	MakeName string
+}
+
+// planClaimSlots decides, for each card on the tile, whether the claim makes it, takes it
+// or keeps an ANY (game.ClaimSlotOutcome), and refuses the claim with 409 if any slot's
+// outcome differs from the one it carried. It reads and writes nothing else, and it runs
+// under the game lock, so what it decides is what applyClaimSlot then does.
+//
+// The decision is made for every card before the first write. A tile's two cards are
+// different cards (game/prologue_sheets_cards_test.go), so one slot's result cannot change
+// another's.
+func planClaimSlots(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID, claimerID int64,
+	round int,
+	choice *gamepkg.PrologueChoice,
+	body *chooseRequestBody,
+) ([]prologueSlot, error) {
+	expected := make(map[string]gamepkg.SlotOutcome, len(body.ExpectedOutcomes))
+	for _, e := range body.ExpectedOutcomes {
+		expected[strings.ToUpper(e.Suit)+"|"+strings.ToUpper(e.Value)] = e.Outcome
+	}
+	texts := buildCardTextLookup(body.CardAssets)
+	slots := make([]prologueSlot, 0, len(choice.Cards))
+	for _, card := range choice.Cards {
+		key := strings.ToUpper(string(card.Suit)) + "|" + strings.ToUpper(card.Value)
+		var held *gamepkg.HeldCard
+		existing, err := q.GetPlayerCard(ctx, dbgen.GetPlayerCardParams{
+			GameID: gameID, CardSuit: string(card.Suit), CardValue: card.Value,
+		})
+		switch {
+		case err == nil:
+			held = &gamepkg.HeldCard{HolderID: existing.PlayerID}
+			if existing.MovedRound != nil {
+				held.MovedRound = int(*existing.MovedRound)
+			}
+		case errors.Is(err, pgx.ErrNoRows):
+		default:
+			return nil, httpErr(http.StatusInternalServerError, "could not read the card's hand")
+		}
+		outcome := gamepkg.ClaimSlotOutcome(held, claimerID, round)
+		if expected[key] != outcome {
+			return nil, httpErr(http.StatusConflict, staleClaimMessage)
+		}
+		if outcome == gamepkg.SlotMake && texts[key] == "" {
+			return nil, httpErr(
+				http.StatusBadRequest,
+				fmt.Sprintf("a name is required for the new asset %s", cardLabel(card)),
+			)
+		}
+		slot := prologueSlot{Card: card, Outcome: outcome}
+		if outcome == gamepkg.SlotMake {
+			slot.MakeName = texts[key]
+		}
+		slots = append(slots, slot)
+	}
+	return slots, nil
+}
+
+// applyClaimSlot does what planClaimSlots decided for one card.
+//
+//   - make: create an asset of the suit's natural type for the claimer, named by the
+//     claimer's text, linked to the card, and record the claimer as holding it from this round.
+//   - take: transfer the existing asset and the player_cards row to the claimer, from this round.
+//   - ANY: record it for the claimer (prologue_slot_anys, with the round and the tile). No
+//     asset and no card row change, so it returns no row.
+//
+// Returns the card's player_cards row as it stands after the claim, nil for an ANY.
+func applyClaimSlot(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID, claimerID int64,
+	round int,
+	body *chooseRequestBody,
+	choice *gamepkg.PrologueChoice,
+	slot prologueSlot,
+) (*dbgen.PlayerCard, error) {
+	card := slot.Card
+	suit := string(card.Suit)
+	movedRound := new(int16(round))
+	switch slot.Outcome {
+	case gamepkg.SlotMake:
+		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot.Card, movedRound, slot.MakeName)
+		if err != nil {
+			return nil, err
+		}
+		return &made, nil
+
+	case gamepkg.SlotTake:
+		asset, err := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
+			GameID: gameID, LinkedCardSuit: &suit, LinkedCardValue: &card.Value,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("linked asset missing: %w", err)
+		}
+		oldOwner := asset.OwnerID
+		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
+		if err != nil {
+			return nil, fmt.Errorf("transfer asset: %w", err)
+		}
+		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
+			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value, MovedRound: movedRound,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("transfer card: %w", err)
+		}
+		// No one holds a main character yet in the prologue, so none can be lost here.
+		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
+		return &moved, nil
+
+	case gamepkg.SlotAny:
+		if _, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
+			GameID: gameID, PlayerID: claimerID, Round: int16(round),
+			SheetType: body.SheetType, TileID: choice.ID, CardSuit: suit, CardValue: card.Value,
+		}); err != nil {
+			return nil, fmt.Errorf("record ANY: %w", err)
+		}
+		return nil, nil
+	}
+	return nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
+}
+
+// makeCardAsset makes the asset a card names for the claimer, linked to the card, and records
+// the claimer as holding the card from `movedRound`. planClaimSlots has checked the claimer
+// wrote a name.
+func makeCardAsset(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, claimerID int64,
 	card gamepkg.Card,
+	movedRound *int16,
 	makeText string,
 ) (dbgen.PlayerCard, error) {
 	suit := string(card.Suit)
-	existing, err := q.GetPlayerCard(ctx, dbgen.GetPlayerCardParams{
-		GameID: gameID, CardSuit: suit, CardValue: card.Value,
-	})
-	if err == nil {
-		// Transfer the existing asset and the player_cards row.
-		asset, errAsset := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
-			GameID: gameID, LinkedCardSuit: &suit, LinkedCardValue: &card.Value,
-		})
-		if errAsset != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("linked asset missing: %w", errAsset)
-		}
-		oldOwner := asset.OwnerID
-		if oldOwner == claimerID {
-			return existing, nil // already mine; rare but possible if same card listed twice
-		}
-		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
-		if err != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("transfer asset: %w", err)
-		}
-		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
-			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value,
-		})
-		if err != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("transfer card: %w", err)
-		}
-		// No one holds a main character yet in the prologue, so none can be lost here.
-		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
-		return moved, nil
-	}
-
-	// First claim — create a new asset linked to this card. Player-supplied
-	// text is required.
-	if strings.TrimSpace(makeText) == "" {
-		return dbgen.PlayerCard{}, fmt.Errorf("text required for new card asset %s", cardLabel(card))
-	}
 	asset, err := q.CreateAssetWithLinkedCard(ctx, dbgen.CreateAssetWithLinkedCardParams{
 		GameID:          gameID,
 		OwnerID:         claimerID,
 		CreatorID:       claimerID,
 		AssetType:       model.AssetType(gamepkg.AssetTypeForSuit(card.Suit)),
-		Name:            strings.TrimSpace(makeText),
+		Name:            makeText,
 		LinkedCardSuit:  &suit,
 		LinkedCardValue: &card.Value,
 	})
@@ -831,7 +974,7 @@ func processPrologueCardClaim(
 		return dbgen.PlayerCard{}, fmt.Errorf("create card asset: %w", err)
 	}
 	inserted, err := q.InsertPlayerCard(ctx, dbgen.InsertPlayerCardParams{
-		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value,
+		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value, MovedRound: movedRound,
 	})
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)

@@ -37,14 +37,24 @@ WHERE game_id = $1 AND card_suit = $2 AND card_value = $3;
 -- Both writes RETURN the row so the claim handler can hand the resulting
 -- hand rows to clients (WS payload + POST response) without re-reading them.
 -- name: InsertPlayerCard :one
-INSERT INTO player_cards (game_id, player_id, card_suit, card_value)
-VALUES ($1, $2, $3, $4)
+INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: TransferPlayerCard :one
-UPDATE player_cards SET player_id = $1
+UPDATE player_cards SET player_id = $1, moved_round = $5
 WHERE game_id = $2 AND card_suit = $3 AND card_value = $4
 RETURNING *;
+
+-- A card slot that could neither make nor take: kept as an ANY, with the round and tile
+-- it came from.
+-- name: InsertPrologueSlotAny :one
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING *;
+
+-- name: ListPrologueSlotAnysByGame :many
+SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 
 -- name: ListPlayerCardsByGame :many
 SELECT * FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, card_value;

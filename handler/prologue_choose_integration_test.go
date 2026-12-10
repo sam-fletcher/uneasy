@@ -75,6 +75,7 @@ func TestRecordPrologueChoice_EmitsLogPosts(t *testing.T) {
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 
+	body.ExpectedOutcomes = allMake(choice)
 	res, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 
@@ -388,6 +389,13 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Text: text,
 			})
 		}
+		// What the picker would show now: makes on the first claims, takes of Mara's
+		// round-1 cards on the last (they were made in an earlier round).
+		for i, o := range pickerShows(t, q, game.ID, players[who], *choice) {
+			body.ExpectedOutcomes = append(body.ExpectedOutcomes, expectedSlot{
+				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Outcome: o,
+			})
+		}
 		_, err = recordPrologueChoice(ctx, q, manager, game.ID, players[who].ID, body, choice)
 		require.NoError(t, err)
 		after, err := q.ListGamePosts(ctx, game.ID)
@@ -405,8 +413,8 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	mara := playerMark(players[0].ID, "Mara")
 	odo := playerMark(players[1].ID, "Odo")
 
-	// Turn order is round-robin: Mara, Odo, Mara, Odo. The first three claims set up cards that
-	// the fourth takes, and each of the first three is all makes.
+	// Claims alternate: Mara, Odo, Mara, Odo, Mara, Odo, one each per round. The first three set up
+	// cards that the last takes, and each of them is all makes.
 	capital := claim(0, "capital", "The Old Port", "Harbour Guild", "Customs House")
 	require.Len(t, capital, 3, "one line for the tile's asset, one per made card, none for the tile alone: %v", capital)
 	assert.Equal(t, "asset.created", capital[0].code)
@@ -435,8 +443,16 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	nearEnemy := claim(0, "near_enemy", "The Watch Fort", "Border Mill", "Picket Line")
 	require.Len(t, nearEnemy, 3, "%v", nearEnemy)
 
-	// Odo's second claim, "A Place Far Away", has H-K and H-Q: both are Mara's by now, so both
-	// cards are takes. It still opens with the tile's own asset, and posts the two takes after.
+	// Round 2 ends with Odo's claim of a tile that shares nothing; round 3 opens with Mara's.
+	desert := claim(1, "desert", "Dune House", "Wells", "Caravanserai")
+	require.Len(t, desert, 3, "%v", desert)
+	mountains := claim(0, "mountains", "Snow Keep", "The Pass", "Watchtower")
+	require.Len(t, mountains, 3, "%v", mountains)
+
+	// Odo's third claim, "A Place Far Away", has H-K and H-Q: Mara made them in rounds 1 and 2,
+	// so in round 3 both cards are takes. It still opens with the tile's own asset, and posts the
+	// two takes after. (Claimed in round 2 the second would be an ANY: a card made this round
+	// can't be taken.)
 	farAway := claim(1, "far_away", "Beyond the Pass")
 	require.Len(t, farAway, 3, "the tile's asset, then one take per card: %v", farAway)
 	assert.Equal(t, "asset.created", farAway[0].code)

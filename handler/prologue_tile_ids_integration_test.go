@@ -373,6 +373,14 @@ func chooseBody(extra map[string]any) map[string]any {
 		},
 	}
 	maps.Copy(b, extra)
+	// Every card these tests claim is fresh, so its picker showed a make.
+	if _, ok := b["expected_outcomes"]; !ok {
+		var expected []map[string]string
+		for _, c := range b["card_assets"].([]map[string]string) {
+			expected = append(expected, map[string]string{"suit": c["suit"], "value": c["value"], "outcome": "make"})
+		}
+		b["expected_outcomes"] = expected
+	}
 	return b
 }
 

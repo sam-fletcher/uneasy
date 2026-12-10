@@ -93,6 +93,7 @@ func TestPrologueMonarchClaim_StampsTitleAndTripsGate(t *testing.T) {
 	}
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
+	body.ExpectedOutcomes = allMake(choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 
@@ -133,6 +134,7 @@ func TestPrologueNonMonarchClaim_StampsButNoGate(t *testing.T) {
 	}
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
+	body.ExpectedOutcomes = allMake(choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 

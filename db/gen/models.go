@@ -296,11 +296,12 @@ type PlayerAssetSeen struct {
 }
 
 type PlayerCard struct {
-	ID        int64  `db:"id" json:"id"`
-	GameID    int64  `db:"game_id" json:"game_id"`
-	PlayerID  int64  `db:"player_id" json:"player_id"`
-	CardSuit  string `db:"card_suit" json:"card_suit"`
-	CardValue string `db:"card_value" json:"card_value"`
+	ID         int64  `db:"id" json:"id"`
+	GameID     int64  `db:"game_id" json:"game_id"`
+	PlayerID   int64  `db:"player_id" json:"player_id"`
+	CardSuit   string `db:"card_suit" json:"card_suit"`
+	CardValue  string `db:"card_value" json:"card_value"`
+	MovedRound *int16 `db:"moved_round" json:"moved_round"`
 }
 
 type PlayerLawsRumorsSeen struct {
@@ -357,6 +358,18 @@ type PrologueExtraPeer struct {
 	PlayerID  int64              `db:"player_id" json:"player_id"`
 	TileID    string             `db:"tile_id" json:"tile_id"`
 	AssetID   int64              `db:"asset_id" json:"asset_id"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type PrologueSlotAny struct {
+	ID        int64              `db:"id" json:"id"`
+	GameID    int64              `db:"game_id" json:"game_id"`
+	PlayerID  int64              `db:"player_id" json:"player_id"`
+	Round     int16              `db:"round" json:"round"`
+	SheetType string             `db:"sheet_type" json:"sheet_type"`
+	TileID    string             `db:"tile_id" json:"tile_id"`
+	CardSuit  string             `db:"card_suit" json:"card_suit"`
+	CardValue string             `db:"card_value" json:"card_value"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
