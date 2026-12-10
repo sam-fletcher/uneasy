@@ -22,13 +22,25 @@ and the integration suite `handler/prologue_set_asides_integration_test.go`. The
 `POST .../prologue/place-set-asides` stays as a stub that answers 410 with a message (an old tab
 that posts there gets a clear error, never a 500).
 
-**The tie ladder** is one function, `game/prologue_ranking_ladder.go` (`tieLadder`), in the owner's
-order (2026-12-10): fewer ANY ranks placed on the track ranks higher; then more of the track's
-assets made (not taken); then the earliest claim (round, then time). It is mirrored in
-`prologue/refund.ts`. A table test in each language reads one shared JSON file,
-`game/testdata/ranking_ladder_cases.json`, so the two cannot drift. Nothing in the main UI names a
-rung; PrologueHelp says only that ties are broken automatically. The readings the build had to
-choose are in `docs/work/questions/prologue-tie-ladder-readings.md`.
+**The tie ladder** is one function, `game/prologue_ranking_ladder.go` (`tieLadder`), as the owner
+settled it on 2026-12-10 (it replaced the first draft's three rungs, which I had built from the
+brief). Each rung is one count per player on one track, taken when the rounds end, and players
+are sorted by the counts rung by rung, never head to head (with three or more tied, a head-to-head
+"beats" can loop). Rung 0 is the rank count (the cards of the track's suit held plus the ANY ranks
+declared on it, hearts and no-asset ranks alike); then (1) more ANY ranks lose; (2) more takes
+lose; (3) more tile assets of the track's type win (holdings for Power, resources for Knowledge,
+artifacts for Esteem; assets a claimed tile gave, not card assets); (4) fewer total assets win
+(every live asset but the main character); (5) whoever finished first wins: the latest claim
+behind a rank the player still counts on the track, earlier round then earlier time, or their
+last claim of all for a player on zero. It is mirrored in `prologue/refund.ts`. A table test in
+each language reads one shared JSON file, `game/testdata/ranking_ladder_cases.json`, which has a
+case per rung (tied on every rung above, differing only on its own), a "loser is better on every
+rung below" case per rung, three players tied at zero, and a three-player case where each beats
+the next on a different rung. Nothing in the main UI names a rung; PrologueHelp says only that
+ties are broken automatically. The readings the build chose are in
+`docs/work/questions/prologue-tie-ladder-readings.md`. The inputs are loaded in
+`handler/prologue_ranking.go` (`loadRankingInputs`, `loadRankingAssets`); the client reads the
+assets it already holds (`assets` is now a prop of `StandingStrip` and `TrackBoard`).
 
 **ANYs join the hearts.** A no-asset rank (`prologue_slot_anys`) counts wherever a heart does:
 placing on a track, the bright/grey greedy, the refund of wasted ranks, the auto-done rule, the
@@ -70,8 +82,8 @@ Against this branch's code, on a private server (port 8147) and the private data
 - **Bite checks.** Removing the lock from the claim made the once-only test fail, as it should. My
   first attempt at that check did not change the file (a BSD `sed -i` pattern that matched nothing),
   so the test passed; I redid the edit with a script, saw the failure, and restored the file. The
-  ladder's order was checked the same way in Go and in TypeScript: swapping two rungs fails the
-  shared case table on both sides.
+  ladder was checked the same way in Go and in TypeScript: flipping rung 4's direction or swapping
+  two rungs fails the shared case table on both sides.
 - e2e on the private server: `prologue_screens`, `prologue_copy`, `prologue_claim`,
   `prologue_slots`, `start_prologue`, `disclosure_rows`, `watcher_ping_row`, `rankings_sheet`,
   `main_event_seed`, `public_record`, `tone_coalescing`, `news_read_main_event`, `join_link`,
@@ -83,7 +95,7 @@ Against this branch's code, on a private server (port 8147) and the private data
   closed and open for a player with a heart and a no-asset rank, the Knowledge declare step after
   Power resolved (where the top player used to get `SetAsidePlacer`), the closing board with a tie
   the ladder decided (bob and carol level on Knowledge: before, weight put bob first; now the
-  ladder puts carol first), and PrologueHelp's changed section.
+  ladder puts carol first; the board is unchanged after the settled ladder), and PrologueHelp's changed section.
 
 **Did not run:** the full e2e suite (only the specs above); a real five-player table; any
 production data (the owner says no production game is in or near the ranking step); the
@@ -105,7 +117,7 @@ test's own seed; a cross-browser check (Chromium only).
 
 ## Open questions for the owner
 
-- `docs/work/questions/prologue-tie-ladder-readings.md`: four readings inside the ladder.
+- `docs/work/questions/prologue-tie-ladder-readings.md`: three readings inside the settled ladder.
 - `docs/work/questions/prologue-no-asset-ranks-declared-like-hearts.md`: spend order and whether the
   hand shows the two kinds apart.
 
