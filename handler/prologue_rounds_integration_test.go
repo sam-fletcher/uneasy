@@ -17,6 +17,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,7 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
+	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -467,4 +469,73 @@ func TestPrologueRounds_TheLastTwoClaimsEnterRankingOnce(t *testing.T) {
 			assert.Empty(t, byClaims[6].ClaimantIDs)
 		})
 	}
+}
+
+// The table's title says "Prologue · Round 2" while the choosing is open, on the table's own
+// state and on the profile list, from one place: the claim counts. Each surface sends the round
+// itself and the client builds the words (frontend/src/lib/tableTitle.ts). A game parked part
+// way through is in the round its counts say, and once the choosing is over nothing names one.
+func TestPrologueRounds_TheRoundIsSentWhereATableIsTitled(t *testing.T) {
+	h := newRoundsHarness(t, 3)
+	ctx := t.Context()
+	store := db.NewStore(h.pool)
+	stateRouter := chi.NewRouter()
+	stateRouter.Use(appMiddleware.EnsureSession(h.q))
+	stateRouter.Get("/api/tables/{id}/state", GetGameState(store))
+	tiles := hailingTiles()
+
+	// roundOnEachSurface reads the round three ways: the wait state the profile list is built
+	// from, the table's own state, and the list itself (-1 where a surface sends no round).
+	roundOnEachSurface := func() (wait, state, list int) {
+		t.Helper()
+		ws, err := ComputeWaitState(ctx, h.q, h.game.ID)
+		require.NoError(t, err)
+		rec := getAs(t, h.q, stateRouter, fmt.Sprintf("/api/tables/%d/state", h.game.ID), h.players[0])
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var resp struct {
+			RoundState *struct {
+				Round int `json:"round"`
+			} `json:"prologue_round_state"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		state = -1
+		if resp.RoundState != nil {
+			state = resp.RoundState.Round
+		}
+		listed, ok := titleRowsFor(t, h.q, store, h.players[0].AccountID)[h.game.ID]
+		require.True(t, ok, "the table must be listed")
+		return ws.PrologueRound, state, listed.PrologueRound
+	}
+	expect := func(want int, why string) {
+		t.Helper()
+		wait, state, list := roundOnEachSurface()
+		assert.Equal(t, []int{want, want, want}, []int{wait, state, list}, why+" (wait state, table state, list)")
+	}
+
+	expect(1, "round 1, nobody has claimed")
+	h.seedClaim(0, 1, tiles[0].ID)
+	expect(1, "round 1 stays open for the two who have not claimed")
+	h.seedClaim(1, 1, tiles[1].ID)
+	h.seedClaim(2, 1, tiles[2].ID)
+	expect(2, "the last claim of round 1 opens round 2")
+
+	// Everyone on two claims is in round 3.
+	h.seedClaim(0, 2, tiles[3].ID)
+	h.seedClaim(1, 2, tiles[4].ID)
+	h.seedClaim(2, 2, tiles[5].ID)
+	expect(3, "everyone on two claims is in round 3")
+
+	for p := range h.players {
+		h.seedClaim(p, 3, tiles[6+p].ID)
+	}
+	wait, state, list := roundOnEachSurface()
+	assert.Equal(t, []int{0, 0, 0}, []int{wait, state, list}, "all three rounds claimed: no round is open")
+
+	step := gamepkg.PrologueStepDeclarePower
+	require.NoError(t, h.q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
+		ID: h.game.ID, PrologueRankingStep: &step,
+	}))
+	wait, state, list = roundOnEachSurface()
+	assert.Equal(t, []int{0, -1, 0}, []int{wait, state, list},
+		"in the ranking no round is named, and the table's state sends none")
 }

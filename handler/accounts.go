@@ -242,12 +242,16 @@ func hashPasswordField(w http.ResponseWriter, r *http.Request, password string) 
 }
 
 // tableWait is what the per-table wait-state computation yields for the profile
-// list: who the game is waiting on, and (main event only) the plan the table's
-// title names, which rides on the same row-state computation for free.
+// list: who the game is waiting on, and what the table's title names beyond the
+// games row: the plan (main event only), which rides on the same row-state
+// computation for free, whether the row is in a scene, and the open round while
+// the Prologue's choosing is under way, which rides on the claim counts the
+// waitees were read from.
 type tableWait struct {
-	acting     []int64
-	titlePlan  *model.PlanType
-	titleScene bool
+	acting        []int64
+	titlePlan     *model.PlanType
+	titleScene    bool
+	prologueRound int
 }
 
 // loadWaitStates computes the "waiting on" set for every table a player sits
@@ -289,7 +293,10 @@ func loadWaitStates(
 				}
 				return
 			}
-			out[g.ID] = tableWait{acting: ws.ActingPlayerIDs, titlePlan: ws.TitlePlanType, titleScene: ws.TitleScene}
+			out[g.ID] = tableWait{
+				acting: ws.ActingPlayerIDs, titlePlan: ws.TitlePlanType, titleScene: ws.TitleScene,
+				prologueRound: ws.PrologueRound,
+			}
 		}(game)
 	}
 	wg.Wait()
@@ -309,13 +316,14 @@ func loadWaitStates(
 // been talking". A player can be caught up and still owe a move, or be idle
 // with 40 posts of scene to read.
 //
-// The title fields (current_row, plan_type, prologue_ranking_step,
+// The title fields (current_row, plan_type, prologue_round, prologue_ranking_step,
 // ending_vote_open, shake_up_category) are what the table's title is built from,
 // so the profile row can say the same words the table's title bar does
 // (frontend/src/lib/tableTitle.ts). They are plain reads of the games row, except
 // plan_type, which is the row state's title plan (RowState.TitlePlanType) from the
 // per-table computation that also yields waiting_on_player_ids; null outside the
-// main event.
+// main event, and prologue_round, the open Prologue round from the same
+// computation (0 outside the Prologue's choosing).
 //
 // reminder_muted and reminder_exhausted are the two reasons a table this player
 // owes a move to might still be sending them nothing — they silenced this wait
@@ -448,7 +456,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			// has none, and its zero values are the harmless defaults the page
 			// drops on the next load.
 			game := gameByID[row.GameID]
-			maps.Copy(entry, tableTitleFields(&game, wait.titlePlan, wait.titleScene))
+			maps.Copy(entry, tableTitleFields(&game, wait.titlePlan, wait.titleScene, wait.prologueRound))
 			out = append(out, entry)
 		}
 		respond(w, http.StatusOK, map[string]any{"tables": out})
@@ -458,12 +466,14 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 // tableTitleFields are the inputs to a table's title
 // (frontend/src/lib/tableTitle.ts): the games row's own fields, plus the plan
 // the current row is about, which the row state decided (RowState.TitlePlanType)
-// and is nil outside the main event.
-func tableTitleFields(game *dbgen.Game, titlePlan *model.PlanType, titleScene bool) map[string]any {
+// and is nil outside the main event, and the open Prologue round (0 unless the
+// Prologue's choosing is under way, which the title then names "Round 2").
+func tableTitleFields(game *dbgen.Game, titlePlan *model.PlanType, titleScene bool, prologueRound int) map[string]any {
 	return map[string]any{
 		"current_row":           game.CurrentRow,
 		"plan_type":             titlePlan,
 		"title_scene":           titleScene,
+		"prologue_round":        prologueRound,
 		"prologue_ranking_step": game.PrologueRankingStep,
 		"ending_vote_open":      game.EndingVoteOpen,
 		"shake_up_category":     game.ShakeUpCategory,

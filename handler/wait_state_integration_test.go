@@ -131,10 +131,12 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 		ID: tg.Game.ID, Phase: model.PhasePrologue,
 	}))
 
+	round := 0
 	waitees := func() []int64 {
 		ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
 		require.NoError(t, err)
 		assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
+		round = ws.PrologueRound
 		return ws.ActingPlayerIDs
 	}
 	claim := func(player int, turn int16, tile string) {
@@ -147,6 +149,7 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 
 	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
 		"round 1, nobody has claimed: both are owed")
+	assert.Equal(t, 1, round, "the wait state names the open round for the table's title")
 
 	claim(0, 1, "choice-a")
 	assert.Equal(t, []int64{tg.Players[1].ID}, waitees(),
@@ -155,12 +158,14 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 	claim(1, 1, "choice-b")
 	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
 		"round 1 is over: round 2 is open to both")
+	assert.Equal(t, 2, round)
 
 	for turn := int16(2); turn <= prologueRounds; turn++ {
 		claim(0, turn, "choice-a"+string(rune('0'+turn)))
 		claim(1, turn, "choice-b"+string(rune('0'+turn)))
 	}
 	assert.Empty(t, waitees(), "everyone has claimed in all three rounds: nobody is owed")
+	assert.Zero(t, round, "and no round is open")
 }
 
 // TestComputeWaitState_Prologue_Declare: every player who hasn't yet marked

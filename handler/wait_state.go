@@ -61,11 +61,11 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids}, nil
 
 	case model.PhasePrologue:
-		kind, ids, pErr := computePrologueWaitees(ctx, q, gameID, &game)
+		kind, ids, round, pErr := computePrologueWaitees(ctx, q, gameID, &game)
 		if pErr != nil {
 			return model.WaitState{}, pErr
 		}
-		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids}, nil
+		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids, PrologueRound: round}, nil
 
 	case model.PhaseMainEvent:
 		// The game row is already loaded above; hand it over rather than let
@@ -127,7 +127,8 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 // from game.prologue_ranking_step onto server facts:
 //
 //   - nil step               → choosing: every player with no claim yet in the
-//     open round (loadPrologueTurns).
+//     open round (loadPrologueTurns). The only mode that also names the round,
+//     the third result (0 in every other mode), for the table's title.
 //   - declare_X               → players who haven't marked themselves done
 //     spending hearts on track X.
 //   - place_set_asides_X      → track X's top-ranked real player.
@@ -137,39 +138,39 @@ func computePrologueWaitees(
 	q *dbgen.Queries,
 	gameID int64,
 	game *dbgen.Game,
-) (model.WaitStateKind, []int64, error) {
+) (model.WaitStateKind, []int64, int, error) {
 	step := game.PrologueRankingStep
 	switch {
 	case step == nil:
 		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 		if turns.done() {
-			return model.WaitKindPrologueChoosing, nil, nil
+			return model.WaitKindPrologueChoosing, nil, 0, nil
 		}
-		return model.WaitKindPrologueChoosing, turns.claimantIDs(), nil
+		return model.WaitKindPrologueChoosing, turns.claimantIDs(), turns.round, nil
 
 	case strings.HasPrefix(*step, "declare_"):
 		ids, err := prologueDeclareWaitees(ctx, q, gameID, trackForStep(*step))
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
-		return model.WaitKindPrologueDeclare, ids, nil
+		return model.WaitKindPrologueDeclare, ids, 0, nil
 
 	case strings.HasPrefix(*step, "place_set_asides_"):
 		ids, err := prologuePlaceWaitees(ctx, q, gameID, trackForStep(*step))
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
-		return model.WaitKindProloguePlaceSetAsides, ids, nil
+		return model.WaitKindProloguePlaceSetAsides, ids, 0, nil
 
 	default: // closing
 		ids, err := prologueClosingWaitees(ctx, q, gameID)
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
-		return model.WaitKindPrologueClosing, ids, nil
+		return model.WaitKindPrologueClosing, ids, 0, nil
 	}
 }
 

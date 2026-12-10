@@ -34,6 +34,7 @@ type titleRow struct {
 	CurrentRow          int16                      `json:"current_row"`
 	PlanType            *string                    `json:"plan_type"`
 	TitleScene          bool                       `json:"title_scene"`
+	PrologueRound       int                        `json:"prologue_round"`
 	PrologueRankingStep *string                    `json:"prologue_ranking_step"`
 	EndingVoteOpen      bool                       `json:"ending_vote_open"`
 	ShakeUpCategory     *string                    `json:"shake_up_category"`

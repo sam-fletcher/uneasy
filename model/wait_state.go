@@ -57,4 +57,8 @@ type WaitState struct {
 	// TitleScene is the RowState's, for the same reason: the profile list titles
 	// a row "Scene" while it is in a scene (set up or played out). Main event only.
 	TitleScene bool `json:"title_scene,omitempty"`
+	// PrologueRound is the open round while the Prologue's choosing is under way (1–3;
+	// absent otherwise): the profile list titles a table "Prologue · Round 2". It comes
+	// from the claim counts computePrologueWaitees already reads for the waitees.
+	PrologueRound int `json:"prologue_round,omitempty"`
 }
