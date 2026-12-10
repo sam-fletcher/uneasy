@@ -565,6 +565,11 @@ describe('the four screens, as styled', () => {
 			lists.map((d) => d.value),
 			'the Laws and Rumors list pads its sides by the gutter',
 		).toEqual(['var(--space-3) var(--layout-gutter)']);
+		// ...and nothing inside it adds to that: the list used to pad 8px more to match the Events list's old 16.
+		const lawsRumors = declarations(styleOf(read('LawsRumors.svelte'))).filter(
+			(d) => d.selector === '.laws-rumors' && /^padding/.test(d.prop),
+		);
+		expect(lawsRumors, 'LawsRumors adds no side padding of its own').toEqual([]);
 		expect(page, 'the Prologue modifier became the default').not.toContain('phase-heading.prologue');
 		for (const [file, sel, want] of [
 			['phases/LobbyView.svelte', '.phase-view', /^var\(--space-5\) var\(--layout-gutter\) var\(--space-4\)$/],
