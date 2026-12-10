@@ -105,8 +105,8 @@ and a private server (`:8193`):
   rounds and a new case "a make and an ANY", each with a forced late rollback. There is no
   stale case in that table: a refused claim never reaches commit, and the rounds and slots
   tests assert that it broadcasts nothing.
-- Vitest: `choosing.test.ts` (the slot rule table, `cardHoldStates`, `expectedOutcomes`,
-  `anySlotCount`), `claimSteps.test.ts`, `prologueScreens.test.ts`.
+- Vitest: `choosing.test.ts` (the slot rule table, `cardHoldStates`, `expectedOutcomes`),
+  `claimSteps.test.ts`, `prologueScreens.test.ts`.
 - e2e against `:8193`: new `prologue_slots.spec.ts` (picker, sheet, stale refusal with the
   typed text kept, chat lines, at 375px). Its refusal goes through the real path, in two browser
   contexts: carol claims a card while alice's sheet is open, the sheet does not change (row, typed
@@ -151,7 +151,8 @@ no guard.
 
 ## Open questions for the owner
 
-- The "Both ANY" tile note (the slot's look itself is ruled, above): `docs/work/questions/prologue-any-slot-visual.md`.
+- None open. The "Both ANY" tile note is gone too (owner, 2026-12-10: the two dashed squares
+  already say it), and its question file is deleted.
 
 ## Noticed, not fixed
 
