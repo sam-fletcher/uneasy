@@ -61,8 +61,8 @@ with nothing on a track.
   `db/queries/prologue.sql`.
 - Claims made at the same time must queue on a game row lock. Use
   `FOR NO KEY UPDATE`, as `LockGameForTurnEnd` explains, not `FOR UPDATE`.
-- **New state:** the current round, when each asset last moved, and the
-  ANYs each player holds. Today the app keeps no record of takes, so this
+- **New state:** ~~the current round~~ (derived in piece 1, nothing stored), when each
+  asset last moved, and the ANYs each player holds. Today the app keeps no record of takes, so this
   is a migration (a one-way door). Decide what happens to a game that is in
   its Prologue when this deploys.
 - Frontend: `frontend/src/lib/components/phases/PrologueView.svelte` and
@@ -74,7 +74,12 @@ with nothing on a track.
   - `PrologueHelp`: the rounds.
 
 This is too big for one PR. A suggested split:
-1. Rounds and simultaneous claims.
+1. ~~Rounds and simultaneous claims.~~ **Done** (branch `claude/prologue-rounds-1-b5282b`;
+   see its note, `docs/work/notes/prologue-rounds-1-b5282b.md`). The open round is
+   derived (1 + the fewest claims anyone has), so it needed no migration. What piece 2
+   inherits: claims queue on `LockGameForTurnEnd`, inside which the make/take/ANY
+   decision and its stale-claim check belong; the turn event, claim reply and sheets
+   read carry `round`, `claimant_ids` and `claims_made`.
 2. Make, take or ANY, with the stale-claim guard.
 3. The take note and the marginalia cap.
 4. Automatic ranking, with weights and `SetAsidePlacer` removed.
