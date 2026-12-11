@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { PlayerCardRow } from '#lib/api/index.js';
-import type { SheetTrackProfile, SlotOutcome } from './choosing';
+import { slotOutcome, type SheetTrackProfile, type SlotOutcome } from './choosing';
 import { OWN_ASSET_POINTS, sheetOwnCode, sheetOwnSuit, slotPoints, slotTrackWord } from './points';
 
 // The case table is shared with the server's copy of the points rule (a Go test reads the same
@@ -38,6 +38,31 @@ describe('slotPoints (the case table shared with the server)', () => {
 
 	// An empty table would pass every case below, so it fails here instead.
 	it('has cases', () => expect(cases.length).toBeGreaterThan(0));
+	// The Go mirror decodes the same file with DisallowUnknownFields, so a case with a key it
+	// doesn't know must fail here too, rather than be read on one side only.
+	const KEYS = [
+		'holder_id',
+		'moved_round',
+		'name',
+		'outcome',
+		'players',
+		'round',
+		'suit',
+		'value',
+		'viewer_id',
+		'want',
+	];
+	for (const c of cases) {
+		it(`${c.name}: has exactly the keys the mirror reads`, () => expect(Object.keys(c).sort()).toEqual(KEYS));
+	}
+
+	// A case's outcome must be what the slot rule says for its inputs, so the table cannot carry a
+	// state the picker would never show (choosing.ts, slotOutcome).
+	for (const c of cases) {
+		it(`${c.name}: the outcome is the slot rule's`, () =>
+			expect(slotOutcome(held(c), c.viewer_id, c.round)).toBe(c.outcome));
+	}
+
 	for (const c of cases) {
 		it(c.name, () =>
 			expect(

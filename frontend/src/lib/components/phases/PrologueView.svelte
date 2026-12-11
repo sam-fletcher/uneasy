@@ -1065,7 +1065,7 @@
 								aria-controls={isOpen ? `sheet-body-${sheet.type}` : undefined}
 								onclick={(e: MouseEvent) => toggleSheetPanel(sheet.type, e.currentTarget as HTMLButtonElement)}
 							>
-								<span class="sheet-title">
+								<span class="sheet-heading">
 									<span class="sheet-name">{sheet.display_name}</span>
 									<!-- The category's own asset: every tile here brings the same type, so its +7 is said once,
 								     beside the name, on the one track the codes leave out (points.ts, OWN_ASSET_POINTS). -->
@@ -1460,7 +1460,7 @@
 	}
 	/* The name and the category's own +7 share the name column: the name keeps its place, and
 	   the +7 sits beside it, small and secondary. */
-	.sheet-title {
+	.sheet-heading {
 		grid-area: name;
 		display: flex;
 		align-items: baseline;

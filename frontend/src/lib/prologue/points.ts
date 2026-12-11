@@ -54,6 +54,10 @@ export interface SlotPointsArgs {
 export function slotPoints(args: SlotPointsArgs): number {
 	const { suit, value, outcome, held, viewerID, round, players } = args;
 	if (outcome === 'any') {
+		// A viewer can hold a card that moved this round only by claiming it this round, and a
+		// claimed viewer has no Claim button, so the two conditions never meet in a claim the server
+		// will accept. The holding is checked first anyway, so the precedence is fixed, not left to
+		// the order of the table.
 		const viewerHolds = held != null && viewerID != null && held.player_id === viewerID;
 		return viewerHolds ? NO_ASSET_HELD_POINTS : NO_ASSET_MOVED_POINTS;
 	}
