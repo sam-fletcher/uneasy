@@ -18,6 +18,8 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/chip.css';
 	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/trackCode.css';
+	import { trackCode, trackLabel } from '#lib/prologue/choosing.js';
 	import { PLAN_SHORT, TRACK_ORDER } from './plans/shared';
 	import Chip from './shared/Chip.svelte';
 	import LogMark from './LogMark.svelte';
@@ -96,6 +98,15 @@
 		{ id: 'peer', label: 'Peer', desc: 'The people of the court.' },
 		{ id: 'artifact', label: 'Artifact', desc: 'Trinkets, relics, other objects.' },
 		{ id: 'resource', label: 'Resource', desc: 'Materials, traditions, logistics.' },
+	];
+
+	// The three ranking tracks for the Rankings tab, by suit. The code and the name come
+	// from choosing.ts's SUIT_MEANINGS (trackCode, trackLabel), the table the tiles read,
+	// so the Help can't drift from the code a player sees on a tile.
+	const rankingTracks: { suit: string; meaning: string }[] = [
+		{ suit: 'C', meaning: 'The court obeys you.' },
+		{ suit: 'D', meaning: 'Nothing is hidden from you.' },
+		{ suit: 'S', meaning: 'The realm admires you.' },
 	];
 
 	// The twelve plans, grouped by category, for the Plans-tab reference grid.
@@ -252,6 +263,17 @@
 
 		{#if active === 'rankings'}
 			<p>After the prologue, everyone is ranked against each other in Power, Knowledge, and Esteem.</p>
+
+			<ul class="type-list">
+				{#each rankingTracks as t (t.suit)}
+					<li class="type-row">
+						<span class="track-code">{trackCode(t.suit)}</span>
+						<span class="status-word">{trackLabel(t.suit)}</span>
+						<span class="type-desc">{t.meaning}</span>
+					</li>
+				{/each}
+			</ul>
+
 			<p>
 				The relevant rank sets the difficulty for dice rolls for plans (both when attempting them and when defending
 				against them).
@@ -303,7 +325,11 @@
 		{/if}
 
 		{#if active === 'assets'}
-			<p>Everything your character controls is an asset. There are four types:</p>
+			<p>
+				In most roleplaying games you play one character. Here you also play everything around them: the people who
+				serve them, and the places and things they hold. Each is an asset, and together they're your retinue. There are
+				four types:
+			</p>
 
 			<ul class="type-list">
 				{#each assetTypes as t (t.id)}
@@ -695,10 +721,11 @@
 		color: var(--color-text);
 	}
 
-	/* ── Asset types (Assets tab) ────────────────────────────────────────── */
-	/* One line each: the glyph, the type in small capitals, then its description. The
+	/* ── Type lists (Assets tab; the three tracks on Rankings) ───────────── */
+	/* One line each: the leading mark, the name in small capitals, then its description. The
 	   rows are one grid, so the descriptions line up. The glyph keeps AssetTypeIcon's own
-	   ink — that is how it renders in the picker rows this is teaching. */
+	   ink — that is how it renders in the picker rows this is teaching. On Rankings the
+	   leading mark is the track's code, in the tiles' own .track-code style. */
 	.type-list {
 		display: grid;
 		grid-template-columns: auto auto 1fr;

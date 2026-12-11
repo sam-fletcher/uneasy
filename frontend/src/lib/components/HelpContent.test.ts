@@ -123,6 +123,21 @@ describe('Help: Rankings', () => {
 		expect(body).not.toContain('ex-chip');
 		expect(body).not.toContain('rank-strip');
 	});
+	it("lists the three tracks after the first line, each as code, name, then meaning, in the owner's words", () => {
+		const rows = [...body.matchAll(/<li class="type-row [^"]*">([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(rows).toEqual([
+			'POW Power The court obeys you.',
+			'KNO Knowledge Nothing is hidden from you.',
+			'EST Esteem The realm admires you.',
+		]);
+		// The code is the tiles' own .track-code, and the stylesheet is imported.
+		expect(body.match(/class="track-code"/g)).toHaveLength(3);
+		expect(SOURCE).toContain("import '#lib/components/shared/trackCode.css';");
+		// The list sits after the first paragraph and before the second.
+		const t = text(body);
+		expect(t.indexOf('After the prologue')).toBeLessThan(t.indexOf('POW Power'));
+		expect(t.indexOf('POW Power')).toBeLessThan(t.indexOf('The relevant rank sets'));
+	});
 	it("draws the app's own difficulty piece: You, Knowledge rank 2, difficulty 2 from the easy end", () => {
 		expect(pieceIn(body)).toMatchObject({
 			value: 2,
@@ -198,6 +213,13 @@ describe('Help: Assets', () => {
 			(m) => m[1] ?? 'crown',
 		);
 		expect(marks).toEqual(['leg-star', 'leg-die', 'leg-eye', 'leg-eye', 'leg-count', 'crown', 'leg-tear']);
+	});
+	it("opens on the retinue, in the owner's words, and no longer on the old sentence", () => {
+		const t = text(body);
+		expect(t).toContain(
+			"In most roleplaying games you play one character. Here you also play everything around them: the people who serve them, and the places and things they hold. Each is an asset, and together they're your retinue. There are four types:",
+		);
+		expect(t).not.toContain('Everything your character controls is an asset');
 	});
 	it('keeps the two marginalia paragraphs', () => {
 		const t = text(body);
