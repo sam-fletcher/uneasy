@@ -678,6 +678,7 @@
 						round={roundState.round}
 						{peerRounds}
 						currentPlayerID={screenPlayerID}
+						viewerID={currentPlayerID}
 					/>
 				</div>
 

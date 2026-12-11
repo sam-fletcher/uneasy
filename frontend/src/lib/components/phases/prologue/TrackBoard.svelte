@@ -56,6 +56,11 @@
 		/** The persisted rankings. A live board ranks without them. */
 		rankings: Ranking[];
 		currentPlayerID?: number | null;
+		/** Whose eyes are on the screen, when that is not the player the screen is drawn as (a copy of the
+		 *  first player still owed is drawn as them). A peer's sealed track is hidden information that only
+		 *  its holder may see, so it follows the real viewer: the claimant, watching a copy, still sees
+		 *  where their own pick went. Defaults to currentPlayerID. */
+		viewerID?: number | null;
 		/** The live standing (choosing). */
 		live?: LiveBoard | null;
 		/** What each player scored on each track when the rankings were written (the closing). */
@@ -74,11 +79,14 @@
 		players,
 		rankings,
 		currentPlayerID = null,
+		viewerID = undefined,
 		live = null,
 		scores = null,
 		showTrackNames = true,
 		marks = null,
 	}: Props = $props();
+
+	const eyes = $derived(viewerID === undefined ? currentPlayerID : viewerID);
 
 	const TRACKS: { id: PrologueTrack; label: string }[] = POINT_TRACKS.map((id) => ({ id, label: labelForTrack(id) }));
 
@@ -151,13 +159,13 @@
 	const ownSealed = $derived.by(() => {
 		const out: Partial<Record<PrologueTrack, number>> = {};
 		for (const p of live?.sealed ?? []) {
-			if (p.player_id === currentPlayerID && p.track) out[p.track] = (out[p.track] ?? 0) + p.points;
+			if (p.player_id === eyes && p.track) out[p.track] = (out[p.track] ?? 0) + p.points;
 		}
 		return out;
 	});
 	/** Every other sealed peer, one line each under the board: another player's, and the viewer's own where
 	 *  the track isn't known to this screen (a copy of someone else's, drawn as them). */
-	const sealedLines = $derived((live?.sealed ?? []).filter((p) => !(p.player_id === currentPlayerID && p.track)));
+	const sealedLines = $derived((live?.sealed ?? []).filter((p) => !(p.player_id === eyes && p.track)));
 
 	// ── Ties ─────────────────────────────────────────────────────────────────
 
@@ -212,7 +220,7 @@
 							{@const pid = row.playerID}
 							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
 							{@const pts = pointsOf(pid, c.t.id)}
-							{@const sealedHere = pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0}
+							{@const sealedHere = pid === eyes ? (ownSealed[c.t.id] ?? 0) : 0}
 							<div class="chip" class:marked={marks != null}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so

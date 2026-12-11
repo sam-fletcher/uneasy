@@ -256,6 +256,23 @@ describe('the board: a number per player per track', () => {
 		expect(column(out, 'Esteem')).toContain('data-points="0">100<');
 	});
 
+	it('a copy drawn as bob still shows alice, who is looking, where her own pick went, and no one else', () => {
+		const sealed = [
+			{ player_id: 1, card_id: 8, points: 94, track: 'esteem' },
+			{ player_id: 3, card_id: 9, points: 93, track: null },
+		];
+		const copy = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2, viewerID: 1 });
+		expect(column(copy, 'Esteem')).toContain('+94'); // alice's own box
+		expect(copy.match(/sealed-own/g)).toHaveLength(1);
+		// carol's is a line, and alice's pick is not repeated as one.
+		const lines = [...copy.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(lines).toEqual(['carol +93 ANY when the round ends']);
+		// Drawn as bob with bob looking: alice's pick is only a line, as it is to anyone else.
+		const bobs = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2 });
+		expect(bobs).not.toContain('sealed-own');
+		expect(bobs.match(/<li class="note sealed/g)).toHaveLength(2);
+	});
+
 	it("another player's sealed peer is one short line under the board, never on a box", () => {
 		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
 		const out = html(TrackBoard, props(live({ sealed })));

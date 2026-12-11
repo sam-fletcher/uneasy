@@ -44,12 +44,14 @@
 		 *  tracks become public), and that lights the dot. */
 		peerRounds: number[];
 		currentPlayerID: number | null;
+		/** The real viewer, when the screen is a copy drawn as someone else (see TrackBoard). */
+		viewerID?: number | null;
 		/** Draw the row open. The table never passes it; it lets a test render the open row on the
 		 *  server, where no tap can open it. */
 		initialOpen?: boolean;
 	}
 
-	let { players, rankings, live, round, peerRounds, currentPlayerID, initialOpen = false }: Props = $props();
+	let { players, rankings, live, round, peerRounds, currentPlayerID, viewerID, initialOpen = false }: Props = $props();
 
 	// The track names are codes in the strip (POW, KNO, EST: the same letters the
 	// tiles use), and words in the open board's header.
@@ -157,7 +159,7 @@
 		<!-- The board's own header row names the three tracks in words, so the
 		     strip above can stay codes. -->
 		<div id="standing-board" class="disclosure-body standing-board">
-			<TrackBoard {players} {rankings} {live} {currentPlayerID} />
+			<TrackBoard {players} {rankings} {live} {currentPlayerID} {viewerID} />
 		</div>
 	{/if}
 </section>
