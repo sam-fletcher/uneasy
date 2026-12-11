@@ -67,6 +67,11 @@
 	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
+	import { provideSheetHost } from '#lib/sheetHost.js';
+
+	// This sheet covers the whole screen, whatever column it was opened from: a "?" in it opens
+	// Help over the screen too, so Help covers the sheet under it instead of a column beside it.
+	provideSheetHost(() => null);
 
 	interface Props {
 		gameID: string;

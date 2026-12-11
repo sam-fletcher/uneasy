@@ -1110,7 +1110,7 @@
 	<Section
 		id="sheets"
 		title="Sheets"
-		blurb="A sheet is the one layer that floats above the panes: a raised surface rounded on its top corners, with a scrim behind it and a soft shadow, which only sheets get. It has a title in deep gold and a 44px close button. Sheets never nest."
+		blurb="A sheet is the one layer that floats above the panes: a raised surface rounded on its top corners, with a scrim behind it and a soft shadow, which only sheets get. It has a title in deep gold and a 44px close button. Sheets never nest, except that Help opens over another sheet from a small &quot;?&quot; mark inside it."
 	>
 		<Cell label="RetinueSheet · tap to open; close with the button, the scrim, Escape or Back">
 			<button class="action-btn secondary" onclick={() => (sheetOpen = true)}>Open the example sheet</button>

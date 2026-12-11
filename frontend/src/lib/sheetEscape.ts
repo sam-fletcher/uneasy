@@ -34,3 +34,44 @@ export function sheetClosesOnEscape(e: { defaultPrevented: boolean; target: Even
 	if (e.defaultPrevented) return false;
 	return !isTextEntryTarget(e.target);
 }
+
+/** What a sheet does with an Escape keydown: true when it closes on it. Only the top sheet of the
+ *  stack answers, and the one that does marks the key handled, so the sheet beneath (which is next
+ *  to hear it, after the top one has left the stack) sees `defaultPrevented` and stays. Both halves
+ *  are needed, see createSheetStack. Call only for Escape. */
+export function sheetAnswersEscape(
+	stack: SheetStack,
+	id: symbol,
+	e: { defaultPrevented: boolean; target: EventTarget | null; preventDefault: () => void },
+): boolean {
+	if (!stack.isTop(id) || !sheetClosesOnEscape(e)) return false;
+	e.preventDefault();
+	return true;
+}
+
+export type SheetStack = ReturnType<typeof createSheetStack>;
+
+/** The open sheets, oldest first, so an Escape can be answered by the top one only. Help may
+ *  open over another sheet (the claim sheet, a retinue), and every sheet listens on the window:
+ *  without this one Escape would close both. A sheet takes its place when it opens and gives it
+ *  back when it closes; it asks `isTop` before closing on the key.
+ *
+ *  `isTop` alone is not enough: the browser runs a microtask checkpoint between one listener and
+ *  the next, so by the time the lower sheet's listener runs, the top sheet has already closed and
+ *  left the stack, and the lower one would see itself on top. The sheet that answers therefore
+ *  also marks the key handled (`preventDefault`, which `sheetClosesOnEscape` already respects). */
+export function createSheetStack() {
+	const open: symbol[] = [];
+	return {
+		push(id: symbol) {
+			if (!open.includes(id)) open.push(id);
+		},
+		remove(id: symbol) {
+			const i = open.indexOf(id);
+			if (i !== -1) open.splice(i, 1);
+		},
+		isTop(id: symbol): boolean {
+			return open[open.length - 1] === id;
+		},
+	};
+}

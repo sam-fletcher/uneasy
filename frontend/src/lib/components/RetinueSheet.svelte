@@ -7,7 +7,10 @@
 
   Put a <h3 class="sheet-title"> first in the body (modalShell.css) and the
   sheet's content after it. Sheets never nest: opening one from inside another
-  closes the first. Bright gold, a main button and the rest follow the same
+  closes the first. The one exception is Help (and the feedback form it leads to),
+  which a small "?" mark inside another sheet opens on top of it (`above`): so a
+  sheet is never more than two deep, what lies under Help stays exactly as it was,
+  and one Escape or one Back closes only the top one. Bright gold, a main button and the rest follow the same
   recipes as anywhere else; a control that stands on this surface and needs to
   read as raised again (an input) takes the raised-twice fill.
 
@@ -25,6 +28,8 @@
 	// a flag, because a hand-off (one sheet closing as another opens in the same
 	// click) can run the new sheet's setup before the old one's teardown.
 	let overscrollLocks = 0;
+	// The open sheets, so Escape answers to the top one only (#lib/sheetEscape).
+	const openSheets = createSheetStack();
 	function lockPageOverscroll(): () => void {
 		overscrollLocks++;
 		document.documentElement.style.overscrollBehaviorY = 'none';
@@ -43,7 +48,7 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
-	import { sheetClosesOnEscape } from '#lib/sheetEscape.js';
+	import { createSheetStack, sheetAnswersEscape } from '#lib/sheetEscape.js';
 	import { useSheetHost } from '#lib/sheetHost.js';
 	import { swipeToDismiss } from '#lib/sheetSwipe.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
@@ -51,18 +56,31 @@
 	let {
 		open,
 		onClose,
+		above = false,
 		children,
 	}: {
 		open: boolean;
 		onClose: () => void;
+		/** Rises over the screen-wide sheets (the claim sheet's scrim and box sit at 95 and 96):
+		 *  Help's, the one sheet that opens over another. */
+		above?: boolean;
 		children: Snippet;
 	} = $props();
+
+	const id = Symbol('sheet');
+	$effect(() => {
+		if (!open) return;
+		openSheets.push(id);
+		return () => openSheets.remove(id);
+	});
 
 	// Escape closes the sheet, except from a text field in it (the words typed
 	// there stay) or when something has already handled the key. The decision
 	// is in #lib/sheetEscape, with its cases in sheetEscape.test.ts.
 	function onKeyDown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape' && sheetClosesOnEscape(e)) onClose();
+		// Only the top sheet answers, and it marks the key handled: a sheet beneath this one (Help is
+		// over it) must not close on the same key (#lib/sheetEscape).
+		if (open && e.key === 'Escape' && sheetAnswersEscape(openSheets, id, e)) onClose();
 	}
 
 	// Back is the phone spelling of the Escape above, and every sheet in the
@@ -163,6 +181,7 @@
 		bind:this={scopeEl}
 		class="scope"
 		class:hosted={hostBox !== null}
+		class:above
 		style:left={hostBox ? `${hostBox.left}px` : undefined}
 		style:top={hostBox ? `${hostBox.top}px` : undefined}
 		style:width={hostBox ? `${hostBox.width}px` : undefined}
@@ -200,6 +219,10 @@
 		inset: 0;
 		z-index: 90;
 		pointer-events: none;
+	}
+	/* Help's: over the claim sheet (95 and 96), and so over a retinue (90). */
+	.scope.above {
+		z-index: 100;
 	}
 	/* A hosted scope has its box set inline, so the viewport inset is dropped. */
 	.scope.hosted {

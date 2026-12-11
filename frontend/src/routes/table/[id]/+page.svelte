@@ -1729,7 +1729,7 @@
 							{vapidPublicKey}
 							{tonesSetCount}
 							onOpenTones={openTones}
-							onOpenHelp={openHelp}
+							onOpenHelp={() => openHelp()}
 						/>
 
 						<!-- ── Prologue ───────────────────────────────────────────────────────── -->

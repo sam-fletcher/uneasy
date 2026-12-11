@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { planSync, createOverlayHistory, type HistoryAdapter } from './overlayHistory';
+import { answerHelpRing } from './helpPanel.svelte';
 
 const TABLE = 'https://uneasy.test/table/7';
 const PROFILE = 'https://uneasy.test/profile';
@@ -254,5 +255,117 @@ describe('createOverlayHistory', () => {
 		expect(h.calls).toEqual([]);
 		expect(close).not.toHaveBeenCalled();
 		expect(h.oh.ownerCount).toBe(1);
+	});
+});
+
+// Help is the one overlay that opens over another (the claim sheet, a retinue): two deep, never three.
+// The component's own guard (HelpButton opens on answerHelpRing's `opened`, and dismissOnBack acquires
+// once per open) is driven here the way the component drives it, against the real coordinator.
+describe('Help over another sheet', () => {
+	/** The claim sheet open under the table; Help rung for on top of it. */
+	function helpOverClaim() {
+		const h = harness();
+		const claimClose = vi.fn();
+		h.oh.acquire(claimClose);
+		h.flush();
+		h.settle();
+		h.flush();
+
+		let help = { open: false, seen: 0 };
+		let handle: ReturnType<typeof h.oh.acquire> | null = null;
+		const helpClose = () => {
+			help = { ...help, open: false };
+			handle = null;
+		};
+		/** A ring of the doorbell (openHelp) as HelpButton answers it. */
+		const ring = (requests: number) => {
+			const a = answerHelpRing(help, requests);
+			help = { open: true, seen: a.seen };
+			if (a.opened) handle = h.oh.acquire(helpClose);
+		};
+		return {
+			h,
+			claimClose,
+			ring,
+			get helpOpen() {
+				return help.open;
+			},
+			closeHelpByX() {
+				if (handle) h.oh.release(handle);
+				helpClose();
+			},
+		};
+	}
+
+	it('holds two entries with Help up, and Back shuts Help alone', () => {
+		const t = helpOverClaim();
+		t.ring(1);
+		t.h.flush();
+		expect(t.h.calls).toEqual(['push:1', 'push:2']);
+		t.h.settle();
+
+		t.h.pressBack();
+		t.h.flush();
+		expect(t.helpOpen).toBe(false);
+		expect(t.claimClose).not.toHaveBeenCalled();
+		expect(t.h.oh.ownerCount).toBe(1);
+		expect(t.h.depth).toBe(1);
+
+		// The second Back shuts the claim sheet under it.
+		t.h.pressBack();
+		t.h.flush();
+		expect(t.claimClose).toHaveBeenCalledTimes(1);
+		expect(t.h.depth).toBe(0);
+	});
+
+	it('leaves one entry behind when Help is closed by its ✕, and the claim sheet is still open', () => {
+		const t = helpOverClaim();
+		t.ring(1);
+		t.h.flush();
+		t.h.settle();
+
+		t.closeHelpByX();
+		t.h.flush();
+		t.h.settle();
+		t.h.flush();
+		expect(t.h.calls).toEqual(['push:1', 'push:2', 'back:1']);
+		expect(t.h.depth).toBe(1);
+		expect(t.h.oh.ownerCount).toBe(1);
+		expect(t.claimClose).not.toHaveBeenCalled();
+	});
+
+	it('is never a level too deep when the "?" is tapped twice fast, or a second ring comes while Help is up', () => {
+		const t = helpOverClaim();
+		// Two rings in one tick, then a third once it is open.
+		t.ring(1);
+		t.ring(2);
+		t.h.flush();
+		t.h.settle();
+		t.ring(3);
+		t.h.flush();
+		expect(t.h.calls).toEqual(['push:1', 'push:2']);
+		expect(t.h.oh.ownerCount).toBe(2);
+
+		// One Back and one ✕ each take a single level off, and both land on the claim sheet alone.
+		t.h.pressBack();
+		t.h.flush();
+		expect(t.h.depth).toBe(1);
+		expect(t.helpOpen).toBe(false);
+	});
+
+	it('can be rung for again after it was closed', () => {
+		const t = helpOverClaim();
+		t.ring(1);
+		t.h.flush();
+		t.h.settle();
+		t.closeHelpByX();
+		t.h.flush();
+		t.h.settle();
+		t.h.flush();
+		t.ring(2);
+		t.h.flush();
+		expect(t.helpOpen).toBe(true);
+		expect(t.h.oh.ownerCount).toBe(2);
+		expect(t.h.calls.at(-1)).toBe('push:2');
 	});
 });

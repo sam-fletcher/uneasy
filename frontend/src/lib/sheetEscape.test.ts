@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTextEntryTarget, sheetClosesOnEscape } from './sheetEscape';
+import { createSheetStack, isTextEntryTarget, sheetAnswersEscape, sheetClosesOnEscape } from './sheetEscape';
 
 /*
  * Which Escape presses close a sheet (RetinueSheet). The window listener hands
@@ -62,5 +62,107 @@ describe('isTextEntryTarget', () => {
 
 	it('is false for a contenteditable that is switched off', () => {
 		expect(isTextEntryTarget(el('DIV', { isContentEditable: false }))).toBe(false);
+	});
+});
+
+describe('createSheetStack', () => {
+	const a = Symbol('a');
+	const b = Symbol('b');
+
+	it('lets only the top sheet answer an Escape: Help over a retinue closes alone', () => {
+		const stack = createSheetStack();
+		stack.push(a); // the retinue
+		stack.push(b); // Help, opened over it
+		expect(stack.isTop(b)).toBe(true);
+		expect(stack.isTop(a)).toBe(false);
+	});
+
+	it('hands the key back to the sheet under once the top one is gone', () => {
+		const stack = createSheetStack();
+		stack.push(a);
+		stack.push(b);
+		stack.remove(b);
+		expect(stack.isTop(a)).toBe(true);
+	});
+
+	it('counts a sheet once, however often it opens, and ignores one that is not there', () => {
+		const stack = createSheetStack();
+		stack.push(a);
+		stack.push(b);
+		stack.push(a);
+		expect(stack.isTop(b)).toBe(true);
+		stack.remove(Symbol('never opened'));
+		expect(stack.isTop(b)).toBe(true);
+	});
+
+	it('has no top when nothing is open', () => {
+		expect(createSheetStack().isTop(a)).toBe(false);
+	});
+});
+
+describe('sheetAnswersEscape: one Escape, one sheet', () => {
+	/** A keydown that remembers being handled, as the browser's does. */
+	const key = (target: EventTarget | null = el('BUTTON')) => {
+		const e = {
+			defaultPrevented: false,
+			target,
+			preventDefault() {
+				e.defaultPrevented = true;
+			},
+		};
+		return e;
+	};
+	const retinue = Symbol('retinue');
+	const help = Symbol('help');
+
+	it('the top sheet answers and marks the key handled', () => {
+		const stack = createSheetStack();
+		stack.push(retinue);
+		stack.push(help);
+		const e = key();
+		expect(sheetAnswersEscape(stack, help, e)).toBe(true);
+		expect(e.defaultPrevented).toBe(true);
+	});
+
+	it('a sheet that is not on top does not answer, and does not take the key', () => {
+		const stack = createSheetStack();
+		stack.push(retinue);
+		stack.push(help);
+		const e = key();
+		expect(sheetAnswersEscape(stack, retinue, e)).toBe(false);
+		expect(e.defaultPrevented).toBe(false);
+	});
+
+	it("Help over a retinue: the browser runs the retinue's listener after Help has left the stack, and the retinue stays", () => {
+		const stack = createSheetStack();
+		stack.push(retinue);
+		stack.push(help);
+		const e = key();
+		// Help's listener runs first (or second: the order is registration order, which neither sheet controls).
+		expect(sheetAnswersEscape(stack, help, e)).toBe(true);
+		// Between two listeners the page flushes: Help has closed and left the stack, so the retinue is top.
+		stack.remove(help);
+		expect(stack.isTop(retinue)).toBe(true);
+		// Only the key's handled mark keeps it open.
+		expect(sheetAnswersEscape(stack, retinue, e)).toBe(false);
+		// The next Escape closes the retinue.
+		expect(sheetAnswersEscape(stack, retinue, key())).toBe(true);
+	});
+
+	it('the older sheet is heard first: it must see that it is not on top', () => {
+		const stack = createSheetStack();
+		stack.push(retinue);
+		stack.push(help);
+		const e = key();
+		expect(sheetAnswersEscape(stack, retinue, e)).toBe(false);
+		expect(sheetAnswersEscape(stack, help, e)).toBe(true);
+	});
+
+	it('still leaves a text field its Escape: the words typed stay', () => {
+		const stack = createSheetStack();
+		stack.push(help);
+		const e = key(el('TEXTAREA'));
+		expect(sheetAnswersEscape(stack, help, e)).toBe(false);
+		expect(e.defaultPrevented).toBe(false);
 	});
 });
