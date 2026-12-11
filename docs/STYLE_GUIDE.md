@@ -1031,7 +1031,22 @@ more; `/dev/styleguide` shows every state.
   above the panes, so the only thing that casts a shadow. A 44px close button,
   a deep gold `.sheet-title` first in the body, and no border. A control that
   has to read as raised again inside it takes the raised-twice fill. Sheets
-  never nest.
+  never nest, with one exception: Help (and the feedback form it leads to)
+  opens over another sheet from a small "?" mark inside it (`HelpMark`), so a
+  sheet is never more than two deep. Help sits on the top layer (`above`), over
+  the same column as the sheet under it; one Escape or one Back closes only
+  Help, and what lies under it stays as it was.
+- **Help marks** (`HelpMark.svelte`). A small "?" beside an idea that opens Help
+  at the tab that explains it: the house `HelpGlyph` at 16px in deep gold, with
+  an `aria-label` naming the topic ("Help: assets"). Its tap box fills the space
+  between its neighbours, never under 44px wide or 24px tall, covering no other
+  control, the glyph centred in it: 44×44 where the row has room (the choosing
+  screen's line, a retinue's title), 56×28 and 56×24 where it sits between two controls (the
+  asset form's marginalia label, an open card's MARGINALIA heading). The box hangs
+  out of the row, so adding a mark never changes a row's height. Four places have
+  one: "Claim one tile from any category." (Rankings), the asset form's marginalia
+  label whatever its words (Assets), an open retinue card's MARGINALIA heading
+  (Assets, with the count "1/4" beside it) and your own retinue's title (Assets; another player's has none, where it would push their presence onto a second line).
 - **Marks** (`PlayerShape`, `ClockMark`, `BarbuteMark`, `DieMark`, `NewDot`,
   `CornerMark`). One component each, so a mark is drawn once. The clock, barbute
   and die are `LogMark` families that the component wraps. The new dot means "new

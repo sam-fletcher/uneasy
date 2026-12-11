@@ -7,14 +7,21 @@
   (#lib/sheetHost): on the table page that is Play (or the left column when
   there are two), so Help never darkens the chat. With no host they cover the
   viewport.
+
+  Help is the one sheet that may open over another (the claim sheet, a retinue):
+  a "?" mark inside it calls openHelp(tab). So its sheets sit on the top layer
+  (`above`), and rise over the column the sheet under them covers: a mark inside
+  a screen-wide sheet passes that sheet's host with the request.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import '#lib/components/shared/modalShell.css';
 	import RetinueSheet from './RetinueSheet.svelte';
 	import HelpContent from './HelpContent.svelte';
 	import HelpGlyph from './HelpGlyph.svelte';
 	import FeedbackForm from './FeedbackForm.svelte';
-	import { helpPanel } from '#lib/helpPanel.svelte.js';
+	import { helpPanel, answerHelpRing, type HelpTab } from '#lib/helpPanel.svelte.js';
+	import { provideSheetHost, useSheetHost, type SheetHost } from '#lib/sheetHost.js';
 
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global
@@ -31,33 +38,52 @@
 
 	let open = $state(false);
 	let feedbackOpen = $state(false);
+	// The tab Help opens on, and the column it covers when a request named one.
+	// Only read while the sheet is open, and only set as it opens.
+	let tab = $state<HelpTab>('goal');
+	let hostOverride = $state<SheetHost | undefined>(undefined);
+
+	// The sheets cover the page's column unless a request named another.
+	const pageHost = useSheetHost();
+	provideSheetHost(() => (hostOverride ? hostOverride() : (pageHost?.() ?? null)));
 
 	// Other surfaces (the lobby's "Skim the basic rules" row) open this same
 	// sheet through openHelp(). Start from the current count so a request made
 	// before this mounted doesn't pop the sheet open on arrival.
 	let seenRequests = helpPanel.requests;
 	$effect(() => {
-		if (helpPanel.requests !== seenRequests) {
-			seenRequests = helpPanel.requests;
-			open = true;
-		}
+		const requests = helpPanel.requests;
+		const answer = answerHelpRing({ open: untrack(() => open), seen: seenRequests }, requests);
+		seenRequests = answer.seen;
+		if (!answer.opened) return;
+		const { tab: asked, host } = helpPanel.request;
+		tab = asked;
+		hostOverride = host;
+		open = true;
 	});
+
+	function openFromButton() {
+		tab = 'goal';
+		hostOverride = undefined;
+		open = true;
+	}
 </script>
 
 <button
 	type="button"
 	class="help-button"
 	class:at-edge={atEdge}
-	onclick={() => (open = true)}
+	onclick={openFromButton}
 	aria-label="How to play & feedback"
 >
 	<HelpGlyph size={20} />
 </button>
 
-<RetinueSheet {open} onClose={() => (open = false)}>
+<RetinueSheet {open} above onClose={() => (open = false)}>
 	<div class="help-sheet">
 		<h3 class="sheet-title">How to play</h3>
 		<HelpContent
+			{tab}
 			onFeedback={() => {
 				open = false;
 				feedbackOpen = true;
@@ -69,7 +95,7 @@
 <!-- Separate sheet, not nested inside the one above (see decision 10 in
      adr/FEEDBACK_AND_RESET_PLAN.md) — HelpContent's trigger closes `open`
      before this one opens. -->
-<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>
+<RetinueSheet open={feedbackOpen} above onClose={() => (feedbackOpen = false)}>
 	<div class="help-sheet">
 		<h3 class="sheet-title">Send feedback</h3>
 		<FeedbackForm {gameId} {route} {phase} />
