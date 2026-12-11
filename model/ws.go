@@ -764,14 +764,37 @@ type PrologueChoiceClaimedPayload struct {
 	TileID     string `json:"tile_id"` // the tile's fixed id; what a claim is matched on
 	TurnNumber int16  `json:"turn_number"`
 	Cards      any    `json:"cards"` // []dbgen.PlayerCard
-	// ClaimID is the claim's own row id, and SlotAnys the slots it kept with no asset
-	// ([]dbgen.PrologueSlotAny, each with the points it scores): what the client's live board
-	// needs to count them and to file them under the claim.
-	ClaimID  int64 `json:"claim_id"`
-	SlotAnys any   `json:"slot_anys"`
-	// Takes are the assets the claim took ([]dbgen.PrologueTake): the player taken from scores 5 on
-	// every track for each, so the client's live board counts them.
-	Takes any `json:"takes"`
+	// ClaimID is the claim's own row id: where the claim sits in the order claims were made.
+	ClaimID int64 `json:"claim_id"`
+	// Standing is every player's points after the claim, as the server computed them, and the order
+	// they rank in (PrologueStanding). The client draws it and computes nothing.
+	Standing PrologueStanding `json:"standing"`
+}
+
+// PrologueStanding is the Prologue's board: every player's points on every track and the order they
+// rank in, computed by the server alone (game.TrackPoints, game.RankTracks) and the same for every
+// viewer. It carries no peer's track: a peer gained in the open round adds nothing until the round
+// ends, so a total reveals nothing sealed. The claim broadcast, the claim reply and GET .../prologue/cards
+// all carry it.
+//
+// ClaimsMade is the number of claims it counts. It only grows, so a client holding a standing with a
+// higher count ignores one with a lower (two claims' events can reach a client in either order); an
+// equal count is the same moment.
+type PrologueStanding struct {
+	ClaimsMade int `json:"claims_made"`
+	// Totals is one entry per player, in table order.
+	Totals []PrologueStandingTotals `json:"totals"`
+	// Ranked is each track's players, highest points first, level players parted by whose last claim
+	// came first (game.RankTracks): power, knowledge and esteem.
+	Ranked map[string][]int64 `json:"ranked"`
+}
+
+// PrologueStandingTotals is one player's points on each track, before the display base.
+type PrologueStandingTotals struct {
+	PlayerID  int64 `json:"player_id"`
+	Power     int   `json:"power"`
+	Knowledge int   `json:"knowledge"`
+	Esteem    int   `json:"esteem"`
 }
 
 // PrologueTurnAdvancedPayload is for EventPrologueTurnAdvanced, and the claim

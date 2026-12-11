@@ -381,7 +381,7 @@ type PrologueSlotAny struct {
 	CardSuit  string             `db:"card_suit" json:"card_suit"`
 	CardValue string             `db:"card_value" json:"card_value"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	Points    *int16             `db:"points" json:"points"`
+	Kind      *string            `db:"kind" json:"kind"`
 }
 
 type PrologueTake struct {

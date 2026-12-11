@@ -329,19 +329,21 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// loadPointsFacts reads everything the points read (game.PointsFacts) for a game whose three
-// rounds are over: the table's players, the cards held, the slots that brought no asset, the
-// takes, the assets held and the claims in the order they were made. The assets keep their card links until
-// the rankings are written, which is how a tile's own asset is told from a card's.
+// loadPointsFacts reads everything the points read (game.PointsFacts): the table's players, the
+// cards held, the slots that brought no asset, the takes, the assets held and the claims in the order
+// they were made. The open round is worked out from those claims (game.OpenRoundOf).
 func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamepkg.PointsFacts, error) {
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
 		return gamepkg.PointsFacts{}, err
 	}
-	facts := gamepkg.PointsFacts{OpenRound: gamepkg.ClosedRound}
+	facts := gamepkg.PointsFacts{}
 	for _, p := range players {
 		facts.Players = append(facts.Players, p.ID)
 	}
+	// The claims are read before the cards, so a card newer than them can only be one gained in a
+	// round that is still open by these claims: it stays sealed. Read the other way round, a peer
+	// could count before its round had ended.
 	claims, err := q.ListPrologueClaimOrderByGame(ctx, gameID) // ordered by id: the order made
 	if err != nil {
 		return gamepkg.PointsFacts{}, err
@@ -349,6 +351,7 @@ func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamep
 	for _, c := range claims {
 		facts.Claims = append(facts.Claims, gamepkg.PointsClaim{PlayerID: c.PlayerID, Round: int(c.TurnNumber)})
 	}
+	facts.OpenRound = gamepkg.OpenRoundOf(facts.Players, facts.Claims)
 	rows, err := q.ListPlayerCardsByGame(ctx, gameID)
 	if err != nil {
 		return gamepkg.PointsFacts{}, err
@@ -373,13 +376,13 @@ func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamep
 		return gamepkg.PointsFacts{}, err
 	}
 	for _, a := range anys {
-		// A row with no recorded score is from before the score was kept, which only a database
-		// from the branch's own history can hold: it scores nothing rather than a guess.
-		pts := 0
-		if a.Points != nil {
-			pts = int(*a.Points)
+		// A row with no recorded kind is from before the kind was kept (migration 079 leaves it
+		// NULL): the values file prices no kind for it, so it scores nothing rather than a guess.
+		kind := ""
+		if a.Kind != nil {
+			kind = *a.Kind
 		}
-		facts.Slots = append(facts.Slots, gamepkg.PointsSlot{PlayerID: a.PlayerID, Points: pts})
+		facts.Slots = append(facts.Slots, gamepkg.PointsSlot{PlayerID: a.PlayerID, Kind: kind})
 	}
 	takes, err := q.ListPrologueTakesByGame(ctx, gameID)
 	if err != nil {
@@ -537,6 +540,8 @@ func rankPrologue(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, g
 	if err != nil {
 		return err
 	}
+	// Every peer counts at the ranking, whatever the claims say (a game parked at an old ranking step).
+	facts.OpenRound = gamepkg.ClosedRound
 	ranked := gamepkg.RankTracks(facts)
 	points := gamepkg.TrackPoints(facts)
 	for _, track := range gamepkg.PointsTracks {

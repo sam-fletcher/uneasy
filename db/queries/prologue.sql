@@ -50,7 +50,7 @@ RETURNING *;
 -- A card slot that could neither make nor take: kept as an ANY, with the round and tile
 -- it came from.
 -- name: InsertPrologueSlotAny :one
-INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, kind)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 

@@ -5,27 +5,40 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// fixtureValues is the values the totals' case table is scored under (testdata/prologue_points_values.json),
+// not the shipped file: retuning the shipped values then never breaks a test of the rule, only the tests
+// that name the shipped values (TestPointsValues_*, TestSlotPoints_cases).
+func fixtureValues(t *testing.T) PointsValues {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/prologue_points_values.json")
+	require.NoError(t, err)
+	v, err := ParsePointsValues(raw)
+	require.NoError(t, err)
+	return v
+}
+
 // slotPoints is the Go side of the client's slotPoints (frontend/src/lib/prologue/points.ts): what one
-// slot of a tile scores on its track for the viewer in the open round. The server never needs it whole
-// (it records a no-asset slot's score with SlotAnyPoints and ranks from the cards held), so it lives
-// here, built from the two production pieces the case table pins: SlotAnyPoints and FacePoints. A face
-// the deck does not have is an error, so a bad card fails loudly instead of scoring 0.
+// slot of a tile scores on its track for the viewer in the open round, by the shipped values. The server
+// never needs it whole (it records a no-asset slot's kind with SlotAnyKind and ranks from the cards
+// held), so it lives here, built from the production pieces the case table pins. A face the deck does
+// not have is an error, so a bad card fails loudly instead of scoring 0.
 func slotPoints(
 	suit rune, value string, outcome SlotOutcome, held *HeldCard, viewerID int64, round, players int,
 ) (int, error) {
 	if outcome == SlotAny {
-		return SlotAnyPoints(held, viewerID), nil
+		return Values.NoAssetPoints(SlotAnyKind(held, viewerID)), nil
 	}
 	if outcome == SlotTake && round == 3 && players == 2 {
-		return 0, nil
+		return Values.TwoPlayerRound3Take, nil
 	}
-	p, ok := FacePoints(suit, value)
+	p, ok := Values.Face(suit, value)
 	if !ok {
 		return 0, fmt.Errorf("no slot points for the card %c%s", suit, value)
 	}
@@ -43,6 +56,25 @@ func strictDecode(t *testing.T, path string, into any) {
 	require.NoError(t, dec.Decode(into))
 }
 
+// valueAt reads a value of the values file by its path: "twoPlayerRound3Take", or a table and a key
+// ("cardFace.K", "peerFace.A", "noAssetSlot.moved").
+func valueAt(t *testing.T, v PointsValues, path string) int {
+	t.Helper()
+	table, key, _ := strings.Cut(path, ".")
+	switch table {
+	case "twoPlayerRound3Take":
+		return v.TwoPlayerRound3Take
+	case "cardFace":
+		return v.CardFace[key]
+	case "peerFace":
+		return v.PeerFace[key]
+	case "noAssetSlot":
+		return v.NoAssetSlot[key]
+	}
+	require.Failf(t, "unknown value", "no value at %q", path)
+	return 0
+}
+
 // One slot's points, over the table the client's slotPoints reads too
 // (frontend/src/lib/prologue/points.test.ts).
 func TestSlotPoints_cases(t *testing.T) {
@@ -56,7 +88,9 @@ func TestSlotPoints_cases(t *testing.T) {
 		ViewerID   int64  `json:"viewer_id"`
 		Round      int    `json:"round"`
 		Players    int    `json:"players"`
-		Want       int    `json:"want"`
+		// Want names the value that prices the slot, by its path in the values file ("cardFace.K",
+		// "noAssetSlot.held", "twoPlayerRound3Take"), so a retuned file never edits this table.
+		Want string `json:"want"`
 	}
 	strictDecode(t, "testdata/prologue_slot_points_cases.json", &cases)
 	// An empty table would pass every case below.
@@ -83,7 +117,7 @@ func TestSlotPoints_cases(t *testing.T) {
 				c.Players,
 			)
 			require.NoError(t, err)
-			assert.Equal(t, c.Want, got)
+			assert.Equal(t, valueAt(t, Values, c.Want), got)
 		})
 	}
 }
@@ -93,7 +127,8 @@ func TestSlotPoints_unknownFaceIsAnError(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// The totals and the order, over the table the client's totals read too.
+// The totals and the order, scored by the fixture values (see fixtureValues). The client computes none of
+// this: the server sends it (handler/prologue_standing.go).
 func TestTrackPointsAndRank_cases(t *testing.T) {
 	type wantPoints struct {
 		PlayerID  int64 `json:"player_id"`
@@ -118,8 +153,8 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 			MovedByTake bool   `json:"moved_by_take"`
 		} `json:"cards"`
 		Slots []struct {
-			PlayerID int64 `json:"player_id"`
-			Points   int   `json:"points"`
+			PlayerID int64  `json:"player_id"`
+			Kind     string `json:"kind"`
 		} `json:"no_asset_slots"`
 		Assets []struct {
 			OwnerID   int64  `json:"owner_id"`
@@ -138,9 +173,10 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 	}
 	strictDecode(t, "testdata/prologue_points_cases.json", &cases)
 	require.NotEmpty(t, cases)
+	fixture := fixtureValues(t)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			f := PointsFacts{Players: c.Players, OpenRound: c.OpenRound}
+			f := PointsFacts{Players: c.Players, OpenRound: c.OpenRound, Values: &fixture}
 			for _, k := range c.Cards {
 				f.Cards = append(f.Cards, PointsCard{
 					PlayerID: k.PlayerID, Suit: rune(k.Suit[0]), Value: k.Value,
@@ -148,7 +184,7 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 				})
 			}
 			for _, s := range c.Slots {
-				f.Slots = append(f.Slots, PointsSlot{PlayerID: s.PlayerID, Points: s.Points})
+				f.Slots = append(f.Slots, PointsSlot{PlayerID: s.PlayerID, Kind: s.Kind})
 			}
 			for _, a := range c.Assets {
 				f.Assets = append(f.Assets, PointsAsset{OwnerID: a.OwnerID, Type: a.Type, CardAsset: a.CardAsset})
@@ -176,19 +212,23 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 	}
 }
 
-// assertRoundEndMatchesTheOldRule checks the owner's reason for replacing the cost per asset (RULINGS,
-// 2026-12-11): at a round's end the new numbers are the old ones plus 5 for each of a player's three
-// assets per claim, the same for everyone, so every standing is unchanged. The old rule is rebuilt
-// here from the same facts: a no-asset slot scored 5 less (11 and 3), no take scored, and every asset
-// held cost 5 on every track.
+// The owner's reason for replacing the cost per asset (RULINGS, 2026-12-11) was that, at a round's end,
+// the new numbers are the old ones plus the old cost for each of a player's three assets per claim, the
+// same for everyone, so every standing is unchanged. The old rule is rebuilt here from the same facts
+// under the fixture values: a no-asset slot scored that cost less, no take scored, and every asset held
+// cost that much on every track.
+const oldCostPerAsset = 5
+
 func assertRoundEndMatchesTheOldRule(t *testing.T, f PointsFacts, got map[int64]map[string]int) {
 	t.Helper()
+	oldValues := *f.Values
+	oldValues.NoAssetSlot = map[string]int{}
+	for k, p := range f.Values.NoAssetSlot {
+		oldValues.NoAssetSlot[k] = p - oldCostPerAsset
+	}
 	oldFacts := f
 	oldFacts.Takes = nil
-	oldFacts.Slots = nil
-	for _, s := range f.Slots {
-		oldFacts.Slots = append(oldFacts.Slots, PointsSlot{PlayerID: s.PlayerID, Points: s.Points - 5})
-	}
+	oldFacts.Values = &oldValues
 	oldPts := TrackPoints(oldFacts)
 	held := map[int64]int{}
 	for _, a := range f.Assets {
@@ -226,16 +266,17 @@ func assertRoundEndMatchesTheOldRule(t *testing.T, f PointsFacts, got map[int64]
 			id,
 		)
 		for _, track := range PointsTracks {
-			oldTotal := oldPts[id][track] - 5*held[id]
-			assert.Equal(t, oldTotal+15*claims[id], got[id][track],
-				"player %d on %s: the new number is the old one plus 15 per claim", id, track)
+			oldTotal := oldPts[id][track] - oldCostPerAsset*held[id]
+			assert.Equal(t, oldTotal+3*oldCostPerAsset*claims[id], got[id][track],
+				"player %d on %s: the new number is the old one plus the old cost of three assets per claim", id, track)
 		}
 	}
 }
 
-// Lateness is read straight off the rule's own list: 0 and 10 at two players, 0/5/10 at three,
-// 0/3/6/10 at four, 0/2/5/7/10 at five.
+// Lateness is read straight off the rule's own list (the fixture's total of ten): 0 and 10 at two
+// players, 0/5/10 at three, 0/3/6/10 at four, 0/2/5/7/10 at five.
 func TestLateness(t *testing.T) {
+	v := fixtureValues(t)
 	want := map[int][]int{
 		2: {0, 10},
 		3: {0, 5, 10},
@@ -244,10 +285,10 @@ func TestLateness(t *testing.T) {
 	}
 	for players, steps := range want {
 		for before, pay := range steps {
-			assert.Equal(t, pay, Lateness(before, players), "%d players, %d claims before", players, before)
+			assert.Equal(t, pay, v.Lateness(before, players), "%d players, %d claims before", players, before)
 		}
 	}
-	assert.Equal(t, 0, Lateness(3, 1), "a table of one never divides by zero")
+	assert.Equal(t, 0, v.Lateness(3, 1), "a table of one never divides by zero")
 }
 
 // The rank slots dummies hold at each player count, over the table the client's copy

@@ -225,6 +225,12 @@ check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-uni
 sqlc:
 	sqlc generate
 
+# The Prologue's points values live in game/prologue_points_values.json. After editing it, run this:
+# it rewrites the client's copy (frontend/src/lib/prologue/pointsValues.ts), and the Go suite fails
+# until it has. Nothing else needs to change (the database stores each slot's kind, not its score).
+points-values:
+	go test ./game -run TestPointsValues_theClientsCopyIsTheValuesFile -count=1 -args -update-points-values
+
 # Whole-program dead-code report (functions unreachable from main). Catches
 # genuinely dead *exported* helpers that golangci-lint's `unused` can't —
 # `unused` never flags exported identifiers in importable packages, which is

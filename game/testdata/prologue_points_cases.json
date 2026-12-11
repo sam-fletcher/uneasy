@@ -129,13 +129,13 @@
  "want_rank": {"power": [1, 2, 3], "knowledge": [1, 2, 3], "esteem": [1, 2, 3]}
 },
 {
- "name": "a slot with no asset adds its recorded points to every track: 16 for a card that moved, 8 for one already held",
+ "name": "a slot with no asset adds what its kind is worth to every track: 16 for a card that moved, 8 for one already held",
  "players": [1, 2, 3],
  "open_round": 2,
  "cards": [],
  "no_asset_slots": [
-  {"player_id": 1, "points": 16},
-  {"player_id": 2, "points": 8}
+  {"player_id": 1, "kind": "moved"},
+  {"player_id": 2, "kind": "held"}
  ],
  "assets": [],
  "takes": [],
@@ -432,7 +432,7 @@
  "open_round": 3,
  "cards": [],
  "no_asset_slots": [
-  {"player_id": 2, "points": 8}
+  {"player_id": 2, "kind": "held"}
  ],
  "assets": [],
  "takes": [],
@@ -462,8 +462,8 @@
   {"player_id": 4, "suit": "S", "value": "J", "peer_track": "", "moved_round": 1, "moved_by_take": false}
  ],
  "no_asset_slots": [
-  {"player_id": 5, "points": 16},
-  {"player_id": 1, "points": 8}
+  {"player_id": 5, "kind": "moved"},
+  {"player_id": 1, "kind": "held"}
  ],
  "assets": [
   {"owner_id": 1, "type": "holding", "card_asset": true},
@@ -528,10 +528,10 @@
  "open_round": 4,
  "cards": [],
  "no_asset_slots": [
-  {"player_id": 1, "points": 16},
-  {"player_id": 2, "points": 16},
-  {"player_id": 3, "points": 8},
-  {"player_id": 4, "points": 8}
+  {"player_id": 1, "kind": "moved"},
+  {"player_id": 2, "kind": "moved"},
+  {"player_id": 3, "kind": "held"},
+  {"player_id": 4, "kind": "held"}
  ],
  "assets": [],
  "takes": [],
@@ -590,8 +590,8 @@
   {"player_id": 3, "suit": "S", "value": "K", "peer_track": "", "moved_round": 1, "moved_by_take": false}
  ],
  "no_asset_slots": [
-  {"player_id": 1, "points": 8},
-  {"player_id": 3, "points": 8}
+  {"player_id": 1, "kind": "held"},
+  {"player_id": 3, "kind": "held"}
  ],
  "assets": [
   {"owner_id": 1, "type": "artifact", "card_asset": false},
