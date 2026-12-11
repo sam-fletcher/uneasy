@@ -179,3 +179,20 @@ func TestLateness(t *testing.T) {
 	}
 	assert.Equal(t, 0, Lateness(3, 1), "a table of one never divides by zero")
 }
+
+// The rank slots dummies hold at each player count, over the table the client's copy
+// (dummyRanksForCount, openRanksForCount in points.ts) reads too.
+func TestDummyAndOpenRanks_cases(t *testing.T) {
+	var cases []struct {
+		Players int     `json:"players"`
+		Dummies []int16 `json:"dummies"`
+		Open    []int16 `json:"open"`
+	}
+	strictDecode(t, "testdata/prologue_dummy_ranks_cases.json", &cases)
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		assert.Equal(t, c.Dummies, append([]int16{}, DummyRanks(c.Players)...), "dummies at %d players", c.Players)
+		assert.Equal(t, c.Open, OpenRanks(c.Players), "open ranks at %d players", c.Players)
+		assert.Len(t, OpenRanks(c.Players), c.Players)
+	}
+}

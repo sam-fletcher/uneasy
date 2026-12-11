@@ -472,5 +472,48 @@
   {"player_id": 5, "power": 6, "knowledge": 13, "esteem": 6}
  ],
  "want_rank": {"power": [1, 5, 4, 2, 3], "knowledge": [2, 5, 4, 3, 1], "esteem": [4, 3, 5, 1, 2]}
+},
+{
+ "name": "two players level on every track, with the dummies holding ranks 1, 3 and 5: the earlier last claim ranks higher",
+ "players": [1, 2],
+ "open_round": 4,
+ "cards": [],
+ "no_asset_slots": [],
+ "assets": [],
+ "claims": [
+  {"player_id": 2, "round": 1},
+  {"player_id": 1, "round": 1}
+ ],
+ "want_points": [
+  {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 0},
+  {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
+ ],
+ "want_rank": {"power": [2, 1], "knowledge": [2, 1], "esteem": [2, 1]}
+},
+{
+ "name": "four players in two ties on one track: each pair is parted by its own last claims",
+ "players": [1, 2, 3, 4],
+ "open_round": 4,
+ "cards": [],
+ "no_asset_slots": [
+  {"player_id": 1, "points": 11},
+  {"player_id": 2, "points": 11},
+  {"player_id": 3, "points": 3},
+  {"player_id": 4, "points": 3}
+ ],
+ "assets": [],
+ "claims": [
+  {"player_id": 3, "round": 1},
+  {"player_id": 1, "round": 1},
+  {"player_id": 4, "round": 1},
+  {"player_id": 2, "round": 1}
+ ],
+ "want_points": [
+  {"player_id": 1, "power": 11, "knowledge": 11, "esteem": 11},
+  {"player_id": 2, "power": 11, "knowledge": 11, "esteem": 11},
+  {"player_id": 3, "power": 3, "knowledge": 3, "esteem": 3},
+  {"player_id": 4, "power": 3, "knowledge": 3, "esteem": 3}
+ ],
+ "want_rank": {"power": [1, 2, 3, 4], "knowledge": [1, 2, 3, 4], "esteem": [1, 2, 3, 4]}
 }
 ]

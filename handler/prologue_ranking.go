@@ -368,7 +368,7 @@ func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamep
 		}
 		facts.Slots = append(facts.Slots, gamepkg.PointsSlot{PlayerID: a.PlayerID, Points: pts})
 	}
-	facts.Assets, err = loadPointsAssets(ctx, q, gameID)
+	facts.Assets, err = loadPointsAssets(ctx, q, gameID, claims)
 	if err != nil {
 		return gamepkg.PointsFacts{}, err
 	}
@@ -376,20 +376,43 @@ func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamep
 }
 
 // loadPointsAssets reads every live asset the points count: all but the main character, which
-// everyone has exactly one of. Each costs 5 on every track; the ones no card made are a tile's own.
-func loadPointsAssets(ctx context.Context, q *dbgen.Queries, gameID int64) ([]gamepkg.PointsAsset, error) {
+// everyone has exactly one of. Each costs 5 on every track; the ones no card made are a tile's own,
+// and each of those adds 7 to its type's track.
+//
+// Which ones are a tile's own comes from the claims, never from the card links: a game that main's
+// server parked at a declare step had its links cleared on entering it, so the links would call every
+// card-made asset a tile's own too. Each claim makes one asset of its sheet's type for the claimant,
+// and a tile's own asset can't be taken, so an owner holds as many tile assets of a type as they made
+// claims on sheets of that type (capped by the assets they hold). The cost is the same either way: only
+// the count of each type matters, so which asset is called the tile's own makes no difference.
+func loadPointsAssets(
+	ctx context.Context, q *dbgen.Queries, gameID int64, claims []dbgen.ListPrologueClaimOrderByGameRow,
+) ([]gamepkg.PointsAsset, error) {
 	rows, err := q.ListAssetsByGame(ctx, gameID)
 	if err != nil {
 		return nil, err
+	}
+	type ownerType struct {
+		owner int64
+		typ   string
+	}
+	tileLeft := map[ownerType]int{}
+	for _, c := range claims {
+		if typ := gamepkg.AssetTypeForSheet(c.SheetType); typ != "" {
+			tileLeft[ownerType{c.PlayerID, typ}]++
+		}
 	}
 	assets := make([]gamepkg.PointsAsset, 0, len(rows))
 	for _, a := range rows {
 		if a.IsMainCharacter {
 			continue
 		}
-		assets = append(assets, gamepkg.PointsAsset{
-			OwnerID: a.OwnerID, Type: string(a.AssetType), CardAsset: a.LinkedCardSuit != nil,
-		})
+		key := ownerType{a.OwnerID, string(a.AssetType)}
+		own := tileLeft[key] > 0
+		if own {
+			tileLeft[key]--
+		}
+		assets = append(assets, gamepkg.PointsAsset{OwnerID: a.OwnerID, Type: key.typ, CardAsset: !own})
 	}
 	return assets, nil
 }

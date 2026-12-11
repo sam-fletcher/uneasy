@@ -764,10 +764,9 @@ type PrologueChoiceClaimedPayload struct {
 	TileID     string `json:"tile_id"` // the tile's fixed id; what a claim is matched on
 	TurnNumber int16  `json:"turn_number"`
 	Cards      any    `json:"cards"` // []dbgen.PlayerCard
-	// ClaimID is the claim's own row id, and SlotAnys the ranks it kept with no asset
-	// ([]dbgen.PrologueSlotAny): what the client's standing projection needs to place
-	// the claim in the ranking's tie ladder and to count the ranks (DECISIONS,
-	// "Simultaneous Prologue rounds").
+	// ClaimID is the claim's own row id, and SlotAnys the slots it kept with no asset
+	// ([]dbgen.PrologueSlotAny, each with the points it scores): what the client's live board
+	// needs to count them and to file them under the claim.
 	ClaimID  int64 `json:"claim_id"`
 	SlotAnys any   `json:"slot_anys"`
 }

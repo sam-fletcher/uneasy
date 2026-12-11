@@ -768,8 +768,8 @@ type prologueClaimResult struct {
 	Round      int
 	TurnNumber int16
 	Cards      []dbgen.PlayerCard
-	// SlotAnys are the ranks the claim kept with no asset (prologue_slot_anys rows), and
-	// ClaimID the claim's own row: the ladder's last rung reads it.
+	// SlotAnys are the slots the claim kept with no asset (prologue_slot_anys rows), and
+	// ClaimID the claim's own row, which the client files the claim's slots under.
 	SlotAnys []dbgen.PrologueSlotAny
 	ClaimID  int64
 	// Marker is the round state after the claim (what the next claim will find).
@@ -1010,7 +1010,7 @@ func planClaimSlots(
 //     claimer's text, linked to the card, and record the claimer as holding it from this round,
 //     by this claim, as a make.
 //   - take: transfer the existing asset and the player_cards row to the claimer, from this round,
-//     by this claim, as a take. The ranking's tie ladder reads both (game.PlayerCard).
+//     by this claim, as a take. The points read both (moved_round, moved_by_take).
 //   - ANY: record it for the claimer (prologue_slot_anys, with the round and the tile). No
 //     asset and no card row change, so it returns no row.
 //
