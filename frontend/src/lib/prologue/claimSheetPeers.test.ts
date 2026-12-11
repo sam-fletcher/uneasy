@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '#lib/api/client.js';
 import type { Asset, Player, PlayerCardRow, PrologueSheet } from '#lib/api/index.js';
 import type { PrologueClaimOutcome } from './claimApply.js';
 import { ClaimSheet, type ClaimBody, type ClaimSheetInputs } from './claimSheet.svelte';
@@ -54,7 +55,12 @@ const asset = (id: number, suit: string, value: string, name: string, marginalia
 		is_destroyed: false,
 	}) as unknown as Asset;
 
-function rig(tile: string, table: { cards?: PlayerCardRow[]; assets?: Asset[]; round?: number } = {}) {
+function rig(
+	tile: string,
+	table: { cards?: PlayerCardRow[]; assets?: Asset[]; round?: number } = {},
+	refuseFirstClaim = false,
+) {
+	let refused = !refuseFirstClaim;
 	const choice = SHEET.choices.find((c) => c.id === tile)!;
 	const inputs: ClaimSheetInputs = {
 		gameID: 'g1',
@@ -71,6 +77,10 @@ function rig(tile: string, table: { cards?: PlayerCardRow[]; assets?: Asset[]; r
 		suggestions: async () => ({ suggestions: [] }),
 		choose: async (_g, body) => {
 			bodies.push(body);
+			if (!refused) {
+				refused = true;
+				throw new ApiError('This tile changed while you were choosing.', 409);
+			}
 			return {} as PrologueClaimOutcome;
 		},
 		refresh: async () => {},
@@ -222,5 +232,27 @@ describe('a tile with no heart', () => {
 		await flush();
 		expect(bodies[0].peer_tracks).toEqual([]);
 		expect(bodies[0].peer_notes).toEqual([]);
+	});
+});
+
+describe('a stale refusal and re-snapshot', () => {
+	it('keeps the picked track and the typed marginalia of a made peer', async () => {
+		const { sheet, bodies } = rig('capital', {}, true);
+		fillOthers(sheet);
+		const peer = sheet.cardSlots[0];
+		sheet.pickTrack(peer, 'esteem');
+		peer.peerNote = 'Sings your praises';
+		sheet.claim();
+		await flush();
+		expect(sheet.error).toContain('changed while you were choosing');
+		expect(peer.track).toBe('esteem');
+		expect(peer.peerNote).toBe('Sings your praises');
+		expect(sheet.ready, 'still ready: nothing typed was lost').toBe(true);
+		// And the retry sends them.
+		sheet.claim();
+		await flush();
+		expect(bodies).toHaveLength(2);
+		expect(bodies[1].peer_tracks).toEqual([{ suit: 'H', value: 'K', track: 'esteem' }]);
+		expect(bodies[1].peer_notes).toEqual([{ suit: 'H', value: 'K', text: 'Sings your praises' }]);
 	});
 });

@@ -31,12 +31,13 @@
 		/** The open round: when the track stops being sealed. */
 		round: number;
 		track: PrologueTrack | null;
-		note: string;
+		/** The made peer's marginalia (bound). A taken peer has none, so a take's picker leaves it unbound. */
+		note?: string;
 		disabled?: boolean;
 		onPick: (track: PrologueTrack) => void;
 	}
 
-	let { name, made, round, track, note = $bindable(), disabled = false, onPick }: Props = $props();
+	let { name, made, round, track, note = $bindable(''), disabled = false, onPick }: Props = $props();
 </script>
 
 <div class="peer-pick">

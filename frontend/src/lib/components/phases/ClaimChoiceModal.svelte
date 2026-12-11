@@ -340,7 +340,6 @@
 										made={false}
 										round={claim.shown.round}
 										track={cardSlot.track}
-										bind:note={cardSlot.peerNote}
 										disabled={claim.submitting}
 										onPick={(track) => claim.pickTrack(cardSlot, track)}
 									/>
