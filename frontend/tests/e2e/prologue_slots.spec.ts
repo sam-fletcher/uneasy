@@ -143,7 +143,8 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(noAsset).toHaveCount(1);
 	await expect(noAsset).toContainText('You already hold');
 	await expect(noAsset).toContainText('nothing to take');
-	await expect(noAsset.locator('.detail-track')).toHaveText(/any track/i);
+	// A card alice holds is no asset to claim: it scores 3 on every track (points.ts).
+	await expect(noAsset.locator('.detail-track')).toHaveText(/\+3 ALL TRACKS/i);
 	await expect(detail).not.toContainText(/wild|an ANY/i);
 	await detail.scrollIntoViewIfNeeded();
 	await shot(page, 'picker-detail');
