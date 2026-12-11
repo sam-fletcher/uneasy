@@ -62,10 +62,9 @@ from the same reviews.
 
 ## Behaviour changes to look at before merging
 
-- The Prologue help's last paragraph now reads "though an asset made through a tile's links keeps room for the
-  marginalia a take may write".
+- The Prologue help's last paragraph now reads "though a linked asset keeps room for the marginalia a take may write".
 - The "Give every asset a marginalia" checklist row says "has marginalia" / "have marginalia" when done.
-- A claim sheet whose tile was taken shows the new banner and a dimmed Claim.
+- A claim sheet whose tile was taken shows the new banner and a dimmed Claim ("You already claimed this tile" when it was the player's own other device).
 - A card slot with an unknown face now shows no "+N" instead of blanking the view.
 
 ## Open questions for the owner
