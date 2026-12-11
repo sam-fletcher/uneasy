@@ -599,6 +599,11 @@ describe('the four screens, as styled', () => {
 		expect(edge('padding-right')).toBe('var(--layout-gutter)');
 		expect(edge('justify-content')).toBe('flex-end');
 		expect(edge('box-sizing')).toBe('border-box');
+		// The boxes run to the screen's edge, so the focus ring is drawn inside them: outside it would be clipped.
+		expect(rule('.home:focus-visible', 'outline-offset')).toBe('-2px');
+		expect(
+			help.find((d) => d.selector === '.help-button.at-edge:focus-visible' && d.prop === 'outline-offset')?.value,
+		).toBe('-2px');
 		expect(read('table/TableTitleBar.svelte')).toMatch(/<HelpButton [^>]*\batEdge\b/);
 	});
 

@@ -98,6 +98,10 @@
 		justify-content: flex-end;
 		padding-right: var(--layout-gutter);
 	}
+	/* The box runs to the screen's edge, where an outside ring would be clipped. */
+	.help-button.at-edge:focus-visible {
+		outline-offset: -2px;
+	}
 	.help-button:hover {
 		color: var(--color-text);
 		background: var(--color-surface);

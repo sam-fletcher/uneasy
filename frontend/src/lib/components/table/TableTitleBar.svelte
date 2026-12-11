@@ -12,6 +12,14 @@
   sits in the site header and on the home page, where the padded bar still wants
   it centred. The podium sits against Help and is unchanged.
 
+  The title's side margins are 4px (`--space-1`), not 8 (owner, 2026-12-11): with
+  the podium the room is 227px at 375px, and 8px more is what fits the longest
+  title, "Row 13 · Clandestinely Liaise" (232.7px in Spectral 18px), and the plan
+  names on rows 10-13 that were a few pixels over. Both `max-width` calcs
+  subtract those margins, so they move with them. The focus rings of Home and
+  Help are drawn inside their boxes (`outline-offset: -2px`): the boxes now run
+  to the screen's edge, where an outside ring would be clipped.
+
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
   absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
   width of the podium, keeps the title centred while the podium is there: Home and
@@ -147,7 +155,7 @@
 	/* With the podium there is one more button on the right, so one more tap
 	   target comes off the room the title can take. */
 	.title-bar.with-podium .title {
-		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-2));
+		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-1));
 	}
 	.home:hover {
 		color: var(--color-text);
@@ -155,7 +163,7 @@
 	}
 	.home:focus-visible {
 		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
+		outline-offset: -2px;
 	}
 
 	/* The game's colour, at the heading size. It takes the room between the two
@@ -168,8 +176,8 @@
 	.title {
 		flex: 1 0 auto;
 		min-width: 0;
-		max-width: calc(100% - 2 * var(--size-tap) - 2 * var(--space-2));
-		margin: 0 var(--space-2);
+		max-width: calc(100% - 2 * var(--size-tap) - 2 * var(--space-1));
+		margin: 0 var(--space-1);
 		text-align: center;
 		font-size: var(--text-heading);
 		font-weight: 400;
