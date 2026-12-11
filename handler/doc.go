@@ -13,7 +13,7 @@
 //     independent of any one game.
 //   - tables.go, dev.go, config.go — creating/joining a table; dev-only
 //     seed/login shortcuts gated behind UNEASY_DEV.
-//   - prologue*.go — the Prologue phase (card picks, ranking, refunds).
+//   - prologue*.go — the Prologue phase (card picks, points ranking, closing).
 //   - phases.go, turn.go, row_state.go, wait_state.go — cross-phase
 //     bookkeeping: which phase/row a game is on and who it's waiting on
 //     (ComputeRowState / ComputeWaitState feed the frontend's "Waiting On"

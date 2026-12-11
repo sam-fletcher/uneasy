@@ -337,7 +337,10 @@ func devSeedPrologueRequest(body *devSeedRequest) (round, claims int, err error)
 			body.Phase,
 		)
 	case body.Phase == devPhasePrologueLastClaim && (body.Round != nil || body.Claims != nil):
-		return 0, 0, fmt.Errorf("%s is round 3 with one claim left: round and claims are for prologue_choosing", body.Phase)
+		return 0, 0, fmt.Errorf(
+			"%s is round 3 with one claim left: round and claims are for prologue_choosing",
+			body.Phase,
+		)
 	}
 	round, claims = 1, 1
 	if body.Round != nil {

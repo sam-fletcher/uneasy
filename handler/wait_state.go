@@ -136,8 +136,8 @@ func computePrologueWaitees(
 	game *dbgen.Game,
 ) (model.WaitStateKind, []int64, int, error) {
 	step := game.PrologueRankingStep
-	switch {
-	case step == nil:
+	switch step {
+	case nil:
 		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
 			return "", nil, 0, err

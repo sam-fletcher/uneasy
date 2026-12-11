@@ -35,28 +35,10 @@ const (
 	SuitHearts   = 'H'
 )
 
-// SuitForTrack returns the natural-fit suit for a given ranking track.
-// Hearts are wild and must be assigned via player declarations; this
-// helper returns only the non-wild correspondence.
-func SuitForTrack(track string) rune {
-	switch track {
-	case PrologueTrackPower:
-		return SuitClubs
-	case PrologueTrackKnowledge:
-		return SuitDiamonds
-	case PrologueTrackEsteem:
-		return SuitSpades
-	}
-	return 0
-}
-
-// PrologueRanking step constants for games.prologue_ranking_step.
-const (
-	PrologueStepDeclarePower     = "declare_power"
-	PrologueStepDeclareKnowledge = "declare_knowledge"
-	PrologueStepDeclareEsteem    = "declare_esteem"
-	PrologueStepClosing          = "closing"
-)
+// PrologueStepClosing is the one value games.prologue_ranking_step takes now: NULL while the rounds run,
+// "closing" once the last claim has ranked the tracks. A game parked at an older value (declare_*,
+// place_set_asides_*) is moved on by SettleParkedRankings at server start.
+const PrologueStepClosing = "closing"
 
 // Card represents a single playing card. Suit is one of 'C','D','S','H'.
 // Value is "A","2"–"10","J","Q","K".

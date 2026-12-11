@@ -46,13 +46,6 @@ func TestAssetTypeForSuit(t *testing.T) {
 	assert.Empty(t, AssetTypeForSuit('X'), "unknown suit → empty")
 }
 
-func TestSuitForTrack(t *testing.T) {
-	assert.Equal(t, SuitClubs, SuitForTrack(PrologueTrackPower))
-	assert.Equal(t, SuitDiamonds, SuitForTrack(PrologueTrackKnowledge))
-	assert.Equal(t, SuitSpades, SuitForTrack(PrologueTrackEsteem))
-	assert.EqualValues(t, 0, SuitForTrack("nonsense"), "unknown track → 0")
-}
-
 func TestAssetTypeForSheet_RoundTripsEverySheet(t *testing.T) {
 	require.NotEmpty(t, PrologueSheets, "sanity: sheets are defined")
 	for _, s := range PrologueSheets {

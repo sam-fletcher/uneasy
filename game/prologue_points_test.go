@@ -3,12 +3,34 @@ package game
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// slotPoints is the Go side of the client's slotPoints (frontend/src/lib/prologue/points.ts): what one
+// slot of a tile scores on its track for the viewer in the open round. The server never needs it whole
+// (it records a no-asset slot's score with SlotAnyPoints and ranks from the cards held), so it lives
+// here, built from the two production pieces the case table pins: SlotAnyPoints and FacePoints. A face
+// the deck does not have is an error, so a bad card fails loudly instead of scoring 0.
+func slotPoints(
+	suit rune, value string, outcome SlotOutcome, held *HeldCard, viewerID int64, round, players int,
+) (int, error) {
+	if outcome == SlotAny {
+		return SlotAnyPoints(held, viewerID), nil
+	}
+	if outcome == SlotTake && round == 3 && players == 2 {
+		return 0, nil
+	}
+	p, ok := FacePoints(suit, value)
+	if !ok {
+		return 0, fmt.Errorf("no slot points for the card %c%s", suit, value)
+	}
+	return p, nil
+}
 
 // strictDecode reads a case table, failing on a key the mirror does not know: the client's copy
 // checks the same key lists, so a misspelled field cannot be read on one side only.
@@ -51,7 +73,15 @@ func TestSlotPoints_cases(t *testing.T) {
 			// The case's outcome must be what the slot rule says for its inputs, so the table
 			// cannot carry a state the picker would never show.
 			require.Equal(t, SlotOutcome(c.Outcome), ClaimSlotOutcome(held, c.ViewerID, c.Round))
-			got, err := SlotPoints(rune(c.Suit[0]), c.Value, SlotOutcome(c.Outcome), held, c.ViewerID, c.Round, c.Players)
+			got, err := slotPoints(
+				rune(c.Suit[0]),
+				c.Value,
+				SlotOutcome(c.Outcome),
+				held,
+				c.ViewerID,
+				c.Round,
+				c.Players,
+			)
 			require.NoError(t, err)
 			assert.Equal(t, c.Want, got)
 		})
@@ -59,7 +89,7 @@ func TestSlotPoints_cases(t *testing.T) {
 }
 
 func TestSlotPoints_unknownFaceIsAnError(t *testing.T) {
-	_, err := SlotPoints('C', "7", SlotMake, nil, 1, 1, 3)
+	_, err := slotPoints('C', "7", SlotMake, nil, 1, 1, 3)
 	assert.Error(t, err)
 }
 

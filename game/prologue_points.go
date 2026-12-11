@@ -27,7 +27,6 @@ package game
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 )
 
@@ -55,33 +54,6 @@ func FacePoints(suit rune, value string) (int, bool) {
 	}
 	p, ok := table[value]
 	return p, ok
-}
-
-// SlotPoints is what one slot of a tile scores on its track for the viewer in the open round:
-// the face of a make or a take, the 11 or 3 of a slot with no asset, and 0 for a take in round 3
-// at two players. held is the card's hand now, nil when nobody holds it. It mirrors slotPoints in
-// the client (both read testdata/prologue_slot_points_cases.json). A face the deck does not have is
-// an error, so a bad card fails loudly instead of scoring 0.
-func SlotPoints(
-	suit rune, value string, outcome SlotOutcome, held *HeldCard, viewerID int64, round, players int,
-) (int, error) {
-	if outcome == SlotAny {
-		// The holding is checked first, so the precedence is fixed whatever the table's order:
-		// a viewer holds a card that moved this round only by claiming it, and a claimed viewer has
-		// no Claim button, so a claim the server accepts never meets both.
-		if held != nil && held.HolderID == viewerID {
-			return NoAssetPointsOwn, nil
-		}
-		return NoAssetPointsMoved, nil
-	}
-	if outcome == SlotTake && round == 3 && players == 2 {
-		return 0, nil
-	}
-	p, ok := FacePoints(suit, value)
-	if !ok {
-		return 0, fmt.Errorf("no slot points for the card %c%s", suit, value)
-	}
-	return p, nil
 }
 
 // PointsCard is a card held, as the points read it.
@@ -163,34 +135,13 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 	}
 	n := len(f.Players)
 	for _, c := range f.Cards {
-		pts, ok := out[c.PlayerID]
-		if !ok {
-			continue
-		}
-		// A take in round 3 at two players scores nothing for its taker. Its 5 still counts, below.
-		if c.MovedByTake && c.MovedRound == 3 && n == 2 {
-			continue
-		}
-		if c.Suit == SuitHearts {
-			if c.PeerTrack == "" || c.MovedRound >= f.OpenRound {
-				continue
-			}
-			if p, ok := FacePoints(c.Suit, c.Value); ok && ValidPeerTrack(c.PeerTrack) {
-				pts[c.PeerTrack] += p
-			}
-			continue
-		}
-		if track := trackOfSuit(c.Suit); track != "" {
-			if p, ok := FacePoints(c.Suit, c.Value); ok {
-				pts[track] += p
-			}
+		if pts, ok := out[c.PlayerID]; ok {
+			addCardPoints(pts, c, f.OpenRound, n)
 		}
 	}
 	for _, s := range f.Slots {
 		if pts, ok := out[s.PlayerID]; ok {
-			for _, t := range PointsTracks {
-				pts[t] += s.Points
-			}
+			addToEveryTrack(pts, s.Points)
 		}
 	}
 	for _, a := range f.Assets {
@@ -198,9 +149,7 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 		if !ok {
 			continue
 		}
-		for _, t := range PointsTracks {
-			pts[t] -= AssetCost
-		}
+		addToEveryTrack(pts, -AssetCost)
 		if track, own := trackOfAssetType[a.Type]; own && !a.CardAsset {
 			pts[track] += OwnAssetPoints
 		}
@@ -212,14 +161,39 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 			continue
 		}
 		if pts, ok := out[c.PlayerID]; ok {
-			late := Lateness(before, n)
-			for _, t := range PointsTracks {
-				pts[t] -= late
-			}
+			addToEveryTrack(pts, -Lateness(before, n))
 		}
 		before++
 	}
 	return out
+}
+
+func addToEveryTrack(pts map[string]int, delta int) {
+	for _, t := range PointsTracks {
+		pts[t] += delta
+	}
+}
+
+// addCardPoints adds what one card scores: its face on its suit's track, or for a peer on the track
+// its holder picked, once the round it was gained in is over.
+func addCardPoints(pts map[string]int, c PointsCard, openRound, players int) {
+	// A take in round 3 at two players scores nothing for its taker. Its 5 still counts, as an asset.
+	if c.MovedByTake && c.MovedRound == 3 && players == 2 {
+		return
+	}
+	p, ok := FacePoints(c.Suit, c.Value)
+	if !ok {
+		return
+	}
+	if c.Suit == SuitHearts {
+		if c.MovedRound < openRound && ValidPeerTrack(c.PeerTrack) {
+			pts[c.PeerTrack] += p
+		}
+		return
+	}
+	if track := trackOfSuit(c.Suit); track != "" {
+		pts[track] += p
+	}
 }
 
 // trackOfSuit is the track a card asset of this suit scores on: clubs Power, diamonds Knowledge,

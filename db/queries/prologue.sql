@@ -57,9 +57,6 @@ RETURNING *;
 -- name: ListPrologueSlotAnysByGame :many
 SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 
--- name: GetPrologueSlotAnyByID :one
-SELECT * FROM prologue_slot_anys WHERE id = $1;
-
 -- Every claim of the game in the order it was made: the points' lateness (round 3) and last tie-break.
 -- name: ListPrologueClaimOrderByGame :many
 SELECT id, player_id, turn_number, sheet_type, tile_id
@@ -69,9 +66,6 @@ ORDER BY id;
 
 -- name: ListPlayerCardsByGame :many
 SELECT * FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, card_value;
-
--- name: GetPlayerCardByID :one
-SELECT * FROM player_cards WHERE id = $1;
 
 -- The peers gained in a round, in claim order, for the round-end log line. A heart with no
 -- track (one gained before migration 077) is left out. Names come from the linked asset.

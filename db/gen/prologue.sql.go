@@ -257,49 +257,6 @@ func (q *Queries) GetPlayerCard(ctx context.Context, arg GetPlayerCardParams) (P
 	return i, err
 }
 
-const getPlayerCardByID = `-- name: GetPlayerCardByID :one
-SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track FROM player_cards WHERE id = $1
-`
-
-func (q *Queries) GetPlayerCardByID(ctx context.Context, id int64) (PlayerCard, error) {
-	row := q.db.QueryRow(ctx, getPlayerCardByID, id)
-	var i PlayerCard
-	err := row.Scan(
-		&i.ID,
-		&i.GameID,
-		&i.PlayerID,
-		&i.CardSuit,
-		&i.CardValue,
-		&i.MovedRound,
-		&i.MovedByTake,
-		&i.MovedChoiceID,
-		&i.PeerTrack,
-	)
-	return i, err
-}
-
-const getPrologueSlotAnyByID = `-- name: GetPrologueSlotAnyByID :one
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points FROM prologue_slot_anys WHERE id = $1
-`
-
-func (q *Queries) GetPrologueSlotAnyByID(ctx context.Context, id int64) (PrologueSlotAny, error) {
-	row := q.db.QueryRow(ctx, getPrologueSlotAnyByID, id)
-	var i PrologueSlotAny
-	err := row.Scan(
-		&i.ID,
-		&i.GameID,
-		&i.PlayerID,
-		&i.Round,
-		&i.SheetType,
-		&i.TileID,
-		&i.CardSuit,
-		&i.CardValue,
-		&i.CreatedAt,
-		&i.Points,
-	)
-	return i, err
-}
-
 const insertExtraPeer = `-- name: InsertExtraPeer :one
 
 INSERT INTO prologue_extra_peers (game_id, player_id, tile_id, asset_id)

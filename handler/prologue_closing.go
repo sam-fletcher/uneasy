@@ -86,13 +86,19 @@ func GetPrologueClosingState(s *db.Store) http.HandlerFunc {
 			Scores:       make([]PrologueScoreView, 0, len(scores)),
 		}
 		for _, e := range extras {
-			out.ExtraPeers = append(out.ExtraPeers, ExtraPeerView{PlayerID: e.PlayerID, TileID: e.TileID, AssetID: e.AssetID})
+			out.ExtraPeers = append(
+				out.ExtraPeers,
+				ExtraPeerView{PlayerID: e.PlayerID, TileID: e.TileID, AssetID: e.AssetID},
+			)
 		}
 		for _, c := range closingReady {
 			out.ClosingReady = append(out.ClosingReady, ClosingReadyView{PlayerID: c.PlayerID, Ready: c.Ready})
 		}
 		for _, sc := range scores {
-			out.Scores = append(out.Scores, PrologueScoreView{PlayerID: sc.PlayerID, Track: sc.Track, Points: int(sc.Points)})
+			out.Scores = append(
+				out.Scores,
+				PrologueScoreView{PlayerID: sc.PlayerID, Track: sc.Track, Points: int(sc.Points)},
+			)
 		}
 		respond(w, http.StatusOK, out)
 	}
