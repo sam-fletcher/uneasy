@@ -36,6 +36,19 @@ function player(id: number, name: string, extra: Partial<Player> = {}): Player {
 const alice = player(1, 'alice', { is_facilitator: true });
 const bob = player(2, 'bob');
 
+describe('TableRoster — the clock after a name', () => {
+	it('groups each name and its clock in .seat-who, 4px apart, so the seat keeps its 8px gap for what follows', () => {
+		const html = render(TableRoster, {
+			props: { players: [alice, bob], currentPlayerID: 1, waitingPlayerIDs: new Set([2]) },
+		}).body;
+		// One group per seat: the name and (when the game waits on them) the clock.
+		expect(html.match(/class="seat-who/g)).toHaveLength(2);
+		const decls = declarations(styleOf(readFileSync(join(__dirname, 'TableRoster.svelte'), 'utf8')));
+		expect(decls).toContainEqual({ selector: '.seat-who', prop: 'gap', value: 'var(--space-1)' });
+		expect(decls).toContainEqual({ selector: '.seat', prop: 'gap', value: 'var(--space-2)' });
+	});
+});
+
 describe('TableRoster — seats', () => {
 	it('reads "You" for the current player and the name for everyone else', () => {
 		const { body } = render(TableRoster, {

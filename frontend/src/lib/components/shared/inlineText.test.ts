@@ -167,6 +167,13 @@ describe('one definition each', () => {
 		});
 	});
 
+	it('a labelled name keeps its shape 4px away (--space-1), not 8px: the owner\'s "Tighter names" ruling', () => {
+		// Every <PlayerName label /> takes this gap, so one rule pins chips, bylines, the
+		// who-line, rosters, pips and the profile at once.
+		const sheet = declarations(readFileSync(join(__dirname, 'inlineText.css'), 'utf8'));
+		expect(sheet).toContainEqual({ selector: '.player-name.labelled', prop: 'gap', value: 'var(--space-1)' });
+	});
+
 	it('the log marks use the same classes as the components', () => {
 		const html = renderLogBody('**Old Keep** goes to @@1|alice@@', [{ id: 1, token_color: null, seat_order: 1 }]);
 		expect(html).toContain('class="asset-name"');

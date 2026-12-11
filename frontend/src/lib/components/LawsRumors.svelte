@@ -353,10 +353,14 @@
 								{#if about}
 									<div class="lr-about">
 										<span>About</span>
-										{#if about.owner}
-											<PlayerShape player={about.owner} label="{playerName(about.owner.id)}’s" />
-										{/if}
-										<span class="lr-about-name"><AssetName name={about.name} /></span>
+										<!-- The owner's shape leads the asset's name, 4px apart; the row's own gap
+										     (8px) spaces "About" from the pair. -->
+										<span class="lr-about-who">
+											{#if about.owner}
+												<PlayerShape player={about.owner} label="{playerName(about.owner.id)}’s" />
+											{/if}
+											<span class="lr-about-name"><AssetName name={about.name} /></span>
+										</span>
 									</div>
 								{/if}
 								<div class="lr-body">
@@ -423,6 +427,13 @@
 		gap: var(--space-2);
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
+	}
+	/* The owner's shape and the asset's name it leads: 4px apart (--space-1). */
+	.lr-about-who {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 	.lr-about-name {
 		color: var(--color-text-secondary);

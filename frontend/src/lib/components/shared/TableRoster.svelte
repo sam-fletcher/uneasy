@@ -102,10 +102,14 @@
 </script>
 
 {#snippet seatBody(p: Player, waiting: boolean)}
-	<PlayerName player={p} name={p.id === currentPlayerID ? 'You' : p.display_name} label />
-	{#if waiting}
-		<ClockMark tone={p.id === currentPlayerID ? 'you' : 'other'} />
-	{/if}
+	<!-- The name and its clock sit 4px apart; the seat's own gap (8px) is for what
+	     the caller puts after them, so the pair is grouped to keep the two apart. -->
+	<span class="seat-who">
+		<PlayerName player={p} name={p.id === currentPlayerID ? 'You' : p.display_name} label />
+		{#if waiting}
+			<ClockMark tone={p.id === currentPlayerID ? 'you' : 'other'} />
+		{/if}
+	</span>
 	{#if trailing}
 		<span class="seat-trailing">{@render trailing(p)}</span>
 	{/if}
@@ -161,6 +165,14 @@
 		color: inherit;
 		font: inherit;
 		text-align: left;
+	}
+	/* The name and its clock: a unit that shrinks as one, so the name can still
+	   take an ellipsis when the row is narrow. */
+	.seat-who {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 	/* The name is a labelled <PlayerName> (shape, then the name in their colour);
 	   a long one costs an ellipsis, not a row. */

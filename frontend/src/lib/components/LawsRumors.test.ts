@@ -206,6 +206,30 @@ describe('a rumor\'s "About" line', () => {
 		expect(about).toContain('aria-label="otto’s"');
 	});
 
+	it('groups the owner\'s shape with the asset name at 4px, and keeps "About" 8px from the pair', () => {
+		const html = draw({
+			kind: 'rumors',
+			rumors: [rumor(1, 1, { target_asset_id: 50 })],
+			assets: [asset(50, 3, 'Lady Merrow')],
+		});
+		const about = html.match(/<div class="lr-about[\s\S]*?<\/div>/)?.[0] ?? '';
+		// Order in the markup: "About", then the group, then its shape, then the asset name.
+		const at = [
+			about.indexOf('About'),
+			about.indexOf('lr-about-who'),
+			about.indexOf('data-shape'),
+			about.indexOf('Lady Merrow'),
+		];
+		expect(
+			at.every((i) => i >= 0),
+			'About, group, shape and name all drawn',
+		).toBe(true);
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+		const decls = declarations(styleOf(SOURCE));
+		expect(decls).toContainEqual({ selector: '.lr-about-who', prop: 'gap', value: 'var(--space-1)' });
+		expect(decls).toContainEqual({ selector: '.lr-about', prop: 'gap', value: 'var(--space-2)' });
+	});
+
 	it('is left out when the rumor is about nothing, or its asset is not known', () => {
 		expect(draw({ kind: 'rumors', rumors: [rumor(1, 1)], assets: [asset(50, 3, 'x')] })).not.toContain('About');
 		expect(
