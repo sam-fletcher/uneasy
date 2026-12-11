@@ -475,7 +475,7 @@ func TestExtraPeer_ByTileID(t *testing.T) {
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
-	rr := getAs(t, q, router, fmt.Sprintf("/api/tables/%d/prologue/ranking-state", tg.Game.ID), tg.Players[0])
+	rr := getAs(t, q, router, fmt.Sprintf("/api/tables/%d/prologue/closing-state", tg.Game.ID), tg.Players[0])
 	require.Equalf(t, http.StatusOK, rr.Code, "body: %s", rr.Body.String())
 	assert.Contains(t, rr.Body.String(), `"tile_id":"spymaster"`)
 	assert.Contains(t, rr.Body.String(), `"tile_id":"lawyer"`)
