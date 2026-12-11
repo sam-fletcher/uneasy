@@ -13,7 +13,10 @@ RUN npm run build
 # Output: /app/frontend/build/
 
 # ── Stage 2: Build the Go binary ─────────────────────────────────────────────
-FROM golang:1.27-alpine AS go-builder
+# Pinned to the patch release go.mod names: the official image runs with
+# GOTOOLCHAIN=local, so a floating 1.27 tag that lags a security release
+# would refuse to build. Bump both together.
+FROM golang:1.27.5-alpine AS go-builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
