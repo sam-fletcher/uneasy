@@ -396,7 +396,7 @@
 		{#if myBlankAssets.length === 0}
 			<ChecklistRow
 				title="Give every asset a marginalia"
-				subtitle={myAssetCount === 1 ? 'Your one asset carries a note.' : `All ${myAssetCount} carry a note.`}
+				subtitle={myAssetCount === 1 ? 'Your one asset has marginalia.' : `All ${myAssetCount} have marginalia.`}
 				tone="done"
 				glyph="tick"
 			/>

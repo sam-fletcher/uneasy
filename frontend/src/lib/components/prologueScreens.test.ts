@@ -27,6 +27,7 @@ const text = (body: string) =>
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/<[^>]+>/g, ' ')
 		.replace(/\s+/g, ' ')
+		.replace(/ ([,.:;])/g, '$1') // a tag before punctuation, as in a name followed by a comma
 		.trim();
 
 function player(id: number, name: string): Player {
@@ -330,6 +331,15 @@ describe('the board: a number per player per track', () => {
 		);
 	});
 
+	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
+		const out = html(TrackBoard, props(live({ claimed: [1, 2, 3] })));
+		const line = out.match(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/)![1];
+		const names = [...line.matchAll(/<span class="player-name[^"]*"[^>]*--player-name-color:[^>]*>/g)];
+		expect(names).toHaveLength(3); // alice, bob and carol: each a coloured name
+		expect(line).not.toContain('labelled'); // running text: no shape before the name
+		expect(line).not.toContain('<svg');
+	});
+
 	it('draws two ties on one track, one line each', () => {
 		const dave = player(4, 'dave');
 		const four = [alice, bob, carol, dave];
@@ -413,8 +423,10 @@ describe('the help', () => {
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
 		expect(t).toContain('Every asset you hold costs 5 on every track.');
-		// True for card assets too, which keep room for a take's note during the rounds.
-		expect(t).toContain("though an asset that can still be taken keeps room for the taker's note.");
+		// True for every card asset (one a tile's links make), which keeps room for a take's marginalia through round 3.
+		expect(t).toContain("though an asset made through a tile's links keeps room for the marginalia a take may write.");
+		// The screens say "marginalia", never "note" (owner ruling).
+		expect(t).not.toMatch(/\bnotes?\b/i);
 		// Closing's two hard gates.
 		expect(t).toContain('your main character needs a name and every asset at least one marginalia.');
 	});
