@@ -11,9 +11,9 @@
   through"). So nothing about the claim sheet's steps, the marginalia room kept on card assets beyond one
   short clause (the blocked "+" says why at the moment it matters) or where a button is (Help explains the
   game, not the app). The help keeps TWO scoring lines: each track has its own score and the highest ranks
-  first, and a linked asset taken from you scores you 5 on every track (RULINGS "Points replace the ANY
-  bidding", 2026-12-11; it replaced "every asset you hold costs 5"). It explains no number a screen already
-  shows, and
+  first, and a linked asset taken from you scores you the takenFrom value on every track (RULINGS "Points
+  replace the ANY bidding", 2026-12-11; it replaced the cost per asset). The number is read from the values
+  file (pointsValues.ts), so tuning it edits this line too. It explains no number a screen already shows, and
   never mentions lateness (a rule that works best unwatched: explaining it draws attention to it). Ties are
   explained where they happen, by the line under the board, and a peer's track where it is picked, on the
   claim sheet. The two ledes set the scene and stay as they were. Each paragraph opens on a gold lead-in, as
@@ -35,6 +35,10 @@
 	import '#lib/components/shared/trackCode.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
+	import { POINTS_VALUES, type PointsValues } from '#lib/prologue/pointsValues.js';
+
+	// The values the one number is read from: the shipped file's, or a test's.
+	let { values = POINTS_VALUES }: { values?: PointsValues } = $props();
 
 	// The peer's row is left out of the legend: its track is picked on the claim sheet, which says so there.
 	const LEGEND = SUIT_MEANINGS.filter((m) => m.track);
@@ -64,8 +68,9 @@
 	<li><strong>No asset</strong> instead, if you hold it already or it was made or taken this round.</li>
 </ul>
 <p class="prologue-subtext">
-	<strong>What counts.</strong> Each track has its own score, and the highest score on a track ranks first. No tile can take
-	your tile's own asset. A linked asset taken from you takes its score with it, but you score 5 on every track for it.
+	<strong>What counts.</strong> Each track has its own score, and the highest score on a track ranks first. No tile can
+	take your tile's own asset. A linked asset taken from you takes its score with it, but you score {values.takenFrom}
+	on every track for it.
 </p>
 
 <!-- Type → code → track, in the same icons and codes the tiles use, so the legend teaches the tile

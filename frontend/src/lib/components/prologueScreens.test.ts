@@ -9,6 +9,7 @@ import TrackBoard from './phases/prologue/TrackBoard.svelte';
 import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
+import { POINTS_VALUES } from '#lib/prologue/pointsValues.js';
 import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 /*
@@ -449,6 +450,14 @@ describe('the help', () => {
 		expect(t).not.toMatch(/\bspend|wild|set-aside|weight|ladder/i);
 		expect(t).not.toMatch(/\bANY\b/);
 		expect(t).not.toMatch(/\bcards?\b/i);
+	});
+
+	it('names the one number it does, from the values file rather than from its own text', () => {
+		expect(text(html(PrologueHelp))).toContain(`you score ${POINTS_VALUES.takenFrom} on every track for it.`);
+		const tweaked = { ...POINTS_VALUES, takenFrom: POINTS_VALUES.takenFrom + 3 };
+		expect(text(html(PrologueHelp, { values: tweaked }))).toContain(
+			`you score ${tweaked.takenFrom} on every track for it.`,
+		);
 	});
 
 	it('draws every track code in the tiles’ code styling, never plain capitals', () => {

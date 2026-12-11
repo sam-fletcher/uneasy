@@ -1,16 +1,7 @@
 import { apiFetch } from './client';
 import type { PrologueClaimOutcome, PrologueRoundState } from '#lib/prologue/claimApply.js';
 import type { SlotOutcome } from '#lib/prologue/choosing.js';
-import type {
-	PrologueSheet,
-	PrologueClaim,
-	PlayerCardRow,
-	PrologueSlotAnyRow,
-	PrologueTakeRow,
-	PrologueSheetType,
-	AssetType,
-	Asset,
-} from './types';
+import type { PrologueSheet, PrologueClaim, PlayerCardRow, PrologueSheetType, AssetType, Asset } from './types';
 
 export function getPrologueSheets(gameID: string | number): Promise<
 	{
@@ -27,7 +18,7 @@ export function getPrologueSheets(gameID: string | number): Promise<
 
 export function getPrologueCards(
 	gameID: string | number,
-): Promise<{ cards: PlayerCardRow[]; slot_anys: PrologueSlotAnyRow[]; takes: PrologueTakeRow[] }> {
+): Promise<{ cards: PlayerCardRow[]; standing: PrologueStanding }> {
 	return apiFetch(`/tables/${gameID}/prologue/cards`);
 }
 
@@ -110,6 +101,17 @@ export function createExtraPeer(
 // ── The closing ──────────────────────────────────────────────────────────────
 
 export type PrologueTrack = 'power' | 'knowledge' | 'esteem';
+
+/** The Prologue's board as the server computed it: every player's points on every track and the order
+ *  they rank in, the same for every viewer and free of any sealed track (standing.ts). */
+export interface PrologueStanding {
+	/** The claims it counts. It only grows, so an older standing is told from a newer one. */
+	claims_made: number;
+	/** One entry per player: their points on each track, before the display base. */
+	totals: { player_id: number; power: number; knowledge: number; esteem: number }[];
+	/** Each track's players, highest points first, level players parted by whose last claim came first. */
+	ranked: Record<PrologueTrack, number[]>;
+}
 
 export interface ExtraPeer {
 	player_id: number;

@@ -1,6 +1,6 @@
 <!-- TrackBoard.svelte
   The three-track board: every player at their rank on each track, with their number on it. It draws
-  the Prologue's live standing in choosing (the points, from points.ts), the closing's final standing
+  the Prologue's live standing in choosing (the points and the order, computed by the server and sent: standing.ts), the closing's final standing
   (the persisted rankings with the scores kept when they were written) and, with neither, a plain
   ladder (the Rankings sheet and the end screen, whose ranks have moved since).
 

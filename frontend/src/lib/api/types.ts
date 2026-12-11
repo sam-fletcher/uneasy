@@ -176,31 +176,6 @@ export interface PlayerCardRow {
 	peer_track?: 'power' | 'knowledge' | 'esteem' | null;
 }
 
-/** A slot that brought no asset (a claim whose card had moved this round, or that the claimer already
- *  held). It scores `points` on every track. */
-export interface PrologueSlotAnyRow {
-	id: number;
-	game_id: number;
-	player_id: number;
-	round: number;
-	sheet_type: PrologueSheetType;
-	tile_id: string;
-	card_suit: 'C' | 'D' | 'S' | 'H';
-	card_value: string;
-	/** What it scores on every track: 16 when its card had moved this round, 8 when the claimer held
-	 *  it already. Null for a row from before the score was kept. */
-	points?: number | null;
-}
-
-/** One asset taken from a player during the rounds (a claim's take). The player taken from scores
- *  5 on every track for it. It names no card and no track, so it shows nothing a sealed peer hides. */
-export interface PrologueTakeRow {
-	id: number;
-	game_id: number;
-	from_player_id: number;
-	taker_id: number;
-}
-
 export interface Player {
 	id: number;
 	game_id: number;

@@ -40,8 +40,7 @@
 		PrologueSheet,
 		PrologueClaim,
 		PlayerCardRow,
-		PrologueSlotAnyRow,
-		PrologueTakeRow,
+		PrologueStanding,
 		PrologueSheetType,
 		PrologueScore,
 		ExtraPeer,
@@ -77,22 +76,13 @@
 		assetTypeFor,
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
-	import {
-		OWN_ASSET_POINTS,
-		pointsFactsOf,
-		rankTracks,
-		sealedPeers,
-		sheetOwnCode,
-		slotPoints,
-		slotTrackWord,
-		trackPoints,
-	} from '#lib/prologue/points.js';
+	import { sealedPeers, sheetOwnCode, slotPoints, slotTrackWord } from '#lib/prologue/points.js';
+	import { POINTS_VALUES } from '#lib/prologue/pointsValues.js';
+	import { emptyStanding, newerStanding, rankedTracks, totalsByPlayer } from '#lib/prologue/standing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import {
 		applyCards,
 		applyClaim,
-		applySlotAnys,
-		applyTakes,
 		hasRoundState,
 		isApplicableClaim,
 		type PrologueClaimOutcome,
@@ -115,10 +105,8 @@
 		sheets: PrologueSheet[];
 		claims: PrologueClaim[];
 		cards: PlayerCardRow[];
-		/** The slots that brought no asset (each scores on every track). */
-		slotAnys?: PrologueSlotAnyRow[];
-		/** The assets taken so far, one per take (each scores 5 for the player it was taken from). */
-		takes?: PrologueTakeRow[];
+		/** The board as the server computed it: every player's points and the order they rank in. */
+		standing?: PrologueStanding;
 		/** The players with no claim yet in the open round (the choosing is three rounds, everyone
 		 *  claiming at once). Empty once the choosing is over. */
 		claimantIDs: number[];
@@ -189,8 +177,9 @@
 	let sheets = $state<PrologueSheet[]>([]);
 	let claims = $state<PrologueClaim[]>([]);
 	let cards = $state<PlayerCardRow[]>([]);
-	let slotAnys = $state<PrologueSlotAnyRow[]>([]);
-	let takes = $state<PrologueTakeRow[]>([]);
+	// The board, as the server last sent it (standing.ts). Null until the first read; the board then
+	// draws everyone at nothing, as the server does before anyone has claimed.
+	let standing = $state<PrologueStanding | null>(null);
 	// The choosing is three rounds in which everyone claims at once: `claimant_ids` are the players
 	// with no claim yet in the open round (a player who has claimed waits, as a watcher, until the
 	// last one has), `round` is that round. It lives in the table's round store, which the page's
@@ -217,8 +206,7 @@
 		sheets = snapshot.sheets;
 		claims = snapshot.claims;
 		cards = snapshot.cards;
-		slotAnys = snapshot.slotAnys ?? [];
-		takes = snapshot.takes ?? [];
+		standing = snapshot.standing ?? null;
 		prologue.rounds.seed({
 			round: snapshot.round ?? (snapshot.claimantIDs.length > 0 ? 1 : 0),
 			claimant_ids: snapshot.claimantIDs,
@@ -246,12 +234,13 @@
 			if (takeSheetsRead(prologue.rounds, claims.length, s)) {
 				claims = s.claims;
 				cards = c.cards;
-				slotAnys = c.slot_anys;
-				takes = c.takes ?? [];
 			} else {
 				// An older read is dropped whole, but a track a round's end revealed is true now.
 				cards = mergeRevealedTracks(cards, c.cards);
 			}
+			// The standing carries its own count of the claims it covers, so a read that lost the race to a
+			// newer claim event is told apart by it, whatever happened to the cards above.
+			standing = newerStanding(standing, c.standing);
 			extraPeers = st.extra_peers;
 			closingReady = st.closing_ready;
 			scores = st.scores;
@@ -301,8 +290,7 @@
 			turn_number: d.turn_number,
 		});
 		cards = applyCards(cards, d.cards);
-		slotAnys = applySlotAnys(slotAnys, d.slot_anys);
-		takes = applyTakes(takes, d.takes);
+		standing = newerStanding(standing, d.standing);
 		takeClaimReply(prologue.rounds, d);
 		return true;
 	}
@@ -404,16 +392,15 @@
 	// SuitGlyph and cardGlyph.css are deleted.)
 
 	// ── The standing ─────────────────────────────────────────────────────────
-	// Every player's points on every track, from the cards read, the assets held and the claims made
-	// (points.ts, the same rule the server ranks with), so each claim counts the moment it lands and
-	// the board is the same for everyone. A peer's points count from the end of its round, when the
-	// cards read carries its track for everyone; until then it is a sealed peer, shown beside the board.
-	const pointsFacts = $derived(
-		pointsFactsOf({ players, cards, slotAnys, takes, assets, claims, round: roundState.round }),
-	);
+	// Every player's points on every track and the order they rank in come from the server, the same for
+	// everyone (standing.ts): each claim counts the moment its broadcast lands, and the claimer's own
+	// reply carries it too. The server counts a peer from the end of the round it was gained in, when its
+	// track becomes public; until then it is a sealed peer, shown beside the board, which needs the
+	// viewer's own card rows and so is the one part drawn here.
+	const boardStanding = $derived(standing ?? emptyStanding(players.map((p) => p.id)));
 	const liveBoard = $derived<LiveBoard>({
-		ranked: rankTracks(pointsFacts),
-		points: trackPoints(pointsFacts),
+		ranked: rankedTracks(boardStanding),
+		points: totalsByPlayer(boardStanding),
 		sealed: sealedPeers(cards, roundState.round, players.length),
 		claimed: [...new Set(claims.map((c) => c.player_id))],
 	});
@@ -719,9 +706,9 @@
 								<span class="sheet-heading">
 									<span class="sheet-name">{sheet.display_name}</span>
 									<!-- The category's own asset: every tile here brings the same type, so its +7 is said once,
-								     beside the name, on the one track the codes leave out (points.ts, OWN_ASSET_POINTS). -->
+								     beside the name, on the one track the codes leave out (pointsValues.ts, ownAsset). -->
 									{#if sheetOwnCode(profile)}
-										<span class="sheet-own">+{OWN_ASSET_POINTS} {sheetOwnCode(profile)}</span>
+										<span class="sheet-own">+{POINTS_VALUES.ownAsset} {sheetOwnCode(profile)}</span>
 									{/if}
 								</span>
 								<!-- Which tracks this category feeds, as plain codes: "POW · KNO".
