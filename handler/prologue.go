@@ -212,8 +212,9 @@ func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 
 // GetPrologueCards handles GET /api/games/{id}/prologue/cards.
 //
-// Returns each player's current card hand, and the ranks each kept with no asset
-// (slot_anys): the standing the client projects counts both.
+// Returns each player's current card hand, the slots that kept no asset (slot_anys) and every
+// asset taken so far (takes): the standing the client projects counts all three. A take names who
+// lost the asset and who took it, never the asset, so it shows no sealed peer's track.
 func GetPrologueCards(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, viewer, ok := parseGamePlayer(w, r, s.Q)
@@ -238,7 +239,14 @@ func GetPrologueCards(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load ranks with no asset", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"cards": cards, "slot_anys": anys})
+		takes, err := s.Q.ListPrologueTakesByGame(r.Context(), gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not load the takes", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{
+			"cards": cards, "slot_anys": anys, "takes": takes,
+		})
 	}
 }
 
@@ -719,6 +727,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				Cards:    withoutPeerTracks(claim.Cards),
 				ClaimID:  claim.ClaimID,
 				SlotAnys: claim.SlotAnys,
+				Takes:    claim.Takes,
 			}
 			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
 
@@ -761,6 +770,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			"turn_number":       claim.TurnNumber,
 			"cards":             claim.Cards,
 			"slot_anys":         claim.SlotAnys,
+			"takes":             claim.Takes,
 			"claim_id":          claim.ClaimID,
 			"current_player_id": claim.Marker.CurrentPlayerID,
 			"claims_made":       claim.Marker.ClaimsMade,
@@ -781,7 +791,10 @@ type prologueClaimResult struct {
 	// SlotAnys are the slots the claim kept with no asset (prologue_slot_anys rows), and
 	// ClaimID the claim's own row, which the client files the claim's slots under.
 	SlotAnys []dbgen.PrologueSlotAny
-	ClaimID  int64
+	// Takes are the assets the claim took, one row each (prologue_takes): the player taken from
+	// scores for it, so the live board counts them.
+	Takes   []dbgen.PrologueTake
+	ClaimID int64
 	// Marker is the round state after the claim (what the next claim will find).
 	Marker model.PrologueTurnAdvancedPayload
 }
@@ -789,7 +802,9 @@ type prologueClaimResult struct {
 func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, playerID int64, body *chooseRequestBody, choice *gamepkg.PrologueChoice,
 ) (prologueClaimResult, error) {
-	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}, SlotAnys: []dbgen.PrologueSlotAny{}}
+	res := prologueClaimResult{
+		Cards: []dbgen.PlayerCard{}, SlotAnys: []dbgen.PrologueSlotAny{}, Takes: []dbgen.PrologueTake{},
+	}
 	turns, err := validatePlayerCanChoose(ctx, q, gameID, playerID, body.SheetType, choice.ID)
 	if err != nil {
 		return res, err
@@ -862,7 +877,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	var anys []prologueSlot
 	anyPoints := 0
 	for _, slot := range slots {
-		row, anyRow, err := applyClaimSlot(
+		applied, err := applyClaimSlot(
 			ctx,
 			q,
 			manager,
@@ -877,13 +892,16 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		if err != nil {
 			return res, httpErr(http.StatusInternalServerError, err.Error())
 		}
-		if row == nil { // ANY changes no card
+		if applied.Card == nil { // ANY changes no card
 			anys = append(anys, slot)
 			anyPoints += int(slot.AnyPoints)
-			res.SlotAnys = append(res.SlotAnys, *anyRow)
+			res.SlotAnys = append(res.SlotAnys, *applied.AnyRow)
 			continue
 		}
-		res.Cards = append(res.Cards, *row)
+		res.Cards = append(res.Cards, *applied.Card)
+		if applied.Take != nil {
+			res.Takes = append(res.Takes, *applied.Take)
+		}
 	}
 	// ANY is announced after the claim's makes and takes, so the claim's lines read
 	// as what it made, what it took and then what it kept instead.
@@ -1014,18 +1032,29 @@ func planClaimSlots(
 	return slots, nil
 }
 
+// appliedSlot is what applyClaimSlot did for one card: Card is the player_cards row after a make
+// or a take, Take the prologue_takes row of a take, and AnyRow the prologue_slot_anys row of a
+// slot with no asset (Card is then nil).
+type appliedSlot struct {
+	Card   *dbgen.PlayerCard
+	Take   *dbgen.PrologueTake
+	AnyRow *dbgen.PrologueSlotAny
+}
+
 // applyClaimSlot does what planClaimSlots decided for one card.
 //
 //   - make: create an asset of the suit's natural type for the claimer, named by the
 //     claimer's text, linked to the card, and record the claimer as holding it from this round,
 //     by this claim, as a make.
 //   - take: transfer the existing asset and the player_cards row to the claimer, from this round,
-//     by this claim, as a take. The points read both (moved_round, moved_by_take).
+//     by this claim, as a take. The points read both (moved_round, moved_by_take), and the player
+//     it was taken from scores 5 for it: a prologue_takes row keeps that, because the card row
+//     keeps only the latest move and a later take would erase this one.
 //   - ANY: record it for the claimer (prologue_slot_anys, with the round and the tile). No
 //     asset and no card row change, so it returns no row.
 //
-// Returns the card's player_cards row as it stands after the claim for a make or a take, and
-// the new prologue_slot_anys row for ANY (the first result is then nil).
+// Returns the card's player_cards row as it stands after the claim for a make or a take, the
+// prologue_takes row for a take, and the new prologue_slot_anys row for ANY (Card is then nil).
 func applyClaimSlot(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -1036,7 +1065,7 @@ func applyClaimSlot(
 	body *chooseRequestBody,
 	choice *gamepkg.PrologueChoice,
 	slot prologueSlot,
-) (*dbgen.PlayerCard, *dbgen.PrologueSlotAny, error) {
+) (appliedSlot, error) {
 	card := slot.Card
 	suit := string(card.Suit)
 	movedRound := new(int16(round))
@@ -1044,16 +1073,16 @@ func applyClaimSlot(
 	case gamepkg.SlotMake:
 		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot, movedRound, claimID)
 		if err != nil {
-			return nil, nil, err
+			return appliedSlot{}, err
 		}
-		return &made, nil, nil
+		return appliedSlot{Card: &made}, nil
 
 	case gamepkg.SlotTake:
 		asset := slot.Taken
 		oldOwner := asset.OwnerID
 		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
 		if err != nil {
-			return nil, nil, fmt.Errorf("transfer asset: %w", err)
+			return appliedSlot{}, fmt.Errorf("transfer asset: %w", err)
 		}
 		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
 			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value,
@@ -1061,7 +1090,13 @@ func applyClaimSlot(
 			PeerTrack: peerTrackPtr(slot.PeerTrack),
 		})
 		if err != nil {
-			return nil, nil, fmt.Errorf("transfer card: %w", err)
+			return appliedSlot{}, fmt.Errorf("transfer card: %w", err)
+		}
+		take, err := q.InsertPrologueTake(ctx, dbgen.InsertPrologueTakeParams{
+			GameID: gameID, FromPlayerID: oldOwner, TakerID: claimerID,
+		})
+		if err != nil {
+			return appliedSlot{}, fmt.Errorf("record the take: %w", err)
 		}
 		// No one holds a main character yet in the prologue, so none can be lost here.
 		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
@@ -1075,13 +1110,13 @@ func applyClaimSlot(
 				AssetID: updated.ID, Position: slot.NotePos, Text: slot.TakeNote,
 			})
 			if err != nil {
-				return nil, nil, fmt.Errorf("write the take's note: %w", err)
+				return appliedSlot{}, fmt.Errorf("write the take's note: %w", err)
 			}
 			broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
 				model.MarginaliaPayload{AssetID: updated.ID, Marginalia: m})
 			EmitMarginaliaAdded(ctx, q, manager, gameID, updated, m, claimerID, nil)
 		}
-		return &moved, nil, nil
+		return appliedSlot{Card: &moved, Take: &take}, nil
 
 	case gamepkg.SlotAny:
 		row, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
@@ -1090,11 +1125,11 @@ func applyClaimSlot(
 			Points: &slot.AnyPoints,
 		})
 		if err != nil {
-			return nil, nil, fmt.Errorf("record ANY: %w", err)
+			return appliedSlot{}, fmt.Errorf("record ANY: %w", err)
 		}
-		return nil, &row, nil
+		return appliedSlot{AnyRow: &row}, nil
 	}
-	return nil, nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
+	return appliedSlot{}, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
 }
 
 // peerTrackPtr is the value stored for a peer's track: nil for a card that is not a peer.

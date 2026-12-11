@@ -16,12 +16,12 @@
  {"name": "a make of a peer's jack, five players: 92", "suit": "H", "value": "J", "outcome": "make", "holder_id": null, "moved_round": null, "viewer_id": 1, "round": 3, "players": 5, "want": 92},
  {"name": "a take of a peer's jack in round 2, three players: 92", "suit": "H", "value": "J", "outcome": "take", "holder_id": 2, "moved_round": 1, "viewer_id": 1, "round": 2, "players": 3, "want": 92},
  {"name": "a take of a peer's ace in round 3, two players: 0", "suit": "H", "value": "A", "outcome": "take", "holder_id": 2, "moved_round": 1, "viewer_id": 1, "round": 3, "players": 2, "want": 0},
- {"name": "no asset, another player made the card this round: 11", "suit": "C", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 11},
- {"name": "no asset, another player took the card this round: 11", "suit": "S", "value": "Q", "outcome": "any", "holder_id": 2, "moved_round": 3, "viewer_id": 1, "round": 3, "players": 4, "want": 11},
- {"name": "no asset, the viewer holds the card from an earlier round: 3", "suit": "D", "value": "J", "outcome": "any", "holder_id": 1, "moved_round": 1, "viewer_id": 1, "round": 2, "players": 3, "want": 3},
- {"name": "no asset, the viewer holds a card made this round: 3", "suit": "D", "value": "J", "outcome": "any", "holder_id": 1, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 3},
- {"name": "no asset, the viewer holds a peer from an earlier round: 3", "suit": "H", "value": "A", "outcome": "any", "holder_id": 1, "moved_round": 1, "viewer_id": 1, "round": 2, "players": 3, "want": 3},
- {"name": "no asset, another player gained a peer this round: 11", "suit": "H", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 11},
- {"name": "no asset in round 3 at two players: 11 (only a take is zeroed)", "suit": "C", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 3, "viewer_id": 1, "round": 3, "players": 2, "want": 11},
- {"name": "no asset with no viewer (a spectator), card moved this round: 11", "suit": "S", "value": "Q", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": null, "round": 2, "players": 3, "want": 11}
+ {"name": "no asset, another player made the card this round: 16", "suit": "C", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 16},
+ {"name": "no asset, another player took the card this round: 16", "suit": "S", "value": "Q", "outcome": "any", "holder_id": 2, "moved_round": 3, "viewer_id": 1, "round": 3, "players": 4, "want": 16},
+ {"name": "no asset, the viewer holds the card from an earlier round: 8", "suit": "D", "value": "J", "outcome": "any", "holder_id": 1, "moved_round": 1, "viewer_id": 1, "round": 2, "players": 3, "want": 8},
+ {"name": "no asset, the viewer holds a card made this round: 8", "suit": "D", "value": "J", "outcome": "any", "holder_id": 1, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 8},
+ {"name": "no asset, the viewer holds a peer from an earlier round: 8", "suit": "H", "value": "A", "outcome": "any", "holder_id": 1, "moved_round": 1, "viewer_id": 1, "round": 2, "players": 3, "want": 8},
+ {"name": "no asset, another player gained a peer this round: 16", "suit": "H", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": 1, "round": 2, "players": 3, "want": 16},
+ {"name": "no asset in round 3 at two players: 16 (only a take is zeroed)", "suit": "C", "value": "K", "outcome": "any", "holder_id": 2, "moved_round": 3, "viewer_id": 1, "round": 3, "players": 2, "want": 16},
+ {"name": "no asset with no viewer (a spectator), card moved this round: 16", "suit": "S", "value": "Q", "outcome": "any", "holder_id": 2, "moved_round": 2, "viewer_id": null, "round": 2, "players": 3, "want": 16}
 ]

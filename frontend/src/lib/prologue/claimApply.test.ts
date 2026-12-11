@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyCards, applyClaim, applySlotAnys, hasRoundState, isApplicableClaim } from './claimApply';
+import { applyCards, applyClaim, applySlotAnys, applyTakes, hasRoundState, isApplicableClaim } from './claimApply';
 import type { PlayerCardRow, PrologueClaim, PrologueSlotAnyRow } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
@@ -60,13 +60,16 @@ describe('isApplicableClaim', () => {
 				cards: [],
 				claim_id: 9,
 				slot_anys: [],
+				takes: [],
 			}),
 		).toBe(true);
 	});
-	it('rejects a payload without the claim id or the no-asset ranks: the ladder needs both', () => {
+	it('rejects a payload without the claim id, the no-asset slots or the takes: the board needs all three', () => {
 		const base = { player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1, cards: [] };
-		expect(isApplicableClaim({ ...base, slot_anys: [] })).toBe(false);
-		expect(isApplicableClaim({ ...base, claim_id: 9 })).toBe(false);
+		expect(isApplicableClaim({ ...base, slot_anys: [], takes: [] })).toBe(false);
+		expect(isApplicableClaim({ ...base, claim_id: 9, takes: [] })).toBe(false);
+		// A server that predates the takes sends none: the caller reloads, which reads them.
+		expect(isApplicableClaim({ ...base, claim_id: 9, slot_anys: [] })).toBe(false);
 	});
 	it('rejects a payload from a server that predates cards, so the caller reloads', () => {
 		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1 })).toBe(false);
@@ -90,6 +93,18 @@ describe('applySlotAnys', () => {
 		const once = applySlotAnys([], [slot(4)]);
 		expect(once).toEqual([slot(4)]);
 		expect(applySlotAnys(once, [slot(4)])).toBe(once);
+	});
+});
+
+describe('applyTakes', () => {
+	const take = (id: number) => ({ id, game_id: 1, from_player_id: 2, taker_id: 1 });
+	it('adds a take not yet held, and seeing it twice is a no-op', () => {
+		const once = applyTakes([], [take(4)]);
+		expect(once).toEqual([take(4)]);
+		expect(applyTakes(once, [take(4)])).toBe(once);
+	});
+	it('keeps every take of a chain: two takes from one player are two rows', () => {
+		expect(applyTakes([take(4)], [take(5)])).toEqual([take(4), take(5)]);
 	});
 });
 

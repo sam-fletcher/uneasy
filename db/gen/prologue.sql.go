@@ -382,6 +382,33 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 	return i, err
 }
 
+const insertPrologueTake = `-- name: InsertPrologueTake :one
+INSERT INTO prologue_takes (game_id, from_player_id, taker_id)
+VALUES ($1, $2, $3)
+RETURNING id, game_id, from_player_id, taker_id, created_at
+`
+
+type InsertPrologueTakeParams struct {
+	GameID       int64 `db:"game_id" json:"game_id"`
+	FromPlayerID int64 `db:"from_player_id" json:"from_player_id"`
+	TakerID      int64 `db:"taker_id" json:"taker_id"`
+}
+
+// A take: an asset taken from a player (RULINGS, "Points replace the ANY bidding": the player
+// taken from scores 5 on every track). One row per take, so a chain keeps every link.
+func (q *Queries) InsertPrologueTake(ctx context.Context, arg InsertPrologueTakeParams) (PrologueTake, error) {
+	row := q.db.QueryRow(ctx, insertPrologueTake, arg.GameID, arg.FromPlayerID, arg.TakerID)
+	var i PrologueTake
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.FromPlayerID,
+		&i.TakerID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listClosingReadyByGame = `-- name: ListClosingReadyByGame :many
 SELECT id, game_id, player_id, ready, updated_at FROM prologue_closing_ready WHERE game_id = $1
 `
@@ -684,6 +711,36 @@ func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) 
 			&i.CardValue,
 			&i.CreatedAt,
 			&i.Points,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPrologueTakesByGame = `-- name: ListPrologueTakesByGame :many
+SELECT id, game_id, from_player_id, taker_id, created_at FROM prologue_takes WHERE game_id = $1 ORDER BY id
+`
+
+func (q *Queries) ListPrologueTakesByGame(ctx context.Context, gameID int64) ([]PrologueTake, error) {
+	rows, err := q.db.Query(ctx, listPrologueTakesByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PrologueTake{}
+	for rows.Next() {
+		var i PrologueTake
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.FromPlayerID,
+			&i.TakerID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

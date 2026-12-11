@@ -57,6 +57,16 @@ RETURNING *;
 -- name: ListPrologueSlotAnysByGame :many
 SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 
+-- A take: an asset taken from a player (RULINGS, "Points replace the ANY bidding": the player
+-- taken from scores 5 on every track). One row per take, so a chain keeps every link.
+-- name: InsertPrologueTake :one
+INSERT INTO prologue_takes (game_id, from_player_id, taker_id)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: ListPrologueTakesByGame :many
+SELECT * FROM prologue_takes WHERE game_id = $1 ORDER BY id;
+
 -- Every claim of the game in the order it was made: the points' lateness (round 3) and last tie-break.
 -- name: ListPrologueClaimOrderByGame :many
 SELECT id, player_id, turn_number, sheet_type, tile_id

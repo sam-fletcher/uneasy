@@ -769,6 +769,9 @@ type PrologueChoiceClaimedPayload struct {
 	// needs to count them and to file them under the claim.
 	ClaimID  int64 `json:"claim_id"`
 	SlotAnys any   `json:"slot_anys"`
+	// Takes are the assets the claim took ([]dbgen.PrologueTake): the player taken from scores 5 on
+	// every track for each, so the client's live board counts them.
+	Takes any `json:"takes"`
 }
 
 // PrologueTurnAdvancedPayload is for EventPrologueTurnAdvanced, and the claim

@@ -187,9 +187,18 @@ export interface PrologueSlotAnyRow {
 	tile_id: string;
 	card_suit: 'C' | 'D' | 'S' | 'H';
 	card_value: string;
-	/** What it scores on every track: 11 when its card had moved this round, 3 when the claimer held
+	/** What it scores on every track: 16 when its card had moved this round, 8 when the claimer held
 	 *  it already. Null for a row from before the score was kept. */
 	points?: number | null;
+}
+
+/** One asset taken from a player during the rounds (a claim's take). The player taken from scores
+ *  5 on every track for it. It names no card and no track, so it shows nothing a sealed peer hides. */
+export interface PrologueTakeRow {
+	id: number;
+	game_id: number;
+	from_player_id: number;
+	taker_id: number;
 }
 
 export interface Player {

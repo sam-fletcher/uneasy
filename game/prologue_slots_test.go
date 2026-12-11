@@ -42,11 +42,11 @@ func TestClaimSlotOutcome(t *testing.T) {
 	}
 }
 
-// A no-asset slot scores 11 when its card moved this round and 3 when the claimer already held
+// A no-asset slot scores 16 when its card moved this round and 8 when the claimer already held
 // it (RULINGS, "Points replace the ANY bidding"); the claim records which on the slot.
 func TestSlotAnyPoints(t *testing.T) {
-	assert.Equal(t, 11, SlotAnyPoints(&HeldCard{HolderID: 2, MovedRound: 1}, 1))
-	assert.Equal(t, 3, SlotAnyPoints(&HeldCard{HolderID: 1, MovedRound: 1}, 1))
+	assert.Equal(t, 16, SlotAnyPoints(&HeldCard{HolderID: 2, MovedRound: 1}, 1))
+	assert.Equal(t, 8, SlotAnyPoints(&HeldCard{HolderID: 1, MovedRound: 1}, 1))
 }
 
 func TestValidPeerTrack(t *testing.T) {

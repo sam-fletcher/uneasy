@@ -785,10 +785,10 @@ func EmitPrologueSlotAnys(
 		map[string]any{"player_id": playerID, "count": count, "points": points, "round": round, "tile_id": tile.ID})
 }
 
-// prologueSlotAnyBody is the line's words: "alice gained no asset, and 11 on every track"
-// (owner, 2026-12-10, "Points replace ANY: the screens"; the 3-point and two-slot variants are the
-// builder's, in the same shape). `points` is what the slots scored, summed: 11 for a card that
-// moved this round, 3 for one the claimer already held (game.SlotAnyPoints). ANY is no longer a
+// prologueSlotAnyBody is the line's words: "alice gained no asset, and 16 on every track"
+// (owner, 2026-12-10, "Points replace ANY: the screens"; the 8-point and two-slot variants are the
+// builder's, in the same shape). `points` is what the slots scored, summed: 16 for a card that
+// moved this round, 8 for one the claimer already held (game.SlotAnyPoints). ANY is no longer a
 // thing a player holds, so it is not in the line.
 func prologueSlotAnyBody(player string, count, points int) string {
 	if count > 1 {
