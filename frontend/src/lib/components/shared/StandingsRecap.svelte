@@ -9,7 +9,8 @@
   WHAT IT SHOWS, top to bottom (docs/STYLE_GUIDE.md, "The Prologue"):
     1. The track board: every player at their real place, the dummies' ranks left
        empty so nothing is renumbered and no line has to explain it. At the closing it
-       carries each player's number and a line when two are level; the game names no winner.
+       carries each player's number and, only when two are level, one generic line
+       ("Ties go to whoever finished claiming first."); the game names no winner.
     2. A row per player, in seat order: the player's shape and name, their assets
        counted by type (the four type icons, each with a number), and a › that
        opens their retinue. Assets are shown because they measure how a player did
@@ -43,7 +44,7 @@
 		players: Player[];
 		rankings: Ranking[];
 		/** What each player scored on each track when the rankings were written: the closing passes it,
-		 *  and the board then shows the numbers and a line when two players are level. The end screen
+		 *  and the board then shows the numbers and, if there is a tie, its one generic line. The end screen
 		 *  passes none, because its ranks have moved since. */
 		scores?: PrologueScore[];
 		assets: Asset[];

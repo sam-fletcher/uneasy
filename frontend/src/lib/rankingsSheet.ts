@@ -3,18 +3,23 @@
 // Ruled in round 15 of the design boards (private decisions file, "Screen
 // anatomy" → "Rankings"): a podium button in the title bar opens one sheet; while
 // a ranking update is ahead it has two chips, "Now" and "After row N"; from row
-// 13 it is the Now board alone.
+// 13 it is the Now board alone. In the Prologue it is the live board alone (see podiumShown).
 
 import type { Game, ProjectedRankings, Ranking } from '#lib/api/types.js';
 
-/** The podium first appears when the main event begins and stays through the
- *  Shake-Up and once the game has ended; never in the lobby or any step of the
- *  Prologue, the closing included (its Play area already shows the board, so the
- *  button would repeat it, and the podium needs no knowledge of the Prologue).
- *  Absent, not disabled, before that. */
+/** The podium appears with the Prologue's first round and stays through the Shake-Up and once the game
+ *  has ended; never in the lobby. Absent, not disabled, before that.
+ *
+ *  It used to wait for the main event (round 15, amended 2026-12-01: the closing's Play area showed the
+ *  board, so the button would only repeat it). The owner brought it forward on 2026-12-11 ("Prologue
+ *  score updates"): a player waiting on the others' claims watches their own standing from the title
+ *  bar, from every pane, and it stays through the closing so a button that leaves for one stage and
+ *  comes back doesn't read as broken. In the Prologue the sheet is the live board and nothing else
+ *  (`prologueSheetBoard`): no Now/After chips and no warning, because no rank update is ahead. */
 export function podiumShown(game: Pick<Game, 'phase'> | null): boolean {
 	if (!game) return false;
 	switch (game.phase) {
+		case 'prologue':
 		case 'main_event':
 		case 'shake_up':
 		case 'ended':
@@ -22,6 +27,18 @@ export function podiumShown(game: Pick<Game, 'phase'> | null): boolean {
 		default:
 			return false;
 	}
+}
+
+/** Which board the sheet draws in the Prologue: the live standing while the rounds run, the closing's
+ *  final board (the persisted rankings with the scores kept when they were written) once its ranking
+ *  step has begun, or the plain ladder before the view has published either (the first paint). Never
+ *  anything with chips: no rank update is ahead (the first is the main event's, after row 4). */
+export function prologueSheetBoard(
+	published: { live: unknown | null; scores: unknown | null } | null | undefined,
+): 'live' | 'final' | 'ladder' {
+	if (published?.live) return 'live';
+	if (published?.scores) return 'final';
+	return 'ladder';
 }
 
 /** The last rank update that has landed in the game, named by the row it falls

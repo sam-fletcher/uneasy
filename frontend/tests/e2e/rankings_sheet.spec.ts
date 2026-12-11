@@ -350,14 +350,19 @@ test('row 1: the podium first appears with its dot lit for every seat, and openi
 	await ctx.close();
 });
 
-test("the Prologue's closing has no podium: its Play area already shows the board", async ({ browser }) => {
+test("the Prologue's closing keeps the podium, and its sheet is the final board with no chips", async ({ browser }) => {
 	const { ctx, page } = await openTable(browser, {
 		phase: 'prologue_closing',
 		players: ['alice', 'bob', 'carol'],
 	});
 	await expect(tableTitle(page)).toHaveText(/Prologue/);
-	await expect(podiumOf(page)).toHaveCount(0);
+	await expect(podiumOf(page)).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'How to play & feedback' })).toBeVisible();
-	await page.screenshot({ path: 'test-results/rankings-closing-no-podium.png' });
+	await podiumOf(page).click();
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
+	await expect(sheet.locator('.track-board')).toBeVisible();
+	await expect(sheet.locator('.rankings-tabs')).toHaveCount(0);
+	await page.screenshot({ path: 'test-results/rankings-closing-podium.png' });
 	await ctx.close();
 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { render } from 'svelte/server';
 import ChoiceStatus from './phases/prologue/ChoiceStatus.svelte';
 import PrologueHelp from './phases/prologue/PrologueHelp.svelte';
-import StandingStrip from './phases/prologue/StandingStrip.svelte';
+import RankingsRow from './phases/prologue/RankingsRow.svelte';
 import TrackBoard from './phases/prologue/TrackBoard.svelte';
 import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
@@ -204,7 +204,6 @@ describe('the board: a number per player per track', () => {
 			[3, { power: 0, knowledge: 0, esteem: 0 }],
 		]),
 		sealed: [] as unknown[],
-		claimed: [] as number[],
 		...over,
 	});
 	const props = (l = live()) => ({ players, rankings: [], live: l, currentPlayerID: 1 });
@@ -261,18 +260,19 @@ describe('the board: a number per player per track', () => {
 		expect(column(out, 'Esteem')).toContain(`data-points="0">${BASE}<`);
 	});
 
-	it('a copy drawn as bob still shows alice, who is looking, where her own pick went, and no one else', () => {
+	it("the board is drawn for whoever is looking: their own pick on their box, everyone else's a line", () => {
 		const sealed = [
 			{ player_id: 1, card_id: 8, points: KING, track: 'esteem' },
 			{ player_id: 3, card_id: 9, points: QUEEN, track: null },
 		];
-		const copy = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2, viewerID: 1 });
-		expect(column(copy, 'Esteem')).toContain(`+${KING}`); // alice's own box
-		expect(copy.match(/sealed-own/g)).toHaveLength(1);
+		// alice looking (the Rankings sheet always takes the real viewer, never a copied player).
+		const alices = html(TrackBoard, props(live({ sealed })));
+		expect(column(alices, 'Esteem')).toContain(`+${KING}`); // alice's own box
+		expect(alices.match(/sealed-own/g)).toHaveLength(1);
 		// carol's is a line, and alice's pick is not repeated as one.
-		const lines = [...copy.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		const lines = [...alices.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
 		expect(lines).toEqual([`carol +${QUEEN} ANY when the round ends`]);
-		// Drawn as bob with bob looking: alice's pick is only a line, as it is to anyone else.
+		// bob looking: alice's pick is only a line, as it is to anyone else.
 		const bobs = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2 });
 		expect(bobs).not.toContain('sealed-own');
 		expect(bobs.match(/<li class="note sealed/g)).toHaveLength(2);
@@ -312,49 +312,18 @@ describe('the board: a number per player per track', () => {
 		expect(out).not.toContain('sealed-own');
 	});
 
-	it('says nothing about ties before anyone has claimed: everyone is level at the base', () => {
+	it('draws no tie line while the rounds run, in any round: not before a claim, not between level players', () => {
+		// Everyone level at the base, as before anyone has claimed.
 		const flat = live({
 			ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
 			points: new Map([1, 2, 3].map((id) => [id, { power: 0, knowledge: 0, esteem: 0 }])),
 		});
-		expect(html(TrackBoard, props(flat))).not.toContain('are level');
-	});
-
-	it('says who is level, live, between players who have claimed: the earlier last claim ranks higher', () => {
-		// alice and bob are level on Esteem at the base and have claimed; carol has not, so she is no part of it.
-		const out = html(TrackBoard, props(live({ claimed: [1, 2] })));
-		expect(text(out)).toContain(
-			`alice and bob are level on Esteem at ${BASE}: alice finished claiming first, so ranks higher.`,
-		);
-		expect(text(out)).not.toContain('carol are level');
-		expect(out.match(/class="note tie/g)).toHaveLength(1);
-		// Once carol has claimed too, the three are one group.
-		// The names are tags, so the line is read with the tags removed and no space put in their place:
-		// "alice, bob" must not come out as "alice , bob".
-		const three = html(TrackBoard, props(live({ claimed: [1, 2, 3] }))).match(
-			/<li class="note tie[^>]*>([\s\S]*?)<\/li>/,
-		)![1];
-		expect(
-			three
-				.replace(/<!--[\s\S]*?-->/g, '')
-				.replace(/<[^>]+>/g, '')
-				.replace(/\s+/g, ' ')
-				.trim(),
-		).toBe(`alice, bob and carol are level on Esteem at ${BASE}: they rank in the order they finished claiming.`);
-	});
-
-	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
-		const out = html(TrackBoard, props(live({ claimed: [1, 2, 3] })));
-		const line = out.match(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/)![1];
-		const names = [...line.matchAll(/<span class="player-name[^"]*"[^>]*--player-name-color:[^>]*>/g)];
-		expect(names).toHaveLength(3); // alice, bob and carol: each a coloured name
-		expect(line).not.toContain('labelled'); // running text: no shape before the name
-		expect(line).not.toContain('<svg');
-	});
-
-	it('draws two ties on one track, one line each', () => {
+		expect(html(TrackBoard, props(flat))).not.toMatch(/level|Ties go|note tie/);
+		// alice and bob level on Esteem at the base (carol too), after claims: the default board has the tie.
+		const out = html(TrackBoard, props());
+		expect(out).not.toMatch(/level|Ties go|note tie/);
+		// Four players and two ties on one track: still nothing.
 		const dave = player(4, 'dave');
-		const four = [alice, bob, carol, dave];
 		const board = {
 			ranked: { power: [1, 2, 3, 4], knowledge: [1, 2, 3, 4], esteem: [1, 2, 3, 4] },
 			points: new Map(
@@ -364,17 +333,20 @@ describe('the board: a number per player per track', () => {
 				}),
 			),
 			sealed: [],
-			claimed: [1, 2, 3, 4],
 		};
-		const out = html(TrackBoard, { players: four, rankings: [], live: board, currentPlayerID: 1 });
-		const lines = [...out.matchAll(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
-		expect(lines.filter((l) => l.includes('level on Power'))).toEqual([
-			`alice and bob are level on Power at ${BASE + 11}: alice finished claiming first, so ranks higher.`,
-			`carol and dave are level on Power at ${BASE + 3}: carol finished claiming first, so ranks higher.`,
-		]);
+		expect(
+			html(TrackBoard, { players: [alice, bob, carol, dave], rankings: [], live: board, currentPlayerID: 1 }),
+		).not.toMatch(/level|Ties go|note tie/);
 	});
 
-	it('the closing’s board shows the kept scores and the same tie line; the plain ladder shows no numbers', () => {
+	it('still draws the sealed-peer lines under the live board when no tie line is drawn', () => {
+		const sealed = [{ player_id: 3, card_id: 7, points: 7, track: null }];
+		const out = html(TrackBoard, props(live({ sealed })));
+		expect(out).toContain('class="note sealed');
+		expect(out).not.toContain('note tie');
+	});
+
+	it('the closing’s board shows the kept scores and one generic tie line; the plain ladder shows no numbers', () => {
 		const scores = (
 			[
 				[1, 'power', 76],
@@ -390,40 +362,42 @@ describe('the board: a number per player per track', () => {
 		).map(([player_id, track, points]) => ({ player_id, track, points }));
 		const closing = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1, scores });
 		expect(column(closing, 'Power')).toContain(`data-points="76">${BASE + 76}<`);
-		expect(text(closing)).toContain(`alice and bob are level on Power at ${BASE + 76}`);
+		// Several players are level on several tracks here, and the board still says it once, in general words.
+		expect(text(closing)).toContain('Ties go to whoever finished claiming first.');
+		expect(closing.match(/class="note tie/g)).toHaveLength(1);
+		expect(text(closing)).not.toMatch(/are level/);
 		const plain = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1 });
-		expect(plain).not.toMatch(/chip-num|are level/);
+		expect(plain).not.toMatch(/chip-num|Ties go|note tie/);
+	});
+
+	it('the closing’s board draws no tie line when nobody is level', () => {
+		const distinct = { power: [90, 40, 10], knowledge: [90, 40, 10], esteem: [90, 40, 10] };
+		const scores = (['power', 'knowledge', 'esteem'] as const).flatMap((track) =>
+			[1, 2, 3].map((player_id, i) => ({ player_id, track, points: distinct[track][i] })),
+		);
+		const closing = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1, scores });
+		expect(column(closing, 'Power')).toContain(`data-points="90">`);
+		expect(closing).not.toMatch(/Ties go|note tie/);
 	});
 });
 
-describe('your standing: the blue dot, and no ANY', () => {
-	const live = {
-		ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
-		points: new Map([
-			[1, { power: 0, knowledge: 0, esteem: 0 }],
-			[2, { power: 0, knowledge: 0, esteem: 0 }],
-			[3, { power: 0, knowledge: 0, esteem: 0 }],
-		]),
-		sealed: [],
-		claimed: [],
-	};
-	const props = { players, rankings: [], live, round: 1, peerRounds: [] as number[], currentPlayerID: 1 };
-
-	it('shows the three tracks with the viewer’s square, and no count of anything to spend', () => {
-		const out = html(StandingStrip, props);
-		expect(text(out)).toMatch(/Your standing.*POW.*KNO.*EST/);
-		expect(text(out)).not.toMatch(/\bANY\b|to spend/);
-		expect(out.match(/class="mslot[^"]* you"/g)).toHaveLength(3);
+describe('the Rankings row: a link to the title bar’s sheet', () => {
+	it('is the podium, "Rankings", the tracks in full, and the arrow of a row that opens elsewhere', () => {
+		const out = html(RankingsRow, {});
+		expect(text(out)).toBe('Rankings Power · Knowledge · Esteem');
+		expect(out).toMatch(/<button[^>]*class="[^"]*tap-row/);
+		expect(out).toContain('data-kind="arrow"');
+		// A watcher's copy is inert except what only reads (copyGuard): the row must still open the sheet there.
+		expect(out).toContain('data-reads');
+		expect(out).not.toContain('data-kind="caret"'); // it opens elsewhere, so no caret
 	});
 
-	it('wears no dot before a round has ended', () => {
-		expect(html(StandingStrip, props)).not.toContain('corner-mark');
-	});
-
-	it('the open row is the board and nothing about spending', () => {
-		const out = html(StandingStrip, { ...props, initialOpen: true });
-		expect(out).toContain('standing-board');
-		expect(text(out)).not.toMatch(/to spend|spend it/);
+	it('has no strip of pips, no board, no dot and no "Your standing": it reads the same in a copy', () => {
+		const out = html(RankingsRow, {});
+		expect(out).not.toMatch(/mslot|micro|standing-board|corner-mark|aria-expanded/);
+		expect(text(out)).not.toMatch(/Your standing|POW|KNO|EST\b|\bANY\b|to spend/);
+		// It takes no player at all, so there is no copied player for it to draw as.
+		expect(html(RankingsRow, { currentPlayerID: 2 })).toBe(out);
 	});
 });
 

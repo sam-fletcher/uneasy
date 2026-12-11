@@ -7,12 +7,12 @@
   What the board is FOR: the relative position of every player across the three tracks. The shared
   rank gutter exists because cross-track comparison is the whole point. A player's position on a
   track is their points on it, highest first; level players are parted by whose last claim came
-  first, and a line under the board says so when two are level (DECISIONS, "Points replace ANY: the
-  screens"). Nothing on the board names a lateness or a cost: the numbers are the totals.
+  first. The live board says nothing about a tie in any round; the closing's final board draws one
+  generic line, and only when it has a tie (tieLine.ts; DECISIONS, "Prologue score updates").
+  Nothing on the board names a lateness or a cost: the numbers are the totals.
 
   Every track starts at 100 on screen (display only), so nobody reads a minus sign. The numbers are
-  14px in the secondary parchment and the viewer's own is deep gold, the colour of their square in
-  Your standing's strip. The dummy's rank stays an empty row.
+  14px in the secondary parchment and the viewer's own is deep gold. The dummy's rank stays an empty row.
 
   THE LIVE BOARD IS THE SAME FOR EVERYONE: each claim counts the moment it lands. A peer's points count
   from the end of the round it was gained in, when its track becomes public; until then the viewer's own
@@ -38,10 +38,9 @@
 		openRanksForCount,
 		tieGroups,
 		type SealedPeer,
-		type TieGroup,
 		type TrackTotals,
 	} from '#lib/prologue/points.js';
-	import { tieSegments } from '#lib/prologue/tieLine.js';
+	import { TIE_LINE } from '#lib/prologue/tieLine.js';
 
 	/** The Prologue's standing as it is now: every player's points, the order they rank in, and the peers
 	 *  gained in the open round, whose track is still sealed. */
@@ -49,9 +48,6 @@
 		ranked: Record<PrologueTrack, number[]>;
 		points: Map<number, TrackTotals>;
 		sealed: SealedPeer[];
-		/** Everyone with at least one claim: a tie is only worth a line between players who have claimed,
-		 *  since everyone is level at 100 before anyone has. */
-		claimed: number[];
 	}
 
 	interface Props {
@@ -59,18 +55,10 @@
 		/** The persisted rankings. A live board ranks without them. */
 		rankings: Ranking[];
 		currentPlayerID?: number | null;
-		/** Whose eyes are on the screen, when that is not the player the screen is drawn as (a copy of the
-		 *  first player still owed is drawn as them). A peer's sealed track is hidden information that only
-		 *  its holder may see, so it follows the real viewer: the claimant, watching a copy, still sees
-		 *  where their own pick went. Defaults to currentPlayerID. */
-		viewerID?: number | null;
 		/** The live standing (choosing). */
 		live?: LiveBoard | null;
 		/** What each player scored on each track when the rankings were written (the closing). */
 		scores?: PrologueScore[] | null;
-		// False when the caller already names the three tracks directly above the board and so IS the
-		// header row — today only StandingStrip's collapsed micro-track cells sit on this board's grid.
-		showTrackNames?: boolean;
 		// The Rankings sheet's After board: who moves, as the plan page's rank marks, at the right edge of
 		// their piece. Pass a Map (empty on the Now board) to leave room for the mark at the edge of EVERY
 		// piece, so a piece is the same size whether or not it carries one and the board doesn't move when
@@ -78,18 +66,7 @@
 		marks?: RankMarks | null;
 	}
 
-	let {
-		players,
-		rankings,
-		currentPlayerID = null,
-		viewerID = undefined,
-		live = null,
-		scores = null,
-		showTrackNames = true,
-		marks = null,
-	}: Props = $props();
-
-	const eyes = $derived(viewerID === undefined ? currentPlayerID : viewerID);
+	let { players, rankings, currentPlayerID = null, live = null, scores = null, marks = null }: Props = $props();
 
 	const TRACKS: { id: PrologueTrack; label: string }[] = POINT_TRACKS.map((id) => ({ id, label: labelForTrack(id) }));
 
@@ -155,6 +132,8 @@
 		new Set(RANKS.filter((r) => columns.every((c) => c.rows.some((row) => row.rank === r && row.isDummy)))),
 	);
 
+	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'A player';
+
 	// ── Sealed peers ─────────────────────────────────────────────────────────
 
 	/** The viewer's own peers gained this round that say where they serve, summed per track: the mark on
@@ -162,19 +141,25 @@
 	const ownSealed = $derived.by(() => {
 		const out: Partial<Record<PrologueTrack, number>> = {};
 		for (const p of live?.sealed ?? []) {
-			if (p.player_id === eyes && p.track) out[p.track] = (out[p.track] ?? 0) + p.points;
+			if (p.player_id === currentPlayerID && p.track) out[p.track] = (out[p.track] ?? 0) + p.points;
 		}
 		return out;
 	});
-	/** Every other sealed peer, one line each under the board: another player's, and the viewer's own where
-	 *  the track isn't known to this screen (a copy of someone else's, drawn as them). */
+	/** Every other sealed peer, one line each under the board: another player's (the server never sends its
+	 *  track to anyone else), and the viewer's own where its track isn't known yet. */
 	// A sealed peer worth nothing (a round-3 take at two players) is left out: "+0" would say nothing.
-	const sealedLines = $derived((live?.sealed ?? []).filter((p) => p.points > 0 && !(p.player_id === eyes && p.track)));
+	const sealedLines = $derived(
+		(live?.sealed ?? []).filter((p) => p.points > 0 && !(p.player_id === currentPlayerID && p.track)),
+	);
 
 	// ── Ties ─────────────────────────────────────────────────────────────────
 
-	/** Who is level on a track, from the order the board draws and the numbers on it. */
-	const ties = $derived.by<TieGroup[]>(() => {
+	/** Whether two players are level on any track of the closing's final board: the one case that draws a
+	 *  line (TIE_LINE). The live board draws none in any round (owner, 2026-12-11): a tie decides nothing
+	 *  until the closing, and the line was crowding the board mid-round. The plain ladder has no numbers,
+	 *  so no tie can be seen on it. */
+	const hasTie = $derived.by(() => {
+		if (live || !scores || scores.length === 0) return false;
 		const order: Record<PrologueTrack, number[]> = { power: [], knowledge: [], esteem: [] };
 		for (const c of columns) {
 			order[c.t.id] = c.rows
@@ -182,44 +167,27 @@
 				.sort((a, b) => a.rank - b.rank)
 				.map((r) => r.playerID as number);
 		}
-		// Live, the order between level players is whose last claim so far came first, so the line is as
-		// true as the order. Before anyone has claimed everyone is level at 100, so the live board draws
-		// it only between players who have (an unclaimed player sorts after every claimed one, so
-		// dropping them keeps the claimed ones together).
-		if (live) {
-			const claimed = new Set(live.claimed);
-			for (const t of POINT_TRACKS) order[t] = order[t].filter((id) => claimed.has(id));
-		}
-		const hasNumbers = POINT_TRACKS.some((t) => order[t].some((id) => pointsOf(id, t) != null));
-		return hasNumbers ? tieGroups(order, (id, t) => pointsOf(id, t) ?? 0) : [];
+		return tieGroups(order, (id, t) => pointsOf(id, t) ?? 0).length > 0;
 	});
-	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'A player';
 </script>
 
 <div class="track-board">
-	<div class="board-grid" class:headless={!showTrackNames}>
+	<div class="board-grid">
 		<!-- The y-axis. One numeral per rank for the whole board, not one per
 		     rank per track: rank 3 is the same slot in all three columns, and
 		     three copies of it only ever agreed by coincidence. -->
 		<div class="gutter" aria-hidden="true">
-			{#if showTrackNames}
-				<span class="gutter-head"></span>
-			{/if}
+			<span class="gutter-head"></span>
 			{#each RANKS as r (r)}
 				<span class="rank-num" class:dummy={dummyBand.has(r)}>{r}</span>
 			{/each}
 		</div>
 
 		{#each columns as c (c.t.id)}
-			<!-- Named on the section, not only in the visible header: when the caller carries the header
-			     row (showTrackNames=false) this is the only thing that tells a listener which track a
-			     column is. -->
 			<section class="column" aria-label={c.t.label}>
-				{#if showTrackNames}
-					<header class="col-head">
-						<span class="col-label">{c.t.label}</span>
-					</header>
-				{/if}
+				<header class="col-head">
+					<span class="col-label">{c.t.label}</span>
+				</header>
 				{#each c.rows as row (row.rank)}
 					<div class="rank-row" data-track-row={row.playerID != null ? `${c.t.id}:${row.playerID}` : undefined}>
 						<!-- The visible numeral lives in the gutter, which is one group
@@ -230,7 +198,7 @@
 							{@const pid = row.playerID}
 							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
 							{@const pts = pointsOf(pid, c.t.id)}
-							{@const sealedHere = pid === eyes ? (ownSealed[c.t.id] ?? 0) : 0}
+							{@const sealedHere = pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0}
 							<div class="chip" class:marked={marks != null}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so
@@ -264,7 +232,7 @@
 		{/each}
 	</div>
 
-	{#if sealedLines.length > 0 || ties.length > 0}
+	{#if sealedLines.length > 0 || hasTie}
 		<ul class="notes">
 			{#each sealedLines as p (p.card_id)}
 				<!-- Another player's peer: its points are known, its track is not. -->
@@ -276,15 +244,9 @@
 					<span>when the round ends</span>
 				</li>
 			{/each}
-			{#each ties as g (`${g.track}:${g.players.join(',')}`)}
-				<!-- Names in running text wear the player's colour and no shape (PlayerName without `label`). -->
-				<li class="note tie">
-					{#each tieSegments(g, labelForTrack(g.track)) as seg, i (i)}{#if typeof seg === 'string'}{seg}{:else}<PlayerName
-								{players}
-								id={seg.player}
-							/>{/if}{/each}
-				</li>
-			{/each}
+			{#if hasTie}
+				<li class="note tie">{TIE_LINE}</li>
+			{/if}
 		</ul>
 	{/if}
 </div>
@@ -307,21 +269,13 @@
 	 *
 	 * Nothing here may take padding or a border — a subgrid item's own padding
 	 * shifts the tracks it inherited. Spacing lives on the rows.
-	 *
-	 * The two column metrics are custom properties so a
-	 * caller that renders its own header row can sit its cells on the same grid —
-	 * StandingStrip sets both and passes showTrackNames={false}.
 	 */
 	.board-grid {
 		display: grid;
-		grid-template-columns: var(--board-gutter, auto) repeat(3, minmax(0, 1fr));
+		grid-template-columns: auto repeat(3, minmax(0, 1fr));
 		grid-template-rows: repeat(6, auto);
-		column-gap: var(--board-col-gap, var(--space-2));
+		column-gap: var(--space-2);
 		row-gap: var(--space-1);
-	}
-	/* No header row to leave space for. */
-	.board-grid.headless {
-		grid-template-rows: repeat(5, auto);
 	}
 	.gutter,
 	.column {
@@ -465,7 +419,7 @@
 		align-self: flex-start;
 	}
 	/* A player's number on the track: 14px in the secondary parchment, and the viewer's own in deep
-	   gold, the colour of their square in Your standing's strip. */
+	   gold. */
 	.chip-num {
 		display: inline-flex;
 		align-items: baseline;

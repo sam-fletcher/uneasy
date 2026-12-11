@@ -55,7 +55,7 @@
 	import TileSlot from './prologue/TileSlot.svelte';
 	import ChoiceStatus from './prologue/ChoiceStatus.svelte';
 	import { prologueCopyOf } from '#lib/prologue/claimGate.js';
-	import StandingStrip from './prologue/StandingStrip.svelte';
+	import RankingsRow from './prologue/RankingsRow.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 	import MarginaliaRow from './prologue/MarginaliaRow.svelte';
@@ -76,8 +76,7 @@
 		assetTypeFor,
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
-	import { sealedPeers, sheetOwnCode, slotPoints, slotTrackWord } from '#lib/prologue/points.js';
-	import { POINTS_VALUES } from '#lib/prologue/pointsValues.js';
+	import { ownAssetOf, ownAssetRow, sealedPeers, slotPoints, slotTrackWord } from '#lib/prologue/points.js';
 	import { emptyStanding, newerStanding, rankedTracks, totalsByPlayer } from '#lib/prologue/standing.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import {
@@ -89,6 +88,7 @@
 	} from '#lib/prologue/claimApply.js';
 	import type { PrologueEvents } from '#lib/prologue/channel.js';
 	import { mergeRevealedTracks, takeClaimReply, takeSheetsRead } from '#lib/prologue/sheetsRead.js';
+	import { boardToPublish } from '#lib/prologue/boardStore.svelte.js';
 	import { createPrologueTable, type PrologueTable } from '#lib/prologue/table.svelte.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
@@ -147,6 +147,8 @@
 		 *  a test that renders the view alone gets a private one. */
 		prologue?: PrologueTable;
 		onOpenTones?: () => void;
+		/** Open the Rankings sheet in the title bar (the Play pane's "Rankings ›" row). */
+		onOpenRankings?: () => void;
 		onOpenRetinue?: (playerID?: number) => void;
 		onOpenLaws?: () => void;
 		onOpenRumors?: () => void;
@@ -168,6 +170,7 @@
 		onResync,
 		prologue = createPrologueTable(),
 		onOpenTones,
+		onOpenRankings,
 		onOpenRetinue,
 		onOpenLaws,
 		onOpenRumors,
@@ -328,6 +331,16 @@
 		unsubscribe = [];
 	});
 
+	// The title bar's Rankings sheet draws this view's board (boardStore.svelte.ts): published as it
+	// changes, so a claim's broadcast, a round's end and a read that wins a race all reach the sheet
+	// through the one reconciliation above, and re-read when the sheet opens. The viewer's own reads,
+	// whoever's copy this pane draws. Gone with the view: the phase has moved on.
+	onMount(() =>
+		prologue.board.attach(() => {
+			if (!snapshot) void reload(); // catches its own errors
+		}),
+	);
+
 	// A round's end reveals the tracks its peers serve on. The broadcast never carries one (the cards
 	// read is the one place a track is redacted, per viewer), so a client learns them by reading the
 	// cards again when the round moves on: for every player, the one whose claim ended the round
@@ -402,10 +415,7 @@
 		ranked: rankedTracks(boardStanding),
 		points: totalsByPlayer(boardStanding),
 		sealed: sealedPeers(cards, roundState.round, players.length),
-		claimed: [...new Set(claims.map((c) => c.player_id))],
 	});
-	/** The rounds that gained a peer: when the open round moves past one of them, its peers land. */
-	const peerRounds = $derived([...new Set(cards.filter((c) => c.card_suit === 'H').map((c) => c.moved_round ?? 0))]);
 
 	// (The per-player "Hands" grid is gone, Round 2 §1f: it duplicated the
 	// TrackBoard, which already shows every player's cards by track. The one
@@ -560,6 +570,14 @@
 	type Mode = 'choosing' | 'closing';
 	const mode = $derived<Mode>(game.prologue_ranking_step ? 'closing' : 'choosing');
 
+	// The live board is the server's once a read has landed: not while loading, and not after a failed first
+	// read (loadError), when `standing` is still null and the board drawn here is the all-100 stand-in.
+	const boardReady = $derived(!loading && !loadError && standing !== null);
+	$effect(() => {
+		const board = boardToPublish({ mode, ready: boardReady, live: liveBoard, scores });
+		prologue.board.publish(board.live, board.scores);
+	});
+
 	// ── Waiting-on derivation ────────────────────────────────────────────────
 	// Mode → who's blocking + what they're doing. Returns empty waitees when
 	// everyone has finished the current step (the prologue view falls back to
@@ -679,21 +697,14 @@
 						<PrologueHelp />
 					</HelpDisclosure>
 
-					<StandingStrip
-						{players}
-						{rankings}
-						live={liveBoard}
-						round={roundState.round}
-						{peerRounds}
-						currentPlayerID={screenPlayerID}
-						viewerID={currentPlayerID}
-					/>
+					<RankingsRow onOpen={onOpenRankings} />
 				</div>
 
 				<div class="sheet-accordion">
 					{#each sheets as sheet (sheet.type)}
 						{@const isOpen = openSheets.has(sheet.type)}
 						{@const profile = sheetTrackProfile(sheet)}
+
 						{@const spentHere = spent.bySheet.get(sheet.type) ?? 0}
 						<section class="sheet-panel disclosure" class:open={isOpen} class:has-body={isOpen}>
 							<button
@@ -705,11 +716,6 @@
 							>
 								<span class="sheet-heading">
 									<span class="sheet-name">{sheet.display_name}</span>
-									<!-- The category's own asset: every tile here brings the same type, so its own-asset value is said once,
-								     beside the name, on the one track the codes leave out (pointsValues.ts, ownAsset). -->
-									{#if sheetOwnCode(profile)}
-										<span class="sheet-own">+{POINTS_VALUES.ownAsset} {sheetOwnCode(profile)}</span>
-									{/if}
 								</span>
 								<!-- Which tracks this category feeds, as plain codes: "POW · KNO".
 							     Every sheet supplies exactly two of the three, so picking a
@@ -808,6 +814,7 @@
 												{@const expChoice = sheet.choices[expandedIndex]}
 												{@const expClaim = claimMap.get(`${sheet.type}::${expChoice.id}`)}
 												{@const expTileID = `choice-${sheet.type}-${expChoice.id}`}
+												{@const ownRow = ownAssetRow(profile, expClaim != null)}
 												<div class="choice-detail" id={`${expTileID}-detail`} role="region" aria-labelledby={expTileID}>
 													{#if expChoice.description}
 														<p class="detail-desc">{expChoice.description}</p>
@@ -816,6 +823,37 @@
 														<p class="detail-claimed">Claimed by <PlayerName {players} id={expClaim.player_id} />.</p>
 													{/if}
 													<div class="detail-cards">
+														<!-- The asset every tile in this category makes, as a row like the card rows
+													     below it (owner, 2026-12-11; DECISIONS, "Prologue score updates"): it was a "+7"
+													     beside the category's name, where it read as what the category does and was the
+													     most prominent number on the screen. The same number on every tile, so it is
+													     said here once per tile, on the one track the category's codes leave out. A
+													     claimed tile keeps the track word and no number, as its card rows do. -->
+														{#if ownRow}
+															{@const made = expClaim ? ownAssetOf(expClaim, claims, assets, ownRow.assetType) : null}
+															<div class="detail-card-row">
+																<AssetTypeIcon type={ownRow.assetType} size={13} />
+																<span class="detail-card-text">
+																	{#if expClaim}
+																		<!-- The asset the claim made, and who owns it: an owned asset can no longer change
+																		     hands, a held one (the card rows) still can, hence "owned", not "held". -->
+																		{#if made}<AssetName name={made.name} />{:else}{ownRow.fallbackName}{/if} — owned by
+																		{#if (made?.ownerID ?? expClaim.player_id) === screenPlayerID}you{:else}<PlayerName
+																				{players}
+																				id={made?.ownerID ?? expClaim.player_id}
+																			/>{/if}
+																	{:else}
+																		{ownRow.unclaimedText}
+																	{/if}
+																</span>
+																<span class="detail-podium" aria-hidden="true"><LogMark family="ranking" /></span>
+																<span class="detail-track">
+																	{#if ownRow.points != null}<span class="detail-points">
+																			+{ownRow.points}
+																		</span>{' '}{/if}{ownRow.trackWord}
+																</span>
+															</div>
+														{/if}
 														{#each expChoice.cards as c (`${c.suit}${c.value}`)}
 															{@const preview = stealPreview(c.suit, c.value, cards, assets, players)}
 															{@const state = stateOf(c.suit, c.value)}
@@ -837,14 +875,14 @@
 																	     where the card sits now instead of previewing a take
 																	     that will never happen. -->
 																		{#if preview.assetName}
-																			<AssetName name={preview.assetName} /> — now held by
+																			<AssetName name={preview.assetName} /> — held by
 																			{#if preview.ownerID === screenPlayerID}you{:else}<PlayerName
 																					{players}
 																					id={preview.ownerID}
 																					name={preview.ownerID == null ? 'Dummy' : undefined}
 																				/>{/if}
 																		{:else}
-																			Now held by
+																			Held by
 																			{#if preview.ownerID === screenPlayerID}you{:else}<PlayerName
 																					{players}
 																					id={preview.ownerID}
@@ -1040,13 +1078,6 @@
 		white-space: nowrap;
 		color: var(--color-text-gold);
 		font-size: var(--text-heading);
-	}
-	.sheet-own {
-		flex: none;
-		color: var(--color-text-secondary);
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 	}
 	.sheet-desc {
 		grid-area: desc;

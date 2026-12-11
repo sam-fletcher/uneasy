@@ -138,9 +138,11 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await tile(t.take).click();
 	const detail = page.locator('.choice-detail');
 	await expect(detail).toBeVisible();
+	// The tile's own asset leads as a row of its own (prologue_score_updates.spec.ts); these are the card rows after it.
 	const rows = detail.locator('.detail-card-row');
-	await expect(rows).toHaveCount(2);
-	await expect(rows.locator('.detail-podium')).toHaveCount(2);
+	await expect(rows).toHaveCount(3);
+	await expect(rows.first()).toContainText(/An? (artifact|holding|resource) no claim can take/);
+	await expect(rows.locator('.detail-podium')).toHaveCount(3);
 	const noAsset = rows.filter({ has: page.locator('.no-asset-glyph') });
 	await expect(noAsset).toHaveCount(1);
 	await expect(noAsset).toContainText('You already hold');
