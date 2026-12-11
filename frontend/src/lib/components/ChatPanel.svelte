@@ -1365,11 +1365,13 @@
 						{@const shownVoice = ed.hasVoice ? ed.voice : voice}
 						{#if shownVoice !== 'does'}
 							<span class="msg-byline">
-								{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-								<span class="msg-author">
-									{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName
-											name={personaName}
-										/>{:else}{personaName}{/if}
+								<span class="msg-who">
+									{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
+									<span class="msg-author">
+										{#if shownVoice === 'says' || (inScene && inCharacter)}<AssetName
+												name={personaName}
+											/>{:else}{personaName}{/if}
+									</span>
 								</span>
 								{#if borrowed}
 									<span class="msg-player-tag">({playerName(post.author_id)})</span>
@@ -1456,11 +1458,13 @@
 						</span>
 					{:else}
 						<span class="msg-byline">
-							{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
-							<span class="msg-author">
-								{#if voice === 'says' || (inScene && inCharacter)}<AssetName
-										name={personaName}
-									/>{:else}{personaName}{/if}
+							<span class="msg-who">
+								{#if shapeOf}<PlayerShape player={shapeOf} />{/if}
+								<span class="msg-author">
+									{#if voice === 'says' || (inScene && inCharacter)}<AssetName
+											name={personaName}
+										/>{:else}{personaName}{/if}
+								</span>
 							</span>
 							{#if borrowed}
 								<span class="msg-player-tag">({playerName(post.author_id)})</span>
@@ -1572,11 +1576,13 @@
 						aria-expanded={pickerOpen}
 						aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
 					>
-						{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
-						<span class="persona-value">
-							{#if selectedPersona?.kind === 'asset'}<AssetName
-									name={selectedPersona.label}
-								/>{:else}{selectedPersona?.label ?? selfName}{/if}
+						<span class="persona-who">
+							{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
+							<span class="persona-value">
+								{#if selectedPersona?.kind === 'asset'}<AssetName
+										name={selectedPersona.label}
+									/>{:else}{selectedPersona?.label ?? selfName}{/if}
+							</span>
 						</span>
 						<RowMark kind="caret" open={pickerOpen} />
 					</button>
@@ -1600,9 +1606,11 @@
 										role="option"
 										aria-selected={isSelected}
 									>
-										{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
-										<span class="persona-option-name">
-											{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}
+										<span class="persona-who">
+											{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
+											<span class="persona-option-name">
+												{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}
+											</span>
 										</span>
 										{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
 									</button>
@@ -1623,8 +1631,10 @@
 											role="option"
 											aria-selected="false"
 										>
-											{#if owner}<PlayerShape player={owner} />{/if}
-											<span class="persona-option-name"><AssetName name={peer.name} /></span>
+											<span class="persona-who">
+												{#if owner}<PlayerShape player={owner} />{/if}
+												<span class="persona-option-name"><AssetName name={peer.name} /></span>
+											</span>
 											<span class="persona-option-sub">
 												{#if claimingID === peer.id}…{:else}<PlayerName
 														player={owner ?? null}
@@ -1973,6 +1983,14 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--space-2);
+	}
+	/* The speaker's shape and the name it leads: 4px apart (--space-1). The byline's
+	   own gap spaces the rest of the line (the borrowed-player tag, a mention). */
+	.msg-who {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 
 	.msg-author {
@@ -2445,6 +2463,18 @@
 	.persona-btn:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
+	}
+
+	/* A persona's shape and its name, 4px apart (--space-1). In an option the pair
+	   takes the row's room, so the tick and the sub-line stay at the row's gap. */
+	.persona-who {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.persona-option > .persona-who {
+		flex: 1;
 	}
 
 	.persona-value {

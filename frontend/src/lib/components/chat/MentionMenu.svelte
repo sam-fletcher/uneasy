@@ -118,7 +118,8 @@
 	.mention-option {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		/* The shape sits 4px from the name it leads (--space-1). Its only other child is the name. */
+		gap: var(--space-1);
 		min-height: var(--size-tap);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-control);

@@ -8,6 +8,7 @@
 // The who-line says "Your move" (bright gold) when the viewer is among the people
 // the game waits on, naming anyone else owed beside them; otherwise "Waiting on"
 // (faint) and the players' names in their colours, at most two, then "and others".
+// When the viewer is among them the also-line names one other player (MAX_NAMED_WITH_YOURS).
 // The step label never has to finish a sentence: it is the step alone, capitalised.
 //
 // This replaces the page-level Waiting On bar. The facts come from the same
@@ -45,7 +46,8 @@ export interface StepHeading {
 	 *  for a waitee (their own live screen) and for a state with no player owed. */
 	copyOf: number | null;
 	/** Who else is owed, for the who-line: every player but the viewer, at most
-	 *  `MAX_NAMED` of them, then any free-text waitee. */
+	 *  `MAX_NAMED` of them (`MAX_NAMED_WITH_YOURS` when the line says "Your move"),
+	 *  then any free-text waitee. */
 	who: WhoPart[];
 	/** More players are owed than are named ("and others"). */
 	more: boolean;
@@ -76,6 +78,11 @@ export function whileYouWaitHeading(label: string): StepHeading {
 
 /** At most this many PLAYERS are named; the rest become "and others". */
 export const MAX_NAMED = 2;
+/** The cap when the line starts "Your move · also": one other name, then "and others".
+ *  Two names with the "also" came to about 19 characters, and the line wrapped at 375px
+ *  (Spectral 14px). One name fits any name to the 20-character cap. The owner's ruling,
+ *  2026-12-11 ("Tighter names"). "Waiting on" keeps `MAX_NAMED`. */
+export const MAX_NAMED_WITH_YOURS = 1;
 
 export const capitalise = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -86,7 +93,8 @@ export const capitalise = (s: string): string => (s ? s.charAt(0).toUpperCase() 
  * (the end's "Final standings"): its heading stands alone, with no who-line.
  *
  * When the viewer is among the waitees the line is theirs ("Your move") and
- * names the others owed beside them ("· also alice"): the heading must be
+ * names one other owed beside them ("· also alice", then "and others" if more
+ * are owed): the heading must be
  * readable at a glance, and the colours tell a watcher whose pieces the step's
  * colours belong to.
  */
@@ -125,8 +133,9 @@ export function stepHeading(
 		const p = players.find((x) => x.id === w.playerID);
 		owed.push(p ? { player: p } : { text: 'someone' });
 	}
-	const more = owed.length > MAX_NAMED;
-	const who: WhoPart[] = owed.slice(0, MAX_NAMED);
+	const cap = yours ? MAX_NAMED_WITH_YOURS : MAX_NAMED;
+	const more = owed.length > cap;
+	const who: WhoPart[] = owed.slice(0, cap);
 	// A label waitee ("1 more player to join") is free text, not a player: it is
 	// said as it is written and never counted toward the cap.
 	for (const w of waitees) if (w.kind === 'label') who.push({ text: w.text });

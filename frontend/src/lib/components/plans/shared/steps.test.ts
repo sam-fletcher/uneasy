@@ -134,10 +134,10 @@ describe('StepHeading', () => {
 		expect(body.match(/class="[^"]*player-name[^"]*labelled/g)).toHaveLength(2);
 	});
 
-	it('says "also" beside the viewer and "and others" past the cap', () => {
-		const you = aHeading('aid or interfere', { who: [{ player: alice }, { player: bob }], more: true });
+	it('says "also" beside the viewer and names one other, then "and others" past the cap', () => {
+		const you = aHeading('aid or interfere', { who: [{ player: alice }], more: true });
 		expect(text(render(StepHeading, { props: { heading: you } }).body)).toBe(
-			'Your move · also alice, bob and others. Aid or interfere',
+			'Your move · also alice and others. Aid or interfere',
 		);
 	});
 

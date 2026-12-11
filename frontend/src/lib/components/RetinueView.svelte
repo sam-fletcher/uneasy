@@ -1108,7 +1108,8 @@
 	   close button) with the owner's shape in front. The text is what gives way
 	   when a name runs long: display names can run to 40 characters. */
 	.retinue-header .sheet-title {
-		gap: var(--space-2);
+		/* The shape sits 4px from the name it leads (--space-1), as everywhere. */
+		gap: var(--space-1);
 		min-width: 0;
 		/* Beside the presence the title no longer needs the close button's
 		   clearance on its own; the row as a whole keeps clear of it. */

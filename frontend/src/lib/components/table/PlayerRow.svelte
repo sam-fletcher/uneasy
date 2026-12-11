@@ -204,7 +204,10 @@
 		--corner-top: -1px;
 		--corner-right: -1px;
 		flex: none;
-		gap: var(--space-2);
+		/* The name and the waiting clock after it sit 4px apart (--space-1), as the
+		   shape sits from the name. CornerMark is absolutely placed, so the gap never
+		   reaches it. */
+		gap: var(--space-1);
 	}
 
 	/* Names shorten to a set width: a scrolled name is one gesture away, and the
