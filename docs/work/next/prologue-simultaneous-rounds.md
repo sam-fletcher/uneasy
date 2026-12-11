@@ -117,5 +117,8 @@ Before building, check each piece against the full entry in
 
 ## Open
 
-- Nothing is left to build. The ladder's order is settled (2026-12-10); four readings inside it
-  are in `docs/work/questions/prologue-tie-ladder-readings.md`.
+- **Points replace the ANY bidding** (owner, 2026-12-10, the Prologue points design board). Piece
+  4's tie ladder and declare steps, and piece 5's spending, go: each player has one number per
+  track, and the drama sits in the three rounds. Three items build it:
+  `prologue-points-peer-track.md` and `prologue-points-tiles.md` (in parallel), then
+  `prologue-points-ranking.md`. The ladder's open readings went with the ladder.
