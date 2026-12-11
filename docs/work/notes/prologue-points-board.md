@@ -59,9 +59,9 @@ None. Tracker files only.
 
 ## Open questions for the owner
 
-None filed. The owner signs off pass 3 (page `p3`) before the build starts. Three readings to
-confirm there: the marginalia box appears only after a track is picked; the placeholder wording;
-and on the viewer's own board, a summed mark on their box while others' peers are lines.
+None. The owner signed off pass 3 (page `p3`) as drawn on 2026-12-10, including the three readings
+it raised: the marginalia box appears only after a track is picked; the per-track placeholder
+wording; and on the viewer's own board, a summed mark on their box while others' peers are lines.
 
 ## Noticed, not fixed
 
