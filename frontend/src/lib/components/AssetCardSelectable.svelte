@@ -73,6 +73,8 @@
 	import { isBlankAsset, isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import { seatForColor } from '#lib/playerColor.js';
 	import { hiddenCount } from '#lib/secretCounts.js';
+	import { MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
+	import HelpMark from './HelpMark.svelte';
 	import { useSuccession } from '#lib/successionContext.js';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import CrownGlyph from './CrownGlyph.svelte';
@@ -553,7 +555,19 @@
 	{#if expanded}
 		<div class="body">
 			{#if lead}{@render lead()}{/if}
-			{#if sectioned}<h3 class="sub-heading">Marginalia</h3>{/if}
+			{#if sectioned}
+				<!-- The count, as the retinue's "0/4 leveraged assets": torn notes still fill their slots.
+				     The "?" is on any retinue's open card, yours or another player's. 56×24: the heading
+				     sits in 25px between the card's header and its first note, so its box fills that and no
+				     more, and the row does not grow (the board's 56×36 would cover both). SECRETS below has
+				     neither. -->
+				<div class="sub-heading-row">
+					<h3 class="sub-heading">
+						Marginalia <span class="sub-count">{asset.marginalia.length}/{MAX_MARGINALIA}</span>
+					</h3>
+					<HelpMark tab="assets" topic="assets" width={56} height={24} />
+				</div>
+			{/if}
 			{#if blankPickable}
 				<!-- Nothing to tear: the pick is the asset itself. Same checkbox
 				     affordance as a marginalia line so the row reads as one of them. -->
@@ -987,11 +1001,20 @@
 		padding: var(--space-1) var(--space-3) var(--space-3);
 		border-top: 1px solid var(--color-border);
 	}
-	.body > .sub-heading {
-		padding-top: var(--space-2);
-	}
-	.body > .sub-heading:not(:first-child) {
+	/* MARGINALIA's row: the heading and its "?", spaced as the bare heading is (8px above, 16px
+	   when something comes first) with the 8px as margin, so the mark's slot is the heading's
+	   own height and the box hangs out of the row. */
+	.body > .sub-heading-row {
+		display: flex;
+		align-items: center;
 		margin-top: var(--space-2);
+	}
+	.body > .sub-heading-row:not(:first-child) {
+		margin-top: calc(var(--space-2) * 2);
+	}
+	/* The count: the secondary shade, as the retinue's "0/4 leveraged assets". */
+	.sub-count {
+		color: var(--color-text-secondary);
 	}
 
 	/* A torn note: faint words with a line through them. The red is the tear mark. */

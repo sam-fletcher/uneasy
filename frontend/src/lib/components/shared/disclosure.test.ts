@@ -130,10 +130,12 @@ describe('an explainer is one component with the "?" at its start', () => {
 
 	it('the app has no explainer of its own: the "?" row is drawn only by the shared pieces', () => {
 		// HelpGlyph is the "?" mark. It may sit on the Help button (a different
-		// control), in the shared row (ChecklistRow's help glyph) and in its own
-		// file.
+		// control), in the small "?" marks that open Help at a tab (HelpMark), in
+		// the shared row (ChecklistRow's help glyph) and in its own file.
 		const users = svelteFiles().filter((f) => /import HelpGlyph/.test(read(f)));
-		expect(users.sort()).toEqual(['../HelpButton.svelte', '../shared/ChecklistRow.svelte'].sort());
+		expect(users.sort()).toEqual(
+			['../HelpButton.svelte', '../HelpMark.svelte', '../shared/ChecklistRow.svelte'].sort(),
+		);
 		// And no row asks ChecklistRow for the "?" directly, bar two: HelpDisclosure's
 		// one call (the explainer, so the title and the closing line can't be
 		// styled differently) and the lobby's navigate row that opens the Help

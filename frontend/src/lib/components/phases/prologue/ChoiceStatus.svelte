@@ -28,6 +28,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/choicePip.css';
+	import HelpMark from '#lib/components/HelpMark.svelte';
 
 	interface Props {
 		/** True when the viewer may claim now: they are among the players still to claim in the
@@ -51,9 +52,14 @@
 {#if held != null}
 	<div class="choice-status">
 		<!-- Always drawn, empty when no one is owed, so the pips stay on the right. -->
-		<p class="status-line">
-			{#if isMyTurn}Claim one tile from any category.{/if}
-		</p>
+		<div class="status-main">
+			<p class="status-line">
+				{#if isMyTurn}Claim one tile from any category.{/if}
+			</p>
+			<!-- Beside the instruction, so only on your move: the tracks are what the tiles are
+			     claimed on, and Rankings says how they score (owner, 2026-12-11). -->
+			{#if isMyTurn}<HelpMark tab="rankings" topic="the tracks" />{/if}
+		</div>
 
 		<!-- Choices you still hold sit gold; a hollow one has moved down to a
 		     category header. -->
@@ -79,8 +85,15 @@
 		gap: var(--space-3);
 		min-height: calc(var(--text-small) * 1.5);
 	}
-	.status-line {
+	/* The line and its "?": the mark hangs out of the row (HelpMark), so the height is the line's. */
+	.status-main {
 		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+	}
+	.status-line {
+		flex: 0 1 auto;
 		min-width: 0;
 		margin: 0;
 		color: var(--color-text-secondary);

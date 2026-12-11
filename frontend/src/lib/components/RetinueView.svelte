@@ -41,6 +41,7 @@
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import HelpMark from './HelpMark.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/rankStrip.css';
 	import '#lib/components/shared/statusText.css';
@@ -594,14 +595,21 @@
 			     their presence beside it, wrapping under it when there is no room.
 			     Your own sheet shows none: it always said "here now". -->
 			<div class="title-row">
-				<h2 class="sheet-title">
-					<!-- Whose retinue: their shape, in their colour. The name is right
+				<div class="title-line">
+					<h2 class="sheet-title">
+						<!-- Whose retinue: their shape, in their colour. The name is right
 					     beside it, so the shape is decoration. -->
-					<PlayerShape {player} size={16} />
-					<span class="title-text">
-						{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}
-					</span>
-				</h2>
+						<PlayerShape {player} size={16} />
+						<span class="title-text">
+							{#if isSelf}Your Retinue{:else}<PlayerName {player} />'s Retinue{/if}
+						</span>
+					</h2>
+					<!-- On your own retinue's title only (owner, 2026-12-11): beside "<name>'s Retinue" it
+					     pushed the presence onto a second line and put two glyphs side by side. What a
+					     retinue is, is the Assets tab. Beside the heading, not in it, so its words stay the
+					     title. 44×44: the title is 44px tall and the box fits it. -->
+					{#if isSelf}<HelpMark tab="assets" topic="assets" />{/if}
+				</div>
 				{#if !isSelf}
 					<p class="presence">
 						<span class="dot" class:online={presence?.online}></span>
@@ -1107,6 +1115,12 @@
 	/* The title and, on someone else's sheet, their presence beside it. It wraps
 	   under the title when there is no room (a long name, "last here 3 days ago")
 	   rather than squeezing either. */
+	/* The title and its "?": one run, so the row wraps the presence under both. */
+	.title-line {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+	}
 	.title-row {
 		display: flex;
 		flex-wrap: wrap;

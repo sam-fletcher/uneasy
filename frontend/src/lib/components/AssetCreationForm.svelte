@@ -21,6 +21,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
+	import HelpMark from './HelpMark.svelte';
 	import '#lib/components/shared/subHeading.css';
 
 	interface Props {
@@ -163,7 +164,15 @@
 	{/if}
 
 	<section class="acf-section">
-		<p class="acf-label">{marginaliaLabel}</p>
+		<!-- The "?" goes beside this label whatever it says (the Closing renames it): what an asset's
+		     marginalia is, is the Assets tab. The name's label has none. 56×28: the label is a 21px
+		     line with 4px under it before the field, so a box centred on it clears the field by half
+		     a pixel at 28 and no more; the row does not grow (the board's 56×36 would cover the
+		     field). -->
+		<div class="acf-label-row">
+			<p class="acf-label">{marginaliaLabel}</p>
+			<HelpMark tab="assets" topic="assets" width={56} height={28} />
+		</div>
 		<SuggestionPicker
 			suggestions={marginaliaSuggestions}
 			bind:value={marginalia}
@@ -213,5 +222,14 @@
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 		margin: 0 0 var(--space-1);
+	}
+	/* The row takes the label's margin, so the label's own is dropped inside it. */
+	.acf-label-row {
+		display: flex;
+		align-items: center;
+		margin: 0 0 var(--space-1);
+	}
+	.acf-label-row .acf-label {
+		margin: 0;
 	}
 </style>
