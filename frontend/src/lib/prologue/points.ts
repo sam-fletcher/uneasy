@@ -162,11 +162,11 @@ export function trackPoints(f: PointsFacts): Map<number, TrackTotals> {
 		if (c.suit === 'H') {
 			if (c.peer_track === '' || c.moved_round >= f.open_round) continue;
 			const track = POINT_TRACKS.find((t) => t === c.peer_track);
-			if (track) pts[track] += faceOf(c.suit, c.value);
+			if (track) pts[track] += faceOf(c.suit, c.value) ?? 0;
 			continue;
 		}
 		const track = SUIT_TRACK[c.suit];
-		if (track) pts[track] += faceOf(c.suit, c.value);
+		if (track) pts[track] += faceOf(c.suit, c.value) ?? 0;
 	}
 	for (const s of f.no_asset_slots) {
 		const pts = out.get(s.player_id);
@@ -190,11 +190,11 @@ export function trackPoints(f: PointsFacts): Map<number, TrackTotals> {
 	return out;
 }
 
-/** The face value of a card (an asset's 99 to 96, or a peer's 95 to 92). Throws on a face the deck lacks. */
-function faceOf(suit: string, value: string): number {
-	const points = (suit === 'H' ? PEER_POINTS : CARD_POINTS)[value];
-	if (points === undefined) throw new Error(`no points for the card ${suit}${value}`);
-	return points;
+/** The face value of a card (an asset's 99 to 96, or a peer's 95 to 92); undefined for a face the deck
+ *  lacks, which scores nothing, as on the server (game.FacePoints). It runs inside the live board's
+ *  $derived, so one odd row must not take the screen down. */
+function faceOf(suit: string, value: string): number | undefined {
+	return (suit === 'H' ? PEER_POINTS : CARD_POINTS)[value];
 }
 
 /** Every player on each track, highest points first. Level players are parted by whose last claim
@@ -265,11 +265,11 @@ export interface SealedPeer {
 export function sealedPeers(cards: PlayerCardRow[], round: number, players: number): SealedPeer[] {
 	if (round < 1 || round > 3) return [];
 	return cards
-		.filter((c) => c.card_suit === 'H' && c.moved_round === round)
+		.filter((c) => c.card_suit === 'H' && c.moved_round === round && faceOf('H', c.card_value) !== undefined)
 		.map((c) => ({
 			player_id: c.player_id,
 			card_id: c.id,
-			points: c.moved_by_take && round === 3 && players === 2 ? 0 : faceOf('H', c.card_value),
+			points: c.moved_by_take && round === 3 && players === 2 ? 0 : (faceOf('H', c.card_value) ?? 0),
 			track: c.peer_track ?? null,
 		}));
 }

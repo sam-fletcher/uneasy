@@ -49,6 +49,9 @@
 		ranked: Record<PrologueTrack, number[]>;
 		points: Map<number, TrackTotals>;
 		sealed: SealedPeer[];
+		/** Everyone with at least one claim: a tie is only worth a line between players who have claimed,
+		 *  since everyone is level at 100 before anyone has. */
+		claimed: number[];
 	}
 
 	interface Props {
@@ -165,7 +168,8 @@
 	});
 	/** Every other sealed peer, one line each under the board: another player's, and the viewer's own where
 	 *  the track isn't known to this screen (a copy of someone else's, drawn as them). */
-	const sealedLines = $derived((live?.sealed ?? []).filter((p) => !(p.player_id === eyes && p.track)));
+	// A sealed peer worth nothing (a round-3 take at two players) is left out: "+0" would say nothing.
+	const sealedLines = $derived((live?.sealed ?? []).filter((p) => p.points > 0 && !(p.player_id === eyes && p.track)));
 
 	// ── Ties ─────────────────────────────────────────────────────────────────
 
@@ -178,9 +182,15 @@
 				.sort((a, b) => a.rank - b.rank)
 				.map((r) => r.playerID as number);
 		}
-		// Only the closing's kept scores can be level: the order between level players is who finished
-		// claiming first, which no one knows while the rounds run (and everyone is level at 100 before a claim).
-		const hasNumbers = !live && POINT_TRACKS.some((t) => order[t].some((id) => pointsOf(id, t) != null));
+		// Live, the order between level players is whose last claim so far came first, so the line is as
+		// true as the order. Before anyone has claimed everyone is level at 100, so the live board draws
+		// it only between players who have (an unclaimed player sorts after every claimed one, so
+		// dropping them keeps the claimed ones together).
+		if (live) {
+			const claimed = new Set(live.claimed);
+			for (const t of POINT_TRACKS) order[t] = order[t].filter((id) => claimed.has(id));
+		}
+		const hasNumbers = POINT_TRACKS.some((t) => order[t].some((id) => pointsOf(id, t) != null));
 		return hasNumbers ? tieGroups(order, (id, t) => pointsOf(id, t) ?? 0) : [];
 	});
 	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'A player';
@@ -260,13 +270,13 @@
 				<!-- Another player's peer: its points are known, its track is not. -->
 				<li class="note sealed">
 					<LockMark />
-					<PlayerName {players} id={p.player_id} />
+					<PlayerName {players} id={p.player_id} label />
 					<span>+{p.points}</span>
 					<span class="track-code">{ANY_CODE}</span>
 					<span>when the round ends</span>
 				</li>
 			{/each}
-			{#each ties as g (g.track)}
+			{#each ties as g (`${g.track}:${g.players.join(',')}`)}
 				<li class="note tie">{tieLine(g, nameOf, labelForTrack(g.track))}</li>
 			{/each}
 		</ul>

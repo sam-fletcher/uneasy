@@ -96,7 +96,7 @@
 		type PrologueClaimOutcome,
 	} from '#lib/prologue/claimApply.js';
 	import type { PrologueEvents } from '#lib/prologue/channel.js';
-	import { takeClaimReply, takeSheetsRead } from '#lib/prologue/sheetsRead.js';
+	import { mergeRevealedTracks, takeClaimReply, takeSheetsRead } from '#lib/prologue/sheetsRead.js';
 	import { createPrologueTable, type PrologueTable } from '#lib/prologue/table.svelte.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import type { WaitingOnState, Waitee } from '#lib/waitingOn.js';
@@ -240,6 +240,9 @@
 				claims = s.claims;
 				cards = c.cards;
 				slotAnys = c.slot_anys;
+			} else {
+				// An older read is dropped whole, but a track a round's end revealed is true now.
+				cards = mergeRevealedTracks(cards, c.cards);
 			}
 			extraPeers = st.extra_peers;
 			closingReady = st.closing_ready;
@@ -396,6 +399,7 @@
 		ranked: rankTracks(pointsFacts),
 		points: trackPoints(pointsFacts),
 		sealed: sealedPeers(cards, roundState.round, players.length),
+		claimed: [...new Set(claims.map((c) => c.player_id))],
 	});
 	/** The rounds that gained a peer: when the open round moves past one of them, its peers land. */
 	const peerRounds = $derived([...new Set(cards.filter((c) => c.card_suit === 'H').map((c) => c.moved_round ?? 0))]);

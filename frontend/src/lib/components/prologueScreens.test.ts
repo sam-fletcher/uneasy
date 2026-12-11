@@ -200,6 +200,7 @@ describe('the board: a number per player per track', () => {
 			[3, { power: 0, knowledge: 0, esteem: 0 }],
 		]),
 		sealed: [] as unknown[],
+		claimed: [] as number[],
 		...over,
 	});
 	const props = (l = live()) => ({ players, rankings: [], live: l, currentPlayerID: 1 });
@@ -290,8 +291,65 @@ describe('the board: a number per player per track', () => {
 		]);
 	});
 
-	it('never says who is level while the rounds run: everyone is level at 100 before a claim', () => {
-		expect(html(TrackBoard, props())).not.toContain('are level');
+	it("a sealed peer's line names its holder with their shape, as everywhere a player is named", () => {
+		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
+		const line = html(TrackBoard, props(live({ sealed }))).match(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/)![1];
+		expect(line).toContain('data-shape="square"'); // carol's own shape, as in her pieces
+		expect(line).toContain('carol');
+	});
+
+	it('leaves out a sealed peer worth nothing: a round-3 take at two players says no "+0"', () => {
+		const sealed = [
+			{ player_id: 3, card_id: 8, points: 0, track: null },
+			{ player_id: 1, card_id: 9, points: 0, track: 'power' },
+		];
+		const out = html(TrackBoard, props(live({ sealed })));
+		expect(out).not.toContain('class="note sealed');
+		expect(out).not.toContain('sealed-own');
+	});
+
+	it('says nothing about ties before anyone has claimed: everyone is level at 100', () => {
+		const flat = live({
+			ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
+			points: new Map([1, 2, 3].map((id) => [id, { power: 0, knowledge: 0, esteem: 0 }])),
+		});
+		expect(html(TrackBoard, props(flat))).not.toContain('are level');
+	});
+
+	it('says who is level, live, between players who have claimed: the earlier last claim ranks higher', () => {
+		// alice and bob are level on Esteem at 100 and have claimed; carol has not, so she is no part of it.
+		const out = html(TrackBoard, props(live({ claimed: [1, 2] })));
+		expect(text(out)).toContain(
+			'alice and bob are level on Esteem at 100: alice finished claiming first, so ranks higher.',
+		);
+		expect(text(out)).not.toContain('carol are level');
+		expect(out.match(/class="note tie/g)).toHaveLength(1);
+		// Once carol has claimed too, the three are one group.
+		expect(text(html(TrackBoard, props(live({ claimed: [1, 2, 3] }))))).toContain(
+			'alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.',
+		);
+	});
+
+	it('draws two ties on one track, one line each', () => {
+		const dave = player(4, 'dave');
+		const four = [alice, bob, carol, dave];
+		const board = {
+			ranked: { power: [1, 2, 3, 4], knowledge: [1, 2, 3, 4], esteem: [1, 2, 3, 4] },
+			points: new Map(
+				[1, 2, 3, 4].map((id) => {
+					const v = id <= 2 ? 11 : 3;
+					return [id, { power: v, knowledge: v, esteem: v }] as const;
+				}),
+			),
+			sealed: [],
+			claimed: [1, 2, 3, 4],
+		};
+		const out = html(TrackBoard, { players: four, rankings: [], live: board, currentPlayerID: 1 });
+		const lines = [...out.matchAll(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(lines.filter((l) => l.includes('level on Power'))).toEqual([
+			'alice and bob are level on Power at 111: alice finished claiming first, so ranks higher.',
+			'carol and dave are level on Power at 103: carol finished claiming first, so ranks higher.',
+		]);
 	});
 
 	it('the closing’s board shows the kept scores and the same tie line; the plain ladder shows no numbers', () => {
@@ -325,6 +383,7 @@ describe('your standing: the blue dot, and no ANY', () => {
 			[3, { power: 0, knowledge: 0, esteem: 0 }],
 		]),
 		sealed: [],
+		claimed: [],
 	};
 	const props = { players, rankings: [], live, round: 1, peerRounds: [] as number[], currentPlayerID: 1 };
 

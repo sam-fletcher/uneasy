@@ -50,7 +50,7 @@ const marks = marksOf([
 // A piece is `class="chip …"`: not chip-head or chip-name.
 const pieces = (out: string) => out.match(/class="chip(?: [^"]*)?"/g) ?? [];
 const board = (m: ReturnType<typeof marksOf> | null) =>
-	html(TrackBoard, { players, rankings: now, showCards: false, activeTrack: null, currentPlayerID: 1, marks: m });
+	html(TrackBoard, { players, rankings: now, currentPlayerID: 1, marks: m });
 
 describe("the After board's arrows", () => {
 	it('mark each player who moves, once, and name them for a screen reader', () => {
@@ -65,22 +65,16 @@ describe("the After board's arrows", () => {
 		const climb = html(TrackBoard, {
 			players,
 			rankings: now,
-			showCards: false,
-			activeTrack: null,
 			marks: marksOf([{ player_id: 3, category: 'power', mark: 'up', shift: 2 }]),
 		});
 		const fall = html(TrackBoard, {
 			players,
 			rankings: now,
-			showCards: false,
-			activeTrack: null,
 			marks: marksOf([{ player_id: 1, category: 'power', mark: 'down', shift: 2 }]),
 		});
 		const single = html(TrackBoard, {
 			players,
 			rankings: now,
-			showCards: false,
-			activeTrack: null,
 			marks: marksOf([{ player_id: 1, category: 'power', mark: 'down', shift: 1 }]),
 		});
 		const d = (out: string) => out.match(/<path d="(M12[^"]*)"/)?.[1] ?? '';

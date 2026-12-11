@@ -1,5 +1,5 @@
 // Pure derivations for the table-shell header chips (per-player rank triples,
-// the top rank on each track, the at-risk badge count, and the live typing
+// the at-risk badge count, and the live typing
 // label). Extracted from routes/table/[id]/+page.svelte so they're unit-tested
 // and the shell stays a thin wiring layer. See assetRisk.ts / waitingOn.ts for
 // the same "pure logic out of the .svelte" pattern.

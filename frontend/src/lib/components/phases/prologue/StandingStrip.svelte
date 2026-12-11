@@ -23,6 +23,7 @@
   (reference_dummy_ranks). A position on the real track can't be.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import TrackBoard, { type LiveBoard } from './TrackBoard.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
@@ -70,7 +71,9 @@
 	let newPeers = $state(false);
 	$effect(() => {
 		const now = round;
-		if (seenRound !== undefined && now > seenRound && peerRounds.includes(seenRound)) newPeers = true;
+		// An open row has just shown the new numbers, so it stays dark.
+		if (seenRound !== undefined && now > seenRound && peerRounds.includes(seenRound) && !untrack(() => boardOpen))
+			newPeers = true;
 		seenRound = now;
 	});
 	$effect(() => {

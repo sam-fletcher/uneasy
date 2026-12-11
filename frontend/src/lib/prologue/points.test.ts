@@ -4,7 +4,9 @@ import type { PlayerCardRow } from '#lib/api/index.js';
 import { slotOutcome, type SheetTrackProfile, type SlotOutcome } from './choosing';
 import {
 	boardNumber,
+	dummyRanksForCount,
 	lateness,
+	openRanksForCount,
 	OWN_ASSET_POINTS,
 	pointsFactsOf,
 	rankTracks,
@@ -336,5 +338,71 @@ describe('the table page refetches the revealed tracks when a round ends', () =>
 	const SRC = readFileSync(new URL('../components/phases/PrologueView.svelte', import.meta.url), 'utf8');
 	it('has an effect that reloads when roundState.round changes', () => {
 		expect(SRC).toMatch(/\$effect\(\(\) => \{[^}]*roundState\.round[\s\S]{0,400}reload\(\)/);
+	});
+});
+
+describe('dummyRanksForCount and openRanksForCount (the table shared with the server)', () => {
+	const cases: { players: number; dummies: number[]; open: number[] }[] = JSON.parse(
+		readFileSync(new URL('../../../../game/testdata/prologue_dummy_ranks_cases.json', import.meta.url), 'utf8'),
+	);
+	it('has cases', () => expect(cases.length).toBeGreaterThan(0));
+	for (const c of cases) {
+		it(`${c.players} players`, () => {
+			expect(Object.keys(c).sort()).toEqual(['dummies', 'open', 'players']);
+			expect(dummyRanksForCount(c.players)).toEqual(c.dummies);
+			expect(openRanksForCount(c.players)).toEqual(c.open);
+		});
+	}
+});
+
+describe('a card the deck lacks', () => {
+	// The live board is derived inside the view, so one odd row must not throw and take the screen down.
+	it('scores nothing, as on the server, instead of throwing', () => {
+		const f: PointsFacts = {
+			players: [1],
+			cards: [
+				{ player_id: 1, suit: 'C', value: '7', peer_track: '', moved_round: 1, moved_by_take: false },
+				{ player_id: 1, suit: 'H', value: '7', peer_track: 'power', moved_round: 1, moved_by_take: false },
+			],
+			no_asset_slots: [],
+			assets: [],
+			claims: [],
+			open_round: 4,
+		};
+		expect(trackPoints(f).get(1)).toEqual({ power: 0, knowledge: 0, esteem: 0 });
+		expect(() => rankTracks(f)).not.toThrow();
+	});
+
+	it('is left out of the sealed peers', () => {
+		const odd = { id: 1, game_id: 1, player_id: 1, card_suit: 'H', card_value: '7', moved_round: 2 } as PlayerCardRow;
+		expect(sealedPeers([odd], 2, 3)).toEqual([]);
+	});
+});
+
+describe('two ties on one track', () => {
+	it('gives one group each, in the order they rank', () => {
+		const pts: Record<number, number> = { 1: 11, 2: 11, 3: 3, 4: 3 };
+		const groups = tieGroups({ power: [1, 2, 3, 4], knowledge: [], esteem: [] }, (id) => pts[id]);
+		expect(groups).toEqual([
+			{ track: 'power', players: [1, 2], points: 11 },
+			{ track: 'power', players: [3, 4], points: 3 },
+		]);
+	});
+});
+
+describe('the board draws what points.ts decides', () => {
+	const read = (...p: string[]) => readFileSync(new URL(`../components/${p.join('/')}`, import.meta.url), 'utf8');
+	it('keys a tie line by track and players, since a track can have two (a duplicate key crashes the board)', () => {
+		expect(read('phases', 'prologue', 'TrackBoard.svelte')).toMatch(
+			/\{#each ties as g \(`\$\{g\.track\}:\$\{g\.players\.join\(','\)\}`\)\}/,
+		);
+	});
+	it('keeps a dot dark when the row is open as the round ends', () => {
+		expect(read('phases', 'prologue', 'StandingStrip.svelte')).toMatch(/!untrack\(\(\) => boardOpen\)/);
+	});
+	it('merges a rejected read’s revealed tracks into the held cards', () => {
+		expect(read('phases', 'PrologueView.svelte')).toMatch(
+			/\} else \{[^}]*cards = mergeRevealedTracks\(cards, c\.cards\)/,
+		);
 	});
 });
