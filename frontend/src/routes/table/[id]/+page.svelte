@@ -1880,6 +1880,7 @@
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
 				prologueRound={prologueChoosingRound}
+				phase={game?.phase ?? null}
 				onSecretsChanged={() =>
 					getVisibleSecrets(gameID)
 						.then((d) => {
