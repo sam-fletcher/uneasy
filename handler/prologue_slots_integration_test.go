@@ -310,6 +310,17 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, alice.ID, h.assetOwner(card), "alice took it back from bob, round 3")
 	_, moved = h.held(card)
 	assert.Equal(t, int16(3), *moved)
+
+	// Each take is kept with the player it was taken from, so the chain keeps every link: bob's tile
+	// took this card from alice in round 2 and the tile's other card from carol, and alice's took
+	// this one back from bob in round 3. The card's own row names only the latest move.
+	takes, err := h.q.ListPrologueTakesByGame(context.Background(), h.game.ID)
+	require.NoError(t, err)
+	var pairs [][2]int64
+	for _, tk := range takes {
+		pairs = append(pairs, [2]int64{tk.FromPlayerID, tk.TakerID})
+	}
+	assert.Equal(t, [][2]int64{{alice.ID, bob.ID}, {carol.ID, bob.ID}, {bob.ID, alice.ID}}, pairs)
 }
 
 // A card the claimant already holds is ANY, whatever round it was made in: nothing to

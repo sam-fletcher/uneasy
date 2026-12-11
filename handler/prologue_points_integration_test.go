@@ -197,7 +197,6 @@ func TestRanking_TheChoosingIsOverOnceTheLastClaimRanks(t *testing.T) {
 //	round 2  alice: Plains (S Q, S J)             bob: Woods (D A, D Q)
 //	round 3  alice: Cliffs (D J, S K)             bob: Seaside (H J, H A), both serving Power
 //
-// Each player holds nine assets (three tiles' own and six cards'), so 45 off every track.
 // Alice: Power 98 + two holdings' 7 = 112; Knowledge 98 + 96 = 194; Esteem 97 + 96 + 98 + the
 // title's 7 = 298. Bob: Power 97 + 96 + 14 + the peers' 92 + 95 = 394, less 10; Knowledge 99 + 97 = 196, less 10;
 // Esteem 7, less 10. So Power ranks bob first, and Knowledge and Esteem rank alice first.
@@ -219,8 +218,8 @@ func TestRanking_AWholePrologueScoredByHand(t *testing.T) {
 		got[[2]any{s.PlayerID, s.Track}] = s.Points
 	}
 	assert.Equal(t, map[[2]any]int{
-		{alice, "power"}: 67, {alice, "knowledge"}: 149, {alice, "esteem"}: 253,
-		{bob, "power"}: 339, {bob, "knowledge"}: 141, {bob, "esteem"}: -48,
+		{alice, "power"}: 112, {alice, "knowledge"}: 194, {alice, "esteem"}: 298,
+		{bob, "power"}: 384, {bob, "knowledge"}: 186, {bob, "esteem"}: -3,
 	}, got)
 
 	// Two players: slots 2 and 4 are open (dummies on 1, 3 and 5).
@@ -330,8 +329,8 @@ func heldCard(t *testing.T, q *dbgen.Queries, gameID, playerID int64, suit, valu
 
 // A game parked at a declare step (or the book's set-aside step) when the points deploy has no
 // screen left to leave it by, so the start-up settle ranks it by points and moves it to the
-// closing. A heart with no track (made before tracks were picked) scores nothing on any track and
-// still costs 5, with no error. A game that is not parked is left alone, and so is a second run.
+// closing. A heart with no track (made before tracks were picked) scores nothing on any track,
+// with no error. A game that is not parked is left alone, and so is a second run.
 func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -344,7 +343,7 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	manager.GetOrCreate(parked.Game.ID)
 	a, b, c := parked.Players[0].ID, parked.Players[1].ID, parked.Players[2].ID
 	heldCard(t, q, parked.Game.ID, a, "C", "K", model.AssetHolding)
-	heldCard(t, q, parked.Game.ID, c, "H", "Q", model.AssetPeer) // no track: scores nothing, costs 5
+	heldCard(t, q, parked.Game.ID, c, "H", "Q", model.AssetPeer) // no track: scores nothing
 	// A game main's server parked looks like this: every player made one asset from each sheet (the
 	// test game's three per player stand for them), and entering the declare step had already cleared
 	// every card link (main's enterPrologueRanking runs ClearAssetLinkedCards). Reading the tile's own
@@ -382,10 +381,10 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, scored, "and scored by nobody")
 
-	// Three players: slots 2, 3 and 4 are open. Each player holds the test game's three tile assets
-	// (15 off every track, and each one's own 7 back on its type's track: -8 on every track), made in
-	// round 3 in the order a, b, c, so lateness takes 0, 5 and 10 off them. a's club adds 98 on Power
-	// and costs 5; c's heart has no track and costs 5.
+	// Three players: slots 2, 3 and 4 are open. Each player holds the test game's three tile assets,
+	// one of each type, so each one's own 7 is on one track: 7 on every track. They were made in round 3
+	// in the order a, b, c, so lateness takes 0, 5 and 10 off them. a's club adds 98 on Power; c's heart
+	// has no track and adds nothing.
 	power := []model.RankingCategory{model.CategoryPower, model.CategoryKnowledge, model.CategoryEsteem}
 	assert.Equal(t, &a, rankAt(t, q, parked.Game.ID, power[0], 2))
 	assert.Equal(t, &b, rankAt(t, q, parked.Game.ID, power[0], 3))
@@ -394,7 +393,7 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 		t,
 		&a,
 		rankAt(t, q, parked.Game.ID, power[1], 2),
-		"a and b are level on -13, and a finished claiming first",
+		"a leads b by the 5 that b's later round-3 claim pays",
 	)
 	assert.Equal(t, &b, rankAt(t, q, parked.Game.ID, power[1], 3))
 	assert.Equal(t, &c, rankAt(t, q, parked.Game.ID, power[1], 4))
@@ -404,14 +403,14 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	for _, s := range state.Scores {
 		got[[2]any{s.PlayerID, s.Track}] = s.Points
 	}
-	assert.Equal(t, 85, got[[2]any{a, "power"}], "the card-made holding scores its face and no tile's own 7")
+	assert.Equal(t, 105, got[[2]any{a, "power"}], "the card-made holding scores its face, plus the one tile's own 7")
 	assert.Equal(
 		t,
-		-23,
+		-3,
 		got[[2]any{c, "power"}],
-		"a heart with no track scores nothing, costs 5, and c was last in round 3",
+		"a heart with no track scores nothing, so c has its tile's own 7 less the 10 of being last in round 3",
 	)
-	assert.Equal(t, -13, got[[2]any{b, "esteem"}])
+	assert.Equal(t, 2, got[[2]any{b, "esteem"}])
 
 	posts := countSystemPosts(t, q, parked.Game.ID, "prologue.track_ranked")
 	require.Empty(t, SettleParkedRankings(ctx, store, manager), "a second start-up finds nothing parked")

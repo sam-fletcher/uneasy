@@ -384,6 +384,14 @@ type PrologueSlotAny struct {
 	Points    *int16             `db:"points" json:"points"`
 }
 
+type PrologueTake struct {
+	ID           int64              `db:"id" json:"id"`
+	GameID       int64              `db:"game_id" json:"game_id"`
+	FromPlayerID int64              `db:"from_player_id" json:"from_player_id"`
+	TakerID      int64              `db:"taker_id" json:"taker_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type PrologueTrackDone struct {
 	ID        int64              `db:"id" json:"id"`
 	GameID    int64              `db:"game_id" json:"game_id"`
