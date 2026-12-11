@@ -59,6 +59,7 @@
 		Secret,
 		Ranking,
 		RowState,
+		GamePhase,
 	} from '#lib/api/index.js';
 	import { lastActiveLabel, reminderLine, activityFor } from '#lib/playerActivity.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
@@ -66,7 +67,12 @@
 	import { atRiskCountByPlayer } from '#lib/tableHeader.js';
 	import { knownCount, hiddenCount } from '#lib/secretCounts.js';
 	import { playerColor } from '#lib/playerColor.js';
-	import { mainCharacterSwapOpen, mcSwapStale, MAIN_CHARACTER_SWAP_CLOSED } from '#lib/mainCharacterSwap.js';
+	import {
+		mainCharacterOffered,
+		mainCharacterSwapOpen,
+		mcSwapStale,
+		MAIN_CHARACTER_SWAP_CLOSED,
+	} from '#lib/mainCharacterSwap.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -105,6 +111,7 @@
 		assetNews = [],
 		onCardSeen,
 		prologueRound = null,
+		phase = null,
 	}: {
 		playerId: number;
 		players: Player[];
@@ -139,6 +146,10 @@
 		/** The open round while the Prologue's claims are open, null otherwise. A card asset keeps room
 		 *  for the takes still possible, so its "+" is blocked until the cap rises (marginaliaCap.ts). */
 		prologueRound?: number | null;
+		/** The game's phase. "Make main character" is offered only from the Main Event on
+		 *  (mainCharacterSwap.ts), so this, not `prologueRound` (null at the Prologue's closing
+		 *  step too), is what hides it. Unknown reads as not yet. */
+		phase?: GamePhase | null;
 	} = $props();
 
 	function rankFor(category: 'power' | 'knowledge' | 'esteem'): number | null {
@@ -1018,7 +1029,7 @@
 									<span class="card-line-glyph" aria-hidden="true"><LogMark family="written" /></span>
 									Rename
 								</button>
-								{#if asset.asset_type === 'peer' && !asset.is_main_character}
+								{#if asset.asset_type === 'peer' && !asset.is_main_character && mainCharacterOffered(phase)}
 									<button
 										type="button"
 										class="card-line-btn"

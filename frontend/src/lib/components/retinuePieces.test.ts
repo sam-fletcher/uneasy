@@ -11,7 +11,7 @@ import ToneMark from './shared/ToneMark.svelte';
 import { seatForColor } from '#lib/playerColor.js';
 import { declarations, stripComments, styleOf } from './shared/cssTestKit';
 import type { Asset, Marginalium, Player, PlayerActivity, Ranking } from '#lib/api/index.js';
-import { mcSwapStale } from '#lib/mainCharacterSwap.js';
+import { mainCharacterOffered, mcSwapStale } from '#lib/mainCharacterSwap.js';
 import { text } from '#lib/testing/html.js';
 
 /*
@@ -672,5 +672,34 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 		const notWaited = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: activity('off'), isWaitedOn: false });
 		expect(notWaited).not.toContain('Reminders off');
 		expect(notWaited).not.toContain('reminder-row');
+	});
+});
+
+describe('"Make main character" is offered only from the Main Event on', () => {
+	// A shut card draws no foot under svelte/server (there is no DOM to open it), so the
+	// phase decision is tested as the function the button's {#if} asks, and the wiring of
+	// that {#if} and of the page's prop is pinned in source below. The browser run
+	// (retinue_pieces.spec.ts) is what sees the button itself.
+	it('is not offered in the lobby, the Prologue, or before the phase is known', () => {
+		for (const phase of ['lobby', 'prologue', null, undefined] as const) {
+			expect(mainCharacterOffered(phase), String(phase)).toBe(false);
+		}
+	});
+
+	it('is offered in the Main Event, the Shake-Up and at the end (the closed-window line explains a refusal)', () => {
+		for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
+			expect(mainCharacterOffered(phase), phase).toBe(true);
+		}
+	});
+
+	it("is the retinue button's only gate on the phase, fed by the page from the game it already holds", () => {
+		const retinueSrc = stripComments(read('RetinueView.svelte'));
+		expect(retinueSrc).toMatch(
+			/\{#if asset\.asset_type === 'peer' && !asset\.is_main_character && mainCharacterOffered\(phase\)\}\s*<button[^>]*\s[^>]*onclick=\{\(\) => startMcSwap\(asset\)\}/,
+		);
+		// Not prologueRound: that is null at the Prologue's closing step too.
+		expect(retinueSrc).not.toMatch(/mainCharacterOffered\(prologueRound/);
+		const page = readFileSync(join(__dirname, '../../routes/table/[id]/+page.svelte'), 'utf8');
+		expect(page).toMatch(/<RetinueView[\s\S]*?\sphase=\{game\?\.phase \?\? null\}/);
 	});
 });

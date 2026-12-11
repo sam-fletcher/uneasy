@@ -39,12 +39,14 @@ const paint = (el: Locator) =>
 
 async function seed(players: string[], extra: Record<string, unknown> = {}) {
 	const fixture = await pwRequest.newContext({ baseURL: E2E });
-	const res = await fixture.post('/api/dev/seed', { data: { phase: 'main_event', players, current_row: 3, ...extra } });
+	// The middle-of-the-Prologue seeds take the players and nothing else.
+	const body = extra.phase === 'prologue_choosing' ? { players } : { current_row: 3, players };
+	const res = await fixture.post('/api/dev/seed', { data: { phase: 'main_event', ...body, ...extra } });
 	expect(res.ok(), 'seed failed').toBeTruthy();
-	const body = await res.json();
+	const game = await res.json();
 	await fixture.dispose();
-	track(body.game_id);
-	return body as { game_id: number; players: { id: number; display_name: string }[] };
+	track(game.game_id);
+	return game as { game_id: number; players: { id: number; display_name: string }[] };
 }
 
 async function playerPage(browser: import('@playwright/test').Browser, name: string, gameID: number) {
@@ -575,3 +577,30 @@ test('outside the swap window "Make main character" states the rule in the foot'
 		await ctx.close();
 	}
 });
+
+// Owner ruling 2026-12-11: before the Main Event the star is not offered at all, rather than
+// offered and refused. The closing step has no open round, so it is checked beside the claims.
+for (const phase of ['prologue_choosing', 'prologue_closing'] as const) {
+	test(`in the Prologue (${phase}) a spare peer's card has no "Make main character"`, async ({ browser }) => {
+		const g = await seed(['ret_uma', 'ret_vic'], { phase });
+		const { ctx, page } = await playerPage(browser, 'ret_uma', g.game_id);
+		try {
+			expect(
+				(
+					await ctx.request.post(`/api/dev/tables/${g.game_id}/assets`, {
+						data: { name: 'Sister Agathe', asset_type: 'peer', marginalia: ['Keeps the ledgers.'] },
+					})
+				).ok(),
+			).toBeTruthy();
+			await page.reload();
+			const sheet = await openRetinue(page, 'ret_uma');
+			const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
+			await agathe.locator('button.header').click();
+			// The card is open and its other foot controls are there; only the star is not.
+			await expect(agathe.getByRole('button', { name: 'Rename' })).toBeVisible();
+			await expect(agathe.getByRole('button', { name: 'Make main character' })).toHaveCount(0);
+		} finally {
+			await ctx.close();
+		}
+	});
+}
