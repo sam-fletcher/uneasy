@@ -50,7 +50,7 @@ Against this worktree's own server (`make build`, `UNEASY_DEV=1 PORT=8192`, priv
 - `make bite`, each on the unbroken file first (must pass) and then broken (must fail):
   a face value (99 → 98); the held-vs-moved precedence; the two-player round-3 zero; the empty-table
   guard (cases replaced by `[]`); an arrow written back into the view.
-- Integration: see the final report (run on the private database).
+- Integration: `make test-integration` on the private database passes (all packages).
 - Screens, 375px, before and after, from a seeded round 2 (Bob's screen): the Titles tile
   "The Consort" (a take at +97 KNOWLEDGE and a no-asset row at +3 ALL TRACKS), the peer rows (+92 and
   +95 ANY TRACK), and the three category titles collapsed at 375 and at 320. Before: "any track" and
