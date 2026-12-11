@@ -168,6 +168,11 @@ export interface PlayerCardRow {
 	/** The claim that brought the card to its holder (PrologueClaim.id). Null for a card from
 	 *  before claims were recorded: it reads as the earliest. */
 	moved_choice_id?: number | null;
+	/** The track a peer (a heart) serves on, picked by whoever gained it. Sealed until the end of
+	 *  the round it was picked in: another player's row has none (null) until then, and a broadcast
+	 *  never carries it, so a client keeps the one it already holds for its own (applyCards). Null
+	 *  for any card that is not a peer, and for a peer gained before tracks were kept. */
+	peer_track?: 'power' | 'knowledge' | 'esteem' | null;
 }
 
 /** A rank that came with no asset (a claim whose slot was ANY). It is placed on a track in the

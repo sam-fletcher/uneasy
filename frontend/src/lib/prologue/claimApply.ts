@@ -88,14 +88,29 @@ export function applySlotAnys(held: PrologueSlotAnyRow[], incoming: PrologueSlot
 	return fresh.length === 0 ? held : [...held, ...fresh];
 }
 
+/** A peer's track is sealed, so the claim's broadcast carries none (the server strips it from every
+ *  row), and the claimer receives their own broadcast as well as the reply that has their pick.
+ *  Whichever lands second must not wipe it: an incoming row with no track keeps the one held for the
+ *  same card, but only if it is the same claim by the same holder. A take by another player moves
+ *  the card to a new claim, so a stale track never survives it. */
+function keepTrack(held: PlayerCardRow | undefined, incoming: PlayerCardRow): PlayerCardRow {
+	if (!held || incoming.peer_track || !held.peer_track) return incoming;
+	const sameClaim = held.player_id === incoming.player_id && held.moved_choice_id === incoming.moved_choice_id;
+	return sameClaim ? { ...incoming, peer_track: held.peer_track } : incoming;
+}
+
 /** Replace the rows for each incoming card (matched by suit+value, which is
  *  unique per table) and append any not yet seen. A take moves an existing
- *  row to a new holder; a make adds one. */
+ *  row to a new holder; a make adds one. A row keeps its sealed track across a
+ *  re-sent copy of the same claim (keepTrack). */
 export function applyCards(cards: PlayerCardRow[], incoming: PlayerCardRow[]): PlayerCardRow[] {
 	if (incoming.length === 0) return cards;
 	const key = (c: PlayerCardRow) => `${c.card_suit}|${c.card_value}`;
 	const byKey = new Map(incoming.map((c) => [key(c), c]));
-	const next = cards.map((c) => byKey.get(key(c)) ?? c);
+	const next = cards.map((c) => {
+		const row = byKey.get(key(c));
+		return row ? keepTrack(c, row) : c;
+	});
 	const seen = new Set(cards.map(key));
 	for (const c of incoming) if (!seen.has(key(c))) next.push(c);
 	return next;

@@ -13,13 +13,13 @@
     'take'   the card is held by someone else and has not moved this round, so the claim
              takes their asset
     'any'    the viewer already holds the card, or it was made or moved this round: the claim
-             makes and takes nothing for this slot, and the viewer keeps ANY,
+             makes and takes nothing for this slot, and the viewer gains points on every track,
              with no asset. It is drawn as a short dash (NoAssetGlyph: a slot that brings no
-             asset) in the asset icon's place, then the word ANY, in the slot's own plain ink
-             (owner rulings 2026-12-09 and 2026-12-10). It is not dimmed or struck as the viewer's own card
+             asset) in the asset icon's place, then the word ALL (it scores on every track), in the
+             slot's own plain ink (owner rulings 2026-12-09 and 2026-12-10). It is not dimmed or struck as the viewer's own card
              used to be: dim alone is the CLAIMED signal in the grid, and ANY is worth having,
-             not dead. A heart's slot also reads ANY (its track is not chosen yet), but it wears
-             its Peer icon, so the glyph is what tells the two apart.
+             not dead. A heart's slot reads ANY (its track is not chosen yet) and wears its Peer
+             icon: the glyph, and the word, tell it from a slot with no asset (ALL).
     'make'   nobody holds it: the claim makes a new asset
   A claimed tile draws no slots at all: it says who claimed it in their place
   (owner, 2026-12-07), since both markings describe what claiming would do and
@@ -31,7 +31,7 @@
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import '#lib/components/shared/trackCode.css';
 	import type { Player } from '#lib/api/index.js';
-	import { ANY_CODE, assetTypeFor, trackCode, type SlotOutcome } from '#lib/prologue/choosing.js';
+	import { ALL_CODE, assetTypeFor, trackCode, type SlotOutcome } from '#lib/prologue/choosing.js';
 
 	interface Props {
 		suit: string;
@@ -48,9 +48,11 @@
 <span class="tile-slot">
 	{#if hold === 'any'}
 		<NoAssetGlyph size={13} />
-		<span class="track-code">{ANY_CODE}</span>
+		<span class="track-code">{ALL_CODE}</span>
 	{:else}
 		<AssetTypeIcon type={assetTypeFor(suit)} size={13} />
+		<!-- A heart that makes or takes reads ANY (trackCode('H')): the peer's track is its holder's
+		     pick, made on the claim sheet. -->
 		<span class="track-code" class:take={hold === 'take'}>{trackCode(suit)}</span>
 	{/if}
 	{#if hold === 'take' && holder}
