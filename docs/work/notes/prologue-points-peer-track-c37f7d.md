@@ -100,11 +100,25 @@ only by an integration test that nulls a track by hand.
 
 ## Open questions for the owner
 
-Both are also files in `docs/work/questions/`.
+Each has a file in `docs/work/questions/`:
 
-- Should a round with no new peer say anything at its end? (I post nothing.)
-- Are the multi-slot no-asset wording ("no assets, and 14") and the summed points what you want, or
-  should each no-asset slot get its own line?
+- Should a round that gained no peer still post its end line? (I post nothing.)
+  `docs/work/questions/prologue-round-end-line-with-no-peer.md`
+- How should the chat line read when one claim has two slots with no asset, and for the 3-point case?
+  `docs/work/questions/prologue-two-slot-no-asset-line.md`
+- The round-end line's exact wording ("Round 2 is over. *Lady Joan* serves carol in Power.") is the
+  item's draft, which it left to the builder; the owner sees it in the PR and no separate question is filed.
+
+## For the ranking item
+
+- **Other clients learn revealed tracks only on a reload.** Nothing refetches `/prologue/cards` when round 1
+  or 2 ends (`PrologueView.svelte`, around line 281), so the ranking item must add the refetch it promised.
+- **The deploy window.** The old server's `TransferPlayerCard` does not clear `peer_track`, so a take served
+  by it keeps the previous holder's track (the new holder's row reads as the old pick). Only a game mid-choosing
+  across the deploy is exposed.
+- **At two players, a round-3 take** still asks for a track, which then scores 0 (an asset taken in round 3
+  scores nothing for its taker at two players). Hiding the chips there is the ranking item's call, or an
+  owner question.
 
 ## Noticed, not fixed
 
