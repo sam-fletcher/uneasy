@@ -319,6 +319,15 @@ func chooseBody(extra map[string]any) map[string]any {
 		},
 	}
 	maps.Copy(b, extra)
+	// The cards are hearts, so each is a peer that serves on a track, with a marginalia for the make.
+	if _, ok := b["peer_tracks"]; !ok {
+		b["peer_tracks"] = []map[string]string{
+			{"suit": "H", "value": "J", "track": "power"}, {"suit": "H", "value": "A", "track": "esteem"},
+		}
+		b["peer_notes"] = []map[string]string{
+			{"suit": "H", "value": "J", "text": "Keeps the peace"}, {"suit": "H", "value": "A", "text": "Sings"},
+		}
+	}
 	// Every card these tests claim is fresh, so its picker showed a make.
 	if _, ok := b["expected_outcomes"]; !ok {
 		var expected []map[string]string

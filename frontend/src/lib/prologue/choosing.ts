@@ -274,11 +274,15 @@ export function expectedOutcomes(
 	}));
 }
 
-/** The word ANY slot wears in place of a track code. A heart's own slot reads ANY too (the
- *  track it ranks is not chosen yet; trackCode('H')), which is a different thing that happens to
- *  share the word; they are told apart by the asset icon, which ANY slot (no asset) does not
- *  draw. Its own constant so that changing one word never changes the other. */
+/** The word ANY. A slot with no asset used to wear it, and now wears ALL_CODE; it stays on a heart's
+ *  slot (trackCode('H')), where the track is its holder's pick, and in the declare steps until the
+ *  ranking item retires them. Its own constant so that changing one word never changes the other. */
 export const ANY_CODE = 'ANY';
+
+/** The word a slot with no asset wears in place of a track code: it scores on every track (owner,
+ *  2026-12-10, "Points replace ANY: the screens"). ANY stays on a heart's slot, where it means the
+ *  track its holder will pick. Its own constant, so changing one word never changes the other. */
+export const ALL_CODE = 'ALL';
 
 /** The asset a take of this card takes, and whether the taker can write a note on it (it holds
  *  fewer than four). Null when no live asset is linked to the card. The server decides again under

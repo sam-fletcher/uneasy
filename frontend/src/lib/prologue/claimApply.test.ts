@@ -105,3 +105,47 @@ describe('the round state', () => {
 		expect(hasRoundState(null)).toBe(false);
 	});
 });
+
+// A peer's track is sealed until its round ends, so the claim's broadcast carries none, and the
+// claimer receives their own broadcast as well as the reply that has their pick. The pick must
+// survive whichever lands second.
+describe('applyCards keeps the claimer’s own sealed track', () => {
+	const peer = (over: Partial<PlayerCardRow> = {}): PlayerCardRow => ({
+		...card(20, 1, 'H', 'K'),
+		moved_round: 1,
+		moved_choice_id: 5,
+		...over,
+	});
+
+	it('an echo with no track does not wipe the pick the reply already set', () => {
+		const afterReply = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const afterEcho = applyCards(afterReply, [peer({ peer_track: null })]);
+		expect(afterEcho[0].peer_track).toBe('esteem');
+		// An echo that omits the field entirely, as a server that predates it would.
+		expect(applyCards(afterReply, [peer()])[0].peer_track).toBe('esteem');
+	});
+
+	it('the other order works too: the echo first, then the reply with the pick', () => {
+		const afterEcho = applyCards([], [peer({ peer_track: null })]);
+		const afterReply = applyCards(afterEcho, [peer({ peer_track: 'esteem' })]);
+		expect(afterReply[0].peer_track).toBe('esteem');
+	});
+
+	it('a take by someone else is another claim: the old holder’s track does not carry over', () => {
+		const mine = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const taken = applyCards(mine, [peer({ player_id: 2, moved_choice_id: 9, moved_round: 2, peer_track: null })]);
+		expect(taken[0].player_id).toBe(2);
+		expect(taken[0].peer_track ?? null).toBeNull();
+	});
+
+	it('a take by the same holder in a later claim does not keep the earlier pick either', () => {
+		const first = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const again = applyCards(first, [peer({ moved_choice_id: 9, moved_round: 2, peer_track: null })]);
+		expect(again[0].peer_track ?? null).toBeNull();
+	});
+
+	it('a track that arrives replaces one held (a take overwrites, a reveal fills in)', () => {
+		const held = applyCards([], [peer({ peer_track: 'power' })]);
+		expect(applyCards(held, [peer({ peer_track: 'knowledge' })])[0].peer_track).toBe('knowledge');
+	});
+});

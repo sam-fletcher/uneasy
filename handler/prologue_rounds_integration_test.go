@@ -109,12 +109,19 @@ func hailingClaimBody(tile gamepkg.PrologueChoice, shown ...gamepkg.SlotOutcome)
 // claimant's picker showed for them (one per card, in the tile's order). A name goes in for
 // every card, whatever its outcome: the server reads it only for a make. A note goes in for
 // every card too, which the server reads only for a take. The title and the
-// law text are sent for every sheet; the server reads each only on its own sheet.
+// law text are sent for every sheet; the server reads each only on its own sheet. So are a
+// Power track and a serving marginalia for every card, read only for a peer.
 func claimBody(sheet string, tile gamepkg.PrologueChoice, shown ...gamepkg.SlotOutcome) map[string]any {
 	cards := make([]map[string]string, 0, len(tile.Cards))
 	notes := make([]map[string]string, 0, len(tile.Cards))
 	expected := make([]map[string]string, 0, len(tile.Cards))
+	tracks := make([]map[string]string, 0, len(tile.Cards))
+	peerNotes := make([]map[string]string, 0, len(tile.Cards))
 	for i, c := range tile.Cards {
+		tracks = append(tracks, map[string]string{"suit": string(c.Suit), "value": c.Value, "track": "power"})
+		peerNotes = append(peerNotes, map[string]string{
+			"suit": string(c.Suit), "value": c.Value, "text": "Serves " + string(c.Suit) + c.Value,
+		})
 		cards = append(cards, map[string]string{
 			"suit": string(c.Suit), "value": c.Value, "text": "Holding " + string(c.Suit) + c.Value,
 		})
@@ -132,6 +139,9 @@ func claimBody(sheet string, tile gamepkg.PrologueChoice, shown ...gamepkg.SlotO
 		"asset_text": "Place of " + tile.ID, "asset_marginalia": []string{"A mark"},
 		"marginalia_text": "A title", "law_or_rumor_text": "A law",
 		"card_assets": cards, "take_notes": notes, "expected_outcomes": expected,
+		// A track for every card and a marginalia for every card: the server reads them only for a
+		// heart that makes or takes (a peer), and for a make's only.
+		"peer_tracks": tracks, "peer_notes": peerNotes,
 	}
 }
 
@@ -495,7 +505,18 @@ func TestPrologueRounds_TwoTilesSharingACardAtOnce(t *testing.T) {
 			assert.Equal(t, 2+1+2, h.assetCount(), "two main characters, the tile's asset and two cards")
 			assert.Equal(t, 2, h.cardCount(), "the winner's two cards")
 			assert.Equal(t, 0, h.anyCount(), "the loser kept no ANY")
-			assert.Equal(t, posts+3, h.postCount(), "the winner's claim line and its two card lines")
+			won := a
+			if results[1].code == http.StatusOK {
+				won = b
+			}
+			peers := 0
+			for _, c := range won.Cards {
+				if c.Suit == gamepkg.SuitHearts {
+					peers++
+				}
+			}
+			assert.Equal(t, posts+3+peers, h.postCount(),
+				"the winner's claim line and its two card lines, and a marginalia line for each peer it made")
 			evs := eventTypes(t, h.events())
 			claimed := 0
 			for _, e := range evs {

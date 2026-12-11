@@ -55,3 +55,29 @@ func ClaimSlotOutcome(held *HeldCard, claimerID int64, round int) SlotOutcome {
 		return SlotTake
 	}
 }
+
+// What a slot with no asset scores on every track (RULINGS, "Points replace the ANY bidding"):
+// 11 when the card moved this round, 3 when the claimer already holds it. The claim records
+// which one on the prologue_slot_anys row, because a take later changes who holds the card.
+const (
+	NoAssetPointsMoved = 11
+	NoAssetPointsOwn   = 3
+)
+
+// SlotAnyPoints is what a no-asset slot scores: held is the card's hand before the claim, which
+// a no-asset slot always has (nobody holding the card makes it a make).
+func SlotAnyPoints(held *HeldCard, claimerID int64) int {
+	if held != nil && held.HolderID == claimerID {
+		return NoAssetPointsOwn
+	}
+	return NoAssetPointsMoved
+}
+
+// ValidPeerTrack reports whether track is one a peer can serve on.
+func ValidPeerTrack(track string) bool {
+	switch track {
+	case PrologueTrackPower, PrologueTrackKnowledge, PrologueTrackEsteem:
+		return true
+	}
+	return false
+}

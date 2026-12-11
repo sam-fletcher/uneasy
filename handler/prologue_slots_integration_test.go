@@ -292,8 +292,9 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, "prologue.slot_any", codes[len(codes)-1], "the ANY comes after the makes and takes")
 	// The line says what was gained, never "an ANY" held like a thing, and never "wild" (owner, 2026-12-10).
 	last := bodies[len(bodies)-1]
-	assert.Regexp(t, `gained (\d+ )?ANY, with no assets?`, last) // one or a count: the unit test pins both forms
-	assert.Contains(t, last, ", with no asset")
+	assert.Regexp(t, `gained no assets?, and \d+ on every track`, last) // the unit test pins each form
+	assert.Contains(t, last, " on every track")
+	assert.NotContains(t, last, "ANY")
 	assert.NotContains(t, last, "wild")
 	assert.NotContains(t, last, "rank")
 
@@ -322,7 +323,9 @@ func TestSlots_YourOwnCardIsAnANY(t *testing.T) {
 	h.expectOK(req(0, b1))
 	assert.Equal(t, h.players[0].ID, h.assetOwner(card))
 	assert.Len(t, h.anysOf(card), 1)
-	assert.Equal(t, posts+4, h.postCount(), "the tile's asset, its title or law, the other card's make, the ANY")
+	// The other card is a heart on this tile, so its make adds its peer's marginalia line.
+	assert.Equal(t, posts+5, h.postCount(),
+		"the tile's asset, its title or law, the other card's make and its peer's marginalia, the no-asset line")
 }
 
 // Two players take one earlier-round asset at once, each through a different tile that

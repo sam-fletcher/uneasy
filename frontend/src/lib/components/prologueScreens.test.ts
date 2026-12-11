@@ -145,11 +145,12 @@ describe('a tile slot', () => {
 		expect(out.indexOf('track-code')).toBeLessThan(out.indexOf('data-shape'));
 	});
 
-	it('a slot that is ANY is the no-asset dash then the word ANY: no asset icon, no strike, no take, no shape', () => {
-		// A club (POW, a holding) that is ANY this round: it makes no asset and feeds no track, so
-		// the asset icon's place holds the dash, which says "no asset" (owner, 2026-12-10).
+	it('a slot with no asset is the no-asset dash then the word ALL: no asset icon, no strike, no take, no shape', () => {
+		// A club (POW, a holding) with no asset this round: it makes no asset, so the asset icon's
+		// place holds the dash, which says "no asset" (owner, 2026-12-10), and it scores on every
+		// track, so the code is ALL.
 		const out = html(TileSlot, { suit: 'C', state: 'any', holder });
-		expect(text(out)).toContain('ANY');
+		expect(text(out)).toContain('ALL');
 		expect(text(out)).not.toContain('POW');
 		expect(out).toContain('no-asset-glyph');
 		expect(out).toContain('aria-label="no asset"');

@@ -20,11 +20,20 @@
 // does not.
 
 import { untrack } from 'svelte';
-import type { Asset, AssetType, Player, PlayerCardRow, PrologueSheet, PrologueSheetType } from '#lib/api/index.js';
+import type {
+	Asset,
+	AssetType,
+	Player,
+	PlayerCardRow,
+	PrologueSheet,
+	PrologueSheetType,
+	PrologueTrack,
+} from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import type { PrologueClaimOutcome } from './claimApply.js';
 import { assetTypeLabel, expectedOutcomes, isLawTile, slotOutcome, takenAsset, type SlotOutcome } from './choosing.js';
 import { deriveClaimSteps, toggleStep, type ClaimStep } from './claimSteps.js';
+import { gainsPeer, writesPeerMarginalia } from './peerTrack.js';
 
 type Choice = PrologueSheet['choices'][number];
 
@@ -61,6 +70,8 @@ export type ClaimBody = {
 	card_assets: { suit: string; value: string; text: string }[];
 	take_notes: { suit: string; value: string; text: string }[];
 	expected_outcomes: { suit: string; value: string; outcome: SlotOutcome }[];
+	peer_tracks: { suit: string; value: string; track: PrologueTrack }[];
+	peer_notes: { suit: string; value: string; text: string }[];
 };
 
 export type CardSlot = {
@@ -75,6 +86,11 @@ export type CardSlot = {
 	note: string;
 	/** The asset `note` was written about: a note for one asset is never sent for another. */
 	noteAssetID: number | null;
+	/** The track the peer this slot gains serves on, once picked (a heart that makes or takes).
+	 *  Kept if the slot stops gaining a peer, in case it does again; only a peer's is sent. */
+	track: PrologueTrack | null;
+	/** A made peer's marginalia, how it serves on `track`. Only a make's is sent. */
+	peerNote: string;
 };
 
 /** The asset a card links to, as it stood when the sheet opened: its name for the note's question,
@@ -171,6 +187,10 @@ export class ClaimSheet {
 						text: slot.text,
 						needsNote: this.takeNeedsNote(slot),
 						note: slot.note,
+						needsTrack: this.gainsPeerFrom(slot),
+						track: slot.track,
+						needsPeerNote: this.writesPeerNoteFor(slot),
+						peerNote: slot.peerNote,
 					};
 				}),
 			}),
@@ -202,7 +222,7 @@ export class ClaimSheet {
 			this.assetMarginalia,
 			this.marginaliaText,
 			this.lawOrRumorText,
-			this.cardSlots.map((s) => [s.text, s.note]),
+			this.cardSlots.map((s) => [s.text, s.note, s.track, s.peerNote]),
 			this.steps,
 		]);
 	}
@@ -267,16 +287,33 @@ export class ClaimSheet {
 		return holder ? (this.#inputs.players.find((p) => p.id === holder.player_id) ?? null) : null;
 	}
 
+	/** Whether this slot gains a peer, and so asks for a track: a heart that makes or takes, as the
+	 *  sheet shows it. */
+	gainsPeerFrom(slot: { suit: string; value: string }): boolean {
+		return gainsPeer(slot.suit, this.outcomeOf(slot));
+	}
+
+	/** Whether this slot's peer is made, and so also gets a marginalia on how it serves. */
+	writesPeerNoteFor(slot: { suit: string; value: string }): boolean {
+		return writesPeerMarginalia(slot.suit, this.outcomeOf(slot));
+	}
+
 	slotOf(step: { key: string }): CardSlot | undefined {
 		return this.cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key);
 	}
 
-	/** An ANY, and a take with no note to write, are a plain finished row: nothing to open. A make,
-	 *  and a take that asks for its note, are disclosure steps. */
+	/** A slot with no asset, and a take with no note to write and no peer to pick a track for, are a
+	 *  plain finished row: nothing to open. A make, a take that asks for its note, and a take of a
+	 *  peer (which always asks for its track) are disclosure steps. */
 	isPlainRow(step: { key: string; outcome: SlotOutcome }): boolean {
 		if (step.outcome === 'make') return false;
 		const slot = this.slotOf(step);
-		return step.outcome === 'any' || !slot || !this.takeNeedsNote(slot);
+		return step.outcome === 'any' || !slot || !(this.takeNeedsNote(slot) || this.gainsPeerFrom(slot));
+	}
+
+	/** Pick the track a peer serves on. Picking again changes it, and the marginalia stays. */
+	pickTrack(slot: CardSlot, track: PrologueTrack): void {
+		slot.track = track;
 	}
 
 	/** A note belongs to the asset it was written about. After a fresh snapshot, a slot that takes
@@ -312,6 +349,8 @@ export class ClaimSheet {
 			text: '',
 			note: '',
 			noteAssetID: null,
+			track: null,
+			peerNote: '',
 		}));
 		this.#reconcileNotes();
 		// The asset step is always first and always starts incomplete.
@@ -401,6 +440,14 @@ export class ClaimSheet {
 			const take_notes = this.cardSlots
 				.filter((s) => this.takeNeedsNote(s))
 				.map((s) => ({ suit: s.suit, value: s.value, text: s.note.trim() }));
+			// The tracks of the peers this claim gains, and a made peer's marginalia. Always sent, an
+			// empty list when the tile has no peer: a body without the field is an old tab's.
+			const peer_tracks = this.cardSlots
+				.filter((s) => this.gainsPeerFrom(s) && s.track)
+				.map((s) => ({ suit: s.suit, value: s.value, track: s.track as PrologueTrack }));
+			const peer_notes = this.cardSlots
+				.filter((s) => this.writesPeerNoteFor(s))
+				.map((s) => ({ suit: s.suit, value: s.value, text: s.peerNote.trim() }));
 			const outcome = await this.#calls.choose(this.#inputs.gameID, {
 				sheet_type: sheet.type as PrologueSheetType,
 				tile_id: choice.id,
@@ -413,6 +460,8 @@ export class ClaimSheet {
 				// What this sheet shows for each card. The server refuses the claim if its own answer
 				// differs, which is how a claim made on a table that has just changed is caught.
 				expected_outcomes: expectedOutcomes(choice, this.shown.cards, currentPlayerID, this.shown.round),
+				peer_tracks,
+				peer_notes,
 			});
 			this.#calls.submitted(outcome);
 		} catch (e) {

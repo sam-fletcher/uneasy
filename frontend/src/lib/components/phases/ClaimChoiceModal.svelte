@@ -10,8 +10,12 @@
                 them take that asset, in a required box with no suggestions (the owner wants their
                 own ideas). The one exception is an asset that already holds four marginalia
                 (a game parked across the deploy): no box, a line saying so;
-         ANY  — a pre-completed row: the card is yours or was made or moved this round, so
-                the slot makes and takes nothing and you keep ANY (no asset).
+         no asset — a pre-completed row: the card is yours or was made or moved this round, so
+                the slot makes and takes nothing and you gain points on every track (ALL).
+       A heart that makes or takes is a peer, and its step also asks which track it serves on
+       (three chips that finish "<peer> serves you in…"), sealed from everyone else until the
+       round ends. A made peer then writes how it serves, in a marginalia (the box appears once a
+       track is picked, because its question names the track); a take adds only its own note.
        The sheet shows what the table was when it opened (`shown`), and does not follow it: a
        row that turned from a make into ANY while its name was being typed would skip a choice
        the player was making, so the change is announced instead, by the server's refusal.
@@ -42,6 +46,7 @@
 	import '#lib/components/shared/statusText.css';
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/trackCode.css';
+	import PeerTrackPick from './prologue/PeerTrackPick.svelte';
 	import {
 		choosePrologue,
 		getPrologueCardSuggestions,
@@ -57,7 +62,7 @@
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { ANY_CODE, assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import { ALL_CODE, assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
 	import { ClaimSheet, cardStepKey } from '#lib/prologue/claimSheet.svelte.js';
 	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -185,7 +190,7 @@
 					<section class="step take done">
 						<span class="step-marker">✓</span>
 						{#if slot}
-							<span class="track-code">{step.outcome === 'any' ? ANY_CODE : trackCode(slot.suit)}</span>
+							<span class="track-code">{step.outcome === 'any' ? ALL_CODE : trackCode(slot.suit)}</span>
 						{/if}
 						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
@@ -203,7 +208,8 @@
 								<!-- A card you hold, or one made or moved this round, can be neither made nor
 								     taken: the line says why. The ANY stays in the code column on the left, where
 								     ranks are shown, and is never held like a thing (owner, 2026-12-10; house
-								     rule, DECISIONS "Simultaneous Prologue rounds"). -->
+								     rule, DECISIONS "Simultaneous Prologue rounds"). It reads ALL, because a slot
+								     with no asset scores on every track ("Points replace ANY: the screens"). -->
 								{#if preview && preview.ownerID === currentPlayerID}
 									{#if preview.assetName}
 										You already hold <AssetName name={preview.assetName} />.
@@ -306,19 +312,38 @@
 								<!-- The question is filled in for this pair. No suggestions and no reroll: no
 								     prewritten line can answer why this tile takes that asset, and the owner wants
 								     the players' own ideas (DECISIONS, "Simultaneous Prologue rounds"). -->
-								<label class="field">
-									<span class="note-prompt">
-										Why does {#if qTile.frame}{qTile.frame}{' '}{/if}<span class="note-tile">{qTile.tile}</span> let you
-										take
-										{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
-										{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
+								{#if claim.takeNeedsNote(cardSlot)}
+									<label class="field">
+										<span class="note-prompt">
+											Why does {#if qTile.frame}{qTile.frame}{' '}{/if}<span class="note-tile">{qTile.tile}</span> let
+											you take
+											{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
+											{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
+										</span>
+										<textarea
+											rows="2"
+											bind:value={cardSlot.note}
+											disabled={claim.submitting}
+											maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+										{#if takeOf}
+											<span class="hint">Adds 1 marginalia to <AssetName name={takeOf.name} />.</span>
+										{/if}
+									</label>
+								{:else if takeOf}
+									<span class="hint">
+										<AssetName name={takeOf.name} /> already holds four marginalia, so you add none.
 									</span>
-									<textarea
-										rows="2"
-										bind:value={cardSlot.note}
+								{/if}
+								{#if claim.gainsPeerFrom(cardSlot)}
+									<PeerTrackPick
+										name={takeOf?.name ?? ''}
+										made={false}
+										round={claim.shown.round}
+										track={cardSlot.track}
 										disabled={claim.submitting}
-										maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-								</label>
+										onPick={(track) => claim.pickTrack(cardSlot, track)}
+									/>
+								{/if}
 							{:else if step.kind === 'card' && cardSlot}
 								<SuggestionPicker
 									suggestions={cardSlot.suggestions}
@@ -330,6 +355,17 @@
 									rerolling={claim.rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}
 									disabled={claim.submitting}
 								/>
+								{#if claim.gainsPeerFrom(cardSlot)}
+									<PeerTrackPick
+										name={cardSlot.text.trim()}
+										made={true}
+										round={claim.shown.round}
+										track={cardSlot.track}
+										bind:note={cardSlot.peerNote}
+										disabled={claim.submitting}
+										onPick={(track) => claim.pickTrack(cardSlot, track)}
+									/>
+								{/if}
 							{/if}
 
 							<div class="step-next">

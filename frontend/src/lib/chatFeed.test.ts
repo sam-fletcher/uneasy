@@ -1048,6 +1048,10 @@ describe('markForCode', () => {
 		expect(markForCode('prologue.closing_entered')).toBe('prologue');
 	});
 
+	it('routes the round-end reveal line to the podium too', () => {
+		expect(markForCode('prologue.round_ended')).toBe('ranking');
+	});
+
 	it("gives a claim's ANY line the no-asset dash, not a family mark", () => {
 		// The panel draws NoAssetGlyph for it (a slot that brings no asset), as an asset line
 		// draws its asset's type icon; LogMark has no such family.

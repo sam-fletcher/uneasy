@@ -395,6 +395,16 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 				Suit: string(c.Suit), Value: c.Value, Text: "The tile's reason",
 			})
 		}
+		// A track for each card, and a marginalia for each made one: read only for a peer (a heart).
+		body.PeerTracks = []peerTrackPick{}
+		for _, c := range choice.Cards {
+			body.PeerTracks = append(body.PeerTracks, peerTrackPick{
+				Suit: string(c.Suit), Value: c.Value, Track: gamepkg.PrologueTrackPower,
+			})
+			body.PeerNotes = append(body.PeerNotes, CardAssetText{
+				Suit: string(c.Suit), Value: c.Value, Text: "Serves the tile",
+			})
+		}
 		// What the picker would show now: makes on the first claims, takes of Mara's
 		// round-1 cards on the last (they were made in an earlier round).
 		for i, o := range pickerShows(t, q, game.ID, players[who], *choice) {
@@ -421,8 +431,20 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 
 	// Claims alternate: Mara, Odo, Mara, Odo, Mara, Odo, one each per round. The first three set up
 	// cards that the last takes, and each of them is all makes.
+	// A heart that is made is a peer, and its serving marginalia has a line of its own straight after
+	// the peer's: peerLines is how many of those a made tile adds.
+	peerLines := func(tileID string) int {
+		n := 0
+		for _, c := range gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetHailingFrom, tileID).Cards {
+			if c.Suit == gamepkg.SuitHearts {
+				n++
+			}
+		}
+		return n
+	}
 	capital := claim(0, "capital", "The Old Port", "Harbour Guild", "Customs House")
-	require.Len(t, capital, 3, "one line for the tile's asset, one per made card, none for the tile alone: %v", capital)
+	require.Len(t, capital, 3+peerLines("capital"),
+		"one line for the tile's asset, one per made card, a marginalia line for each made peer: %v", capital)
 	assert.Equal(t, "asset.created", capital[0].code)
 	assert.Equal(
 		t,
@@ -432,12 +454,14 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 		capital[0].body,
 	)
 	assert.Equal(t, "asset.created", capital[1].code)
-	assert.Equal(t, "asset.created", capital[2].code)
+	assert.Equal(t, "marginalia.added", capital[2].code, "the peer's marginalia is straight after the peer's line")
+	assert.Contains(t, capital[2].body, "Harbour Guild")
+	assert.Equal(t, "asset.created", capital[3].code)
 	assert.NotContains(t, capital[1].body, "claimed")
-	assert.NotContains(t, capital[2].body, "claimed")
+	assert.NotContains(t, capital[3].body, "claimed")
 
 	seaside := claim(1, "seaside", "Gull Rock", "Fishers' Row", "Lighthouse")
-	require.Len(t, seaside, 3, "%v", seaside)
+	require.Len(t, seaside, 3+peerLines("seaside"), "%v", seaside)
 	assert.Equal(
 		t,
 		odo+" claimed By the Seaside and created the holding **Gull Rock** with marginalia: "+curlyQuote(
@@ -447,13 +471,13 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	)
 
 	nearEnemy := claim(0, "near_enemy", "The Watch Fort", "Border Mill", "Picket Line")
-	require.Len(t, nearEnemy, 3, "%v", nearEnemy)
+	require.Len(t, nearEnemy, 3+peerLines("near_enemy"), "%v", nearEnemy)
 
 	// Round 2 ends with Odo's claim of a tile that shares nothing; round 3 opens with Mara's.
 	desert := claim(1, "desert", "Dune House", "Wells", "Caravanserai")
-	require.Len(t, desert, 3, "%v", desert)
+	require.Len(t, desert, 3+peerLines("desert"), "%v", desert)
 	mountains := claim(0, "mountains", "Snow Keep", "The Pass", "Watchtower")
-	require.Len(t, mountains, 3, "%v", mountains)
+	require.Len(t, mountains, 3+peerLines("mountains"), "%v", mountains)
 
 	// Odo's third claim, "A Place Far Away", has H-K and H-Q: Mara made them in rounds 1 and 2,
 	// so in round 3 both cards are takes. It still opens with the tile's own asset, and posts the

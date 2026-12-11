@@ -54,6 +54,12 @@ export function choosePrologue(
 		 *  server refuses the claim (409) if one differs from its own answer, and refuses a claim
 		 *  that sends none. */
 		expected_outcomes: { suit: string; value: string; outcome: SlotOutcome }[];
+		/** The track each peer the claim gains serves on: one for every heart slot that makes or
+		 *  takes. Sent on every claim, an empty list for a tile with no heart: a body with no such
+		 *  field at all is a tab from before tracks, and the server answers it with the reload 409. */
+		peer_tracks: { suit: string; value: string; track: PrologueTrack }[];
+		/** How a made peer serves on its track: its first marginalia, required for a heart that makes. */
+		peer_notes: PrologueCardAssetText[];
 	},
 ): Promise<PrologueClaimOutcome> {
 	return apiFetch(`/tables/${gameID}/prologue/choose`, {

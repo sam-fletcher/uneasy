@@ -7,7 +7,9 @@
 // text. Completion checks mirror the trim rules that fed the old flat
 // `ready` boolean. A make is complete once it is named and a take once the taker has written
 // their note on the asset taken (DECISIONS, "Simultaneous Prologue rounds"), unless the asset
-// has no room for one (`needsNote` false): then, like ANY, it is complete from the start.
+// has no room for one (`needsNote` false): then, like ANY, it is complete from the start. A peer
+// (a heart that makes or takes) is not complete without its track, and a made one without its
+// marginalia: those are written in its step (peerTrack.ts).
 // Auto-advance/manual-reopen of *which* step is currently expanded
 // is transient UI state, not derived data, so it stays in the component.
 
@@ -28,6 +30,13 @@ export interface ClaimCardStepInput {
 	needsNote?: boolean;
 	/** The taker's draft note. Ignored unless the outcome is a take that needs one. */
 	note?: string;
+	/** A heart that makes or takes gains a peer: the step is complete only once its gainer has
+	 *  picked the track it serves on (`track`). Ignored for any other slot. */
+	needsTrack?: boolean;
+	track?: string | null;
+	/** A made peer also writes how it serves, in a marginalia (`peerNote`). Ignored unless set. */
+	needsPeerNote?: boolean;
+	peerNote?: string;
 }
 
 export interface ClaimStepsInput {
@@ -83,7 +92,11 @@ export function deriveClaimSteps(input: ClaimStepsInput): ClaimStep[] {
 			key: `card:${c.key}`,
 			kind: 'card',
 			title: c.title,
-			complete: written === null || !!written.trim(),
+			// A peer is complete only with its track, and a made one with its marginalia as well.
+			complete:
+				(written === null || !!written.trim()) &&
+				(!c.needsTrack || !!c.track) &&
+				(!c.needsPeerNote || !!(c.peerNote ?? '').trim()),
 			summary: written?.trim() ?? '',
 			outcome: c.outcome,
 		});
