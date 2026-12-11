@@ -1,7 +1,7 @@
 import { test, expect, type Browser } from './fixtures';
 import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
-import { claimTile } from './helpers/prologue_claim';
+import { claimTile, completePeerSteps } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 import { readFileSync } from 'node:fs';
 
@@ -120,13 +120,14 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 			);
 	const takeTile = await slots(t.take);
 	expect(takeTile).toHaveLength(2);
-	const anyIdx = takeTile.findIndex((s) => s.text === 'ANY');
-	expect(anyIdx, 'the card alice holds is ANY').toBeGreaterThanOrEqual(0);
+	// A slot with no asset reads ALL (it scores on every track); ANY stays on a heart's slot.
+	const anyIdx = takeTile.findIndex((s) => s.text === 'ALL');
+	expect(anyIdx, 'the card alice holds has no asset: ALL').toBeGreaterThanOrEqual(0);
 	expect(takeTile[anyIdx]).toMatchObject({ icon: false, glyph: true, take: false, shape: false });
 	expect(takeTile[1 - anyIdx]).toMatchObject({ icon: true, glyph: false, take: true, shape: true });
 	const makeTile = await slots(t.make);
-	const anyJdx = makeTile.findIndex((s) => s.text === 'ANY' && s.glyph);
-	expect(anyJdx, 'the other card alice holds is ANY').toBeGreaterThanOrEqual(0);
+	const anyJdx = makeTile.findIndex((s) => s.text === 'ALL' && s.glyph);
+	expect(anyJdx, 'the other card alice holds has no asset: ALL').toBeGreaterThanOrEqual(0);
 	expect(makeTile[1 - anyJdx]).toMatchObject({ icon: true, glyph: false, take: false, shape: false });
 	await tile(t.take).scrollIntoViewIfNeeded();
 	await shot(page, 'picker');
@@ -184,6 +185,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(sheet.locator('.step.take')).toHaveCount(1);
 	await expect(makeName).toHaveValue('Granary of Hale');
 	expect(await examples(), 'the examples are not reshuffled by carol claiming').toEqual(before);
+	await completePeerSteps(sheet);
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
 	// The sheet now shows the table as it is: the make has become ANY. Nothing typed is gone.
@@ -196,7 +198,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await sheet.locator('.action-btn.secondary', { hasText: 'Cancel' }).click();
 	await expect(sheet).toHaveCount(0);
 	// The picker now: the card carol made this round is ANY for alice, on the tile where it was a make.
-	await expect(tile(t.make).locator('.tile-slot').filter({ hasText: 'ANY' })).toHaveCount(2);
+	await expect(tile(t.make).locator('.tile-slot').filter({ hasText: 'ALL' })).toHaveCount(2);
 	await tile(t.make).scrollIntoViewIfNeeded();
 	await expect(page.locator('.choice-detail')).toContainText('is new this round');
 	await expect(page.locator('.choice-detail')).toContainText('nothing to take');
@@ -215,13 +217,15 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(sheet.getByText(/^Still need: .*bob's/)).toBeVisible(); // the note is required
 	await sheet.locator('.step.disclosure').nth(1).getByRole('button').first().click();
 	await sheet.getByRole('textbox', { name: /^Why does .* let you take/ }).fill('The mill-wheel was theirs to sell');
+	await completePeerSteps(sheet);
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet).toHaveCount(0);
 
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	await expect(lines).toContainText('gained ANY, with no asset');
-	await expect(lines).not.toContainText('wild');
+	// The slot alice already holds scores 3 on every track (the owner's wording, 2026-12-10).
+	await expect(lines).toContainText('gained no asset, and 3 on every track');
+	await expect(lines).not.toContainText(/wild|gained ANY/);
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
@@ -229,9 +233,9 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect(at('claimed')).toBeGreaterThan(-1);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The mill-wheel was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained ANY')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
+	expect(at('gained no asset')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
-	await page.getByText('gained ANY').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained no asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
 
 	for (const c of ctxs) await c.close();
@@ -288,8 +292,11 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	};
 	const card = await mineAsset();
 	const addNote = (text: string) => ctxs[0].request.post(`/api/assets/${card.id}/marginalia`, { data: { text } });
-	expect((await addNote('The first thing said of it')).status()).toBe(201);
-	expect((await addNote('The second')).status()).toBe(201);
+	// A made peer already holds its serving marginalia, which counts toward the room: it is the
+	// asset's first, so it leaves one place fewer of the two.
+	const owned = await (await ctxs[0].request.get(`/api/tables/${gameID}/assets`)).json();
+	const held = (owned.assets.find((a: { id: number }) => a.id === card.id)?.marginalia ?? []).length;
+	for (let i = 0; i < 2 - held; i++) expect((await addNote(`A thing said of it, ${i}`)).status()).toBe(201);
 	const refused = await addNote('A third, too soon');
 	expect(refused.status()).toBe(409);
 	expect(await refused.text()).toContain('Room kept for the story of a take: opens in round 3');
@@ -358,6 +365,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	//    it; alice's Claim is refused, and the take's note stays where she wrote it.
 	await claimOver(2, t.later);
 	await expect(page.locator(`[data-tile-key="hailing_from::${t.later.id}"]`)).toContainText('carol');
+	await completePeerSteps(sheet);
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
 	// The make is now ANY (a plain row); the take is still a take, with its note.
@@ -370,18 +378,20 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await shot(page, 'stale-refusal-take-note');
 
 	// ── Claim again, and the chat: the tile's line, the took line, its note straight after, then the ANY.
+	await completePeerSteps(sheet);
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet).toHaveCount(0);
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	await expect(lines).toContainText('gained ANY');
+	// W was made by carol this round, so the slot scores 11 on every track.
+	await expect(lines).toContainText('gained no asset, and 11 on every track');
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The pass was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained ANY')).toBeGreaterThan(at('The pass was theirs to sell'));
+	expect(at('gained no asset')).toBeGreaterThan(at('The pass was theirs to sell'));
 	expect(text.slice(at(' took '), at('The pass was theirs to sell'))).not.toMatch(/gained|claimed/);
-	await page.getByText('gained ANY').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained no asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines-take-note');
 
 	// The take's note is on the taken asset, now alice's, at the first open position.
@@ -391,7 +401,11 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 			a.name === `Card ${t.bobs.id}.${t.bobs.cards.findIndex((c) => key(c) === key(t.Z))}`,
 	);
 	expect(taken.owner_id).toBe(ids[0]);
-	expect(taken.marginalia.map((m: { text: string }) => m.text)).toEqual(['The pass was theirs to sell']);
+	// The take's note comes after anything its maker wrote: a made peer's serving marginalia is its first,
+	// and the taker adds only the take's own (no second serving marginalia), so a peer holds two.
+	const texts = taken.marginalia.map((m: { text: string }) => m.text);
+	expect(texts.at(-1)).toBe('The pass was theirs to sell');
+	expect(texts).toHaveLength(t.Z.suit === 'H' ? 2 : 1);
 
 	// ── Round 3 (bob's claim ends round 2): the third note opens, a fourth waits for the end of the rounds.
 	await claimOver(1, t.spare);

@@ -248,6 +248,10 @@ async function openClaimForm(browser: Browser) {
 		for (let i = 0; i < n; i++) {
 			const h = bob.page.locator('.step-header').nth(i);
 			if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click();
+			// A heart that makes or takes is a peer, and asks for the track it serves on first: its
+			// marginalia box appears once a chip is picked, and the textbox pass below then fills it.
+			const power = bob.page.locator('.step.open .peer-pick').getByRole('button', { name: 'Power', exact: true });
+			if ((await power.count()) > 0 && (await power.getAttribute('aria-pressed')) !== 'true') await power.click();
 			for (const f of await bob.page.locator('.step.open .step-body').getByRole('textbox').all()) {
 				if ((await f.isVisible()) && !(await f.inputValue())) await f.fill(`text ${round}${i}`);
 			}

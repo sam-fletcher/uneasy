@@ -23,6 +23,7 @@ import {
 	type APIRequestContext,
 	type Browser,
 	type BrowserContext,
+	type Locator,
 	type Page,
 } from '../fixtures';
 import { slotOutcome } from '../../../src/lib/prologue/choosing';
@@ -60,6 +61,36 @@ export async function expectedOutcomes(
  *  know which of its cards will be takes can send one for each. */
 export function takeNotes(choice: { cards: Card[] }): { suit: string; value: string; text: string }[] {
 	return choice.cards.map((c) => ({ suit: c.suit, value: c.value, text: 'Because the tile says so' }));
+}
+
+/** The track and marginalia a peer needs, for a claim made over the API: the server reads them only for
+ *  a heart that makes (both) or takes (the track). Sent for every card, and always as arrays, since a
+ *  body with no `peer_tracks` field is a tab from before tracks and gets the reload 409. */
+export function peerFields(choice: { cards: Card[] }): {
+	peer_tracks: { suit: string; value: string; track: string }[];
+	peer_notes: { suit: string; value: string; text: string }[];
+} {
+	return {
+		peer_tracks: choice.cards.map((c) => ({ suit: c.suit, value: c.value, track: 'power' })),
+		peer_notes: choice.cards.map((c) => ({ suit: c.suit, value: c.value, text: 'Keeps the garrison loyal' })),
+	};
+}
+
+/** Finish the peer steps an open claim sheet shows, as a player would: for each heart that makes or takes, open
+ *  its step, pick Power, and for a made peer write the marginalia its question asks for. A sheet with no peer
+ *  steps is left as it is. */
+export async function completePeerSteps(sheet: Locator): Promise<void> {
+	const steps = sheet.locator('.step.disclosure').filter({ has: sheet.page().locator('.peer-pick') });
+	for (let i = 0; i < (await steps.count()); i++) {
+		const step = steps.nth(i);
+		const header = step.locator('.step-header');
+		const wasOpen = (await header.getAttribute('aria-expanded')) === 'true';
+		if (!wasOpen) await header.click();
+		await step.getByRole('button', { name: 'Power', exact: true }).click();
+		const box = step.getByRole('textbox', { name: /^How does/ });
+		if ((await box.count()) > 0) await box.fill('Keeps the garrison loyal to you');
+		if (!wasOpen) await header.click(); // leave the sheet as it was found
+	}
 }
 
 /** Alice takes Power cards (clubs); bob and carol take none, so they are tied at zero on Power. */
@@ -106,6 +137,7 @@ export async function claimTile(
 			asset_marginalia: [`a note about ${name}`],
 			expected_outcomes: await expectedOutcomes(req, gameID, playerID, choice),
 			take_notes: takeNotes(choice),
+			...peerFields(choice),
 			card_assets: choice.cards.map((c: Card, j: number) => ({
 				suit: c.suit,
 				value: c.value,
