@@ -325,7 +325,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// The take payload is a raw asset row — it carries the new owner_id but
 			// NOT marginalia or secret_count (those aren't columns on the asset
 			// table). Merge over the existing entry so we apply the ownership change
-			// without dropping marginalia; a take never alters the notes. Replacing
+			// without dropping marginalia (a take's own marginalia arrives on its own
+			// marginalia.added event, never on this one). Replacing
 			// wholesale would leave marginalia undefined and crash every consumer
 			// that reads it (isNeedlesslyAtRisk, AssetCardSelectable, the header
 			// at-risk count), which throws inside a derived and freezes reactivity.
