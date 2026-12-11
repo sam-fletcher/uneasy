@@ -177,10 +177,15 @@ describe('the podium button', () => {
 		expect(rule('.title', 'flex')).toBe('1 0 auto');
 		// The spacer is the only item that shrinks, so it takes all of the overflow.
 		expect(Number(rule('.balance', 'flex')?.split(/\s+/)[1])).toBeGreaterThan(0);
+		// The bar has no side padding (the tap boxes run to the screen's edge), so `100%` is the whole
+		// bar, and what these calcs subtract is exactly what the buttons and margins take.
+		expect(rule('.title-bar', 'padding')).toBe('0');
+		// The title's side margins are 4px (owner, 2026-12-11), so "Row 13 · Clandestinely Liaise" fits beside the podium at 375px.
+		expect(rule('.title', 'margin')).toBe('0 var(--space-1)');
 		// Once the spacer is gone, the title is capped at the room left: podium and Help are on the right.
-		expect(rule('.title', 'max-width')).toBe('calc(100% - 2 * var(--size-tap) - 2 * var(--space-2))');
+		expect(rule('.title', 'max-width')).toBe('calc(100% - 2 * var(--size-tap) - 2 * var(--space-1))');
 		expect(rule('.title-bar.with-podium .title', 'max-width')).toBe(
-			'calc(100% - 3 * var(--size-tap) - 2 * var(--space-2))',
+			'calc(100% - 3 * var(--size-tap) - 2 * var(--space-1))',
 		);
 	});
 

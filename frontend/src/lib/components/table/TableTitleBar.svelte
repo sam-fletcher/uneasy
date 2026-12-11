@@ -2,6 +2,24 @@
   TableTitleBar.svelte — the top row of the table page: Home, the table's title,
   the Rankings podium and Help. Nothing else.
 
+  Home and Help sit at the screen's 8px gutter, like the player chips below
+  them (owner, 2026-12-11; the 2026-12-09 gutter ruling left the option open).
+  So the bar has no side padding: each 44px tap box runs to the edge of the
+  screen, and its 20px icon is pinned `--layout-gutter` in from that edge, which
+  keeps the icon's edge in line with the chips and gives the title 16px more.
+  The cost, accepted: on desktop the hover tint fills the whole box, so the icon
+  looks off-centre in it. Help's pin is a prop (`atEdge`) because the same button
+  sits in the site header and on the home page, where the padded bar still wants
+  it centred. The podium sits against Help and is unchanged.
+
+  The title's side margins are 4px (`--space-1`), not 8 (owner, 2026-12-11): with
+  the podium the room is 227px at 375px, and 8px more is what fits the longest
+  title, "Row 13 · Clandestinely Liaise" (232.7px in Spectral 18px), and the plan
+  names on rows 10-13 that were a few pixels over. Both `max-width` calcs
+  subtract those margins, so they move with them. The focus rings of Home and
+  Help are drawn inside their boxes (`outline-offset: -2px`): the boxes now run
+  to the screen's edge, where an outside ring would be clipped.
+
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
   absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
   width of the podium, keeps the title centred while the podium is there: Home and
@@ -93,7 +111,7 @@
 			onSeen={onRankingsSeen}
 		/>
 	{/if}
-	<HelpButton {gameId} {route} {phase} />
+	<HelpButton {gameId} {route} {phase} atEdge />
 </header>
 
 <style>
@@ -104,13 +122,19 @@
 		align-items: center;
 		flex: none;
 		min-height: var(--layout-title-bar);
-		padding: 0 var(--layout-gutter);
+		/* No side padding: the tap boxes of Home and Help run to the screen's edge,
+		   and each pins its icon the gutter in (see the header). */
+		padding: 0;
 	}
 
 	.home {
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
+		/* The box stays 44px wide (border-box); the icon is pinned the gutter in from
+		   the screen's edge, not centred. */
+		box-sizing: border-box;
+		justify-content: flex-start;
+		padding-left: var(--layout-gutter);
 		width: var(--size-tap);
 		height: var(--size-tap);
 		flex: none;
@@ -131,7 +155,7 @@
 	/* With the podium there is one more button on the right, so one more tap
 	   target comes off the room the title can take. */
 	.title-bar.with-podium .title {
-		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-2));
+		max-width: calc(100% - 3 * var(--size-tap) - 2 * var(--space-1));
 	}
 	.home:hover {
 		color: var(--color-text);
@@ -139,7 +163,7 @@
 	}
 	.home:focus-visible {
 		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
+		outline-offset: -2px;
 	}
 
 	/* The game's colour, at the heading size. It takes the room between the two
@@ -152,8 +176,8 @@
 	.title {
 		flex: 1 0 auto;
 		min-width: 0;
-		max-width: calc(100% - 2 * var(--size-tap) - 2 * var(--space-2));
-		margin: 0 var(--space-2);
+		max-width: calc(100% - 2 * var(--size-tap) - 2 * var(--space-1));
+		margin: 0 var(--space-1);
 		text-align: center;
 		font-size: var(--text-heading);
 		font-weight: 400;

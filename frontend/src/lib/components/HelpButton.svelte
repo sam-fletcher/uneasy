@@ -19,7 +19,15 @@
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global
 	// layout header) simply omit them.
-	let { gameId, route, phase }: { gameId?: string; route?: string; phase?: string } = $props();
+	// atEdge: the table's title bar runs the button's 44px box to the screen's
+	// right edge and pins the icon the screen gutter in from it; elsewhere the
+	// icon stays centred in its box.
+	let {
+		gameId,
+		route,
+		phase,
+		atEdge = false,
+	}: { gameId?: string; route?: string; phase?: string; atEdge?: boolean } = $props();
 
 	let open = $state(false);
 	let feedbackOpen = $state(false);
@@ -36,7 +44,13 @@
 	});
 </script>
 
-<button type="button" class="help-button" onclick={() => (open = true)} aria-label="How to play & feedback">
+<button
+	type="button"
+	class="help-button"
+	class:at-edge={atEdge}
+	onclick={() => (open = true)}
+	aria-label="How to play & feedback"
+>
 	<HelpGlyph size={20} />
 </button>
 
@@ -76,6 +90,17 @@
 		border: none;
 		border-radius: var(--radius-control);
 		cursor: pointer;
+	}
+	/* box-sizing is explicit: the button's default is border-box already, but the
+	   padding must not widen the 44px box. */
+	.help-button.at-edge {
+		box-sizing: border-box;
+		justify-content: flex-end;
+		padding-right: var(--layout-gutter);
+	}
+	/* The box runs to the screen's edge, where an outside ring would be clipped. */
+	.help-button.at-edge:focus-visible {
+		outline-offset: -2px;
 	}
 	.help-button:hover {
 		color: var(--color-text);

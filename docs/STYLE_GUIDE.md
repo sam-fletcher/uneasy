@@ -738,13 +738,20 @@ Rules:
   and the Public Record's lists. Each pads its sides by `--layout-gutter`, so the
   trial's outcome is one line in `app.css`; a new screen reaches for the same
   token. It is not the gap between columns in the table above, which stays 8px
-  whatever this becomes. The title bar's Home and Help are 44px tap boxes with a
-  14px icon inside, so at 8px the boxes sit on the gutter and the icons about 20px
-  in. Before this the four phases the page heads sat 16px in (the chips too, and
-  the title bar 4px), and nothing said why. Not a platform convention: Material,
-  Carbon and others put words about 16px from the edge on a phone, so this is on
-  trial in production; if something feels too close to the edge, this is the rule
-  to revisit.
+  whatever this becomes. The title bar is the exception in how it gets there (owner,
+  2026-12-11): it has no side padding. Home and Help are 44px tap boxes that run to
+  the screen's edge, and each pins its 20px icon `--layout-gutter` in, so the icons
+  line up with the chips below (centred in a padded box they sat about 20px in).
+  The cost, accepted: the desktop hover tint shows the icon off-centre in its box,
+  and the focus ring is drawn inside the box so the screen's edge doesn't clip it.
+  Help's pin is the `atEdge` prop of `HelpButton`; the site header's and the home
+  page's Help keep the icon centred. The title's side margins are 4px, not 8, so
+  that "Row 13 · Clandestinely Liaise" fits beside the podium at 375px (owner,
+  2026-12-11). Before this the four phases the page heads sat 16px in (the
+  chips too, and the title bar 4px), and nothing said why. Not a platform
+  convention: Material, Carbon and others put words about 16px from the edge on
+  a phone, so this is on trial in production; if something feels too close to
+  the edge, this is the rule to revisit.
 - Design and verify at 360 first. Every layout promise in this guide (one line,
   one height, side by side) holds from 360 to 440. Below 360, down to 320 (WCAG
   1.4.10's reflow width: a 360px phone with its screen zoom turned up, older

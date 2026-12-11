@@ -6,6 +6,7 @@ import LobbyView from './phases/LobbyView.svelte';
 import ShakeUpView from './phases/ShakeUpView.svelte';
 import EndedView from './phases/EndedView.svelte';
 import EndgameVotePanel from './EndgameVotePanel.svelte';
+import HelpButton from './HelpButton.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { Game, Player, Ranking } from '#lib/api/index.js';
 import { text } from '#lib/testing/html.js';
@@ -573,12 +574,49 @@ describe('the four screens, as styled', () => {
 			['phases/PrologueView.svelte', '.prologue-view', /^var\(--space-3\) var\(--layout-gutter\) var\(--space-4\)$/],
 			['phases/MainEventView.svelte', '.scene-panel', /^var\(--space-2\) var\(--layout-gutter\) 0$/],
 			['table/PlayerRow.svelte', '.players', /^var\(--space-1\) var\(--layout-gutter\) var\(--space-3\)$/],
-			['table/TableTitleBar.svelte', '.title-bar', /^0 var\(--layout-gutter\)$/],
 			['PublicRecord.svelte', '.row-list', /^0 var\(--layout-gutter\) var\(--space-4\)$/],
 			['shared/WatcherPingRow.svelte', '.ping-line', /^0 var\(--layout-gutter\)$/],
 		] as const) {
 			const pad = declarations(styleOf(read(file))).find((d) => d.selector === sel && d.prop === 'padding');
 			expect(pad?.value, `${file} pads its sides by the gutter`).toMatch(want);
 		}
+	});
+
+	// The title bar's icons sit at the gutter too (owner, 2026-12-11): the bar has no side padding,
+	// each 44px tap box runs to the screen's edge, and the icon is pinned the gutter in. Home and
+	// the title bar's Help (the `atEdge` button); the site header's and the home page's Help keep
+	// the icon centred in a box inside their own padding.
+	it("the title bar's Home and Help icons sit at the gutter, in tap boxes that run to the screen's edge", () => {
+		const bar = declarations(styleOf(read('table/TableTitleBar.svelte')));
+		const rule = (sel: string, prop: string) => bar.find((d) => d.selector === sel && d.prop === prop)?.value;
+		expect(rule('.title-bar', 'padding'), 'the bar has no side padding').toBe('0');
+		expect(rule('.home', 'padding-left')).toBe('var(--layout-gutter)');
+		expect(rule('.home', 'justify-content')).toBe('flex-start');
+		expect(rule('.home', 'box-sizing'), 'the padding must not widen the 44px box').toBe('border-box');
+		expect(rule('.home', 'width')).toBe('var(--size-tap)');
+		const help = declarations(styleOf(read('HelpButton.svelte')));
+		const edge = (prop: string) => help.find((d) => d.selector === '.help-button.at-edge' && d.prop === prop)?.value;
+		expect(edge('padding-right')).toBe('var(--layout-gutter)');
+		expect(edge('justify-content')).toBe('flex-end');
+		expect(edge('box-sizing')).toBe('border-box');
+		// The boxes run to the screen's edge, so the focus ring is drawn inside them: outside it would be clipped.
+		expect(rule('.home:focus-visible', 'outline-offset')).toBe('-2px');
+		expect(
+			help.find((d) => d.selector === '.help-button.at-edge:focus-visible' && d.prop === 'outline-offset')?.value,
+		).toBe('-2px');
+		expect(read('table/TableTitleBar.svelte')).toMatch(/<HelpButton [^>]*\batEdge\b/);
+	});
+
+	it("the pin is Help's alone to the title bar: the site header's and the home page's keep it centred", () => {
+		const centred = html(HelpButton);
+		expect(centred).not.toContain('at-edge');
+		const pinned = html(HelpButton, { atEdge: true });
+		expect(pinned).toContain('at-edge');
+		for (const file of ['../../routes/+layout.svelte', '../../routes/+page.svelte']) {
+			expect(read(file), `${file} leaves Help centred`).toMatch(/<HelpButton \/>/);
+		}
+		const help = declarations(styleOf(read('HelpButton.svelte')));
+		// the base rule still centres the icon
+		expect(help.find((d) => d.selector === '.help-button' && d.prop === 'justify-content')?.value).toBe('center');
 	});
 });
