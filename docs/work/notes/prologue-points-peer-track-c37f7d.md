@@ -100,6 +100,8 @@ only by an integration test that nulls a track by hand.
 
 ## Open questions for the owner
 
+Both are also files in `docs/work/questions/`.
+
 - Should a round with no new peer say anything at its end? (I post nothing.)
 - Are the multi-slot no-asset wording ("no assets, and 14") and the summed points what you want, or
   should each no-asset slot get its own line?
