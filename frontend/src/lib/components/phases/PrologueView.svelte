@@ -100,6 +100,7 @@
 		assetTypeFor,
 		type SlotOutcome,
 	} from '#lib/prologue/choosing.js';
+	import { OWN_ASSET_POINTS, sheetOwnCode, slotPoints, slotTrackWord } from '#lib/prologue/points.js';
 	import { notReadyPlayerIDs } from '#lib/prologue/closing.js';
 	import {
 		applyCards,
@@ -526,6 +527,20 @@
 	const cardStates = $derived.by(() => cardHoldStates(cards, screenPlayerID, roundState.round));
 	function stateOf(suit: string, value: string): SlotOutcome {
 		return cardStates.get(`${suit}::${value}`) ?? 'make';
+	}
+
+	// What one slot scores on its track for the screen player in the open round (points.ts). Drawn
+	// only in an opened tile's rows, where the claim is still on offer.
+	function pointsFor(suit: string, value: string, outcome: SlotOutcome): number {
+		return slotPoints({
+			suit,
+			value,
+			outcome,
+			held: cards.find((c) => c.card_suit === suit && c.card_value === value),
+			viewerID: screenPlayerID,
+			round: roundState.round,
+			players: players.length,
+		});
 	}
 
 	// Whose asset a take would come out of — the take chip's corner dot wears
@@ -1050,7 +1065,14 @@
 								aria-controls={isOpen ? `sheet-body-${sheet.type}` : undefined}
 								onclick={(e: MouseEvent) => toggleSheetPanel(sheet.type, e.currentTarget as HTMLButtonElement)}
 							>
-								<span class="sheet-name">{sheet.display_name}</span>
+								<span class="sheet-heading">
+									<span class="sheet-name">{sheet.display_name}</span>
+									<!-- The category's own asset: every tile here brings the same type, so its +7 is said once,
+								     beside the name, on the one track the codes leave out (points.ts, OWN_ASSET_POINTS). -->
+									{#if sheetOwnCode(profile)}
+										<span class="sheet-own">+{OWN_ASSET_POINTS} {sheetOwnCode(profile)}</span>
+									{/if}
+								</span>
 								<!-- Which tracks this category feeds, as plain codes: "POW · KNO".
 							     Every sheet supplies exactly two of the three, so picking a
 							     category is already a ranking decision — and since all three
@@ -1216,21 +1238,16 @@
 																</span>
 																<!-- The podium says what this side of the row is about: the ranking. -->
 																<span class="detail-podium" aria-hidden="true"><LogMark family="ranking" /></span>
-																<!-- No "4th → 2nd": rank slots are literal 1–5 with dummy
-															     tokens in some of them, so an ordinal lies in a 2–3
-															     player game — and the hearts step re-orders everything
-															     at the end anyway. The arrow says the one durable
-															     thing: this slot moves you up that track. Absent on a
-															     wild (no track yet), on a card you already hold (the
-															     claim is a no-op) and on a claimed tile (nothing about it
-															     is still on offer). -->
-																<!-- "any track", not bare "any": this cell is uppercase, so it
-															     sits beside POWER / KNOWLEDGE / ESTEEM, and its whole job is
-															     to expand the tile's abbreviation rather than repeat it. -->
+																<!-- The number is what this slot alone scores on its track (points.ts), so the
+															     claim adds it: the plus says so, and the board shows the totals. No ordinal,
+															     and no arrow: a sealed track makes a projection unreliable. A claimed tile
+															     keeps its track word and no number, since its claim is no longer on offer. -->
 																<span class="detail-track">
-																	{!expClaim && state === 'any' ? 'any track' : track || 'any track'}
-																	{#if track && state !== 'any' && !expClaim}
-																		<span class="rise" role="img" aria-label="raises you on this track">↑</span>
+																	{#if expClaim}
+																		{track || 'ANY TRACK'}
+																	{:else}
+																		{@const points = pointsFor(c.suit, c.value, state)}
+																		<span class="detail-points">+{points}</span>{' '}{slotTrackWord(c.suit, state)}
 																	{/if}
 																</span>
 															</div>
@@ -1441,10 +1458,29 @@
 		   description. */
 		padding-block: var(--space-3);
 	}
-	.sheet-name {
+	/* The name and the category's own +7 share the name column: the name keeps its place, and
+	   the +7 sits beside it, small and secondary. */
+	.sheet-heading {
 		grid-area: name;
+		display: flex;
+		align-items: baseline;
+		flex-wrap: nowrap;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	/* One line at 320: "Laws & Rumors" and its +7 fit the name column with 8px to spare. A wrapped
+	   name would push the codes and the caret onto a second row. */
+	.sheet-name {
+		white-space: nowrap;
 		color: var(--color-text-gold);
 		font-size: var(--text-heading);
+	}
+	.sheet-own {
+		flex: none;
+		color: var(--color-text-secondary);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 	.sheet-desc {
 		grid-area: desc;
@@ -1635,10 +1671,6 @@
 		font-size: var(--text-label);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
-	}
-	.rise {
-		color: var(--color-success);
-		margin-left: var(--space-1);
 	}
 	.detail-claim-btn {
 		align-self: flex-start;
