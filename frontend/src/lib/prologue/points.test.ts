@@ -7,14 +7,14 @@ import {
 	dummyRanksForCount,
 	openRanksForCount,
 	sealedPeers,
-	sheetOwnCode,
 	sheetOwnSuit,
+	ownAssetOf,
+	ownAssetRow,
 	slotPoints,
 	slotTrackWord,
 	tieGroups,
 } from './points';
 import { POINTS_VALUES, type PointsValues } from './pointsValues';
-import { tieLine } from './tieLine';
 
 // The case table is shared with the server's copy of the points rule (a Go test reads the same
 // file), so the client and the server cannot drift apart: change a case there and both suites see
@@ -141,7 +141,7 @@ describe('slotTrackWord', () => {
 	});
 });
 
-describe("a category's own asset (the value in its header)", () => {
+describe("a category's own asset (the row in an opened tile)", () => {
 	const profile = (missing: SheetTrackProfile['missing']): SheetTrackProfile => ({
 		tracks: (['C', 'D', 'S'] as const).filter((s) => !missing.includes(s)),
 		missing,
@@ -150,15 +150,98 @@ describe("a category's own asset (the value in its header)", () => {
 
 	it('feeds the one track the category leaves out', () => {
 		expect(sheetOwnSuit(profile(['S']))).toBe('S');
-		expect(sheetOwnCode(profile(['S']))).toBe('EST');
-		expect(sheetOwnCode(profile(['C']))).toBe('POW');
-		expect(sheetOwnCode(profile(['D']))).toBe('KNO');
+		expect(sheetOwnSuit(profile(['C']))).toBe('C');
+		expect(sheetOwnSuit(profile(['D']))).toBe('D');
 	});
 
 	it('is none when the profile does not leave exactly one track out', () => {
 		expect(sheetOwnSuit(profile([]))).toBeNull();
 		expect(sheetOwnSuit(profile(['C', 'D']))).toBeNull();
-		expect(sheetOwnCode(profile([]))).toBe('');
+	});
+});
+
+describe("the row an opened tile draws for its category's own asset", () => {
+	const profile = (missing: SheetTrackProfile['missing']): SheetTrackProfile => ({
+		tracks: (['C', 'D', 'S'] as const).filter((s) => !missing.includes(s)),
+		missing,
+		wild: true,
+	});
+
+	it('is the type the category makes, on the track its codes leave out, with the values file’s number', () => {
+		expect(ownAssetRow(profile(['S']), false)).toEqual({
+			suit: 'S',
+			assetType: 'artifact',
+			unclaimedText: 'An artifact no claim can take',
+			fallbackName: 'An artifact',
+			trackWord: 'ESTEEM',
+			points: POINTS_VALUES.ownAsset,
+		});
+		expect(ownAssetRow(profile(['C']), false)).toMatchObject({ assetType: 'holding', trackWord: 'POWER' });
+		expect(ownAssetRow(profile(['D']), false)).toMatchObject({ assetType: 'resource', trackWord: 'KNOWLEDGE' });
+	});
+
+	it('says an unclaimed tile’s asset is one no claim can take, by its type (owner, 2026-12-11)', () => {
+		expect(ownAssetRow(profile(['S']), false)?.unclaimedText).toBe('An artifact no claim can take');
+		expect(ownAssetRow(profile(['C']), false)?.unclaimedText).toBe('A holding no claim can take');
+		expect(ownAssetRow(profile(['D']), false)?.unclaimedText).toBe('A resource no claim can take');
+		// "no claim", not "untakeable" (a Main Event plan can take it), and never "you": the same in every seat.
+		for (const m of [['S'], ['C'], ['D']] as const) {
+			expect(ownAssetRow(profile([...m]), false)?.unclaimedText).not.toMatch(/\b(you|your|yours|untakeable)\b/i);
+		}
+	});
+
+	it('follows a value changed in the file, with no other edit', () => {
+		const tweaked: PointsValues = { ...POINTS_VALUES, ownAsset: POINTS_VALUES.ownAsset + 3 };
+		expect(ownAssetRow(profile(['S']), false, tweaked)?.points).toBe(POINTS_VALUES.ownAsset + 3);
+	});
+
+	it('keeps its track word and no number on a claimed tile, as its card rows do', () => {
+		expect(ownAssetRow(profile(['S']), true)).toMatchObject({ trackWord: 'ESTEEM', points: null });
+	});
+
+	it('is none for a category without exactly one track left out', () => {
+		expect(ownAssetRow(profile([]), false)).toBeNull();
+	});
+});
+
+describe('the asset a claim made, for its tile’s own row', () => {
+	const claim = (id: number, sheet_type: 'titles' | 'hailing_from', player_id: number) => ({
+		id,
+		sheet_type,
+		player_id,
+	});
+	const asset = (
+		id: number,
+		creator_id: number,
+		asset_type: 'artifact' | 'holding' | 'peer',
+		name: string,
+		linked: string | null = null,
+	) => ({
+		id,
+		creator_id,
+		owner_id: creator_id,
+		asset_type,
+		name,
+		linked_card_suit: linked,
+	});
+
+	it('is the claimant’s unlinked asset of the sheet’s type, matched in order when they claim twice on a sheet', () => {
+		const claims = [claim(10, 'titles', 1), claim(11, 'hailing_from', 2), claim(12, 'titles', 1)];
+		const assets = [
+			asset(30, 1, 'artifact', 'The Crown of Salt'),
+			asset(31, 1, 'artifact', 'Card a.1', 'S'), // a card's asset is linked to its card: not the own asset, though the same type
+			asset(32, 2, 'holding', 'The Harbour'),
+			asset(33, 1, 'artifact', 'The Signet'),
+		];
+		expect(ownAssetOf(claims[0], claims, assets, 'artifact')).toEqual({ name: 'The Crown of Salt', ownerID: 1 });
+		expect(ownAssetOf(claims[2], claims, assets, 'artifact')).toEqual({ name: 'The Signet', ownerID: 1 });
+		expect(ownAssetOf(claims[1], claims, assets, 'holding')).toEqual({ name: 'The Harbour', ownerID: 2 });
+	});
+
+	it('is null when the asset has not reached the client, so the row falls back to the type alone', () => {
+		const claims = [claim(10, 'titles', 1)];
+		expect(ownAssetOf(claims[0], claims, [], 'artifact')).toBeNull();
+		expect(ownAssetOf(claim(99, 'titles', 1), claims, [asset(1, 1, 'artifact', 'X')], 'artifact')).toBeNull();
 	});
 });
 
@@ -206,11 +289,9 @@ describe('sealedPeers', () => {
 	});
 });
 
-describe('tieGroups and tieLine', () => {
+describe('tieGroups and the board number', () => {
 	const pts: Record<string, number> = { '1:power': 76, '2:power': 76, '3:power': 0 };
 	const pointsOf = (id: number, t: string) => pts[`${id}:${t}`] ?? 0;
-	const names: Record<number, string> = { 1: 'alice', 2: 'bob', 3: 'carol', 4: 'dave' };
-	const nameOf = (id: number) => names[id];
 
 	it('groups neighbours with the same points, in the order they rank', () => {
 		const groups = tieGroups({ power: [1, 2, 3], knowledge: [], esteem: [] }, pointsOf);
@@ -219,18 +300,6 @@ describe('tieGroups and tieLine', () => {
 
 	it('finds no group when nobody is level', () => {
 		expect(tieGroups({ power: [1, 3], knowledge: [], esteem: [] }, pointsOf)).toEqual([]);
-	});
-
-	it('says who finished claiming first for two players', () => {
-		expect(tieLine({ track: 'power', players: [1, 2], points: 76 }, nameOf, 'Power')).toBe(
-			`alice and bob are level on Power at ${boardNumber(76)}: alice finished claiming first, so ranks higher.`,
-		);
-	});
-
-	it('lists three or more and says they rank in the order they finished', () => {
-		expect(tieLine({ track: 'power', players: [1, 2, 4], points: 0 }, nameOf, 'Power')).toBe(
-			`alice, bob and dave are level on Power at ${boardNumber(0)}: they rank in the order they finished claiming.`,
-		);
 	});
 
 	it('draws the board number on the values file’s display base', () => {
@@ -283,14 +352,6 @@ describe('two ties on one track', () => {
 
 describe('the board draws what points.ts decides', () => {
 	const read = (...p: string[]) => readFileSync(new URL(`../components/${p.join('/')}`, import.meta.url), 'utf8');
-	it('keys a tie line by track and players, since a track can have two (a duplicate key crashes the board)', () => {
-		expect(read('phases', 'prologue', 'TrackBoard.svelte')).toMatch(
-			/\{#each ties as g \(`\$\{g\.track\}:\$\{g\.players\.join\(','\)\}`\)\}/,
-		);
-	});
-	it('keeps a dot dark when the row is open as the round ends', () => {
-		expect(read('phases', 'prologue', 'StandingStrip.svelte')).toMatch(/!untrack\(\(\) => boardOpen\)/);
-	});
 	it('merges a rejected read’s revealed tracks into the held cards', () => {
 		expect(read('phases', 'PrologueView.svelte')).toMatch(
 			/\} else \{[^}]*cards = mergeRevealedTracks\(cards, c\.cards\)/,

@@ -1,5 +1,5 @@
 // points.ts — what the client keeps of the Prologue's points: what each slot of a tile scores for the
-// viewer in the open round (the "+N" on a tile), what a category's own asset adds to its header, the
+// viewer in the open round (the "+N" on a tile), what a category's own asset adds (its row in an opened tile), the
 // peers still sealed this round, and the helpers the board draws with (its ties, the dummy ranks).
 //
 // The totals are not here. The server alone computes every player's points on every track and the order
@@ -11,8 +11,8 @@
 // game/testdata/prologue_slot_points_cases.json (which names its value by path in the values file)
 // changes both suites.
 
-import type { PlayerCardRow, PrologueTrack } from '#lib/api/index.js';
-import { trackCode, trackLabel, type SheetTrackProfile, type SlotOutcome } from './choosing.js';
+import type { Asset, PlayerCardRow, PrologueClaim, PrologueTrack } from '#lib/api/index.js';
+import { assetTypeFor, assetTypeLabel, trackLabel, type SheetTrackProfile, type SlotOutcome } from './choosing.js';
 import { POINTS_VALUES, type PointsValues } from './pointsValues.js';
 
 export interface SlotPointsArgs {
@@ -80,10 +80,71 @@ export function sheetOwnSuit(profile: SheetTrackProfile): string | null {
 	return profile.missing.length === 1 ? profile.missing[0] : null;
 }
 
-/** The code a category's own asset carries in its header, e.g. 'EST' for Titles. */
-export function sheetOwnCode(profile: SheetTrackProfile): string {
+/** The row an opened tile draws for the asset every tile in its category makes (owner, 2026-12-11;
+ *  DECISIONS, "Prologue score updates"): its type, the track it scores on in capitals, and the number
+ *  from the values file, which a claimed tile leaves out (its claim is no longer on offer, as its card
+ *  rows show their track word and no number). Null if the category has no single own track.
+ *
+ *  `unclaimedText` is what an unclaimed tile says: "An artifact no claim can take". The tile's own asset
+ *  is made unlinked to any card, so no Prologue claim can take it, unlike the card rows' "Make a new …"
+ *  and "Take …": that is why its number is small. It says "no claim", not "untakeable", because a Main
+ *  Event plan can still take it, and it never says "you" or "yours", so it reads the same in every seat
+ *  and in a watcher's copy. A claimed tile names the asset the claim made instead ("— owned by alice",
+ *  where the card rows say "— held by alice": a held asset can still change hands, an owned one can't);
+ *  see `ownAssetOf`. */
+export interface OwnAssetRow {
+	suit: string;
+	assetType: Asset['asset_type'];
+	/** "An artifact no claim can take" */
+	unclaimedText: string;
+	/** "An artifact", for the one case a claimed tile's made asset cannot be found. */
+	fallbackName: string;
+	/** POWER, KNOWLEDGE or ESTEEM */
+	trackWord: string;
+	points: number | null;
+}
+
+export function ownAssetRow(
+	profile: SheetTrackProfile,
+	claimed: boolean,
+	values: PointsValues = POINTS_VALUES,
+): OwnAssetRow | null {
 	const suit = sheetOwnSuit(profile);
-	return suit == null ? '' : trackCode(suit);
+	if (suit == null) return null;
+	const type = assetTypeLabel(suit);
+	const fallbackName = `${/^[aeiou]/.test(type) ? 'An' : 'A'} ${type}`;
+	return {
+		suit,
+		assetType: assetTypeFor(suit),
+		unclaimedText: `${fallbackName} no claim can take`,
+		fallbackName,
+		trackWord: trackLabel(suit).toUpperCase(),
+		points: claimed ? null : values.ownAsset,
+	};
+}
+
+/** The asset a claim made for its tile's own row: the claimant's unlinked asset of the sheet's type, which
+ *  the claim created in the same transaction as its own row. Nothing stores which claim made which asset
+ *  (a claim row carries no asset id), so it is matched by order: a player's claims on one sheet, by claim
+ *  id, against their unlinked assets of that type, by asset id. Only claims create such assets during the
+ *  Prologue's choosing (a card's asset is linked to its card, a peer is another type), so the two lists
+ *  run in step. Null when the asset isn't on the client (yet): the row then says "An artifact". */
+export function ownAssetOf(
+	claim: Pick<PrologueClaim, 'id' | 'sheet_type' | 'player_id'>,
+	claims: Pick<PrologueClaim, 'id' | 'sheet_type' | 'player_id'>[],
+	assets: Pick<Asset, 'id' | 'creator_id' | 'asset_type' | 'linked_card_suit' | 'name' | 'owner_id'>[],
+	assetType: Asset['asset_type'],
+): { name: string; ownerID: number } | null {
+	const claimIDs = claims
+		.filter((c) => c.sheet_type === claim.sheet_type && c.player_id === claim.player_id)
+		.map((c) => c.id)
+		.sort((x, y) => x - y);
+	const k = claimIDs.indexOf(claim.id);
+	if (k < 0) return null;
+	const made = assets
+		.filter((a) => a.creator_id === claim.player_id && a.asset_type === assetType && a.linked_card_suit == null)
+		.sort((x, y) => x.id - y.id)[k];
+	return made ? { name: made.name, ownerID: made.owner_id } : null;
 }
 
 // ── The board's tracks ───────────────────────────────────────────────────────

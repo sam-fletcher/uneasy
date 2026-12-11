@@ -21,7 +21,8 @@
   to the screen's edge, where an outside ring would be clipped.
 
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
-  absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
+  absent, not disabled, only in the lobby: it is there from the Prologue's first round (owner,
+  2026-12-11), where the sheet is the live board for the real viewer. A spacer after Home, the
   width of the podium, keeps the title centred while the podium is there: Home and
   the spacer make the same width as the podium and Help, which sit against each
   other. When the title is too long for its room, the spacer gives up its width
@@ -42,6 +43,7 @@
 	import RankingsSheet from '#lib/components/table/RankingsSheet.svelte';
 	import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import { podiumShown } from '#lib/rankingsSheet.js';
+	import type { BoardStore } from '#lib/prologue/boardStore.svelte.js';
 
 	interface Props {
 		title: string;
@@ -60,9 +62,13 @@
 		rankingsNew?: boolean;
 		latestRankingUpdate?: number | null;
 		onRankingsSeen?: (update: number) => void;
+		/** The sheet is open (bindable: the Prologue's "Rankings ›" row opens it from the Play pane). */
+		rankingsOpen?: boolean;
+		/** The Prologue's board, published by its view; given only while the phase is the Prologue. */
+		prologueBoard?: Pick<BoardStore, 'live' | 'scores'> | null;
 	}
 
-	const {
+	let {
 		title,
 		gameId,
 		route,
@@ -76,6 +82,8 @@
 		rankingsNew = false,
 		latestRankingUpdate = null,
 		onRankingsSeen,
+		rankingsOpen = $bindable(false),
+		prologueBoard = null,
 	}: Props = $props();
 
 	const showPodium = $derived(podiumShown(game));
@@ -109,6 +117,8 @@
 			newDot={rankingsNew}
 			latestUpdate={latestRankingUpdate}
 			onSeen={onRankingsSeen}
+			bind:open={rankingsOpen}
+			prologue={prologueBoard}
 		/>
 	{/if}
 	<HelpButton {gameId} {route} {phase} atEdge />

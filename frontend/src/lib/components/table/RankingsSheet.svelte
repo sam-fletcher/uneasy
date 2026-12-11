@@ -16,7 +16,16 @@
   row 13, through the Shake-Up and game over, there is no update to guess at and
   the sheet is the Now board alone, with no chips.
 
-  The button is absent, not disabled, before the main event begins.
+  THE PROLOGUE (owner, 2026-12-11; DECISIONS, "Screen anatomy" → "Prologue score updates"). The
+  button is there from the Prologue's first round, and the sheet is the live board alone: every
+  player's number, the viewer's own in deep gold, their own sealed peer on their box and everyone
+  else's as lines under it. No Now/After chips and no warning, because no rank update is ahead. It is
+  drawn for the real viewer (`currentPlayerID`), never for the player whose copy the Play pane shows,
+  and it is the same from every pane. Through the closing it is the closing's final board. The page's
+  Prologue view publishes the board (prologue/boardStore.svelte.ts); no dot is ever lit by a claim or a
+  round's end, the Prologue's own update (row 1) is the first one.
+
+  The button is absent, not disabled, before the Prologue begins.
 
   A blue dot lies on the podium glyph's corner while a rank update has landed that the
   player hasn't seen (NewDot, the corner placement the tabs use; the page owns the
@@ -35,7 +44,15 @@
 	import type { Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
 	import { marksOf } from '#lib/projectedRankings.js';
-	import { afterLabel, afterWarning, shownTab, withBoardIDs, type RankingsTab } from '#lib/rankingsSheet.js';
+	import {
+		afterLabel,
+		afterWarning,
+		prologueSheetBoard,
+		shownTab,
+		withBoardIDs,
+		type RankingsTab,
+	} from '#lib/rankingsSheet.js';
+	import type { BoardStore } from '#lib/prologue/boardStore.svelte.js';
 
 	interface Props {
 		players: Player[];
@@ -54,9 +71,15 @@
 		 *  records it as seen. Called as the sheet opens and again whenever the
 		 *  latest update changes while it stays open. */
 		onSeen?: (update: number) => void;
+		/** The sheet is open. Bindable, so the page can open it from elsewhere (the Play pane's
+		 *  "Rankings ›" row) and the two ways in behave alike: either one asks for a fresh board. */
+		open?: boolean;
+		/** In the Prologue: the board its view publishes. Present means the Prologue: the live board,
+		 *  with no chips and no warning. Absent in every other phase. */
+		prologue?: Pick<BoardStore, 'live' | 'scores'> | null;
 	}
 
-	const {
+	let {
 		players,
 		rankings,
 		projected,
@@ -65,9 +88,10 @@
 		newDot = false,
 		latestUpdate = null,
 		onSeen,
+		open = $bindable(false),
+		prologue = null,
 	}: Props = $props();
 
-	let open = $state(false);
 	// What the player picked, and for which update (see shownTab).
 	let picked = $state<{ tab: RankingsTab; afterRow: number | null }>({ tab: 'now', afterRow: null });
 	const tab = $derived(shownTab(picked, projected));
@@ -77,11 +101,20 @@
 	// The Now board carries no arrows but keeps the strip they use (see TrackBoard).
 	const noMarks = new Map() as ReturnType<typeof marksOf>;
 
-	function openSheet() {
-		picked = { tab: 'now', afterRow: null };
-		open = true;
-		onOpen?.();
-	}
+	const prologueBoard = $derived(prologue ? prologueSheetBoard(prologue) : null);
+
+	// Opening, by the podium or from elsewhere, starts on Now and asks for a fresh board. A plain `let`
+	// remembers the last value: only a change to open fires, not every re-run.
+	let wasOpen = false;
+	$effect(() => {
+		const now = open;
+		if (now && !wasOpen)
+			untrack(() => {
+				picked = { tab: 'now', afterRow: null };
+				onOpen?.();
+			});
+		wasOpen = now;
+	});
 
 	// Open on the latest update, or it lands while open: either way the player is
 	// looking at it. It also re-runs when the dot itself changes, because the
@@ -102,7 +135,7 @@
 <button
 	type="button"
 	class="podium-button"
-	onclick={openSheet}
+	onclick={() => (open = true)}
 	aria-label={newDot ? 'Rankings, new update' : 'Rankings'}
 >
 	<!-- The dot (the blue "new" CornerMark, which NewDot corner draws) lies on the
@@ -118,35 +151,46 @@
 <RetinueSheet {open} onClose={() => (open = false)}>
 	<div class="rankings-sheet">
 		<h3 class="sheet-title">Rankings</h3>
-		{#if projected}
-			<nav class="rankings-tabs" aria-label="Which board">
-				<Chip kind="tab" compact selected={tab === 'now'} onclick={() => (picked = { tab: 'now', afterRow: null })}>
-					Now
-				</Chip>
-				<Chip
-					kind="tab"
-					compact
-					selected={tab === 'after'}
-					onclick={() => (picked = { tab: 'after', afterRow: projected.after_row })}
-				>
-					{afterLabel(projected.after_row)}
-				</Chip>
-			</nav>
-		{/if}
-		{#if projected && tab === 'after'}
-			<TrackBoard {players} rankings={afterRankings} {currentPlayerID} marks={afterMarks} />
-			<!-- Below the board, and only here. -->
-			<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
+		{#if prologue}
+			<!-- The Prologue: one board, drawn for the real viewer (currentPlayerID, never a copy's player). -->
+			{#if prologueBoard === 'live'}
+				<TrackBoard {players} {rankings} {currentPlayerID} live={prologue.live} />
+			{:else if prologueBoard === 'final'}
+				<TrackBoard {players} {rankings} {currentPlayerID} scores={prologue.scores} />
+			{:else}
+				<TrackBoard {players} {rankings} {currentPlayerID} />
+			{/if}
 		{:else}
-			<TrackBoard {players} {rankings} {currentPlayerID} marks={projected ? noMarks : null} />
 			{#if projected}
-				<!-- Nothing shows under Now, but the sheet is anchored to the bottom of
+				<nav class="rankings-tabs" aria-label="Which board">
+					<Chip kind="tab" compact selected={tab === 'now'} onclick={() => (picked = { tab: 'now', afterRow: null })}>
+						Now
+					</Chip>
+					<Chip
+						kind="tab"
+						compact
+						selected={tab === 'after'}
+						onclick={() => (picked = { tab: 'after', afterRow: projected.after_row })}
+					>
+						{afterLabel(projected.after_row)}
+					</Chip>
+				</nav>
+			{/if}
+			{#if projected && tab === 'after'}
+				<TrackBoard {players} rankings={afterRankings} {currentPlayerID} marks={afterMarks} />
+				<!-- Below the board, and only here. -->
+				<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
+			{:else}
+				<TrackBoard {players} {rankings} {currentPlayerID} marks={projected ? noMarks : null} />
+				{#if projected}
+					<!-- Nothing shows under Now, but the sheet is anchored to the bottom of
 				     the column, so a sheet a notice shorter would sit lower and the
 				     board would jump when the chips flip. The After warning's own text,
 				     hidden, holds its room (the board never moves, as ruled). -->
-				<div class="warning-room" aria-hidden="true">
-					<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
-				</div>
+					<div class="warning-room" aria-hidden="true">
+						<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
+					</div>
+				{/if}
 			{/if}
 		{/if}
 	</div>

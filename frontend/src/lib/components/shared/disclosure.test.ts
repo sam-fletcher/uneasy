@@ -93,11 +93,6 @@ describe('the closing line moves under the content when a disclosure opens', () 
 		const prologue = read('..', 'phases', 'PrologueView.svelte');
 		expect(prologue).toMatch(/class="sheet-panel disclosure"[^>]*class:has-body=\{isOpen\}/);
 		expect(prologue).toMatch(/class="sheet-body disclosure-body"/);
-		const standing = read('..', 'phases', 'prologue', 'StandingStrip.svelte');
-		expect(standing).toMatch(/class="standing disclosure" class:has-body=\{boardOpen\}/);
-		expect(standing).toMatch(/class="tap-row standing-head"/);
-		// Its head is a tap row (hover and the shared focus ring), and it names no ring of its own.
-		expect(declarations(styleOf(standing)).filter((d) => d.prop === 'outline')).toEqual([]);
 	});
 });
 
@@ -183,7 +178,6 @@ describe('no disclosure gets a fill, a box or a shadow when it opens', () => {
 		'../chat/SpanHeader.svelte': ['span-header'],
 		'../phases/PrologueView.svelte': ['sheet-accordion', 'sheet-panel', 'sheet-header', 'sheet-body'],
 		'../phases/ClaimChoiceModal.svelte': ['step', 'step-header', 'step-body'],
-		'../phases/prologue/StandingStrip.svelte': ['standing', 'standing-head'],
 	};
 
 	it('no disclosure row, head or body is boxed or filled even at rest', () => {

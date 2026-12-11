@@ -93,10 +93,10 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	expect(Math.abs(pips.y + pips.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(1);
 	expect(pips.x).toBeGreaterThan(line.x + line.width - 1);
 
-	// Order: the explainer and your standing come before the three categories.
+	// Order: the explainer and the Rankings row come before the three categories.
 	const top = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!.y;
 	const help = await top(bob.page.getByRole('button', { name: 'How the Prologue works' }));
-	const standingY = await top(bob.page.locator('.standing-head'));
+	const standingY = await top(bob.page.getByRole('button', { name: /^Rankings Power/ }));
 	const sheets = await top(bob.page.locator('.sheet-accordion'));
 	expect(help).toBeLessThan(standingY);
 	expect(standingY).toBeLessThan(sheets);
@@ -107,13 +107,15 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	const box = await pip.boundingBox();
 	expect([box!.width, box!.height]).toEqual([12, 8]);
 
-	// Your standing is a disclosure whose subtitle is the strip; it opens the board.
-	const standing = bob.page.locator('.standing-head');
-	await expect(standing).toContainText('Your standing');
-	await expect(standing).toContainText('POW');
-	await expect(standing.locator('.mslot')).toHaveCount(15);
-	await standing.click();
-	await expect(bob.page.locator('#standing-board')).toBeVisible();
+	// The Rankings row is a link to the title bar's sheet; its subtitle spells the tracks out in full, and it has
+	// no strip of pips, since in a copy that would show the copied player's ranks.
+	const rankings = bob.page.getByRole('button', { name: /^Rankings Power/ });
+	await expect(rankings).toContainText('Rankings');
+	await expect(rankings).toContainText('Power · Knowledge · Esteem');
+	await expect(bob.page.locator('.mslot')).toHaveCount(0);
+	await rankings.click();
+	await expect(bob.page.getByRole('dialog').locator('.track-board')).toBeVisible();
+	await bob.page.keyboard.press('Escape');
 
 	// A watcher with assets that need marginalia is pointed at them, and that row opens elsewhere (›).
 	// It is the watcher's own move, so it sits below the copy under "While you wait", live.

@@ -4,13 +4,15 @@ import { E2E } from './baseUrl';
 
 // The disclosure standard in a real browser: what a render can't show is a press.
 // Pressing an open step shuts it (its up chevron means "tap to close"), a closed
-// one opens, and the Prologue's standing card and category row open and shut with
-// their chevron and aria wiring. The unit tests pin the markup and the stylesheet
+// one opens, and the Prologue's category row opens and shuts with its chevron and aria
+// wiring (its Rankings row is a link to the title bar's sheet). The unit tests pin the markup and the stylesheet
 // (shared/disclosure.test.ts); this pins the behaviour.
 
 const track = cleanupGameAfterEach();
 
-test('the Prologue: a claim step, a category row and the standing card open and shut', async ({ browser }) => {
+test('the Prologue: a claim step and a category row open and shut, and the Rankings row opens the sheet', async ({
+	browser,
+}) => {
 	const ctx = await browser.newContext({ baseURL: E2E });
 	await ctx.request.post('/api/dev/login?username=alice');
 	const { game } = await (await ctx.request.post('/api/tables')).json();
@@ -24,17 +26,15 @@ test('the Prologue: a claim step, a category row and the standing card open and 
 	await page.goto(`/table/${game.id}`);
 	await expect(tableTitle(page)).toHaveText(/^Prologue/);
 
-	// The standing card: its head is the control; the board is its body.
-	const standing = page.locator('.standing-head');
-	await expect(standing).toHaveAttribute('aria-expanded', 'false');
-	await expect(page.locator('#standing-board')).toHaveCount(0);
-	await standing.click();
-	await expect(standing).toHaveAttribute('aria-expanded', 'true');
-	await expect(standing).toHaveAttribute('aria-controls', 'standing-board');
-	await expect(page.locator('#standing-board')).toBeVisible();
-	await expect(standing.locator('.row-mark.caret.open')).toHaveCount(1);
-	await standing.click();
-	await expect(page.locator('#standing-board')).toHaveCount(0);
+	// The Rankings row is a link, not a disclosure: it opens the title bar's sheet, over the page.
+	const rankings = page.getByRole('button', { name: /^Rankings Power · Knowledge · Esteem/ });
+	await expect(rankings).not.toHaveAttribute('aria-expanded');
+	await rankings.click();
+	const rankingsSheet = page.getByRole('dialog');
+	await expect(rankingsSheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
+	await expect(rankingsSheet.locator('.track-board')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(rankingsSheet).toHaveCount(0);
 
 	// A category row: the line moves under its tiles when open.
 	const sheets = await (await ctx.request.get(`/api/tables/${game.id}/prologue/sheets`)).json();

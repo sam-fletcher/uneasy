@@ -142,13 +142,8 @@ describe('the podium button', () => {
 		expect(dark).not.toContain('data-tone="new"');
 	});
 
-	it('is absent, not disabled, before the main event: no Prologue step has one, the closing included', () => {
-		for (const g of [
-			null,
-			game({ phase: 'lobby' }),
-			game({ phase: 'prologue', prologue_ranking_step: null }),
-			game({ phase: 'prologue', prologue_ranking_step: 'closing' }),
-		]) {
+	it('is absent, not disabled, in the lobby and before the game has loaded', () => {
+		for (const g of [null, game({ phase: 'lobby' })]) {
 			const out = bar(g);
 			expect(out).not.toContain('aria-label="Rankings"');
 			expect(out).not.toContain('disabled');
@@ -156,8 +151,20 @@ describe('the podium button', () => {
 		}
 	});
 
-	it('is there from the main event on, with a spacer after Home that keeps the title centred', () => {
-		for (const g of [game({}), game({ phase: 'shake_up' }), game({ phase: 'ended' })]) {
+	it('is there in every step of the Prologue, the closing included, and draws no dot there', () => {
+		for (const g of [
+			game({ phase: 'prologue', prologue_ranking_step: null }),
+			game({ phase: 'prologue', prologue_ranking_step: 'closing' }),
+		]) {
+			const out = bar(g);
+			expect(out).toContain('aria-label="Rankings"');
+			expect(out).toContain('class="balance'); // the spacer that keeps the title centred
+			expect(out).not.toContain('new update');
+		}
+	});
+
+	it('is there from the Prologue on, with a spacer after Home that keeps the title centred', () => {
+		for (const g of [game({ phase: 'prologue' }), game({}), game({ phase: 'shake_up' }), game({ phase: 'ended' })]) {
 			const out = bar(g);
 			expect(out).toContain('aria-label="Rankings"');
 			expect(out.indexOf('Home')).toBeLessThan(out.indexOf('class="balance'));
@@ -201,5 +208,109 @@ describe('the board does not move when the chips flip', () => {
 		expect(css.find((d) => d.selector === '.warning-room' && d.prop === 'visibility')?.value).toBe('hidden');
 		const src = read('table', 'RankingsSheet.svelte');
 		expect(src).toContain('class="warning-room" aria-hidden="true"');
+	});
+});
+
+// ── The Prologue's sheet (owner, 2026-12-11; DECISIONS, "Prologue score updates") ─────────────────
+// The sheet, opened (`open: true`, drawn through RetinueSheet), with the board PrologueView published.
+describe("the Prologue's Rankings sheet", () => {
+	const level = { power: 0, knowledge: 0, esteem: 0 };
+	const live = (sealed: unknown[] = [], points?: Map<number, typeof level>) => ({
+		ranked: { power: [1, 2, 3], knowledge: [2, 1, 3], esteem: [1, 2, 3] },
+		points: points ?? new Map([1, 2, 3].map((id) => [id, level])),
+		sealed,
+	});
+	const sheet = (over: Record<string, unknown> = {}) =>
+		html(RankingsSheet, {
+			players,
+			rankings: [],
+			projected: null,
+			currentPlayerID: 1,
+			open: true,
+			prologue: { live: live(), scores: null },
+			...over,
+		});
+	const projected: ProjectedRankings = { after_row: 4, rankings: now, moves: [] };
+
+	it('is the live board with no Now/After chips and no warning, even if a projected board is at hand', () => {
+		for (const out of [sheet(), sheet({ projected })]) {
+			expect(out).toContain('class="track-board');
+			expect(out).toContain('data-points="0"');
+			expect(out).not.toMatch(/rankings-tabs|After row|>Now</);
+			expect(out).not.toContain('This can change if anyone prepares');
+			expect(out).not.toContain('warning-room');
+		}
+	});
+
+	it('keeps the chips and the warning in the Main Event: the Prologue is the only place they go', () => {
+		const out = html(RankingsSheet, { players, rankings: now, projected, currentPlayerID: 1, open: true });
+		expect(out).toContain('rankings-tabs');
+		expect(out).toContain('After row 4');
+		expect(out).toContain('warning-room');
+	});
+
+	it("draws the real viewer's number in gold, whoever's copy the Play pane shows", () => {
+		// The sheet takes currentPlayerID, the real viewer; it has no prop for a copied player.
+		const own = (out: string) => [...out.matchAll(/class="chip-num[^"]*\bown\b[^"]*"/g)].length;
+		expect(own(sheet({ currentPlayerID: 1 }))).toBe(3); // alice, on each of three tracks
+		const asBob = sheet({ currentPlayerID: 2 });
+		expect(own(asBob)).toBe(3);
+		// Each piece is the text from its data-track-row to the next; bob's own are gold, alice's are not.
+		const piece = (out: string, key: string) =>
+			out.split('data-track-row="').find((p) => p.startsWith(`${key}"`)) ?? '';
+		expect(piece(asBob, 'power:2').slice(0, piece(asBob, 'power:2').indexOf('</div></div>'))).toMatch(
+			/chip-num[^"]*\bown\b/,
+		);
+		expect(piece(asBob, 'power:1')).not.toMatch(/^power:1"[\s\S]*?chip-num[^"]*\bown\b[\s\S]*?<\/div><\/div>/);
+	});
+
+	it("shows the viewer's own sealed peer on their box and everyone else's as a line, never on a box", () => {
+		const sealed = [
+			{ player_id: 1, card_id: 1, points: 17, track: 'esteem' },
+			{ player_id: 2, card_id: 2, points: 26, track: null },
+		];
+		const out = sheet({ prologue: { live: live(sealed), scores: null } });
+		expect(out.match(/class="sealed-own/g)).toHaveLength(1); // alice's, on her own box
+		expect(out).toContain('aria-label="plus 17 when the round ends"');
+		const lines = [...out.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)];
+		expect(lines).toHaveLength(1); // bob's, a public line
+		expect(lines[0][1]).toContain('bob');
+		expect(lines[0][1]).toContain('+26');
+		expect(lines[0][1]).toContain('ANY');
+	});
+
+	it("never draws another player's sealed track, even if one reached the client", () => {
+		// The server sends a peer's track only on the viewer's own row, and a copy changes nothing about
+		// that. Were bob's ever present, alice's sheet must still show it only as the public line.
+		const leaked = [{ player_id: 2, card_id: 2, points: 26, track: 'power' }];
+		const out = sheet({ prologue: { live: live(leaked), scores: null } });
+		expect(out).not.toContain('sealed-own');
+		expect(out).not.toMatch(/plus 26/);
+		expect(out).toMatch(/<li class="note sealed[^>]*>[\s\S]*?\+26[\s\S]*?ANY/);
+		expect(out).not.toMatch(/<li class="note sealed[^>]*>[\s\S]*?POW/);
+		// And for bob himself, it is his own, on his box.
+		const asBob = sheet({ currentPlayerID: 2, prologue: { live: live(leaked), scores: null } });
+		expect(asBob).toContain('aria-label="plus 26 when the round ends"');
+	});
+
+	it('draws no tie line while the rounds run', () => {
+		expect(sheet()).not.toMatch(/Ties go|note tie|level/);
+	});
+
+	it("is the closing's final board once the closing has its scores: the numbers kept, one generic tie line", () => {
+		const scores = (['power', 'knowledge', 'esteem'] as const).flatMap((track) =>
+			[1, 2, 3].map((player_id) => ({ player_id, track, points: 5 })),
+		);
+		const out = sheet({ rankings: now, prologue: { live: null, scores } });
+		expect(out).toContain('data-points="5"');
+		expect(out.match(/class="note tie/g)).toHaveLength(1);
+		expect(out).toContain('Ties go to whoever finished claiming first.');
+		expect(out).not.toMatch(/rankings-tabs|warning-room/);
+	});
+
+	it('is the plain ladder before the view has published anything', () => {
+		const out = sheet({ rankings: now, prologue: { live: null, scores: null } });
+		expect(out).toContain('class="track-board');
+		expect(out).not.toMatch(/data-points|chip-num/);
 	});
 });

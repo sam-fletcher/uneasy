@@ -551,6 +551,16 @@
 	const latestUpdate = $derived(latestRankingUpdate(game));
 	const rankingsNew = $derived(rankingsDot(latestUpdate, rankingsSeenUpdate));
 
+	// The Rankings sheet, opened by the podium or by the Prologue's "Rankings ›" row. Either way it asks
+	// for a fresh board as it opens, so one that missed an event (a dropped socket) is current by the
+	// time anyone reads it. In the Prologue the board is the view's own, re-read by its reconciling
+	// loader (so a read that loses a race to a newer claim cannot roll it back); the projected board
+	// is the Main Event's and the Prologue's sheet never draws it.
+	let rankingsOpen = $state(false);
+	function openRankingsSheet() {
+		if (game?.phase === 'prologue') prologue.board.refresh();
+		else refreshProjectedRankings(wsCtx);
+	}
 	// The sheet reports each update the player has had on screen: as it opens,
 	// and again if one lands while it is open (so the dot never lights under
 	// their eyes). Optimistic and best effort, like Laws: the dot clears at once,
@@ -1580,7 +1590,9 @@
 		{rankings}
 		projected={projectedRankings}
 		{currentPlayerID}
-		onRankingsOpen={() => refreshProjectedRankings(wsCtx)}
+		onRankingsOpen={openRankingsSheet}
+		bind:rankingsOpen
+		prologueBoard={game?.phase === 'prologue' ? prologue.board : null}
 		{rankingsNew}
 		latestRankingUpdate={latestUpdate}
 		onRankingsSeen={reportRankingsSeen}
@@ -1749,6 +1761,7 @@
 							onResync={loadGameState}
 							{prologue}
 							onOpenTones={openTones}
+							onOpenRankings={() => (rankingsOpen = true)}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}
 							onOpenRumors={() => showRecordTab('rumors')}

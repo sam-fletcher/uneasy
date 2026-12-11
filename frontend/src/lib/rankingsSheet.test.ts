@@ -5,6 +5,7 @@ import {
 	afterWarning,
 	latestRankingUpdate,
 	podiumShown,
+	prologueSheetBoard,
 	rankingsDot,
 	shownTab,
 	withBoardIDs,
@@ -14,16 +15,28 @@ import type { ProjectedRankings } from '#lib/api/index.js';
 const projected = (afterRow: number): ProjectedRankings => ({ after_row: afterRow, rankings: [], moves: [] });
 
 describe('podiumShown', () => {
-	it('is absent before the main event: the lobby and every step of the Prologue, the closing included', () => {
+	it('is absent before the Prologue: the lobby, and before the game has loaded', () => {
 		expect(podiumShown(null)).toBe(false);
 		expect(podiumShown({ phase: 'lobby' })).toBe(false);
-		expect(podiumShown({ phase: 'prologue' })).toBe(false);
 	});
 
-	it('is there from the main event on', () => {
-		for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
+	it('is there from the Prologue on, its closing included (owner, 2026-12-11)', () => {
+		for (const phase of ['prologue', 'main_event', 'shake_up', 'ended'] as const) {
 			expect(podiumShown({ phase }), phase).toBe(true);
 		}
+	});
+});
+
+describe('prologueSheetBoard', () => {
+	it('is the live board while the rounds run, the final board once the closing has its scores, else the plain ladder', () => {
+		expect(prologueSheetBoard({ live: { ranked: {} }, scores: null })).toBe('live');
+		expect(prologueSheetBoard({ live: null, scores: [] })).toBe('final');
+		expect(prologueSheetBoard({ live: null, scores: null })).toBe('ladder');
+		expect(prologueSheetBoard(null)).toBe('ladder');
+	});
+
+	it('prefers the live board: a view that publishes both has not yet left the choosing', () => {
+		expect(prologueSheetBoard({ live: {}, scores: [] })).toBe('live');
 	});
 });
 
@@ -75,6 +88,19 @@ describe('rankingsDot', () => {
 		const latest = latestRankingUpdate({ phase: 'main_event', current_row: 1 });
 		expect(latest).toBe(0);
 		expect(rankingsDot(latest, null)).toBe(true);
+	});
+
+	it("is dark for the Prologue's claims and round ends, though the podium is there: the first update is row 1's", () => {
+		// The podium shows in the Prologue (podiumShown), but no rank update has landed: a claim or a
+		// round's end changes the live board and never the dot (owner, 2026-12-11, "Prologue score updates").
+		for (const row of [0, 1]) {
+			const game = { phase: 'prologue' as const, current_row: row };
+			expect(podiumShown(game)).toBe(true);
+			expect(latestRankingUpdate(game)).toBeNull();
+			expect(rankingsDot(latestRankingUpdate(game), null)).toBe(false);
+		}
+		// The Prologue's own update still lights it when the Main Event begins, as built.
+		expect(rankingsDot(latestRankingUpdate({ phase: 'main_event', current_row: 1 }), null)).toBe(true);
 	});
 
 	it('is dark when no update has landed, whatever the marker', () => {
