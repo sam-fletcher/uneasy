@@ -37,21 +37,21 @@ WHERE game_id = $1 AND card_suit = $2 AND card_value = $3;
 -- Both writes RETURN the row so the claim handler can hand the resulting
 -- hand rows to clients (WS payload + POST response) without re-reading them.
 -- name: InsertPlayerCard :one
-INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: TransferPlayerCard :one
 UPDATE player_cards
-SET player_id = $1, moved_round = $5, moved_by_take = $6, moved_choice_id = $7
+SET player_id = $1, moved_round = $5, moved_by_take = $6, moved_choice_id = $7, peer_track = $8
 WHERE game_id = $2 AND card_suit = $3 AND card_value = $4
 RETURNING *;
 
 -- A card slot that could neither make nor take: kept as an ANY, with the round and tile
 -- it came from.
 -- name: InsertPrologueSlotAny :one
-INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: ListPrologueSlotAnysByGame :many
@@ -82,6 +82,18 @@ SELECT * FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, car
 
 -- name: GetPlayerCardByID :one
 SELECT * FROM player_cards WHERE id = $1;
+
+-- The peers gained in a round, in claim order, for the round-end log line. A heart with no
+-- track (one gained before migration 077) is left out. Names come from the linked asset.
+-- name: ListPeersGainedInRound :many
+SELECT pc.player_id, pc.peer_track, a.name AS asset_name
+FROM player_cards pc
+JOIN assets a ON a.game_id = pc.game_id
+             AND a.linked_card_suit = pc.card_suit
+             AND a.linked_card_value = pc.card_value
+             AND NOT a.is_destroyed
+WHERE pc.game_id = $1 AND pc.card_suit = 'H' AND pc.moved_round = $2 AND pc.peer_track IS NOT NULL
+ORDER BY pc.moved_choice_id, pc.card_value;
 
 -- ── linked-card lookups on assets ────────────────────────────────────────────
 

@@ -287,6 +287,8 @@ func devClaimBody(
 	cardAssets := make([]map[string]string, 0, len(tile.Cards))
 	takeNotes := make([]map[string]string, 0, len(tile.Cards))
 	expected := make([]map[string]string, 0, len(tile.Cards))
+	peerTracks := make([]map[string]string, 0, len(tile.Cards))
+	peerNotes := make([]map[string]string, 0, len(tile.Cards))
 	for _, c := range tile.Cards {
 		suit, label := string(c.Suit), string(c.Suit)+c.Value
 		var held *gamepkg.HeldCard
@@ -300,6 +302,11 @@ func devClaimBody(
 		outcome := gamepkg.ClaimSlotOutcome(held, claimant.ID, round)
 		cardAssets = append(cardAssets, map[string]string{"suit": suit, "value": c.Value, "text": "Seeded " + label})
 		takeNotes = append(takeNotes, map[string]string{"suit": suit, "value": c.Value, "text": "Taken for " + label})
+		peerTracks = append(
+			peerTracks,
+			map[string]string{"suit": suit, "value": c.Value, "track": gamepkg.PrologueTrackPower},
+		)
+		peerNotes = append(peerNotes, map[string]string{"suit": suit, "value": c.Value, "text": "Serves " + label})
 		expected = append(expected, map[string]string{"suit": suit, "value": c.Value, "outcome": string(outcome)})
 	}
 	return map[string]any{
@@ -312,6 +319,10 @@ func devClaimBody(
 		"card_assets":       cardAssets,
 		"take_notes":        takeNotes,
 		"expected_outcomes": expected,
+		// A seeded peer serves on Power, with a marginalia for the make; the server reads each only
+		// for a heart that makes or takes.
+		"peer_tracks": peerTracks,
+		"peer_notes":  peerNotes,
 	}
 }
 

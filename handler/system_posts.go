@@ -764,9 +764,9 @@ func EmitPrologueClaimAssetCreated(
 	emitAssetCreated(ctx, q, manager, gameID, asset, marginalia, nil, ownBreak(asset.CreatorID), &tile)
 }
 
-// EmitPrologueSlotAnys is the last line of a Prologue claim that kept ANY: its cards
+// EmitPrologueSlotAnys is the last line of a Prologue claim that had a slot with no asset: its cards
 // that could neither be made nor taken (they were made or moved this round, or the
-// claimer already held them), so the claimer gains ANY with no asset
+// claimer already held them), so the claimer gains points on every track
 // instead (game/prologue_slots.go). It comes after the claim's makes and takes, so the
 // table reads what was made, what was taken, and then what was gained.
 func EmitPrologueSlotAnys(
@@ -774,26 +774,27 @@ func EmitPrologueSlotAnys(
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, playerID int64,
-	count, round int,
+	count, points, round int,
 	tile prologueTile,
 ) {
 	player := playerDisplayName(ctx, q, playerID)
-	body := prologueSlotAnyBody(player, count)
+	body := prologueSlotAnyBody(player, count, points)
 	// Prologue posts anchor no row (see EmitAssetCreated).
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.slot_any",
 		model.SeverityDefault, body, nil, nil, nil,
-		map[string]any{"player_id": playerID, "count": count, "round": round, "tile_id": tile.ID})
+		map[string]any{"player_id": playerID, "count": count, "points": points, "round": round, "tile_id": tile.ID})
 }
 
-// prologueSlotAnyBody is the line's words. The wording is the owner's (2026-12-10): ANY is a
-// code, the game's symbol for what a player holds and spends on a track chosen later, so it
-// takes neither "an" nor a plural "s", and is not called a rank or a card. A count in a sentence goes before the code ("2 ANY"); in a label it goes after ("ANY 2"). The
-// feed draws a system line as plain text, so the code is not styled here.
-func prologueSlotAnyBody(player string, count int) string {
+// prologueSlotAnyBody is the line's words: "alice gained no asset, and 11 on every track"
+// (owner, 2026-12-10, "Points replace ANY: the screens"; the 3-point and two-slot variants are the
+// builder's, in the same shape). `points` is what the slots scored, summed: 11 for a card that
+// moved this round, 3 for one the claimer already held (game.SlotAnyPoints). ANY is no longer a
+// thing a player holds, so it is not in the line.
+func prologueSlotAnyBody(player string, count, points int) string {
 	if count > 1 {
-		return fmt.Sprintf("%s gained %d ANY, with no assets", player, count)
+		return fmt.Sprintf("%s gained no assets, and %d on every track", player, points)
 	}
-	return fmt.Sprintf("%s gained ANY, with no asset", player)
+	return fmt.Sprintf("%s gained no asset, and %d on every track", player, points)
 }
 
 // emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the

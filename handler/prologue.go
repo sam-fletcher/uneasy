@@ -215,7 +215,7 @@ func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 // (slot_anys): the standing the client projects counts both.
 func GetPrologueCards(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, _, ok := parseGamePlayer(w, r, s.Q)
+		gameID, viewer, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
@@ -224,6 +224,14 @@ func GetPrologueCards(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load cards", err)
 			return
 		}
+		// A peer's track is sealed until the end of the round it was picked in: the viewer's own
+		// keep it, and another player's shows only once that round is over (prologue_peer_track.go).
+		turns, err := loadPrologueTurns(r.Context(), s.Q, gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not compute the round", err)
+			return
+		}
+		cards = redactPeerTracks(cards, viewer.ID, turns.round)
 		anys, err := s.Q.ListPrologueSlotAnysByGame(r.Context(), gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not load ranks with no asset", err)
@@ -307,6 +315,20 @@ type chooseRequestBody struct {
 	// make, take or ANY. The claim is refused if the outcome under the game lock
 	// differs (see planClaimSlots). Empty means a client that predates the field.
 	ExpectedOutcomes []expectedSlot
+	// PeerTracks is the track each peer the claim gains serves on, keyed by card like CardAssets
+	// (DECISIONS, "Points replace ANY: the screens"). Nil when the body has no such field at all:
+	// a tab from before the points design, which cannot have asked for one (planClaimSlots).
+	PeerTracks []peerTrackPick
+	// PeerNotes is the marginalia a made peer is given, how it serves on its track: required for
+	// a heart slot that makes (a take adds only its take note), ignored for any other.
+	PeerNotes []CardAssetText
+}
+
+// peerTrackPick is the track a gained peer serves on, as the claim sheet's chips set it.
+type peerTrackPick struct {
+	Suit  string `json:"suit"`
+	Value string `json:"value"`
+	Track string `json:"track"`
 }
 
 // expectedSlot is one card's outcome as the claimant's picker showed it.
@@ -328,6 +350,10 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		CardAssets       []CardAssetText `json:"card_assets"`
 		TakeNotes        []CardAssetText `json:"take_notes"`
 		ExpectedOutcomes []expectedSlot  `json:"expected_outcomes"`
+		// A pointer, so a body with no peer_tracks at all (an old tab) reads differently from
+		// one that sends it empty.
+		PeerTracks *[]peerTrackPick `json:"peer_tracks"`
+		PeerNotes  []CardAssetText  `json:"peer_notes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
@@ -345,8 +371,15 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		LawOrRumorText:  strings.TrimSpace(raw.LawOrRumorText),
 		CardAssets:      raw.CardAssets,
 		TakeNotes:       raw.TakeNotes,
+		PeerNotes:       raw.PeerNotes,
 
 		ExpectedOutcomes: raw.ExpectedOutcomes,
+	}
+	if raw.PeerTracks != nil {
+		body.PeerTracks = *raw.PeerTracks
+		if body.PeerTracks == nil {
+			body.PeerTracks = []peerTrackPick{}
+		}
 	}
 
 	if body.AssetText == "" {
@@ -375,6 +408,11 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	for i, ca := range body.CardAssets {
 		if len([]rune(ca.Text)) > maxMarginaliaLen {
 			return nil, fmt.Errorf("card_assets[%d].text must be at most %d characters", i, maxMarginaliaLen)
+		}
+	}
+	for i, pn := range body.PeerNotes {
+		if len([]rune(strings.TrimSpace(pn.Text))) > maxMarginaliaLen {
+			return nil, fmt.Errorf("peer_notes[%d].text must be at most %d characters", i, maxMarginaliaLen)
 		}
 	}
 	for i, tn := range body.TakeNotes {
@@ -666,9 +704,11 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				SheetType:  body.SheetType,
 				TileID:     choice.ID,
 				TurnNumber: claim.TurnNumber,
-				Cards:      claim.Cards,
-				ClaimID:    claim.ClaimID,
-				SlotAnys:   claim.SlotAnys,
+				// The peers' tracks are sealed until the round ends: the broadcast goes to every
+				// player, so it carries none. The claimer's own come back in the reply below.
+				Cards:    withoutPeerTracks(claim.Cards),
+				ClaimID:  claim.ClaimID,
+				SlotAnys: claim.SlotAnys,
 			}
 			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
 
@@ -680,6 +720,11 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			claim.Marker = after.turnMarker()
 			broadcastTurnAdvanced(tx.Manager, gameID, after)
+
+			// The claim that ended the round reveals where its peers serve, in one line.
+			if txErr = emitPrologueRoundEnd(ctx, tx.Q, tx.Manager, gameID, after, claim.Round); txErr != nil {
+				return txErr
+			}
 
 			// If every player has now claimed in every round, transition straight
 			// into the ranking sub-flow — no separate facilitator gate. A table where
@@ -723,6 +768,8 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // broadcast and the HTTP response: the turn just taken and the hand rows for
 // the choice's cards after the claim (see PrologueChoiceClaimedPayload).
 type prologueClaimResult struct {
+	// Round is the round the claim was made in, for the round-end line.
+	Round      int
 	TurnNumber int16
 	Cards      []dbgen.PlayerCard
 	// SlotAnys are the ranks the claim kept with no asset (prologue_slot_anys rows), and
@@ -747,6 +794,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	if err != nil {
 		return res, err
 	}
+	res.Round = turns.round
 	res.TurnNumber = int16(turns.takenBy(playerID)) + 1
 	turnNumber := res.TurnNumber
 	// The whole roster is in hand now; the log emitters below name the
@@ -806,6 +854,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	}
 
 	var anys []prologueSlot
+	anyPoints := 0
 	for _, slot := range slots {
 		row, anyRow, err := applyClaimSlot(
 			ctx,
@@ -824,6 +873,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		}
 		if row == nil { // ANY changes no card
 			anys = append(anys, slot)
+			anyPoints += int(slot.AnyPoints)
 			res.SlotAnys = append(res.SlotAnys, *anyRow)
 			continue
 		}
@@ -832,7 +882,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	// ANY is announced after the claim's makes and takes, so the claim's lines read
 	// as what it made, what it took and then what it kept instead.
 	if len(anys) > 0 {
-		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), turns.round,
+		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), anyPoints, turns.round,
 			prologueTile{ID: choice.ID, Name: choice.Name})
 	}
 	return res, nil
@@ -859,6 +909,12 @@ type prologueSlot struct {
 	Taken    dbgen.Asset
 	TakeNote string
 	NotePos  int16
+	// For a heart that makes or takes (a peer gained): the track it serves on, and for a make its
+	// serving marginalia. Both are checked in planClaimSlots, before any write.
+	PeerTrack string
+	PeerNote  string
+	// For a no-asset slot: what it scores on every track (game.SlotAnyPoints), recorded with it.
+	AnyPoints int16
 }
 
 // planClaimSlots decides, for each card on the tile, whether the claim makes it, takes it
@@ -911,6 +967,9 @@ func planClaimSlots(
 			)
 		}
 		slot := prologueSlot{Card: card, Outcome: outcome}
+		if err := planPeer(&slot, body, key); err != nil {
+			return nil, err
+		}
 		switch outcome {
 		case gamepkg.SlotMake:
 			slot.MakeName = texts[key]
@@ -939,7 +998,10 @@ func planClaimSlots(
 				slot.TakeNote = notes[key]
 			}
 		case gamepkg.SlotAny:
-			// An ANY takes nothing and writes nothing; a note sent for it is never read.
+			// A no-asset slot takes nothing and writes no asset; a note or track sent for it is
+			// never read. It records what it scores, which the card's hand tells here and nothing
+			// can tell later.
+			slot.AnyPoints = int16(gamepkg.SlotAnyPoints(held, claimerID))
 		}
 		slots = append(slots, slot)
 	}
@@ -974,7 +1036,7 @@ func applyClaimSlot(
 	movedRound := new(int16(round))
 	switch slot.Outcome {
 	case gamepkg.SlotMake:
-		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot.Card, movedRound, claimID, slot.MakeName)
+		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot, movedRound, claimID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -990,6 +1052,7 @@ func applyClaimSlot(
 		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
 			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value,
 			MovedRound: movedRound, MovedByTake: true, MovedChoiceID: &claimID,
+			PeerTrack: peerTrackPtr(slot.PeerTrack),
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("transfer card: %w", err)
@@ -1018,6 +1081,7 @@ func applyClaimSlot(
 		row, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
 			GameID: gameID, PlayerID: claimerID, Round: int16(round),
 			SheetType: body.SheetType, TileID: choice.ID, CardSuit: suit, CardValue: card.Value,
+			Points: &slot.AnyPoints,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("record ANY: %w", err)
@@ -1027,19 +1091,27 @@ func applyClaimSlot(
 	return nil, nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
 }
 
+// peerTrackPtr is the value stored for a peer's track: nil for a card that is not a peer.
+func peerTrackPtr(track string) *string {
+	if track == "" {
+		return nil
+	}
+	return &track
+}
+
 // makeCardAsset makes the asset a card names for the claimer, linked to the card, and records
 // the claimer as holding the card from `movedRound`. planClaimSlots has checked the claimer
-// wrote a name.
+// wrote a name, and for a peer (a heart) picked its track and wrote how it serves.
 func makeCardAsset(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, claimerID int64,
-	card gamepkg.Card,
+	slot prologueSlot,
 	movedRound *int16,
 	claimID int64,
-	makeText string,
 ) (dbgen.PlayerCard, error) {
+	card, makeText := slot.Card, slot.MakeName
 	suit := string(card.Suit)
 	asset, err := q.CreateAssetWithLinkedCard(ctx, dbgen.CreateAssetWithLinkedCardParams{
 		GameID:          gameID,
@@ -1056,6 +1128,7 @@ func makeCardAsset(
 	inserted, err := q.InsertPlayerCard(ctx, dbgen.InsertPlayerCardParams{
 		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value,
 		MovedRound: movedRound, MovedByTake: false, MovedChoiceID: &claimID,
+		PeerTrack: peerTrackPtr(slot.PeerTrack),
 	})
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)
@@ -1067,6 +1140,21 @@ func makeCardAsset(
 		model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{}}},
 	)
 	EmitAssetCreated(ctx, q, manager, gameID, asset, nil, nil)
+	// A made peer's serving marginalia is its first, so position 1, and its line follows the claim's
+	// line for the asset. It shows at once, like any other marginalia (sealing it with the track is
+	// a later item). The claim writes it itself, so the room kept on card assets does not apply
+	// (game.PlayerMarginaliaCap), but it counts toward the asset's four.
+	if slot.PeerNote != "" {
+		m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+			AssetID: asset.ID, Position: 1, Text: slot.PeerNote,
+		})
+		if err != nil {
+			return dbgen.PlayerCard{}, fmt.Errorf("write the peer's marginalia: %w", err)
+		}
+		broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+			model.MarginaliaPayload{AssetID: asset.ID, Marginalia: m})
+		EmitMarginaliaAdded(ctx, q, manager, gameID, asset, m, claimerID, nil)
+	}
 	return inserted, nil
 }
 

@@ -221,7 +221,13 @@ func TestTakeNote_TheNoteIsWrittenAndItsLineFollowsTheTookLine(t *testing.T) {
 	require.GreaterOrEqual(t, took, 0, "%v", codes)
 	require.Less(t, took+1, len(codes), "%v", codes)
 	assert.Equal(t, "marginalia.added", codes[took+1], "the note's line is straight after the took line: %v", codes)
-	assert.Equal(t, 1, strings.Count(strings.Join(codes, " "), "marginalia.added"), "only the take's note: %v", codes)
+	// The take's note, and the made peer's serving marginalia if the tile's other card is a heart.
+	wantNotes := 1
+	if b1.tile.Cards[0].Suit == gamepkg.SuitHearts && b1.tile.Cards[0] != card ||
+		b1.tile.Cards[1].Suit == gamepkg.SuitHearts && b1.tile.Cards[1] != card {
+		wantNotes = 2
+	}
+	assert.Equal(t, wantNotes, strings.Count(strings.Join(codes, " "), "marginalia.added"), "%v", codes)
 
 	evs := eventTypes(t, h.events())
 	assert.Contains(t, evs, model.EventMarginaliaAdded)
@@ -230,7 +236,9 @@ func TestTakeNote_TheNoteIsWrittenAndItsLineFollowsTheTookLine(t *testing.T) {
 	if other == card {
 		other = b1.tile.Cards[0]
 	}
-	assert.Empty(t, h.notesOn(h.cardAsset(other).ID))
+	for _, n := range h.notesOn(h.cardAsset(other).ID) {
+		assert.NotEqual(t, "Never written", n.Text, "a note sent for a make is read nowhere")
+	}
 }
 
 func slicesIndex(s []string, v string) int {
@@ -258,7 +266,11 @@ func TestTakeNote_AFullAssetIsTakenWithNoNote(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, h.players[1].ID, h.assetOwner(card))
 	assert.Len(t, h.notesOn(asset.ID), 4, "no note was added, and none removed")
-	assert.NotContains(t, eventTypes(t, h.events()), model.EventMarginaliaAdded)
+	// The take adds no note to the full asset (the tile's other card may be a made peer, whose own
+	// marginalia is on another asset).
+	for _, p := range payloadsOf[model.MarginaliaPayload](t, h.events(), model.EventMarginaliaAdded) {
+		assert.NotEqual(t, asset.ID, p.AssetID, "no note on the full asset")
+	}
 }
 
 // The cap on a card asset, stage by stage: 2 in rounds 1 and 2, 3 in round 3, 4 once every

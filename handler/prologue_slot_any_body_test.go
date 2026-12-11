@@ -6,14 +6,16 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// The chat line for a claim that gains ranks with no asset: the owner's wording
-// (2026-12-10), with no "wild" and no "an ANY" held like a thing.
+// The chat line for a claim that has slots with no asset: the owner's wording for one slot
+// (2026-12-10, "Points replace ANY: the screens"), no "wild" and no ANY held like a thing. The
+// 3-point and two-slot shapes follow the same pattern, so the owner can see them in the PR.
 func TestPrologueSlotAnyBody(t *testing.T) {
-	assert.Equal(t, "alice gained ANY, with no asset", prologueSlotAnyBody("alice", 1))
-	assert.Equal(t, "alice gained 2 ANY, with no assets", prologueSlotAnyBody("alice", 2))
-	for _, n := range []int{1, 2} {
-		body := prologueSlotAnyBody("alice", n)
+	assert.Equal(t, "alice gained no asset, and 11 on every track", prologueSlotAnyBody("alice", 1, 11))
+	assert.Equal(t, "alice gained no asset, and 3 on every track", prologueSlotAnyBody("alice", 1, 3))
+	assert.Equal(t, "alice gained no assets, and 22 on every track", prologueSlotAnyBody("alice", 2, 22))
+	assert.Equal(t, "alice gained no assets, and 14 on every track", prologueSlotAnyBody("alice", 2, 14))
+	for _, body := range []string{prologueSlotAnyBody("alice", 1, 11), prologueSlotAnyBody("alice", 2, 14)} {
 		assert.NotContains(t, body, "wild")
-		assert.NotContains(t, body, "an ANY")
+		assert.NotContains(t, body, "ANY")
 	}
 }

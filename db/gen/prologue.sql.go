@@ -286,7 +286,7 @@ func (q *Queries) GetAssetByLinkedCard(ctx context.Context, arg GetAssetByLinked
 
 const getPlayerCard = `-- name: GetPlayerCard :one
 
-SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id FROM player_cards
+SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track FROM player_cards
 WHERE game_id = $1 AND card_suit = $2 AND card_value = $3
 `
 
@@ -309,12 +309,13 @@ func (q *Queries) GetPlayerCard(ctx context.Context, arg GetPlayerCardParams) (P
 		&i.MovedRound,
 		&i.MovedByTake,
 		&i.MovedChoiceID,
+		&i.PeerTrack,
 	)
 	return i, err
 }
 
 const getPlayerCardByID = `-- name: GetPlayerCardByID :one
-SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id FROM player_cards WHERE id = $1
+SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track FROM player_cards WHERE id = $1
 `
 
 func (q *Queries) GetPlayerCardByID(ctx context.Context, id int64) (PlayerCard, error) {
@@ -329,12 +330,13 @@ func (q *Queries) GetPlayerCardByID(ctx context.Context, id int64) (PlayerCard, 
 		&i.MovedRound,
 		&i.MovedByTake,
 		&i.MovedChoiceID,
+		&i.PeerTrack,
 	)
 	return i, err
 }
 
 const getPrologueSlotAnyByID = `-- name: GetPrologueSlotAnyByID :one
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track FROM prologue_slot_anys WHERE id = $1
+SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points FROM prologue_slot_anys WHERE id = $1
 `
 
 func (q *Queries) GetPrologueSlotAnyByID(ctx context.Context, id int64) (PrologueSlotAny, error) {
@@ -351,6 +353,7 @@ func (q *Queries) GetPrologueSlotAnyByID(ctx context.Context, id int64) (Prologu
 		&i.CardValue,
 		&i.CreatedAt,
 		&i.CommittedTrack,
+		&i.Points,
 	)
 	return i, err
 }
@@ -390,19 +393,20 @@ func (q *Queries) InsertExtraPeer(ctx context.Context, arg InsertExtraPeerParams
 }
 
 const insertPlayerCard = `-- name: InsertPlayerCard :one
-INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id
+INSERT INTO player_cards (game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track
 `
 
 type InsertPlayerCardParams struct {
-	GameID        int64  `db:"game_id" json:"game_id"`
-	PlayerID      int64  `db:"player_id" json:"player_id"`
-	CardSuit      string `db:"card_suit" json:"card_suit"`
-	CardValue     string `db:"card_value" json:"card_value"`
-	MovedRound    *int16 `db:"moved_round" json:"moved_round"`
-	MovedByTake   bool   `db:"moved_by_take" json:"moved_by_take"`
-	MovedChoiceID *int64 `db:"moved_choice_id" json:"moved_choice_id"`
+	GameID        int64   `db:"game_id" json:"game_id"`
+	PlayerID      int64   `db:"player_id" json:"player_id"`
+	CardSuit      string  `db:"card_suit" json:"card_suit"`
+	CardValue     string  `db:"card_value" json:"card_value"`
+	MovedRound    *int16  `db:"moved_round" json:"moved_round"`
+	MovedByTake   bool    `db:"moved_by_take" json:"moved_by_take"`
+	MovedChoiceID *int64  `db:"moved_choice_id" json:"moved_choice_id"`
+	PeerTrack     *string `db:"peer_track" json:"peer_track"`
 }
 
 // Both writes RETURN the row so the claim handler can hand the resulting
@@ -416,6 +420,7 @@ func (q *Queries) InsertPlayerCard(ctx context.Context, arg InsertPlayerCardPara
 		arg.MovedRound,
 		arg.MovedByTake,
 		arg.MovedChoiceID,
+		arg.PeerTrack,
 	)
 	var i PlayerCard
 	err := row.Scan(
@@ -427,14 +432,15 @@ func (q *Queries) InsertPlayerCard(ctx context.Context, arg InsertPlayerCardPara
 		&i.MovedRound,
 		&i.MovedByTake,
 		&i.MovedChoiceID,
+		&i.PeerTrack,
 	)
 	return i, err
 }
 
 const insertPrologueSlotAny = `-- name: InsertPrologueSlotAny :one
-INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points
 `
 
 type InsertPrologueSlotAnyParams struct {
@@ -445,6 +451,7 @@ type InsertPrologueSlotAnyParams struct {
 	TileID    string `db:"tile_id" json:"tile_id"`
 	CardSuit  string `db:"card_suit" json:"card_suit"`
 	CardValue string `db:"card_value" json:"card_value"`
+	Points    *int16 `db:"points" json:"points"`
 }
 
 // A card slot that could neither make nor take: kept as an ANY, with the round and tile
@@ -458,6 +465,7 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 		arg.TileID,
 		arg.CardSuit,
 		arg.CardValue,
+		arg.Points,
 	)
 	var i PrologueSlotAny
 	err := row.Scan(
@@ -471,6 +479,7 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 		&i.CardValue,
 		&i.CreatedAt,
 		&i.CommittedTrack,
+		&i.Points,
 	)
 	return i, err
 }
@@ -609,8 +618,52 @@ func (q *Queries) ListGamesAtPrologueDeclareStep(ctx context.Context) ([]int64, 
 	return items, nil
 }
 
+const listPeersGainedInRound = `-- name: ListPeersGainedInRound :many
+SELECT pc.player_id, pc.peer_track, a.name AS asset_name
+FROM player_cards pc
+JOIN assets a ON a.game_id = pc.game_id
+             AND a.linked_card_suit = pc.card_suit
+             AND a.linked_card_value = pc.card_value
+             AND NOT a.is_destroyed
+WHERE pc.game_id = $1 AND pc.card_suit = 'H' AND pc.moved_round = $2 AND pc.peer_track IS NOT NULL
+ORDER BY pc.moved_choice_id, pc.card_value
+`
+
+type ListPeersGainedInRoundParams struct {
+	GameID     int64  `db:"game_id" json:"game_id"`
+	MovedRound *int16 `db:"moved_round" json:"moved_round"`
+}
+
+type ListPeersGainedInRoundRow struct {
+	PlayerID  int64   `db:"player_id" json:"player_id"`
+	PeerTrack *string `db:"peer_track" json:"peer_track"`
+	AssetName string  `db:"asset_name" json:"asset_name"`
+}
+
+// The peers gained in a round, in claim order, for the round-end log line. A heart with no
+// track (one gained before migration 077) is left out. Names come from the linked asset.
+func (q *Queries) ListPeersGainedInRound(ctx context.Context, arg ListPeersGainedInRoundParams) ([]ListPeersGainedInRoundRow, error) {
+	rows, err := q.db.Query(ctx, listPeersGainedInRound, arg.GameID, arg.MovedRound)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeersGainedInRoundRow{}
+	for rows.Next() {
+		var i ListPeersGainedInRoundRow
+		if err := rows.Scan(&i.PlayerID, &i.PeerTrack, &i.AssetName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlayerCardsByGame = `-- name: ListPlayerCardsByGame :many
-SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, card_value
+SELECT id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, card_value
 `
 
 func (q *Queries) ListPlayerCardsByGame(ctx context.Context, gameID int64) ([]PlayerCard, error) {
@@ -631,6 +684,7 @@ func (q *Queries) ListPlayerCardsByGame(ctx context.Context, gameID int64) ([]Pl
 			&i.MovedRound,
 			&i.MovedByTake,
 			&i.MovedChoiceID,
+			&i.PeerTrack,
 		); err != nil {
 			return nil, err
 		}
@@ -725,7 +779,7 @@ func (q *Queries) ListPrologueClaimOrderByGame(ctx context.Context, gameID int64
 }
 
 const listPrologueSlotAnysByGame = `-- name: ListPrologueSlotAnysByGame :many
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
+SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) ([]PrologueSlotAny, error) {
@@ -748,6 +802,7 @@ func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) 
 			&i.CardValue,
 			&i.CreatedAt,
 			&i.CommittedTrack,
+			&i.Points,
 		); err != nil {
 			return nil, err
 		}
@@ -906,19 +961,20 @@ func (q *Queries) SetTrackDone(ctx context.Context, arg SetTrackDoneParams) erro
 
 const transferPlayerCard = `-- name: TransferPlayerCard :one
 UPDATE player_cards
-SET player_id = $1, moved_round = $5, moved_by_take = $6, moved_choice_id = $7
+SET player_id = $1, moved_round = $5, moved_by_take = $6, moved_choice_id = $7, peer_track = $8
 WHERE game_id = $2 AND card_suit = $3 AND card_value = $4
-RETURNING id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id
+RETURNING id, game_id, player_id, card_suit, card_value, moved_round, moved_by_take, moved_choice_id, peer_track
 `
 
 type TransferPlayerCardParams struct {
-	PlayerID      int64  `db:"player_id" json:"player_id"`
-	GameID        int64  `db:"game_id" json:"game_id"`
-	CardSuit      string `db:"card_suit" json:"card_suit"`
-	CardValue     string `db:"card_value" json:"card_value"`
-	MovedRound    *int16 `db:"moved_round" json:"moved_round"`
-	MovedByTake   bool   `db:"moved_by_take" json:"moved_by_take"`
-	MovedChoiceID *int64 `db:"moved_choice_id" json:"moved_choice_id"`
+	PlayerID      int64   `db:"player_id" json:"player_id"`
+	GameID        int64   `db:"game_id" json:"game_id"`
+	CardSuit      string  `db:"card_suit" json:"card_suit"`
+	CardValue     string  `db:"card_value" json:"card_value"`
+	MovedRound    *int16  `db:"moved_round" json:"moved_round"`
+	MovedByTake   bool    `db:"moved_by_take" json:"moved_by_take"`
+	MovedChoiceID *int64  `db:"moved_choice_id" json:"moved_choice_id"`
+	PeerTrack     *string `db:"peer_track" json:"peer_track"`
 }
 
 func (q *Queries) TransferPlayerCard(ctx context.Context, arg TransferPlayerCardParams) (PlayerCard, error) {
@@ -930,6 +986,7 @@ func (q *Queries) TransferPlayerCard(ctx context.Context, arg TransferPlayerCard
 		arg.MovedRound,
 		arg.MovedByTake,
 		arg.MovedChoiceID,
+		arg.PeerTrack,
 	)
 	var i PlayerCard
 	err := row.Scan(
@@ -941,6 +998,7 @@ func (q *Queries) TransferPlayerCard(ctx context.Context, arg TransferPlayerCard
 		&i.MovedRound,
 		&i.MovedByTake,
 		&i.MovedChoiceID,
+		&i.PeerTrack,
 	)
 	return i, err
 }
