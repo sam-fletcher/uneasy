@@ -221,20 +221,31 @@ func GetPrologueCards(s *db.Store) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		cards, err := s.Q.ListPlayerCardsByGame(r.Context(), gameID)
+		// One read-only REPEATABLE READ transaction, so the cards, the round the peers' tracks are
+		// redacted by and the standing (and its claim count) all describe the same moment: a claim
+		// landing between the queries would otherwise leave totals that disagree with the cards.
+		ctx := r.Context()
+		tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			respondInternalErr(w, r, "could not read the cards", err)
+			return
+		}
+		defer func() { _ = tx.Rollback(ctx) }() // read-only: nothing to commit
+		q := s.Q.WithTx(tx)
+		cards, err := q.ListPlayerCardsByGame(ctx, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not load cards", err)
 			return
 		}
 		// A peer's track is sealed until the end of the round it was picked in: the viewer's own
 		// keep it, and another player's shows only once that round is over (prologue_peer_track.go).
-		turns, err := loadPrologueTurns(r.Context(), s.Q, gameID)
+		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute the round", err)
 			return
 		}
 		cards = redactPeerTracks(cards, viewer.ID, turns.round)
-		standing, err := loadPrologueStanding(r.Context(), s.Q, gameID)
+		standing, err := loadPrologueStanding(ctx, q, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute the standing", err)
 			return

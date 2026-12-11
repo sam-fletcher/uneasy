@@ -26,6 +26,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"strings"
 )
 
 //go:embed prologue_points_values.json
@@ -62,6 +64,19 @@ func ParsePointsValues(raw []byte) (PointsValues, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
 		return PointsValues{}, fmt.Errorf("prologue points values: %w", err)
+	}
+	// A missing number would read as 0 and score nothing, so every key must be there. Reading the keys
+	// from the file itself keeps this in step with the struct: it names none of them again.
+	var present map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &present); err != nil {
+		return PointsValues{}, fmt.Errorf("prologue points values: %w", err)
+	}
+	t := reflect.TypeFor[PointsValues]()
+	for field := range t.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if _, ok := present[key]; !ok {
+			return PointsValues{}, fmt.Errorf("prologue points values: no %q", key)
+		}
 	}
 	for _, f := range []string{"A", "K", "Q", "J"} {
 		if _, ok := v.CardFace[f]; !ok {

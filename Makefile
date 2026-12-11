@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck bite test-tooling \
+        tracker tracker-check pr-precheck bite test-tooling points-values \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that

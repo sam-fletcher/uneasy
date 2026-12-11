@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -31,12 +32,13 @@ func pointsValuesTSText(v PointsValues) string {
 	)
 	b.WriteString("// and keeps only the per-slot preview, points.ts). What each value means is in\n")
 	b.WriteString("// game/prologue_points_values.go.\n\n")
+	b.WriteString("/** What a slot with no asset is stored as. */\n")
+	b.WriteString("export type SlotKind = 'moved' | 'held';\n\n")
 	b.WriteString("export interface PointsValues {\n")
 	b.WriteString("\tcardFace: Record<string, number>;\n")
 	b.WriteString("\tpeerFace: Record<string, number>;\n")
 	b.WriteString("\townAsset: number;\n")
-	b.WriteString("\t/** By the kind a slot with no asset is stored as: 'moved' or 'held'. */\n")
-	b.WriteString("\tnoAssetSlot: Record<string, number>;\n")
+	b.WriteString("\tnoAssetSlot: Record<SlotKind, number>;\n")
 	b.WriteString("\ttakenFrom: number;\n")
 	b.WriteString("\tlatenessTotal: number;\n")
 	b.WriteString("\ttwoPlayerRound3Take: number;\n")
@@ -87,13 +89,45 @@ func TestPointsValues_filesAreComplete(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// asJSONMap is the shipped values as a generic map, for a test to break one entry of.
+func asJSONMap(t *testing.T) map[string]any {
+	t.Helper()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(pointsValuesJSON, &m))
+	return m
+}
+
+func parseMap(m map[string]any) error {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = ParsePointsValues(raw)
+	return err
+}
+
 func TestParsePointsValues_refusesATypoAndAMissingEntry(t *testing.T) {
-	_, err := ParsePointsValues([]byte(strings.Replace(string(pointsValuesJSON), "takenFrom", "takenForm", 1)))
-	require.Error(t, err, "an unknown key is refused, not read as zero")
-	_, err = ParsePointsValues([]byte(strings.Replace(string(pointsValuesJSON), `"K": 98`, `"X": 98`, 1)))
-	require.Error(t, err, "a face missing from cardFace is refused")
-	_, err = ParsePointsValues([]byte(strings.Replace(string(pointsValuesJSON), `"held"`, `"owned"`, 1)))
-	require.Error(t, err, "a slot kind missing from noAssetSlot is refused")
+	require.NoError(t, parseMap(asJSONMap(t)), "the shipped file parses")
+
+	typo := asJSONMap(t)
+	typo["takenForm"] = 5
+	require.Error(t, parseMap(typo), "an unknown key is refused, not ignored")
+
+	// Every top-level key must be present: a missing scalar would read as 0 and score nothing.
+	for key := range asJSONMap(t) {
+		m := asJSONMap(t)
+		delete(m, key)
+		require.Error(t, parseMap(m), "a values file without %q is refused", key)
+	}
+
+	// Every face and every slot kind must be priced.
+	for _, table := range []string{"cardFace", "peerFace", "noAssetSlot"} {
+		for entry := range asJSONMap(t)[table].(map[string]any) {
+			m := asJSONMap(t)
+			delete(m[table].(map[string]any), entry)
+			require.Error(t, parseMap(m), "%s without %q is refused", table, entry)
+		}
+	}
 }
 
 // A value change is one edit of the file: the same facts, scored under a file with one number
@@ -109,21 +143,36 @@ func TestPointsValues_aTweakMovesTheTotals(t *testing.T) {
 		Claims:    []PointsClaim{{PlayerID: 1, Round: 1}},
 	}
 	base := TrackPoints(facts)
-	edit := func(from, to string) map[int64]map[string]int {
-		raw := strings.Replace(string(pointsValuesJSON), from, to, 1)
-		require.NotEqual(t, string(pointsValuesJSON), raw, "the edit must change the file")
-		v, err := ParsePointsValues([]byte(raw))
+	// edit scores the facts under the shipped values with one number moved by delta.
+	edit := func(set func(m map[string]any, delta float64), delta int) map[int64]map[string]int {
+		m := asJSONMap(t)
+		set(m, float64(delta))
+		raw, err := json.Marshal(m)
+		require.NoError(t, err)
+		v, err := ParsePointsValues(raw)
 		require.NoError(t, err)
 		f := facts
 		f.Values = &v
 		return TrackPoints(f)
 	}
-	// Each tweak is a single number in the file, moving the one total it prices.
-	assert.Equal(t, base[1]["power"]+1, edit(`"K": 98`, `"K": 99`)[1]["power"], "a card face")
-	assert.Equal(t, base[1]["esteem"]+1, edit(`"ownAsset": 7`, `"ownAsset": 8`)[1]["esteem"], "a tile's own asset")
-	assert.Equal(t, base[3]["power"]+3, edit(`"takenFrom": 5`, `"takenFrom": 8`)[3]["power"], "being taken from")
-	assert.Equal(t, base[1]["knowledge"]+4, edit(`"moved": 16`, `"moved": 20`)[1]["knowledge"], "a slot that moved")
-	assert.Equal(t, base[2]["knowledge"]-2, edit(`"held": 8`, `"held": 6`)[2]["knowledge"], "a slot already held")
+	bump := func(table, key string) func(map[string]any, float64) {
+		return func(m map[string]any, d float64) {
+			m[table].(map[string]any)[key] = m[table].(map[string]any)[key].(float64) + d
+		}
+	}
+	scalar := func(key string) func(map[string]any, float64) {
+		return func(m map[string]any, d float64) { m[key] = m[key].(float64) + d }
+	}
+	assert.Equal(t, base[1]["power"]+1, edit(bump("cardFace", "K"), 1)[1]["power"], "a card face")
+	assert.Equal(t, base[1]["esteem"]+1, edit(scalar("ownAsset"), 1)[1]["esteem"], "a tile's own asset")
+	assert.Equal(t, base[3]["power"]+3, edit(scalar("takenFrom"), 3)[3]["power"], "being taken from")
+	assert.Equal(t, base[1]["knowledge"]+4, edit(bump("noAssetSlot", "moved"), 4)[1]["knowledge"], "a slot that moved")
+	assert.Equal(
+		t,
+		base[2]["knowledge"]-2,
+		edit(bump("noAssetSlot", "held"), -2)[2]["knowledge"],
+		"a slot already held",
+	)
 }
 
 // A card the deck lacks scores nothing, rather than panicking the ranking or the board.

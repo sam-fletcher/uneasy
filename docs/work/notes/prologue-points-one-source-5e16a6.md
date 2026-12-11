@@ -56,12 +56,25 @@ All against this branch's code:
   Reload the page) as soon as the next claim lands.
 - Not run: the rolling overlap of an old and a new server (accepted by the owner); Safari/real phones.
 
+- **Review sweep (a retune must break nothing):** every test that named a value now reads it (the board
+  base, the peer faces and the help's number in `prologueScreens.test.ts`; the two hand-scored ranking
+  integration tests). As a check, every value in the JSON was changed at once (faces, own asset, both slot
+  values, takenFrom, lateness, the two-player take, the base), `make points-values` run, and Go unit, the
+  full integration suite, Vitest and the 25 Prologue e2e specs all passed, the fixture-pinned totals
+  included; then reverted. `ParsePointsValues` now refuses a missing key (it used to read 0), the client
+  types the slot kinds (`SlotKind`), and `GET /prologue/cards` reads cards, round and standing in one
+  read-only REPEATABLE READ transaction.
+
 ## Behaviour changes to look at before merging
 
 - **A tab open across the deploy** breaks at the next claim: the old client reads `slot_anys` from payloads
   and the cards read, which no longer carry them, and its Prologue panel falls to the error fallback until
   reloaded (the app's update banner also offers a reload when the tab regains focus). Nothing is written
   wrong; the Prologue is the only panel affected.
+- **A brief double count at a round's end:** the claim that ends a round sends `choice_claimed` (its
+  standing already counts that round's peers) and then `turn_advanced` (the round moves on). Until the
+  second lands, the sealed-peer line under the board, which is drawn from the cards and the round, can
+  still list those peers beside totals that already include them. It lasts the gap between two frames.
 - The board updates when the server's broadcast arrives for everyone; the claimer's own reply carries the
   standing too, so their board does not wait for the broadcast.
 

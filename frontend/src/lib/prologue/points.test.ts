@@ -25,7 +25,11 @@ import { tieLine } from './tieLine';
 const valueAt = (v: PointsValues, path: string): number => {
 	const [table, key] = path.split('.');
 	if (table === 'twoPlayerRound3Take') return v.twoPlayerRound3Take;
-	const t = { cardFace: v.cardFace, peerFace: v.peerFace, noAssetSlot: v.noAssetSlot }[table];
+	const t: Record<string, number> | undefined = {
+		cardFace: v.cardFace,
+		peerFace: v.peerFace,
+		noAssetSlot: v.noAssetSlot,
+	}[table];
 	if (!t || !(key in t)) throw new Error(`no value at ${path}`);
 	return t[key];
 };

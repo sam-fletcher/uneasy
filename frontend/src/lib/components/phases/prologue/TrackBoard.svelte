@@ -16,7 +16,7 @@
 
   THE LIVE BOARD IS THE SAME FOR EVERYONE: each claim counts the moment it lands. A peer's points count
   from the end of the round it was gained in, when its track becomes public; until then the viewer's own
-  peers show on their own box as a grey lock and "+94" after the number (summed when several go to one
+  peers show on their own box as a grey lock and "+N" after the number (N the peer's face) (summed when several go to one
   track), and every other player's show as one short line each under the board, never on the boxes.
 
   Drawn to the Round 8 boards (docs/STYLE_GUIDE.md, "The Prologue"): a player is a shape and a name in a

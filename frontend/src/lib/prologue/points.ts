@@ -71,7 +71,7 @@ export function slotTrackWord(suit: string, outcome: SlotOutcome): string {
 }
 
 /**
- * The suit of a category's own asset, and so the track its +7 goes to: the one track the
+ * The suit of a category's own asset, and so the track its own-asset value goes to: the one track the
  * category's codes leave out. Every sheet supplies exactly two of the three tracks, so this is the
  * one missing one. Null if the profile doesn't have exactly one missing track, which the sheets
  * never produce.

@@ -705,7 +705,7 @@
 							>
 								<span class="sheet-heading">
 									<span class="sheet-name">{sheet.display_name}</span>
-									<!-- The category's own asset: every tile here brings the same type, so its +7 is said once,
+									<!-- The category's own asset: every tile here brings the same type, so its own-asset value is said once,
 								     beside the name, on the one track the codes leave out (pointsValues.ts, ownAsset). -->
 									{#if sheetOwnCode(profile)}
 										<span class="sheet-own">+{POINTS_VALUES.ownAsset} {sheetOwnCode(profile)}</span>
@@ -1024,8 +1024,8 @@
 		   description. */
 		padding-block: var(--space-3);
 	}
-	/* The name and the category's own +7 share the name column: the name keeps its place, and
-	   the +7 sits beside it, small and secondary. */
+	/* The name and the category's own-asset value share the name column: the name keeps its place, and
+	   the value sits beside it, small and secondary. */
 	.sheet-heading {
 		grid-area: name;
 		display: flex;
@@ -1034,7 +1034,7 @@
 		gap: var(--space-2);
 		min-width: 0;
 	}
-	/* One line at 320: "Laws & Rumors" and its +7 fit the name column with 8px to spare. A wrapped
+	/* One line at 320: "Laws & Rumors" and its own-asset value fit the name column with 8px to spare. A wrapped
 	   name would push the codes and the caret onto a second row. */
 	.sheet-name {
 		white-space: nowrap;

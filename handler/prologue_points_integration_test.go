@@ -197,9 +197,11 @@ func TestRanking_TheChoosingIsOverOnceTheLastClaimRanks(t *testing.T) {
 //	round 2  alice: Plains (S Q, S J)             bob: Woods (D A, D Q)
 //	round 3  alice: Cliffs (D J, S K)             bob: Seaside (H J, H A), both serving Power
 //
-// Alice: Power 98 + two holdings' 7 = 112; Knowledge 98 + 96 = 194; Esteem 97 + 96 + 98 + the
-// title's 7 = 298. Bob: Power 97 + 96 + 14 + the peers' 92 + 95 = 394, less 10; Knowledge 99 + 97 = 196, less 10;
-// Esteem 7, less 10. So Power ranks bob first, and Knowledge and Esteem rank alice first.
+// Alice: Power K + two holdings' own value; Knowledge K + J; Esteem Q + J + K + the title's own value
+// (card faces from the values file). Bob: Power Q + J + two holdings' own value + the peers' J and A faces,
+// less his lateness; Knowledge A + Q, less it; Esteem the title's own value, less it. Every number is read
+// from the values file, so a retune does not edit this test. At the shipped values Power ranks bob first,
+// and Knowledge and Esteem rank alice first.
 func TestRanking_AWholePrologueScoredByHand(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	h.expectOK(req(0, titles(t, "monarch")))
@@ -217,9 +219,16 @@ func TestRanking_AWholePrologueScoredByHand(t *testing.T) {
 	for _, s := range state.Scores {
 		got[[2]any{s.PlayerID, s.Track}] = s.Points
 	}
+	v := gamepkg.Values
+	late := v.Lateness(1, 2) // bob claimed second in round 3, alice first
 	assert.Equal(t, map[[2]any]int{
-		{alice, "power"}: 112, {alice, "knowledge"}: 194, {alice, "esteem"}: 298,
-		{bob, "power"}: 384, {bob, "knowledge"}: 186, {bob, "esteem"}: -3,
+		{alice, "power"}:     v.CardFace["K"] + 2*v.OwnAsset,
+		{alice, "knowledge"}: v.CardFace["K"] + v.CardFace["J"],
+		{alice, "esteem"}:    v.CardFace["Q"] + v.CardFace["J"] + v.CardFace["K"] + v.OwnAsset,
+		{bob, "power"}: v.CardFace["Q"] + v.CardFace["J"] + 2*v.OwnAsset + v.PeerFace["J"] + v.PeerFace["A"] -
+			late,
+		{bob, "knowledge"}: v.CardFace["A"] + v.CardFace["Q"] - late,
+		{bob, "esteem"}:    v.OwnAsset - late,
 	}, got)
 
 	// Two players: slots 2 and 4 are open (dummies on 1, 3 and 5).
@@ -347,7 +356,7 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	// A game main's server parked looks like this: every player made one asset from each sheet (the
 	// test game's three per player stand for them), and entering the declare step had already cleared
 	// every card link (main's enterPrologueRanking runs ClearAssetLinkedCards). Reading the tile's own
-	// assets from the links would call a's card-made holding a tile's own too, +7 on Power on top of its
+	// assets from the links would call a's card-made holding a tile's own too, the own-asset value on Power on top of its
 	// face; they come from the claims.
 	for i, p := range parked.Players {
 		for j, sheet := range []string{
@@ -382,9 +391,9 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	assert.Empty(t, scored, "and scored by nobody")
 
 	// Three players: slots 2, 3 and 4 are open. Each player holds the test game's three tile assets,
-	// one of each type, so each one's own 7 is on one track: 7 on every track. They were made in round 3
-	// in the order a, b, c, so lateness takes 0, 5 and 10 off them. a's club adds 98 on Power; c's heart
-	// has no track and adds nothing.
+	// one of each type, so each one's own value is on one track: that on every track. They were made in
+	// round 3 in the order a, b, c, so lateness takes the 0th, 1st and 2nd step off them. a's club adds
+	// its face on Power; c's heart has no track and adds nothing.
 	power := []model.RankingCategory{model.CategoryPower, model.CategoryKnowledge, model.CategoryEsteem}
 	assert.Equal(t, &a, rankAt(t, q, parked.Game.ID, power[0], 2))
 	assert.Equal(t, &b, rankAt(t, q, parked.Game.ID, power[0], 3))
@@ -393,7 +402,7 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 		t,
 		&a,
 		rankAt(t, q, parked.Game.ID, power[1], 2),
-		"a leads b by the 5 that b's later round-3 claim pays",
+		"a leads b by the lateness that b's later round-3 claim pays",
 	)
 	assert.Equal(t, &b, rankAt(t, q, parked.Game.ID, power[1], 3))
 	assert.Equal(t, &c, rankAt(t, q, parked.Game.ID, power[1], 4))
@@ -403,14 +412,16 @@ func TestSettleParkedRankings_RanksAParkedGameByPoints(t *testing.T) {
 	for _, s := range state.Scores {
 		got[[2]any{s.PlayerID, s.Track}] = s.Points
 	}
-	assert.Equal(t, 105, got[[2]any{a, "power"}], "the card-made holding scores its face, plus the one tile's own 7")
+	v := gamepkg.Values
+	assert.Equal(t, v.CardFace["K"]+v.OwnAsset, got[[2]any{a, "power"}],
+		"the card-made holding scores its face, plus the one tile's own value")
 	assert.Equal(
 		t,
-		-3,
+		v.OwnAsset-v.Lateness(2, 3),
 		got[[2]any{c, "power"}],
-		"a heart with no track scores nothing, so c has its tile's own 7 less the 10 of being last in round 3",
+		"a heart with no track scores nothing, so c has its tile's own value less the lateness of being last in round 3",
 	)
-	assert.Equal(t, 2, got[[2]any{b, "esteem"}])
+	assert.Equal(t, v.OwnAsset-v.Lateness(1, 3), got[[2]any{b, "esteem"}])
 
 	posts := countSystemPosts(t, q, parked.Game.ID, "prologue.track_ranked")
 	require.Empty(t, SettleParkedRankings(ctx, store, manager), "a second start-up finds nothing parked")

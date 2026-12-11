@@ -5,12 +5,14 @@
 // and keeps only the per-slot preview, points.ts). What each value means is in
 // game/prologue_points_values.go.
 
+/** What a slot with no asset is stored as. */
+export type SlotKind = 'moved' | 'held';
+
 export interface PointsValues {
 	cardFace: Record<string, number>;
 	peerFace: Record<string, number>;
 	ownAsset: number;
-	/** By the kind a slot with no asset is stored as: 'moved' or 'held'. */
-	noAssetSlot: Record<string, number>;
+	noAssetSlot: Record<SlotKind, number>;
 	takenFrom: number;
 	latenessTotal: number;
 	twoPlayerRound3Take: number;

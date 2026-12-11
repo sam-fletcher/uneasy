@@ -343,7 +343,9 @@ func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamep
 	}
 	// The claims are read before the cards, so a card newer than them can only be one gained in a
 	// round that is still open by these claims: it stays sealed. Read the other way round, a peer
-	// could count before its round had ended.
+	// could count before its round had ended. (The claim route reads under the game lock and GET
+	// /prologue/cards in one REPEATABLE READ transaction, so neither sees a newer card at all; the
+	// order is the second guard.)
 	claims, err := q.ListPrologueClaimOrderByGame(ctx, gameID) // ordered by id: the order made
 	if err != nil {
 		return gamepkg.PointsFacts{}, err

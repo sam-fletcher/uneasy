@@ -58,7 +58,7 @@ RETURNING *;
 SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 
 -- A take: an asset taken from a player (RULINGS, "Points replace the ANY bidding": the player
--- taken from scores 5 on every track). One row per take, so a chain keeps every link.
+-- taken from scores the takenFrom value on every track). One row per take, so a chain keeps every link.
 -- name: InsertPrologueTake :one
 INSERT INTO prologue_takes (game_id, from_player_id, taker_id)
 VALUES ($1, $2, $3)

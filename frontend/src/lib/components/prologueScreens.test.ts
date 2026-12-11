@@ -188,9 +188,12 @@ describe('track codes are plain small capitals', () => {
 	});
 });
 
-// The board draws every player's number on every track, from 100 (display only), with the viewer's
-// own in deep gold; a sealed peer is a grey lock and "+94" on its holder's own box and a line under the
-// board for everyone else; and a tie gets one line (DECISIONS, "Points replace ANY: the screens").
+// The board draws every player's number on every track, from the display base (display only), with the
+// viewer's own in deep gold; a sealed peer is a grey lock and "+N" on its holder's own box and a line under
+// the board for everyone else; and a tie gets one line (DECISIONS, "Points replace ANY: the screens").
+// Every number it shows is read from the values file (BASE, KING, QUEEN, JACK), never written here.
+const BASE = POINTS_VALUES.boardBase;
+const [KING, QUEEN, JACK] = [POINTS_VALUES.peerFace.K, POINTS_VALUES.peerFace.Q, POINTS_VALUES.peerFace.J];
 describe('the board: a number per player per track', () => {
 	const live = (over: Record<string, unknown> = {}) => ({
 		// alice 12 / -5 / 0, bob -3 / 20 / 0, carol 0 / 0 / 0, most points first.
@@ -210,13 +213,13 @@ describe('the board: a number per player per track', () => {
 		return out.slice(from, out.indexOf('</section>', from));
 	};
 
-	it('shows each number from 100, so nobody reads a minus sign', () => {
+	it('shows each number from the display base, so nobody reads a minus sign', () => {
 		const out = html(TrackBoard, props());
 		const power = column(out, 'Power');
 		expect([...power.matchAll(/data-points="(-?\d+)"[^>]*>(\d+)</g)].map((m) => [m[1], m[2]])).toEqual([
-			['12', '112'],
-			['0', '100'],
-			['-3', '97'],
+			['12', String(BASE + 12)],
+			['0', String(BASE)],
+			['-3', String(BASE - 3)],
 		]);
 		expect(text(out)).not.toMatch(/-\d/);
 	});
@@ -246,29 +249,29 @@ describe('the board: a number per player per track', () => {
 
 	it("the viewer's own sealed peer is a grey lock and +N after the number, on the box of the track they picked", () => {
 		const sealed = [
-			{ player_id: 1, card_id: 8, points: 94, track: 'esteem' },
-			{ player_id: 1, card_id: 9, points: 92, track: 'esteem' },
+			{ player_id: 1, card_id: 8, points: KING, track: 'esteem' },
+			{ player_id: 1, card_id: 9, points: JACK, track: 'esteem' },
 		];
 		const out = html(TrackBoard, props(live({ sealed })));
 		// Summed on the one track, never on another box, and never as a line under the board.
-		expect(column(out, 'Esteem')).toContain('+186');
+		expect(column(out, 'Esteem')).toContain(`+${KING + JACK}`);
 		expect(column(out, 'Power')).not.toMatch(/sealed-own/);
 		expect(out).not.toContain('class="note sealed');
 		// The number itself does not include it yet.
-		expect(column(out, 'Esteem')).toContain('data-points="0">100<');
+		expect(column(out, 'Esteem')).toContain(`data-points="0">${BASE}<`);
 	});
 
 	it('a copy drawn as bob still shows alice, who is looking, where her own pick went, and no one else', () => {
 		const sealed = [
-			{ player_id: 1, card_id: 8, points: 94, track: 'esteem' },
-			{ player_id: 3, card_id: 9, points: 93, track: null },
+			{ player_id: 1, card_id: 8, points: KING, track: 'esteem' },
+			{ player_id: 3, card_id: 9, points: QUEEN, track: null },
 		];
 		const copy = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2, viewerID: 1 });
-		expect(column(copy, 'Esteem')).toContain('+94'); // alice's own box
+		expect(column(copy, 'Esteem')).toContain(`+${KING}`); // alice's own box
 		expect(copy.match(/sealed-own/g)).toHaveLength(1);
 		// carol's is a line, and alice's pick is not repeated as one.
 		const lines = [...copy.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
-		expect(lines).toEqual(['carol +93 ANY when the round ends']);
+		expect(lines).toEqual([`carol +${QUEEN} ANY when the round ends`]);
 		// Drawn as bob with bob looking: alice's pick is only a line, as it is to anyone else.
 		const bobs = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2 });
 		expect(bobs).not.toContain('sealed-own');
@@ -276,24 +279,24 @@ describe('the board: a number per player per track', () => {
 	});
 
 	it("another player's sealed peer is one short line under the board, never on a box", () => {
-		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
+		const sealed = [{ player_id: 3, card_id: 8, points: KING, track: null }];
 		const out = html(TrackBoard, props(live({ sealed })));
 		expect(out).not.toMatch(/sealed-own/);
 		const lines = [...out.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
-		expect(lines).toEqual(['carol +94 ANY when the round ends']);
+		expect(lines).toEqual([`carol +${KING} ANY when the round ends`]);
 		expect(out).toMatch(/<li class="note sealed[^>]*>\s*<svg/); // the lock leads the line
 	});
 
 	it('names the track of a viewer’s own peer on a line when this screen does not know it (a copy)', () => {
-		const sealed = [{ player_id: 1, card_id: 8, points: 94, track: null }];
+		const sealed = [{ player_id: 1, card_id: 8, points: KING, track: null }];
 		const out = html(TrackBoard, props(live({ sealed })));
 		expect([...out.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]))).toEqual([
-			'alice +94 ANY when the round ends',
+			`alice +${KING} ANY when the round ends`,
 		]);
 	});
 
 	it("a sealed peer's line names its holder with their shape, as everywhere a player is named", () => {
-		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
+		const sealed = [{ player_id: 3, card_id: 8, points: KING, track: null }];
 		const line = html(TrackBoard, props(live({ sealed }))).match(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/)![1];
 		expect(line).toContain('data-shape="square"'); // carol's own shape, as in her pieces
 		expect(line).toContain('carol');
@@ -309,7 +312,7 @@ describe('the board: a number per player per track', () => {
 		expect(out).not.toContain('sealed-own');
 	});
 
-	it('says nothing about ties before anyone has claimed: everyone is level at 100', () => {
+	it('says nothing about ties before anyone has claimed: everyone is level at the base', () => {
 		const flat = live({
 			ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
 			points: new Map([1, 2, 3].map((id) => [id, { power: 0, knowledge: 0, esteem: 0 }])),
@@ -318,10 +321,10 @@ describe('the board: a number per player per track', () => {
 	});
 
 	it('says who is level, live, between players who have claimed: the earlier last claim ranks higher', () => {
-		// alice and bob are level on Esteem at 100 and have claimed; carol has not, so she is no part of it.
+		// alice and bob are level on Esteem at the base and have claimed; carol has not, so she is no part of it.
 		const out = html(TrackBoard, props(live({ claimed: [1, 2] })));
 		expect(text(out)).toContain(
-			'alice and bob are level on Esteem at 100: alice finished claiming first, so ranks higher.',
+			`alice and bob are level on Esteem at ${BASE}: alice finished claiming first, so ranks higher.`,
 		);
 		expect(text(out)).not.toContain('carol are level');
 		expect(out.match(/class="note tie/g)).toHaveLength(1);
@@ -337,7 +340,7 @@ describe('the board: a number per player per track', () => {
 				.replace(/<[^>]+>/g, '')
 				.replace(/\s+/g, ' ')
 				.trim(),
-		).toBe('alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.');
+		).toBe(`alice, bob and carol are level on Esteem at ${BASE}: they rank in the order they finished claiming.`);
 	});
 
 	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
@@ -366,8 +369,8 @@ describe('the board: a number per player per track', () => {
 		const out = html(TrackBoard, { players: four, rankings: [], live: board, currentPlayerID: 1 });
 		const lines = [...out.matchAll(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
 		expect(lines.filter((l) => l.includes('level on Power'))).toEqual([
-			'alice and bob are level on Power at 111: alice finished claiming first, so ranks higher.',
-			'carol and dave are level on Power at 103: carol finished claiming first, so ranks higher.',
+			`alice and bob are level on Power at ${BASE + 11}: alice finished claiming first, so ranks higher.`,
+			`carol and dave are level on Power at ${BASE + 3}: carol finished claiming first, so ranks higher.`,
 		]);
 	});
 
@@ -386,8 +389,8 @@ describe('the board: a number per player per track', () => {
 			] as const
 		).map(([player_id, track, points]) => ({ player_id, track, points }));
 		const closing = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1, scores });
-		expect(column(closing, 'Power')).toContain('data-points="76">176<');
-		expect(text(closing)).toContain('alice and bob are level on Power at 176');
+		expect(column(closing, 'Power')).toContain(`data-points="76">${BASE + 76}<`);
+		expect(text(closing)).toContain(`alice and bob are level on Power at ${BASE + 76}`);
 		const plain = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1 });
 		expect(plain).not.toMatch(/chip-num|are level/);
 	});
@@ -432,9 +435,9 @@ describe('the help', () => {
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
 		expect(t).toContain(
-			'A linked asset taken from you takes its score with it, but you score 5 on every track for it.',
+			`A linked asset taken from you takes its score with it, but you score ${POINTS_VALUES.takenFrom} on every track for it.`,
 		);
-		expect(t).not.toMatch(/costs? 5/);
+		expect(t).not.toMatch(/\bcosts?\b/);
 		// True for every linked (card) asset, one the player took included: room is kept through round 3.
 		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
 		// The screens say "marginalia", never "note" (owner ruling).
@@ -445,7 +448,9 @@ describe('the help', () => {
 
 	it('explains no number a screen shows, and leaves lateness, ties and a peer’s track to the screens', () => {
 		const t = text(html(PrologueHelp));
-		expect(t).not.toMatch(/\d{2}\b/); // no 99, 98, 11, 10 ...: the tiles and the board show them
+		// The one number it names is the values file's takenFrom; no other two-digit number (the faces, the
+		// slot values, the lateness) is in it: the tiles and the board show those.
+		expect(t.replace(String(POINTS_VALUES.takenFrom), '')).not.toMatch(/\d{2}\b/);
 		expect(t).not.toMatch(/late|tie|level|break|any track|serves|pick/i);
 		expect(t).not.toMatch(/\bspend|wild|set-aside|weight|ladder/i);
 		expect(t).not.toMatch(/\bANY\b/);
