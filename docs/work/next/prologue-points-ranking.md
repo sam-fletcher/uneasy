@@ -9,7 +9,7 @@ RULINGS › Prologue ("Points replace the ANY bidding" and the three rulings aft
 "Simultaneous Prologue rounds" › "Points replace ANY: the screens" before starting; several older
 entries there are marked superseded by it. **Starts after both `prologue-points-peer-track.md`
 (the peer's track) and `prologue-points-tiles.md` (`points.ts`, and `PrologueView.svelte`, which
-this item also edits).**
+this item also edits).** The tracker's front matter takes one `after:`, so it names the first.
 
 ## The rule
 
@@ -18,7 +18,8 @@ Each player has one number per track, and the highest ranks first. On every trac
 - each card asset held scores by face on its suit's track: Ace 99, King 98, Queen 97, Jack 96;
 - each peer held scores by face (Ace 95 to Jack 92) on the track its holder picked;
 - each slot claimed with no asset adds 11 (its card had moved this round) or 3 (the claimer held
-  it already) to every track;
+  it already) to every track, read from the kind the peer-track item records on
+  `prologue_slot_anys` at claim time (a later take changes the holder, so it can't be rebuilt);
 - each tile asset held adds 7 to its type's track (holdings Power, artifacts Esteem, resources
   Knowledge);
 - each asset held costs 5 on every track: every asset but the main character, a taken one
@@ -26,11 +27,23 @@ Each player has one number per track, and the highest ranks first. On every trac
 - in round 3, the claims made before yours cost 10 × that count ÷ (players − 1), rounded down:
   0 and 10 at two players, 0/5/10 at three, 0/3/6/10 at four, 0/2/5/7/10 at five;
 - at two players, an asset taken in round 3 scores nothing for its taker (it still costs 5),
-  and its holder still loses it;
+  and its holder still loses it. `player_cards.moved_by_take` with `moved_round` tells a round-3
+  take from a round-3 make, so `moved_by_take` stays;
 - level players: whoever's last claim came first ranks higher.
 
 A peer's points count from the end of the round it was gained in, when its track becomes public;
 its 5 counts at once. Dummies keep their fixed ranks per player count, as now.
+
+**A heart with no track** (a production game parked mid-choosing when #414 deploys holds hearts
+made before the peer-track item, with a NULL track). Not ruled by the owner; the builder's
+proposal, to put in the PR's merge-danger section:
+
+- Before #414 merges, the owner checks production for games in the Prologue's choosing.
+- If there are none, a trackless peer scores nothing on any track and still costs 5. That is only a
+  guard: no screen or log line errors on one.
+- If there are any, add a pick prompt for those peers: their holder sees "*Lady Joan* serves you
+  in…" with the claim sheet's chips in Your standing, and the pick is sealed and revealed with the
+  open round like a fresh one. Until it is picked, the peer scores as above.
 
 ## What goes
 
@@ -39,9 +52,11 @@ The declare and spend steps and everything that serves them, server and client:
 - server: `game/prologue_ranking_ladder.go` and `game/testdata/ranking_ladder_cases.json`,
   `game/prologue_refund.go`, `game/prologue_placeable.go` (and their tests),
   `handler/prologue_committed_hearts.go` with its `ranking-state` and `committed-hearts` routes
-  in `handler/routes.go`, the declare-step half of `handler/prologue_ranking.go`, and their
-  integration tests (`prologue_auto_done`, `prologue_declare_race`, `prologue_ranking`,
-  `prologue_committed_hearts`);
+  in `handler/routes.go`, the declare-step half of `handler/prologue_ranking.go`, their unit test
+  (`handler/prologue_committed_hearts_test.go`) and integration tests (`prologue_auto_done`,
+  `prologue_declare_race`, `prologue_ranking`). Other tests reference the declare steps and need
+  editing, not deleting: `handler/held_routes_guard_test.go` (the committed-hearts route's entry)
+  and the `prologue_rounds`, `prologue_closing` and `dev_prologue` integration tests;
 - client: `HandStrip.svelte`, `prologue/spendAny.ts`, `prologue/refund.ts`, `prologue/commitSync.ts`
   (and tests), the declare-step modes of `PrologueView.svelte`, the two routes in
   `frontend/src/lib/api/prologue.ts`, "Unplaced ANY", the Stepper there, the ANY count and its
@@ -52,11 +67,25 @@ No token or count of ANY survives. The last claim of round 3 ranks every track i
 own transaction (as piece 4 does now) and the game goes straight to the closing. Keep the
 choosing-over signal working (`prologueChoosingOpen` in `handler/assets_marginalia.go` and the
 client's `prologueChoosingRound` both read `prologue_ranking_step`), and clear the card links where
-the last track's resolution clears them today. Columns only the ladder read
-(`player_cards.moved_by_take`, `moved_choice_id`, `prologue_slot_anys.committed_track`,
-`prologue_committed_hearts`) can be dropped in a later migration; say which in the note.
-Decide what a game parked at a declare step does when this deploys (`SettleParkedRankings` is the
-startup hook piece 4 used) and put it in the PR's merge-danger section.
+the last track's resolution clears them today. The round pips stay (`ChoiceStatus.svelte`).
+
+## The migrations
+
+Migrations 075 and 076 have never reached `main`: they are part of #414 and are edited in place on
+`claude/prologue-rounds`. So:
+
+- **Trim 076 in place.** Drop `prologue_slot_anys.committed_track`, and
+  `player_cards.moved_choice_id` if nothing else reads it once the ladder and `refund.ts` are gone
+  (grep both). Keep `moved_by_take` (the two-player rule above). 076's step that moves games
+  parked at `place_set_asides_X` back to `declare_X` is moot now. Rewrite it for where a game
+  parked at a declare or set-aside step when #414 deploys now lands (most likely the closing, its
+  rankings written by points; `SettleParkedRankings` is the startup hook piece 4 used), and put the
+  choice in the PR's merge-danger section.
+- **`prologue_committed_hearts`** (migration 024, already on `main`) is read by the old server
+  during the deploy, so it is dropped by a separate, later migration, not this one. File that as a
+  next item.
+- **Private databases that ran the old 076 must be recreated:** a database keeps the old schema
+  at the same version number, and the server won't run 076 again. Say so in the note and the PR.
 
 ## The board
 
@@ -89,7 +118,12 @@ startup hook piece 4 used) and put it in the PR's merge-danger section.
   `game/testdata/prologue_slot_points_cases.json` (from the tiles item) and a new
   `prologue_points_cases.json`; the TS totals beside `slotPoints` in
   `frontend/src/lib/prologue/points.ts`, reading the same cases. The server ranks with the Go
-  one; the client draws the live board with the TS one from the sheets read.
+  one; the client draws the live board with the TS one from the cards read (`/prologue/cards`,
+  redacted per viewer by the peer-track item) and the claim events.
+- **How a client learns the revealed tracks:** it refetches `/prologue/cards` when the round
+  number changes (the view already has `reload()`). The broadcast never carries a track, so the
+  redaction stays in one place, the cards read. Rejected: the round-end event carrying the
+  tracks, a second place to keep sealed correctly.
 - `game/prologue_rankings.go`, `handler/prologue_ranking.go`, `handler/prologue.go` (the last
   claim), `TrackBoard.svelte`, `StandingStrip.svelte`, `PrologueView.svelte`,
   `shared/StandingsRecap.svelte`, `table/RankingsSheet.svelte`, `projectedRankings.ts`,
@@ -104,7 +138,8 @@ startup hook piece 4 used) and put it in the PR's merge-danger section.
 - A full Prologue run (integration) ends round 3 straight in the closing with rankings by points,
   ties by last claim, and no route left for declaring or spending.
 - Another player's sealed track never reaches a viewer before its round ends (the peer-track
-  item's test still passes).
+  item's test still passes), and every viewer has it after the round's end without a reload.
+- A trackless heart scores as decided above without an error (unit case).
 - `make check-fast`, the handler integration suite and the Prologue e2e specs pass.
 
 ## Screens to shoot at 375px
